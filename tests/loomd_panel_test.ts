@@ -202,14 +202,15 @@ const ROWS = [
 ];
 
 /**
- * THE LINE between the running group and the closed group (Xiaohu, 2026-09-25). The server sends rows
- * running-first; drawPanel puts one separator where `running` turns false, and none when either group is
- * empty — a line under nothing is noise.
+ * THE PANEL DRAWS THE ROWS IT IS HANDED, IN THAT ORDER (2026-10-10). It used to put a separator where the
+ * rows stopped being running, because the server sent two groups; the grouping is gone (Registry.list now
+ * orders by the session's own beginning), so there is no line to place. What is pinned here is the DOM's
+ * shape and its ORDER, because the panel is the last place an order could be invented.
  *
- * MUTANT, confirmed to fail: the divider appended unconditionally before the first closed row (and at the
- * end) — the all-closed and all-running draws grow a line.
+ * MUTANT, confirmed to fail: a sort on the way in (rows.slice().sort(...) before the loop) — the panel
+ * deciding an order of its own.
  */
-Deno.test("panel: a line between the running and the closed workspaces, and only between two groups", () => {
+Deno.test("panel: the rows are drawn in the server's order, with no separator of its own", () => {
   const { document, byId, make } = fakeDom();
   byId.set("wslist", make("div"));
   // `innerWidth` is a PARAMETER, not a global: Deno has no window, and the chrome PANEL_JS now carries
@@ -223,30 +224,27 @@ Deno.test("panel: a line between the running and the closed workspaces, and only
     status: running ? "idle" : "closed",
     running,
   });
-  // What the list holds, in order: a row by its link, the divider as a bar.
-  const drawn = () =>
-    byId.get("wslist")!.children.map((n) =>
-      n.className === "wsgap" ? "|" : n.children[0].href.slice(3)
-    );
+  const drawn = () => byId.get("wslist")!.children.map((n) => n.children[0].href.slice(3));
 
-  drawPanel([row("r1", true), row("r2", true), row("c1", false), row("c2", false)], "r1");
-  assertEquals(drawn(), ["r1", "r2", "|", "c1", "c2"], "one line, exactly where running ends");
-  drawPanel([row("r1", true), row("r2", true)], "r1");
-  assertEquals(drawn(), ["r1", "r2"], "no line under a running group with nothing closed");
-  drawPanel([row("c1", false), row("c2", false)], null);
+  // TWO RUNNING ROWS, TWO CLOSED, THEN A RUNNING ONE AGAIN: a panel that regrouped by `running`, sorted by
+  // id, or drew a line at the boundary between the groups would not draw this.
+  drawPanel(
+    [row("r2", true), row("r1", true), row("c2", false), row("c1", false), row("r3", true)],
+    "r1",
+  );
   assertEquals(
     drawn(),
-    ["c1", "c2"],
-    "no line over a closed group with nothing running (after a restart)",
+    ["r2", "r1", "c2", "c1", "r3"],
+    "one node per row, in the order it was given",
   );
-  drawPanel([row("r1", true), row("c1", false)], null);
-  assertEquals(drawn(), ["r1", "|", "c1"], "one of each is still two groups");
-  // Quiet: the panel's own hairline variable, no colour of its own.
-  const rule = PANEL_CSS.split("\n").find((l) => l.startsWith(".wsgap"));
-  assert(
-    rule && rule.includes("var(--line)") && !/#[0-9a-f]{3}/i.test(rule),
-    "the line is a theme hairline: " + rule,
+  assertEquals(
+    byId.get("wslist")!.children.filter((n) => !(n.children[0] && n.children[0].href)).length,
+    0,
+    "and every node in the list is a row: the separator that used to be drawn here is gone",
   );
+  // THE LIVENESS THE SEPARATOR CARRIED IS ON THE ROW, which is where a reader looks for it: the dot's class
+  // (`closed` hollow) and the status word beside it. That is the neighbouring test's subject, asserted there
+  // on rows of both kinds; what this test pins is only that the order is never the panel's own.
 });
 
 Deno.test("panel: one row per workspace, the current one marked, the status legible", () => {

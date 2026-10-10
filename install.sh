@@ -21,8 +21,11 @@
 # on that host -- and it does NOT catch the host itself being compromised, because whoever controls
 # the bytes controls the digests. Homebrew's formula has the same limit.
 #
-# THE ONE THING `curl | sh` CANNOT GIVE YOU is a look at this file before it runs, which is why the
-# two-step form is the one to publish:
+# WHAT WE PUBLISH IS THE ONE LINE, and it is one line because that is what people run:
+#     curl -fsSL https://downloads.loombot.dev/install.sh | sh
+# THE TWO-STEP FORM IS THE SAME SCRIPT, READ FIRST - the thing `curl | sh` cannot give you is a look at
+# this file before it runs. It is the careful version of the same install, not a different one, and it
+# lives here rather than on the page because the page gets one line per platform:
 #     curl -fsSLO https://downloads.loombot.dev/install.sh && less install.sh && sh install.sh
 #
 # KNOBS (environment, all optional):
