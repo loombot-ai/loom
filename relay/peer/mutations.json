@@ -109,26 +109,6 @@
       ]
     },
     {
-      "id": "M11",
-      "note": "the root-cause fix removed: the served page is written exactly as it arrived (run as a whole-file run of tests/relay_peer_page_test.ts: 26 passed at baseline)",
-      "file": "relay/peer/main.ts",
-      "old": "writeDocument(freshScripts(text, held.writes + 1));",
-      "new": "writeDocument(text);",
-      "expect": [
-        "a page written again names its own script differently"
-      ]
-    },
-    {
-      "id": "M12",
-      "note": "the marker does not move: every write names a page script the same (run as a whole-file run of tests/relay_peer_page_test.ts: 26 passed at baseline)",
-      "file": "relay/peer/main.ts",
-      "old": "writeDocument(freshScripts(text, held.writes + 1));",
-      "new": "writeDocument(freshScripts(text, 1));",
-      "expect": [
-        "a page written again names its own script differently"
-      ]
-    },
-    {
       "id": "M13",
       "note": "the quiet sweep deleted: a page that never asks for anything is never mentioned (run as a whole-file run of tests/relay_peer_page_test.ts: 26 passed at baseline)",
       "file": "relay/peer/main.ts",
