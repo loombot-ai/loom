@@ -324,14 +324,16 @@ Deno.test("registry: the index is PERSISTENCE, and a corrupt or missing one is a
     f.reg.create(b);
 
     const restart = f.fresh();
+    // IN THE SAME ORDER, which is a stronger claim than it used to be: a fresh registry used to seed its
+    // closed-group order from the last write to each conversation, so two rows written in the same second
+    // came back in index order. Since 2026-10-10 the order is the session's own beginning, and the ids are
+    // data on disk — so a restart reproduces the panel exactly.
     assertEquals(
       restart.list().map((r) => r.path),
-      [a, b],
-      "a second Registry over the same index lists the same workspaces",
+      f.reg.list().map((r) => r.path),
+      "a second Registry over the same index lists the same workspaces, in the same order",
     );
-    // AS A SET, because the ORDER differs between the two: a fresh registry seeds its closed-group order
-    // from the last write to each conversation (all zero here), so ties come back in index order. The
-    // claim being pinned is the ids, which are STORED rather than derived again at every read.
+    // The ids too, and they are STORED rather than derived again at every read.
     assertEquals(
       [...restart.list()].map((r) => r.id).sort(),
       [...f.reg.list()].map((r) => r.id).sort(),

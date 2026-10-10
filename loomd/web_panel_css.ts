@@ -47,9 +47,6 @@ export const PANEL_CSS = `
 .wsrow { padding:0; margin-bottom:var(--sp-1); border:1px solid transparent; border-radius:6px }
 .wsrow:hover { border-color:var(--line-hover) }
 .wsrow.here { background:var(--you-bg); border-color:var(--line-hover) }
-/* THE LINE between the running group and the closed group (drawPanel draws it only when both have rows). The
-   panel's own hairline colour and nothing louder: it separates, it does not announce. */
-.wsgap { border-top:1px solid var(--line); margin:var(--sp-2) var(--sp-2) }
 .ws { display:block; padding:var(--sp-2) var(--sp-2) var(--sp-2); color:var(--fg); text-decoration:none }
 .ws .top { display:flex; align-items:baseline; gap:var(--sp-2) }
 .ws .name { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
