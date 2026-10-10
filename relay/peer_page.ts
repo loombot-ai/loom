@@ -47,8 +47,15 @@ textarea { width: 100%; font: 14px/1.4 ui-monospace, monospace; color: var(--fg)
   border: 1px solid var(--line); border-radius: 10px; padding: 12px; word-break: break-all; }
 button { margin-top: 0.75rem; width: 100%; min-height: 48px; font-size: 1rem; font-weight: 600;
   color: #101014; background: #e8e8ec; border: 0; border-radius: 10px; }
-#loom-banner { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+#loom-banner { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1; padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
   background: #2a1d18; color: var(--bad); font-size: 0.9rem; border-top: 1px solid #4a2f24; }
+/* THE PAGE, IN A FRAME AS TALL AS THE WINDOW - and it SCROLLS ITSELF, which is the point: inside a frame the
+   page's own scrollY, innerHeight and scrollTo mean what they mean when loomd serves it directly, so the
+   reader's place is read and written in the document the reader is actually in. A frame as tall as its
+   CONTENT instead (the structure before this one) makes the SHELL's window the one that scrolls, and the
+   page's own readings are then readings of a document with nothing to scroll. See web_panel_js.ts,
+   readerParent, which tells the two apart. */
+#loom-frame { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg); }
 </style>
 </head>
 <body>

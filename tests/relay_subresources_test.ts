@@ -36,6 +36,11 @@ Deno.test("worker: a top-level navigation is the shell's, a frame's navigation a
   assertEquals(ask("/a/s1/ws", "cors", ""), true, "a fetch");
   assertEquals(ask("/__loom/sw.js", "same-origin", "serviceworker"), false, "the worker itself");
   assertEquals(ask("/x.js", "no-cors", "script", "https://other.example"), false, "another origin");
+  // "/" is BOTH: the shell is a top-level document at "/" and loomd's home page is addressed "/" inside the
+  // frame, so the destination - not the path - is what decides. Without this the frame showed the shell itself.
+  assertEquals(ask("/", "navigate", "document"), false, "the shell is the top-level document at /");
+  assertEquals(ask("/", "navigate", "iframe"), true, "loomd's own home page, in the shell's frame");
+  assertEquals(ask("/index.html", "navigate", "iframe"), true, "and by its other name");
 });
 
 Deno.test("worker: the frame shim goes after <head>, else after the doctype, never before it", () => {

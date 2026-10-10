@@ -8,20 +8,24 @@
 //      They are read HERE and nowhere else, which is what lets the rest of the client be tested without a
 //      browser and this file be tested with a fake one (`tests/relay_peer_page_test.ts` runs these very
 //      bytes with `new Function` and injected globals).
-//   2. THE HAND-OFF. The panel is fetched over the tunnel as an ordinary HTTP exchange and written into the
-//      document. `document.write` is not a hack here, it is the property the whole thing rests on: it
-//      REPLACES the page while keeping the JavaScript realm, so the shims installed below survive into
-//      loomd's own page - which then believes it is talking to a server.
-//   3. THE SHIMS. `window.fetch`, `window.WebSocket` and same-origin link clicks go over the tunnel. Anything
+//   2. THE HAND-OFF. THE PAGE LIVES IN A SAME-ORIGIN IFRAME OF THE SHELL'S OWN DOCUMENT, and a switch is a
+//      NAVIGATION of that frame. The shell sets the frame's `src`, the worker carries that request down the
+//      tunnel (`sw.ts`, which splices `frame.js` into the frame's document), and the document that was
+//      there - with its timers, its sockets and its listeners - is gone, because a navigation is a new realm.
+//      `document.write` was the hand-off before this one and it is why this one exists: it KEPT the realm, so
+//      the document's own script had to be renamed to run a second time (`freshScripts`) and everything the
+//      old page owned outlived the page. A fresh document needs neither.
+//   3. THE SHIMS. In the SHELL's window `fetch` and `WebSocket` go over the tunnel. Anything
 //      else is left alone: a request or a socket to another origin is not ours to carry. The WebSocket is
 //      the one that is not a rewrite of a call: the browser owns a real socket's handshake, so the page's
 //      `new WebSocket("/ws")` is answered by a class of ours that does the handshake itself, as one upgrade
 //      exchange on the tunnel (`relay/peer_ws.ts`), and the tunnel's OWN socket to the relay is dialled with
 //      the real class, captured before the global is replaced.
-//   4. THE WORKER. A page written into the document names URLs, and the browser fetches them from the relay's
+//   4. THE WORKER. A page IN THE FRAME names URLs, and the browser fetches them from the relay's
 //      origin, which knows nothing about loomd. `sw.ts` answers those requests by asking a window that holds the
 //      tunnel - this one - and this file is that window's half: it registers the worker, waits for it to control
-//      the page, and answers `hold?` and request messages down the tunnel.
+//      the page, and answers `hold?` and request messages down the tunnel. It is also the only place this shell
+//      SEES the page it is showing: the frame's own document, and everything the page asks for, arrives here.
 //   5. HONESTY. Every state the link can be in has a sentence on the screen, and a drop is never silent.
 //      A phone that slept must not look like a phone that is working.
 import { type KeyStoreFactory } from "../peer_key.ts";
@@ -41,7 +45,7 @@ import {
   type RelayPairing,
   savePairing,
 } from "../peer_key.ts";
-import type { LoomDocument, LoomElement, LoomEvent, LoomLocation, LoomStorage } from "./dom.ts";
+import type { LoomDocument, LoomElement, LoomLocation, LoomStorage } from "./dom.ts";
 
 /**
  * THE FIVE GLOBALS THIS PAGE RUNS ON, declared here and nowhere else.
@@ -336,18 +340,27 @@ interface Tunnel {
   origin: string;
   jar: ReturnType<typeof cookieJar>;
   /**
-   * THE PAGE CURRENTLY WRITTEN INTO THE DOCUMENT, or null while there is none.
+   * THE PAGE THE FRAME IS SHOWING, or null while there is none.
    *
    * It is not bookkeeping, it is the difference between a page and a page that reloads itself once a second:
    * the ticker drives the link and is the only thing that can notice the link came back, so without this it
-   * would re-fetch and re-write the same page on every tick. A load that FAILS leaves it alone, which is what
-   * makes the retry happen by itself.
+   * would navigate the frame at the same address on every tick. A load that FAILS leaves it alone, which is
+   * what makes the retry happen by itself.
    */
   showing: string | null;
   /**
-   * HOW MANY DOCUMENTS THIS SHELL HAS WRITTEN, and how many times the address moved without it. Both are
-   * said on the page it writes (see `loadPanel`) rather than kept here: a phone's evidence has to be on
-   * the screen, because a phone has no console.
+   * WHERE THIS SHELL HAS SENT THE FRAME AND NOT SEEN IT ARRIVE YET, or null.
+   *
+   * The empty half of `showing`: setting a frame's `src` returns before the browser has asked for anything,
+   * so "this shell asked for a page" needs a second name for the time between the two - or the ticker, which
+   * sees `showing` still null a second later, sends the frame to the same address again, and again.
+   */
+  navigating: string | null;
+  /**
+   * HOW MANY PAGES THIS SHELL HAS SHOWN, and how many times the address moved without it. Both are said on
+   * the shell's own document rather than kept here: a phone's evidence has to be on the screen, because a
+   * phone has no console. `writes` is written on the shell's body, which the page cannot see and does not
+   * need: every page this shell shows is a NEW document, so none of them is ever written over a live reader.
    */
   writes: number;
   /** Times the address bar moved and this shell did NOT move it: a page labelling itself, never a load. */
@@ -359,17 +372,21 @@ interface Tunnel {
   /** True once a request the written page is built from failed for good; cleared when a page is written. */
   lostMidLoad: boolean;
   /**
-   * HOW MANY TIMES THE WRITTEN PAGE'S OWN SCRIPT HAS CALLED `fetch` (see the fetch shim).
+   * HOW MANY TIMES THE PAGE THIS SHELL IS SHOWING HAS ASKED FOR SOMETHING - the shell's one liveness signal
+   * for it.
    *
-   * This is the shell's one liveness signal for the page it wrote, and it is deliberately the PAGE's calls and
-   * not the tunnel's traffic: the browser loads a page's own files itself (through the service worker, see
-   * `answerWorker`) and may take them from its HTTP cache without asking anything, so "the tunnel carried a
-   * request" is not the same statement as "the page's script is running". Every page loomd serves polls the
-   * panel with `fetch` (its own script, on a 3s timer), so a written page that has not called this once is a
+   * It is deliberately the PAGE's requests and not the tunnel's traffic: the browser loads a page's own files
+   * itself (through the service worker) and may take them from its HTTP cache, so "the tunnel carried a
+   * request" is not the same statement as "the page's script is running". The count is added up from the two
+   * places a page's request can reach this shell: its `fetch` in the SHELL's window (the fetch shim, which is
+   * what a page that IS the shell's document uses) and every request the worker carries here on behalf of the
+   * FRAME (`answerWorker` - its scripts, its styles, its polls, and not the document itself, which is this
+   * shell pointing the frame at an address and says nothing about the page's script). Every page loomd serves polls
+   * the panel with `fetch` (its own script, on a 3s timer), so a page that has not asked for anything is a
    * page whose script never started.
    */
-  pageFetches: number;
-  /** `pageFetches` as of the last write, and how many ticks in a row it has not moved. */
+  pageAsks: number;
+  /** `pageAsks` as of the last page that landed, and how many ticks in a row it has not moved. */
   quietAt: number;
   quietTicks: number;
   /** How many times this shell has written a page again because it never came alive, and whether it gave up. */
@@ -393,9 +410,11 @@ function installFetchShim(held: Tunnel): void {
       location.href,
     );
     if (url.origin !== location.origin) return await real(input as RequestInfo, init);
-    // THE PAGE IS ALIVE: something ON the page called `fetch`, which only the page's own script does (the shell
-    // asks the tunnel directly). See `Tunnel.pageFetches` and the ticker's quiet guard.
-    held.pageFetches++;
+    // SOMETHING IN THIS WINDOW IS ALIVE: a same-origin `fetch` from the shell's own document - which only a
+    // page that IS that document does (the shell asks the tunnel directly), and a page in the frame reaches
+    // the shell through the worker instead (see `answerWorker`). See `Tunnel.pageAsks` and the ticker's
+    // quiet guard.
+    held.pageAsks++;
     const target = url.pathname + url.search;
     // READ ONCE, BEFORE THE RETRY: a body that is a stream or a `Request` can be consumed a single time, and
     // the second attempt must send the same bytes the first one did.
@@ -660,8 +679,9 @@ const PARTIAL_PAGE =
  * script replaces it - so a page whose script never started LOOKS loaded and says nothing else, forever. That
  * is the one failure a reader cannot tell from a slow connection, and the shell is the only thing in the
  * system that can (it holds the tunnel the page would have to ask through). Measured on a phone: from a
- * session to `/settings` and back, the page arrived and its script never ran at all (see `freshScripts`
- * for why). Said on the banner, and the page is written again.
+ * session to `/settings` and back, the page's script never ran at all (the shell was writing the page over
+ * the live document, so its module had already been evaluated - see `freshScripts`, which is gone: a page in
+ * a frame is a new document every time). Said on the banner, and the page is loaded again.
  */
 const INERT_PAGE =
   "This page's own script has not started, so nothing on it is connected. Writing it again.";
@@ -675,6 +695,9 @@ const INERT_TRIES = 2;
 
 /** One request from the worker, answered down the tunnel and streamed back over the port it brought. */
 async function answerWorker(held: Tunnel, req: WorkerRequest, port: MessagePort): Promise<void> {
+  // A FRAME'S DOCUMENT, rather than one of its subresources or one of its frames: the kinds this shell has to
+  // read a status and an address out of (the door, and what the ticker calls the page on screen).
+  const framed = req.dest === "iframe" || req.dest === "frame";
   let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   let cancelled = false;
   port.onmessage = (event: MessageEvent) => {
@@ -689,8 +712,26 @@ async function answerWorker(held: Tunnel, req: WorkerRequest, port: MessagePort)
       headers: req.headers,
       body: req.body === null ? null : new Uint8Array(req.body),
     };
+    // THE PAGE IN THE FRAME IS ALIVE: everything it asks for arrives here - its modules, its styles, its own
+    // polls - and that, and not the tunnel's traffic, is what says its script started (see `Tunnel.pageAsks`).
+    // Its DOCUMENT is the exception: that request is this shell pointing the frame at an address, which says
+    // nothing at all about the page's script.
+    if (!framed) held.pageAsks++;
     const answer = await exchange(held, sent, req.target, false);
     port.postMessage({ t: "head", status: answer.status, headers: answer.headers });
+    // A 401 IS AN INSTRUCTION, AND THIS SHELL IS THE ONLY THING THAT CAN FOLLOW IT. loomd answers an unpaired
+    // browser with a sentence that says to open `/pairing` and type the six digits - and on a phone there is
+    // no address bar that can take that step, because a path with no device id in it never reaches the device
+    // at all. So the page the tunnel DID carry is what opens the door: one hop, once, and only from a 401 on
+    // the frame's OWN document, which is the one this shell sent it to (`navigating`); a 401 from a frame
+    // inside the page is the page's business.
+    if (framed && held.navigating !== null && answer.status === 401 && req.target !== PAIR_PATH) {
+      // THE DOOR IS A DESTINATION, AND THE ADDRESS BAR HAS TO SAY SO before the frame gets there: the ticker
+      // asks one question - is the page on screen the page the URL names? - and a hop that left the URL at
+      // `/` would answer no on every tick, which is the page that flashed once a second on 2026-10-08.
+      history.replaceState(null, "", PAIR_PATH);
+      showFrame(held, PAIR_PATH);
+    }
     reader = answer.body.getReader();
     for (;;) {
       const next = await reader.read();
@@ -707,6 +748,9 @@ async function answerWorker(held: Tunnel, req: WorkerRequest, port: MessagePort)
         held.lostMidLoad = true;
         draw(held);
       }
+      // THE FRAME'S OWN DOCUMENT COULD NOT BE CARRIED. The ticker's retry is the recovery, and it can only
+      // retry what it knows is no longer on its way - see `Tunnel.navigating`.
+      if (framed && held.navigating !== null) held.navigating = null;
     }
   } finally {
     port.close();
@@ -716,165 +760,104 @@ async function answerWorker(held: Tunnel, req: WorkerRequest, port: MessagePort)
 // --- the hand-off -----------------------------------------------------------------------------------
 
 /**
- * A NEW NAME FOR THE SCRIPT OF EVERY PAGE THIS SHELL WRITES, AND WHY IT IS NOT BOOKKEEPING (2026-10-09, a phone).
+ * THE FRAME THE PAGE LIVES IN, created the first time this shell shows a page.
  *
- * `document.open()` REPLACES A DOCUMENT'S CONTENT AND NOT THE DOCUMENT, which is exactly what this shell
- * relies on for the realm and the shims - and it is also why an in-shell navigation left loomd's own page
- * INERT: **a `<script type="module" src="X">` whose URL the document has already fetched and evaluated is
- * neither fetched nor run again**, so the second page written into this document kept the server's
- * `loading…` and never opened its socket ("from settings back to the session page hangs on loading; a full
- * refresh gets in"). A refresh works because a real navigation makes a NEW document, and a new module map.
+ * An `<iframe>` OF THE SHELL'S OWN DOCUMENT, and not a second window: same-origin, so the address it landed
+ * on is readable (`frameWhere`), so `frame.js` hands the document in it the tunnel's own WebSocket class,
+ * and so every request it makes is answered by this same shell (`answerWorker`).
  *
- * Measured in headless Chrome, one document, `document.write` twice: the same external module URL ran once
- * and was never even requested again (the page's status stayed at the server's text); the same bytes with a
- * different query ran again; a CLASSIC script and an INLINE module both ran every time. That last row is why
- * only the conversation page was ever affected: loomd serves its script as a file
- * (`page_assets.ts`: `/assets/session.<hash>.js` behind `immutable`), while the home and settings pages'
- * scripts are classic.
+ * A SWITCH IS A NAVIGATION OF THIS ELEMENT, and that is the whole design. A navigation makes a new document
+ * and a new realm, so the page that was there - its timers, its sockets, its listeners, the module map that
+ * made its script run once - goes with it. That is the property `document.write` could NOT give (it kept the
+ * realm), and the reason this hand-off replaced it: a written page's script had to be renamed to run a
+ * second time (`freshScripts`), and everything the page it replaced still owned outlived it.
  *
- * So the marker is the write ordinal, and the cost is one re-download of the page's own script per in-shell
- * navigation - which is what a browser navigation costs anyway, and less than a page that cannot connect.
+ * `load` IS ON THE ELEMENT, and that is not bookkeeping either: it fires for every navigation the frame
+ * makes - including the ones this shell did not ask for, a link inside the page and Back - and each of
+ * those is a moment the address bar and the ticker's one question have to be told about.
  */
-export function freshScripts(html: string, write: number): string {
-  return html.replace(
-    // A SPACE IS ALLOWED after the angle bracket, which is also why this line does not spell the tag's name out:
-    // this shell's own page is asserted to hold exactly ONE script tag, counted in the BYTES OF THE BUNDLE
-    // (relay_peer_page_test.ts), and a comment travels in there.
-    /(<\s*script\b[^>]*?\bsrc\s*=\s*)("([^"]*)"|'([^']*)')/gi,
-    (
-      whole,
-      prefix: string,
-      quoted: string,
-      double: string | undefined,
-      single: string | undefined,
-    ) => {
-      const src = double ?? single ?? "";
-      if (src === "") return whole;
-      const mark = src.includes("?") ? "&" : "?";
-      const quote = quoted[0];
-      return prefix + quote + src + mark + "loomwrite=" + write + quote;
-    },
-  );
-}
-
-/** Write loomd's page over ours, keeping the realm - and therefore keeping the shims. */
-function writeDocument(html: string): void {
-  document.open();
-  document.write(html);
-  document.close();
+function frameFor(held: Tunnel): LoomElement | null {
+  const found = document.getElementById("loom-frame");
+  if (found !== null) return found;
+  const box = document.createElement("iframe");
+  box.id = "loom-frame";
+  box.addEventListener("load", () => arrived(held, box));
+  document.body.appendChild(box);
+  return box;
 }
 
 /**
- * REINSTALLED AFTER EVERY WRITE, because `document.open()` drops the document's listeners with its markup.
- * Two things: the banner (so a later drop is still visible on loomd's own page) and same-origin links, which
- * a browser would otherwise navigate to the SHELL's origin rather than down the tunnel.
+ * SEND THE FRAME TO AN ADDRESS. Setting `src` returns before the browser has asked for anything, so this is
+ * "the shell asked for this page" and not "the page is up": `navigating` holds the address until the frame's
+ * own `load` says it landed, and the ticker sends it nowhere twice inside that window.
  */
-function installPage(held: Tunnel, load: (target: string) => Promise<void>): void {
-  const banner = document.createElement("div");
-  banner.id = "loom-banner";
-  banner.hidden = true;
-  document.body.appendChild(banner);
-  document.addEventListener("click", (event: LoomEvent) => {
-    // A LINK THE PAGE ALREADY HANDLED IS NOT A NAVIGATION: the panel's app tabs are anchors whose own click
-    // opens the app in its frame, and following them as well replaced the whole panel with the app's page.
-    if (event.defaultPrevented === true) return;
-    const anchor = event.target?.closest("a") ?? null;
-    if (anchor === null) return;
-    const href = anchor.getAttribute("href") ?? "";
-    if (href === "" || href.startsWith("#") || anchor.target === "_blank") return;
-    const url = new URL(href, location.href);
-    if (url.origin !== location.origin) return;
-    event.preventDefault();
-    history.pushState(null, "", url.pathname + url.search);
-    // The page on screen is no longer the one the URL names, so the ticker's own guard is told before the
-    // fetch starts: if this load fails, the next tick tries again rather than leaving a stale page under a
-    // new URL.
-    held.showing = null;
-    void load(url.pathname + url.search);
-  });
-  // BACK AND FORWARD, in the other direction. `popstate` is a `window` event and there is no `window` in a
-  // module scope, so it goes on through `globalThis` - and only if the document's realm has one, because the
-  // fake DOM the tests run this file in registers nothing and must not be lied to about it.
-  const onPop = globals()["addEventListener"];
-  if (typeof onPop === "function") {
-    (onPop as (type: string, handler: () => void) => void).call(globalThis, "popstate", () => {
-      held.showing = null;
-      void load(location.pathname + location.search);
-    });
+function showFrame(held: Tunnel, target: string): void {
+  const box = frameFor(held);
+  if (box === null) return;
+  held.showing = null;
+  held.navigating = target;
+  box.src = target;
+}
+
+/**
+ * THE PAGE LANDED: the one moment the frame's address is readable, and therefore the one place the shell's
+ * two names for the page on screen - `showing`, and the address bar - are brought up to date.
+ */
+function arrived(held: Tunnel, box: LoomElement): void {
+  const at = frameWhere(box) ?? held.navigating;
+  held.navigating = null;
+  if (at === null) return;
+  held.showing = at;
+  held.lostMidLoad = false;
+  // THE QUIET CLOCK STARTS NOW: from here, a page that asks for nothing is a page whose script never ran.
+  held.quietAt = held.pageAsks;
+  held.quietTicks = 0;
+  held.writes++;
+  // WHAT THIS SHELL HAS SHOWN, said on the SHELL's own document. It is NOT for the page: every page this
+  // shell shows is a new document, so none of them is ever written over a live reader, and the mark a page
+  // would have read to tell the two apart (`relayWrites`, loomd's reader-position logic) is deliberately
+  // not put on the page's body at all.
+  if (document.body.dataset !== undefined) {
+    document.body.dataset.relayWrites = String(held.writes);
+    document.body.dataset.relayRelabels = String(held.relabels);
+  }
+  // AND THE ADDRESS BAR NAMES IT. `replaceState` and not `pushState`: the browser has already made the
+  // history entry this navigation is - a frame's navigation is one, and it is the entry Back returns
+  // through - and a second entry per switch would make Back walk the same page twice.
+  history.replaceState(null, "", at);
+  draw(held);
+}
+
+/** Where a frame landed, as its own window says: readable because the shell's frames are same-origin. */
+function frameWhere(box: LoomElement): string | null {
+  try {
+    const href = box.contentWindow?.location?.href ?? "";
+    // A FRAME WITH NOTHING IN IT IS NOT A PLACE. Chrome emits a navigation for a frame's empty document
+    // ("about:blank") around a real one, and `about:blank` has a `pathname`, so reading it as the landed
+    // address would put the word "blank" in the address bar; null says "use the address this shell sent it to".
+    if (href === "" || href === "about:blank") return null;
+    const url = new URL(href);
+    return url.pathname + url.search;
+  } catch {
+    // A frame of another origin, or one whose window is not there yet. Nothing to read, and the address
+    // this shell sent it to is the honest answer (`arrived` falls back to `navigating`).
+    return null;
   }
 }
 
 // --- the page ---------------------------------------------------------------------------------------
 
-async function loadPanel(held: Tunnel, target: string): Promise<void> {
+/**
+ * SHOW A PAGE: hand its address to the frame, and say so on the shell's own line.
+ *
+ * NOTHING IS FETCHED HERE, and that is the point. The page's own document request is made by the BROWSER -
+ * which is what makes a switch a navigation and the document a new one - and it is carried by the worker
+ * (`sw.ts`), which is also where this shell reads what became of it (`answerWorker`: the 401 that opens the
+ * door, and the requests that prove the page's own script is alive).
+ */
+function loadPanel(held: Tunnel, target: string): void {
   say("Loading " + target + "…");
-  let answer: Awaited<ReturnType<typeof ask>>;
-  try {
-    answer = await ask(
-      held.tunnel,
-      { method: "GET", headers: {}, body: null },
-      target,
-      held.origin,
-      held.jar.header(),
-    );
-  } catch (err) {
-    say("That page could not be fetched over the tunnel: " + describe(err), true);
-    return;
-  }
-  held.jar.absorb(answer.headers);
-  const type = answer.headers["content-type"] ?? "";
-  const text = await new Response(answer.body).text();
-  if (answer.status !== 200 || !type.includes("text/html")) {
-    // A 401 IS AN INSTRUCTION, AND THIS PAGE IS THE ONLY THING THAT CAN FOLLOW IT. loomd answers an
-    // unpaired browser with plain text that says to open `/pairing` and type the six digits - and on a
-    // phone there is no address bar that can take that step, because a path with no device id in it never
-    // reaches the Durable Object at all (the relay answers NOT_A_DEVICE_URL) and the tunnel is the only
-    // way in. So the page the tunnel DID carry is what opens the door: one hop, once, and only from a 401.
-    //
-    // The `target !== PAIR_PATH` guard is what makes it one hop rather than a loop: if the pairing page
-    // itself came back 401 there is nothing further to follow, and the honest answer is loomd's own text.
-    // THE DOOR IS A DESTINATION, AND THE ADDRESS BAR HAS TO SAY SO. The ticker asks one question - is the
-    // page on screen the page the URL names? - and `entryPath()` reads the answer out of `location`. A hop
-    // that left the URL at `/` would put the door on screen while the URL still named the panel, so every
-    // tick would fetch `/`, get the 401 again, hop again and write the door over itself: a page that
-    // flashes once a second, which is what a phone, Chrome and Safari all showed (2026-10-08). Moving the
-    // URL with the page is the same rule a click follows, and the door page drives from there: it signs
-    // the device in, or asks for a code, and either way the next move is its own.
-    if (answer.status === 401 && target !== PAIR_PATH) {
-      history.replaceState(null, "", PAIR_PATH);
-      // AND IT SAYS SO, because the address moved without the READER: `showing` null is what tells the
-      // ticker "this shell asked for this page", so a door that fails to load is tried again on the next
-      // tick rather than being re-labelled into never being fetched at all (see the ticker).
-      held.showing = null;
-      await loadPanel(held, PAIR_PATH);
-      return;
-    }
-    // NOT A PAGE: show it as text rather than pretending it is the panel. A 403 from the door's name check
-    // is the other one this meets, and its body is a sentence that says what to do about it.
-    say(text.slice(0, 600), answer.status !== 200);
-    return;
-  }
-  // THE ADDRESS BAR IS THE PAGE'S BASE URL. A redirect followed down the tunnel (`/app/x` -> `/app/x/`) leaves
-  // the bar at the path that was asked for, and every relative URL in the page - `app.js` - then resolves one
-  // directory too high and loads nothing. Moving the bar to where the page really is is what a browser does.
-  if (answer.landed !== target) history.replaceState(null, "", answer.landed);
-  writeDocument(freshScripts(text, held.writes + 1));
-  // **THE PAGE IS TOLD WHICH WRITE IT IS.** A phone has no console, so the one piece of evidence that a
-  // document was rewritten (rather than loaded by the browser again) has to be ON the document: the
-  // page's own status row reads this (web_panel_js.ts, the diag line). Written on the body, which the
-  // document we just wrote defines; a fake document without a dataset member is left alone.
-  held.writes++;
-  if (document.body.dataset !== undefined) {
-    document.body.dataset.relayWrites = String(held.writes);
-    document.body.dataset.relayRelabels = String(held.relabels);
-  }
-  held.showing = answer.landed;
-  held.lostMidLoad = false;
-  // THE QUIET CLOCK STARTS NOW: from here, a page that never calls `fetch` is a page whose script never ran.
-  held.quietAt = held.pageFetches;
-  held.quietTicks = 0;
-  installPage(held, (next) => loadPanel(held, next));
-  draw(held);
+  showFrame(held, target);
 }
 
 /** The banner on loomd's own page: what the link is doing, when it is not simply working. */
@@ -948,12 +931,13 @@ export async function start(pairing: RelayPairing): Promise<void> {
     origin,
     jar,
     showing: null,
+    navigating: null,
     writes: 0,
     relabels: 0,
     worker: false,
     unavailable: null,
     lostMidLoad: false,
-    pageFetches: 0,
+    pageAsks: 0,
     quietAt: 0,
     quietTicks: 0,
     inertTries: 0,
@@ -985,20 +969,24 @@ export async function start(pairing: RelayPairing): Promise<void> {
   held.client = client;
   installFetchShim(held);
   installSocketShim(held, realSocket);
-  // THE FIRST PAGE, AND EVERY LATER ONE, comes through here, and there is exactly ONE reason to load one:
-  // THIS SHELL ASKED FOR IT. `showing` null is that reason -- the first load, a same-origin link (its own
-  // click handler), Back/Forward, and the hop to the door -- and `loading` stops a second fetch while the
-  // first answer is still arriving. A load that fails leaves `showing` null, so the next tick is the retry.
+  // THE FIRST PAGE, AND EVERY LATER ONE, comes through here, and there is exactly ONE reason to send the
+  // frame somewhere: THIS SHELL ASKED FOR IT. `showing` null is that reason -- the first page, and the hop to
+  // the door -- and `navigating` covers the window between setting the frame's address and the frame landing
+  // on it, in which `showing` is still null and a tick would otherwise send it there again. A load that FAILS
+  // leaves `navigating` null, so the next tick is the retry.
   //
   // **A PAGE IS ONLY EVER REPLACED BY SOMETHING THAT ASKED TO REPLACE IT.** The other half of that guard is
   // the one a phone found on 2026-10-09: an address that moved while `showing` was NOT null did not move
-  // because of the reader -- a written page labels itself (`web_panel_js.ts` takes a `?panelmsg=` back out
-  // of the address once it has shown it) -- and fetching the address then rewrites the document the reader
-  // is reading, from the top, once per tick for as long as the two disagree. Nothing on screen changes
-  // when the address moves under a page that is already the page: the address bar is this page's own
-  // LABEL, and the shell follows it instead of obeying it. A real navigation is not this case at all: it
-  // reloads the shell, which starts with `showing` null and loads the page it landed on (see installPage).
-  let loading = false;
+  // because of the reader -- a page labels itself (`web_panel_js.ts` takes a `?panelmsg=` back out of the
+  // address once it has shown it) -- and obeying the address then would take the reader off the page they are
+  // reading, once per tick for as long as the two disagree. Nothing on screen changes when the address moves
+  // under a page that is already the page: the address bar is this page's own LABEL, and the shell follows it
+  // instead of obeying it. A real navigation is not this case at all: it reloads the shell, which starts with
+  // `showing` null and shows the page it landed on.
+  //
+  // A NAVIGATION THIS SHELL DID NOT ASK FOR is neither of those and is not this loop's business: a link inside
+  // the page, and Back, navigate the frame natively, and the frame's own `load` is what tells this shell where
+  // it landed and moves the address bar to match (`arrived`).
   // A CHAIN OF `setTimeout`, NOT A `setInterval`: in a page Safari reports as hidden, a repeating interval
   // fired seven times and never again, while a timeout re-armed by its own callback went on - slower and
   // slower (one second, then four, then ten), but on (measured 2026-10-09, docs/relay-subresources.md item
@@ -1008,13 +996,10 @@ export async function start(pairing: RelayPairing): Promise<void> {
   const step = (): void => {
     client.tick();
     const want = entryPath();
-    if (held.worker && client.ready && !loading) {
-      if (held.showing === null) {
-        loading = true;
-        void loadPanel(held, want).finally(() => {
-          loading = false;
-        });
-      } else if (held.showing !== want) {
+    if (held.worker && client.ready) {
+      if (held.showing === null && held.navigating === null) {
+        loadPanel(held, want);
+      } else if (held.showing !== null && held.showing !== want) {
         // THE ADDRESS MOVED AND THIS SHELL DID NOT MOVE IT, so the page on screen moved it: relabel, do
         // not fetch (the comment above). `relabels` is the evidence that this happened at all, and it
         // reaches the reader on the page the shell wrote (see loadPanel).
@@ -1030,14 +1015,14 @@ export async function start(pairing: RelayPairing): Promise<void> {
     }
     // THE OTHER SILENCE, and the one a reader cannot tell from a slow connection: a page that ARRIVED AND NEVER
     // ASKED FOR ANYTHING. Every page loomd serves polls its own panel through `fetch` (its script, on a 3s
-    // timer), so a written page that has not called it once in QUIET_TICKS ticks did not run its own script -
-    // and this shell, which holds the tunnel the page would have had to ask through, is the only thing in the
-    // system that can notice. It is SAID on the page it wrote and the page is written again (a page written
-    // again names its script differently, so the second write is a real second chance, see `freshScripts`).
-    // Both stop after INERT_TRIES: a page that cannot come alive is not one to rewrite forever.
+    // timer), so a page that has not asked for anything in QUIET_TICKS ticks did not run its own script - and
+    // this shell, which answers every request the frame makes (`answerWorker`), is the only thing in the
+    // system that can notice. It is SAID on the shell's own line and the frame is sent to the page again -
+    // which is a real second chance, because the document it lands on is a NEW one, with an empty module map.
+    // Both stop after INERT_TRIES: a page that cannot come alive is not one to reload forever.
     if (held.showing !== null && client.ready) {
-      if (held.pageFetches !== held.quietAt) {
-        held.quietAt = held.pageFetches;
+      if (held.pageAsks !== held.quietAt) {
+        held.quietAt = held.pageAsks;
         held.quietTicks = 0;
         held.inertTries = 0;
         held.inertGaveUp = false;

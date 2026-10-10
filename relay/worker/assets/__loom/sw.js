@@ -1,7 +1,7 @@
-/* loom-relay-page-bundle build=8e31493f593fa6de - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
+/* loom-relay-page-bundle build=7835e2b1195732b0 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
 (() => {
   // relay/peer/build_id.ts
-  var WORKER_BUILD = "8e31493f593fa6de";
+  var WORKER_BUILD = "7835e2b1195732b0";
 
   // relay/peer/sw.ts
   var scope = globalThis;
@@ -28,7 +28,11 @@
   }
   function goesToTunnel(request, own) {
     const url = new URL(request.url);
-    if (url.origin !== own || isRelayPath(url.pathname)) return false;
+    if (url.origin !== own) return false;
+    if (url.pathname === "/" || url.pathname === "/index.html") {
+      return !(request.mode === "navigate" && request.destination === "document");
+    }
+    if (isRelayPath(url.pathname)) return false;
     return !(request.mode === "navigate" && request.destination === "document");
   }
   scope.addEventListener("install", (event) => event.waitUntil(scope.skipWaiting()));

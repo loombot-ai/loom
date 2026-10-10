@@ -26,11 +26,24 @@ export interface LoomElement {
   /** An anchor's own target attribute, so `_blank` can be left to the browser. */
   readonly target?: string;
   /**
-   * The data-* attributes, which this page writes exactly one of: which write of the document this is
-   * (see `loadPanel`), so the written page can tell a shell rewrite from the browser loading it again.
+   * The data-* attributes. They are the shell's OWN evidence (`loadPanel`: how many pages it has shown,
+   * and how many times the address moved without it), written on the SHELL's document and never on a
+   * page's: every page this shell shows is a new document, so no page of loomd's is ever written over.
    * OPTIONAL, because the document this runs against in the tests is a fake with no such thing.
    */
   dataset?: Record<string, string>;
+  /**
+   * A FRAME'S ADDRESS, and the whole of what this page does to a frame: set it and the frame IS that page
+   * (`relay/peer/main.ts`, `showFrame`). Only a frame element has one, and setting it is a NAVIGATION -
+   * a new document in the frame, which is what a switch is.
+   */
+  src?: string;
+  /**
+   * THE WINDOW INSIDE A SAME-ORIGIN FRAME, from which this page reads exactly one thing: the address the
+   * frame LANDED on, which is not always the one it was sent to - a redirect, a link inside the page, Back
+   * (`frameWhere`). A frame of another origin has one this page may not read, which the caller catches.
+   */
+  contentWindow?: { readonly location: LoomLocation } | null;
   addEventListener(type: string, handler: (event: LoomEvent) => void): void;
   focus(): void;
   appendChild(child: LoomElement): void;

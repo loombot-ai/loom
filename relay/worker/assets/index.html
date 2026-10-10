@@ -23,8 +23,15 @@ textarea { width: 100%; font: 14px/1.4 ui-monospace, monospace; color: var(--fg)
   border: 1px solid var(--line); border-radius: 10px; padding: 12px; word-break: break-all; }
 button { margin-top: 0.75rem; width: 100%; min-height: 48px; font-size: 1rem; font-weight: 600;
   color: #101014; background: #e8e8ec; border: 0; border-radius: 10px; }
-#loom-banner { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+#loom-banner { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1; padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
   background: #2a1d18; color: var(--bad); font-size: 0.9rem; border-top: 1px solid #4a2f24; }
+/* THE PAGE, IN A FRAME AS TALL AS THE WINDOW - and it SCROLLS ITSELF, which is the point: inside a frame the
+   page's own scrollY, innerHeight and scrollTo mean what they mean when loomd serves it directly, so the
+   reader's place is read and written in the document the reader is actually in. A frame as tall as its
+   CONTENT instead (the structure before this one) makes the SHELL's window the one that scrolls, and the
+   page's own readings are then readings of a document with nothing to scroll. See web_panel_js.ts,
+   readerParent, which tells the two apart. */
+#loom-frame { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg); }
 </style>
 </head>
 <body>
@@ -41,7 +48,7 @@ button { margin-top: 0.75rem; width: 100%; min-height: 48px; font-size: 1rem; fo
 </main>
 <div id="loom-banner" hidden></div>
 <script type="module">
-/* loom-relay-page-bundle build=8e31493f593fa6de - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
+/* loom-relay-page-bundle build=678dc281b43b82f5 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
 (() => {
   // relay/protocol.ts
   var PROTOCOL_VERSION = 1;
@@ -178,7 +185,7 @@ button { margin-top: 0.75rem; width: 100%; min-height: 48px; font-size: 1rem; fo
     }
     const counter = readU32(message, 6);
     const claimed = readU32(message, 10);
-    const arrived = message.length - HEADER_BYTES;
+    const arrived2 = message.length - HEADER_BYTES;
     if (claimed > MAX_PAYLOAD_BYTES) {
       throw new RelayProtocolError("FRAME_TOO_LARGE", where(streamId) + ": the header claims " + claimed + " bytes, over the " + MAX_PAYLOAD_BYTES + "-byte cap", {
         streamId,
@@ -188,21 +195,21 @@ button { margin-top: 0.75rem; width: 100%; min-height: 48px; font-size: 1rem; fo
         }
       });
     }
-    if (claimed > arrived) {
-      throw new RelayProtocolError("FRAME_TRUNCATED", where(streamId) + ": the header claims " + claimed + " bytes and " + arrived + " arrived", {
+    if (claimed > arrived2) {
+      throw new RelayProtocolError("FRAME_TRUNCATED", where(streamId) + ": the header claims " + claimed + " bytes and " + arrived2 + " arrived", {
         streamId,
         detail: {
           claimed,
-          arrived
+          arrived: arrived2
         }
       });
     }
-    if (claimed < arrived) {
-      throw new RelayProtocolError("FRAME_TRAILING", where(streamId) + ": the header claims " + claimed + " bytes and " + arrived + " arrived after it", {
+    if (claimed < arrived2) {
+      throw new RelayProtocolError("FRAME_TRAILING", where(streamId) + ": the header claims " + claimed + " bytes and " + arrived2 + " arrived after it", {
         streamId,
         detail: {
           claimed,
-          arrived
+          arrived: arrived2
         }
       });
     }
@@ -3557,7 +3564,7 @@ button { margin-top: 0.75rem; width: 100%; min-height: 48px; font-size: 1rem; fo
   };
 
   // relay/peer/build_id.ts
-  var WORKER_BUILD = "8e31493f593fa6de";
+  var WORKER_BUILD = "678dc281b43b82f5";
 
   // relay/peer_key.ts
   var KEY_DB = "loomd";
@@ -3823,7 +3830,7 @@ button { margin-top: 0.75rem; width: 100%; min-height: 48px; font-size: 1rem; fo
     const shimmed = async (input, init) => {
       const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href);
       if (url.origin !== location.origin) return await real(input, init);
-      held.pageFetches++;
+      held.pageAsks++;
       const target = url.pathname + url.search;
       const answer = await exchange(held, await outgoing(input, init, url), target, true);
       return toResponse(answer);
@@ -3995,6 +4002,7 @@ button { margin-top: 0.75rem; width: 100%; min-height: 48px; font-size: 1rem; fo
   var QUIET_TICKS = 8;
   var INERT_TRIES = 2;
   async function answerWorker(held, req, port) {
+    const framed = req.dest === "iframe" || req.dest === "frame";
     let reader = null;
     let cancelled = false;
     port.onmessage = (event) => {
@@ -4010,12 +4018,17 @@ button { margin-top: 0.75rem; width: 100%; min-height: 48px; font-size: 1rem; fo
         headers: req.headers,
         body: req.body === null ? null : new Uint8Array(req.body)
       };
+      if (!framed) held.pageAsks++;
       const answer = await exchange(held, sent, req.target, false);
       port.postMessage({
         t: "head",
         status: answer.status,
         headers: answer.headers
       });
+      if (framed && held.navigating !== null && answer.status === 401 && req.target !== PAIR_PATH) {
+        history.replaceState(null, "", PAIR_PATH);
+        showFrame(held, PAIR_PATH);
+      }
       reader = answer.body.getReader();
       for (; ; ) {
         const next = await reader.read();
@@ -4041,96 +4054,57 @@ button { margin-top: 0.75rem; width: 100%; min-height: 48px; font-size: 1rem; fo
           held.lostMidLoad = true;
           draw(held);
         }
+        if (framed && held.navigating !== null) held.navigating = null;
       }
     } finally {
       port.close();
     }
   }
-  function freshScripts(html, write) {
-    return html.replace(
-      // A SPACE IS ALLOWED after the angle bracket, which is also why this line does not spell the tag's name out:
-      // this shell's own page is asserted to hold exactly ONE script tag, counted in the BYTES OF THE BUNDLE
-      // (relay_peer_page_test.ts), and a comment travels in there.
-      /(<\s*script\b[^>]*?\bsrc\s*=\s*)("([^"]*)"|'([^']*)')/gi,
-      (whole, prefix, quoted, double, single) => {
-        const src = double ?? single ?? "";
-        if (src === "") return whole;
-        const mark = src.includes("?") ? "&" : "?";
-        const quote = quoted[0];
-        return prefix + quote + src + mark + "loomwrite=" + write + quote;
-      }
-    );
+  function frameFor(held) {
+    const found = document.getElementById("loom-frame");
+    if (found !== null) return found;
+    const box = document.createElement("iframe");
+    box.id = "loom-frame";
+    box.addEventListener("load", () => arrived(held, box));
+    document.body.appendChild(box);
+    return box;
   }
-  function writeDocument(html) {
-    document.open();
-    document.write(html);
-    document.close();
+  function showFrame(held, target) {
+    const box = frameFor(held);
+    if (box === null) return;
+    held.showing = null;
+    held.navigating = target;
+    box.src = target;
   }
-  function installPage(held, load) {
-    const banner = document.createElement("div");
-    banner.id = "loom-banner";
-    banner.hidden = true;
-    document.body.appendChild(banner);
-    document.addEventListener("click", (event) => {
-      if (event.defaultPrevented === true) return;
-      const anchor = event.target?.closest("a") ?? null;
-      if (anchor === null) return;
-      const href = anchor.getAttribute("href") ?? "";
-      if (href === "" || href.startsWith("#") || anchor.target === "_blank") return;
-      const url = new URL(href, location.href);
-      if (url.origin !== location.origin) return;
-      event.preventDefault();
-      history.pushState(null, "", url.pathname + url.search);
-      held.showing = null;
-      void load(url.pathname + url.search);
-    });
-    const onPop = globals()["addEventListener"];
-    if (typeof onPop === "function") {
-      onPop.call(globalThis, "popstate", () => {
-        held.showing = null;
-        void load(location.pathname + location.search);
-      });
-    }
-  }
-  async function loadPanel(held, target) {
-    say("Loading " + target + "\u2026");
-    let answer;
-    try {
-      answer = await ask(held.tunnel, {
-        method: "GET",
-        headers: {},
-        body: null
-      }, target, held.origin, held.jar.header());
-    } catch (err) {
-      say("That page could not be fetched over the tunnel: " + describe2(err), true);
-      return;
-    }
-    held.jar.absorb(answer.headers);
-    const type = answer.headers["content-type"] ?? "";
-    const text = await new Response(answer.body).text();
-    if (answer.status !== 200 || !type.includes("text/html")) {
-      if (answer.status === 401 && target !== PAIR_PATH) {
-        history.replaceState(null, "", PAIR_PATH);
-        held.showing = null;
-        await loadPanel(held, PAIR_PATH);
-        return;
-      }
-      say(text.slice(0, 600), answer.status !== 200);
-      return;
-    }
-    if (answer.landed !== target) history.replaceState(null, "", answer.landed);
-    writeDocument(freshScripts(text, held.writes + 1));
+  function arrived(held, box) {
+    const at = frameWhere(box) ?? held.navigating;
+    held.navigating = null;
+    if (at === null) return;
+    held.showing = at;
+    held.lostMidLoad = false;
+    held.quietAt = held.pageAsks;
+    held.quietTicks = 0;
     held.writes++;
     if (document.body.dataset !== void 0) {
       document.body.dataset.relayWrites = String(held.writes);
       document.body.dataset.relayRelabels = String(held.relabels);
     }
-    held.showing = answer.landed;
-    held.lostMidLoad = false;
-    held.quietAt = held.pageFetches;
-    held.quietTicks = 0;
-    installPage(held, (next) => loadPanel(held, next));
+    history.replaceState(null, "", at);
     draw(held);
+  }
+  function frameWhere(box) {
+    try {
+      const href = box.contentWindow?.location?.href ?? "";
+      if (href === "") return null;
+      const url = new URL(href);
+      return url.pathname + url.search;
+    } catch {
+      return null;
+    }
+  }
+  function loadPanel(held, target) {
+    say("Loading " + target + "\u2026");
+    showFrame(held, target);
   }
   function draw(held) {
     if (held.client === null) return;
@@ -4178,12 +4152,13 @@ button { margin-top: 0.75rem; width: 100%; min-height: 48px; font-size: 1rem; fo
       origin,
       jar,
       showing: null,
+      navigating: null,
       writes: 0,
       relabels: 0,
       worker: false,
       unavailable: null,
       lostMidLoad: false,
-      pageFetches: 0,
+      pageAsks: 0,
       quietAt: 0,
       quietTicks: 0,
       inertTries: 0,
@@ -4214,19 +4189,15 @@ button { margin-top: 0.75rem; width: 100%; min-height: 48px; font-size: 1rem; fo
     held.client = client;
     installFetchShim(held);
     installSocketShim(held, realSocket);
-    let loading = false;
     let beat;
     let stopped = false;
     const step = () => {
       client.tick();
       const want = entryPath();
-      if (held.worker && client.ready && !loading) {
-        if (held.showing === null) {
-          loading = true;
-          void loadPanel(held, want).finally(() => {
-            loading = false;
-          });
-        } else if (held.showing !== want) {
+      if (held.worker && client.ready) {
+        if (held.showing === null && held.navigating === null) {
+          loadPanel(held, want);
+        } else if (held.showing !== null && held.showing !== want) {
           held.relabels++;
           if (document.body.dataset !== void 0) {
             document.body.dataset.relayRelabels = String(held.relabels);
@@ -4235,8 +4206,8 @@ button { margin-top: 0.75rem; width: 100%; min-height: 48px; font-size: 1rem; fo
         }
       }
       if (held.showing !== null && client.ready) {
-        if (held.pageFetches !== held.quietAt) {
-          held.quietAt = held.pageFetches;
+        if (held.pageAsks !== held.quietAt) {
+          held.quietAt = held.pageAsks;
           held.quietTicks = 0;
           held.inertTries = 0;
           held.inertGaveUp = false;

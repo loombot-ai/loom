@@ -2745,12 +2745,22 @@ var atBottom = true;
 // answer is a reading of a document with nothing to scroll -- TRUE wherever they are standing -- so atBottom
 // never leaves its initial true and every new message takes a reader who was up to the live edge.
 //
-// window.frameElement is the whole test, and it needs nothing from the shell: null in a top document, the
-// element when this page IS a frame. The shell's frames are same-origin, so the parent is readable; a frame
-// that is not ours to read throws on the access, and is left alone rather than guessed at.
+// **THE QUESTION IS WHICH WINDOW SCROLLS, AND THE ANSWER IS NOT SIMPLY "THE PARENT".** The relay puts this
+// page in a frame AS TALL AS THE WINDOW (relay/peer/main.ts), and a page in THAT frame scrolls ITSELF: its
+// own scrollY, innerHeight and scrollTo mean exactly what they mean when loomd serves it directly, which is
+// also the no-frame branch below (and the direct path, where frameElement is null).
+//
+// The frame that DOES make the parent the reader's window is one as tall as its CONTENT: nothing inside it
+// ever scrolls, its innerHeight is the height of the frame rather than the window the reader is looking
+// through, and a scrollTo taken here moves nobody. What tells the two apart is the question that decides it
+// anyway - HAS THE PARENT ANYTHING TO SCROLL? - asked of the parent's own document, which the shell's frames
+// allow because they are same-origin. A frame that is not ours to read throws on the access, and is left
+// alone rather than guessed at.
 var readerParent = (function () {
   try {
-    return frameElement ? parent : null;
+    if (!frameElement) return null;
+    var shell = parent.document.body;
+    return shell && shell.scrollHeight > parent.innerHeight ? parent : null;
   } catch (e) {
     return null;
   }
@@ -2904,9 +2914,10 @@ function readerMoved() {
   readerRemember();
 }
 addEventListener("scroll", readerMoved);
-// **AND WHEN THIS PAGE IS THE SHELL'S FRAME, THE SHELL'S WINDOW IS THE ONLY ONE THAT SCROLLS**, so its
-// events are the only ones that can say where the reader is. Without this line the reading above is taken
-// only from a window nothing scrolls, and the reader's own scrolling never reaches atBottom.
+// **AND WHEN THE READER IS SCROLLING SOMEBODY ELSE'S WINDOW** - a frame as tall as its content, where the
+// PARENT is the window on screen - the parent's events are the only ones that can say where the reader is,
+// and this line is the second place they arrive. It is not needed for the relay's own frame, which scrolls
+// itself and reports its scrolling here like any other document.
 if (readerParent) readerParent.addEventListener("scroll", readerMoved);
 // composed -- it is not the person saying send. Measured in headless Chrome over CDP
 // (Input.imeSetComposition, then Enter): the keydown arrives as key "Enter", keyCode 229, isComposing

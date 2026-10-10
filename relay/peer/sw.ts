@@ -87,6 +87,10 @@ const FORWARDED = ["accept", "content-type", "range", "if-none-match", "if-modif
  * THE PATHS THAT ARE THE RELAY'S, not loomd's: the shell itself, this worker and the files beside it, and the
  * tunnel endpoints (a WebSocket upgrade never reaches a worker, but a plain GET to one would). Every other path
  * on this origin is loomd's, which is why the relay's own names all live under one prefix.
+ *
+ * "/" IS THE EXCEPTION `goesToTunnel` MAKES, and it is why this function is not the whole answer: "/" is a page
+ * loomd serves AND the address the shell itself is written at, and only the request's destination can say which
+ * one is being asked for.
  */
 export function isRelayPath(pathname: string): boolean {
   return pathname === "/" || pathname === "/index.html" || pathname.startsWith("/__loom/") ||
@@ -103,7 +107,18 @@ export function goesToTunnel(
   own: string,
 ): boolean {
   const url = new URL(request.url);
-  if (url.origin !== own || isRelayPath(url.pathname)) return false;
+  if (url.origin !== own) return false;
+  // THE ONE RELAY NAME THAT IS ALSO A PAGE LOOMD SERVES, and the destination is what tells them apart. A
+  // phone's bookmark is "/", the shell is written at "/", and loomd's own HOME PAGE is addressed "/" too - so
+  // the same URL means two different documents. A TOP-LEVEL document navigation is the shell's (nothing else
+  // may ever answer it; there is no window alive to do it). A FRAME's navigation to "/" is loomd's, exactly as
+  // the app panel's frame names "/apps/<id>/" - and so is any subresource fetch of "/", which is what the
+  // shell's own wrote-into-the-document days did by hand. Before the shell kept the page in a frame, a frame
+  // asking for "/" got the SHELL, and the page it was supposed to show was inside the shell's own page.
+  if (url.pathname === "/" || url.pathname === "/index.html") {
+    return !(request.mode === "navigate" && request.destination === "document");
+  }
+  if (isRelayPath(url.pathname)) return false;
   return !(request.mode === "navigate" && request.destination === "document");
 }
 

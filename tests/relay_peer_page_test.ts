@@ -38,14 +38,48 @@ class FakeElement implements LoomElement {
   readonly children: FakeElement[] = [];
   readonly clicks: ((event: LoomEvent) => void)[] = [];
   readonly submits: ((event: LoomEvent) => void)[] = [];
+  /** The frame's own load, which is what the shell hears when a navigation lands (`Rig.land`). */
+  readonly loads: ((event: LoomEvent) => void)[] = [];
+  /** EVERY ADDRESS THIS FRAME WAS SENT TO, in order: the shell shows a page by setting this, so it is the
+   * whole record of what it showed. A switch is one more entry, and a tick that does nothing adds none. */
+  readonly navigations: string[] = [];
+  /** The window inside the frame. A browser has one as soon as the navigation starts, at the address it is
+   * going to; where it LANDS is what `land` says, which is the value the shell reads. */
+  contentWindow:
+    | { location: { href: string; origin: string; pathname: string; search: string } }
+    | null = null;
 
   constructor(tag: string) {
     this.tag = tag;
   }
 
+  get src(): string {
+    return this.navigations[this.navigations.length - 1] ?? "";
+  }
+
+  /** SETTING A FRAME'S ADDRESS IS A NAVIGATION: the frame is at the new address at once, document or not. */
+  set src(value: string) {
+    this.navigations.push(value);
+    this.landed(value);
+  }
+
+  /** Where the frame ended up: the address it was sent to, unless a test says it landed somewhere else. */
+  landed(url: string): void {
+    const at = new URL(url, "https://phone.example/");
+    this.contentWindow = {
+      location: {
+        href: at.href,
+        origin: at.origin,
+        pathname: at.pathname,
+        search: at.search,
+      },
+    };
+  }
+
   addEventListener(type: string, handler: (event: LoomEvent) => void): void {
     if (type === "click") this.clicks.push(handler);
     if (type === "submit") this.submits.push(handler);
+    if (type === "load") this.loads.push(handler);
   }
 
   focus(): void {}
@@ -77,8 +111,19 @@ interface FakePage {
 function fakePage(): FakePage {
   const nodes = new Map<string, FakeElement>();
   const created: FakeElement[] = [];
+  // THE SHELL'S OWN MARKUP, which is where every one of these comes from (relay/peer_page.ts). The banner is
+  // in it and not made by the script any more: it is drawn on the SHELL's document, over the frame, because
+  // the page it warns about is a document this shell no longer writes.
   for (
-    const id of ["loom-status", "loom-limits", "loom-form", "loom-key", "loom-save", "loom-note"]
+    const id of [
+      "loom-status",
+      "loom-limits",
+      "loom-form",
+      "loom-key",
+      "loom-save",
+      "loom-note",
+      "loom-banner",
+    ]
   ) {
     const el = new FakeElement("div");
     el.id = id;
@@ -183,6 +228,16 @@ interface Rig {
   readonly worker: ReturnType<typeof fakeWorkerContainer> | undefined;
   readonly restore: () => void;
   device(handler: StreamDoor): DeviceEnd;
+  /** THE FRAME the shell shows its pages in, or null while it has shown none. */
+  readonly frame: () => FakeElement | null;
+  /** THE PAGE ARRIVES: the frame's own load, which is the moment the shell reads where it landed. */
+  readonly land: (url?: string) => void;
+  /**
+   * ONE REQUEST AS THE SERVICE WORKER MAKES IT, answered down the tunnel by the shell (`answerWorker`).
+   * This is the only way anything the frame loads reaches this shell: the browser makes the request, the
+   * worker carries it, and the shell holds the tunnel. It is how a test says "the device answered this".
+   */
+  readonly ask: (target: string, dest: string) => Promise<number>;
 }
 
 class FakeSocket {
@@ -367,6 +422,8 @@ async function runPage(
   // event loop and not in a microtask.
   await settle();
   await new Promise((resolve) => setTimeout(resolve, 25));
+  const frame = (): FakeElement | null =>
+    (page.document.getElementById as (id: string) => FakeElement | null)("loom-frame");
   return {
     page,
     pipe,
@@ -376,6 +433,45 @@ async function runPage(
     everySecond: async () => {
       for (const fn of timers.splice(0)) fn();
       await settle();
+    },
+    frame,
+    // THE BROWSER'S HALF OF A NAVIGATION, which no code under test does: the frame's document arrives, and
+    // the frame's own load is what the shell hears it by (relay/peer/main.ts, `arrived`). `url` is where it
+    // landed when that is not where it was sent (a redirect, a link inside the page, Back).
+    land: (url?: string) => {
+      const el = frame();
+      if (el === null) throw new Error("no frame: the shell has not shown a page");
+      if (url !== undefined) el.landed(url);
+      for (const fn of [...el.loads]) fn({} as LoomEvent);
+    },
+    // THE WORKER'S HALF OF A REQUEST, which is what `sw.ts` does in a browser: ask every window which one
+    // holds the tunnel ("hold?", over a fresh port), then send the request to the one that says yes.
+    ask: async (target: string, dest: string): Promise<number> => {
+      const channel = new MessageChannel();
+      let status = 0;
+      const head = new Promise<void>((resolve) => {
+        channel.port1.onmessage = (event: MessageEvent) => {
+          const m = event.data as { t?: string; status?: number };
+          if (m.t === "yes") return; // the shell taking the request; the answer follows
+          if (m.t === "head") {
+            status = m.status ?? 0;
+            resolve();
+          }
+        };
+      });
+      for (const handler of worker?.messages ?? []) {
+        handler({ data: { t: "hold?", build: BUILD }, ports: [channel.port2] });
+      }
+      channel.port1.postMessage({
+        t: "req",
+        method: "GET",
+        target,
+        headers: {},
+        body: null,
+        dest,
+      });
+      await head;
+      return status;
     },
     worker,
     restore,
@@ -439,13 +535,21 @@ Deno.test("page: a browser that cannot run a service worker says so and fetches 
     rig.device(answeringPage(origins)).attach();
     await rig.everySecond();
     await rig.everySecond();
-    const status = rig.page.nodes.get("loom-status")?.textContent ?? "";
-    assertStringIncludes(status, "cannot run the service worker");
+    // THE SHELL'S OWN LINE: with the banner in the markup (it is, relay/peer_page.ts) `draw` writes the
+    // sentence there, which is what a real browser shows too - it is the line that sits over the frame.
+    assertStringIncludes(
+      bannerOf(rig)?.textContent ?? "",
+      "cannot run the service worker",
+    );
     assertStringIncludes(
       rig.page.nodes.get("loom-limits")?.textContent ?? "",
       "cannot run the service worker",
     );
-    assertEquals(rig.page.written.length, 0, "no page is written that could not load its scripts");
+    assertEquals(
+      rig.page.written.length,
+      0,
+      "no document is written that could not load its scripts",
+    );
     assertEquals(origins.length, 0, "and the device is never asked for one");
   } finally {
     rig.restore();
@@ -482,11 +586,11 @@ Deno.test("page: a worker of another build is replaced, and the page waits for t
     rig.device(answeringPage(origins)).attach();
     await rig.everySecond();
     assertEquals(rig.worker?.updates, 1, "update() was asked for, once");
-    assertStringIncludes(rig.page.written.join(""), "<title>fake loomd</title>");
+    assertEquals(rig.frame()?.src, "/", "the frame is sent to the page");
     assertEquals(
-      origins.length,
+      rig.frame()?.navigations.length,
       1,
-      "and the page was fetched only after the right worker took over",
+      "and it was sent there only after the right worker took over",
     );
   } finally {
     rig.restore();
@@ -502,12 +606,12 @@ Deno.test("page: a first visit with no worker in control yet waits for it to cla
     // Real time, not `everySecond()`: that runs EVERY armed timer, and the one that gives up on the worker
     // is armed.
     await new Promise((resolve) => setTimeout(resolve, 30));
-    assertEquals(origins.length, 0, "nothing is fetched while no worker controls the page");
-    assertEquals(rig.page.written.length, 0);
+    assertEquals(rig.frame(), null, "no frame, so no page, while no worker controls the page");
+    assertEquals(origins.length, 0, "and nothing was asked of the device");
     rig.worker?.replace(BUILD);
     await new Promise((resolve) => setTimeout(resolve, 30));
     await rig.everySecond();
-    assertStringIncludes(rig.page.written.join(""), "<title>fake loomd</title>");
+    assertEquals(rig.frame()?.src, "/", "and then the page's address goes to a frame");
   } finally {
     rig.restore();
   }
@@ -521,11 +625,11 @@ Deno.test("page: a worker that stays of another build ends in a sentence that sa
     rig.device(answeringPage(origins)).attach();
     await rig.everySecond();
     await rig.everySecond();
-    assertStringIncludes(rig.page.nodes.get("loom-status")?.textContent ?? "", "Reload the page");
+    assertStringIncludes(bannerOf(rig)?.textContent ?? "", "Reload the page");
     assertEquals(
       rig.page.written.length,
       0,
-      "nothing is written that its worker would answer with a 503",
+      "no document is written that its worker would answer with a 503",
     );
     assertEquals(origins.length, 0);
   } finally {
@@ -540,10 +644,10 @@ Deno.test("page: a worker replaced under an open tab is said, not silently wrong
     rig.pipe.open();
     rig.device(answeringPage(origins)).attach();
     await rig.everySecond();
-    assertStringIncludes(rig.page.written.join(""), "<title>fake loomd</title>");
+    assertEquals(rig.frame()?.src, "/", "the page's address is in the frame");
     rig.worker?.replace("fedcba9876543210");
     await rig.everySecond();
-    // The page on screen is loomd's, and its banner is the only line of the shell that is still there.
+    // The page on screen is loomd's, and the banner over it is the shell's own line.
     const banner = rig.page.document.getElementById as (id: string) => LoomElement | null;
     assertEquals(banner("loom-banner")?.hidden, false);
     assertStringIncludes(banner("loom-banner")?.textContent ?? "", "Reload the page");
@@ -575,7 +679,7 @@ Deno.test("page: only a worker of the page's own build is told it holds the tunn
   }
 });
 
-Deno.test("page: a stored key dials, handshakes with a real device, and writes its page in", async () => {
+Deno.test("page: a stored key dials, handshakes with a real device, and shows its page", async () => {
   const origins: string[] = [];
   const rig = await runPage({
     record: { url: PEER_URL, deviceKey: "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc" },
@@ -584,19 +688,25 @@ Deno.test("page: a stored key dials, handshakes with a real device, and writes i
     assertEquals(rig.sockets.map((s) => s.url), [PEER_URL]);
     // The browser's own socket offers the relay's wire and the token the pinned key makes.
     assertEquals(rig.sockets[0].protocols, ADMISSION.protocols);
-    assertStringIncludes(rig.page.nodes.get("loom-status")?.textContent ?? "", "Reaching ");
+    assertStringIncludes(bannerOf(rig)?.textContent ?? "", "Reaching ");
     assertStringIncludes(
-      rig.page.nodes.get("loom-status")?.textContent ?? "",
+      bannerOf(rig)?.textContent ?? "",
       "relay.loombot.dev",
     );
     // The device's hello is the first thing on the wire, and it is a REAL device session that sends it.
     rig.pipe.open();
     rig.device(answeringPage(origins)).attach();
     await rig.everySecond();
-    assertStringIncludes(rig.page.nodes.get("loom-status")?.textContent ?? "", "Connected to");
-    assertStringIncludes(rig.page.written.join(""), "<title>fake loomd</title>");
-    // The door saw the relay's own name as Origin, which is what makes it a proxy and not a browser.
-    assertEquals(origins[0], "https://relay.loombot.dev");
+    // AND NOTHING IS SAID ONCE IT IS UP: a link the shell's own banner describes is a link that is NOT
+    // working (ready says nothing - see `draw`), and the status line underneath is the shell's, which the
+    // frame covers as soon as a page is up. What this test pins about the handshake is above: the socket,
+    // the protocols, and the status line while it dialled.
+    assertEquals(bannerOf(rig)?.hidden, true, "a working link says nothing on the banner");
+    // THE SHELL DOES NOT FETCH THE PAGE; it names its address and the FRAME is what loads it, through the
+    // worker (relay/peer/sw.ts). So the door is not asked for anything here at all - the request is the
+    // browser's, and the shell sees it as a worker request (see the door and the watchdog tests below).
+    assertEquals(rig.frame()?.src, "/", "the page's address is in the frame");
+    assertEquals(origins, [], "and this shell asked the device for no page of its own");
   } finally {
     rig.restore();
   }
@@ -687,19 +797,16 @@ Deno.test("page: the shim carries same-origin requests down the tunnel and leave
     rig.pipe.open();
     rig.device(answeringPage(origins)).attach();
     await rig.everySecond();
-    // The panel is on screen; now the page its script would run asks for something.
+    // The shell's own window asking for a same-origin URL: it goes down the tunnel. (The page in the FRAME
+    // does not come through this shim at all - its requests are the worker's, see `answerWorker`.)
     const answer = await fetch("/api/whatever");
     assertEquals(answer.status, 200);
     assertStringIncludes(await answer.text(), "fake loomd");
-    assertStringIncludes(origins[1], "relay.loombot.dev");
+    assertStringIncludes(origins[0], "relay.loombot.dev");
     // ANOTHER ORIGIN IS NOT OURS: it goes to the real fetch and nowhere near the tunnel.
     await fetch("https://example.com/thing");
     assertEquals(passthrough, ["https://example.com/thing"]);
-    assertEquals(
-      origins.length,
-      2,
-      "the tunnel carried the first request and the panel, and nothing else",
-    );
+    assertEquals(origins.length, 1, "the tunnel carried the same-origin request, and nothing else");
   } finally {
     rig.restore();
   }
@@ -868,51 +975,48 @@ Deno.test("page: a script cut off by a dropped link is said on the banner once t
   }
 });
 
-Deno.test("page: a same-origin link click loads down the tunnel instead of navigating to the shell", async () => {
-  const origins: string[] = [];
-  const rig = await runPage({
-    record: { url: PEER_URL, deviceKey: "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc" },
-  });
+Deno.test("page: a navigation the shell did not ask for is the frame's own, and the shell follows it", async () => {
+  // THE SHELL INTERCEPTS NOTHING ANY MORE. A same-origin link inside the page is an ordinary navigation of
+  // the frame: the browser makes the history entry and asks for the document, the worker carries it, and the
+  // frame's own `load` is what tells this shell where it landed (and moves the address bar to match). The
+  // click handler the shell used to install on its own document went with the document that held the page.
+  const rig = await runPage({ record: RECORD });
   try {
     rig.pipe.open();
-    rig.device(answeringPage(origins)).attach();
+    rig.device(answeringPage([])).attach();
     await rig.everySecond();
-    const anchor = new FakeElement("a");
-    anchor.attrs.href = "/a/7";
-    let prevented = false;
-    rig.page.clicks[rig.page.clicks.length - 1]({
-      target: anchor,
-      preventDefault: () => {
-        prevented = true;
-      },
-    });
-    await rig.everySecond();
-    assertEquals(prevented, true, "the browser's own navigation is stopped");
-    assertEquals(rig.page.pushes, ["/a/7"]);
-    assertEquals(origins[origins.length - 1], "https://relay.loombot.dev");
+    rig.land();
+    assertEquals(rig.page.clicks.length, 0, "the shell has no click handler to run");
+    // THE BROWSER NAVIGATES THE FRAME, as a click on a link would, and the new document arrives.
+    rig.frame()!.src = "/a/7";
+    rig.land();
+    assertEquals(rig.frame()!.navigations, ["/", "/a/7"], "the frame was navigated");
+    assertEquals(
+      rig.page.body.dataset.relayWrites,
+      "2",
+      "and the shell counted a second page shown",
+    );
+    assertEquals(rig.page.location.pathname, "/a/7", "and the address bar names it");
   } finally {
     rig.restore();
   }
 });
 
-Deno.test("page: the panel is written ONCE and the ticker does not reload it every second", async () => {
+Deno.test("page: the frame is sent to the page ONCE and the ticker does not send it again every second", async () => {
   // THE BUG THIS CATCHES, found by reading the ticker rather than by watching a phone: the ticker drives the
   // link and is the only thing that can notice it come back, so a guard that only stops CONCURRENT loads
-  // re-fetches and re-writes loomd's page on every tick. On a phone that is a page that reloads itself once a
-  // second, forever, with the panel's scroll position and open menu thrown away each time.
-  const origins: string[] = [];
-  const rig = await runPage({
-    record: { url: PEER_URL, deviceKey: "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc" },
-  });
+  // navigates the frame at the same address on every tick. On a phone that is a page that reloads itself once
+  // a second, forever, with the panel's scroll position and open menu thrown away each time.
+  const rig = await runPage({ record: RECORD });
   try {
     rig.pipe.open();
-    rig.device(answeringPage(origins)).attach();
+    rig.device(answeringPage([])).attach();
     await rig.everySecond();
-    assertEquals(rig.page.written.length, 1, "one page, written once");
+    rig.land();
+    assertEquals(rig.frame()!.navigations, ["/"], "the page's address, handed to the frame once");
     await rig.everySecond();
     await rig.everySecond();
-    assertEquals(rig.page.written.length, 1, "and still one page after three ticks");
-    assertEquals(origins.length, 1, "the door was asked for it once");
+    assertEquals(rig.frame()!.navigations, ["/"], "and still once after three ticks");
   } finally {
     rig.restore();
   }
@@ -922,78 +1026,51 @@ Deno.test("page: the panel is written ONCE and the ticker does not reload it eve
  * AN ADDRESS THE SHELL DID NOT MOVE IS A LABEL, NOT A LOAD (Xiaohu, 2026-10-09, on a phone through the
  * relay: "every few seconds the history jumps back to the end").
  *
- * The ticker compared the address bar with the page it had written and FETCHED whenever the two differed.
- * A written page moves its OWN address -- loomd's page takes a `?panelmsg=` back out of it once it has shown
- * the line (web_panel_js.ts, panelNoticeFromAddress) -- so the shell fetched the address the page had just
- * stripped and WROTE THE DOCUMENT AGAIN, and a freshly written document starts at the top and then goes to
- * the live edge. Over and over, for as long as the two disagreed.
+ * The ticker compared the address bar with the page on screen and LOADED whenever the two differed. A page
+ * moves its OWN address -- loomd's takes a `?panelmsg=` back out of it once it has shown the line
+ * (web_panel_js.ts, panelNoticeFromAddress) -- so the shell fetched the address the page had just stripped
+ * and showed the page again, and a document that arrives fresh starts at the top and then goes to the live
+ * edge: the history jumped to the end every few seconds, for as long as the two disagreed.
  *
- * MUTANTS, each confirmed to fail here: fetching whenever `showing` differs from the address (the old
- * guard -- the document is written again); and never loading anything at all, which the click at the end
- * is here to catch.
+ * MUTANTS, each confirmed to fail here: loading the page whenever `showing` differs from the address (the
+ * old guard -- a second navigation per tick), and never showing anything at all, which the tick's own load
+ * above is here to catch.
  */
 Deno.test("page: an address the shell did not move is a label, not a load", async () => {
-  // THE DOOR IS ASKED BY PATH, not just by origin: "was the same address fetched twice" is the whole
-  // question, and a document that was replaced is that fetch plus a write.
-  const asked: string[] = [];
-  const door = new StreamDoor({
-    door: (request) => {
-      asked.push(String(request.head.target));
-      return Promise.resolve({
-        head: { status: 200, headers: { "content-type": "text/html; charset=utf-8" } },
-        body: (async function* () {
-          yield new TextEncoder().encode("<!doctype html><title>fake loomd</title><p>hello</p>");
-        })(),
-      } as never);
-    },
-  });
-  const rig = await runPage({
-    record: { url: PEER_URL, deviceKey: "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc" },
-  });
+  const rig = await runPage({ record: RECORD });
   try {
-    // THE ADDRESS THE READER LANDED WITH carries the notice, so the page the shell writes is the one for
-    // the address WITH the parameter.
+    // THE ADDRESS THE READER LANDED WITH carries the notice, so that is the address the frame is sent to.
     rig.page.location.search = "?panelmsg=deleted%20x";
     rig.pipe.open();
-    rig.device(door).attach();
+    rig.device(answeringPage([])).attach();
     await rig.everySecond();
-    assertEquals(rig.page.written.length, 1, "the page is written once");
-    assertEquals(rig.page.body.dataset.relayWrites, "1", "and the document says which write it is");
+    assertEquals(rig.frame()?.navigations, ["/?panelmsg=deleted%20x"], "the page is shown once");
+    rig.land();
+    assertEquals(
+      rig.page.body.dataset.relayWrites,
+      "1",
+      "and the shell says so on its own document",
+    );
     // AND THE PAGE TAKES IT BACK OUT OF THE ADDRESS, which is what panelNoticeFromAddress does.
     rig.page.location.search = "";
     await rig.everySecond();
     await rig.everySecond();
-    // A SECOND WRITE IS TWO THINGS AT ONCE: the tunnel is asked for the address, and the document on
-    // screen is replaced (document.open clears `written`, so a write is the shell's own counter).
     assertEquals(
-      asked,
+      rig.frame()?.navigations,
       ["/?panelmsg=deleted%20x"],
-      "the address it had just stripped was never fetched",
+      "an address that moved by itself sends the frame nowhere",
     );
-    assertEquals(rig.page.body.dataset.relayWrites, "1", "and no second document was written");
+    assertEquals(rig.page.body.dataset.relayWrites, "1", "and no second page is shown");
+    // AND THE SAME FOR A LABEL OF ANY SHAPE: the address is the page's own, and the shell follows it.
+    rig.page.location.pathname = "/a/9";
+    await rig.everySecond();
+    await rig.everySecond();
     assertEquals(
       rig.page.body.dataset.relayRelabels,
       "1",
-      "the shell said on the page itself that the address moved by itself",
+      "the shell said on its own document that the address moved by itself",
     );
-    // A CLICK IS STILL A LOAD: the guard above must not be a ticker that has stopped loading anything.
-    const anchor = new FakeElement("a");
-    anchor.attrs.href = "/a/7";
-    rig.page.clicks[rig.page.clicks.length - 1]({ target: anchor, preventDefault: () => {} });
-    await rig.everySecond();
-    // AT LEAST ONE, not exactly one: the click loads the address itself, and a tick that lands while
-    // that load is still arriving loads it as well (a pre-existing race, in the click path only). What
-    // this is here for is the guarantee that a click is STILL a load after the guard above.
-    assert(
-      Number(rig.page.body.dataset.relayWrites) >= 2,
-      "a same-origin link still writes a new page",
-    );
-    assertEquals(
-      asked[asked.length - 1],
-      "/a/7",
-      "and the tunnel was asked for the address it named",
-    );
-    assertEquals(rig.page.pushes, ["/a/7"]);
+    assertEquals(rig.frame()?.navigations, ["/?panelmsg=deleted%20x"], "and it was not loaded");
   } finally {
     rig.restore();
   }
@@ -1022,11 +1099,14 @@ function lockedDoor(asked: string[]): StreamDoor {
   });
 }
 
-Deno.test("page: an unpaired browser is taken to the door ONCE and the door is not rewritten every tick", async () => {
+Deno.test("page: an unpaired browser is taken to the door ONCE, and no tick sends the frame back", async () => {
   // THE BUG THIS CATCHES: a 401 hopped to `/pairing` but left the address bar at `/`, so the ticker saw a page
-  // on screen that was not the page the URL named, fetched `/` again, got the 401 again and rewrote the
-  // door once a second - on a phone and in two desktop browsers. The first fix set `showing` and passed a
-  // test that never moved the address bar, which is the one thing the ticker reads.
+  // on screen that was not the page the URL named, sent the frame to `/` again, got the 401 again and showed
+  // the door once a second - on a phone and in two desktop browsers.
+  //
+  // THE 401 ARRIVES AS A WORKER REQUEST now, because the browser is what asks for the frame's document: the
+  // shell reads its status where every request for the frame arrives (`answerWorker`), which is where the hop
+  // is decided.
   const asked: string[] = [];
   const rig = await runPage({
     record: { url: PEER_URL, deviceKey: "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc" },
@@ -1035,13 +1115,28 @@ Deno.test("page: an unpaired browser is taken to the door ONCE and the door is n
     rig.pipe.open();
     rig.device(lockedDoor(asked)).attach();
     await rig.everySecond();
-    for (let i = 0; i < 5; i++) await rig.everySecond();
+    assertEquals(rig.frame()?.navigations, ["/"], "the panel is where the frame goes first");
+    assertEquals(await rig.ask("/", "iframe"), 401, "and the device answers it unpaired");
+    assertEquals(rig.frame()?.navigations, ["/", "/pairing"], "so the door is where it goes next");
     assertEquals(
       asked,
-      ["/", "/pairing"],
-      "the panel was asked for once, the door once, and then nothing",
+      ["/"],
+      "and the shell fetched nothing itself: the frame's request was the panel's",
     );
-    assertEquals(rig.page.written.length, 1, "the door was written once");
+    assertEquals(
+      await rig.ask("/pairing", "iframe"),
+      200,
+      "the frame asks for the door, and it is a page",
+    );
+    assertEquals(asked, ["/", "/pairing"], "the panel once, the door once, and then nothing");
+    rig.land();
+    for (let i = 0; i < 5; i++) await rig.everySecond();
+    assertEquals(
+      rig.frame()?.navigations,
+      ["/", "/pairing"],
+      "and no tick sends it anywhere again",
+    );
+    assertEquals(asked, ["/", "/pairing"], "the door was asked for once, and then nothing");
     assertEquals(
       rig.page.location.pathname,
       "/pairing",
@@ -1192,6 +1287,8 @@ Deno.test("page: the committed bundle is the bytes the sources make, or this tes
 
 // --- a page whose script is a FILE, as loomd's conversation page is (page_assets.ts) -----------------
 
+// A page whose script is a FILE, as loomd's conversation page is (loomd/page_assets.ts). It is not renamed,
+// added to or rewritten by anything here any more - a page is the frame's document, whole, as loomd served it.
 const END_TAG = "<" + "/scr" + "ipt>";
 const PAGE_WITH_SCRIPTS = "<!doctype html><title>fake loomd</title>" +
   '<div id="panel">hello</div>' +
@@ -1211,76 +1308,40 @@ function scriptedPage(): StreamDoor {
   });
 }
 
-/** Every script URL in a document the shell wrote, in the order they appear. */
-function scriptUrls(html: string): string[] {
-  return [...html.matchAll(/<\s*script\b[^>]*?\bsrc\s*=\s*"([^"]*)"/g)].map((one) => one[1]);
-}
-
-/** The document as this shell last wrote it: the fake `open()` clears what came before. */
-function lastWritten(rig: Rig): string {
-  return rig.page.written[rig.page.written.length - 1] ?? "";
-}
-
-/** One click on a same-origin link, delivered the way the browser delivers it. */
-function clickLink(rig: Rig, href: string): void {
-  const anchor = new FakeElement("a");
-  anchor.attrs.href = href;
-  rig.page.clicks[rig.page.clicks.length - 1]({ target: anchor, preventDefault: () => {} });
-}
-
-/** The shell's own banner on the page it wrote. */
+/** The shell's own banner, over the frame: the one line of the shell a reader can still see behind it. */
 function bannerOf(rig: Rig): LoomElement | null {
   return (rig.page.document.getElementById as (id: string) => LoomElement | null)("loom-banner");
 }
 /**
- * A PAGE WRITTEN AGAIN NAMES ITS OWN SCRIPT DIFFERENTLY, OR THE DOCUMENT NEVER RUNS IT
- * (Xiaohu, 2026-10-09, on a phone: "from the session to settings and back it hangs on loading; a full
- * refresh gets in").
+ * THE SHELL WRITES NO DOCUMENT OF ITS OWN, AND THAT IS THE CHANGE (2026-10-10).
  *
- * `document.open()` replaces a document's CONTENT and not the document, which is what this shell needs for
- * the realm and the shims - and it is why the page written into it shares the document's MODULE MAP: a
- * `<script type="module" src="X">` whose URL this document has already fetched and evaluated is neither
- * fetched nor run again. loomd serves the conversation page's script as such a file, so the second visit to
- * a session wrote the server's `loading…` into the page and nothing else ever happened. A real navigation
- * makes a new document, and a new module map, which is why a refresh gets in where the click back does not.
+ * `document.open()/write()/close()` over the shell's own window was the hand-off this replaced, and what it
+ * could not give is a NEW DOCUMENT: it kept the realm, and with it the document's MODULE MAP, so a
+ * `<script type="module" src="X">` the document had already evaluated was neither fetched nor run again.
+ * That is why every page the shell wrote had its script URLs renamed (`freshScripts`, with a `loomwrite=`
+ * ordinal counting the writes) - and why a visit back to a session could hang on the server's `loading…`
+ * forever (Xiaohu, 2026-10-09, "from the session to settings and back it hangs on loading").
  *
- * MUTANTS, each confirmed to fail here: `freshScripts(text, ...)` replaced by the served bytes (both writes
- * name the same script), and a marker that does not move (the same name twice, with more code).
+ * A page is now a NAVIGATION of the frame, so a switch is a new document with an empty module map and
+ * nothing has to be renamed: `freshScripts` and the `loomwrite=` parameter it added are gone, and with them
+ * the second request per switch that the renamed URL implied. Two pages are two navigations, and the shell
+ * writes nothing at all.
  */
-Deno.test("page: a page written again names its own script differently, so the document runs it again", async () => {
+Deno.test("page: the shell writes no document of its own; a page is a navigation of the frame", async () => {
   const rig = await runPage({ record: RECORD });
   try {
     rig.pipe.open();
     rig.device(scriptedPage()).attach();
     await rig.everySecond();
-    const first = scriptUrls(lastWritten(rig));
-    assertEquals(
-      first,
-      ["/assets/session.abc.js?loomwrite=1", "/assets/session.app.js?v=2&loomwrite=1"],
-      "the first write names each script of the page, and a query already there is extended, not replaced",
-    );
-    // THE REPORTED PATH, in the shell's terms: the address moves and the SAME page kind is written into the
-    // same document again. Every write is `open()`+`write()`+`close()` on one document object.
-    clickLink(rig, "/a/7");
-    await rig.everySecond();
-    const second = scriptUrls(lastWritten(rig));
-    const ordinal = rig.page.body.dataset.relayWrites;
-    assert(Number(ordinal) > 1, "the click wrote the page again: " + ordinal);
-    assertEquals(
-      second,
-      [
-        "/assets/session.abc.js?loomwrite=" + ordinal,
-        "/assets/session.app.js?v=2&loomwrite=" + ordinal,
-      ],
-      "the second write names every script differently, which is what makes the document fetch them",
-    );
-    for (const url of second) {
-      assertEquals(
-        first.includes(url),
-        false,
-        "a URL this document has already run is never written again: " + url,
-      );
-    }
+    rig.land();
+    assertEquals(rig.page.written, [], "nothing was written over the shell's own document");
+    assertEquals(rig.frame()?.navigations, ["/"], "the page is a navigation of the frame");
+    // A SECOND PAGE IS A SECOND NAVIGATION of the same frame, and the document it lands on is a new one:
+    // the module map it runs its scripts with is empty because the document is new, not because a URL moved.
+    rig.frame()!.src = "/a/7";
+    rig.land();
+    assertEquals(rig.frame()?.navigations, ["/", "/a/7"], "and a switch is one more navigation");
+    assertEquals(rig.page.written, [], "still nothing written");
   } finally {
     rig.restore();
   }
@@ -1294,38 +1355,55 @@ Deno.test("page: a page written again names its own script differently, so the d
  * script replaces it. A page whose script never started therefore LOOKS loaded and says nothing else, forever
  * - the one failure a reader cannot tell from a slow connection, and the shell is the only thing in the
  * system that can (it holds the tunnel the page would have had to ask through). Every page loomd serves polls
- * its panel through `fetch` (its own script, on a 3s timer), so "not one fetch since this write" is evidence
- * - and a page written again gets a new script name, a real second chance rather than a repeat of the first
- * attempt. A page that cannot come alive is not rewritten forever.
+ * its panel through `fetch` (its own script, on a 3s timer), so "not one request since this page arrived" is
+ * evidence - and the page is shown again, which is a real second chance: the frame navigates, and the document
+ * it lands on is a NEW one with an empty module map, not the same document written over. A page that cannot
+ * come alive is not reloaded forever.
  *
- * MUTANTS, each confirmed to fail here: the sweep deleted (nothing said, nothing rewritten), the SENTENCE
- * without the rewrite (`held.showing = null` removed), and the leash removed (rewritten every QUIET_TICKS
+ * MUTANTS, each confirmed to fail here: the sweep deleted (nothing said, nothing shown again), the SENTENCE
+ * without the reload (`held.showing = null` removed), and the leash removed (reloaded every QUIET_TICKS
  * ticks forever instead of twice).
  */
-Deno.test("page: a page that never asks for anything is said and written again, and the leash holds", async () => {
+Deno.test("page: a page that never asks for anything is said and shown again, and the leash holds", async () => {
   const rig = await runPage({ record: RECORD });
   try {
     rig.pipe.open();
     rig.device(scriptedPage()).attach();
     await rig.everySecond();
+    rig.land();
     assertEquals(
       bannerOf(rig)?.hidden,
       true,
-      "a page that has just been written has nothing said about it",
+      "a page that has just arrived has nothing said about it",
     );
-    // NOT ONE FETCH FROM THE PAGE: in this rig the written page's script never runs, exactly as on the phone.
-    for (let i = 0; i < 10; i++) await rig.everySecond();
+    // NOT ONE REQUEST FROM THE PAGE: in this rig the page's script never runs, exactly as on the phone. The
+    // frame is landed each time the shell sends it there again, which is what a browser does.
+    let landed = rig.frame()!.navigations.length;
+    for (let i = 0; i < 10; i++) {
+      await rig.everySecond();
+      if (rig.frame()!.navigations.length > landed) {
+        landed = rig.frame()!.navigations.length;
+        rig.land();
+      }
+    }
     assertEquals(bannerOf(rig)?.hidden, false, "the banner says it");
     assertStringIncludes(bannerOf(rig)?.textContent ?? "", "has not started");
     assertStringIncludes(bannerOf(rig)?.textContent ?? "", "Writing it again");
-    const rewritten = Number(rig.page.body.dataset.relayWrites);
-    assert(rewritten >= 2, "and the page was written again, not only described: " + rewritten);
-    // THE LEASH: a page this shell cannot bring alive is not rewritten forever.
-    for (let i = 0; i < 60; i++) await rig.everySecond();
+    const shown = rig.frame()!.navigations.length;
+    assert(shown >= 2, "and the page was shown again, not only described: " + shown);
+    // THE LEASH: a page this shell cannot bring alive is not reloaded forever.
+    let shownAgain = rig.frame()!.navigations.length;
+    for (let i = 0; i < 60; i++) {
+      await rig.everySecond();
+      if (rig.frame()!.navigations.length > shownAgain) {
+        shownAgain = rig.frame()!.navigations.length;
+        rig.land();
+      }
+    }
     assertEquals(
-      Number(rig.page.body.dataset.relayWrites) <= 3,
+      rig.frame()!.navigations.length <= 3,
       true,
-      "it stops writing a page that will not come alive",
+      "it stops loading a page that will not come alive",
     );
     assertStringIncludes(bannerOf(rig)?.textContent ?? "", "Reload the page");
   } finally {
