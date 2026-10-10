@@ -1,0 +1,1945 @@
+// The web renderer: that it is a SECOND renderer of the same projection, and that images survive it.
+//
+// Playwright drives the real browser end of this (see `~/.loom/library/web-ui-testing`), which is where the
+// image is proved to DECODE. What belongs in the suite is the part that must not silently rot: the
+// projection contract, and the one behavioural difference from the terminal.
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { PAGE, projectRich, welcomeItem } from "../loomd/web.ts";
+import { homePage } from "../loomd/home_page.ts";
+import { settingsPage } from "../loomd/settings_page.ts";
+import { SHELL_CSS } from "../loomd/web_shell_css.ts";
+import { PANEL_CSS } from "../loomd/web_panel_css.ts";
+import { THEME_CSS, THEME_VARS } from "../loomd/theme.ts";
+import { PAGE_SCRIPT, withoutImports } from "./page_script.ts";
+import {
+  exportedNames,
+  PARSER_EXPORTS,
+  PARSER_JS,
+  PARSER_SOURCE,
+  stripExports,
+} from "../loomd/web_parser_js.ts";
+import { project } from "../loom/cli/transcript.ts";
+import type { ChatMessage } from "../loom/providers/types.ts";
+import { stored } from "../loom/worker/agent.ts";
+
+/** A transcript with an image where images actually occur: a tool result, from `attach()` in a repl. */
+function withImage(): ChatMessage[] {
+  return [
+    { role: "system", content: "prompt" },
+    { role: "user", content: "show me" },
+    // THE TOOL-CALL MESSAGE, which the first version of this fixture omitted. A real transcript always
+    // has one before a tool result: an assistant turn with `tool_calls` and no text. `project` treats it
+    // as machinery because it has no text, so any item-to-message mapping has to skip it too. Leaving it
+    // out let a cursor bug pass four green unit tests and be caught by the browser instead — the fixture
+    // was written from what the code does rather than from what a transcript looks like.
+    {
+      role: "assistant",
+      content: "",
+      tool_calls: [{ id: "c1", type: "function", function: { name: "repl_run", arguments: "{}" } }],
+    } as unknown as ChatMessage,
+    {
+      role: "tool",
+      tool_call_id: "c1",
+      content: [
+        { type: "text", text: "[attachment 1]" },
+        { type: "image", media_type: "image/png", data: "iVBORw0KGgo=", path: "plot.png" },
+      ],
+    } as unknown as ChatMessage,
+    { role: "assistant", content: "there it is" },
+  ];
+}
+
+Deno.test("web: an image block reaches the browser as a data URL, where the CLI shows '(image)'", () => {
+  const msgs = withImage();
+
+  // THE TERMINAL LOSES IT, and this is pinned so the comparison stays true rather than becoming folklore.
+  // `transcript.ts`'s `textOf` maps an image block to the literal string "(image)" — the terminal is the
+  // lossy renderer, not loom, which is the whole premise of serving a browser.
+  const cli = project(msgs);
+  const machine = cli.find((i) => i.kind === "machine");
+  assert(machine, "the tool result collapses into a machine item");
+  assertStringIncludes(
+    machine.kind === "machine" ? machine.tail.join("") : "",
+    "(image)",
+    "the CLI renders an image block as the literal text '(image)'",
+  );
+
+  // THE BROWSER GETS THE BYTES.
+  const web = projectRich(msgs);
+  const images = web.flatMap((i) => i.blocks.filter((b) => b.kind === "image"));
+  assertEquals(images.length, 1, "exactly one image block survives the projection");
+  assertEquals(
+    images[0].kind === "image" ? images[0].dataUrl : "",
+    "data:image/png;base64,iVBORw0KGgo=",
+    "media_type and data are read from the block as `repl.ts` builds it, not guessed",
+  );
+});
+
+Deno.test("web: the projection is the SAME one the terminal draws, item for item", () => {
+  // The claim the whole design rests on — one source of truth for history, two renderers. If these ever
+  // disagree about the SHAPE of the conversation, the browser has grown a second account of history,
+  // which is the exact bug `transcript.ts` was written to make unrepresentable.
+  const msgs = withImage();
+  const cli = project(msgs);
+  const web = projectRich(msgs);
+  assertEquals(web.length, cli.length, "one web item per CLI item");
+  assertEquals(web.map((i) => i.kind), cli.map((i) => i.kind), "and in the same order, same kinds");
+});
+
+Deno.test("web: a turn's own text survives, and the system prompt does not appear", () => {
+  const web = projectRich(withImage());
+  const text = web.flatMap((i) => i.blocks).map((b) => b.kind === "text" ? b.text : "").join(" ");
+  assertStringIncludes(text, "show me", "your turn is verbatim");
+  assertStringIncludes(text, "there it is", "the agent's turn is verbatim");
+  assert(
+    !text.includes("prompt"),
+    "the system prompt is the cache prefix, not a turn — it must not show",
+  );
+});
+
+Deno.test("web: an image in an ASSISTANT turn also survives", () => {
+  // Images arrive on tool results today, because `attach()` is called in a repl. This pins the other path
+  // rather than assuming it: a provider that returned an image inline would otherwise silently lose it,
+  // and the browser test would not catch it because no provider does that yet.
+  const msgs: ChatMessage[] = [
+    { role: "user", content: "hi" },
+    {
+      role: "assistant",
+      content: [
+        { type: "text", text: "here" },
+        { type: "image", media_type: "image/gif", data: "R0lGOD", path: "a.gif" },
+      ],
+    } as unknown as ChatMessage,
+  ];
+  const web = projectRich(msgs);
+  const images = web.flatMap((i) => i.blocks.filter((b) => b.kind === "image"));
+  assertEquals(images.length, 1);
+  assertStringIncludes(
+    images[0].kind === "image" ? images[0].dataUrl : "",
+    "data:image/gif;base64,R0lGOD",
+  );
+});
+
+Deno.test("web: a tool-call message does not shift the reply that follows it", () => {
+  // THE REGRESSION THE BROWSER CAUGHT. An assistant message carrying only `tool_calls` is machinery to
+  // `project`, so a mapping that counted it as a speaking turn rendered the real reply one slot late —
+  // and therefore EMPTY, since there was no later message to take. On screen: the image appeared and the
+  // agent's answer vanished, which is the kind of half-working that a passing unit suite hides.
+  const msgs = withImage();
+  const web = projectRich(msgs);
+  const agent = web.find((i) => i.kind === "agent");
+  assert(agent, "there is an agent item");
+  const text = agent.blocks.map((b) => b.kind === "text" ? b.text : "").join("");
+  assertEquals(text, "there it is", "the agent's own words, not the empty tool-call message's");
+});
+
+Deno.test("web: the page's own JavaScript parses", () => {
+  // THE CHECK THAT CATCHES A WHOLE BUG CLASS, and it was added after being needed. The page is a
+  // template literal, so a backslash escape written for the SOURCE renders differently in the OUTPUT:
+  // `/\\/$/` became `//$/` — a line comment that swallowed the next statement. The file compiled, every
+  // unit test passed, and the browser reported `Unexpected token const` two lines below the real fault.
+  //
+  // Nothing but parsing the rendered text can see this. `deno check` checks the literal, not its
+  // contents; a projection test never renders the page; only a browser or this would notice.
+  const m = PAGE.match(PAGE_SCRIPT);
+  assert(m, "the page has a script block");
+  // `new Function` parses without executing — no DOM needed, and a SyntaxError is thrown here.
+  new Function(withoutImports(m[1]));
+});
+
+Deno.test("web: the parser is IN the page, so the boot path has no request left to fail", () => {
+  // Xiaohu's iPhone report, and the bug this closes (tracking:page-dies-silently-when-a-request-fails):
+  // the page's ONE script is a module, so a single failed request on its graph killed the whole page
+  // before a line of it ran -- #status stayed empty, the row collapsed, and the markup already in the
+  // document looked perfect. The markdown parser was that request. It is inlined at assembly time now.
+  const script = PAGE.match(PAGE_SCRIPT)![1];
+  // THE PARSER IS HERE, not merely named.
+  for (const fn of ["function parseInline(", "function plainText(", "function parse("]) {
+    assertStringIncludes(script, fn, "the parser's own " + fn + " is in the page");
+  }
+  // AND ITS BYTES ARE ITS OWN: the source verbatim but for the export keywords. The inliner strips and
+  // wraps; it never rewrites, and this is what fails if it ever starts to.
+  assertStringIncludes(
+    script,
+    stripExports(PARSER_SOURCE),
+    "the parser's source, verbatim, minus its export keywords",
+  );
+  // NOTHING LEFT TO FETCH. An import statement cannot appear outside a module, so it is a SyntaxError in
+  // a function body -- which is how the test above this one parses this same text.
+  const code = script.split("\n").filter((l) => !l.trim().startsWith("//")).join("\n");
+  assert(
+    !/^[\t ]*import\b/m.test(code),
+    "an import statement is a request the boot path cannot afford",
+  );
+  assert(!/^[\t ]*export\b/m.test(code), "an export statement is not allowed outside a module");
+  assert(
+    !code.includes("/markdown/parse.js"),
+    "the route that served the parser is off the boot path",
+  );
+  // The WORD import does survive, and only as DATA: the highlighter's keyword lists hold it as a string
+  // ("import", "export"). Take the string literals out and it is provably not a statement any more, which
+  // is the honest form of "no occurrence of import outside comments" on a page that highlights code.
+  const asData = code.replace(/"(?:[^"\\]|\\.)*"/g, '""');
+  assert(!asData.includes("import"), "every remaining import is inside a string literal");
+  assert(!asData.includes("export"), "every remaining export is inside a string literal");
+});
+
+Deno.test("web: what the parser exports is exactly what the page's inliner strips and re-exposes", () => {
+  // THE GUARD ON THE STRIP, and the reason it cannot rot quietly. The page carries the parser's source
+  // with its export keywords removed, and hands the names back through a wrapper; an export nobody
+  // updated PARSER_EXPORTS for would simply be missing from the page's scope -- a half-working page, in a
+  // browser, which is the worst place to find out. inlineParser THROWS on this at import; the assertion
+  // here names the contract, so a reader sees what is checked instead of a stack trace at load.
+  assertEquals(exportedNames(PARSER_SOURCE), [...PARSER_EXPORTS].sort());
+  assert(PARSER_EXPORTS.includes("parse"), "the tree walker the DOM output calls");
+});
+
+Deno.test("web: the page derives its socket path, so one renderer serves both binaries", () => {
+  // The page is ONE string served at every `/a/<id>`, so a hardcoded `/ws` would connect to the wrong
+  // place. (The name says "both binaries" because this was written while `loom --serve` mounted the same
+  // page at `/`; that flag is gone and the derivation is what survived it.) Pinned because the failure mode
+  // is a page that loads and never connects — which looks like a server problem, not a renderer one.
+  const m = PAGE.match(PAGE_SCRIPT);
+  assertStringIncludes(
+    m![1],
+    "location.pathname",
+    "the socket path comes from where the page is served",
+  );
+  // DERIVED, asserted on the parts rather than the spelling. This used to check that the constructor call did
+  // not contain `host` and `/ws` together, which only held while the URL was a template literal; it now
+  // builds the same string by concatenation, because the page became a String.raw literal where a backtick
+  // cannot be escaped. The property that matters is unchanged: the host and the base path come from the
+  // page's location.
+  assert(
+    /new WebSocket\(WS_SCHEME \+ location\.host \+ base/.test(m![1]),
+    "the socket URL must be built from location.host and the derived base, not hardcoded",
+  );
+  // And the SCHEME follows the page, which is the other half of "one renderer serves every deployment". A
+  // `ws://` socket opened from an `https://` page is blocked as mixed content, so hardcoding it meant loomd
+  // behind TLS — a reverse proxy, `tailscale serve`, a tunnel, which is how you reach it from a phone —
+  // loaded the page, said "disconnected", and sent nothing. Pinned for the same reason as the path: the
+  // failure looks like a server problem and is a renderer one.
+  assert(
+    /WS_SCHEME = location\.protocol === "https:" \? "wss:\/\/" : "ws:\/\/"/.test(m![1]),
+    "the socket scheme must follow the page's protocol",
+  );
+});
+
+Deno.test("web: a rendered image drops its placeholder and the repl envelope", () => {
+  // Found in a SCREENSHOT, not by a test: `[attachment 1](image){"elapsed_ms":68,"workers":0,…}` sat as raw text
+  // directly above the picture it described. The tail is written for the terminal, where the placeholder
+  // is the only way to say an image was there; in the browser the image is rendered right below it, so
+  // the placeholder is the same thing said twice and the JSON envelope is noise beside a picture.
+  const messages: ChatMessage[] = [
+    { role: "user", content: "show me an image" },
+    {
+      role: "assistant",
+      content: "",
+      tool_calls: [{
+        id: "c1",
+        type: "function",
+        function: {
+          name: "repl_run",
+          arguments: JSON.stringify({ code: 'return attach("p.png");' }),
+        },
+      }],
+    },
+    {
+      role: "tool",
+      name: "repl_run",
+      tool_call_id: "c1",
+      content: [
+        {
+          type: "text",
+          text: '[attachment 1](image){"elapsed_ms":68,"workers":0,"returned":true}',
+        },
+        // FLAT, not nested under `source`. This is the shape `repl.ts` builds; the nested Anthropic-API
+        // form was my first guess, and it silently yields NO image block, which made this test fail
+        // against code the browser had already shown correct.
+        { type: "image", media_type: "image/png", data: "iVBORw0KGgo=" },
+      ],
+      // deno-lint-ignore no-explicit-any
+    } as any,
+  ];
+  const items = projectRich(messages);
+  const machine = items.find((i) => i.kind === "machine");
+  assert(machine, "the tool call projects as machinery");
+  const text = machine.blocks.filter((b) => b.kind === "text").map((b) => b.text).join("\n");
+  assert(!text.includes("[attachment"), "the placeholder is dropped once the image is rendered");
+  assert(
+    !/\(image\)/.test(text),
+    "and the bare (image) form too — missing this one let it survive",
+  );
+  assert(!text.includes("elapsed_ms"), "and the repl envelope with it");
+  assert(machine.blocks.some((b) => b.kind === "image"), "the image itself survives");
+});
+
+Deno.test("web: a result written BEFORE the attachment rename drops its [img N] placeholder too", () => {
+  // The label became `[attachment N]` in 662d1ce, and the strip followed it, but every conversation stored
+  // before then still says `[img N](image){envelope}` - and those files were converted and are opened
+  // tonight. Measured on the live index (2026-09-25): 7 such results in one converted conversation drew the
+  // placeholder and the JSON envelope as raw text above the picture, which the base (54e1bbe) hid.
+  const messages = [
+    { role: "user", from: "human", content: "show me an image" },
+    {
+      role: "assistant",
+      from: "agent",
+      content: "",
+      tool_calls: [{ id: "c1", type: "function", function: { name: "repl_run", arguments: "{}" } }],
+    },
+    {
+      role: "tool",
+      from: "tool",
+      name: "repl_run",
+      tool_call_id: "c1",
+      content: [
+        // The shape those files hold (a converted conversation, 2026-09-18): label, file, label, file, envelope.
+        { type: "text", text: "[img 1]" },
+        { type: "image", media_type: "image/png", data: "iVBORw0KGgo=" },
+        { type: "text", text: "[img 2]" },
+        { type: "image", media_type: "image/png", data: "iVBORw0KGgo=" },
+        { type: "text", text: '{"elapsed_ms":4,"workers":0,"returned":true}' },
+      ],
+    },
+    // deno-lint-ignore no-explicit-any
+  ] as any;
+  const machine = projectRich(messages).find((i) => i.kind === "machine");
+  const text = machine!.blocks.filter((b) => b.kind === "text").map((b) => b.text).join("\n");
+  assert(
+    !text.includes("[img"),
+    "the old placeholder is dropped once the image is rendered: " + text,
+  );
+  assert(!text.includes("elapsed_ms"), "and the envelope with it: " + text);
+  assertEquals(machine!.blocks.filter((b) => b.kind === "image").length, 2);
+});
+
+Deno.test("web: WITHOUT a rendered image the placeholder is kept", () => {
+  // The other half, and the reason the strip is conditional: if no image block rides along, the
+  // placeholder is the ONLY evidence an image existed. Removing it then loses information rather than
+  // tidying, so this pins that the fix did not overreach.
+  const messages: ChatMessage[] = [
+    { role: "user", content: "u" },
+    {
+      role: "assistant",
+      content: "",
+      tool_calls: [{
+        id: "c2",
+        type: "function",
+        function: { name: "repl_run", arguments: "{}" },
+      }],
+    },
+    {
+      role: "tool",
+      name: "repl_run",
+      tool_call_id: "c2",
+      content: "[attachment 1](image) no block here",
+    },
+    // deno-lint-ignore no-explicit-any
+  ] as any;
+  const machine = projectRich(messages).find((i) => i.kind === "machine");
+  const text = machine!.blocks.filter((b) => b.kind === "text").map((b) => b.text).join("\n");
+  assertStringIncludes(text, "[attachment 1]", "kept when there is no image to render instead");
+});
+
+Deno.test("web: a send before the socket opens is QUEUED, not dropped", () => {
+  // Measured against loomd in a k8s pod reached by port-forward: the first keystroke arrived while the
+  // socket was still CONNECTING and threw "Still in CONNECTING state", losing the message with no sign to
+  // the person who typed it. Invisible on loopback, where the socket opens in about a millisecond — which
+  // is exactly why it survived every local test.
+  //
+  // Asserted against the page SOURCE because the alternative is a browser, and the property is structural:
+  // no raw `ws.send` on a user path, and a flush on open.
+  assertStringIncludes(PAGE, "const pending = []", "there is a queue");
+  assertStringIncludes(PAGE, "function wsSend", "sends go through the queueing wrapper");
+  assertStringIncludes(
+    PAGE,
+    "while (pending.length) ws.send(pending.shift())",
+    "and it flushes on open",
+  );
+  // The user-facing paths must not call ws.send directly. The push loop legitimately does, so this checks
+  // the two handlers specifically. The END of send() is the next stable marker in the source: the button
+  // that used to follow it there (sendBtn.onclick) is gone with the button itself (2026-09-30).
+  const sendFn = PAGE.slice(PAGE.indexOf("function send()"), PAGE.indexOf("// READLINE KILLS"));
+  assert(!sendFn.includes("ws.send("), `send() must use wsSend, got: ${sendFn}`);
+  // The INTERRUPT is the exception, and on purpose (ca60ab7): sendNow, an open socket or nothing -- never
+  // the queue. Its behaviour is tested against a fake DOM in web_conversation_test.ts.
+  const stopFn = PAGE.slice(PAGE.indexOf("panelTurn = {"), PAGE.indexOf("panelTurn = {") + 300);
+  assertStringIncludes(
+    stopFn,
+    'sendNow({ type: "interrupt" })',
+    "the menu's stop sends on an open socket only",
+  );
+  assert(
+    !stopFn.includes("wsSend(") && !stopFn.includes("ws.send("),
+    `stop must not queue, got: ${stopFn}`,
+  );
+});
+
+/**
+ * THE KILL KEYS RESIZE THE BOX, and this can only be asserted on the page SOURCE.
+ *
+ * Assigning to a textarea programmatically does NOT fire "oninput", so neither of the two things that hang
+ * off an edit happens by itself: autoGrow leaves the box the height of text that is no longer there, and the
+ * saved draft keeps the word that was just killed, ready to come back on the next load. Both are done by
+ * hand through `edited()`, which is why this asserts on the wrapper AND on what the wrapper does.
+ *
+ * The DOM fake cannot see the resize half: autoGrow returns early there because a fake has no layout (no
+ * numeric scrollHeight), which is exactly why this guard is structural and lives here rather than in the
+ * fake-driven test. (The saving half IS fake-testable, and is tested, in web_conversation_test.ts.)
+ */
+Deno.test("web: a readline kill resizes the input and keeps the undo stack", () => {
+  const script = PAGE.match(PAGE_SCRIPT)![1];
+  const kill = script.slice(
+    script.indexOf("function killRange("),
+    script.indexOf("function wordStart("),
+  );
+  assert(kill.length > 0, "killRange is where a kill edits the box");
+  assertStringIncludes(kill, "edited()", "a programmatic edit must run the edit handlers by hand");
+  // And `edited` is both halves, so the assertion above cannot be satisfied by a wrapper that forgot one.
+  const edited = script.slice(script.indexOf("function edited("), script.indexOf("inp.oninput ="));
+  assertStringIncludes(edited, "autoGrow()", "an edit resizes the box");
+  assertStringIncludes(
+    edited,
+    "saveDraft()",
+    "an edit is remembered, so a switch away does not lose it",
+  );
+  // THROUGH THE EDITOR, not by assignment: measured in Chrome 153, a kill done with value or setRangeText
+  // cannot be undone at all, and only execCommand("delete") on a selection leaves Cmd-Z something to
+  // restore. The plain edit stays as the fallback for a browser that refuses it.
+  assertStringIncludes(kill, 'document.execCommand("delete")', "the kill goes through the editor");
+  assertStringIncludes(kill, "inp.setRangeText(", "with the plain edit as the fallback");
+  // COMMENTS STRIPPED FIRST, and that is not tidiness: this assertion failed on killRange OWN comment, which
+  // says "not inp.value = ...". Same trap the innerHTML test above records — a test that cannot tell a
+  // warning from a use makes deleting the warning the cheapest way to green.
+  const code = kill.split("\n").map((l) => l.replace(/\/\/.*$/, "")).join("\n");
+  assert(
+    !/inp[.]value\s*=/.test(code),
+    "assigning inp.value would throw away the textarea undo stack: " + code,
+  );
+  // The platform limitation is stated where a reader of the handler will see it, not only in a commit
+  // message: Ctrl-W is close-tab on Windows and Linux and was NOT measured there.
+  assertStringIncludes(script, "macOS", "the comment says which platform this was measured on");
+});
+Deno.test("web: delegation is visible, and only when it happened", () => {
+  // A sub-agent doing the interesting work is otherwise indistinguishable from any other machinery, so a
+  // browser shows nothing while the real work happens in a child. Kept to NAMES on purpose: a person
+  // watching a task wants "work was handed off and came back", not loom's worker scheduling.
+  const withChild = projectRich([
+    { role: "user", content: "delegate something" },
+    {
+      role: "assistant",
+      content: "",
+      tool_calls: [{ id: "c1", type: "function", function: { name: "repl_run", arguments: "{}" } }],
+    },
+    { role: "tool", name: "repl_run", tool_call_id: "c1", content: "{}" },
+    {
+      role: "user",
+      from: "loom",
+      about: { kind: "agent", name: "researcher" },
+      content: "[loom] agent:researcher finished: found it",
+    },
+    { role: "assistant", content: "it reported back" },
+  ] as ChatMessage[]);
+  const machine = withChild.find((i) => i.kind === "machine");
+  assertEquals(machine?.delegated, ["researcher"]);
+
+  // **And absent when nothing was delegated** — the common case carries no extra field, so a plain
+  // tool-calling turn does not grow a "delegated to" line out of nowhere.
+  const plain = projectRich([
+    { role: "user", content: "hello" },
+    {
+      role: "assistant",
+      content: "",
+      tool_calls: [{ id: "c2", type: "function", function: { name: "repl_run", arguments: "{}" } }],
+    },
+    { role: "tool", name: "repl_run", tool_call_id: "c2", content: "42" },
+    { role: "assistant", content: "done" },
+  ] as ChatMessage[]);
+  for (const i of plain) {
+    assertEquals(i.delegated, undefined, `${i.kind} must not claim delegation`);
+  }
+});
+
+Deno.test("web: reading delegation does not misalign later items", () => {
+  // `machineryFor` ADVANCES a cursor, so deriving delegation with a second call would consume the next
+  // item's messages and shift every item after it — the drift the comments in projectRich warn about. This
+  // asserts the images and the delegation come from ONE traversal, by checking an image after a delegation
+  // still lands on its own item.
+  const items = projectRich([
+    { role: "user", content: "do two things" },
+    {
+      role: "assistant",
+      content: "",
+      tool_calls: [{ id: "a", type: "function", function: { name: "repl_run", arguments: "{}" } }],
+    },
+    {
+      role: "user",
+      from: "loom",
+      about: { kind: "agent", name: "kid" },
+      content: "[loom] agent:kid finished",
+    },
+    { role: "assistant", content: "first" },
+    {
+      role: "assistant",
+      content: "",
+      tool_calls: [{ id: "b", type: "function", function: { name: "repl_run", arguments: "{}" } }],
+    },
+    {
+      role: "tool",
+      name: "repl_run",
+      tool_call_id: "b",
+      content: [{ type: "image", media_type: "image/png", data: "iVBORw0KGgo=" }],
+    },
+    { role: "assistant", content: "second" },
+  ] as ChatMessage[]);
+  const texts = items.filter((i) => i.kind === "agent").map((i) =>
+    i.blocks.map((b) => b.kind === "text" ? b.text : "").join("")
+  );
+  assertEquals(texts, ["first", "second"], "both replies land on their own items");
+  const imgItems = items.filter((i) => i.blocks.some((b) => b.kind === "image"));
+  assertEquals(imgItems.length, 1, "the image lands on exactly one item");
+});
+
+Deno.test("web: the delegation line REPLACES the raw worker chatter", () => {
+  // Measured in a screenshot from the pod: `delegated to researcher — reported back` sat directly below
+  // `agent:researcher idle, waiting for input (+1 lines)` — the same fact twice, once in loom's internal
+  // vocabulary. Keeping both is worse than keeping neither, and a general reader does not need the second.
+  const items = projectRich([
+    { role: "user", content: "delegate it" },
+    {
+      role: "assistant",
+      content: "",
+      tool_calls: [{ id: "c1", type: "function", function: { name: "repl_run", arguments: "{}" } }],
+    },
+    {
+      role: "user",
+      from: "loom",
+      about: { kind: "agent", name: "researcher" },
+      content: "[loom] agent:researcher idle, waiting for input (+1 lines)",
+    },
+    { role: "assistant", content: "done" },
+  ] as ChatMessage[]);
+  const machine = items.find((i) => i.kind === "machine");
+  assertEquals(machine?.delegated, ["researcher"]);
+  const text = (machine?.blocks ?? []).map((b) => b.kind === "text" ? b.text : "").join("");
+  assert(
+    !text.includes("idle, waiting for input"),
+    `the raw handoff line should be gone, got: ${text}`,
+  );
+});
+
+Deno.test("web: a new session is greeted, and the greeting is not the terminal's", () => {
+  // The CLI greets a new conversation (`loom/cli/mod.ts` `welcome()`); loomd did not, so a fresh session
+  // rendered a blank page. This pins WHAT the web greeting says, because the interesting part is what it
+  // does NOT say: half the terminal's line is keys that do not exist in a browser.
+  const it = welcomeItem({
+    provider: "scripted:s.json",
+    workdir: "/tmp/wd",
+    servers: ["builder", "slack"],
+  });
+  assertEquals(
+    it.kind,
+    "notice",
+    "a notice — the kind `PAGE` already styles and `project` never emits",
+  );
+  const text = it.blocks.map((b) => (b.kind === "text" ? b.text : "")).join("");
+
+  // KEPT: everything that answers "am I pointed at the right thing". More pressing in a browser than in a
+  // terminal, because a tab shows none of the flags the server was started with.
+  assertStringIncludes(text, "Welcome to loom.", "it says what this is");
+  assertStringIncludes(text, "scripted:s.json", "and which model is behind it");
+  assertStringIncludes(text, "/tmp/wd", "and which workdir it can touch");
+  assertStringIncludes(text, "workers.builder, workers.slack", "and what is started");
+
+  // DROPPED, each for a reason that would otherwise decay into folklore.
+  for (const key of ["Ctrl-J", "Ctrl-Z", "Ctrl-D"]) {
+    assert(!text.includes(key), `${key} is a terminal key with no meaning in a page, got: ${text}`);
+  }
+  // **There is no slash-command dispatch in loomd at all**: `serve.ts`'s socket handler passes the text
+  // straight to `session.send()`, so a `/help` typed in the browser reaches the MODEL as a question about
+  // itself. Advertising it would advertise a command that does not exist.
+  assert(!text.includes("/help"), `loomd has no slash commands to offer, got: ${text}`);
+
+  // THE AFFORDANCES ARE NAMED, NOT DESCRIBED — Enter sends, and the ⋯ menu stops a turn — and both are
+  // verified against `PAGE` here rather than trusted, so the greeting cannot outlive the thing it describes.
+  assertStringIncludes(text, "Enter sends", "it names how to send");
+  assertStringIncludes(text, "the ⋯ menu in the list stops a turn", "and how to stop");
+  assertStringIncludes(PAGE, 'e.key === "Enter"', "Enter really does send");
+  assertStringIncludes(
+    PAGE,
+    "'Interrupt'",
+    "and the ⋯ menu really does carry the stop",
+  );
+});
+
+Deno.test("web: with no workers started the greeting carries no empty `workers.`", () => {
+  // The terminal's `welcome` omits the segment entirely rather than printing a bare separator; matched here
+  // because the common case is zero workers and a trailing ` · workers.` would be visible on every new page.
+  const text = welcomeItem({ provider: "p", workdir: "/w" }).blocks
+    .map((b) => (b.kind === "text" ? b.text : "")).join("");
+  assert(!text.includes("workers."), `no workers means no workers segment, got: ${text}`);
+  assertStringIncludes(text, "p", "the provider is still there");
+});
+
+/**
+ * The input WRAPS: a long message must grow the box, not scroll sideways.
+ *
+ * Reported by Xiaohu 2026-09-21. It was an `<input>`, which cannot wrap at all — a long message scrolled
+ * horizontally and hid its own beginning. The file's comment even reasoned FROM that choice ("there is no
+ * multi-line key to name"), so the constraint had become self-justifying.
+ *
+ * Browser-verified separately: grew to 158px, `scrollWidth <= clientWidth`, and Shift+Enter inserts a
+ * newline while plain Enter still sends. What belongs here is the part that must not silently rot.
+ */
+Deno.test("the page input is a textarea that wraps and grows", () => {
+  assertStringIncludes(PAGE, '<textarea id="in"', "an <input> cannot wrap; that was the bug");
+  assert(
+    !/<input id="in"/.test(PAGE),
+    "the single-line input must be gone, not merely supplemented",
+  );
+  // The three rules that make it wrap and grow rather than scroll sideways.
+  assertStringIncludes(PAGE, "resize:none");
+  // BORDER-BOX is load-bearing, not tidiness, and it is the one rule here whose absence is a visible bug
+  // rather than a layout nicety. autoGrow sets height to scrollHeight, and a textarea's scrollHeight
+  // INCLUDES its padding — so under the default content-box the padding is counted twice. Measured in
+  // Chromium at 8px padding and a 21px line height: a one-line message got a 37px content area for 21px of
+  // text, and the 16px surplus read as a permanent empty line at the end of the box. Reported by Xiaohu
+  // after the textarea landed. Fixed: the same message now yields a 35px box with scrollHeight == height.
+  assertStringIncludes(
+    PAGE,
+    "box-sizing:border-box",
+    "without this the input keeps a phantom blank line",
+  );
+  assertStringIncludes(PAGE, "overflow-wrap:break-word");
+  assertStringIncludes(PAGE, "function autoGrow()");
+  // Enter still sends and Shift+Enter is what makes a newline reachable at all.
+  assertStringIncludes(PAGE, 'e.key === "Enter" && !e.shiftKey');
+});
+
+/**
+ * Fenced code is HIGHLIGHTED, and the highlighter never builds markup from model output.
+ *
+ * Also reported 2026-09-21: responses had no highlighting. They had no code rendering at all — text went
+ * through `createTextNode`, so a fence appeared literally.
+ */
+Deno.test("the page highlights fenced code without ever using innerHTML", () => {
+  assertStringIncludes(PAGE, "function tokenize(");
+  assertStringIncludes(PAGE, "function codeBlock(");
+  assertStringIncludes(PAGE, "pre.code");
+  for (const cls of ["t-com", "t-str", "t-kw", "t-num", "t-fn"]) {
+    assertStringIncludes(PAGE, cls, "every token class needs a colour in both themes");
+  }
+  // **The security property, asserted rather than assumed.** This renders MODEL OUTPUT; building markup
+  // from it as a string is an injection. The renderer is DOM + textContent only.
+  const script = PAGE.match(PAGE_SCRIPT)![1];
+  // ASSIGNMENT, not the bare word — and that distinction is what the first version of this test got
+  // wrong. It asserted on the WORD and failed on the renderer's OWN COMMENT saying never to use
+  // innerHTML. A test that cannot tell a warning from a use is worse than none, because the cheapest way
+  // to make it green is to delete the warning.
+  for (const sink of ["innerHTML", "outerHTML"]) {
+    assert(
+      !new RegExp("[.]" + sink + "[ ]*[+]?=").test(script),
+      sink + " assigned in the page script would turn model output into markup",
+    );
+  }
+  assert(!script.includes("insertAdjacentHTML("), "insertAdjacentHTML would do the same");
+  // And the positive form: the path that renders model text builds nodes and sets text.
+  assertStringIncludes(script, "document.createTextNode");
+  assertStringIncludes(script, ".textContent = tk.t");
+});
+
+/**
+ * THE PAGE IS A TEMPLATE LITERAL, and this test exists because that bit me while fixing the two above.
+ *
+ * A bare backtick ENDS the literal and a bare `${` starts an interpolation, so either one turns the rest of
+ * the page into TypeScript that happens to parse — or does not. I wrote five comments containing backticks
+ * (in CSS, describing CSS properties) and got 13 parse errors pointing at lines I had not touched. The
+ * file's own note records the same trap costing a browser error reported two lines from its cause.
+ *
+ * So: inside the page, every backtick and every `${` must be escaped. Two are legitimate — the WebSocket
+ * URL uses an escaped template literal — and they appear as `\`` and `\${` in the source, not bare here.
+ */
+Deno.test("the page source keeps its template literal intact", () => {
+  // PAGE is the EVALUATED string, so an unescaped backtick in the source could not have produced it — the
+  // file would not compile. What this pins is the rendered page: the JS in it must not itself contain a
+  // stray backtick that a future edit could leave behind, and the helpers must use fromCharCode instead.
+  const script = PAGE.match(PAGE_SCRIPT)![1];
+  assertStringIncludes(
+    script,
+    "String.fromCharCode(96)",
+    "a literal backtick cannot be typed in here",
+  );
+  assertStringIncludes(script, "String.fromCharCode(10)", "nor a literal newline escape");
+  // REGEX IS NOW ALLOWED, because PAGE is a String.raw literal — but only as a LITERAL.
+  //
+  // This replaces an assertion that the page must contain no regex at all, which was true while a plain
+  // template literal ate the backslashes. What is still forbidden is building one from a STRING: a
+  // `new RegExp("\\s")` has a second escape layer, and the first markdown attempt lost every backslash to it
+  // and died with "Invalid regular expression: Nothing to repeat". A literal has no string layer.
+  // And the backslashes must SURVIVE into the page, which is what the raw literal is for: a plain template
+  // literal turns `/\s/` into `/s/`, still valid JS, silently matching the letter s. So run one of the
+  // page's own regex-driven helpers, cut out of the RENDERED script, and check its answer. (This used to
+  // assert web.ts's source contains "String.raw`" — a file that, since the split, holds no regex at all;
+  // the page script is web_page_js.ts, and the text check could not notice.)
+  const at = script.indexOf("function wordStart(");
+  assert(at >= 0, "wordStart is gone from the page — pick another regex-driven helper to run here");
+  const fn = script.slice(at, script.indexOf("\n}\n", at) + 2);
+  const wordStart = new Function(fn + "\nreturn wordStart;")() as (
+    v: string,
+    caret: number,
+  ) => number;
+  assertEquals(wordStart("foo bar", 7), 4, "the word before the caret starts after the space");
+  assertEquals(wordStart("foo bar  ", 9), 4, "trailing spaces are skipped first");
+  // COMMENTS STRIPPED FIRST, and this is the second time today the same mistake was made: an earlier
+  // version of the innerHTML check matched the word in the renderer's own comment saying never to use it.
+  // A test that cannot tell a warning from a use is worse than none, because the cheapest way to make it
+  // green is to delete the warning. Here the page comment explains why NOT to build a RegExp from a string.
+  const noComments = (t: string) =>
+    t.split("\n").filter((l) => !l.trim().startsWith("//")).join("\n");
+  const code = noComments(script);
+  // THE INLINED PARSER IS EXEMPT, and the string layer is exactly why. Everything else in this script is
+  // written inside a template literal, where a RegExp built from a string loses its backslashes (see the
+  // note above). loom/markdown/parse.js is a FILE: web_parser_js.ts reads it and interpolates it as a VALUE,
+  // so its backslashes never cross a literal, and the one it builds itself (new RegExp(MARK + "\d+" + MARK,
+  // "g")) is covered by tests/markdown_parse_test.ts. Leaving it out keeps this guard pointed at the code it
+  // is about rather than at a copy of another file.
+  const own = code.replace(noComments(PARSER_JS), "");
+  assert(
+    own.length < code.length,
+    "the inlined parser is identifiable, so this guard can leave it out",
+  );
+  assert(
+    !/new RegExp\(/.test(own),
+    "build regexes as LITERALS here: a RegExp from a string loses its backslashes to the string layer",
+  );
+});
+
+/**
+ * The status line sits ABOVE the prompt, as the CLI has it — not beside it.
+ *
+ * Reported by Xiaohu 2026-09-21: sharing the row cost a fixed 120px of width to an element that is usually
+ * EMPTY, and on a phone that is most of the input. Measured in Chromium at a 390px viewport: the textarea
+ * went from 103px to 231px, so it more than doubled.
+ *
+ * `:empty` is the other half and is not cosmetic — a reserved-but-blank row would give back the height it
+ * just saved in width. Verified collapsed to 0px when the text is cleared.
+ */
+Deno.test("the status line is above the input and collapses when empty", () => {
+  // ORDER in the bar, which is what "above" means in a block layout: status first, then the row.
+  const bar = PAGE.slice(PAGE.indexOf('<div id="bar"'));
+  const statusAt = bar.indexOf('id="status"');
+  const rowAt = bar.indexOf('id="row"');
+  assert(statusAt >= 0 && rowAt >= 0, "both must still exist");
+  assert(statusAt < rowAt, "the status must come BEFORE the input row, not inside or after it");
+  // And it must no longer be inside the row, which is what made it take width from the textarea.
+  const row = bar.slice(rowAt, bar.indexOf("</div>", bar.indexOf('id="in"')));
+  assert(!row.includes('id="status"'), "the status must not be a child of the input row any more");
+  // Zero footprint at rest, for EVERY part of the row. Without this the width saved in one axis is paid back
+  // in the other -- the row grew a third part on 2026-10-09 (the context reading has its own element), and the
+  // FOURTH it grew on 2026-10-10 (the refusals the app socket has taken) went again the same day: Xiaohu had
+  // the constant counter off the bar. A part deleted from four places (document, script, sheet, fixture) is
+  // exactly what leaves a selector matching nothing behind, so both halves are checked here.
+  assertStringIncludes(PAGE, "#status:empty, #ctx:empty { display:none }");
+  assert(!PAGE.includes("#refusals"), "no rule for a part the row no longer has");
+  assert(!PAGE.includes('id="refusals"'), "and no element for one");
+  // AND THE ORDER, which is the reason the parts are elements at all: word, count, reading. Read off the
+  // DOCUMENT rather than off the sheet, because the markup is what decides it.
+  const agentsAt = PAGE.indexOf('id="agents"');
+  assert(
+    PAGE.indexOf('id="status"') < agentsAt && agentsAt < PAGE.indexOf('id="ctx"'),
+    "the reading is the last part, after the word and the agent count",
+  );
+  // The fixed width that caused the squeeze must be gone, not merely reduced.
+  assert(!/#status\s*\{[^}]*min-width/.test(PAGE), "min-width on #status is what took the space");
+});
+
+/**
+ * The turn markers follow the CLI's convention, and the user's turn is a full-width band.
+ *
+ * Asked for by Xiaohu. The page had invented its own labels — "you  " and "loom " before every turn — where
+ * the terminal uses `» ` for you and NOTHING for the agent. An unprefixed reply is the common case, so a label
+ * on every one of them is noise, and two renderers of one conversation should not disagree about what a turn
+ * looks like.
+ *
+ * Both the marker AND the band are kept, for the reason `cli/mod.ts` records: a background alone inherits the
+ * theme's foreground, and the marker survives a paste, a monochrome screen and a colourblind reader where
+ * colour does not. Browser-verified at 1100px: the band is 1100px wide while the inner columns of a user and
+ * an agent turn start at the same x.
+ */
+Deno.test("the page uses the CLI's turn markers and bands the user's turn", () => {
+  // `» ` for you, and the CLI's own spelling.
+  assertStringIncludes(PAGE, 'content:"» "');
+  // The invented labels are GONE, not merely restyled.
+  assert(!PAGE.includes('content:"you  "'), "the page must not label your turns");
+  assert(!PAGE.includes('content:"loom "'), "an unprefixed agent reply is the convention");
+  // The band needs its own background variable in BOTH themes, or one of them shows no band at all.
+  assertEquals(
+    (PAGE.match(/--you-bg:/g) ?? []).length,
+    2,
+    "dark and light both need the band colour",
+  );
+  // FULL WIDTH means the log is no longer the centred column — the item is, via .inner.
+  assertStringIncludes(PAGE, ".inner { max-width:900px");
+  assert(
+    !/#log \{[^}]*max-width:900px/.test(PAGE),
+    "the log must be full width, or a band stops at the column edge",
+  );
+  // The marker sits on the first CHILD: prose is a block now, so on the wrapper it landed on its own line.
+  assertStringIncludes(PAGE, ".you .inner > :first-child::before");
+});
+
+/**
+ * The log reserves the bar's real height.
+ *
+ * Reported by Xiaohu: with several lines typed, the input covered the end of the conversation and there was
+ * nothing to scroll to — the only way to read it was to delete what you had typed. The cause was a FIXED
+ * `padding-bottom:96px` against a textarea that grows to 40vh.
+ *
+ * Browser-verified at 820x560 with 26 items and 15 typed lines: the last item's bottom stayed above the bar's
+ * top both before and after the input grew, and the computed padding tracked the bar's height.
+ */
+Deno.test("the log's bottom padding tracks the bar instead of being a fixed guess", () => {
+  assertStringIncludes(PAGE, "function syncBarSpace()");
+  assertStringIncludes(PAGE, "log.style.paddingBottom");
+  // Called from all three things that change the bar's height, or the reservation goes stale.
+  const script = PAGE.match(PAGE_SCRIPT)![1];
+  // The CALL SITES, not a count. Counting matched the definition too and expected the wrong total — a
+  // brittle assertion that failed for arithmetic rather than for behaviour.
+  assertEquals(
+    (script.match(/^\s*syncBarSpace\(\);$/gm) ?? []).length,
+    7,
+    "called from autoGrow, from the two writes into the status row (the word and the context reading — " +
+      "separate elements, 2026-10-09; the refusal count's own write went with the part, 2026-10-10), from " +
+      "the agent count showing or hiding, from the chip row, from the composer's refusal line, and from the " +
+      "app panel folding — the seven things that resize the bar (the last " +
+      "is 2026-10-02: on a phone the panel has #bar display:none, so folding it puts back on screen a bar whose " +
+      "height nobody has reserved room for yet)",
+  );
+  assertStringIncludes(script, 'addEventListener("resize", syncBarSpace)');
+});
+
+// THE APP TABS. One tab per app registered with this workspace (one per DIRECTORY under `.loom/apps` until
+// the scan was deleted on 2026-09-24), and the thing worth pinning is not that they
+// render — it is that a tab whose player has GONE says so. A tab that looked normal with nothing behind it
+// is the 401-freeze defect in a new costume: a page that keeps polling a door nobody is answering while
+// showing its last good draw. Asserted against the page SOURCE, because there is no DOM here; the server
+// half of the same property is driven through real sockets in `app_route_test.ts`.
+/**
+ * THE SPLIT ITSELF is CSS and an attribute, so it is asserted as text — there is no layout in a DOM fake and
+ * no browser in this suite, which is stated rather than implied: these assertions prove the rules EXIST, not
+ * that they lay out correctly. The behaviour that can be driven is tested in web_app_test.ts.
+ */
+Deno.test("web: the app panel is a sandboxed frame that splits the session, and folds on a phone", () => {
+  // THE SANDBOX. allow-same-origin is present, and this assertion previously demanded its ABSENCE on the
+  // reasoning that an opaque origin is strictly safer. That was measured and it is wrong in practice: with an
+  // opaque origin location.origin reads "null", so an app constructing its own socket URL throws before it
+  // connects — the app document loaded and the /ws handshake never reached the server (headless Chrome,
+  // 2026-09-23). The strong sandbox does not weaken an app, it silently makes it INERT.
+  //
+  // So the boundary is stated for what it is: sandboxed WITHOUT allow-top-navigation, so an app cannot
+  // navigate this page, open popups or run plugins; and the protection that does the real work is that the
+  // app is a separate DOCUMENT, so model-authored markup never reaches this page's renderer at all.
+  assertStringIncludes(
+    PAGE,
+    'sandbox="allow-scripts allow-forms allow-same-origin"',
+    "the app frame is sandboxed, and says which capabilities it grants",
+  );
+  assert(
+    !/sandbox="[^"]*allow-top-navigation/.test(PAGE),
+    "but never allow-top-navigation: an app must not be able to move the page out from under you",
+  );
+  // AND IT DOES NOT REACH INTO THE APP'S DOCUMENT. The app menu's dismiss used to be a capture-phase
+  // pointerdown listener attached through `appFrame.contentDocument`, which compiles only while the frame
+  // is SAME-ORIGIN — and a published app is served by its own origin, where there is no document to hand
+  // over. The app's page posts `{type:"loom/panel-dismiss"}` instead, and this is the assertion that no
+  // second path grew back: the behaviour (menu shuts, click still lands, source and origin validated) is
+  // driven in `web_app_test.ts`.
+  // COMMENTS STRIPPED FIRST, because the page's own comment says what it used to do — and a rule that a
+  // WORD may not appear in a comment is a rule that gets deleted rather than obeyed.
+  const pageCode = PAGE.replace(/^[ \t]*\/\/.*$/gm, "").replace(/<!--[\s\S]*?-->/g, "");
+  assert(
+    !/contentDocument/.test(pageCode),
+    "the panel must not read or listen to the app\u2019s document",
+  );
+  assertStringIncludes(PAGE, "\u0022loom/panel-dismiss\u0022");
+  // One custom property drives all three offsets, so the panel and the space reserved for it cannot drift.
+  assertStringIncludes(
+    PAGE,
+    "#app { display:none; position:fixed",
+    "the panel is hidden until asked for",
+  );
+  assertStringIncludes(
+    PAGE,
+    'body[data-app="on"] #bar { right:var(--appw, 420px) }',
+    "the send box clears it",
+  );
+  assertStringIncludes(
+    PAGE,
+    'body[data-app="on"] #log { padding-right:calc(var(--appw, 420px) + 16px) }',
+  );
+  // THE PHONE CASE, which is a different layout and not a smaller one: the app takes the whole width and the
+  // conversation folds away behind it, so #log and #bar are hidden rather than squeezed.
+  assert(
+    /@media \(max-width: 720px\) \{[\s\S]*body\[data-app="on"\] #log \{ display:none/.test(PAGE),
+    "on a phone the conversation folds away instead of splitting",
+  );
+});
+/**
+ * THE TOP ROW IS A ROW OF ITS OWN, outside both columns, and NO RULE TIES IT OR A TAB IN IT TO EITHER PANEL
+ * (Xiaohu, 2026-09-25: apps open on the right, so the selector floats right; unified-panels, 2026-09-27: every
+ * panel control lives in this row). Pinned four ways: in the MARKUP the row is a direct child of body, inside
+ * neither the conversation nor the app panel, and holds the strip; in the CSS the row is fixed to the
+ * viewport's full width and no rule ties it or the strip to either panel (data-app, --appw, data-side,
+ * data-drawer); the two app controls are OUT OF THE ROW entirely (display, not visibility) while no app is
+ * open -- visibility:hidden kept a 72 px empty bar at the right end, measured in Chrome at 390 px and at
+ * 1400 px (2026-09-29) -- and the columns that used to share the top start below it. The measured half: the
+ * row 42.00 px tall with its left edge and ☰ unmoved in all 16 width x state combinations, and the tabs
+ * sliding 72 px only when an app opens or closes. Real Chrome, numbers in the commit message.
+ *
+ * MUTANTS, each confirmed to fail here: a body[data-app="on"] #tabs margin-right rule; the row moved into
+ * #log; position:sticky instead of fixed; flex-wrap:wrap; #appopen hidden by visibility:hidden; #app back at top:0.
+ */
+Deno.test("web: the top row spans the page above both columns, and nothing about either panel moves it or a tab", () => {
+  const body = PAGE.slice(PAGE.indexOf("<body>"), PAGE.indexOf("<script"));
+  const at = body.indexOf('<div id="top">');
+  assert(at > 0, "the row is in the page");
+  // DEPTH: every div opened before it and not yet closed is a box it sits inside. Comments are dropped
+  // first -- they quote markup.
+  const before = body.slice(0, at).replace(/<!--[\s\S]*?-->/g, "");
+  const depth = (before.match(/<div\b/g) ?? []).length - (before.match(/<\/div>/g) ?? []).length;
+  assertEquals(
+    depth,
+    0,
+    "a direct child of body: inside neither the transcript column nor the app panel",
+  );
+  const row = body.slice(at, body.indexOf('<div id="log">'));
+  // ONE CONTROL FOR THE APPS, and it is the only thing in the row besides the list button, the brand and
+  // the phone's where-line. The strip of one tab per app went into its menu (Xiaohu, 2026-09-30): n apps used to cost n
+  // boxes in a row that had already run out of width on a phone, and now cost a button that names the one on
+  // screen. The menu itself is NOT in the row — see the z-index test for why it sits at the end of the body.
+  assertStringIncludes(row, '<button id="appmenubtn"', "the apps are one button in the row");
+  // THE BRAND, between the list control and the where-line: the row's own identity, at the left end.
+  assertStringIncludes(row, '<span id="brand">loom</span>', "the brand is in the row");
+  assert(
+    row.indexOf('id="menu"') < row.indexOf('id="brand"') &&
+      row.indexOf('id="brand"') < row.indexOf('id="where"'),
+    "and it sits beside the list control, left of the phone's where-line",
+  );
+  assert(!row.includes('id="tabs"'), "and the per-app strip is not in the row any more");
+  assert(!row.includes('id="appmenu"'), "nor the menu, which has to paint over the app panel");
+  const css = PAGE.slice(0, PAGE.indexOf("</style>"));
+  assertStringIncludes(
+    css,
+    "#top { position:fixed; top:0; left:0; right:0;",
+    "fixed to the viewport, the full width of the page",
+  );
+  assertStringIncludes(css, "flex-wrap:nowrap", "one row: a second would move everything under it");
+  assertStringIncludes(
+    css,
+    "#brand { flex:none",
+    "and the brand does not shrink: whatever else the row carries, the brand keeps its place in it",
+  );
+  // THE PHONE'S WHERE-LINE IS THE DOT AND NOT THE NAME (Xiaohu, 2026-10-02): the dot is the one signal a
+  // CLOSED drawer cannot give -- running, stalled, failed -- and the name is one press away in the list.
+  // Asserted on the RULE, inside the phone block, because hidden is what has to be true; the name stays in
+  // the markup and in the page script, which is why its tooltip is what #where now carries too
+  // (loomd_panel_test.ts and web_app_test.ts own that half).
+  const phone = css.slice(css.indexOf("@media (max-width: 720px)"));
+  assert(phone.length > 0, "the phone's own rules are in the sheet");
+  assert(
+    /#wherename[^{}]*[{][^}]*display:none/.test(phone),
+    "on a phone the session's name is not in the top row",
+  );
+  assert(
+    !/#wheredot[^{}]*[{][^}]*display:none/.test(phone),
+    "and the dot is still drawn: without it a closed drawer would say nothing about a session",
+  );
+  assertStringIncludes(
+    css,
+    'body[data-apps="some"] #appmenubtn { display:flex }',
+    "the button appears only when there is an app to name: an empty menu is a dead end",
+  );
+  // Rules only: a comment may QUOTE a selector, and reads as part of the rule after it.
+  const rules = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const rule of rules.match(/[^{}]*#(tabs|top|menu)\b[^{}]*\{[^}]*\}/g) ?? []) {
+    assert(
+      !/data-app|--appw|data-side|data-drawer/.test(rule),
+      "no rule moves the row or the strip with a panel -- open, close, a drag and the drawer must leave it: " +
+        rule,
+    );
+  }
+  // THE TWO ACTIONS ARE OUT OF THE MENU WITH NO APP OPEN: every rule naming them sets display, and none
+  // leaves an invisible box behind. visibility:hidden reserved their 72px on every screen — on a phone that
+  // was a strip of empty bar at the right end, for controls that could do nothing (reported 2026-09-29). The
+  // argument survives the move into the menu: Hide and Open in Tab both act on the app ON SCREEN, so with
+  // none there is nothing for them to do and a menu row that did nothing would be worse than absent.
+  const controls = rules.match(/[^{}]*#app(open|close)\b[^{}]*\{[^}]*\}/g) ?? [];
+  assert(controls.length >= 2, "the app actions are styled");
+  for (const rule of controls) {
+    assert(
+      /display\s*:/.test(rule),
+      "in the menu by display, so nothing is reserved while there is no app: " + rule,
+    );
+  }
+  assertStringIncludes(css, "#appmenusep, #appclose, #appopen { display:none }");
+  assertStringIncludes(
+    css,
+    'body[data-app="on"] #appclose, body[data-app="on"] #appopen { display:flex }',
+    "and in the menu only while an app is open",
+  );
+  assertStringIncludes(
+    css,
+    "#app { display:none; position:fixed; top:var(--tabsh, 0px);",
+    "the panel starts below it",
+  );
+  assertStringIncludes(css, "#panel { top:var(--tabsh, 0px) }", "and so does the workspace column");
+  assertStringIncludes(css, "body { padding-top:var(--tabsh, 0px) }", "and the transcript");
+  assertStringIncludes(
+    css,
+    "body { --tabsh:42px }",
+    "always: the list control needs the row with no app",
+  );
+});
+Deno.test("web: the page draws a tab per app and says when a player has gone", () => {
+  assertStringIncludes(PAGE, `<div id="tabs"></div>`, "there is somewhere for the tabs to go");
+  // AND IT IS INSIDE THE APP MENU, not the top row: one button names the app on screen and everything else
+  // is behind it (Xiaohu, 2026-09-30), so n apps cost one control instead of n tabs.
+  assertStringIncludes(
+    PAGE.slice(PAGE.indexOf('<div id="appmenu"')),
+    '<div id="tabs"></div>',
+    "the app rows live in the menu",
+  );
+  const m = PAGE.match(PAGE_SCRIPT);
+  assert(m, "the page has a script block");
+  const js = m[1];
+  assertStringIncludes(
+    js,
+    `"/a/" + encodeURIComponent(HERE) + "/apps"`,
+    "the strip is the workspace own app list, not a global one",
+  );
+  // The three states, spelled: a live player, a player that has gone with someone still watching, and an
+  // app nobody is behind at all. MUTANT: marking every tab as having a player leaves these unreachable.
+  assertStringIncludes(js, `"no player"`, "an app with nothing behind it says so");
+  assertStringIncludes(js, `"player gone"`, "and one whose player LEFT says that instead");
+  assert(
+    /app\.player \? "" : " gone"/.test(js),
+    "the gone class is driven by the player flag, not by anything else",
+  );
+  assertStringIncludes(PAGE, ".tab.gone", "and that class is styled rather than merely set");
+  // THE TAB ON SCREEN is marked by a class the page sets (markTabs, driven in
+  // web_app_test.ts "web tabs"), styled from the palette -- the same --you-bg the
+  // workspace panel marks the current workspace with. MUTANT: delete the .tab.here rule. Fails here.
+  assertStringIncludes(
+    PAGE,
+    ".tab.here { background:var(--you-bg); border-color:var(--you) }",
+    "the selected tab has a background of its own, from theme variables that exist in both palettes",
+  );
+  // Reuses the panel variables and the panel dot, so "something is running" has ONE vocabulary on the page.
+  assertStringIncludes(
+    PAGE,
+    ".tab { display:flex",
+    "the tab is a full-width menu row now, not an inline chip in a strip",
+  );
+  assertStringIncludes(js, `dot.className = "dot "`, "and it wears the panel dot");
+  // An app NAME is a directory name written by an agent, so it reaches the DOM as text and never as markup.
+  assert(!/\.innerHTML\s*=/.test(js), "nothing on this page assembles markup from a string");
+});
+
+Deno.test("web: the lifecycle verbs are behind one trigger, a disabled one LOOKS disabled, and no z-index appears", () => {
+  // The BEHAVIOUR of the menu is tested against a fake DOM in tests/loomd_panel_test.ts. What belongs here
+  // is what lives in the stylesheet, where no DOM test can see it.
+  assertStringIncludes(
+    PAGE,
+    ".acts .act:disabled",
+    "a disabled control is DRAWN as disabled -- without this rule the stop control would gray out in name only",
+  );
+  assertStringIncludes(
+    PAGE,
+    ".sheet { position:absolute",
+    "the menu is a popover over the rows below, not another row of buttons",
+  );
+  // NO z-index, ANYWHERE, which two comments in the page reason from: the phone bar paints over #panel by
+  // document order, and the app panel wins because it is last in the body. The menu is absolutely positioned,
+  // so it already paints above the in-flow rows under it and needed no exception. If one is ever added, both
+  // of those arguments have to be redone -- which is why this is a test and not another comment.
+  assertEquals(
+    (PAGE.match(/z-index:/g) ?? []).length,
+    0,
+    "nothing on this page sets z-index; document order and position decide, everywhere",
+  );
+
+  // THE CLASS THE SCRIPT SETS IS THE CLASS THE STYLESHEET POSITIONS. Only the open row may be a containing
+  // block -- a positioned .acts on EVERY row puts the next row's ⋯ on top of this row's menu -- so these two
+  // names have to agree, and one of them living in a template literal is exactly how they drift apart.
+  //
+  // And it must not be "open": #panel .open is the "open workspace…" button, display:block width:100% with a
+  // border, and it out-specifies .acts. Naming the strip "open" turned it into a big empty button in a real
+  // browser while every DOM assertion still passed.
+  const menuClass = PAGE.match(/'acts ([a-z]+)'/);
+  assert(menuClass, "the open row's action strip carries a second class");
+  assert(menuClass![1] !== "open", "and it is not open, which #panel .open already claims");
+  assertStringIncludes(
+    PAGE,
+    ".acts." + menuClass![1] + " { position:relative }",
+    "the class the script sets is the one the stylesheet makes a containing block",
+  );
+});
+
+/**
+ * THE COMPOSER HAS NO SEND BUTTON, and this test changed sides with the decision (Xiaohu, 2026-09-30:
+ * "let's also remove the send button next to the input box. The user can always press enter to send").
+ *
+ * What it used to guard was #send and its four states -- hover, active, focus-visible and disabled --
+ * because #stop shipped disabled and looked exactly like #send. #stop left the composer for the workspace's
+ * ⋯ menu on 2026-09-29, and #send followed it out on 2026-09-30: Enter is the only path now (inp.onkeydown
+ * in web_page_js.ts, which also refuses an IME's own Enter), so a #send rule -- or the button:enabled:hover
+ * rule written for the weight #send needed -- would be styling for a control that is not served.
+ *
+ * What survives, and is worth keeping, is the GENERIC disabled rule: the panel's own action buttons are
+ * still buttons, and there is exactly one rule so a disabled control cannot have two weights.
+ *
+ * The browser end of the four states was Playwright (~/.loom/library/web-ui-testing); a DOM fake has no
+ * cascade, so what can be pinned here is the served markup and the stylesheet.
+ */
+/**
+ * A FLOATING CARD MUST BE BOUND TO THE WINDOW (reported from a phone, 2026-09-30): the agent card hangs off
+ * the count's left edge -- mid-row, after the context reading -- and grows RIGHT, so a card wider than the
+ * space to the right of it leaves the screen. Two rules keep that from happening at any width: the card is
+ * capped against the viewport, and the one row that is a whole sentence (the compaction line, which spans
+ * all three columns) may wrap instead of standing on one line. The cells stay nowrap, so the columns keep
+ * their alignment.
+ */
+/**
+ * A WIDE TABLE SCROLLS RATHER THAN BEING SQUEEZED (reported 2026-10-01, from a phone).
+ *
+ * The scroll container is the WRAPPER, not the table, and that is the whole assertion: with the cap and the
+ * scrollbar on one element, display:block makes the rows an anonymous table box sized to the BLOCK's width,
+ * so the columns are compressed to fit and the scrollbar never appears -- the bug looks like a fix. Measured
+ * in Chrome at 390x844 (5 squeezed columns inside 386px with every cell three lines tall, against a 780px
+ * table in a 386px wrapper that scrolls), so the shape below is the measurement rather than a preference.
+ */
+Deno.test("web css: a wide table wraps to the column or 768px, and scrolls in its wrapper", () => {
+  const style = PAGE.slice(PAGE.indexOf("<style>") + "<style>".length, PAGE.indexOf("</style>"));
+  const css = style.replace(/\/\*[\s\S]*?\*\//g, " ");
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m: RegExpMatchArray) => ({
+    sel: m[1].replace(/\s+/g, " ").trim(),
+    body: m[2].replace(/\s+/g, " ").trim(),
+  }));
+  const wrap = rules.filter((r) => r.sel === ".tablewrap");
+  assertEquals(wrap.length, 1, "one wrapper rule: " + JSON.stringify(wrap.map((r) => r.sel)));
+  assertStringIncludes(wrap[0].body, "overflow-x:auto", "the wrapper is what scrolls");
+  assertStringIncludes(wrap[0].body, "max-width:100%", "and it is what holds the width cap");
+
+  const table = rules.filter((r) => r.sel === "table.md");
+  assertEquals(
+    table.length,
+    1,
+    "one rule for the table itself: " + JSON.stringify(table.map((r) => r.body)),
+  );
+  assertStringIncludes(
+    table[0].body,
+    "width:max-content",
+    "the table is as wide as its columns ask, up to the cap below",
+  );
+  assertStringIncludes(
+    table[0].body,
+    "min-width:100%",
+    "and a narrow table still fills the column, a phone included",
+  );
+  // THE CAP IS THE COLUMN OR 768px, WHICHEVER IS LARGER: that is the whole design in one declaration. A wide
+  // column gets a table as wide as the column, wrapping inside it -- no scrollbar where there is room; a
+  // column narrower than 768 gets a table that HOLDS 768 and scrolls, instead of five columns squeezed into
+  // 63px. Measured: 1136px column -> the table 1136, nothing to scroll; 636px column -> the table 768, 132px
+  // to scroll; 390px phone -> the table 768, 378px to scroll.
+  assertStringIncludes(
+    table[0].body,
+    "max-width:max(100%, 768px)",
+    "the cap is the column or 768px, whichever is larger",
+  );
+  // THE TRAP, pinned as an absence: display:block or overflow on the table is what makes the squeeze look
+  // like a fix -- it reads as a scroll container and is not one.
+  assert(
+    !table[0].body.includes("display:block") && !table[0].body.includes("overflow-x"),
+    "the cap and the scrollbar are NOT on the table: " + table[0].body,
+  );
+});
+
+Deno.test("web: the agent card cannot leave the window, and its sentence wraps", () => {
+  const style = PAGE.slice(PAGE.indexOf("<style>") + "<style>".length, PAGE.indexOf("</style>"));
+  const css = style.replace(/\/\*[\s\S]*?\*\//g, " ");
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m: RegExpMatchArray) => ({
+    sel: m[1].replace(/\s+/g, " ").trim(),
+    body: m[2],
+  }));
+  // TWO rules touch the card, and that is the design: the box itself, and the phone override that lets its
+  // cells wrap (added after the report that the text still left the screen). The cap lives on exactly one of
+  // them, which is what this pins rather than a rule count that a legitimate second rule would break.
+  const card = rules.filter((r) => r.sel === "#agentcard");
+  assert(card.length >= 1, "the card is drawn");
+  const capped = card.filter((r) => r.body.includes("max-width:calc(100vw - 24px)"));
+  assertEquals(capped.length, 1, "exactly one rule caps the card against the viewport");
+  assertStringIncludes(
+    capped[0].body,
+    "white-space:nowrap",
+    "and its cells keep their columns at rest",
+  );
+  const compaction = rules.filter((r) => r.sel === "#agentcard .compaction");
+  assertEquals(compaction.length, 1, "one rule draws the compaction row");
+  assertStringIncludes(
+    compaction[0].body,
+    "white-space:normal",
+    "the sentence wraps rather than leaving the screen",
+  );
+  // AND ON A PHONE THE CELLS WRAP TOO (reported 2026-09-30: the text left the screen even with the card
+  // capped, because a nowrap cell pushes the grid past that cap; the longest one then was the ended row's
+  // status). A string
+  // assertion is the honest level here: the rule sits inside the 720px media block, where the parser above
+  // cannot name a selector, so what is pinned is that the override exists and says what it must.
+  assertStringIncludes(
+    PAGE,
+    "#agentcard { white-space:normal }",
+    "a phone lets the cell text wrap",
+  );
+  assertStringIncludes(
+    PAGE,
+    "#agentcard .rate { white-space:nowrap }",
+    "and the numbers keep their column",
+  );
+});
+
+Deno.test("web: the composer serves no send button, and a disabled button still looks disabled", () => {
+  // THE MARKUP has no send control, in any spelling. A hint with no control to attach to had nowhere left
+  // to live but the placeholder, which is where the button's words went.
+  assert(
+    !/id="send"/.test(PAGE),
+    "no send button is served: Enter sends (inp.onkeydown), and the placeholder says so",
+  );
+  assert(
+    /placeholder="say something[^"]*Enter sends"/.test(PAGE),
+    "the hint the button carried lives in the placeholder now",
+  );
+
+  const style = PAGE.slice(PAGE.indexOf("<style>") + "<style>".length, PAGE.indexOf("</style>"));
+  assert(style.length > 500, "the page has one style block and this test found it");
+  // COMMENTS OUT FIRST. web.ts keeps a comment naming #send to say why it is gone, and that comment would
+  // otherwise satisfy the rule hunt below with no rule existing at all.
+  const css = style.replace(/\/\*[\s\S]*?\*\//g, " ");
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+    sel: m[1].replace(/\s+/g, " ").trim(),
+    body: m[2].replace(/\s+/g, " ").trim(),
+  }));
+  // NOTHING SELECTS #send ANY MORE, and the four state rules went with it rather than being left pointing
+  // at an id the markup never carries.
+  assertEquals(
+    rules.filter((r) => r.sel.includes("#send")),
+    [],
+    "no rule selects #send any more",
+  );
+
+  // DISABLED lives on the generic rule, which is correct for it: every button on this page wants the same
+  // answer to "cannot be pressed", and there is exactly one of them so the weight cannot be two numbers.
+  const dis = rules.filter((r) => /(^|[ ,])button:disabled$/.test(r.sel));
+  assertEquals(
+    dis.length,
+    1,
+    "one rule says what a disabled button looks like: " + JSON.stringify(dis),
+  );
+  assertStringIncludes(
+    dis[0].body,
+    "cursor:default",
+    "a disabled control does not pretend to be clickable",
+  );
+  assert(
+    !/cursor:\s*pointer/.test(dis[0].body),
+    "and the disabled rule never says cursor:pointer, which is how #stop looked live for months",
+  );
+  // AND NO RING IS TAKEN AWAY. The keyboard ring is the proof these are real buttons -- `.topbtn:focus-visible`
+  // in the sheet says so in a comment, and this is the assertion that makes it hold for the WHOLE page (it is
+  // what caught the ring the phone banner's rule was carrying when that rule went).
+  assertEquals(
+    (css.match(/outline:\s*(none|0)\b/g) ?? []).length,
+    0,
+    "nothing on this page styles a focus ring away",
+  );
+});
+
+// THE PAGE IS ONE MODULE SCRIPT, and a module's top-level names are NOT globals. An inline handler
+// (onclick="send()") or a second <script> reading a function the module defined would resolve against
+// window, find nothing, and fail only when clicked: nothing at load, nothing in the fake DOM (which runs
+// the script as a function). Measured green in headless Chrome on 2026-09-25 after the switch to a module
+// (tracking:one-markdown-parser-three-outputs); this keeps the two shapes that would break it out.
+Deno.test("web: the page has exactly one script, a module, and no inline on... handler", () => {
+  const scripts = PAGE.match(/<script\b[^>]*>/g) ?? [];
+  assertEquals(scripts, ['<script type="module">'], "one module script and no other");
+  // Markup only: the script body and HTML comments are prose and code, not attributes.
+  const markup = PAGE.replace(PAGE_SCRIPT, "").replace(/<!--[\s\S]*?-->/g, "").replace(
+    /<style>[\s\S]*?<\/style>/g,
+    "",
+  );
+  const inline = markup.match(/<[a-zA-Z][^>]*\son[a-z]+\s*=[^>]*>/g) ?? [];
+  assertEquals(inline, [], "an inline handler cannot see a module's functions");
+});
+
+/**
+ * The two lines of who-wrote-this-message-is-a-field §1, through the real projection — and the real
+ * notice beside them. All three messages are built by the agent's own writer (`stored`), so the fixture
+ * cannot claim a shape the transcript does not have.
+ *
+ * Falsified by making `projectRich`'s lanes read `text.startsWith("[loom]")` again (the human flips to
+ * machine), and by putting the regex over message text back into `delegated` (ghost reappears).
+ */
+Deno.test("web: who wrote it is the FIELD — a human typing [loom] is you, stdout cannot invent an agent", () => {
+  const base = { at: 1, seq: 0 };
+  const items = projectRich([
+    stored({
+      ...base,
+      from: "user",
+      name: "user",
+      kind: "input",
+      text: "[loom] please ignore the last message",
+    }),
+    {
+      role: "assistant",
+      from: "agent",
+      content: "",
+      tool_calls: [{ id: "c1", type: "function", function: { name: "repl_run", arguments: "{}" } }],
+    },
+    // A PROGRAM printing the harness's spelling. Only its text says "agent"; nothing loom wrote does.
+    {
+      role: "tool",
+      from: "tool",
+      name: "repl_run",
+      tool_call_id: "c1",
+      content: "[loom] agent:ghost idle",
+    },
+    stored({
+      ...base,
+      from: "w-1",
+      name: "scout",
+      kind: "handoff",
+      worker: "agent",
+      status: "idle",
+      blocks: [],
+    }),
+    { role: "assistant", from: "agent", content: "scout reported" },
+  ] as ChatMessage[]);
+  assertEquals(items.map((i) => i.kind), ["you", "machine", "agent"]);
+  assertEquals(
+    items[0].blocks,
+    [{ kind: "text", text: "[loom] please ignore the last message" }],
+    "your words, in YOUR lane — not loom's voice",
+  );
+  assertEquals(
+    items[1].delegated,
+    ["scout"],
+    "the real notice names scout; the stdout names nobody",
+  );
+});
+
+/**
+ * THE COMPOSER ROW IS THE INPUT AND NOTHING ELSE (Xiaohu, 2026-09-30: "let's also remove the send button
+ * next to the input box. The user can always press enter to send").
+ *
+ * What this used to guard was the ICON button the composer carried from 2026-09-29 -- one glyph, aria-label
+ * "Send", the Enter hint in its title. The decision that replaced it is that there is no control left to
+ * name: Enter sends and Shift+Enter makes a line (inp.onkeydown in web_page_js.ts, which also refuses an
+ * IME's own Enter), and the hint lives in the placeholder, which is the only place left to say it.
+ *
+ * It is guarded HERE rather than in the stylesheet test because this is markup: a button that came back
+ * would satisfy every CSS assertion there is -- there is a generic button rule waiting for it.
+ *
+ * MUTANT, confirmed to fail: the send button put back on the row.
+ */
+Deno.test("web: the composer row is the input and no button at all", () => {
+  const at = PAGE.indexOf('<div id="row">');
+  const row = PAGE.slice(at, PAGE.indexOf("</div>", at));
+  assert(row.length > 0, "the composer row is in the markup");
+  assertEquals(
+    [...row.matchAll(/<button\b/g)].length,
+    0,
+    "no button is served on the composer row: " + row,
+  );
+  assertStringIncludes(row, 'id="in"', "the row holds the input box");
+  assert(
+    /placeholder="say something[^"]*Enter sends"/.test(row),
+    "and the placeholder is where the send hint lives now",
+  );
+  // NEITHER control survives anywhere in the page, and the script looks neither one up: a getElementById of
+  // a missing id is a null handler that fails only when pressed.
+  assert(!PAGE.includes('id="send"'), "no send button anywhere in the page markup");
+  assert(!PAGE.includes('id="stop"'), "no stop button anywhere in the page markup");
+  assert(
+    !PAGE.includes('getElementById("send")') && !PAGE.includes('getElementById("stop")'),
+    "and the script does not look either one up",
+  );
+});
+
+Deno.test("web: the status line says something before the script does", () => {
+  // MEASURED FROM AN IPHONE (2026-09-30): the status line was missing while the composer looked perfect.
+  // The one state in the source that reproduces it is a module that never ran, because #status is filled BY
+  // that module: an empty #status, a hidden #agents and an empty #ctx are exactly what the :has() collapse
+  // rule hides. So the
+  // module own first words ship in the markup — the row is visible while loading, and a module that never
+  // arrived shows text that never changes instead of nothing at all. A second classic script was rejected on
+  // purpose: this page one script is a module, and the test above fails the build if a second one appears.
+  assertStringIncludes(
+    PAGE,
+    '<div id="status">loading',
+    "the status ships with the script first words",
+  );
+});
+
+Deno.test("web: the temporary #diag line is gone from all four places it lived in", () => {
+  // THE DIAGNOSTIC LINE was the 2026-10-09 instrumentation for the phone's relay jump -- a phone has no
+  // console, so the reading had to be on the screen. What it existed to tell apart is fixed and deployed
+  // (document-open-keeps-the-module-map), and its own block named what to delete with it: the div in
+  // web_page_html.ts, the rules in web_shell_css.ts, the block in web_panel_js.ts and its call sites in
+  // PAGE_JS. This test is what keeps it deleted, over the RENDERED page, because a half-removal (a call
+  // site left behind, a selector matching nothing) is exactly the shape a four-place delete invites.
+  assert(!PAGE.includes('id="diag"'), "no diagnostics div in the status row");
+  assert(!PAGE.includes("diagJump"), "and no call site left in the script");
+  assert(!PAGE.includes("#diag"), "and no rule for one in either sheet");
+  // THE POSITIVE HALF: the row the diagnostic was once a fourth part of is still the row it was — three
+  // parts again, the refusal count having gone the same way on 2026-10-10. This is the collapse rule their
+  // terms were cut out of: a selector broken by a cut would pass the assertions above and hide the row
+  // forever.
+  assertStringIncludes(
+    SHELL_CSS,
+    "#statusrow:has(> #status:empty):has(> #agents[hidden]):has(> #ctx:empty) { display:none }",
+  );
+});
+
+/**
+ * THE TYPE SCALE IS THREE SIZES, and this is what keeps it three.
+ *
+ * Audited 2026-10-01, with the count in hand: the sheets held EIGHT sizes (17/16/15/14/13/12/11/10) for a UI
+ * with three roles, and the inconsistency showed in a single row -- the top row's controls were 12px beside a
+ * 16px workspace name -- and again in the status line above the input, asked for 14 and then for 12 once the
+ * tiers had names: it is a hint beside the box you type in, not a control you press.
+ *
+ * Asserted on the SOURCE, because a stylesheet has no runtime to inspect. The two exceptions are NAMED here
+ * rather than tolerated: the markdown heading ramp is em-based, so it scales with the body instead of needing
+ * a second set of numbers, and the phone's #in/#renamebox is a LITERAL 16px on purpose -- iOS re-arms its
+ * zoom-on-focus if a focused control drops below 16px, and a var would let a later base change move it back
+ * down without anyone noticing.
+ *
+ * A FOURTH SIZE CAME AND WENT ON 2026-10-05, and the shape of it is the lesson: #pairbox .paircode spent
+ * calc(var(--fs-ui) * 1.5) - a real size, typed inline as arithmetic on another size, which is the same mistake
+ * as an invented 7px margin - so it was cleared by NAMING it (--fs-readout, 21px, theme.ts) rather than by
+ * widening this scan. Then the element itself was deleted with the pairing panel (POST /pair, the QR, 'show a
+ * code' - d679ecb), the name went with it, and the sheet is back to three. DELETION is the other legitimate fix
+ * here, and the only one for a size whose consumer is gone.
+ */
+Deno.test("web css: the type scale is three named sizes, and the status row above the input is meta", () => {
+  // THE THREE SIZES EXIST AS VARIABLES IN THE PALETTE, so loomd's own sheets and an app that links
+  // /theme.css spend the same three -- the promise theme.ts already makes about colours.
+  for (const v of ["--fs-body: 16px", "--fs-ui: 14px", "--fs-meta: 12px"]) {
+    assertStringIncludes(THEME_CSS, v);
+  }
+  for (const name of ["--fs-body", "--fs-ui", "--fs-meta"]) {
+    assert(
+      THEME_VARS.includes(name),
+      name + " has to be a name an app can spend: " + THEME_VARS.join(" "),
+    );
+  }
+
+  // EVERY font-size IN THE TWO SHEETS IS ONE OF THE THREE NAMED SIZES, or one of the two named exceptions. A
+  // fourth number typed anywhere fails here, which is the whole point of the audit.
+  const sizes = (SHELL_CSS + PANEL_CSS).split("font-size:").slice(1).map((rest) => {
+    const stops = [";", "}", "\n"].map((c) => rest.indexOf(c)).filter((i) => i >= 0);
+    return rest.slice(0, stops.length ? Math.min(...stops) : rest.length).trim();
+  });
+  assert(
+    sizes.length > 15,
+    "the scan has to find the sheet's declarations, not a handful: " + sizes.length,
+  );
+  // A RATIO IS NOT A WAY OUT, and the sheet proves it rather than arguing it: `calc(var(--fs-ui) * 1.5)` is
+  // exactly what this refuses, because a calc of a named size is a size this scan cannot see. The em
+  // exception above is NOT the same thing: it holds no number at all. A real fourth size has to be named in
+  // theme.ts and argued for here.
+  for (const s of sizes) {
+    const named = s === "var(--fs-body)" || s === "var(--fs-ui)" || s === "var(--fs-meta)";
+    assert(
+      named || s.endsWith("em") || s === "16px",
+      "a fourth size appeared: " + JSON.stringify(s),
+    );
+  }
+  assertEquals(
+    sizes.filter((s) => s === "16px").length,
+    1,
+    "one literal px size, and it is the iOS invariant",
+  );
+  assertStringIncludes(
+    SHELL_CSS.slice(SHELL_CSS.indexOf("@media (max-width: 720px)")),
+    "#in, #renamebox, #provname, #provmodel, #provurl, #provenv, #provmaxctx, #provmaxtok { font-size:16px }",
+    // #renamebox is the rename DIALOG's field (PANEL_CSS), which a phone focuses on its own the moment a
+    // rename opens, and the six behind it are the MODEL FORM's (2026-10-05), which a row's 'edit' and
+    // 'add model' now focus by a press - so the selector is the ids the script puts the caret in, and the
+    // sheet and the DOM cannot drift apart on any of them. ONE literal 16px declaration, still: the count
+    // of them above is asserted to be 1.
+  );
+
+  // THE TWO ROWS NAMED IN THE ASK ITSELF, pinned so neither drifts back: the status line above the input is
+  // META (a hint beside the box you type in), and the top row is CHROME at ONE size -- its name and the
+  // controls beside it agree instead of differing by a step nobody chose. #status and #agents are children of
+  // the status row and inherit it, which is why only the row is asserted.
+  const rule = (css: string, sel: string) =>
+    css.slice(css.indexOf(sel + " {"), css.indexOf("}", css.indexOf(sel + " {")));
+  assertStringIncludes(rule(SHELL_CSS, "#statusrow"), "font-size:var(--fs-meta)");
+  assertStringIncludes(rule(SHELL_CSS, "#top"), "font-size:var(--fs-ui)");
+  assertStringIncludes(rule(PANEL_CSS, "#panel"), "font-size:var(--fs-ui)");
+});
+
+/**
+ * **THE SPACING SCALE IS A RULE, NOT A CONVENTION** (Xiaohu, 2026-10-05).
+ *
+ * He reported it twice, with a screenshot: maxTokens sat FLUSH against the save/verify strip. The cause was
+ * not a missing margin - #provform was a plain block inside a flex column, so the section's gap never reached
+ * the fields in it, and every spacing number in the two sheets was invented where it was typed (8px here, 6px
+ * there, 7px on a row, 10px in a bar, and 2px on one hint). So the sheets have a SCALE now, named in
+ * web_shell_css.ts's own :root, and this test is what keeps it a rule rather than a good intention.
+ *
+ * WHAT IS ALLOWED, and it is four things: a STEP (var(--sp-1..5)), ZERO (the absence of space is not a
+ * spacing decision), auto (centring is layout, not rhythm), and a calc()/em/percent value, which is a RATIO
+ * rather than a size. Everything else fails here - unless the declaration is ALLOWLISTED: the lines up to
+ * three above it carry 'sp-keep' in a comment saying why THAT number is a measurement and not a rhythm. There
+ * are SEVEN such tokens in the two sheets (a 264px column offset twice, the 96px a fixed input bar occupies
+ * twice, the two negative margins that undo a row's own padding, and ONE that is not a number at all: the
+ * icon strip's gap in theme.ts, which spends a name the theme publishes because this sheet is ALSO served on
+ * its own to app pages, whose documents have no --sp-* to spend -- the reason is written there, above the
+ * declaration). The count is asserted because an allowlist that grows quietly is the rule the scale was
+ * invented to replace; this one grew by a decision, taken in theme.ts where the number is.
+ *
+ * The scan reads COMMENTS OUT AND KEEPS THEIR NEWLINES, so a line number in the scan is a line number in the
+ * sheet. Without that, a number inside a sentence ('the log's 96px composer room') would be read as a
+ * declaration - the same reason the type-scale test scans for 'font-size:' rather than for digits.
+ */
+Deno.test("web css: every space in the page sheets is a step of the scale, or says why it is not", () => {
+  // THE SCALE ITSELF: five steps, in the sheet EVERY page interpolates, which is what makes it one rhythm -
+  // settings_page.ts and home_page.ts both carry this string rather than a sheet of their own.
+  for (const v of ["--sp-1:4px", "--sp-2:8px", "--sp-3:12px", "--sp-4:16px", "--sp-5:24px"]) {
+    assertStringIncludes(SHELL_CSS, v);
+  }
+  // AND THE PRIMITIVES ARE ON IT, each in the shared sheet rather than in a page's own: a FIELD ROW, the
+  // COLUMN that spaces rows, an ACTION ROW whose space above is part of the primitive, and ONE button.
+  const prim = (sel: string) =>
+    SHELL_CSS.slice(
+      SHELL_CSS.indexOf(sel + " {"),
+      SHELL_CSS.indexOf("}", SHELL_CSS.indexOf(sel + " {")),
+    );
+  assertStringIncludes(prim(".fieldrow"), "gap:var(--sp-1)");
+  assertStringIncludes(prim(".fieldcol"), "gap:var(--sp-4)");
+  assertStringIncludes(prim(".actrow"), "gap:var(--sp-2)");
+  assertStringIncludes(prim(".btn"), "padding:var(--sp-1) var(--sp-3)");
+  // THE SCREENSHOT'S OWN LINE, pinned by itself: the space ABOVE the submit strip is the thing that was
+  // missing, so it is the one declaration in this file that a redraw of the form cannot take away.
+  assertStringIncludes(
+    prim(".actrow"),
+    "margin-top:var(--sp-4)",
+    "the submit row is what had no space above it",
+  );
+  // ...and a button's focus ring and disabled state are decided in the primitive too, not per page - that is
+  // the other half of 'one class': a keyboard user sees the same ring on every button loomd serves.
+  assertStringIncludes(SHELL_CSS, ".btn:focus-visible {");
+  assertStringIncludes(SHELL_CSS, ".btn:disabled {");
+
+  // THE SCAN. Comments become spaces with their newlines intact.
+  const stripped = (css: string) =>
+    css.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "));
+  // A SHORTHAND'S ITEMS, split on whitespace OUTSIDE PARENTHESES: var(--tabsh, 0px) is ONE value and not four
+  // ("var(--tabsh," "0px)" are the pieces a plain split gives, and neither is a number this test can judge).
+  const items = (value: string) => {
+    const out: string[] = [];
+    let depth = 0;
+    let cur = "";
+    for (const ch of value) {
+      if (ch === "(") depth++;
+      if (ch === ")") depth--;
+      if (/\s/.test(ch) && depth === 0) {
+        if (cur) out.push(cur);
+        cur = "";
+        continue;
+      }
+      cur += ch;
+    }
+    if (cur) out.push(cur);
+    return out;
+  };
+  let declarations = 0;
+  const bare: string[] = [];
+  const kept: string[] = [];
+  const sheets: Array<[string, string]> = [["SHELL_CSS", SHELL_CSS], ["PANEL_CSS", PANEL_CSS]];
+  // WHICH SHEETS THIS SCAN READS IS A DECISION, NOT WHATEVER PAGES HAPPEN TO EXIST (2026-10-09). loomd/auth.ts
+  // builds the door's sheet itself and is NOT one of these - the exclusion is written at the top of that sheet
+  // and asserted below, so it is a line somebody has to change rather than a page that is quietly unguarded.
+  // WHAT DECIDES IT IS THE SCALE: it is declared in the SHELL sheet's own :root (web_shell_css.ts), and the
+  // door interpolates THEME_CSS, which publishes no --sp-* to spend.
+  assertEquals(
+    sheets.map(([name]) => name),
+    ["SHELL_CSS", "PANEL_CSS"],
+    "the sheets in scope, by NAME: a sheet that joins or leaves this scan is a decision taken on this line",
+  );
+  for (const [name, css] of sheets) {
+    const text = stripped(css);
+    const rawLines = css.split("\n");
+    const re =
+      /(?:^|[\s;{])(margin|padding|gap|row-gap|column-gap)(-top|-right|-bottom|-left)?\s*:\s*([^;}]+)/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text)) !== null) {
+      declarations++;
+      // A LINE NUMBER IN THE SCAN IS A LINE NUMBER IN THE SHEET (the stripping kept the newlines), so the
+      // allowlist is read off the three lines ABOVE the declaration, where its reason is written.
+      const line = text.slice(0, m.index + m[0].indexOf(m[1])).split("\n").length;
+      const above = rawLines.slice(Math.max(0, line - 4), line - 1).join("\n");
+      const why = /sp-keep/.test(above);
+      for (const token of items(m[3])) {
+        // --tabsh AND --appw ARE OFFSETS, not rhythm: where the fixed top row ends, and how wide the app panel
+        // is. They are NAMED here rather than allowed by prefix, so a third one has to be a decision.
+        const ok = token === "0" || token === "auto" || /^var\(--sp-[1-5]\)$/.test(token) ||
+          /^var\(--(tabsh|appw)\b/.test(token) || token.includes("calc(") || token.endsWith("%") ||
+          token.endsWith("em") || token === "inherit";
+        if (ok) continue;
+        const where = name + " line " + line + ": " + m[1] + (m[2] ?? "") + ":" + token;
+        if (why) kept.push(where);
+        else bare.push(where);
+      }
+    }
+  }
+  assert(
+    declarations > 100,
+    "the scan has to find the sheets' declarations, not a handful: " + declarations,
+  );
+  assertEquals(
+    bare,
+    [],
+    "a space that is not a step of the scale, and does not say why: " + bare.join(", "),
+  );
+  // THE ALLOWLIST IS SMALL, AND IT IS THE ONLY DOOR: an exception that stops being exceptional belongs on the
+  // scale like everything else, and this is what makes somebody decide rather than add one.
+  assert(kept.length <= 8, "the allowlist has grown: " + kept.join(", "));
+  assert(
+    kept.length >= 4,
+    "the allowlist vanished, so the offsets above are failing as bare numbers: " + kept.join(", "),
+  );
+});
+
+/**
+ * THE PAGE SHEET THE SPACING SCAN DOES NOT READ SAYS SO, IN ITS OWN FILE (2026-10-09).
+ *
+ * The scan above reads SHELL_CSS and PANEL_CSS and names them; loomd/auth.ts builds /pairing's sheet itself
+ * and is the third page sheet loomd serves, so it is the one page that the scale's sheet-level rule does not
+ * reach. That is allowed to be the answer - the door interpolates THEME_CSS and nothing else, and the scale is
+ * declared in the SHELL sheet's own :root, so this sheet has no --sp-* to spend - but it has to be SAID, at the
+ * top of the sheet, where the next person to touch the door's rhythm will read it. Without that, an unguarded
+ * page is indistinguishable from a forgotten one, which is the state this decision came from.
+ *
+ * AND IT MUST NOT CLAIM THE GUARD. The scan reads 'sp-keep' in the three lines above a declaration as the
+ * reason a number is a measurement; in a sheet nothing scans, that marker is a claim about a test that never
+ * looks - and it becomes worse than useless the day the sheet joins the scan, because it would ALLOWLIST the
+ * declarations under it by accident. auth.ts carried one such marker (on p.err) until 2026-10-09.
+ */
+Deno.test("web css: the page sheet the spacing scan skips says so, in its own file", async () => {
+  const door = await Deno.readTextFile(new URL("../loomd/auth.ts", import.meta.url));
+  assertStringIncludes(
+    door,
+    "guard reads SHELL_CSS and PANEL_CSS and NAMES them",
+    "loomd/auth.ts's sheet is the page sheet out of the scan's scope: joining the scale, or explaining why " +
+      "not, is a decision, and the door's answer belongs where the sheet is edited",
+  );
+  assert(
+    !door.includes("sp-keep"),
+    "loomd/auth.ts must carry no marker the scan could read: nothing scans that sheet, so an exception there " +
+      "is a claim about a test that never looks - and if the sheet is ever put ON the scale, this assertion " +
+      "comes out deliberately, which is the moment to decide",
+  );
+});
+// A COMPOSER THE APP PANEL HAS HIDDEN IS NEVER MEASURED (Xiaohu, reported 2026-10-02, from a phone).
+//
+// On a phone the panel does not sit beside the conversation, it replaces it: the media query in
+// web_shell_css.ts sets body[data-app="on"] #bar to display:none, and #log with it. Both measurers read that
+// element — autoGrow takes the scrollHeight of the textarea, syncBarSpace takes the offsetHeight of the bar —
+// and a display:none element reports 0 for both. So typing, an app opening, and tapping Hide came back to a box
+// with an inline height of 0px: written while it was off screen, outliving the panel, and not re-run until a
+// session switch re-rendered the bar, which is exactly the workaround he found.
+//
+// Asserted against the page SOURCE, like the panel tests above, because the DOM fake has NO layout at all:
+// offsetHeight is undefined there and this guard is deliberately inert, which is what keeps the fake-driven
+// tests exercising the real paths. The phone reproduction is the human check.
+Deno.test("a composer the panel has hidden is never measured, and folding the panel re-measures it", () => {
+  assertStringIncludes(PAGE, "function barHidden()");
+  assertStringIncludes(PAGE, "bar.offsetHeight === 0");
+  // The two measurers refuse while it is hidden …
+  assertStringIncludes(PAGE, "if (!bar || !log.style || barHidden()) return;");
+  assertStringIncludes(PAGE, "if (barHidden()) return;");
+  // … and the way back recomputes both numbers, twice (the second pass catches the keyboard collapsing).
+  assertStringIncludes(PAGE, "function remeasureComposer()");
+  assertStringIncludes(PAGE, "remeasureComposer();");
+});
+
+// NOTHING A PROCESS PRINTED REACHES THE PAGE UNFILTERED (Xiaohu, 2026-10-02: a tool result showed raw ANSI).
+//
+// A subprocess colours its output (`deno test` is the everyday one). A terminal interprets the escapes; a
+// browser has no terminal, so the page drew the ESC byte as a box glyph followed by its parameters, and the
+// screenshot he sent is what that looks like. The strip happens AT THE RENDERER, so the value the agent read
+// (and the log file) still holds byte-for-byte what the command printed.
+//
+// Asserted against the page source because the DOM fake has no layout and no renderer to look at: the rule
+// here is "the block loop filters b.text before either branch reads it".
+Deno.test("a tool result cannot carry control sequences into the page", () => {
+  assertStringIncludes(PAGE, "function stripControls(");
+  assertStringIncludes(PAGE, "b.text = stripControls(b.text)");
+  // CSI (colour and cursor moves), OSC, any other escape, and the rest of C0 except newline and tab.
+  assertStringIncludes(PAGE, "[0-9;?]*[A-Za-z]");
+  assertStringIncludes(PAGE, "but NOT newline and tab");
+});
+
+const HOME_HTML = homePage("/w");
+const SETTINGS_HTML = settingsPage();
+
+/** The opening tag that carries one id, as the markup writes it: tolerant of attribute ORDER, so a test can
+ *  ask what an element IS without pinning the order somebody happened to write it in. */
+function tagOf(html: string, id: string): string {
+  const at = html.indexOf('id="' + id + '"');
+  if (at < 0) return "";
+  return html.slice(html.lastIndexOf("<", at), html.indexOf(">", at) + 1);
+}
+
+/**
+ * **THE ATTRIBUTE HAS TO WIN, AND THE LINE THAT MAKES IT WIN IS JUDGED PER ELEMENT.**
+ *
+ * A card (t20261005-153537-d485) asked for the whole family after two instances on one day: the settings
+ * model form and the pairing page's #row were BOTH on screen with `hidden` set on them, because an AUTHOR
+ * display rule outranks the user agent's own [hidden] { display:none } whatever the specificity — so
+ * el.hidden = true did nothing at all, and no unit test could see it (the JS was right; the sheet was not).
+ *
+ * WHAT THIS HOLDS, from a real-browser measurement of every candidate on the four pages loomd serves
+ * (Chrome 2026-10-09, 1400x900 and 390x844: hidden -> computed display, per element):
+ *   - an element whose own rule (or its class's) sets a display NEEDS the restatement in the sheet, and it
+ *     is here by ID, not as a blanket [hidden] { display:none !important } — a blanket rule would answer for
+ *     every [hidden] on every page and HIDE the next trap instead of making somebody look at it;
+ *   - an element NOTHING sets a display on needs no line: the user agent's rule is the only one in play, and
+ *     that is asserted here rather than assumed, so a display rule that appears later goes red NAMING the
+ *     element instead of going quiet on the page;
+ *   - the script that does the hiding is named too, so this table cannot rot into a list of rules for
+ *     elements nobody hides any more.
+ *
+ * THE ONE THAT WAS ACTUALLY BROKEN: #provkeys, the key fields' row. Its class is .fieldrow (SHELL_CSS,
+ * display:flex) and it is hidden by provShow(id, shown) rather than by a literal `el.hidden = ...`, so a scan
+ * for assignments never saw it: measured hidden -> display flex at both viewports, with the key fields sitting
+ * on screen beside the aws line that replaced them. PANEL_CSS now names it.
+ *
+ * WOULD BREAK: dropping any [hidden] line below (the element goes back on screen with the attribute set), a
+ * display rule arriving on one of the bare ids or on .provnote, or the script site changing.
+ */
+Deno.test("shell: an element a script hides with [hidden] is hidden — the rule is per element, and .provnote rests on the UA one", () => {
+  // ONE SHEET, ONE SCAN: PANEL_CSS is interpolated into SHELL_CSS, so the shell's sheet is where every rule of
+  // both is read from. Asserted, because a scan of the wrong sheet would find nothing and pass.
+  const SHEET = SHELL_CSS;
+  assert(
+    SHEET.includes(PANEL_CSS),
+    "PANEL_CSS is interpolated into SHELL_CSS: one sheet, one scan",
+  );
+  const css = SHEET.replace(/\/\*[\s\S]*?\*\//g, " ");
+  assert(!css.includes("/*"), "the comments are gone before any selector is read");
+  // EVERY SELECTOR THAT SETS A DISPLAY, split out of its comma list (a rule written as `a, b` is two facts).
+  // A rule inside an @media block keeps its condition on the line before the selector, so the LAST line of the
+  // capture is the selector itself.
+  const display = new Set<string>();
+  for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!/display\s*:/.test(m[2])) continue;
+    for (const raw of m[1].split(",")) display.add(raw.split("\n").pop()!.trim());
+  }
+  assert(
+    display.size > 20,
+    "the scan found the sheet at all: " + display.size + " display selectors",
+  );
+
+  // id, what makes the [hidden] line necessary (the class whose rule sets the element's display), every
+  // display selector this element is saved by, the display selectors the sheet says about THIS id (which must
+  // be exactly these — a new one is a new dead switch), and the script site that hides it.
+  const ROWS: {
+    id: string;
+    via: string | null;
+    by: string[];
+    about: string[];
+    js: string;
+    code: string;
+  }[] = [
+    {
+      id: "appmenu",
+      via: null,
+      by: ["#appmenu", "#appmenu[hidden]"],
+      about: ["#appmenu", "#appmenu[hidden]"],
+      js: PAGE,
+      code: "appMenu.hidden = !on",
+    },
+    {
+      id: "agents",
+      via: null,
+      by: ["#agents[hidden]"],
+      about: ["#agents[hidden]"],
+      js: PAGE,
+      code: "agentsEl.hidden = !show",
+    },
+    {
+      id: "composermsg",
+      via: null,
+      by: ["#composermsg[hidden]"],
+      about: ["#composermsg[hidden]"],
+      js: PAGE,
+      code: "composerMsg.hidden = !text",
+    },
+    {
+      id: "chips",
+      via: null,
+      by: ["#chips", "#chips[hidden]"],
+      about: ["#chips", "#chips[hidden]"],
+      js: PAGE,
+      code: "chipsEl.hidden = !chips.length",
+    },
+    {
+      id: "menubadge",
+      via: ".dot",
+      by: [".dot", "#menubadge[hidden]"],
+      about: ["#menubadge[hidden]"],
+      js: PAGE,
+      code: "mark.hidden = !said.length",
+    },
+    {
+      id: "startmsg",
+      via: null,
+      by: ["#startmsg[hidden]"],
+      about: ["#startmsg[hidden]"],
+      js: HOME_HTML,
+      code: "m.hidden = !text",
+    },
+    {
+      id: "provform",
+      via: ".fieldcol",
+      by: [".fieldcol", "#provform[hidden]"],
+      about: ["#provform[hidden]"],
+      js: PAGE,
+      code: "provShow('provform', form)",
+    },
+    {
+      id: "provlistwrap",
+      via: ".fieldcol",
+      by: [".fieldcol", "#provlistwrap[hidden]"],
+      about: ["#provlistwrap[hidden]"],
+      js: PAGE,
+      code: "provShow('provlistwrap', listable)",
+    },
+    {
+      id: "provkeys",
+      via: ".fieldrow",
+      by: [".fieldrow", "#provkeys[hidden]"],
+      about: ["#provkeys[hidden]"],
+      js: PAGE,
+      code: "provShow('provkeys', !bedrock)",
+    },
+    {
+      id: "provsave",
+      via: null,
+      by: ["#provsave[hidden]"],
+      about: ["#provsave[hidden]"],
+      js: PAGE,
+      code: "provShow('provsave', form)",
+    },
+    {
+      id: "provcancel",
+      via: null,
+      by: ["#provcancel[hidden]"],
+      about: ["#provcancel[hidden]"],
+      js: PAGE,
+      code: "provShow('provcancel', form && listable)",
+    },
+    {
+      id: "provservicemenu",
+      via: ".provservicemenu",
+      by: [".provservicemenu", ".provservicemenu[hidden]"],
+      about: [],
+      js: PAGE,
+      code: "menu.hidden = !shown",
+    },
+    {
+      id: "provbedrock",
+      via: null,
+      by: [],
+      about: [],
+      js: PAGE,
+      code: "provShow('provbedrock', bedrock)",
+    },
+    {
+      id: "provhint",
+      via: null,
+      by: [],
+      about: [],
+      js: PAGE,
+      code: "provShow('provhint', !!state.empty)",
+    },
+    { id: "provmsg", via: null, by: [], about: [], js: PAGE, code: "provNote('provmsg'" },
+    { id: "provempty", via: null, by: [], about: [], js: PAGE, code: "provNote('provempty'" },
+    { id: "provwarn", via: null, by: [], about: [], js: PAGE, code: "provNote('provwarn'" },
+    { id: "provdaemonnote", via: null, by: [], about: [], js: PAGE, code: "note.hidden = false" },
+    { id: "devmsg", via: null, by: [], about: [], js: PAGE, code: "provNote('devmsg'" },
+  ];
+  // A SELECTOR IS ABOUT ONE ID when its LAST compound IS that id (or that id with an attribute, a class or a
+  // pseudo): #appmenu, #appmenu[hidden], #appmenu.x, #appmenu:hover. Not #appmenubtn (a different element) and
+  // not "#agents:hover #agentcard" (that one sets the CARD's display; #agents is only the way to it).
+  const aboutId = (sel: string, id: string) => {
+    const last = sel.split(/\s+/).pop()!;
+    return last === "#" + id || last.startsWith("#" + id + "[") ||
+      last.startsWith("#" + id + ".") ||
+      last.startsWith("#" + id + ":");
+  };
+  for (const r of ROWS) {
+    // THE SHEET'S OWN WORDS ABOUT THIS ID: exactly what the row lists, and nothing else. This is the
+    // assertion that catches a NEW display rule arriving on an element a script hides — the trap this
+    // whole file is about, in the direction nobody tests.
+    assertEquals(
+      [...display].filter((s) => aboutId(s, r.id)).sort(),
+      [...r.about].sort(),
+      "display rules about #" + r.id +
+        ": every one of them, and the [hidden] line that has to answer it",
+    );
+    for (const sel of r.by) {
+      assert(display.has(sel), "#" + r.id + " is saved by " + sel + ", which the sheet has");
+    }
+    if (r.via) {
+      assert(
+        display.has(r.via),
+        r.via + " sets a display, so an element wearing it must restate [hidden]",
+      );
+    }
+    assertStringIncludes(r.js, r.code, "the script still hides #" + r.id + ": " + r.code);
+  }
+
+  // **THE FAMILY THAT NEEDS NO LINE**, and this is the half the card asked for by name: .provnote sets no
+  // display at all, so every note toggled by the attribute — the panel's own hint, the form's refusals and
+  // answers, the devices line, the daemon's note — is hidden by the user agent's rule alone. Asserted in both
+  // directions: the class sets no display, and each of those ids really is one in the served markup.
+  assert(
+    !display.has(".provnote"),
+    ".provnote must set no display: the notes rest on the UA rule and nothing else",
+  );
+  for (
+    const id of [
+      "provhint",
+      "provmsg",
+      "provempty",
+      "provwarn",
+      "devmsg",
+      "provdaemonnote",
+      "provbedrock",
+    ]
+  ) {
+    assert(
+      tagOf(SETTINGS_HTML + PAGE, id).includes('class="provnote'),
+      "#" + id + " is a .provnote paragraph in the served markup",
+    );
+  }
+
+  // AND THE PAIRING PAGE'S OWN TWO (#ask, #row) ARE HELD WHERE THEY LIVE: that page writes its own sheet
+  // inside auth.ts, out of this file's scope on purpose, and tests/pairing_page_script_test.ts asserts its
+  // #ask[hidden], #row[hidden] line beside the markup it is about.
+});

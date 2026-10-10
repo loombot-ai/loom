@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- A PHONE NEEDS THIS LINE OR IT LAYS THE PAGE OUT AT 980 px. Without it, a mobile browser uses its
+         default 980 px layout viewport and SCALES the page down to fit, so every `max-width` in here binds
+         against 980 rather than against the screen (reported 2026-09-30: 46rem of prose with big margins
+         on both sides, and everything small), and every `@media` below is evaluated against 980 too —
+         which quietly made the phone rule for `.md` dead on a real phone. Same line loomd's own page
+         carries (loomd/web.ts). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>viewer — a loom app</title>
+    <!--
+      THE PAGE SHOWS A FILE, AND EDITS IT IN PLACE — and it has no idea what a filesystem is.
+
+      Everything it shows arrived from the MCP server: a text file over the socket (with its hash, and
+      for markdown its rendering), a PDF or an image as a registered asset. There is no path parameter
+      here and no way to talk this tab into showing, or saving, a file the agent did not show.
+
+      VIEW mode is the default: #md takes rendered markdown, #editor is CodeMirror READ-ONLY for source,
+      the <iframe> takes a PDF and the <img> a picture. EDIT (text only, and only if the server says the
+      file is editable) makes the same CodeMirror editable — for markdown it replaces the rendering with
+      the source. CodeMirror (page/code.js + codemirror.js) is imported only when a text file is shown.
+    -->
+    <!--
+      THE PALETTE IS LOOMD'S, and this is the whole of how an app gets it: one link element, served by the
+      daemon at /theme.css out of loomd/theme.ts. Same origin as this page's own assets, so it works both
+      inside the panel's iframe and in a standalone tab opened from the URL show() hands back.
+
+      DO NOT ADD A palette, a hex code, or a media query that asks the browser which theme it is in. This
+      page had all three, with
+      light as its default while loomd's default is dark, and the two disagreed the first time a human
+      looked at them together: Firefox tells a framed document that its preferred scheme is the EMBEDDER'S
+      used scheme, so the frame went dark inside a light panel. An app that guesses will sometimes guess
+      differently from the panel around it; a variable it INHERITS cannot. tests/app_viewer_test.ts fails
+      if a palette comes back here, and fails if loomd renames a variable this page uses.
+    -->
+    <link rel="stylesheet" href="/theme.css" />
+    <style>
+    /* Every colour below is one of loomd's published variables (loomd/theme.ts). The fallbacks on body are
+       the system colours, so an app page that somehow loads without the stylesheet is a plain readable
+       document rather than black on black. */
+    * {
+      box-sizing: border-box;
+    }
+    html,
+    body {
+      height: 100%;
+    }
+    body {
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg, Canvas);
+      color: var(--fg, CanvasText);
+      font: 14px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    /* A size container, for the narrow-header rule below: the panel is a slice of the window. */
+    header {
+      container-type: inline-size;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem 0.75rem;
+      align-items: center;
+      padding: 0.5rem 0.75rem;
+      background: var(--bg, Canvas);
+      border-bottom: 1px solid var(--line);
+    }
+    /* THE FILE NAME IS ONE LINE, CUT AT THE LEFT (asked for 2026-10-01): a path's TAIL is what names the
+       file, so the ellipsis belongs at the start. direction:rtl is what puts it there — the line is laid out
+       from the right, so what overflows is the left, and text-overflow draws on the overflow side — while
+       text-align:left keeps a SHORT path at the left edge, where it has always been. The characters keep
+       their order: a path is one LTR run, and a run is reordered on the line, never reversed inside.
+       max-width:100% is what stops a long path from pushing the buttons off the row: it takes the line, and
+       the meta group wraps under it. The unsaved marker rides at the END of the text, so it stays visible. */
+    #path {
+      font-weight: 600;
+      /* THE NAME TAKES THE WHOLE FIRST LINE (asked for 2026-10-09): the facts are the second line, not a
+         neighbour. `flex: 1 0 100%` is what puts them there at EVERY width -- the narrow-container rule
+         below only ever described a header too small for both, and the layout in between (a panel a little
+         wider than 32rem) put the facts beside the name instead. The buttons follow the facts on their own
+         row, which is where `margin-left: auto` on #actions has always sent them. */
+      flex: 1 0 100%;
+      max-width: 100%;
+      min-width: 0;
+      direction: rtl;
+      text-align: left;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #facts,
+    #ver {
+      color: var(--dim);
+    }
+    /* THE META GROUP is never narrower than its facts line: its floor is its min-content (min-width left
+       at auto) and #facts is nowrap, so a row too narrow for it puts it UNDER the path, not in a thin
+       column (2026-10-01). Basis 0 keeps the wrapping status out of that; then it grows. */
+    #meta {
+      display: flex;
+      flex-wrap: wrap;
+      /* LEFT, under the name it belongs to: it used to be right-aligned because it shared the name's row. */
+      justify-content: flex-start;
+      align-items: baseline;
+      gap: 0.1rem 0.75rem;
+      flex: 1 1 0;
+    }
+    #facts {
+      white-space: nowrap;
+    }
+    /* A NARROW header may break the facts, after a separator only (app.js factsOf), so they share a row
+       with the buttons; 26ch holds "Markdown · 256 KiB ·" and still fits Edit + Close at 390px. */
+    @container (max-width: 32rem) {
+      #facts {
+        white-space: normal;
+      }
+      #meta {
+        min-width: min(100%, 26ch);
+      }
+    }
+    #ver {
+      white-space: nowrap;
+    }
+    /* An EMPTY header span (no status, no version, nothing unsaved) takes no gap: each one cost 0.75rem
+       and, measured at 390x844, the dirty edit header wrapped to a third row for it. The meta group's own
+       spans are one level deeper since 2026-10-01, so the rule names both. */
+    header > span:empty,
+    #meta > span:empty {
+      display: none;
+    }
+    /* THE BUTTONS WRAP AS ONE: measured at 390x844 without this, Save stayed on the file line and Cancel
+       fell to a row of its own. Right-aligned, so on a wide panel they sit at the end of the file line.
+
+       THE GAP IS NOT HERE: display:flex and the space between the buttons come from .loom-icons, in
+       loomd/theme.ts. This page carried "gap: 0.4rem" while the board carried "gap: 0.75rem" for the same
+       strip -- 6.4px against 12px, reported 2026-10-09 and measured in a real browser on both pages -- the
+       same drift the button's own radius had before that was collected. What is left is this page's own
+       LAYOUT: margin-left:auto is how THIS header reaches the right edge (the board does it with a heading
+       that takes the slack), and it is auto rather than a number because auto is ALIGNMENT: a number here
+       would be spacing nothing would ever look at again (the line loomd's own spacing audit draws for its
+       sheets). */
+    #actions {
+      margin-left: auto;
+    }
+    /* THE UNSAVED MARKER: a dot before the path, in loomd's notice colour. The tab title carries a star.
+       A dirty path gives up its 1ch and the gap, or a long one pushes the dot to a row of its own. */
+    #mark {
+      color: var(--notice);
+      flex: 0 0 1ch;
+    }
+    body.dirty #path {
+      max-width: calc(100% - 1ch - 0.75rem);
+    }
+    body.dirty #path::after {
+      content: " (unsaved)";
+      font-weight: 400;
+      color: var(--notice);
+    }
+    #status {
+      color: var(--dim);
+    }
+    #status.ok {
+      color: var(--ok);
+    }
+    #status.warn {
+      color: var(--notice);
+    }
+    #status.bad {
+      color: var(--danger-fg);
+    }
+    /* Why a text file has no Edit button — too big, or not UTF-8. Never read-only: no Edit says that. */
+    #noedit {
+      color: var(--dim);
+      font-size: 12px;
+    }
+    /* THE MODE BUTTONS. Edit and Close in view mode; ONLY Save and Cancel in edit mode (Xiaohu, 2026-09-29:
+       the edit header was too busy); none of Edit/Save/Cancel for a PDF or a picture. Close is hidden while
+       editing because leaving edit mode is Save or Cancel, and that is also why a dirty buffer is never on
+       screen with a Close button (app.js closeViewer). */
+    header button,
+    #bar button {
+      font: inherit;
+      color: var(--fg);
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      padding: 0.15rem 0.6rem;
+      cursor: pointer;
+    }
+    header button:hover,
+    #bar button:hover {
+      border-color: var(--line-hover);
+    }
+    #edit,
+    #save,
+    #cancel {
+      display: none;
+    }
+    body.can-edit:not(.editing) #edit,
+    body.editing #save,
+    body.editing #cancel {
+      display: inline-block;
+    }
+    body.editing #close {
+      display: none;
+    }
+    /* A QUESTION the page is asking — the conflict, a restorable draft, a discard. Inline, because the
+       panel frame cannot show a dialog (its sandbox has no allow-modals), and never answered for you. */
+    #bar {
+      display: none;
+      gap: 0.6rem;
+      align-items: center;
+      flex-wrap: wrap;
+      padding: 0.4rem 0.75rem;
+      background: var(--danger-bg);
+      color: var(--danger-fg);
+      border-bottom: 1px solid var(--line);
+    }
+    #bar.on {
+      display: flex;
+    }
+    #bar span {
+      flex: 1 1 20rem;
+    }
+    /* The banner for a truncated file. loomd's own word for this colour is --notice, and it is themed
+       there, which is why there is no second rule for dark here any more. */
+    #notice {
+      display: none;
+      padding: 0.4rem 0.75rem;
+      background: var(--panel);
+      color: var(--notice);
+      border-bottom: 1px solid var(--line);
+    }
+    #notice.on {
+      display: block;
+    }
+    /* The panel's PDF caveat. Dim and one line: it is a fact about the BROWSER, not about the file, so it
+       must not read as loudly as the truncation notice above it. */
+    #hint {
+      display: none;
+      padding: 0.4rem 0.75rem;
+      background: var(--panel);
+      color: var(--dim);
+      border-bottom: 1px solid var(--line);
+      font-size: 12px;
+    }
+    #hint.on {
+      display: block;
+    }
+    /* One click selects the whole URL, because copying it is the only way out of a frame that may not
+       open a tab. */
+    #hinturl {
+      user-select: all;
+      -webkit-user-select: all;
+      overflow-wrap: anywhere;
+    }
+    main {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      padding: 0.75rem;
+    }
+    /* Source and the edit mode: CodeMirror fills the page and scrolls itself. */
+    body.cm main {
+      overflow: hidden;
+      padding: 0;
+    }
+    /* **THE EDITOR IS A TEXT ENTRY, SO IT IS 16px** (2026-10-09): CodeMirror mounts its editable content
+       inside this element on the first Edit, and the editor IS what a person types into -- Safari on iOS
+       zooms a focused entry below 16px and does not restore the scale when focus leaves, so on a phone this
+       page zoomed the moment somebody tapped Edit. The bundle sets no font-size anywhere (it inherits), so
+       without this line the entry sat at this page's own base, 14px: measured in Chrome, 390x844 and
+       1400x900, before and after. `--fs-body` is the shared name (loomd/theme.ts, 'what you read and TYPE')
+       and it is spent here rather than the number written again -- this page already links /theme.css.
+       NOT the whole page: this is the entry a person TYPES into, which is what the iOS rule is about. The
+       READING body beside it (.md) is text to read, and since 2026-10-09 it spends the same --fs-body --
+       until then it carried its own 15px (tests/app_reading_size_test.ts holds that; card
+       t20261009-222533-ac85). */
+    #editor {
+      display: none;
+      height: 100%;
+      font-size: var(--fs-body);
+    }
+    body.cm #editor {
+      display: block;
+    }
+    body.cm #view {
+      display: none;
+    }
+    #pdf {
+      display: none;
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+    #pdf.on {
+      display: block;
+    }
+    #img {
+      display: none;
+      max-width: 100%;
+    }
+    #img.on {
+      display: block;
+    }
+    body.pdf main {
+      padding: 0;
+      overflow: hidden;
+    }
+    /* MARKDOWN: prose, in a proportional font, with code blocks still monospace.
+
+       46rem IS A MEASURE, NOT A LAYOUT. The cap is what keeps a line readable on a wide panel, and it is
+       CENTERED in the column: a LEFT-ALIGNED cap is a left margin with the whole right half left empty,
+       which is what the panel looked like on a desktop (reported 2026-09-30). On a phone the cap goes
+       altogether -- 46rem is wider than the screen, so it was never doing anything there, and the panel's
+       own padding was all that stood between the prose and the edge. Same 720px line loomd draws for
+       "this is a phone" (loomd/web.ts).
+
+       THE READING BODY IS var(--fs-body): THE SAME TIER AS THE SHELL'S OWN CONVERSATION TEXT (2026-10-09,
+       card t20261009-222533-ac85). This rule used to name a size of its own -- 15px -- and it was the one
+       place on this page that did. The text you READ here sits beside the shell's conversation, which
+       loomd/web_shell_css.ts sizes with  body { font-size: var(--fs-body) }  (16px, loomd/theme.ts, the
+       audited tier for what you read and TYPE) -- so the prose was 1px under the conversation it is read
+       next to. Xiaohu asked which of the two was right; the shell's is, and the size is now spent as the
+       NAME rather than the number, the way #editor above spends it. The heading scale BELOW is expressive
+       and stays in rem on purpose, so it does NOT follow this number. Measured in real Chrome at 1400x900
+       and 390x844, before and after:
+       ~/.loom/library/measuring-an-app-pages-layout-in-chrome. */
+    .md {
+      max-width: 46rem;
+      margin: 0 auto;
+      font-family: system-ui, -apple-system, sans-serif;
+      line-height: 1.6;
+      font-size: var(--fs-body);
+    }
+    @media (max-width: 720px) {
+      .md {
+        max-width: none;
+      }
+    }
+    /* A MARKDOWN LINK is an `a` with NO href (render.ts): the click is app.js's, and a link whose url the
+       server refused (an empty data-href) is drawn as text, because nothing can answer a click on it. A
+       `#fragment` is one of these too — a click asks the server, which answers with the heading id to
+       scroll to (`goto_anchor`), so it looks and behaves like the link it is. */
+    #view.md a[data-href] {
+      cursor: pointer;
+    }
+    #view.md a[data-href=""] {
+      color: var(--dim);
+      text-decoration: none;
+      cursor: text;
+    }
+    .md h1,
+    .md h2,
+    .md h3 {
+      line-height: 1.25;
+    }
+    .md h1 {
+      font-size: 1.7rem;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 0.2rem;
+    }
+    .md h2 {
+      font-size: 1.35rem;
+    }
+    .md code {
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 0.9em;
+      background: var(--panel);
+      padding: 0.1em 0.3em;
+      border-radius: 3px;
+    }
+    /* A fenced block: escaped text from the server, coloured by CodeMirror's highlighter in code.js. */
+    .md pre.fence {
+      margin: 0.8rem 0;
+      padding: 0.5rem 0.75rem;
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: var(--panel);
+    }
+    .md pre.fence code {
+      background: none;
+      padding: 0;
+      font-size: 13px;
+    }
+    .md blockquote {
+      margin: 0.8rem 0;
+      padding-left: 0.8rem;
+      border-left: 3px solid var(--line);
+      color: var(--dim);
+    }
+    .md table {
+      border-collapse: collapse;
+      margin: 0.8rem 0;
+    }
+    .md th,
+    .md td {
+      border: 1px solid var(--line);
+      padding: 0.25rem 0.5rem;
+    }
+    .md img {
+      max-width: 100%;
+    }
+    .empty {
+      color: var(--dim);
+    }
+    body.dead {
+      opacity: 0.5;
+    }
+    </style>
+  </head>
+  <body>
+    <header>
+      <span id="mark"></span>
+      <span id="path">viewer</span>
+      <!--
+        THE META GROUP, immediately LEFT of the buttons: type, size, lines, the status, the no-edit reason
+        and the version. ONE container (2026-10-01): as loose spans each took a row of its own on a phone.
+      -->
+      <span id="meta">
+        <span id="facts"></span>
+        <span id="status"></span>
+        <span id="noedit"></span>
+        <span id="ver"></span>
+      </span>
+      <span id="actions" class="loom-icons">
+        <button type="button" id="edit" class="loom-icon" aria-label="Edit"
+          title="Edit this file here">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M12 20h9" />
+            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+          </svg>
+        </button>
+        <button type="button" id="save"
+          title="Save and return to the view (Cmd/Ctrl-S saves and keeps editing)">Save</button>
+        <button type="button" id="cancel" title="Leave edit mode without saving">Cancel</button>
+        <button type="button" id="close" class="loom-icon" aria-label="Close"
+          title="Close the viewer: its tab goes and its agent is told">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </span>
+    </header>
+    <div id="bar" role="alert"></div>
+    <div id="notice"></div>
+    <!--
+      THE PANEL CANNOT ALWAYS RENDER A PDF, and this line is the honest version of that. loomd frames an
+      app with sandbox="allow-scripts allow-forms allow-same-origin" (loomd/web.ts), and a sandboxed
+      browsing context has the sandboxed-plugins flag set, with no token in the HTML spec that unsets it.
+      Chrome's PDF viewer IS a plugin (PDFium via MimeHandlerView), so inside the panel it draws an empty
+      box and logs "Failed to load ... as a plugin, because the frame into which the plugin is loading is
+      sandboxed"; Firefox's pdf.js is not a plugin, so it renders. Measured in Chrome 153 and Firefox 152,
+      in the panel and in a standalone tab, 2026-09-24.
+
+      It is TEXT AND NOT A LINK on purpose: the same sandbox grants no allow-popups, so a link asking for
+      a new tab is blocked from inside this frame — measured with a real trusted click, which opened
+      nothing and logged the refusal — and a dead control is worse than a URL a human can copy. app.js
+      fills the URL in and turns this on only when the page is FRAMED: in its own tab the PDF renders.
+    -->
+    <div id="hint">
+      A PDF may not render inside loom's panel — the app frame is sandboxed, which blocks Chrome's
+      built-in PDF viewer (Firefox renders it anyway). To read it, open this page in its own tab:
+      <code id="hinturl"></code>
+    </div>
+    <main>
+      <div id="view" class="empty">
+        Nothing shown yet — ask loom to show you a file (it calls <code>show({path})</code>).
+      </div>
+      <div id="editor"></div>
+      <iframe id="pdf" title="the PDF"></iframe>
+      <img id="img" alt="" />
+    </main>
+    <script src="app.js" type="module"></script>
+  </body>
+</html>

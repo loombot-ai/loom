@@ -1,0 +1,1809 @@
+// THE HTTP SURFACE: every route loomd answers, and the push loop behind every open page.
+//
+// Split out of `loomd/serve.ts` with no route, no status code and no header changed. The seam is what a
+// thing is FOR: `serve.ts` is loomd as a PROCESS (argv in, a bound server out), and this is loomd as a
+// SERVER (a request in, a response out). Nothing here reads argv, and nothing in serve.ts knows a path.
+//
+// `serveRegistry` is one function on purpose. Its routes CLOSE OVER the state of one server — the cookie
+// name computed once, the token, the scope, the sockets map, the push loop — so a route group lifted out of
+// that closure would need a context object invented for it to be handed. That is a refactor with a
+// behaviour question in it (what is per-server, what is per-request), not a move, so it was not done here.
+// The two things that ARE separable came out: the home page as a document (`home_page.ts`) and the app
+// channel's bookkeeping (`app_channel.ts`).
+import { type HomeArg, homeOf } from "../loom/home.ts";
+// NO `@std/path` IMPORT ANY MORE: the picker and the foldername check that built paths are gone, and the
+// one path this file compares is the workdir the registry already resolved.
+import { Registry } from "./registry.ts";
+import { agentStats } from "./agent_stats.ts";
+import { ASSET_PREFIX, assetResponse, type PageKind, servedPage } from "./page_assets.ts";
+import { themeResponse } from "./theme.ts";
+
+import { readSnapshot } from "../loom/shown.ts";
+import {
+  challengeRoute,
+  check,
+  cookieName,
+  deviceOf,
+  enrollRoute,
+  isLoopback,
+  originAndHostRefusal,
+  PAIRING_PREFIX,
+  pairingRoute,
+  type PairingWorld,
+  safeNext,
+  sessionRoute,
+  toPairing,
+  unauthorized,
+  wantsHtml,
+} from "./auth.ts";
+// THE PHONE'S WAY IN: the one live code, the QR, and the URL the QR carries (`pair_code.ts`). Imported HERE
+// rather than by `auth.ts`, because the PEER ADDRESS — which decides who may be shown a code — is this file's
+// to know, and a page module that read it would need it handed to it anyway.
+import { PairCode } from "./pair_code.ts";
+import { type Device, DeviceRepo } from "./devices.ts";
+import { NonceTable, SessionTable } from "./sessions.ts";
+// THE MODEL ON THIS MACHINE, as four routes that know nothing about a page (`provider_api.ts`): the state,
+// the config, the key, the verify. Mounted here rather than declared in serve.ts because this file is where
+// the routes live and where the cookie guard is, and it is given the HOME and the BIND this server was
+// started with - the two facts its rules turn on.
+import { providerApi } from "./provider_api.ts";
+// THE DEVICE PANEL'S ROUTES (loomd/devices_api.ts): what has paired with this machine, and how to take one
+// back. Mounted from here for the same reason the model's are - this file is where the guard is, and a route
+// about THIS MACHINE rather than about one session belongs after it.
+import { devicesApi } from "./devices_api.ts";
+import {
+  appLeaving,
+  appPeers,
+  appPresence,
+  browsers,
+  LEAVING_WHY,
+  leavingReason,
+} from "./app_channel.ts";
+import { noneMatch } from "./apps.ts";
+import { noteAdmit, noteRefuse, refusalCount } from "./admissions.ts";
+import { etagOf } from "./registered.ts";
+import { pastedInput, saveUpload, tooBig, uploadCap, uploadPath } from "./uploads.ts";
+import { sniffImage } from "../loom/repl/sendable.ts";
+
+/** The HTTP surface: an agent list, a page per agent, and a socket per agent. */
+
+// `underScope` AND `folderNameProblem` ARE GONE with the picker, and neither has a caller left:
+// confinement is now a fact about the PROCESS — every session works in the loomd workdir, resolved once at
+// startup — so no request carries a path to compare against the scope, and no request makes a directory.
+// A check with nothing to check is dead code that reads like a safeguard, which is worse than no check.
+
+/**
+ * Is this request a SPECULATIVE load — a prefetch or a prerender the browser made on its own guess, which no
+ * person asked for? The page route starts a closed session, so a load has a side effect, and a load the
+ * browser merely anticipated must not have it.
+ *
+ * The markers, all of which carry the token `prefetch`: `Sec-Purpose: prefetch` and
+ * `Sec-Purpose: prefetch;prerender` (current Chromium), `Purpose: prefetch` (older Chromium and Safari),
+ * `X-Moz: prefetch` (older Firefox). Matched as a TOKEN, not a substring, so a header that merely contains
+ * the letters does not count.
+ *
+ * **A DENYLIST, deliberately — `Sec-Fetch-Mode: navigate` is NOT required.** Requiring it would stop every
+ * client that sends no Fetch Metadata (curl, an older browser, a test) from starting a session here, and
+ * the only thing it would buy is refusing loads that are neither speculative nor browser navigations. Those
+ * reach this route only with the session cookie (everything else is 303'd to the connect page first), i.e. from a
+ * client the owner is driving; and a real page load opens the socket, which starts the session a moment
+ * later anyway. So the gain is nil and the cost is the first-paint ordering in exactly the clients that
+ * lack the headers. Restored tabs are real navigations and are not marked: they start, as they would via
+ * the socket.
+ */
+function isSpeculative(headers: Headers): boolean {
+  const marked = (v: string | null) =>
+    v !== null && v.split(/[;,]/).some((t) => t.trim().toLowerCase() === "prefetch");
+  return marked(headers.get("sec-purpose")) || marked(headers.get("purpose")) ||
+    marked(headers.get("x-moz"));
+}
+
+/**
+ * THE ONE LINE loomd PUTS INTO AN APP PAGE IT SERVES — and the only place loomd writes anything into an
+ * app's bytes.
+ *
+ * WHY IT CAN EXIST AT ALL: loomd HOLDS THE BYTES and serves them (ruling 1, `registered.ts`), so the page
+ * and the registration that answers it arrive in one act. The page's credential cannot come from the app's
+ * server — the token belongs to a REGISTRATION, minted when that registration arrived — so it is spliced in
+ * here, from the registration that is answering this very request.
+ *
+ * WHAT IT IS NOT: a template, and not a rewrite. The app's own file is untouched (the manifest still holds
+ * exactly the bytes the app handed over) and the served copy differs from it by ONE added line, first thing
+ * in the head. Nothing has to be present in the app's own HTML for this to work — which is what makes it a
+ * CONTRACT rather than a favour: an app written before this existed is served a page that still tells it its
+ * token.
+ *
+ * ONE SCRIPT, THREE JOBS, every one of them the page's side of something the app cannot reach on its own:
+ *
+ *   1. the token, as `window.loomApp.token`. The page presents it on the app socket as `?cred=` — see the
+ *      two branches above the cookie guard in the request handler. A QUERY PARAMETER and not a first frame,
+ *      deliberately: it mirrors `?player` exactly, so the socket is admitted or refused BEFORE the upgrade
+ *      (one rule, checked in one place, constant-time), instead of upgrading every caller and then closing
+ *      the ones that turn out to have no credential.
+ *   2. the PANEL DISMISS, `{type:"loom/panel-dismiss"}` posted to the parent on a pointer down. The panel
+ *      used to install this listener itself, through `appFrame.contentDocument`, which is only possible
+ *      while the frame is SAME-ORIGIN. A message is the version that survives the app moving to its own
+ *      origin, and it is BETTER in the same-origin case too: nothing in the app's document can stop it (a
+ *      capture-phase listener over there answers to nobody), and nothing here can swallow the click — it
+ *      only says the press happened, so the click still reaches the app.
+ *   3. THE REDIAL — the app's own socket, redialled for the page whenever it drops (`redial`, below). This
+ *      is the ONE part of the contract an app could not implement for itself without every app
+ *      implementing it: the process half has a retry ladder (`channel.ts`, `MAX_RETRIES`) and the page
+ *      half had none, so a dropped socket was the human's problem — "the channel closed. Reload when loom
+ *      is back." — in EVERY app at once. loomd already writes into every app page here, so the fix for all
+ *      of them is here, and no app's own `app.js` changes for it.
+ *
+ * NO TOKEN IS EVER IN A URL THE HUMAN SEES: this is in the page's memory and on the socket loomd's own
+ * route answers. It is not in the registration response either, so an agent cannot read the page's
+ * credential — the page is the only participant that needs it.
+ */
+export function appPageSnippet(token: string): string {
+  return [
+    '<script data-loom="page-contract">',
+    "/* loomd splices this line into every app page IT SERVES (loomd/routes.ts, appPageSnippet). It is the",
+    "   page's whole half of the app contract, and the app's own files need nothing for it:",
+    "",
+    "     window.loomApp.token   the PAGE TOKEN. Derive the socket from location.protocol + location.host",
+    "                           (never location.origin) and present this:  ... + '?cred=' + token",
+    "                           A page served from another origin has no loomd cookie to present, and",
+    "                           this token is what admits its socket. It dies with the registration.",
+    "",
+    "   and the rest of it is done FOR the page, because it is the same in every app:",
+    "",
+    "     a pointer down in this document never reaches the panel's window (a different document), so the",
+    "     panel is TOLD. Nothing is prevented, stopped or swallowed -- the click still reaches the app,",
+    "     which is the whole reason this is a message and not pointer-events:none on the frame. Posted to",
+    "     ANY origin on purpose: the panel validates the source window and the origin on receipt, and a",
+    "     published app cannot know its embedder's origin in advance. A constant travels, nothing else.",
+    "",
+    "     the APP SOCKET is redialled whenever it drops: a ladder of six dials over about a minute, then",
+    "     -- and only then -- the page's own close handler runs, which is where 'reload when loom is back'",
+    "     is said. Coming back to the tab, or the network coming back, dials at once with a fresh ladder.",
+    "     Nothing an app has to do or know. */",
+    "(function () {",
+    "  window.loomApp = { token: " + JSON.stringify(token) + " };",
+    "  addEventListener('pointerdown', function () {",
+    "    if (parent !== window) parent.postMessage({ type: 'loom/panel-dismiss' }, '*');",
+    "  }, true);",
+    redial(),
+    "})();",
+    "</script>",
+  ].join("\n");
+}
+
+/**
+ * JOB 3, AND WHY IT IS HERE AND NOT IN AN APP. The page half of the app channel had no retry of its own:
+ * a dropped socket stayed dropped until a HUMAN reloaded the tab, so every app said "the channel closed.
+ * Reload when loom is back." over a channel that was often one dial away from being back. (Xiaohu,
+ * 2026-10-10: seen often on a phone, and "switching to another app and back" made it disappear — because
+ * that reloads the frame, and a reload dials once.)
+ *
+ * WHY THE DOCUMENT AND NOT EACH APP'S `app.js`: the policy is the same in every app, and an app that was
+ * written — or PUBLISHED — before this existed has to get it too. This is the one place loomd writes into
+ * every app page it serves, which is what makes one edit all of them; the app's own contract is narrowed
+ * rather than widened (its `close` now means the host has STOPPED, instead of "a socket once died").
+ *
+ * THE POLICY, and every number in it has a reason:
+ *
+ *   A LADDER, BOUNDED, 1s/2s/4s/8s/15s/15s — six dials, about a minute. A page MAY retry where a PROCESS
+ *   may not (`channel.ts`, MAX_RETRIES, is bounded because "a process reconnecting to a loomd that is
+ *   gone is precisely the thing that outlives interest in the app") — a page cannot outlive anything: it
+ *   dies with its tab, and it is the human's own window on a channel they are looking at.
+ *   AND THEN IT GIVES UP: the app's `onclose` is handed the close it has been holding, which is where
+ *   those words belong — said after the page really has stopped trying, and not before. A drop that
+ *   recovers is never announced at all, which is the half of the bug a retry alone would leave behind.
+ *   NOT WHILE THE TAB IS HIDDEN. A background page gets no dial: iOS suspends it mid-dial anyway, and an
+ *   attempt a second in a tab nobody is looking at is work with no reader. The drop is remembered and the
+ *   redial happens the moment the person is back — which is exactly the case that reached a phone.
+ *   A HUMAN OR A NETWORK RETURNING DIALS AT ONCE, with a fresh ladder: `visibilitychange` (coming back
+ *   to the tab) and `online` (the network returning). Those are new reasons to try, not a continuation of
+ *   the old one, which is why the ladder starts over — and it is the same event that made "switch away
+ *   and back" work by accident, now without the reload.
+ *   ONLY THE APP CHANNEL IS TOUCHED: a socket that is not this page's own channel (`/ws?` and `cred=`
+ *   in its URL) is handed straight back to the real WebSocket. An app is free to open whatever else it
+ *   wants.
+ *
+ * WHAT THE APP IS TOLD, and this is the whole of the new contract: `open` means the channel is LIVE,
+ * every time it is said — the first dial and every redial — so an app re-sends its `ready` there and
+ * clears whatever it said when it was told the channel was gone (the file viewer already un-greys there).
+ * `close` means THE HOST HAS STOPPED TRYING, and an app that greyed itself and said "reload" is telling
+ * the truth. A close the APP asked for (`socket.close()`) is never ours to retry and is passed through.
+ *
+ * THE UN-GREYING IS THE HOST'S, because the verdict was: `dead` on the body is the class every page in
+ * this library greys itself with when it is told the channel is gone (all four pages use it, and each
+ * page's own CSS dims it), so the process that DECIDED the page was dead is the one that clears it when a
+ * dial succeeds after it had given up. An app that never used the class is unaffected.
+ *
+ * THE WRAPPING ITSELF: the app keeps the object it was given, and every property it can see is answered
+ * from the socket that is open NOW — so `ws.send()` after a redial sends on the new socket, `onopen`
+ * fires again on it, and `addEventListener` listeners are re-attached to each new one. `instanceof
+ * WebSocket` still holds, and the four static readyState constants are still there.
+ */
+function redial(): string {
+  return [
+    "  // ---- job 3: the app socket, redialled for the page -------------------------------------------",
+    "  var Native = window.WebSocket;",
+    "  var LADDER = [1000, 2000, 4000, 8000, 15000, 15000];",
+    "  var tries = 0;",
+    "  var timer = 0;",
+    "  var told = false;",
+    "  var last = null;",
+    "  var sockets = [];",
+    "",
+    "  function isChannel(url) {",
+    "    try { url = String(url); } catch (e) { return false; }",
+    "    return url.indexOf('/ws?') >= 0 && url.indexOf('cred=') >= 0;",
+    "  }",
+    "",
+    "  function wakeAll() {",
+    "    for (var i = 0; i < sockets.length; i++) sockets[i].wake();",
+    "  }",
+    "  function live(url) {",
+    "    for (var i = 0; i < sockets.length; i++) {",
+    "      if (sockets[i].url === url && sockets[i].up()) return true;",
+    "    }",
+    "    return false;",
+    "  }",
+    "  document.addEventListener('visibilitychange', function () {",
+    "    if (!document.hidden) wakeAll();",
+    "  });",
+    "  addEventListener('online', wakeAll);",
+    "",
+    "  function Watched(url, protocols) {",
+    "    var cur = null;",
+    "    var closing = false;",
+    "    var handlers = Object.create(null);",
+    "    var listeners = [];",
+    "    var props = {};",
+    "    var self = new Proxy(Object.create(Native.prototype), {",
+    "      get: function (t, k) {",
+    "        if (k === 'send') return function (d) { return cur.send(d); };",
+    "        if (k === 'close') return function (c, r) {",
+    "          closing = true;",
+    "          return cur.close(c, r);",
+    "        };",
+    "        if (k === 'addEventListener') return function (type, fn, opts) {",
+    "          listeners.push([type, fn, opts]);",
+    "          cur.addEventListener(type, fn, opts);",
+    "        };",
+    "        if (k === 'removeEventListener') return function (type, fn, opts) {",
+    "          for (var i = 0; i < listeners.length; i++) {",
+    "            if (listeners[i][0] === type && listeners[i][1] === fn) listeners.splice(i--, 1);",
+    "          }",
+    "          cur.removeEventListener(type, fn, opts);",
+    "        };",
+    "        if (k in handlers) return handlers[k];",
+    "        var v = cur[k];",
+    "        return typeof v === 'function' ? v.bind(cur) : v;",
+    "      },",
+    "      set: function (t, k, v) {",
+    "        if (k === 'onopen' || k === 'onmessage' || k === 'onclose' || k === 'onerror') {",
+    "          handlers[k] = v;",
+    "        } else {",
+    "          props[k] = v;",
+    "          cur[k] = v;",
+    "        }",
+    "        return true;",
+    "      },",
+    "    });",
+    "",
+    "    function fire(name, ev) {",
+    "      var fn = handlers[name];",
+    "      if (typeof fn === 'function') fn.call(self, ev);",
+    "    }",
+    "",
+    "    function wire() {",
+    "      for (var k in props) cur[k] = props[k];",
+    "      for (var i = 0; i < listeners.length; i++) {",
+    "        cur.addEventListener(listeners[i][0], listeners[i][1], listeners[i][2]);",
+    "      }",
+    "      cur.onmessage = function (ev) { fire('onmessage', ev); };",
+    "      // A FAILED DIAL IS OURS: the browser fires error and then close, and the app hears neither until",
+    "      // this has run out of dials.",
+    "      cur.onerror = function () {};",
+    "      cur.onopen = function (ev) {",
+    "        var back = told;",
+    "        told = false;",
+    "        tries = 0;",
+    "        if (back && document.body) document.body.classList.remove('dead');",
+    "        fire('onopen', ev);",
+    "      };",
+    "      cur.onclose = function (ev) {",
+    "        if (closing) {",
+    "          closing = false;",
+    "          return fire('onclose', ev);",
+    "        }",
+    "        dropped(ev);",
+    "      };",
+    "    }",
+    "",
+    "    function dial() {",
+    "      if (document.hidden) return;",
+    "      clearTimeout(timer);",
+    "      timer = 0;",
+    "      try {",
+    "        cur = new Native(url, protocols);",
+    "      } catch (e) {",
+    "        return dropped();",
+    "      }",
+    "      wire();",
+    "    }",
+    "",
+    "    function dropped(ev) {",
+    "      if (ev) last = ev;",
+    "      if (document.hidden) return;",
+    "      if (tries < LADDER.length) {",
+    "        timer = setTimeout(dial, LADDER[tries]);",
+    "        tries++;",
+    "        return;",
+    "      }",
+    "      giveUp();",
+    "    }",
+    "",
+    "    function giveUp() {",
+    "      if (told) return;",
+    "      told = true;",
+    "      fire('onclose', last);",
+    "    }",
+    "",
+    "    function up() {",
+    "      return !!cur && cur.readyState <= Native.OPEN;",
+    "    }",
+    "",
+    "    function wake() {",
+    "      tries = 0;",
+    "      // ONE SOCKET TO THIS CHANNEL AT A TIME: an app that redials on its own (the file viewer's ladder",
+    "      // is older than this one and it still runs) must not be joined by a second socket here, or every",
+    "      // frame would arrive twice and two sockets would look like two browsers to the app's server.",
+    "      if (up() || live(url)) return;",
+    "      dial();",
+    "    }",
+    "",
+    "    cur = new Native(url, protocols);",
+    "    wire();",
+    "    sockets.push({ url: url, wake: wake, up: up });",
+    "    return self;",
+    "  }",
+    "",
+    "  function LoomWebSocket(url, protocols) {",
+    "    return isChannel(url) ? Watched(url, protocols) : new Native(url, protocols);",
+    "  }",
+    "  LoomWebSocket.prototype = Native.prototype;",
+    "  LoomWebSocket.CONNECTING = Native.CONNECTING;",
+    "  LoomWebSocket.OPEN = Native.OPEN;",
+    "  LoomWebSocket.CLOSING = Native.CLOSING;",
+    "  LoomWebSocket.CLOSED = Native.CLOSED;",
+    "  window.WebSocket = LoomWebSocket;",
+  ].join("\n");
+}
+
+/**
+ * Where that line goes: immediately after the `<head ...>` open tag, so it is in the document BEFORE any
+ * of the app's own scripts can run, and so a page that measures its own tooling (`document.head`) still
+ * finds what it wrote.
+ *
+ * THE FALLBACKS ARE FOR PAGES THAT ARE WRONG BUT LEGAL. No head: right after `<html ...>`, which the parser
+ * closes into an implicit head anyway — the script then lands in that head and runs at the same moment. No
+ * html either: at the very top, which is the same fact to a parser. Refusing to serve a page for the shape
+ * of its markup would be loomd making a rule about somebody else's file, and the app would have no way to
+ * know which rule it broke.
+ */
+function headOfPage(html: string): number {
+  const head = /<head\b[^>]*>/i.exec(html);
+  if (head) return head.index + head[0].length;
+  const root = /<html\b[^>]*>/i.exec(html);
+  if (root) return root.index + root[0].length;
+  return 0;
+}
+
+/** The served copy of a page file: the app's bytes with loomd's one line in them, and nothing else. */
+function appPageBytes(html: Uint8Array, token: string): Uint8Array {
+  const text = new TextDecoder().decode(html);
+  const at = headOfPage(text);
+  return new TextEncoder().encode(text.slice(0, at) + appPageSnippet(token) + text.slice(at));
+}
+
+/**
+ * The door's answer to a method nothing there handles. It NAMES the one that would work (`Allow`), because a
+ * 405 without it is a dead end for anything scripted.
+ */
+function methodNotAllowed(allow: string): Response {
+  return new Response("method not allowed\n", {
+    status: 405,
+    headers: { "content-type": "text/plain; charset=utf-8", allow },
+  });
+}
+
+/**
+ * **WHO ASKED FOR THE DOOR**, as half a line of log: the `Referer` and the device the request carried.
+ *
+ * It exists because an unexpected `GET /pairing` should leave evidence behind rather than a question (Xiaohu,
+ * 2026-10-06), and it is a function rather than an interpolation at the call so that the two things worth
+ * seeing are named in one place: which page sent the browser here, and which device it was holding.
+ *
+ * **NOTHING HERE CAN CARRY A CODE**, by construction: this file never holds one (`serve.ts` owns the store
+ * and the printer), and both fields are quoted and length-capped because the stored label and the `Referer`
+ * are text other people supplied - a newline in either one would forge a log line.
+ */
+function whoAsked(req: Request, device: Device | undefined): string {
+  const referer = (req.headers.get("referer") ?? "").replace(/[\r\n\t]+/g, " ").slice(0, 200);
+  const who = device === undefined ? "(no device)" : JSON.stringify(device.label) + " " + device.id;
+  return "referer " + (referer === "" ? "(none)" : JSON.stringify(referer)) + ", device " + who;
+}
+
+export function serveRegistry(
+  registry: Registry,
+  port: number,
+  opts: {
+    scope: string;
+    hostname?: string;
+    /** Names beyond loopback this server answers to (`--public-host`). Empty: loopback names alone. */
+    publicHosts?: readonly string[];
+    home?: HomeArg;
+    /**
+     * Whether this is a RELEASE. `resolveProd` (`loom/flags.ts`) resolved it ONCE, at the door that parsed
+     * argv, and it is passed here rather than read from the environment a second time — two readings of
+     * LOOM_PROD are two answers the day they disagree.
+     */
+    prod?: boolean;
+    /**
+     * The teardown `POST /close` runs. `main` passes the SAME function its SIGINT/SIGTERM listener calls
+     * (`loomd/serve.ts`), so a close and a Ctrl-C cannot drift into two shutdowns.
+     */
+    close?: () => void | Promise<void>;
+    /**
+     * The ONE live pairing code for this server (`pair_code.ts`). `main` passes the one store its terminal and
+     * its page share, so the two show the SAME code rather than two; omitted, a
+     * server makes its own, which is what a test that does not care about pairing wants.
+     */
+    pairCodes?: PairCode;
+    /**
+     * SHOW THE LIVE PAIRING CODE on the terminal this loomd was started in (`pair_code.ts` `pairBanner`).
+     *
+     * `main` passes the same call its boot banner makes, so the page and the boot line cannot show two
+     * different codes: `GET /pairing` is a REASON TO SHOW ONE - a person has just opened the door on a phone,
+     * and this terminal may have scrolled past the code - and SHOWING NEVER ROTATES ANYTHING (the rule is in
+     * `pair_code.ts`; `mint()` replaces, so a request that minted would be a pairing denial of service that
+     * needs no credential at all). Omitted, a page request shows nothing, which is what most tests want.
+     *
+     * **IT IS NOT CALLED FOR A CALLER THAT IS ALREADY PAIRED** (Xiaohu, 2026-10-06): a request carrying a
+     * live device is sent into the app below, and never reaches this call. That browser is through the door
+     * already, so a code shown for it is one nobody is going to type - see the route for the whole reason.
+     */
+    showPairCode?: () => void;
+    /**
+     * THE DEVICE TABLE, AND THE TWO TABLES THAT HANG OFF IT (2026-10-05). `main` opens the table once
+     * (`DeviceRepo.open`, so the file is read at startup and the fail-closed answer is known before the first
+     * request) and passes it here. Omitted, a server has an UNREADABLE table, which refuses every device
+     * credential AND every enrollment rather than admitting anybody - see `devices.ts`.
+     */
+    devices?: DeviceRepo;
+    /** Live sessions, keyed by sha256 of the id, in memory only: a restart ends them (`sessions.ts`). */
+    sessions?: SessionTable;
+    /** One-shot, one-minute nonces for the signature exchange, bound to the device they were issued for. */
+    nonces?: NonceTable;
+  },
+): Deno.HttpServer {
+  const scope = opts.scope;
+  if (!scope) {
+    throw new Error(
+      "serveRegistry: a scope is required — it is the root the picker starts at and may not leave, and an " +
+        "empty one would confine nothing",
+    );
+  }
+  const hostname = opts.hostname ?? "127.0.0.1";
+  // THE COOKIE NAME, once per server: it identifies this INSTANCE, because a browser sends every loomd on
+  // this host every other loomd's cookie (see `cookieName`). Computed here rather than per request so the
+  // guard, the connect route and the page cannot end up disagreeing about which cookie is ours.
+  const cookie = cookieName(scope);
+  // ONE CODE STORE PER SERVER, for the same reason the cookie name is computed here: the terminal
+  // (`serve.ts`), which is the ONLY place a code is ever shown, and a store per request
+  // would be three.
+  const pairCodes = opts.pairCodes ?? new PairCode();
+  // THE DEVICE TABLES, one per server, for the reason the cookie name is computed here: a session, a nonce and
+  // the device behind them are facts about THIS server's lifetime, and a table built per request would be none.
+  const devices = opts.devices ?? DeviceRepo.none();
+  const sessions = opts.sessions ?? new SessionTable();
+  const nonces = opts.nonces ?? new NonceTable();
+  // HOME — not the picker's root any more (the SCOPE is), but still what a typed `~` means. Read ONCE per
+  // server, not per request, and a caller may pass it (`opts.home`): a loomd does not change HOME while it
+  // runs, and a per-request read let any other code in the process that moved HOME change the answer
+  // (tests/loomd_routes_test.ts, "/dirs takes its home once"). REQUIRED, like the scope: it used to fall
+  // back to ".", so with no HOME a typed `~` meant loomd's cwd. `loomd/serve.ts` refuses to start first.
+  // Omitted, the REGISTRY's home — one loomd has one home, and the `~` this server resolves must be the one the
+  // registry registers — and the process's HOME only for a registry that carries none.
+  const found = opts.home !== undefined
+    ? homeOf(opts.home)
+    : registry.home !== undefined
+    ? registry.home ?? undefined
+    : homeOf(undefined);
+  if (found === undefined) {
+    throw new Error(
+      "serveRegistry: no HOME — a typed ~ would mean nothing, and loomd will not guess one",
+    );
+  }
+  /**
+   * WHETHER THIS SERVER HAS THE DEV-ONLY CLOSE — ONE boolean for the route and for the page, because a
+   * control the page draws and the server does not answer is a button that cannot work.
+   *
+   * **PROD IS THE GATE, and it is not re-derived here.** `opts.prod` is what `loomd/serve.ts` got from
+   * `resolveProd` through the shared flag mapping (`loom/flags.ts`) — the same value every session option
+   * is built from — so a checkout is off and a compiled artifact is on with one rule and one reading.
+   *
+   * **NOT MERELY DISABLED: NOT REGISTERED.** In prod the route falls through to the 404 at the bottom of
+   * this handler, and the control is CUT out of the page before it is served (`stripDevOnly`). A release's
+   * lifecycle belongs to whatever supervises it, and a remote shutdown over the token is otherwise a fine
+   * denial-of-service primitive with no upside: the machine a release runs on has an operator with a
+   * service manager.
+   *
+   * A SERVER WITH NO CLOSER HAS NO CLOSE either: `close` matters because a route that could not shut
+   * anything down is worse than an absent one, and it is what keeps the in-process `serveRegistry` callers
+   * in `tests/` unchanged — no closer, no route, no item.
+   */
+  const closeable = opts.prod !== true && opts.close !== undefined;
+  /**
+   * THE MODEL'S FOUR ROUTES, built once per server with the one fact they turn on: this server's HOME
+   * (where `~/.loom/config.json` is). It used to take the bind too, because a key was refused off loopback;
+   * `--host` is gone, so who may type a key is the device layer's question (docs/remote-access.md), not an
+   * address.
+   *
+   * `state()` is also what the panel's first paint is embedded from (`page` below), so the sheet can open
+   * itself on a page that has made no request yet.
+   */
+  // NO `provider` OPTION ANY MORE (Xiaohu, 2026-10-05): it was 'the model the COMMAND LINE forced', and a
+  // loomd can no longer force one - `--provider` is refused by name, and the panel is the one place to
+  // choose. It also fed the panel's notice about 'a flag beating the file', which could no longer fire: a
+  // notice nobody can trigger is a lie about how the product works, and the panel is where people look to
+  // understand it. So the option went, and the notice with it.
+  const provider = providerApi({
+    home: found,
+  });
+
+  /**
+   * THE DEVICE PANEL, built once per server from the tables that server already holds.
+   *
+   * `who` IS `auth.ts` `deviceOf` AND NOT A SECOND LOOK AT THE COOKIE: it is the same lookup the guard two
+   * lines into the request handler performs, asked again to learn WHICH device the request is - the guard's
+   * own answer is a boolean, and the panel marks the row it is being read from (docs/remote-access.md 7.6).
+   * It is read only on purpose: `touch` is the GUARD's job, once per request, and it has already run by the
+   * time these routes are reached.
+   *
+   * IT RESOLVES THE COOKIE FROM THIS SERVER'S OWN TABLES, so a device revoked here is refused by the very
+   * next request through the guard - the same process, no restart, because the table is the authority.
+   */
+  const devicePanel = devicesApi({
+    devices,
+    sessions,
+    who: async (r) => (await deviceOf(r, cookie, { sessions, devices, now: Date.now() }))?.id,
+  });
+
+  // One push loop for every socket, keyed by the agent it is watching. Polling rather than eventing for
+  // the reason `web.ts` gives: the transcript is the single source of truth, and a redraw cannot
+  // disagree with it the way an event stream can.
+  const sockets = new Map<WebSocket, string>();
+  /** The close code a delete sends to every socket on the session — see the delete route. */
+  const DELETED_CLOSE = 4404;
+  /**
+   * The last frame each socket was actually sent, so an unchanged projection costs nothing.
+   *
+   * **The timer is a CHECK, not a send.** Polling stays, for the reason given just above; sending the
+   * result of every poll was a separate decision, and the wrong one. Measured against an idle agent over
+   * three seconds: 12 frames, 11 of them byte-identical to the frame before, 1 distinct payload. Every
+   * one of those redraws replaced the whole transcript in the DOM, and a DOM text selection cannot
+   * survive having its anchor nodes replaced — so a reader who highlighted a line lost it within 250ms,
+   * four times a second, forever. Idle is the worst case precisely because nothing justifies any of it;
+   * during a turn the same three seconds carried 14 frames with 2 distinct payloads, so even then 12 of
+   * 13 transitions said nothing new.
+   *
+   * Compared as the serialised frame rather than field by field: it is the exact bytes the client will
+   * act on, so the comparison cannot be subtler than the thing it is protecting. Keyed per SOCKET, not
+   * per agent — two tabs on one conversation connect at different moments, and a shared "last sent"
+   * would let the later one miss the state it never received.
+   */
+  const sent = new Map<WebSocket, string>();
+  const push = () => {
+    for (const [ws, id] of sockets) {
+      if (ws.readyState !== WebSocket.OPEN) continue;
+      // ONE SESSION'S FAILURE STAYS ITS OWN. This runs on a bare timer, and a throw out of a timer
+      // callback is an uncaught error, which ENDS THE PROCESS — every session's agents with it. Measured
+      // before this guard: a closed session whose conversation had a torn last line (a writer killed
+      // mid-append) made `registry.items` throw here, and loomd exited within 250ms of the file changing.
+      // So the frame for one socket is built inside a try, the failure is SAID on stderr — once per socket
+      // per distinct error, not four times a second — and the loop goes on to the next socket.
+      let frame: string;
+      try {
+        frame = pushFrame(id);
+      } catch (e) {
+        const why = `[loomd] cannot draw session ${id}: ${
+          e instanceof Error ? e.message : String(e)
+        }`;
+        if (sent.get(ws) !== why) console.error(why);
+        sent.set(ws, why);
+        continue;
+      }
+      if (sent.get(ws) === frame) continue;
+      sent.set(ws, frame);
+      ws.send(frame);
+    }
+  };
+  /** The state frame for one session, as the socket watching it will receive it. */
+  const pushFrame = (id: string): string => {
+    const session = registry.sessions.get(id)?.agent;
+    const stalled = registry.stalled(id);
+    // `context` and `contextLimit` mirror what the CLI status row shows (`cli/status.ts`): the tokens the
+    // LAST provider call paid for, against the window compaction fires inside. Read off the root's usage
+    // rather than tracked here, so the two renderers cannot disagree about the same number.
+    return JSON.stringify({
+      type: "state",
+      items: registry.items(id),
+      queued: registry.queued(id),
+      // Queued words of yours the agent will never read, its session having ended: the page puts them
+      // back in the draft and acknowledges. Absent when there are none.
+      ...(registry.unsent(id) ? { unsent: registry.unsent(id) } : {}),
+      // WHAT THE ROOT IS DOING, in the one status vocabulary: `root.status`, derived by the worker itself
+      // (`loom/worker/worker.ts`) — the SAME read the page's agent card draws its root line from, the panel
+      // row draws (`registry.ts`), and the CLI prints in its status row and its worker tree (`cli/status.ts`,
+      // `cli/commands.ts`). Until 2026-10-05 the page composed a word of its own out of `busy` below, and the
+      // two renderers could say "thinking…" and `running` about one root in one instant: `busy` is a LOSSY
+      // PROJECTION of this word (`running` or `thinking`, `session.ts`), and a projection turned back into a
+      // word is where the second, coarser vocabulary came from. Absent without a root — a session before its
+      // first turn — and the page then says nothing about the agent.
+      ...(session?.rollout.root ? { status: session.rollout.root.status } : {}),
+      // A TURN IN FLIGHT, as a boolean, kept for the one consumer that wants a boolean: the page's Interrupt
+      // item enables on it (`setTurnBusy`). It is no longer read as a WORD anywhere — that is `status`.
+      busy: session?.busy ?? false,
+      context: session?.rollout.root?.usage?.lastInput ?? 0,
+      contextLimit: session?.contextLimit ?? 0,
+      // The one image budget (`--max-inline-imgs`), so the composer refuses the paste past it AT the paste
+      // rather than at the send. The send checks it again (`pastedInput`): the page is a convenience.
+      // The session's CONFIGURED cap (`Session.imageCap`), root or no root; absent without a session.
+      maxImages: session?.imageCap,
+      // The agent count and its cache card, aggregated HERE so the page never derives it from the
+      // transcript (`agent_stats.ts`). Absent without a session: there is no run to count.
+      ...(session ? { agents: agentStats(session.rollout) } : {}),
+      // PARKED BECAUSE THE LAST TURN FAILED, with the reason and when it happened (`registry.stalled`).
+      // Absent whenever the agent is not in that state, so the page draws the field and never a predicate
+      // of its own — and `busy` above stays the answer to "is a turn in flight", which is a different
+      // question. This is the half of the 2026-09-25 report that a notice in the log does not fix: the
+      // status row said nothing and the card said `idle` while every turn was being refused.
+      ...(stalled ? { stalled } : {}),
+      // HOW MANY APP-SOCKET HANDSHAKES THIS PROCESS HAS TURNED AWAY, as a NUMBER (`admissions.ts`), with one
+      // line of log per refusal saying which door and why. PROCESS-WIDE and not per session: the tally is one
+      // ledger for this loomd, so a reader learns what this process refused rather than what it refused here.
+      // Absent while nothing has been refused. Nothing about it can carry a credential or a query string: it
+      // is a count of refusals, and that is the whole message - which is what makes it safe to cross at all.
+      // NOTHING DRAWS IT (Xiaohu, 2026-10-10: "4 refused" is not worth a place on the status bar, only on the
+      // log, which has one line per refusal) - the field stays the number for whoever asks this process.
+      ...(refusalCount() ? { refusals: refusalCount() } : {}),
+    });
+  };
+  // STOPPED WITH THE SERVER. It was never cleared, so a server that had shut down kept a timer projecting
+  // for sockets that could no longer exist — and kept the PROCESS alive: measured, a script that served and
+  // then awaited `shutdown()` never exited on its own.
+  const pushTimer = setInterval(push, 250);
+
+  /**
+   * WHETHER THIS ID IS A SESSION AT ALL — the only thing an app route needs from the filesystem side,
+   * and it needs it to say "no such session" rather than "no such app".
+   *
+   * There was an `AppStore` per session here, built per request, because an app WAS a directory under
+   * `.loom/apps`: it listed the folder for the tab strip and read a file for every asset. Deleted on
+   * 2026-09-24 with the scan (`tracking:apps-register-themselves`) — an app is a registration now
+   * (`registry.registered`), held in memory and gone when its MCP server stops, so the routes below read
+   * no directory at all and an app's own files are nobody's business but the app's.
+   */
+  const hasSession = (id: string) => registry.sessions.has(id);
+
+  /**
+   * The socket for one app. Model-authored `app.js` opens it; the CHANNEL SERVER the owning agent mounts
+   * opens another with `?player`. loomd RELAYS between them and knows no app's rules.
+   *
+   * **It refereed one app until 2026-09-22, and that is why this comment says so out loud.** A board lived
+   * in `loomd/game.ts`: a `move` frame was applied, persisted to `state.json` and broadcast by this
+   * process. One app's rules in the daemon meant every other app was a second-class citizen — `move` was a
+   * reserved event name for all of them — and the rules could not be read, tested or copied by the agent
+   * that owned the app. The board now lives where every other app's rules live, as a library example
+   * (`loom/library/building-a-loom-app/example-ttt/`), and what is left here is what is GENERIC: the files,
+   * the tab strip, the player credential, and this relay.
+   *
+   * ONE USER, ONE BROWSER: every socket on an app is broadcast to, which is right for one person with a
+   * second tab open and does not claim to serve two players sharing a URL.
+   */
+  function appSocket(
+    req: Request,
+    id: string,
+    name: string,
+    via: "player-token" | "page-token",
+  ): Response {
+    if (!hasSession(id)) return new Response(`no such session: ${id}`, { status: 404 });
+    // Keyed by SESSION and name: two directories may each hold an app called `chess`, and one peer set for
+    // both would relay one person's frames into the other's page.
+    const key = `${id}/${name}`;
+    const { socket, response } = Deno.upgradeWebSocket(req);
+    // **THE UPGRADE IS THE ADMISSION, SO IT IS RECORDED HERE** - this is the one place an APP socket is
+    // actually created, which is what makes `which admission let it in` answerable from the server's side
+    // alone: no entry, no socket. The credential was compared by the caller; what this adds is the FACT of
+    // the upgrade, with the door it came through (`via`), the app it speaks for, and the kind of credential
+    // it presented. A session that no longer exists answers 404 above and never reaches this line, so
+    // nothing here can describe an admission that did not happen.
+    noteAdmit({
+      admission: via,
+      path: new URL(req.url).pathname,
+      app: name,
+      given: via === "player-token" ? "player" : "cred",
+      why: "match",
+    });
+    const peers = appPeers.get(key) ?? new Set<WebSocket>();
+    appPeers.set(key, peers);
+    socket.onopen = () => {
+      peers.add(socket);
+      // `?player` marks the agent's channel, so "the last viewer left" can mean BROWSERS. Default is
+      // browser: a page cannot be expected to announce itself, and getting this backwards would keep
+      // every app alive forever rather than ending one early.
+      //
+      // PRESENCE of the marker is what classifies the socket; its VALUE was verified before the upgrade,
+      // by the branch above the auth guard. So this line cannot let an unauthenticated socket in: a
+      // `?player` that did not match the registration's credential never reached `Deno.upgradeWebSocket` —
+      // and neither did a browser whose `?cred` was wrong or absent, so a `?cred` socket is a browser
+      // here too and the two never blur into each other.
+      if (!new URL(req.url).searchParams.has("player")) browsers.add(socket);
+      // NOTHING IS SENT ON OPEN, because this process holds no app state to send. It greeted every socket
+      // with a board until the referee moved out; a page now announces itself with its own event (`hello`
+      // in both shipped examples) and the app's own rules answer it in about a millisecond. A daemon that
+      // volunteered a frame here would be inventing state for an app it knows nothing about.
+    };
+    socket.onclose = () => {
+      peers.delete(socket);
+      // THE LAST VIEWER LEFT, so nobody is looking at this app any more. Closing the remaining sockets is
+      // how the owning agent learns: `app_mcp.ts` reads a clean 1000 here as `app/idle` — and tells its
+      // agent only if the app ASKED to be told (`notifyWhenIdle` in an app's rules) — then dials straight
+      // back in, so the human who comes back finds the app they left. loomd cannot kill an agent and should
+      // not; the only honest signal it has is the channel ending, with whatever the panel said about why.
+      //
+      // "Last" means no BROWSER is left. The player's own channel does not count, or two participants
+      // would keep each other alive forever.
+      if (![...peers].some((p) => p.readyState === WebSocket.OPEN && browsers.has(p))) {
+        // WITH A REASON, IF THE PANEL LEFT ONE. The close code says "cleanly"; the reason is the only place
+        // a CAUSE can travel, and an app that asked to be told about this can then say something true
+        // instead of guessing. `leavingReason` falls back to what loomd observed.
+        const why = leavingReason(key);
+        for (const p of peers) {
+          if (p.readyState === WebSocket.OPEN) p.close(1000, why);
+        }
+        peers.clear();
+      }
+    };
+    socket.onmessage = (ev) => {
+      let msg: { event?: string };
+      try {
+        msg = JSON.parse(String(ev.data));
+      } catch {
+        socket.send(JSON.stringify({ action: "reject", reason: "not JSON" }));
+        return;
+      }
+      // **loomd is the POSTMAN, and since the referee moved out it is nothing else.** An app's event names
+      // and its answers are known to one thing only: the channel server the owning agent mounted as
+      // `?player` (`loom/library/building-a-loom-app/app_mcp.ts`). So the relay is symmetric and this
+      // process reads no field but `event`, and that only to name it in a refusal:
+      //
+      //     from the PLAYER  -> every browser, verbatim: this is `tools.<app>.send(...)` arriving
+      //     from a BROWSER   -> the player, verbatim: only the app's own rules can answer an app's event
+      //
+      // Measured before any of this relayed (`tests/app_e2e_test.ts`, the whole reason that file is end to
+      // end): the page sent `{event:"hello"}` and got `{action:"reject", reason:"unknown event hello"}`
+      // back, and a `send` from the agent was rejected to the agent. Both halves were shipped and tested,
+      // and neither could reach the other through here.
+      //
+      // NO EVENT NAME IS RESERVED ANY MORE. `move` used to be the referee's and never reached the player,
+      // which made one app's vocabulary a restriction on every app's; a board is now an ordinary app whose
+      // rules live beside its page (`example-ttt/rules.ts`).
+      const fromBrowser = browsers.has(socket);
+      const audience = [...peers].filter((p) =>
+        p !== socket && p.readyState === WebSocket.OPEN && browsers.has(p) !== fromBrowser
+      );
+      if (audience.length === 0 && fromBrowser) {
+        // No player, so there is nobody who could EVER answer this: the page is told at once rather than
+        // left waiting on a channel that is not there. A player with no browsers is the other way round —
+        // nothing to deliver and nobody to tell, so it is dropped in silence.
+        socket.send(JSON.stringify({
+          action: "reject",
+          reason: `no player is connected to app "${name}"`,
+          event: msg.event ?? null,
+        }));
+        return;
+      }
+      const frame = String(ev.data);
+      for (const p of audience) p.send(frame);
+    };
+    return response;
+  }
+
+  const server = Deno.serve({ hostname, port }, async (req, info) => {
+    const url = new URL(req.url);
+    const path = url.pathname;
+    // A PATH THAT DOES NOT DECODE is refused here, once, rather than thrown out of whichever route's
+    // `decodeURIComponent` met it first: measured, `/a/%E0/stop`, `/delete`, `/apps`, `/ws` and `/upload`
+    // were each a 500 with a URIError stack on loomd's stderr. Checking the WHOLE path covers every segment,
+    // because an escape cannot span a `/`.
+    try {
+      decodeURIComponent(path);
+    } catch {
+      return new Response("malformed percent-escape in the path", { status: 400 });
+    }
+
+    // **THE PEER, READ ONCE PER REQUEST.** ONE route turns on it now: `/instance`, which answers loopback
+    // only, because the question it answers (which scope holds this port) is one only a local process asks.
+    // `info.remoteAddr` is the SOCKET's answer, so no header can forge it - and on a transport with no
+    // address there is nothing to judge, so the empty string fails every loopback test, which is the
+    // direction to fail in.
+    //
+    // **IT NO LONGER GATES A CREDENTIAL** (2026-10-05, `bugs/open/agent-can-read-the-provider-key-file.md`):
+    // the connect page's pairing panel and `POST /pair` both used to hand a live code to a request this
+    // function called local. Nothing is handed to any request now, and the RULE ITSELF is deleted (2026-10-05,
+    // Xiaohu's call: it had no caller left), so nothing in this file reads a proxy header any more.
+    const peer = info.remoteAddr.transport === "tcp" ? info.remoteAddr.hostname : "";
+
+    // **THE DOOR'S NAME CHECK, READ ONCE HERE** and refused in the guard below. It is a pure function of two
+    // headers - no HMAC - so computing it once for the whole request costs nothing, and a second call further
+    // down would be a second answer waiting to disagree with the first.
+    //
+    // **ONE CONSUMER NOW** (2026-10-05). It was read here a second time for the two routes ABOVE the guard
+    // that HANDED SOMETHING OUT (`POST /pair`, and the connect page's panel), because a request whose `Host`
+    // nobody declared is the DNS-rebinding shape (`tracking:loomd-checks-no-origin-or-host`, gap 3) and from
+    // inside it looks EXACTLY like a local one: a rebinding page is on loopback and a browser adds no proxy
+    // header of its own. Those two routes are gone, and the duplication went with them.
+    const misnamed = originAndHostRefusal(req, opts.publicHosts ?? []);
+
+    // **THE CONNECT PAGE IS THE ONE ROUTE ABOVE THE GUARD**, because it is the way in: a person who has a
+    // code needs somewhere to use it, and guarding the form would mean guarding the door with
+    // itself. It reads one from a body and does nothing else - no listing, no session, nothing worth reaching
+    // unauthenticated for its own sake - and it never echoes back what was typed. See `pairingRoute`.
+    // **IT USED TO BE TWO ROUTES, and the second one is gone** (2026-10-05): `POST /pair` minted a code as
+    // JSON for any caller this machine considered local. A code is shown on loomd's own terminal now
+    // (`serve.ts`), which is the one sink a remote caller cannot read - and the page below may CAUSE that
+    // showing without ever minting a different code.
+    // **IT IS THE ONLY NAME THE DOOR HAS** (`PAIRING_PREFIX`). A second name would be a second route the
+    // guard has to exempt, which is exactly what the one-prefix rule exists to make impossible.
+
+    // **THE DOOR'S THREE EXCHANGES, UNDER THE SAME PREFIX** (`docs/remote-access.md` 7.4d). Above the guard
+    // for the reason the page is: they ARE how a caller becomes authenticated. Nothing here lists anything,
+    // nothing here reads the workspace, and the only credential that crosses them is a code (one use, minted
+    // on loomd's own terminal) or a signature over a nonce issued here a minute ago.
+    //
+    // AN UNKNOWN NAME UNDER THE PREFIX IS A 404 AND NOT A FALL-THROUGH: everything under the door is handled
+    // here, so a request that reaches the guard is a request that was not under the door - which is what makes
+    // the one-prefix rule checkable by reading one `if`.
+    if (path.startsWith(PAIRING_PREFIX + "/")) {
+      if (req.method !== "POST") return methodNotAllowed("POST");
+      const world: PairingWorld = {
+        redeem: (given: string) => pairCodes.redeem(given),
+        devices,
+        sessions,
+        nonces,
+        cookie,
+        now: Date.now(),
+        ip: peer,
+      };
+      switch (path.slice(PAIRING_PREFIX.length)) {
+        case "/enroll":
+          return await enrollRoute(req, world);
+        case "/challenge":
+          return await challengeRoute(req, world);
+        case "/session":
+          return await sessionRoute(req, world);
+        default:
+          return new Response("no such pairing route\n", {
+            status: 404,
+            headers: { "content-type": "text/plain; charset=utf-8" },
+          });
+      }
+    }
+    if (path === PAIRING_PREFIX) {
+      // **A GET, AND ONLY A GET** (2026-10-05): the page drives the three exchanges, so there is no form to
+      // submit and nothing to read from a body. A POST here is a method that does not exist rather than a
+      // failed attempt - which is the difference between "try again" and "there is nothing to try".
+      if (req.method !== "GET") return methodNotAllowed("GET");
+      // **WHO ASKED, SAID ON THE SERVER** (Xiaohu, 2026-10-06): a request that reaches this route is worth
+      // being able to account for afterwards, so every one of them leaves a line - the `Referer`, and the
+      // device the request carried. `deviceOf` is the read-only lookup the guard is built on, so "which
+      // device is this" has one answer in this process rather than two (`auth.ts`).
+      const held = await deviceOf(req, cookie, { sessions, devices, now: Date.now() });
+      console.error(`[loomd] GET ${PAIRING_PREFIX}: ${whoAsked(req, held)}`);
+      // **A BROWSER THAT IS ALREADY PAIRED IS SENT IN, NOT SHOWN A CODE BOX** (Xiaohu, 2026-10-06). A live
+      // device means this browser came through this door already - a stale tab, a bookmark, somebody typing
+      // the address - so a box asking for six digits is pointless and the code printed behind it is worse
+      // than pointless: a five-minute way in that nobody asked for. It goes where it was going, and nothing
+      // is printed. `safeNext` reduces a `next` that is not a local path to `/`, and the query is dropped
+      // with it, because a redirect is the wrong place to carry one.
+      if (held !== undefined) {
+        return new Response(null, {
+          status: 303,
+          headers: { location: safeNext(url.searchParams.get("next")) },
+        });
+      }
+      // **THE PAGE IS A REASON TO SHOW THE CODE AND NEVER A REASON TO MAKE ONE** (Xiaohu, 2026-10-05): the
+      // phone opens this page while somebody is standing at the machine, and what that person needs is the six
+      // digits on the terminal - which may have scrolled past. So a request SHOWS the code that is LIVE, or a
+      // first one when there is nothing to show, and a repeat shows the same one. `mint()` REPLACES, so a
+      // request that minted would let anything able to reach this path rotate the code forever, and the digits
+      // on the terminal would never survive long enough to be typed: that is the denial of service this rule
+      // exists to prevent, and it needs no credential at all. It is also why this is the branch a STRANGER
+      // gets: no cookie, or a cookie naming a device that is revoked or gone, is a caller with nothing - the
+      // person this line exists for.
+      //
+      // NOTHING ABOUT THE RESPONSE DEPENDS ON IT. The page is the same bytes whether or not a code was shown,
+      // the code goes to a terminal rather than into the body, and a caller who is not at this machine gets
+      // nothing back it can read. The terminal check is `main`'s - this file is HANDED the call rather than
+      // reading stdout itself (`serve.ts` passes `showPairCode`), so there is one decision and one printer.
+      const page = await pairingRoute(req);
+      opts.showPairCode?.();
+      return page;
+    }
+    // **WHO HOLDS THIS PORT** — one field, for exactly one caller: another loomd that has just failed to
+    // bind this port and wants to say WHICH scope is holding it. "Port in use" without that names no way
+    // forward, and the alternative — a file of live instances under `~` — is a second account of the truth
+    // that a kill -9 leaves lying, in the machine-global place this change is moving away from.
+    //
+    // ABOVE THE GUARD because the caller cannot have a session: it is a process starting up, not a browser.
+    // **LOOPBACK PEERS ONLY**, so `--host 0.0.0.0` does not answer the network with a directory path. It is
+    // not a secret the way the token is — `ps` and `lsof` tell a local process the same thing — but a path
+    // names this machine's layout, and the port-conflict caller is always local. A page in a browser cannot
+    // read it either: we send no CORS header, so a cross-origin fetch gets an opaque response.
+    //
+    // 404 rather than 401 for a non-loopback peer: for them the route does not exist, and a 401 would be an
+    // invitation to present something.
+    if (path === "/instance" && req.method === "GET") {
+      if (!isLoopback(peer)) return new Response("not found", { status: 404 });
+      return Response.json({ loomd: true, scope });
+    }
+
+    // **THE PALETTE, PUBLISHED** — the one line an app needs to look like loomd instead of guessing:
+    // a link element in its head pointing at /theme.css. Same origin as the app's own assets, so it
+    // resolves both inside the panel's iframe and in a standalone tab opened from the URL workers.viewer.show() returns.
+    //
+    // ABOVE THE COOKIE GUARD on purpose. A colour is not a secret (the connect page below is built from the
+    // same string and is served to anyone who asks), it must arrive before first paint rather than after a
+    // session is established, and a stylesheet that 401s would leave an app page looking broken in exactly
+    // the state where a person is least able to tell why. loomd/theme.ts has the rest of the argument.
+    if (path === "/theme.css" && req.method === "GET") return themeResponse();
+
+    // **NO ICON, AND NO 401 EITHER.** Every browser asks for /favicon.ico on its own, whether or not a page
+    // mentions one, and until now the answer was a 401 before login and the 404 below after -- one
+    // meaningless line in every console, on a page that is otherwise working (reported 2026-10-01). There is
+    // no icon to serve and none is wanted: the tab wears the title. So the answer is the empty one, and the
+    // browser stops asking for a day.
+    //
+    // ABOVE THE COOKIE GUARD, with `/theme.css` and for the same kind of reason: the connect page is a page,
+    // the browser asks for its icon too, and a request that asks nothing and says nothing should not be
+    // refused for the want of a session. Nothing is disclosed -- there is no body, and the status is the
+    // same for every caller, cookie or none.
+    if (path === "/favicon.ico" && req.method === "GET") {
+      return new Response(null, {
+        status: 204,
+        headers: { "cache-control": "private, max-age=86400" },
+      });
+    }
+
+    // **THE PLAYER SOCKET IS THE SECOND ROUTE ABOVE THE GUARD**, because the credential it presents is
+    // not a session. An app owner is an AGENT: it has no browser and no cookie jar, and the
+    // only thing it could have presented through the guard below is the loomd token — a credential for
+    // EVERY session, handed to something whose whole job is one app. So it presents that app's own
+    // secret instead: the one loomd MINTED when the app registered and handed back in the response,
+    // compared CONSTANT-TIME (`tracking:loom-apps-as-mcp`, `tracking:apps-register-themselves`). It was a
+    // `.player` file at 0600 in the app's directory until 2026-09-24, which is the secret-on-disk this
+    // design retired along with the scan.
+    //
+    // **`?player` COMMITS you to that credential**, rather than being a hint that falls back to the
+    // cookie. A wrong token that then got a second chance as a logged-in browser would make the refusal
+    // below untestable from a browser, and would mean one request carrying two auth stories.
+    //
+    // ONE answer — the plain 401 the socket path already gives — for every way this fails: no such
+    // session, no such app, no registration behind the name, the wrong token. Each of the alternatives
+    // answers a question an unauthenticated caller should not get to ask, and "which of my guesses was
+    // nearly right" is exactly the question a 404-here-401-there pair answers.
+    const appWs = path.match(/^\/a\/([^/]+)\/app\/([^/]+)\/ws$/);
+    if (appWs && url.searchParams.has("player")) {
+      const sessionId = decodeURIComponent(appWs[1]);
+      const name = decodeURIComponent(appWs[2]);
+      const given = url.searchParams.get("player") ?? "";
+      // ONE COMPARISON, against the credential loomd MINTED for this registration and wrote nowhere. It
+      // checked `.player` in the app directory when none matched, until the scan went on 2026-09-24: a
+      // directory with a `.player` in it could then speak for the channel of an app it has no process
+      // behind, which is the second answer to "what app is this" that deletion removes.
+      const how = registry.registered.verdict("player", sessionId, name, given);
+      if (how !== "match") {
+        // RECORDED BEFORE THE ANSWER, and the order is the point: a test reads the tally AFTER the client
+        // has settled, and an entry written after `return` would never be written at all.
+        noteRefuse({
+          admission: "player-token",
+          path,
+          app: name,
+          given: given ? "player" : "none",
+          why: how,
+        });
+        return unauthorized();
+      }
+      // ACCEPTED IS RECORDED TOO, one line later, in `appSocket`, where the upgrade actually happens -
+      // `samePlayer` still answers the same question as a boolean for the callers that only want one.
+      return appSocket(req, sessionId, name, "player-token");
+    }
+
+    // **AND THE PAGE'S OWN TOKEN, for the browser at the other end of the same socket** — the third
+    // credential on this route, and the one that makes a published app possible.
+    //
+    // A browser socket used to have no credential of its own: the cookie guard BELOW admitted it, which
+    // works only while the page is SAME-ORIGIN (a page sits behind that guard to be loaded at all, so it
+    // carries loomd's cookie, and SameSite=Strict is applied to a WebSocket handshake —
+    // `tracking:loomd-checks-no-origin-or-host`). A page PUBLISHED on its own origin carries no loomd
+    // cookie at all, so the credential has to travel with the page: loomd mints one per registration
+    // (`registered.ts`, `page`) and splices it into the `index.html` it serves (`appPageSnippet`).
+    //
+    // `?cred` COMMITS you to that credential, exactly as `?player` does above and for the same reason: a
+    // wrong token that then got a second chance as a logged-in browser would make the refusal below
+    // untestable from a browser, and would mean one request carrying two auth stories. A socket carrying
+    // BOTH is the player's (the branch above runs first), so a request never mixes them either.
+    //
+    // And with NEITHER the route is SHUT, here rather than at the guard: a socket with no `?player` and no
+    // `?cred` is refused even when it carries a good session cookie, because the session cookie is not a
+    // credential for an app's channel — it is a credential for a PERSON's session, and it is exactly what
+    // stops working the day the page is served from elsewhere. Nothing is lost by refusing it: the page
+    // that opens this socket is one loomd itself served, so it has the token in hand.
+    if (appWs && url.searchParams.has("cred")) {
+      const sessionId = decodeURIComponent(appWs[1]);
+      const name = decodeURIComponent(appWs[2]);
+      const given = url.searchParams.get("cred") ?? "";
+      // ONE COMPARISON, constant-time, against the token this registration was minted with — keyed by
+      // (session, app), so another app's token is simply not this app's. Every way of failing is the same
+      // plain 401 as the player path above, for the same reason: each alternative answers a question an
+      // unauthenticated caller should not get to ask.
+      const how = registry.registered.verdict("page", sessionId, name, given);
+      if (how !== "match") {
+        // ONE COMPARISON, ONE ANSWER, AND NOW ONE RECORD: which registration it was compared against,
+        // which kind of credential was presented, and the way the comparison failed (`loomd/admissions.ts`
+        // holds the vocabulary). A token that did not match and a registration that was never looked up
+        // are different findings, and the client cannot tell them apart - every refusal is this 401.
+        noteRefuse({
+          admission: "page-token",
+          path,
+          app: name,
+          given: given ? "cred" : "none",
+          why: how,
+        });
+        return unauthorized();
+      }
+      return appSocket(req, sessionId, name, "page-token");
+    }
+    if (appWs) {
+      // **NO CREDENTIAL AT ALL, AND THE COOKIE IS NOT ONE.** Refused HERE, above the guard, and the tally
+      // records which door that was: a handshake carrying a session cookie is refused by `no-credential`,
+      // not by the guard, so a later change that let the guard answer this path would show up as a
+      // DIFFERENT admission rather than as the same 401. That is what the test reads.
+      noteRefuse({
+        admission: "no-credential",
+        path,
+        app: decodeURIComponent(appWs[2]),
+        given: req.headers.has("cookie") ? "cookie" : "none",
+        why: "no parameter",
+      });
+      return unauthorized();
+    }
+
+    // **Before every other route, including the socket upgrade and `/stop`.** A page-only check is the
+    // classic hole: the page displays, while the socket can SEND as the agent and `/stop` can end someone's
+    // conversation. One check here rather than three at the routes, so a route added later cannot forget it.
+    // **THE NAME CHECK, BEFORE THE CREDENTIAL, and cheap on purpose**: no HMAC is computed for a request
+    // whose `Host` nobody declared (the DNS-rebinding case) or whose `Origin` is another site. An ABSENT
+    // Origin passes, which is what keeps curl, a script and loom's own tooling working; a tunnel's hostname
+    // is accepted once `--public-host` names it (see `docs/remote-access.md`).
+    if (misnamed) return misnamed;
+
+    if (!await check(req, cookie, { sessions, devices, now: Date.now(), ip: peer })) {
+      // **AN APP SOCKET MUST NEVER BE DECIDED HERE.** The `?player` and `?cred` branches above answer every
+      // `/app/.../ws` path, so a handshake that got this far is a fact worth having in the tally: this is
+      // the ONE way a socket could be admitted by a PERSON'S session instead of by an app credential, which
+      // is what this route stopped doing on 2026-09-24. The words below name that, so a test does not have
+      // to guess it out of a handshake that never came back.
+      if (appWs) {
+        noteRefuse({
+          admission: "cookie-guard",
+          path,
+          app: decodeURIComponent(appWs[2]),
+          given: req.headers.has("cookie") ? "cookie" : "none",
+          why: "reached the guard",
+        });
+      }
+      // **A browser gets the FORM; everything else keeps the 401.** A person who has not logged in yet is
+      // one navigation away from being able to, and a 401 page telling them to go and find a URL is a worse
+      // answer than the form itself. `next` carries the path they asked for, so logging in lands them where
+      // they were going rather than at the panel.
+      //
+      // A `fetch`, a JSON client and the WebSocket upgrade are excluded (`wantsHtml`): none of them can use
+      // a form, and a 303 they cannot follow reads as a broken server rather than as "log in". The QUERY is
+      // dropped from `next` deliberately — it is the one part of a request line that used to carry a token,
+      // and a redirect is exactly the wrong place to reintroduce that.
+      // **NOTHING IS CARRIED THROUGH THE REDIRECT BUT THE PATH** (`toPairing`). A `?code=` used to be, and only
+      // because a QR pointed at `https://<host>/?code=<six digits>`, which the guard meets as an unauthenticated
+      // browser request for `/`. There is no QR any more (2026-10-05), so there is no such URL and nothing to
+      // carry — and the rule is unconditional again instead of having exactly one exception.
+      return wantsHtml(req) ? toPairing(path) : unauthorized();
+    }
+    // THE ALARMING HALF, and the reason this pair is worth two lines: a `/app/.../ws` handshake ADMITTED
+    // here is a socket opened by a PERSON'S session, and the tally says so in the words a failure needs
+    // ("the session-cookie guard admitted it, which this route is not supposed to reach") rather than
+    // leaving the test to infer it from a handshake that should not have answered at all.
+    if (appWs) {
+      noteAdmit({
+        admission: "cookie-guard",
+        path,
+        app: decodeURIComponent(appWs[2]),
+        given: req.headers.has("cookie") ? "cookie" : "none",
+        why: "the session cookie",
+      });
+    }
+
+    // **`POST /close` — THE DEV-ONLY CLOSE**, and the first route after the guard: everything above it is
+    // the way in, and this is the way out.
+    //
+    // IT IS A CLOSE AND NOT A RESTART. Nothing inside loomd restarts anything; what brings it back is
+    // OUTSIDE it — a shell loop, launchd, systemd (`docs/runner.md` carries the one-liner) — which is what
+    // makes this the simple version: no re-exec, no supervisor detection, and no bind-retry against a
+    // predecessor that has not released the port.
+    //
+    // THE EXIT IS THE CTRL-C PATH, not a second shutdown. `opts.close` is the function `main` binds to
+    // SIGINT and SIGTERM (`loomd/serve.ts`), so a close flushes every session's traces and cascades the
+    // worker tree exactly as an interrupt at the terminal does — a close button that was a SIGKILL with a
+    // nicer label would lose the thing the tidy does on the way out.
+    //
+    // SCHEDULED, NOT AWAITED: that function ends in `Deno.exit(0)`, so awaiting it here would end the
+    // process before this response left the socket. It runs on the next task, and the exit comes only
+    // after the cascade has settled — hundreds of milliseconds of writing after this body is on its way.
+    if (closeable && path === "/close" && req.method === "POST") {
+      setTimeout(() => void opts.close?.(), 0);
+      return Response.json({ closing: true });
+    }
+
+    // **THE MODEL: read, write, key, clear, delete, verify** - six paths, all of them about THIS MACHINE rather
+    // than about one session, and all of them behind the guard above (a key is not something an
+    // unauthenticated caller gets to write, and the state names paths and a variable NAME). Everything they
+    // enforce lives in `provider_api.ts`: the key is write-only, saving ends in a live call, and a delete
+    // takes the file's default with it when the default named what went.
+    //
+    // THE LIST IS SPELLED OUT, so A NEW ROUTE THERE IS DEAD UNTIL IT IS NAMED HERE - measured 2026-10-05, when
+    // `/provider/delete` answered 404 from this file while `provider_api.ts` was serving it happily.
+    //
+    // HERE, and not in a page's own route: the panel is ONE caller of them, and a second surface (a CLI, an
+    // app) can be another, which is what "page-agnostic so the surface can move later" bought.
+    if (
+      path === "/provider" || path === "/provider/key" || path === "/provider/delete" ||
+      path === "/provider/default" || path === "/provider/verify"
+    ) {
+      const answered = await provider(req, url);
+      if (answered) return answered;
+    }
+
+    // **THE DEVICES: list, revoke one, revoke all** — three paths, and all three about THIS MACHINE. Behind
+    // the guard above for the reason the model's are (7.4d: the panel NEEDS a session — it is not part of the
+    // door) and for the stronger one: emptying the device table is how a lost phone stops being accepted, and
+    // an unauthenticated caller who could do that would be a denial of service with no upside at all.
+    //
+    // THE LIST IS SPELLED OUT HERE TOO, like the model's, so a route added in that module is dead until it is
+    // named — the failure that file's own comment records happening once already.
+    if (path === "/devices" || path === "/devices/revoke" || path === "/devices/revoke-all") {
+      const answered = await devicePanel(req, url);
+      if (answered) return answered;
+    }
+
+    // NO /markdown/parse.js ANY MORE, and its absence is part of the fix. It served the shared parser to
+    // the page as a MODULE, which put one request on the page's boot path: one failed request there killed
+    // the whole page before a line of it ran, leaving markup that looked perfect and said nothing
+    // (tracking:page-dies-silently-when-a-request-fails). The parser is inlined into the page now
+    // (web_parser_js.ts), so the route went with it; nothing else ever asked for it.
+
+    // THE SESSIONS, as JSON — the panel's poll, and what the panel's first paint is embedded from.
+    if (path === "/sessions" && req.method === "GET") {
+      return Response.json(registry.list());
+    }
+
+    // NEW SESSION: POST /sessions with {text} — THE FIRST REQUEST, which creates the session and names it.
+    //
+    // **NO PATH IN THE BODY**, and that is the whole of "the boundary is the loomd workdir": every session
+    // works in the directory loomd was started in, so there is nothing to ask for and nothing to confine per
+    // request. This route was the last place a session could CHOOSE a directory; the picker page and
+    // `GET /dirs` went with it, since neither has a question left to ask.
+    //
+    // **LAZY CREATION IS THIS ROUTE.** A session does not exist until the first request, so this call IS the
+    // first request: it creates the row, hands the text to the agent, and answers with the id — and the page
+    // that sent it goes to /a/<id>, where the conversation it just started is already running. Nothing is
+    // created by sitting on the new-session page, which is why two tabs left open there make two sessions
+    // rather than one shared row: acceptable, and the alternative is a row with nothing said in it.
+    //
+    // **AND IT IS NAMED HERE, ONCE**, from this text, through the one mechanism both front ends read
+    // (`sessions.ts`): `registry.nameFrom` stores the derived name beside the conversation with
+    // `from: "derived"`, which is the field a user's rename — and the summarizer that is coming — writes
+    // over. It is stored rather than left to be derived at read time because a queued message is not in the
+    // live transcript for a tick, and a row reading "(unnamed)" for a second after you pressed send is
+    // exactly the flicker that would cause.
+    if (path === "/sessions" && req.method === "POST") {
+      let body: unknown;
+      try {
+        body = await req.json();
+      } catch {
+        return Response.json({ ok: false, reason: "expected JSON {text}" }, { status: 400 });
+      }
+      // A REQUEST IS TEXT. `42` is refused rather than coerced into a session named "42": the only client
+      // this route has is the page, which sends a string, and a body that is not one is a mistake worth
+      // naming instead of guessing at.
+      const text = (body as { text?: unknown } | null)?.text;
+      if (typeof text !== "string" || !text.trim()) {
+        return Response.json(
+          { ok: false, reason: "a session starts with a request — type something and send it" },
+          { status: 400 },
+        );
+      }
+      const r = registry.create();
+      if (!r.ok) return Response.json(r, { status: 400 });
+      try {
+        const session = await registry.open(r.sess.id);
+        // ONE path, pasted files or none, exactly as the socket's send is: `pastedInput` with no uploads is
+        // that path with no blocks, so a first message and a later one are sent the same way.
+        session.send(text, []);
+      } catch (e) {
+        // A REFUSAL PUTS THE ROW BACK. The send is the second half of creation, and a session with no
+        // request in it is exactly the row lazy creation exists to not have — so the row is deleted (it has
+        // no conversation to archive) and the reason goes to the page, which keeps the text in its box.
+        await registry.delete(r.sess.id);
+        return Response.json(
+          { ok: false, reason: e instanceof Error ? e.message : String(e) },
+          { status: 400 },
+        );
+      }
+      // THE NAME, RECORDED WITH THE REQUEST THAT MADE THE SESSION — and AFTER the send, because a send
+      // that threw puts the row back (`delete` above) and a name file left in a folder with no
+      // conversation in it would be a record of a session that never existed.
+      const name = registry.nameFrom(r.sess.id, text);
+      return Response.json({ ok: true, id: r.sess.id, name });
+    }
+    // THE TABS: GET /a/<id>/apps — the apps REGISTERED with this session, and who is on each channel.
+    //
+    // A projection of the registrations plus the live peer sets, with nothing kept between requests: an
+    // app is an MCP server that handed loomd its bytes, so `startWorker.mcp` is how one appears and
+    // stopping that server is how one goes. It was a projection of `.loom/apps` as well until 2026-09-24
+    // — `mkdir` made a tab — and that half is deleted: a directory nobody is running is exactly the tab
+    // that opens onto a live-looking page with nothing behind it.
+    //
+    // `player` and `viewers` are both here because BOTH departures matter to the page: a tab whose player
+    // has gone must say so rather than look normal, and a tab with viewers and no player is the thing
+    // this route exists to make visible — an open window with nothing behind it.
+    const appsMatch = path.match(/^\/a\/([^/]+)\/apps$/);
+    if (appsMatch && req.method === "GET") {
+      const id = decodeURIComponent(appsMatch[1]);
+      if (!hasSession(id)) {
+        return Response.json({ ok: false, reason: `no such session: ${id}` }, { status: 404 });
+      }
+      // THE REGISTRATIONS, and there is no second source. This was a UNION with the directories under
+      // `.loom/apps` for one day (`tracking:apps-register-themselves`); with the scan gone an app need not
+      // be a directory and a directory is not an app. Entries carry `id` because a sub-agent's app is
+      // served under `<name>@<agent>`: the NAME is what a human reads and the ID is what the URL uses.
+      //
+      // `registered: true` stays on every entry although nothing can be false any more: the panel reads it
+      // (`web.ts`), a page a human has open outlives this deploy, and a field that vanishes is a strip
+      // that renders nothing. It is the one word that says where these bytes came from.
+      const entries: Record<string, unknown>[] = registry.registered.list(id).map((r) => ({
+        name: r.name,
+        id: r.id,
+        // THE LABEL, when the app set one: display only, and absent rather than null when it did not, so
+        // the page's fallback to the name is one `||`.
+        title: r.title,
+        agent: r.agent,
+        // The VERSION is how a page knows a re-registration from a reconnect, and how the panel knows to
+        // reload the frame it is already showing (ruling 3).
+        version: r.version,
+        // THE REVEAL SERIAL, beside the version because the page needs BOTH and they answer different
+        // questions: the version says the bytes moved, this says the human asked to be shown. A page acts
+        // on this one going UP while it was watching (`web.ts`, `drawTabs`), never on its value.
+        reveal: r.reveal,
+        registered: true,
+        ...appPresence(`${id}/${r.id}`),
+        // NOT SORTED: list() is registration order, which is the strip's order (registered.ts).
+      }));
+      return Response.json({ ok: true, apps: entries });
+    }
+    // A GENERATED APP, per session: /a/<id>/app/<name> and its files, out of the registration this session
+    // holds (`registered.ts`) and out of nothing else. The id is in the URL because two directories may
+    // each hold an app of one name, and because a registration belongs to ONE session's agent.
+    //
+    // It read `<dir>/.loom/apps/<name>/<file>` per request until 2026-09-24. The bytes are in memory
+    // now, which is what makes them impossible to drift from the process that answers the page's socket.
+    //
+    // The auth check above covers these, which is the reason it lives there and not at each route.
+    const appMatch = path.match(/^\/a\/([^/]+)\/app\/([^/]+)(?:\/(.*))?$/);
+    if (appMatch) {
+      const id = decodeURIComponent(appMatch[1]);
+      const name = decodeURIComponent(appMatch[2]);
+      const rest = appMatch[3] ?? "";
+      // NO `ws` CASE HERE ANY MORE. The socket is decided ABOVE the cookie guard — the `?player` and
+      // `?cred` branches — because neither of its two credentials is a session, and a socket with
+      // neither of them must not be admitted by the cookie this route is behind. A `ws` path never
+      // reaches this line: those branches have already answered it.
+      /**
+       * THE PANEL SAYING WHY IT IS ABOUT TO CLOSE A FRAME — the only place a CAUSE for a departure exists.
+       *
+       * The panel awaits this before it assigns the new `src`, so the note is filed before the socket it
+       * explains can close (`appLeaving`). POST, not GET, for the reason /stop is: a prefetch must not be
+       * able to write anything, and there is nothing to read here.
+       *
+       * **THE BODY NAMES A CAUSE; IT DOES NOT WRITE THE SENTENCE.** `LEAVING_WHY` holds loomd's words, and
+       * an unknown code is a 400 naming what is accepted rather than a reason repeated verbatim: whatever
+       * lands here is read by a MODEL in the owning agent's context, and a free-text field with a session
+       * cookie for a key is a prompt-injection route, not a feature.
+       *
+       * 204 rather than a body: the panel has nothing to do with the answer except carry on.
+       */
+      if (rest === "leaving" && req.method === "POST") {
+        if (!hasSession(id)) return new Response(`no such session: ${id}`, { status: 404 });
+        const body = await req.json().catch(() => ({})) as { why?: unknown };
+        const why = typeof body.why === "string" ? LEAVING_WHY[body.why] : undefined;
+        if (!why) {
+          return Response.json({
+            ok: false,
+            error:
+              `unknown why: ${
+                JSON.stringify(body.why ?? null)
+              }. loomd writes the words, so one of: ` +
+              Object.keys(LEAVING_WHY).join(", "),
+          }, { status: 400 });
+        }
+        appLeaving.set(`${id}/${name}`, { reason: why, at: Date.now() });
+        return new Response(null, { status: 204 });
+      }
+      if (!hasSession(id)) return new Response(`no such session: ${id}`, { status: 404 });
+      /**
+       * THE BARE PATH REDIRECTS TO THE TRAILING SLASH, and a real browser is the only thing that noticed.
+       *
+       * `/a/<id>/app/tally` served index.html directly, and every test passed because every test asks for
+       * a file by name. A BROWSER does not: it resolves `<script src="app.js">` RELATIVE to the current
+       * path, and without the trailing slash the current directory is `/a/<id>/app/` — so app.js was
+       * fetched from `/a/<id>/app/app.js` and 404ed. Measured 2026-09-22 in headless Chrome against a live
+       * loomd: the page rendered as dead HTML, no socket, no state, buttons that did nothing, and the only
+       * evidence was a 404 in a console nobody was reading.
+       *
+       * This is what every static file server does for a directory, and for the same reason. The bare URL
+       * stays the one you bookmark — it just arrives via one 301.
+       */
+      if (rest === "" && !path.endsWith("/")) {
+        return new Response(null, { status: 301, headers: { location: path + "/" } });
+      }
+      // `index.html` for the bare route, so `/a/<id>/app/chess` is the thing you bookmark.
+      //
+      // DECODED, because the manifest holds the names the app registered and a browser sends them
+      // percent-encoded: `my page.html` arrives as `my%20page.html`, and was a 404 until this. Decoding
+      // opens no traversal — the lookup is a Map of registered names, not a path — and cannot throw: a
+      // path that does not decode was refused at the top of the handler.
+      const file = rest === "" ? "index.html" : decodeURIComponent(rest);
+      // **AN APP IS SERVED FROM MEMORY, and there is nothing to fall through to.** A name nothing
+      // registered is a 404 even when a directory of that name is sitting in the session's directory — that
+      // fallthrough existed until 2026-09-24 and is the deleted scan: one page assembled from two versions
+      // is the drift ruling 1 exists to prevent, and a directory with no process behind it is a tab that
+      // opens onto a live-looking app answering nothing.
+      const reg = registry.registered.get(id, name);
+      if (!reg) {
+        return new Response(`no such app: ${name}`, { status: 404 });
+      }
+      const got = registry.registered.file(id, name, file);
+      if (!got) return new Response(`no ${file} in app ${name}`, { status: 404 });
+      // **THE PAGE IS SERVED WITH LOOMD'S OWN LINE IN IT; every other file is served byte for byte as
+      // the app handed it over.** Only `index.html`, and that is the route contract rather than a
+      // guess about layout: it is the file a browser loads for `/a/<id>/app/<name>/`, so it is the one
+      // that has to tell the page its credential. The app's BYTES are not touched — the manifest still
+      // holds exactly what arrived (ruling 1) and this copy exists only in the response — and a page
+      // reached later by navigation keeps the token in `sessionStorage` if it wants one (`SKILL.md`).
+      //
+      // THE ETAG IS OF WHAT IS SERVED, not of the file it came from, or a 304 would hand back a page
+      // without the token in it. That costs one digest of a page-sized buffer on the requests that
+      // revalidate as well as the ones that download; measured here, that is 59 microseconds for a 15 KB
+      // page (500 digests, this laptop) against the ~6.7 ms per 2 MiB a registration pays once.
+      const inject = file === "index.html";
+      const bytes = inject ? appPageBytes(got.bytes, reg.page) : got.bytes;
+      const etag = inject ? await etagOf(bytes) : await got.etag;
+      // CONDITIONAL GET, and still no drift (ruling 1). An app is refined in a LOOP: `app.js` changes
+      // under a page that is already open, so a browser must never serve an old one from cache without
+      // asking. `no-cache` says exactly that — store it, but revalidate EVERY time — and the strong
+      // content ETag makes the revalidation a 304 with no body whenever the bytes are the ones the browser
+      // already has. No `max-age`, ever: any freshness window is a window in which a republished app.js
+      // is served stale. This replaced `no-store` (2026-09-25) because the first multi-page app, a
+      // spelling-bee port with 5 pages sharing 14 modules and a stylesheet, re-downloaded all of them on
+      // every navigation. The ETag is of the BYTES, not the version (`etagOf` in `registered.ts`), so
+      // after a republish only the files that changed come down again.
+      const headers = { "content-type": got.type, "cache-control": "no-cache", etag };
+      if (noneMatch(req.headers.get("if-none-match"), etag)) {
+        return new Response(null, { status: 304, headers });
+      }
+      return new Response(bytes.slice(), { headers });
+    }
+    // STOP one agent — explicit, because nothing collects automatically. `Session.close()` flushes traces
+    // and cascades stop() through the worker tree, so this is also how a person reclaims the processes an
+    // agent is holding. POST, not GET: a browser prefetch must not be able to end someone's conversation.
+    const stopMatch = path.match(/^\/a\/([^/]+)\/stop$/);
+    if (stopMatch && req.method === "POST") {
+      const closed = await registry.close(decodeURIComponent(stopMatch[1]));
+      return Response.json({ stopped: closed });
+    }
+
+    // DELETE a session: the row leaves the panel, its agent is stopped, and its CONVERSATION IS ARCHIVED
+    // beside itself as `deleted-<stamp>.jsonl` — so this is destructive and still undoable, which is the
+    // shape the brief asks for and the shape the transcripts can afford. The runs the session was holding
+    // open are swept by `prune_runs` (`registry.delete`), which is the only thing here that is not a
+    // rename.
+    //
+    // **IT REPLACED TWO ROUTES: `/forget` AND `/clear`.** Forgetting was the undoable half of a pair whose
+    // other half emptied a conversation in place, and both existed because a workspace WAS a directory —
+    // the conversation belonged to the folder, so a row could be dropped and picked back up. A session is
+    // created rather than opened, so a dropped row would never come back, and `create` is what a person
+    // wants instead of `clear` anyway: the old conversation stays, with its transcript, to come back to.
+    //
+    // POST, not GET, for the reason /stop is: a browser prefetch must not be able to edit somebody's list.
+    // There is no RENAME, and has not been: the id is not a name anybody types, so renaming it would only
+    // move a row a tab is holding.
+    const deleteMatch = path.match(/^[/]a[/]([^/]+)[/]delete$/);
+    if (deleteMatch && req.method === "POST") {
+      const id = decodeURIComponent(deleteMatch[1]);
+      // EVERY TAB ON IT IS TOLD, NOW. Without this a tab open on the deleted session stayed "connected" to
+      // a row no longer on the panel until its socket dropped for some other reason. 4404 is the close the
+      // page reads as a deletion (web_page_js.ts, onClose) — an application code, 4000-4999, so no browser
+      // or proxy means anything else by it.
+      //
+      // AT the delete, not after it: `delete()` takes the row out synchronously and then AWAITS the agent's
+      // close, which with a turn in flight is seconds. Closed after that await, the tab read connected to a
+      // row already gone, and what was typed into it went to a session that no longer existed.
+      const known = registry.sessions.has(id);
+      const deleting = registry.delete(id);
+      if (known) {
+        for (const [sock, on] of sockets) {
+          if (on === id) sock.close(DELETED_CLOSE, "session deleted");
+        }
+      }
+      const r = await deleting;
+      return Response.json(r, { status: r.ok ? 200 : 404 });
+    }
+    // RENAME: POST /a/<id>/rename with {name} — the panel's inline edit of a row's title.
+    //
+    // **KEYED BY THE ID, LIKE EVERY OTHER VERB**, which is the invariant this route sits inside: the row's
+    // link, its verbs, its open menu and this call are all ids, while the name is TEXT a person reads and
+    // types — never a key. Two sessions called `fix the flaky test` rename independently, and nothing
+    // here looks a session up by what it is called.
+    //
+    // AN EMPTY NAME IS A REQUEST, not a malformed body: it CLEARS the override and puts the row back to
+    // the name its own first request gives it. That is why the field is required to be present and is
+    // allowed to be empty, and why a body with no `name` at all is the 400.
+    //
+    // POST, like /stop, /delete and /leaving, so a prefetch cannot rename anything.
+    const renameMatch = path.match(/^[/]a[/]([^/]+)[/]rename$/);
+    if (renameMatch && req.method === "POST") {
+      const id = decodeURIComponent(renameMatch[1]);
+      let name: unknown;
+      try {
+        name = ((await req.json()) as { name?: unknown }).name;
+      } catch {
+        return Response.json({ ok: false, reason: "expected JSON {name}" }, { status: 400 });
+      }
+      if (typeof name !== "string") {
+        return Response.json(
+          { ok: false, reason: "expected JSON {name} — a string, empty to clear the name" },
+          { status: 400 },
+        );
+      }
+      const r = registry.rename(id, name);
+      return Response.json(r, { status: r.ok ? 200 : 404 });
+    }
+    // A PICTURE A REPLY SHOWED: /a/<id>/shown/<name> (`loom/shown.ts`). Takes a snapshot NAME, never a
+    // path — the name must be a content hash loom wrote beside this session's conversation, so a browser
+    // can only ask for what loom already copied, and traversal is not a question to defend against. Below
+    // the cookie guard like everything else; the type is SNIFFED from the bytes and served with nosniff.
+    const shownMatch = path.match(/^[/]a[/]([^/]+)[/]shown[/]([^/]+)$/);
+    if (shownMatch && req.method === "GET") {
+      const ws = registry.sessions.get(decodeURIComponent(shownMatch[1]));
+      const snap = ws ? readSnapshot(registry.conversationFile(ws), shownMatch[2]) : undefined;
+      if (!snap) return new Response("no such picture", { status: 404 });
+      return new Response(snap.bytes as BodyInit, {
+        headers: {
+          "content-type": snap.type,
+          "x-content-type-options": "nosniff",
+          // Content-addressed, so a name never changes what it holds.
+          "cache-control": "private, max-age=31536000, immutable",
+        },
+      });
+    }
+    // PASTE: the bytes of one file pasted or dropped into the composer, staged under the run until the
+    // message that carries it is sent (`uploads.ts`). The answer is the chip, or the refusal the composer
+    // shows beside it. POST, and the body is the raw bytes: nothing about a file is taken on the browser's word.
+    const upMatch = path.match(/^[/]a[/]([^/]+)[/]upload$/);
+    if (upMatch && req.method === "POST") {
+      const id = decodeURIComponent(upMatch[1]);
+      if (!registry.sessions.has(id)) {
+        return Response.json({ ok: false, error: "no such session" }, { status: 404 });
+      }
+      // Percent-encoded by the page, because a header is bytes and a filename need not be ASCII.
+      let name = "";
+      try {
+        name = decodeURIComponent(req.headers.get("x-loom-name") ?? "").slice(0, 200);
+      } catch { /* a malformed name is only a label: go without it */ }
+      const declared = Number(req.headers.get("content-length") ?? 0);
+      const label = name || "the pasted file";
+      const session = await registry.open(id);
+      // THE SESSION'S PROVIDER's limits, the ones `imageBlock` enforces at the send — so this refusal and that
+      // one are one number (`Provider.attachmentLimits`). From the provider, not the root: the provider
+      // exists from `Session.open`, so a paste before the root does is held to the same limits.
+      const limits = session.attachmentLimits;
+      // Refused BEFORE the body is read when the browser says how big it is, so a huge drop is not buffered.
+      if (declared > uploadCap(limits)) {
+        await req.body?.cancel();
+        return Response.json({ ok: false, error: tooBig(label, declared, limits) }, {
+          status: 413,
+        });
+      }
+      // AND COUNTED WHILE IT IS READ, for the body that says nothing: a chunked upload has no
+      // content-length, `declared` is 0 and the check above passes it. It was read whole with
+      // `arrayBuffer()` and refused only after — measured, a 200 MiB chunked POST was buffered in full to be
+      // told it was over 4.5 MB. Now the read stops at the first byte past the cap.
+      const cap = uploadCap(limits);
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      const reader = req.body?.getReader();
+      for (;;) {
+        const got = reader ? await reader.read() : { done: true as const, value: undefined };
+        if (got.done) break;
+        total += got.value.byteLength;
+        if (total > cap) {
+          await reader?.cancel();
+          return Response.json({ ok: false, error: tooBig(label, total, limits, true) }, {
+            status: 413,
+          });
+        }
+        chunks.push(got.value);
+      }
+      const bytes = new Uint8Array(total);
+      let at = 0;
+      for (const c of chunks) {
+        bytes.set(c, at);
+        at += c.byteLength;
+      }
+      const r = saveUpload(session.runDir, bytes, name, limits);
+      return Response.json(r, {
+        status: r.ok ? 200 : r.error.includes(" takes at most ") ? 413 : 415,
+      });
+    }
+    // A staged paste's bytes, for the chip's thumbnail — which is how a chip restored from a draft after a
+    // reload draws its picture without the draft holding any bytes. Images only, by sniff; only an id
+    // `uploads.ts` could have minted, so this names no path.
+    const upGet = path.match(/^[/]a[/]([^/]+)[/]upload[/]([^/]+)$/);
+    if (upGet && req.method === "GET") {
+      const session = registry.sessions.get(decodeURIComponent(upGet[1]))?.agent;
+      const file = session ? uploadPath(session.runDir, decodeURIComponent(upGet[2])) : null;
+      let bytes: Uint8Array<ArrayBuffer> | null = null;
+      try {
+        bytes = file ? Deno.readFileSync(file) : null;
+      } catch { /* sent, or the run ended: gone */ }
+      const type = bytes ? sniffImage(bytes) : "";
+      if (!bytes || !type) return new Response("gone", { status: 404 });
+      return new Response(bytes, {
+        headers: { "content-type": type, "cache-control": "no-store" },
+      });
+    }
+    // A socket for one agent: /a/<id>/ws
+    const wsMatch = path.match(/^\/a\/([^/]+)\/ws$/);
+    if (wsMatch) {
+      const id = decodeURIComponent(wsMatch[1]);
+      // AN ID THIS REGISTRY DOES NOT HOLD is a 404 that names it — a tab left open on a session that was
+      // deleted, reconnecting. It was a 500 ("cannot open api: no such session"), which reads as loomd
+      // failing rather than as the answer. Ids are never reused (`Index`), so a missing id is gone for good
+      // and cannot quietly come to mean another session.
+      if (!hasSession(id)) return new Response(`no such session: ${id}`, { status: 404 });
+      // NOT AN UPGRADE: the question a page asks when its socket closed — is this session still here? —
+      // answered 426 WITHOUT opening it. It used to reach `registry.open` (starting the agent of whatever
+      // page merely asked) and then `Deno.upgradeWebSocket`, which throws on a plain request: a 500.
+      if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") {
+        return new Response(`${id} is a session; this path is its socket`, { status: 426 });
+      }
+      // Opened BEFORE the upgrade, because a failure here should be an HTTP error a browser can show,
+      // not a socket that closes with no explanation.
+      try {
+        await registry.open(id);
+      } catch (e) {
+        return new Response(`cannot open ${id}: ${e instanceof Error ? e.message : e}`, {
+          status: 500,
+        });
+      }
+      const { socket, response } = Deno.upgradeWebSocket(req);
+      socket.onopen = () => {
+        sockets.set(socket, id);
+        push();
+      };
+      socket.onclose = () => {
+        sockets.delete(socket);
+        // Dropped together: a WebSocket object is never reused, but leaving its last frame behind would
+        // grow `sent` for the lifetime of the process, one entry per tab anyone ever opened.
+        sent.delete(socket);
+      };
+      socket.onmessage = async (ev) => {
+        try {
+          const msg = JSON.parse(String(ev.data));
+          // BEFORE the open below: taking your words back into the draft is not talking to the agent, and
+          // must not restart a session you just closed.
+          if (msg.type === "unsent-taken") {
+            registry.takeUnsent(id, msg.seq);
+            push();
+            return;
+          }
+          const isSend = msg.type === "send" && typeof msg.text === "string";
+          const ids = isSend && Array.isArray(msg.uploads) ? msg.uploads : [];
+          // A SEND THAT DID NOT REACH THE AGENT GOES BACK TO THE TAB, whatever stopped it. The page has already
+          // cleared its composer, so a throw swallowed below (the catch-all is for malformed frames) lost the
+          // words with no sign: measured, a send while a forget was still closing the agent (the id already out
+          // of the registry, the socket not yet closed) vanished. `refused` puts them back beside the reason.
+          const refuse = (e: unknown) =>
+            socket.send(JSON.stringify({
+              type: "refused",
+              error: e instanceof Error ? e.message : String(e),
+              text: msg.text,
+              uploads: ids,
+            }));
+          // Re-opened per message: an agent collected while a tab sat idle must come back on the next
+          // thing typed, rather than silently swallowing it.
+          let session;
+          try {
+            session = await registry.open(id);
+          } catch (e) {
+            if (isSend) refuse(e);
+            return;
+          }
+          if (isSend) {
+            // ONE path, pasted files or none: PASTED FILES ride the SAME message as the text, as blocks built
+            // through `imageBlock`, and a send with no uploads is that path with no blocks. A refusal sends
+            // NOTHING and goes back to this socket with the message, so the page can put it back in the
+            // composer beside the reason — never a silent drop.
+            try {
+              const input = pastedInput(session.runDir, msg.text, ids, session.imageCap, {
+                writeLine: () => {},
+              }, session.attachmentLimits);
+              session.send(input.text, input.blocks);
+            } catch (e) {
+              refuse(e);
+              return;
+            }
+            push();
+          } else if (msg.type === "interrupt") {
+            session.interrupt();
+            push();
+          }
+        } catch { /* a malformed frame is the client's problem, not the server's */ }
+      };
+      return response;
+    }
+
+    // The page for one agent: /a/<id>
+    //
+    // No cookie is planted here any more. This used to be the one-time exchange that turned `?token=` in the
+    // query string into a cookie, and then the place a typed key or code was redeemed for one. Neither exists:
+    // the three exchanges are the door's own endpoints, and nothing here reads a credential from a request.
+    // THE SCRIPT AND THE STYLE: separate files with their hash in the URL, which the browser keeps for a
+    // year (`page_assets.ts`). Before the page routes and after the guard, like everything else that is not
+    // the way in. A URL this build does not have is a 404 and never another file's bytes.
+    if (req.method === "GET" && path.startsWith(ASSET_PREFIX)) {
+      return assetResponse(path) ?? new Response("not found", { status: 404 });
+    }
+
+    // **A DOCUMENT IS NEVER KEPT WITHOUT ASKING**: it carries this moment's rows and model state, and the
+    // files it names are what the browser keeps.
+    const html = (body: string) =>
+      new Response(body, {
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "no-cache",
+        },
+      });
+
+    /**
+     * THE PAGE AS THIS SERVER SERVES IT: the panel's first paint written in, and — when this server has no
+     * dev-only close — the dev-only regions cut out BEFORE the bytes leave (`closeable` above).
+     *
+     * ONE funnel for every document a browser can get, `/a/<id>`, `/` and `/settings`, so a page added later
+     * cannot forget the cut or the minified script.
+     */
+    const page = (kind: PageKind, workdir?: string) =>
+      html(servedPage({
+        kind,
+        workdir,
+        rows: registry.list(),
+        // THE MODEL'S FIRST PAINT, embedded beside the panel's: the settings sheet opens ITSELF when
+        // nothing is configured, because the empty state has to be visible without hunting - including on a
+        // page whose script has not run yet. ONE projection (`provider.state()`), the same one GET /provider
+        // answers with, so the boot value and the polled value cannot disagree.
+        provider: provider.state(),
+        closeable,
+      }));
+
+    const pageMatch = path.match(/^\/a\/([^/]+)$/);
+    if (pageMatch) {
+      // A CLICK ON A CLOSED ROW STARTS IT, here. Xiaohu (2026-09-25): "if I click a closed agent, start the
+      // agent and move it to the top of the running agent list. If I click on a running agent, don't change
+      // it's position". `registry.open()` is the whole of both halves: for a closed session it creates
+      // the session, which is the one thing that stamps a start; for a running one it returns the session it
+      // has and stamps nothing, so a click, a reload or a bookmark on a running session moves no row.
+      //
+      // Started HERE rather than left to the socket the page opens a moment later, because the page embeds
+      // its first paint: started first, that paint already has the row at the top of the running group,
+      // instead of drawing it among the closed ones and jumping on the next three-second poll. The socket
+      // route opens too, and gets this same session. A failure is not the page's to report — the socket
+      // route answers it with an HTTP error the page shows — and an id this registry does not know (a stale
+      // bookmark) starts nothing and still gets a page; a malformed escape never reaches here (400, above).
+      //
+      // ONLY A LOAD SOMEBODY ASKED FOR STARTS ANYTHING: a prefetch or prerender (`isSpeculative`) gets the
+      // same page, drawn from the registry as it stands, and starts nothing. If the browser then uses that
+      // prefetched page, its socket starts the session — the behaviour before 37f7216, a row that moves on
+      // the next poll, which is the right price for a load nobody clicked.
+      let sessionId = pageMatch[1];
+      try {
+        sessionId = decodeURIComponent(sessionId);
+        if (registry.sessions.has(sessionId) && !isSpeculative(req.headers)) {
+          await registry.open(sessionId);
+        }
+      } catch { /* see above: the socket reports it */ }
+      // EMBEDDED, so the panel is painted by the load rather than by the poll: switching sessions is a
+      // full document load (every row is a real anchor), and this page used to show an empty sidebar until
+      // `GET /sessions` came back. `registry.list()` is that route's own projection, after the start above,
+      // so the first paint is already in the order the poll will confirm.
+      return page("session");
+    }
+    // THE ONE DOOR with no session in it: `/` IS THE NEW-SESSION PAGE, and there is nothing on it to
+    // choose — the session it starts works in the loomd workdir, which is what the page SAYS in one
+    // sentence ("this session may read and write <here>") rather than offering a browser to pick one in.
+    // `/open` used to be a second door and is deliberately NOT redirected here: it falls through to the 404
+    // below, because a second address that still works is the thing this page merge removed.
+    if (path === "/") return page("home", scope);
+    // THE SETTINGS PAGE, at its own URL: the model, in the right-hand column. A LOCATION rather than a dialog,
+    // so it survives a paste, a reload and Back with no client-side history code at all - and the section's
+    // name is the same page, so a link can point at it.
+    //
+    // **AND `/settings/phone` IS NOT ONE OF THEM ANY MORE** (Xiaohu, 2026-10-05): the phone's section was
+    // deleted with the words that had gone stale, and the address went with it rather than being left as a
+    // second way to the same page - a deleted thing whose name still answers is the bug this repo fixed the
+    // hard way. It falls through to the 404 below, exactly like `/open`.
+    //
+    // THROUGH `page()` LIKE EVERY OTHER DOCUMENT, so it gets the panel's first paint embedded and the
+    // dev-only regions cut, exactly as `/` and `/a/<id>` do.
+    // **AND `/settings/devices` IS THE THIRD ADDRESS OF THAT SAME DOCUMENT** (docs/remote-access.md 7.4d,
+    // which names it as the panel's address and not as a door): the section's own name is the page, exactly
+    // as `/settings/models` is, so a link can point at the device list without a second document, a second
+    // script and a second copy of the sidebar to keep in step. The three addresses are asserted to be one
+    // document, byte for byte, in tests/loomd_routes_test.ts.
+    if (
+      path === "/settings" || path === "/settings/models" || path === "/settings/devices"
+    ) {
+      return page("settings");
+    }
+    return new Response("not found", { status: 404 });
+  });
+  // WHERE THIS LOOMD ANSWERS, told to the app store the moment it is real.
+  //
+  // A registering app is handed its page URL and its socket URL (`RegisteredApps.register`), and it is the
+  // whole point of ruling 4 that it never had to work them out: there is no `--loomd-addr`, no port
+  // discovery and no session id in the request. `server.addr` rather than `port` because `port: 0` is
+  // what every test and every "pick me a port" caller passes, and a URL naming port 0 reaches nothing.
+  registry.registered.listenOn(hostname, (server.addr as Deno.NetAddr).port);
+  server.finished.finally(() => clearInterval(pushTimer));
+  // NEW ASSETS, and the open pages are TOLD (ruling 3). loomd is the postman for everything an app sends
+  // and this is the one frame it originates — justified by what the alternative is: a human refining an
+  // app reloads and sees the old bytes, or worse the new page against a server that has moved on. The
+  // panel also reloads the iframe on a version change (`web.ts`), which is what makes a page that ignores
+  // this frame still correct; a standalone page gets the frame and can reload itself.
+  registry.registered.onReplaced = (sessionId, reg) => {
+    const frame = JSON.stringify({
+      action: "app_replaced",
+      data: { app: reg.name, id: reg.id, version: reg.version },
+    });
+    for (const p of appPeers.get(`${sessionId}/${reg.id}`) ?? []) {
+      if (p.readyState === WebSocket.OPEN && browsers.has(p)) p.send(frame);
+    }
+  };
+  return server;
+}

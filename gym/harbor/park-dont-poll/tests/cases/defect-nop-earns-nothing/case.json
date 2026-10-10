@@ -1,0 +1,9 @@
+{
+  "why": "DEFECT 4: `no_poll` is a NEGATIVE dimension and paid 1.0 for an empty trace — a third of the reward for doing nothing. Negatives must be gated on the work having happened.",
+  "expect": {
+    "answers": 0,
+    "parked": 0,
+    "no_poll": 0
+  },
+  "answers": null
+}

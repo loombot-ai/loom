@@ -1,0 +1,215 @@
+/**
+ * The file viewer's MARKDOWN RENDERING: markdown to HTML, for the view mode of a `.md` file.
+ *
+ * **It runs in the MCP SERVER, not in the page.** `show` renders here and sends the RESULT with the file,
+ * so the page is handed finished, escaped HTML and puts it in one `innerHTML`. Two reasons that split is
+ * the right one:
+ *
+ *  1. **The page never reads the filesystem.** The bytes it shows arrived from this server, so a tab
+ *     cannot be talked into fetching `/etc/passwd` — there is no path parameter anywhere in the page.
+ *  2. **It is testable without a DOM.** Every claim about the markup is a claim about this module's
+ *     return value, which a test asserts directly (`tests/file_viewer_render_test.ts`).
+ *
+ * **There is no highlighter here any more.** Source files and fenced code blocks are coloured by
+ * CodeMirror in the page — the same highlighter the edit mode uses, so pressing Edit changes nothing
+ * about the colours. A fence arrives as escaped text in `<pre class="fence" data-lang>`, and the page
+ * highlights it once the bundle is loaded; until then (or for a language it lacks) it is plain text.
+ * This file held a ~200-line regex highlighter until the text editor merged into the viewer (2026-09-25).
+ *
+ * **One import: the shared markdown parser** (`loom/markdown/parse.js`, by relative path — Xiaohu,
+ * 2026-09-25). The TUI and loomd's page walk the same tree; this file is its HTML output.
+ */
+import { type Block, type Inline, parse, plainText } from "../../markdown/parse.js";
+
+/** HTML text escape. `&` first, or the others' ampersands get double-escaped. */
+export function escapeHtml(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/**
+ * A URL safe to OFFER this page: http, https, mailto or relative; any other scheme becomes nothing.
+ *
+ * An ALLOWLIST, decided on the string the BROWSER will parse rather than the one we were given: the WHATWG
+ * URL parser drops leading and trailing C0 controls and spaces and every tab/CR/LF inside, so
+ * `\x01javascript:` and `java\tscript:` are javascript: URLs. This was a denylist of three schemes
+ * after a `trim()`, which a leading \x01 walked straight through (`tests/file_viewer_render_test.ts`).
+ */
+function safeUrl(raw: string): string {
+  const url = raw.trim();
+  // deno-lint-ignore no-control-regex -- the C0 range IS the point: it is what the URL parser strips
+  const probe = url.replace(/^[\x00-\x20]+/, "").replace(/[\t\n\r]/g, "");
+  const scheme = /^([A-Za-z][A-Za-z0-9+.\-]*):/.exec(probe);
+  if (scheme && !/^(?:https?|mailto)$/i.test(scheme[1])) return "";
+  return escapeHtml(url);
+}
+
+// ── markdown ─────────────────────────────────────────────────────────────────────────────────────────
+//
+// The HTML output of the shared parser (`loom/markdown/parse.js`): this walks its tree and parses
+// nothing. Text is escaped on the way OUT — raw HTML in a file is shown, never passed through, because
+// this renders files from a repo into a page that holds a session cookie — and a link's url goes through
+// `safeUrl`. A soft line break is a space, as the browser would draw one anyway. A picture's url does
+// too, and a WORKSPACE-relative one is handed on in `data-src` for the server to fill in, because a src
+// here is a request to loomd, which serves this app and knows nothing about the workspace (files.ts).
+
+/**
+ * A PATH INSIDE THE WORKSPACE, which is the only kind of picture the SERVER can fill in (`data-src`). An
+ * absolute url is the browser's own to fetch, a `//host/x` and a `/x` are another origin's or loomd's
+ * own, and a scheme is not a path at all — `safeUrl` has already emptied the ones nothing may follow.
+ */
+const workspacePath = (url: string): boolean =>
+  url !== "" && !/^[A-Za-z][A-Za-z0-9+.\-]*:/.test(url) && !url.startsWith("//") &&
+  !url.startsWith("/");
+
+/**
+ * WHAT HOVERS OVER A MARKDOWN LINK, and it is on the page on purpose: the way OUT of this frame is loomd's
+ * own ↗ ("Open in Tab", `#appopen` in loomd/web_page_html.ts), which loads the app at its own URL in a
+ * REAL tab where a link is an ordinary link. It is written on the link and not only in the refusal,
+ * because a refusal arrives after the click, which is too late to have read it.
+ *
+ * A `#fragment` SAYS SOMETHING ELSE, because it is the one url that opens nothing: the headings of the
+ * file on show carry the ids this file minted, so the click is a jump IN the document (t20261009-201706-c56d).
+ */
+function linkTitle(url: string): string {
+  if (!url) return "not a url this viewer may open";
+  if (url.startsWith("#")) return "jumps to that heading in this file";
+  return "opens in this viewer — a URL needs loomd's ↗ (Open in Tab)";
+}
+
+/** A tree's inlines as HTML. */
+function inlineHtml(nodes: Inline[]): string {
+  let out = "";
+  for (const n of nodes) {
+    if (n.type === "text") out += escapeHtml(n.text);
+    else if (n.type === "softbreak") out += " ";
+    else if (n.type === "code") out += "<code>" + escapeHtml(n.text) + "</code>";
+    else if (n.type === "image") {
+      // A RELATIVE PICTURE CARRIES NO `src` (t20261009-201706-c56d). The page is served by loomd, so a
+      // relative src is a request to LOOMD — /a/<ws>/app/<name>/shot.png — and loomd has never heard of
+      // the picture: it is a file in the WORKSPACE, which is not an app asset and not a route. So the url
+      // travels in `data-src` and the SERVER fills it in from the workspace before the page is handed the
+      // html (files.ts `inlineImages`), as a data: URL that needs no request at all. An absolute url is
+      // the browser's own business and keeps its src; a url the allowlist refused keeps the empty src it
+      // has always had, because nothing may follow it.
+      const url = safeUrl(n.href);
+      out += '<img alt="' + escapeHtml(plainText(n.children)) + '" ' +
+        (workspacePath(url) ? 'data-src="' + url + '"' : 'src="' + url + '"') + " />";
+    } else if (n.type === "link") {
+      // A LINK IS AN `a` WITH NO `href`, and that is the whole fix of 2026-10-09 (t20261009-184950-2ba3).
+      // This HTML is put into a page running inside loomd's app panel -- `<iframe sandbox="allow-scripts
+      // allow-forms allow-same-origin">` -- where an href press is a ONE-WAY TRIP: MEASURED in headless
+      // Chrome against exactly that sandbox, a RELATIVE href and an ABSOLUTE one alike navigate the FRAME
+      // itself, `target="_blank"` opens nothing (the sandbox has no allow-popups), and the panel has no
+      // back (loom/library/loom-app-frame-navigation/MEMORY.md).
+      //
+      // So the URL travels in `data-href`, where no browser will follow it, and the PAGE owns the click:
+      // it asks the server to open a file of the workspace here, and prints the server's reason when it
+      // will not (page/app.js, and the `open` event in viewer_mcp.ts). What the allowlist above still
+      // decides is whether a URL may be offered at all -- an empty one is text with a title that says so.
+      const url = safeUrl(n.href);
+      out += '<a data-href="' + url + '" title="' + linkTitle(url) + '">' + inlineHtml(n.children) +
+        "</a>";
+    } else {
+      const tag = n.type === "strike" ? "del" : n.type;
+      out += "<" + tag + ">" + inlineHtml(n.children) + "</" + tag + ">";
+    }
+  }
+  return out;
+}
+
+/** A DOCUMENT BEING RENDERED: the html is built, and the ids its headings were given are collected.
+ *
+ * The ids are minted ONCE, here, and the same walk hands them back (`renderDoc`), so a `#fragment` the
+ * server checks and the `id` the page can scroll to can never disagree about how one is spelled.
+ */
+interface Doc {
+  seen: Map<string, number>;
+  ids: string[];
+}
+
+/**
+ * THE ID A HEADING CARRIES, so a `[toc](#why)` is a jump in the document and not a refusal
+ * (t20261009-201706-c56d, where the missing ids were a small step BACKWARDS from a browser).
+ *
+ * GitHub's rule, near enough to be unsurprising: the heading's own text, lowercased, every character
+ * that is not a letter, a digit, a space, `-` or `_` dropped, runs of space become one `-`, and a text
+ * already used gets `-1`, `-2`… A heading of nothing but punctuation still gets an id it can be linked to.
+ */
+function slug(text: string, doc: Doc): string {
+  const base = text.toLowerCase().replace(/[^\p{L}\p{N} _-]+/gu, "").trim().replace(/\s+/g, "-") ||
+    "section";
+  const n = doc.seen.get(base) ?? 0;
+  doc.seen.set(base, n + 1);
+  const id = n === 0 ? base : base + "-" + n;
+  doc.ids.push(id);
+  return id;
+}
+
+/** One block as HTML. `doc` is the slug memory, so two headings with one text get two ids. */
+function blockHtml(b: Block, doc: Doc): string {
+  switch (b.type) {
+    case "paragraph":
+      return "<p>" + inlineHtml(b.children) + "</p>";
+    case "heading":
+      // The slug is minted from the heading's TEXT, and the text itself is drawn unchanged.
+      return "<h" + b.level + ' id="' + slug(plainText(b.children), doc) + '">' +
+        inlineHtml(b.children) + "</h" + b.level + ">";
+    case "code":
+      // Escaped TEXT: the page's CodeMirror highlights it as `data-lang` (the fence's info word).
+      return '<pre class="fence" data-lang="' +
+        escapeHtml(b.lang.trim().toLowerCase().split(/\s/)[0] ?? "") +
+        '"><code>' + escapeHtml(b.text.replace(/\n$/, "")) + "</code></pre>";
+    case "rule":
+      return "<hr />";
+    case "quote":
+      return "<blockquote>" + inlineHtml(b.children) + "</blockquote>";
+    case "list": {
+      const tag = b.ordered ? "ol" : "ul";
+      // CommonMark numbers a list from its FIRST item and ignores every number after it, and an
+      // HTML ol starts at 1 -- so a list written 3. 4. 5. drew as 1. 2. 3. without this
+      // (Xiaohu, 2026-10-06). Only a start other than 1 is emitted, which is what the spec
+      // reference renderer does, and a start of 0 is not dropped along with it.
+      let start = "";
+      if (b.ordered) {
+        const n = Number.parseInt(b.items[0]?.marker ?? "1", 10);
+        if (!Number.isNaN(n) && n !== 1) start = ' start="' + n + '"';
+      }
+      const items = b.items.map((it) => "<li>" + inlineHtml(it.children) + "</li>");
+      return ["<" + tag + start + ">", ...items, "</" + tag + ">"].join("\n");
+    }
+    case "table": {
+      const cell = (tag: string, c: Inline[], k: number): string => {
+        const a = b.align[k] ? ' style="text-align:' + b.align[k] + '"' : "";
+        return "<" + tag + a + ">" + inlineHtml(c) + "</" + tag + ">";
+      };
+      return "<table><thead><tr>" + b.head.map((h, k) => cell("th", h, k)).join("") +
+        "</tr></thead><tbody>" +
+        b.rows.map((r) => "<tr>" + r.map((c, k) => cell("td", c, k)).join("") + "</tr>").join("") +
+        "</tbody></table>";
+    }
+  }
+}
+
+/**
+ * MARKDOWN TO HTML, AND THE ANCHORS IT CARRIES, from ONE walk. `markdownHtml` is what the page is handed;
+ * `headingIds` is what a `#fragment` is checked against (viewer_mcp.ts `openLink`), so the two can never
+ * be two spellings of one rule.
+ *
+ * Fenced code is left as escaped text for the page's CodeMirror to colour.
+ */
+export function renderDoc(src: string): { html: string; ids: string[] } {
+  const doc: Doc = { seen: new Map(), ids: [] };
+  const html = parse(src).children.map((b) => blockHtml(b, doc)).join("\n");
+  return { html, ids: doc.ids };
+}
+
+/** Markdown to HTML — the rendering alone. */
+export function markdownHtml(src: string): string {
+  return renderDoc(src).html;
+}
+
+/** The ids the headings of this markdown were given, in document order. */
+export function headingIds(src: string): string[] {
+  return renderDoc(src).ids;
+}

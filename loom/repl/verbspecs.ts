@@ -1,0 +1,291 @@
+/**
+ * The in-repl verbs, specified ONCE.
+ *
+ * Both the repl and the harness need these. The repl renders `help(read)` from them at runtime; the
+ * system prompt needs the SIGNATURES, because a verb the agent knows only by name is a verb it guesses
+ * the arguments of. Measured, on SWE-bench `sympy-20916`: the prompt said `read` existed and no more,
+ * the model called `read(path, {start, end})` — the range is `{from, to}` — and a silent 8.3 KB whole-file
+ * read cost it the task. `help(read)` holds the answer and was called ZERO times across 20 trials, because
+ * it costs a turn and guessing is free.
+ *
+ * They live here rather than in `js_repl.ts` because that file is a PROGRAM, not a module to import: it
+ * exports nothing on purpose, and although its loop now runs only under `import.meta.main`, importing it
+ * still installs the repl's globals (`read`, `attach`, `workers`, …) on the importer's `globalThis` —
+ * in the harness, a surface that is not the harness's. (Until 2026-09-25 it also took `Deno.stdin` at
+ * module scope, so an import hung.) A data module has no side effect, and both processes can import it.
+ */
+import { z } from "zod";
+import { splitSchema } from "../toolschema.ts";
+
+export interface ToolSpec {
+  /** Omitted for a bare global like `read`, so the rendered name has no prefix. */
+  server?: string;
+  /** How the SERVER this tool belongs to ended (`exited code=0`, `failed code=3`), when its process has.
+   * Carried on each of its specs so `help(workers)` can say so from the push alone; absent while it runs. */
+  ended?: string;
+  name: string;
+  description?: string;
+  /**
+   * Which arguments are passed POSITIONALLY, in order. Absent means all of them are kwargs.
+   *
+   * The OPTIONS BAG is not one of them, even though it is a parameter of the function: no caller
+   * passes a value under its name, and its members are exactly what the braces hold. Listing it
+   * (`["id", "opts"]` for `show(id, opts)`) printed the bare token `board.show(id, opts?, { dir? })`,
+   * which reads as an argument between the id and the object it names, and a caller who supplied both
+   * handed the object to a parameter nothing reads (t20261009-185511-aee4). So the name of the bag
+   * appears nowhere here: `show` is `["id"]`, and `create`/`list`, whose only parameter is the bag,
+   * declare no `positional` at all. The derived specs agree — `docspec.ts` puts the bag members in
+   * `properties` and never the bag name in `positional`.
+   *
+   * JSON Schema has no concept of argument position, and every in-code helper here is positional —
+   * `read(path, {from, to})`, not `read({path, from, to})`. Rendering an MCP-shaped `read({ path })`
+   * would be a signature the agent cannot call, which is worse than no signature at all: it fails as a
+   * TypeError one turn later. A name prefixed `...` is variadic and renders as-is.
+   *
+   * Names, not a signature STRING, so the parameter list has one source of truth — an override string
+   * and a schema drift apart, which is the failure this file keeps paying for elsewhere.
+   */
+  positional?: string[];
+  /** `@returns` from the source — what the value IS, which the agent needs before writing `return`. */
+  returns?: string;
+  /** `@throws` from the source — the CONDITION. `edit` aborting unless it matched once is a contract. */
+  throws?: string;
+  /**
+   * Awaitable, so the signature renders with `await` on the front.
+   *
+   * The ONE fact about these verbs that nothing else on the surface carried, and it decides whether their
+   * safety features work at all. `edit` throws unless its anchor matched exactly once and returns the
+   * lines it changed — both useless un-awaited: the throw becomes an unhandled rejection somewhere else,
+   * and the return value is a Promise that is truthy, `.then`-able, and renders as plausible junk. So an
+   * un-awaited batch loses edits and REPORTS SUCCESS. Measured: four un-awaited `edit`s to one file
+   * applied two, and the collected "line numbers" looked like evidence.
+   *
+   * It goes in the SIGNATURE rather than the prose because the signature is what gets copied. `returns`
+   * is read after deciding how to call; `await` has to be there while the call is being typed.
+   *
+   * Not derivable at runtime: an `async function` is an `AsyncFunction`, but `() => call(...).then(...)`
+   * is a plain `Function` that is equally awaitable, and every `workers.<name>` method is that shape.
+   * Declared, therefore, and checked against the source by `rollout_surface_test.ts`.
+   */
+  async?: boolean;
+  /**
+   * One clause rendered BESIDE the signature in the prompt's verb list (`verbs.ts` `verbList`), for the
+   * rare fact that must be seen before the first call rather than after a `help()`. Keep it to one clause:
+   * every note is paid on every turn of every run.
+   *
+   * Exists because the prose is unreachable in practice: `help(x)` is the only surface that shows a
+   * parameter's description, and it was called 0 times in 140 trials of the `sh` hint experiment. The
+   * verb list is the one surface the model ALWAYS reads. First user: `read`, whose numbered output
+   * written back with `Deno.writeTextFile` clobbered a file 4 times in ~1,000 reads.
+   */
+  note?: string;
+  // deno-lint-ignore no-explicit-any
+  inputSchema?: any;
+}
+
+export function spec(
+  name: string,
+  args: z.ZodObject,
+  o: {
+    server?: string;
+    positional?: string[];
+    returns?: string;
+    throws?: string;
+    async?: boolean;
+    note?: string;
+  } = {},
+): ToolSpec {
+  const { description, schema: inputSchema } = splitSchema(
+    z.toJSONSchema(args) as Record<string, unknown>,
+  );
+  return {
+    name,
+    ...o,
+    ...(description ? { description: String(description) } : {}),
+    inputSchema,
+  };
+}
+
+export function signature(t: ToolSpec): string {
+  const props = t.inputSchema?.properties ?? {};
+  const required: string[] = t.inputSchema?.required ?? [];
+  const mark = (k: string) => k.startsWith("...") || required.includes(k) ? k : `${k}?`;
+  const pos = t.positional ?? [];
+  const kw = Object.keys(props).filter((k) => !pos.includes(k));
+  const parts = [
+    ...pos.map(mark),
+    ...(kw.length ? [`{ ${kw.map(mark).join(", ")} }`] : []),
+  ];
+  // An MCP tool passes no `positional`, so everything lands in the braces exactly as before.
+  // `await` leads, because that is where it has to be typed — a note after the parameters would be read
+  // after the call was already written.
+  return `${t.async ? "await " : ""}${t.server ? `${t.server}.` : ""}${t.name}(${
+    parts.join(", ")
+  })`;
+}
+
+/**
+ * The fields of the repl's read-only `loom` object (js_repl.ts `bindLoom`), each with its `help(loom)` line.
+ * Here so the binding, its help and the tests share one list.
+ */
+export const LOOM_FACTS: Record<string, string> = {
+  libraries:
+    "your library roots, the ones your prompt lists — pass it as search's in: search(words, { in: loom.libraries }) (a frozen array); WRITABLE — these roots, your workdir and loom.tmpdir are the only writable places",
+  workdir:
+    "your workdir, absolute — what relative paths resolve against; WRITABLE — everything but your workdir, loom.libraries and loom.tmpdir is read-only",
+  tmpdir:
+    "this run's scratch directory, absolute, inside the run's own folder — WRITABLE, swept with the run, a DIFFERENT directory after a session restart, and the only place outside the workdir that attach() reads a file back from",
+  processes:
+    "the DIRECT CHILDREN of this repl process, LIVE — one `ps` per read, { pid, command } each, so a server or browser you spawned and lost the pid of is findable again; empty where this repl has no --allow-run",
+};
+
+export const NATIVE_SPECS: Record<string, ToolSpec> = {
+  read: spec(
+    "read",
+    z.object({
+      path: z.string().describe("file to read"),
+      from: z.number().optional().describe("first line; omit for the start"),
+      to: z.number().optional().describe("last line, inclusive; clamped to the file"),
+      numbers: z.boolean().optional().describe(
+        "false for the TEXT ALONE — a brief you hand to a sub-agent, or a payload you will write back. Default true: the numbers are what a follow-up `edit` or a citation refers to.",
+      ),
+    }).describe("A text file's lines, NUMBERED (1-based, inclusive, clamped)."),
+    {
+      async: true,
+      positional: ["path"],
+      returns:
+        "the lines, each prefixed with its 1-based number — or the text alone with {numbers: false}",
+      throws: "if the file is binary, rather than decoding it lossily",
+      note: "returns NUMBERED lines; `numbers: false` for text you will write back or hand on",
+    },
+  ),
+
+  search: spec(
+    "search",
+    z.object({
+      query: z.any().optional().describe(
+        "a string = a LITERAL (smart-case: case-insensitive unless it has a capital); an array of strings = ANY of these words, files ranked by how many and how rare (BM25); a RegExp literal = a pattern (no escaping to get wrong). OMIT it to LIST — `search({ in, depth, files })`, the options object alone: entries (SKILL.md/MEMORY.md with front matter) as { name, description, path } in path order, every other file as a path.",
+      ),
+      in: z.any().optional().describe(
+        "a PATH or an array of paths — a folder, a file, a library root; default the workdir. Every string is a path (no keywords). `loom.libraries` holds YOUR library roots, the ones your prompt lists — `search(words, { in: loom.libraries })`. Only what read() may read. A path that does not exist is reported in `missing` while another does; all missing throws.",
+      ),
+      files: z.string().optional().describe(
+        'a glob narrowing which files are searched or listed, e.g. "**/*_test.ts"',
+      ),
+      depth: z.number().optional().describe(
+        "folder levels below each `in` root to descend: 0 = the root's own files, 1 = its immediate subfolders too; default all. `search({ in: <entry folder>, depth: 1 })` lists an entry and the entries directly under it",
+      ),
+      limit: z.any().optional().describe(
+        "a number (files and entries shown), or { files, hits, entries } — hits per file. Default { files: 10, hits: 3, entries: 5 }; 50 files when listing",
+      ),
+      context: z.number().optional().describe(
+        "lines shown around each hit (default 0: the hit line alone)",
+      ),
+      budgetMs: z.number().optional().describe(
+        "wall-clock budget in ms (default 10000). Listing and matching run together, so a search that runs out returns what it found, with `stopped` saying so",
+      ),
+    }).describe(
+      "Search code or library entries — no shell, so no quoting. Hits are grouped by file with LINE NUMBERS and " +
+        "ranked (a file that DEFINES a queried name comes first, marked `defines`); TOTALS always, so what was " +
+        "left out is counted, never silently dropped. Skips .git, .loom/sessions, .gitignored, binary and >1 MB " +
+        "files, and follows no symlink. A SKILL.md or MEMORY.md WITH front matter is a library ENTRY wherever it " +
+        "lives: it comes back in `entries` as { name, description, path }, ranked on its front matter and " +
+        "headings (boosted) and body — then read(path). A string that looks like grep syntax (`a|b`, `.*`, `\\d`) " +
+        "and matches nothing as a literal comes back with a `hint`.",
+    ),
+    {
+      async: true,
+      positional: ["query"],
+      returns:
+        "{ total: { matches, files, entries? }, shown: { files, hits, entries? }, truncated, stopped?, hint?, missing?, files: [{ path, defines?, hits: [{ line, text }] }], entries?: [{ name, description, path, score? }] } — score only when ranked by a query",
+      throws:
+        "on an unknown option, a bad query, an `in` that does not exist, or one whose real path is outside what read() may see",
+    },
+  ),
+
+  edit: spec(
+    "edit",
+    z.object({
+      path: z.string().describe("file to change"),
+      old: z.string().describe("exact text to find — copy the bytes out of `read`"),
+      // `new` in the signature the agent sees; the parameter is `new_` in the source because `new` is a
+      // reserved word, and the caller passes positionally so the escape must not leak into the help.
+      new: z.string().describe("replacement"),
+      all: z.boolean().optional().describe("replace EVERY match instead of requiring exactly one"),
+    }).describe("Replace `old` with `new` in a text file."),
+    {
+      async: true,
+      positional: ["path", "old", "new"],
+      returns: "the line numbers it changed",
+      throws: "unless `old` matched exactly once — so a silent no-op is impossible",
+      // The Wording IS the fix (2026-10-09), and it took three passes. The first — "multi-line text is an
+      // ARRAY of lines joined" — reads as "the parameter MAY be an array", and an agent passed one twice in
+      // a day. The second led with the construction and forbade template literals outright: an either/or the
+      // language does not have, since a template literal is FINE until the bytes carry a backtick or an
+      // interpolation. So: what the ARGUMENT IS, then how to build one (with an example), then the CONDITION
+      // for the other form.
+      //
+      // The `\\n` IN THAT EXAMPLE MUST STAY TWO CHARACTERS. It is prose about code printed on one line of
+      // help; a real newline there splits the sentence where it prints and deletes the example. The test
+      // asserts the PRINTED bytes for exactly this reason, and the source's own bytes are not that.
+      note: "each argument is ONE string - build multi-line text with an array join, " +
+        "e.g. lines.join('\\n'); a template literal only when the bytes carry no backtick and no " +
+        "interpolation",
+    },
+  ),
+
+  attach: spec(
+    "attach",
+    z.object({
+      path: z.string().describe(
+        "ONE file: an image (PNG/JPEG/GIF/WEBP) or a document (PDF, CSV, DOC/DOCX, XLS/XLSX, HTML, TXT, MD)",
+      ),
+    }).describe(
+      "attach(path) puts a file in front of YOU, or of a child. ![alt](path) in your reply puts it in front of the HUMAN. It returns an Attachment — a VALUE, never text: return it, or put it in a list or an object, and it rides along where it sits: `return ['peak at t=42', attach('crop.png')]`. Nested in data (`{chart: attach(p)}`, a Promise.all result) it reads as `[attachment N]` there, the file delivered after. A PDF works the same way, sent as a document. The TYPE comes from the file's own bytes, not its extension. Every model-bound payload carries at most --max-inline-imgs attachments (default 4); past that the payload is refused, naming the number.",
+    ),
+    {
+      positional: ["path"],
+      returns: "an Attachment",
+      throws:
+        "at the call site: for a file you cannot read, a type a model cannot read, or a file past the provider's own size limits (it names the limit); for anything but ONE path (several: files.map(p => attach(p))); and when turned into a string — `${attach(p)}` or `'x' + attach(p)` — naming the list form instead",
+    },
+  ),
+
+  sh: spec(
+    "sh",
+    z.object({
+      // The multi-line fact and the exit-code trap, both measured 2026-09-23: `sh("false\ntrue")` returns
+      // code 0 — the failure VANISHES, since the code is the LAST command's — while `set -e` first gives 1,
+      // as does `false && true`, and an explicit `exit 7` propagates. Said here because an agent that reads
+      // "line" as a prohibition writes one call per line and pays a round trip for each. NOT fixed by
+      // defaulting to `set -e`: every deliberately tolerant use (`cmd || true`, a grep that may legitimately
+      // find nothing, a cleanup that runs regardless) would become fatal, and no test would catch it.
+      cmd: z.string().describe(
+        "a shell command LINE, or a whole multi-line script — `/bin/sh -c` reads a newline as a statement separator. `code` is the LAST command's, so a script whose third line fails still reports 0: start it with `set -e` when every line has to hold.",
+      ),
+      killAfterSec: z.number().optional().describe(
+        "seconds, after which the command is KILLED — the shell AND every process it started, walked deepest-first — and `timedOut` is set. It bounds the COMMAND, not how long you wait for the result — delivery is decided by promotion.",
+      ),
+    }).describe(
+      "Run a command LINE and return its decoded output as {code, stdout, stderr, timedOut}. There is no `timeout` binary on macOS — use the option.",
+    ),
+    {
+      async: true,
+      positional: ["cmd"],
+      returns: "an object with code, stdout, stderr and timedOut — decoded text, never bytes",
+    },
+  ),
+
+  help: spec(
+    "help",
+    z.object({
+      subject: z.unknown().describe("the verb, namespace or tool to describe"),
+    }).describe(
+      "What something takes and what it does. Works on anything this repl gave you: a verb (`help(read)`), the workers you have started (`help(workers)`) or the tools you have loaded (`help(tools)`), one of them (`help(workers.slack)`), one tool (`help(workers.slack.get_messages)`), or the verbs that add them (`help(startWorker)`, `help(loadTools)`) — and `help(loom)`, the facts about this run. Returns a string, so `return help(sh)` is how you see it.",
+    ),
+    {
+      positional: ["subject"],
+      returns: "its signature, what it does, and one line per parameter with that parameter's type",
+    },
+  ),
+};

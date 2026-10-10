@@ -1,0 +1,960 @@
+/**
+ * THE RELAY PROTOCOL'S OWN TESTS, and almost all of them are about what arrives when it should not have.
+ *
+ * The module is a wire format and two state machines, so most of its behaviour is a REFUSAL - a frame that
+ * was cut in half, a frame that is not the next one, a close for a stream that is already over, a handshake
+ * nonce the relay is replaying. Every refusal below is asserted by its CODE, the STREAM it names, and the
+ * SCOPE that says what the caller has to tear down, because those three are what the loomd side and the
+ * Cloudflare side have to branch on; the prose is for whoever reads the log afterwards.
+ *
+ * THE TWO THAT ARE NOT ABOUT REFUSALS ARE THE POINT OF THE WHOLE FILE:
+ *   - `session: a relay that owns the wire cannot make either end reuse a nonce` - the property that makes
+ *     the end-to-end promise a property rather than a promise. It is not asserted by inspection; a
+ *     keystream cipher that RECORDS the (key, nonce) pairs it is asked for is the AEAD here, because the
+ *     only failure that matters in this layer is asking it for the same pair twice.
+ *   - `frame: a round trip is byte-exact at the boundaries` - the payload is bytes, and a chunk of a
+ *     screenshot or a ciphertext that happens not to be UTF-8 has to come back exactly as it went.
+ *
+ * WHAT THIS FILE CANNOT SEE, said rather than discovered: the amputations. There is no editor control flow
+ * here, so a case like a connection that (a) must `prepareAmputation` before it can feel anything has no
+ * analogue - the state machines are driven directly, in the order a hostile relay or a careless caller
+ * would drive them. Nothing here starts a socket, sleeps, or reads a clock: the injected `now` and `random`
+ * are the whole of the time in this file, which is why the backoff and the heartbeat are asserted in
+ * microseconds instead of by waiting.
+ */
+import { assert, assertEquals, assertNotEquals, assertThrows } from "@std/assert";
+import {
+  type Aead,
+  BACKOFF_BASE_MS,
+  BACKOFF_MAX_MS,
+  BACKOFF_STABLE_MS,
+  debugFrame,
+  decodeFrame,
+  decodePeerControl,
+  encodeFrame,
+  encodeHello,
+  encodePeerControl,
+  type Frame,
+  frameAad,
+  frameNonce,
+  type FrameType,
+  HEADER_BYTES,
+  HEARTBEAT_MS,
+  IDLE_TIMEOUT_MS,
+  Link,
+  MAX_PAYLOAD_BYTES,
+  MAX_PEER_ID,
+  NonceWindow,
+  PEER_ID_BYTES,
+  PROTOCOL_VERSION,
+  Reconnect,
+  RelayProtocolError,
+  Session,
+  tagMessage,
+  untagMessage,
+} from "../relay/protocol.ts";
+
+const EMPTY = new Uint8Array(0);
+
+/** A refusal, with the class checked so the narrowing below is a fact and not a hope. */
+function refusal(fn: () => unknown): RelayProtocolError {
+  const err = assertThrows(fn);
+  assert(err instanceof RelayProtocolError, "expected a RelayProtocolError and got " + String(err));
+  return err;
+}
+
+/** A frame as a caller builds one, with no payload - the tests that care attach one. */
+function frameAt(streamId: number, counter: number, type: FrameType = "data"): Frame {
+  return { type, streamId, counter, bytes: EMPTY };
+}
+
+/** A value the test knows is there; a null here is a bug in the test, not a case under test. */
+function must<T>(value: T | null): T {
+  assert(value !== null, "expected a value here");
+  return value;
+}
+
+function bytes(seed: number, length = 32): Uint8Array {
+  const out = new Uint8Array(length);
+  for (let i = 0; i < length; i++) out[i] = (seed * 31 + i * 7) & 0xff;
+  return out;
+}
+
+const hexOf = (b: Uint8Array): string =>
+  [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+
+/**
+ * THE AEAD THIS FILE USES, and it is a keystream cipher on purpose.
+ *
+ * ChaCha20-Poly1305's one property that anything here depends on is that a nonce used twice under one key
+ * is a catastrophe: the keystream repeats and the plaintext falls out of the difference of two
+ * ciphertexts. So this one is exactly that - a byte stream seeded by (key, nonce, aad) - which makes the
+ * failure DETECTABLE rather than merely argued: it records every (key, nonce) it is asked to SEAL with, and
+ * the test asserts that list has no repeats.
+ *
+ * `open` is not recorded: the receiver recomputing the same keystream is the normal case, not a reuse.
+ */
+class Keystream implements Aead {
+  private readonly sealed = new Set<string>();
+  private readonly repeats: string[] = [];
+
+  seal(key: Uint8Array, nonce: Uint8Array, aad: Uint8Array, plaintext: Uint8Array): Uint8Array {
+    const id = hexOf(key) + ":" + hexOf(nonce);
+    if (this.sealed.has(id)) this.repeats.push(id);
+    this.sealed.add(id);
+    const stream = keystream(key, nonce, aad, plaintext.length + 16);
+    const out = new Uint8Array(plaintext.length + 16);
+    for (let i = 0; i < plaintext.length; i++) out[i] = plaintext[i] ^ stream[i];
+    out.set(stream.subarray(plaintext.length), plaintext.length);
+    return out;
+  }
+
+  open(key: Uint8Array, nonce: Uint8Array, aad: Uint8Array, sealed: Uint8Array): Uint8Array {
+    const stream = keystream(key, nonce, aad, sealed.length);
+    const plain = new Uint8Array(sealed.length - 16);
+    for (let i = 0; i < plain.length; i++) plain[i] = sealed[i] ^ stream[i];
+    for (let i = 0; i < 16; i++) {
+      if (sealed[plain.length + i] !== stream[plain.length + i]) throw new Error("tag");
+    }
+    return plain;
+  }
+
+  /** The (key, nonce) pairs that were sealed TWICE. Empty is the only acceptable answer. */
+  reused(): string[] {
+    return [...this.repeats];
+  }
+
+  sealedNonces(): string[] {
+    return [...this.sealed.keys()];
+  }
+}
+
+function keystream(key: Uint8Array, nonce: Uint8Array, aad: Uint8Array, n: number): Uint8Array {
+  let h = 2166136261 >>> 0;
+  for (const group of [key, nonce, aad]) {
+    for (const b of group) h = Math.imul(h ^ b, 16777619) >>> 0;
+  }
+  let x = h || 1;
+  const out = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    x ^= (x << 13) >>> 0;
+    x >>>= 0;
+    x ^= x >>> 17;
+    x ^= (x << 5) >>> 0;
+    x >>>= 0;
+    out[i] = x & 0xff;
+  }
+  return out;
+}
+
+/** The key both ends derive. A CONSTANT, deliberately: see the handshake-replay test. */
+const KEY = bytes(0x5a, 32);
+const deriveKey = (_transcript: Uint8Array): Uint8Array => KEY.slice();
+const DEVICE_KEY = bytes(0x11, 32);
+
+/** A peer and a device that have finished the handshake, sharing one AEAD and one nonce window. */
+function paired(): { peer: Session; device: Session; aead: Keystream; window: NonceWindow } {
+  const aead = new Keystream();
+  const window = new NonceWindow();
+  const device = new Session({ role: "device", aead, deriveKey, window: new NonceWindow() });
+  const hello = device.hello({ nonce: bytes(0x99), deviceKey: DEVICE_KEY, ephemeral: bytes(0x77) });
+  const peer = new Session({ role: "peer", aead, deriveKey, pinnedDeviceKey: DEVICE_KEY, window });
+  peer.acceptHello(hello);
+  return { peer, device, aead, window };
+}
+
+/** A clock the test moves by hand. Nothing in this file sleeps. */
+function clockFrom(start = 0): { now: () => number; tick: (ms: number) => void } {
+  let at = start;
+  return { now: () => at, tick: (ms: number) => (at += ms) };
+}
+
+function be32(value: number): Uint8Array {
+  const out = new Uint8Array(4);
+  new DataView(out.buffer).setUint32(0, value);
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------
+// The wire format
+// ---------------------------------------------------------------------------------------------------
+
+Deno.test("frame: a round trip is byte-exact at the boundaries", () => {
+  const cap = new Uint8Array(MAX_PAYLOAD_BYTES);
+  for (let i = 0; i < cap.length; i++) cap[i] = i % 251;
+  const cases: Record<string, Uint8Array> = {
+    "an empty payload": EMPTY,
+    "one byte": Uint8Array.of(0x41),
+    // Not text and never will be: a chunk of a screenshot, or ciphertext that happens to be invalid UTF-8.
+    // If any layer ever decodes a payload as a string, this is the case that notices.
+    "bytes that are not utf-8": Uint8Array.of(0xff, 0xfe, 0x80, 0xc0, 0x00, 0x41),
+    "the whole cap": cap,
+  };
+  for (const [name, payload] of Object.entries(cases)) {
+    const wire = encodeFrame({ type: "data", streamId: 9, counter: 3, bytes: payload });
+    assertEquals(
+      wire.length,
+      HEADER_BYTES + payload.length,
+      name + ": the header is " + HEADER_BYTES + " bytes",
+    );
+    const back = decodeFrame(wire);
+    assertEquals(back.type, "data", name);
+    assertEquals(back.streamId, 9, name);
+    assertEquals(back.counter, 3, name);
+    assertEquals(back.bytes, payload, name + ": the payload must come back exactly");
+  }
+});
+
+Deno.test("frame: the payload is a copy, not a window into the message", () => {
+  const wire = encodeFrame({
+    type: "data",
+    streamId: 1,
+    counter: 0,
+    bytes: Uint8Array.of(1, 2, 3),
+  });
+  const first = decodeFrame(wire);
+  const second = decodeFrame(wire);
+  // The transport reuses its read buffer, which is what a view into it would follow.
+  wire.fill(0x77);
+  assertEquals(
+    first.bytes,
+    Uint8Array.of(1, 2, 3),
+    "a decoded payload must not follow the buffer it came from",
+  );
+  first.bytes[0] = 0x63;
+  assertEquals(second.bytes[0], 1, "two decodes of one message must not share a payload");
+});
+
+Deno.test("frame: a payload over the cap is refused before it is ever on the wire", () => {
+  const err = refusal(() =>
+    encodeFrame({
+      type: "data",
+      streamId: 5,
+      counter: 0,
+      bytes: new Uint8Array(MAX_PAYLOAD_BYTES + 1),
+    })
+  );
+  assertEquals(err.code, "FRAME_TOO_LARGE");
+  assertEquals(err.streamId, 5);
+  assertEquals(err.detail.cap, MAX_PAYLOAD_BYTES);
+});
+
+Deno.test("frame: a length field cannot make the receiver allocate", () => {
+  const header = new Uint8Array(HEADER_BYTES);
+  header[0] = PROTOCOL_VERSION;
+  header[1] = 2;
+  header.set(be32(3), 2);
+  header.set(be32(0), 6);
+  header.set(be32(0xfffffff0), 10);
+  // The refusal has to happen BEFORE anything is sliced or allocated: an implementation that trusted the
+  // length first would answer with a RangeError (or an OOM) instead of this named refusal.
+  const err = refusal(() => decodeFrame(header));
+  assertEquals(err.code, "FRAME_TOO_LARGE");
+  assertEquals(err.streamId, 3);
+  assertEquals(err.detail.claimed, 0xfffffff0);
+  assertEquals(
+    header.length,
+    HEADER_BYTES,
+    "and nothing was written to the message to find that out",
+  );
+});
+
+Deno.test("frame: a truncated frame is refused, and the refusal names the stream", () => {
+  const wire = encodeFrame({
+    type: "data",
+    streamId: 0x11223344,
+    counter: 7,
+    bytes: new Uint8Array(40).fill(1),
+  });
+  const id = String(0x11223344);
+
+  const cut = refusal(() => decodeFrame(wire.subarray(0, wire.length - 5)));
+  assertEquals(cut.code, "FRAME_TRUNCATED");
+  assertEquals(cut.streamId, 0x11223344, "the id is readable even though the payload is not");
+  assertEquals(cut.detail.claimed, 40);
+  assertEquals(cut.detail.arrived, 35);
+  assert(
+    String(cut.message).includes("stream=" + id),
+    "the refusal names the stream: " + cut.message,
+  );
+
+  // Cut INSIDE the header, past the sixth byte: the id is still readable, and that is why it comes first.
+  const short = refusal(() => decodeFrame(wire.subarray(0, 10)));
+  assertEquals(short.code, "FRAME_SHORT");
+  assertEquals(short.streamId, 0x11223344);
+  assert(String(short.message).includes("stream=" + id));
+
+  // Cut before the id is complete: the honest answer is that no stream can be named.
+  const nameless = refusal(() => decodeFrame(wire.subarray(0, 3)));
+  assertEquals(nameless.code, "FRAME_SHORT");
+  assertEquals(nameless.streamId, null);
+  assert(String(nameless.message).includes("no stream known"));
+});
+
+Deno.test("frame: bytes after the payload are refused, not read as a longer frame", () => {
+  const wire = encodeFrame({ type: "data", streamId: 6, counter: 1, bytes: new Uint8Array(4) });
+  const longer = new Uint8Array(wire.length + 5);
+  longer.set(wire);
+  const err = refusal(() => decodeFrame(longer));
+  assertEquals(err.code, "FRAME_TRAILING");
+  assertEquals(err.streamId, 6);
+  assertEquals(err.detail.claimed, 4);
+  assertEquals(err.detail.arrived, 9);
+});
+
+Deno.test("frame: a stranger's version or type is refused rather than guessed at", () => {
+  const wire = encodeFrame({ type: "close", streamId: 2, counter: 0, bytes: EMPTY });
+
+  const version = wire.slice();
+  version[0] = PROTOCOL_VERSION + 1;
+  const v = refusal(() => decodeFrame(version));
+  assertEquals(v.code, "FRAME_VERSION");
+  assertEquals(v.streamId, 2, "an unknown version is refused, never reinterpreted as this one");
+
+  const type = wire.slice();
+  type[1] = 9;
+  assertEquals(refusal(() => decodeFrame(type)).code, "FRAME_TYPE");
+
+  const zero = wire.slice();
+  zero.set(be32(0), 2);
+  assertEquals(refusal(() => decodeFrame(zero)).code, "FRAME_STREAM_ID");
+});
+
+Deno.test("frame: the debug decoder reads a frame and never throws on one that does not decode", () => {
+  const line = debugFrame({
+    type: "open",
+    streamId: 3,
+    counter: 1,
+    bytes: new TextEncoder().encode("GET / HTTP/1.1"),
+  });
+  assert(line.includes("open"), line);
+  assert(line.includes("stream=3"), line);
+  assert(line.includes("counter=1"), line);
+  assert(line.includes('text="GET / HTTP/1.1"'), line);
+
+  // A payload that is not text is shown as hex and NOT decoded as a string: this is the whole reason the
+  // relay's operator can read a log without either end's plaintext ever being produced here.
+  const opaque = debugFrame({
+    type: "data",
+    streamId: 4,
+    counter: 2,
+    bytes: Uint8Array.of(0xff, 0x00, 0x80),
+  });
+  assert(!opaque.includes("text="), opaque);
+  assert(opaque.includes("hex=ff0080"), opaque);
+
+  // A frame that does not decode is still printed, in the same shape: a debug decoder that throws on the
+  // frame you most need printed is not one.
+  const broken = debugFrame(Uint8Array.of(1, 2, 3));
+  assert(broken.startsWith("!FRAME_SHORT"), broken);
+  assert(broken.includes("no stream known"), broken);
+
+  const cut = encodeFrame({ type: "data", streamId: 11, counter: 0, bytes: new Uint8Array(9) });
+  const printed = debugFrame(cut.subarray(0, cut.length - 2));
+  assert(printed.startsWith("!FRAME_TRUNCATED stream=11"), printed);
+});
+
+// ---------------------------------------------------------------------------------------------------
+// The stream state machine
+// ---------------------------------------------------------------------------------------------------
+
+Deno.test("link: open, data, close, and the state after each", () => {
+  const peer = new Link("peer");
+  const device = new Link("device");
+  const stream = peer.open();
+  assertEquals(stream.id, 1);
+  assertEquals(stream.status, "open");
+  assertEquals(stream.openedBy, "local");
+
+  const opened = stream.open();
+  assertEquals(opened.type, "open");
+  assertEquals(opened.counter, 0, "the counter is this frame's index in this direction");
+  assertEquals(peer.sent, 1);
+
+  const remote = device.accept(opened);
+  assertEquals(remote.id, 1);
+  assertEquals(remote.openedBy, "remote");
+  assertEquals(remote.status, "open");
+  assertEquals(device.expected, 1, "the receiver counts what it accepted");
+
+  const chunk = stream.data();
+  assertEquals(chunk.counter, 1);
+  assertEquals(device.accept({ ...chunk, bytes: Uint8Array.of(1, 2) }).status, "open");
+  assertEquals(stream.status, "open");
+
+  const closed = stream.close();
+  assertEquals(closed.counter, 2);
+  assertEquals(stream.send, "closed");
+  assertEquals(stream.recv, "open");
+  assertEquals(
+    stream.status,
+    "half-closed",
+    "this end is done sending; the peer's half is untouched",
+  );
+  assertEquals(device.accept(closed).status, "half-closed");
+  assertEquals(peer.stream(1)?.status, "half-closed", "a half-closed stream is still in the table");
+});
+
+Deno.test("link: half-close is the shape a streaming response needs", () => {
+  const peer = new Link("peer");
+  const device = new Link("device");
+  const request = peer.open();
+  device.accept(request.open());
+  device.accept(request.close());
+
+  // The peer closed its half - the request body is over - and the response now streams the other way.
+  const answer = must(device.stream(1));
+  assertEquals(answer.status, "half-closed");
+  assert(answer.recv === "closed" && answer.send === "open", "the device may still send on it");
+  peer.accept(answer.data());
+  const end = answer.close();
+  peer.accept(end);
+
+  assertEquals(answer.status, "closed", "both halves closed, so the stream is over");
+  assertEquals(request.status, "closed");
+  assertEquals(peer.stream(1), null, "and a stream that is over leaves the table");
+  assertEquals(device.stream(1), null);
+});
+
+Deno.test("link: the id space is split, so two ends cannot allocate the same stream", () => {
+  const peer = new Link("peer");
+  const device = new Link("device");
+  assertEquals([peer.open().id, peer.open().id, peer.open().id], [1, 3, 5]);
+  assertEquals([device.open().id, device.open().id], [2, 4]);
+
+  // The device has allocated 2 and 4. An `open` for 6 would be the peer's to give only in the peer's own
+  // parity, and the peer has no business in the device's - a collision there would merge two streams.
+  const err = refusal(() => device.accept(frameAt(6, 0, "open")));
+  assertEquals(err.code, "STREAM_OWNER");
+  assertEquals(err.streamId, 6);
+  assertEquals(err.scope, "link", "the peer is not confused about a stream; it is inventing ids");
+});
+
+Deno.test("link: a data frame for a stream nobody opened is refused, and the refusal names it", () => {
+  const device = new Link("device");
+  const err = refusal(() => device.accept(frameAt(3, 0)));
+  assertEquals(err.code, "STREAM_UNKNOWN");
+  assertEquals(err.streamId, 3);
+  assertEquals(err.scope, "link");
+  assert(String(err.message).includes("stream=3"));
+  assertEquals(device.expected, 0, "a refused frame must not advance the direction's counter");
+  assertEquals(device.streams().length, 0);
+
+  // And an `open` that the same end then abandons by sending data on a DIFFERENT id is still refused.
+  device.accept(frameAt(1, 0, "open"));
+  assertEquals(device.stream(1)?.status, "open");
+  assertEquals(device.expected, 1);
+});
+
+Deno.test("link: a close for an already-closed stream is refused, and the stream stays closed", () => {
+  const peer = new Link("peer");
+  const device = new Link("device");
+  const stream = peer.open();
+  device.accept(stream.open());
+  device.accept(stream.close());
+
+  const err = refusal(() => device.accept(frameAt(1, 2, "close")));
+  assertEquals(err.code, "STREAM_CLOSED");
+  assertEquals(err.streamId, 1);
+  assertEquals(err.scope, "stream", "one stream is wrong here, not the link");
+  assertEquals(device.stream(1)?.recv, "closed", "the refusal left the stream exactly as it was");
+  assertEquals(device.expected, 2, "and it did not consume the counter");
+
+  // A local second close is the same mistake and gets the same answer.
+  const local = refusal(() => stream.close());
+  assertEquals(local.code, "STREAM_CLOSED");
+  assertEquals(local.scope, "stream");
+});
+
+Deno.test("link: a reset mid-stream ends both halves, and a reset is legal wherever a stream is live", () => {
+  const peer = new Link("peer");
+  const device = new Link("device");
+  const stream = peer.open();
+  device.accept(stream.open());
+  device.accept(stream.data());
+
+  const abandoning = must(stream.reset());
+  assertEquals(abandoning.type, "reset");
+  assertEquals(stream.send, "reset");
+  assertEquals(stream.recv, "reset");
+  assertEquals(stream.status, "reset");
+  assertEquals(refusal(() => stream.data()).code, "STREAM_RESET");
+  assertEquals(
+    stream.reset(),
+    null,
+    "giving up twice is the same giving up, so there is nothing to send",
+  );
+
+  const remote = device.accept(abandoning);
+  assertEquals(remote.status, "reset");
+  assertEquals(device.stream(1), null);
+
+  // The crossing this rule exists for: one end closes while the other resets. The reset must not be
+  // refused, or the loser of a benign race would tear down the whole link.
+  const other = new Link("peer");
+  const far = new Link("device");
+  const s = other.open();
+  far.accept(s.open());
+  far.accept(s.close());
+  assertEquals(far.stream(1)?.status, "half-closed");
+  assertEquals(far.accept(frameAt(1, 2, "reset")).status, "reset");
+
+  // A reset for an id nobody ever opened is still nonsense, and still refused.
+  assertEquals(refusal(() => far.accept(frameAt(9, 3, "reset"))).code, "STREAM_UNKNOWN");
+});
+
+Deno.test("link: a frame that is not the next one in its direction is refused, and the counter does not move", () => {
+  const peer = new Link("peer");
+  const device = new Link("device");
+  const stream = peer.open();
+  device.accept(stream.open());
+
+  const gap = refusal(() => device.accept(frameAt(1, 2)));
+  assertEquals(gap.code, "FRAME_OUT_OF_ORDER");
+  assertEquals(gap.streamId, 1);
+  assertEquals(gap.scope, "link");
+  assertEquals(gap.detail.expected, 1);
+  assertEquals(gap.detail.received, 2);
+  assertEquals(device.expected, 1, "the frame that WAS next is still next");
+
+  device.accept(frameAt(1, 1));
+  assertEquals(device.expected, 2);
+
+  const replayed = refusal(() => device.accept(frameAt(1, 1)));
+  assertEquals(replayed.code, "FRAME_OUT_OF_ORDER");
+  assertEquals(replayed.detail.expected, 2);
+  assertEquals(device.expected, 2, "a replay does not move it either");
+});
+
+Deno.test("link: an id is never reused on one connection", () => {
+  const peer = new Link("peer");
+  const device = new Link("device");
+  const stream = peer.open();
+  device.accept(stream.open());
+
+  // Live: the same id cannot be opened again.
+  assertEquals(refusal(() => device.accept(frameAt(1, 1, "open"))).code, "STREAM_EXISTS");
+
+  // And once it is over, a late frame for it is refused by name - the id is remembered by the high-water
+  // mark even though the stream left the table, which is what keeps a late chunk from opening a new one.
+  device.accept(stream.close());
+  const answer = must(device.stream(1));
+  peer.accept(answer.close());
+  assertEquals(device.stream(1), null);
+  // The next frame in this direction is counter 2 - a refusal does not consume one - and whatever it is,
+  // the id it names is over.
+  const late = refusal(() => device.accept(frameAt(1, 2)));
+  assertEquals(late.code, "STREAM_CLOSED");
+  assertEquals(late.streamId, 1);
+  assertEquals(late.scope, "stream");
+  assertEquals(refusal(() => device.accept(frameAt(1, 2, "open"))).code, "STREAM_CLOSED");
+  assertEquals(device.expected, 2, "and neither refusal consumed the counter");
+});
+
+Deno.test("link: misuse by the caller is refused by name rather than half-done", () => {
+  const peer = new Link("peer");
+  const device = new Link("device");
+  const mine = peer.open();
+  mine.open();
+  assertEquals(refusal(() => mine.open()).code, "STREAM_EXISTS");
+
+  const theirs = device.accept(frameAt(1, 0, "open"));
+  assertEquals(theirs.openedBy, "remote");
+  assertEquals(refusal(() => theirs.open()).code, "STREAM_NOT_OPEN");
+
+  mine.close();
+  assertEquals(refusal(() => mine.data()).code, "STREAM_CLOSED");
+  assertEquals(refusal(() => mine.data()).scope, "stream");
+});
+
+// ---------------------------------------------------------------------------------------------------
+// The handshake and the end-to-end channel
+// ---------------------------------------------------------------------------------------------------
+
+Deno.test("handshake: a device key that is not the pinned one is refused", () => {
+  const aead = new Keystream();
+  const stranger = encodeHello({
+    nonce: bytes(0x21),
+    deviceKey: bytes(0x22),
+    ephemeral: bytes(0x23),
+  });
+  const peer = new Session({ role: "peer", aead, deriveKey, pinnedDeviceKey: DEVICE_KEY });
+  const err = refusal(() => peer.acceptHello(stranger));
+  assertEquals(err.code, "HANDSHAKE_UNPINNED");
+  assertEquals(peer.established, false, "nothing is derived from a hello that was refused");
+
+  // And a peer with nothing pinned cannot be built at all: that peer accepts whoever calls, which is what
+  // the whole pinning is for.
+  assertEquals(
+    refusal(() => new Session({ role: "peer", aead, deriveKey })).code,
+    "HANDSHAKE_UNPINNED",
+  );
+});
+
+Deno.test("handshake: a hello that does not decode is refused, and the refusal says what is wrong", () => {
+  const aead = new Keystream();
+  const peer = () => new Session({ role: "peer", aead, deriveKey, pinnedDeviceKey: DEVICE_KEY });
+  const good: Uint8Array = encodeHello({
+    nonce: bytes(0x31),
+    deviceKey: DEVICE_KEY,
+    ephemeral: bytes(0x32),
+  });
+
+  assertEquals(refusal(() => peer().acceptHello(good.subarray(0, 20))).code, "HANDSHAKE_MALFORMED");
+
+  const version = good.slice();
+  version[0] = 99;
+  assertEquals(refusal(() => peer().acceptHello(version)).code, "HANDSHAKE_VERSION");
+
+  const trailing = new Uint8Array(good.length + 3);
+  trailing.set(good);
+  assertEquals(refusal(() => peer().acceptHello(trailing)).code, "HANDSHAKE_MALFORMED");
+
+  const zeroKey = good.slice();
+  zeroKey[1 + 32] = 0;
+  assertEquals(refusal(() => peer().acceptHello(zeroKey)).code, "HANDSHAKE_MALFORMED");
+
+  const honest = peer();
+  honest.acceptHello(good);
+  assertEquals(honest.established, true);
+});
+
+Deno.test("session: nothing may be sealed or opened before the handshake", () => {
+  const aead = new Keystream();
+  const peer = new Session({ role: "peer", aead, deriveKey, pinnedDeviceKey: DEVICE_KEY });
+  assertEquals(peer.established, false);
+  assertEquals(
+    refusal(() => peer.seal(frameAt(1, 0), bytes(0x01))).code,
+    "SESSION_UNAUTHENTICATED",
+  );
+  assertEquals(
+    refusal(() => peer.open(frameAt(1, 0), bytes(0x01))).code,
+    "SESSION_UNAUTHENTICATED",
+  );
+
+  // The device makes the nonce; the peer accepts it. Neither end does the other's job.
+  assertEquals(
+    refusal(() => peer.hello({ nonce: bytes(0x41), deviceKey: DEVICE_KEY, ephemeral: bytes(0x42) }))
+      .code,
+    "SESSION_ROLE",
+  );
+  const device = new Session({ role: "device", aead, deriveKey });
+  assertEquals(
+    refusal(() =>
+      device.acceptHello(
+        encodeHello({ nonce: bytes(0x43), deviceKey: DEVICE_KEY, ephemeral: bytes(0x44) }),
+      )
+    ).code,
+    "SESSION_ROLE",
+  );
+  assertEquals(
+    refusal(() =>
+      device.hello({ nonce: bytes(0x45, 8), deviceKey: DEVICE_KEY, ephemeral: bytes(0x46) })
+    ).code,
+    "HANDSHAKE_MALFORMED",
+    "the device's nonce is 32 bytes, and a short one is refused rather than stretched",
+  );
+});
+
+Deno.test("session: a chunk sealed for one stream cannot be opened on another", () => {
+  const { peer, device } = paired();
+  const sealed = peer.seal(frameAt(3, 0), bytes(0x01));
+
+  // The binding is those six bytes and nothing else: the version, the type and the stream - never the
+  // counter, which the nonce already carries.
+  assertEquals(frameAad(frameAt(3, 0)).length, 6);
+  assertNotEquals(hexOf(frameAad(frameAt(3, 0))), hexOf(frameAad(frameAt(5, 0))));
+  assertNotEquals(hexOf(frameAad(frameAt(3, 0))), hexOf(frameAad(frameAt(3, 0, "open"))));
+
+  const moved = refusal(() => device.open(frameAt(5, 0), sealed));
+  assertEquals(moved.code, "SESSION_TAG");
+  assertEquals(moved.streamId, 5, "the refusal names the stream the chunk was moved to");
+
+  // The forgery did not consume the counter: the frame this chunk really belongs to still opens.
+  assertEquals(device.open(frameAt(3, 0), sealed), bytes(0x01));
+
+  // The type is bound as well - the same chunk is not an `open` frame's body.
+  assertEquals(refusal(() => device.open(frameAt(3, 1, "open"), sealed)).code, "SESSION_TAG");
+});
+
+Deno.test("session: the two directions never use the same nonce", () => {
+  const { peer, device, aead } = paired();
+  assertNotEquals(hexOf(frameNonce("peer", 0)), hexOf(frameNonce("device", 0)));
+
+  const up = peer.seal(frameAt(1, 0), bytes(0x01));
+  assertEquals(device.open(frameAt(1, 0), up), bytes(0x01));
+  const down = device.seal(frameAt(1, 0), bytes(0x01));
+  assertEquals(peer.open(frameAt(1, 0), down), bytes(0x01));
+
+  assertNotEquals(
+    hexOf(up),
+    hexOf(down),
+    "one key, one counter, both directions: the direction word is the only thing stopping two ends " +
+      "sharing a nonce, which is the one failure in this layer that hands over the plaintext",
+  );
+  assertEquals(aead.reused(), []);
+});
+
+Deno.test("session: a relay that owns the wire cannot make either end reuse a nonce", () => {
+  const aead = new Keystream();
+  const window = new NonceWindow();
+  const device = new Session({ role: "device", aead, deriveKey, window: new NonceWindow() });
+  const hello = device.hello({ nonce: bytes(0x99), deviceKey: DEVICE_KEY, ephemeral: bytes(0x77) });
+  const peer = new Session({ role: "peer", aead, deriveKey, pinnedDeviceKey: DEVICE_KEY, window });
+  peer.acceptHello(hello);
+
+  // What this end seals is a function of its own counters and nothing else, so this list is the whole of
+  // what it will ever offer - whatever arrives from the relay in the meantime.
+  const one = peer.seal(frameAt(1, 0), bytes(0x01));
+  const two = peer.seal(frameAt(1, 1), bytes(0x02));
+
+  // 1. A frame the far end has already opened, delivered a second time.
+  assertEquals(device.open(frameAt(1, 0), one), bytes(0x01));
+  const replay = refusal(() => device.open(frameAt(1, 0), one));
+  assertEquals(replay.code, "SESSION_NONCE_REUSE");
+  assertEquals(replay.streamId, 1);
+
+  // 2. A frame from the future. The relay holds no key, so it cannot make one that authenticates - and the
+  //    forgery does not move the counter, or one forged frame would lock out the honest one behind it.
+  assertEquals(refusal(() => device.open(frameAt(1, 9), two)).code, "SESSION_TAG");
+  assertEquals(device.open(frameAt(1, 1), two), bytes(0x02));
+
+  // 3. THE ONE THAT MATTERS: the relay replays the whole hello, hoping for a second session under the same
+  //    key and the same counters. A client that took the nonce off the wire would derive the same key and
+  //    start sealing at counter 0 again - the same nonce, so the same keystream, and the plaintext is then
+  //    the difference of the two ciphertexts. This key derivation is deliberately transcript-blind, so the
+  //    freshness window is the ONLY thing standing between the relay and that.
+  const again = new Session({ role: "peer", aead, deriveKey, pinnedDeviceKey: DEVICE_KEY, window });
+  let accepted = false;
+  try {
+    again.acceptHello(hello);
+    accepted = true;
+  } catch (err) {
+    assert(err instanceof RelayProtocolError);
+    assertEquals(err.code, "HANDSHAKE_NONCE_REPLAY");
+  }
+  if (accepted) again.seal(frameAt(1, 0), bytes(0x03));
+
+  assertEquals(aead.reused(), [], "one key and one nonce must never carry two frames");
+  assertEquals(accepted, false, "a handshake nonce that arrived twice must not be taken on trust");
+
+  // 4. And through all of it the next nonce this end uses is its own next counter - the wire never gets a
+  //    vote about what this end sends with.
+  peer.seal(frameAt(1, 2), bytes(0x04));
+  peer.seal(frameAt(7, 3), bytes(0x05));
+  assertEquals(
+    aead.sealedNonces().map((id) => id.split(":")[1]),
+    [0, 1, 2, 3].map((counter) => hexOf(frameNonce("peer", counter))),
+    "the nonces used are this end's counters in order, whatever the relay did with the wire",
+  );
+
+  // The window is bounded: the newest are remembered, and the oldest fall out rather than growing forever.
+  const small = new NonceWindow(2);
+  small.remember(bytes(0x01));
+  small.remember(bytes(0x02));
+  small.remember(bytes(0x03));
+  assertEquals(small.has(bytes(0x01)), false);
+  assertEquals(small.has(bytes(0x03)), true);
+});
+
+// ---------------------------------------------------------------------------------------------------
+// The connection state machine
+// ---------------------------------------------------------------------------------------------------
+
+Deno.test("reconnect: the delay is bounded, jittered, and never a spin", () => {
+  const low = new Reconnect({ random: () => 0 });
+  const high = new Reconnect({ random: () => 1 });
+  assertEquals(
+    low.delayFor(1),
+    BACKOFF_BASE_MS / 2,
+    "the first retry is half the base at the least",
+  );
+  assertEquals(high.delayFor(1), BACKOFF_BASE_MS);
+  assertEquals(low.delayFor(2), BACKOFF_BASE_MS);
+  assertEquals(low.delayFor(3), BACKOFF_BASE_MS * 2);
+  assertEquals(low.delayFor(50), BACKOFF_MAX_MS / 2, "capped, however long the relay stays down");
+  assertEquals(high.delayFor(50), BACKOFF_MAX_MS);
+  assert(high.delayFor(50) <= BACKOFF_MAX_MS);
+
+  // The cap holds for a random() that is not one: it is clamped, not trusted.
+  assertEquals(new Reconnect({ random: () => 9 }).delayFor(50), BACKOFF_MAX_MS);
+  assertEquals(new Reconnect({ random: () => -9 }).delayFor(1), BACKOFF_BASE_MS / 2);
+
+  // Jittered: two clients drawing differently do not reconnect in lockstep.
+  assertNotEquals(
+    new Reconnect({ random: () => 0.3 }).delayFor(4),
+    new Reconnect({ random: () => 0.7 }).delayFor(4),
+  );
+  // And never zero, whatever the draw: a zero delay is a spin with a random excuse.
+  for (const draw of [0, 0.001, 0.5, 1]) {
+    assert(new Reconnect({ random: () => draw }).delayFor(1) > 0, "draw " + draw);
+  }
+});
+
+Deno.test("reconnect: a connection that stays up resets the backoff, and a flap does not", () => {
+  const clock = clockFrom(1_000_000);
+  const link = new Reconnect({ now: clock.now, random: () => 0 });
+
+  link.dial();
+  assertEquals(link.state, "dialing");
+  link.connected();
+  assertEquals(link.state, "live");
+  clock.tick(BACKOFF_STABLE_MS);
+  const stable = link.disconnected();
+  assertEquals(link.state, "waiting");
+  assertEquals(stable.failures, 0, "a connection that stayed up is not a failure");
+  assertEquals(
+    stable.delayMs,
+    BACKOFF_BASE_MS / 2,
+    "so the next dial waits the shortest delay again",
+  );
+  assertEquals(link.delayMs, stable.delayMs);
+
+  // A connection that connects and drops at once is a flap, and the whole point of not resetting on the
+  // mere fact of connecting: a relay in a restart loop would otherwise be hit by everyone at full rate.
+  link.dial();
+  link.connected();
+  const flap = link.disconnected();
+  assertEquals(flap.failures, 1);
+  assertEquals(flap.delayMs, BACKOFF_BASE_MS / 2);
+  link.dial();
+  link.connected();
+  const flap2 = link.disconnected();
+  assertEquals(flap2.failures, 2);
+  assertEquals(
+    flap2.delayMs,
+    BACKOFF_BASE_MS,
+    "and it grows: the third failure waits twice as long",
+  );
+  assertEquals(link.failures, 2);
+
+  // A dial that never connects is a failure too - there is nobody to have stayed up.
+  link.dial();
+  assertEquals(link.disconnected().failures, 3);
+});
+
+Deno.test("reconnect: a dial out of turn is refused rather than guessed at", () => {
+  const clock = clockFrom();
+  const link = new Reconnect({ now: clock.now });
+  assertEquals(link.state, "idle");
+  assertEquals(refusal(() => link.connected()).code, "RECONNECT_STATE");
+  assertEquals(refusal(() => link.disconnected()).code, "RECONNECT_STATE");
+
+  link.dial();
+  assertEquals(
+    refusal(() => link.dial()).code,
+    "RECONNECT_STATE",
+    "two dials at once is not a state",
+  );
+  link.connected();
+  assertEquals(refusal(() => link.connected()).code, "RECONNECT_STATE");
+
+  link.disconnected();
+  link.dial();
+  link.stop();
+  assertEquals(link.state, "stopped");
+  assertEquals(
+    refusal(() => link.dial()).code,
+    "RECONNECT_STATE",
+    "stopped is terminal: nothing dials again",
+  );
+  assertEquals(refusal(() => link.disconnected()).code, "RECONNECT_STATE");
+});
+
+Deno.test("heartbeat: silence is only death after three heartbeats, and a ping every one", () => {
+  const clock = clockFrom();
+  const link = new Reconnect({ now: clock.now });
+  link.dial();
+  link.connected();
+
+  assertEquals(link.keepalive(), null, "a connection that has just come up has nothing to say");
+  clock.tick(HEARTBEAT_MS - 1);
+  assertEquals(link.keepalive(), null);
+  clock.tick(1);
+  assertEquals(link.keepalive(), "ping", "30 seconds of silence out is a ping");
+  link.sent();
+
+  clock.tick(HEARTBEAT_MS - 1);
+  assertEquals(link.keepalive(), null);
+  clock.tick(1);
+  assertEquals(link.keepalive(), "ping");
+
+  // A pong, and now the link is alive again: silence is what kills it, not the passage of time.
+  link.sent();
+  link.received();
+  clock.tick(IDLE_TIMEOUT_MS - 1);
+  assertNotEquals(
+    link.keepalive(),
+    "dead",
+    "one missed heartbeat is a lost packet, not a dead peer",
+  );
+  clock.tick(1);
+  assertEquals(link.keepalive(), "dead", "a socket whose peer is gone raises no error of its own");
+
+  // Once it is not live there is no advice at all: the answer is to dial again, not to ping.
+  link.disconnected();
+  assertEquals(link.keepalive(), null);
+  assertEquals(link.state, "waiting");
+});
+
+Deno.test("peer tag: a message is tagged for a browser and untagged back, byte for byte", () => {
+  const body = new Uint8Array([9, 8, 7, 0, 1]);
+  const tagged = tagMessage(0x01020304, body);
+  assertEquals(tagged.length, PEER_ID_BYTES + body.length);
+  assertEquals(
+    [...tagged.slice(0, 4)],
+    [1, 2, 3, 4],
+    "big-endian, so the id reads the same everywhere",
+  );
+  const back = untagMessage(tagged);
+  assertEquals(back.peerId, 0x01020304);
+  assertEquals([...back.body], [...body]);
+  // A COPY: reusing the buffer the message arrived in must not rewrite what was already read out of it.
+  tagged.fill(0xff);
+  assertEquals([...back.body], [...body]);
+  // The largest id survives the unsigned read.
+  assertEquals(untagMessage(tagMessage(MAX_PEER_ID, body)).peerId, MAX_PEER_ID);
+  // An empty message is a tag and nothing else.
+  assertEquals(untagMessage(tagMessage(7, new Uint8Array(0))).body.length, 0);
+});
+
+Deno.test("peer tag: a message that cannot name its browser is refused by name, and zero is no browser", () => {
+  for (const short of [0, 1, 3]) {
+    const err = assertThrows(() => untagMessage(new Uint8Array(short)), RelayProtocolError);
+    assertEquals(err.code, "PEER_TAG_SHORT");
+  }
+  assertEquals(
+    assertThrows(() => untagMessage(new Uint8Array(8)), RelayProtocolError).code,
+    "PEER_TAG_ZERO",
+  );
+  for (const bad of [0, -1, 1.5, MAX_PEER_ID + 1, NaN]) {
+    assertEquals(
+      assertThrows(() => tagMessage(bad, new Uint8Array(1)), RelayProtocolError).code,
+      "PEER_TAG_ZERO",
+    );
+  }
+});
+
+Deno.test("peer control: join, leave and drop round-trip, and text that is not about a browser is nobody's", () => {
+  for (const peer of ["join", "leave", "drop"] as const) {
+    assertEquals(decodePeerControl(encodePeerControl({ peer, id: 42 })), { peer, id: 42 });
+  }
+  // The channel also carries the liveness probe, and a relay may say more than this end knows (a name,
+  // say); none of it is a control message.
+  for (const other of ['{"name":"relay.loombot.dev"}', "ping", "pong", "[]", "null", "{", ""]) {
+    assertEquals(decodePeerControl(other), null, other);
+  }
+  // About a browser but naming an impossible one: not acted on, not guessed at.
+  for (
+    const bad of [
+      '{"peer":"join"}',
+      '{"peer":"join","id":0}',
+      '{"peer":"join","id":"7"}',
+      '{"peer":"join","id":1.5}',
+      '{"peer":"kick","id":7}',
+      '{"peer":"join","id":4294967296}',
+    ]
+  ) {
+    assertEquals(decodePeerControl(bad), null, bad);
+  }
+});

@@ -1,0 +1,125 @@
+// ADMISSION: WHO MAY KNOCK ON A DEVICE'S DOOR, decided by the id in the URL and NOTHING stored anywhere.
+//
+// The relay used to ask nothing of a connection but a path: whoever dialled `/d/<id>/device` with the
+// subprotocol became THE device and closed the real one, and whoever dialled `/d/<id>/panel` took one of the
+// eight browser slots. The id is not a secret (it is in the line a person pastes, in screenshots, in logs), so
+// it cannot be the credential. This file is the credential, and it is built so the relay needs to KNOW nothing:
+//
+//   token  = HKDF-SHA256(the device's key, info "loom relay admission v1")      32 bytes, shown base64url
+//   id     = the first 128 bits of SHA-256(token), as 32 lowercase hex digits
+//
+// The device and every phone paired with it hold the key, so both can compute the token. The relay is handed
+// the token on the handshake and checks one thing: that its hash is the id in the path. A stranger who knows
+// the id cannot produce a token whose hash is that id (that is a 2^128 preimage search), and a relay that
+// remembers nothing has no registration to squat, no storage to migrate and no key rotation to explain: a new
+// key is a new id.
+//
+// WHY 128 BITS. The relay accepts ANY token that hashes to the id, not only the one the key makes, so a
+// forger needs only a preimage of the truncated hash. At 64 bits that is within reach of a determined
+// attacker; at 128 it is not.
+//
+// WHERE THE TOKEN TRAVELS: as a second WebSocket subprotocol, `loom-admit.<token>`, offered beside
+// `loom-relay.2`. A browser's WebSocket cannot set a header, and a query string would put the token in every
+// log that records a URL; the subprotocol header is both available and not logged by the relay. The relay
+// echoes `loom-relay.2` only, so the token is never sent back.
+//
+// WHAT THE RELAY LEARNS: the token, on every connection. That is no loss: the relay is the transport, it can
+// already open a session to the device at will, and what keeps it out is loomd's own login inside the tunnel,
+// not this. What the token buys is that a connection which has not got it costs the relay one cheap hash and
+// wakes no Durable Object.
+import { RELAY_SUBPROTOCOL } from "./protocol.ts";
+
+// WEBCRYPTO AND NOTHING ELSE, which is why every function here is async. This file runs in loomd, in a phone,
+// and in the relay's Worker, and the Worker is bundled by wrangler from a directory with no node_modules: an
+// npm or jsr import would not resolve there. `crypto.subtle` is in all three, and the only synchronous callers
+// that mattered (the cipher inside a session) are in other files that keep their own primitives.
+
+/** The domain separation: the same key makes other things too, and none of them may collide with this. */
+const ADMISSION_INFO = new TextEncoder().encode("loom relay admission v1");
+
+/** The token's length in bytes, before base64url. */
+export const ADMISSION_TOKEN_BYTES = 32;
+
+/** The id's length in hex digits: 128 bits. */
+export const DEVICE_ID_HEX_DIGITS = 32;
+
+/** What precedes the token in the subprotocol that carries it. */
+export const ADMISSION_PREFIX = "loom-admit.";
+
+const B64URL = /^[A-Za-z0-9_-]{43}$/;
+
+function toBase64Url(bytes: Uint8Array): string {
+  let text = "";
+  for (const byte of bytes) text += String.fromCharCode(byte);
+  return btoa(text).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+}
+
+function fromBase64Url(text: string): Uint8Array<ArrayBuffer> {
+  const padded = text.replaceAll("-", "+").replaceAll("_", "/") + "=";
+  return Uint8Array.from(atob(padded), (ch) => ch.charCodeAt(0));
+}
+
+function hex(bytes: Uint8Array): string {
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** The token a holder of `deviceKey` presents. Deterministic: the same key always makes the same one. */
+export async function admissionToken(deviceKey: Uint8Array): Promise<string> {
+  const material = await crypto.subtle.importKey("raw", new Uint8Array(deviceKey), "HKDF", false, [
+    "deriveBits",
+  ]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: ADMISSION_INFO },
+    material,
+    ADMISSION_TOKEN_BYTES * 8,
+  );
+  return toBase64Url(new Uint8Array(bits));
+}
+
+/**
+ * The id a token belongs to, or null when what was given is not a token at all (wrong length, wrong
+ * alphabet). Null rather than a throw: the relay calls this on bytes a stranger chose.
+ */
+export async function deviceIdOfToken(token: string): Promise<string | null> {
+  if (!B64URL.test(token)) return null;
+  const bytes = fromBase64Url(token);
+  if (bytes.length !== ADMISSION_TOKEN_BYTES) return null;
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return hex(new Uint8Array(digest)).slice(0, DEVICE_ID_HEX_DIGITS);
+}
+
+/** The id of the device that holds `deviceKey`: what its URL must name. */
+export async function deviceIdOfKey(deviceKey: Uint8Array): Promise<string> {
+  return (await deviceIdOfToken(await admissionToken(deviceKey))) as string;
+}
+
+/** The subprotocols a device or a browser offers: the wire, then the token that admits it. */
+export function admissionProtocols(token: string): string[] {
+  return [RELAY_SUBPROTOCOL, ADMISSION_PREFIX + token];
+}
+
+/**
+ * The token a handshake offered, or null when there is none or when there are several: two tokens in one
+ * handshake is not a thing an honest client does, and choosing between them would be a guess about intent.
+ */
+export function tokenOffered(header: string | null): string | null {
+  if (header === null) return null;
+  const found = header.split(",").map((part) => part.trim()).filter((part) =>
+    part.startsWith(ADMISSION_PREFIX)
+  );
+  return found.length === 1 ? found[0].slice(ADMISSION_PREFIX.length) : null;
+}
+
+/**
+ * Whether the handshake's `Sec-WebSocket-Protocol` admits a connection to `id`. The comparison does not
+ * stop at the first differing digit, so how long the relay took says nothing about how close a guess was.
+ */
+export async function admits(id: string, header: string | null): Promise<boolean> {
+  const token = tokenOffered(header);
+  if (token === null) return false;
+  const claimed = await deviceIdOfToken(token);
+  if (claimed === null || claimed.length !== id.length) return false;
+  let diff = 0;
+  for (let i = 0; i < id.length; i++) diff |= claimed.charCodeAt(i) ^ id.charCodeAt(i);
+  return diff === 0;
+}

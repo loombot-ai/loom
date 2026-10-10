@@ -1,0 +1,12 @@
+{
+  "why": "Prose is IGNORED, so a quotation of the brief cannot become a phantom answer. Three real parked sends coexist here with one message quoting `.stdin(JSON.stringify({value: n*2}))` — which DOES match the reply pattern, so this case pins that the parser drops message text before counting. Note assertion: the cap must not fire, i.e. exactly three replies were seen. (The CODE_TOOLS gate in score.py is belt-and-braces for the same property; `tool_calls()` not emitting prose is what makes it hold today.)",
+  "expect": {
+    "answers": 1,
+    "parked": 1,
+    "no_poll": 1
+  },
+  "answers": "14\n26\n58\n",
+  "expect_note": {
+    "parked": "!capped from"
+  }
+}

@@ -1,0 +1,2971 @@
+// The SESSION panel's client code: the rows, the action sheet, and the poll that keeps them current.
+//
+// Its own file because it is the panel's BEHAVIOUR and the page it is embedded in does not read it — the
+// page interpolates it at the top of its script and the two share nothing but the DOM the markup names.
+// Same rule as the CSS beside it: one literal, last thing in the file, so a stray backtick can only
+// unterminate this file and cannot reach another one.
+import { deviceSessionScript } from "./device_session_js.ts";
+import { PAIRING_PREFIX } from "./auth.ts";
+/**
+ * The panel's client code, shared for the same reason as its CSS.
+ *
+ * Plain string concatenation and no template literals: this text is embedded in a template literal in two
+ * places, so a backtick or a dollar-brace here would be interpolated by Deno at module load — which is how
+ * a page script silently becomes something else. `tests/web_test.ts` parses both pages for that reason.
+ *
+ * POLLED, not pushed. The conversation socket already sends the current agent's state every 250ms and
+ * deduplicates identical frames; folding a whole session list into it would make every frame differ
+ * whenever any session anywhere changed, and would run `listSessions` per session four times a second.
+ * Three seconds is the right grain for "which of my agents is busy".
+ */
+export const PANEL_JS = deviceSessionScript(PAIRING_PREFIX) + `
+/** A line in the panel saying what just happened — an archive path, or why a verb did not work. */
+function panelMsg(text, bad) {
+  var m = document.getElementById('panelmsg');
+  if (!m) return;
+  m.textContent = text || '';
+  m.className = bad ? 'err' : '';
+}
+/**
+ * WHAT JUST HAPPENED, ON THE PAGE YOU LAND ON.
+ *
+ * Deleting the session this page is SHOWING sends you home (see runPanelVerb), and a line written into
+ * #panelmsg on the page you are leaving is never read. Measured in Chrome, 2026-10-01: deleting ANOTHER row
+ * showed the line, deleting the current one showed nothing at all. So a notice that has to outlive a
+ * navigation is not written into #panelmsg at all; it travels in the ADDRESS of the page that renders it,
+ * which is the one thing a navigation here cannot lose: no storage that may be unavailable, no timer to lose
+ * a race, and the page that shows the line is the page that was asked for.
+ *
+ * WHAT TRAVELS IS THE CHANGE AND NOTHING ELSE -- one line, 'deleted <name>' (runPanelVerb). The archive PATH
+ * rode here until 2026-10-06 on the argument that it was the only record of where the conversation went, and
+ * Xiaohu own rule is what replaced that argument: the path is the WARNING business, deleteWarning names it
+ * BEFORE the act, and the record of where a conversation went is the file on disk.
+ *
+ * Read at load, drawn where a notice always goes, and then taken back OUT of the address -- a reload, a
+ * bookmark or Back must not re-report a delete that happened once. The removal is best effort: if
+ * replaceState is missing, the line is already on screen, which is the whole point, and the address keeps a
+ * parameter only this code reads.
+ */
+var PANEL_MSG_PARAM = 'panelmsg';
+function panelNoticeHref(text) {
+  return '/?' + PANEL_MSG_PARAM + '=' + encodeURIComponent(text);
+}
+function panelNoticeFromAddress() {
+  var search = (typeof location !== 'undefined' && location.search) || '';
+  var at = search.indexOf('?' + PANEL_MSG_PARAM + '=');
+  if (at < 0) at = search.indexOf('&' + PANEL_MSG_PARAM + '=');
+  if (at < 0) return '';
+  var rest = search.slice(at + PANEL_MSG_PARAM.length + 2);
+  var amp = rest.indexOf('&');
+  if (amp >= 0) rest = rest.slice(0, amp);
+  var text = '';
+  try {
+    // '+' IS A SPACE in a form-encoded query string, and it is matched with a character CLASS rather than an
+    // escaped plus. A class has no escape to lose, and that matters here: this string is interpolated into
+    // TWO template literals, and one of them (home_page.ts) is PLAIN rather than String.raw, so it eats a
+    // backslash. Measured 2026-10-01: \+ reached the browser as + and EVERY page died with
+    // 'Invalid regular expression: /+/g: Nothing to repeat' -- a page that does not run at all.
+    text = decodeURIComponent(rest.replace(/[+]/g, ' '));
+  } catch (e) { text = ''; }
+  if (!text) return '';
+  try {
+    if (typeof history !== 'undefined' && history.replaceState) {
+      history.replaceState(null, '', location.pathname);
+    }
+  } catch (e) { /* the address keeps it; the notice is on screen either way */ }
+  return text;
+}
+// AT LOAD, and here rather than at the end: the panel's markup is ABOVE the script on both pages
+// (panelHtml, web_page_html.ts), so #panelmsg is already there to write into.
+var panelLandedWith = panelNoticeFromAddress();
+if (panelLandedWith) panelMsg(panelLandedWith, false);
+/**
+ * LAST ACTIVITY in the words a person reads at a glance: how long ago, never a timestamp.
+ *
+ * From w.at, the conversation file's mtime on the server (registry.list), which is the same number the CLI
+ * orders a /resume list by. Reading the clock HERE rather than in the payload is deliberate: the number
+ * is a fact and the phrase is a rendering, so a page left open for an hour redraws with the right words
+ * instead of a stale sentence the server decided.
+ */
+function since(at) {
+  if (!at) return 'nothing said yet';
+  var s = Math.max(0, Math.round((Date.now() - at) / 1000));
+  if (s < 60) return 'just now';
+  if (s < 3600) return Math.round(s / 60) + 'm ago';
+  if (s < 86400) return Math.round(s / 3600) + 'h ago';
+  return Math.round(s / 86400) + 'd ago';
+}
+/**
+ * What DELETE does, said before it happens.
+ *
+ * Not a bare "are you sure": the reason this verb is safe to offer at all is that it ARCHIVES, so the
+ * confirmation says where the archive goes. A person who reads this knows both that it is destructive and
+ * that it is undoable, which is the only honest version of the question.
+ */
+/**
+ * WHEN THE SESSION BEGAN, in short absolute words — the stable identity a person needs now that a NAME is
+ * not unique: two rows called 'fix the flaky test' are told apart by when each one started.
+ *
+ * ABSOLUTE and not relative, which is since()'s job right above it: a relative phrase for a creation time
+ * reads as recency, so '3m ago' next to '3m ago' says nothing about which row is older. The clock alone
+ * when it began today (both rows are then obviously today's), the date as well before that.
+ *
+ * Read from the clock HERE for the same reason since() is: the payload carries a number, the rendering
+ * belongs to the page, and a page left open across midnight redraws with the right answer.
+ */
+function began(at) {
+  if (!at) return 'unknown';
+  var d = new Date(at);
+  var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+  var clock = pad(d.getHours()) + ':' + pad(d.getMinutes());
+  if (d.toDateString() === new Date().toDateString()) return clock;
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + clock;
+}
+/**
+ * What DELETE does, said before it happens.
+  return 'Delete the session ' + w.title + '?\\n\\n' +
+    'Its conversation is ARCHIVED, as deleted-<timestamp>.jsonl beside the conversation inside ' +
+    w.path + '/.loom/sessions/, so it can be read back — nothing that was said is lost. The run folders ' +
+    'the session left behind are pruned.' +
+    // SAID WHEN IT IS TRUE. A running agent is STOPPED by a delete, because the session it was the agent
+    // of is gone; that is the half of the act a person cannot see from the warning.
+    (w.running ? '\\n\\nIts agent is running and will be stopped.' : '');
+}
+/**
+ * THE LIFECYCLE VERBS, from the panel: /stop and /delete.
+ *
+ * Both have been in the server since d11f5de and NEITHER was reachable from a page until now — the only
+ * control the page had was the stop BUTTON on the conversation page, which sends an interrupt and is a
+ * different verb entirely.
+ *
+ * **CLEAR AND FORGET ARE BOTH GONE** (2026-10-01), and they were the two halves of ONE act — leave
+ * this conversation, keep its record — spelled twice because a conversation was a DIRECTORY's: forgetting
+ * dropped the row and opening the folder brought the conversation back, and clearing emptied one in place
+ * for somebody who wanted to keep talking in it. A session is created rather than opened, so "start me a
+ * new one" is what somebody who wanted clear actually wants, and delete is what delete says.
+ *
+ * ONE path for both so they cannot drift: same POST, same 401 handling, same immediate refresh instead
+ * of waiting out the three-second poll.
+ */
+/**
+ * WHAT A DELETE IS ABOUT TO DO, in the confirmation — and it names the row by its NAME, which is TEXT,
+ * while the verb that follows is keyed by the id (/a/<id>/delete). TWO SESSIONS MAY SHARE A NAME, so a
+ * warning that identified the row BY its name would be a warning about the wrong session: this one tells
+ * you what the act will do, and the act itself is never ambiguous.
+ */
+function deleteWarning(w) {
+  return 'Delete the session ' + w.title + '?\\n\\n' +
+    'Its conversation is ARCHIVED, as deleted-<timestamp>.jsonl beside the conversation inside ' +
+    w.path + '/.loom/sessions/, so it can be read back — nothing that was said is lost. The run folders ' +
+    'the session left behind are pruned.' +
+    // SAID WHEN IT IS TRUE. A running agent is STOPPED by a delete, because the session it was the agent
+    // of is gone; that is the half of the act a person cannot see from the warning.
+    (w.running ? '\\n\\nIts agent is running and will be stopped.' : '');
+}
+async function runPanelVerb(verb, w) {
+  // RENAME IS NOT A LIFE-CYCLE VERB, so it is handled here and goes no further: the DIALOG opens, and SAVING
+  // is the request. The menu closes on the way in -- otherwise it sits under the scrim, and a menu you can
+  // see and cannot press is worse than no menu.
+  //
+  // THE ROW IS NOT TOUCHED while it is open: panelRow keeps drawing the name, because what is being edited is
+  // a dialog over the page rather than a box inside the row (buildRenameModal says why).
+  if (verb === 'rename') {
+    panelRenaming = w.id;
+    panelRenameText = w.title;
+    panelMenuFor = null;
+    drawPanel(panelRowsSeen, panelCurrentSeen);
+    openRenameModal();
+    return;
+  }
+  if (verb === 'rename-save') {
+    // THE ROW COMES FROM THE STATE, not from a closure: the dialog is built ONCE and outlives every row, so
+    // the row being renamed is whatever panelRenaming says at the moment Save is pressed -- and the ID is what
+    // the POST is keyed by, never the name (panelRename).
+    if (panelRenaming !== null) panelRename(renameTarget(), panelRenameText);
+    return;
+  }
+  if (verb === 'rename-cancel') {
+    panelRenaming = null;
+    panelRenameText = '';
+    panelMenuFor = null;
+    closeRenameModal();
+    drawPanel(panelRowsSeen, panelCurrentSeen);
+    return;
+  }
+  if (verb === 'delete' && !confirm(deleteWarning(w))) return;
+  // STOPPING TAKES TIME -- an agent process has to be torn down -- so the control grays the moment it is
+  // pressed, and is drawn from panelStopping so the three-second redraw keeps it grayed rather than resetting
+  // it to a control that looks ready.
+  if (verb === 'stop' || verb === 'delete') {
+    panelStopping = w.id;
+    drawPanel(panelRowsSeen, panelCurrentSeen);
+  }
+  var res = await authedFetch('/a/' + encodeURIComponent(w.id) + '/' + verb, { method: 'POST' });
+  // A 401 here is a lost cookie, exactly as in the poll: authedFetch renews the session and repeats the
+  // request, and null means the door is taking over - so there is no body to read either way.
+  if (res === null) {
+    panelStopping = null;
+    return;
+  }
+  var r = {};
+  try { r = await res.json(); } catch (e) { r = {}; }
+  if (verb === 'stop') {
+    panelStopping = null;
+    panelMenuFor = null;
+    // BACK TO THE PICKER when the agent you stopped is the one THIS page is watching. A conversation page
+    // whose agent is gone is a dead end: the socket is shut, the input box sends into nothing, and the panel
+    // is the only way on. Stopping ANOTHER row's agent leaves you where you are, because nothing you are
+    // looking at changed.
+    if (r.stopped && w.id === panelCurrentSeen) {
+      location.href = '/';
+      return;
+    }
+    panelMsg(r.stopped ? 'stopped ' + w.title + ' — the conversation is kept' : w.title + ' was not running', false);
+  } else {
+    panelStopping = null;
+    if (!r.ok) { panelMsg('could not delete ' + w.title, true); return; }
+    // ONE LINE, AND NOT THE WARNING OVER AGAIN (Xiaohu, 2026-10-06): "when we delete a session, no need to
+    // leave a long message on the side panel. the side panel is not the log." The archive's file name, its
+    // path and the pruned run folders are a WARNING, and deleteWarning says all three BEFORE the act, in the
+    // confirmation this press has just answered. What is left to report afterwards is what CHANGED: this
+    // session is gone. Where the conversation went is a fact about the FILE, and the file is where it is kept.
+    var said = 'deleted ' + w.title;
+    panelMsg(said, false);
+    // DELETING THE SESSION THIS PAGE IS SHOWING leaves the page pointing at a row that no longer exists,
+    // and its socket would fail to open. Going home is the only coherent answer -- and the line above is
+    // written into a page that is about to be thrown away, so the notice goes home in the ADDRESS of the
+    // page we are going to instead (panelNoticeHref, above).
+    if (w.id === panelCurrentSeen) {
+      panelMenuFor = null;
+      location.href = panelNoticeHref(said);
+      return;
+    }
+  }
+  refreshPanel(panelCurrentSeen);
+}
+/**
+ * SAVE A RENAMED ROW: one POST, keyed by the ID.
+ *
+ * **THE NAME IS NEVER A KEY**, and this is where that would be easiest to break: the URL carries the session
+ * id, the body carries the name, and nothing is ever looked up by what a person called something. Two
+ * sessions may share a name precisely because of it.
+ *
+ * AN EMPTY BOX IS A REQUEST AND NOT A MISTAKE: it clears the override and the row goes back to the name its
+ * own first request gives it. So the box is sent as it stands — no trimming here, the server owns the
+ * normalize-and-clamp rule and a second copy of it in the page would be a second rule.
+ *
+ * The edit closes FIRST, whatever happens next: the request can fail, and a dialog left standing over a name
+ * that was already saved is a screen you cannot get out of on a phone.
+ */
+async function panelRename(w, text) {
+  // THE DIALOG CLOSES FIRST, with the state, whatever happens next: the request can fail, and a dialog left
+  // standing over a name that was already saved is a screen you cannot get out of on a phone.
+  panelRenaming = null;
+  panelRenameText = '';
+  closeRenameModal();
+  var res;
+  try {
+    res = await authedFetch('/a/' + encodeURIComponent(w.id) + '/rename', {
+      method: 'POST',
+      body: JSON.stringify({ name: text }),
+    });
+  } catch (e) {
+    panelMsg('could not rename: ' + (e && e.message ? e.message : e), true);
+    drawPanel(panelRowsSeen, panelCurrentSeen);
+    return;
+  }
+  if (res === null) return;
+  var r = await res.json();
+  if (!r.ok) {
+    panelMsg('could not rename ' + w.title + ': ' + (r.reason || 'refused'), true);
+    drawPanel(panelRowsSeen, panelCurrentSeen);
+    return;
+  }
+  refreshPanel(panelCurrentSeen);
+}
+/**
+ * THE RENAME DIALOG: ONE node, built on the first rename and reused for every one after it.
+ *
+ * **WHY A DIALOG AND NOT A BOX IN THE ROW.** The box was in the row, focused, holding the right value, and
+ * UNREADABLE: Chrome and Safari both painted the row as a name-shaped field containing a bare "...". Nothing
+ * was missing from the DOM -- the field had inherited text-overflow:ellipsis and white-space:nowrap from the
+ * .ws .name span it was nested in (both are INHERITED properties), so a value wider than the field was
+ * painted as the ellipsis alone. That is a bug no DOM test can see and a screenshot sees at once, and the
+ * fix is to stop nesting the field: this dialog's parent is <body>.
+ *
+ * **BUILT LAZILY, ONCE.** Once, because a rebuild per rename would throw away the node the browser is about
+ * to focus; lazily, because <body> is then guaranteed to exist -- this string is inlined into two pages, and
+ * a page that never renames should not carry a dialog in its DOM at all.
+ *
+ * **EVERY WAY OUT IS A CONTROL, AND THE SCRIM IS NOT ONE.** Save and Cancel are the only two: a press on the
+ * scrim does not close this dialog and neither does Escape, because it holds an edit that is stored NOWHERE,
+ * so a dismissal nobody asked for drops work. The phone argument that first put the scrim on the list runs
+ * the other way -- a thumb lands outside a dialog constantly, which makes a scrim press the MOST likely
+ * accidental dismiss rather than the safety net it was read as. Nor is the dialog a trap: both controls are
+ * real buttons within a thumb's reach, and a press on the scrim cannot take the caret out of the field.
+ * ENTER FOLLOWS SAVE, with the IME guard both composers use -- an IME's own Enter chooses a word, it is not
+ * a save.
+ *
+ * **NO Z-INDEX.** It is appended LAST, so it paints over #app, #scrim and #panel by document order, which is
+ * the same trick the app menu uses and what lets tests/web_test.ts keep pinning zero z-index occurrences.
+ */
+var panelRenameEls = null;
+/**
+ * THE ROW THIS DIALOG IS RENAMING, from the id the state holds.
+ *
+ * The ID and never the name: two sessions may share a name, the POST is keyed by the id (panelRename), and a
+ * dialog built once cannot close over the row it was opened for -- so the row is looked up when it is needed.
+ */
+function renameTarget() {
+  for (var i = 0; i < panelRowsSeen.length; i++) {
+    if (panelRowsSeen[i].id === panelRenaming) return panelRowsSeen[i];
+  }
+  // A ROW THAT LEFT THE LIST under an open dialog: the id is still there to key the request by, and there is
+  // no name left to print in a failure message.
+  return { id: panelRenaming, title: '' };
+}
+/** THE DIALOG, built on the first rename: the one place this file writes to the DOM outside the list. */
+function buildRenameModal() {
+  var scrim = document.createElement('div');
+  // .shut IS THE CLOSED STATE -- a class rather than the hidden attribute, see PANEL_CSS for why.
+  scrim.className = 'renamescrim shut';
+  var card = document.createElement('div');
+  card.className = 'renamecard';
+  // ANNOUNCED AS A DIALOG and named by its label: a reader that hears "dialog" and nothing else cannot say
+  // what it is asking for.
+  card.setAttribute('role', 'dialog');
+  card.setAttribute('aria-modal', 'true');
+  card.setAttribute('aria-labelledby', 'renamelabel');
+  var label = document.createElement('label');
+  label.className = 'renamelabel';
+  label.setAttribute('id', 'renamelabel');
+  label.setAttribute('for', 'renamebox');
+  label.textContent = 'session name';
+  var box = document.createElement('input');
+  // THE ID IS LOAD-BEARING, not decoration: SHELL_CSS's phone query names #renamebox to give this field the
+  // 16px that stops iOS zooming the page when it is focused. A CLASS would lose to the rule below it, which
+  // is why that invariant is spelled with ids everywhere on this page (#in, #renamebox).
+  box.setAttribute('id', 'renamebox');
+  box.className = 'rename';
+  box.type = 'text';
+  box.autocomplete = 'off';
+  box.spellcheck = false;
+  box.setAttribute('aria-labelledby', 'renamelabel');
+  // THE TYPED TEXT IS HELD OUT HERE, as it was when this was a box in the row: SAVE reads it without reading
+  // the DOM. The poll is paused while the dialog is open (refreshPanel), so nothing rebuilds the field under
+  // the caret either.
+  box.oninput = function () { panelRenameText = box.value; };
+  box.onkeydown = function (e) {
+    // An IME's own Enter is not a save: the same 229 guard both composers use.
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Enter') { e.preventDefault(); runPanelVerb('rename-save', null); }
+  };
+  var acts = document.createElement('div');
+  acts.className = 'renameacts';
+  var save = document.createElement('button');
+  save.type = 'button';
+  save.className = 'act';
+  save.textContent = 'save name';
+  save.title = 'Saves what is in the box. An empty box CLEARS the name: the row goes back to the one its ' +
+    'own first request gives it.';
+  save.onclick = function () { runPanelVerb('rename-save', null); };
+  var cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'act';
+  cancel.textContent = 'cancel';
+  cancel.title = 'Leaves the name as it was and closes the dialog.';
+  cancel.onclick = function () { runPanelVerb('rename-cancel', null); };
+  acts.appendChild(save);
+  acts.appendChild(cancel);
+  card.appendChild(label);
+  card.appendChild(box);
+  card.appendChild(acts);
+  scrim.appendChild(card);
+  // A PRESS ON THE SCRIM DOES NOTHING AT ALL. It was a way out; it is not one now (the note above
+  // buildRenameModal says why), and the press must not take the caret -- and with it the rest of the typing --
+  // out of the field either, which is what cancelling the MOUSEDOWN buys. The same trick, for the same
+  // reason, as #scrim's own.
+  keepFocus(scrim);
+  // THE END OF THE BODY, which is the whole of the paint-order argument (no z-index anywhere).
+  document.body.appendChild(scrim);
+  return { scrim: scrim, box: box };
+}
+/** Opens it on the row the state names, holding that row's name, with the field focused and selected. */
+function openRenameModal() {
+  if (!panelRenameEls) panelRenameEls = buildRenameModal();
+  panelRenameEls.box.value = panelRenameText;
+  panelRenameEls.scrim.className = 'renamescrim';
+  // FOCUS AND SELECTION, so a rename can start by typing -- DEFERRED by a tick, because the node has to be IN
+  // the document before a browser will focus it.
+  setTimeout(function () {
+    panelRenameEls.box.focus();
+    panelRenameEls.box.select();
+    // AND THE HEAD OF THE NAME, NOT THE TAIL. select() leaves the END of the selection focused, so for a name
+    // wider than the field the browser scrolls the field to show the LAST of it -- measured in Chrome
+    // 2026-10-02 on this dialog: a 258px field holding "open the readme.md of the loom project" sat at
+    // scrollLeft 78 (14px, desktop) and 124 (16px, a phone), so the screenshot showed the name's tail. The
+    // head is what tells two similar names apart, and it is the half the ROW truncates with its ellipsis, so
+    // this is the half that was missing. One line, and a no-op for a value that already fits.
+    panelRenameEls.box.scrollLeft = 0;
+  }, 0);
+}
+/** Shuts it WITHOUT clearing the state: every caller clears panelRenaming in the same breath, those being the
+ *  two halves of one act -- a dialog left open over a name already saved is the worse half to forget. */
+function closeRenameModal() {
+  if (panelRenameEls) panelRenameEls.scrim.className = 'renamescrim shut';
+}
+/**
+ * A PRESS AIMED PAST THE SHEET. Returns the id of the row whose trigger the press point is on, or null when
+ * the press is the sheet's own business.
+ *
+ * **Why this exists.** The sheet is a popover OVER the rows below: it is absolutely positioned and hangs from its
+ * own trigger, and it has to, there is nowhere else for it to go -- so a trigger in the NEXT row is UNDER
+ * it, and a press aimed at that trigger lands on a sheet item instead. Measured in Chrome, 2026-10-01: that
+ * is how a session was deleted from a press aimed at the next row's dots. The confirmation stood in front
+ * of it, so nothing was lost, but the press did something nobody asked for.
+ *
+ * **What is decided, and on what.** Geometry, because nothing else can tell the two apart: a press point
+ * inside ANOTHER row's trigger box is that trigger's press, whatever is painted over it. The trigger's own
+ * box is the honest measure of what a person aimed at -- it IS the control, its box is what the browser hit
+ * tests -- and a point outside it is a point on the sheet. A press with NO point -- Enter or Space on an
+ * item -- is unambiguous and never yields.
+ *
+ * **What the sheet does about it.** It yields: the item does nothing, and the menu MOVES to the row that was
+ * aimed at, which is exactly what pressing a trigger does (panelMenuFor is a single id, and a switch is what
+ * one id means). So a press that meant "the next row" gets the next row, in one press, and no control is
+ * ever fired by a press aimed past it.
+ *
+ * **THE STYLESHEET ROUTE IS THE NICER ONE**, and this is the half that needs no sheet rule changed: keeping
+ * the sheet out of the trigger column (hung from the LEFT edge of its trigger, or clipped so that its corner
+ * never reaches one) removes the ambiguity rather than resolving it at press time. Note that the answer is
+ * NOT to paint the row's trigger above the sheet: web_test.ts pins the absence of a stacking order on this
+ * page, and the note in web_panel_css.ts records that the row on top was tried and photographed looking
+ * wrong. Until the sheet moves, this decides it as the press arrives, against boxes measured at that moment
+ * rather than cached.
+ */
+function panelTriggerAimedAt(e) {
+  if (panelMenuFor === null) return null;
+  // A KEYBOARD PRESS HAS NO POINT, so it is not aimed at anything covered and must not be swallowed.
+  // Certified twice, because the two halves are separate facts: a press with no coordinates at all (a rig,
+  // a synthetic press) has nothing to compare, and a press with no CLICK DETAIL is a keyboard activation --
+  // Enter or Space on the item -- whatever point the browser hands it.
+  if (!e || typeof e.clientX !== 'number' || typeof e.clientY !== 'number') return null;
+  if (e.detail === 0) return null;
+  var list = document.getElementById('wslist');
+  var rows = (list && list.children) || [];
+  for (var i = 0; i < rows.length; i++) {
+    var kids = rows[i].children || [];
+    for (var j = 0; j < kids.length; j++) {
+      if (('' + (kids[j].className || '')).split(' ').indexOf('acts') < 0) continue;
+      var strip = kids[j].children || [];
+      for (var k = 0; k < strip.length; k++) {
+        var b = strip[k];
+        if (('' + (b.className || '')).split(' ').indexOf('dots') < 0) continue;
+        var key = '' + (b.getAttribute ? b.getAttribute('data-focus') : '');
+        // ITS OWN TRIGGER IS NOT PAST THE SHEET: the open row's dots sits above the sheet, never under it.
+        if (key === panelMenuFor + ' dots') continue;
+        if (!b.getBoundingClientRect) continue; // no layout at all (a rig): nothing to compare against
+        var r = b.getBoundingClientRect();
+        if (!r || !r.width || !r.height) continue;
+        if (e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom) {
+          var id = key.slice(0, key.length - ' dots'.length);
+          return id || null;
+        }
+      }
+    }
+  }
+  return null;
+}
+/**
+ * ONE LINE AT THE TOP OF EVERY SHEET ITEM'S HANDLER: true when the press was aimed past the sheet, in which
+ * case the menu has already moved to the row that was aimed at and this item does nothing.
+ */
+function sheetYields(e) {
+  var aimed = panelTriggerAimedAt(e);
+  if (aimed === null) return false;
+  panelMenuFor = aimed;
+  drawPanel(panelRowsSeen, panelCurrentSeen);
+  return true;
+}
+/** One control in the strip. A real button with a title, because these three verbs are easy to confuse. */
+function actButton(label, verb, w, danger, title, keepMenu) {
+  var b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'act' + (danger ? ' danger' : '');
+  b.setAttribute('data-focus', w.id + ' ' + verb);
+  b.textContent = label;
+  b.title = title;
+  // keepMenu is for STOP alone: the pressed control has to stay on screen to show that it is working. The
+  // other one finishes by leaving the page (delete), so it is the one that does not close itself first.
+  b.onclick = function (e) {
+    // AIMED PAST THE SHEET? Then this is not this item's press (panelTriggerAimedAt).
+    if (sheetYields(e)) return;
+    if (!keepMenu) panelMenuFor = null;
+    runPanelVerb(verb, w);
+  };
+  return b;
+}
+/**
+ * THE OPEN MENU for one row: the same three verbs, stacked, built fresh on every draw.
+ *
+ * Not hidden-and-shown, because drawPanel empties #wslist and rebuilds every row on each three-second poll --
+ * so the open state has to be an ID held out here (panelMenuFor), or a menu would close itself under your
+ * cursor while you read it. Same reason panelStopping is an ID and not a class on a button.
+ */
+function panelSheet(w) {
+  var sheet = document.createElement('div');
+  sheet.className = 'sheet';
+  sheet.setAttribute('role', 'menu');
+  // INTERRUPT, first, and only on the row of the session this page is SHOWING (Xiaohu,
+  // 2026-09-29: the composer's stop button moved here to give the input its width). An interrupt travels on
+  // the conversation socket and nowhere else -- there is no per-session interrupt route in routes.ts -- and
+  // this page holds exactly one socket, its own session's, so another row has nothing to send it on.
+  // panelTurn is that socket's side of the bargain, set by the conversation page; the home page leaves it
+  // null and so offers none. Present but DISABLED while no turn runs, like the button it replaced, so the
+  // menu keeps its shape and a keyboard user finds the item where it always is.
+  if (panelTurn && w.id === panelCurrentSeen) sheet.appendChild(turnStopButton());
+  // CLOSE LOOMD, BESIDE INTERRUPT AND ON THE SAME TERMS: panelTurn is the conversation page's own
+  // socket, so this is drawn on the page that is OF a session, on the row that page is showing -- the
+  // one place the ⋯ menu already offers 'a turn', and the pair reads as the two controls that end
+  // something RUNNING: this turn, and the daemon that is serving it. On the pages and rows where
+  // Interrupt is not offered, neither is this. Dev-only, like the route it calls: in prod the whole
+  // region is not in the page at all (stripDevOnly above this string).
+  // STOP AGENT is only offered for an agent that is RUNNING -- a control that does nothing is worse than one
+  // fewer. The pair reads Interrupt above and 'stop agent' here, and telling those two apart is what the
+  // word is for: Interrupt ends the TURN in flight and leaves the agent running, this one ends the
+  // PROCESS. The two names must not share a word: 'stop' for both makes the choice ambiguous in the one place
+  // a person cannot afford to guess which of the two they are pressing.
+  if (w.open) {
+    var stopping = panelStopping === w.id;
+    var s = actButton(
+      stopping ? 'stopping…' : 'stop agent',
+      'stop',
+      w,
+      false,
+      'Ends the agent process and frees what it holds. The conversation is KEPT — opening this session ' +
+        'again starts a new agent on the same history. Not the same as Interrupt above, which ends the ' +
+        'turn in flight and leaves the agent running.',
+      true,
+    );
+    // GRAYED WHILE IT HAPPENS, and unclickable with it: tearing an agent down is not instant, and a control
+    // that looks ready is an invitation to press it again.
+    if (stopping) s.disabled = true;
+    sheet.appendChild(s);
+  }
+  // RENAME, offered BEFORE DELETE, because it is the only verb here that changes the LABEL rather than the
+  // life of the session -- and the only one that cannot be got wrong: it archives nothing and stops nothing.
+  // It sits after stop agent only because that one interrupts what is happening now.
+  //
+  // A DIALOG, and NOT a native prompt(): the panel is used on a PHONE, where prompt() is a modal the keyboard
+  // fights with, that hides the very row you are renaming, and that some mobile browsers suppress outright.
+  // The dialog is drawn by this file (buildRenameModal) and offers Save and Cancel as real BUTTONS, because a
+  // phone has no Escape key -- and those two are the only way out: neither Escape nor a press on the scrim
+  // dismisses it.
+  //
+  // WHAT IT REPLACED was a box INSIDE this row, which was UNREADABLE in Chrome and Safari: the field was
+  // nested in the row's name span and inherited its text-overflow:ellipsis, so the row painted as a bare "..."
+  // over the name it was holding (measured; see PANEL_CSS). NOTHING IS DRAWN HERE while it is open: the row
+  // keeps its name, and the sheet is closed on the way in.
+  sheet.appendChild(actButton(
+    'rename',
+    'rename',
+    w,
+    false,
+    'Change the name this row shows, in a dialog over the page. It is a LABEL and nothing else: two ' +
+      'sessions may share one, and ' +
+      'the row is still reached by its id. Enter saves, an empty name goes back to the name the first ' +
+      'request gives it, and Save or Cancel is the only way out of the dialog.',
+    false,
+  ));
+  // DELETE, and it is the ONLY destructive control a row has now: it was forget and clear a tap apart,
+  // which meant two words for one act and a person had to know which of them archived. It ARCHIVES, so it
+  // is undoable, and it asks first (deleteWarning says where the archive goes).
+  sheet.appendChild(actButton(
+    'delete',
+    'delete',
+    w,
+    true,
+    'Deletes this session: the agent is stopped, the conversation is ARCHIVED beside itself as ' +
+      'deleted-<timestamp>.jsonl, and the run folders it left behind are pruned. Asks first.',
+    false,
+  ));
+  return sheet;
+}
+/**
+ * THE TURN-STOP ITEM. A real button: Tab reaches it, Enter and Space press it. Its mousedown is cancelled,
+ * as the top row's controls do (keepFocus, below), so a mouse press leaves the caret -- and so the
+ * draft -- in the composer. The press closes the menu and hands the rest to panelTurn.stop, which sends on
+ * an OPEN socket or not at all (sendNow; never queued, see ca60ab7).
+ */
+function turnStopButton() {
+  var b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'act';
+  b.textContent = 'Interrupt';
+  b.title = 'Interrupts the turn the agent is running now. The agent and the conversation stay; only this ' +
+    'turn ends. Offered while a turn is running.';
+  b.disabled = !panelTurn.busy();
+  b.setAttribute('data-focus', panelCurrentSeen + ' turn');
+  b.onmousedown = function (e) {
+    e.preventDefault();
+  };
+  b.onclick = function (e) {
+    if (sheetYields(e)) return;
+    panelMenuFor = null;
+    drawPanel(panelRowsSeen, panelCurrentSeen);
+    panelTurn.stop();
+  };
+  return b;
+}
+/* loomd-dev-only */
+/**
+ * TERMINATE LOOMD -- the DAEMON, not this session -- and DEV ONLY: every region between two such markers is
+ * cut out of the page a server without the route serves (stripDevOnly, in page_boot.ts), so a release
+ * has neither the control nor these words.
+ *
+ * LABELLED WHAT IT DOES, and the label is Xiaohu's (2026-10-03): TERMINATE LOOMD. What it does is what it
+ * always did -- it is a CLOSE and not a restart: nothing inside loomd restarts anything, and what
+ * brings it back is outside it -- a shell loop, launchd, systemd (docs/runner.md carries the one-liner).
+ * The confirmation names what dies and where the conversation comes back, because pressing this loses
+ * every repl, every worker, and the turn in flight.
+ *
+ * NO RECORD AND NO NOTICE, both by decision: this is a developer feature, "did my change take effect" is
+ * answered by the change, and nothing is written down about the close.
+ *
+ * IT CANNOT WAIT FOR AN ANSWER: the server answers 200 and then exits, so this page is about to die with
+ * it. A refusal is the one thing still sayable -- a lost cookie, or a 404 from a server whose control this
+ * page should never have carried -- and a dropped connection is the close itself.
+ */
+function closeDaemonItem() {
+  var b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'act danger';
+  b.textContent = 'Terminate loomd';
+  b.title = 'Stops the loomd serving this page, and everything it is running with it: every repl and the ' +
+    'globals in it, every worker, and the turn in flight. Conversations are kept, and this URL is where ' +
+    'you come back to once loomd is started again -- which nothing here does.';
+  b.setAttribute('data-focus', 'loomd close');
+  b.onmousedown = function (e) {
+    e.preventDefault();
+  };
+  b.onclick = function (e) {
+    if (sheetYields(e)) return;
+    if (!confirm(closeWarning())) return;
+    panelMenuFor = null;
+    fetch('/close', { method: 'POST' }).then(function (res) {
+      if (!res.ok && res.status !== 401) panelMsg('could not close loomd (' + res.status + ')', true);
+    }, function () {
+      // NO ANSWER AT ALL, which is what a close looks like from here: the process went down under the
+      // request. A browser may report the dropped connection instead of the 200 -- both are the close.
+    });
+    drawPanel(panelRowsSeen, panelCurrentSeen);
+  };
+  return b;
+}
+/**
+ * WHAT PRESSING IT DOES, said first -- confirm, like delete, because this page is used on a phone and a
+ * dialog drawn here would be a third modal to maintain.
+ *
+ * IT NAMES THE THREE KINDS OF THING THAT DIE, and WHERE YOU COME BACK: a button that kills the server
+ * which served it is otherwise a mystery, and the answer -- this same URL, once loomd is running again --
+ * is not derivable from the control. STARTING IT AGAIN IS NOT THIS PAGE'S JOB (docs/runner.md).
+ */
+function closeWarning() {
+  return 'Terminate loomd?\\n\\n' +
+    'EVERYTHING IT IS RUNNING DIES WITH IT: every repl and the globals in it, every worker it started, ' +
+    'and the turn in flight. Conversations are kept on disk, so nothing said is lost.\\n\\n' +
+    'This page dies too. Open this same URL again once loomd has been started again -- closing it does ' +
+    'not start it.';
+}
+/**
+ * **THE MACHINE'S OWN BOX, FILLED ONCE AT LOAD** (Xiaohu, 2026-10-05): the control belongs to the DAEMON,
+ * so it is drawn into a section of its own on /settings, under the one that configures a model - and NOT
+ * into the model form, where it used to sit at the bottom, under 'add model'.
+ * IT IS NOT IN THE SESSION LIST, and it is not on any other page: this is a machine-level action, and the
+ * only page that holds machine-level things is /settings.
+ *
+ * THE ONE LINE ABOVE IT SAYS WHAT IT DOES, which is the other half of moving it: a destructive control
+ * outside the form it is not about has to explain itself. Both the line and the button are cut from a
+ * release's bytes with the rest of this region, so a release shows an empty, invisible pair.
+ */
+function daemonBind() {
+  var box = document.getElementById('provdaemon');
+  if (!box) return;
+  box.textContent = '';
+  var note = document.getElementById('provdaemonnote');
+  if (note) {
+    note.textContent = 'This page is served by loomd, the daemon running this machine. Stopping it ends ' +
+      'every session it is serving - each repl and worker it started, and the turn in flight - while the ' +
+      'conversations stay on disk. This URL is where you come back once loomd is started again; nothing ' +
+      'here starts it for you.';
+    note.hidden = false;
+  }
+  box.appendChild(closeDaemonItem());
+}
+/* /loomd-dev-only */
+function panelRow(w, here) {
+  var row = document.createElement('div');
+  row.className = 'wsrow' + (here ? ' here' : '');
+  var a = document.createElement('a');
+  a.className = 'ws';
+  var href = '/a/' + encodeURIComponent(w.id);
+  a.href = href;
+  var top = document.createElement('div');
+  top.className = 'top';
+  var name = document.createElement('span');
+  name.className = 'name';
+  var dot = document.createElement('span');
+  // PARKED BECAUSE THE LAST TURN FAILED: not the green 'idle' dot. The word beside it says which, so the
+  // amber is shared with 'waiting' without either being ambiguous (loomd/registry.ts stalled()).
+  dot.className = 'dot ' + (w.stalled ? 'stalled' : w.status);
+  name.appendChild(dot);
+  // THE NAME IS THE ROW'S TEXT, and it is a NAME: not unique, never a key, and not the id (which is never
+  // displayed at all). A directory or a request would be a string that changes under the reader, and this line
+  // has to read as the same word while the work it names moves on.
+  // THE NAME, ALWAYS -- including while it is being renamed: the edit is a DIALOG over the page now
+  // (buildRenameModal), so this row keeps saying which row it is -- and a row that turned into a box is
+  // exactly the measured bug this replaced (a field nested in this very span inherited its
+  // text-overflow:ellipsis and painted as a bare "...").
+  name.appendChild(document.createTextNode(w.title));
+  // THE LAST REQUEST ON THE TOOLTIP: what this session is doing NOW. The tooltip held the DIRECTORY, which
+  // with ONE loomd workdir is the same string on every row and therefore worth nothing.
+  name.title = w.last || w.title;
+  var st = document.createElement('span');
+  st.className = 'st';
+  // The STATUS WORD, and what it does not say on its own: an agent whose last turn was refused is 'idle'
+  // by the enum and parked by any reading a person cares about (Xiaohu, 2026-09-25 — six refused turns
+  // under a green idle dot). The row has no space for the reason; the page it links to has it twice.
+  st.textContent = w.stalled ? w.status + ' · last turn failed' : w.status;
+  top.appendChild(name);
+  top.appendChild(st);
+  a.appendChild(top);
+  var about = document.createElement('div');
+  about.className = 'about';
+  // LAST ACTIVITY, THEN WHEN IT BEGAN — the second one because a name is not unique and the directory,
+  // which used to tell two rows apart, is the same on every row of one loomd and is not shown any more.
+  // since() is when it last DID something; began() is when it started, and that is the stable identity.
+  about.textContent = (w.turns ? (w.turns === 1 ? '1 turn · ' : w.turns + ' turns · ') : '') +
+    since(w.at) + ' · began ' + began(w.created);
+  a.appendChild(about);
+  row.appendChild(a);
+  // ONE TRIGGER, not three open buttons. Three small controls per row -- one of them destructive -- in the
+  // narrowest column on the page is a misclick waiting to happen, and it cost every row a line of height.
+  var acts = document.createElement('div');
+  // 'open' makes this row the containing block for the sheet -- and ONLY this row, see the CSS.
+  acts.className = panelMenuFor === w.id ? 'acts menuopen' : 'acts';
+  // The strip's empty left side, made part of the row's link: the SAME href as the anchor above, and neither a
+  // second tab stop nor a second announcement -- it is the same destination, so a keyboard user and a screen
+  // reader should see one link per row, not two.
+  var fill = document.createElement('a');
+  fill.className = 'fill';
+  fill.href = href;
+  fill.setAttribute('tabindex', '-1');
+  fill.setAttribute('aria-hidden', 'true');
+  acts.appendChild(fill);
+  var dots = document.createElement('button');
+  dots.type = 'button';
+  dots.className = 'act dots';
+  dots.setAttribute('data-focus', w.id + ' dots');
+  dots.textContent = '⋯';
+  dots.title = 'stop or delete ' + w.title;
+  // ANNOUNCED as well as drawn: a caret is no use to a screen reader, and aria-expanded is what says whether
+  // the menu under this trigger is open.
+  dots.setAttribute('aria-haspopup', 'menu');
+  dots.setAttribute('aria-expanded', panelMenuFor === w.id ? 'true' : 'false');
+  dots.onclick = function () {
+    // A TOGGLE, so the same press closes it, and ONE open menu at a time because the state is a single id.
+    panelMenuFor = panelMenuFor === w.id ? null : w.id;
+    drawPanel(panelRowsSeen, panelCurrentSeen);
+  };
+  acts.appendChild(dots);
+  if (panelMenuFor === w.id) acts.appendChild(panelSheet(w));
+  row.appendChild(acts);
+  return row;
+}
+// The last draw, so the list control can be relabelled without refetching. Two variables rather than the
+// DOM back, because the label is built from the ROWS and the DOM has only what was rendered.
+var panelRowsSeen = [];
+var panelCurrentSeen = null;
+// WHICH ROW'S MENU IS OPEN, and WHICH ROW IS STOPPING, as session ids rather than DOM state -- drawPanel
+// empties #wslist and rebuilds every row on each three-second poll, so a class on a button would be wiped
+// mid-interaction and an open menu would shut itself while you were reading it.
+var panelMenuFor = null;
+var panelStopping = null;
+// WHICH ROW IS BEING RENAMED, and what has been typed into it so far. An id like the two above, and for one
+// more reason: SAVE reads panelRenameText rather than the field, so what you typed is not the DOM's to keep.
+// While it is set the dialog is open (openRenameModal) and the poll is PAUSED (refreshPanel).
+var panelRenaming = null;
+var panelRenameText = '';
+// THE TURN ON SCREEN: { busy(), stop() }, set by the conversation page for its own session and null on the
+// home page. How the panel offers 'Interrupt' without holding a socket of its own.
+var panelTurn = null;
+/**
+ * CLICK ANYWHERE ELSE AND THE MENU SHUTS. Xiaohu asked for this: a popover you can only dismiss by finding
+ * its own trigger again is one you have to remember how to close.
+ *
+ * At the DOCUMENT, so there is no overlay element and nothing to unbind. The trigger's own handler runs
+ * first, in the target phase, and this runs as the same click bubbles up -- so a click that STARTED inside
+ * an action strip is left alone, which is what keeps the trigger a toggle, keeps clicking another row's
+ * trigger a switch rather than a close, and keeps the menu open on stop agent, where it deliberately stays
+ * to show stopping.
+ *
+ * The walk upwards is parentNode, not closest(): by the time this runs, the trigger handler has already
+ * rebuilt the list, so the node that was clicked is detached. A removed subtree keeps its parents, so the
+ * walk still answers the question correctly, while closest() on a live-tree assumption would not.
+ *
+ * Nothing open means nothing to do -- and returning here matters, because a redraw on every stray click
+ * would fight the three-second poll for no reason.
+ */
+document.addEventListener('click', function (e) {
+  if (panelMenuFor === null) return;
+  for (var n = e.target; n; n = n.parentNode) {
+    if (('' + (n.className || '')).split(' ').indexOf('acts') >= 0) return;
+  }
+  panelMenuFor = null;
+  drawPanel(panelRowsSeen, panelCurrentSeen);
+});
+/**
+ * THE ATTENTION BADGE on the list control (#menubadge, the conversation page's top row): a hidden list must
+ * not hide a session that needs you. Absent on the home page, so this is a no-op there. Attention is what the
+ * rows already paint as a warning -- the amber of a turn that failed (stalled) and the red of failed or
+ * stopped -- and NOT waiting, which is a wait the agent asked for. Red wins when both are present; the
+ * tooltip names every one, and the page's drawMenu folds it into the control's own label, because a
+ * tooltip on an 8px dot is one only a very steady mouse would ever find.
+ */
+function drawPanelMark(rows) {
+  var mark = document.getElementById('menubadge');
+  if (!mark) return;
+  var red = false;
+  var said = [];
+  for (var i = 0; i < rows.length; i++) {
+    var w = rows[i];
+    if (w.status === 'failed' || w.status === 'stopped') {
+      red = true;
+      said.push(w.title + ' (' + w.status + ')');
+    } else if (w.stalled) said.push(w.title + ' (last turn failed)');
+  }
+  mark.hidden = !said.length;
+  mark.className = 'dot' + (said.length ? (red ? ' failed' : ' stalled') : '');
+  mark.title = said.length ? 'needs attention: ' + said.join(', ') : '';
+  drawMenu();
+}
+/**
+ * WHERE YOU ARE, on a phone's top row (#where, conversation page only; CSS shows it only on a phone): the
+ * current SESSION's status dot -- the very class its row in the list carries -- and its title. It replaced the
+ * phone banner's 'workspace \u00b7 <name>' (that banner is DELETED, 2026-09-30); the status it spelled out is
+ * the dot now, and in words in the title's tooltip.
+ *
+ * The session, not the directory: with two sessions working in one directory there is no "which workspace am
+ * I in" left to answer, and what a phone needs is which of your sessions you are looking at.
+ */
+function drawPanelWhere(rows, currentId) {
+  var name = document.getElementById('wherename');
+  var dot = document.getElementById('wheredot');
+  // THE LINE A PHONE ACTUALLY SEES, and the reason it carries the tooltip: the phone stylesheet hides the
+  // NAME (#wherename, display:none), so the string set below would go off screen with the text it explains
+  // (Xiaohu, 2026-10-02). Copied from the name's own title at the end, so the two cannot say different
+  // things. Absent from the hand-rolled DOMs the panel tests build, hence the guard.
+  var line = document.getElementById('where');
+  if (!name || !dot) return;
+  var here = null;
+  for (var i = 0; i < rows.length; i++) {
+    if (rows[i].id === currentId) here = rows[i];
+  }
+  name.textContent = here ? here.title : '';
+  dot.className = 'dot ' + (here ? (here.stalled ? 'stalled' : here.status) : 'closed');
+  name.title = here ? here.title + ' \u00b7 ' + here.where + ' \u00b7 ' +
+    (here.stalled ? 'last turn failed' : here.status) : '';
+  if (line) line.title = name.title;
+}
+/**
+ * FOCUS SURVIVES A REDRAW. drawPanel rebuilds every row -- on the ⋯ toggle, on each three-second poll, and
+ * when a turn starts or stops under an open menu -- so the button a keyboard user was on is replaced by a
+ * new one and focus fell to the body: Enter on ⋯ opened the menu and the next Tab went to the first row's
+ * link instead of into the menu (measured in Chrome, 2026-09-29). Each control carries data-focus, the
+ * row's id and what it is, and the new control with the same key takes the focus back. Nothing is focused
+ * that was not focused before, so a mouse user's caret in the composer is left alone.
+ */
+function panelFocusKey() {
+  var a = document.activeElement;
+  return a && a.getAttribute ? a.getAttribute('data-focus') : null;
+}
+function panelRefocus(node, key) {
+  var kids = node.children || [];
+  for (var i = 0; i < kids.length; i++) {
+    if (kids[i].getAttribute && kids[i].getAttribute('data-focus') === key) {
+      kids[i].focus();
+      return true;
+    }
+    if (panelRefocus(kids[i], key)) return true;
+  }
+  return false;
+}
+function drawPanel(rows, currentId) {
+  panelRowsSeen = rows;
+  panelCurrentSeen = currentId;
+  drawPanelMark(rows);
+  drawPanelWhere(rows, currentId);
+  var list = document.getElementById('wslist');
+  if (!list) return;
+  var hadFocus = panelFocusKey();
+  list.textContent = '';
+  if (!rows.length) {
+    var none = document.createElement('div');
+    none.className = 'none';
+    none.textContent = 'no sessions yet — start one';
+    list.appendChild(none);
+    return;
+  }
+  for (var i = 0; i < rows.length; i++) {
+    // THE LINE between the running agents and the closed ones (Xiaohu, 2026-09-25). The server sends the
+    // rows running-first (Registry.list), so the line goes exactly where running turns false -- and only
+    // there, which is what leaves it out when either group is empty: a line under nothing is noise. No
+    // label: the dots already say which side is alive (filled above, hollow or red below).
+    if (i > 0 && rows[i - 1].running && !rows[i].running) {
+      var gap = document.createElement('div');
+      gap.className = 'wsgap';
+      gap.setAttribute('role', 'separator');
+      list.appendChild(gap);
+    }
+    list.appendChild(panelRow(rows[i], rows[i].id === currentId));
+  }
+  if (hadFocus) panelRefocus(list, hadFocus);
+}
+/**
+ * A 401 IS NOT A LOGOUT, AND A PAGE THAT POLLS EVERY THREE SECONDS MUST NOT RELOAD ITSELF (2026-10-06).
+ *
+ * The session cookie is a Max-Age - fifteen minutes, loomd/auth.ts - and this poll is a fetch() whose
+ * Accept header is a bare star, so the guard answers a 401 rather than a 303 to the door: a form is
+ * useless to a fetch (auth.ts, wantsHtml). Until now that 401 was answered with a navigation to the door
+ * - a FULL PAGE LOAD, on a page nobody had asked to reload. The door then signed the device back in
+ * silently and returned to the same screen, which is what "the page refreshed itself" looked like from
+ * the outside; what it really cost was every unsubmitted keystroke in the composer, and a redraw of a
+ * page nothing had asked to redraw.
+ *
+ * SO A 401 IS ANSWERED WHERE IT HAPPENS: the device signs itself back in, in the background, with the key
+ * this browser already holds and the same bytes the pairing page runs (loomd/device_session_js.ts). The
+ * page leaves only when the door is the only thing that can help: no stored key, a challenge the server
+ * refused, or a session that is STILL refused after a renewal.
+ *
+ * ONE RENEWAL AT A TIME. The poll and a verb can meet a 401 in the same second, and two sign-ins would
+ * mint two sessions for one device.
+ */
+var sessionRenewal = null;
+function renewSession() {
+  if (sessionRenewal !== null) return sessionRenewal;
+  var running = loomDevice.signIn(location.pathname + location.search).then(
+    function (back) { sessionRenewal = null; return back; },
+    function (e) { sessionRenewal = null; return { ok: false, why: String((e && e.message) || e) }; },
+  );
+  sessionRenewal = running;
+  return running;
+}
+/**
+ * THE ONE PLACE THIS PAGE LEAVES, and the only thing that ever sends it there: nothing here can get the
+ * session back. The next= parameter carries where you WERE, so the door puts you back on the same screen
+ * rather than at the home page. The server validates it as a local path; this only has to send it.
+ */
+function leaveForDoor() {
+  if (panelTimer) clearInterval(panelTimer);
+  location.href = loomDevice.DOOR + '?next=' + encodeURIComponent(location.pathname + location.search);
+}
+/**
+ * ONE REQUEST, WITH A 401 ANSWERED BY RENEWING THE SESSION RATHER THAN BY LEAVING THE PAGE.
+ *
+ * Returns the only response a caller may READ, or null when the page is on its way to the door - which is
+ * the caller's cue to stop rather than to parse a 401 body as JSON.
+ *
+ * The repeat after a renewal is not a replay of anything that happened: the guard runs ahead of every
+ * route (serve.ts), so a request that came back 401 never reached one. A SECOND 401 after a renewal is the
+ * door refusing the session it has just planted, which is nothing this page can fix.
+ */
+async function authedFetch(url, init) {
+  var res = await fetch(url, init);
+  if (res.status !== 401) return res;
+  var back = await renewSession();
+  if (!back.ok) { leaveForDoor(); return null; }
+  var again = await fetch(url, init);
+  if (again.status === 401) { leaveForDoor(); return null; }
+  return again;
+}
+async function refreshPanel(currentId) {
+  // AN OPEN RENAME PAUSES THE POLL, and this is the one line that keeps the list still under the dialog: the
+  // poll rebuilds every row from scratch, so a redraw three seconds into typing would move the row you are
+  // renaming (and, on a phone, drop the keyboard). The list catches up on the next tick after Save or Cancel
+  // -- both of which call this function again.
+  if (panelRenaming !== null) return;
+  // A RENEWAL IS ALREADY IN FLIGHT, so this tick has nothing to ask: the tick that found the session gone
+  // is the one waiting for the answer, and a fetch here would only queue another 401 behind it.
+  if (sessionRenewal !== null) return;
+  try {
+    var res = await authedFetch('/sessions');
+    if (res === null) return;
+    drawPanel(await res.json(), currentId);
+  } catch (e) { /* a failed poll leaves the last good panel on screen, which is better than emptying it */ }
+}
+// Held so the poll can stop itself on the way to the door. Set by whichever page started it.
+var panelTimer = null;
+// THE SESSIONS AS OF THIS REQUEST, written in by the server (see panelBootLine in page_boot.ts). null
+// when nothing replaced the line, which is a page served straight out of the module: then the panel arrives
+// with the first poll, exactly as it did before there was a first paint.
+var PANEL_BOOT = null;
+/**
+ * The panel, drawn from the served page, before anything is fetched.
+ *
+ * Each page calls it with its OWN current id — the session page with the one it is showing, the home page
+ * with null — which is the only thing that differs between the two, and the same argument they pass to
+ * refreshPanel. One renderer either way: this is drawPanel, the same function the poll calls.
+ */
+function panelFirstPaint(currentId) {
+  if (PANEL_BOOT) drawPanel(PANEL_BOOT, currentId);
+}
+/**
+ * ==================================================================================================
+ * THE MODEL, AND THE SETTINGS PAGE IT LIVES ON (milestone 3 of 'tracking:provider-management').
+ *
+ * ONE PLACE, AND IT IS A PLACE. The sidebar's control is a LINK to /settings, which is a real document
+ * with a real URL: it can be pasted, reloaded, bookmarked and reached by Back, with no history code in this
+ * script at all. The form was a sheet over whatever page you were on, and a sheet cannot be linked to -
+ * 'where do I change the model' is a question that should have an address.
+ *
+ * THE LABEL IS THE STATE, on every page: 'model: <name>', or 'add model' until something resolves. A LINK
+ * rather than a button with a handler, so cmd-click, middle-click and 'copy link address' all work.
+ *
+ * THE FIRST RUN IS A NAVIGATION AND NOT A DIALOG: a machine with nothing saved and nothing resolving is
+ * SENT to /settings, from the state the server EMBEDDED in the page ('PROVIDER_BOOT' below, written by
+ * 'embedProviderBoot') - so it happens at first paint rather than after a round trip. A machine that is
+ * already configured never sees it, and a page that IS /settings is never sent to itself.
+ *
+ * THE FORM SPEAKS THE CONFIG FILE'S OWN LANGUAGE: name, protocol, model, baseUrl, keyEnv, then the two
+ * numbers - and the ENDPOINT COMES BEFORE THE KEY VARIABLE because it DECIDES it (Xiaohu, 2026-10-05): a
+ * service is an endpoint first, and the key variable that goes with it follows. A PROTOCOL owns its default
+ * endpoint and its default key variable, and both are stated as PLACEHOLDERS rather than written into the
+ * form as values - a default nobody chose is a field in a file that says something untrue about who picked
+ * it. The SERVICES (below) are the other half of the same idea: the datalist under the baseUrl box is keyed
+ * by protocol, and choosing one fills BOTH boxes.
+ *
+ * THE FIVE ROUTES IT TALKS TO are page-agnostic ('loomd/provider_api.ts'), and 'delete' is the one that
+ * removes an entry - the default with it when the default named it. Three rules are visible in what this
+ * code does NOT do, which is the only place a page can hold them: it never renders a key (the state carries
+ * SET / NOT SET and a source, and nothing else), it CLEARS the field the moment a key has been sent, and it
+ * prints the OVERRIDE NOTICE the server sends rather than inventing one of its own.
+ * ==================================================================================================
+ */
+// WRITTEN IN BY THE SERVER, like PANEL_BOOT above it: null when nothing replaced the line, and then the
+// first fetch fills it in.
+var PROVIDER_BOOT = null;
+// THE LAST ANSWER, so a press that needs a redraw has something to draw from.
+var provState = null;
+// THE CHOSEN PROTOCOL, held out here because the buttons are REBUILT on every draw (as the rows are) and a
+// press has to survive the redraw that follows it. It IS what a save writes: there is no second vocabulary.
+var provProtocol = null;
+// THE ENTRY THIS FORM WRITES TO, or null for a NEW one. A save addresses a NAME, and this is held here for
+// the same reason provProtocol is - the form is rebuilt on every answer, and a pick has to survive that.
+var provName = null;
+// WHETHER THE FORM IS UP. It is drawn rather than dialogued, and it is CLOSED ON ARRIVAL (Xiaohu,
+// 2026-10-05): the settings page leads with the list of configured models, and the form is opened by a VERB -
+// 'add model', or a row's own 'edit' - and closed by a save, by cancel (or Esc), or by deleting the entry it
+// addresses. The one state that opens it by itself is a machine with nothing configured, where a closed form
+// would be a dead end (see provApplyView). A form that is OPEN is somebody's draft, which is what stops a
+// draw from refilling it.
+var provFormOpen = false;
+
+/** A field's value, or '' when the page has no such element (the rigs build partial DOMs). */
+function provValue(id) {
+  var el = document.getElementById(id);
+  return el && typeof el.value === 'string' ? el.value : '';
+}
+function provSet(id, value) {
+  var el = document.getElementById(id);
+  if (el) el.value = value || '';
+}
+function provShow(id, shown) {
+  var el = document.getElementById(id);
+  if (el) el.hidden = !shown;
+}
+/** One line of this section's own words. An empty text hides the line rather than leaving a gap. */
+function provNote(id, text, bad) {
+  var el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = text || '';
+  el.className = 'provnote' + (bad ? ' bad' : '');
+  el.hidden = !text;
+}
+/**
+ * WHETHER THIS PAGE IS THE SETTINGS PAGE, which is the one thing the first-run navigation must know: a
+ * person who deletes their last entry while standing on /settings must not be sent to /settings.
+ *
+ * IT IS READ FROM THE ADDRESS and not from a flag, because the address is the fact: any page can carry a
+ * link here, and /settings/models is the same place.
+ */
+function provOnSettings() {
+  var path = typeof location !== 'undefined' && location && location.pathname ? location.pathname : '';
+  return path.indexOf('/settings') === 0;
+}
+/** WHETHER THERE IS ANYTHING TO LIST: the entries the answer carries, which is what the list is drawn from. */
+function provListable() {
+  return !!(provState && provState.saved && provState.saved.length);
+}
+/**
+ * NOTHING IS CONFIGURED AT ALL: no entry in the file, and no spec resolving either. This is the ONE state
+ * that navigates to /settings (see provLoad) and the state the settings page opens on the form in, because
+ * there is no list yet.
+ */
+function provNothingConfigured() {
+  return !provListable() && !(provState && provState.running);
+}
+/** The NAME of the entry a new session would run on - the row the list marks 'in use' - or null. */
+function provRunningName() {
+  var spec = provState && provState.running ? provState.running.spec : null;
+  if (!spec) return null;
+  var at = spec.indexOf(':');
+  return at === -1 ? spec : spec.slice(0, at);
+}
+/**
+ * WHICH HALF OF THE MODEL SECTION IS UP, from one flag and the answer.
+ *
+ * THE LIST STAYS VISIBLE WHILE THE FORM IS OPEN, deliberately: the names already taken are the one thing a
+ * person adding a second model needs to read, and a row's own verbs stay reachable while a form is up.
+ *
+ * SAVE GOES WITH THE FORM, because it is the form's own verb. VERIFY STAYS EITHER WAY: it asks whether what
+ * RUNS answers, which is a question about the marked row rather than about the box somebody is typing in.
+ */
+function provApplyView() {
+  var listable = provListable();
+  // **THE EMPTY CASE IS THE ONE THAT OPENS BY ITSELF, AND THIS IS WHY** (Xiaohu, 2026-10-05: 'with NO model
+  // configured the form is OPEN on arrival, because otherwise the page is a dead end'): a machine with no
+  // entry saved and nothing resolving has no list to go back to, so a form that only ever opened on a press
+  // would leave the page with nothing on it that adds a model. Every other state arrives at the list, which
+  // is the thing that says what is configured - and the FORM is opened there by a verb: 'add model', or a
+  // row's own 'edit'.
+  var form = provFormOpen || !listable;
+  provShow('provlistwrap', listable);
+  provShow('provform', form);
+  provShow('provsave', form);
+  // CANCEL IS THE FORM'S OWN WAY BACK TO THE LIST, so it exists exactly when there is a list to go back to:
+  // in the empty case the form IS the page, and a cancel that could only re-open the form it just closed
+  // would be a control that does nothing.
+  provShow('provcancel', form && listable);
+  // AND A CLOSED FORM CANNOT LEAVE ITS MENU UP: the menu is inside the form, so it is hidden with it - but
+  // its own state is an attribute, and a menu left 'expanded' would be open over the box the moment the form
+  // came back (provMenuClose also puts the highlight back to 'nothing', which is where an opening starts).
+  if (!form) provMenuClose();
+}
+/**
+ * WHICH FIELDS THE PERSON HAS TYPED IN SINCE THIS FORM WAS FILLED IN. Those are the only ones a PROTOCOL
+ * change may clear: the model id, the endpoint and the variable name belong to one protocol or one service,
+ * and carrying them into another is the failure the whole form exists to prevent - while wiping something
+ * somebody typed is a different thing entirely.
+ *
+ * THE KEY IS NOT ONE OF THEM EITHER: a press clears the model, the endpoint and the variable NAME together,
+ * because all three belong to one protocol or one service. There is no key VALUE for a press to touch any more
+ * (2026-10-05): the file holds a variable name and nothing else.
+ */
+var provTouched = {};
+var PROV_PROTOCOL_FIELDS = ['provmodel', 'provurl', 'provenv'];
+/**
+ * WHAT THE MODEL BOX SAYS WHEN IT IS EMPTY, per protocol - a HINT, never a value. A model id typed for one
+ * provider means nothing to another, which is why a protocol change CLEARS this field rather than carrying it.
+ */
+var PROV_MODEL_HINT = {
+  scripted: 'the path to the script this protocol runs',
+  bedrock: 'the model or inference-profile id to call',
+};
+/** THE WINDOW'S DEFAULT AS THE SERVER STATED IT, or '' when the answer did not carry one (a rig, an older
+ * loomd) - a case the page answers in WORDS rather than by inventing a number. Inventing one is the failure
+ * mode this whole state field exists to prevent: the form would show a figure the session does not use. */
+function provWindowDefault() {
+  var d = provState && provState.defaults ? provState.defaults.maxContext : null;
+  return d ? String(d) : '';
+}
+/** THE WINDOW THIS ROW WILL RUN WITH, in the words the row says it in: the entry's own number when it has
+ * one, and otherwise the number that APPLIES plus the word - never a blank. */
+function provWindowOf(entry) {
+  if (entry && entry.maxContext) return 'window ' + entry.maxContext;
+  var d = provWindowDefault();
+  return d ? 'window ' + d + ' (the default)' : 'window: the default';
+}
+/** WHAT A PROTOCOL OWNS: the endpoint its adapter calls when the entry names none, and the variable it
+ * reads a key from when the entry names none. Both come from the server, which takes them from the adapter -
+ * so the page holds no table of its own and a protocol cannot mean two things in two places. */
+function provProtocolInfo(protocol) {
+  var all = provState && provState.protocolDefaults ? provState.protocolDefaults : {};
+  return all[protocol] || {};
+}
+/** THE SERVICES THE SERVER OFFERS FOR ONE PROTOCOL, as data: a label, an endpoint and the NAME of the key
+ * variable that goes with it. The page holds no table of its own - the answer it was served IS the table -
+ * and an empty list is what a protocol with no service of its own travels as (bedrock, scripted). */
+function provProtocolServices(protocol) {
+  var all = provState && provState.services ? provState.services : {};
+  return all[protocol] || [];
+}
+/**
+ * **THE SUGGESTIONS ARE OUR OWN MENU NOW** (Xiaohu, 2026-10-05), and the whole reason is geometry: the native
+ * datalist popup is drawn by the OS and NO CSS reaches it in any browser, so its width and its place were
+ * never ours to correct - and his screenshot showed it covering the keyEnv field beside the box. What it did
+ * well is kept: the same table from the served answer (provState.services<protocol>), one row per service, and
+ * a row is a LABEL plus THE KEY VARIABLE NAME it brings. WHAT IT NEVER DID IS ALSO KEPT - it SUGGESTS and
+ * never restricts, so a typed endpoint that matches nothing is still what gets saved, and nothing here
+ * validates the box.
+ *
+ * A PROTOCOL PRESS REBUILDS IT AND CLOSES IT: the endpoints belong to the protocol, so a menu left open under
+ * a box the press has just emptied would be offering the protocol we are no longer on.
+ */
+function provDrawServices(protocol) {
+  provServices = provProtocolServices(protocol);
+  provMenuClose();
+  provMenuDraw();
+}
+/** THE SERVICES OF THE PROTOCOL IN FORCE, as data: the menu draws from this and never asks again. */
+var provServices = [];
+/** WHICH ROW OF THE MENU IS HIGHLIGHTED, as an index into what is DRAWN; -1 is 'nothing highlighted', which
+ *  is where every opening starts - the box's own text is what a person typed, and highlighting a suggestion
+ *  they did not ask for is how a menu overwrites a value by accident. */
+var provMenuAt = -1;
+/** WHAT THE MENU OFFERS FOR WHAT IS TYPED: every service whose endpoint or whose row text mentions it. An
+ *  empty box offers all of them, which is what a person who has just opened the form needs to see. */
+function provMenuMatch(typed) {
+  var t = (typed || '').toLowerCase();
+  var out = [];
+  for (var i = 0; i < provServices.length; i++) {
+    var s = provServices[i];
+    var text = s.label + ' \u2014 key ' + s.keyEnv;
+    if (!t || s.baseUrl.toLowerCase().indexOf(t) >= 0 || text.toLowerCase().indexOf(t) >= 0) out.push(s);
+  }
+  return out;
+}
+/** **THE MENU, REBUILT**: one row per suggestion left after the filter, each row saying the label and the key
+ *  variable, and each row carrying its endpoint as data-endpoint - the value a pick writes into the box. */
+function provMenuDraw() {
+  var menu = document.getElementById('provservicemenu');
+  if (!menu) return;
+  menu.textContent = '';
+  var rows = provMenuMatch(provValue('provurl'));
+  for (var i = 0; i < rows.length; i++) {
+    var s = rows[i];
+    var row = document.createElement('div');
+    row.className = 'provserviceopt';
+    row.setAttribute('role', 'option');
+    row.setAttribute('aria-selected', 'false');
+    row.setAttribute('data-endpoint', s.baseUrl);
+    row.textContent = s.label + ' \u2014 key ' + s.keyEnv;
+    row.title = s.baseUrl;
+    // THE CARET STAYS IN THE BOX: a press that moved focus to the row would take the keyboard with it, and
+    // this list exists to finish what somebody is typing in the INPUT.
+    row.onmousedown = function (e) {
+      e.preventDefault();
+    };
+    row.onclick = provServiceClicked(s.baseUrl);
+    menu.appendChild(row);
+  }
+  if (provMenuAt >= rows.length) provMenuAt = rows.length - 1;
+  provMenuMark();
+}
+/** ONE ROW'S PRESS, bound to the endpoint it carries. A function of its own because a var loop would hand
+ *  every row the LAST service. */
+function provServiceClicked(endpoint) {
+  return function () {
+    provServicePick(endpoint);
+  };
+}
+/**
+ * **PICKING A SUGGESTION IS ONE ANSWER, NOT TWO**: the endpoint into the box, and the key variable that goes
+ * with it (provServiceChosen) - the coupling this whole menu exists to make one press. The menu closes and
+ * the caret goes back into the box, so a person who picked an endpoint can carry on typing immediately.
+ */
+function provServicePick(endpoint) {
+  provSet('provurl', endpoint);
+  provServiceChosen();
+  provMenuClose();
+  var box = document.getElementById('provurl');
+  if (box && box.focus) box.focus();
+}
+/** WHETHER THE MENU IS UP: one attribute on the menu plus the input's aria-expanded, and no second flag. */
+function provMenuShown() {
+  var menu = document.getElementById('provservicemenu');
+  return !!menu && !menu.hidden;
+}
+function provMenuShow(shown) {
+  var menu = document.getElementById('provservicemenu');
+  var box = document.getElementById('provurl');
+  if (menu) menu.hidden = !shown;
+  if (box) box.setAttribute('aria-expanded', shown ? 'true' : 'false');
+}
+/** OPEN IT FOR WHAT IS TYPED, and not at all when nothing is left to offer: an empty box over a field is a
+ *  control that appears to do nothing. */
+function provMenuOpen() {
+  provMenuAt = -1;
+  provMenuDraw();
+  var menu = document.getElementById('provservicemenu');
+  provMenuShow(!!menu && menu.children.length > 0);
+}
+/** CLOSE IT: the whole of closing is the attribute and the input's aria-expanded, and the highlight is put
+ *  back to 'nothing', which is where the next opening starts. */
+function provMenuClose() {
+  provMenuAt = -1;
+  provMenuShow(false);
+}
+/** THE HIGHLIGHT: aria-selected on the row the arrows are on and on nothing else - the ONLY thing that says
+ *  which row Enter would take, so it is written as an attribute rather than as a colour alone. */
+function provMenuMark() {
+  var menu = document.getElementById('provservicemenu');
+  if (!menu) return;
+  for (var i = 0; i < menu.children.length; i++) {
+    menu.children[i].setAttribute('aria-selected', i === provMenuAt ? 'true' : 'false');
+  }
+  if (provMenuAt >= 0 && menu.children[provMenuAt].scrollIntoView) {
+    menu.children[provMenuAt].scrollIntoView({ block: 'nearest' });
+  }
+}
+/** UP/DOWN: from 'nothing highlighted' the first press takes the first row (or the last, going up), and from
+ *  a row it WRAPS - a list of five endpoints is not worth a dead key at either end. */
+function provMenuMove(step) {
+  var n = provMenuRows().length;
+  if (!n) return;
+  provMenuAt = provMenuAt < 0 ? (step > 0 ? 0 : n - 1) : (provMenuAt + step + n) % n;
+  provMenuMark();
+}
+function provMenuRows() {
+  var menu = document.getElementById('provservicemenu');
+  return menu ? menu.children : [];
+}
+/** THE MENU'S OWN ROW UNDER THE CARET'S ROW, or null. */
+function provMenuRowAt() {
+  var rows = provMenuRows();
+  return provMenuAt >= 0 && provMenuAt < rows.length ? rows[provMenuAt] : null;
+}
+/**
+ * THE ENDPOINT BOX'S OWN KEYBOARD: Down/Up open the menu and walk it, Enter takes the highlighted row.
+ * **ENTER ONLY EVER TAKES A HIGHLIGHTED ROW** - never the first one - because a suggestion is not a
+ * restriction: an endpoint somebody typed and did not highlight is the one they meant, and a key that quietly
+ * replaced it would be the very thing the box refuses to be.
+ *
+ * **ESCAPE IS NOT HANDLED HERE ANY MORE** (2026-10-09): this menu is a LAYER on the one escape stack at the
+ * end of this file, ranked above the form it sits in, and a handler on this input was a SECOND answer to one
+ * press - it had to stopPropagation to keep the document's listeners out, which is the shape the stack
+ * replaces. Nothing about what Escape DOES here changed: it closes this menu rather than the form behind it.
+ */
+function provUrlKey(e) {
+  var key = e.key;
+  if (key === 'ArrowDown' || key === 'ArrowUp') {
+    if (!provMenuShown()) provMenuOpen();
+    provMenuMove(key === 'ArrowDown' ? 1 : -1);
+    e.preventDefault();
+    return;
+  }
+  if (key === 'Enter') {
+    var row = provMenuShown() ? provMenuRowAt() : null;
+    if (row) {
+      provServicePick(row.getAttribute('data-endpoint'));
+      e.preventDefault();
+    }
+    return;
+  }
+}
+/**
+ * **CHOOSING A SERVICE IS ONE ANSWER, NOT TWO** (Xiaohu, 2026-10-05): the endpoint in the box IS the
+ * service, so the key variable that goes with it follows it - "choosing one fills BOTH baseUrl and keyEnv".
+ *
+ * WHAT IS TYPED IS STILL WHAT COUNTS: a value that matches no suggestion changes nothing beyond the box,
+ * and a match marks BOTH fields as the person's own - so a later protocol press cannot clear a choice that
+ * was made deliberately (provTouched).
+ */
+function provServiceChosen() {
+  var typed = provValue('provurl');
+  var services = provProtocolServices(provProtocol);
+  for (var i = 0; i < services.length; i++) {
+    if (services[i].baseUrl !== typed) continue;
+    provTouched.provurl = true;
+    provTouched.provenv = true;
+    provSet('provenv', services[i].keyEnv);
+    return;
+  }
+}
+/**
+ * THE PROTOCOLS THE FORM OFFERS, in the server's order - plus, when it is not already there, THE PROTOCOL OF
+ * THE ENTRY BEING EDITED. An entry in the file is a fact: a form that cannot show what it is editing cannot
+ * edit it, and saving must write back the protocol it read rather than converting somebody's entry.
+ */
+function provProtocolNames(chosen) {
+  var names = provState && provState.protocols ? provState.protocols.slice() : [];
+  if (chosen && names.indexOf(chosen) === -1) names.push(chosen);
+  return names;
+}
+/**
+ * THE PLACEHOLDERS, which is where a default is STATED without being a value: an endpoint left empty means
+ * the protocol's own, so the box NAMES it instead of filling itself in and making a default look like
+ * something the person chose. A protocol that owns no endpoint but HAS SERVICES shows the FIRST SERVICE's
+ * endpoint - the openai protocol's first is OpenAI itself, https://api.openai.com/v1 - which is a fact about
+ * a service rather than a default the entry has. The same rule for the variable name, and for the numbers.
+ */
+function provPlaceholders(protocol) {
+  var info = provProtocolInfo(protocol);
+  var services = provProtocolServices(protocol);
+  var url = document.getElementById('provurl');
+  if (url) {
+    if (info.baseUrl) url.placeholder = info.baseUrl;
+    else if (services.length) url.placeholder = services[0].baseUrl;
+    else if (protocol === 'bedrock') url.placeholder = 'optional: the region and profile decide the endpoint unless one is named here';
+    else if (protocol === 'scripted') url.placeholder = 'not used: this protocol runs a script';
+    else url.placeholder = 'the endpoint this protocol is called at';
+  }
+  var env = document.getElementById('provenv');
+  if (env) {
+    if (info.keyEnv) env.placeholder = info.keyEnv;
+    else if (protocol === 'bedrock') env.placeholder = 'not used: bedrock resolves its credentials from the chain';
+    else if (protocol === 'scripted') env.placeholder = 'not used: this protocol reads no key';
+    else env.placeholder = 'not used by this protocol';
+  }
+  var model = document.getElementById('provmodel');
+  if (model) model.placeholder = PROV_MODEL_HINT[protocol] || 'the model id this provider is called with';
+  // **THE TWO NUMBERS** (Xiaohu, 2026-10-05), and their defaults are STATED rather than implied: the window's
+  // number comes from the answer, and the cap's default has no number to state - the adapter decides it, and
+  // openai sends none - so the box says that in words.
+  var d = provWindowDefault();
+  var ctx = document.getElementById('provmaxctx');
+  if (ctx) ctx.placeholder = d ? 'empty uses the default: ' + d + ' tokens' : 'empty uses the default';
+  var tok = document.getElementById('provmaxtok');
+  if (tok) tok.placeholder = "empty uses the provider's own default (the adapter decides)";
+}
+/**
+ * A PROTOCOL WAS CHOSEN: the untouched fields are CLEARED, the placeholders restated and the SUGGESTIONS
+ * redrawn for the protocol now in force. NOTHING IS WRITTEN AS A VALUE, which is the whole difference from
+ * a named service: the protocol's endpoint and variable are its own, and a person who wants this entry to
+ * carry them types them or picks a service.
+ */
+function provChangedProtocol(protocol) {
+  if (!provTouched.provmodel) provSet('provmodel', '');
+  if (!provTouched.provurl) provSet('provurl', '');
+  if (!provTouched.provenv) provSet('provenv', '');
+  provPlaceholders(protocol);
+  provDrawServices(protocol);
+}
+/** Watch one field, once per load: what the flag means is 'typed in since this form was filled in'. */
+function provWatchField(id) {
+  var el = document.getElementById(id);
+  if (el) el.oninput = function () { provTouched[id] = true; };
+}
+/**
+ * ONE BIT OF A ROW'S LINE, with a class of its own: the protocol, the model and the endpoint are three
+ * facts, so
+ * they are three elements rather than one string - which is also what lets a test read them apart.
+ */
+function provBit(cls, text) {
+  var s = document.createElement('span');
+  s.className = cls;
+  s.textContent = text;
+  return s;
+}
+/**
+ * ONE ROW OF THE LIST. It says what the answer carries and nothing more: the NAME, the PROTOCOL, the MODEL,
+ * and the endpoint when that entry has one. A key is nowhere in it, because a key is nowhere in the answer.
+ *
+ * THE RUNNING ONE IS MARKED TWICE - the words 'in use' and a class on the row - because colour alone is not
+ * something a screen reader can hear, and 'which model am I actually on' is the whole question this list
+ * exists to answer.
+ *
+ * THREE VERBS, and every row needs all three: 'use this' makes it the model new sessions run on, 'edit' opens
+ * it in the form, and 'delete' removes it - a list you can run from but never correct is a list that makes a
+ * typo permanent.
+ */
+function provListRow(entry, runningName) {
+  var inUse = entry.name === runningName;
+  var row = document.createElement('div');
+  row.className = 'provrow' + (inUse ? ' inuse' : '');
+  row.setAttribute('data-name', entry.name);
+  var head = document.createElement('div');
+  head.className = 'provrowhead';
+  head.appendChild(provBit('provrowname', entry.name));
+  if (inUse) head.appendChild(provBit('provrowuse', 'in use'));
+  row.appendChild(head);
+  var meta = document.createElement('div');
+  meta.className = 'provrowmeta';
+  meta.appendChild(provBit('provrowprotocol', entry.protocol));
+  meta.appendChild(document.createTextNode(' \u00b7 '));
+  meta.appendChild(provBit('provrowmodel', entry.model || 'no model saved'));
+  if (entry.baseUrl) {
+    meta.appendChild(document.createTextNode(' \u00b7 '));
+    meta.appendChild(provBit('provrowurl', entry.baseUrl));
+  }
+  // AND THE WINDOW IT WILL RUN WITH. Always present, because it is always true of the row: an entry that pins
+  // none runs on the default, and the row SAYS so with the number rather than leaving a gap. The cap is not
+  // shown here: it changes nothing about the window, and the form is where it is edited.
+  meta.appendChild(document.createTextNode(' \u00b7 '));
+  meta.appendChild(provBit('provrowwin', provWindowOf(entry)));
+  row.appendChild(meta);
+  var acts = document.createElement('div');
+  acts.className = 'provrowacts';
+  var use = document.createElement('button');
+  use.type = 'button';
+  use.className = 'provrowpick';
+  use.textContent = 'use this';
+  use.setAttribute('data-use', entry.name);
+  use.title = 'Make ' + entry.name + ' the model new sessions run on';
+  use.onclick = provUsePressed(entry.name);
+  acts.appendChild(use);
+  var edit = document.createElement('button');
+  edit.type = 'button';
+  edit.className = 'provrowpick';
+  edit.textContent = 'edit';
+  edit.setAttribute('data-edit', entry.name);
+  edit.title = 'Change ' + entry.name + ' in the form (its name too: that makes a new entry and removes this one)';
+  edit.onclick = provEditPressed(entry.name);
+  acts.appendChild(edit);
+  // THE ONE DESTRUCTIVE CONTROL HERE, and it carries the theme's danger colour for that reason (see
+  // .provrowdel in PANEL_CSS) AND asks before it acts (provDeleteWarning): nothing here can be undone, and
+  // the row it names is the only place that name is written down.
+  var del = document.createElement('button');
+  del.type = 'button';
+  del.className = 'provrowpick provrowdel';
+  del.textContent = 'delete';
+  del.setAttribute('data-delete', entry.name);
+  del.title = 'Remove ' + entry.name + ' from the configuration';
+  del.onclick = provDeletePressed(entry.name);
+  acts.appendChild(del);
+  row.appendChild(acts);
+  return row;
+}
+/** THE LIST, drawn from the answer: one row per saved entry, the running one marked. */
+function provDrawList(list, runningName) {
+  var box = document.getElementById('provlist');
+  if (!box) return;
+  box.textContent = '';
+  for (var i = 0; i < list.length; i++) {
+    box.appendChild(provListRow(list[i], runningName));
+  }
+}
+/**
+ * **'USE THIS': ONE ENTRY BECOMES THE MODEL NEW SESSIONS RUN ON** - and it answers AT ONCE, which is why it
+ * is not the write a save does.
+ *
+ * IT POSTS A ROUTE OF ITS OWN, /provider/default, which writes ONE field: the spec a new session is handed.
+ * THERE IS NOTHING TO VERIFY THERE, and that is the point rather than a shortcut - the entry is not touched,
+ * and it was verified when it was saved. Through POST /provider this call spent the ADAPTER'S TIMEOUT
+ * (measured at ~20s against an address nothing answers) before the row moved, so picking a row could look
+ * like nothing had happened. What comes back is the state, so the mark, the control's label and the list move
+ * together in one round trip, with no reload and nothing to wait for.
+ *
+ * THE ENTRY'S OWN FIELDS ARE NOT SENT - only the name - so a request that moves the default cannot drop an
+ * endpoint, a variable name or the key, none of which this page has ever held.
+ */
+async function provUse(name) {
+  var list = provState && provState.saved ? provState.saved : [];
+  var picked = null;
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].name === name) picked = list[i];
+  }
+  if (!picked) return;
+  if (!picked.model) {
+    // NOTHING TO POINT THE SPEC AT: 'name:' is not a model, and the route would refuse it anyway.
+    provNote('provmsg', 'no model is saved for ' + name + ': press edit and give it one', true);
+    return;
+  }
+  provNote('provmsg', 'making ' + name + ' the model new sessions run on\u2026', false);
+  var got = await provPost('/provider/default', { name: picked.name });
+  if (!got) return;
+  if (!got.ok) {
+    provFailed(got, 'the pick');
+    if (got.state) drawProvider(got.state);
+    return;
+  }
+  if (got.state) drawProvider(got.state);
+  // NOT 'verified' AND NOT 'not verified': this route makes no live call, so there is no verification to report
+  // - the entry's own answer was given when it was saved, and the row has carried it since.
+  provNote('provmsg', 'new sessions run on ' + (got.spec || picked.name), false);
+}
+/** ONE ROW'S 'use this', bound to the name it acts on. */
+function provUsePressed(name) {
+  return function () {
+    void provUse(name);
+  };
+}
+/**
+ * **'DELETE': THE ENTRY GOES, AND THE DEFAULT GOES WITH IT WHEN IT WAS THE DEFAULT**. The route answers
+ * 'clearedDefault', and the state that comes back with it is what redraws this section - so removing the
+ * model that was running leaves the sidebar reading 'add model' and the list showing what is left, with
+ * nothing dangling in the file.
+ *
+ * THE OTHER ENTRIES ARE NOT TOUCHED: one name leaves 'providers', and the route writes everything else back
+ * exactly as it read it.
+ *
+ * **IT ASKS FIRST**: this is destructive and there is no undo, so it goes through the same 'confirm' this
+ * page already uses for its other destructive controls (deleting a session, and the control at the bottom of
+ * this section in a dev checkout - WHICH IS NOT NAMED HERE ON PURPOSE: a release strips that control from
+ * these bytes by its own words, and a mention in a comment is enough to put the name back on the page.
+ * Measured: one such comment cost tests/loomd_close_test.ts its 'in prod there is NO control' assertion). One
+ * short line, naming the row - and when the row is the one new sessions run on, saying the extra thing that
+ * costs: there is no model until one is added.
+ */
+function provDeleteWarning(name) {
+  return 'Remove the model configuration "' + name + '" from the config file?' +
+    (name === provRunningName()
+      ? ' It is the one new sessions run on, so there will be no model until you add one.'
+      : ' The other configurations are not touched.');
+}
+async function provDelete(name) {
+  if (!confirm(provDeleteWarning(name))) return;
+  provNote('provmsg', 'deleting ' + name + '\u2026', false);
+  var got = await provPost('/provider/delete', { name: name });
+  if (!got) return;
+  if (!got.ok) {
+    provFailed(got, 'the delete');
+    if (got.state) drawProvider(got.state);
+    return;
+  }
+  // A FORM ADDRESSED TO THE ENTRY THAT JUST WENT IS CLOSED, or saving it would put that entry back into
+  // existence under a name somebody has just removed.
+  if (provName === name) {
+    provFormOpen = false;
+    provName = null;
+  }
+  if (got.state) drawProvider(got.state);
+  provNote(
+    'provmsg',
+    got.clearedDefault
+      ? 'deleted ' + name + ' \u2014 new sessions have no model now'
+      : 'deleted ' + name + (got.spec ? ' \u2014 new sessions still run on ' + got.spec : ''),
+    false,
+  );
+}
+/** ONE ROW'S 'delete', bound to the name it acts on. */
+function provDeletePressed(name) {
+  return function () {
+    void provDelete(name);
+  };
+}
+/**
+ * ONE ROW'S 'edit': the form says what that entry says, and the name it saves under is THAT entry's name. A
+ * form filled from an entry is NOT a new one, so the name box stops following the model box here: an edit
+ * that renamed itself because the model changed would be a new entry rather than a correction.
+ */
+function provEditPressed(name) {
+  return function () {
+    var list = provState && provState.saved ? provState.saved : [];
+    var picked = null;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].name === name) picked = list[i];
+    }
+    if (!picked) return;
+    provFormOpen = true;
+    provName = picked.name;
+    // A PICK IS A FRESH STATEMENT about the boxes: what was in them before is not 'typed since the form was
+    // filled in', so a protocol button pressed after an edit may move them again.
+    provTouched = {};
+    provSet('provname', picked.name);
+    // **THE ENTRY'S OWN PROTOCOL IS KEPT, and the name box says the name it already has** - so a save that
+    // changes nothing puts the entry back exactly as it was, and a save that changes the MODEL is still the
+    // same entry (a save that changes the NAME is a rename: see provSave).
+    provProtocol = picked.protocol;
+    provSet('provmodel', picked.model || '');
+    provSet('provurl', picked.baseUrl || '');
+    provSet('provenv', picked.keyEnv || '');
+    provSet('provmaxctx', picked.maxContext ? String(picked.maxContext) : '');
+    provSet('provmaxtok', picked.maxTokens ? String(picked.maxTokens) : '');
+    provDrawProtocols(provProtocol);
+    provDrawServices(provProtocol);
+    provProtocolBits();
+    provPlaceholders(provProtocol);
+    provApplyView();
+    // THE SAME AS 'add model' (provFocusForm): 'edit' is a press that says 'here', so the caret lands in the
+    // form it opened rather than staying wherever the list left it.
+    provFocusForm();
+  };
+}
+/**
+ * **'ADD MODEL'**: the form, EMPTY, addressed to a name that does not exist yet, so a save from here CREATES
+ * an entry and leaves every other one alone.
+ *
+ * A FORM THAT IS ALREADY A NEW ENTRY IS LEFT AS IT IS. This is also what the settings page shows when nothing
+ * is configured, and neither door may throw away what somebody typed into a new entry they have not saved yet.
+ * The test is provName being null, which is the same condition the name box follows the model box under.
+ */
+function provStartAdd() {
+  if (provName !== null) {
+    provName = null;
+    provTouched = {};
+    provSet('provname', '');
+    provSet('provmodel', '');
+    provSet('provurl', '');
+    provSet('provenv', '');
+    // AND THE WINDOW, which belongs to the ENTRY: a new one starts with none rather than inheriting the last
+    // entry's - the same rule the endpoint and the variable name already follow here.
+    provSet('provmaxctx', '');
+    provSet('provmaxtok', '');
+    provChangedProtocol(provProtocol);
+  }
+  provFormOpen = true;
+  provApplyView();
+  // A PRESS THAT OPENS THE FORM PUTS THE CARET IN IT: 'add model' is somebody saying 'let me type', and a
+  // keyboard user who pressed it must not have to travel from the top of the page down to the box. The one
+  // state that opens the form WITHOUT a press is a machine with nothing configured (provApplyView), and that
+  // path does not come through here - so arriving at /settings never steals the caret.
+  provFocusForm();
+}
+/** THE CARET'S PLACE: the form's FIRST box, because the form is what the press was about. */
+function provFocusForm() {
+  var box = document.getElementById('provname');
+  if (box && box.focus) box.focus();
+}
+/**
+ * **CANCEL: THE DRAFT GOES AND THE STORED ENTRY IS UNTOUCHED** (Xiaohu, 2026-10-05: 'there must be a way to
+ * abandon an edit').
+ *
+ * IT SENDS NOTHING - there is no request in it at all, so the file cannot have changed - and the form is
+ * re-filled from the answer the page already holds, which is what makes the NEXT 'edit' of that row open the
+ * STORED entry rather than the abandoned draft. Esc calls this too (the keydown at the end of this section):
+ * the button is the phone's way out and the key is the desktop's, which is the rename dialog's own rule.
+ *
+ * NOTHING HAPPENS WITH NO LIST TO GO BACK TO: with nothing configured the form IS the page (provApplyView),
+ * so there is no view to return to and the button is not even drawn.
+ */
+function provCancel() {
+  if (!provFormOpen || !provListable()) return;
+  provFormOpen = false;
+  provName = null;
+  provTouched = {};
+  if (provState) drawProvider(provState);
+  else provApplyView();
+}
+/**
+ * **THE NAME BOX FOLLOWS THE MODEL BOX**, and only while the form is NOT addressed to an entry that already
+ * exists: the model id is the identity a person has in hand, so a second save of a second model cannot land
+ * on the first entry. The box is editable and typing in it is final: the flag provTouched.provname is what
+ * stops the model box from writing over a name somebody chose.
+ */
+function provNameFromModel() {
+  if (provName !== null || provTouched.provname) return;
+  provSet('provname', provValue('provmodel'));
+}
+/**
+ * THE PROTOCOLS, AS A LIST of pressable buttons - never a 'select': on a phone a select is a modal the
+ * keyboard fights with. The chosen one carries 'on', which is the ONLY thing that says which is chosen: a
+ * press rebuilds the whole list, so nothing may depend on a button staying in place.
+ *
+ * THE LABEL IS THE PROTOCOL ITSELF, which is the same word the config file's field holds - so what is
+ * pressed and what is written are one thing, and there is nothing to translate.
+ */
+function provDrawProtocols(chosen) {
+  var box = document.getElementById('provprotocols');
+  if (!box) return;
+  box.textContent = '';
+  var names = provProtocolNames(chosen);
+  for (var i = 0; i < names.length; i++) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'provprotocol' + (names[i] === chosen ? ' on' : '');
+    b.textContent = names[i];
+    b.setAttribute('data-protocol', names[i]);
+    b.setAttribute('data-focus', 'provprotocol ' + names[i]);
+    b.onclick = provProtocolPressed(names[i]);
+    box.appendChild(b);
+  }
+}
+function provProtocolPressed(protocol) {
+  return function () {
+    // A PRESS ON THE PROTOCOL THAT IS ALREADY ON CHANGES NOTHING: its defaults are already in force, and a
+    // press under somebody's finger must not wipe the model box they were in the middle of filling in.
+    var same = protocol === provProtocol;
+    provProtocol = protocol;
+    provDrawProtocols(protocol);
+    provProtocolBits();
+    if (same) {
+      provPlaceholders(protocol);
+      provDrawServices(protocol);
+    } else {
+      provChangedProtocol(protocol);
+    }
+  };
+}
+/**
+ * BEDROCK HAS NOTHING TO TYPE, so the key fields give way to the diagnostics: which profile and region this
+ * entry pins, and - pressing Verify, which is the same button on every protocol - whether the AWS chain
+ * actually resolves. The static half is drawn from the state; the chain check is a call, because it can reach SSO and
+ * the network and a page load should not wait on that.
+ */
+function provProtocolBits() {
+  var bedrock = provProtocol === 'bedrock';
+  provShow('provkeys', !bedrock);
+  provShow('provbedrock', bedrock);
+  // THE ENDPOINT IS THE POINT FOR ONE PROTOCOL: openai is 'aim at a server of your own', so the field it needs
+  // is marked. bedrock's address comes from its region, and every other protocol has a default of its own.
+  var url = document.getElementById('provurl');
+  if (url) url.className = 'provfield' + (provProtocol === 'openai' ? ' point' : '');
+  var box = document.getElementById('provbedrock');
+  if (!bedrock || !box) return;
+  var b = provState && provState.bedrock ? provState.bedrock : {};
+  var bits = [];
+  bits.push(b.profile ? 'profile ' + b.profile : 'profile (from the credential chain)');
+  bits.push(b.region ? 'region ' + b.region : 'region (resolved on this machine)');
+  if (b.endpoint) bits.push('endpoint ' + b.endpoint);
+  bits.push('Verify asks the chain whether it resolves');
+  box.textContent = 'aws  ' + bits.join('   ');
+  box.hidden = false;
+}
+/**
+ * ONE DRAW, from the page's own embedded answer or from a fetch: the control's label, the empty state, the
+ * warnings and notices, the list, the form, and the key as SET / NOT SET.
+ *
+ * THE LABEL IS THE STATE. 'model: <name>' or 'add model' is what the sidebar says without being opened,
+ * which is the same always-worth-it item the terminal greeting answers ('am I pointed at the right thing').
+ */
+function drawProvider(state) {
+  if (!state) return;
+  provState = state;
+  var btn = document.getElementById('provbtn');
+  if (btn) {
+    // **'add model' WHEN THERE IS NOTHING, 'model: <name>' WHEN THERE IS**. The label is still the state; the
+    // empty one is a NOUN PHRASE FOR A PLACE, because pressing it goes to /settings rather than opening
+    // anything here.
+    btn.textContent = state.label ? 'model: ' + state.label : 'add model';
+    btn.title = state.running
+      ? 'Every new session runs on ' + state.running.spec +
+        ' (the config file). Press to change it.'
+      : 'No model is configured yet, and a new session needs one. Press to add one.';
+  }
+  provNote('provempty', state.empty || '', false);
+  provNote('provwarn', state.warning || '', true);
+  // THE NOTICES, verbatim from the server: one of them says a variable the entry names is beating the key in
+  // the file. The page prints them rather than inventing a sentence of its own about the same fact.
+  var notices = document.getElementById('provnotices');
+  if (notices) {
+    notices.textContent = '';
+    for (var i = 0; i < (state.notices || []).length; i++) {
+      var note = document.createElement('p');
+      note.className = 'provnote';
+      note.textContent = state.notices[i];
+      notices.appendChild(note);
+    }
+  }
+  var e = state.entry;
+  // **THE LIST IS DRAWN ON EVERY ANSWER**, with the running entry marked: it is the thing a save or a 'use
+  // this' has just changed.
+  provDrawList(state.saved || [], provRunningName());
+  // AND THE FORM, which is filled from the entry the answer NAMES - unless that form is OPEN, in which case it
+  // is somebody's draft. That guard is what stops a REFUSED save's own answer from clearing the name and the
+  // model the person is in the middle of correcting.
+  if (!provFormOpen) {
+    // THE NAME THIS FORM IS ADDRESSED TO: a name from the answer means an entry that EXISTS, and null means a
+    // new one - which is the condition the name box follows the model box under (see provNameFromModel).
+    provName = e && e.name ? e.name : null;
+    if (e && e.protocol) {
+      // **AN ENTRY'S OWN PROTOCOL IS KEPT**: what is in the file is a fact, and a save from this form writes
+      // THAT
+      // back rather than quietly converting somebody's entry.
+      provProtocol = e.protocol;
+    } else if (!provProtocol || provProtocolNames(provProtocol).indexOf(provProtocol) === -1) {
+      // KEEP THE CHOICE A PERSON MADE through a redraw that is not about the form, and otherwise land on the
+      // first protocol the server offers.
+      provProtocol = provProtocolNames(null)[0] || null;
+    }
+    provDrawProtocols(provProtocol);
+    provDrawServices(provProtocol);
+    provSet('provname', e && e.name ? e.name : '');
+    provSet('provmodel', e ? e.model : '');
+    provSet('provurl', e && e.baseUrl ? e.baseUrl : '');
+    provSet('provenv', e && e.keyEnv ? e.keyEnv : '');
+    // AN EMPTY BOX MEANS THE ENTRY DOES NOT PIN ONE, so an entry without a window shows an empty box rather
+    // than the default written in as if somebody had chosen it.
+    provSet('provmaxctx', e && e.maxContext ? String(e.maxContext) : '');
+    provSet('provmaxtok', e && e.maxTokens ? String(e.maxTokens) : '');
+  }
+  // THE KEY, AS SET / NOT SET, and NO VALUE EXISTS TO SHOW - there is nowhere in the answer for one and
+  // nowhere in the config to read one from (2026-10-05: the file holds a variable NAME). TWO FACTS ARE SAID
+  // and the second is the actionable one: WHICH VARIABLE, and whether it RESOLVED. 'the environment' is where
+  // a key lives, so 'not set yet' has to say where to put it rather than leave somebody hunting for a box
+  // that does not exist any more.
+  var keyVar = state.key && state.key.varName ? state.key.varName : '';
+  provNote(
+    'provkeystate',
+    state.key && state.key.set
+      ? 'key set \u2014 ' + state.key.where + (keyVar ? ' (' + keyVar + ')' : '')
+      : 'no key set yet' + (keyVar ? ' \u2014 start loomd with ' + keyVar + ' in its environment' : ''),
+    false,
+  );
+  // A DRAW IS A FRESH FORM, unless the form is OPEN: what somebody has typed into an open form stays 'theirs',
+  // so a protocol press after a draw still cannot move it. The placeholders that state each protocol's own
+  // defaults are set from the state that just arrived either way.
+  if (!provFormOpen) provTouched = {};
+  provPlaceholders(provProtocol);
+  provProtocolBits();
+  // THE MACHINE'S OWN BOX IS NOT DRAWN FROM HERE: it belongs to the daemon rather than to this form, and it
+  // is filled once at load by the dev-only half of this script (daemonBind above). A release has neither.
+  // **A DRAW NEVER NAVIGATES** - only provLoad does, and only on the first run. The hint beside the control is
+  // drawn from this same answer, so the two cannot disagree about whether a model is configured.
+  provShow('provhint', !!state.empty);
+  provApplyView();
+}
+/**
+ * POST, read as JSON, and NEVER a key in a URL: every write here travels in a body. Returns the parsed
+ * object, or null when there was no usable answer - in which case this has already said so on the page.
+ *
+ * authedFetch first, as the panel's poll does: a 401 is a lost cookie, and it is answered by RENEWING the
+ * session rather than by reading a 401 body as JSON - which would turn 'log in again' into 'the server
+ * refused'.
+ */
+async function provPost(path, body) {
+  var res;
+  try {
+    res = await authedFetch(path, body === null ? { method: 'POST' } : {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch (e) {
+    provNote('provmsg', 'loomd did not answer', true);
+    return null;
+  }
+  if (res === null) return null;
+  var got = {};
+  try { got = await res.json(); } catch (e) { got = {}; }
+  return got;
+}
+/** What to say about an answer that is not ok, in one place: the server's reason, or the status. */
+function provFailed(got, what) {
+  var reason = got && got.reason ? got.reason : 'the server refused it';
+  provNote('provmsg', what + ' did not work: ' + reason, true);
+}
+/** 'verified' or 'saved, but not verified: why' - NEVER merely 'saved'. */
+function provSaid(got) {
+  if (got.status === 'verified') {
+    return 'verified' + (got.said ? ' \u2014 the model answered: ' + got.said : '');
+  }
+  var why = got.reason || (got.lines && got.lines.length ? got.lines.join(' ') : 'no answer');
+  return 'saved, but not verified: ' + why;
+}
+/** ONE PRESS: the config, then the key if one was typed, and the LAST live call is the word shown. */
+async function provSave() {
+  // **A SAVE IS ADDRESSED BY THE NAME BOX, AND AN EMPTY ONE IS REFUSED HERE**. The wire's own fallback is
+  // what made two saves collide: with no name in the body the route addresses the entry the file's default
+  // already names - or the PROTOCOL - so adding a second model OVERWROTE the first. The name is what stops
+  // that,
+  // so it is required on this side of the wire rather than left to that fallback.
+  var name = provValue('provname');
+  if (!name) {
+    provNote('provmsg', 'a name is required: it is how this entry is saved, and what the list calls it', true);
+    return;
+  }
+  var model = provValue('provmodel');
+  if (!model) {
+    provNote('provmsg', 'a model name is required', true);
+    return;
+  }
+  // **THE openai PROTOCOL OWNS NO ENDPOINT, SO THE FORM DEMANDS ONE**. Without this the save writes an entry
+  // that cannot run, and the person finds out at the next session instead - the worst place to learn it. The
+  // suggestions make it one press, and nothing here fills it in for them: a URL in the file is a value
+  // somebody chose. A protocol whose adapter calls its own URL needs nothing here.
+  if (provProtocol === 'openai' && !provValue('provurl')) {
+    provNote(
+      'provmsg',
+      'an endpoint is required: the openai protocol owns none, so this entry would have nothing to call - pick a suggestion or type your own',
+      true,
+    );
+    return;
+  }
+  // THE KEY IS A NAME AND TRAVELS AS ONE (2026-10-05): this form holds no secret, so a save sends none, and
+  // there is no second request to make afterwards. An EMPTY keyEnv box is sent as an empty string, which the
+  // route reads as 'clear this field' - the entry then names no variable and the PROTOCOL's own is used,
+  // which is exactly what an empty box means.
+  // **ADDING A MODEL MAKES IT THE RUNNING ONE; EDITING ONE LEAVES THE RUNNING ONE ALONE**. 'What should new
+  // sessions run on' has two different answers here: somebody ADDING an entry means to use it, and somebody
+  // correcting an entry that is NOT running must not silently switch the machine over to it. So the default
+  // moves when this save is ADDING (the form is not addressed to an entry that exists), or when it is
+  // RENAMING the entry that IS running - where leaving it alone would leave the default naming a name the
+  // rename is about to remove.
+  var adding = provName === null;
+  var renaming = provName !== null && provName !== name;
+  var movesDefault = adding || (renaming && provName === provRunningName());
+  provNote('provmsg', 'saving\u2026', false);
+  var got = await provPost('/provider', {
+    name: name,
+    protocol: provProtocol,
+    model: model,
+    baseUrl: provValue('provurl'),
+    keyEnv: provValue('provenv'),
+    // **THE ENTRY'S TWO NUMBERS TRAVEL AS TYPED**: an empty box is sent as '' and CLEARS the field - the entry
+    // then does not choose, which is a different thing from choosing the default - and anything that is not a
+    // whole positive count comes back refused by the route, in its own words, rather than being stored as
+    // something a session would then have to interpret.
+    maxContext: provValue('provmaxctx'),
+    maxTokens: provValue('provmaxtok'),
+    // **WHETHER THIS SAVE MOVES THE DEFAULT IS THE PAGE'S DECISION, SENT WITH THE REQUEST**. The server
+    // writes the file's default unless it is told otherwise, so the intent travels here rather than being
+    // inferred there: adding an entry (or renaming the running one) sends true, an edit sends false.
+    setDefault: movesDefault,
+  });
+  if (!got) return;
+  if (!got.ok) {
+    provFailed(got, 'the save');
+    if (got.state) drawProvider(got.state);
+    return;
+  }
+  // ONE REQUEST, AND IT IS THE WHOLE SAVE. It used to be two - the config, then a write of the pasted value on
+  // its own - because a secret had to be kept out of the config body. The variable's NAME is an ordinary field
+  // and travels with the endpoint beside it, so there is no second half to fail alone and nothing to clear
+  // afterwards.
+  // **A RENAME IS A NEW ENTRY PLUS A REMOVAL OF THE OLD ONE, IN THAT ORDER**. The save above already wrote
+  // the name in the box - and moved the file's default onto it - so what is left is the entry this form was
+  // OPENED from, held in provName. IN THIS ORDER because the two cannot be one request: the default already
+  // names the new entry, so nothing dangles, and a failure down here leaves the old entry in place rather
+  // than losing both. The answer says which of the two happened.
+  var renamed = provName !== null && provName !== name ? provName : null;
+  if (renamed) {
+    var gone = await provPost('/provider/delete', { name: renamed });
+    if (!gone) return;
+    if (!gone.ok) {
+      provFailed(gone, 'the rename');
+      provNote('provmsg', 'the new entry ' + name + ' is saved; ' + renamed + ' is still there', true);
+      if (gone.state) drawProvider(gone.state);
+      return;
+    }
+    if (gone.state) got.state = gone.state;
+  }
+  // **A SAVE CLOSES THE FORM AND GOES BACK TO THE LIST**. The entry it wrote is IN that list, and WHICHEVER
+  // entry runs is still marked - the save moved the default only if it was adding one (see movesDefault), so
+  // an edit leaves the mark exactly where it was and this draw shows that.
+  provFormOpen = false;
+  if (got.state) drawProvider(got.state);
+  else provApplyView();
+  // AND WHAT THE SAVE MADE RUNNING IS NAMED, because 'did pressing this change the model I run on' is the
+  // whole question the list exists to answer - and an EDIT says the opposite in the same breath, so nobody
+  // has to work out that the running model did NOT move. The spec is what a NEW session would get, which is
+  // also what was just verified, and a RENAME says which of the two entries it left behind.
+  var runs = got.spec
+    ? (movesDefault ? ' \u2014 new sessions run on ' + got.spec : ' \u2014 new sessions still run on ' + got.spec)
+    : '';
+  provNote(
+    'provmsg',
+    provSaid(got) + runs + (renamed ? ' (created ' + name + ', removed ' + renamed + ')' : ''),
+    got.status !== 'verified',
+  );
+}
+/** THE VERIFY BUTTON: the same minimal live call a save ends with, on its own - and for bedrock, the chain
+ *  check, which is what 'does this work' means for the one protocol with nothing to type. */
+async function provVerify() {
+  provNote('provmsg', 'verifying\u2026', false);
+  var got = await provPost('/provider/verify', null);
+  if (!got) return;
+  var lines = got.lines && got.lines.length ? ' (' + got.lines.join(' ') + ')' : '';
+  provNote(
+    'provmsg',
+    got.status === 'verified'
+      ? 'verified' + (got.said ? ' \u2014 the model answered: ' + got.said : lines)
+      : 'not verified: ' + (got.reason || 'no answer') + lines,
+    got.status !== 'verified',
+  );
+  if (got.state) drawProvider(got.state);
+}
+/**
+ * THE PAGE'S OWN LOAD, once: paint the answer the server embedded, then confirm it against the server.
+ *
+ * NOT A POLL, unlike the session list: the configuration is not something that changes under you every three
+ * seconds, and the one thing that does change it is a save on THIS page, which redraws from its own answer.
+ */
+function provLoad() {
+  if (!PROVIDER_BOOT) return;
+  drawProvider(PROVIDER_BOOT);
+  // **THE FIRST RUN IS A NAVIGATION AND NOT A DIALOG**: an answer with no saved entry AND nothing resolving
+  // is a machine that cannot start a session, so the page SENDS the person to /settings rather than opening
+  // something over what they were reading. It happens from the EMBEDDED state at first paint, so it is the
+  // first thing they see rather than the third, and /settings is not sent to itself.
+  if (provNothingConfigured() && !provOnSettings()) {
+    if (location.replace) location.replace('/settings');
+    else location.href = '/settings';
+    return;
+  }
+  // AND THE ANSWER IS CONFIRMED ON THE PAGE THAT LIVES OFF IT: the tab may have been open across a save in
+  // another one, and somebody who came here to change the model is entitled to see the model as it is NOW.
+  // A load of any OTHER page still makes no request for this: the answer it shows is the one the server
+  // embedded, and nothing on that page can change it without a save.
+  if (provOnSettings()) provRefresh();
+}
+/**
+ * THE SAME QUESTION ASKED AGAIN, from /settings: that page carries the state the server had when it was
+ * SERVED, and a tab left open across a save in another one would otherwise show the model it was born with.
+ *
+ * A FAILURE SAYS NOTHING: the value on screen came from the server and is still the best answer available,
+ * and emptying the form would say less rather than more.
+ */
+function provRefresh() {
+  authedFetch('/provider').then(function (res) {
+    if (res === null) return null;
+    return res.json();
+  }).then(function (state) {
+    if (state) drawProvider(state);
+  }).catch(function () {
+    /* see above */
+  });
+}
+/**
+ * ==================================================================================================
+ * THE PHONE'S SCRIPT IS GONE (2026-10-05), and this is where it was.
+ *
+ * It was the desktop half of pairing: 'show a code' POSTed /pair and drew what came back -- the server's
+ * QR SVG, the digits and the address. The 2026-10-05 deletion (d679ecb) took POST /pair away with the
+ * rest of the server half (a code is minted on loomd's own terminal now, pair_code.ts, and NO route
+ * shows one), so the fetch made here could only ever be answered with a refusal: the success half was
+ * unreachable code.
+ *
+ * WHY THIS NOTE OUTLIVES THE CODE, at length: that success half held the ONE MARKUP SINK on this page --
+ * the QR div, handed the svg field of the response as markup -- and it was NOT exemptible. That svg was
+ * the BODY OF A RESPONSE and not a literal of ours, so an outside byte could reach the sink; and a
+ * deleted endpoint makes a sink UNREACHABLE, never SAFE, because nothing at the sink can tell a route
+ * that was deleted from one somebody puts back. Two tests scan this script for that kind of assignment,
+ * and they were right to refuse it.
+ *
+ * THE RULE FOR WHATEVER REPLACES IT: a drawing that arrives as a string gets built as NODES --
+ * document.createElementNS plus textContent for the SVG case -- and never parsed as markup. The
+ * the settings page's half went with it in the same sweep: #pairbtn, #pairbox, #pairmsg and their rules
+ * (#pairbox, .pairqr, .paircode, and #pairbtn in the offers' selector) are DELETED - a control for a route
+ * that is gone is a lie on screen, and half a feature is worse than none. **AND THE PHONE'S SECTION WENT
+ * AFTER THEM** (2026-10-05): it had come down to one paragraph saying the code is printed in the terminal,
+ * and the pairing page now says that itself and re-prints the live code on request - so the section, its
+ * words and the /settings/phone name it had are all gone rather than left standing as a second address.
+ * ==================================================================================================
+ */
+var provButton = document.getElementById('provbtn');
+keepFocus(provButton);
+// NO CLICK HANDLER ON THE CONTROL: it is an ANCHOR to /settings, so the browser does the navigating and
+// cmd-click, middle-click and 'copy link address' all work. There is nothing to do first.
+var provSaveButton = document.getElementById('provsave');
+keepFocus(provSaveButton);
+if (provSaveButton) {
+  provSaveButton.title = 'Saves this entry and makes it the model new sessions run on';
+  provSaveButton.onclick = function () {
+    void provSave();
+  };
+}
+var provAddButton = document.getElementById('provadd');
+keepFocus(provAddButton);
+if (provAddButton) {
+  provAddButton.onclick = function () {
+    provStartAdd();
+  };
+}
+// THE OTHER END OF THE FORM: cancel is the way OUT of a draft, and it is a BUTTON rather than only a key
+// because a phone has no Escape. It cannot touch the file (provCancel sends nothing) and it is drawn only
+// when there is a list to go back to.
+var provCancelButton = document.getElementById('provcancel');
+keepFocus(provCancelButton);
+if (provCancelButton) {
+  provCancelButton.onclick = function () {
+    provCancel();
+  };
+}
+// AND ESC IS THE DESKTOP'S HALF OF THE SAME THING - registered as a LAYER at the end of this script, not as a
+// listener here. Escape is decided in ONE place (escLayers), and this form ranks UNDER the drawer and under
+// the endpoint menu. The check that used to stand here ("stands down while the DRAWER is open") said the same
+// thing in its own words, and it is the shape of the bug the stack replaced: one key, two listeners, two files,
+// and no order between them except the order they happened to be added in.
+// EVERY FIELD A PROTOCOL WOULD CLEAR IS WATCHED, once, here: that flag is the whole of 'untouched follows
+// the protocol' - without it a protocol button could not clear a field nobody had typed in.
+for (var provWatchIndex = 0; provWatchIndex < PROV_PROTOCOL_FIELDS.length; provWatchIndex++) {
+  provWatchField(PROV_PROTOCOL_FIELDS[provWatchIndex]);
+}
+// **THE ENDPOINT BOX IS WATCHED TWICE OVER TOO**, for the same reason as the model box below: 'typed in' is
+// what keeps a protocol press off it, and a value the server SUGGESTED carries the key variable that goes
+// with it (provServiceChosen) - the coupling, expressed once. **AND IT OPENS ITS OWN MENU** - on typing and
+// on focus, which is what a box carrying presets is for - while the CARET STAYS IN THE BOX (the rows never
+// take it; provUrlKey says what the keys do).
+var provUrlBox = document.getElementById('provurl');
+if (provUrlBox) {
+  provUrlBox.oninput = function () {
+    provTouched.provurl = true;
+    provServiceChosen();
+    provMenuOpen();
+  };
+  provUrlBox.onfocus = function () {
+    provMenuOpen();
+  };
+  provUrlBox.onkeydown = provUrlKey;
+}
+// AND A PRESS ANYWHERE ELSE CLOSES IT, by the panel's own click-away walk and stopped at the box and the
+// menu: a suggestion list still up while somebody has moved on to the next field is covering the field they
+// moved to (which is exactly what the native popup did - see the menu's note above).
+document.addEventListener('click', function (e) {
+  if (!provMenuShown()) return;
+  var menu = document.getElementById('provservicemenu');
+  var box = document.getElementById('provurl');
+  for (var n = e.target; n; n = n.parentNode) {
+    if (n === menu || n === box) return;
+  }
+  provMenuClose();
+});
+// **THE MODEL BOX IS WATCHED TWICE OVER**, and this REPLACES the plain watch the loop above just installed on
+// it: one handler, two jobs - 'typed in' is still what keeps a protocol change off the box, and the model
+// id is
+// what a NEW entry is named after (provNameFromModel). The name box itself is watched the ordinary way: what
+// is typed in it is the person's own, and provNameFromModel never writes over it again.
+var provModelBox = document.getElementById('provmodel');
+if (provModelBox) {
+  provModelBox.oninput = function () {
+    provTouched.provmodel = true;
+    provNameFromModel();
+  };
+}
+var provNameBox = document.getElementById('provname');
+if (provNameBox) {
+  provNameBox.oninput = function () {
+    provTouched.provname = true;
+  };
+}
+var provVerifyButton = document.getElementById('provverify');
+keepFocus(provVerifyButton);
+if (provVerifyButton) {
+  provVerifyButton.onclick = function () {
+    void provVerify();
+  };
+}
+/* loomd-dev-only */
+daemonBind();
+/* /loomd-dev-only */
+provLoad();
+
+/* ==================================================================================================
+ * THE DEVICES, AND TAKING ONE BACK (docs/remote-access.md 7.6; built 2026-10-06).
+ *
+ * ONE PLACE, AND IT IS A PLACE: /settings/devices is the same document as /settings - a third address,
+ * exactly the way /settings/models is the model section's - so the list can be linked to, reloaded and
+ * reached by Back. THE PAGE'S OWN TWO PARAGRAPHS ARE IN THE SERVED BYTES rather than written here
+ * (settings_page.ts), which is the point of them: a person whose script never runs still reads what revoking
+ * does and does not do, and this script only ever adds the list and the buttons.
+ *
+ * THE THREE ROUTES IT TALKS TO are page-agnostic (loomd/devices_api.ts): GET /devices once at load, and the
+ * two writes. EVERY ANSWER TO A WRITE CARRIES THE NEW LIST, so nothing here guesses what is left - it draws
+ * the state the server has just built, and that is the same projection the load gets.
+ *
+ * NOT A POLL, and not embedded either. The list changes when somebody acts ON THIS PAGE, and every act
+ * redraws from its own answer; a phone pairing in another tab is a reason to reload, not a reason to ask
+ * loomd for the same table forty times a minute. (The model's state IS embedded because a machine with
+ * nothing configured has to open a form on first paint without waiting; an empty device list is a sentence,
+ * so there is no such state to win here.)
+ *
+ * IT NEVER DECIDES WHETHER A DEVICE IS STILL ACCEPTED. Every row carries 'live', answered by the same
+ * function the GUARD answers with (devices.ts isLive), and the button is drawn from that - a page that
+ * re-derived it from a timestamp would be a second answer to the one question this section exists to settle.
+ *
+ * NOTHING HERE SETS data-focus, and the reason is the panel's own focus trick failing rather than being
+ * skipped: the control a keyboard user just pressed is the one a revoke REMOVES, so there is nothing to hand
+ * focus back to, and the only other redraw happens at load with nothing focused.
+ * ==================================================================================================
+ */
+// THE LAST ANSWER, so anything that has to redraw has one to draw from.
+var devState = null;
+/** THE ROW'S OWN SENTENCE: when it was paired, when it was last heard from - or when it was taken away - and
+ *  where its last request came from. ABSOLUTE for the two moments that identify a device (began's own reason:
+ *  a relative phrase reads as recency, so two devices would look equally new) and RELATIVE for 'last used',
+ *  which is a recency question. An address is EVIDENCE and never an identity: behind a tunnel the peer
+ *  address is loopback (devices.ts says so on the field), and the tooltip says it on the row. */
+function devWords(d) {
+  var parts = ['paired ' + began(d.createdAt)];
+  parts.push(d.live
+    ? (d.lastSeenAt ? 'last used ' + since(d.lastSeenAt) : 'never used yet')
+    : 'revoked ' + began(d.revokedAt) + ' - no longer accepted');
+  parts.push(d.lastIp ? 'seen from ' + d.lastIp : 'no address recorded');
+  return parts.join(' · ');
+}
+/**
+ * ONE ROW: the label, the sentence above it, and - ONLY while this machine still accepts the device - the one
+ * verb that changes it.
+ *
+ * THE ROW THAT IS ASKING IS MARKED TWICE, a brighter border and the words 'this device', for the reason the
+ * running model row is marked twice: 'which one is making this request' is 7.6's own question, and it is
+ * also the row whose revocation is a LOGOUT, which is precisely what a person has to be able to see before
+ * pressing.
+ */
+function devRow(d) {
+  var row = document.createElement('div');
+  // A REVOKED ROW IS MARKED BY ITS OWN CLASS, which is what makes it look like the record it is - a muted
+  // name and a dashed border (.devrow.gone, PANEL_CSS) - rather than like a live row that happens to be
+  // missing a button.
+  // The border and the absent button say the same thing twice, which is what makes it readable without
+  // colour. Caught in the first phone screenshot at 390x844, where the revoked row was styled as a live one.
+  row.className = 'devrow' + (d.live ? '' : ' gone') + (d.current ? ' here' : '');
+  var main = document.createElement('div');
+  main.className = 'devrowmain';
+  var head = document.createElement('div');
+  head.className = 'devrowhead';
+  var name = document.createElement('span');
+  name.className = 'devrowname';
+  name.textContent = d.label || 'unnamed device';
+  head.appendChild(name);
+  if (d.current) {
+    var you = document.createElement('span');
+    you.className = 'devrowyou';
+    you.textContent = 'this device';
+    head.appendChild(you);
+  }
+  main.appendChild(head);
+  var meta = document.createElement('div');
+  meta.className = 'devrowmeta';
+  meta.textContent = devWords(d);
+  meta.title = 'The address is where the last request came from. Behind a tunnel that address is the tunnel, not the phone: it is evidence, and never an identity.';
+  main.appendChild(meta);
+  row.appendChild(main);
+  // A REVOKED ROW CARRIES NO BUTTON, and that is not a disabled control being hidden - there is nothing left
+  // to revoke, and the row says 'no longer accepted' in words above. A disabled button here would be a
+  // control whose only story is that it used to do something.
+  if (!d.live) return row;
+  var acts = document.createElement('div');
+  acts.className = 'devrowacts';
+  var b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'btn devrowdel';
+  b.textContent = 'revoke';
+  b.title = d.current
+    ? 'Revoke this device - it is the one you are using, so this page is logged out with it. The terminal loomd is running in prints a fresh code.'
+    : 'Revoke this device: it stops being accepted at once, with no restart.';
+  b.onmousedown = function (e) {
+    // THE CARET STAYS WHERE IT WAS, as every control in this file does (keepFocus): nothing in this section
+    // is typed into, so this is only the page's one grammar for a control rather than a need.
+    e.preventDefault();
+  };
+  b.onclick = function () {
+    void devRevoke(d);
+  };
+  acts.appendChild(b);
+  row.appendChild(acts);
+  return row;
+}
+/**
+ * ONE DRAW, from the load's answer or from any write's own new state - the whole list, rebuilt, exactly as
+ * the panel's session list is: the answer IS the list, so a redraw that reused old rows would be a second
+ * account of what the server said.
+ */
+function drawDevices(state) {
+  if (!state) return;
+  devState = state;
+  var list = document.getElementById('devlist');
+  if (!list) return;
+  list.textContent = '';
+  var rows = state.devices || [];
+  for (var i = 0; i < rows.length; i++) list.appendChild(devRow(rows[i]));
+  // THE EMPTY STATE SAYS WHERE THE FIRST DEVICE COMES FROM rather than only that there are none: this page
+  // is where somebody lands to find out how pairing works, and the code is printed by loomd's own terminal
+  // (there is no route that shows one - pair_code.ts).
+  provNote(
+    'devempty',
+    rows.length
+      ? ''
+      : 'No device has ever paired with this machine. The first one pairs with the six-digit code loomd prints in the terminal it is running in.',
+    false,
+  );
+  // AND 'revoke all' IS A CONTROL FOR A NUMBER: with nothing live to take back it is disabled rather than
+  // absent, because its absence would be a different claim (that this machine has no such verb).
+  var all = document.getElementById('devrevokeall');
+  if (all) all.disabled = !state.live;
+}
+/** A refusal, in this section's own line: the server's reason, or the status. */
+function devFailed(got, what) {
+  provNote(
+    'devmsg',
+    what + ' did not work: ' + (got && got.reason ? got.reason : 'the server refused it'),
+    true,
+  );
+}
+/**
+ * **THE CONFIRMATION FOR ONE DEVICE**, and it carries both halves of the truth on purpose.
+ *
+ * A person who revokes a lost phone has to know three things before the press: that it is immediate, that
+ * anything that phone is holding ends with it, and - if it is the device in their hand - that THIS page is
+ * about to be logged out. And then the half that matters most afterwards: what a revocation is NOT. It is a
+ * KEY that is taken away, not reachability, because the relay half does not exist yet; the phone can pair
+ * again with a code from the terminal. A confirmation that only said 'are you sure' would leave somebody
+ * believing they had switched off access to a MACHINE.
+ */
+function devWarningOne(d) {
+  return 'Revoke ' + (d.label || 'this device') + '?\\n\\n' +
+    'This machine stops accepting it the moment you press this - no restart - and any session it is holding ' +
+    'ends with it.' +
+    (d.current
+      ? ' INCLUDING THIS ONE: it is the device you are using, so this page is logged out and its session is ' +
+        'over. Pair again with a fresh code from the terminal loomd is running in.'
+      : ' Getting it back means pairing again, with a fresh code from the terminal loomd is running in.') +
+    '\\n\\n' +
+    'What it does NOT do: it takes nothing back. It does not change what that phone can already reach over ' +
+    'the network - the relay half of remote access is not built yet. This revokes a KEY, not access to a ' +
+    'machine.';
+}
+/**
+ * **AND THE CONFIRMATION FOR ALL OF THEM**, which is the irreversible one: no undo, every device, and the
+ * device in your hand among them. It names the one way back in, because a person who has just thrown away
+ * every device they own needs to know they are not locked out - loomd prints a code on its own terminal, and
+ * that is the whole of the recovery story (docs/remote-access.md 7.6).
+ */
+function devWarningAll() {
+  return 'Revoke EVERY device?\\n\\n' +
+    'Every device this machine accepts stops being accepted the moment you press this, with no restart - ' +
+    'and THAT INCLUDES THE ONE YOU ARE READING THIS ON, so this page is logged out and its session ends ' +
+    'with the rest.\\n\\n' +
+    'THERE IS NO UNDO. Getting back in means pairing again, with a fresh six-digit code printed by the ' +
+    'terminal loomd is running in - so if you cannot reach that terminal, do not press this.\\n\\n' +
+    'What it does NOT do: it takes nothing back. It does not change what any of those devices can already ' +
+    'reach over the network - the relay half of remote access is not built yet. This revokes KEYS, not ' +
+    'machines.';
+}
+/**
+ * POST, read as JSON, and never a credential in a URL: the same shape as the model section's provPost, and
+ * SEPARATE FROM IT for exactly one reason - WHERE A REFUSAL IS SHOWN. That helper writes its failures into
+ * #provmsg, which is a line inside the model form, and a revocation reported in the middle of the model's
+ * fields is a message on the wrong half of the page. Everything else about the two is identical on purpose:
+ * authedFetch first (a 401 IS a lost session, and it is answered by renewing the session and repeating the
+ * request -- reading that body as JSON would turn 'log in again' into 'the server refused'), then the
+ * parsed object or null, and null when the page is already on its way to the door.
+ */
+async function devPost(path, body) {
+  var res;
+  try {
+    res = await authedFetch(path, body === null ? { method: 'POST' } : {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch (e) {
+    provNote('devmsg', 'loomd did not answer', true);
+    return null;
+  }
+  // THE PAGE IS LEAVING FOR THE DOOR: authedFetch answered null, so there is nothing to read and
+  // nothing to draw -- the navigation it started replaces this page in a moment.
+  if (res === null) return null;
+  var got = {};
+  try { got = await res.json(); } catch (e) { got = {}; }
+  return got;
+}
+/** ONE ROW'S REVOKE: asked, sent, and the answer draws the list that is left. */
+async function devRevoke(d) {
+  if (!confirm(devWarningOne(d))) return;
+  provNote('devmsg', 'revoking ' + (d.label || 'the device') + '\u2026', false);
+  var got = await devPost('/devices/revoke', { id: d.id });
+  if (!got) return;
+  if (!got.ok) {
+    // THE LIST IS REDRAWN FROM THE SERVER'S OWN ANSWER EVEN WHEN THE REFUSAL IS THE POINT: 'no live device
+    // with that id' means another tab (or another person) got there first, and this page's rows are then
+    // stale - the refusal is exactly the moment to stop believing them.
+    if (got.state) drawDevices(got.state);
+    devFailed(got, 'the revoke');
+    return;
+  }
+  if (got.state) drawDevices(got.state);
+  // ONE LINE, PLUS THE WAY BACK WHERE THERE IS ONE (Xiaohu, 2026-10-06: the side panel is not the log). 'It
+  // is refused from now on' was the warning over again -- devWarningOne says the machine stops accepting it
+  // before the press -- and the ROW goes on saying it afterwards (devWords: 'revoked <when> - no longer
+  // accepted'). What is left for a notice is what changed, and the one thing a person needs when the device
+  // they just revoked was the one in their hand: this page is logged out, and the terminal is where a code
+  // comes from.
+  provNote(
+    'devmsg',
+    'Revoked ' + (d.label || 'that device') +
+      (got.you ? ' — this session is over; pair again with a fresh code from the terminal.' : ''),
+    false,
+  );
+}
+/** THE WHOLE LIST, IN ONE PRESS, INCLUDING THE DEVICE PRESSING IT. */
+async function devRevokeAll() {
+  if (!confirm(devWarningAll())) return;
+  provNote('devmsg', 'revoking every device\u2026', false);
+  var got = await devPost('/devices/revoke-all', null);
+  if (!got) return;
+  if (!got.ok) {
+    devFailed(got, 'revoking every device');
+    return;
+  }
+  if (got.state) drawDevices(got.state);
+  var n = got.revoked || 0;
+  // THE SAME SHAPE, and the way back is always owed here: 'all' includes the device reading this, so n > 0
+  // always ends this session. devWarningAll says the whole recovery story BEFORE the press; this is the one
+  // sentence for the person looking at a page that is about to be logged out.
+  provNote(
+    'devmsg',
+    n
+      ? 'Revoked every device (' + n + '). This session is over — pair again with a fresh code from the terminal.'
+      : 'Nothing was live to revoke.',
+    false,
+  );
+}
+/**
+ * **AT LOAD, AND ONLY WHERE THERE IS SOMETHING TO FILL**: a page with no #devlist is not the settings page,
+ * and this returns without touching the network. That guard is what keeps PANEL_JS loadable - fetch-free -
+ * on the home page and on every conversation page, which is a contract two tests hold it to.
+ */
+function devLoad() {
+  if (!document.getElementById('devlist')) return;
+  devRefresh();
+}
+/**
+ * ASK ONCE, and say so when the ask fails. A failure is NOT drawn as an empty list: 'this machine has never
+ * paired with anything' and 'loomd did not answer' are different facts, and the first one is the version a
+ * person would act on.
+ */
+function devRefresh() {
+  authedFetch('/devices').then(function (res) {
+    // null means the page is on its way to the door, or a renewal it could not complete -- in both cases
+    // there is nothing left to read and the navigation replaces this page in a moment.
+    if (res === null) return null;
+    return res.json();
+  }).then(function (state) {
+    if (state) drawDevices(state);
+  }).catch(function () {
+    provNote('devmsg', 'loomd did not answer - reload the page to ask again', true);
+  });
+}
+var devRevokeAllButton = document.getElementById('devrevokeall');
+keepFocus(devRevokeAllButton);
+if (devRevokeAllButton) {
+  devRevokeAllButton.onclick = function () {
+    void devRevokeAll();
+  };
+}
+devLoad();
+
+/**
+ * THE CHROME EVERY PAGE NEEDS -- and this is what makes PANEL_JS a whole LIST rather than half of one. The
+ * home page loads THIS string plus its own picker script, no PAGE_JS, and gets a working list: the control,
+ * the drawer, the scrim, Esc, and the one layout rule the CSS is already in.
+ *
+ * Everything below moved here FROM web_page_js.ts (2026-09-30, unified panels), CUT and not copied, comments
+ * and all: the conversation page's script was carrying the list's behaviour, which is how / came to have a
+ * banner and /a/<id> a drawer for the same list.
+ *
+ * IT RUNS AT LOAD, at the end of this string, so on the conversation page it has already run by the time
+ * PAGE_JS's own code follows it in the same module script, web.ts inlines both into one block. (The
+ * tag itself is NOT spelled out here: this comment is INSIDE that script, where the text would read as a
+ * second one to a parser and to web_test.ts, which counts them.)
+ */
+/**
+ * THE CHROME EVERY PAGE NEEDS -- and this is what makes PANEL_JS a whole LIST rather than half of one. The
+ * home page loads THIS string plus its own picker script, no PAGE_JS, and gets a working list: the control,
+ * the drawer, the scrim, Esc, and the one layout rule the CSS is already in.
+ *
+ * Everything below moved here FROM web_page_js.ts (2026-09-30, unified panels), CUT and not copied, comments
+ * and all: the conversation page's script was carrying the list's behaviour, which is how / came to have a
+ * banner and /a/(id) a drawer for the same list.
+ *
+ * IT RUNS AT LOAD, at the end of this string, so on the conversation page it has already run by the time
+ * PAGE_JS's own code follows it in the same module script.
+ */
+// THE TOP ROW'S CONTROLS (unified-panels). Every one of them cancels MOUSEDOWN, which is what keeps the caret
+// -- and so the draft -- in the composer: focus moves on mousedown, while a click, a link's navigation and a
+// keyboard press (Tab to it, Enter) all still happen. Nothing here calls focus().
+function keepFocus(el) {
+  if (el) {
+    el.onmousedown = function (e) {
+      e.preventDefault();
+    };
+  }
+}
+// THE SESSION LIST (#menu). One control, two layouts, and the layout is the one the CSS is in: the same
+// 720px line as its media queries, read at the moment of the click.
+//
+// DESKTOP: shown or hidden, body data-side, remembered per browser as loom.side, beside loom.appw. Only the
+// hidden state is stored, so a cleared or broken storage is the default, shown. "rail" is what the store
+// held when a collapsed list was a 28px rail, and it still means hidden.
+//
+// PHONE: a drawer, body data-drawer, and NOTHING remembers it -- a phone starts closed. The scrim, choosing
+// a row, #menu again and Esc all close it.
+var SIDE = "loom.side";
+var menuBtn = document.getElementById("menu");
+function onPhone() {
+  return innerWidth <= 720;
+}
+function listShown() {
+  return onPhone() ? document.body.dataset.drawer === "open" : document.body.dataset.side !== "hidden";
+}
+// The label says what a press will DO, and the badge's tooltip rides on it, so the sessions needing you
+// are named on the control itself (the badge is 8px; see drawPanelMark).
+function drawMenu() {
+  if (!menuBtn) return;
+  var shown = listShown();
+  var badge = document.getElementById("menubadge");
+  var need = badge && !badge.hidden ? badge.title : "";
+  var says = (shown ? "Hide" : "Show") + " the session list" + (need ? " \u2014 " + need : "");
+  menuBtn.setAttribute("aria-expanded", shown ? "true" : "false");
+  menuBtn.setAttribute("aria-label", says);
+  menuBtn.title = says;
+}
+function setDrawer(open) {
+  document.body.dataset.drawer = open ? "open" : "closed";
+  drawMenu();
+}
+function setSide(hidden) {
+  document.body.dataset.side = hidden ? "hidden" : "open";
+  try {
+    if (hidden) localStorage.setItem(SIDE, "hidden");
+    else localStorage.removeItem(SIDE);
+  } catch (e) { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
+  drawMenu();
+}
+keepFocus(menuBtn);
+if (menuBtn) {
+  menuBtn.onclick = function () {
+    if (onPhone()) setDrawer(document.body.dataset.drawer !== "open");
+    else setSide(document.body.dataset.side !== "hidden");
+  };
+}
+var scrim = document.getElementById("scrim");
+keepFocus(scrim);
+if (scrim) {
+  scrim.onclick = function () {
+    setDrawer(false);
+  };
+}
+// CHOOSING SOMETHING closes the drawer: any link in the list (a row, or new session...), and any link in
+// the APP MENU. The walk is parentNode, as the panel's own click-away is, and stops at the root it was
+// bound to -- so a click that is NOT a link (a row's dots button, the menu's separator, #appclose) leaves
+// the drawer exactly where it was.
+//
+// THE APP MENU IS A ROOT OF ITS OWN, and that is a FIX (2026-10-09). It does not live inside #panel, so
+// until this walked it too, a tab clicked there switched the app UNDER a drawer that stayed open -- and the
+// scrim (fixed, --bg at 70%, after #app in document order, so it dims the app itself) went on covering the
+// app that had just arrived. Xiaohu read that as "the board is grey", and it cleared on a refresh because a
+// phone STARTS closed. The scrim, Esc and the list were the other three exits, wired all along.
+//
+// EVERY ROOT IS LOOKED UP AND GUARDED, and it has to be: this string is loaded alone on the picker, which
+// has no app menu (and no app at all), and on /settings. Nothing here reaches for a name only one page has.
+function closesDrawer(root) {
+  if (!root) return;
+  root.onclick = function (e) {
+    for (var n = e.target; n && n !== root; n = n.parentNode) {
+      if (n.getAttribute && n.getAttribute("href")) {
+        setDrawer(false);
+        return;
+      }
+    }
+  };
+}
+closesDrawer(document.getElementById("panel"));
+closesDrawer(document.getElementById("appmenu"));
+// ---------------------------------------------------------------------------------------------------
+// ONE KEY, ONE LAYER: WHAT ESCAPE CLOSES.
+//
+// **THIS IS THE ONLY PLACE THAT DECIDES IT.** Until 2026-10-09 there were four listeners and no order: the
+// drawer's (here), the provider form's (which stood down by reading body.dataset.drawer), the endpoint
+// menu's (on the input, with a stopPropagation), and the app menu's (on the window, in PAGE_JS). ONE press
+// could be answered twice, and on a phone - drawer open, the rename dialog open over it - the press closed
+// the DRAWER, the thing BEHIND the dialog the person was looking at, and left the dialog over a page with no
+// context. Reproduced in Chrome 2026-10-09 at 390x844: one Escape, drawer "closed", dialog still shown.
+//
+// A LAYER is {name, rank, open, escape}, and the listener takes the OPEN layer with the HIGHEST rank: the top
+// of the stack is the only one that hears the key, so NOTHING BELOW IT CLOSES EITHER. A layer that REFUSES
+// the key (the rename dialog below) still TAKES the press, because it is the top - refusing is what "the top
+// layer wins" means when the top layer has a rule against the key.
+//
+// RANK IS PAINT ORDER, which on these pages is DOCUMENT ORDER (nothing here carries a z-index - web_test.ts
+// counts the zeroes): the rename dialog is appended to <body> last, the app menu sits at the end of the body,
+// the drawer and its scrim are fixed over the page, and what the page itself carries is under all of them.
+// The ranks have gaps so a layer can be put between two of them without renumbering the others.
+var escLayers = [];
+function escLayer(name, rank, open, escape) {
+  escLayers.push({ name: name, rank: rank, open: open, escape: escape });
+}
+/** The TOPMOST open layer, or null. No ties: every rank in the table below is written down once. */
+function escTop() {
+  var top = null;
+  for (var i = 0; i < escLayers.length; i++) {
+    var l = escLayers[i];
+    if (!l.open()) continue;
+    if (!top || l.rank > top.rank) top = l;
+  }
+  return top;
+}
+document.addEventListener("keydown", function (e) {
+  if (e.key !== "Escape" && e.key !== "Esc") return;
+  var top = escTop();
+  if (!top) return;
+  // NOTHING NATIVE IS CANCELLED, deliberately: no default action here is Escape's to take, and a
+  // preventDefault on a keydown that arrives while an IME is composing is a browser argument this file has
+  // no business joining (the composer's Enter rule is the one place that asks about isComposing).
+  top.escape();
+});
+/** Whether the rename dialog is on screen: the scrim's class is the state (PANEL_CSS .shut, not [hidden]). */
+function renameModalOpen() {
+  return !!panelRenameEls && panelRenameEls.scrim.className.split(" ").indexOf("shut") < 0;
+}
+// THE TABLE, in one place, top first - and every layer this file owns is in it:
+//   100 THE RENAME DIALOG  appended to <body> last, over everything, and it REFUSES the key: the edit it
+//                          holds is stored NOWHERE, so Save and Cancel are the only ways out
+//                          (buildRenameModal, 2026-10-02). That refusal is what keeps the drawer open UNDER
+//                          it, and the drawer is where the person was standing.
+//    60 THE DRAWER          #scrim and #panel, fixed over the page on a phone.
+//    40 THE ENDPOINT MENU   the service listbox inside the provider form.
+//    20 THE PROVIDER FORM   a draft: Escape is the desktop half of Cancel (the button is the phone's).
+// (80, THE APP MENU, is registered from PAGE_JS with this same function: it exists on one of the two pages
+// that inline this script, and PAGE_JS is the file that knows about it. Ranks are global, not per file.)
+escLayer("rename", 100, renameModalOpen, function () { /* the key is spent and nothing is closed */ });
+escLayer("drawer", 60, function () { return document.body.dataset.drawer === "open"; }, function () { setDrawer(false); });
+escLayer("provmenu", 40, provMenuShown, provMenuClose);
+escLayer("provform", 20, function () { return !!provFormOpen; }, provCancel);
+// A window resized across the line keeps a label that is true for the layout it is in now.
+addEventListener("resize", drawMenu);
+var sideSaved = null;
+try {
+  sideSaved = localStorage.getItem(SIDE);
+} catch (e) { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
+document.body.dataset.side = sideSaved === "hidden" || sideSaved === "rail" ? "hidden" : "open";
+setDrawer(false);
+
+// ---------------------------------------------------------------------------------------------------
+// THE COMPOSER: the box (#in) and the bar (#bar), on every page that has one -- the conversation at
+// /a/<id>, and the page with no session yet at /.
+//
+// **WHY IT IS HERE AND NOT IN web_page_js.ts, WHICH IS WHERE IT LIVED UNTIL 2026-10-06.** The conversation
+// page inlines PANEL_JS and PAGE_JS; the picker page inlines PANEL_JS and its own short script and no
+// PAGE_JS at all. So every behaviour written into PAGE_JS was behaviour the picker page did not have, and
+// two of them were reported by Xiaohu: on / the box did not grow when he typed several lines, and what he
+// typed there was gone the moment he opened a session. One cause, two symptoms -- the same element, the
+// same markup, one difference in which script arrived -- and the fix is the one SHELL_CSS and PANEL_JS
+// itself were extracted on: the string BOTH pages inline, rather than a copy inside each page.
+//
+// NOTHING BELOW MAY READ A NAME THAT PAGE_JS DECLARES. This text runs FIRST (the conversation page is
+// parser + panel + page, in that order), so a const down there would be in its dead zone, and a page that
+// loads PANEL_JS alone would not have it at all. Every element is looked up here instead, and everything
+// the conversation alone needs (the socket, the chips, the renderer, the app panel) stays where it was.
+
+// THE PAGE OWN NAME: /a/<id> is a conversation, and every other path is a page with no conversation on it.
+// The picker is "new", which no session id can be -- an id is a run stamp, 20261006T044503 and then -2
+// (registry.ts, sessions.ts stamp) -- so a half-written first message has a slot of its own rather than
+// landing on some session draft. The page below reads this name too (its panel calls, the app URLs, the
+// chips key), where it used to derive the SAME id from the path a second time: one derivation, so the
+// draft and the app can never come to disagree about which conversation this is.
+var HERE = (function () {
+  var path = (typeof location !== "undefined" && location && location.pathname) || "";
+  return path.indexOf("/a/") === 0 ? decodeURIComponent(path.slice(3)) : "new";
+})();
+
+// THE BOX, THE BAR, AND WHAT THE BAR SITS OVER. The page below uses these same names for its renderer and
+// its drop target, so there is ONE handle per element rather than a second account of which is which. What
+// the bar covers is the transcript on a conversation and the welcome column on the picker (#log, #home):
+// web_shell_css.ts gives both the same 96px of bottom room, and this is the code that keeps that room
+// honest as the box grows. The name log is the element under the bar on either page, because every guard
+// below reads it and the id is only how THIS page spells the thing the bar sits over.
+var inp = document.getElementById("in");
+var bar = document.getElementById("bar");
+var log = document.getElementById("log") || document.getElementById("home");
+// Whether the reader is at the live edge of the page. Set here rather than on the conversation page
+// because the picker box grows into the same room.
+var atBottom = true;
+// **THE READER'S PLACE OUTLIVES THE DOCUMENT, AND IT IS NOT ALWAYS THE READER'S PLACE.** On a phone this
+// page is REPLACED far more often than on a desk, in two ways that look identical to this file and are not:
+//
+//   (a) THE BROWSER LOADED IT AGAIN -- a refresh, a reload of a tab that was in the background, a
+//       navigation. The reader ARRIVES, and the newest message is what they came back for.
+//   (b) THE RELAY SHELL WROTE IT OVER THE PAGE ALREADY ON SCREEN (document.open(), relay/peer/main.ts).
+//       The reader NEVER LEFT: the window is the same window, they are mid-history, and taking them to the
+//       live edge is the yank this note was added for (2026-10-09).
+//
+// sessionStorage cannot tell those apart -- the note is the same either way -- so it is only half of the
+// answer, and the shell supplies the other half: it marks every document it writes with the ordinal of that
+// write in ITS OWN life (relay/peer/main.ts, document.body.dataset.relayWrites), and a human refresh reloads
+// the shell too, whose first write is 1.
+//
+// WHAT WENT WRONG UNTIL 2026-10-10, both measured in real headless Chrome at 390x844 on this page's bytes:
+//
+//   1. readerY = parseInt(said.slice(2), 10) -- the note is WRITTEN "up:" + y, so slice(2) leaves the
+//      COLON on the front and parseInt(":3000") is NaN, which "|| 0" then made 0. The "up" was read and the
+//      OFFSET never was: atBottom went false (so the first frame did not go to the live edge) and
+//      readerRestore below had nothing to scroll to. A page whose note began with "up" therefore landed at
+//      the TOP of its conversation -- the oldest message -- and stayed there through every reload whatever
+//      offset it had been given. That is the report: Xiaohu, 2026-10-09, "刷新页面后聊天历史翻到了最开始，
+//      不是最后".
+//   2. The note was honored as if (b) were the only case, so a refresh put the reader back where the PREVIOUS
+//      document's reader had been instead of where a conversation begins.
+//
+// So the place is kept OUTSIDE the document, keyed by this page's own name (HERE). sessionStorage and not
+// localStorage: it dies with the tab, exactly as a reading position should, and a second tab of the same
+// conversation keeps its own.
+var readerKey = "loom.reader." + HERE;
+// ONE FORMAT, WRITTEN AND READ HERE AND NOWHERE ELSE: "up:<px from the top>" is a reader in the history at
+// that offset, and "edge" -- or no note at all -- is a reader who wants the live edge, which is also what a
+// page with no note of its own starts as.
+var readerUp = null;
+try {
+  var said = sessionStorage.getItem(readerKey) || "";
+  if (said.indexOf("up:") === 0) {
+    var remembered = parseInt(said.slice(3), 10);
+    if (isFinite(remembered) && remembered >= 0) readerUp = remembered;
+  }
+} catch (e) { /* no sessionStorage (private mode, a locked-down window): one place less remembered */ }
+// WHERE THE READER'S PLACE IS DECIDED, which is the first frame and not this line: it takes BOTH halves of
+// the answer (the note, and whether the window is the one the reader was in), and the second half is the
+// shell's, which writes it after document.close() returns.
+var readerSettled = false;
+var restorePending = false;
+/**
+ * **A DOCUMENT WRITTEN OVER A DOCUMENT**, the only thing that makes the note worth using: the shell's own
+ * count of the writes it has made since IT was loaded. Above 1 means the page on screen was replaced under a
+ * reader who was looking at it; 1, or nothing at all, means this window is new -- a refresh, a navigation, a
+ * first load -- and a page served by loomd directly never has it (nothing rewrites one, so nothing needs
+ * it). The value is a string on the body (String(held.writes)), and Number("") is 0, so a missing mark is
+ * a number and not a crash.
+ */
+function readerWrittenOver() {
+  try {
+    var writes = Number(document.body.dataset.relayWrites);
+    return isFinite(writes) && writes > 1;
+  } catch (e) { return false; }
+}
+/**
+ * THE ONE MOMENT THE READER'S PLACE IS DECIDED, called by the render (web_page_js.ts) as the first frame
+ * arrives -- the first moment there is anything to decide it against, and the first moment a scroll would
+ * have something to scroll through. A NEW DOCUMENT IS THE LIVE EDGE; only a page written over a live one
+ * hands the note back to its reader. Called once; later frames are the same document.
+ */
+function readerSettle() {
+  if (readerSettled) return;
+  readerSettled = true;
+  if (readerUp !== null && readerWrittenOver()) {
+    atBottom = false;
+    restorePending = true;
+  }
+}
+function readerRestore() {
+  if (!restorePending) return;
+  restorePending = false;
+  // A REMEMBERED OFFSET AND NOT A REMEMBERED ITEM: after a rewrite the same items can sit at other
+  // offsets, so this is where the reader was and not exactly what they were looking at. What the reader
+  // gets either way is the promise that matters -- the page does not take them to the live edge.
+  if (!atBottom && readerUp !== null && readerUp > 0) scrollTo(0, readerUp);
+}
+function readerRemember() {
+  // **A DOCUMENT WITH NOTHING DRAWN IN IT HAS NO READER TO READ.** A page written into a live window starts
+  // empty -- measured in Chrome: body.scrollHeight 154px against an 844px viewport, #log with no children --
+  // and document.open() resets the scroll position, which the browser reports as a scroll event. Read as the
+  // reader that event says "at the bottom" of nothing, and it overwrote the note with where the LAYOUT was:
+  // measured, the same rewrite put a reader who was at 3000 back at the live edge in one run and left them at
+  // the top of the conversation in the next, whichever of the browser's scroll event and the socket's first
+  // frame came first. The atBottom such an event leaves behind is not a worry: readerSettle sets both it and
+  // restorePending from the note at the first frame, and where the note has nothing to say, "at the bottom"
+  // of a document that has not drawn yet is where the live edge will be anyway.
+  if (!readerSettled && log && log.children.length === 0) return;
+  try {
+    sessionStorage.setItem(readerKey, atBottom ? "edge" : "up:" + Math.round(scrollY));
+  } catch (e) { /* the page works without it */ }
+}
+// WHERE THE LOG WAS WHEN IT WENT BEHIND THE APP PANEL, taken by openApp (PAGE_JS) BEFORE the panel hides it:
+// on a phone body[data-app=on] #log is display:none, and a box that is not rendered has no scroll position
+// at all. foldApp is the other end of this.
+var hiddenAtBottom = true;
+var hiddenY = 0;
+function logHideRemember() {
+  // ALREADY HIDDEN: atBottom is then a reading of a document with no log in it, and not of the reader.
+  if (document.body.dataset.app === "on") return;
+  hiddenAtBottom = atBottom;
+  // ROUNDED, because it is an offset and not a reading: a number either way, and the callers compare
+  // it with > and hand it to scrollTo.
+  hiddenY = Math.round(scrollY);
+}
+addEventListener("scroll", function () {
+  // **A SCROLL EVENT THAT CANNOT SAY ANYTHING BUT "AT THE BOTTOM" IS NOT THE READER'S.** The browser sends
+  // one of its own when a document is written over a live one -- document.open() resets the scroll
+  // position, which it reports as a scroll event -- and it reports it against the layout it has NOT computed
+  // yet: measured in Chrome, body.scrollHeight 154px in an 844px window and y=0, whether the socket's first
+  // frame has drawn by the time it lands or not. This is the reading such an event would write, taken with
+  // the reader at the very TOP of the document: if even that says "at the bottom", the document has nowhere
+  // to scroll and the reading says nothing about the reader. Nothing else takes it back -- readerSettle sets
+  // atBottom once, at the first frame, and only if it runs at all -- so the false reading would send a reader
+  // who is up to the live edge, and go on sending them there on every frame that follows. THE RULE IS
+  // readerRemember'S, read off the document instead of off the log: nothing drawn, no reader to read, and a
+  // document the browser has not laid out yet reads as exactly that.
+  if (innerHeight >= document.body.scrollHeight - 40) return;
+  // BOTH READINGS BELOW ARE READINGS OF THE DOCUMENT, NOT OF THE READER, and only one of them can be wrong:
+  // readerSettle (see the note above) sets atBottom and restorePending from the note at the first frame, so a
+  // scroll event that arrives before anything is drawn cannot outvote it -- while the NOTE it would have
+  // written can outlive the document, which is why the refusal to write one lives in readerRemember.
+  atBottom = innerHeight + scrollY >= document.body.scrollHeight - 40;
+  // A SCROLL OF THEIR OWN SETTLES IT: whatever else moved, the reader is now looking at this.
+  restorePending = false;
+  readerRemember();
+});
+// composed -- it is not the person saying send. Measured in headless Chrome over CDP
+// (Input.imeSetComposition, then Enter): the keydown arrives as key "Enter", keyCode 229, isComposing
+// true, and the conversation handler SENT the half-composed text to the agent. keyCode 229 is the older
+// signal for the same state, checked too: Safari is widely reported to send it with isComposing false (not
+// measured here -- only Chrome was). BOTH composer boxes ask this one question, which is the point: the
+// rule cannot drift between the page that sends and the page that starts a session.
+function imeEnter(e) {
+  return !!(e.isComposing || e.keyCode === 229);
+}
+
+// **The log must reserve the bar's ACTUAL height, not a guess.**
+//
+// It was a fixed 96px of padding-bottom. The textarea grows to 40vh, so once a message ran past two lines the
+// bar covered the end of the conversation — and because the padding never changed there was nothing to scroll
+// to: the only way to read the covered text was to delete what you had typed. Reported by Xiaohu.
+//
+// Called from autoGrow, from the status update and on resize, because all three change the bar's height.
+// A HIDDEN BAR IS NOT A SHORT BAR, and this one is a bug Xiaohu hit on 2026-10-02: on a phone the app panel
+// hides #bar AND #log entirely (the media query in web_shell_css.ts), so offsetHeight reads 0 — and every
+// measurement taken while it is open is a measurement of NOTHING. Typing, then an app opening, then tapping
+// Hide, came back to a collapsed composer: autoGrow had written a 0px height from a textarea that was not
+// rendered, that inline style outlived the panel, and nothing re-ran it until a session switch re-rendered
+// the bar. The guard is inert against the DOM fake, which has no layout at all (offsetHeight is undefined
+// there), so the fake-driven tests keep exercising the paths below.
+function barHidden() {
+  return !!bar && bar.offsetHeight === 0;
+}
+function syncBarSpace() {
+  if (!bar || !log.style || barHidden()) return;
+  log.style.paddingBottom = (bar.offsetHeight + 24) + "px";
+  if (atBottom) {
+    scrollTo(0, document.body.scrollHeight);
+  }
+}
+addEventListener("resize", syncBarSpace);
+
+function autoGrow() {
+  // Guarded because this runs against a DOM fake too, which has no layout: 'scrollHeight' is undefined
+  // there and would set a height of "NaNpx". The browser path is unchanged.
+  if (!inp || !inp.style || typeof inp.scrollHeight !== "number") return;
+  // AND NEVER WHILE THE PANEL HAS THE COMPOSER (barHidden): a textarea that is not rendered reports a
+  // scrollHeight of 0, so this used to write "0px" — see the note on barHidden.
+  if (barHidden()) return;
+  inp.style.height = "auto";
+  inp.style.height = Math.min(inp.scrollHeight, Math.round(innerHeight * 0.4)) + "px";
+  // The bar just changed height, so what the log has to reserve changed with it.
+  syncBarSpace();
+}
+
+// 'oninput', not addEventListener, because every other handler on this page is assigned the same way
+// (onkeydown, onclick, onmessage) — and the DOM fake in tests/fixtures/loomd_page.ts runs this
+// script for real, so an API the fake lacks fails the suite rather than the browser.
+// THE DRAFT SURVIVES A WORKSPACE SWITCH. Asked for by Xiaohu 2026-09-23: "the input box content of one
+// workspace will be gone once I switch to another workspace and back. Please fix this so that my type for
+// each workdir is not lost when switch workspace on loomd."
+//
+// Switching SESSION is a NAVIGATION -- each one is its own URL, /a/<id> -- so the textarea is a brand new
+// empty element and whatever was typed went with the old document. Hence localStorage, keyed per session
+// ('loom.draft.' + HERE) beside the panel's own 'loom.app.' + HERE: a half-written message belongs to the
+// conversation it was being written to, so two sessions must not share one slot, and coming back has to
+// find YOUR text rather than the last thing typed anywhere.
+//
+// Written on every keystroke, with no throttle: a draft is a few hundred bytes, and setItem on a string that
+// small is not measurable beside the render this page already does on every frame it is pushed.
+//
+// ON THE PICKER THE SLOT IS ITS OWN ("loom.draft.new"): there is no session yet, and the text has to
+// survive leaving the page for one and coming back. What happens when the message is SENT is the
+// conversation send() rule, applied by the picker: the words are the session now, so the slot goes.
+var DRAFT = "loom.draft." + HERE;
+function saveDraft() {
+  try {
+    if (inp.value) localStorage.setItem(DRAFT, inp.value);
+    // An EMPTY box removes the key rather than storing "": restoring nothing must be the same as never
+    // having typed, and an empty string would keep a session you have finished with in storage for ever.
+    else localStorage.removeItem(DRAFT);
+  } catch (e) { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
+}
+if (inp) {
+  try {
+    var draft = localStorage.getItem(DRAFT);
+    // Into an EMPTY box only. Nothing else fills it at load today, and if something ever does, restoring over
+    // it would destroy the more recent of the two.
+    if (draft && !inp.value) inp.value = draft;
+  } catch (e) { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
+}
+// Grow AND remember, because both belong to every edit -- and killRange edits the box programmatically,
+// where 'oninput' does not fire at all.
+function edited() {
+  autoGrow();
+  saveDraft();
+}
+if (inp) inp.oninput = edited;
+autoGrow();
+
+`;

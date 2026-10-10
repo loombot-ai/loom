@@ -1,0 +1,77 @@
+# THE RELAY'S DEPLOYABLE. Every line here is a decision, and three of them are cost decisions.
+#
+# Run it locally with the rig beside this file, which is what `wrangler dev` can prove today:
+#
+#     deno run -A relay/worker/dev_check.ts
+#
+# See README.md for what a local run CANNOT prove. Deploying is a step somebody does on purpose, not a
+# consequence of having this file.
+
+name = "loom-relay"
+main = "index.ts"
+
+# THE COMPATIBILITY DATE IS PART OF THE DESIGN, NOT HOUSEKEEPING. From 2026-04-07 the runtime enables
+# `web_socket_auto_reply_to_close`, so a Close frame is answered by the runtime itself and this object's
+# notion of "the peer hung up" does not depend on it being awake to notice. On an earlier date the relay
+# would still work and would quietly do more work; the contract check asserts the date by name.
+compatibility_date = "2026-04-07"
+
+# A CUSTOM DOMAIN, NOT A ROUTE, AND THE DIFFERENCE IS A DNS RECORD. A route only fires for a request
+# that has already arrived at Cloudflare under this hostname, so it needs a proxied DNS record to
+# exist first - and `wrangler` cannot create one: the OAuth token `wrangler login` issues carries the
+# Workers scopes and not `Zone.DNS.Write`. A custom domain is created through the Workers API, which
+# that same token CAN reach, and Cloudflare writes the proxied record and the certificate itself. So a
+# deploy of this file is the whole registration: no dashboard step, nothing to remember, and no way for
+# a fresh machine to deploy a Worker that no name reaches. Universal SSL covers *.loombot.dev, which
+# is why the hostname is one level down and not two.
+routes = [
+  { pattern = "relay.loombot.dev", custom_domain = true },
+]
+
+# ONE DEVICE, ONE OBJECT, AND THE ID IS THE DEVICE ID ITSELF. `idFromName(deviceId)` is the whole routing
+# table: no index, no registry, no D1 row naming a live connection, and nothing to keep in step with a
+# socket. `index.ts` holds the only use of this binding and the contract check asserts the name matches.
+
+[[durable_objects.bindings]]
+name = "RELAY_DEVICE"
+class_name = "RelayDevice"
+
+# SQLITE-BACKED CLASSES, which is the only kind the FREE plan can create. That is not a detail: this relay
+# is meant to run at $0 for one person and one machine (cloudflare-prices-for-a-long-lived-relay), and a
+# `new_classes` migration would make the first deploy fail on the free plan. The object stores NOTHING, so
+# the difference costs nothing here - it is purely about being allowed to exist.
+#
+# THE ROUTE IS ONE LEVEL DEEP ON PURPOSE, AND THAT IS A CERTIFICATE DECISION. Universal SSL covers
+# `loombot.dev` and `*.loombot.dev`, so `relay.loombot.dev` is served with no certificate to buy, while
+# `<deviceId>.relay.loombot.dev` is a second level down and would need a wildcard certificate of its own.
+# A device therefore reaches this Worker by PATH - `wss://relay.loombot.dev/d/<deviceId>/device` - which is
+# the one shape routing.ts reads and the shape the rig runs on.
+# THE PHONE'S DOOR. The shell is one file served for a path that names no device, and the device and peer
+# paths fall through to the Worker because `not_found_handling = "none"` means "not an asset? then run the
+# Worker". That is the distinction the design needs: `/` must hand a browser a page, and `/d/<id>/…` must
+# reach the Durable Object and be refused as NOT_AN_UPGRADE rather than swallowed by a page.
+[assets]
+directory = "./assets"
+# THE SHELL IS SERVED AT EVERY PATH THAT IS NOT THE TUNNEL, because a refresh is a REAL navigation and the
+# panel keeps its own URLs (`/a/<session>`). The browser asks the RELAY for that path, and a path with no
+# device id in it can never reach the Durable Object - so without this, refreshing a session page on the
+# phone lands on "this relay routes by device id and this URL names none", which is where a pull-to-refresh
+# ends up too. `relay/peer/main.ts` has said all along that the shell "may be served at any path (a static
+# host serving one file for every URL)"; this is what makes that true of the relay itself.
+#
+# `run_worker_first` keeps the two apart: `/d/*` reaches the Worker (and the tunnel) even though the shell
+# is the answer for everything else. Without it a catch-all page would swallow the device and peer paths,
+# and the relay would stop being a relay.
+#
+# `/__loom/` IS THE RELAY'S OWN NAMESPACE and everything else on this origin is loomd's: the service worker
+# (`/__loom/sw.js`, whose scope `_headers` widens to `/`) answers every request that is not the shell or one of
+# these files by carrying it down the tunnel, so a loomd page's scripts and styles load. The single-page fallback
+# is therefore only ever what a TOP-LEVEL navigation meets: a request the worker would have answered never gets
+# this far, and one that does (a first visit, before the worker controls the page) is exactly what the shell's
+# wait-for-control exists to prevent. docs/relay-subresources.md has the measurements.
+not_found_handling = "single-page-application"
+run_worker_first = ["/d/*"]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RelayDevice"]

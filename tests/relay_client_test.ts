@@ -1,0 +1,549 @@
+/**
+ * THE DIAL-OUT'S OWN TESTS, and none of them sleeps or opens a socket.
+ *
+ * The client is driven the way `Reconnect` is: a clock the test moves by hand, a scripted transport the
+ * test opens and drops, and one `tick()` per second of pretend time. So the three failures this slice is
+ * required to survive - a relay that restarts, a TCP connection that half-opens, and a clock that jumps -
+ * are three SEQUENCES rather than three wishes, and each is asserted on what the client did.
+ *
+ * THE RELAY'S END IS A SCRIPT (`FakeRelay`), NOT THE RELAY. What these tests hold the device to is the
+ * wire contract of `docs/relay-multiplex.md`: one connection, a session per browser that joined, a tag in
+ * front of every binary message, `drop` for one browser's refusal. They do not run the relay's own code, so
+ * they say nothing about it and cannot be broken by a change to it.
+ *
+ * THE LAST TEST IS THE ONE ABOUT THE LOG. A device id, a key, a nonce and a payload are fed through every
+ * path that could be tempted to print what it saw, and the log is asserted to hold none of them.
+ */
+import { assert, assertEquals, assertNotEquals } from "@std/assert";
+import { admissionProtocols } from "../relay/admission.ts";
+import { RelayClient } from "../relay/client.ts";
+import {
+  decodeFrame,
+  MAX_PEERS_PER_DEVICE,
+  RELAY_SUBPROTOCOL,
+  untagMessage,
+} from "../relay/protocol.ts";
+import { deviceSessions } from "../relay/device.ts";
+import type { SessionHandler, StreamSender } from "../relay/stream.ts";
+import {
+  admissionFor,
+  countingBytes,
+  FakeRelay,
+  FakeTransport,
+  hex,
+  RecordingAead,
+  transcriptKey,
+} from "./fixtures/relay_fakes.ts";
+
+/** The address carries two secrets on purpose: a real one may carry a query a relay put there. */
+const URL = "wss://relay.invalid/device?device=SECRET-DEVICE-ID&key=SECRET-KEY-VALUE";
+
+const DEVICE_KEY = new Uint8Array(32).fill(7);
+
+/** What the key makes: the protocols every dial must offer, and the id and token that must stay out of logs. */
+const ADMISSION = await admissionFor(DEVICE_KEY);
+
+const enc = (text: string): Uint8Array => new TextEncoder().encode(text);
+const dec = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
+
+/** What one session's handler was asked to do, and what it was asked to stop. */
+class RecordingHandler implements SessionHandler {
+  readonly senders = new Map<number, StreamSender>();
+  readonly chunks: string[] = [];
+  readonly closes: number[] = [];
+  readonly resets: number[] = [];
+  cancelled = 0;
+  opened(id: number, sender: StreamSender): void {
+    this.senders.set(id, sender);
+  }
+  data(_id: number, bytes: Uint8Array): void {
+    this.chunks.push(dec(bytes));
+  }
+  closed(id: number): void {
+    this.closes.push(id);
+  }
+  reset(id: number): void {
+    this.resets.push(id);
+  }
+  cancelAll(): void {
+    this.cancelled++;
+  }
+}
+
+interface Rig {
+  readonly client: RelayClient;
+  readonly transport: FakeTransport;
+  readonly relay: FakeRelay;
+  readonly aead: RecordingAead;
+  /** The handler each browser's session was given, by id, in the order they were made. */
+  readonly handlers: Map<number, RecordingHandler>;
+  readonly logs: string[];
+  readonly now: { at: number };
+  /** Pretend time passes, one tick per second, which is the granularity the link is driven at. */
+  tick(ms: number): void;
+}
+
+function rig(random: (n: number) => Uint8Array = countingBytes()): Rig {
+  const transport = new FakeTransport();
+  const aead = new RecordingAead();
+  const handlers = new Map<number, RecordingHandler>();
+  const logs: string[] = [];
+  const now = { at: 0 };
+  const client = new RelayClient({
+    url: URL,
+    transport,
+    protocols: ADMISSION.protocols,
+    session: deviceSessions({ aead, deriveKey: transcriptKey, deviceKey: DEVICE_KEY, random }),
+    handler: (peerId) => {
+      const handler = new RecordingHandler();
+      handlers.set(peerId, handler);
+      return handler;
+    },
+    log: (line) => logs.push(line),
+    now: () => now.at,
+    random: () => 0.5,
+    baseMs: 500,
+    maxMs: 4000,
+    stableMs: 2000,
+    heartbeatMs: 1000,
+    idleTimeoutMs: 3000,
+  });
+  return {
+    client,
+    transport,
+    relay: new FakeRelay(transport, DEVICE_KEY),
+    aead,
+    handlers,
+    logs,
+    now,
+    tick(ms) {
+      for (let done = 0; done < ms; done += 1000) {
+        now.at += 1000;
+        client.tick();
+      }
+    },
+  };
+}
+
+/** A rig with a live connection and nothing else. */
+function live(
+  random?: (n: number) => Uint8Array,
+): Rig & { readonly conn: FakeTransport["conns"][0] } {
+  const r = rig(random);
+  r.client.connect();
+  const conn = r.transport.open();
+  return Object.assign(r, { conn });
+}
+
+/** The counters of the frames the device sent to one browser, hello excluded. */
+function counters(conn: { bytes: Uint8Array[] }, id: number): number[] {
+  const out: number[] = [];
+  let first = true;
+  for (const message of conn.bytes) {
+    const { peerId, body } = untagMessage(message);
+    if (peerId !== id) continue;
+    if (first) {
+      first = false;
+      continue;
+    }
+    out.push(decodeFrame(body).counter);
+  }
+  return out;
+}
+
+Deno.test("client: it dials out offering the relay's subprotocol and its token, and ignores text it does not know", () => {
+  const r = rig();
+  r.client.connect();
+  assertEquals(r.transport.dials, [URL]);
+  assertEquals(r.transport.protocols, [admissionProtocols(ADMISSION.token)]);
+  assertEquals(r.transport.protocols[0][0], RELAY_SUBPROTOCOL);
+  assertEquals(r.client.state, "dialing");
+  const conn = r.transport.open();
+  assertEquals(r.client.state, "live");
+  // NO HELLO ON OPENING: a hello belongs to a browser, and nobody has joined.
+  assertEquals(conn.sent.length, 0);
+  // TEXT THIS END WAS NOT TOLD TO EXPECT IS LEFT ALONE: a relay may say more than this loomd knows, and a
+  // loomd must neither act on it nor lose its link over it. A name is such a text - the relay sends none.
+  const logged = r.logs.length;
+  r.transport.deliver(JSON.stringify({ name: "relay.loombot.dev" }));
+  assertEquals(r.client.state, "live");
+  assertEquals(r.client.peers, 0);
+  assertEquals(r.logs.length, logged, "text it does not know is not even logged");
+  // Every redial offers exactly the same list, and a connection that dies twice is dialled twice more.
+  r.transport.drop();
+  r.tick(1000);
+  r.transport.open();
+  r.transport.drop();
+  r.tick(4000);
+  assertEquals(r.transport.protocols, [
+    ADMISSION.protocols,
+    ADMISSION.protocols,
+    ADMISSION.protocols,
+  ]);
+});
+
+Deno.test("client: the caller's protocols are copied, so changing the list afterwards changes no dial", () => {
+  const offered = [...ADMISSION.protocols];
+  const transport = new FakeTransport();
+  const client = new RelayClient({
+    url: URL,
+    transport,
+    protocols: offered,
+    session: deviceSessions({
+      aead: new RecordingAead(),
+      deriveKey: transcriptKey,
+      deviceKey: DEVICE_KEY,
+      random: countingBytes(),
+    }),
+    handler: () => new RecordingHandler(),
+  });
+  offered.length = 0;
+  client.connect();
+  assertEquals(transport.protocols, [ADMISSION.protocols]);
+});
+
+Deno.test("client: a notice that hands this end a nonce is refused whole", () => {
+  const r = live();
+  r.transport.deliver(
+    JSON.stringify({ nonce: "00112233445566778899aabbccddeeff" }),
+  );
+  assert(
+    r.logs.some((line) => line.includes("RELAY_NOTICE_NONCE")),
+    "the refusal must be named: " + r.logs.join(" | "),
+  );
+});
+
+Deno.test("client: a browser that joins is sent a hello, tagged for it and first", () => {
+  const r = live();
+  r.transport.deliver(JSON.stringify({ peer: "join", id: 41 }));
+  assertEquals(r.conn.bytes.length, 1);
+  const { peerId, body } = untagMessage(r.conn.bytes[0]);
+  assertEquals(peerId, 41);
+  // version, 32-byte nonce, key, ephemeral
+  assertEquals(body[0], 1);
+  assertEquals(body.length, 1 + 32 + 1 + 32 + 1 + 32);
+  assertEquals(r.client.peers, 1);
+  assertEquals(r.client.state, "live");
+});
+
+Deno.test("client: two browsers each get a hello of their own, with a different nonce and counters from zero", () => {
+  const r = live();
+  const a = r.relay.join(11);
+  const b = r.relay.join(22);
+  assertEquals(a.hellos.length, 1);
+  assertEquals(b.hellos.length, 1);
+  assertNotEquals(hex(a.hellos[0].slice(1, 33)), hex(b.hellos[0].slice(1, 33)));
+  // Both ask for something, and each answer is the first frame of ITS session.
+  const sa = a.live.open();
+  sa.write(enc("a-request"));
+  const sb = b.live.open();
+  sb.write(enc("b-request"));
+  r.handlers.get(11)!.senders.get(sa.id)!.write(enc("a-answer"));
+  r.handlers.get(22)!.senders.get(sb.id)!.write(enc("b-answer"));
+  r.relay.pump();
+  assertEquals(counters(r.conn, 11), [0]);
+  assertEquals(counters(r.conn, 22), [0]);
+  assertEquals(dec(a.live.heard[0].plaintext), "a-answer");
+  assertEquals(dec(b.live.heard[0].plaintext), "b-answer");
+  assertEquals(r.aead.repeats, [], "no (key, nonce) pair was sealed twice across the two sessions");
+  assertEquals(r.client.peers, 2);
+});
+
+Deno.test("client: a frame for one browser never reaches another's handler", () => {
+  const r = live();
+  const a = r.relay.join(11);
+  const b = r.relay.join(22);
+  const sa = a.live.open();
+  sa.write(enc("for-a-only"));
+  sa.end();
+  assertEquals(r.handlers.get(11)!.chunks, ["for-a-only"]);
+  assertEquals(r.handlers.get(11)!.closes, [sa.id]);
+  assertEquals(r.handlers.get(22)!.chunks, []);
+  assertEquals(r.handlers.get(22)!.senders.size, 0);
+  // And the same stream id in the other session is a different stream.
+  const sb = b.live.open();
+  sb.write(enc("for-b-only"));
+  assertEquals(sb.id, sa.id, "both sessions number their streams from the start");
+  assertEquals(r.handlers.get(22)!.chunks, ["for-b-only"]);
+  assertEquals(r.handlers.get(11)!.chunks, ["for-a-only"]);
+});
+
+Deno.test("client: a browser leaving ends its session and its door work, and the other keeps serving", () => {
+  const r = live();
+  const a = r.relay.join(11);
+  const b = r.relay.join(22);
+  const sa = a.live.open();
+  const sb = b.live.open();
+  const senderA = r.handlers.get(11)!.senders.get(sa.id)!;
+  r.relay.leave(11);
+  assertEquals(r.handlers.get(11)!.cancelled, 1, "the leaver's in-flight work was cancelled");
+  assertEquals(r.handlers.get(22)!.cancelled, 0, "and nobody else's");
+  assertEquals(r.client.peers, 1);
+  assertEquals(r.client.state, "live");
+  assert(!r.conn.closed, "a browser leaving does not touch the connection");
+  // A late answer for the browser that left is written nowhere.
+  const before = r.conn.sent.length;
+  senderA.write(enc("too late"));
+  senderA.end();
+  assertEquals(r.conn.sent.length, before);
+  // The one that stayed is served as before.
+  sb.write(enc("still here"));
+  r.handlers.get(22)!.senders.get(sb.id)!.write(enc("still answered"));
+  r.relay.pump();
+  assertEquals(r.handlers.get(22)!.chunks, ["still here"]);
+  assertEquals(dec(b.live.heard[0].plaintext), "still answered");
+  // Frames the relay still had in flight for the one that left are named and ignored.
+  r.transport.deliver(a.live.sent[0]);
+  assert(r.logs.some((line) => line.includes("PEER_UNKNOWN")));
+  // A second leave for the same id is nothing.
+  r.relay.leave(11);
+  assertEquals(r.client.peers, 1);
+});
+
+Deno.test("client: a refused frame drops that one browser and leaves the connection up", () => {
+  const r = live();
+  const a = r.relay.join(11);
+  const b = r.relay.join(22);
+  const sa = a.live.open();
+  const sb = b.live.open();
+  // The relay replays a's open frame: its counter is not the next one, which is a refusal of the SESSION.
+  r.relay.fromBrowser(11, a.live.sent[0]);
+  assertEquals(r.relay.drops, [11], "the device asked the relay to drop exactly that browser");
+  assertEquals(r.client.state, "live");
+  assert(!r.conn.closed, "the connection stayed up");
+  assertEquals(r.client.failures, 0);
+  assertEquals(r.client.peers, 1);
+  assertEquals(r.handlers.get(11)!.cancelled, 1);
+  assert(
+    r.logs.some((line) => line.includes("peer=11 refused FRAME_OUT_OF_ORDER")),
+    r.logs.join("\n"),
+  );
+  // The other browser did not notice.
+  sb.write(enc("unaffected"));
+  assertEquals(r.handlers.get(22)!.chunks, ["unaffected"]);
+  assertEquals(r.relay.drops, [11]);
+  assert(sa.id > 0);
+});
+
+Deno.test("client: a message tagged for nobody, or not tagged at all, is named and ignored", () => {
+  const r = live();
+  const a = r.relay.join(11);
+  const sent = r.conn.sent.length;
+  // Unknown id.
+  const stranger = new Uint8Array(4 + 20);
+  new DataView(stranger.buffer).setUint32(0, 99);
+  r.transport.deliver(stranger);
+  // Shorter than a tag.
+  r.transport.deliver(new Uint8Array([0, 0, 1]));
+  // Tagged for browser 0, which is no browser.
+  r.transport.deliver(new Uint8Array(12));
+  // A control message that is not one of ours, and one that is out of range.
+  r.transport.deliver(JSON.stringify({ peer: "join", id: 0 }));
+  r.transport.deliver(JSON.stringify({ peer: "dance", id: 5 }));
+  r.transport.deliver(JSON.stringify({ peer: "drop", id: 11 }));
+  assertEquals(r.client.state, "live");
+  assertEquals(r.client.peers, 1);
+  assertEquals(r.conn.sent.length, sent, "nothing was sent in answer");
+  for (const code of ["PEER_UNKNOWN", "PEER_TAG_SHORT", "PEER_TAG_ZERO", "PEER_DROP_FROM_RELAY"]) {
+    assert(r.logs.some((line) => line.includes(code)), code + " not named: " + r.logs.join(" | "));
+  }
+  // The browser that was there is still served.
+  a.live.open();
+  assertEquals(r.handlers.get(11)!.senders.size, 1);
+});
+
+Deno.test("client: browsers coming and going never touch the connection or the backoff", () => {
+  const r = live();
+  for (let id = 1; id <= 6; id++) {
+    const browser = r.relay.join(id);
+    browser.live.open();
+    r.relay.leave(id);
+  }
+  assertEquals(r.client.state, "live");
+  assertEquals(r.client.failures, 0);
+  assertEquals(r.transport.dials.length, 1, "one dial, however many browsers came");
+  assertEquals(r.client.peers, 0);
+});
+
+Deno.test("client: losing the connection ends every session, and the redial follows the usual backoff", () => {
+  const r = live();
+  r.relay.join(11).live.open();
+  r.relay.join(22).live.open();
+  const senderA = [...r.handlers.get(11)!.senders.values()][0];
+  const first = r.conn;
+  r.transport.drop(1006, "");
+  assertEquals(r.client.state, "waiting");
+  assertEquals(r.client.failures, 1);
+  assertEquals(r.client.peers, 0);
+  assertEquals(r.handlers.get(11)!.cancelled, 1);
+  assertEquals(r.handlers.get(22)!.cancelled, 1);
+  // The first delay's ceiling is `baseMs`, and equal jitter keeps it in the top half of that.
+  assert(r.client.delayMs >= 250 && r.client.delayMs <= 500, "delay " + r.client.delayMs);
+  r.tick(1000);
+  assertEquals(r.transport.dials.length, 2);
+  const second = r.transport.open();
+  assertEquals(r.client.state, "live");
+  assertEquals(
+    second.sent.length,
+    0,
+    "a reconnect has no sessions until the relay says who is there",
+  );
+  // A late answer from a session of the old connection goes nowhere, not onto the new one.
+  senderA.write(enc("stale"));
+  assertEquals(second.sent.length, 0);
+  assertEquals(first.sent.length > 0, true);
+  // The browsers the relay still holds are told to join again, and each is a NEW session: a new hello.
+  const again = r.relay.join(33);
+  assertEquals(again.hellos.length, 1);
+  assertEquals(r.client.peers, 1);
+  assertNotEquals(
+    hex(again.hellos[0].slice(1, 33)),
+    hex(untagMessage(first.bytes[0]).body.slice(1, 33)),
+  );
+});
+
+Deno.test("client: a socket that goes quiet is declared dead after three heartbeats, and not before", () => {
+  const r = live();
+  r.relay.join(11).live.open();
+  r.tick(2000);
+  assertEquals(r.client.state, "live");
+  assert(r.conn.texts.includes("ping"), "a quiet link is pinged before it is given up on");
+  assertEquals(r.client.peers, 1);
+  // The third heartbeat of silence is what ends it, and the NEXT tick is the retry the backoff allows.
+  r.tick(1000);
+  assertEquals(r.client.state, "waiting");
+  assert(r.conn.closed, "the socket this end gave up on is closed");
+  assertEquals(r.client.peers, 0, "and every session on it went with it");
+  assertEquals(r.handlers.get(11)!.cancelled, 1);
+});
+
+Deno.test("client: stop() ends every session and the connection", () => {
+  const r = live();
+  r.relay.join(11).live.open();
+  r.client.stop();
+  assertEquals(r.client.state, "stopped");
+  assertEquals(r.client.peers, 0);
+  assertEquals(r.handlers.get(11)!.cancelled, 1);
+  assert(r.conn.closed);
+});
+
+Deno.test("client: a clock that jumps can neither kill a live link nor stall a dead one", () => {
+  const r = live();
+  // FORWARD: what a laptop waking from sleep looks like to a wall clock. It is not ninety seconds of
+  // silence, and liveness is concluded from TRAFFIC, so the link stays up.
+  r.now.at += 600_000;
+  r.client.tick();
+  assertEquals(r.client.state, "live");
+  // BACKWARD: NTP steps the clock back. It must neither resurrect activity nor stop the count of real time.
+  r.now.at -= 600_000;
+  r.client.tick();
+  assertEquals(r.client.state, "live");
+  // Real time still counts, one tick at a time, so the link is ended once the silence is truly long.
+  r.tick(2000);
+  assertEquals(r.client.state, "waiting", "real silence still ends the link");
+});
+
+Deno.test("client: a hello that cannot be made fresh refuses that browser and nobody else", () => {
+  // An RNG stuck on one value. The window remembers the nonce, so the SECOND session is refused before its
+  // hello is ever sent - the seam keeping the property `protocol.ts` proves. It is one browser's refusal:
+  // the connection and the first browser's session are left alone.
+  const r = live(() => new Uint8Array(32));
+  const a = r.relay.join(11);
+  assertEquals(a.hellos.length, 1);
+  const sent = r.conn.sent.length;
+  r.relay.join(22);
+  assertEquals(r.conn.bytes.length, 1, "no second hello went out");
+  assertEquals(r.conn.sent.length, sent + 1, "only the drop did");
+  assertEquals(r.relay.drops, [22]);
+  assert(
+    r.logs.some((line) => line.includes("HANDSHAKE_NONCE_REPLAY")),
+    "the refusal must be named: " + r.logs.join(" | "),
+  );
+  assertEquals(r.client.state, "live");
+  assertEquals(r.client.peers, 1);
+});
+
+Deno.test("client: a device serves a bounded number of browsers, and drops the one past it", () => {
+  const r = live();
+  for (let id = 1; id <= MAX_PEERS_PER_DEVICE; id++) r.relay.join(id);
+  assertEquals(r.client.peers, MAX_PEERS_PER_DEVICE);
+  r.relay.join(100);
+  assertEquals(r.relay.drops, [100]);
+  assertEquals(r.client.peers, MAX_PEERS_PER_DEVICE);
+  assert(r.logs.some((line) => line.includes("PEER_LIMIT")));
+});
+
+Deno.test("client: a second join for a live id replaces its session rather than sharing it", () => {
+  const r = live();
+  r.relay.join(11);
+  const old = r.handlers.get(11)!;
+  const again = r.relay.join(11);
+  assertEquals(old.cancelled, 1, "the old session's work was cancelled");
+  assertEquals(r.client.peers, 1);
+  assertEquals(again.hellos.length, 1);
+  assert(r.logs.some((line) => line.includes("PEER_REJOIN")));
+});
+
+Deno.test("client: a device id, a key, a nonce and a payload cannot appear in any log line", () => {
+  const r = live();
+  r.transport.deliver(JSON.stringify({ name: "SECRET-DEVICE-ID", nonce: "SECRET-KEY-VALUE" }));
+  r.transport.deliver(
+    new TextEncoder().encode("SECRET-PAYLOAD: not a frame, and not printable either"),
+  );
+  r.transport.deliver(JSON.stringify({ name: "laptop" }));
+  // A browser comes, sends a payload with a secret in it, has a frame refused, and another one leaves.
+  const a = r.relay.join(11);
+  const b = r.relay.join(22);
+  const s = a.live.open();
+  s.write(enc("SECRET-PAYLOAD from a browser"));
+  r.relay.fromBrowser(11, a.live.sent[0]);
+  const tail = new Uint8Array(4 + 30);
+  new DataView(tail.buffer).setUint32(0, 77);
+  tail.set(enc("SECRET-PAYLOAD for nobody"), 4);
+  r.transport.deliver(tail);
+  r.relay.leave(22);
+  const secrets = [
+    hex(DEVICE_KEY),
+    ADMISSION.id,
+    ADMISSION.token,
+    hex(a.hellos[0].slice(1, 33)),
+    hex(b.hellos[0].slice(1, 33)),
+    hex(transcriptKey(a.hellos[0])),
+    hex(transcriptKey(b.hellos[0])),
+  ];
+  const log = r.logs.join("\n") + "\n" + r.conn.texts.join("\n");
+  assert(!log.includes("SECRET"), "a secret reached the log:\n" + log);
+  for (const secret of secrets) {
+    assert(!log.includes(secret), "key material reached the log:\n" + log);
+  }
+  assert(r.logs.length > 0, "the test measured nothing: the client logged nothing at all");
+  assert(r.logs.some((line) => line.includes("refused")), "the refusal paths were not exercised");
+});
+
+Deno.test("client: a dial the transport throws on is logged by the error's name, never its message", () => {
+  // A runtime's message can quote what it was asked to dial with, which is the token.
+  const logs: string[] = [];
+  const client = new RelayClient({
+    url: URL,
+    transport: {
+      dial(_url, protocols) {
+        throw new Error("cannot dial with " + protocols.join(" and ") + " at " + URL);
+      },
+    },
+    protocols: ADMISSION.protocols,
+    session: deviceSessions({
+      aead: new RecordingAead(),
+      deriveKey: transcriptKey,
+      deviceKey: DEVICE_KEY,
+      random: countingBytes(),
+    }),
+    handler: () => new RecordingHandler(),
+    log: (line) => logs.push(line),
+  });
+  client.connect();
+  const log = logs.join("\n");
+  assert(log.includes("dial failed"), "the failure was not logged:\n" + log);
+  for (const secret of [ADMISSION.token, ADMISSION.id, "SECRET"]) {
+    assert(!log.includes(secret), "a secret reached the log:\n" + log);
+  }
+});

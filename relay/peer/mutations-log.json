@@ -1,0 +1,173 @@
+{
+  "baseline": {
+    "passed": 33,
+    "failed": []
+  },
+  "rows": [
+    {
+      "id": "M01",
+      "note": "the sealed-frame length check deleted, so a frame shorter than its tag is opened",
+      "verdict": "red as asked",
+      "passed": 32,
+      "red": [
+        "a cut tag are all refused"
+      ],
+      "extra": []
+    },
+    {
+      "id": "M02",
+      "note": "the frame key is derived from a DIFFERENT transcript label, so the two ends disagree",
+      "verdict": "red as asked",
+      "passed": 22,
+      "red": [
+        "the key comes from the SAME bytes on both ends"
+      ],
+      "extra": [
+        "peer crypto: a real device session and a real peer session seal and open each other's frames",
+        "peer crypto: a relay that replays the device's frame cannot make the peer move its counter",
+        "tunnel: one stream is one HTTP exchange, and a streamed answer arrives in order",
+        "tunnel: a POST body larger than one chunk arrives whole, and no frame exceeds the cap",
+        "tunnel: a drop with an answer half-read ERRORS the body rather than hanging",
+        "tunnel: an unanswered request is retryable, and the NEXT link carries it",
+        "tunnel: with no link at all, asking fails as retryable rather than throwing something else",
+        "tunnel: a device that answers in the wrong grammar loses the stream, not the link",
+        "tunnel: a status that cannot carry a body becomes a Response with none",
+        "tunnel: the chunk the page actually uses is the value measured, and no frame exceeds it"
+      ]
+    },
+    {
+      "id": "M03",
+      "note": "the stream is opened BEFORE the claim, so an answer arriving during open() has nowhere to go",
+      "verdict": "red as asked",
+      "passed": 32,
+      "red": [
+        "a device that answers in the wrong grammar"
+      ],
+      "extra": []
+    },
+    {
+      "id": "M04",
+      "note": "the default chunk raised past one frame - the constant the page uses is pinned by its own test",
+      "verdict": "red as asked",
+      "passed": 32,
+      "red": [
+        "the chunk the page actually uses is the value measured"
+      ],
+      "extra": []
+    },
+    {
+      "id": "M05",
+      "note": "a drop with a half-read answer reported as RETRYABLE, so a prefix would be replayed",
+      "verdict": "red as asked",
+      "passed": 32,
+      "red": [
+        "a drop with an answer half-read ERRORS the body"
+      ],
+      "extra": []
+    },
+    {
+      "id": "M06",
+      "note": "the pinned device key check deleted, so any device's hello is accepted",
+      "verdict": "red as asked",
+      "passed": 32,
+      "red": [
+        "a hello from a device this phone did not pin is refused"
+      ],
+      "extra": []
+    },
+    {
+      "id": "M07",
+      "note": "the handshake freshness window dropped, so a replayed hello establishes a second session",
+      "verdict": "red as asked",
+      "passed": 32,
+      "red": [
+        "a replayed hello is refused"
+      ],
+      "extra": []
+    },
+    {
+      "id": "M08",
+      "note": "a forward clock jump counts in full, so a phone waking after an hour looks long dead",
+      "verdict": "red as asked",
+      "passed": 31,
+      "red": [
+        "a clock that jumps can neither kill a live link"
+      ],
+      "extra": [
+        "peer: a phone that slept is a reconnect, and the link comes back with the same key"
+      ]
+    },
+    {
+      "id": "M09",
+      "note": "the device key accepted at any length, so a truncated key pins something unpinnable",
+      "verdict": "red as asked",
+      "passed": 31,
+      "red": [
+        "the line a person pastes is the config's own line"
+      ],
+      "extra": [
+        "key: a phone with no key anywhere gets null, not an exception"
+      ]
+    },
+    {
+      "id": "M10",
+      "note": "the claim guard deleted: an opener that forgets the claim reports the wrong failure",
+      "verdict": "red as asked",
+      "passed": 32,
+      "red": [
+        "an opener that forgets the claim fails loudly"
+      ],
+      "extra": []
+    },
+    {
+      "id": "M11",
+      "note": "the root-cause fix removed: the served page is written exactly as it arrived (run as a whole-file run of tests/relay_peer_page_test.ts: 26 passed at baseline)",
+      "verdict": "red as asked",
+      "passed": 25,
+      "red": [
+        "a page written again names its own script differently"
+      ],
+      "extra": []
+    },
+    {
+      "id": "M12",
+      "note": "the marker does not move: every write names a page script the same (run as a whole-file run of tests/relay_peer_page_test.ts: 26 passed at baseline)",
+      "verdict": "red as asked",
+      "passed": 25,
+      "red": [
+        "a page written again names its own script differently"
+      ],
+      "extra": []
+    },
+    {
+      "id": "M13",
+      "note": "the quiet sweep deleted: a page that never asks for anything is never mentioned (run as a whole-file run of tests/relay_peer_page_test.ts: 26 passed at baseline)",
+      "verdict": "red as asked",
+      "passed": 25,
+      "red": [
+        "a page that never asks for anything is said and written again"
+      ],
+      "extra": []
+    },
+    {
+      "id": "M14",
+      "note": "the sentence without the rewrite: said, and never written again (run as a whole-file run of tests/relay_peer_page_test.ts: 26 passed at baseline)",
+      "verdict": "red as asked",
+      "passed": 25,
+      "red": [
+        "a page that never asks for anything is said and written again"
+      ],
+      "extra": []
+    },
+    {
+      "id": "M15",
+      "note": "the leash removed: a page that cannot come alive is written again forever (run as a whole-file run of tests/relay_peer_page_test.ts: 26 passed at baseline)",
+      "verdict": "red as asked",
+      "passed": 25,
+      "red": [
+        "a page that never asks for anything is said and written again"
+      ],
+      "extra": []
+    }
+  ]
+}

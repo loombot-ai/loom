@@ -1,0 +1,111 @@
+#!/bin/sh
+# loom pre-commit gate: judges THE FILES IN THIS COMMIT, never the repository.
+#
+# What it runs, on the staged files only:
+#   1. deno fmt --check   on staged *.ts *.tsx *.md *.json
+#   2. deno lint          on staged *.ts *.tsx
+#
+# WHY PER-COMMIT RATHER THAN REPO-WIDE. `deno task fast` begins with a REPO-WIDE
+# `deno fmt --check`, so one unformatted file anywhere in the tree - committed or
+# not, yours or another lane's - kills step one of every later run, and lint and
+# test:changed then never run at all. A gate that stops carrying information is
+# worse than no gate. This hook reads only the paths git is about to record, so an
+# unrelated unformatted file CANNOT latch it.
+#
+# KEPT FAST ON PURPOSE - about half a second, and that is a feature, not a
+# compromise: a slow hook gets bypassed with `git commit --no-verify`, which is
+# how gates really die. That is why `deno task test:changed` is NOT in here. Run
+# it yourself, or let CI do it - the tests are not this hook's job.
+#
+# IT ONLY REPORTS; IT NEVER REWRITES A FILE. On failure it prints the exact
+# command that fixes the problem and exits non-zero. You run it, you look at the
+# result, you stage it. No surprises, and nothing of yours is edited behind you.
+#
+# THE ONE KNOWN LIMITATION: `deno fmt --check` reads the WORKING TREE, not the
+# staged snapshot. For a file staged half-way (git add -p, or edits made after
+# git add) the bytes judged are the ones ON DISK, which may differ from the bytes
+# this commit will record - so a commit can pass with unformatted content staged,
+# or fail with clean content staged. Files not in this commit are never read: only
+# the paths below are passed to deno.
+#
+# INSTALL (once per clone):  deno task hooks:install
+# BYPASS (please do not):    git commit --no-verify
+set -u
+
+if ! command -v deno >/dev/null 2>&1; then
+  echo "loom pre-commit: deno is not on PATH, so NOTHING could be checked." >&2
+  echo "  This gate FAILS CLOSED: a commit that cannot be checked is not a checked commit." >&2
+  echo "  install deno, or commit deliberately with: git commit --no-verify" >&2
+  exit 1
+fi
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/loom-pre-commit.XXXXXX") || {
+  echo "loom pre-commit: cannot create a temp directory" >&2
+  exit 1
+}
+trap 'rm -rf "$tmp"' EXIT INT TERM
+
+# The staged paths in this commit: added, copied or modified. -z keeps a filename
+# with a space in it from splitting into two arguments; the replace below turns
+# the NUL separators into line separators for the loop.
+if ! git diff --cached --name-only --diff-filter=ACMR -z >"$tmp/staged.raw"; then
+  echo "loom pre-commit: git diff --cached failed - cannot tell what is in this commit" >&2
+  exit 1
+fi
+tr '\000' '\n' <"$tmp/staged.raw" >"$tmp/staged"
+: >"$tmp/fmt"
+: >"$tmp/lint"
+
+while IFS= read -r f; do
+  [ -n "$f" ] || continue
+  [ -f "$f" ] || continue # staged but absent from the working tree: nothing deno can read
+  case "$f" in
+    *.ts | *.tsx | *.md | *.json) printf '%s\000' "$f" >>"$tmp/fmt" ;;
+  esac
+  case "$f" in
+    *.ts | *.tsx) printf '%s\000' "$f" >>"$tmp/lint" ;;
+  esac
+done <"$tmp/staged"
+
+fmt_n=$(tr '\000' '\n' <"$tmp/fmt" | wc -l | tr -d ' ')
+lint_n=$(tr '\000' '\n' <"$tmp/lint" | wc -l | tr -d ' ')
+
+if [ "$fmt_n" -eq 0 ] && [ "$lint_n" -eq 0 ]; then
+  echo "loom pre-commit: nothing to check - no staged .ts/.tsx/.md/.json in this commit"
+  exit 0
+fi
+
+status=0
+
+if [ "$fmt_n" -gt 0 ]; then
+  if ! xargs -0 deno fmt --check <"$tmp/fmt"; then
+    status=1
+    fix=$(tr '\000' '\n' <"$tmp/fmt" | sed 's/.*/"&"/' | paste -sd' ' -)
+    echo ""
+    echo "loom pre-commit: formatting is off for at least one of the $fmt_n staged file(s)."
+    echo "  fix it:              deno fmt $fix"
+    echo "  then stage it:       git add $fix"
+    echo "  (this hook rewrote nothing - every file above is still exactly as you left it)"
+  fi
+fi
+
+if [ "$lint_n" -gt 0 ]; then
+  if ! xargs -0 deno lint <"$tmp/lint"; then
+    status=1
+    fix=$(tr '\000' '\n' <"$tmp/lint" | sed 's/.*/"&"/' | paste -sd' ' -)
+    echo ""
+    echo "loom pre-commit: deno lint failed for at least one of the $lint_n staged .ts/.tsx file(s)."
+    echo "  see it again:        deno lint $fix"
+    echo "  auto-fixable subset: deno lint --fix $fix"
+    echo "  (deno lint --fix is not run for you; --no-verify is not a lint strategy)"
+  fi
+fi
+
+if [ "$status" -ne 0 ]; then
+  echo ""
+  echo "loom pre-commit: commit refused. Re-run the command(s) above, stage the result, commit again."
+  exit 1
+fi
+
+echo "loom pre-commit: ok - deno fmt --check on $fmt_n and deno lint on $lint_n staged file(s)"
+exit 0

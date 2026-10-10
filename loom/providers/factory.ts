@@ -1,0 +1,298 @@
+// Provider spec -> Provider. scripted:PATH.json | openai:MODEL@URL | bedrock:MODEL_ID |
+// anthropic:MODEL[@URL].
+//
+// THERE IS NO `siliconflow:` IN THIS LIST, and there is no PROTOCOL for it either (2026-10-05): a service
+// is not a protocol, so a named service is the PROTOCOL it speaks plus the endpoint its entry names. This
+// file dispatches on protocols and on nothing else.
+//
+// **`openai:MODEL@URL` exists so the pair cannot be half-set.** A model name and an endpoint are
+// independent facts — one server hosts several models, one model is hosted in several places — so both
+// are required, and giving them in one string makes "endpoint forgotten" unrepresentable rather than
+// merely diagnosed. There is no env-var fallback: a second place to put half the answer is how the pair
+// came apart in the first place, and one string that is either right or refused beats a flag that is
+// silently completed by the environment — where a stale variable sends a run somewhere nobody named.
+//
+// Split on the FIRST `@`: a model name cannot contain one, a URL legitimately can
+// (`https://user:pw@host/v1`), so splitting on the last would take the URL's own `@`.
+//
+// **The two SDK-backed providers are loaded LAZILY, and that is not premature.** Both imports became
+// expensive on 2026-09-14, when `bedrock.ts` moved onto `@aws-sdk/client-bedrock-runtime` and
+// `openai.ts` onto the `openai` client: measured, resolving this module then cost **~62ms and ~11MB of
+// module graph**, against ~0ms for `scripted.ts` alone. A static import made every run pay for both —
+// including a hermetic gym trial on `scripted:`, which needs neither and runs thousands of times.
+//
+// Same argument, and the same shape, as `main.ts` loading `cli/mod.ts` with `await import` so a trial
+// never resolves ink. A `scripted:` spec now resolves nothing beyond this file.
+import type { Provider } from "./types.ts";
+import { ScriptedProvider } from "./scripted.ts";
+import { UsageError } from "../usage_error.ts";
+import { configuredProvider, type ProviderEntry, resolveKey } from "./config.ts";
+import type { AwsTarget } from "./aws_creds.ts";
+
+/**
+ * Provider spec -> Provider.
+ *
+ * **Fenced `repl_run` blocks were REMOVED, 2026-09-20.** They existed because nested code inside a tool
+ * call looked like an escaping hazard. Measured across 100 eval trials, it is not one: of **1847 native
+ * tool calls — 719 carrying a backtick, 376 carrying `${...}` — ZERO had unparseable arguments.** Providers
+ * escape JSON string payloads correctly.
+ *
+ * Fences cost something instead: **5 of 100 trials emitted a malformed fence and 4 were SILENT STALLS** —
+ * the turn ended having done nothing, exit 0. One was found by a person typing "hey loom, what can you do",
+ * where the model blended the two syntaxes and closed a fenced block with `</parameter></invoke>`.
+ *
+ * What survives the removal: `repl_sh` as a NATIVE tool, because the escaping argument does hold for the
+ * alternative of `sh()` inside `repl_run`. Measured on the same escaping-hostile command, 6 trials each:
+ *
+ *     model                   repl_sh    repl_run + sh()
+ *     claude-opus-5             6/6           5/6
+ *     qwen3-32b                 6/6           5/6
+ *     ministral-3-8b            6/6           0/6
+ *
+ * The 8B model did not mis-escape — it put a raw shell command in the `code` field, which a JS repl answers
+ * with `SyntaxError: Unexpected string`. A weak model does not model the nesting at all, so a tool whose
+ * payload IS the command is not a convenience but the difference between working and not.
+ */
+export async function makeProvider(
+  spec: string,
+  maxTokens?: number,
+): Promise<Provider> {
+  // ONE wrap site, at the single exit, so a provider added later cannot forget it.
+  const entry = registryEntry(spec);
+  if (entry) return await fromEntry(entry, spec, maxTokens);
+  return await inner(spec, maxTokens);
+}
+
+/**
+ * THE REGISTRY PATH, beside the prefix dispatch rather than inside it: a spec whose prefix is a NAME in
+ * `~/.loom/config.json` is resolved from that entry, and everything else falls through to `inner` exactly as
+ * before.
+ *
+ * A CONFIGURED NAME WINS OVER A PROTOCOL IT IS SPELLED LIKE, and that is the point rather than an accident:
+ * the file's names are the person's own (`"siliconflow": { "protocol": "openai", ... }` is the documented
+ * example, and its name is the service it names in its own endpoint), and `NAME:MODEL` has to mean THE ENTRY
+ * or a config could never name a provider after the protocol it happens to speak. What keeps the built-in prefixes from being
+ * quietly redefined is that nothing here is implicit: an entry exists only because someone wrote it, and a
+ * process that loaded no config has an empty registry - which is every test and every caller that never
+ * heard of this file. `loom providers` prints every name that is claiming a prefix.
+ *
+ * The whole prefix, not `spec.split(":")[0]`: a name cannot contain a `:` (`config.ts` refuses one), so the
+ * first `:` is the only one that can be the separator.
+ */
+function registryEntry(spec: string): (ProviderEntry & { name: string }) | undefined {
+  const at = spec.indexOf(":");
+  if (at <= 0) return undefined;
+  const name = spec.slice(0, at);
+  const entry = configuredProvider(name);
+  return entry ? { ...entry, name } : undefined;
+}
+
+/**
+ * ONE CONFIGURED ENTRY -> A PROVIDER, with the key and the AWS inputs the ENTRY decided.
+ *
+ * The constructors are spelled out here rather than delegated to `inner`, because the one thing the prefix
+ * path cannot express is a key that came from anywhere but the environment: `openai.ts` says a provider is
+ * "given its key, never looks for it", and this is the caller that finally has a second source to give it
+ * (`config.ts` `resolveKey` - the entry's `keyEnv` in the environment, the entry's `key`, then the adapter's
+ * own variable). The dispatcher is the entry's `protocol`, which is the ADAPTER, not the name.
+ *
+ * The REFUSALS are the same ones `inner` makes, for the same reason: a service that can only answer 401
+ * without a key is refused BEFORE the first turn rather than in the middle of one. What is new is that they
+ * name the config file's field, because that is where the missing half now lives.
+ */
+async function fromEntry(
+  entry: ProviderEntry & { name: string },
+  spec: string,
+  maxTokens?: number,
+): Promise<Provider> {
+  const rest = spec.slice(spec.indexOf(":") + 1);
+  const at = rest.indexOf("@");
+  const model = at === -1 ? rest : rest.slice(0, at);
+  if (!model.trim()) {
+    throw new UsageError(
+      `bad provider: ${spec} — no model after '${entry.name}:'. Write ${entry.name}:MODEL`,
+    );
+  }
+  // The spec's own `@URL` beats the entry's `baseUrl`: it is the more specific of the two, typed for this run.
+  const baseUrl = (at === -1 ? "" : rest.slice(at + 1)) || entry.baseUrl || "";
+  const key = resolveKey(entry, entry.protocol);
+  switch (entry.protocol) {
+    case "openai": {
+      if (!baseUrl) {
+        throw new UsageError(
+          `bad provider: ${spec} — the entry '${entry.name}' has no baseUrl and the spec has no @URL. ` +
+            `Set one in the config file, or write ${entry.name}:MODEL@URL`,
+        );
+      }
+      const { OpenAIProvider } = await import("./openai.ts");
+      return new OpenAIProvider(model, baseUrl, key.value);
+    }
+    case "anthropic": {
+      const { AnthropicProvider, KEY_VAR } = await import("./anthropic.ts");
+      // Refused HERE, before a turn, exactly as `inner` refuses it: api.anthropic.com without a key can only
+      // answer 401, and a proxy (`@URL`, or the entry's baseUrl) may authenticate for us.
+      if (!key.value && !baseUrl) {
+        throw new UsageError(
+          `bad provider: anthropic:${model} — ${KEY_VAR} is not set. Export your Anthropic API key as ` +
+            `${KEY_VAR}, or give a proxy that needs none as anthropic:MODEL@URL`,
+        );
+      }
+      return new AnthropicProvider(model, { baseUrl, apiKey: key.value, maxTokens });
+    }
+    case "bedrock": {
+      const { BedrockProvider } = await import("./bedrock.ts");
+      // THE SPEC'S `@URL` IS BEDROCK'S ENDPOINT OVERRIDE TOO (2026-10-05): an endpoint that is not the
+      // the spec's URL, and an endpoint a flag named must not be silently dropped for one protocol.
+      return new BedrockProvider(
+        model,
+        maxTokens,
+        undefined,
+        undefined,
+        undefined,
+        await awsTarget(entry, baseUrl),
+      );
+    }
+    case "scripted":
+      // The model IS the path here, and the prefix path already reads, checks and reports it.
+      return await inner(`scripted:${model}`, maxTokens);
+    default:
+      throw new UsageError(
+        `bad provider: ${spec} — unknown protocol ${JSON.stringify(entry.protocol)}`,
+      );
+  }
+}
+
+/**
+ * THE ENTRY'S AWS INPUTS as `AwsTarget`: the region and endpoint it pinned, and the profile it resolves
+ * through. An empty target is "the process's own answer", so an entry with none of these behaves exactly like
+ * a bare `bedrock:` spec.
+ *
+ * The profile is resolved HERE rather than by exporting `AWS_PROFILE` for the process, which is what it would
+ * take otherwise: one process serves several agents (`Rollout`), and an environment variable is a decision
+ * about all of them. The SDK's own chain with a profile is per-provider, which is the same argument
+ * `aws_creds.ts` makes for `AwsTarget` existing at all.
+ */
+async function awsTarget(entry: ProviderEntry, specUrl?: string): Promise<AwsTarget> {
+  const aws: AwsTarget = {};
+  if (entry.region) aws.region = entry.region;
+  // The spec's URL first: it is the more specific of the two - `--api-base` for this run beats the file.
+  const endpoint = specUrl || entry.baseUrl;
+  if (endpoint) aws.endpoint = endpoint;
+  if (entry.profile) {
+    const { fromNodeProviderChain } = await import("@aws-sdk/credential-providers");
+    aws.credentials = fromNodeProviderChain({ profile: entry.profile });
+  }
+  return aws;
+}
+
+async function inner(spec: string, maxTokens?: number): Promise<Provider> {
+  // Static, because it is the only one that is free — and it is the one a gym trial uses.
+  if (spec.startsWith("scripted:")) {
+    return new ScriptedProvider(readScript(spec.slice("scripted:".length)));
+  }
+  if (spec.startsWith("openai:")) {
+    const { OpenAIProvider, OPENAI_KEY_VAR } = await import("./openai.ts");
+    const { model, baseUrl } = splitOpenAiSpec(spec.slice("openai:".length));
+    // BOTH keys are read here and only here (round-2 D4); the providers take them as arguments.
+    return new OpenAIProvider(model, baseUrl, Deno.env.get(OPENAI_KEY_VAR) || undefined);
+  }
+  if (spec.startsWith("anthropic:")) {
+    const { AnthropicProvider, KEY_VAR } = await import("./anthropic.ts");
+    const rest = spec.slice("anthropic:".length);
+    const { model, baseUrl } = splitAnthropicSpec(rest);
+    const apiKey = Deno.env.get(KEY_VAR) || undefined;
+    // Refused HERE, before a turn: api.anthropic.com without a key can only answer 401. A proxy (`@URL`)
+    // may authenticate for us, so there the key is optional and sent only when set.
+    if (!apiKey && !baseUrl) {
+      throw new UsageError(
+        `bad provider: anthropic:${rest} — ${KEY_VAR} is not set. Export your Anthropic API key as ` +
+          `${KEY_VAR}, or give a proxy that needs none as anthropic:MODEL@URL`,
+      );
+    }
+    return new AnthropicProvider(model, { baseUrl, apiKey, maxTokens });
+  }
+  if (spec.startsWith("bedrock:")) {
+    const { BedrockProvider } = await import("./bedrock.ts");
+    const id = spec.slice("bedrock:".length);
+    // Refused HERE: an empty id used to reach Bedrock, come back as an empty turn and exit 0.
+    if (!id.trim()) {
+      throw new UsageError("bad provider: bedrock: — no model id. Write bedrock:MODEL_ID");
+    }
+    return new BedrockProvider(id, maxTokens);
+  }
+  throw new UsageError(`bad provider: ${spec}`);
+}
+
+/**
+ * A `scripted:PATH` the user named: a path that cannot be read, or a file that is not a JSON script, is the
+ * COMMAND being wrong (exit 2) — said at the source, which is the only place that knows the path was theirs.
+ */
+function readScript(path: string): ConstructorParameters<typeof ScriptedProvider>[0] {
+  let text: string;
+  try {
+    text = Deno.readTextFileSync(path);
+  } catch (e) {
+    throw new UsageError(
+      `bad provider: scripted:${path} — cannot read it: ${e instanceof Error ? e.message : e}`,
+    );
+  }
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    throw new UsageError(
+      `bad provider: scripted:${path} — not a JSON script: ${e instanceof Error ? e.message : e}`,
+    );
+  }
+}
+
+/**
+ * `MODEL@URL` -> the two halves. Exported for the test that pins the parse.
+ *
+ * BOTH halves are required, so a missing `@` is refused here rather than completed from anywhere else.
+ *
+ * Splits on the FIRST `@` — see the header: a URL may contain one, a model name may not.
+ *
+ * A model name is REQUIRED even with an endpoint (`openai:@http://…` is refused): the model is what
+ * goes on the wire as `"model"`, and a server matches it against what it was started with. loom could
+ * ask `/v1/models` instead, and that was rejected — it costs a round trip before anything can run, it
+ * cannot distinguish "wrong URL" from "server down", and it needs a tie-break when a server hosts
+ * several. Better to refuse than to guess.
+ */
+export function splitOpenAiSpec(rest: string): { model: string; baseUrl: string } {
+  const at = rest.indexOf("@");
+  const model = at === -1 ? rest : rest.slice(0, at);
+  const baseUrl = at === -1 ? "" : rest.slice(at + 1);
+  if (!model) throw new UsageError(`bad provider: openai:${rest} — no model before the '@'`);
+  if (!baseUrl) {
+    throw new UsageError(
+      `bad provider: openai:${rest} — no endpoint. Write openai:MODEL@URL, ` +
+        `e.g. openai:qwen38@http://localhost:8000/v1 for a local vLLM or ` +
+        `openai:gpt-4o-mini@https://api.openai.com/v1 for OpenAI itself. ` +
+        `A model name does not say where it is served, so there is no default.`,
+    );
+  }
+  return { model, baseUrl };
+}
+
+/**
+ * `MODEL` or `MODEL@URL` -> the two halves, for `anthropic:`. Unlike `openai:`, the endpoint is OPTIONAL:
+ * `anthropic:` names one service, whose address is known (`ANTHROPIC_URL`), and `@URL` exists only to reach
+ * a proxy. Same split as `splitOpenAiSpec` — the FIRST `@`, because a URL may contain one — and the same
+ * refusal of half a spec: no model, or an `@` with nothing after it.
+ */
+export function splitAnthropicSpec(rest: string): { model: string; baseUrl: string } {
+  const at = rest.indexOf("@");
+  const model = at === -1 ? rest : rest.slice(0, at);
+  const baseUrl = at === -1 ? "" : rest.slice(at + 1);
+  if (!model.trim()) {
+    throw new UsageError(
+      `bad provider: anthropic:${rest} — no model. Write anthropic:MODEL, e.g. anthropic:claude-opus-4-1`,
+    );
+  }
+  if (at !== -1 && !baseUrl.trim()) {
+    throw new UsageError(
+      `bad provider: anthropic:${rest} — nothing after the '@'. Write anthropic:MODEL@URL`,
+    );
+  }
+  return { model, baseUrl };
+}

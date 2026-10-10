@@ -1,0 +1,389 @@
+// The workspace panel's CSS, one string for every page loomd serves.
+//
+// Its own file for the reason the doc comment below gives — one implementation, because two would drift —
+// plus the rule that keeps the split safe: ONE template literal per file and NOTHING after it. A stray
+// backtick inside a literal runs to the end of the file, so if that literal is the last thing here, the
+// only thing it can swallow is itself, and TypeScript reports the fault in THIS file. When PANEL_CSS,
+// PANEL_JS and the page all shared web.ts, the same stray character produced errors in unrelated files.
+/**
+ * The WORKSPACE PANEL, on every page loomd serves: `/` (HOME in home_page.ts, the welcome and the picker) and
+ * the conversation page (PAGE in web.ts), which is why it lives here as a string rather than in either of them.
+ * The markup those two pages interpolate is ONE string too -- panelHtml, in web.ts -- so the panel cannot be
+ * drawn two ways any more than it can be styled two ways.
+ *
+ * One implementation, because two would drift: the panel is how you read every workspace's state at a
+ * glance, and a home page that said `parked` where the conversation page said `idle` would make the panel
+ * the least trustworthy thing on screen. Same argument the renderer makes about a second account of a
+ * transcript, one level up.
+ */
+export const PANEL_CSS = `
+/* THE PANEL IS CHROME TOO, so a row's name is the size of the row's verbs: it inherited the body's 16px and
+   sat beside 11px ones, which is the same step-nobody-chose the top row had. Its own meta is 12px below. */
+#panel { position:fixed; left:0; top:0; bottom:0; width:248px; box-sizing:border-box; overflow-y:auto;
+  font-size:var(--fs-ui);
+  background:var(--panel); border-right:1px solid var(--line); padding:var(--sp-3) var(--sp-3) }
+#panel h2 { margin:var(--sp-1) var(--sp-2) var(--sp-3); font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase;
+  color:var(--head); font-weight:600 }
+#panel h2 a { float:right; text-transform:none; letter-spacing:0; color:var(--dim2); text-decoration:none }
+#panel h2 a:hover { color:var(--fg) }
+/* THE ROW is a box holding a LINK and the row's actions as SIBLINGS — not buttons inside the link, which is
+   what this panel's ancestor did (deleted in 9e059ac) and paid for with an e.preventDefault() plus an
+   e.stopPropagation() on every handler, because a button inside an anchor navigates as well as acting. The
+   trap is designed out rather than worked around: nothing here is inside the link but the link's own text. */
+/* THE PADDING BELONGS TO THE LINK, NOT TO THE ROW — the hit area is the whole button or the button is a lie.
+   Xiaohu, 2026-09-24: "to switch workspaces, i can only click the text of the item on the side bar. If I
+   clicked on the black space inside a workspace button on the side bar, it doesn't work." The row owned the
+   padding, the hover border and the 'here' background, while an anchor covers only its own content box — so
+   the 7px/8px ring lit up on hover and then hit nothing, which is worse than a control that looks inert.
+
+   The padding is SPLIT so the geometry is unchanged: the anchor takes the row's padding on every side - the
+   strip's old margin-top is folded into the anchor's bottom, which is what makes it clickable and keeps it
+   inside the same visible button - and .acts takes that padding back on its sides and its bottom, because the
+   strip's own padding is what the fill below has to cover. THE NUMBERS ARE THE SPACING SCALE'S (--sp-2, since
+   2026-10-05): a hand-invented 7 top / 8 sides / 6 bottom, now 8px all round - the same shape, a pixel or two
+   rounder. Putting the padding back on .wsrow brings the reported bug straight
+   back, and moving .acts inside the anchor would make the row swallow the action clicks — both are pinned in
+   tests/loomd_panel_test.ts. */
+.wsrow { padding:0; margin-bottom:var(--sp-1); border:1px solid transparent; border-radius:6px }
+.wsrow:hover { border-color:var(--line-hover) }
+.wsrow.here { background:var(--you-bg); border-color:var(--line-hover) }
+/* THE LINE between the running group and the closed group (drawPanel draws it only when both have rows). The
+   panel's own hairline colour and nothing louder: it separates, it does not announce. */
+.wsgap { border-top:1px solid var(--line); margin:var(--sp-2) var(--sp-2) }
+.ws { display:block; padding:var(--sp-2) var(--sp-2) var(--sp-2); color:var(--fg); text-decoration:none }
+.ws .top { display:flex; align-items:baseline; gap:var(--sp-2) }
+.ws .name { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.ws .st { flex:0 0 auto; font-size:var(--fs-meta); color:var(--dim) }
+.ws .about { font-size:var(--fs-meta); color:var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:var(--sp-1); vertical-align:middle }
+/* CLOSED is hollow, on purpose: a registered workspace with no process is not a state of the agent, it is
+   the absence of one, and a filled dot would read as a fourth kind of alive. */
+.dot.closed { background:transparent; box-shadow:inset 0 0 0 1px var(--dim) }
+.dot.idle { background:var(--ok) }
+.dot.parked { background:var(--you) }
+.dot.thinking, .dot.running { background:var(--busy) }
+.dot.waiting { background:var(--notice) }
+/* A LIVE agent parked by a failed turn — amber like 'waiting', not the green of 'idle': the row's word says
+   which of the two it is, and 'idle' was the lie this replaces (loomd/registry.ts stalled()). */
+.dot.stalled { background:var(--notice) }
+.dot.stopped, .dot.failed { background:var(--danger-fg) }
+/* THE LIFECYCLE CONTROLS, one strip per row. Small and dim on purpose: they are secondary to the row's own
+   job, which is getting you into the workspace. The destructive one is coloured as such — and it is the only
+   one that asks first. */
+/* THE TRIGGER SITS ON THE RIGHT (Xiaohu asked for it there), which also puts it under the status word and
+   away from the label you are aiming for when you click the row to open it. */
+.acts { display:flex; gap:var(--sp-2); padding:0 var(--sp-2) var(--sp-2); justify-content:flex-end }
+/* THE STRIP'S EMPTY LEFT SIDE IS PART OF THE ROW'S LINK. Xiaohu, twice: "If I clicked on the black space inside
+   a workspace button on the side bar, it doesn't work" -- ac6469e moved the padding onto the anchor and left this
+   26px line out, deliberately, and he hit it again the moment he restarted.
+
+   AN IN-FLOW FLEX CHILD, not a stretched overlay, and the reason is the rule above: NO Z-INDEX EXISTS ON THIS
+   PAGE (tests/web_test.ts pins it). An absolutely positioned overlay would join the positioned layer, so a LATER
+   row's overlay would paint -- and hit-test -- over THIS row's open menu: the 2026-09-23 bug in a new disguise,
+   and invisible to a DOM test because nothing about the markup would look wrong. A flex child cannot reach out of
+   its own row. It grows into whatever the buttons leave and is the only thing between them and the row's edge.
+   THE NEGATIVE MARGINS ARE THE POINT, and a real browser is what found it: a flex child cannot cover its
+   PARENT'S padding, so with .acts keeping its 8px sides and 8px bottom, elementFromPoint 6px inside the strip
+   still answered div.acts -- the original bug, eight pixels wide. Pulling the fill out into that padding covers
+   it without moving the buttons, which .acts's own padding still positions.
+
+   AND THE PULL IS DERIVED, NOT TYPED: calc(-1 * var(--sp-2)) is that same padding NEGATED, so the day the
+   strip's padding changes the fill follows it - which is the drift the literal -7px/-8px could not survive.
+   (It was a hand-matched literal until 2026-10-05, when the scale rounded the strip's bottom from 7px to 8px
+   and the literal would have left a 1px strip of div.acts uncovered: the original bug, one pixel wide.) */
+.acts .fill { flex:1 1 auto; align-self:stretch; margin:0 0 calc(-1 * var(--sp-2)) calc(-1 * var(--sp-2)); text-decoration:none }
+.acts .act { font:inherit; font-size:var(--fs-ui); padding:var(--sp-1) var(--sp-2); border-radius:5px; cursor:pointer;
+  background:var(--bg); color:var(--dim2); border:1px solid var(--line) }
+.acts .act:hover { color:var(--fg); border-color:var(--line-hover) }
+.acts .act.danger { color:var(--danger-fg); border-color:var(--danger-bg) }
+.acts .act.danger:hover { background:var(--danger-bg); border-color:var(--danger-fg) }
+/* THE MENU, and the reason it is a menu rather than three buttons: three verbs open on every row are three
+   small targets per workspace, one of them destructive, in the narrowest column on the page. Behind one
+   trigger a misclick costs a menu rather than a conversation, and a row is a line shorter.
+
+   NO Z-INDEX, deliberately. The sheet has to cover the rows below it, and it already does: an absolutely
+   positioned box paints in the positioned layer, above the in-flow content of later siblings, which is all a
+   row is. Adding one looked necessary and would have broken two other pieces of reasoning on this page -- the
+   phone bar painting over #panel, and the app panel winning because it is LAST in the body -- both of which
+   hold only while nothing here has a z-index. tests/web_test.ts keeps it that way. */
+.acts .dots { line-height:1; letter-spacing:1px; padding:var(--sp-1) var(--sp-2) }
+.acts .act:disabled { opacity:.45; cursor:default }
+.acts .act:disabled:hover { color:var(--dim2); border-color:var(--line) }
+/* ONLY the open row is a containing block. Making every .acts relative was the first attempt and a real
+   browser showed why it is wrong: positioned boxes paint in tree order, so the NEXT row's ⋯ came out on top
+   of this row's open menu, overlapping the word "clear" (photographed, 2026-09-23). Positioned only while
+   open, the menu sits above the in-flow rows below it and nothing here needs a z-index.
+
+   NOT called "open": #panel .open is the "open workspace…" button (display:block, width:100%, a border),
+   it out-specifies .acts, and reusing the word silently turned the action strip into a big empty button --
+   invisible to the DOM tests, obvious in a screenshot. tests/web_test.ts ties this name to the CSS. */
+.acts.menuopen { position:relative }
+/* Hung from the RIGHT edge, because the trigger is on the right: anchoring a menu to the far side of the
+   button it belongs to reads as a menu belonging to something else. */
+.sheet { position:absolute; top:100%; right:0; margin-top:var(--sp-1); padding:var(--sp-1); min-width:132px;
+  display:flex; flex-direction:column; gap:var(--sp-1); border-radius:7px;
+  background:var(--bg); border:1px solid var(--line-hover); box-shadow:0 4px 14px rgba(0,0,0,.18) }
+.sheet .act { text-align:left }
+/* WHAT JUST HAPPENED, in the panel rather than in an alert(): the ancestor used alert() for failures, which
+   cannot be styled, cannot be read by a test, and stops the page. This line is where an archive path goes,
+   and it is the fact that makes clearing safe to offer. */
+#panelmsg { font-size:var(--fs-meta); color:var(--dim); padding:var(--sp-1) var(--sp-2); overflow-wrap:anywhere }
+#panelmsg.err { color:var(--danger-fg) }
+#panel .none { color:var(--dim); padding:var(--sp-2) var(--sp-2); font-size:var(--fs-meta) }
+/* THE TWO DOORS OF THE SIDEBAR - the model's ('add model', or 'model: <name>') and the new-session link -
+   and the gap is on BOTH SIDES of each. It used to be above only, and the model door then sat flush
+   against the first session row (reported 2026-10-05: the model row and the first session row touch).
+   A door is a thing of its own, so it is spaced like one, whichever side of the list it is on. */
+#panel .open { display:block; box-sizing:border-box; width:100%; margin:var(--sp-3) 0; padding:var(--sp-2); cursor:pointer;
+  text-align:center; text-decoration:none;
+  background:var(--bg); color:var(--fg); border:1px solid var(--line-hover); border-radius:6px;
+  font:inherit; font-size:var(--fs-ui) }
+#panel .open:hover { border-color:var(--fg) }
+/* THE RENAME MODAL, and why the field is out here rather than in the row (Xiaohu, 2026-10-02).
+   THE MEASUREMENT. The in-row box was in the DOM, focused, and holding the right value, and it was
+   UNREADABLE: Chrome and Safari both painted the row as a name-shaped field containing a bare "...". The
+   cause was INHERITANCE and not a missing rule -- .ws .name above carries text-overflow:ellipsis and
+   white-space:nowrap, and BOTH ARE INHERITED PROPERTIES, so the box nested inside that span inherited them:
+   hand a browser a value wider than the field, an ellipsis, and no room for any of the text, and it paints
+   the field as the ellipsis ALONE (measured on the real page over CDP: value "open the readme.md of the loom
+   project", rect 145x25, focused, computed text-overflow:ellipsis).
+   SO THE FIELD IS OUT OF THAT TREE ENTIRELY: a dialog appended to the END of <body>, whose only ancestor is
+   <body> itself. The carrier of the bug went with the box; what is pinned HERE is the other half of the fix,
+   that nothing above this field can set its font, its width or its overflow again.
+   A DEFINITE WIDTH on the card, on purpose: a field sized by whatever it happens to be nested in is the
+   class of bug this replaces. A min-width with a max-width, so it is never narrower than a usable field and
+   never wider than the screen it is on.
+   NO Z-INDEX, like everything else on this page: it is the LAST child of <body>, so document order paints it
+   over #top, #app, #scrim and #panel -- the same trick the app menu uses, and what lets tests/web_test.ts
+   keep pinning the zero. It also never sits inside the panel, so the phone query that sizes the panel's own
+   controls is not what sizes it: #renamebox is, in SHELL_CSS, beside #in.
+   THE .shut CLASS IS THE CLOSED STATE, and a class rather than the hidden attribute: this rule is display:flex,
+   which outranks the user agent's [hidden] rule, so the attribute would need a line of its own here (as
+   #menubadge did). */
+.renamescrim { position:fixed; left:0; right:0; top:0; bottom:0; display:flex; align-items:center;
+  justify-content:center; background:rgba(0,0,0,.5) }
+.renamescrim.shut { display:none }
+.renamecard { display:flex; flex-direction:column; gap:var(--sp-2); box-sizing:border-box;
+  min-width:18rem; max-width:min(90vw,30rem); padding:var(--sp-3); border-radius:8px;
+  background:var(--bg); color:var(--fg); border:1px solid var(--line-hover);
+  box-shadow:0 10px 30px rgba(0,0,0,.35); font-size:var(--fs-ui) }
+.renamecard label { font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase; color:var(--dim) }
+/* THE FIELD SETS ALL THREE PROPERTIES THE ROW'S SPAN USED TO SET FOR IT -- width, text-overflow and
+   white-space -- instead of inheriting any of them. text-overflow:clip is the one that was measured; here it
+   is the dialog's own rule and not a patch for an inherited one. */
+.renamecard input { width:100%; box-sizing:border-box; font:inherit; font-size:var(--fs-ui);
+  color:var(--fg); background:var(--bg); border:1px solid var(--line-hover); border-radius:4px;
+  padding:var(--sp-1) var(--sp-2); text-overflow:clip; white-space:pre }
+/* THE TWO WAYS OUT ARE BUTTONS, because a phone has no Escape key. */
+.renameacts { display:flex; gap:var(--sp-2); justify-content:flex-end }
+.renameacts button { font:inherit; font-size:var(--fs-ui); padding:var(--sp-1) var(--sp-3); border-radius:6px;
+  cursor:pointer; background:var(--bg); color:var(--dim2); border:1px solid var(--line) }
+.renameacts button:hover { color:var(--fg); border-color:var(--line-hover) }
+/* NO MEDIA QUERY IN THIS STRING, deliberately. The width-specific half of the panel -- a column on a
+   desktop, a drawer on a phone -- is in SHELL_CSS (loomd/web.ts), beside #top, #scrim and the column
+   offsets it depends on: the panel is a fixed box rooted at --tabsh, and a breakpoint in this file could
+   only describe it as something else.
+   ONE WAY INTO THE LIST, and no second one: #menu is it, a drawer on a phone and a column on a desktop, so
+   the home page and the conversation page reach the same list the same way and the two pages cannot come to
+   disagree about what a workspace is. tests/loomd_panel_test.ts pins the absence of anything else -- a banner,
+   or an attribute on the panel saying whether it is open -- in both this stylesheet and the markup. */
+
+/* THE MODEL'S DOOR, in the panel because a first-run user has no session to press: its label is the state
+   ('model: <name>', or 'add model'), so the one fact a person needs is readable without opening anything.
+   IT WEARS .open, the same class the new-session link does: one button shape, one width, one gap, which is
+   what makes the sidebar's two controls line up. The only thing it adds is the ellipsis - a model spec is
+   longer than this column, and a door that wraps to two lines moves everything under it. */
+#panel #provbtn { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+/* The one line beside the control, shown by the script only while nothing resolves: it says on the panel
+   what the settings page will also say, so a first-run user is not left pressing a door to find out. */
+#panel #provhint { margin:0 var(--sp-1) var(--sp-2) }
+/* THE SETTINGS PAGE'S OWN COLUMN, and it is a plain <main>: SHELL_CSS gives main the room the panel occupies
+   on a desktop and makes it full width under 720px, which is the whole reason this content is not inside
+   #panel. It is a column on the SPACING SCALE (SHELL_CSS's --sp-4) rather than on 8px invented here - the
+   section's own blocks, and the field rows inside the form, are one rhythm - and the measure is capped because
+   every field here is a line of text and a long line of text is hard to read.
+   **AND THE DAEMON'S SECTION IS IN THE SELECTOR RATHER THAN BESIDE IT** (Xiaohu, 2026-10-05): its note and
+   its button were direct children of <main>, which none of this reaches, and the note - white-space:pre-wrap,
+   so its long line is kept whole - ran to the viewport's edge instead of wrapping in the column. */
+#settingsmodels, #settingsdaemon, #settingsdevices { display:flex; flex-direction:column; gap:var(--sp-4); max-width:34rem }
+/* **THE CLOSED STATE HAS TO BE ABLE TO WIN**, and this line is the whole of it (Xiaohu, 2026-10-05: the model
+   form was on screen on arrival, while the script's own tests agreed it was closed). An AUTHOR rule outranks
+   the user agent's own [hidden] { display:none } whatever the specificity, so setting el.hidden left #provform
+   - class .fieldcol, display:flex - and #provlistwrap exactly where they were. IDS, so the line cannot lose to
+   the class it is fixing.
+
+   **JUDGED PER ELEMENT, AND NOT ONE MORE.** A blanket [hidden] { display:none !important } rule would answer
+   for every [hidden] on every page, including the ones doing something this file knows nothing about, and it
+   would HIDE the next trap instead of making somebody look at it. So each element is here because its own
+   class sets a display, and the rule names that id: #provkeys' class is .fieldrow (SHELL_CSS), hidden by
+   provShow for a bedrock entry - measured in Chrome 2026-10-09 as the ONE dead switch left of the
+   twenty-two element/page candidates: hidden -> display flex at 1400px AND at 390px, so the key fields sat
+   on screen beside the aws line that replaced them. #provsave and #provcancel are named though .btn sets no
+   display of its own: they are switched by that same call, and a display rule on .btn one day would break
+   these two and no other button.
+
+   WHAT NEEDS NO LINE: .provnote never sets a display at all, so every note toggled by the attribute - the
+   daemon's, the form's, the devices', the panel's - is hidden by the user agent's rule alone. That is
+   asserted rather than assumed (tests/web_test.ts holds the family to it), so a .provnote that grew a
+   display rule would fail there instead of going quiet on the page. (Same trap .renamescrim's comment names
+   for the rename dialog, which took a .shut class for it.) */
+#provform[hidden], #provlistwrap[hidden], #provkeys[hidden], #provsave[hidden], #provcancel[hidden] { display:none }
+/* ONE SECTION PER THING IT CONFIGURES, separated by space and a rule rather than by nesting. */
+#settings section + section:not(#settingsdaemon) {
+  margin-top:var(--sp-5); padding-top:var(--sp-5); border-top:1px solid var(--line)
+}
+/* THE DAEMON'S PAIR KEEPS THE SPACE AND DROPS THE LINE: it is the machine's own control rather than a third
+   thing to configure, and in a RELEASE the pair is there but EMPTY (settings_page.ts says why), so the rule
+   above would draw a hairline over nothing. It is out of that selector and carries the SAME STEP as its
+   margin-top, so two sections are one rhythm apart either way - and 0 would put the note flush against the
+   form's own save/verify strip. */
+#settingsdaemon { margin-top:var(--sp-5) }
+/* THE LABEL IS THE CONFIG KEY, so it is written the way the file writes it - lowercase, exactly - in the
+   label voice: small and dim, because the field under it is what a person is reading. */
+.provlab { margin:0; font-size:var(--fs-meta); color:var(--dim) }
+.provfield { width:100%; box-sizing:border-box; font:inherit; font-size:var(--fs-ui); color:var(--fg);
+  background:var(--bg); border:1px solid var(--line-hover); border-radius:4px; padding:var(--sp-1) var(--sp-2);
+  text-overflow:clip; white-space:pre }
+/* **THE SUGGESTION MENU IS OURS, AND THE REASON IS GEOMETRY** (Xiaohu, 2026-10-05). The native datalist
+   popup is drawn by the OS: no CSS reaches it in any browser, so its width and its place on screen were never
+   ours to correct - and his screenshot showed it covering the keyEnv field beside the box it suggests for.
+   THE MENU IS ANCHORED TO THE BOX IT SUGGESTS FOR: .provurlbox IS that box (the input's own parent), so the
+   menu takes its left edge, its whole width (box-sizing, so the two borders do not add to it) and the space
+   directly under it. It can cover nothing BESIDE the field, only the rows below it - which is what a menu does.
+   IT IS POSITIONED, so it paints over the fields that follow it in document order with no z-index anywhere:
+   the order this sheet has kept everywhere else (see the settings page's own scrim/panel note). */
+.provurlbox { position:relative }
+.provservicemenu { position:absolute; left:0; top:100%; box-sizing:border-box; min-width:100%; max-width:100%;
+  display:flex; flex-direction:column; background:var(--bg); border:1px solid var(--line-hover); border-radius:4px }
+/* THE CLOSED STATE, AND IT NEEDS A LINE OF ITS OWN for the reason #provform does: this rule is display:flex,
+   which outranks the user agent's [hidden]. */
+.provservicemenu[hidden] { display:none }
+/* ONE SUGGESTION: the service's label and the KEY VARIABLE that comes with it, in the page's own text size
+   because it is a line a person reads, not a hint. Ellipsised rather than wrapped, so a row is one line and
+   the menu's height stays predictable. */
+.provserviceopt { font:inherit; font-size:var(--fs-ui); color:var(--fg); cursor:pointer; white-space:nowrap;
+  overflow:hidden; text-overflow:ellipsis; padding:var(--sp-1) var(--sp-2) }
+.provserviceopt[aria-selected="true"] { background:var(--you-bg) }
+/* THE PROTOCOLS ARE A LIST OF BUTTONS, not a select: a phone fights a native select with its keyboard, and
+   the chosen one is marked by a class because a press rebuilds the whole list. */
+.provprotocols { display:flex; flex-wrap:wrap; gap:var(--sp-2) }
+.provprotocol { font:inherit; font-size:var(--fs-meta); padding:var(--sp-1) var(--sp-2); border-radius:999px;
+  cursor:pointer; background:var(--bg); color:var(--dim2); border:1px solid var(--line) }
+.provprotocol:hover { color:var(--fg); border-color:var(--line-hover) }
+.provprotocol.on { color:var(--fg); border-color:var(--line-hover); background:var(--you-bg) }
+/* THIS SHEET'S OWN WORDS: a refusal, a warning and the override notice are the same weight, and the bad ones
+   take the theme's danger colour rather than a shade invented here. */
+.provnote { margin:0; font-size:var(--fs-meta); color:var(--dim); white-space:pre-wrap }
+.provnote.bad { color:var(--danger-fg) }
+/* THE FORM'S OWN VERBS - save writes this entry, verify asks whether what runs answers - ARE THE SHARED
+   PRIMITIVES AND NOTHING LOCAL (SHELL_CSS, 2026-10-05): .actrow puts the space ABOVE the strip, which is the
+   line maxTokens used to sit against, and .btn is the one button shape. There were three rules here that
+   said the same thing as those two, which is how the strip came to have no space above it at all. */
+/* A ROW'S 'delete', and it is DESTRUCTIVE, so it takes the theme's danger colour like the daemon control
+   below rather than a shade invented here. Hollow and on its label and border only, so it can never read as
+   the row's primary verb - which is 'use this'. */
+.provrowdel { color:var(--danger-fg); border-color:var(--danger-fg) }
+.provrowdel:hover { background:var(--danger-bg); color:var(--danger-fg); border-color:var(--danger-fg) }
+/* THE DAEMON'S OWN CONTROL (dev-only), and the other destructive thing on this page: a HOLLOW button - no
+   fill at all, so it can never read as the page's primary action, which Save is - with the theme's danger
+   colour on its LABEL and its BORDER. It sits in .provdaemon rather than in .acts, so it carries its own
+   rule: the .acts rules are scoped to that strip and never reached this button. */
+.provdaemon { display:flex; justify-content:flex-end; margin-top:var(--sp-1) }
+.provdaemon .act { font:inherit; font-size:var(--fs-ui); padding:var(--sp-1) var(--sp-3); border-radius:6px; cursor:pointer;
+  background:none; color:var(--danger-fg); border:1px solid var(--danger-fg) }
+.provdaemon .act:hover { background:var(--danger-bg); border-color:var(--danger-fg) }
+/* THE FIELD THAT MATTERS (the openai protocol aimed at a server of your own, where the protocol owns no
+   endpoint): a brighter border, and nothing else - the placeholder inside it says what it wants. */
+.provfield.point { border-color:var(--fg) }
+/* A FIELD A SAVE WILL NOT READ IS DISABLED, and it has to LOOK disabled. .btn:disabled says the same thing
+   for a button; this one is for a text box, and it stays because a disabled control is the page's grammar
+   rather than one state (the box it was written for, #provenv, is enabled now that there is only one key
+   source - Xiaohu, 2026-10-05). */
+.provfield:disabled { opacity:.5; cursor:not-allowed }
+/* **THE LIST OF CONFIGURED MODELS**, and it is what the page leads with: one row per entry, a heading line
+   that says the name and marks the one that runs, a meta line that says the protocol, the model and the
+   endpoint,
+   and the row's own two verbs. THE RUNNING ROW IS MARKED TWICE - the words 'in use', which are in the markup,
+   so a screen reader hears them, and a brighter border here - because 'which model am I actually on' is the
+   question this list exists to answer, and colour alone is not an answer anybody can read out. */
+.provlist { display:flex; flex-direction:column; gap:var(--sp-2) }
+.provrow { display:flex; flex-direction:column; gap:var(--sp-1); padding:var(--sp-2) var(--sp-2); border-radius:6px;
+  border:1px solid var(--line); background:var(--bg) }
+.provrow.inuse { border-color:var(--fg) }
+.provrowhead { display:flex; align-items:center; gap:var(--sp-2); flex-wrap:wrap }
+.provrowname { color:var(--fg); font-weight:600; overflow-wrap:anywhere }
+.provrowuse { font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase; color:var(--fg) }
+.provrowmeta { font-size:var(--fs-meta); color:var(--dim); overflow-wrap:anywhere }
+/* AND THE WINDOW THE ROW WILL RUN WITH, in the same muted voice as the protocol and the endpoint: it is a
+   fact about the entry, not a control. */
+.provrowprotocol, .provrowurl, .provrowwin { color:var(--dim2) }
+.provrowacts { display:flex; gap:var(--sp-2); justify-content:flex-end }
+.provrowpick { font:inherit; font-size:var(--fs-meta); padding:var(--sp-1) var(--sp-2); border-radius:999px; cursor:pointer;
+  background:var(--bg); color:var(--dim2); border:1px solid var(--line) }
+.provrowpick:hover { color:var(--fg); border-color:var(--line-hover) }
+/* THE LIST HALF IS A COLUMN like the rest of the section, so the button under the rows is spaced by the same
+   rule as everything else rather than by a margin invented for it alone. The rule lives in SHELL_CSS now
+   (.fieldcol) because the form beside it wants exactly it. */
+/* THE OFFER UNDER THE ROWS - 'add model' - takes the shared button shape (.btn) and adds ONE thing: it is as
+   wide as its label rather than as wide as the column. The room ABOVE it is no longer a margin it carried
+   alone: it is a child of a column on the spacing scale, which is what stops it sitting flush against the
+   element above it. */
+.provadd { align-self:flex-start }
+/* THE PAIRING BOX'S RULES ARE GONE with its markup (2026-10-05): #pairbox, .pairqr, its svg and .paircode
+   styled a box whose script had already been deleted on the server's side of the ruling (POST /pair), so they
+   could only have been revived by a lie. The code is printed by loomd's own terminal. */
+
+/* ==================================================================================================
+   **THE DEVICES** (docs/remote-access.md 7.6; built 2026-10-06): one row per device this machine has ever
+   paired, the row this page is being READ FROM marked, a hollow 'revoke' on every live row, no button at all
+   on a revoked one, and 'revoke all' under the list as the section's one whole-list verb.
+
+   A REVOKED ROW STAYS ON THE LIST, and that is the design rather than an oversight: devices.ts writes
+   revokedAt and never deletes the row, because "which devices have there ever been" is the question you
+   ask AFTER a phone is lost, and a row that vanished would answer it with silence. So a revoked row is drawn
+   muted, says when it was revoked in its own words, and carries nothing to press - the words and the absent
+   button say the same thing twice, which is what makes it readable without the colour.
+
+   IT WEARS ITS OWN NAMES AND NOT THE MODEL LIST'S. A .provrow here would say 'this is a configured model',
+   and the two shapes differ anyway: the model's row carries a name, a protocol and three verbs, the device's
+   carries a label, two dates, an address and one verb.
+
+   NOTHING HERE NEEDS A [hidden] LINE OF ITS OWN, which is worth stating because this page has paid for that
+   trap twice (#provform, .provservicemenu, and .renamescrim before them - an author display rule
+   outranks the user agent's [hidden] { display:none } whatever the specificity). Every element this section
+   toggles by the attribute is a .provnote paragraph, and .provnote sets no display at all, so the UA's
+   rule is the only one in play. The one element here that DOES set a display - #devwrap/.fieldcol - is
+   never hidden.
+   ================================================================================================== */
+#settingsdevices .devlist { display:flex; flex-direction:column; gap:var(--sp-2) }
+.devrow { display:flex; align-items:flex-start; gap:var(--sp-3); box-sizing:border-box;
+  padding:var(--sp-2) var(--sp-2); border:1px solid var(--line); border-radius:6px; background:var(--bg) }
+/* THIS DEVICE -- the row the request came from, which is also the row whose revocation is a LOGOUT. Marked
+   twice for the reason the running model row is: a border alone is not something a person can read out, so
+   the row carries the words 'this device' too (the script writes them). */
+/* A REVOKED ROW IS THE RECORD, NOT A LIVE ROW, and it has to READ as one at a glance: the name is muted and
+   the border is DASHED, so the reading does not rest on colour alone; the absent button is the third signal,
+   and the row's own words say 'no longer accepted'. THE META LINE KEEPS ITS COLOUR - that is where the pairing
+   date, the sighting and the address are, which is the evidence somebody comes to this page for after losing a
+   phone, and it is the one part of a dead row still worth reading closely. */
+.devrow.gone { border-style:dashed }
+.devrow.gone .devrowname { color:var(--dim) }
+.devrowmain { flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:var(--sp-1) }
+.devrowhead { display:flex; align-items:baseline; gap:var(--sp-2); flex-wrap:wrap }
+.devrowname { color:var(--fg); font-weight:600; overflow-wrap:anywhere }
+.devrowyou { font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase; color:var(--fg) }
+.devrowmeta { font-size:var(--fs-meta); color:var(--dim); overflow-wrap:anywhere }
+.devrowacts { flex:0 0 auto }
+/* 'revoke' IS DESTRUCTIVE, so it takes the theme's danger colour the way the model row's 'delete' and the
+   daemon's own control do - hollow, on its LABEL and its BORDER only, so it can never read as this page's
+   primary action, which is Save one section up. */
+.devrowdel { color:var(--danger-fg); border-color:var(--danger-fg) }
+.devrowdel:hover { background:var(--danger-bg); color:var(--danger-fg); border-color:var(--danger-fg) }
+/* 'revoke all' IS THE WHOLE-LIST VERB and the most destructive control on this page after the daemon's own:
+   the same shape and the same colour, and :enabled on the hover because this one is DISABLED in the served
+   bytes and whenever the answer counts no live device - a hover that lights up a control that cannot fire is
+   the same lie as a disabled control that looks pressable. */
+.devrevokeall { color:var(--danger-fg); border-color:var(--danger-fg) }
+.devrevokeall:hover:enabled { background:var(--danger-bg); color:var(--danger-fg); border-color:var(--danger-fg) }
+
+`;

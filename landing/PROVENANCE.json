@@ -1,0 +1,45 @@
+{
+  "what": "a frozen snapshot of the loombot home page (a loom app) as a deployable static site",
+  "generated_by": "landing/build.ts  (deno run -A landing/build.ts)",
+  "generated_at": "2026-10-10T17:21:44.565Z",
+  "do_not_edit": "dist/ is generated. Edit the app, then re-run the script. Content belongs to the app's agent.",
+  "app_dir": "~/Workspace/loombot-ai/loom-hq/apps/loombot-homepage",
+  "app_page_url_shape": "https://<host>/a/<ws>/app/loombot-homepage@homepage/",
+  "page_unchanged": "index.html and app.js in dist are byte-identical to the app's own (sha256 asserted at build time)",
+  "theme": {
+    "source": "http://127.0.0.1:7777/theme.css",
+    "sha256": "a8a86340e2978e8bfa96e3c128d60c6067655254ce293d2973f304710db247a7",
+    "bytes": 7492,
+    "repo_theme_sha256": "a8a86340e2978e8bfa96e3c128d60c6067655254ce293d2973f304710db247a7",
+    "note": "live daemon and loomd/theme.ts agree byte for byte"
+  },
+  "skipped_refs": [
+    "#install",
+    "#traits"
+  ],
+  "root_absolute_refs": [
+    "theme.css"
+  ],
+  "files": [
+    {
+      "path": "app.js",
+      "bytes": 2502,
+      "sha256": "b366584f55b234a7f9301a015ff83a1b12702138150c545e1b6087ab172860ee"
+    },
+    {
+      "path": "icons/icon-3-thread-caret.svg",
+      "bytes": 706,
+      "sha256": "5e1fa71cf180d339ce980ce6b878974eaa7d6828d62b8224ac18dce356cb945b"
+    },
+    {
+      "path": "index.html",
+      "bytes": 16204,
+      "sha256": "f981534b0b5612403bca8efa2009cc1ea821739bc0efebc2d10215c9f0ccebfc"
+    },
+    {
+      "path": "theme.css",
+      "bytes": 7492,
+      "sha256": "a8a86340e2978e8bfa96e3c128d60c6067655254ce293d2973f304710db247a7"
+    }
+  ]
+}

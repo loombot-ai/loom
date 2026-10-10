@@ -1,0 +1,1361 @@
+// The conversation page's script: the tab strip, the app panel, the socket, the render loop and the
+// composer. The markdown renderer is the one piece that is NOT here — it is web_markdown_js.ts,
+// interpolated below at exactly the point it used to occupy, because these two are ONE script sharing one
+// scope in the browser.
+//
+// A FRAGMENT of the page: web_page_html.ts interpolates it inside the page's single module script, after
+// PANEL_JS. A MODULE it stays, though nothing is imported any more (the parser is inlined into that same
+// script by web_parser_js.ts): strict mode, its own scope, and the module script web_test.ts requires.
+// One literal, last thing in the file, no backtick and no dollar-brace inside it beyond the one
+// interpolation named above — so a stray character can only unterminate this file, never another.
+import { MARKDOWN_JS } from "./web_markdown_js.ts";
+import { withoutImportLines } from "./web_parser_js.ts";
+
+export const PAGE_JS = String
+  .raw`// The SESSION this page IS, read off the URL rather than passed in: the server renders one PAGE for every
+// session, so the only thing that distinguishes this tab is its address.
+// HERE (the id this page is about, and "new" on the page with no session yet) is in PANEL_JS, because the
+// draft slot is keyed on it and BOTH pages key a draft. It used to be derived here as well.
+// ONE TAB PER APP, polled on the panel clock.
+//
+// Polled rather than pushed, and deliberately: the state socket carries the CONVERSATION, and an app
+// appearing is an MCP server registering itself -- possibly a sub-agent's, in a turn this page is not
+// watching. A poll that misses a tick shows a tab a moment late; a push wired through the wrong socket shows
+// nothing and says nothing, which is the failure this strip exists to prevent.
+function tabEl(app) {
+  var a = document.createElement("a");
+  // THE ID IS WHAT THE URL USES, THE NAME IS WHAT A HUMAN READS, and they differ for exactly one reason:
+  // a sub-agent may register an app under a name the root also uses, and both are served
+  // (tracking:apps-register-themselves, ruling 4). The fallback to the name is for a page left open across
+  // the deploy that deleted the scan, when an entry could still arrive without an id.
+  // NO BACKTICKS IN HERE: this script is inside a template literal, so one would end it — the same trap
+  // the socket-URL comment below records.
+  var id = app.id || app.name;
+  appLabels[id] = app;
+  // GONE means: this app has no player. The class drives the colour and the status word drives the
+  // meaning, and both are here so a tab cannot go quiet without saying which kind of quiet it is.
+  a.className = "tab" + (app.player ? "" : " gone");
+  tabEls[id] = a;
+  a.href = "/a/" + encodeURIComponent(HERE) + "/app/" + encodeURIComponent(id);
+  var dot = document.createElement("span");
+  dot.className = "dot " + (app.player ? "idle" : (app.viewers ? "stopped" : "closed"));
+  var name = document.createElement("span");
+  // WHOSE app, but only when it is not obvious: two tabs both reading "tally" with nothing to tell them
+  // apart is worse than a slightly longer label.
+  // THE TITLE WHEN THERE IS ONE, the name when not: a title is the app's own label for itself (loomd
+  // registration, display only). textContent, as everything a registration carries: it is never markup.
+  name.textContent = labelOf(app) + (app.agent && id !== app.name ? " (" + app.agent + ")" : "");
+  // THE COUNT IS IN THE TOOLTIP, NOT THE LABEL (Xiaohu, 2026-09-25: "instead of showing the number of
+  // viewers, can we just use a different background colour"). A strip reading "0 viewers" and "1 viewer"
+  // made him click each tab to find the one on screen -- that is what the selected tab (markTabs) now says
+  // -- and the count is still one hover away.
+  a.title = tabTip(app, false);
+  a.appendChild(dot);
+  a.appendChild(name);
+  // Three states, and the middle one is the whole point: viewers with no player is a window open onto
+  // nothing, and it must read differently from an app nobody has opened yet. A LIVE player says nothing
+  // in words -- the dot says it -- so the two words that remain are the ones that are a warning.
+  if (!app.player) {
+    var st = document.createElement("span");
+    st.className = "st";
+    st.textContent = app.viewers ? "player gone" : "no player";
+    a.appendChild(st);
+  }
+  // THE CLICK OPENS IT IN THE PANEL -- and nothing else: on the selected tab it does nothing WHILE THAT APP'S
+  // FRAME IS THE APP (openApp's one exception: a frame that has walked away is brought home), and #appclose is
+  // what hides the panel (unified-panels (b)). The href STAYS: cmd-click, middle-click and a page whose script
+  // broke all still get a real browser tab. A modified click is left to the browser deliberately -- taking
+  // cmd-click would break the one habit that opens things in a new tab everywhere else.
+  // AND THE CARET STAYS IN THE COMPOSER, as for every top-row control (keepFocus, in PANEL_JS): focus moves on
+  // mousedown, the click and the navigation do not, so cancelling it costs nothing a tab does.
+  a.onmousedown = (e) => {
+    e.preventDefault();
+  };
+  a.onclick = (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    // A PICK IS AN EXIT: the menu is open only to choose, so it shuts on the choice. Before openApp, so the
+    // menu is already gone by the time the frame starts loading.
+    closeAppMenu();
+    openApp(id);
+  };
+  return a;
+}
+// What a human reads for an app: its title if it registered one, else its name. Never the id.
+function labelOf(app) {
+  return app.title || app.name;
+}
+function drawTabs(apps) {
+  var box = document.getElementById("tabs");
+  if (!box) return;
+  // THE CONTROL EXISTS ONLY WHEN THERE IS SOMETHING BEHIND IT (CSS keys off this): a button labelled "Apps"
+  // opening an empty menu is a dead end, and on a phone it would be 60px of the row spent saying nothing.
+  document.body.dataset.apps = apps.length ? "some" : "none";
+  // AND A MENU WITH NO APPS LEFT IN IT CLOSES. The poll can empty the strip under an open menu — the last
+  // app went away — and what is left would be a rule and two hidden items.
+  if (!apps.length) closeAppMenu();
+  box.textContent = "";
+  tabEls = {};
+  var live = {};
+  for (var i = 0; i < apps.length; i++) {
+    box.appendChild(tabEl(apps[i]));
+    live[apps[i].id || apps[i].name] = apps[i];
+  }
+  // RESTORED ONLY ONCE THE POLL HAS PROVED THE APP EXISTS. A frame pointed at an app that has since been
+  // unmounted is a blank panel with nothing to say why, so the remembered app waits here instead of
+  // opening on load.
+  if (pendingApp && live[pendingApp]) {
+    var want = pendingApp;
+    pendingApp = null;
+    openApp(want);
+  }
+  // AND IT FOLDS WHEN THE APP GOES AWAY. The strip can say an app has gone; the panel cannot, because what
+  // it would be showing is exactly nothing.
+  if (openedApp && !live[openedApp]) {
+    foldApp();
+    openedApp = null;
+    appFrame.removeAttribute("src");
+  } else if (openedApp && live[openedApp] && live[openedApp].version > openedVersion) {
+    // **NEW ASSETS UNDER A PAGE THAT IS ALREADY OPEN.** A registered app is refined in a loop and a
+    // re-registration replaces its bytes (tracking:apps-register-themselves, ruling 3: "do both restart
+    // and push new assets"),
+    // so the version in the strip moving is the signal that what this frame is showing is stale. Left to a
+    // reload it would be the human who noticed, and only if they thought to press it.
+    openedVersion = live[openedApp].version;
+    appFrame.src = appUrl(openedApp) + "?v=" + openedVersion;
+  }
+  // THE REVEAL: an app that pushed with the reveal flag set is MOUNTED here, whether or not this browser
+  // ever clicked its tab. "The human asked to see this" is something only the APP knows -- loomd cannot
+  // tell it from an agent pushing state on its own -- so the app says so on the push
+  // (loom/worker/types.ts, AppRegistration.reveal) and this is the only place that acts on it.
+  //
+  // A HIGH-WATER MARK PER APP, because the flag rides on a registration loomd never clears: what makes a
+  // reveal an EVENT is the count moving while this page was watching. The first strip only takes a
+  // baseline, deliberately -- a page loaded long after somebody asked for a file must not open it, and the
+  // one app a fresh load does restore is the one this browser itself had open (pendingApp, above).
+  //
+  // LAST IN THIS FUNCTION, after fold-when-gone and reload-on-new-bytes: a reveal is the decision about
+  // what is on screen, so it has the final say over both.
+  var reveal = null;
+  // A RESTART IS A START. loomd drops a registration with its server and counts the next life from zero, so
+  // a mark kept from the first life (2, say) would swallow the restart's 1 and every reveal after it up to
+  // the old count. Two ways a new life shows itself here, and both reset the mark: the app LEFT the strip
+  // (forgotten below, so it comes back as never-seen), or the count went DOWN between two polls -- a restart
+  // faster than the 3s poll, which never shows the app gone. The first-strip baseline is untouched: a page
+  // that has not drawn a strip yet still reveals nothing.
+  for (var gone in revealSeen) {
+    if (!live[gone]) delete revealSeen[gone];
+  }
+  for (var k = 0; k < apps.length; k++) {
+    var rid = apps[k].id || apps[k].name;
+    var n = apps[k].reveal || 0;
+    var seen = revealSeen[rid];
+    if (seen !== undefined && n < seen) seen = undefined;
+    revealSeen[rid] = n;
+    // One panel, so the last reveal in a poll wins: two apps asking in one tick is two agents talking over
+    // each other, and there is no honest way to show both.
+    if (drewStrip && (seen === undefined ? n > 0 : n > seen)) reveal = rid;
+  }
+  drewStrip = true;
+  if (reveal !== null) revealApp(reveal);
+  // LAST, so the strip just rebuilt shows what the branches above left on screen: a fold-when-gone, a
+  // restore or a reveal each already marked it, but the tabs they marked may be the ones this poll replaced.
+  markTabs();
+}
+// THE TAB YOU ARE LOOKING AT LOOKS SELECTED -- the app mounted in the panel, and only while the panel is on
+// screen. LOADED is not SHOWING (see openedApp): a folded panel keeps its frame, and marking its tab would
+// say you are looking at something you are not. At most one, and called by every path that changes what is
+// on screen -- openApp (open, switch, unfold, reveal), foldApp, and the redraw -- so it moves at once rather
+// than on the next poll. aria-current is the same fact for a screen reader, which cannot see a background.
+function markTabs() {
+  for (var tid in tabEls) {
+    var t = tabEls[tid];
+    var on = tid === openedApp && appShowing();
+    t.className = t.className.replace(/ here$/, "") + (on ? " here" : "");
+    if (on) t.setAttribute("aria-current", "true");
+    else t.removeAttribute("aria-current");
+    if (appLabels[tid]) t.title = tabTip(appLabels[tid], on);
+  }
+  // AND THE MENU'S OPEN-IN-A-NEW-TAB LINK POINTS AT IT, in the same pass and for the same reason: it is the
+  // "this app, in a browser tab" control, so it has an href exactly while that app is on screen (CSS shows
+  // it, and #appclose, only then).
+  var open = document.getElementById("appopen");
+  if (open) {
+    if (openedApp && appShowing()) open.href = appUrl(openedApp);
+    else open.removeAttribute("href");
+  }
+  // AND THE BUTTON SAYS WHICH APP IS ON SCREEN. That is the whole reason the row can afford one control
+  // instead of a tab each: the answer to "what am I looking at" is in the label, not in which of n
+  // equal-looking tabs is tinted. With none on screen it says "Apps", which is what the menu then offers.
+  var lab = document.getElementById("appmenulabel");
+  var btn = document.getElementById("appmenubtn");
+  var name = openedApp && appShowing()
+    ? ((appLabels[openedApp] && labelOf(appLabels[openedApp])) || openedApp)
+    : null;
+  if (lab) lab.textContent = name || "Apps";
+  // The accessible name and the tooltip carry the same fact: a screen reader gets "Apps: viewer", not a bare
+  // "Apps" that would be the same string whatever is open.
+  if (btn) {
+    var says = name ? "Apps: " + name : "Apps";
+    btn.title = says;
+    btn.setAttribute("aria-label", says);
+  }
+}
+// THE TOOLTIP NAMES THE APP and says what a click does. A tab's label is the app's TITLE when it has one --
+// the file viewer's is just the file -- so which app a tab belongs to is here, one hover away:
+// "viewer -- README.md \u00b7 1 viewer \u00b7 on screen". The viewer count stays (Xiaohu, 2026-09-25: it moved out of
+// the label and into the tooltip). The selected tab says it is on screen, because clicking it does nothing
+// while the frame IS that app: #appclose hides the panel (unified-panels (b); the one exception, a frame that
+// has walked away, is openApp's -- a click then loads the app again rather than doing nothing).
+function tabTip(app, on) {
+  var count = app.viewers === 1 ? "1 viewer" : (app.viewers || 0) + " viewers";
+  var who = app.title && app.title !== app.name ? app.name + " \u2014 " + app.title : app.name;
+  return who + " \u00b7 " + count + (on ? " \u00b7 on screen" : " \u00b7 click to show");
+}
+async function refreshTabs() {
+  try {
+    var res = await authedFetch("/a/" + encodeURIComponent(HERE) + "/apps");
+    // Same reasoning as the panel poll: a 401 is a lost cookie, and authedFetch renews the session
+    // rather than letting one more tick fire another navigation to the door.
+    if (res === null) return;
+    var r = await res.json();
+    if (r.ok) drawTabs(r.apps);
+  } catch (e) { /* a failed poll leaves the last good strip up, exactly as the panel does */ }
+}
+// THE APP PANEL. One app at a time. A tab opens or switches to its app and does nothing else; #appclose, at
+// the top row's right end, is the one control that hides it (unified-panels (b); it only FOLDS -- the id
+// says close for the tests' sake, the label says hide, because the app keeps running), and the top row is never
+// covered, so on a phone -- where the panel covers the conversation -- the way back is always in view.
+var appFrame = document.getElementById("appframe");
+// LOADED is not SHOWING. Folding leaves the frame loaded so unfolding is instant, so the app in the frame
+// and the app on screen are two different questions -- these two names keep them apart.
+var openedApp = null;
+// The version of the app in the frame, so a re-registration can be told from a redraw. 0 when the app is
+// not in the strip yet, so there is nothing to compare against.
+var openedVersion = 0;
+// id -> its last entry in the strip: its version for openApp, its viewer count for the tab's tooltip.
+var appLabels = {};
+// id -> its tab element in the strip as last drawn, for markTabs. Replaced whole by every drawTabs.
+var tabEls = {};
+var pendingApp = null;
+// THE REVEAL HIGH-WATER MARK: served id -> the reveal count this page has already acted on. Per PAGE and
+// not per app, because "has this browser seen that reveal" is a fact about this browser; loomd only counts.
+var revealSeen = {};
+// Whether a strip has been drawn at all. The first one is a baseline and never reveals -- see drawTabs.
+var drewStrip = false;
+try {
+  pendingApp = localStorage.getItem("loom.app." + HERE);
+  var savedW = parseInt(localStorage.getItem("loom.appw"), 10);
+  if (savedW > 0) document.body.style.setProperty("--appw", savedW + "px");
+} catch (e) { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
+function appShowing() {
+  return document.body.dataset.app === "on";
+}
+function foldApp() {
+  // WHETHER THE PANEL WAS ON SCREEN, read BEFORE the fold below. A fold is the conversation COMING BACK --
+  // the log was display:none behind the panel -- while a call that arrives with the panel ALREADY folded
+  // hid nothing at all. The scroll at the end of this function turns on that difference: drawTabs folds
+  // an app that has gone from the strip, and on a phone the log was on screen the whole time.
+  var wasShowing = appShowing();
+  document.body.dataset.app = "off";
+  // THE COMPOSER WAS OFF SCREEN ON A PHONE AND IS BACK: the guards above stop a measurement of nothing from
+  // being WRITTEN while the panel is up, and this is what recomputes the two numbers that depend on the bar
+  // — before the scroll below, which uses scrollHeight and would otherwise scroll to a height that is about
+  // to change. Twice, because the second pass catches the keyboard collapsing, which on iOS lands after the
+  // tap that folded the panel.
+  remeasureComposer();
+  // THE CONVERSATION COMES BACK WHERE THE READER LEFT IT. It used to come back at the bottom, with two
+  // bugs behind that rule, both reported from a phone:
+  //
+  //   1. 2026-09-30 -- a box that is not rendered has NO scroll position (on a phone #log is display:none
+  //      behind the panel, web_shell_css.ts), so a real fold brought the person back at the TOP of a long
+  //      conversation. For a reader who was at the live edge when the log went away, the bottom is the
+  //      only position that means anything, and that is the case kept below.
+  //   2. 2026-10-09 -- "every few seconds the history jumps back to the end and I have to scroll up
+  //      again". On a phone only, which is what this line is: drawTabs calls foldApp when an app that was
+  //      selected has gone from the strip (the 3s poll answer, drawTabs below), and by then the panel is
+  //      ALREADY FOLDED -- the log was on screen the whole time and the reader was up in the history. The
+  //      unconditional bottom scroll was a jump with nothing behind it, once per poll in which that app
+  //      was missing. The guard is wasShowing: a call that hides nothing moves nobody.
+  //
+  // AND THE READER'S PLACE COMES FROM BEFORE THE HIDE (logHideRemember, called from openApp, in PANEL_JS):
+  // the log has no scroll position while it is hidden, so the only honest reading of "where were they" is
+  // the one taken while it was still on screen. A reader who was UP in it is put back at that offset; a
+  // reader with no offset to come back to (hiddenY 0: nothing scrollable above them) is left alone.
+  //
+  // DESKTOP IS UNTOUCHED: there the log never left, and scrolling on a fold would yank a reader who was
+  // up in the history.
+  if (onPhone() && wasShowing) {
+    if (hiddenAtBottom) {
+      scrollTo(0, document.body.scrollHeight);
+    } else if (hiddenY > 0) scrollTo(0, hiddenY);
+  }
+  // AND THE OPEN-IN-A-NEW-TAB LINK GOES WITH THE SELECTION (markTabs), so it never points at an app that is
+  // not on screen -- the poll folds through here when an app disappears (see drawTabs).
+  markTabs();
+  // THE FRAME KEEPS ITS SRC, which is the only thing that makes a fold worth having over a close: unfolding
+  // costs nothing. The price is worth stating plainly -- a folded app stays CONNECTED, so it still counts
+  // as a viewer, and the agent is told someone is watching a panel nobody can see.
+  try {
+    localStorage.removeItem("loom.app." + HERE);
+  } catch (e) { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
+}
+function appUrl(id) {
+  // Trailing slash on purpose -- /app/<id> is a 301 to /app/<id>/, and a redirect inside a frame is a
+  // wasted round trip on every open.
+  return "/a/" + encodeURIComponent(HERE) + "/app/" + encodeURIComponent(id) + "/";
+}
+// TELLING loomd WHY A FRAME IS ABOUT TO GO, and it is the only place a reason for a departure exists.
+//
+// A socket close carries no cause: the agent that owns an app is told "nobody is looking" whether the human
+// switched apps, closed the tab, reloaded or crashed. THIS case the panel knows for certain, because it is
+// the one doing it -- so it files a note and loomd puts its own sentence in the close reason.
+//
+// AWAITED, and that is the whole reliability argument: the note has to be filed BEFORE the old frame is torn
+// down, and assigning src is what tears it down. A beacon or an un-awaited fetch races the browser closing
+// that socket; one loopback round trip does not, and costs about a millisecond. Failure is not a problem --
+// the swap happens anyway and the reason falls back to what loomd observed.
+async function sayLeaving(id, why) {
+  try {
+    await fetch(appUrl(id) + "leaving", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ why: why }),
+    });
+  } catch (e) { /* a note nobody took is a reason nobody gets; the swap still has to happen */ }
+}
+// IS THE FRAME STILL WHERE THE PANEL PUT IT? The one thing this page can know about a document it cannot
+// hear from, and the question the selected tab now turns on: an app can navigate ITSELF -- a form submit
+// (the sandbox allows forms), a location write in the app's own code, a second page of a multi-page app --
+// and a panel showing a frame that is no longer the app had no way back (board card t20261009-191431-65a0;
+// 6176 closed only OUR side, the href).
+//
+// READ FROM THE FRAME'S OWN WINDOW, ONCE, at the moment the answer decides something -- and NOT a history
+// state machine: nothing is pushed, nothing is remembered between clicks, and there is no marker to keep in
+// step with a document this page does not own.
+//
+// An app is served by loomd and is therefore SAME-ORIGIN, which is what makes this readable at all. The
+// other case is not an error to swallow: reading a location on ANOTHER origin THROWS, and a document from
+// another origin is exactly a frame that is not the app we put here.
+function frameIsHome(id) {
+  var w = appFrame && appFrame.contentWindow;
+  // NO WINDOW TO ASK is not a frame that left: the frame has not loaded yet -- or this is a rig with no
+  // browser in it -- and the panel only ever points this frame at an app.
+  if (!w) return true;
+  try {
+    // A location-less window is the same nothing: there is no document to have walked off. Both reads are
+    // INSIDE the guard because either can be the one that throws.
+    return !w.location || w.location.pathname === appUrl(id);
+  } catch (e) {
+    // CROSS-ORIGIN, WHICH IS ITSELF THE ANSWER.
+    return false;
+  }
+}
+async function openApp(id) {
+  var name = id;
+  // THE TWO FACTS THIS FUNCTION'S WHOLE SHAPE TURNS ON: whether this is the app already selected, and
+  // whether that app's frame is still where the panel put it (frameIsHome). A SWITCH needs no second
+  // opinion about the frame -- it is about to be pointed at something else anyway.
+  var same = openedApp === name;
+  var home = !same || frameIsHome(name);
+  // THE SELECTED TAB DOES NOTHING (unified-panels (b)): the app is already on screen and IS the app, so
+  // there is nothing to do -- #appclose is what hides the panel.
+  //
+  // **UNLESS THE FRAME HAS WALKED AWAY**, and then this SAME click is the way home: the tab is the control
+  // that already means "show me this app", and a frame that is not the app is the one thing a person
+  // looking at the panel would click it about. The BROWSER can undo such a navigation -- a frame navigation
+  // is one joint-history entry, so top-level history.back() brings the app back (measured, 6176) -- but the
+  // panel offers no Back and, until this, no reload either: the only way out was loomd's own ↗, another tab.
+  if (same && home && appShowing()) return;
+  if (!same) {
+    if (openedApp) await sayLeaving(openedApp, "switched");
+    openedApp = name;
+    openedVersion = (appLabels[name] && appLabels[name].version) || 0;
+  }
+  // THE ONE LOAD, and the condition is the shape above: a SWITCH always points the frame at the app, and the
+  // app already selected is pointed only when it is NOT THERE any more.
+  //
+  // **EVERY ASSIGNMENT LOADS, EVEN OF THE IDENTICAL STRING** (headless Chrome, 2026-10-09, against this
+  // very sandbox): that is why the assignment lives here and nowhere else -- handing the element the URL it
+  // already holds RELOADS the frame and drops the app socket, which is what would make every unfold a
+  // reload. It is also why coming home needs no new call and no history write: the assignment a switch
+  // makes is the whole of it, whether or not the string it is handed says anything new.
+  //
+  // NO LEAVING NOTE either: the app is not being left. What unloads is the frame that walked off -- the
+  // app's own sub-page, which reconnects as the entry page, or a document with no socket in it at all.
+  if (!same || !home) appFrame.src = appUrl(name);
+  // WHERE THE READER IS, TAKEN BEFORE THE LOG GOES BEHIND THE PANEL: on a phone this is the last moment
+  // at which the log has a scroll position at all. foldApp is the other end of it.
+  logHideRemember();
+  document.body.dataset.app = "on";
+  markTabs();
+  try {
+    localStorage.setItem("loom.app." + HERE, name);
+  } catch (e) { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
+}
+// REVEAL -- "put this in front of me". Both go through openApp, and they are kept apart because the one
+// thing a reveal must never do is close the app the human just asked for, and that is worth a name. An app
+// already mounted and showing IS the answer.
+//
+// UNFOLDING IS THE OTHER HALF, and the gap it closes: a folded panel kept its frame loaded, so a workers.viewer.show()
+// after a fold changed bytes nobody could see. openApp does not touch src when the app is unchanged, so
+// coming through here unfolds onto the assets the reload branch above has already pointed the frame at.
+//
+// IT TAKES NO KEYBOARD FOCUS: nothing here calls focus(), on purpose. The caret stays in the composer --
+// the same rule every top-row control cancels mousedown for -- because a panel that grabbed the caret
+// would make asking to see a file eat the next thing you typed.
+function revealApp(id) {
+  if (openedApp === id && appShowing()) return;
+  openApp(id);
+}
+// DRAG TO RESIZE, with setPointerCapture because the pointer crossing the IFRAME would otherwise end the
+// drag: events inside a frame never reach the parent document, so a plain move handler goes deaf the moment
+// you drag over the app itself. Capture keeps them arriving.
+var appGrip = document.getElementById("appgrip");
+if (appGrip) {
+  appGrip.onpointerdown = (e) => {
+    e.preventDefault();
+    try {
+      appGrip.setPointerCapture(e.pointerId);
+    } catch (err) { /* the pointer is already gone: the drag goes on uncaptured */ }
+    var w = null;
+    appGrip.onpointermove = (ev) => {
+      // Clamped at BOTH ends, so a drag cannot leave either the app or the conversation too narrow to use
+      // and with no way back.
+      w = Math.max(320, Math.min(Math.round(innerWidth - ev.clientX), innerWidth - 360));
+      document.body.style.setProperty("--appw", w + "px");
+    };
+    appGrip.onpointerup = () => {
+      appGrip.onpointermove = null;
+      appGrip.onpointerup = null;
+      if (w) {
+        try {
+          localStorage.setItem("loom.appw", String(w));
+        } catch (err) { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
+      }
+    };
+  };
+}
+// keepFocus LIVES IN loomd/web_panel_js.ts, with the rest of the chrome, because the home page needs it too
+// and loads PANEL_JS alone. The controls below use it, which is the point decision 7 turns on: web.ts inlines
+// PANEL_JS and PAGE_JS into ONE module script, so a name either of them declares is visible to both.
+// (Nothing here runs on the home page -- this is PAGE_JS.)
+// THE APP MENU. One button on the row, and the app list and its two controls are inside it.
+//
+// CLOSED BY EVERY EXIT A MENU HAS: the button again, a pick, Escape, and a pointer down anywhere else. The
+// last one is a document listener and not a blur handler, because the menu holds focusable children — a blur
+// fires when focus moves INTO the menu, which would shut it on the way to the thing being clicked.
+var appMenuBtn = document.getElementById("appmenubtn");
+var appMenu = document.getElementById("appmenu");
+function appMenuOpen() {
+  return !!appMenu && !appMenu.hidden;
+}
+// PLACED BY SCRIPT, because the menu lives at the END of the body so that document order paints it above the
+// app panel with no z-index (see the markup). Out there it has no positioned ancestor, so "under the button,
+// right edges aligned" is arithmetic rather than a CSS offset.
+//
+// RIGHT-ALIGNED and clamped to the viewport: the button is at the row's right end, so the menu opens INWARD
+// and a narrow screen cannot push it off. Recomputed on every open rather than cached — the row's width
+// changes with the panel, the app and the window.
+function placeAppMenu() {
+  if (!appMenu || !appMenuBtn || !appMenuBtn.getBoundingClientRect) return;
+  var r = appMenuBtn.getBoundingClientRect();
+  appMenu.style.top = (r.bottom + 4) + "px";
+  // From the RIGHT, so the menu grows leftwards from the button's right edge; 8px keeps it off the very edge
+  // on a phone, where the button itself sits against it.
+  appMenu.style.right = Math.max(8, innerWidth - r.right) + "px";
+}
+function setAppMenu(on) {
+  if (!appMenu || !appMenuBtn) return;
+  // PLACED BEFORE IT IS SHOWN: a menu revealed at last open's coordinates jumps, and on the first open it
+  // would flash at 0,0.
+  if (on) placeAppMenu();
+  appMenu.hidden = !on;
+  appMenuBtn.setAttribute("aria-expanded", on ? "true" : "false");
+}
+function closeAppMenu() {
+  setAppMenu(false);
+}
+keepFocus(appMenuBtn);
+if (appMenuBtn) {
+  appMenuBtn.onclick = (e) => {
+    e.preventDefault();
+    setAppMenu(!appMenuOpen());
+  };
+}
+// ESCAPE CLOSES IT and puts the caret back where it was — the composer keeps focus throughout (keepFocus),
+// so there is nothing to restore, only a menu to shut. **AND IT IS A LAYER ON THE ONE ESCAPE STACK**
+// (web_panel_js.ts, beside the drawer): escLayer and the single listener that reads it belong to PANEL_JS,
+// which runs before this text in the same module script, so the stack is in place by this line. Rank 80 is
+// over the drawer (60) and under the rename dialog (100), which is exactly where this menu paints — it is at
+// the END of the body (see the markup note above) and the dialog is appended after it. The registration is
+// here because this is the file that knows there is an app menu at all: the picker and /settings inline
+// PANEL_JS with no PAGE_JS, and a name they do not have must not be reached for.
+escLayer("appmenu", 80, appMenuOpen, closeAppMenu);
+// A POINTER DOWN OUTSIDE, listened for in the CAPTURE phase so it runs before a control inside the menu
+// cancels the event; the containment test is what keeps a click on an app row from closing the menu
+// before that row's own handler runs.
+addEventListener("pointerdown", (e) => {
+  if (!appMenuOpen()) return;
+  // BOTH elements, because they are no longer nested: the button is in the top row and the menu is at the end
+  // of the body. A pointer down on either is inside the control.
+  var t = e.target;
+  if (!t) return;
+  if (appMenuBtn && appMenuBtn.contains && appMenuBtn.contains(t)) return;
+  if (appMenu && appMenu.contains && appMenu.contains(t)) return;
+  closeAppMenu();
+}, true);
+// AND THE ONE PLACE THAT LISTENER CANNOT SEE: the app panel is an <iframe>, so it is a SEPARATE DOCUMENT, and
+// a pointer down inside it is dispatched in there and never reaches this page's window. Reported 2026-09-30:
+// the menu stayed open over the app while the same click on the banner or the chat shut it.
+//
+// THE APP'S DOCUMENT TELLS US, and this page does not reach in. It attached a capture-phase pointerdown
+// listener INSIDE the frame until 2026-10-02, through appFrame.contentDocument -- which works only while the
+// frame is SAME-ORIGIN, and same-origin is exactly what an app stops being the day it is PUBLISHED: served
+// by its own origin, contentDocument is null, and this page has no business listening in there anyway. The
+// page loomd serves has one line spliced into it (loomd/routes.ts, appPageSnippet) which posts
+// {type:"loom/panel-dismiss"} to its parent on a pointer down, so the same press arrives here as a MESSAGE.
+//
+// VALIDATED ON RECEIPT, ON BOTH HALVES, and neither is decoration: any window can post to this one, so the
+// SOURCE must be this frame's own window and the ORIGIN must be the one the app is served from. Today that
+// is this page's origin -- loomd serves the bytes -- and the day a published app is served from its own, it
+// is the registration's origin instead: one comparison, in this one place, which is where that change
+// belongs (tracked).
+//
+// A MESSAGE AND NOT pointer-events:none ON THE FRAME, which was the other candidate: that path has to
+// SWALLOW the pointer down to shut the menu, so the thing the human clicked in the app would not happen.
+// This cannot swallow anything even by accident -- the press happened in the app's own document and all
+// that arrives here is the news of it -- so the click still reaches the app, which is the whole point of
+// shutting the menu this way.
+//
+// STILL NOT COVERED, said rather than discovered later: a document nested INSIDE the app (the file viewer's
+// PDF is one) is a third document, and a click in there is invisible to the app page's own listener too.
+addEventListener("message", (e) => {
+  if (!appFrame || e.source !== appFrame.contentWindow) return;
+  if (e.origin !== location.origin) return;
+  var d = e.data;
+  if (!d || d.type !== "loom/panel-dismiss") return;
+  if (appMenuOpen()) closeAppMenu();
+});
+// AND THE PLACEMENT FOLLOWS THE BUTTON while it is open: a resize (or a phone rotating) moves the row's right
+// edge, and a menu left at the old coordinates would sit away from its own button.
+addEventListener("resize", () => {
+  if (appMenuOpen()) placeAppMenu();
+});
+// HIDE (#appclose, labelled "Hide the panel"): the app goes off screen, and it is the only control that does
+// (picking an app never hides). foldApp, so the frame stays loaded, the app keeps running and stays
+// connected, and picking it again brings it back at once. It said "Close the app" with a multiplication sign
+// until 2026-09-29, which described something it never did. It is a menu item since 2026-09-30.
+var appClose = document.getElementById("appclose");
+keepFocus(appClose);
+if (appClose) {
+  appClose.onclick = () => {
+    // The menu goes with it: leaving it open over a panel that just left would be a menu about nothing.
+    closeAppMenu();
+    foldApp();
+  };
+}
+// OPEN IN A NEW TAB: a real link whose href markTabs keeps on the app on screen. Its click is the browser's,
+// untouched -- the default (a new tab) is the whole point. The menu closes on the way out, so coming back to
+// this tab does not find it hanging open.
+var appOpen = document.getElementById("appopen");
+keepFocus(appOpen);
+if (appOpen) appOpen.onclick = closeAppMenu;
+// The rows the server put in this page, on screen before the first fetch is even sent.
+panelFirstPaint(HERE);
+refreshPanel(HERE);
+refreshTabs();
+panelTimer = setInterval(function () {
+  refreshPanel(HERE);
+  refreshTabs();
+}, 3000);
+// inp, log and bar are looked up in PANEL_JS, which both pages inline: one handle per element, and this page
+// (the only one with a renderer to feed) reads them from there.
+const status = document.getElementById("status");
+const ctxEl = document.getElementById("ctx");
+const agentsEl = document.getElementById("agents");
+const agentCount = document.getElementById("agentcount");
+const agentCard = document.getElementById("agentcard");
+// Escape closes the card for a keyboard user, who opened it by focusing the count: blur is what closes it.
+// **NOT A LAYER ON THE STACK, AND GUARDED BY IT** (web_panel_js.ts): this takes no layer down — it gives up
+// the caret, and the key is here at all only because the CARD is what the keyboard was on. So it asks the
+// stack first: with a layer open the press belongs to that layer, and one press still has one effect. (The
+// card itself paints under everything: it is drawn from #agents by SHELL_CSS, in the page, not over it.)
+agentsEl.onkeydown = (e) => {
+  if (e.key !== "Escape" && e.key !== "Esc") return;
+  if (escTop()) return;
+  agentsEl.blur();
+};
+let cardSig = "";
+// The socket sits beside the page: the page is /a/<id> and its socket /a/<id>/ws. Derived from the
+// location rather than templated in, so one PAGE serves every session at any mount.
+// No regex here: inside this template literal a backslash escape renders as a line COMMENT and eats the
+// next statement. That happened — the browser reported "Unexpected token const" two lines below the real
+// fault, exactly as the escaping skill predicts. endsWith/slice has nothing to escape.
+const p = location.pathname;
+const base = p.endsWith("/") ? p.slice(0, -1) : p;
+// SCHEME FOLLOWS THE PAGE. A ws:// socket opened from an https:// page is blocked as mixed content, so a
+// loomd behind TLS — a reverse proxy, tailscale serve, a Cloudflare tunnel, which is how you reach it from a
+// phone — would load the page and then never connect, reporting only "disconnected".
+const WS_SCHEME = location.protocol === "https:" ? "wss://" : "ws://";
+// One place the socket is built, because reconnecting has to wire the SAME handlers — a reconnect that
+// forgot onmessage would leave a page that is connected and never updates, which is worse than dead.
+function openSocket() {
+  const s = new WebSocket(WS_SCHEME + location.host + base + "/ws");
+  s.onmessage = onFrame;
+  s.onclose = onClose;
+  s.onopen = onOpen;
+  return s;
+}
+let ws = openSocket();
+status.textContent = "connecting…";
+// atBottom, and the scroll listener that keeps it current, are in PANEL_JS beside the bar whose height they
+// are about: the picker box grows into the same room, so the question is not the conversation own.
+${withoutImportLines(MARKDOWN_JS)}
+
+// ONE item, built from its payload and nothing else. Lifted out of the message handler unchanged so
+// that the only new thing below is WHEN it is called.
+function renderItem(it) {
+  // CONTROL CHARACTERS AND ANSI SEQUENCES ARE NOT TEXT, and this is where they stop.
+//
+// A subprocess writes colour codes into its output (deno test is the everyday one, and any tool that
+// colours its own errors is another). A TERMINAL interprets them; a browser has no terminal to interpret them
+// with, so the page showed the raw ESC byte as a box glyph followed by its parameters -- reported by Xiaohu on
+// 2026-10-02 from a screenshot of a tool result, which is the only reason this is here and not "obvious".
+//
+// STRIPPED AT THE RENDERER, not at capture: the value the AGENT read is untouched (the transcript and the log
+// file still hold byte-for-byte what the command printed), and the surface that had nothing to show for it is
+// fixed. It is also the safer default -- in a real terminal a control sequence can move a cursor and rewrite a
+// line, which is a way to make output look like it never failed -- so nothing a process printed should reach a
+// renderer unfiltered.
+function stripControls(s) {
+  return String(s)
+    .replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "") // CSI: colour, and every cursor move
+    .replace(/\u001b.]/g, "") // OSC: window title and friends
+    .replace(/\u001b./g, "") // any other two-byte escape
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ""); // the rest of C0, but NOT newline and tab
+}
+  const div = document.createElement("div");
+  div.className = "item " + it.kind;
+  // A HARNESS notice gets its own class, so the CSS can mark it as loom speaking. The page's own greeting
+  // is a notice too and carries no flag, which is the distinction the field exists for (web_items.ts).
+  if (it.harness) div.className += " harness";
+  // The BAND is the outer div and the content goes in a centred inner column, so a background reaches the
+  // window edge while the text stays aligned with the input row.
+  const inner = document.createElement("div");
+  inner.className = "inner";
+  div.appendChild(inner);
+  // AN IMAGE CANNOT CARRY THE TURN MARKER: '» ' and '···  ' are ':first-child::before' rules, and an <img> is
+  // a replaced element, which draws no ::before. So an item that OPENS with a picture (a paste with no words)
+  // gets an empty '.para' ahead of it for the marker to hang on. The agent lane has no marker to keep.
+  if ((it.kind === "you" || it.kind === "machine") && it.blocks.length && it.blocks[0].kind === "image") {
+    const mark = document.createElement("div");
+    mark.className = "para";
+    inner.appendChild(mark);
+  }
+  for (const b of it.blocks) {
+    // NOTHING A PROCESS PRINTED REACHES THE RENDERER UNFILTERED (why: stripControls). Both the literal path
+    // and the markdown one read b.text, so this is the single place it has to happen.
+    if (typeof b.text === "string") b.text = stripControls(b.text);
+    if (b.kind === "image") {
+      const img = document.createElement("img");
+      img.src = b.dataUrl;
+      // A TOOL-RESULT image FOLDS to a thumbnail and expands on click (Xiaohu, 2026-09-25): it is what the
+      // agent saw, kept for the audit trail, but a debugging turn with ten screenshots must not drown the
+      // one picture meant for the human -- which is drawn full size from the reply. Size says who it is for.
+      if (it.kind === "machine") {
+        img.className = "thumb";
+        img.title = "click to expand";
+        img.onclick = function () {
+          const open = img.className === "thumb open";
+          img.className = open ? "thumb" : "thumb open";
+          img.title = open ? "click to expand" : "click to fold";
+        };
+      }
+      inner.appendChild(img);
+    } else if (it.kind === "agent") {
+      // MARKDOWN IS THE AGENT'S REPLY ONLY (Xiaohu, 2026-09-23). Fenced code becomes a highlighted <pre>,
+      // a table a real table, and prose stays a text node under the same pre-wrap rule as before.
+      var parts = textNodes(b.text, it.shown);
+      for (var q = 0; q < parts.length; q++) inner.appendChild(parts[q]);
+    } else {
+      // EVERY OTHER KIND IS LITERAL: tool calls and results ('machine'), notifications ('notice') and your
+      // own words ('you'). Markdown there was never asked for — a tool result full of pipes or stars is data,
+      // not prose, and parsing it hid what was actually said.
+      //
+      // Wrapped in the same '.para' block the markdown path produces, NOT appended as a bare text node: the
+      // turn markers are element rules ('.you .inner > :first-child::before' is "» ", '.machine ...' is
+      // "···  "), and CSS structural pseudo-classes do not count text nodes — a bare text node has no
+      // ::before, so both markers would have silently disappeared. Same margins as before for the same
+      // reason. pre-wrap on '.item' keeps the newlines and wraps the long lines.
+      var plain = document.createElement("div");
+      plain.className = "para";
+      plain.appendChild(document.createTextNode(b.text));
+      inner.appendChild(plain);
+    }
+  }
+  if (it.kind === "machine" && it.count > 1) {
+    const n = document.createElement("span");
+    n.textContent = " (" + it.count + " steps)";
+    inner.appendChild(n);
+  }
+  // The newest result's METADATA (elapsed, budget, ...) -- its own small row, never part of the value, which
+  // is why it is a field on the item and not text in a block (loom/providers/tool_meta.ts).
+  if (it.kind === "machine" && it.meta) {
+    const md = document.createElement("div");
+    md.className = "meta";
+    md.textContent = it.meta;
+    inner.appendChild(md);
+  }
+  // Delegation, in one line and the same muted style. Enough to see that work was handed off and came
+  // back; not a nested transcript, because a reader watching a task does not need loom's internals.
+  if (it.delegated && it.delegated.length) {
+    const d = document.createElement("div");
+    d.className = "deleg";
+    d.textContent = "delegated to " + it.delegated.join(", ") + " — reported back";
+    inner.appendChild(d);
+  }
+  // WHEN a harness notice arrived, under its text. The bug this answers spanned an evening and a restart,
+  // so "which turn was this" is the first question a reader has; a bare line of text cannot answer it.
+  // Local time because the reader's clock is the browser's, and the server never guesses a zone.
+  if (it.harness && it.at) {
+    const when = document.createElement("div");
+    when.className = "noticewhen";
+    when.textContent = stamp(it.at);
+    inner.appendChild(when);
+  }
+  // SENT, NOT YET READ. The dimmed colour (.item.queued) is the whole mark: a line of text under every
+  // queued message said what the colour already says (Xiaohu, 2026-09-27). The words stay in the tooltip, for
+  // anyone who wonders why a message is dim, and nothing is added to the message's own text.
+  if (it.queued) {
+    div.className += " queued";
+    div.title = "queued — read at the agent's next turn";
+  }
+  return div;
+}
+// The serialised item that produced the node now at each index. A render cache and deliberately
+// nothing more: it is only ever compared, never read back as content.
+const sigs = [];
+// The seq of the last handback of unsent words this page put in the draft, so a frame repeating it (the
+// acknowledgement has not landed yet) does not paste them twice.
+let tookUnsent;
+function onFrame(ev) {
+  const msg = JSON.parse(ev.data);
+  // A SEND THE SERVER REFUSED (a file past the cap, one gone with its run): nothing reached the agent, so
+  // the message comes back into the composer -- words and chips -- beside the reason.
+  if (msg.type === "refused") {
+    if (!inp.value.trim()) inp.value = msg.text || "";
+    if (!chips.length && lastSent) chips = lastSent.chips;
+    saveDraft();
+    saveChips();
+    drawChips();
+    autoGrow();
+    say(msg.error);
+    return;
+  }
+  if (typeof msg.maxImages === "number") maxImages = msg.maxImages;
+  if (msg.type === "state") {
+    // **THE READER'S PLACE IS DECIDED BEFORE ANYTHING HERE IS DRAWN** (readerSettle, PANEL_JS): the note in
+    // sessionStorage says where the reader was, and only the shell can say whether the reader ever left --
+    // and with nothing drawn there is no window to keep a place in yet.
+    readerSettle();
+    // YOUR WORDS BACK. Queued, and then the session ended before the agent read them (a close, or the
+    // agent ending on its own): the server hands them back once and the page puts them in the draft, ahead
+    // of anything already typed, so nothing you sent is silently lost. Acknowledged by seq so the server
+    // stops offering them.
+    if (msg.unsent && msg.unsent.seq !== tookUnsent) {
+      tookUnsent = msg.unsent.seq;
+      const back = msg.unsent.texts.join("\n\n");
+      inp.value = inp.value.trim() ? back + "\n\n" + inp.value : back;
+      saveDraft();
+      autoGrow();
+      wsSend({ type: "unsent-taken", seq: msg.unsent.seq });
+    }
+    // REBUILT FROM THE PAYLOAD, item by item — and an item whose payload is unchanged keeps the node
+    // it already has.
+    //
+    // A diffing renderer COULD disagree with the transcript, and that is true of the one that holds its own
+    // model of the conversation and patches it: it is a second account of what was said. This is not that
+    // one. Every node is built by
+    // renderItem from msg.items and from nothing else, and the only thing that crosses messages is
+    // sigs[i], the serialised item that produced the node at index i. Differ by one byte and the node
+    // is discarded and rebuilt whole — an item's insides are never partially updated — so the DOM
+    // stays the same pure function of the latest payload that it was before.
+    //
+    // What that buys is node IDENTITY for the items that did not change, which is the entire bug: a
+    // text selection anchors to text nodes, so replacing them collapses it. Not sending unchanged
+    // state (serve.ts) removes the 4Hz case; this removes the REAL-update case, where an agent
+    // appending a reply at the bottom would otherwise wipe a selection made anywhere above it.
+    // THEN THE QUEUED ONES: your messages the agent has accepted and not yet read, drawn after the log as
+    // your own words, marked. From the payload like everything else (serve.ts reads the root's queue), so
+    // when the agent reads one it leaves msg.queued and joins msg.items in the SAME frame: the node at
+    // that index is rebuilt once, from queued to ordinary, and nothing is ever drawn twice. The flag is
+    // part of the sig, so the rebuild happens exactly when the item stops being queued.
+    const shown = msg.items.concat((msg.queued || []).map(function (q) {
+      return Object.assign({}, q, { queued: true });
+    }));
+    for (let i = 0; i < shown.length; i++) {
+      const it = shown[i];
+      const sig = JSON.stringify(it);
+      if (sigs[i] === sig && log.children[i]) continue;
+      const div = renderItem(it);
+      if (log.children[i]) log.replaceChild(div, log.children[i]);
+      else log.appendChild(div);
+      sigs[i] = sig;
+    }
+    // A transcript only grows, so this is normally a no-op — but a shorter payload (a cleared or
+    // switched conversation) would otherwise strand the nodes past its end on screen.
+    while (log.children.length > shown.length) log.removeChild(log.lastChild);
+    sigs.length = shown.length;
+    // Written only when it CHANGES, for the same reason as the items: assigning textContent replaces
+    // the text node even when the text is identical.
+    // THE WORD SLOT, and the order of the THREE parts is the design: what the root is doing, then the agent
+    // count, then the context reading (Xiaohu, 2026-10-09: the count belongs before ctx). They are ELEMENTS
+    // rather than one string because the dots between them are CSS (web_shell_css.ts, #statusrow): a part
+    // with nothing to say then leaves no dangling separator, which a joined string cannot avoid. (A fourth -
+    // the app socket's refusal count - was here for a day: Xiaohu had it off the row, 2026-10-10.)
+    //
+    // PARKED FIRST, IN ITS OWN COLOUR. The page said nothing at all here while every turn was being
+    // refused (Xiaohu, 2026-09-25), and "nothing" reads as "fine". It TAKES THE WORD SLOT while it is drawn,
+    // because it names the state and says why in one go: a status word beside it could only repeat "parked"
+    // or contradict it, the root's own answer there being "idle" — and registry (loomd/registry.ts stalled)
+    // exists because "idle" alone was the lie. So this notice IS the page's word for that state, and the two
+    // are never drawn together.
+    //
+    // OTHERWISE THE ROOT'S OWN STATUS WORD, in the ONE vocabulary: msg.status IS the root worker's status —
+    // routes.ts reads root.status, worker.ts derives it from the tree — the same word this page's agent card
+    // draws for that root and the CLI draws in its status row and its worker tree. One question, one word,
+    // and the row and the card read it from the same frame, so they cannot disagree at an instant.
+    //
+    // NOT from msg.busy, which is how this line came to say "thinking…" while the card said "running" about
+    // the same root at the same moment. busy is a LOSSY PROJECTION of this word — session.busy is exactly
+    // "running" or "thinking" (loom/session.ts) — and turning a projection back into a word is where the
+    // second, coarser vocabulary came from. It OVERCLAIMED as well: "thinking" is the narrower word, true
+    // only while a model response is being generated (loom/worker/worker.ts), so a turn spent RUNNING A
+    // COMMAND is "running" and was called thinking regardless.
+    //
+    // "idle" is the resting state and says nothing this row is for: it is the one thing never dropped from
+    // the CLI's row, but this row says what is HAPPENING (a session that holds nothing still collapses it),
+    // and where a resting agent is read is the panel's dot and the agent card.
+    const word = msg.stalled
+      ? "parked — " + shortReason(msg.stalled.text) + " · " + ago(msg.stalled.at)
+      : (msg.status && msg.status !== "idle" ? msg.status : "");
+    // THE CONTEXT READING is a SESSION fact, not a connection one, which is why it has an element of its own:
+    // a word like "disconnected — retrying…" used to wipe it, because assigning textContent to the one element
+    // replaced everything on the line.
+    const ctxText = msg.context
+      ? "ctx " + tokens(msg.context) +
+        // NO PERCENT (Xiaohu, 2026-10-10: "ctx 149k/400k 37%" - the pair already carries it, and the
+        // row reads faster without it). The CLI dropped its own in the same change, so the two still
+        // agree, which is what the test pins.
+        (msg.contextLimit ? "/" + tokens(msg.contextLimit) : "")
+      : "";
+    // The COLOUR and the full text as a tooltip: the short form is what fits on one line, and the whole
+    // notice is in the log a few lines above — but a reader hovering the status row should not have to hunt.
+    const stCls = msg.stalled ? "stalled" : "";
+    if (status.className !== stCls) status.className = stCls;
+    const stTitle = msg.stalled ? noticeText(msg.stalled.text) : "";
+    if (status.title !== stTitle) status.title = stTitle;
+    if (status.textContent !== word) {
+      status.textContent = word;
+      // Showing or hiding the line changes the bar's height, so the log's reservation changes too.
+      syncBarSpace();
+    }
+    if (ctxEl.textContent !== ctxText) {
+      ctxEl.textContent = ctxText;
+      syncBarSpace();
+    }
+    // The count hides when the rest of the row is empty and only ONE agent is live: "1 agent" on its own is
+    // not worth a line, which is why the test is on the rest of the row and not on the count.
+    drawAgents(msg.agents, word || ctxText, msg.stalled);
+    // A BOOLEAN, and the only thing msg.busy is still used for here: the panel's Interrupt item enables on
+    // it, and "is there a turn to stop" is a question a boolean answers. What the root is DOING is the
+    // status word above, not this.
+    setTurnBusy(!!msg.busy);
+    // Only autoscroll if the reader was already at the bottom: yanking the view while someone reads
+    // back is the single most annoying thing a chat UI does.
+    if (atBottom) {
+      scrollTo(0, document.body.scrollHeight);
+    } else readerRestore();
+  }
+}
+/**
+ * The first LINE of a notice, capped — what fits on the status row and in a card cell.
+ *
+ * A pure truncation, never a classification: which kind of notice this is would be a judgement read off
+ * text the harness wrote for the model, and the page has no business making it. The whole text is one hover
+ * away and, since this commit's other half, in the log as its own item.
+ */
+function shortReason(text) {
+  const line = noticeText(text).split(String.fromCharCode(10))[0].trim();
+  return line.length > 72 ? line.slice(0, 72) + "…" : line;
+}
+/**
+ * A notice's text as the PAGE says it: without the "[loom] " marker.
+ *
+ * The same strip the server does for a notice ITEM (web_items.ts), here because the status row and the card
+ * get the text as it was recorded — verbatim, which is what a record is for. The marker tells the MODEL who
+ * is speaking; a row already drawn in loom's colour, saying "parked", does not need it, and a real browser
+ * is what caught it reading "parked — [loom] provider error: …".
+ */
+function noticeText(text) {
+  const s = String(text || "");
+  return s.startsWith("[loom] ") ? s.slice(7).trim() : s.trim();
+}
+// A TIMESTAMP ON AN ITEM: the time, and the DATE beside it whenever the item is not from today. A bare
+// 9:09:27 AM on a notice from two days before read as this morning, over a root that was working
+// (2026-09-28). Every transcript timestamp the page draws goes through here; the status row keeps ago().
+// The year only when it is not this year, so the common case stays short.
+function stamp(at) {
+  const d = new Date(at), n = new Date();
+  const time = d.toLocaleTimeString();
+  if (d.toDateString() === n.toDateString()) return time;
+  const opts = { month: "short", day: "numeric" };
+  if (d.getFullYear() !== n.getFullYear()) opts.year = "numeric";
+  return d.toLocaleDateString(undefined, opts) + " " + time;
+}
+/** "just now", "4m ago", "2h ago" — a wall-clock stamp says nothing about how stale a state is. */
+function ago(at) {
+  const s = Math.max(0, Math.round((Date.now() - at) / 1000));
+  if (s < 45) return "just now";
+  if (s < 5400) return Math.round(s / 60) + "m ago";
+  return Math.round(s / 3600) + "h ago";
+}
+/**
+ * THE AGENT COUNT beside the context reading, and the card under it. Everything here is loomd's own
+ * aggregate (loomd/agent_stats.ts): the frame carries it, this only draws it, and nothing is derived from
+ * the transcript.
+ *
+ * The count is LIVE agents: the root plus every sub-agent at any depth that has not ended. The card lists
+ * the root and every live agent, then the most recently ended few -- drawn in the "ended" class, the grey
+ * that says this one has stopped -- so a finished child's rate stays. It is NOT the whole history: loomd
+ * caps the ended rows (agent_stats.ts, ENDED_AGENTS_SHOWN) and counts what it left out, which is one row
+ * at the bottom saying "and 9 ended earlier". (Xiaohu, 2026-10-05: the popup had 16 rows, 13 of them
+ * ended, under a footer reading "4 agents" -- the run's history drawn as if it were state.)
+ *
+ * CACHE HIT RATE, as loomd defines it: tokens read from the cache divided by ALL input tokens of that
+ * agent's requests (cache reads + cache writes + uncached input), summed over the run first. Token-
+ * weighted, not an average of per-request percentages. null is a provider that reported no cache fields
+ * and is drawn as a dash, never as 0%. The compaction line is the same rate over every compactor fork's
+ * requests together, with how many compactions there were.
+ *
+ * Shown once the line has something else to say, or when there is more than one agent: a session before
+ * its first turn still collapses the status row entirely. Redrawn only when the aggregate CHANGES, for
+ * the reason the items are: replacing nodes under a pointer that is reading them is what flickers.
+ */
+function drawAgents(ag, st, stalled) {
+  const show = !!(ag && ag.agents && (st || ag.live > 1));
+  if (agentsEl.hidden !== !show) {
+    agentsEl.hidden = !show;
+    syncBarSpace();
+  }
+  if (!show) return;
+  // The stall is part of the signature, or a card already drawn would keep saying "idle" about an agent
+  // that has since been parked by a failed turn.
+  const sig = JSON.stringify([ag, stalled || null]);
+  if (sig === cardSig) return;
+  cardSig = sig;
+  agentCount.textContent = ag.live + (ag.live === 1 ? " agent" : " agents");
+  const rate = (c) => c === null || c === undefined ? "—" : Math.round(c * 100) + "%";
+  // textContent only: an agent's NAME is chosen by a model, and this page never builds markup from that.
+  const cell = (text, cls) => {
+    const d = document.createElement("div");
+    d.textContent = text;
+    if (cls) d.className = cls;
+    return d;
+  };
+  agentCard.textContent = "";
+  agentCard.appendChild(cell("agent", "head"));
+  agentCard.appendChild(cell("status", "head"));
+  agentCard.appendChild(cell("cache hit", "head rate"));
+  for (const a of ag.agents) {
+    const dim = a.ended ? "ended" : "";
+    agentCard.appendChild(cell(a.name, dim));
+    // THE ROOT'S STATUS IS NOT 'idle' WHEN ITS LAST TURN FAILED. 'idle' is true of the worker — nothing
+    // moves without you — and false as an answer to what the reader is asking, which is whether anything
+    // is wrong. The word stays (one status vocabulary, see registry.stalled) and the reason joins it.
+    const why = a.root && !a.ended && stalled ? a.status + " — " + shortReason(stalled.text) : null;
+    // THE STATUS WORD IS THE WHOLE ANSWER, ended or not (Xiaohu, 2026-10-05). An ended row used to read
+    // "ended (stopped)": a class word plus a parenthetical narrowing it, which says it twice -- "ended"
+    // already means the row is over, and the bracketed word was the only part naming WHICH ending. That
+    // could not simply be deleted, because a stopped, an exited and a failed agent are three different
+    // things. So the WORD carries it, straight from the tree: stopped, exited or failed, one word that is
+    // already the truth. The "ended" class still means this one has stopped; it is the grey. One
+    // vocabulary with the CLI, which draws w.status bare in its worker tree (cli/commands.ts walk) and
+    // never had a pair to fold.
+    const scell = cell(why || a.status, why ? "stalled" : dim);
+    if (why) scell.title = noticeText(stalled.text);
+    agentCard.appendChild(scell);
+    agentCard.appendChild(cell(rate(a.cache), (dim + " rate").trim()));
+  }
+  // THE ROWS THE CARD DOES NOT DRAW. The cap is loomd's (agent_stats.ts) and this is the one row that
+  // accounts for it: without it a long history would read as a run that only ever had a few agents, and
+  // the count beside the context reading is live agents and says nothing about the rest. The number is
+  // the payload's, not counted here -- the card never walks the transcript for anything.
+  if (ag.endedEarlier) {
+    agentCard.appendChild(cell("and " + ag.endedEarlier + " ended earlier", "earlier"));
+  }
+  const n = ag.compaction ? ag.compaction.count : 0;
+  agentCard.appendChild(cell(
+    n
+      ? "compaction: " + rate(ag.compaction.cache) + " cache hit over " + n + (n === 1 ? " compaction" : " compactions")
+      : "compaction: none yet",
+    "compaction",
+  ));
+}
+/**
+ * RECONNECT, with a backoff. A phone suspends a backgrounded tab and the socket dies with it, so without
+ * this the page you come back to is dead until you reload — and the page cannot tell you that, because the
+ * only thing it says is "disconnected".
+ *
+ * Safe because every frame is the WHOLE state: serve.ts pushes items, busy and context together and the
+ * renderer is a pure function of the latest payload, so a reconnection needs no catch-up protocol. It just
+ * gets the next frame and draws it.
+ *
+ * 1s doubling to 15s, and the status line SAYS it is retrying: a silent retry loop and a dead page look the
+ * same from the sofa.
+ */
+let backoff = 1000;
+// FORGOTTEN IS FOR GOOD. Before retrying, the page ASKS: a plain GET of its own socket path, which loomd
+// answers 404 for a session it no longer holds and 426 for one it does, starting nothing either way
+// (routes.ts). Ids are never reused, so a 404 cannot come right later, and retrying it forever behind
+// "disconnected" was a tab that never said why. Anything else — a server that is down for a restart, a 426,
+// a 401 — is retried exactly as before: only the one answer that means gone ends the loop.
+// Stopping needs no flag: no retry is scheduled, so no socket is built, so nothing closes again.
+// A close with 4404 is loomd saying it outright — the session was DELETED while this tab was on it
+// (routes.ts, the delete route) — so there is nothing to ask.
+function onClose(e) {
+  // STOP TOO. It is enabled by the last frame's busy, and a dead socket leaves that frame standing: the
+  // menu offered to stop a turn in a session that may no longer exist. Re-enabled by the next frame.
+  setTurnBusy(false);
+  if (e && e.code === 4404) return deleted();
+  status.textContent = "disconnected — retrying…";
+  fetch(base + "/ws", { cache: "no-store" }).then(
+    (r) => r.status === 404,
+    () => false,
+  ).then((gone) => gone ? deleted() : retry());
+}
+function deleted() {
+  status.textContent = "this session was deleted — start a new one from the panel";
+}
+function retry() {
+  setTimeout(() => {
+    ws = openSocket();
+  }, backoff);
+  backoff = Math.min(backoff * 2, 15000);
+}
+// **Anything sent before the socket opens is QUEUED, not dropped.** On loopback the socket is open within a
+// millisecond and this never mattered; over a real network — measured against loomd in a k8s pod, reached by
+// port-forward — the first keystroke arrived while the socket was still CONNECTING and threw
+// "Failed to execute 'send' on 'WebSocket': Still in CONNECTING state", losing the message silently.
+const pending = [];
+function wsSend(obj) {
+  const frame = JSON.stringify(obj);
+  if (ws.readyState === WebSocket.OPEN) ws.send(frame);
+  else pending.push(frame);
+}
+// **An INTERRUPT is never queued.** It means "stop the turn I am looking at", which exists only on the
+// socket it was aimed at: queued across a reconnect, it would be flushed into whatever turn the NEXT
+// session is running -- possibly a restarted loomd's first -- and stop that as "interrupted by you".
+// So it is sent on an open socket or dropped, and Stop is disabled while there is none (onClose).
+function sendNow(obj) {
+  if (ws.readyState !== WebSocket.OPEN) return false;
+  ws.send(JSON.stringify(obj));
+  return true;
+}
+function onOpen() {
+  status.textContent = "";
+  // Reset on a SUCCESSFUL open, not on the attempt: a flapping connection must not walk the delay back to
+  // one second every time it half-connects.
+  backoff = 1000;
+  while (pending.length) ws.send(pending.shift());
+}
+// Height follows content, so a long message wraps into a growing box instead of scrolling sideways.
+// Reset to auto first: scrollHeight only shrinks if the element is allowed to.
+// 48153 -> 48.2k. Tokens are read as a magnitude, never counted exactly — same rule as the CLI row.
+function tokens(n) {
+  if (n < 1000) return String(n);
+  if (n < 100000) return (n / 1000).toFixed(1) + "k";
+  return Math.round(n / 1000) + "k";
+}
+
+// RE-MEASURE THE COMPOSER. The two measurements live with the box now (barHidden and syncBarSpace, in
+// PANEL_JS); this is the conversation own reason to run them again -- the app panel folding puts back on
+// screen a bar whose height nobody has reserved room for yet. The rule they rest on (a hidden bar is not a
+// short bar, and zero is not a measurement) is documented there, beside the guard.
+function remeasureComposer() {
+  autoGrow();
+  syncBarSpace();
+  // requestAnimationFrame is missing from the DOM fake, which is why it is asked for rather than assumed.
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => { autoGrow(); syncBarSpace(); });
+}
+
+
+// THE COMPOSER ITSELF IS NOT HERE ANY MORE (2026-10-06): the box, its growth, its draft and the IME rule
+// are in PANEL_JS (web_panel_js.ts), because BOTH pages inline that string and this one only ever reached
+// the conversation page. inp, log, bar, HERE, atBottom, autoGrow, saveDraft, edited, DRAFT and imeEnter are
+// declared there, above this text and in the same module scope. What stays here is what only a conversation
+// has -- the socket, the chips, the renderer, the app panel -- and the calls into those functions (onFrame,
+// send, killRange).
+// ATTACHMENT CHIPS: an image (or a PDF) pasted or dropped into the composer, removable before send
+// (tracking:images-attach-in-markdown-out, build step 3). The bytes go up AT THE PASTE, to the run own
+// uploads/ (loomd/uploads.ts), so a refusal -- not an image, too big, one past the cap -- is said right
+// here, beside the paste that caused it, and never discovered at the send. A chip holds the server id and
+// nothing else; the thumbnail is fetched back by that id, which is what lets a chip restored from the draft
+// after a reload draw its picture while the draft stores no bytes (loom.chips. + HERE, beside loom.draft.).
+var chipsEl = document.getElementById("chips");
+var composerMsg = document.getElementById("composermsg");
+var CHIPS = "loom.chips." + HERE;
+var chips = [];
+// The one image budget, --max-inline-imgs, as the server reports it in every state frame. The send checks
+// it again: this copy only lets the refusal land at the paste.
+var maxImages = 4;
+var uploading = 0;
+// Whatever was last sent with chips, so a message the server REFUSES comes back into the composer whole.
+var lastSent = null;
+function uploadUrl(id) {
+  return base + "/upload" + (id ? "/" + encodeURIComponent(id) : "");
+}
+// A refusal is WORDS IN THE COMPOSER, not a console line: the person pasting is the one who has to act.
+function say(text) {
+  if (!composerMsg) return;
+  composerMsg.textContent = text;
+  composerMsg.hidden = !text;
+  syncBarSpace();
+}
+function saveChips() {
+  try {
+    if (chips.length) localStorage.setItem(CHIPS, JSON.stringify(chips));
+    else localStorage.removeItem(CHIPS);
+  } catch (e) { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
+}
+function drawChips() {
+  if (!chipsEl) return;
+  while (chipsEl.children.length) chipsEl.removeChild(chipsEl.children[0]);
+  chips.forEach(function (c, i) {
+    var el = document.createElement("span");
+    el.className = "chip";
+    el.title = c.name;
+    if (c.kind === "image") {
+      var img = document.createElement("img");
+      img.alt = c.name;
+      // A 404 is an upload that no longer exists -- the run it was pasted into has ended. Said on the chip,
+      // so it is removed rather than sent and refused.
+      img.onerror = function () {
+        el.className = "chip gone";
+        el.title = c.name + " is gone: remove it and paste it again";
+      };
+      img.src = uploadUrl(c.id);
+      el.appendChild(img);
+    } else {
+      var k = document.createElement("span");
+      k.className = "chipkind";
+      k.textContent = "PDF";
+      el.appendChild(k);
+    }
+    var nm = document.createElement("span");
+    nm.className = "chipname";
+    nm.textContent = c.name;
+    el.appendChild(nm);
+    var x = document.createElement("button");
+    x.className = "chipx";
+    x.textContent = "×";
+    x.title = "remove " + c.name;
+    x.onclick = function () {
+      chips.splice(i, 1);
+      saveChips();
+      drawChips();
+      say("");
+    };
+    el.appendChild(x);
+    chipsEl.appendChild(el);
+  });
+  chipsEl.hidden = !chips.length;
+  syncBarSpace();
+}
+function attachOne(file) {
+  var name = file.name || "the pasted image";
+  if (chips.length + uploading >= maxImages) {
+    say(name + " was not attached: one message carries at most " + maxImages +
+      " attachments (--max-inline-imgs " + maxImages + ")");
+    return;
+  }
+  uploading++;
+  // The name travels percent-encoded: a header is bytes, and a filename with an accent would make fetch throw.
+  fetch(uploadUrl(), { method: "POST", body: file, headers: { "x-loom-name": encodeURIComponent(name) } })
+    .then(function (r) { return r.json(); })
+    .then(function (r) {
+      uploading--;
+      if (!r.ok) return say(r.error);
+      chips.push({ id: r.id, kind: r.kind, name: r.name });
+      saveChips();
+      drawChips();
+    }, function (e) {
+      uploading--;
+      say(name + " was not attached: the upload failed (" + e + ")");
+    });
+}
+// Files, from a paste or a drop. A clipboard with no file in it is an ordinary text paste, left alone.
+function filesOf(dt) {
+  var out = [];
+  if (!dt) return out;
+  var i;
+  if (dt.files && dt.files.length) {
+    for (i = 0; i < dt.files.length; i++) out.push(dt.files[i]);
+    return out;
+  }
+  if (dt.items) {
+    for (i = 0; i < dt.items.length; i++) {
+      var f = dt.items[i].kind === "file" ? dt.items[i].getAsFile() : null;
+      if (f) out.push(f);
+    }
+  }
+  return out;
+}
+function attachFrom(e, dt) {
+  var files = filesOf(dt);
+  if (!files.length) return;
+  e.preventDefault();
+  // A NEW paste clears the last refusal; a success in it does not, so a refusal in the same paste (the one
+  // past the cap) stays said while its siblings finish uploading.
+  say("");
+  for (var i = 0; i < files.length; i++) attachOne(files[i]);
+}
+inp.onpaste = function (e) {
+  attachFrom(e, e.clipboardData);
+};
+if (bar) {
+  // Without preventDefault on dragover the browser never fires drop -- it navigates to the file instead.
+  bar.ondragover = function (e) {
+    if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], "Files") >= 0) {
+      e.preventDefault();
+    }
+  };
+  bar.ondrop = function (e) {
+    attachFrom(e, e.dataTransfer);
+  };
+}
+try {
+  var savedChips = JSON.parse(localStorage.getItem(CHIPS) || "[]");
+  if (Array.isArray(savedChips)) {
+    chips = savedChips.filter(function (c) {
+      return c && typeof c.id === "string" && typeof c.name === "string";
+    });
+  }
+} catch (e) { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
+drawChips();
+function send() {
+  const text = inp.value.trim();
+  // An image with no words is a message too (paste a screenshot, press Enter): the input message then
+  // carries its blocks alone -- no empty text part (render() in agent.ts).
+  if (!text && !chips.length) return;
+  if (uploading) return say("still uploading a paste -- send again in a moment");
+  const frame = { type: "send", text };
+  if (chips.length) frame.uploads = chips.map(function (c) { return c.id; });
+  // EVERY send, chips or none: a refusal restores THIS message's chips, and one set only by a send with
+  // chips handed a refused words-only send the pictures of an earlier message that had already gone.
+  lastSent = { text: text, chips: chips };
+  wsSend(frame);
+  inp.value = "";
+  chips = [];
+  saveChips();
+  drawChips();
+  say("");
+  // The stored copy goes because the message was SENT -- otherwise the next load of this session would
+  // restore a message already on its way to the agent. Nothing is drawn HERE: a message the agent has not
+  // read yet comes back in the server's own frame as msg.queued (the state handler), never as a local copy.
+  saveDraft();
+  autoGrow();
+}
+// READLINE KILLS in the input box: Ctrl-W kills the word before the caret, Ctrl-U the line. Asked for by
+// Xiaohu 2026-09-23 — a terminal user reaches for these without thinking, and in a textarea they did
+// whatever the browser does.
+//
+// PLATFORM, separating what was measured from what was not. macOS is the platform this was built and run
+// on (Xiaohu is on macOS): there the browser binds close-tab to Cmd-W and view-source to Cmd-U, so both
+// Ctrl chords are free and reach the page. On Windows and Linux, Chrome and Firefox bind Ctrl-W to
+// close-tab as a RESERVED accelerator that preventDefault cannot block, and Ctrl-U to view-source, which
+// is normally cancelable from the page. NEITHER was measured here — no Windows or Linux browser was run —
+// so on those platforms this is unverified and the browser may well win.
+// THE UNDO STACK, MEASURED — and the measurement contradicted what I was told and what I first wrote.
+// Chrome 153 headless on macOS, against this very page: "inp.value = ..." and "inp.setRangeText(...)" behave
+// THE SAME for undo, which is to say a killed word cannot be brought back with Cmd-Z at all. Only selecting
+// the range and letting the EDITOR delete it is undoable. With text really typed (CDP Input.insertText, so
+// the native stack has entries) and a control proving undo works through the same harness ("abc" + "def"
+// undone back to "abc "): setRangeText left "undo me " and undo left it there; execCommand("delete") left
+// "undo me " and undo restored "undo me please".
+function killRange(from, to) {
+  inp.selectionStart = from;
+  inp.selectionEnd = to;
+  // Deprecated and not replaced: nothing else edits a textarea THROUGH the editor, which is what puts the
+  // change on the undo stack. If a browser refuses it — false, or gone and throwing — the plain edit still
+  // has to happen: losing undo is far better than a key that silently does nothing.
+  var undoable = false;
+  try {
+    undoable = document.execCommand("delete");
+  } catch (err) {
+    undoable = false;
+  }
+  if (!undoable) inp.setRangeText("", from, to, "end");
+  // By hand, because a PROGRAMMATIC change does not fire "oninput": neither the shrink nor the saved draft
+  // would happen, so a killed word would come back on the next load. send() does the same thing for the
+  // same reason. (execCommand does fire it, so on that path this is a second, harmless call.)
+  edited();
+}
+// The whitespace immediately before the caret goes FIRST, then the word itself — readline, so "foo bar   "
+// leaves "foo " and so does "foo bar".
+function wordStart(v, caret) {
+  var i = caret;
+  while (i > 0 && /\s/.test(v.charAt(i - 1))) i--;
+  while (i > 0 && !/\s/.test(v.charAt(i - 1))) i--;
+  return i;
+}
+// The start of the CURRENT LOGICAL LINE, not of the whole box. "Line" is ambiguous here because this is a
+// textarea and Shift+Enter puts real newlines in it; killing the whole buffer would destroy the earlier
+// lines of a multi-line draft, and since the kill is the only thing between the draft and nothing, the
+// smaller of the two readings is the honest one.
+function lineStart(v, caret) {
+  var nl = v.lastIndexOf(NL, caret - 1);
+  return nl < 0 ? 0 : nl + 1;
+}
+inp.onkeydown = (e) => {
+  // AN IME COMPOSITION OWNS ITS ENTER, and the rule -- with the measurement behind it -- is in ONE place
+  // now (imeEnter, PANEL_JS): both composer boxes need it, and a copy here is how this page came to
+  // disagree with the picker page about what Enter means.
+  if (imeEnter(e)) return;
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); return; }
+  // Case-folded so Ctrl-Shift-W kills too (the key is "W" then); Cmd and Alt are left to the browser, so
+  // Cmd-W still closes the tab on macOS.
+  var k = typeof e.key === "string" ? e.key.toLowerCase() : "";
+  if (!e.ctrlKey || e.metaKey || e.altKey || (k !== "w" && k !== "u")) return;
+  e.preventDefault();
+  var v = inp.value, a = inp.selectionStart, b = inp.selectionEnd;
+  // A SELECTION is what the user pointed at: kill exactly that and nothing around it.
+  if (a !== b) { killRange(a, b); return; }
+  var start = k === "w" ? wordStart(v, a) : lineStart(v, a);
+  // Already at the start: do nothing at all, and in particular do not send.
+  if (start < a) killRange(start, a);
+};
+// INTERRUPT lives in this session's ⋯ menu in the list (web_panel_js.ts turnStopButton) since
+// 2026-09-29, when the composer's stop button went to give the input its width. This page lends the panel
+// its socket for it: busy is the last frame's (cleared by onClose), and the interrupt goes by sendNow, so an
+// open socket or nothing. On a phone the drawer closes, so the turn you stopped is what you see; on a
+// desktop the caret goes back to the composer, where the draft still is.
+var turnBusy = false;
+function setTurnBusy(b) {
+  if (turnBusy === b) return;
+  turnBusy = b;
+  // Redrawn only when this session's menu is OPEN: otherwise the item is not on screen, and the next open
+  // draws it from turnBusy anyway.
+  if (panelMenuFor !== null && panelMenuFor === panelCurrentSeen) drawPanel(panelRowsSeen, panelCurrentSeen);
+}
+panelTurn = {
+  busy: function () {
+    return turnBusy;
+  },
+  stop: function () {
+    sendNow({ type: "interrupt" });
+    if (onPhone()) setDrawer(false);
+    else inp.focus();
+  },
+};`;

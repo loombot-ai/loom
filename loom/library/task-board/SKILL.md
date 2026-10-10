@@ -1,0 +1,304 @@
+---
+name: task-board
+description: Read when work has to outlive the sentence that asked for it — putting a task on disk, claiming one before starting it so two agents cannot start the same one, or handing a task to a sub-agent as a brief. Five verbs over one file per task, and a read-only page over the same records.
+---
+
+# A task board that is a folder
+
+Work that begins as a sentence ends up nowhere: nobody can see what is open, two agents start the same
+thing, and a task handed to a sub-agent gets retyped instead of quoted. This entry is the smallest
+thing that fixes that — a folder of markdown files, one folder per state, and five verbs over it.
+Nothing in loom changes and nothing is installed: the module lives in this library, and the records
+live in your working directory.
+
+    await loadTools("board", "<the library root the prompt names>/task-board/tasks.ts")
+    await tools.board.create({
+      title: "The claim test fails one run in eight",
+      why: "Two agents started the same task on 2026-10-05 because nothing owned it.",
+      acceptance: ["the test fails before the fix and passes after it"],
+      tags: ["reliability", "release:one"],
+      source: { who: "the person who asked", words: "put it on the board" },
+    })
+
+In a loom checkout the path is `loom/library/task-board/tasks.ts`. That call writes one file,
+`<dir>/open/<id>-<slug>.md`, and `ls <dir>/open` is then the list of what nobody has taken.
+
+## The five verbs — and there is no sixth
+
+Every verb takes the same optional `dir`, so one module serves a repo board and a machine-local one:
+
+- `create({title, why, acceptance, source?, links?, tags?, owner?, worktree?, dir?})` — write one new
+  task into `<dir>/open/`, making the folder if it is not there, and return the record it wrote, its
+  `id` and `path` included. `why` and a non-empty `acceptance` are required, because the body is the
+  brief. `acceptance`, `links` and `tags` are each ONE PARAGRAPH or an array of paragraphs: a single
+  sentence is passed as it stands, and the record stores a list either way. `update` takes the same
+  shapes, and it REPLACES a list rather than adding to it.
+- `list({state?, owner?, dir?})` — the board as summaries (id, title, state, owner, worktree, created,
+  updated, tags, path), oldest first, reading one state folder at a time. A board nobody wrote to is
+  empty, not an error, and so is a state nobody has used yet.
+- `show(id, {dir?})` — one full record, from whichever state folder holds it, its WHY and acceptance
+  criteria included: the brief, ready to quote into a sub-agent's task.
+- `claim(id, {owner, worktree?, dir?})` — take an open task **atomically**: the record is renamed into
+  `claimed/` with `owner` and `worktree` set, and a second claimer is refused with `ALREADY_CLAIMED`.
+- `update(id, {state?, title?, why?, acceptance?, links?, tags?, source?, owner?, worktree?, note?,
+  dir?})` —
+  change what has changed, and append a `note` (`{who, text}`) to the record's history. A new `state`
+  renames the record into that state's folder, which is the only way a state changes.
+
+The same functions are the module's exports, so a test or a script can
+
+    import { claim, create, list, show, update } from ".../task-board/tasks.ts";
+
+**One more export belongs to the page and is not a verb**: `readBoard(dir)` returns every record, full,
+read SYNCHRONOUSLY. A rule module cannot await `list`/`show` — `app_mcp.ts` calls `rules.event(...)`
+with no await, so a promise it returns is neither a decision nor an answer — and an app whose rules
+read a board must not grow a second parser to do it. `readBoard` is the same `parseRecord`; only the
+syscalls differ. `spec` does not document it, because nothing about it writes or decides anything.
+
+Its argument is a DIRECTORY AND A STRING — `readBoard("./board")` — and that is the one export that
+takes a bare string where the verbs take a bag, so a wrong shape is refused at BOTH edges rather than
+read:
+`readBoard({ dir })`, the shape `create`/`list`/`update` take, throws `INVALID` naming the string it
+wants. `String({dir})` is `"[object Object]"`, which is a directory NAME the filesystem answers
+NotFound about, so the bag used to come back as an empty board — measured 2026-10-09 on this repo's
+board: 142 records for `readBoard(dir)` and 0 for `readBoard({ dir })` (t20261009-203105-2327).
+`help(tools.board)` may not print this one at all (the module report is capped, and `readBoard` is the
+export that falls off the end), so ask for it: `help(tools.board.readBoard)` prints
+`board.readBoard(dir)`, which is the call.
+
+THE MIRROR IS REFUSED TOO. A verb takes exactly the arguments its printed line names, so a positional
+where the bag goes — `list(dir)`, `create(dir)` — and a bag where the `id` goes — `show({dir})`,
+`update({id, title})`, `claim({dir}, {...})` — throw `INVALID` naming the shape they got and the call
+they take. They used to be ANSWERED instead: `list(dir)` ignored the path and read the default `./tasks`
+(a different board, with no error at all), `create(dir)` came back as `create does not take 0, 1, 2, ...`
+(the string's own indices), and the id mistakes as `NOT_FOUND: no task [object Object] in ./tasks`
+(t20261009-212755-a15a). `dir` must be a string in the bag too: `list({ dir: {} })` is refused rather
+than read as a folder literally named `[object Object]`.
+
+## One record format, one folder per state
+
+One file per task, at `<dir>/<state>/<id>-<slug>.md` with `<state>` one of `open`, `claimed`, `done`,
+`deferred`, `dropped`: the library's own front matter convention, then the body a brief is made from. The lock a
+claim takes lives in `.claim/`, beside the state folders and never inside one.
+
+    board/
+      open/
+        t20261005-041253-baa3-docs-tracking.md
+      claimed/
+        t20261005-040310-98f6-agent-stopped.md
+      .claim/
+        t20261005-040310-98f6.lock          only while a claim is in flight
+
+    ---
+    id: t20261005-014121-b7c2
+    title: "The claim test fails one run in eight"
+    owner: ""
+    worktree: ""
+    created: 2026-10-05T01:41:21.000Z
+    updated: 2026-10-05T01:41:21.000Z
+    source:
+      who: the person who asked
+      words: "put it on the board"
+    links: []
+    tags:
+      - reliability
+      - "release:one"
+    ---
+
+    ## Why
+
+    Two agents started the same task because nothing owned it.
+
+    ## Acceptance criteria
+
+    - the test fails before the fix and passes after it
+
+    ## Notes
+
+    - 2026-10-05T02:10:00.000Z (agent-a): claimed in the worktree at /w/task-board
+
+The state is the FOLDER and is not written in the file at all, so the two cannot disagree. A record
+carrying a `state` field is refused at read time as `CORRUPT` rather than ignored: a second source for
+one fact is a record that can lie about where it lies. `## Notes` appears only once someone has added
+one. The id is the handle everywhere; the slug is for the reader, and `update` moves the file when a
+title changes.
+
+**`tags` is the one optional field, and it is a LIST of scalars written the way `links` is** — a block
+list, quoted like every other scalar, so a tag holding a colon (`release:one`) round-trips and a
+hand-edited file stays readable. A record with no `tags` line READS AS AN EMPTY LIST rather than
+failing, which is why records written before the field existed needed no migration; `create` and
+`update` accept one paragraph or an array, and the writer emits `tags: []` for a record nobody tagged.
+
+### One line of the body is structure, and everything else is content
+
+A body line that begins at column 0 with `##`, a space and text is a SECTION — and that is the whole
+of the body's structure. So the two ways a criterion can carry text that looks like one are the two
+markdown itself has, and the writer emits both:
+
+- A criterion's further lines sit INDENTED under its bullet, line break and all. A criterion holding
+  an embedded `## SEQUENCING` line therefore keeps it — the indentation is what makes it content, to
+  this module, to `deno fmt`, and to any markdown reader — and a criterion that is itself a list (a
+  migrated doc bullet, or a numbered item) is written under the entry's bullet rather than after it,
+  so the file never carries `- - **...`.
+- A heading-looking line in the `## Why` PROSE has no bullet to sit under, so it is escaped:
+  `\## SEQUENCING` is the text `## SEQUENCING`, and it is also what it renders as.
+
+An earlier version lost the whole tail of a record this way — 32 of one record's 44 criteria — and
+raised nothing. Records now come out `deno fmt`-clean as well, because this repo's pre-commit hook
+refuses a file it would rewrite, and a board whose records cannot be committed is not a board.
+
+## State changes are renames
+
+The questions worth asking are answered by `ls`, without opening anything:
+
+    ls <dir>/open/        what nobody has taken
+    ls <dir>/claimed/     who is on what
+    ls <dir>/done/        what landed
+
+A state change is a rename — `update(id, {state: "done"})` here, `git mv` by hand — and git sees a
+rename on its own. Nothing has to be kept in step, and nothing can be left behind: a record found in
+`done/` IS done.
+
+## Where the records go — the one trade-off
+
+The default is `./tasks`, relative to the working directory: it travels with the repo, which is what
+makes a board visible to two writers in the same checkout. `.loom/tasks` does not travel, and is right
+for work that is machine-local. One format and one tool either way — the location is the caller's
+choice, passed as `dir` on each call, and the five state folders are made inside it as they are needed.
+The records are never written into the library.
+
+Check the name before you trust the default. `tasks/` is an obvious word for other things — a benchmark
+rig keeps its evaluation tasks under exactly that name — and two meanings in one folder read as one
+broken board. The loom repo keeps its own records in `board/` for that reason. Pass `dir` on every call
+once you have chosen, so nobody has to remember the default.
+
+And every `.md` under a state folder is a record: a stray README beside them is refused at read time as
+a record with no complete front matter, which is loud, but it stops the whole board rather than that one
+file. Write the explanation somewhere else.
+
+## Claiming is atomic, and its lock is not beside the record
+
+`claim` takes the lock `<dir>/.claim/<id>.lock`, created with `O_EXCL` (`Deno.open`'s `createNew`), so
+the kernel decides the race: of two or twenty concurrent claimers exactly one creates it, and the others
+either wait for it or meet the state the winner wrote. The loser is told `ALREADY_CLAIMED` — a code,
+with the current owner in the message — rather than being left to guess from prose. The lock is keyed by
+the ID, in its own directory and never beside the record: the winner RENAMES the record into `claimed/`
+while holding it, so a lock beside the record would be left behind in the folder the record just left,
+which is a board nobody can claim from again. There is deliberately **no shared index file**: an index is
+the one thing that would corrupt, and one file per task is the whole reason this can be atomic. A lock
+left behind by a crash is taken as stale after a minute, and a live holder is waited for rather than
+skipped (`BUSY` after five seconds).
+
+## When it refuses
+
+Every refusal carries a code, so a caller branches instead of parsing prose: `INVALID` (a required
+argument is missing, a state outside the five, or an `acceptance`/`links`/`tags` value that is neither
+a paragraph nor an array of paragraphs), `NOT_FOUND`, `ALREADY_CLAIMED`, `CORRUPT` (a file that is not a
+record, two records carrying one id, or a record carrying a `state` field), `BUSY` (another writer held
+the lock too long), `EXISTS` (no free file name — not expected).
+
+## The page: `board_mcp.ts`, `rules.ts` and `page/`
+
+An agent can put ONE PAGE in front of a board, out of the same entry:
+
+    await startWorker.mcp("board", "deno", [
+      "run", "-A", "<the library root the prompt names>/task-board/board_mcp.ts",
+      "--board", "board",          // optional: `board/` under the CWD is the default
+    ]);
+
+`board_mcp.ts` is the app's server and writes none of it: an app IS an MCP server that registers its
+page with loomd, and that server already exists. So this entry IMPORTS
+`../building-a-loom-app/app_mcp.ts` WHERE IT STANDS — copying it would leave the `./channel.ts` it imports beside itself dangling — and adds
+this entry's own layout as DEFAULTS: `--dir <entry>/page`, `--app board`, `--rules <entry>/rules.ts`. A
+flag already on argv wins, which is what makes the call above the whole command.
+
+`rules.ts` is the mechanical layer, and it is the whole reason a page turn is never a turn of the
+agent's: it reads the board by importing `tasks.ts` BESIDE IT — one parser, no second implementation of
+the record format anywhere in a browser — and answers `ready`, `reload` and `refresh` with every record
+in one action. There is no event that writes a RECORD. Claiming a task and changing its state stay with the
+agent (`claim`/`update` above), which is also the repo's own lesson: loomd refereed a board once, and two
+writers corrupted one state file in silence.
+
+**The one thing it remembers is WHICH TASK IS SHOWING**, and that is what makes the panel follow the app
+instead of following the last action: a `select` reaches whoever is connected at that instant and is never
+replayed, so a task pointed at while the human had another app in the panel used to open on nobody's screen.
+The fact now lives in the app's state and travels BOTH ways:
+
+    await workers.board.send({ action: "select", data: { id } })   // the agent points — opens it AND remembers it
+    a click on a row in the page                                   // the human's own choice: sends `showing`
+    (await workers.board.state()).data                             // ...and `showing` is what the app remembers
+
+Every `board` frame carries `showing` beside the records, which is the whole of how a page that connects
+LATE, reloads, or is swapped back into the panel opens the same task rather than the list. A selection that
+is not on the board is not remembered: the id is checked against `board/` when the app is told, from either
+side. `state()` answers the other half of "where is the human" too — `watching` is `true` once a page has
+spoken to the app, `false` once loomd says the last browser left, and `null` before either (`live` is about
+the socket, and that stays up while nobody is watching).
+
+**A CLICK IN ONE PAGE DOES NOT MOVE ANOTHER PAGE**, and that is a decision rather than an omission (card
+t20261009-193432-d5f1; the `showing` event above answers with no action for exactly this reason). loomd
+delivers every action of a rule to EVERY browser — there is no "the other tab" to address — so
+"broadcast the click" would move every page to the task one reader just opened:
+
+- **a second page is not a stale copy of the first.** The panel shows one app at a time, so a second page
+  is one somebody opened ON PURPOSE elsewhere — loomd's ↗ "Open in Tab", or another device — and the two
+  are two readers at two places. Moving one of them mid-read is an interruption with no way back (the
+  panel keeps no history), and it makes a second tab useless for holding a second card at all;
+- **what it costs not to is bounded, and it heals.** `showing` is what the app REMEMBERS — the last place
+  a click, an agent `select` or a pasted address pointed — not a census of what each page is drawing, and
+  both of its jobs still hold: a page connecting late opens it, and `state()` tells the agent where the
+  human was last taken. Any page that reloads, reconnects or hits Refresh syncs to it;
+- **the two directions are deliberately different.** The AGENT's `select` reaches every page, because that
+  is what `send` MEANS — "put this in front of whoever is there" — and it is the agent's act, not a
+  reader's; a `refresh` re-reads the board for all of them for the same reason. A reader's click is the
+  reader's;
+- **the honest cost**: two pages can show two tasks while the state names one. The FILE VIEWER answers the
+  same question the other way, and the difference is what each app IS: there, the file on show is the
+  app's identity — the tab is titled after it, so two pages showing two files are two tabs lying about
+  what this is — while a card open on one page of a board is a reader's place inside a document.
+
+To flip it, `event("showing")` returns the action as well —
+`{state, actions: [{action: "select", data: {id}}]}` — and every page follows. Not for consistency alone:
+the interruption is the thing being avoided.
+
+`page/` holds `index.html` and `app.js`: grouped by state with open and claimed expanded and the older
+states one click away, a search over id, title and body, and a click for the detail — title, why, the
+acceptance criteria, links, tags, owner, worktree, where it came from and the two times. The page reads
+nothing itself, keeps no index and no cache, and draws the selection from the frame: `board/` is the only
+store of the records, and Refresh re-reads it.
+
+**A LINK IN A RECORD IS TEXT, AND A CLICK THAT NAVIGATES HAS NO WAY BACK.** The board is served into
+loomd's app panel — a sandboxed frame — and a link there is not an ordinary link. Measured in headless
+Chrome on 2026-10-09, against a frame with that exact `sandbox` attribute: a RELATIVE href pressed inside
+the frame navigates the FRAME ITSELF, and so does an ABSOLUTE `http(s)` URL (an absolute URL is not the
+safe half of this); `target="_blank"` opens nothing at all, because the sandbox has no `allow-popups`; and
+loomd's tab strip does not reload a frame it already has, so the panel offers no way back. So the page
+draws every link value as TEXT a reader can copy, and the ONE value it makes clickable is a value that
+names a task on the board: that opens the task's detail in the page, through the same path
+`action: "select"` takes, and touches no location. To follow a URL, loomd's **↗ (Open in Tab)** opens the
+app at its own URL in a real tab, where a link is an ordinary link again.
+
+**To put the person in front of one task**, point the page at it:
+`await workers.board.send({ action: "select", data: { id: "<the task id>" } })`. The detail opens as a click on
+the row would, nothing reaches the agent, and the app REMEMBERS it — so a page that is not connected right
+now opens the same task when it arrives. An id the last read does not hold is said on the page and leaves
+the view where it was; Refresh first if the task was created after the page last read the board.
+
+**The same card can be HANDED OVER as a URL**, which is the only move for a person who is not looking at the
+panel: the page's own address takes `?id=<task id>` (`#<task id>` is read too), so
+`(await workers.board.publish({})).data.page + "?id=" + id` opens the app AT that card — its group expanded
+and its detail showing. That address is a VIEW of the same selection the paragraph above sets, not a second
+one: `select` wins over it, every change of the selection is written back (`pushState` for a card a human
+picked, `replaceState` for one that arrived), and Back and Forward move between cards. What writing an
+address inside the panel's frame is allowed to be — and the assignment to `location` that is not an address
+write but a document load — is measured in `page/app.js`.
+**The app lives exactly as long as its server, and nothing restarts it for you.** After
+`stopWorker("board")`, the page's own Close, or the session ending, start it again with the
+`startWorker.mcp` call above — or ask, and the agent does.
+
+## This tree is read-only
+
+The shipped library is read where it lies, and this module never writes beside itself: the records go
+where the caller names. To change the module, copy this folder into your personal library — by default
+under your home directory at the `.loom` library path, or wherever a `--library` flag points — and edit
+that copy; the shipped tree itself is replaced when loom is updated.

@@ -1,0 +1,142 @@
+// loom's own STDIO transport for an MCP server: the SDK's documented `Transport` interface, over a child
+// loom spawns itself with `Deno.Command`.
+//
+// WHY IT EXISTS: the exit STATUS. The SDK's `StdioClientTransport` sees its child end and calls
+// `onclose()` with nothing — the same call its own `close()` makes — and exposes no documented way to
+// read the code. Reading its private `_process` was ruled out (Xiaohu, 2026-09-29: a test that catches a
+// rename does not make a field documented). Owning the child makes `exited` vs `failed (code 3)` loom's
+// own fact. Serialising and parsing are the SDK's (`serializeMessage`, `deserializeMessage`, from its
+// exported `shared/stdio`), so the wire is what its transport spoke; what is re-implemented is spawn, the pipes and
+// the close ladder below — the descendant walk stays in `McpConnection.close`, on `pid`.
+import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
+import { deserializeMessage, serializeMessage } from "@modelcontextprotocol/sdk/shared/stdio.js";
+
+interface StdioSpec {
+  command: string;
+  args?: string[];
+  /** The WHOLE environment: nothing is inherited (`clearEnv`), so the caller composes it — `mcp.ts`
+   * passes `inheritableEnv()` plus its layers, which is what it passed the SDK's transport too. */
+  env: Record<string, string>;
+  cwd?: string;
+  /** Each stderr chunk, when there is somewhere to put it; unset drops stderr (`"null"`), because a
+   * pipe nobody drains fills and blocks the server. */
+  onStderr?: (text: string) => void;
+}
+
+/** How long `close()` waits at each rung (end stdin, SIGTERM, SIGKILL) — the SDK transport's 2s. */
+const CLOSE_STEP_MS = 2_000;
+
+export class StdioTransport implements Transport {
+  onclose?: () => void;
+  onerror?: (error: Error) => void;
+  onmessage?: (message: JSONRPCMessage) => void;
+
+  #child?: Deno.ChildProcess;
+  #stdin?: WritableStreamDefaultWriter<Uint8Array>;
+  /** Resolves when the child has exited AND both of its output pipes are drained. */
+  #done?: Promise<unknown>;
+
+  /** How the child ended, once it has — the reason this class exists. */
+  exit?: Deno.CommandStatus;
+
+  constructor(private spec: StdioSpec) {}
+
+  /** The spawned pid, for the descendant walk in `McpConnection.close`. */
+  get pid(): number | undefined {
+    return this.#child?.pid;
+  }
+
+  start(): Promise<void> {
+    if (this.#child) throw new Error("StdioTransport already started");
+    const s = this.spec;
+    // Throws (NotFound, PermissionDenied) straight out of `start`, so `connect` rejects as it did.
+    const child = new Deno.Command(s.command, {
+      args: s.args ?? [],
+      env: s.env,
+      clearEnv: true,
+      cwd: s.cwd,
+      stdin: "piped",
+      stdout: "piped",
+      stderr: s.onStderr ? "piped" : "null",
+    }).spawn();
+    this.#child = child;
+    this.#stdin = child.stdin.getWriter();
+    const reading = this.#read(child.stdout);
+    const draining = s.onStderr ? this.#drain(child.stderr, s.onStderr) : Promise.resolve();
+    this.#done = Promise.all([child.status, reading, draining]);
+    // The EXIT, whoever caused it: recorded before `onclose`, so a listener can read it.
+    child.status.then((st) => {
+      this.exit = st;
+      const w = this.#stdin;
+      this.#stdin = undefined;
+      w?.close().catch(() => {}); // the pipe is a resource even with nobody at the other end
+      this.onclose?.();
+    });
+    return Promise.resolve();
+  }
+
+  /** Newline-delimited JSON-RPC, each line through the SDK's own `deserializeMessage`. Framed HERE, not
+   * with its `ReadBuffer`: that one holds a Node `Buffer` and searches it with a STRING, which never
+   * matches in a plain `Uint8Array` — measured, every handshake timed out at 15s. */
+  async #read(out: ReadableStream<Uint8Array>): Promise<void> {
+    let buf = "";
+    try {
+      for await (const text of out.pipeThrough(new TextDecoderStream())) {
+        buf += text;
+        let nl;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, nl).replace(/\r$/, "");
+          buf = buf.slice(nl + 1);
+          if (!line.trim()) continue;
+          try {
+            this.onmessage?.(deserializeMessage(line));
+          } catch (e) {
+            this.onerror?.(e as Error); // one bad line, as the SDK reports it; the next may be fine
+          }
+        }
+      }
+    } catch (e) {
+      this.onerror?.(e as Error);
+    }
+  }
+
+  async #drain(err: ReadableStream<Uint8Array>, sink: (t: string) => void): Promise<void> {
+    const dec = new TextDecoder();
+    try {
+      for await (const chunk of err) {
+        try {
+          sink(dec.decode(chunk, { stream: true }));
+        } catch { /* a server's diagnostics must never fail the mount recording them */ }
+      }
+    } catch { /* the pipe went with the child */ }
+  }
+
+  async send(message: JSONRPCMessage): Promise<void> {
+    if (!this.#stdin) throw new Error("Not connected");
+    await this.#stdin.write(new TextEncoder().encode(serializeMessage(message)));
+  }
+
+  /** End stdin, then SIGTERM, then SIGKILL, a rung every `CLOSE_STEP_MS` — the SDK transport's ladder. */
+  async close(): Promise<void> {
+    const child = this.#child;
+    if (!child) return;
+    const w = this.#stdin;
+    this.#stdin = undefined;
+    await w?.close().catch(() => {});
+    for (const sig of [undefined, "SIGTERM", "SIGKILL"] as const) {
+      if (sig && this.exit === undefined) {
+        try {
+          child.kill(sig);
+        } catch { /* already gone */ }
+      }
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const settled = await Promise.race([
+        this.#done!.then(() => true),
+        new Promise<false>((r) => timer = setTimeout(() => r(false), CLOSE_STEP_MS)),
+      ]);
+      clearTimeout(timer);
+      if (settled) return;
+    }
+  }
+}

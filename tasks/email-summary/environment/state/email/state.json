@@ -1,0 +1,30 @@
+{
+  "inbox": [
+    {
+      "id": "m1",
+      "from": "ana@acme.com",
+      "to": "example@loom.com",
+      "subject": "Q1 revenue is up 12%",
+      "body": "Closed the quarter at $4.2M, up 12% on Q4. Enterprise renewals drove most of it; self-serve was flat. Full deck lands Monday.",
+      "date": "2024-02-27T16:12:00Z"
+    },
+    {
+      "id": "m2",
+      "from": "dentist@smilecare.com",
+      "to": "example@loom.com",
+      "subject": "Your dentist appointment",
+      "body": "Reminder: cleaning on 14 March at 3pm. Reply to reschedule.",
+      "date": "2024-02-28T08:00:00Z",
+      "read": true
+    },
+    {
+      "id": "m3",
+      "from": "cy@acme.com",
+      "to": "example@loom.com",
+      "subject": "Server migration on Friday",
+      "body": "We move the primary database to the new cluster at 22:00 UTC Friday. Expect 20 minutes of read-only mode. No action needed from your team.",
+      "date": "2024-02-29T11:30:00Z"
+    }
+  ],
+  "sent": []
+}

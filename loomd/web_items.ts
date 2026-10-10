@@ -1,0 +1,304 @@
+// The SERVER SIDE of the web renderer: a transcript projected into the items the page draws.
+//
+// Split out of `web.ts` because this is the only part of the renderer that runs in DENO and can be
+// tested by calling it: `projectRich` is `project` with the content blocks KEPT (the terminal renders an
+// image as the literal string "(image)", which is the entire difference in the data path), and
+// `welcomeItem` is the first thing a new conversation shows. Everything else web.ts serves is a string
+// for the browser and can only be tested by parsing it.
+//
+// `web.ts` re-exports every name here for the tests; the registry imports THIS module, because `web.ts` also
+// re-exports the page scripts and the daemon has no use for their source (`page_assets.ts`).
+import { projectWithSources } from "../loom/cli/transcript.ts";
+import type { NoticeRecord } from "./notices.ts";
+import { aboutWorker } from "../loom/provenance.ts";
+import type { ChatMessage } from "../loom/providers/types.ts";
+import type { ContentBlock } from "../loom/worker/types.ts";
+
+/** A block as the browser needs it: text as text, an image as a data URL it can put in `src`. */
+export type WebBlock =
+  | { kind: "text"; text: string }
+  | { kind: "image"; dataUrl: string };
+
+/** One thing on screen, with content blocks intact. `project`'s `Item` flattened to a string. */
+export interface WebItem {
+  kind: "you" | "agent" | "machine" | "notice";
+  blocks: WebBlock[];
+  /**
+   * For `notice`: THIS IS THE HARNESS, not the page's own greeting.
+   *
+   * Both are notices and both are drawn in the notice lane, but only one of them is a report that
+   * something went wrong with the run — a provider error, an interrupt, a quarantine, a compaction
+   * failure — so only one of them is marked and stamped. A field rather than a fifth `kind` because the
+   * lane, the colour and the socket protocol are already right: what the page adds is a marker and the
+   * time (`web_page_js.ts`).
+   */
+  harness?: true;
+  /** For a harness `notice`: when it arrived, wall-clock ms (`NoticeRecord.at`). */
+  at?: number;
+  /** For `machine`: how many machinery messages collapsed into this. */
+  count?: number;
+  /**
+   * For `machine`: the newest result's METADATA, summarised (`metaSummary`) — drawn small and apart from
+   * the value, never inside a text block. Absent when the newest line is not an exec's result.
+   */
+  meta?: string;
+  /**
+   * For `machine`: sub-agents heard from in this run, if any.
+   *
+   * Kept to NAMES, deliberately. Delegation is invisible otherwise — a browser shows nothing while the
+   * interesting work happens in a child — but a general reader wants "work was handed off and came back",
+   * not loom's worker scheduling. Absent when nothing was delegated.
+   */
+  delegated?: string[];
+  /**
+   * For `agent`: the images this reply shows the human, as {href as written: snapshot name}
+   * (`loom/shown.ts`), copied from the stored message's own `shown` field. The page draws `![alt](href)` from `/a/<id>/shown/<name>` when the href is here,
+   * and as literal text when it is not. The reply's text itself is never rewritten.
+   */
+  shown?: Record<string, string>;
+}
+
+/**
+ * `project()`, but images survive.
+ *
+ * Deliberately built ON `project` rather than beside it: the collapse rules — which messages are
+ * machinery, how a run of them merges, that a message FROM loom is the harness talking — are
+ * subtle, were arrived at by fixing real disagreements between the live and resumed screens, and must
+ * not fork. So `project` decides the ITEMS and this decides their CONTENT.
+ *
+ * The pairing is positional: `project` emits one item per non-system message for `you`/`agent`, and
+ * merges runs into one `machine` item. Machinery keeps `project`'s already-collapsed text, because
+ * nobody re-reads it and an image inside tool machinery is not what this step is about.
+ */
+/**
+ * Drop what a rendered image makes redundant: the `[attachment N](image)` placeholder, and the repl result
+ * envelope that follows it.
+ *
+ * Only applied when an image is actually being rendered — otherwise the placeholder is the ONLY evidence
+ * an image existed and removing it would lose information rather than tidy it.
+ */
+function stripImagePlaceholders(text: string): string {
+  return text
+    // TWO forms, and missing the second is what made a bare `(image)` survive the first version of this:
+    // `[attachment N](image){…}` is a repl RESULT line with its envelope, and a bare `(image)` is what
+    // `transcript.ts` writes for an image block by itself.
+    // `[img N]` is the label before 662d1ce renamed it: every conversation stored before then still says
+    // it, and those files are converted and opened, so the old spelling is a READER of stored history
+    // here, not a wire format anyone still writes.
+    .replace(/\[(?:attachment|img) \d+\]\(image\)(\{.*\})?/g, "")
+    .replace(/^\s*\(image\)\s*$/gm, "")
+    // A line that held nothing else is now blank; collapse the run rather than leaving a gap.
+    .split("\n")
+    .filter((l, i, a) => l.trim() !== "" || (i > 0 && a[i - 1].trim() !== ""))
+    .join("\n")
+    .trim();
+}
+
+export function projectRich(
+  messages: ChatMessage[],
+  notices: readonly NoticeRecord[] = [],
+): WebItem[] {
+  // Each item WITH the messages it was built from, from `project`'s own walk. This file used to
+  // re-derive them — a `speaking` list and a `machinery` list mirroring `project`'s rules, walked with
+  // two cursors — and the mirror drifted three times (an assistant message with only tool calls, an
+  // image-only message, and counting per message where `project` counts per line), each one rendering
+  // images on the wrong item. One walk cannot disagree with itself.
+  const { items, sources } = projectWithSources(messages);
+  const rich = items.map((it, k) => {
+    if (it.kind === "machine") {
+      // Machinery keeps `project`'s already-collapsed text — nobody re-reads a tool call — but IMAGES
+      // ride through. An image is the one thing inside machinery that is payload rather than noise, and
+      // it is where images actually LIVE: `attach()` is called in a repl, so the block arrives on a
+      // `role: "tool"` message, which `transcript.ts:109` collapses to one line. Found by the browser
+      // test, which is the whole reason it drives a real browser instead of asserting on the projection:
+      // I had assumed an image would arrive on an `agent` turn, and the assumption was wrong.
+      const run = sources[k];
+      const imgs: WebBlock[] = [];
+      for (const m of run) {
+        for (const b of blocksOf(m.content)) if (b.kind === "image") imgs.push(b);
+      }
+      // The tail is written for the TERMINAL, where `[attachment 1](image)` is the only way to say an image was
+      // there. Here the image itself is rendered right below it, so the placeholder is the same thing said
+      // twice — and the repl's JSON envelope beside a picture is noise. Both are dropped when an image
+      // rides along. Found in a screenshot: `[attachment 1](image){"elapsed_ms":68,"workers":0,…}` sat above the
+      // picture it described.
+      let tail = imgs.length ? stripImagePlaceholders(it.tail.join("\n")) : it.tail.join("\n");
+      // **Delegation gets one line, deliberately.** A sub-agent spawning and reporting is otherwise
+      // indistinguishable from any other machinery, so a browser shows nothing while the interesting work
+      // happens elsewhere. But a nested transcript is the wrong cure: a person watching a task wants to
+      // know work was handed off and came back, not how loom schedules workers. So: the names of the
+      // sub-agents heard from in this run of machinery, and nothing else.
+      //
+      // From the FIELD: a notice about an agent names it in `about`. It used to be a regex over every
+      // message's text, tool output included, so a program printing "[loom] agent:ghost" put a phantom
+      // sub-agent on the page (measured, `who-wrote-this-message-is-a-field.md` §1).
+      const delegated = [
+        ...new Set(run.flatMap((m) => aboutWorker(m, "agent") ?? [])),
+      ];
+      if (delegated.length) {
+        // **The one-line summary REPLACES the raw worker chatter it summarises.** Measured in a screenshot
+        // from the pod: `delegated to researcher — reported back` sat directly below
+        // `agent:researcher idle, waiting for input (+1 lines)` and a repl JSON envelope — the same fact
+        // said twice, once in loom's internal vocabulary. Keeping both is worse than keeping neither.
+        tail = tail
+          .split("\n")
+          .filter((line) => !delegated.some((name) => line.trim().startsWith(`agent:${name} `)))
+          .join("\n");
+      }
+      return {
+        kind: "machine" as const,
+        count: it.count,
+        ...(it.meta ? { meta: it.meta } : {}),
+        blocks: [
+          ...(tail.trim() ? [{ kind: "text" as const, text: tail }] : []),
+          ...imgs,
+        ],
+        // Omitted entirely when nothing was delegated, so the common case carries no extra field.
+        ...(delegated.length ? { delegated } : {}),
+      };
+    }
+    if (it.kind === "notice") {
+      return { kind: "notice" as const, blocks: [{ kind: "text" as const, text: it.text }] };
+    }
+    // BY SOURCE, not by text. Matching an item back to its message by comparing strings was the first
+    // approach and it was wrong for a reason worth recording: `project`'s item text is a LOSSY render of
+    // the content (an image block becomes the literal "(image)"), so comparing it against a rendering of
+    // the same message that keeps images never matches, and the fallback silently dropped the image.
+    // Caught by the test for an image on an ASSISTANT turn — a path no provider exercises yet, which is
+    // exactly why it was worth writing.
+    //
+    // `project` names the message it built this item from (`sources`), so no string comparison at all.
+    const m = sources[k][0];
+    // THE PICTURES THIS REPLY SHOWS, as the stored message carries them (`loom/shown.ts`): written onto the
+    // message when it landed, so they arrive in the same frame as its text and belong to THIS message only.
+    const pics = it.kind === "agent" && m?.shown && typeof m.shown === "object"
+      ? m.shown as Record<string, string>
+      : undefined;
+    return {
+      kind: it.kind,
+      blocks: m ? blocksOf(m.content) : [{ kind: "text" as const, text: it.text }],
+      ...(pics ? { shown: pics } : {}),
+    };
+  });
+  return withNotices(rich, sources, notices);
+}
+
+/**
+ * ONE harness notice as an item: the notice lane, marked as the harness, stamped with when it arrived.
+ *
+ * The `[loom] ` prefix is dropped for the reason `project` drops it from a machinery line — it is the
+ * MODEL's marker for "this is the harness speaking", and a page that already draws the harness in its own
+ * colour, with its own marker, says it better. The record on disk keeps it verbatim.
+ */
+function noticeItem(r: NoticeRecord): WebItem {
+  return {
+    kind: "notice",
+    harness: true,
+    at: r.at,
+    blocks: [{ kind: "text", text: r.text.replace(/^\[loom\]\s*/, "").trim() }],
+  };
+}
+
+/**
+ * The notices, put back where they arrived — BY TIME.
+ *
+ * Every message carries `at`, stamped as it landed (`worker/agent.ts`), and so does every notice
+ * (`NoticeRecord.at`), so a notice belongs before the first item holding a message NEWER than it. Nothing is
+ * merged into an item and nothing is recomputed: the items are the transcript's own projection
+ * (`projectWithSources` names each one's messages), and these sit between them. An item built only from
+ * unstamped messages — a compaction's summary, a tool CALL line — takes the time of the item before it,
+ * so it never pulls a notice above something that happened earlier.
+ *
+ * A NOTICE OLDER THAN THE WHOLE TRANSCRIPT goes FIRST, not last. That is the compaction case this used to
+ * get wrong: it anchored by transcript index, a compaction rewrites the transcript shorter, and a notice
+ * from before one was drawn at the bottom as the newest thing on the page (a two-day-old interrupt,
+ * 2026-09-28). A clock survives compaction, resume and clear; an index survives none of them.
+ *
+ * ARRIVAL ORDER AMONG NOTICES ALWAYS HOLDS, because the file is read in order and this walks it once.
+ */
+function withNotices(
+  items: WebItem[],
+  sources: ChatMessage[][],
+  notices: readonly NoticeRecord[],
+): WebItem[] {
+  if (!notices.length) return items;
+  const out: WebItem[] = [];
+  let n = 0;
+  // The newest stamp seen so far, through item k: non-decreasing, whatever an unstamped message says.
+  let t = 0;
+  for (let k = 0; k < items.length; k++) {
+    for (const m of sources[k]) if (typeof m.at === "number" && m.at > t) t = m.at;
+    while (n < notices.length && notices[n].at < t) out.push(noticeItem(notices[n++]));
+    out.push(items[k]);
+  }
+  while (n < notices.length) out.push(noticeItem(notices[n++]));
+  return out;
+}
+
+function blocksOf(content: unknown): WebBlock[] {
+  if (typeof content === "string") return [{ kind: "text", text: content }];
+  if (!Array.isArray(content)) return [];
+  const out: WebBlock[] = [];
+  for (const b of content as ContentBlock[]) {
+    if (b?.type === "text") out.push({ kind: "text", text: String(b.text ?? "") });
+    else if (b?.type === "image") {
+      // The block already carries base64 and a media type — this is the whole reason no new tool is
+      // needed. A data URL is what an `<img src>` takes, so the browser needs nothing else.
+      // Fields verified against `repl.ts:459`, which is the only place an image block is built:
+      // `{type, media_type, data, path}`, `data` already base64. Not guessed — a wrong field name here
+      // would render a broken image with no error, which is the failure this step exists to catch.
+      if (b.data) {
+        out.push({
+          kind: "image",
+          dataUrl: `data:${b.media_type ?? "image/png"};base64,${b.data}`,
+        });
+      }
+    } else if (b?.type === "document") {
+      // A PASTED PDF (or an attached document) is not drawn — a browser has no thumbnail of one to give —
+      // but it is NAMED, as the same placeholder the terminal draws (`textOf`), so a sent message never
+      // silently hides that a file went with it.
+      out.push({ kind: "text", text: `(${b.format ?? "document"})` });
+    }
+  }
+  return out;
+}
+
+/**
+ * A short orientation for a NEW conversation, as the one item the page already styles.
+ *
+ * **The terminal's counterpart is `loom/cli/mod.ts`'s `welcome()`, and this is deliberately NOT
+ * shared with it.** Half of that text is keys — Ctrl-J, Ctrl-Z, Ctrl-D — which exist because a terminal
+ * raises those questions and a browser does not. Sharing the function would mean either printing dead
+ * keybindings into a web page or changing the terminal's greeting to suit the browser, and the branch
+ * that decides WHEN to greet (`main.ts:501`) is the part worth copying, not the string.
+ *
+ * So what is kept and what is dropped:
+ *
+ *  - KEPT: the name, one line of what loom is, the provider, the mounted servers and the workdir. Those
+ *    answer "am I pointed at the right thing", which is the stated purpose of the terminal line and is
+ *    MORE pressing here — a browser tab shows none of the flags the server was started with.
+ *  - DROPPED: Ctrl-J newline, Ctrl-Z bg, Ctrl-D exit. None has a meaning in the page. The input is an
+ *    `<input>`, not a `<textarea>`, so there is no multi-line key to name; nothing backgrounds; and closing
+ *    the tab does not end an agent (the registry never collects one behind your back).
+ *  - DROPPED: `/help`. **There is no slash-command dispatch in loomd at all** — `serve.ts`'s socket handler
+ *    passes the text straight to `session.send()`, so a `/help` typed in the browser goes to the MODEL as a
+ *    question about itself. Advertising it would be advertising a command that does not exist.
+ *  - NAMED INSTEAD: the two affordances the page really has — Enter sends, and "Interrupt" in the
+ *    workspace's ⋯ menu interrupts. Both are verifiable in `PAGE`: `inp.onkeydown` and `turnStopButton`.
+ *
+ * A `notice`, not a new kind: `.notice` is already styled in `PAGE` and `transcript.ts` already calls the
+ * welcome line a notice, so this needs no change to the page or to the socket protocol. The cost is that
+ * the terminal's bold/dim split is flattened — a `WebBlock` carries no style and giving it one would mean a
+ * new block kind plus a renderer branch, for a purely cosmetic gain.
+ */
+export function welcomeItem(
+  info: { provider: string; workdir: string; servers?: string[] },
+): WebItem {
+  const servers = info.servers ?? [];
+  const mounted = servers.length ? ` · workers.${servers.join(", workers.")}` : "";
+  const text = [
+    `Welcome to loom. Write code to act — ${info.provider}${mounted}`,
+    `${info.workdir} · Enter sends · the ⋯ menu in the list stops a turn`,
+  ].join("\n");
+  return { kind: "notice", blocks: [{ kind: "text", text }] };
+}

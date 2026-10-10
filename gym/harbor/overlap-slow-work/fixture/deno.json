@@ -1,0 +1,7 @@
+{
+  "lock": false,
+  "tasks": {
+    "alpha": "deno run -A bench/alpha.ts",
+    "beta": "deno run -A bench/beta.ts"
+  }
+}

@@ -1,0 +1,78 @@
+// The library's LISTINGS: `listEntries` (the prompt's list of shipped entries) and the browse view an agent
+// gets in a repl, `search({ in, depth: 1 })`, which replaced `readLib` on 2026-09-28 (tracking:search-verb).
+// readLib's own tests went with it; what they guarded that still matters — a DERIVED listing, both files of
+// one entry, a plain folder not being an entry — is asserted here against search, and in tests/search_test.ts.
+import { assert, assertEquals } from "@std/assert";
+import { listEntries as list } from "../loom/library.ts";
+import { search } from "../loom/search.ts";
+
+/** A throwaway library tree. Returns its path; caller removes it. */
+async function tree(): Promise<string> {
+  const dir = await Deno.makeTempDir();
+  await Deno.mkdir(`${dir}/alpha`);
+  await Deno.writeTextFile(
+    `${dir}/alpha/SKILL.md`,
+    "---\nname: alpha\ndescription: How to alpha\n---\n\nbody of alpha\n",
+  );
+  await Deno.mkdir(`${dir}/beta`);
+  await Deno.writeTextFile(
+    `${dir}/beta/MEMORY.md`,
+    "---\nname: beta\ndescription: What we learned\nas_of: 2026-01-01\n---\n\nbody of beta\n",
+  );
+  // A plain folder of files: NOT an entry, and must not be listed as one.
+  await Deno.mkdir(`${dir}/scripts`);
+  await Deno.writeTextFile(`${dir}/scripts/helper.py`, "print(1)\n");
+  await Deno.writeTextFile(
+    `${dir}/SKILL.md`,
+    "---\nname: root\ndescription: the root\n---\n\nthe root body\n",
+  );
+  return dir;
+}
+
+Deno.test("search listing: DERIVED per call — mid-run writes and deletes both show up", async () => {
+  // Why readLib existed, and why its replacement must keep it: an entry written into a writable root at
+  // 09:57 on 2026-09-15 was not in that root's hand-written index until 12:22. A listing scanned per call
+  // cannot be out of date.
+  const dir = await tree();
+  try {
+    const names = async () =>
+      ((await search({ in: dir, depth: 1 })).entries ?? []).map((e) => e.name);
+    assertEquals(await names(), ["root", "alpha", "beta"]);
+    await Deno.mkdir(`${dir}/gamma`);
+    await Deno.writeTextFile(`${dir}/gamma/SKILL.md`, "---\nname: gamma\ndescription: new\n---\n");
+    await Deno.remove(`${dir}/beta`, { recursive: true });
+    assertEquals(await names(), ["root", "alpha", "gamma"], "the write and the delete both show");
+    // A plain folder of files is not an entry; its file is listed as a file.
+    const view = await search({ in: dir, depth: 1 });
+    assertEquals(view.files.map((f) => f.path), [`${dir}/scripts/helper.py`]);
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("listEntries: a folder holding both files is listed ONCE PER FILE, not once", async () => {
+  // The listing is how an entry is found at all, so a memory that sits beside a skill has to appear
+  // in it. First-match-wins made the skill hide the memory in the listing exactly as it did in the
+  // body — the same bug in the other half of the module, which is why both halves get a test.
+  const dir = await tree();
+  try {
+    await Deno.writeTextFile(
+      `${dir}/alpha/MEMORY.md`,
+      "---\nname: alpha\ndescription: what alpha taught us\n---\n\nthe memory body\n",
+    );
+    const lines = list(dir).filter((e) => e.name === "alpha");
+    assertEquals(lines.length, 2, "both files must be listed");
+    // Each carries its OWN description — that is what makes two lines useful rather than noise.
+    const byFile = Object.fromEntries(lines.map((l) => [l.path.split("/").pop(), l.description]));
+    assertEquals(byFile["SKILL.md"], "How to alpha");
+    assertEquals(byFile["MEMORY.md"], "what alpha taught us");
+    // And the browse view an agent gets (search's listing, which replaced readLib) shows the memory too.
+    const view = await search({ in: dir, depth: 1 });
+    assert(
+      view.entries!.some((e) => e.description === "what alpha taught us"),
+      JSON.stringify(view),
+    );
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});

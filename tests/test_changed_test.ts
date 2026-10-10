@@ -1,0 +1,311 @@
+/**
+ * THE SELECTION, asserted against THIS repository's own graph — which is the point of the tool: a fixture
+ * would pass with any implementation, while these assertions fail the moment the scan stops reading a file.
+ *
+ * WHAT IS ASSERTED: that a change to a module a test imports selects that test, that an import TWO HOPS away
+ * still selects it, that a changed test file selects itself, that a shared fixture selects everyone who uses
+ * it, that a change nothing imports selects NOTHING — a typo is not a wildcard — that the specifier scan
+ * reads code rather than comments, and that the tasks still point where their names say they do.
+ *
+ * WHAT IS DELIBERATELY NOT: the runner. Whether `deno test` is spawned with the right argv is not something
+ * a test INSIDE that run can observe, and a test that asserted it would be asserting a string, not a
+ * selection.
+ *
+ * The graph is built ONCE, at module scope: it is the same graph for every assertion here, and it costs a
+ * read of ~250 small files.
+ */
+import { assert, assertEquals } from "@std/assert";
+import { join } from "@std/path";
+import {
+  buildGraph,
+  deps,
+  impact,
+  importEdges,
+  importSpecifiers,
+  isTypeEdge,
+  parseNameList,
+  parsePorcelain,
+  plan,
+  reachable,
+  repoRoot,
+  selectTests,
+  testFiles,
+} from "../tools/test_changed.ts";
+
+const NL = String.fromCharCode(10);
+const ROOT = repoRoot();
+const TESTS = await testFiles(ROOT);
+const GRAPH = await buildGraph(ROOT, TESTS);
+
+/** The brief's own example, and the file the whole suite is busiest about: it imports loom/sessions.ts. */
+const SESSIONS_TEST = "tests/sessions_test.ts";
+
+Deno.test("the graph is THIS repo: every test file is a node, and the edges are real", () => {
+  assert(TESTS.length > 50, "expected to find the suite, found " + TESTS.length + " test files");
+  assertEquals(
+    TESTS.filter((t) => !GRAPH.has(t)),
+    [],
+    "a test file is missing from the graph, so the walk never started from it",
+  );
+  const edges = [...GRAPH.values()].reduce((n, ds) => n + ds.length, 0);
+  assert(
+    edges > 100,
+    "only " + edges + " import edges: the specifier scan is broken, not the repo",
+  );
+  // AND THE KINDS REACH THE GRAPH, not just the edges: a walk with every edge marked value would pass
+  // every assertion above.
+  const typed = [...GRAPH.values()].reduce(
+    (n, ds) => n + ds.filter((d) => d.kind === "type").length,
+    0,
+  );
+  assert(typed > 10, "only " + typed + " type edge(s): the kind is not being read");
+  // A graph that never left tests/ would still have edges from test to test helper, so this is what says
+  // the walk FOLLOWS an import rather than stopping at the file that names it.
+  assert(GRAPH.size > TESTS.length, "the graph never left tests/");
+});
+
+Deno.test("a change to loom/sessions.ts selects tests/sessions_test.ts", () => {
+  const selected = selectTests(["loom/sessions.ts"], GRAPH, TESTS);
+  assert(
+    selected.includes(SESSIONS_TEST),
+    "loom/sessions.ts selected " + selected.length + " files, without " + SESSIONS_TEST,
+  );
+  assertEquals(
+    selected.filter((f) => !TESTS.includes(f)),
+    [],
+    "the selection named something that is not a test file",
+  );
+});
+
+Deno.test("an import TWO HOPS away still selects the test — the walk is transitive", () => {
+  // tests/sessions_test.ts imports ../loom/sessions.ts, which imports a module that reaches this one. So it
+  // is NOT a direct import of the test, and a one-level scan would miss every break in it.
+  const deep = "loom/cli/transcript.ts";
+  const direct = deps(GRAPH, SESSIONS_TEST);
+  assert(
+    !direct.includes(deep),
+    deep + " is a direct import of " + SESSIONS_TEST +
+      " now, so this case proves nothing: pick another",
+  );
+  assert(
+    direct.some((d) => reachable(GRAPH, [d]).has(deep)),
+    "no single import of " + SESSIONS_TEST + " reaches " + deep +
+      ", so the case is not two hops long",
+  );
+  assert(
+    selectTests([deep], GRAPH, TESTS).includes(SESSIONS_TEST),
+    deep + " is two hops from the test and selected nothing for it",
+  );
+});
+
+Deno.test("a changed test file selects ITSELF — that is the selection's floor", () => {
+  for (const t of TESTS) {
+    assert(selectTests([t], GRAPH, TESTS).includes(t), t + " does not select itself");
+  }
+  // And the REASON the report prints says so, rather than naming a module on the other side of the edge.
+  assertEquals(impact([SESSIONS_TEST], GRAPH, TESTS).get(SESSIONS_TEST), SESSIONS_TEST);
+});
+
+Deno.test("a changed test FIXTURE selects everyone who uses it, and is not itself a test", () => {
+  const users = selectTests(["tests/poll.ts"], GRAPH, TESTS);
+  assert(users.includes(SESSIONS_TEST), "tests/poll.ts must select " + SESSIONS_TEST);
+  assert(
+    users.length > 5,
+    "tests/poll.ts is shared, but selected only " + users.length + " file(s)",
+  );
+  assert(!users.includes("tests/poll.ts"), "a helper is not a test file");
+});
+
+Deno.test("a change NOTHING imports selects nothing: a typo is not a wildcard", () => {
+  const unimported = "tools/turn_latency.ts";
+  assert(
+    !GRAPH.has(unimported),
+    unimported + " is in the graph now — a real unimported file is the case here, so pick another",
+  );
+  assertEquals(selectTests([unimported], GRAPH, TESTS), []);
+  assertEquals(selectTests(["loom/no_such_module_at_all.ts"], GRAPH, TESTS), []);
+});
+
+Deno.test("a change to the tool selects the files that test it", () => {
+  assert(
+    selectTests(["tools/test_changed.ts"], GRAPH, TESTS).includes("tests/test_changed_test.ts"),
+  );
+  assert(
+    selectTests(["tests/env_isolation_test.ts"], GRAPH, TESTS).includes(
+      "tests/env_isolation_test.ts",
+    ),
+  );
+});
+
+Deno.test("the specifier scan reads CODE: a comment is not an edge, a multi-line import is", () => {
+  const src = [
+    '// see import "./hidden.ts" for the shape this replaced',
+    '/* export { x } from "../also-hidden.ts" */',
+    'import { a } from "./one.ts";',
+    'import type { T } from "../two.ts";',
+    "import {",
+    "  b,",
+    "  c,",
+    '} from "./three.ts";',
+    'export { d } from "./four.ts";',
+    'export * from "./five.ts";',
+    'const lazy = await import("./six.ts");',
+    'const computed = await import(LIB + "/seven.ts");',
+    'import { z } from "@std/assert";',
+    'import { n } from "https://example.invalid/remote.ts";',
+    "const re = /don't/;",
+    'import { after } from "./eight.ts";',
+  ].join(NL);
+  assertEquals(importSpecifiers(src).sort(), [
+    "../two.ts",
+    "./eight.ts",
+    "./five.ts",
+    "./four.ts",
+    "./one.ts",
+    "./six.ts",
+    "./three.ts",
+  ]);
+});
+
+Deno.test("git output parsing: an untracked file, a modified one, and BOTH names of a rename", () => {
+  // `git status --porcelain -z`: "<XY> <path>NUL", and for a rename the ORIGINAL path in its own field.
+  const porcelain = " M loom/sessions.ts" + String.fromCharCode(0) + "?? loom/brandnew.ts" +
+    String.fromCharCode(0) + "R  tests/new_test.ts" + String.fromCharCode(0) + "tests/old_test.ts" +
+    String.fromCharCode(0);
+  assertEquals(parsePorcelain(porcelain), [
+    "loom/sessions.ts",
+    "loom/brandnew.ts",
+    "tests/new_test.ts",
+    "tests/old_test.ts",
+  ]);
+  assertEquals(parseNameList("loom/a.ts" + String.fromCharCode(0) + "loom/b.ts"), [
+    "loom/a.ts",
+    "loom/b.ts",
+  ]);
+});
+
+Deno.test("the tasks: test:changed is the tool, and test is still the whole suite", async () => {
+  const cfg = JSON.parse(await Deno.readTextFile(join(ROOT, "deno.json"))) as {
+    tasks: Record<string, string>;
+  };
+  const tasks = cfg.tasks;
+  assertEquals(tasks["test:changed"], "deno run -A tools/test_changed.ts");
+  // `fast` is the inner loop: the pre-commit checks, then the type check of the phone page's entry (which
+  // no test imports, so nothing else checks it), then only the tests the change can reach.
+  assertEquals(
+    tasks.fast,
+    "deno fmt --check && deno lint && deno check relay/peer/main.ts && deno task test:changed",
+  );
+  for (const gone of ["test:fast", "test:slow", "lane:time", "lane:list"]) {
+    assert(
+      !(gone in tasks),
+      "deno.json still has `" + gone + "`, which needs the deleted lanes table",
+    );
+  }
+  assert(
+    /deno test -A --parallel\s*$/.test(tasks.test),
+    "`test` is no longer the whole suite, with no file list: " + tasks.test,
+  );
+  assert(
+    /deno task test(\s|$)/.test(tasks.check),
+    "`check` no longer runs `deno task test`, so the gate is not the gate: " + tasks.check,
+  );
+});
+
+Deno.test("the timing calibration is gone: no table, no guard, nothing that measures a file", async () => {
+  for (const gone of ["tools/lanes.ts", "tests/lanes_guard_test.ts"]) {
+    const there = await Deno.stat(join(ROOT, gone)).then(() => true, () => false);
+    assert(
+      !there,
+      gone + " is back: the selection is static, and a wall time is a claim about a MACHINE",
+    );
+  }
+});
+
+Deno.test("an edge has a KIND: import type, export type, the inline form, and a value naming wins", () => {
+  // EVERY SPELLING the case that added this named, plus the one that must NOT read as a type edge: a
+  // statement with one binding that is loaded.
+  const src = [
+    'import type { T } from "./a.ts";',
+    'import type D from "./b.ts";',
+    'import type * as ns from "./c.ts";',
+    'export type { U } from "./d.ts";',
+    'export type * from "./e.ts";',
+    'import { type V } from "./f.ts";',
+    'import { type W, type X } from "./g.ts";',
+    'import { type Y, z } from "./h.ts";',
+    'import { A } from "./i.ts";',
+    'export { B } from "./j.ts";',
+    'export * from "./k.ts";',
+    'import "./l.ts";',
+    'const lazy = await import("./m.ts");',
+    'import type { T2 } from "./n.ts";',
+    'import { T2 as loaded } from "./n.ts";',
+  ].join(NL);
+  const kind = new Map(importEdges(src).map((e) => [e.spec, e.kind] as const));
+  for (const t of ["./a.ts", "./b.ts", "./c.ts", "./d.ts", "./e.ts", "./f.ts", "./g.ts"]) {
+    assertEquals(kind.get(t), "type", t + " names TYPES only, and must be a type edge");
+  }
+  for (const v of ["./h.ts", "./i.ts", "./j.ts", "./k.ts", "./l.ts", "./m.ts"]) {
+    assertEquals(kind.get(v), "value", v + " LOADS something, and must be a value edge");
+  }
+  // ONE specifier, named twice with different kinds: the VALUE naming wins, because that module IS
+  // loaded. This is `loomd/web.ts` exactly, which re-exports a function and a type from one file.
+  assertEquals(kind.get("./n.ts"), "value", "./n.ts is loaded by its second import");
+  // and the older reader of this scan still sees every edge, either kind.
+  assertEquals(importSpecifiers(src).length, 14);
+});
+
+Deno.test("a TYPE edge is real HERE: loom/providers/types.ts is named as a type and LOADED by nobody", () => {
+  assert(
+    isTypeEdge(GRAPH, "loomd/web_items.ts", "loomd/notices.ts"),
+    "loomd/web_items.ts no longer names ./notices.ts as a type: pick another pair",
+  );
+  const all = selectTests(["loom/providers/types.ts"], GRAPH, TESTS);
+  assert(
+    all.length > 50,
+    "only " + all.length + " test file(s) reach it, so this case has gone stale",
+  );
+  assertEquals(
+    selectTests(["loom/providers/types.ts"], GRAPH, TESTS, "value"),
+    [],
+    "something LOADS loom/providers/types.ts now: pick another types-only module",
+  );
+  // THE VALUE WALK IS A SUBSET of the walk over every edge — nothing is IN the set to run that the whole
+  // graph did not reach, which is what says a type edge was CLASSIFIED rather than dropped. Measured on
+  // loomd/notices.ts, which both walks reach, so the check is not vacuous.
+  const both = selectTests(["loomd/notices.ts"], GRAPH, TESTS);
+  const loaded = selectTests(["loomd/notices.ts"], GRAPH, TESTS, "value");
+  assert(
+    loaded.length > 0 && loaded.length < both.length,
+    "loomd/notices.ts is reached " + loaded.length + " way(s) by value and " + both.length +
+      " in all: pick another",
+  );
+  assertEquals(
+    loaded.filter((t) => !both.includes(t)),
+    [],
+    "the value walk reached a test the whole graph did not",
+  );
+});
+
+Deno.test("a change behind a TYPE edge still selects something: the check bucket is never empty", () => {
+  const p = plan(["loom/providers/types.ts"], GRAPH, TESTS);
+  assertEquals([...p.run.keys()], [], "nothing LOADS it, so nothing is run — that is the split");
+  assert(p.check.includes("loom/providers/types.ts"), "the changed file ITSELF must be checked");
+  assert(p.check.length > 50, "and the tests whose TYPES move with it: " + p.check.length);
+  // THE VETO, as a property over this repo: a changed file is never in NEITHER bucket — not even one no
+  // test imports at all, which is the shape a dropped type edge would have.
+  const cases = [
+    "loom/sessions.ts",
+    "loom/providers/types.ts",
+    "relay/peer/dom.ts",
+    "tools/turn_latency.ts",
+  ];
+  for (const f of cases) {
+    const q = plan([f], GRAPH, TESTS);
+    assert(
+      q.run.size + q.check.length > 0,
+      f + " selected NOTHING to run and NOTHING to check: a change nobody is told about",
+    );
+  }
+});

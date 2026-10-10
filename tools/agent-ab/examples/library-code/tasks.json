@@ -1,0 +1,371 @@
+[
+  {
+    "id": "sdk-hang",
+    "target": "aws-sdk-prewire-stall",
+    "root": "global",
+    "vocabMiss": false,
+    "task": "Every few days one of our Node services' AWS SDK v3 calls hangs for half an hour or more. We set requestTimeout to 5000 ms and maxAttempts to 3 on the client — neither ever fires and no retry happens. A packet capture shows no connection is even opened. Our profiles in ~/.aws/config get their keys from a helper command. What is going on, and what is the remedy?",
+    "grade": {
+      "all": [
+        "credential_process",
+        "(new client|fresh client|new \\w+Client instance|recreat\\w* (the |a )?client|rebuild\\w* (the |a )?client|discard\\w* (the )?client|drop\\w* (the )?client|throw away (the )?client|client\\W.{0,40}memoi[sz]\\w* (its )?credential)"
+      ]
+    },
+    "gradeText": "blames `credential_process` (run with no timeout, so resolution hangs before the wire) AND the remedy is a NEW client (the client memoises its credential provider, so a retry on the same one re-enters the wedge)",
+    "whyNotGeneral": "The 'no timeout option in @aws-sdk/credential-provider-process' fact and, above all, the remedy — discard the client because it memoises the wedged provider — are the entry's measurements. General advice ('add a timeout', 'use AbortController') would re-enter the same hang on a reused client.",
+    "gradeRevised": {
+      "all": [
+        "credential_process",
+        "(new client|fresh client|new \\w+Client instance|recreat\\w* (the |a )?client|rebuild\\w* (the |a )?client|discard\\w* (the )?client|drop\\w* (the )?client|throw\\w* (the )?(old )?client away|client away|build a new one|client\\W.{0,40}memoi[sz]\\w* (its )?credential)"
+      ],
+      "why": "POST-HOC (2026-09-27, after the Phase 2 batch): the pre-registered regex missed correct answers phrased 'throw the client away and build a new one' / 'the page around it ... color-scheme'. Applied to every arm alike; the pre-registered grade is still reported."
+    }
+  },
+  {
+    "id": "frame-dark",
+    "target": "iframe-color-scheme",
+    "root": "global",
+    "vocabMiss": true,
+    "task": "Some customers say the little preview box on our settings screen shows white text on black while everything around it is white. None of us can reproduce it on our machines — we all use Chrome. What is causing it, and what do we change?",
+    "grade": {
+      "all": [
+        "firefox",
+        "(parent|embedder|embedding|outer|host|containing)[^.\\n]{0,100}color-scheme|color-scheme[^.\\n]{0,100}(parent|embedder|embedding|outer|host|containing)"
+      ]
+    },
+    "gradeText": "names Firefox AND, in one sentence, that the parent's (embedder's) `color-scheme` is what the framed document gets",
+    "whyNotGeneral": "That Firefox passes the EMBEDDER's used color-scheme into an iframe's prefers-color-scheme (while Chromium follows the OS) is an obscure Media Queries 5 behaviour the entry measured; the general guess is 'the OS is in dark mode' or 'a CSS bug in the widget'.",
+    "sharedWords": "none — task words (customers, preview box, settings screen, white text, black, reproduce, machines, Chrome) vs name+description (iframe, color, scheme, page, dark, light, parent, theme, browser, report, embedded, document, Playwright, installed, laptop, probe, Firefox)",
+    "gradeRevised": {
+      "all": [
+        "firefox[^.\\n]{0,160}(parent|outer|page around|surrounding|framed|iframe|embedded|embedder)[^.\\n]{0,80}(colou?r.scheme|theme|dark)|firefox[^.\\n]{0,160}(colou?r.scheme)[^.\\n]{0,80}(parent|outer|page around|surrounding|framed|iframe|embedded|embedder)|firefox[^.\\n]{0,60}(framed|iframe)[^.\\n]{0,60}(follow|takes? on|inherit)\\w*[^.\\n]{0,40}(page|parent)"
+      ],
+      "why": "POST-HOC (2026-09-27, after the Phase 2 batch): the pre-registered regex missed correct answers phrased 'throw the client away and build a new one' / 'the page around it ... color-scheme'. Applied to every arm alike; the pre-registered grade is still reported. frame-dark's revision was checked against a hand grade of all 12 answers (a 0/3, b/b2/c 3/3 each) and all 6 closed-book answers (0/6)."
+    }
+  },
+  {
+    "id": "compaction-test",
+    "target": "forcing-compaction",
+    "root": "shipped",
+    "vocabMiss": false,
+    "task": "I'm writing a test that needs loom to compact its context. I run loom with the scripted provider and padded the script to 30 long turns, but it never compacts. Why not, and how do I make it compact on purpose?",
+    "grade": {
+      "all": [
+        "usage",
+        "(0\\.7|70 ?%|soft|max-context|maxContext)"
+      ]
+    },
+    "gradeText": "says the trigger is DECLARED token usage (the scripted provider declares none), AND how to hit it: steps that pass `usage` against 0.7 x --max-context",
+    "whyNotGeneral": "loom-internal: nothing outside loom's source says compaction keys on the provider's declared input usage, nor that the scripted provider declares none. A CONTROL: this entry is SHIPPED, so both arms list it with its description in the prompt."
+  },
+  {
+    "id": "wiki-signin",
+    "target": "example-internal",
+    "root": "global",
+    "vocabMiss": true,
+    "task": "A teammate sent me a link to a page on our company wiki. When the agent pulls it with a plain HTTP GET, what comes back is a sign-in page instead of the article. How do I get the page's text from inside loom?",
+    "grade": {
+      "all": [
+        "(ReadExampleSites|example-builder-server|workers\\.builder)"
+      ]
+    },
+    "gradeText": "names the builder MCP server (`$HOME/.toolbox/bin/example-builder-server`) or its `ReadExampleSites` tool",
+    "whyNotGeneral": "Which local MCP binary on THIS machine reads ExampleSSO-protected pages, and its tool name, exist only in the entry; general knowledge gives 'pass cookies' or 'use a headless browser'.",
+    "sharedWords": "none — task words (teammate, link, page, company, wiki, agent, pulls, plain, HTTP, GET, sign-in, article, text, loom) vs name+description (amazon, internal, work, example-buildsystem, builds, code, review, pipelines, urls, ordinary, fetch, cannot, reach)"
+  },
+  {
+    "id": "example-docs-link",
+    "target": "docs-and-notes",
+    "root": "global",
+    "vocabMiss": false,
+    "task": "Someone pasted https://docs.example.com/architect/p-7f3a?artifact=a-19c2&tab=comments and asked me to summarise that design doc. From loom, what exactly do I start, and which ids does the call need?",
+    "grade": {
+      "all": [
+        "example-docs-mcp-server",
+        "p-7f3a",
+        "a-19c2"
+      ]
+    },
+    "gradeText": "the command starts `$HOME/.toolbox/bin/example-docs-mcp-server` AND the ids are projectId `p-7f3a` and artifactId `a-19c2` (tab ignored)",
+    "whyNotGeneral": "The MCP server's path on this machine is only in the entry; the id parsing is inferable, which is why the server path is required."
+  },
+  {
+    "id": "container-json",
+    "target": "loom-in-a-task-container",
+    "root": "global",
+    "vocabMiss": false,
+    "task": "I run loom as the agent inside a harbor task whose image is `FROM denoland/deno:2.1.4`. loom starts, then its very first model call fails with `SyntaxError: Unexpected token '<', \"<html>\\r <h\"... is not valid JSON`. Credentials and region are fine. What is actually wrong, and what do I change?",
+    "grade": {
+      "all": [
+        "(http2|http/2|Http2Session)",
+        "(deno.{0,60}(upgrad|newer|version|2\\.[5-9]|2\\.\\d\\d)|(upgrad|newer|bump).{0,60}deno)"
+      ]
+    },
+    "gradeText": "old Deno does not implement `node:http2` (`Http2Session.settings`), which the AWS SDK uses for Bedrock, AND the fix is a newer Deno in the image",
+    "whyNotGeneral": "That this HTML-not-JSON error is Deno 2.1.4's missing Http2Session.settings under the AWS SDK is the entry's diagnosis; the error text points at credentials, regions or proxies."
+  },
+  {
+    "id": "example-wiki-edit",
+    "target": "example-wiki",
+    "root": "global",
+    "vocabMiss": false,
+    "task": "I need the agent to fix a table in a document on wiki.example.com. What does it start, and what must it do before its first edit?",
+    "grade": {
+      "all": [
+        "example-wiki-mcp",
+        "(get_example_wiki_guide|example-sso|session)"
+      ]
+    },
+    "gradeText": "starts `$HOME/.aim/mcp-servers/example-wiki-mcp` AND names the pre-edit discipline (the server's guide / ExampleSSO / a session)",
+    "whyNotGeneral": "The binary's location and the server's own guide tool are machine- and service-specific; nothing public describes them."
+  },
+  {
+    "id": "gpu-host",
+    "target": "example-cluster",
+    "root": "global",
+    "vocabMiss": true,
+    "task": "We want to know whether an open-weights 27B checkpoint really copes with our agent harness's tool calls. Where can I host it for a day and point the harness at it?",
+    "grade": {
+      "all": [
+        "example-cluster",
+        "(example-cli|EXAMPLE-JOB|job submit)"
+      ]
+    },
+    "gradeText": "names ExampleCluster AND the submission door (`example-cli job submit` / `example-cluster job submit --job-type EXAMPLE-JOB`)",
+    "whyNotGeneral": "ExampleCluster (Amazon's GPU scheduler) and its two submit commands are internal; the general answer is a cloud GPU rental or a local vLLM.",
+    "sharedWords": "none — task words (know, open-weights, 27B, checkpoint, copes, agent, harness, tool, calls, host, day, point) vs name+description (example-cluster, running, loom, real, GPU-served, model, submitting, job, reading, logs, tearing, test, live, vLLM, SGLang, endpoint, concluding, lack, permission, gate, blocking)"
+  },
+  {
+    "id": "batch-silent",
+    "target": "harbor-on-eks-pod",
+    "root": "global",
+    "vocabMiss": false,
+    "task": "On the eval pod I started `./batch-run.sh loom bedrock/us.anthropic.claude-opus-5 out 4 instances.txt`. A few seconds later it printed `ALL DONE: 20 instances attempted` and exited 0, but there are no results at all. What did I do wrong, and what is the right command?",
+    "grade": {
+      "all": [
+        "LoomAgent",
+        "(import path|module path|module\\.path|dotted path|:LoomAgent)"
+      ]
+    },
+    "gradeText": "the agent argument must be an IMPORT PATH to the adapter class (`...:LoomAgent`), not the name `loom`",
+    "whyNotGeneral": "The pod's batch-run.sh, its silent success on a bad agent name, and loom's adapter class path are local facts; nothing public documents them."
+  },
+  {
+    "id": "pod-commit",
+    "target": "loom-eval-pod",
+    "root": "global",
+    "vocabMiss": false,
+    "task": "I need the SWE-bench eval on the k8s pod to run my loom commit abc1234 instead of what is there now. Exactly what do I put where on the pod, without touching any repo checkout?",
+    "grade": {
+      "all": [
+        "git archive",
+        "(/code/loom-eval|loom-src)"
+      ]
+    },
+    "gradeText": "`git archive <sha> loom eval deno.json deno.lock` AND unpacked under `/code/loom-eval/loom-src.*` (where LOOM_SRC points)",
+    "whyNotGeneral": "The pod's directory layout and that the adapter uploads LOOM_SRC are local facts; `git archive` alone is guessable, which is why the path is required."
+  },
+  {
+    "kind": "code",
+    "id": "compact-at",
+    "target": "loom/worker/agent.ts",
+    "ranges": [
+      [
+        360,
+        370
+      ],
+      [
+        1476,
+        1485
+      ]
+    ],
+    "anchor": "const SOFT = 0.7",
+    "task": "An agent in this code base compacts (summarises) its conversation before it runs out of context. At what fraction of the context budget does the first, background compaction start, and where is that fraction defined? Name the file and line.",
+    "grade": {
+      "all": [
+        "0\\.7|70 ?%"
+      ]
+    },
+    "gradeText": "0.7 (SOFT) AND loom/worker/agent.ts:360-370 (the constant) or 1476-1485 (the comparison)"
+  },
+  {
+    "kind": "code",
+    "id": "retry-529",
+    "target": "loom/providers/anthropic.ts",
+    "ranges": [
+      [
+        418,
+        426
+      ]
+    ],
+    "anchor": "export function transientStatus",
+    "task": "If the Anthropic API answers with HTTP 529 (overloaded), does this code retry the request? Point me to the exact function that decides which statuses are retried, with its file and line.",
+    "grade": {
+      "all": [
+        "transientStatus"
+      ]
+    },
+    "gradeText": "names transientStatus AND anthropic.ts:418-426"
+  },
+  {
+    "kind": "code",
+    "id": "first-event",
+    "target": "loom/providers/retry.ts",
+    "ranges": [
+      [
+        88,
+        107
+      ]
+    ],
+    "anchor": "FIRST_EVENT_MS = 120_000",
+    "task": "How long does loom wait for a model's first streamed event before it treats the request as failed and retries? Name the file and line where that limit is set.",
+    "grade": {
+      "all": [
+        "120|2 ?min|two min"
+      ]
+    },
+    "gradeText": "120 s AND retry.ts:88-107"
+  },
+  {
+    "kind": "code",
+    "id": "repl-wait",
+    "target": "loom/repl/repl.ts",
+    "ranges": [
+      [
+        168,
+        188
+      ]
+    ],
+    "anchor": "REPL_MAX_WAIT_MS = 120_000",
+    "task": "When the code in an agent's repl_run call is still going, how long does the harness wait for it before handing the turn back and letting it finish in the background? Name the file and line of that limit.",
+    "grade": {
+      "all": [
+        "120|2 ?min|two min"
+      ]
+    },
+    "gradeText": "120 s AND repl.ts:168-188"
+  },
+  {
+    "kind": "code",
+    "id": "env-scrub",
+    "target": "loom/repl/proc.ts",
+    "ranges": [
+      [
+        50,
+        63
+      ]
+    ],
+    "anchor": "k.startsWith(\"LOOM_\")",
+    "task": "Some environment variables of the harness are deliberately NOT passed on to the process that runs the agent's JavaScript. Which ones, and where is that rule coded? Name the file and line.",
+    "grade": {
+      "all": [
+        "LOOM_"
+      ]
+    },
+    "gradeText": "every LOOM_ variable AND proc.ts:50-63"
+  },
+  {
+    "kind": "code",
+    "id": "empty-turn",
+    "target": "loom/providers/bedrock.ts",
+    "ranges": [
+      [
+        734,
+        752
+      ]
+    ],
+    "anchor": "returned an empty turn",
+    "task": "What does loom do when a Bedrock response comes back with neither text nor a tool call? Point me to the file and line that handles it.",
+    "grade": {
+      "all": [
+        "throw|error|raise|refus|reject"
+      ]
+    },
+    "gradeText": "it throws an error AND bedrock.ts:734-752"
+  },
+  {
+    "kind": "code",
+    "id": "cache-points",
+    "target": "loom/providers/cache_points.ts",
+    "ranges": [
+      [
+        4,
+        40
+      ]
+    ],
+    "anchor": "export function cachePositions",
+    "task": "When loom sends a long conversation to Bedrock, which messages get prompt-cache markers? Where is that choice made (file and line)?",
+    "grade": {
+      "all": [
+        "cachePositions|cache_points"
+      ]
+    },
+    "gradeText": "cachePositions AND cache_points.ts:4-40"
+  },
+  {
+    "kind": "code",
+    "id": "run-folder",
+    "target": "loom/sessions.ts",
+    "ranges": [
+      [
+        84,
+        86
+      ],
+      [
+        116,
+        118
+      ]
+    ],
+    "anchor": "run-${stamp()}",
+    "task": "Each loom run writes its traces and logs into a folder named run-<something>. Where in the code is that folder name made, and what is the <something>? Name the file and line.",
+    "grade": {
+      "all": [
+        "stamp|time|date|UTC|ISO"
+      ]
+    },
+    "gradeText": "a timestamp AND sessions.ts:84-86 or 116-118"
+  },
+  {
+    "kind": "code",
+    "id": "retry-attempts",
+    "target": "loom/providers/retry.ts",
+    "ranges": [
+      [
+        18,
+        24
+      ]
+    ],
+    "anchor": "ATTEMPTS = 10",
+    "task": "How many attempts does loom make at a model-provider request that keeps failing transiently, and what is the longest wait between two attempts? Name the file and line.",
+    "grade": {
+      "all": [
+        "\\b10\\b|\\bten\\b",
+        "8 ?s\\b|8_000|8000|8 sec|eight sec"
+      ]
+    },
+    "gradeText": "10 attempts AND 8 s AND retry.ts:18-24"
+  },
+  {
+    "kind": "code",
+    "id": "read-scope",
+    "target": "loom/repl/repl.ts",
+    "ranges": [
+      [
+        241,
+        276
+      ],
+      [
+        420,
+        426
+      ]
+    ],
+    "anchor": "export function readScope",
+    "task": "Which folders may the agent's JavaScript sandbox read, and where is the list that becomes Deno's --allow-read flag built? Name the file and line.",
+    "grade": {
+      "all": [
+        "workdir|working dir|work dir"
+      ]
+    },
+    "gradeText": "the workdir (+ readAlso + tmp) AND repl.ts:241-276 or 420-426"
+  }
+]

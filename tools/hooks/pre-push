@@ -1,0 +1,115 @@
+#!/bin/sh
+# loom pre-push gate: the full check, paid once per push, and only for main.
+#
+# WHAT IT RUNS, and only when this push carries refs/heads/main:
+#   deno task check   =   deno fmt --check && deno lint && deno task test
+# One command on purpose: it is the same thing CI will run later, so the push is
+# judged locally and in the cloud by one rule instead of two vocabularies.
+#
+# WHY A PUSH-ONLY GATE. The full suite is minutes, and it is minutes on the back
+# of the pre-commit hook next to this one, which is seconds: fmt and lint over
+# the files in that commit. A check you meet several times an hour has to be
+# cheap or it gets `git commit --no-verify`; the push is the act that makes work
+# public, so it is the one place where paying minutes buys something.
+#
+# WHY MAIN ONLY. main is the branch any CI will check, and a push is the act
+# that makes work public. Charging twenty minutes to a scratch-branch push buys
+# nothing and costs this gate its credibility: the answer to a slow scratch push
+# is --no-verify, and a bypassed gate is worse than no gate. Every other ref
+# prints one line and exits 0, having checked nothing - that is the design, not
+# an omission.
+#
+# IT ONLY REPORTS; IT NEVER REWRITES A FILE. It says what it is about to run,
+# points out that this is minutes rather than seconds, streams deno's output as
+# it arrives (capturing it would leave the push silent for twenty minutes, which
+# reads as hung), and on failure says the push was refused and how to bypass it
+# deliberately. You inspect, you fix, you push again.
+#
+# WHAT IT DELIBERATELY DOES NOT DO:
+#   - no fmt --check or lint on their own. That is the pre-commit hook's job,
+#     and a second, cheaper copy here would only blur WHICH gate refused;
+#   - no capture, no tee, no summary of deno output: you read deno's run, not
+#     my paraphrase of it;
+#   - no printing of the remote URL git hands it as $2 - a URL can carry a token.
+#     The remote NAME is enough to say where this is going;
+#   - no work at all when there is no work: an empty stdin, or a push of nothing
+#     but deletions (git sends "(delete)" and an all-zero local sha), exits 0
+#     without ever starting deno;
+#   - no look at the staging area or at the branch you are ON: the refs git feeds
+#     on stdin are the whole input.
+#
+# Git calls this with the remote name and url as $1 and $2, and feeds the refs on
+# stdin, one line each: <local ref> <local sha> <remote ref> <remote sha>.
+#
+# INSTALL (once per clone):  deno task hooks:install
+# BYPASS (please do not):    git push --no-verify
+set -u
+
+remote=${1:-?}
+
+# Read stdin to EOF: git writes the whole ref list and a half-read pipe is a
+# broken pipe on its side. main counts whether it is the LOCAL ref (the ordinary
+# `git push origin main`, where both refs are refs/heads/main) or the REMOTE ref
+# (`git push origin HEAD:main`) - either one advances refs/heads/main on the
+# remote, which is the branch CI will check.
+refs=0
+on_main=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ -n "${local_ref:-}" ] || continue
+  # A deletion publishes no commit: "(delete)", or an all-zero local sha. Skip
+  # it, so a delete-only push starts nothing.
+  is_delete=0
+  case "$local_ref" in
+    "(delete)") is_delete=1 ;;
+  esac
+  case "${local_sha:-}" in
+    *[!0]*) : ;;
+    *) is_delete=1 ;;
+  esac
+  [ "$is_delete" -eq 0 ] || continue
+  refs=$((refs + 1))
+  case "$local_ref" in
+    refs/heads/main) on_main=1 ;;
+  esac
+  case "${remote_ref:-}" in
+    refs/heads/main) on_main=1 ;;
+  esac
+done
+
+if [ "$refs" -eq 0 ]; then
+  echo "loom pre-push: no refs to check on stdin - a delete or an empty push, so nothing was checked."
+  exit 0
+fi
+
+if [ "$on_main" -ne 1 ]; then
+  echo "loom pre-push: $refs ref(s) to '$remote', none of them refs/heads/main - not main, nothing was checked."
+  exit 0
+fi
+
+if ! command -v deno >/dev/null 2>&1; then
+  echo "loom pre-push: deno is not on PATH, so the gate for refs/heads/main could NOT run." >&2
+  echo "  This gate FAILS CLOSED: a push that cannot be checked is not a checked push." >&2
+  echo "  install deno, or push deliberately with: git push --no-verify" >&2
+  exit 1
+fi
+
+echo "loom pre-push: this push carries refs/heads/main, so the full gate runs against '$remote':"
+echo "  deno task check   (= deno fmt --check && deno lint && deno task test)"
+echo "  this is MINUTES, not seconds - it is the same command CI will run."
+echo "  streaming below; nothing is captured or summarised."
+echo ""
+
+# Streamed, not captured: stdout and stderr go straight to your terminal. stdin
+# here is git's ref list (drained above), so deno gets /dev/null rather than a
+# pipe it might block on.
+if deno task check </dev/null; then
+  echo ""
+  echo "loom pre-push: ok - deno task check passed on refs/heads/main; push to '$remote' allowed."
+  exit 0
+fi
+
+echo ""
+echo "loom pre-push: push REFUSED - deno task check failed on refs/heads/main (output above)."
+echo "  fix what it reported, then push again. This hook rewrote nothing."
+echo "  bypass it deliberately, once, with:   git push --no-verify"
+exit 1

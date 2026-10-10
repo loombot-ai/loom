@@ -1,0 +1,7 @@
+{"role":"assistant","tool_calls":[{"function":{"name":"repl_run","arguments":"{\"code\":\"reply = async (n) => { await partner.stdin(JSON.stringify({value: n*2}) + \\\"\\\\n\\\"); };\"}"}}]}
+{"role":"assistant","tool_calls":[{"function":{"name":"wait","arguments":"{}"}}]}
+{"role":"assistant","tool_calls":[{"function":{"name":"repl_run","arguments":"{\"code\":\"await reply(7);\"}"}}]}
+{"role":"assistant","tool_calls":[{"function":{"name":"wait","arguments":"{}"}}]}
+{"role":"assistant","tool_calls":[{"function":{"name":"repl_run","arguments":"{\"code\":\"await reply(13);\"}"}}]}
+{"role":"assistant","tool_calls":[{"function":{"name":"wait","arguments":"{}"}}]}
+{"role":"assistant","tool_calls":[{"function":{"name":"repl_run","arguments":"{\"code\":\"await reply(29);\"}"}}]}

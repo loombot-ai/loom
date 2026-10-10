@@ -1,0 +1,484 @@
+// THE PHONE'S END OF THE LINK: it dials the relay, waits for the DEVICE to say hello, and then holds a
+// connection that carries streams - one per HTTP exchange (`relay/peer_http.ts`).
+//
+// IT IS THE MIRROR OF `relay/client.ts`, AND IT IS NOT A SECOND ONE. Everything that is a MACHINE is the
+// protocol's own and shared: `Reconnect` owns dial/live/waiting and the backoff, `Link` owns the streams and
+// the counters, `Session` owns the nonce discipline, `RelayStreams` owns the frames-to-messages seam, and
+// `GuardedClock` is the same eight lines both ends use. What is different is only WHAT THE TWO ENDS SAY:
+//
+//   - the DEVICE sends a hello as its first message and the peer never does;
+//   - the PEER receives it - either live, or from the relay's pin if it attaches after the device - and
+//     `Session.acceptHello` refuses it unless it carries the pinned device key and a nonce this peer has
+//     never accepted. Until that succeeds the link is NOT ready, and nothing may be sealed on it.
+//
+// WHY THE PEER MAKES NOTHING UP. The handshake nonce is the device's and is fresh per connection
+// (`docs/remote-access.md` 7.10: the re-handshake nonce must be given by loomd at the INNER layer, never by
+// the relay). A peer has nothing to contribute to that, so it contributes nothing: it has no nonce maker and
+// no API by which a value off the wire could become one. A notice carrying a nonce is refused whole here
+// for the same reason `client.ts` refuses it - a relay that offered one would be choosing a value this end
+// then reuses.
+//
+// WHAT IT DOES WITH TIME, WHICH IS NOTHING. A clock is injected and one `tick()` per second is the caller's
+// whole job (`relay/clock.ts` guards it), so a phone that slept for an hour, a network that changed under it
+// and a relay that restarted are all SEQUENCES a test can drive without sleeping.
+import { GuardedClock } from "./clock.ts";
+import {
+  type Aead,
+  type ConnectionState,
+  DEVICE_GONE_CLOSE,
+  HEARTBEAT_MS,
+  NonceWindow,
+  Reconnect,
+  RelayProtocolError,
+  Session,
+} from "./protocol.ts";
+import { type OpenedStream, refusalLine, RelayStreams, type StreamHandler } from "./stream.ts";
+
+/** One open connection, as the peer uses it. The caller owns the socket underneath. */
+export interface PeerConnection {
+  /** One message: bytes are a frame (or the hello), text is the relay's own channel. */
+  send(data: Uint8Array | string): void;
+  close(): void;
+}
+
+/** How a transport reports what a socket did. */
+export interface PeerSocketEvents {
+  open(conn: PeerConnection): void;
+  message(data: Uint8Array | string): void;
+  /**
+   * The socket ended, and the close code comes with it: it is the only thing that says WHY. A phone whose
+   * link keeps dropping could only ever say "the link dropped" without it, which names no cause to anyone
+   * trying to fix it - 1006 is a socket that died with no close frame, 1001 is the relay saying the far
+   * end left, 1000 is an orderly goodbye. Both are optional: a dial that never opened has none.
+   */
+  closed(code?: number, reason?: string): void;
+}
+
+/** A WebSocket in a browser, a scripted pipe in a test, and this file knows neither. */
+export interface PeerTransport {
+  /** `protocols` is what the socket offers in Sec-WebSocket-Protocol, passed on as given. */
+  dial(url: string, protocols: readonly string[], events: PeerSocketEvents): void;
+}
+
+export interface PeerSessionOptions {
+  aead: Aead;
+  deriveKey: (transcript: Uint8Array) => Uint8Array;
+  /** The device key this phone pinned when it was paired. The whole of identity here. */
+  pinnedDeviceKey: Uint8Array;
+  /**
+   * SHARED BY EVERY CONNECTION OF ONE PHONE. A fresh window per dial would remember nothing and catch
+   * exactly nothing: the replay it exists to refuse is a SECOND SESSION under one nonce space, which
+   * arrives on the NEXT connection rather than this one.
+   */
+  window?: NonceWindow;
+}
+
+/** One session per connection: a fresh key, counters from zero, and the one window that is not fresh. */
+export function peerSessions(opts: PeerSessionOptions): () => Session {
+  const window = opts.window ?? new NonceWindow();
+  return () =>
+    new Session({
+      role: "peer",
+      aead: opts.aead,
+      deriveKey: opts.deriveKey,
+      pinnedDeviceKey: opts.pinnedDeviceKey,
+      window,
+    });
+}
+
+/** The phase the caller draws, which is `Reconnect`'s state plus the one thing it cannot know: the hello. */
+export type PeerPhase = "offline" | "dialing" | "waiting" | "handshaking" | "ready" | "stopped";
+
+export interface PeerStatus {
+  readonly phase: PeerPhase;
+  /** How many dials in a row have failed. Zero once one has stayed up. */
+  readonly failures: number;
+  /** How long the caller's next dial should wait. Meaningful in `waiting`. */
+  readonly retryInMs: number;
+  /** Why the last thing that happened happened, in a sentence a person can read. Never a key or a payload. */
+  readonly why: string | null;
+}
+
+export interface PeerClientOptions {
+  /** The relay endpoint for THIS device, built from the pairing. Never a flag and never a default. */
+  url: string;
+  transport: PeerTransport;
+  /**
+   * What every dial offers: the relay's wire and the token that admits this phone to this device
+   * (`admissionProtocols`). Computed once by the caller, because the key it comes from is fixed for the
+   * life of the page and working it out is asynchronous where `connect` is not.
+   */
+  protocols: readonly string[];
+  /** One session per connection. */
+  session: () => Session;
+  /** What an incoming stream is served by - the tunnel, on this end. */
+  handler: StreamHandler;
+  /**
+   * THE LINK WENT AWAY, once per drop, with the sentence the caller should show. This is where a tunnel
+   * errors the exchanges it had in flight: the alternative is a promise that never settles, which is how a
+   * page ends up spinning with nothing to say about a phone that slept.
+   */
+  onLinkLost?: (why: string) => void;
+  log?: (line: string) => void;
+  now?: () => number;
+  random?: () => number;
+  baseMs?: number;
+  maxMs?: number;
+  stableMs?: number;
+  heartbeatMs?: number;
+  idleTimeoutMs?: number;
+}
+
+export class PeerClient implements PeerSocketEvents {
+  private readonly url: string;
+  private readonly transport: PeerTransport;
+  private readonly protocols: readonly string[];
+  private readonly makeSession: () => Session;
+  private readonly handler: StreamHandler;
+  private readonly onLinkLost: (why: string) => void;
+  private readonly log: (line: string) => void;
+  private readonly reconnect: Reconnect;
+  private readonly clock: GuardedClock;
+  private conn: PeerConnection | null = null;
+  private session: Session | null = null;
+  private streams: RelayStreams | null = null;
+  private waitingSince = 0;
+  private why: string | null = null;
+  /** Resolvers waiting for the NEXT handshaken link. Re-armed on every drop, because the next link is new. */
+  private readyWaiters: Array<() => void> = [];
+
+  constructor(opts: PeerClientOptions) {
+    this.url = opts.url;
+    this.transport = opts.transport;
+    this.protocols = [...opts.protocols];
+    this.makeSession = opts.session;
+    this.handler = opts.handler;
+    this.onLinkLost = opts.onLinkLost ?? (() => {});
+    this.log = opts.log ?? (() => {});
+    const heartbeatMs = opts.heartbeatMs ?? undefined;
+    this.clock = new GuardedClock(opts.now ?? Date.now, heartbeatMs ?? HEARTBEAT_MS);
+    this.reconnect = new Reconnect({
+      now: () => this.clock.read(),
+      random: opts.random,
+      baseMs: opts.baseMs,
+      maxMs: opts.maxMs,
+      stableMs: opts.stableMs,
+      heartbeatMs,
+      idleTimeoutMs: opts.idleTimeoutMs,
+    });
+  }
+
+  /** What `Reconnect` thinks, plus whether the device has actually said hello. */
+  get phase(): PeerPhase {
+    if (this.reconnect.state === "live") return this.session?.established ? "ready" : "handshaking";
+    return this.reconnect.state === "idle" ? "offline" : this.reconnect.state;
+  }
+
+  get state(): ConnectionState {
+    return this.reconnect.state;
+  }
+
+  /** True once the device's hello is in and the key is made: the only moment a stream may be opened. */
+  get ready(): boolean {
+    return this.session?.established === true && this.reconnect.state === "live";
+  }
+
+  get failures(): number {
+    return this.reconnect.failures;
+  }
+
+  get delayMs(): number {
+    return this.reconnect.delayMs;
+  }
+
+  /** Everything the caller needs to draw an honest line about the link, and nothing derived from its bytes. */
+  status(): PeerStatus {
+    const phase = this.phase;
+    return {
+      phase,
+      failures: this.reconnect.failures,
+      retryInMs: phase === "waiting" ? this.reconnect.delayMs : 0,
+      why: this.why,
+    };
+  }
+
+  /** Begin, or retry after a failure. Refused while a dial is already out or a link is live. */
+  connect(): void {
+    if (this.reconnect.state === "stopped") return;
+    try {
+      this.reconnect.dial();
+    } catch (err) {
+      this.note(err);
+      return;
+    }
+    this.why = null;
+    try {
+      this.transport.dial(this.url, this.protocols, this);
+    } catch (err) {
+      // A transport that could not even start a dial is a failed dial, not a crash: the backoff owns it.
+      this.why = "this browser would not open the connection";
+      this.log("dial failed: " + describe(err));
+      this.closed();
+    }
+  }
+
+  /** Stop for good: the person turned the phone's tunnel off. Nothing dials after this. */
+  stop(): void {
+    this.reconnect.stop();
+    this.dropConnection();
+    this.why = "stopped";
+  }
+
+  /** THE ONE THING THE CALLER'S TIMER DOES - the same job `RelayClient.tick` does, for the same reason. */
+  tick(): void {
+    const at = this.clock.read();
+    if (this.reconnect.state === "waiting") {
+      if (at - this.waitingSince >= this.reconnect.delayMs) this.connect();
+      return;
+    }
+    this.clock.read();
+    const decision = this.reconnect.keepalive();
+    if (decision === "ping") {
+      this.sendText("ping");
+    } else if (decision === "dead") {
+      this.why = "the relay went quiet";
+      this.log("dead: no traffic for " + this.reconnect.idleTimeoutMs + "ms");
+      this.dropConnection();
+      this.closed();
+    }
+  }
+
+  /**
+   * A STREAM THIS END OWNS, or null when there is no handshaken link to open one on.
+   *
+   * NULL IS A REAL ANSWER and not an error: the caller is the tunnel, which waits for the next link rather
+   * than failing a request. `whenReady()` is how it waits.
+   *
+   * `claim` is passed straight through to the seam, and the tunnel uses it to register an exchange BEFORE the
+   * question is on the wire (see `RelayStreams.open`).
+   */
+  openStream(claim?: (stream: OpenedStream) => void): OpenedStream | null {
+    if (!this.ready) return null;
+    return this.streams?.open(claim) ?? null;
+  }
+
+  /**
+   * THE NEXT HANDSHAKEN LINK. Resolves at once when there is one, and otherwise when the next arrives -
+   * which is what makes a request queue survive a drop instead of failing into the page.
+   */
+  whenReady(): Promise<void> {
+    if (this.ready) return Promise.resolve();
+    return new Promise((ok) => this.readyWaiters.push(ok));
+  }
+
+  // --- PeerSocketEvents, called by the transport ------------------------------------------------------
+
+  open(conn: PeerConnection): void {
+    if (this.reconnect.state !== "dialing") {
+      // A dial that finished after this end had already given up. It is not a link; let it go.
+      conn.close();
+      return;
+    }
+    this.conn = conn;
+    this.reconnect.connected();
+    let session: Session;
+    try {
+      session = this.makeSession();
+    } catch (err) {
+      this.note(err);
+      this.dropConnection();
+      this.closed();
+      return;
+    }
+    this.session = session;
+    this.streams = new RelayStreams({
+      role: "peer",
+      seal: session,
+      handler: this.handler,
+      send: (message) => this.sendBytes(message),
+      fail: (err) => this.linkRefused(err),
+      log: this.log,
+    });
+    this.log("dialed: waiting for the device's hello");
+  }
+
+  message(data: Uint8Array | string): void {
+    this.reconnect.received();
+    if (typeof data === "string") {
+      this.notice(data);
+      return;
+    }
+    const session = this.session;
+    if (session === null) return;
+    if (!session.established) {
+      // THE FIRST BINARY MESSAGE IS THE HELLO, and this is the whole of the peer's handshake: there is no
+      // message this end sends, and no path by which it could make the nonce instead.
+      this.acceptHello(session, data);
+      return;
+    }
+    this.streams?.frame(data);
+  }
+
+  closed(code?: number, reason?: string): void {
+    // Guarded by STATE and not by conn: a dial the transport could not even start never had a connection,
+    // and it is still a failure the backoff has to count.
+    if (this.reconnect.state !== "live" && this.reconnect.state !== "dialing") return;
+    this.conn = null;
+    this.session = null;
+    this.streams = null;
+    // THE DEVICE WENT AWAY AND THE RELAY SAYS SO: that is not this phone's link failing, and the machine is
+    // back in a moment, so the redial is at once and is not counted. Any other close is a failure.
+    if (code === DEVICE_GONE_CLOSE.code && this.why === null) {
+      const { delayMs } = this.reconnect.redialAtOnce();
+      this.waitingSince = this.clock.read();
+      this.why = "the device went away";
+      this.log("device gone: dialing again in " + delayMs + "ms");
+      this.onLinkLost(this.why);
+      return;
+    }
+    const { failures, delayMs } = this.reconnect.disconnected();
+    this.waitingSince = this.clock.read();
+    if (this.why === null) {
+      this.why = code === undefined
+        ? "the link dropped"
+        : "socket closed: code=" + code + (reason ? " reason=" + JSON.stringify(reason) : "");
+    }
+    this.log("waiting " + delayMs + "ms after " + failures + " failures");
+    // TOLD ONCE, AFTER the state has moved: a caller that reacts by failing its in-flight work must not be
+    // able to see a link that is still half alive.
+    this.onLinkLost(this.why);
+  }
+
+  // --- the handshake ---------------------------------------------------------------------------------
+
+  private acceptHello(session: Session, bytes: Uint8Array): void {
+    try {
+      session.acceptHello(bytes);
+    } catch (err) {
+      // A hello that is not the pinned device's, or one this peer has already accepted, is not a link that
+      // can be repaired: the same key and the same counter space a second time is nonce reuse, and the
+      // window is the only thing standing between the relay and that. So the connection goes.
+      this.why = helloWhy(err);
+      this.note(err);
+      this.dropConnection();
+      this.closed();
+      return;
+    }
+    this.why = null;
+    this.log("handshake: the device's key is the pinned one");
+    const waiters = this.readyWaiters;
+    this.readyWaiters = [];
+    for (const ok of waiters) ok();
+  }
+
+  // --- the relay's own channel ------------------------------------------------------------------------
+
+  /**
+   * A TEXT MESSAGE IS THE RELAY TALKING, not a frame. The only text this end should ever
+   * see is the answer to its own liveness probe.
+   *
+   * A NOTICE THAT CARRIES A NONCE IS REFUSED WHOLE, exactly as `client.ts` refuses it: the handshake nonce
+   * is the device's, and a relay that offered one would be choosing a value this end then reuses.
+   */
+  private notice(text: string): void {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(text);
+    } catch {
+      return;
+    }
+    if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return;
+    if ("nonce" in (raw as Record<string, unknown>)) {
+      this.why = "the relay offered a nonce, which is the device's to make";
+      this.log("refused RELAY_NOTICE_NONCE (a nonce is the device's, not the relay's)");
+    }
+  }
+
+  // --- the plumbing -----------------------------------------------------------------------------------
+
+  private sendBytes(message: Uint8Array): void {
+    const conn = this.conn;
+    if (conn === null) return;
+    conn.send(message);
+    this.reconnect.sent();
+  }
+
+  private sendText(text: string): void {
+    const conn = this.conn;
+    if (conn === null) return;
+    conn.send(text);
+    this.reconnect.sent();
+  }
+
+  /** A refusal whose scope is the link: this connection is done, and the backoff owns what happens next. */
+  private linkRefused(err: RelayProtocolError): void {
+    this.why = refusalWhy(err);
+    this.log(refusalLine(err, err.streamId));
+    this.dropConnection();
+    this.closed();
+  }
+
+  private dropConnection(): void {
+    const conn = this.conn;
+    this.conn = null;
+    this.session = null;
+    this.streams = null;
+    if (conn !== null) conn.close();
+  }
+
+  private note(err: unknown): void {
+    if (err instanceof RelayProtocolError) this.log(refusalLine(err, err.streamId));
+    else this.log("refused " + describe(err));
+  }
+}
+
+/**
+ * A WebSocket, because a browser has one and it is the least effortful transport the design allows. A
+ * browser's socket cannot set a header, so the admission token travels in the subprotocol list.
+ */
+export function webSocketTransport(Socket: typeof WebSocket = WebSocket): PeerTransport {
+  return {
+    dial(url, protocols, events) {
+      let ws: WebSocket;
+      try {
+        ws = new Socket(url, [...protocols]);
+      } catch {
+        events.closed();
+        return;
+      }
+      ws.binaryType = "arraybuffer";
+      ws.onopen = () =>
+        events.open({ send: (data) => ws.send(data as never), close: () => ws.close() });
+      ws.onmessage = (event: MessageEvent) =>
+        events.message(typeof event.data === "string" ? event.data : new Uint8Array(event.data));
+      ws.onclose = (event: CloseEvent) => events.closed(event.code, event.reason);
+      // onerror is not acted on: a failed socket is always followed by a close, and acting on both would
+      // count one failure twice and double the backoff.
+    },
+  };
+}
+
+function helloWhy(err: unknown): string {
+  if (err instanceof RelayProtocolError && err.code === "HANDSHAKE_UNPINNED") {
+    return "that is not the device this phone paired with";
+  }
+  if (err instanceof RelayProtocolError && err.code === "HANDSHAKE_NONCE_REPLAY") {
+    return "the relay replayed a hello this phone has already accepted";
+  }
+  return "the device's hello did not make sense";
+}
+
+function refusalWhy(err: RelayProtocolError): string {
+  switch (err.code) {
+    case "SESSION_TAG":
+      return "the frames did not authenticate: the two ends disagree about the key";
+    case "FRAME_OUT_OF_ORDER":
+      return "the relay reordered or repeated a frame";
+    default:
+      return "the link was refused (" + err.code + ")";
+  }
+}
+
+function describe(err: unknown): string {
+  return err instanceof Error ? err.name : typeof err;
+}

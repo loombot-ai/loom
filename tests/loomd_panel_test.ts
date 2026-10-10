@@ -1,0 +1,2997 @@
+// The workspace PANEL and the OPEN-WORKDIR picker, driven the way a browser drives them.
+//
+// Both live in template literals (`PANEL_JS` in web.ts, the `PICKER` script in serve.ts), so `deno check`
+// does not see them: a typo there ships. These tests parse each script and RUN it against a hand-rolled
+// DOM, which is the only way a unit test can say anything about a page — and the real browser check that
+// went with this change is recorded in the commit message, because Playwright is not part of the suite.
+import { assert, assertEquals, assertNotEquals, assertStringIncludes } from "@std/assert";
+import { PAGE, PANEL_CSS, PANEL_JS } from "../loomd/web.ts";
+import { homePage } from "../loomd/home_page.ts";
+import { serveRegistry } from "../loomd/serve.ts";
+import { Registry } from "../loomd/registry.ts";
+import { join } from "@std/path";
+import { appendSession, readName } from "../loom/sessions.ts";
+import { existsSync } from "@std/fs";
+import { AUTH, sessionCookie } from "./authed.ts";
+import { servedScript } from "./page_script.ts";
+import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
+
+/**
+ * THE NEW-SESSION PAGE, as this file's style and markup tests want it. One argument — the workdir every
+ * session works in — because there is nothing else to say about it: no id (the session does not exist
+ * until the first request), no directory to choose, and one sentence about the boundary.
+ */
+const HOME = homePage("/w");
+
+/**
+ * Enough DOM for the panel and the picker: elements with children, text and the handful of properties
+ * these scripts touch. Deliberately not a DOM implementation — `document` is not global in Deno, and the
+ * point is to observe what the script BUILT, not to emulate a browser.
+ */
+function fakeDom() {
+  /**
+   * What a document-level handler is handed: the click-away only reads `target`, and the document's Esc
+   * handlers (the drawer's, the settings form's) read `key`. The rename dialog has none any more: it is not
+   * dismissed by a key at all.
+   */
+  type Ev = {
+    target?: El | null;
+    key?: string;
+    keyCode?: number;
+    isComposing?: boolean;
+    preventDefault?: () => void;
+  };
+  type El = {
+    tag: string;
+    className: string;
+    /** Set by appendChild, because the dismiss handler walks UP from what was clicked. */
+    parentNode: El | null;
+    textContent: string;
+    title: string;
+    href: string;
+    children: El[];
+    onclick?: (e?: unknown) => void;
+    onmousedown?: (e: { preventDefault: () => void }) => void;
+    /** The rename dialog's own two: what you type, and Enter or Escape. */
+    oninput?: (e?: unknown) => void;
+    onkeydown?: (e: {
+      key?: string;
+      keyCode?: number;
+      isComposing?: boolean;
+      preventDefault: () => void;
+    }) => void;
+    onsubmit?: (e: { preventDefault: () => void }) => void;
+    value: string;
+    /** Set by the page on a control it has disabled while something is in flight. */
+    disabled?: boolean;
+    /**
+     * FOCUS AND SELECTION, which the rename dialog asks for a tick after it opens. A rig records the ask
+     * rather than moving focus, which is all a fake can honestly mean by it.
+     */
+    focus?: () => void;
+    select?: () => void;
+    appendChild: (c: El) => void;
+    text: () => string;
+    /** Attributes, because the collapse is one attribute on the panel and aria-expanded is another. */
+    setAttribute: (k: string, v: string) => void;
+    getAttribute: (k: string) => string | null;
+    /** On <body>: where the list's drawer and column state live (`web_panel_js.ts`), as in the real DOM. */
+    dataset: Record<string, string>;
+    /**
+     * What a browser would answer for this element's box, and ZERO unless a test sets it. Nothing here is
+     * laid out, and the one guard that reads a box -- a press aimed at the NEXT row's dots -- is written to
+     * be a no-op at zero, which is what keeps every other test in this file measuring what it measured
+     * before. A test that sets one is faking GEOMETRY, and says so where it does.
+     */
+    rect: {
+      left: number;
+      top: number;
+      right: number;
+      bottom: number;
+      width: number;
+      height: number;
+    };
+    getBoundingClientRect: () => El["rect"];
+  };
+  const make = (tag: string): El => {
+    const attrs = new Map<string, string>();
+    // `textContent` is a real accessor, not a field: setting it to "" is how both scripts CLEAR a container
+    // before a redraw, and a plain property would leave the children behind — the panel would grow by one
+    // copy every poll. A fake that cannot reproduce that could not have caught it.
+    let own = "";
+    // `href` IS AN ATTRIBUTE IN A REAL DOM: assigning the property sets the content attribute, and the
+    // panel's link walk reads that attribute back (`getAttribute("href")`, web_panel_js.ts) to tell "you chose
+    // a workspace" from "you pressed the row's dots". A plain field would make the walk find nothing and the
+    // drawer never close -- which is what the test below found.
+    let hrefValue = "";
+    const el: El = {
+      tag,
+      className: "",
+      parentNode: null,
+      get textContent() {
+        return own;
+      },
+      set textContent(t: string) {
+        own = t;
+        el.children.length = 0;
+      },
+      title: "",
+      get href() {
+        return hrefValue;
+      },
+      set href(v: string) {
+        hrefValue = v;
+        attrs.set("href", v);
+      },
+      value: "",
+      focus: () => {},
+      select: () => {},
+      children: [],
+      dataset: {},
+      appendChild(c: El) {
+        el.children.push(c);
+        c.parentNode = el;
+      },
+      // Text as a person would read it: the node's own, plus everything under it.
+      text: () => own + el.children.map((c) => c.text()).join(" "),
+      setAttribute(k: string, v: string) {
+        attrs.set(k, v);
+      },
+      getAttribute: (k: string) => attrs.get(k) ?? null,
+      rect: { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 },
+      getBoundingClientRect: () => el.rect,
+    };
+    return el;
+  };
+  const byId = new Map<string, El>();
+  // DOCUMENT-LEVEL LISTENERS, because that is where the click-anywhere-else dismiss and the chrome's Esc
+  // live. The fake has no bubbling of its own, so `fire` runs the document handlers with an event object --
+  // which is exactly the phase that matters: the element's own onclick has already run by then, in the
+  // browser and in these tests.
+  const listeners = new Map<string, ((e: Ev) => void)[]>();
+  const document = {
+    createElement: make,
+    addEventListener(type: string, fn: (e: Ev) => void) {
+      const l = listeners.get(type) ?? [];
+      l.push(fn);
+      listeners.set(type, l);
+    },
+    createTextNode: (t: string) => {
+      const n = make("#text");
+      n.textContent = t;
+      return n;
+    },
+    getElementById: (id: string) => byId.get(id) ?? null,
+    /** <body> exists because the chrome writes data-drawer and data-side on it before anything is drawn. */
+    body: make("body"),
+  };
+  const fire = (type: string, ev: El | null | Ev) => {
+    const e: Ev = ev && typeof (ev as El).tag === "string"
+      ? { target: ev as El }
+      : { ...(ev as Ev), target: (ev as Ev)?.target ?? null };
+    for (const fn of listeners.get(type) ?? []) fn(e);
+  };
+  return { document, byId, make, fire };
+}
+
+// `running` is left OUT, so every test drawing these rows draws ONE group and counts rows without a divider
+// in them; the divider has its own test below, which sets it.
+const ROWS = [
+  {
+    id: "api",
+    path: "/Users/x",
+    title: "fix the parser",
+    last: "and now the lexer",
+    created: Date.parse("2026-10-01T09:15:00Z"),
+    at: Date.parse("2026-10-01T10:00:00Z"),
+    turns: 12,
+    open: true,
+    status: "parked",
+  },
+  {
+    id: "notes",
+    path: "/Users/x",
+    title: "(unnamed)",
+    last: "",
+    created: Date.parse("2026-10-01T09:15:01Z"),
+    at: 0,
+    turns: 0,
+    open: false,
+    status: "closed",
+  },
+];
+
+/**
+ * THE LINE between the running group and the closed group (Xiaohu, 2026-09-25). The server sends rows
+ * running-first; drawPanel puts one separator where `running` turns false, and none when either group is
+ * empty — a line under nothing is noise.
+ *
+ * MUTANT, confirmed to fail: the divider appended unconditionally before the first closed row (and at the
+ * end) — the all-closed and all-running draws grow a line.
+ */
+Deno.test("panel: a line between the running and the closed workspaces, and only between two groups", () => {
+  const { document, byId, make } = fakeDom();
+  byId.set("wslist", make("div"));
+  // `innerWidth` is a PARAMETER, not a global: Deno has no window, and the chrome PANEL_JS now carries
+  // asks how wide the viewport is (onPhone) before it decides whether the list is a drawer or a column.
+  const run = new Function("document", "innerWidth", PANEL_JS + "; return { drawPanel };");
+  const { drawPanel } = run(document, 1280);
+  const row = (id: string, running: boolean) => ({
+    ...ROWS[0],
+    id,
+    open: running,
+    status: running ? "idle" : "closed",
+    running,
+  });
+  // What the list holds, in order: a row by its link, the divider as a bar.
+  const drawn = () =>
+    byId.get("wslist")!.children.map((n) =>
+      n.className === "wsgap" ? "|" : n.children[0].href.slice(3)
+    );
+
+  drawPanel([row("r1", true), row("r2", true), row("c1", false), row("c2", false)], "r1");
+  assertEquals(drawn(), ["r1", "r2", "|", "c1", "c2"], "one line, exactly where running ends");
+  drawPanel([row("r1", true), row("r2", true)], "r1");
+  assertEquals(drawn(), ["r1", "r2"], "no line under a running group with nothing closed");
+  drawPanel([row("c1", false), row("c2", false)], null);
+  assertEquals(
+    drawn(),
+    ["c1", "c2"],
+    "no line over a closed group with nothing running (after a restart)",
+  );
+  drawPanel([row("r1", true), row("c1", false)], null);
+  assertEquals(drawn(), ["r1", "|", "c1"], "one of each is still two groups");
+  // Quiet: the panel's own hairline variable, no colour of its own.
+  const rule = PANEL_CSS.split("\n").find((l) => l.startsWith(".wsgap"));
+  assert(
+    rule && rule.includes("var(--line)") && !/#[0-9a-f]{3}/i.test(rule),
+    "the line is a theme hairline: " + rule,
+  );
+});
+
+Deno.test("panel: one row per workspace, the current one marked, the status legible", () => {
+  const { document, byId, make } = fakeDom();
+  byId.set("wslist", make("div"));
+  // The script is a string in web.ts; `new Function` with the globals it uses as PARAMETERS, because
+  // `document` is not global in Deno and a parameter shadows what is.
+  // `innerWidth` is a PARAMETER, not a global: Deno has no window, and the chrome PANEL_JS now carries
+  // asks how wide the viewport is (onPhone) before it decides whether the list is a drawer or a column.
+  const run = new Function("document", "innerWidth", PANEL_JS + "; return { drawPanel };");
+  const { drawPanel } = run(document, 1280);
+
+  drawPanel(ROWS, "api");
+  const list = byId.get("wslist")!;
+  assertEquals(list.children.length, 2, "one row per workspace, no header row");
+  const [api, notes] = list.children;
+  assert(api.className.includes("here"), "the workspace you are IN is marked: " + api.className);
+  assert(!notes.className.includes("here"), "and only that one");
+  // A ROW IS A BOX holding the link and the row actions as SIBLINGS — never buttons inside the link, which
+  // is what forced an e.preventDefault() on every handler in the panel this one replaced.
+  const link = (row: typeof api) => row.children[0];
+  assertEquals(link(api).href, "/a/api", "a row is a link, so middle-click and bookmarking work");
+  assertEquals(link(api).tag, "a");
+
+  // THE NAME IS THE ROW'S TEXT, AND THE TOOLTIP IS THE LAST REQUEST (2026-10-01). What the tooltip held was
+  // the DIRECTORY, which with one loomd workdir is the same string on every row and worth nothing; what
+  // tells two similarly-named rows apart is when each began, on the line below.
+  const text = api.text();
+  assert(text.includes("fix the parser"), "the row says the session's NAME: " + text);
+  assert(text.includes("parked"), "the status is a WORD, not only a colour: " + text);
+  assert(text.includes("12 turns"), "and how much conversation there is: " + text);
+  assertEquals(
+    link(api).children[0].children[0].title,
+    "and now the lexer",
+    "and the tooltip says what it is doing NOW — the last request",
+  );
+  // ONE turn is one turn. A row reading "1 turns" is the kind of thing a person notices before they notice
+  // anything else on the screen, and it was there in the first screenshot of this panel.
+  drawPanel([{ ...ROWS[0], turns: 1 }], "api");
+  assert(byId.get("wslist")!.text().includes("1 turn ·"), byId.get("wslist")!.text());
+
+  // The dot carries the status as a CLASS, which is what the stylesheet colours — including `closed`,
+  // whose dot is hollow because the absence of a process is not a fourth kind of alive.
+  const dotClass = (row: typeof api) => link(row).children[0].children[0].children[0].className;
+  assertEquals(dotClass(api), "dot parked");
+  assertEquals(dotClass(notes), "dot closed");
+
+  // Redrawing REPLACES: the poll runs every three seconds, and appending would grow the panel forever.
+  drawPanel(ROWS, "notes");
+  assertEquals(byId.get("wslist")!.children.length, 2);
+  assert(
+    byId.get("wslist")!.children[1].className.includes("here"),
+    "the mark moves with the page",
+  );
+
+  // An empty list SAYS it is empty. A blank panel reads as a broken page, and this is the state every
+  // first run of loomd is in.
+  drawPanel([], null);
+  assert(
+    byId.get("wslist")!.text().includes("no sessions yet — start one"),
+    byId.get("wslist")!.text(),
+  );
+});
+
+Deno.test("panel: the menu shuts when you click anywhere else", () => {
+  // Xiaohu: "the drop-down should close when I click anywhere else. It doesn't do it now." A popover whose
+  // only dismissal is its own trigger is one you have to remember how to close.
+  const { document, byId, make, fire } = fakeDom();
+  byId.set("wslist", make("div"));
+  // `innerWidth` is a PARAMETER, not a global: Deno has no window, and the chrome PANEL_JS now carries
+  // asks how wide the viewport is (onPhone) before it decides whether the list is a drawer or a column.
+  const run = new Function("document", "innerWidth", PANEL_JS + "; return { drawPanel };");
+  const { drawPanel } = run(document, 1280);
+  drawPanel(ROWS, "api");
+  const row = () => byId.get("wslist")!.children[0];
+  const strip = () => row().children.find((c) => c.className.split(" ")[0] === "acts")!;
+  const sheet = () => strip().children.find((c) => c.className === "sheet");
+  // BY CLASS, not by position: the strip's first child is the `.fill` anchor that makes its empty left side
+  // part of the row's link, and the trigger sits after it.
+  const dots = () => strip().children.find((c) => c.className.split(" ").includes("dots"))!;
+
+  // Nothing open: a stray click must not redraw, or every click on the page would fight the three-second
+  // poll for no reason.
+  fire("click", row());
+  assert(!sheet(), "nothing was open and nothing opened");
+
+  const staleTrigger = dots();
+  dots().onclick!();
+  assert(sheet(), "the trigger opens it");
+  // THE REQUEST: a click anywhere that is not the action strip shuts it. Here, the row link itself.
+  fire("click", row().children[0]);
+  assert(!sheet(), "clicking the row shuts the menu");
+
+  // A click INSIDE the strip does NOT shut it -- which is what lets stop agent keep the menu open to show
+  // stopping, and what keeps another row's trigger a SWITCH rather than a close.
+  dots().onclick!();
+  fire("click", sheet()!);
+  assert(sheet(), "a click inside the menu leaves it open");
+
+  // The node that was clicked is ALREADY DETACHED by the time this handler runs, because the trigger's own
+  // handler rebuilt the list. A removed subtree keeps its parents, so walking parentNode still answers
+  // correctly -- this is why the handler does not use closest(), and this assertion is that reasoning.
+  fire("click", staleTrigger);
+  assert(sheet(), "a stale node from a previous draw still reads as inside the strip");
+});
+
+Deno.test("panel: a press aimed at the NEXT row's trigger belongs to that trigger, not to the sheet over it", async () => {
+  // THE SHEET HANGS OVER THE ROWS BELOW -- it is a popover and it has to be -- so the next row's dots is
+  // UNDER it, and a press aimed there lands on a sheet item instead. Measured in Chrome, 2026-10-01: that is
+  // how a session was DELETED from a press aimed at the row beneath the open menu. What decides it here is
+  // GEOMETRY, because nothing else can tell the two presses apart: a point inside ANOTHER row's trigger box
+  // is that trigger's press, whatever is painted over it.
+  //
+  // WOULD BREAK: delete fired by a press aimed past the sheet; a sheet item left DEAD to every press (the
+  // second half presses the same item where no trigger is under it, and it must still delete); and a
+  // keyboard press swallowed, which has no point to aim with (the third half -- also how every other test in
+  // this file presses).
+  const { document, byId, make } = fakeDom();
+  for (const id of ["panel", "menu", "wsbody", "wslist", "panelmsg"]) byId.set(id, make("div"));
+  const asked: string[] = [];
+  const posted: string[] = [];
+  const location = { href: "", search: "", pathname: "/" };
+  const fetcher = (path: string, init?: RequestInit) => {
+    posted.push((init?.method ?? "GET") + " " + path);
+    return Promise.resolve({
+      status: 200,
+      json: () =>
+        Promise.resolve(
+          path === "/sessions" ? ROWS : { ok: true, archived: "/Users/x/work/api/deleted-1.jsonl" },
+        ),
+    });
+  };
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "fetch",
+    "location",
+    "confirm",
+    PANEL_JS + "; return { drawPanel };",
+  );
+  const { drawPanel } = run(document, 1280, fetcher, location, (text: string) => {
+    asked.push(text);
+    return true;
+  });
+  // THIS page's session is the row ABOVE, so the row below it is the neighbour a press can be aimed at.
+  drawPanel(ROWS, "api");
+  /** The action strip of row i -- looked up FRESH every time, because every draw rebuilds the rows. */
+  const strip = (i: number) =>
+    byId.get("wslist")!.children[i].children.find((c) => c.className.split(" ")[0] === "acts")!;
+  const trigger = (i: number) => strip(i).children.find((c) => c.className.includes("dots"))!;
+  const open = (i: number) => strip(i).children.some((c) => c.className === "sheet");
+
+  // A PRESS ON THE ITEM THE SHEET PUTS OVER THE TRIGGER BELOW -- the delete of the row above. The BOX is
+  // set with the menu already OPEN, because opening it rebuilds every row (control's own doc says so) and a
+  // rect set on the trigger from before that draw belongs to a node that is no longer on the page -- which
+  // is exactly how the first version of this test passed the press through.
+  const covered = control(() => byId.get("wslist")!.children[0], "delete")!;
+  trigger(1).rect = { left: 120, top: 200, right: 152, bottom: 224, width: 32, height: 24 };
+  covered.onclick!({ clientX: 130, clientY: 210, detail: 1 });
+  // The handler is synchronous on this path; the wait is so a REGRESSION is observable rather than raced.
+  await new Promise((r) => setTimeout(r, 80));
+  assertEquals(asked, [], "a press aimed past the sheet does not even ask the delete's question");
+  assertEquals(posted, [], "and posts nothing: " + JSON.stringify(posted));
+  assert(
+    open(1),
+    "the menu moved to the row that was aimed at, which is what pressing a trigger does",
+  );
+  assert(!open(0), "and the sheet that was in the way is shut");
+
+  // THE SAME ITEM, PRESSED WHERE NO TRIGGER IS UNDER IT: an ordinary press, which must still delete. Its own
+  // row's box is set again for the same reason as above, so the point being tested is a point OUTSIDE a real
+  // box rather than a point on a page with no layout at all.
+  const own = control(() => byId.get("wslist")!.children[1], "delete")!;
+  trigger(1).rect = { left: 120, top: 200, right: 152, bottom: 224, width: 32, height: 24 };
+  own.onclick!({ clientX: 20, clientY: 20, detail: 1 });
+  await new Promise((r) => setTimeout(r, 80));
+  assertEquals(asked.length, 1, "an ordinary press asks");
+  assertStringIncludes(
+    posted.join(" "),
+    "/a/notes/delete",
+    "and posts the delete: " + JSON.stringify(posted),
+  );
+
+  // A KEYBOARD PRESS IS NOT A PRESS WITH A POINT: no event at all is how this file presses everywhere else,
+  // and the item has to act on it. (A browser hands Enter's click a click-count of 0 as well, which is the
+  // other half of the same guard.)
+  const keyboard = control(() => byId.get("wslist")!.children[1], "delete")!;
+  keyboard.onclick!();
+  await new Promise((r) => setTimeout(r, 80));
+  assertEquals(asked.length, 2, "a keyboard press on the item is the item's, and it asks");
+});
+
+/**
+ * FOCUS SURVIVES THE REDRAW. Every toggle, poll and busy flip rebuilds the rows, so the button a keyboard user
+ * pressed is replaced -- and focus fell to the body: in Chrome, Enter on ⋯ opened the menu and the next Tab
+ * went to the first row's link, not into the menu (2026-09-29). The new control with the same data-focus key
+ * takes it back; nothing is focused that was not focused before.
+ *
+ * MUTANT, confirmed to fail: drawPanel without 'if (hadFocus) panelRefocus(list, hadFocus)'.
+ */
+Deno.test("panel: a keyboard user on ⋯ is still on it after the menu opens, and the list steals nothing", () => {
+  const { document, byId, make } = fakeDom();
+  const doc = document as unknown as {
+    activeElement: unknown;
+    createElement: (t: string) => unknown;
+  };
+  doc.activeElement = null;
+  doc.createElement = (tag: string) => {
+    const e = make(tag) as unknown as { focus: () => void };
+    e.focus = () => (doc.activeElement = e);
+    return e;
+  };
+  byId.set("wslist", make("div"));
+  // `innerWidth` is a PARAMETER, not a global: Deno has no window, and the chrome PANEL_JS now carries
+  // asks how wide the viewport is (onPhone) before it decides whether the list is a drawer or a column.
+  const run = new Function("document", "innerWidth", PANEL_JS + "; return { drawPanel };");
+  const { drawPanel } = run(document, 1280);
+  drawPanel(ROWS, "api");
+  const strip = () =>
+    byId.get("wslist")!.children[0].children.find((c) => c.className.split(" ")[0] === "acts")!;
+  const dots = () => strip().children.find((c) => c.className.split(" ").includes("dots"))!;
+  // Nothing focused in the list: a redraw leaves focus where it is (the composer, in the page).
+  drawPanel(ROWS, "api");
+  assertEquals(doc.activeElement, null, "a redraw focuses nothing on its own");
+  (dots() as unknown as { focus: () => void }).focus();
+  const before = dots();
+  dots().onclick!();
+  assert(strip().children.find((c) => c.className === "sheet"), "the menu opened");
+  assert(dots() !== before, "the trigger was rebuilt");
+  assertEquals(
+    doc.activeElement,
+    dots(),
+    "and focus is on the NEW trigger, so Tab goes into the menu",
+  );
+  // A poll with the menu open and focus on an item keeps it on that item.
+  const forget = strip().children.find((c) => c.className === "sheet")!.children.find((b) =>
+    b.textContent === "delete"
+  )! as unknown as { focus: () => void };
+  forget.focus();
+  drawPanel(ROWS, "api");
+  const again = strip().children.find((c) => c.className === "sheet")!.children.find((b) =>
+    b.textContent === "delete"
+  );
+  assert(again !== (forget as unknown), "the item was rebuilt by the poll");
+  assertEquals(doc.activeElement, again, "and keeps the focus");
+});
+
+/**
+ * THE WHOLE BUTTON IS THE LINK. Xiaohu, 2026-09-24: "to switch workspaces, i can only click the text of the
+ * item on the side bar. If I clicked on the black space inside a workspace button on the side bar, it doesn't
+ * work."
+ *
+ * He was right, and the markup said why: `.wsrow` owned the 7px/8px padding, the hover border and the `here`
+ * background, while `<a class="ws">` sat INSIDE it — and an anchor covers only its own content box. So the
+ * ring of padding lit up on hover and then swallowed the click. A control that highlights and ignores you is
+ * worse than one that looks inert.
+ *
+ * THE PROPERTY, not the pixels: a fake DOM has no geometry, so what is pinned is which element carries the
+ * padding, and that everything you aim at is inside the anchor while the action strip is not.
+ *
+ * The geometry was measured in a real engine rather than asserted here — Firefox headless at 1000x420, the
+ * panel drawn by this same `PANEL_JS`, `elementFromPoint` 3px inside the row's border: `div.wsrow` with no
+ * enclosing link BEFORE, `a.ws` with href=/a/api AFTER, while the row's own rect stayed 10,38,227,71 and a
+ * screenshot of the panel came out byte-identical. The commit message carries the numbers.
+ *
+ * MUTANTS, both confirmed to fail this test: the padding left on `.wsrow` (the reported bug returns), and
+ * `.acts` appended to the anchor instead of the row.
+ */
+Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", () => {
+  /** One declaration out of a rule body, or null when it is not there. */
+  const prop = (body: string, name: string): string | null => {
+    for (const d of body.split(";")) {
+      const i = d.indexOf(":");
+      if (i >= 0 && d.slice(0, i).trim() === name) return d.slice(i + 1).trim();
+    }
+    return null;
+  };
+  /** The body of one rule, by exact selector. Comments are stripped first: they contain punctuation. */
+  const rule = (selector: string): string => {
+    const css = PANEL_CSS.replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const chunk of css.split("}")) {
+      const i = chunk.indexOf("{");
+      if (i >= 0 && chunk.slice(0, i).trim() === selector) return chunk.slice(i + 1).trim();
+    }
+    throw new Error("no rule for " + selector);
+  };
+
+  // THE CAUSE. A row may not own padding: every pixel of it is outside the anchor and hits nothing. Absent or
+  // zero both qualify -- what must not come back is a ring of it.
+  const rowPad = prop(rule(".wsrow"), "padding");
+  assert(
+    rowPad === null || /^0/.test(rowPad),
+    "the ROW must not own padding, or its ring highlights and then hits nothing: " + rowPad,
+  );
+  // THE FIX, and the geometry: the anchor owns the padding, so the ring is inside the link. THE NUMBERS are the
+  // spacing scale's --sp-2 on every side, and what this assertion is FOR is that they are all on the anchor -
+  // they were a hand-invented 7/8/6 until the scale landed (2026-10-05), and the split, not the three numbers,
+  // is the property.
+  assertEquals(prop(rule(".ws"), "padding"), "var(--sp-2) var(--sp-2) var(--sp-2)");
+  assertEquals(
+    prop(rule(".ws"), "display"),
+    "block",
+    "a block anchor is what makes padding a hit area",
+  );
+  assertEquals(
+    prop(rule(".acts"), "padding"),
+    "0 var(--sp-2) var(--sp-2)",
+    "the strip keeps the row's old side and bottom, on the scale",
+  );
+  assertEquals(
+    prop(rule(".acts"), "margin-top"),
+    null,
+    "...as padding, since the anchor now holds that gap",
+  );
+  // The look is the row's, still: the hover border and the current-row background are where they were.
+  assertEquals(prop(rule(".wsrow"), "border"), "1px solid transparent");
+  assert(prop(rule(".wsrow:hover"), "border-color"), "hover still rings the row");
+  assert(prop(rule(".wsrow.here"), "background"), "the row you are in is still filled");
+
+  // AND THE MARKUP THE RULES DESCRIBE, built by the real script.
+  const { document, byId, make } = fakeDom();
+  byId.set("wslist", make("div"));
+  // `innerWidth` is a PARAMETER, not a global: Deno has no window, and the chrome PANEL_JS now carries
+  // asks how wide the viewport is (onPhone) before it decides whether the list is a drawer or a column.
+  const run = new Function("document", "innerWidth", PANEL_JS + "; return { drawPanel };");
+  const { drawPanel } = run(document, 1280);
+  drawPanel(ROWS, "api");
+  const all = <T extends { children: T[] }>(e: T): T[] => [e, ...e.children.flatMap(all)];
+  const row = byId.get("wslist")!.children[0];
+  const link = row.children[0];
+  assertEquals(link.tag, "a");
+  assertEquals(link.href, "/a/api", "the href is the workspace URL");
+  // NO CLICK HANDLER on the row or the link: middle-click and cmd-click open a new tab because this is an
+  // anchor and nothing intercepts it. A JS handler on the row would have taken that away silently.
+  assertEquals(link.onclick, undefined, "the link navigates, it does not handle clicks");
+  assertEquals(row.onclick, undefined, "and neither does the row");
+  // TWO anchors now, and ONE tab stop. The strip's empty left side is the second one (`.fill`): the same
+  // destination, so a keyboard user and a screen reader must still see one link per row -- hence tabIndex -1
+  // and aria-hidden. This assertion USED to read "exactly one anchor"; the claim changed when the strip's own
+  // line became clickable, and what matters was never the count but the number of ways to reach the row.
+  const anchors = all(row).filter((n) => n.tag === "a");
+  assertEquals(anchors.length, 2, "the link and the strip's fill");
+  assertEquals(
+    anchors.filter((n) => n.getAttribute("tabindex") !== "-1").length,
+    1,
+    "one Tab stop per row: the fill is reachable by mouse only",
+  );
+  const fill = anchors.find((n) => n.className === "fill")!;
+  assert(fill, "the strip's empty side is an anchor");
+  assertEquals(
+    fill.href,
+    link.href,
+    "...to the same workspace, so a click anywhere in the row agrees",
+  );
+  assertEquals(
+    fill.getAttribute("aria-hidden"),
+    "true",
+    "...and announces nothing, being a duplicate",
+  );
+  assertEquals(fill.onclick, undefined, "...and navigates rather than handling clicks");
+  // IN FLOW, NOT AN OVERLAY, and this rule is the whole reason: no z-index exists on this page, so an
+  // absolutely positioned overlay would join the positioned layer and a LATER row's overlay would hit-test
+  // over THIS row's open menu -- the bug photographed on 2026-09-23, wearing a different hat.
+  assertEquals(
+    prop(rule(".acts .fill"), "flex"),
+    "1 1 auto",
+    "it grows into what the buttons leave",
+  );
+  assertEquals(prop(rule(".acts .fill"), "position"), null, "nothing here is positioned");
+  // MEASURED IN A REAL BROWSER, and a DOM test cannot see it: a flex child cannot cover its PARENT'S padding,
+  // so with .acts keeping 8px sides and 8px bottom, elementFromPoint 6px inside the strip answered div.acts --
+  // the reported bug, eight pixels wide. The negative margins are what cover it, so they are a CLAIM, not tidying
+  // - and since 2026-10-05 the claim is DERIVED rather than hand-matched: calc(-1 * var(--sp-2)) is the strip's
+  // own padding negated, so the two cannot drift. A literal -7px here is now a failure, which is what this
+  // assertion is for (the strip's bottom went 7px -> 8px with the scale, and the old literal would have left a
+  // one-pixel strip of div.acts uncovered: the original bug, one pixel wide).
+  assertEquals(
+    prop(rule(".acts .fill"), "margin"),
+    "0 0 calc(-1 * var(--sp-2)) calc(-1 * var(--sp-2))",
+  );
+
+  // EVERYTHING YOU AIM AT IS INSIDE THE LINK: the dot, the name, the status word and the about line.
+  const inside = link.text();
+  // THE NAME, THE STATUS, THE TURNS AND WHEN IT BEGAN — and NOT a directory, which is on every row of one
+  // loomd and said nothing (2026-10-01).
+  for (const part of ["parked", "12 turns", "fix the parser", "began"]) {
+    assertStringIncludes(inside, part);
+  }
+  assert(
+    all(link).some((n) => n.className.split(" ")[0] === "dot"),
+    "the status dot is inside the link too",
+  );
+
+  // AND THE ACTION STRIP IS NOT: a button inside an anchor navigates as well as acting, so the strip is a
+  // SIBLING of the link, and the trigger still opens its menu.
+  const strip = row.children.find((c) => c.className.split(" ")[0] === "acts");
+  assert(strip, "the action strip is a sibling of the link, not a child of it");
+  assert(!all(link).includes(strip), "...and nothing in the link is the strip");
+  assert(all(link).every((n) => n.tag !== "button"), "no button is inside the anchor");
+  const trigger = strip.children.find((c) => c.className.split(" ").includes("dots"))!;
+  assert(trigger, "the trigger is in the strip, after the fill");
+  trigger.onclick!();
+  const reopened = byId.get("wslist")!.children[0].children.find((c) =>
+    c.className.split(" ")[0] === "acts"
+  )!;
+  assert(
+    reopened.children.some((c) => c.className === "sheet"),
+    "the dots trigger still opens the menu",
+  );
+});
+Deno.test("new session: the page starts one WITH the first request, and says why when it cannot", async () => {
+  // **THERE IS NOTHING TO CHOOSE**: the boundary is the loomd workdir (`docs/tracking:
+  // one-library-and-sessions-instead-of-workspaces`, 2026-10-01), so `/` does not browse a directory.
+  // The page's ONE job is to turn what you
+  // typed into a session — LAZILY, so no id exists here until the first send, which is why there is no
+  // address to be at and why two tabs left open on this page make two sessions.
+  //
+  // THE SCRIPT IS FETCHED, not reached for: it lives in the `homePage` template literal, so this runs the
+  // page a browser is actually served.
+  const dir = await Deno.makeTempDir({ prefix: "loomd-newsession-" });
+  const reg = new Registry({
+    indexFile: join(dir, "sessions.json"),
+    // THE LOOMD WORKDIR: where every session this process starts will work, and the one thing the page
+    // says out loud instead of asking.
+    workdir: dir,
+    sessionOptions: () => ({
+      maxContext: DEFAULT_MAX_CONTEXT,
+      workdir: "",
+      provider: "scripted:none",
+      task: "",
+      mode: "interactive",
+    }),
+  });
+  const srv = serveRegistry(reg, 0, { ...AUTH, scope: dir, hostname: "127.0.0.1" });
+  try {
+    const port = (srv.addr as Deno.NetAddr).port;
+    const cookie = await sessionCookie(dir);
+    const get = async (path: string) =>
+      await (await fetch(`http://127.0.0.1:${port}${path}`, { headers: { cookie } })).text();
+    const html = await get("/");
+    const script = await servedScript(html, get);
+    // WHAT THE PAGE SAYS, before anything is typed: the boundary in one sentence, and no picker.
+    assertStringIncludes(html, dir, "the page names the directory a session may read and write");
+    assert(!html.includes('id="dirs"'), "there is no directory browser on it");
+    assert(!html.includes('id="newname"'), "and no folder maker");
+
+    const { document, byId, make } = fakeDom();
+    for (
+      const id of [
+        "menu",
+        "scrim",
+        "panel",
+        "wsbody",
+        "wslist",
+        "panelmsg",
+        "in",
+        "startmsg",
+      ]
+    ) {
+      byId.set(id, make("div"));
+    }
+    // EVERY REQUEST, with its method — because the panel's poll is a GET of the same path this page POSTs
+    // to, and "nothing was sent" has to mean nothing was CREATED.
+    const calls: { url: string; method: string; body?: unknown }[] = [];
+    let answer: unknown = { ok: true, id: "20261001T035309" };
+    const fakeFetch = (url: string, init?: { method?: string; body?: string }) => {
+      calls.push({
+        url,
+        method: init?.method ?? "GET",
+        body: init?.body ? JSON.parse(init.body) : undefined,
+      });
+      return Promise.resolve({
+        status: 200,
+        json: () => Promise.resolve(url === "/sessions" ? answer : []),
+      });
+    };
+    const location = { href: "" };
+    // `innerWidth` for the chrome the panel's script carries, and `setInterval` because the page starts the
+    // panel's poll at load. `localStorage` is left out on purpose: the chrome guards it.
+    const run = new Function(
+      "document",
+      "innerWidth",
+      "fetch",
+      "location",
+      "setInterval",
+      script,
+    );
+    run(document, 1280, fakeFetch, location, () => 0);
+    // A click handler returns nothing, so a test that clicks has to let the microtasks behind `fetch` and
+    // `.json()` run before it looks.
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+
+    const box = byId.get("in")!;
+    // ENTER IS THE PRESS. The bar has no button, so the only way through is the page's own keydown handler —
+    // the composer's rule, which is what a real keyboard exercises.
+    const press = () =>
+      box.onkeydown!({
+        key: "Enter",
+        isComposing: false,
+        keyCode: 13,
+        preventDefault() {},
+      });
+    // AN EMPTY BOX ASKS THE SERVER NOTHING: there is no request to name a session with, and no session to
+    // name. Nothing is started, so nothing is sent.
+    box.value = "   ";
+    press();
+    await tick();
+    assertEquals(
+      calls.filter((c) => c.method === "POST").length,
+      0,
+      "an empty box sends nothing: " + JSON.stringify(calls),
+    );
+
+    // A REFUSAL KEEPS THE WORDS AND SAYS WHY: the box is the only copy of what was typed, so a refusal that
+    // cleared it or navigated anywhere would lose it, and one that said nothing would look like a page that
+    // did not work.
+    answer = { ok: false, reason: "a session starts with a request — type something and send it" };
+    box.value = "try again";
+    press();
+    await tick();
+    await tick();
+    assertEquals(location.href, "", "a refusal navigates nowhere");
+    assertEquals(box.value, "try again", "and leaves what you typed where it is");
+    assertStringIncludes(byId.get("startmsg")!.textContent, "type something", "and says why");
+    assertEquals(byId.get("startmsg")!.className, "err", "in the page's own error style");
+    // NOTHING IS LEFT DISABLED: the box holds no state of its own, and the Enter below proves it is live by
+    // sending what is in it.
+
+    // THE FIRST SEND IS THE CREATION, and it comes LAST here because it is the end of what this rig can do:
+    // a successful start leaves the page in flight to the session it just made, exactly as a browser does.
+    // One POST carrying the text and NOTHING ELSE — no path, because a session does not choose a
+    // directory — and then the move to the id that came back.
+    answer = { ok: true, id: "20261001T035309" };
+    const before = calls.length;
+    box.value = "  fix the flaky\ntest  ";
+    press();
+    await tick();
+    await tick();
+    const sent = calls.slice(before).filter((c) => c.method === "POST");
+    assertEquals(sent.length, 1, "one press, one request: " + JSON.stringify(calls.slice(before)));
+    assertEquals(
+      sent[0].body,
+      { text: "fix the flaky\ntest" },
+      "the text as typed, trimmed, and no path anywhere in the body",
+    );
+    assertEquals(
+      location.href,
+      "/a/20261001T035309",
+      "and the page moves to the session it just made",
+    );
+  } finally {
+    await srv.shutdown();
+    await reg.closeAll();
+    await Deno.remove(dir, { recursive: true }).catch(() => {});
+  }
+});
+/**
+ * THE NEW-SESSION PAGE'S OWN SCRIPT, RUN THE WAY A BROWSER RUNS IT.
+ *
+ * The page at / loads PANEL_JS and its picker and no PAGE_JS at all, so this is the only place the picker's half of
+ * the composer can be driven: the box grows and keeps a draft because the SHARED string carries that
+ * behaviour (Xiaohu, 2026-10-06), not because this page holds a copy of it.
+ *
+ * A FRESH FAKE DOM AND A FRESH EVALUATION PER CALL, with the storage PASSED IN: two calls sharing one Map is
+ * what leaving the page and coming back is, because each load is its own document and the textarea is a new,
+ * empty element every time.
+ */
+function runHome(
+  opts: {
+    store?: Map<string, string>;
+    /** What POST /sessions answers; the default starts a session. */
+    answer?: unknown;
+  } = {},
+) {
+  const store = opts.store ?? new Map<string, string>();
+  const { document, byId, make } = fakeDom();
+  // A TEXTAREA WITH LAYOUT, which is what the page measures: style is where autoGrow writes the height,
+  // scrollHeight is what it grows by, and the bar has a REAL height because what the page reserves under its
+  // content is the bar's own height rather than a guess.
+  const box = Object.assign(make("div"), { style: {} as Record<string, string>, scrollHeight: 21 });
+  const bar = Object.assign(make("div"), { offsetHeight: 62 });
+  const home = Object.assign(make("main"), { style: {} as Record<string, string> });
+  byId.set("in", box);
+  byId.set("bar", bar);
+  byId.set("home", home);
+  for (const id of ["menu", "scrim", "panel", "wsbody", "wslist", "panelmsg", "startmsg"]) {
+    byId.set(id, make("div"));
+  }
+  const calls: { url: string; method: string; body?: unknown }[] = [];
+  let answer: unknown = opts.answer ?? { ok: true, id: "20261006T044503" };
+  const fakeFetch = (url: string, init?: { method?: string; body?: string }) => {
+    calls.push({
+      url,
+      method: init?.method ?? "GET",
+      body: init?.body ? JSON.parse(init.body) : undefined,
+    });
+    return Promise.resolve({
+      status: 200,
+      json: () => Promise.resolve(url === "/sessions" ? answer : []),
+    });
+  };
+  const location = { pathname: "/", href: "" };
+  const script = HOME.match(/<script>([\s\S]*?)<\/script>/)![1];
+  // ONE EVALUATION OF THE PAGE A BROWSER IS SERVED. The panel's chrome resolves addEventListener and
+  // setTimeout from Deno's own globals, exactly as the tests above do; everything the picker itself
+  // reaches for is handed in, including scrollTo -- which syncBarSpace calls, because the box grows into the
+  // room the page reserves under it.
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "innerHeight",
+    "fetch",
+    "location",
+    "setInterval",
+    "localStorage",
+    "scrollTo",
+    script,
+  );
+  run(document, 1280, 800, fakeFetch, location, () => 0, {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+    removeItem: (k: string) => void store.delete(k),
+  }, () => {});
+  return {
+    byId,
+    box,
+    bar,
+    home,
+    location,
+    calls,
+    store,
+    answer: (v: unknown) => void (answer = v),
+  };
+}
+
+/**
+ * THE BOX GROWS ON THE NEW-SESSION PAGE TOO (Xiaohu, 2026-10-06: "on the new session page the composer
+ * height is FIXED - it does not grow when I type several lines").
+ *
+ * WHY IT WAS FIXED, which is the half that must not come back: the height is written by autoGrow, and
+ * autoGrow lived in PAGE_JS, a string this page never loads. Nothing else sets a height, and the sheet only
+ * bounds one (max-height:40vh, web_shell_css.ts), so the box kept the height of its rows=1 attribute and
+ * longer text scrolled inside it.
+ *
+ * NOT A PIXEL VALUE A BROWSER WOULD GIVE: what five lines MEASURE is a font metric, and pinning it here would
+ * be an assertion about the fake. What is asserted is the whole of autoGrow's arithmetic -- it follows the
+ * text, and it stops at 40% of the viewport -- plus the reservation under the page that goes with the bar's
+ * real height. MUTANT: take the composer out of PANEL_JS and the first assertion fails.
+ */
+Deno.test("new session: the box grows with the text and stops at the sheet own ceiling", () => {
+  const p = runHome();
+  assertEquals(p.box.style.height, "21px", "the box comes up sized to its text, not to rows=1");
+  p.box.scrollHeight = 105;
+  p.box.oninput!();
+  assertEquals(p.box.style.height, "105px", "several lines make it taller");
+  assertEquals(
+    p.home.style.paddingBottom,
+    "86px",
+    "and the page reserves the bar real height, not 96px",
+  );
+  p.box.scrollHeight = 5000;
+  p.box.oninput!();
+  assertEquals(
+    p.box.style.height,
+    "320px",
+    "a pasted essay stops at 40% of the viewport (800 here)",
+  );
+  // AND A SHRINK IS FOLLOWED TOO, or the box keeps the height of text that is no longer in it.
+  p.box.scrollHeight = 42;
+  p.box.oninput!();
+  assertEquals(p.box.style.height, "42px", "and it comes back down");
+});
+
+/**
+ * THE PICKER'S DRAFT, AND THE SLOT IT GETS (Xiaohu, 2026-10-06: "if I type something on the new session
+ * page and then open an existing session, what I typed is GONE, although the conversation page remembers its
+ * unfinished message").
+ *
+ * The conversation keeps two sessions apart with one slot each. This page has no session at all, so it needs a
+ * slot no session can have: "loom.draft.new". An id cannot be "new" -- ids are run stamps, 20261006T044503 and
+ * then -2 (registry.ts) -- and that is what makes the name safe rather than merely unused today.
+ *
+ * Three loads sharing one storage, because leaving the page and coming back IS three documents here: every
+ * page is its own URL.
+ */
+Deno.test("new session: a draft typed here survives leaving and coming back, in a slot of its own", () => {
+  const store = new Map<string, string>();
+  const first = runHome({ store });
+  first.box.value = "half a first message";
+  first.box.oninput!();
+  assertEquals(
+    store.get("loom.draft.new"),
+    "half a first message",
+    "the picker has a slot of its own",
+  );
+
+  // AWAY TO A SESSION AND BACK: a new document against the same storage, and the text is in the BOX -- not
+  // merely in storage, which is the weaker claim a storage-only assertion would make.
+  const back = runHome({ store });
+  assertEquals(back.box.value, "half a first message", "and it is back in the box");
+
+  // A SESSION'S DRAFT IS NOT THIS PAGE'S. The key is per conversation, so what is half-written in one
+  // is never offered as the first message of a new one.
+  store.set("loom.draft.20260923T101112", "a session own half-written message");
+  assertEquals(runHome({ store }).box.value, "half a first message", "and not a session draft");
+
+  // THE SENT CASE IS WHY THE SLOT IS DROPPED RATHER THAN KEPT (see the test below), and this is the other
+  // half of the same rule: an EMPTY box drops the key instead of storing an empty string.
+  const emptied = runHome({ store });
+  emptied.box.value = "";
+  emptied.box.oninput!();
+  assertEquals(store.has("loom.draft.new"), false, "an emptied box leaves nothing to restore");
+});
+
+/**
+ * A MESSAGE THAT STARTED A SESSION IS NOT A DRAFT -- the rule the conversation page's send() already follows,
+ * in its own words: "a message already on its way to the agent must not be restored as something still
+ * unsent". The picker drops its slot as it moves to the session it just made. Undo that and the words come
+ * back on the next visit, offering to send the same first message twice.
+ */
+Deno.test("new session: what STARTED a session is not left behind as a draft", async () => {
+  const store = new Map<string, string>();
+  const p = runHome({ store });
+  p.box.value = "fix the flaky test";
+  p.box.oninput!();
+  assertEquals(store.has("loom.draft.new"), true, "typed, so it is kept while it is unsent");
+  const press = () =>
+    p.box.onkeydown!({ key: "Enter", isComposing: false, keyCode: 13, preventDefault() {} });
+  press();
+  // A click handler returns nothing: the test has to let the microtasks behind fetch and .json() run.
+  await new Promise((r) => setTimeout(r, 0));
+  await new Promise((r) => setTimeout(r, 0));
+  assertEquals(
+    p.location.href,
+    "/a/20261006T044503",
+    "the page moves to the session that came back",
+  );
+  assertEquals(
+    store.has("loom.draft.new"),
+    false,
+    "and the words are the session now, not a draft",
+  );
+  assertEquals(runHome({ store }).box.value, "", "so the picker comes back empty");
+
+  // AN ENTER INSIDE A COMPOSITION IS THE IME'S, not a start. That guard is shared now (imeEnter, PANEL_JS),
+  // and this is the page that used to spell it out for itself.
+  const q = runHome({ store });
+  q.box.value = "nihao";
+  q.box.oninput!();
+  q.box.onkeydown!({ key: "Enter", isComposing: true, keyCode: 229, preventDefault() {} });
+  await new Promise((r) => setTimeout(r, 0));
+  assertEquals(
+    q.calls.filter((c) => c.method === "POST").length,
+    0,
+    "an IME own Enter starts nothing",
+  );
+  assertEquals(q.location.href, "", "and navigates nowhere");
+  assertEquals(store.get("loom.draft.new"), "nihao", "the half-composed text stays where it was");
+});
+Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR and STOPS polling", async () => {
+  // The failure any expiring credential brings eventually: the cookie stops being accepted — it expired, a
+  // restart ended the session, or the device was revoked — and the page you left open keeps polling a server
+  // that keeps refusing it.
+  //
+  // **THIS IS THE CASE WHERE THERE IS NOTHING TO SIGN WITH** (2026-10-06). A 401 is no longer a logout: the
+  // panel renews the session with the device key this browser holds (loomd/device_session_js.ts) and stays
+  // where it is. The door is what is left when that is impossible, and this browser holds no key at all -
+  // the empty device store passed below is what makes that the case under test rather than a guess about
+  // Deno's own indexedDB global. The device case and the refused case are the three tests at the end of
+  // this file.
+  //
+  // WOULD BREAK: no redirect and the page is a frozen screenshot of a session you no longer have; no
+  // clearInterval and the redirect is re-assigned every 3 seconds, which browsers treat as a nav loop.
+  // The scope this server runs in: a temp directory, and the same one the index sits in. It decides the
+  // cookie's NAME as well as the picker's root (loomd/auth.ts `cookieName`), so the client below has to mint
+  // against it — which is what a browser does by reading the name out of its jar.
+  const dir = await Deno.makeTempDir({ prefix: "loomd-panel-401-" });
+  const reg = new Registry({
+    indexFile: dir + "/ws.json",
+    sessionOptions: () => ({
+      workdir: "",
+      provider: "scripted:none",
+      task: "",
+      mode: "interactive",
+      maxContext: DEFAULT_MAX_CONTEXT,
+    }),
+  });
+  const srv = serveRegistry(reg, 0, { ...AUTH, scope: dir, hostname: "127.0.0.1" });
+  try {
+    const port = (srv.addr as Deno.NetAddr).port;
+    const html = await (await fetch(`http://127.0.0.1:${port}/pairing`)).text();
+    assert(
+      html.includes('id="digits"'),
+      "the door we are about to be sent to is the page that mints a session",
+    );
+
+    const cookie = await sessionCookie(dir);
+    const get = async (path: string) =>
+      await (await fetch(`http://127.0.0.1:${port}${path}`, { headers: { cookie } })).text();
+    const page = await get("/");
+    const script = await servedScript(page, get);
+
+    const { document, byId, make } = fakeDom();
+    // THE NEW-SESSION PAGE'S OWN ELEMENTS, which its script wires at load: the box and the line a refusal
+    // goes in (`homePage`) — no button, because Enter is the send there exactly as it is on a composer. The
+    // panel's are here too, because PANEL_JS runs first.
+    for (
+      const id of [
+        "menu",
+        "scrim",
+        "panel",
+        "wsbody",
+        "wslist",
+        "panelmsg",
+        "in",
+        "startmsg",
+      ]
+    ) {
+      byId.set(id, make("div"));
+    }
+    let href = "";
+    let cleared = 0;
+    const location = {
+      pathname: "/a/api",
+      search: "",
+      get href() {
+        return href;
+      },
+      set href(v: string) {
+        href = v;
+      },
+    };
+    // Every fetch refuses, exactly as a server with a forgotten cookie does.
+    const fetch401 = () =>
+      Promise.resolve({ status: 401, json: () => Promise.reject(new Error("not JSON")) });
+    const timers: number[] = [];
+    const fn = new Function(
+      "document",
+      "innerWidth",
+      "fetch",
+      "location",
+      "setInterval",
+      "clearInterval",
+      "setTimeout",
+      "WebSocket",
+      "addEventListener",
+      "innerHeight",
+      "scrollY",
+      "scrollTo",
+      "indexedDB",
+      script,
+    );
+    fn(
+      document,
+      1280,
+      fetch401,
+      location,
+      (_f: unknown, _ms: number) => {
+        timers.push(7);
+        return 7;
+      },
+      (_id: number) => cleared++,
+      () => 0,
+      class {},
+      () => {},
+      800,
+      0,
+      () => {},
+      deviceStore(new Map()),
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    assertEquals(href, "/pairing?next=%2Fa%2Fapi", "sent to the form, carrying where we were");
+    assertEquals(cleared, 1, "and the poll stopped, so it cannot re-navigate every 3 seconds");
+  } finally {
+    await srv.shutdown();
+  }
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// THE PANEL'S SHEET: ONE string for every page, and no width-dependent layout inside it.
+//
+// `/` and `/a/<id>` reach the list the same way -- the control, the drawer and the scrim -- so what is
+// pinned here is that the panel's own sheet is width-free and that both pages are styled by the same
+// bytes.
+//
+// They still read the CSS the way a BROWSER does -- which rules apply AT A WIDTH -- rather than asserting
+// that a file contains something. That is what catches the mutant: a media query dropped means the rules
+// only one width should get apply at every width, and a test that only looked at 390px would see nothing
+// wrong.
+/**
+ * The CSS that applies at one viewport width: the top-level rules, plus the body of every max-width media
+ * block that includes that width, in source order.
+ *
+ * A real cascade is not needed and not attempted -- `prop` below asks about EXACT selectors, so specificity
+ * never comes into it. What is needed is the media query, because that is the whole subject.
+ */
+function cssAt(css: string, width: number): string {
+  const clean = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  let out = "";
+  let i = 0;
+  while (i < clean.length) {
+    const at = clean.indexOf("@media", i);
+    if (at < 0) {
+      out += clean.slice(i);
+      break;
+    }
+    out += clean.slice(i, at);
+    const open = clean.indexOf("{", at);
+    const cond = clean.slice(at + "@media".length, open);
+    let depth = 0;
+    let j = open;
+    for (; j < clean.length; j++) {
+      if (clean[j] === "{") depth++;
+      else if (clean[j] === "}" && --depth === 0) break;
+    }
+    const max = /max-width:\s*(\d+)px/.exec(cond);
+    // Deliberately not tolerant: a min-width or a feature query added later must make this test fail rather
+    // than be silently ignored, because an ignored query is an assertion about the wrong stylesheet.
+    assert(max, "only max-width media queries are understood here: " + cond);
+    // ITS EXACT COMPLEMENT too, which is how the desktop-only sidebar rail is scoped (loomd/web.ts).
+    const not = /^\s*not all and \(max-width:\s*\d+px\)\s*$/.test(cond);
+    assert(not || /^\s*\(max-width:\s*\d+px\)\s*$/.test(cond), "unknown media query: " + cond);
+    if (not ? width > Number(max[1]) : width <= Number(max[1])) out += clean.slice(open + 1, j);
+    i = j + 1;
+  }
+  return out;
+}
+
+/** The winning value of one property for one EXACT selector — last declaration wins, as in CSS. */
+function prop(css: string, selector: string, name: string): string | null {
+  let value: string | null = null;
+  const rules = /([^{}]+)\{([^}]*)\}/g;
+  let m: RegExpExecArray | null;
+  while ((m = rules.exec(css)) !== null) {
+    if (!m[1].split(",").map((s) => s.trim()).includes(selector)) continue;
+    for (const decl of m[2].split(";")) {
+      const [k, ...v] = decl.split(":");
+      if (k.trim() === name) value = v.join(":").trim();
+    }
+  }
+  return value;
+}
+
+Deno.test("panel: ONE sheet — both pages ship the same CSS, and the panel's own rules hold at any width", () => {
+  // THE TWO PROPERTIES THE BANNER'S TEST WAS REPLACED WITH (decisions 5 and 1): the panel's own sheet has no
+  // phone layout left in it at all, and `/` and `/a/<id>` are styled by the same bytes -- one sheet is what
+  // stops the two pages drifting, and the drift is exactly what the banner was.
+  //
+  // WOULD BREAK: a second sheet reopened on either page (the byte comparison below is what notices); the
+  // panel's own sheet regaining a breakpoint, which would give a phone a layout nothing else knows about;
+  // the banner or the attribute that drove it coming back into the CSS.
+  const phone = cssAt(PANEL_CSS, 390);
+  const desk = cssAt(PANEL_CSS, 1200);
+  assertEquals(prop(phone, "#panel", "position"), "fixed", "the panel is one box at every width");
+  assertEquals(prop(phone, "#panel", "width"), "248px", "and a phone sees that same box");
+  assertEquals(prop(desk, "#panel", "position"), "fixed", "a desktop's column, unchanged");
+  assertEquals(
+    prop(desk, "#panel h2", "display"),
+    null,
+    "the heading is never hidden for a banner",
+  );
+  assertEquals(prop(phone, "#panel h2", "display"), null, "at either width");
+  assert(!/@media/.test(PANEL_CSS), "no breakpoint is left in the panel's own sheet");
+  assert(
+    !/panelbar|data-open/.test(PANEL_CSS),
+    "and no trace of the banner or of the attribute that used to drive it",
+  );
+
+  // BYTE FOR BYTE, one <style> block on both pages: the theme, the panel, the chrome, and each page's own
+  // rules. A second sheet anywhere makes these differ, which is the assertion the drift cannot survive.
+  const styleOf = (html: string) =>
+    html.slice(html.indexOf("<style>") + 7, html.indexOf("</style>"));
+  assert(styleOf(PAGE).length > 1000, "the conversation page has a style block to compare");
+  assertEquals(styleOf(HOME), styleOf(PAGE), "one sheet, served by both pages");
+  // AND THE RULES EACH PAGE ACTUALLY NEEDS ARE IN IT: one only `/` matches, one only the conversation page
+  // matches. Without this, "the same sheet" could be satisfied by a sheet that had dropped one of them.
+  assertStringIncludes(
+    styleOf(HOME),
+    "main { padding:var(--sp-5) var(--sp-4) var(--sp-5) 264px }",
+    "the home page's column (the 264px is the one sp-keep offset)",
+  );
+  assertStringIncludes(styleOf(HOME), ".welcome {", "and its greeting");
+  assertStringIncludes(styleOf(HOME), "#log { padding-left:264px }", "the transcript's column");
+  assertStringIncludes(styleOf(HOME), "#top { position:fixed", "and the one row both pages have");
+  // AND THE SHEET PARSES AS A WHOLE, which is not paranoia: a stray closing brace costs MORE than the rule it
+  // follows. Chrome's error recovery ends the rule list there, so every rule after it silently stops applying
+  // -- measured 2026-09-30 in headless Chrome, where one `}` left behind by the banner's deletion took #log's
+  // 264px column with it (computed padding-left: 0px) and NOTHING in the suite noticed, because no test can
+  // see a stylesheet from here. Two counts are the cheapest thing that can.
+  const sheet = styleOf(HOME).replace(/\/\*[\s\S]*?\*\//g, "");
+  assertEquals(
+    (sheet.match(/\{/g) ?? []).length,
+    (sheet.match(/\}/g) ?? []).length,
+    "the sheet's braces balance: one left over silently kills every rule after it",
+  );
+});
+Deno.test("panel: PANEL_JS alone is a working list — ☰ works the drawer, and the scrim, a row and Esc close it", () => {
+  // THE HOME PAGE'S CONTRACT (decisions 7 and 10) AND THE PHONE'S BEHAVIOUR, in one test: `/` loads PANEL_JS
+  // and its own picker and NOTHING ELSE, so everything the list needs -- the control, the drawer state, the
+  // scrim, the link walk, Esc -- has to live in the panel's script. This used to be the BANNER's test: the
+  // banner was the home page's only way into the list, and this is the control that replaced it on BOTH pages.
+  //
+  // WOULD BREAK: the chrome left behind in web_page_js.ts (nothing here would fire -- this runs PANEL_JS
+  // alone); a control that does not write body data-drawer (the CSS never uncovers the drawer); aria-expanded
+  // or the label not following the state (drawn but not announced); the scrim, the link walk or Esc dropped,
+  // which is a drawer you cannot get out of.
+  //
+  // AND IT REACHES FOR NOTHING ONLY THE CONVERSATION HAS: the app panel's frame, its tab strip and #where
+  // are on one page only, and this string loads on three (both of the pages in this file, and /settings).
+  for (const id of ["app", "appframe", "tabs", "where", "appclose"]) {
+    assert(
+      !PANEL_JS.includes('"' + id + '"'),
+      "PANEL_JS must not reach for #" + id + ", which only the conversation page has",
+    );
+  }
+  // THE BOX IS THE EXCEPTION, AND IT IS THE POINT (2026-10-06). #in and the bar it sits in are on BOTH pages
+  // that have a composer, so the behaviour they need -- the growth, the draft, the IME rule -- used to be
+  // written into PAGE_JS, which the picker page never loads: Xiaohu reported a box on / that did not grow
+  // and a draft that was gone the moment he opened a session. It is in THIS string now, and what keeps
+  // loading it alone safe is that every use is guarded -- which is not a claim about the text: the run just
+  // below points it at a fake DOM with NONE of those elements in it, so an unguarded inp. or bar. would
+  // throw there before a single drawer assertion could pass.
+  for (const fn of ["autoGrow", "saveDraft", "edited", "imeEnter"]) {
+    assertStringIncludes(
+      PANEL_JS,
+      "function " + fn + "(",
+      fn + " is in the string BOTH pages inline",
+    );
+  }
+  // ONE IMPLEMENTATION: the composer appears once in the page the conversation is served, so a copy left
+  // behind in PAGE_JS fails here rather than drifting quietly.
+  assertEquals(
+    PAGE.split("function autoGrow(").length - 1,
+    1,
+    "one autoGrow in the whole page script",
+  );
+  const store = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+    removeItem: (k: string) => void store.delete(k),
+  };
+  const { document, byId, make, fire } = fakeDom();
+  // #appmenu IS HERE because the app menu is one of the drawer exits now: a pick there closes it, and
+  // the two assertions below are what say so.
+  for (const id of ["menu", "panel", "scrim", "wslist", "panelmsg", "appmenu"]) {
+    byId.set(id, make("div"));
+  }
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "localStorage",
+    PANEL_JS + "; return { drawPanel };",
+  );
+  const { drawPanel } = run(document, 390, storage); // a phone: the list is a DRAWER, not a column
+  const menu = byId.get("menu")!;
+  const body = document.body;
+
+  // CLOSED AT REST, which is the whole value of the drawer on a phone: the page gets the screen and the list
+  // is one tap away rather than in the way. Nothing in the markup opens it.
+  assertEquals(body.dataset.drawer, "closed", "a phone starts closed");
+  assertEquals(menu.getAttribute("aria-expanded"), "false", "and the control says so");
+  assertEquals(menu.title, "Show the session list", "and says what a press will do");
+
+  menu.onclick!();
+  assertEquals(body.dataset.drawer, "open", "the control opens it");
+  assertEquals(menu.getAttribute("aria-expanded"), "true", "announced as open");
+  assertEquals(menu.title, "Hide the session list", "and what a second press will do");
+  assertEquals(menu.getAttribute("aria-label"), menu.title, "the same words to a screen reader");
+
+  // THE SCRIM closes it, and a tap on it does not move the caret out of whatever you were writing.
+  let cancelled = false;
+  byId.get("scrim")!.onmousedown!({ preventDefault: () => void (cancelled = true) });
+  assert(cancelled, "a tap on the scrim does not move focus off the composer");
+  byId.get("scrim")!.onclick!();
+  assertEquals(body.dataset.drawer, "closed", "the scrim closes it");
+
+  // CHOOSING A WORKSPACE closes it: any link in the panel. The walk starts at what was clicked and stops at
+  // the panel, so the row's dots button -- which is not a link -- leaves the drawer where it is.
+  menu.onclick!();
+  drawPanel(ROWS, null);
+  const link = byId.get("wslist")!.children[0].children[0];
+  assertEquals(link.href, "/a/api", "precondition: a row is a link to its workspace");
+  (byId.get("panel")!.onclick as (e: unknown) => void)({ target: link });
+  assertEquals(body.dataset.drawer, "closed", "a link in the panel closes it");
+
+  // AND A PICK IN THE APP MENU IS THE SAME EXIT -- which it was not until 2026-10-09. #appmenu is NOT
+  // inside #panel, so it was never bound: a tab clicked there switched the app UNDER a drawer that stayed
+  // open, and the scrim (fixed, --bg at 70%) went on covering the app that had just arrived. Xiaohu read
+  // that as "the board is grey", and a reload cleared it because a phone STARTS closed.
+  //
+  // WHAT A FINGER LANDS ON IS THE LABEL INSIDE THE ANCHOR, not the anchor: the tab below is clicked at the
+  // span, which is what makes the walk UP do the finding. The separator is the dots button on a row again
+  // -- not a choice, so it must leave the drawer where it is.
+  menu.onclick!();
+  const appMenu = byId.get("appmenu")!;
+  const sep = make("div");
+  const tab = make("a");
+  tab.href = "/a/api/app/viewer";
+  const tabLabel = make("span");
+  tab.appendChild(tabLabel);
+  appMenu.appendChild(sep);
+  appMenu.appendChild(tab);
+  assertEquals(tab.getAttribute("href"), "/a/api/app/viewer", "precondition: a tab is a link");
+  (appMenu.onclick as (e: unknown) => void)({ target: sep });
+  assertEquals(body.dataset.drawer, "open", "the separator is not a choice: the drawer stays");
+  (appMenu.onclick as (e: unknown) => void)({ target: tabLabel });
+  assertEquals(body.dataset.drawer, "closed", "a tab in the app menu closes the drawer");
+
+  // ESC, and ONLY while it is open: the composer and the agent card have an Escape of their own.
+  menu.onclick!();
+  assertEquals(body.dataset.drawer, "open", "open again");
+  fire("keydown", { key: "a" });
+  assertEquals(body.dataset.drawer, "open", "another key is not Esc");
+  fire("keydown", { key: "Escape" });
+  assertEquals(body.dataset.drawer, "closed", "Esc closes it");
+  fire("keydown", { key: "Escape" });
+  assertEquals(body.dataset.drawer, "closed", "and with it shut, Esc changes nothing");
+  assertEquals(store.size, 0, "and a phone remembers NOTHING about the drawer, deliberately");
+
+  // AND THE SAME STRING DOES THE DESKTOP, with no PAGE_JS either: body data-side, which the sheet turns into
+  // "no column" and gives the width back to the page (the home page's own `main` rule is in that same sheet).
+  // A STORE OF ITS OWN, not the process's: Deno HAS a working localStorage (measured: it answered 'hidden'
+  // from a previous run of this very file), and a remembered state nobody chose is how this assertion would
+  // pass or fail for the wrong reason. The disk-history lane injects one for the same reason.
+  const desk = fakeDom();
+  for (const id of ["menu", "panel", "scrim", "wslist", "panelmsg"]) {
+    desk.byId.set(id, desk.make("div"));
+  }
+  const deskRun = new Function(
+    "document",
+    "innerWidth",
+    "localStorage",
+    PANEL_JS + "; return { drawPanel };",
+  );
+  deskRun(desk.document, 1280, storage);
+  assertEquals(desk.document.body.dataset.side, "open", "shown by default on a desktop");
+  desk.byId.get("menu")!.onclick!();
+  assertEquals(desk.document.body.dataset.side, "hidden", "the control hides the column");
+  // The chrome shuts the drawer at load on EVERY page -- that is the phone's starting state, and the markup
+  // carries no attribute for it -- so what a desktop must never do is OPEN one: its control writes data-side
+  // and leaves the drawer where the load put it.
+  assert(
+    desk.document.body.dataset.drawer !== "open",
+    "a desktop never opens the drawer, before or after the press",
+  );
+  assertEquals(store.get("loom.side"), "hidden", "and the choice is remembered as loom.side");
+  // A RELOAD COMES BACK TO IT: the same store, a fresh page, nothing clicked.
+  const again = fakeDom();
+  for (const id of ["menu", "panel", "scrim", "wslist", "panelmsg"]) {
+    again.byId.set(id, again.make("div"));
+  }
+  new Function("document", "innerWidth", "localStorage", PANEL_JS)(again.document, 1280, storage);
+  assertEquals(again.document.body.dataset.side, "hidden", "a reload keeps the column you hid");
+});
+// ---------------------------------------------------------------------------------------------------------
+// THE LIFECYCLE VERBS, driven from the panel against a REAL server.
+//
+// Xiaohu: "on loomd, how do we stop a session? or reset a session?" -- and until this landed the answer was
+// that you could not, from the UI. /stop, /forget and /clear have been in the server since d11f5de with
+// route tests each, and NO page JS called any of them: the only control a page had was the stop button on a
+// conversation, which sends an interrupt and is a different verb.
+//
+// So these tests are not about the routes (tests/loomd_routes_test.ts owns those). They are about the PANEL
+// being able to reach them: a control per verb, found on the row by the words a person would read, activated
+// the way a click activates it, and then the EFFECT checked on the server and on disk.
+
+/** A real server, a real registry, and a workspace with a conversation in it for CLEAR to archive. */
+async function withPanel(
+  fn: (c: {
+    reg: Registry;
+    base: string;
+    cookie: string;
+    ws: { id: string; path: string };
+    other: { id: string; path: string };
+    convo: string;
+  }) => Promise<void>,
+): Promise<void> {
+  const scope = await Deno.makeTempDir({ prefix: "loomd-verbs-" });
+  const script = join(scope, "s.json");
+  await Deno.writeTextFile(
+    script,
+    JSON.stringify(Array.from({ length: 8 }, () => ({ final: "ACK" }))),
+  );
+  const reg = new Registry({
+    indexFile: join(scope, "index.json"),
+    // THE LOOMD WORKDIR: every session this registry adopts works here (2026-10-01).
+    workdir: scope,
+    sessionOptions: () => ({
+      maxContext: DEFAULT_MAX_CONTEXT,
+      workdir: "",
+      provider: "scripted:" + script,
+      task: "",
+      mode: "interactive",
+    }),
+  });
+  const mk = (name: string) => {
+    const path = join(scope, name);
+    Deno.mkdirSync(path, { recursive: true });
+    const r = reg.create(path);
+    if (!r.ok) throw new Error(r.reason);
+    return { id: r.sess.id, path };
+  };
+  const ws = mk("api");
+  const other = mk("web");
+  // A CONVERSATION ON DISK, so delete has something to archive. In the folder named after the session — the
+  // id IS the folder name (`Registry.conversationFile`), which is what lets two sessions share a directory.
+  const convo = join(ws.path, ".loom", "sessions", ws.id, "conversation.jsonl");
+  await Deno.mkdir(join(ws.path, ".loom", "sessions", ws.id), { recursive: true });
+  await appendSession(convo, [{ role: "user", from: "human", content: "remember me" }]);
+  const srv = serveRegistry(reg, 0, { ...AUTH, scope });
+  const base = "http://127.0.0.1:" + (srv.addr as Deno.NetAddr).port;
+  try {
+    await fn({ reg, base, cookie: await sessionCookie(scope), ws, other, convo });
+  } finally {
+    await srv.shutdown();
+    await reg.closeAll();
+    await Deno.remove(scope, { recursive: true }).catch(() => {});
+  }
+}
+
+/**
+ * THE ARCHIVE A CONVERSATION BECAME, found BESIDE it rather than read out of the notice.
+ *
+ * That is the change of 2026-10-06 stated as a test: the panel's notice reports what CHANGED, so a test that
+ * parsed the archive's path out of the notice would be asserting the very thing Xiaohu took out ("the side
+ * panel is not the log"). The file is what makes "it can be read back" true, and it is found where the server
+ * puts it (`archiveSession`: deleted-<stamp>.jsonl beside the conversation, in the session's own folder).
+ */
+function archivedBeside(convo: string): string | undefined {
+  const dir = join(convo, "..");
+  const found: string[] = [];
+  for (const entry of Deno.readDirSync(dir)) {
+    if (entry.name.startsWith("deleted-") && entry.name.endsWith(".jsonl")) {
+      found.push(join(dir, entry.name));
+    }
+  }
+  return found.sort().pop();
+}
+
+/**
+ * The panel script, wired to a REAL server: the same `fetch` a browser would make, minus the cookie jar.
+ *
+ * Not a fake fetch (the picker test above uses one, because there the CONTRACT is the thing). Here the point
+ * is that activating a control changes the server, so anything less than a real request could pass while the
+ * button pointed at the wrong verb -- which is the mutant that matters most.
+ */
+function panelAgainst(base: string, cookie: string, confirmAnswer = true) {
+  const { document, byId, make, fire } = fakeDom();
+  // `menu` is one of them now: PANEL_JS wires the list control at load, and a rig without it would run the
+  // panel without the chrome the home page depends on.
+  for (const id of ["panel", "menu", "wsbody", "wslist", "panelmsg"]) byId.set(id, make("div"));
+  const asked: string[] = [];
+  const location = { href: "" };
+  const fetcher = (path: string, init?: RequestInit) =>
+    fetch(base + path, { ...init, headers: { ...(init?.headers ?? {}), cookie } });
+  const confirmer = (text: string) => {
+    asked.push(text);
+    return confirmAnswer;
+  };
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "fetch",
+    "location",
+    "confirm",
+    PANEL_JS + "; return { drawPanel, refreshPanel };",
+  );
+  const { drawPanel, refreshPanel } = run(document, 1280, fetcher, location, confirmer);
+  // THE DIALOG IS THE RENAME'S OWN, and a test finds it from the BODY: it is not in the list, and the fake
+  // answers getElementById only for the ids a rig registered.
+  return {
+    document,
+    byId,
+    drawPanel,
+    refreshPanel,
+    asked,
+    location,
+    fire,
+    dialog: () => renameDialog(document.body as unknown as ActEl),
+  };
+}
+
+/** A node of the fake DOM, as much of one as these tests touch. `disabled` is set by the page, not the fake. */
+interface ActEl {
+  tag: string;
+  className: string;
+  textContent: string;
+  title: string;
+  disabled?: boolean;
+  /** The rename DIALOG's field: its text, and the handlers the page wires on it. */
+  value: string;
+  href: string;
+  /**
+   * ATTRIBUTES AND A PARENT, both of which the rename dialog is read by: the ids it sets (`getAttribute` is
+   * the only way back to them — the fake keeps attributes and plain properties apart, as a browser does) and
+   * the body it is appended to, which is the whole reason nothing can size its field.
+   */
+  getAttribute: (k: string) => string | null;
+  parentNode?: ActEl | null;
+  /**
+   * FOCUS AND SELECTION, which the rename dialog asks its field for a tick after it opens, and `disabled`
+   * set by the page on a control that is waiting on something.
+   */
+  focus?: () => void;
+  select?: () => void;
+  /** Where the field is scrolled to; the dialog puts it back at the head of the name (see openRenameModal). */
+  scrollLeft?: number;
+  /** Text as a person would read it: the node's own plus everything under it (the fake DOM has `text`). */
+  text: () => string;
+  oninput?: (e?: unknown) => void;
+  onkeydown?: (e: {
+    key?: string;
+    keyCode?: number;
+    isComposing?: boolean;
+    preventDefault: () => void;
+  }) => void;
+  /**
+   * A press carrying WHERE it happened, because one handler looks at that: a sheet item yields to a press
+   * aimed past the sheet. `onclick!()` with no event is how every other test presses -- a keyboard press,
+   * which has no point to aim with -- and it stays valid on purpose.
+   */
+  onclick?: (e?: { clientX?: number; clientY?: number; detail?: number }) => void;
+  /**
+   * THE RENAME DIALOG'S SCRIM, and the phase that matters for it: a mousedown is what moves the caret, so the
+   * scrim cancels it and the field keeps the focus -- and the press itself closes nothing.
+   */
+  onmousedown?: (e: { preventDefault: () => void }) => void;
+  children: ActEl[];
+}
+
+/** Every node under one, in document order: how a test finds the rename DIALOG's field and its buttons. */
+function under(root: ActEl): ActEl[] {
+  return [root, ...root.children.flatMap(under)];
+}
+
+/** The ⋯ trigger, which is all a row shows until someone opens it. */
+function dots(row: ActEl) {
+  const acts = row.children.find((c) => c.className.split(" ")[0] === "acts");
+  assert(acts, "the row has an action strip");
+  const d = acts.children.find((b) => b.className.includes("dots"));
+  assert(d, "the row offers a ⋯ trigger");
+  return { acts, d };
+}
+
+/**
+ * THE RENAME DIALOG, as the script builds it: ONE node at the END of <body>, shown or shut.
+ *
+ * It is NOT found with `getElementById`, on purpose: the fake document answers only for the ids a test
+ * registered, and this node is created by the script. Nor is it found under the ROW — that is the whole
+ * change of 2026-10-02, so a test that looked there would be asserting the bug back.
+ */
+function renameDialog(body: ActEl) {
+  const scrim = under(body).find((n) => n.className.split(" ")[0] === "renamescrim");
+  const inside = scrim ? under(scrim) : [];
+  const card = inside.find((n) => n.className === "renamecard");
+  return {
+    scrim,
+    card,
+    /** Shown or shut: the class the script toggles, and why it is a class is in PANEL_CSS. */
+    shown: !!scrim && scrim.className.split(" ").indexOf("shut") < 0,
+    box: inside.find((n) => n.className === "rename"),
+    label: inside.find((n) => n.getAttribute("id") === "renamelabel"),
+    buttons: card ? under(card).filter((n) => n.tag === "button") : [],
+  };
+}
+/**
+ * The control a person would click, found by the words on it — now behind the row's ⋯ menu, which this opens
+ * if it is shut.
+ *
+ * It takes a GETTER for the row and not the row, and that is the whole reason this helper exists: opening the
+ * menu calls drawPanel, which empties #wslist and rebuilds every row, so any element the caller was holding
+ * is stale the moment the trigger is pressed. A test written against the old node passes while asserting
+ * about a row that is no longer on the page.
+ */
+function control(getRow: () => ActEl, label: string) {
+  if (!dots(getRow()).acts.children.some((c) => c.className === "sheet")) {
+    dots(getRow()).d.onclick!();
+  }
+  const sheet = dots(getRow()).acts.children.find((c) => c.className === "sheet");
+  assert(sheet, "the ⋯ trigger opens a menu");
+  return sheet.children.find((b) => b.textContent === label);
+}
+
+/**
+ * THE ROW OF ONE SESSION, FOUND BY THE IDENTITY THE PAGE PUT ON IT — never by an index into a list.
+ *
+ * THE DEFECT THIS REPLACES (card t20261009-220526-0065; measured: ONE full-file run in 64). The lookup
+ * used to read `…filter((n) => n.className !== "wsgap")[c.reg.list().findIndex((r) => r.id === id)]`:
+ * the registry is asked WHERE a session is, and that many rows are taken along the DOM. But the DOM is a
+ * drawing of an EARLIER list, and `list()` is ordered running-first (`registry.ts`, `key`), so the moment
+ * a stop lands the two rows trade places IN THE LIST while the panel has not redrawn: the index is then the
+ * OTHER session's row — whose menu is open and whose control reads 'stopping…'. `control(…, "stop agent")`
+ * answered `undefined`, and the failure was "Cannot read properties of undefined (reading 'onclick')",
+ * naming neither the row nor the reason.
+ *
+ * THE IDENTITY IS ON THE NODE: every control in a row carries `data-focus="<session id> …"`
+ * (`web_panel_js.ts`), and the ⋯ trigger's is `"<id> dots"`. No redraw and no reordering can move that.
+ *
+ * It fails LOUD when no row carries the id: which id was asked for, and which ids the panel IS showing.
+ */
+function rowFor(list: { children: ActEl[] }, id: string): ActEl {
+  const rows = list.children.filter((n) => n.className !== "wsgap");
+  const shown = (row: ActEl) =>
+    under(row).find((n) => (n.getAttribute("data-focus") ?? "").endsWith(" dots"))
+      ?.getAttribute("data-focus")?.replace(/ dots$/, "") ?? "(a row with no trigger)";
+  const found = rows.find((row) =>
+    under(row).some((n) => n.getAttribute("data-focus") === id + " dots")
+  );
+  assert(
+    found,
+    "no row for session " + id + " — the panel is showing: " + rows.map(shown).join(", "),
+  );
+  return found;
+}
+
+/**
+ * PRESS THE CONTROL A PERSON WOULD CLICK, and where it is not there say WHICH menu was open and WHAT it
+ * offered. `control` answers `undefined` on purpose — a closed row has no 'stop agent', and one test
+ * asserts exactly that — so an absent control where one IS PRESSED has to become a sentence here. The
+ * shape it replaces, `control(…).onclick!()`, says only "Cannot read properties of undefined (reading
+ * 'onclick')" — which is what this card's red said.
+ */
+async function press(getRow: () => ActEl, label: string, on: string): Promise<void> {
+  const found = control(getRow, label);
+  assert(
+    found,
+    "no '" + label + "' to press on " + on + " — the menu it was looked for in offers " +
+      offeredInMenu(getRow),
+  );
+  await found.onclick!();
+}
+
+/** The words on the open menu of one row: for a failure message that says who was not ready. */
+function offeredInMenu(getRow: () => ActEl): string {
+  const sheet = dots(getRow()).acts.children.find((c) => c.className === "sheet");
+  return sheet
+    ? sheet.children.map((b) => "'" + b.textContent + "'").join(", ")
+    : "(no menu is open)";
+}
+
+/**
+ * WAIT FOR THE EFFECT, NOT FOR THE CLOCK (2026-10-09).
+ *
+ * `onclick` CANNOT be awaited for the panel's round trip: the shipped handler calls `runPanelVerb(...)`
+ * and drops its promise (`loomd/web_panel_js.ts:504`), so a press is followed by a fixed `setTimeout(…, 80)`
+ * and the verdict becomes a measurement of THIS MACHINE. MEASURED by putting that constant back to 0: this
+ * test fails at `and the page whose agent it was returns to the picker` in 95ms, on an otherwise idle
+ * machine — the same failure the card saw about one run in fifteen. Stopping an agent and deleting a
+ * session are the slowest things this panel does.
+ *
+ * The bound is a HANG DETECTOR, not a deadline: a panel that never lands still fails, at the assertion
+ * that names what did not happen — the assertions are unchanged, only the moment of looking is.
+ */
+async function until(what: () => boolean, ms = 2_000): Promise<void> {
+  const deadline = Date.now() + ms;
+  while (!what() && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+}
+
+Deno.test("panel: every lifecycle verb has a control, and activating it does the thing", async () => {
+  // ONE CONTROL PER VERB, and the EFFECT is what is asserted -- the row leaving the panel, the conversation
+  // emptied with its archive on disk, the agent closed. A test that only found the buttons would pass with
+  // all three wired to the same route.
+  //
+  // WOULD BREAK: any control missing, any control pointing at another verb (checked by mutation, below), a
+  // delete that reports nothing on the page you stay on, or forget taking the conversation with it.
+  await withPanel(async (c) => {
+    // AN OPEN AGENT, because stopping one is only offered for an agent that is running -- and because a stop
+    // that closed nothing would look identical to a stop that worked.
+    await c.reg.open(c.ws.id);
+    const p = panelAgainst(c.base, c.cookie);
+    const rows = await (await fetch(c.base + "/sessions", { headers: { cookie: c.cookie } }))
+      .json();
+    p.drawPanel(rows, c.ws.id);
+    const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
+
+    // THE CONTROLS EXIST, on the row, saying what they do. The pair reads at a glance as Interrupt (the
+    // item the same menu puts above) and "stop agent", and they must not read the same: Interrupt ends the
+    // TURN in flight and leaves the agent running, while this one ends the PROCESS. Both used to lead with
+    // "stop", which is the ambiguity these two words buy back.
+    const open = () => rowOf(c.ws.id);
+    assert(control(open, "stop agent"), "a running agent can be stopped from its row");
+    assert(control(open, "delete"), "and the session deleted");
+    assertStringIncludes(
+      control(open, "stop agent")!.title,
+      "conversation is KEPT",
+      "and the ambiguous one says what it is not",
+    );
+    // A CLOSED workspace is not offered a stop, because there is nothing to stop.
+    assertEquals(
+      control(() => rowOf(c.other.id), "stop agent"),
+      undefined,
+      "no stop on a workspace with no agent running",
+    );
+
+    // STOP: the agent is closed and the row stays -- and because this IS the session the page is watching,
+    // it also goes back to the picker. Both halves have a test of their own below.
+    await control(open, "stop agent")!.onclick!();
+    // THE LAST OBSERVABLE OF THE WHOLE PRESS: the stop landed AND the page went back to the picker. Both
+    // assertions below it then read a finished interaction instead of a lucky one.
+    await until(() => p.location.href === "/");
+    assertEquals(c.reg.list().find((w) => w.id === c.ws.id)!.open, false, "the agent is closed");
+    assert(c.reg.list().some((w) => w.id === c.ws.id), "and the row is still there");
+    assertEquals(p.location.href, "/", "and the page whose agent it was returns to the picker");
+
+    // DELETE: THE ONLY DESTRUCTIVE CONTROL, and it absorbed the pair that used to be here. `forget` took
+    // the row and left the conversation where it was, because opening the folder brought it back; `clear`
+    // emptied the conversation and kept the row for somebody who wanted to keep typing. A session is
+    // CREATED rather than opened, so the pair collapses into one verb: the row goes, the agent is stopped,
+    // and the conversation is ARCHIVED -- the file is named in the CONFIRMATION, before the act, and the
+    // notice afterwards says only that the session went (2026-10-06).
+    //
+    // WOULD BREAK: a delete wired to the old forget route (the row goes and the conversation stays live,
+    // with nothing reported); a delete that archived nothing (the record is gone); a confirm whose answer
+    // is ignored (the next test, and the worst bug this column can have).
+    await appendSession(c.convo, [{ role: "user", from: "human", content: "still here" }]);
+    // THE STOP ABOVE went to the picker, which is its job. This asserts a delete does NOT navigate from a
+    // page that is showing ANOTHER session, so the record is cleared first.
+    p.location.href = "";
+    // THE ROW'S NAME IS READ WHILE THE ROW IS STILL THERE: the confirmation and the notice both name the
+    // session, and both are asserted as EQUALITIES below, so neither can drift from the other.
+    const title = c.reg.list().find((w) => w.id === c.ws.id)!.title;
+    p.drawPanel(c.reg.list(), c.other.id);
+    await control(() => rowOf(c.ws.id), "delete")!.onclick!();
+    // The confirmation is SYNCHRONOUS (it is the `confirm` the handler calls), and everything after it
+    // waits on the line the panel writes when the delete lands — the last thing of the press.
+    assertEquals(p.asked.length, 1, "delete asked before doing it");
+    await until(() => p.byId.get("panelmsg")?.textContent === "deleted " + title);
+    // THE WARNING KEEPS AN ASSERTION OF ITS OWN, AND IT IS WHOLE (Xiaohu, 2026-10-06): the notice below no
+    // longer repeats a word of it, so this EQUALITY is what stops a later edit quietly thinning what a person
+    // is told BEFORE the act. All three facts are in it -- the archive's file name, the path it lands in, and
+    // the pruned run folders.
+    assertEquals(
+      p.asked[0],
+      "Delete the session " + title + "?\n\n" +
+        "Its conversation is ARCHIVED, as deleted-<timestamp>.jsonl beside the conversation inside " +
+        c.ws.path +
+        "/.loom/sessions/, so it can be read back — nothing that was said is lost. The run folders " +
+        "the session left behind are pruned.",
+      "the confirmation says what happens, in full: " + JSON.stringify(p.asked[0]),
+    );
+    assert(!c.reg.list().some((w) => w.id === c.ws.id), "the row is gone from the panel");
+    // ARCHIVED BY MOVING IT: nothing is left at the path a session resumes from, and the history is beside it,
+    // named for when it was deleted. Asserted as the property and not as the mechanism -- and, since
+    // 2026-10-06, found ON DISK rather than read out of the notice: the notice states the change now, and the
+    // archive is what makes "it can be read back" true.
+    assert(!existsSync(c.convo), "nothing is left to resume from");
+    // ONE LINE, AND IT IS WHAT CHANGED (Xiaohu, 2026-10-06: "the side panel is not the log"). AN EQUALITY, not
+    // a substring: a substring would let the archive path -- and then the run folders -- grow back into the
+    // notice one clause at a time, which is the defect this is here to prevent.
+    assertEquals(
+      p.byId.get("panelmsg")!.textContent,
+      "deleted " + title,
+      "the panel says what changed, and nothing else",
+    );
+    const archive = archivedBeside(c.convo);
+    assert(archive, "and the archive is a file that is really there, beside the conversation");
+    assertStringIncludes(await Deno.readTextFile(archive!), "still here", "with the history in it");
+    assertEquals(
+      p.location.href,
+      "",
+      "and we did not navigate: it was not the session we are in",
+    );
+  });
+});
+
+Deno.test("panel: declining the DELETE does nothing at all, and deleting the session you are in goes home", async () => {
+  // TWO EDGES that decide whether these controls are safe to have in a narrow column next to the row you
+  // click to switch session.
+  //
+  // WOULD BREAK: a confirm whose answer is ignored (the worst possible bug here -- a misclick would archive a
+  // conversation out from under the person), and a delete that leaves you on the page of a session the panel
+  // no longer has, whose socket cannot open.
+  await withPanel(async (c) => {
+    // SAID NO: no archive is made, the conversation is untouched, and nothing is reported.
+    const no = panelAgainst(c.base, c.cookie, false);
+    no.drawPanel(c.reg.list(), c.ws.id);
+    // A GETTER, not the node: opening the menu redraws the panel, so a captured row is stale immediately.
+    // AND THE ROW OF THE SESSION THE PAGE IS SHOWING, not `children[0]`: the list is running-first and then
+    // by last activity, so which row is first is a fact about the two fixtures rather than about this test.
+    // THE ROW BY ITS IDENTITY, through the same helper the stop test uses at the top of the file: an index
+    // into `c.reg.list()` answers about the LIST and not about the drawing (`rowFor` says why).
+    const here = (p: { byId: Map<string, { children: ActEl[] }> }) =>
+      rowFor(p.byId.get("wslist")!, c.ws.id);
+    await control(() => here(no), "delete")!.onclick!();
+    await new Promise((r) => setTimeout(r, 80));
+    assertEquals(no.asked.length, 1, "it asked");
+    assertStringIncludes(
+      await Deno.readTextFile(c.convo),
+      "remember me",
+      "and took NO for an answer",
+    );
+    assertEquals(
+      no.byId.get("panelmsg")!.textContent,
+      "",
+      "and said nothing, because nothing happened",
+    );
+
+    // DELETING THE ONE YOU ARE IN: the row goes and so do you, because this page now points at a session
+    // the panel does not have and its socket would fail to open.
+    const doomed = c.reg.list().find((w) => w.id === c.ws.id)!;
+    const yes = panelAgainst(c.base, c.cookie);
+    yes.drawPanel(c.reg.list(), c.ws.id);
+    await control(() => here(yes), "delete")!.onclick!();
+    // THE EFFECT, NOT THE CLOCK: the notice rides in the address of the page this press sends you to.
+    await until(() => yes.location.href.includes("/?panelmsg="));
+    assert(!c.reg.list().some((w) => w.id === c.ws.id), "the row is gone");
+    // AND THE NOTICE RIDES IN THE ADDRESS OF THE PAGE WE LAND ON, which is the assertion that CHANGED SIDES
+    // (2026-10-01). It used to be `assertEquals(yes.location.href, "/", "we are sent home")` -- green while
+    // the header said the message went nowhere: the line was written into #panelmsg on the page being thrown
+    // away, so deleting the session you were looking at said NOTHING AT ALL. What the address carries now is
+    // the change itself, one short line (2026-10-06), and the next test is the page that reads it.
+    assertStringIncludes(
+      yes.location.href,
+      "/?panelmsg=",
+      "we are sent home WITH the notice: " + yes.location.href,
+    );
+    const notice = decodeURIComponent(yes.location.href.slice("/?panelmsg=".length));
+    // THE WHOLE NOTICE, AS AN EQUALITY: one line, what changed, and nothing else rides in the address
+    // (Xiaohu, 2026-10-06). WOULD BREAK: the archive path growing back into it -- which is what used to ride
+    // here, and what made the line a log entry rather than a statement of the change.
+    assertEquals(
+      notice,
+      "deleted " + doomed.title,
+      "the notice is the change, and only the change",
+    );
+    // AND THE ARCHIVE IS STILL REAL, found beside the conversation rather than parsed out of the notice.
+    const moved = archivedBeside(c.convo);
+    assert(moved, "and the archive is a file that is really there, beside the conversation");
+    assertStringIncludes(await Deno.readTextFile(moved!), "remember me", "with the history in it");
+  });
+});
+
+Deno.test("panel: the landing page DRAWS the notice it arrived with, and takes it out of the address", () => {
+  // THE OTHER HALF, and the half that makes the one above worth anything: an address carrying a notice shows
+  // nothing unless the page that was ASKED FOR draws it. Driven the way a browser drives it -- PANEL_JS
+  // evaluated with an address and a history -- and not by reading the source, because what is being asserted
+  // is what a person sees when the load finishes.
+  //
+  // WOULD BREAK: a notice that is parsed but never drawn; a page that re-reports the same delete on every
+  // reload, because the address was left as it was; a page that clears the address and the line with it; and
+  // a page that has to ASK the server before it can say what happened -- the notice is in the address, so no
+  // round trip is owed, and this asserts that nothing was fetched on the way.
+  const { document, byId, make } = fakeDom();
+  for (const id of ["panel", "menu", "wsbody", "wslist", "panelmsg"]) byId.set(id, make("div"));
+  // WHAT RIDES IN THE ADDRESS IS THE CHANGE, one line and nothing else (Xiaohu, 2026-10-06). What this
+  // asserts is the DRAWING, and the literal is the delete notice's own shape so the test cannot outlive it.
+  const text = "deleted api";
+  const search = "?panelmsg=" + encodeURIComponent(text);
+  const location = { href: "/" + search, search, pathname: "/" };
+  const cleaned: string[] = [];
+  const history = {
+    replaceState: (_state: unknown, _title: string, url: string) => void cleaned.push(url),
+  };
+  const fetched: string[] = [];
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "fetch",
+    "location",
+    "confirm",
+    "history",
+    PANEL_JS + "; return {};",
+  );
+  run(
+    document,
+    1280,
+    (path: string) => {
+      fetched.push(path);
+      return new Promise(() => {});
+    },
+    location,
+    () => true,
+    history,
+  );
+  assertEquals(
+    byId.get("panelmsg")!.textContent,
+    text,
+    "the line the previous page could not show is on the page that was asked for",
+  );
+  assertEquals(
+    cleaned,
+    ["/"],
+    "and the address no longer carries it, so a reload cannot re-report it",
+  );
+  assertEquals(fetched, [], "without asking the server anything: the address already said it");
+});
+
+Deno.test("panel: the lifecycle verbs live behind one trigger, which toggles and survives the poll", async () => {
+  // TWO OPEN CONTROLS PER ROW -- one of them destructive -- in the narrowest column on the page is a
+  // misclick waiting to happen, and it cost every row a line of height. One trigger opens them instead.
+  // There were three until 2026-10-01 and there are three again: `clear` went with the model it belonged
+  // to, `delete` absorbed what `forget` used to do, and `rename` arrived — the first of the three, because
+  // it is the only one that changes the NAME rather than the life of the session.
+  //
+  // WOULD BREAK: verbs left sitting open on the row, a trigger that opens but cannot shut, and the subtle
+  // one -- an open menu held as DOM state, which the three-second poll would wipe while you read it,
+  // because drawPanel empties the list and rebuilds every row.
+  await withPanel(async (c) => {
+    await c.reg.open(c.ws.id);
+    const p = panelAgainst(c.base, c.cookie);
+    p.drawPanel(c.reg.list(), c.ws.id);
+    const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
+    const acts = () => rowOf(c.ws.id).children.find((ch) => ch.className.split(" ")[0] === "acts")!;
+    const trigger = () => acts().children.find((ch) => ch.className.includes("dots"))!;
+    const sheet = () => acts().children.find((ch) => ch.className === "sheet");
+
+    // SHUT, and nothing but the trigger on the row.
+    assertEquals(acts().className, "acts", "shut, the strip carries no menu class");
+    // ONE CONTROL, not three — counted as CONTROLS rather than children, because the strip also holds the
+    // `.fill` anchor now (its empty left side is part of the row's link, and an anchor is not a control).
+    assertEquals(
+      acts().children.map((ch) => ch.className).filter((c) => c !== "fill"),
+      ["act dots"],
+      "one control, not three",
+    );
+    assertEquals(trigger().getAttribute("aria-expanded"), "false", "and it says so, for a reader");
+
+    // OPEN: the three verbs, stacked, in the order they are offered, and the state announced.
+    trigger().onclick!();
+    assertEquals(
+      sheet()!.children.map((b) => b.textContent),
+      ["stop agent", "rename", "delete"],
+      "all three verbs are reachable, and rename sits beside the others",
+    );
+    assertEquals(trigger().getAttribute("aria-expanded"), "true", "announced as open");
+
+    // THE POLL, which is the one that would have bitten: a redraw from scratch, menu still open.
+    p.drawPanel(c.reg.list(), c.ws.id);
+    assert(sheet(), "an open menu survives the redraw that happens every three seconds");
+
+    // AND IT SHUTS, from the same trigger.
+    trigger().onclick!();
+    assertEquals(sheet(), undefined, "the trigger toggles");
+  });
+});
+
+Deno.test("panel: stopping grays its own control, and goes back to the picker only when it was YOUR agent", async () => {
+  // THE THIRD of these is a judgement worth stating: a conversation page whose agent is gone is a dead end --
+  // its socket is shut and the input box sends into nothing -- so stopping the agent THIS page is watching
+  // returns to the picker, while stopping another row's agent must leave you exactly where you are.
+  //
+  // WOULD BREAK: a control still clickable while the agent is being torn down (a second stop, on nothing),
+  // a "stopping" state held in the DOM (wiped by the next poll, so the control would look ready again
+  // mid-stop), and a navigation on the wrong workspace -- which would throw you out of a conversation you
+  // were reading because you stopped a DIFFERENT agent.
+  await withPanel(async (c) => {
+    await c.reg.open(c.ws.id);
+    await c.reg.open(c.other.id);
+    const p = panelAgainst(c.base, c.cookie);
+    // The page is watching c.ws, so c.other is "someone else's agent".
+    p.drawPanel(c.reg.list(), c.ws.id);
+    const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
+
+    // SOMEONE ELSE'S AGENT: grayed while it happens, reported when done, and we do not move.
+    const pending = press(
+      () => rowOf(c.other.id),
+      "stop agent",
+      "the row of the agent this page is NOT watching",
+    );
+    const mid = control(() => rowOf(c.other.id), "stopping…");
+    assert(mid, "the control says what is happening, in the menu it was pressed in");
+    assertEquals(mid.disabled, true, "and cannot be pressed again while it happens");
+    await pending;
+    // WAIT FOR THE EFFECT, NOT FOR THE CLOCK — the same rule as `until` above, and the second half of this
+    // card's red. `onclick` CANNOT be awaited: `web_panel_js.ts:504` calls `runPanelVerb(verb, w)` and DROPS
+    // its promise, so the press returns at the handler's first `await` and the fixed 80ms that used to be
+    // here measured THIS MACHINE. MEASURED 2026-10-09, whole-file runs eight at a time: press-to-message
+    // 26/35/104ms (min/median/max of 48) — 80ms reds about three runs in sixty-four, at the assertion below.
+    // The message is the LAST thing the page says about this stop, so it is the effect to wait for, and
+    // `until`'s bound is a hang detector rather than a deadline.
+    await until(() => (p.byId.get("panelmsg")?.textContent ?? "").includes("conversation is kept"));
+    assertEquals(
+      c.reg.list().find((w) => w.id === c.other.id)!.open,
+      false,
+      "that agent is closed",
+    );
+    assertStringIncludes(
+      p.byId.get("panelmsg")!.textContent,
+      "conversation is kept",
+      "the page reports the stop of the agent it was NOT showing",
+    );
+    assertEquals(p.location.href, "", "and we stay put: it was not the workspace we are in");
+
+    // OUR OWN AGENT: back to the picker, because this page has nothing left to show.
+    await press(() => rowOf(c.ws.id), "stop agent", "the row of the session this page IS watching");
+    // THE LAST OBSERVABLE OF THE PRESS (the shape the lifecycle-verbs test above uses): the stop landed AND
+    // this page went to the picker, so both assertions below read a finished interaction.
+    await until(() => p.location.href === "/");
+    assertEquals(c.reg.list().find((w) => w.id === c.ws.id)!.open, false, "our agent is closed");
+    assertEquals(p.location.href, "/", "and the page goes back to the workspace picker");
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------
+// THE FIRST PAINT. A panel row is a real anchor, so clicking one is a full document load, and until
+// 2026-09-25 the new page's `#wslist` was empty in the served markup: the panel appeared only when
+// `refreshPanel`'s `await fetch('/sessions')` came back. That is the flash — and, on a slow answer, the
+// empty sidebar with nothing but the "open workspace" button — that Xiaohu reported while switching
+// workspaces. The server now writes the rows into the page (`panelBootLine`, loomd/page_boot.ts).
+//
+// Asserted as a PROPERTY and not as a paint: the document CONTAINS the workspaces, and the page's own
+// script draws them with every fetch left pending forever. Nothing here stops the poll or changes it.
+
+/**
+ * A real server over one loomd workdir, and the pages it serves.
+ *
+ * **THE SUBJECT IS SOMETHING A PERSON TYPED**: what a row carries that anybody can put anything into is its
+ * NAME (from the first request), not a directory path. A name is the better subject for the escaping test
+ * anyway: `a</script>` is reachable by typing it.
+ */
+async function servedPages(
+  names: string[],
+  fn: (c: {
+    rows: { id: string; name: string }[];
+    get: (path: string) => Promise<string>;
+  }) => Promise<void>,
+): Promise<void> {
+  const scope = await Deno.makeTempDir({ prefix: "loomd-firstpaint-" });
+  const reg = new Registry({
+    indexFile: join(scope, "index.json"),
+    // ONE WORKDIR: every session this registry makes works here, which is why the rows below differ in
+    // their NAMES and in nothing else.
+    workdir: scope,
+    sessionOptions: () => ({
+      maxContext: DEFAULT_MAX_CONTEXT,
+      workdir: "",
+      provider: "scripted:none",
+      task: "",
+    }),
+  });
+  const rows = names.map((name) => {
+    const r = reg.create();
+    if (!r.ok) throw new Error(r.reason);
+    // A conversation whose first request is the name, which is what `sessionName` derives a row's name from.
+    appendSession(reg.conversationFile(r.sess), [{ role: "user", from: "human", content: name }]);
+    return { id: r.sess.id, name };
+  });
+  const srv = serveRegistry(reg, 0, { ...AUTH, scope });
+  const base = "http://127.0.0.1:" + (srv.addr as Deno.NetAddr).port;
+  const cookie = await sessionCookie(scope);
+  try {
+    await fn({
+      rows,
+      get: async (path) => await (await fetch(base + path, { headers: { cookie } })).text(),
+    });
+  } finally {
+    await srv.shutdown();
+    await reg.closeAll();
+    await Deno.remove(scope, { recursive: true }).catch(() => {});
+  }
+}
+/**
+ * A served page's own script, run with EVERY FETCH PENDING FOREVER.
+ *
+ * That is the whole point: whatever is on screen when this returns was drawn without a single answer from
+ * the server, which is the state a browser is in for the length of one round trip after a navigation.
+ */
+function paintWithNoAnswers(script: string) {
+  const { document, byId, make } = fakeDom();
+  for (
+    const id of [
+      "panel",
+      // The list control the chrome wires at load, and the scrim that closes the phone drawer.
+      "menu",
+      "scrim",
+      "wsbody",
+      "wslist",
+      "panelmsg",
+      // The new-session page's own: the box and the refusal line. They are wired at load, so a rig without
+      // them would run the panel but throw before drawing anything.
+      "in",
+      "startmsg",
+    ]
+  ) {
+    byId.set(id, make("div"));
+  }
+  const asked: string[] = [];
+  const pending = (url: string) => {
+    asked.push(url);
+    return new Promise<never>(() => {});
+  };
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "fetch",
+    "location",
+    "setInterval",
+    script + "; return { drawPanel };",
+  );
+  run(document, 1280, pending, { href: "", pathname: "/", search: "" }, () => 0);
+  return { byId, asked, list: () => byId.get("wslist")! };
+}
+
+/** The one line the server writes the rows into, as it reaches the browser. */
+function bootLine(html: string): string | undefined {
+  return html.split("\n").find((l) => l.startsWith("var PANEL_BOOT = "));
+}
+
+Deno.test("panel: a served page carries its workspaces and paints them before any fetch answers", async () => {
+  await servedPages(["alpha-repo", "beta-repo"], async ({ rows, get }) => {
+    const home = await get("/");
+    const page = await get("/a/" + encodeURIComponent(rows[0].id));
+    // BOTH PAGES, because both draw this panel and both had the same empty first paint. The workspace page
+    // is the one the bug was reported on: switching workspaces is a navigation to it.
+    for (const [name, html] of [["/", home], ["/a/<id>", page]] as const) {
+      for (const r of rows) {
+        assertStringIncludes(html, r.id, name + " does not name the session " + r.id);
+        assertStringIncludes(html, r.name, name + " does not carry the name " + r.name);
+      }
+    }
+    // AND THE PAGE DRAWS THEM WITH NOTHING ANSWERED. `asked` proves the poll still went out: this replaces
+    // who does the FIRST paint, not who keeps the panel current.
+    const painted = paintWithNoAnswers(await servedScript(home, get));
+    assertEquals(
+      painted.list().children.length,
+      2,
+      "the rows are on screen with every fetch pending",
+    );
+    assertStringIncludes(painted.list().text(), "alpha-repo");
+    assertStringIncludes(painted.list().text(), "beta-repo");
+    assert(painted.asked.length > 0, "the poll no longer owns the first paint, but it still runs");
+    // MUTANT: drop the rows from `servedPage` in loomd/page_assets.ts and this is the empty state again —
+    // one child reading "no workspaces yet", which is exactly what the sidebar flashed.
+    assert(
+      !painted.list().text().includes("no sessions yet — start one"),
+      "the empty state was drawn over a registry with two workspaces in it",
+    );
+  });
+});
+
+Deno.test("panel: a session's NAME cannot close the script tag or break the parse", async () => {
+  // **A NAME, NOT A PATH** (2026-10-01): the string on a row that a person controls is what they first
+  // typed, and `a</script>` needs nothing exotic to type. U+2028 and U+2029 are the other two characters
+  // that end a script from inside a JSON string. They cannot reach a name through the normalizer —
+  // `deriveName` collapses every run of whitespace, and both of those are whitespace to a JS regex — but
+  // they CAN be in a stored name (`renameSession` clamps too, so what is left is a hand-edited or
+  // future-written `session.json`), which is why the escaping is not decoration.
+  const tagged = "a</script>";
+  const separated = "x\u2028y";
+  await servedPages([tagged, separated], async ({ rows, get }) => {
+    const home = await get("/");
+    const page = await get("/a/" + encodeURIComponent(rows[0].id));
+    for (const [name, html] of [["/", home], ["/a/<id>", page]] as const) {
+      const boot = bootLine(html);
+      assert(boot, name + " carries no first paint at all");
+      assert(!boot.includes("</script"), name + ": a label closed the script tag: " + boot);
+      assert(
+        !html.includes("\u2028") && !html.includes("\u2029"),
+        name + ": a raw line separator reached the page, where it ends the script",
+      );
+      // AND THE VALUE SURVIVED THE ESCAPING: the served line, parsed the way a browser parses it, gives the
+      // names back character for character — `a</script>` as itself, and the separator as the SPACE the
+      // normalizer makes of it. An escape that merely made the page parse would fail here.
+      const got = new Function(boot + "; return PANEL_BOOT;")() as { title: string }[];
+      assertEquals(
+        got.map((r) => r.title).sort(),
+        [tagged, "x y"].sort(),
+        name + ": the names did not survive being written into the page",
+      );
+    }
+    // MUTANT: replace the escaping in `scriptSafeJson` (loomd/page_boot.ts) with a plain JSON.stringify and this test fails on the
+    // served page rather than in a browser — the `</script>` in the label ends the page's only script tag.
+    const painted = paintWithNoAnswers(await servedScript(home, get));
+    assertEquals(painted.list().children.length, 2, "both rows drawn from the embedded list");
+    assertStringIncludes(
+      painted.list().text(),
+      tagged,
+      "the name reaches the DOM as TEXT, verbatim",
+    );
+  });
+});
+
+/**
+ * ONE CONTROL, TWO LAYOUTS (unified-panels, Xiaohu 2026-09-27; the rail went, and the phone banner followed it
+ * on 2026-09-30). These are the rules BOTH pages are now styled by -- `/` interpolates this same sheet -- so
+ * this is also where the home page's phone behaviour is pinned. At 1200px body data-side="hidden" takes the
+ * column away and gives the page its width -- the list PUSHES. At 390px none of that applies: the list is a
+ * fixed DRAWER under the top row, hidden until body data-drawer="open", which also shows the scrim, and the
+ * drawer keeps its own heading because no banner stands in for it any more. A desktop has no drawer and no
+ * scrim.
+ *
+ * MUTANTS, each confirmed to fail here: the data-side rules out of their media block (a phone loses its
+ * list for good); the drawer rules outside theirs (a desktop column disappears); #scrim shown at every width.
+ */
+Deno.test("the parser's route is GONE, and the page carries its parser instead", async () => {
+  // The route existed for exactly ONE caller: the page's own module import. The parser is inlined into the
+  // page's script at assembly time now (loomd/web_parser_js.ts), so a request for /markdown/parse.js is a
+  // request the page no longer makes -- and a 200 here would be a parser nobody asked for. The record is
+  // tracking:page-dies-silently-when-a-request-fails.
+  const dir = await Deno.makeTempDir({ prefix: "loomd-mdroute-" });
+  const reg = new Registry({
+    indexFile: join(dir, "workspaces.json"),
+    sessionOptions: () => ({
+      maxContext: DEFAULT_MAX_CONTEXT,
+      workdir: "",
+      provider: "scripted:none",
+      task: "",
+    }),
+  });
+  const srv = serveRegistry(reg, 0, { ...AUTH, scope: dir, hostname: "127.0.0.1" });
+  try {
+    const base = "http://127.0.0.1:" + (srv.addr as Deno.NetAddr).port;
+    const res = await fetch(base + "/markdown/parse.js", {
+      headers: { cookie: await sessionCookie(dir) },
+    });
+    await res.body?.cancel();
+    assertEquals(res.status, 404, "the route went with the module it served");
+    // THE PAGE IS THE OTHER HALF OF IT: the parser's own functions are in the page's script, and no import
+    // statement is left anywhere in it. web_test.ts owns the byte-level version of this.
+    assertStringIncludes(PAGE, "function parseInline(");
+    assertStringIncludes(PAGE, "function plainText(");
+    assert(!PAGE.includes('from "/markdown/parse.js"'), "nothing imports the parser any more");
+  } finally {
+    await srv.shutdown();
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+Deno.test("panel: the list is a pushed column on a desktop and a drawer with a scrim on a phone", () => {
+  // From the top row down, shared panel rules included: the page's own rules come after them and must win.
+  const css = PAGE.slice(PAGE.indexOf("body { --tabsh:42px }"), PAGE.indexOf("</style>"));
+  const desk = cssAt(css, 1200);
+  const phone = cssAt(css, 390);
+  const hidden = 'body[data-side="hidden"] ';
+  const open = 'body[data-drawer="open"] ';
+  assertEquals(prop(desk, hidden + "#panel", "display"), "none", "hidden is gone, not a rail");
+  assertEquals(
+    prop(desk, hidden + "#log", "padding-left"),
+    "var(--sp-4)",
+    "the transcript takes the width",
+  );
+  assertEquals(prop(desk, hidden + "#bar", "left"), "0", "and so does the composer");
+  assertEquals(prop(desk, "#panel", "display"), null, "shown by default");
+  assertEquals(prop(desk, open + "#panel", "display"), null, "a desktop has no drawer");
+  assertEquals(prop(desk, "#scrim", "display"), "none", "and no scrim");
+  assertEquals(prop(desk, open + "#scrim", "display"), null);
+  assertEquals(
+    prop(desk, "#where", "display"),
+    "none",
+    "and no name in the top row: the list says it",
+  );
+
+  assertEquals(
+    prop(phone, hidden + "#panel", "display"),
+    null,
+    "a desktop's hidden list cannot reach a phone",
+  );
+  assertEquals(prop(phone, "#panel", "display"), "none", "the drawer starts shut");
+  assertEquals(prop(phone, open + "#panel", "display"), "block", "and opens on the attribute");
+  assertEquals(prop(phone, "#panel", "position"), "fixed", "over the content, not in its flow");
+  assertEquals(
+    prop(phone, "#panel", "top"),
+    "var(--tabsh, 0px)",
+    "under the top row, which it never covers",
+  );
+  assertEquals(
+    prop(phone, "#panel h2", "display"),
+    "block",
+    "with its heading: no banner stands in for it any more",
+  );
+  assertEquals(prop(phone, open + "#scrim", "display"), "block", "the scrim comes with it");
+  assertEquals(
+    prop(phone, "#scrim", "top"),
+    "var(--tabsh, 0px)",
+    "and also leaves the top row uncovered",
+  );
+  assertEquals(
+    prop(phone, "#where", "display"),
+    "flex",
+    "the current session's status is in the top row",
+  );
+  assertEquals(
+    prop(phone, "#where", "flex"),
+    "0 auto",
+    "with nothing left to shrink: the name, the only box here that could, is not on screen",
+  );
+  // THE NAME LEFT THE ROW AND THE DOT STAYED (Xiaohu, 2026-10-02). The dot is the one signal a CLOSED
+  // drawer cannot give -- running, stalled, failed -- and the name is one press away in the list. HIDDEN
+  // and not removed: drawPanelWhere still writes it, and its tooltip moves onto the line that is on screen.
+  assertEquals(
+    prop(phone, "#wherename", "display"),
+    "none",
+    "the session's name is not in a phone's row",
+  );
+  assert(
+    prop(phone, "#wheredot", "display") !== "none",
+    "and the dot it carried is still drawn",
+  );
+  // AND THE ROW CANNOT BE CROWDED OFF THE SCREEN (reported from a phone, 2026-09-30: the where-line collapsed
+  // to a stub while a 34-character filename sat in a tab beside it, and the app's close control could be
+  // pushed off the row entirely). With the strip gone and the name out of this line, what keeps that
+  // impossible is asserted where it is decided:
+  //   * a control is not negotiable -- 30px, flex:none;
+  //   * the where-line is the DOT alone, floored at the 12px the dot already occupies -- it cannot be
+  //     squeezed below its own content, and there is no text left in it to truncate.
+  // The app button is capped instead of shrunk (max-width:46vw, below), which is the same protection the
+  // strip's min-width:0 used to give: a long title costs a truncation, not the row its width.
+  assertEquals(
+    prop(phone, ".topbtn", "flex"),
+    "none",
+    "a top-row control's width is not negotiable",
+  );
+  // THE STRIP IS GONE, and with it the arithmetic above: the apps are one button whose menu holds them
+  // (Xiaohu, 2026-09-30), so there is no flexible box in the row to shrink and nothing to scroll sideways.
+  // What replaced the shrink rules is a CAP on the button's own label — a long app title is truncated rather
+  // than allowed to widen the row, which is the same failure the strip's min-width:0 was protecting against.
+  assertEquals(
+    prop(phone, "#appmenubtn", "max-width"),
+    "46vw",
+    "the app button cannot take more than its share of a phone row, whatever the app is called",
+  );
+  assertEquals(
+    prop(phone, "#appmenulabel", "text-overflow"),
+    "ellipsis",
+    "and a long title is cut rather than pushing the caret off the row",
+  );
+  assertEquals(
+    prop(phone, "#where", "min-width"),
+    "12px",
+    "and the line's floor is the DOT's own width: 7px plus the 5px of margin .dot carries",
+  );
+  // NO Z-INDEX, SO ORDER DECIDES: the scrim and the drawer come after the app panel in the body.
+  const body = PAGE.slice(PAGE.indexOf("<body>"));
+  assert(
+    body.indexOf('<div id="app"') < body.indexOf('<div id="scrim">') &&
+      body.indexOf('<div id="scrim">') < body.indexOf('<div id="panel">'),
+    "the drawer paints over a full-screen app, and the scrim between them",
+  );
+  // AND NEITHER PAGE HAS THE OLD CONTROLS: the rail and its mark went on 2026-09-27, the banner on
+  // 2026-09-30, and the banner was the last of the three to exist on `/` only. A page that grew one back
+  // would be a second way into the same list, which is the whole complaint this unification answers.
+  for (const html of [["/", HOME], ["/a/<id>", PAGE]] as const) {
+    for (const id of ["sidetoggle", "sidemark", "panelbar"]) {
+      assert(!html[1].includes('id="' + id + '"'), html[0] + " has no " + id + " any more");
+    }
+    assert(!/data-open/.test(html[1]), html[0] + " carries no panel-open attribute either");
+  }
+});
+
+Deno.test("panel: renaming a session opens a DIALOG over the page — Save and Cancel are the only ways out, and Escape is not one", async () => {
+  // THE FOURTH VERB (docs/session-naming.md rev 3), and the only one that changes a session's NAME rather
+  // than its life. It is a DIALOG and not a native prompt() — an ASSUMPTION, recorded in the commit message:
+  // the panel is used on a phone, where prompt() hides the very row you are renaming, fights the keyboard,
+  // and is suppressed by some browsers outright.
+  //
+  // AND IT WAS A BOX IN THE ROW UNTIL 2026-10-02, which is what this test now holds the other way round: the
+  // box was IN the DOM, focused, holding the right value, and UNREADABLE in Chrome and Safari, which painted
+  // the row as a bare "…" — the field had inherited text-overflow:ellipsis from the .ws .name span it was
+  // nested in. So BOTH HALVES ARE ASSERTED HERE: the row keeps drawing its name, and the field is a child of
+  // <body>, where nothing above it can set its width, its font or its overflow.
+  //
+  // WOULD BREAK: a rename keyed by NAME (the next test has that invariant), a field that loses what you typed
+  // when the three-second poll redraws, a scrim press or an Escape that closes the dialog and drops the edit
+  // with it, an Escape that saves, an empty name that stores one instead of clearing the override, an open
+  // rename that stops pausing the poll, and a stored name with no `from`, which is what a summarizer added
+  // later would read as fair game.
+  await withPanel(async (c) => {
+    const p = panelAgainst(c.base, c.cookie);
+    p.drawPanel(c.reg.list(), c.ws.id);
+    const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
+    const open = () => rowOf(c.ws.id);
+    const dialog = () => p.dialog();
+    const name = () => c.reg.list().find((r) => r.id === c.ws.id)!.title;
+    const key = (k: string) => ({ key: k, preventDefault: () => {} });
+    const sheet = () => dots(open()).acts.children.find((n) => n.className === "sheet");
+
+    // IT IS IN THE MENU, beside the verbs that end things.
+    assert(control(() => open(), "rename"), "a row can be renamed from its menu");
+    // WHAT THE SHEET OFFERS with no rename open, for the comparison that follows one being opened.
+    const menuVerbs = sheet()!.children.map((b) => b.textContent);
+    assertEquals(dialog().box, undefined, "and nothing is open until you ask for one");
+
+    // OPENING IT PUTS THE FIELD IN A DIALOG AT THE END OF THE BODY, holding the row's name — while the ROW
+    // keeps showing that name. The two halves together are the change.
+    control(() => open(), "rename")!.onclick!();
+    const d = dialog();
+    assert(d.box, "the field is in the dialog");
+    assertStringIncludes(open().text(), name(), "the row still says its name");
+    assertEquals(
+      under(open()).some((n) => n.className === "rename"),
+      false,
+      "and the row holds no box: the dialog is not in it",
+    );
+    assertEquals(d.box!.value, name(), "the dialog opens holding the row's name");
+    assertEquals(d.shown, true, "and it is shown");
+    assert(
+      d.scrim!.parentNode === (p.document.body as unknown as ActEl),
+      "it is a child of <body>, so nothing above it can size its field",
+    );
+    assertEquals(
+      d.box!.getAttribute("id"),
+      "renamebox",
+      "with the id SHELL_CSS's phone rule names (#renamebox), so sheet and DOM cannot drift apart",
+    );
+    // FOCUS AND SELECTION, asked for on a LATER TICK — a browser will not focus a node that is not in the
+    // document yet. The two are replaced here, synchronously, before the tick that runs them.
+    let focused = 0;
+    let selected = 0;
+    d.box!.focus = () => {
+      focused++;
+    };
+    d.box!.select = () => {
+      selected++;
+    };
+    // SCROLLED AWAY FIRST, because the tick has to put it BACK: a browser shows the END of a name wider than
+    // the field (select() focuses the end of the selection), so this is the line that makes the head visible.
+    d.box!.scrollLeft = 99;
+    await new Promise((r) => setTimeout(r, 20));
+    assertEquals([focused, selected], [1, 1], "and the field is focused and selected to type over");
+    assertEquals(d.box!.scrollLeft, 0, "with the field scrolled to the head of the name");
+    // ANNOUNCED AS A DIALOG, named by its label, with the two ways out as real BUTTONS: a phone has no
+    // Escape key, so a dialog whose only exit was a key would be a rename you cannot get out of.
+    assertEquals(d.card!.getAttribute("role"), "dialog", "it says it is a dialog");
+    assertEquals(d.card!.getAttribute("aria-modal"), "true", "and a modal one");
+    assertEquals(
+      d.card!.getAttribute("aria-labelledby"),
+      d.label!.getAttribute("id"),
+      "named by the label it shows",
+    );
+    assertEquals(
+      d.buttons.map((b) => b.textContent),
+      ["save name", "cancel"],
+      "and the two ways out are controls, not keys",
+    );
+    // THE MENU IS THE SAME MENU while a rename is open — no 'save name'/'cancel' branch is drawn into it any
+    // more, because the dialog owns the verbs while it is up (and the sheet would be under the scrim).
+    dots(open()).d.onclick!();
+    assertEquals(
+      sheet()!.children.map((b) => b.textContent),
+      menuVerbs,
+      "the sheet's verbs are unchanged while the dialog is open: no save/cancel branch is drawn into it",
+    );
+    dots(open()).d.onclick!();
+
+    // THE POLL DOES NOT EAT IT — and does not even run: an open rename PAUSES the poll (refreshPanel), or a
+    // redraw three seconds in would move the row you are renaming. Asserted by IDENTITY: a redraw builds new
+    // nodes, so the same node still being there is proof that nothing was drawn.
+    d.box!.value = "  a better name  ";
+    d.box!.oninput!();
+    const drawnRow = open();
+    await p.refreshPanel(c.ws.id);
+    assert(open() === drawnRow, "the poll is paused while the dialog is open");
+    assertEquals(d.box!.value, "  a better name  ", "and the dialog keeps what you typed");
+    assertEquals(dialog().shown, true, "with the dialog still open");
+    p.drawPanel(c.reg.list(), c.ws.id);
+    assertEquals(
+      d.box!.value,
+      "  a better name  ",
+      "and a redraw for any other reason leaves it alone",
+    );
+
+    // AN IME'S OWN ENTER IS NOT A SAVE: both composers guard on this, and a candidate window sends Enter with
+    // keyCode 229 when you choose a word.
+    d.box!.onkeydown!({ key: "Enter", keyCode: 229, preventDefault: () => {} });
+    await new Promise((r) => setTimeout(r, 20));
+    assertEquals(dialog().shown, true, "an IME's Enter leaves the dialog open");
+    assertEquals(name(), "remember me", "and saves nothing: it is still the fixture name");
+
+    // ENTER SAVES: the server has it, and it is marked as the USER's — the field that keeps a summarizer
+    // (added later) from overwriting a name somebody chose.
+    d.box!.onkeydown!(key("Enter"));
+    await new Promise((r) => setTimeout(r, 120));
+    assertEquals(dialog().shown, false, "saving closes the dialog");
+    assertEquals(name(), "a better name", "and the row shows it, normalized: " + name());
+    assertEquals(
+      readName(join(c.ws.path, ".loom", "sessions", c.ws.id, "conversation.jsonl"))?.from,
+      "user",
+      "stored as the user's name, which is what a summarizer must not overwrite",
+    );
+
+    // ESCAPE IS NOT A WAY OUT EITHER. The user has to press Save or Cancel, and a dialog that quietly drops
+    // an edit on a keypress is the same complaint in another form. It stays open, holding what was typed, and
+    // nothing is stored.
+    p.drawPanel(c.reg.list(), c.ws.id);
+    control(() => open(), "rename")!.onclick!();
+    dialog().box!.value = "never saved";
+    dialog().box!.oninput!();
+    dialog().box!.onkeydown!(key("Escape"));
+    await new Promise((r) => setTimeout(r, 20));
+    assertEquals(dialog().shown, true, "Escape in the field leaves the dialog open");
+    assertEquals(dialog().box!.value, "never saved", "with what you typed still in it");
+    assertEquals(name(), "a better name", "and stores nothing");
+
+    // AND FROM THE DOCUMENT TOO, because the field is not the only thing in the dialog that can hold focus: a
+    // keyboard user can Tab to Cancel, and Escape means the same nothing there. The dialog is the one the
+    // field press left open, so this also says that press left the state intact.
+    p.fire("keydown", { key: "Escape", preventDefault: () => {} });
+    await new Promise((r) => setTimeout(r, 20));
+    assertEquals(dialog().shown, true, "Escape anywhere in the dialog leaves it open");
+    assertEquals(dialog().box!.value, "never saved", "with the edit still in the field");
+    assertEquals(name(), "a better name", "and still stores nothing");
+
+    // CANCEL CLOSES IT AND SAVES NOTHING — one of the two controls, and the one that leaves the name alone.
+    // It is the dialog Escape left open, which is the second half of that pair of assertions.
+    const held = dialog();
+    held.box!.value = "typed before cancel";
+    held.box!.oninput!();
+    held.buttons.find((b) => b.textContent === "cancel")!.onclick!();
+    await new Promise((r) => setTimeout(r, 30));
+    assertEquals(dialog().shown, false, "cancel closes the dialog");
+    assertEquals(name(), "a better name", "and cancel stores nothing");
+
+    // A PRESS ON THE SCRIM IS NOT A WAY OUT. A thumb on a phone lands outside a dialog constantly, and this
+    // dialog holds an edit that is stored nowhere: it stays open with the edit in it, and the press does not
+    // take the caret out of the field either (the scrim cancels its own mousedown).
+    p.drawPanel(c.reg.list(), c.ws.id);
+    control(() => open(), "rename")!.onclick!();
+    const beforeScrim = dialog();
+    beforeScrim.box!.value = "typed before scrim";
+    beforeScrim.box!.oninput!();
+    // THE PRESS, IN BOTH THE PHASES A BROWSER SENDS. There is no press handler on the scrim at all any more,
+    // which is the whole of "it stopped being a control"; the mousedown is the one it still has, and it is
+    // there so the press cannot move the caret out of the field.
+    assert(
+      beforeScrim.scrim!.onclick === undefined,
+      "the scrim wires no press: it is not a way out",
+    );
+    let caretKept = false;
+    beforeScrim.scrim!.onmousedown!({ preventDefault: () => void (caretKept = true) });
+    assert(caretKept, "and a press on the scrim does not move the caret out of the field");
+    assertEquals(dialog().shown, true, "a press on the scrim leaves the dialog open");
+    assertEquals(dialog().box!.value, "typed before scrim", "with what you typed still in it");
+    assertEquals(name(), "a better name", "and nothing is stored");
+    assert(dialog().scrim === beforeScrim.scrim, "and it is the same dialog: nothing was rebuilt");
+    // THE OTHER CONTROL STILL GETS YOU OUT of the dialog the scrim press did not close.
+    dialog().buttons.find((b) => b.textContent === "cancel")!.onclick!();
+    await new Promise((r) => setTimeout(r, 30));
+    assertEquals(dialog().shown, false, "and cancel still closes it");
+
+    // AN EMPTY NAME CLEARS THE OVERRIDE and goes back to the name the first request gives it — which is the
+    // one the panel would derive anyway, so an empty save can never leave a row nameless. Saved with the
+    // BUTTON here, so Save is driven as well as Enter.
+    p.drawPanel(c.reg.list(), c.ws.id);
+    control(() => open(), "rename")!.onclick!();
+    const empty = dialog();
+    empty.box!.value = "   ";
+    empty.box!.oninput!();
+    empty.buttons.find((b) => b.textContent === "save name")!.onclick!();
+    await new Promise((r) => setTimeout(r, 120));
+    assertEquals(name(), "remember me", "the row goes back to the name its first request gives it");
+    assertEquals(dialog().shown, false, "and Save closes the dialog");
+  });
+});
+
+Deno.test("panel: Escape closes only the TOP layer — the drawer stays open under the rename dialog, and a name nobody saved is not dismissed by a key", () => {
+  // **ONE KEY, ONE LAYER** (2026-10-09). The bug this replaced, reproduced in Chrome at 390x844 first: with
+  // the phone's drawer open and the rename dialog over it, ONE Escape closed the DRAWER — the thing BEHIND
+  // the dialog the person was looking at — and left the dialog hanging over a page with no context, because
+  // the drawer's own listener had no idea a dialog existed. Measured before: drawer "closed", dialog still
+  // shown. After: drawer "open", dialog still shown — and with the dialog gone, the same press closes the
+  // drawer, which is where the person was standing.
+  //
+  // THE RULE, and there is now ONE place that says it (escLayers, web_panel_js.ts): a press reaches the
+  // TOPMOST open layer and NOTHING BELOW IT. The dialog REFUSES the key — the edit it holds is stored
+  // nowhere, so Save and Cancel are the two ways out — and a layer that refuses still TAKES the press,
+  // because it is the top. Escaping that means the dialog passing the key down to the drawer, or a listener
+  // of its own on any of these controls: two answers to one press, in whatever order they were added.
+  const store = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+    removeItem: (k: string) => void store.delete(k),
+  };
+  const { document, byId, make, fire } = fakeDom();
+  for (const id of ["menu", "panel", "scrim", "wslist", "panelmsg"]) byId.set(id, make("div"));
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "localStorage",
+    PANEL_JS + "; return { drawPanel, escLayers };",
+  );
+  const { drawPanel, escLayers } = run(document, 390, storage); // a phone: the list is a DRAWER
+  const body = document.body;
+  const dialog = () => renameDialog(body as unknown as ActEl);
+
+  // THE TABLE, in one place, top first: nothing in it is derived from anything else — it is the ORDER,
+  // written down, which is exactly what four listeners in three files could not be.
+  assertEquals(
+    escLayers.map((l: { name: string; rank: number }) => [l.name, l.rank]),
+    [["rename", 100], ["drawer", 60], ["provmenu", 40], ["provform", 20]],
+    "the layers Escape can reach, ranked the way they paint",
+  );
+
+  drawPanel(ROWS, "api");
+  const row = () =>
+    byId.get("wslist")!.children.filter((n) => n.className !== "wsgap")[0] as unknown as ActEl;
+
+  // THE DRAWER OPEN, and the dialog over it.
+  byId.get("menu")!.onclick!();
+  assertEquals(body.dataset.drawer, "open", "the list control opens the drawer on a phone");
+  control(row, "rename")!.onclick!();
+  assertEquals(dialog().shown, true, "and the rename dialog opens over it");
+
+  // ONE PRESS, AND NOTHING CLOSES: the dialog is the top layer and it refuses the key.
+  fire("keydown", { key: "Escape" });
+  assertEquals(
+    dialog().shown,
+    true,
+    "a key does not dismiss a dialog whose edit is stored nowhere",
+  );
+  assertEquals(
+    body.dataset.drawer,
+    "open",
+    "and the drawer UNDER it stays open: below the top layer, nothing closes",
+  );
+
+  // CANCEL IS ONE OF THE TWO WAYS OUT; then the same press has a layer to close, and that layer is the
+  // drawer — the dialog is out of the way and the person is back where they were.
+  dialog().buttons.find((b) => b.textContent === "cancel")!.onclick!();
+  assertEquals(dialog().shown, false, "cancel shuts the dialog");
+  assertEquals(body.dataset.drawer, "open", "with the drawer still where the person was standing");
+  fire("keydown", { key: "Escape" });
+  assertEquals(
+    body.dataset.drawer,
+    "closed",
+    "now the drawer is the top layer, and Escape closes it",
+  );
+
+  // AND A KEY THAT IS NOT ESC CHANGES NOTHING, which is the other half of "one key".
+  byId.get("menu")!.onclick!();
+  fire("keydown", { key: "a" });
+  assertEquals(body.dataset.drawer, "open", "another key is not Esc");
+  fire("keydown", { key: "Escape" });
+  assertEquals(body.dataset.drawer, "closed", "and Esc still is");
+
+  // THE APP MENU'S LAYER IS NOT IN THIS TABLE, and that is not a gap: it belongs to PAGE_JS, which only the
+  // conversation page inlines, and it registers with this same function on the same stack (rank 80, over the
+  // drawer). tests/web_app_test.ts holds the order with both of them open.
+});
+
+Deno.test("panel: TWO sessions may share a NAME, and everything still works", async () => {
+  // **THE INVARIANT OF THIS CHANGE** (docs/session-naming.md rev 4): a name is a LABEL and never a KEY.
+  // Two sessions called the same thing is the ordinary case, not a corner — you name sessions after what
+  // they are about, and you come back to the same problem twice. So the name must not be a path, not a URL,
+  // not an index, and not an identity anywhere: a row is reached by its ID, a verb is posted to the ID, and
+  // the name is only ever TEXT ON SCREEN — including in the delete confirmation, which is the one place a
+  // wrong guess is destructive.
+  //
+  // AND THE COLLISION IS MADE THE HONEST WAY: two sessions created by typing the SAME REQUEST, which is
+  // exactly how a name is derived. Nothing here is contrived — this is what the feature does.
+  //
+  // WOULD BREAK: a verb keyed by title, a row found by matching its text, a delete confirmation that acted
+  // on what it printed, or an id a rename could change.
+  await withPanel(async (c) => {
+    const SHARED = "fix the flaky test";
+    const made: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      const res = await fetch(c.base + "/sessions", {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: c.cookie },
+        body: JSON.stringify({ text: SHARED }),
+      });
+      const body = await res.json();
+      assertEquals(res.status, 200, JSON.stringify(body));
+      assertEquals(body.name, SHARED, "the session is named by the request that made it");
+      made.push(body.id);
+    }
+    assertNotEquals(made[0], made[1], "two sessions, two ids");
+    assertEquals(
+      c.reg.list().filter((r) => r.title === SHARED).length,
+      2,
+      "and ONE name between them: " + JSON.stringify(c.reg.list().map((r) => [r.id, r.title])),
+    );
+
+    const p = panelAgainst(c.base, c.cookie);
+    p.drawPanel(c.reg.list(), null);
+    const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
+    // BOTH ROWS, drawn from the same name: each links to ITS OWN id, and each offers both verbs.
+    for (const id of made) {
+      assert(
+        under(rowOf(id)).some((n) => n.tag === "a" && n.href === "/a/" + id),
+        id + "'s row is a link to " + id,
+      );
+      assertStringIncludes(rowOf(id).text(), SHARED, "and says the shared name");
+      assert(control(() => rowOf(id), "delete"), "...and offers its own delete");
+      assert(control(() => rowOf(id), "rename"), "...and its own rename");
+      // Both menus are BUILT from the id, so opening one on a name that also names another row cannot
+      // reach the other row's verbs.
+      const sheet = dots(rowOf(id)).acts.children.filter((n) => n.className === "sheet");
+      assertEquals(sheet.length, 1, id + " has exactly one menu of its own");
+    }
+
+    // RENAMING ONE LEAVES THE OTHER ALONE — which is what says the verb is keyed by id and not by the name
+    // that both rows are wearing.
+    control(() => rowOf(made[0]), "rename")!.onclick!();
+    const box = p.dialog().box!;
+    box.value = "only mine";
+    box.oninput!();
+    box.onkeydown!({ key: "Enter", preventDefault: () => {} });
+    await new Promise((r) => setTimeout(r, 150));
+    assertEquals(
+      c.reg.list().find((r) => r.id === made[0])!.title,
+      "only mine",
+      "the row you renamed is renamed",
+    );
+    assertEquals(
+      c.reg.list().find((r) => r.id === made[1])!.title,
+      SHARED,
+      "and the one that shared its name is untouched — the name was never the key",
+    );
+
+    // AND THE DELETE: the confirmation PRINTS the name and the act is keyed by the id, so the session that
+    // goes is the one whose ⋯ was pressed, and the one left standing is the other.
+    p.drawPanel(c.reg.list(), null);
+    const doomed = made[1];
+    await control(() => rowOf(doomed), "delete")!.onclick!();
+    await new Promise((r) => setTimeout(r, 200));
+    assertEquals(p.asked.length, 1, "the confirmation was put to the person");
+    assertStringIncludes(p.asked[0], SHARED, "and it names the session it is about");
+    assertStringIncludes(
+      p.asked[0],
+      "/.loom/sessions/",
+      "and where its conversation is archived from",
+    );
+    assertEquals(
+      c.reg.list().some((r) => r.id === doomed),
+      false,
+      "the row whose menu was used is gone",
+    );
+    assertEquals(
+      c.reg.list().some((r) => r.id === made[0]),
+      true,
+      "and the session that shared the name is still there",
+    );
+  });
+});
+
+// A POLL THAT MEETS AN EXPIRED COOKIE MUST NOT RELOAD THE PAGE (2026-10-06).
+//
+// The report (Xiaohu): "loomd 页面有时候会自己刷新一下". The chain, measured end to end in Safari against a
+// spawned loomd at 390x844 and at 1280x848: the session cookie's Max-Age is fifteen minutes
+// (SESSION_TTL_MS, loomd/sessions.ts); this three-second poll is a fetch() with a bare-star Accept, so the
+// guard answers a 401 rather than a 303 to the door (loomd/auth.ts, wantsHtml); and the panel answered that
+// 401 with a FULL PAGE NAVIGATION to /pairing. The door then signed the device back in silently and returned
+// to the same screen - which is what "the page refreshed itself" looked like from the outside, and what it
+// cost was every unsubmitted keystroke in the composer.
+//
+// The three cases below are the rule, and each is written to be killed by the code it replaces:
+//
+//   a 401 with a device this browser can sign with  -> NO navigation, and both door calls happen
+//   a renewal that worked                           -> the poll keeps running, and it draws
+//   a device the door REFUSES (or none at all)      -> the door is the only answer, so go there
+//
+// MUTANT: put `location.href = '/pairing?next=' + ...` back at the top of the 401 path and the first two
+// fail; drop the challenge/session calls and the first fails; navigate on the FIRST 401 and the second
+// fails; never navigate at all and the third fails.
+
+/** IndexedDB, as much of it as the device key needs, over a plain map - never Deno's real one. */
+function deviceStore(held: Map<string, unknown>) {
+  const request = (fn: () => unknown) => {
+    const r: Record<string, unknown> = {};
+    // A request settles on a MICROTASK, as the real one does, so the caller's `.onsuccess` is always
+    // assigned by the time it is called.
+    queueMicrotask(() => {
+      try {
+        r.result = fn();
+        (r.onsuccess as (() => void) | undefined)?.();
+      } catch (e) {
+        r.error = e;
+        (r.onerror as (() => void) | undefined)?.();
+      }
+    });
+    return r;
+  };
+  const db = {
+    transaction: () => ({
+      objectStore: () => ({
+        get: (key: string) => request(() => held.get(key)),
+        put: (value: unknown, key: string) => request(() => void held.set(key, value)),
+      }),
+    }),
+  };
+  return { open: () => request(() => db) };
+}
+
+/**
+ * THE PANEL AT THE SECOND ITS COOKIE HAS GONE: the real `refreshPanel`, a real P-256 device key, and a fake
+ * fetch that answers what the server answers.
+ *
+ * `document`, `fetch` and `location` are parameters because the panel's script calls them as free variables
+ * and Deno is neither a browser nor a window. `clearInterval` is a parameter because the ONLY way this page
+ * stops its poll is through it, so recording it is how "the poll is still running" becomes observable - and
+ * `setTimer`/`getTimer` reach the script's own `panelTimer`, which the page (not PANEL_JS) sets.
+ */
+function expiredCookie(opts: {
+  answers: (path: string) => { status: number; value?: unknown };
+  stored?: { key: unknown; id: string } | null;
+  pathname?: string;
+}) {
+  const { document, byId, make } = fakeDom();
+  for (const id of ["panel", "menu", "wsbody", "wslist", "panelmsg"]) byId.set(id, make("div"));
+  const calls: string[] = [];
+  const fetchFn = (url: string) => {
+    calls.push(url);
+    const answer = opts.answers(url);
+    return Promise.resolve({
+      status: answer.status,
+      ok: answer.status >= 200 && answer.status < 300,
+      json: () => Promise.resolve(answer.value ?? null),
+    });
+  };
+  const location = { href: "", pathname: opts.pathname ?? "/settings", search: "" };
+  const stopped: number[] = [];
+  const held = new Map<string, unknown>(opts.stored ? [["self", opts.stored]] : []);
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "fetch",
+    "location",
+    "confirm",
+    "indexedDB",
+    "crypto",
+    "clearInterval",
+    PANEL_JS +
+      "; return { refreshPanel: refreshPanel, setTimer: function (t) { panelTimer = t; }," +
+      " getTimer: function () { return panelTimer; } };",
+  );
+  const api = run(
+    document,
+    1280,
+    fetchFn,
+    location,
+    () => false,
+    deviceStore(held),
+    crypto,
+    (id: number) => void stopped.push(id),
+  ) as {
+    refreshPanel: (currentId: string | null) => Promise<void>;
+    setTimer: (t: number) => void;
+    getTimer: () => number | null;
+  };
+  return { byId, calls, location, stopped, held, ...api };
+}
+
+Deno.test("panel: a 401 signs the device back in, and NEVER moves the page", async () => {
+  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, [
+    "sign",
+    "verify",
+  ]);
+  let polls = 0;
+  const rig = expiredCookie({
+    stored: { key: pair.privateKey, id: "dev-1" },
+    answers: (path) => {
+      if (path === "/sessions") return { status: ++polls === 1 ? 401 : 200, value: ROWS };
+      if (path === "/pairing/challenge") return { status: 200, value: { nonce: "bm9uY2U" } };
+      if (path === "/pairing/session") return { status: 200, value: { next: "/settings" } };
+      throw new Error("unexpected call: " + path);
+    },
+  });
+  await rig.refreshPanel(null);
+
+  assertEquals(
+    rig.location.href,
+    "",
+    "a background poll must never assign to location - that IS the reload Xiaohu saw",
+  );
+  assertEquals(
+    rig.calls,
+    ["/sessions", "/pairing/challenge", "/pairing/session", "/sessions"],
+    "the 401 is answered by signing back in and repeating the request",
+  );
+  assertEquals(
+    rig.byId.get("wslist")!.children.length,
+    2,
+    "and the panel drew the answer the renewal bought, without waiting for the next tick",
+  );
+});
+
+Deno.test("panel: a renewal that worked leaves the poll running, and the next tick is a poll again", async () => {
+  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, [
+    "sign",
+    "verify",
+  ]);
+  let polls = 0;
+  const rig = expiredCookie({
+    stored: { key: pair.privateKey, id: "dev-1" },
+    answers: (path) => {
+      if (path === "/sessions") return { status: ++polls === 1 ? 401 : 200, value: ROWS };
+      if (path === "/pairing/challenge") return { status: 200, value: { nonce: "bm9uY2U" } };
+      if (path === "/pairing/session") return { status: 200, value: { next: "/settings" } };
+      throw new Error("unexpected call: " + path);
+    },
+  });
+  rig.setTimer(7);
+  await rig.refreshPanel(null);
+  assertEquals(rig.stopped, [], "the poll was NOT stopped: the session is good again");
+  assertEquals(rig.getTimer(), 7, "and the handle the page set is untouched");
+
+  const before = rig.calls.length;
+  await rig.refreshPanel(null);
+  assertEquals(
+    rig.calls.length,
+    before + 1,
+    "the next tick is an ordinary poll: " + rig.calls.join(" "),
+  );
+  assertEquals(rig.calls[rig.calls.length - 1], "/sessions");
+  assertEquals(rig.location.href, "", "and it still moved nothing");
+});
+
+Deno.test("panel: the page leaves for the door only when nothing here can sign back in", async () => {
+  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, [
+    "sign",
+    "verify",
+  ]);
+  // (a) THE DEVICE IS REFUSED - revoked, or a table this loomd no longer has.
+  const refused = expiredCookie({
+    stored: { key: pair.privateKey, id: "dev-1" },
+    answers: (path) => {
+      if (path === "/sessions") return { status: 401, value: null };
+      if (path === "/pairing/challenge") {
+        return { status: 401, value: { error: "That code was not accepted." } };
+      }
+      throw new Error("unexpected call: " + path);
+    },
+  });
+  refused.setTimer(7);
+  await refused.refreshPanel(null);
+  assertEquals(
+    refused.calls,
+    ["/sessions", "/pairing/challenge"],
+    "the device was tried, and the refusal is where it stopped",
+  );
+  assertEquals(
+    refused.location.href,
+    "/pairing?next=%2Fsettings",
+    "and ONLY then does the page move, carrying where it was",
+  );
+  assertEquals(refused.stopped, [7], "with the poll stopped on the way out");
+
+  // (b) THERE IS NO DEVICE AT ALL - a browser this key was never in. Nothing can be signed, so the door is
+  // the only answer; that is the same rule as (a) and not a second one.
+  const bare = expiredCookie({
+    stored: null,
+    answers: (path) => {
+      if (path === "/sessions") return { status: 401, value: null };
+      throw new Error("unexpected call: " + path);
+    },
+  });
+  await bare.refreshPanel(null);
+  assertEquals(bare.calls, ["/sessions"], "nothing was attempted: there is nothing to sign with");
+  assertEquals(
+    bare.location.href,
+    "/pairing?next=%2Fsettings",
+    "and the door is still the only answer",
+  );
+});

@@ -1,0 +1,4 @@
+# The worker is served from the relay's own namespace, so its scope has to be widened to the whole origin:
+# everything outside `/__loom/` is loomd's, and the worker is what carries it down the tunnel.
+/__loom/*
+  Service-Worker-Allowed: /

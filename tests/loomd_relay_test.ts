@@ -1,0 +1,378 @@
+/**
+ * LOOMD'S WIRING: that a machine with a relay section in its config actually DIALS - offering the relay's
+ * protocol - and that what it is wired to is a session PER BROWSER over its own loopback door.
+ *
+ * Everything under this is tested on its own; what this file proves is that the pieces are connected to
+ * each other at all, against a real HTTP server on loopback so that "serves this browser's request" and
+ * "stops serving it when the browser leaves" are things the server saw rather than things a fake said.
+ */
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { join } from "@std/path";
+import { startRelay, webSocketTransport } from "../loomd/relay.ts";
+import { writeConfig } from "../loom/providers/config.ts";
+import { b64urlEncode } from "../loomd/b64.ts";
+import { hkdfKey, runtimeAead } from "../relay/crypto.ts";
+import { admissionToken } from "../relay/admission.ts";
+import { RELAY_SUBPROTOCOL, untagMessage } from "../relay/protocol.ts";
+import { decodeResponseHead, encodeRequestHead } from "../relay/http.ts";
+import { admissionFor, FakeRelay, FakeTransport, hex } from "./fixtures/relay_fakes.ts";
+import { childEnv } from "./spawned.ts";
+
+const DEVICE_KEY = new Uint8Array(32).fill(7);
+const ADMISSION = await admissionFor(DEVICE_KEY);
+const CONFIG = {
+  url: ADMISSION.url("device"),
+  deviceKey: b64urlEncode(DEVICE_KEY),
+};
+/** The shape of an id from before an id was a function of the key: 16 hex digits, written by hand. */
+const HAND_WRITTEN_ID = "0123456789abcdef";
+
+const dec = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
+
+Deno.test("loomd: a registered machine starts dialing, and stop() ends the link", async () => {
+  const transport = new FakeTransport();
+  const handle = (await startRelay({
+    config: CONFIG,
+    port: 7777,
+    transport,
+    log: () => {},
+    tickMs: 60_000,
+    now: () => 0,
+  }))!;
+  try {
+    assertEquals(transport.dials, [CONFIG.url]);
+    assertEquals(transport.protocols, [[RELAY_SUBPROTOCOL, "loom-admit." + ADMISSION.token]]);
+    assertEquals(transport.protocols, [ADMISSION.protocols]);
+    assertEquals(handle.client.state, "dialing");
+    const conn = transport.open();
+    assertEquals(handle.client.state, "live");
+    // Nothing is said until a browser joins: the first message is that browser's hello, tagged for it.
+    assertEquals(conn.sent.length, 0);
+    transport.deliver(JSON.stringify({ peer: "join", id: 5 }));
+    assertEquals(conn.bytes.length, 1);
+    const { peerId, body } = untagMessage(conn.bytes[0]);
+    assertEquals(peerId, 5);
+    assertEquals(body[0], 1);
+  } finally {
+    handle.stop();
+  }
+  assertEquals(handle.client.state, "stopped");
+});
+
+/** Wait until `done`, delivering what the device writes meanwhile. A request is served from a promise. */
+async function until(relay: FakeRelay, done: () => boolean): Promise<void> {
+  for (let i = 0; i < 400 && !done(); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    relay.pump();
+  }
+  assert(done(), "timed out waiting");
+}
+
+Deno.test("loomd: each browser is served by its own session, and one leaving stops only its requests", async () => {
+  let slowAborted: () => void = () => {};
+  const aborted = new Promise<void>((resolve) => slowAborted = resolve);
+  const server = Deno.serve({ port: 0, onListen() {} }, (req) => {
+    const path = new URL(req.url).pathname;
+    if (path === "/slow") {
+      // Headers go out at once and the body never ends: a streamed answer in flight.
+      req.signal.addEventListener("abort", () => slowAborted());
+      return new Response(
+        new ReadableStream({ start: (c) => c.enqueue(new TextEncoder().encode("first")) }),
+      );
+    }
+    return new Response("hello " + path);
+  });
+  const transport = new FakeTransport();
+  const handle = (await startRelay({
+    config: CONFIG,
+    port: server.addr.port,
+    transport,
+    log: () => {},
+    tickMs: 60_000,
+    now: () => 0,
+  }))!;
+  try {
+    transport.open();
+    const relay = new FakeRelay(transport, DEVICE_KEY, runtimeAead(), hkdfKey);
+    const ask = (id: number, target: string) => {
+      const browser = relay.join(id);
+      const stream = browser.live.open();
+      stream.write(encodeRequestHead({ method: "GET", target, headers: {} }));
+      stream.end();
+      return browser;
+    };
+    // Both browsers use stream 1, which is why a handler cannot be shared between their sessions.
+    const a = ask(11, "/slow");
+    const b = ask(22, "/b");
+    await until(relay, () => b.live.heard.some((h) => h.type === "close"));
+    const answer = b.live.heard.filter((h) => h.type === "data").map((h) => h.plaintext);
+    assertEquals(decodeResponseHead(answer[0]).status, 200);
+    assertEquals(dec(answer[1]), "hello /b");
+    await until(
+      relay,
+      () => a.live.heard.some((h) => h.type === "data" && dec(h.plaintext) === "first"),
+    );
+    assert(!a.live.heard.some((h) => h.type === "close"), "the slow answer is still going");
+    // Browser a leaves: its request is aborted at the server, and browser b is untouched.
+    relay.leave(11);
+    await Promise.race([
+      aborted,
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("the request was not aborted")), 2000)
+      ),
+    ]);
+    assertEquals(handle.client.peers, 1);
+    const c = ask(33, "/c");
+    await until(relay, () => c.live.heard.some((h) => h.type === "close"));
+  } finally {
+    handle.stop();
+    // A request that was NOT aborted keeps the server from shutting down, and a hung test is a worse
+    // report than the assertion above it; so the wait is bounded.
+    await Promise.race([server.shutdown(), new Promise((resolve) => setTimeout(resolve, 1000))]);
+  }
+});
+
+Deno.test("loomd: every redial offers the same admission protocols as the first dial", async () => {
+  const transport = new FakeTransport();
+  let at = 0;
+  const handle = (await startRelay({
+    config: CONFIG,
+    port: 7777,
+    transport,
+    log: () => {},
+    tickMs: 60_000,
+    now: () => at,
+  }))!;
+  try {
+    transport.open();
+    transport.drop();
+    for (let i = 0; i < 5 && transport.dials.length < 3; i++) {
+      at += 1000;
+      handle.client.tick();
+      if (handle.client.state === "dialing") {
+        transport.open();
+        transport.drop();
+      }
+    }
+    assert(transport.dials.length >= 2, "the device did not redial");
+    for (const offered of transport.protocols) assertEquals(offered, ADMISSION.protocols);
+  } finally {
+    handle.stop();
+  }
+});
+
+/** What a refused start must never print: the key in any spelling, and the token made from it. */
+async function secretsOf(): Promise<string[]> {
+  return [CONFIG.deviceKey, hex(DEVICE_KEY), await admissionToken(DEVICE_KEY)];
+}
+
+/**
+ * WAIT FOR A FACT — an accepted connection, a line the child printed — and NOT for the clock.
+ *
+ * `ms` is a HANG DETECTOR and not a deadline: it exists so a child that never gets there fails with a
+ * sentence naming the PHASE it did not reach, instead of hanging the suite (`software-engineering`: "a
+ * test that HANGS is worse than one that fails"). The criterion itself is the event, which is what makes
+ * the verdict independent of how busy the machine is: the only wall-clock number left measures a process
+ * that is not doing anything at all.
+ */
+async function waitFor(
+  what: () => boolean | Promise<boolean>,
+  ms: number,
+  why: () => string,
+): Promise<void> {
+  const deadline = Date.now() + ms;
+  while (!(await what())) {
+    if (Date.now() > deadline) throw new Error(why() + " (waited " + ms + "ms)");
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+
+/**
+ * IS THAT PROCESS'S DOOR OPEN? loomd binds the port it was given (`serve.ts`, `serveRegistry`) BEFORE it
+ * says a word about the relay, so a connection that is accepted is the process's own readiness — an event
+ * on the machine rather than a line of its log, and something no amount of load can make untrue.
+ */
+async function isServing(port: number): Promise<boolean> {
+  try {
+    const sock = await Deno.connect({ hostname: "127.0.0.1", port });
+    sock.close();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+Deno.test("loomd: a url that names another device is not dialled, and the log says what to set", async () => {
+  const wrong = "wss://relay.loombot.dev/d/" + HAND_WRITTEN_ID + "/device";
+  const transport = new FakeTransport();
+  const lines: string[] = [];
+  const handle = await startRelay({
+    config: { url: wrong, deviceKey: CONFIG.deviceKey },
+    port: 7777,
+    transport,
+    log: (line) => lines.push(line),
+    tickMs: 60_000,
+    now: () => 0,
+  });
+  assertEquals(handle, null);
+  assertEquals(transport.dials, [], "nothing may be dialled with the wrong id");
+  assertEquals(lines.length, 1, "one line, so a terminal shows it once");
+  assertEquals(
+    lines[0],
+    "not dialling - relay.url names device " + HAND_WRITTEN_ID +
+      " but this key belongs to device " +
+      ADMISSION.id + "; set relay.url to " + ADMISSION.url("device"),
+  );
+  for (const secret of await secretsOf()) assert(!lines[0].includes(secret), "a secret was logged");
+});
+
+Deno.test("loomd: a url that names no device is not dialled either, and the fix keeps host and query", async () => {
+  const transport = new FakeTransport();
+  const lines: string[] = [];
+  const handle = await startRelay({
+    config: { url: "wss://relay.example:8443/device?x=1", deviceKey: CONFIG.deviceKey },
+    port: 7777,
+    transport,
+    log: (line) => lines.push(line),
+  });
+  assertEquals(handle, null);
+  assertEquals(transport.dials, []);
+  assertEquals(lines.length, 1);
+  assertStringIncludes(lines[0], "names device (none)");
+  assertStringIncludes(lines[0], "device " + ADMISSION.id + ";");
+  assertStringIncludes(
+    lines[0],
+    "set relay.url to wss://relay.example:8443/d/" + ADMISSION.id + "/device?x=1",
+  );
+});
+
+Deno.test("loomd: a real process with a wrong id in its config says so in the terminal and dials nothing", async () => {
+  const root = await Deno.makeTempDir({ prefix: "loom-relay-wrongid-" });
+  const home = join(root, "home");
+  await Deno.mkdir(home, { recursive: true });
+  writeConfig({
+    providers: {},
+    relay: {
+      url: "wss://relay.invalid/d/" + HAND_WRITTEN_ID + "/device",
+      deviceKey: CONFIG.deviceKey,
+    },
+  }, { home });
+  const probe = Deno.listen({ port: 0 });
+  const port = (probe.addr as Deno.NetAddr).port;
+  probe.close();
+  const child = new Deno.Command(Deno.execPath(), {
+    args: [
+      "run",
+      "-A",
+      new URL("../loomd/main.ts", import.meta.url).pathname,
+      "--port",
+      String(port),
+    ],
+    cwd: root,
+    stdout: "piped",
+    stderr: "piped",
+    env: childEnv({ HOME: home }),
+  }).spawn();
+  child.stdout.cancel().catch(() => {});
+  let seen = "";
+  try {
+    // THE STREAM IS READ BY ONE PUMP, AND NOTHING RACES THE READ.
+    //
+    // This used to be `await Promise.race([reader.read(), setTimeout(1000)])` in a loop, and THAT SHAPE
+    // SILENTLY THROWS CHUNKS AWAY: the loser of that race is a `read()` that is still PENDING, so when
+    // the child's output finally arrives it is delivered to the abandoned promise, which nobody is
+    // awaiting any more. MEASURED 2026-10-09 with a child that prints at a chosen moment and a parent
+    // running exactly this loop (a probe, not kept): a child that prints at t=400ms is seen by both
+    // shapes; one that prints at t=2000ms is seen by a direct read and LOST by the race. That is what
+    // load does to this boot — 1.9s to bind here, 3.8–4.0s with six of them at once — so `seen` stayed
+    // empty FOREVER: the bytes were not late, they were discarded. It is
+    // why raising 30s to 120s changed nothing (card t20261009-220526-0065), and why the criterion below
+    // is the process's DOOR rather than its first line.
+    const reader = child.stderr.pipeThrough(new TextDecoderStream()).getReader();
+    let eof = false;
+    /** How it ended, if it has: Deno's `ChildProcess` answers this on `status`, not as a property. */
+    let code: number | null = null;
+    child.status.then((s) => code = s.code).catch(() => {});
+    void (async () => {
+      while (true) {
+        const next = await reader.read().catch(() => ({ done: true, value: undefined }));
+        if (next.done) {
+          eof = true;
+          return;
+        }
+        seen += next.value ?? "";
+      }
+    })();
+    /** What THIS child has done so far, for a failure that says which of the two things it never reached. */
+    const where = () =>
+      "loomd pid " + child.pid + (eof ? " exited " + code : " is still running") +
+      "; stderr so far: " + (seen ? "\n" + seen : "(nothing at all)");
+    // ONE: ITS DOOR. An event, not a line: nothing about a busy machine can make a bound port unbound,
+    // and a loomd that never binds says so in the message instead of being called a slow one.
+    await waitFor(
+      () => isServing(port),
+      120_000,
+      () => "loomd never opened its door on port " + port + " — " + where(),
+    );
+    // TWO: WHAT IT SAID ABOUT THE RELAY. Once the door is open this is milliseconds away (measured: the
+    // line lands 25ms after the door), so the bound here is only a hang detector on a process that is
+    // serving and silent. THE ASSERTIONS INSIDE THE TEST ARE UNCHANGED — only the moment of looking is.
+    await waitFor(
+      () => seen.includes("relay: not dialling") || eof,
+      10_000,
+      () =>
+        "a door is open on port " + port +
+        " but this loomd never said what it did with the relay — " + where(),
+    );
+    // Let the rest of the boot lines arrive, so "dialing out" would be seen if it were printed — the pump
+    // above is the only reader, so nothing can be lost while this waits.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  } finally {
+    child.kill("SIGKILL");
+    await child.status;
+    await child.stderr.cancel().catch(() => {});
+    await Deno.remove(root, { recursive: true }).catch(() => {});
+  }
+  const line = seen.split("\n").find((one) => one.includes("relay: not dialling")) ?? "";
+  // EACH OF THESE READS THE CHILD'S OWN WORDS ON THE WAY OUT, so a red says what the process DID say
+  // rather than only that the string was not in it.
+  const said = "what loomd printed:\n" + (seen || "(nothing at all)");
+  assertStringIncludes(
+    line,
+    "[loomd] relay: not dialling - relay.url names device " + HAND_WRITTEN_ID,
+    said,
+  );
+  assertStringIncludes(line, "belongs to device " + ADMISSION.id, said);
+  assertStringIncludes(
+    line,
+    "set relay.url to wss://relay.invalid/d/" + ADMISSION.id + "/device",
+    said,
+  );
+  assert(!seen.includes("dialing out"), "it claimed to dial:\n" + seen);
+  for (const secret of await secretsOf()) assert(!seen.includes(secret), "a secret was printed");
+});
+
+Deno.test("loomd: the real transport puts the admission protocols in the handshake, and only the wire comes back", async () => {
+  let offered: string | null = null;
+  const server = Deno.serve({ port: 0, onListen() {} }, (req) => {
+    offered = req.headers.get("sec-websocket-protocol");
+    // The relay answers with the wire protocol alone: the token is never sent back.
+    const { socket, response } = Deno.upgradeWebSocket(req, { protocol: RELAY_SUBPROTOCOL });
+    socket.onopen = () => socket.close();
+    return response;
+  });
+  try {
+    const opened = Promise.withResolvers<void>();
+    const closed = Promise.withResolvers<void>();
+    webSocketTransport().dial(
+      "ws://127.0.0.1:" + server.addr.port + "/d/" + ADMISSION.id + "/device",
+      ADMISSION.protocols,
+      { open: () => opened.resolve(), message() {}, closed: () => closed.resolve() },
+    );
+    await opened.promise;
+    await closed.promise;
+    assertEquals(offered, ADMISSION.protocols.join(", "));
+  } finally {
+    await server.shutdown();
+  }
+});

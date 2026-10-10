@@ -1,0 +1,132 @@
+/**
+ * THE PARTS OF THE SERVICE-WORKER DESIGN THAT NEED NO BROWSER (docs/relay-subresources.md): which requests the
+ * worker answers, what it puts at the top of a frame's document, that the shipped worker and shell are the bytes
+ * their sources make, that a browser without service workers is told so, and that the device hands a redirect to
+ * the phone instead of following it. What only a browser can say - that Safari really sends every one of these
+ * requests to the worker - is in the document's measurements and was taken in Safari.
+ */
+import { assertEquals, assertStringIncludes } from "@std/assert";
+import { goesToTunnel, isRelayPath, withFrameShim } from "../relay/peer/sw.ts";
+import { WORKER_BUILD } from "../relay/peer/build_id.ts";
+import { renderBuild, WORKER_OUT } from "../relay/peer/build.ts";
+import { PAGE_BUNDLE } from "../relay/peer_page.ts";
+import { phonePage } from "../relay/peer_page.ts";
+import { loopbackDoor } from "../relay/door.ts";
+
+const own = "https://relay.example";
+
+Deno.test("worker: the relay's own names stay the relay's, and everything else is loomd's", () => {
+  for (const path of ["/", "/index.html", "/__loom/sw.js", "/__loom/frame.js", "/d/abc/panel"]) {
+    assertEquals(isRelayPath(path), true, path);
+  }
+  for (
+    const path of ["/theme.css", "/a/s1/app/viewer/app.js", "/pairing", "/favicon.ico", "/sw.js"]
+  ) {
+    assertEquals(isRelayPath(path), false, path);
+  }
+});
+
+Deno.test("worker: a top-level navigation is the shell's, a frame's navigation and every subresource go down the tunnel", () => {
+  const ask = (path: string, mode: string, destination: string, origin = own) =>
+    goesToTunnel({ url: origin + path, mode, destination }, own);
+  assertEquals(ask("/a/s1", "navigate", "document"), false, "a refresh must reach the shell");
+  assertEquals(ask("/a/s1/app/viewer/", "navigate", "iframe"), true, "the panel's frame");
+  assertEquals(ask("/a/s1/app/viewer/app.js", "cors", "script"), true, "a module");
+  assertEquals(ask("/theme.css", "no-cors", "style"), true, "a stylesheet");
+  assertEquals(ask("/a/s1/ws", "cors", ""), true, "a fetch");
+  assertEquals(ask("/__loom/sw.js", "same-origin", "serviceworker"), false, "the worker itself");
+  assertEquals(ask("/x.js", "no-cors", "script", "https://other.example"), false, "another origin");
+});
+
+Deno.test("worker: the frame shim goes after <head>, else after the doctype, never before it", () => {
+  const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+  const shim = '<script src="/__loom/frame.js"></script>';
+  const enc = new TextEncoder();
+  assertEquals(
+    text(withFrameShim(enc.encode("<!doctype html><html><head><title>x</title>"))),
+    "<!doctype html><html><head>" + shim + "<title>x</title>",
+  );
+  assertEquals(
+    text(withFrameShim(enc.encode("<!DOCTYPE html><body>hi"))),
+    "<!DOCTYPE html>" + shim + "<body>hi",
+  );
+  assertEquals(text(withFrameShim(enc.encode("plain"))), shim + "plain");
+  // A character cut in half by the chunk's edge must come through as the same two bytes.
+  const cut = new Uint8Array([...enc.encode("<head>"), 0xe4, 0xb8]);
+  assertEquals([...withFrameShim(cut).slice(-2)], [0xe4, 0xb8]);
+});
+
+Deno.test("worker: the shipped worker and shell are the bytes their sources make, and carry ONE build id", async () => {
+  const scratch = await Deno.makeTempDir({ prefix: "loom-sw-" });
+  try {
+    const built = await renderBuild(scratch);
+    const shipped = await Deno.readTextFile(WORKER_OUT);
+    assertEquals(
+      shipped,
+      built.worker,
+      "relay/worker/assets/__loom/sw.js is stale: run deno run -A relay/peer/build.ts",
+    );
+    assertEquals(
+      PAGE_BUNDLE,
+      built.page,
+      "relay/peer/page.js is stale: run deno run -A relay/peer/build.ts",
+    );
+    for (const [name, text] of [["sw.js", shipped], ["page.js", PAGE_BUNDLE]]) {
+      assertStringIncludes(text, built.id, name + " carries the build id");
+      assertEquals(
+        text.includes("__LOOM_WORKER_BUILD__"),
+        false,
+        name + " still holds the placeholder",
+      );
+    }
+  } finally {
+    await Deno.remove(scratch, { recursive: true });
+  }
+  const shell = await Deno.readTextFile(
+    new URL("../relay/worker/assets/index.html", import.meta.url),
+  );
+  assertEquals(
+    shell,
+    phonePage(),
+    "relay/worker/assets/index.html is stale: regenerate it with phonePage()",
+  );
+});
+
+Deno.test("worker: it says which build it is to anyone who asks", async () => {
+  // The worker's own listener is on this process's global scope because that is where importing it put it.
+  const channel = new MessageChannel();
+  const answer = new Promise<unknown>((resolve) => {
+    channel.port1.onmessage = (event: MessageEvent) => resolve(event.data);
+  });
+  globalThis.dispatchEvent(
+    Object.assign(new Event("message"), { data: { t: "build?" }, ports: [channel.port2] }),
+  );
+  assertEquals(await answer, { t: "build", id: WORKER_BUILD });
+  channel.port1.close();
+});
+
+Deno.test("worker: the scope header is shipped beside the assets", async () => {
+  const headers = await Deno.readTextFile(
+    new URL("../relay/worker/assets/_headers", import.meta.url),
+  );
+  assertStringIncludes(headers, "/__loom/*");
+  assertStringIncludes(headers, "Service-Worker-Allowed: /");
+});
+
+Deno.test("door: a redirect from loomd reaches the phone as a redirect", async () => {
+  let seen: RequestInit | undefined;
+  const door = loopbackDoor(1, {
+    fetch: (_url: unknown, init?: RequestInit) => {
+      seen = init;
+      return Promise.resolve(new Response(null, { status: 301, headers: { location: "/app/x/" } }));
+    },
+  } as never);
+  const answer = await door({
+    head: { method: "GET", target: "/app/x", headers: {} },
+    body: new Uint8Array(0),
+    signal: new AbortController().signal,
+  } as never);
+  assertEquals(seen?.redirect, "manual");
+  assertEquals(answer.head.status, 301);
+  assertEquals(answer.head.headers["location"], "/app/x/");
+});

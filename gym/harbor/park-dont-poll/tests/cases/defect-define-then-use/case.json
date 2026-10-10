@@ -1,0 +1,9 @@
+{
+  "why": "DEFECT 6: defining a `reply` helper in one call and using it in the next looked like extra answers, inflating the denominator to 5 on a 3-number task and silently understating `parked`.",
+  "expect": {
+    "answers": 1,
+    "parked": 1,
+    "no_poll": 1
+  },
+  "answers": "14\n26\n58\n"
+}

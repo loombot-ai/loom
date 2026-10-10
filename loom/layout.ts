@@ -1,0 +1,193 @@
+// The run folder: ONE FOLDER PER AGENT, the same shape at every depth.
+//
+// Xiaohu, 2026-09-22, and the design is tracking:run-folder-layout: you navigate by
+// NAME and never decode a worker id to find something. An agent folder holds its own conversation, its
+// own logs, and a folder per kind of child it can have.
+//
+//     run-<ts>/
+//       run.json                      written at START: pid, startedAt, provider (prune_runs.ts, rule 4),
+//                                     frontEnd (session.ts: the resume notice across front ends)
+//       meta.json                     the run summary — the entry point, unchanged in shape
+//       prompt/
+//         system-<sha8>.md            the system prompt, once per DISTINCT prompt in the run
+//         tools-<sha8>.json           the tool schemas that went with it
+//       root/                         the root agent. EVERY agent folder has this shape.
+//         meta.json                   which prompt it used, and its worker id
+//         trace/
+//           trace.jsonl               its CURRENT transcript, system message removed
+//           compacted-1.jsonl         what its 1st compaction removed, in order
+//         log/handoff.log             what it said upward
+//         repl/default/{stdout,stderr}
+//         mcp/<server>/stderr
+//         compact/1/                  a compaction fork — a fork is an agent, so it is one of these
+//         worker/<name>/{stdout,stderr}   a shell worker: no transcript, just its streams
+//         agents/<name>/              sub-agents, same shape, recursively
+//
+// **There is no main.jsonl, and no <id>-<name>.jsonl.** The old layout was recursive on one side and
+// flat on the other: logs nested by agent while traces sat at the run root with the hierarchy encoded
+// in filenames, so reading one agent's conversation beside its own logs meant translating
+// "agent-loomd-login-w-6" (a directory) into "w-6-loomd-login.jsonl" (a file somewhere else) by hand.
+// Nothing reads the old shape any more and there is no fallback (Xiaohu: old runs do not have to stay
+// readable) — one layout, no conditionals.
+//
+// **Every path in the run folder comes from here.** Paths are strings, so a second site that spells a
+// folder by hand is invisible to the compiler and stays wrong until someone reads a trace. The
+// functions that CREATE a folder do the mkdir themselves for the same reason: a LogSink whose
+// directory is missing swallows the error by design (see output.ts), so an uncreated folder is a
+// silently empty log rather than a failure.
+import { join } from "@std/path";
+
+/** The file every agent's current transcript lives in, inside its own trace/ folder. */
+export const TRACE_FILE = "trace.jsonl";
+
+/** An agent's log file, RELATIVE to its folder: the sink is <agent>/log/handoff.log. */
+export const AGENT_LOG = join("log", "handoff.log");
+
+/**
+ * Written into the run folder at START (the rest of the run's metadata is written at close, so a crash
+ * loses it): the pid and start time are how a later stop tells another live process's run from a dead
+ * one (`prune_runs.ts`, rule 4).
+ */
+export const RUN_START_FILE = "run.json";
+
+/** Per-agent meta: the prompt hash it used and the worker id that ran it. */
+export const AGENT_META = "meta.json";
+
+/**
+ * Folders under an agent that belong to SOMEBODY ELSE or are not log output.
+ *
+ * logBytesOf() answers "is this worker doing anything" and stops at these: a child has its own
+ * describe() entry with its own number, and counting it in the parent would report the same bytes at
+ * every level of the tree. trace/ is here too — it is written once at close, so counting it would make
+ * a finished agent look busy at the exact moment it stopped being.
+ */
+export const NOT_MY_OUTPUT: readonly string[] = ["agents", "compact", "worker", "trace"];
+
+/** One path segment, from a name the AGENT chose. startWorker.agent("../..", ...) would otherwise
+ * climb out of the tree it is supposed to be nested in. */
+function segment(name: string): string {
+  const s = name.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[.]+/, "");
+  return s || "unnamed";
+}
+
+/**
+ * Claim a FRESH folder: <parent>/<base>, or <base>-2, <base>-3... if that name is taken.
+ *
+ * The only place a collision can arise is a name, since names replaced ids in paths — two sub-agents
+ * called "scraper" in one run used to be told apart by the id in the folder name. Decided as the -2
+ * suffix (design, decision 4), and the suffix has to be allocated against the FILESYSTEM rather than a
+ * counter in memory: a folder survives its worker's stopWorker() on purpose, so the record a counter would
+ * live in is gone while the directory it named is still there.
+ *
+ * mkdir NON-recursively, so AlreadyExists is the collision and the claim is atomic — two workers
+ * spawned in the same tick cannot both win the same name.
+ */
+function claim(parent: string, base: string): string {
+  Deno.mkdirSync(parent, { recursive: true });
+  for (let n = 1;; n++) {
+    const dir = join(parent, n === 1 ? base : base + "-" + n);
+    try {
+      Deno.mkdirSync(dir);
+      return dir;
+    } catch (e) {
+      if (!(e instanceof Deno.errors.AlreadyExists)) throw e;
+    }
+  }
+}
+
+/** <run>/root/, created. One root per run, so it is never suffixed — it is THE entry point. */
+export function rootAgentDir(run: string): string {
+  const dir = join(run, "root");
+  Deno.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+/** <parent>/agents/<name>/, created, suffixed if that name is taken. */
+export function subAgentDir(parentDir: string, name: string): string {
+  return claim(join(parentDir, "agents"), segment(name));
+}
+
+/** <parent>/worker/<name>/, created, suffixed if that name is taken. A shell worker is not an agent
+ * — it holds its two streams and nothing else — so it gets no trace/ and no log/. */
+export function shellWorkerDir(parentDir: string, name: string): string {
+  return claim(join(parentDir, "worker"), segment(name));
+}
+
+/**
+ * <parent>/compact/<n>/, created — the next free number under this agent.
+ *
+ * A compaction fork IS an agent (design, decision 3): the ARCHIVE is the parent's own removed history
+ * and lives in <parent>/trace/compacted-<n>.jsonl, while the fork has a conversation of its own and so
+ * gets a full agent folder here. Numbered rather than named because "compact-w-1-2" is exactly the kind
+ * of name this layout deletes.
+ *
+ * The number is allocated HERE, against the filesystem, and is therefore the parent's nth FORK rather
+ * than its nth compaction. Those coincide unless a compaction fails between writing its archive and
+ * spawning a fork (the archive is written first, deliberately — see AgentWorker.#compact), in which
+ * case compact/2 sits beside compacted-3.jsonl. The fork folder is authoritative for the fork and the
+ * archive names its own compaction; neither is derived from the other.
+ */
+export function compactionAgentDir(parentDir: string): string {
+  const parent = join(parentDir, "compact");
+  Deno.mkdirSync(parent, { recursive: true });
+  for (let n = 1;; n++) {
+    const dir = join(parent, String(n));
+    try {
+      Deno.mkdirSync(dir);
+      return dir;
+    } catch (e) {
+      if (!(e instanceof Deno.errors.AlreadyExists)) throw e;
+    }
+  }
+}
+
+/** <agent>/repl/<name>/, created. NOT claimed: a repl has no id and a stopped one started again under
+ * the same name is the same repl to the agent, so it appends to the log it already had. */
+export function replLogDir(agentDir: string, name: string): string {
+  const dir = join(agentDir, "repl", segment(name));
+  Deno.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+/** <agent>/mcp/<server>/, created. Not claimed, for the reason a repl is not: a server unmounted and
+ * mounted again under the same name is the same server to the agent. */
+export function mcpLogDir(agentDir: string, name: string): string {
+  const dir = join(agentDir, "mcp", segment(name));
+  Deno.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+/** <agent>/trace/, created — the conversation and its archives. A FOLDER, not a file, because the
+ * conversation is already more than one artefact (design, decision 5). */
+export function traceDirOf(agentDir: string): string {
+  const dir = join(agentDir, "trace");
+  Deno.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+/** <run>/prompt/, created — shared by every agent in the run, keyed by content. */
+export function promptDirOf(run: string): string {
+  const dir = join(run, "prompt");
+  Deno.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+/**
+ * The first 8 hex of SHA-256 — how prompt/ is keyed.
+ *
+ * CONTENT-addressed rather than one system.md per run, because "every agent shares one prompt" is true
+ * today and not guaranteed: buildSystem folds in the allowSh wording and the workdir's own library
+ * listing, and a sub-agent working in a git WORKTREE names its parent's loom folder's library by
+ * absolute path (`startWorker.agent`'s `loomDir`) — so its prompt
+ * legitimately differs from the root's. Measured across 14 runs on this machine: exactly one distinct
+ * prompt per run, 13,703-14,476 chars. So the common case is one file, which is what was asked for, and
+ * the hash is what keeps "shared" a measured fact instead of an assumption that fails silently.
+ *
+ * 8 hex is 4 bytes: these are cache keys inside one run folder, not a content store.
+ */
+export async function sha8(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest).slice(0, 4)].map((b) => b.toString(16).padStart(2, "0")).join(
+    "",
+  );
+}

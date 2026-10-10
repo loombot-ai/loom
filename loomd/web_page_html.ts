@@ -1,0 +1,220 @@
+// The markup both pages are built from: the panel's ONE definition (panelHtml, which each page opens with
+// its own link, or none) and the conversation page's document, PAGE.
+//
+// Its own file for the reason every literal in this directory has one: a page's source is a template literal,
+// and a stray backtick or ${ in it ends the string and makes everything after it unparseable. Split out of
+// web.ts on 2026-09-30. The ASSEMBLY of that script is here, and the parser it carries is inlined into
+// it by web_parser_js.ts. web.ts re-exports what this file defines.
+import { SHELL_CSS } from "./web_shell_css.ts";
+import { PANEL_JS } from "./web_panel_js.ts";
+import { PARSER_JS } from "./web_parser_js.ts";
+import { PAGE_JS } from "./web_page_js.ts";
+
+/** The page as authored. No framework: a second renderer should not need a toolchain to write one. */
+/**
+ * The page loomd serves for one SESSION, at `/a/<id>`.
+ *
+ * ONE string for every session, and exported rather than duplicated: a second copy of the renderer is a
+ * second account of a conversation, and the two would drift. (It was also the page `loom --serve` mounted
+ * at `/`, which is what "shared by two binaries" used to mean here; that flag is gone and the argument
+ * against a second copy is not.)
+ *
+ * It derives its WebSocket path from location.pathname, so the same HTML works for any `/a/<id>` with no
+ * templating — the address is the only thing that distinguishes one tab from another.
+ */
+// **`String.raw`, and it is load-bearing.** A plain template literal PROCESSES escapes, so every regex in
+// the page script would need doubled backslashes (`\\s` to mean `\s`) — and getting that wrong does not fail
+// loudly: the file's note below records a stray escape turning into a line comment and eating the next
+// statement, with the browser reporting the fault two lines away. Four separate times in one day an edit to
+// this string was broken by escaping, three of them in COMMENTS rather than code.
+//
+// With `raw`, a backslash reaches the browser verbatim and regexes can simply be written. What still cannot
+// appear is a bare backtick (it ends the literal) or `${` (it interpolates) — and `raw` will not let those be
+// escaped either, since the backslash would survive. So the one line that needed them, the WebSocket URL, is
+// plain concatenation now.
+/**
+ * THE PANEL, one definition for every page loomd serves.
+ *
+ * The session list on `/` and the list on `/a/<id>` are THE SAME LIST, so its markup is defined once
+ * rather than twice. That is the argument `PANEL_CSS` and `PANEL_JS` beside it already rest on, one level
+ * up: two copies of a panel is how two pages come to disagree about what a session row is, and the panel
+ * is the one place you read every session's state from.
+ *
+ * TWO THINGS DIFFER, so both are arguments rather than second copies:
+ *
+ *   - THE `new session…` LINK. The conversation page needs it, because that is how you get back to the
+ *     picker. The home page must NOT have it — `/` IS the picker, so a link from it to itself is a control
+ *     that appears to do nothing, and `tests/loomd_routes_test.ts` checks that the home page's body links
+ *     nowhere at all. Passing "" is a real answer, not an oversight.
+ *   - THE MODEL'S DOOR. It is a link to `/settings`, and on `/settings` itself it is left out — the same
+ *     argument one line up, and the reason this takes a flag rather than always drawing it.
+ *
+ * NO `data-open` AND NO BANNER: the phone's list is a DRAWER on `body[data-drawer="open"]` (SHELL_CSS), the
+ * same attribute the conversation page's phone layout uses, so the panel carries no state of its own and
+ * means the same thing at every width.
+ *
+ * Two nested divs close at the end on purpose: `#panel` and `#wsbody`, exactly as they nest on the
+ * conversation page, because `#wsbody` is what the panel's own code clears and redraws.
+ */
+export const panelHtml = (openLink: string, showModel = true) => {
+  // THE MODEL'S DOOR, AND IT IS AN ANCHOR: /settings is a real document with a real URL, so the browser
+  // navigates to it like any other link - no handler of its own, no target="_blank" (a second tab is not
+  // what a settings link means), and cmd-click, middle-click and 'copy link address' all work. It carries
+  // the same class the `new session…` link does, which is what makes the sidebar's two buttons one shape
+  // at one width with one gap.
+  const model = showModel
+    ? '<a id="provbtn" class="open" href="/settings"' +
+      ' title="The model every new session runs on: press to change it"' +
+      ' aria-label="The model every new session runs on">add model</a>'
+    : "";
+  return `<div id="panel">
+<h2>sessions</h2>
+<!-- THE MODEL, FIRST UNDER THE TITLE, because a first-run user has no session row to press: the empty
+     state has to be reachable without hunting, and this is the one control that reaches it. THE LABEL IS
+     THE STATE - 'model: <name>', or 'add model' until something resolves - and the script writes it from
+     the same answer it draws the list from, so the two cannot disagree. -->
+${model}
+<!-- THE ONE LINE THAT KEEPS THE EMPTY STATE LEGIBLE: 'there is no model yet, and a new session needs
+     one' is readable WITHOUT pressing anything, and the control above it is where it is fixed. -->
+<p id="provhint" class="provnote" hidden>No model is configured yet, and a new session needs one.</p>
+<div id="wsbody"><div id="wslist"></div>
+<div id="panelmsg"></div>
+${openLink}</div></div>`;
+};
+
+export const PAGE = String.raw`<!doctype html>
+<html><head><meta charset="utf-8"><title>loom</title>
+<!-- Without this a phone lays the page out at ~980 CSS pixels and then zooms out: the fixed input bar and the
+     panel become unreadable, which is the whole difference between "works on a phone" and "renders on a
+     phone". interactive-widget keeps the log visible when the keyboard comes up instead of the bar being
+     pushed under it. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<style>
+${SHELL_CSS}</style></head><body>
+<!-- THE TOP ROW: the list control, the brand, where you are (phone only), and ONE control for the apps. Each control is
+     a real button or a real link, labelled for the mouse (title) and for a screen reader (aria-label); the
+     page script keeps both in step with the state. -->
+<div id="top">
+<button id="menu" class="topbtn" type="button" aria-controls="panel" aria-expanded="true"
+  title="Hide the session list" aria-label="Hide the session list">☰<span id="menubadge" class="dot"
+  hidden></span></button>
+<!-- THE BRAND: the page's own name, beside the list control, so the row says WHICH app this is before you
+     have read anything in it (Xiaohu, 2026-10-02). Plain text and not a link — see the #brand rule for why. -->
+<span id="brand">loom</span>
+<span id="where"><span id="wheredot" class="dot"></span><span id="wherename"></span></span>
+<!-- ONE CONTROL FOR EVERY APP, and the reason is width: one tab per app costs n tabs, so on a phone the strip
+     scrolls and the controls sit at the edge of a row that has already run out of room. This costs one button
+     whatever the number (Xiaohu, 2026-09-30), and
+     the button NAMES the app on screen — so the row still answers "what am I looking at" without being
+     opened, which a row of equal-looking tabs only did by colour.
+
+     #tabs, #appopen and #appclose keep their ids and their behaviour: a row of apps, a link that opens one
+     in a browser tab, a button that hides the panel. Only where they live changed. -->
+<button id="appmenubtn" class="topbtn" type="button" aria-haspopup="true" aria-expanded="false"
+  aria-controls="appmenu" title="Apps" aria-label="Apps"><span id="appmenulabel">Apps</span><span
+  id="appmenucaret" aria-hidden="true">▾</span></button>
+</div>
+<div id="log"></div>
+<div id="bar">
+  <!-- THE STATUS ROW: the context reading, then the agent count. The count is a FOCUSABLE element carrying
+       its card, so the card opens on hover AND on keyboard focus (Tab), the way the composer buttons do;
+       a native title tooltip could not align the card's columns and truncates on some platforms. -->
+  <!-- THE STATUS LINE SAYS SO BEFORE THE SCRIPT DOES. #status ships with the text the page script would write
+       first anyway, and the module overwrites it on its first connection attempt (web_page_js.ts). Two things
+       fall out of that, both measured against a real report (an iPhone, 2026-09-30, where the status line was
+       missing over a composer that worked perfectly): the row cannot COLLAPSE while the page is loading — an
+       empty #status plus a hidden #agents is exactly the state the :has() rule below hides — and a module
+       that never arrived is visible as text that never changes instead of as a page that says nothing about
+       why. THE WORD IS loading, NOT connecting: connecting is what the module writes once it IS running, so
+       text that never becomes connecting tells the two states apart, and loading is true either way. The
+       alternative, a second classic script watching for the module absence and saying so, was rejected:
+
+       page's ONE script is a module by design, and web_test.ts fails the build if a second one appears. -->
+  <!-- THREE PARTS, ONE ORDER: what the root is doing, the agent count, the context reading (Xiaohu,
+       2026-10-09: the count belongs BEFORE ctx). They are separate elements because the ORDER is a design
+       decision and the separators between them are CSS, so a part with nothing to say leaves no dot behind.
+       A FOURTH PART WAS HERE FOR A DAY: the app socket's refusal count, in an element of its own. Xiaohu had
+       it taken off the row on 2026-10-10 - there is no need for "4 refused" on the bar - and a refusal is
+       read where it happens instead: one line on loomd's log per refusal (loomd/admissions.ts), while the
+       count itself still crosses in the frame (routes.ts), which is where that number belongs. -->
+  <div id="statusrow"><div id="status">loading…</div><div id="agents" tabindex="0" aria-describedby="agentcard"
+    hidden><span id="agentcount"></span><div id="agentcard" role="tooltip"></div></div><div id="ctx"></div></div>
+  <!-- ATTACHMENT CHIPS: what a paste or a drop attached, each removable before send; and the composer own
+       line for a refusal (not an image, too big, past --max-inline-imgs). Both drawn by the page script. -->
+  <div id="chips" hidden></div>
+  <div id="composermsg" role="status" hidden></div>
+  <div id="row">
+  <!-- NO SEND BUTTON, and no control on this row but the box (Xiaohu, 2026-09-30: "let's also remove the
+       send button next to the input box. The user can always press enter to send"). Enter sends and
+       Shift+Enter makes a line -- inp.onkeydown below, which also refuses an IME's own Enter -- and a
+       send while the socket is not open is QUEUED (wsSend/pending), so the button was never what kept a
+       message from being lost. STOP had already gone to the session's ⋯ menu on 2026-09-29. The hint
+       lives in the placeholder, which is the only place left to say it. -->
+  <textarea id="in" rows="1" autofocus autocomplete="off" placeholder="say something — Enter sends"></textarea>
+  </div>
+</div>
+<!-- THE APP PANEL, empty until a tab is clicked. An IFRAME and not inlined markup, which is the
+     load-bearing choice here: an app index.html is written by the MODEL, and this page never builds markup
+     from model output (web_test.ts fails the build if it ever does). A separate document also keeps the app
+     off the conversation DOM and away from its socket, so an app cannot read the transcript or speak as
+     you. After the transcript on purpose: no z-index exists anywhere on this page, so a positioned box wins by
+     coming later, and this one must sit over the transcript (the phone drawer comes later still). -->
+<div id="app" aria-label="app panel">
+  <div id="appgrip"></div>
+  <!-- SANDBOX, and allow-same-origin is here because it was MEASURED to be necessary, not for convenience.
+       Without it the frame gets an OPAQUE origin, location.origin reads "null", and an app building its own
+       socket URL from it throws before sending anything: headless Chrome, 2026-09-23, the app document and
+       its app.js both loaded and the /ws handshake never arrived at the server at all. An app would also
+       lose localStorage and same-origin fetch, so the strong sandbox does not make apps weaker, it makes
+       them INERT, and mysteriously so. IT STAYS, and dropping it was NOT re-measured: the failure above is
+       what an app written against the old example still does, and that is a real app rather than a
+       hypothetical one.
+
+       WHAT IS GUARANTEED NOW -- this is what the page token bought. The page no longer NEEDS same-origin:
+       an app socket is admitted by a token SCOPED TO ITS OWN REGISTRATION, minted with it (registered.ts),
+       spliced by loomd into the index.html it serves (routes.ts, appPageSnippet) and presented by the page
+       as ?cred= -- and the session cookie, which only ever worked while the page was SAME-ORIGIN, is not
+       an admission for an app's socket at all any more. The panel no longer reads or listens to anything
+       in the app's document either: the app page posts a dismiss message instead (web_page_js.ts). So a
+       page served from ANOTHER ORIGIN is a configuration change rather than a rewrite of every app.
+
+       WHAT REMAINS, stated rather than implied. Retained: no top-level navigation (an app cannot move this
+       page), no popups, no plugins, no modals. STILL GIVEN UP: with allow-same-origin the frame can reach
+       parent.document, so an app COULD read the transcript or call the page's send() -- the token is a
+       credential for the app's own socket and says nothing about this document. That is acceptable only
+       because an app is FIRST PARTY -- its bytes were handed to loomd by an MCP server this session's own
+       agent started -- and the load-bearing protection is unaffected either way: the app's markup never
+       enters this document, so it can never reach the transcript renderer, which is what web_test.ts
+       guards. SERVING AN APP FROM ANOTHER ORIGIN is the remaining step, and it is what closes this:
+       tracked, not done here. -->
+  <iframe id="appframe" title="app" sandbox="allow-scripts allow-forms allow-same-origin"></iframe>
+</div>
+<div id="scrim"></div>
+<!-- THE APP MENU, and it is DOWN HERE for the reason #panel is: this page sets z-index nowhere, so document
+     order and position decide what paints over what (tests/web_test.ts asserts the zero). #app is
+     position:fixed and comes before this, so a menu left up in #top would have opened UNDER the app panel —
+     exactly the region it opens over on a desktop. After #app and #scrim, it paints above both.
+     It is position:fixed and the page script places it under #appmenubtn on open (placeAppMenu), because
+     from out here there is no positioned ancestor to hang off. -->
+<div id="appmenu" role="menu" hidden>
+<div id="tabs"></div>
+<div id="appmenusep" role="separator"></div>
+<button id="appclose" class="appitem" type="button" role="menuitem" title="Hide the panel (the app keeps running)" aria-label="Hide the panel (the app keeps running)">Hide</button>
+<!-- A REAL LINK, so cmd-click and middle-click work and it needs no script to follow: the page script sets
+     its href to the app on screen (appUrl, the same function the frame uses). It has to live out here and
+     not in the app: the frame is sandboxed without allow-popups, so from inside it window.open() returns
+     null (measured, 2026-09-24). rel=noopener keeps window.opener off this page. -->
+<a id="appopen" class="appitem" role="menuitem" target="_blank" rel="noopener" title="Open the app in a new browser tab"
+  aria-label="Open the app in a new browser tab">Open in Tab</a>
+</div>
+<!-- THE SESSION LIST: a column on a desktop, a drawer on a phone (CSS above). After #app and #scrim on
+     purpose, so on a phone it paints over both with no z-index.
+     THE MARKUP IS panelHtml's, the same one the home page interpolates; the link it opens with (which is
+     how you get back to the picker) is the one part the home page does not get, because there it would
+     point at the page you are standing on. -->
+${panelHtml('<a class="open" href="/">new session…</a>')}
+<script type="module">
+${PARSER_JS}
+${PANEL_JS}
+${PAGE_JS}
+</script></body></html>`;

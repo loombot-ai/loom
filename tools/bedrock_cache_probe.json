@@ -1,0 +1,2833 @@
+{
+  "as_of": "2026-09-29",
+  "regions": [
+    "us-west-2",
+    "us-east-1"
+  ],
+  "results": [
+    {
+      "region": "us-east-1",
+      "id": "ai21.jamba-1-5-large-v1:0",
+      "kind": "model",
+      "skipped": "fails WITHOUT markers too: ResourceNotFoundException: Access denied. This Model is marked by provider as Legacy and you have not been actively using the model in the last 30 days. Please upgrade to an active model on Amazon Bed"
+    },
+    {
+      "region": "us-east-1",
+      "id": "ai21.jamba-1-5-mini-v1:0",
+      "kind": "model",
+      "skipped": "fails WITHOUT markers too: ResourceNotFoundException: Access denied. This Model is marked by provider as Legacy and you have not been actively using the model in the last 30 days. Please upgrade to an active model on Amazon Bed"
+    },
+    {
+      "region": "us-east-1",
+      "id": "amazon.nova-2-lite-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "amazon.nova-2-lite-v1:0:256k",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (PROVISIONED): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "amazon.nova-2-sonic-v1:0",
+      "kind": "model",
+      "skipped": "no TEXT input"
+    },
+    {
+      "region": "us-east-1",
+      "id": "amazon.nova-lite-v1:0",
+      "kind": "model",
+      "promptTokens": 7449,
+      "implicitRead2": 0,
+      "write1": 7438,
+      "read2": 7438,
+      "readTries": 1,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "amazon.nova-lite-v1:0:24k",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (PROVISIONED): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "amazon.nova-lite-v1:0:300k",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (PROVISIONED): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "amazon.nova-micro-v1:0",
+      "kind": "model",
+      "promptTokens": 7448,
+      "implicitRead2": 0,
+      "write1": 7437,
+      "read2": 7437,
+      "readTries": 1,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "amazon.nova-micro-v1:0:128k",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (PROVISIONED): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "amazon.nova-micro-v1:0:24k",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (PROVISIONED): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "amazon.nova-pro-v1:0",
+      "kind": "model",
+      "promptTokens": 7449,
+      "implicitRead2": 0,
+      "write1": 7438,
+      "read2": 7438,
+      "readTries": 1,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "amazon.nova-pro-v1:0:24k",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (PROVISIONED): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "amazon.nova-pro-v1:0:300k",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (PROVISIONED): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "anthropic.claude-fable-5",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "anthropic.claude-fable-5-1",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "anthropic.claude-haiku-4-5-20251001-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "anthropic.claude-opus-4-1-20250805-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "anthropic.claude-opus-4-5-20251101-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "anthropic.claude-opus-4-6-v1",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "anthropic.claude-opus-4-7",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "anthropic.claude-opus-4-8",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "anthropic.claude-opus-5",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "anthropic.claude-opus-5-5",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "anthropic.claude-sonnet-4-20250514-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "anthropic.claude-sonnet-4-5-20250929-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "anthropic.claude-sonnet-4-6",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "anthropic.claude-sonnet-5",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "anthropic.claude-sonnet-5-5",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "cohere.rerank-v3-5:0",
+      "kind": "model",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-east-1",
+      "id": "deepseek.r1-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "deepseek.v3.2",
+      "kind": "model",
+      "promptTokens": 5607,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.amazon.nova-2-lite-v1:0",
+      "kind": "profile",
+      "promptTokens": 5647,
+      "implicitRead2": 0,
+      "write1": 5639,
+      "read2": 5639,
+      "readTries": 2,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.anthropic.claude-fable-5",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: The model returned the following errors: data retention mode 'default' is not available for this model"
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.anthropic.claude-fable-5-1",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: The model returned the following errors: data retention mode 'default' is not available for this model"
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.anthropic.claude-haiku-4-5-20251001-v1:0",
+      "kind": "profile",
+      "promptTokens": 6409,
+      "implicitRead2": 0,
+      "write1": 6395,
+      "read2": 6395,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.anthropic.claude-opus-4-5-20251101-v1:0",
+      "kind": "profile",
+      "promptTokens": 6409,
+      "implicitRead2": 0,
+      "write1": 6395,
+      "read2": 6395,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.anthropic.claude-opus-4-6-v1",
+      "kind": "profile",
+      "promptTokens": 6414,
+      "implicitRead2": 0,
+      "write1": 6400,
+      "read2": 6400,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.anthropic.claude-opus-4-7",
+      "kind": "profile",
+      "promptTokens": 8024,
+      "implicitRead2": 0,
+      "write1": 8002,
+      "read2": 8002,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.anthropic.claude-opus-4-8",
+      "kind": "profile",
+      "promptTokens": 8022,
+      "implicitRead2": 0,
+      "write1": 8006,
+      "read2": 8006,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.anthropic.claude-opus-5",
+      "kind": "profile",
+      "promptTokens": 8021,
+      "implicitRead2": 0,
+      "write1": 8005,
+      "read2": 8005,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.anthropic.claude-opus-5-5",
+      "kind": "profile",
+      "promptTokens": 8024,
+      "implicitRead2": 0,
+      "write1": 8006,
+      "read2": 8006,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.anthropic.claude-sonnet-4-20250514-v1:0",
+      "kind": "profile",
+      "promptTokens": 6411,
+      "implicitRead2": 0,
+      "write1": 6397,
+      "read2": 6397,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.anthropic.claude-sonnet-4-5-20250929-v1:0",
+      "kind": "profile",
+      "promptTokens": 6410,
+      "implicitRead2": 0,
+      "write1": 6396,
+      "read2": 6396,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.anthropic.claude-sonnet-4-6",
+      "kind": "profile",
+      "promptTokens": 6413,
+      "implicitRead2": 0,
+      "write1": 6399,
+      "read2": 6399,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.anthropic.claude-sonnet-5",
+      "kind": "profile",
+      "promptTokens": 8020,
+      "implicitRead2": 0,
+      "write1": 8004,
+      "read2": 8004,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.anthropic.claude-sonnet-5-5",
+      "kind": "profile",
+      "promptTokens": 8024,
+      "implicitRead2": 0,
+      "write1": 8006,
+      "read2": 8006,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.cohere.embed-v4:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.moonshotai.kimi-k3",
+      "kind": "profile",
+      "promptTokens": 5696,
+      "implicitRead2": 5689,
+      "cachePoint": "rejected",
+      "markerError": "ValidationException: This model doesn't support the cachePoint field. Remove cachePoint and try again."
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.openai.gpt-5.4",
+      "kind": "profile",
+      "promptTokens": 5614,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.openai.gpt-5.5",
+      "kind": "profile",
+      "promptTokens": 5611,
+      "implicitRead2": 5470,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.openai.gpt-5.6-luna",
+      "kind": "profile",
+      "promptTokens": 5613,
+      "implicitRead2": 5611,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.openai.gpt-5.6-sol",
+      "kind": "profile",
+      "promptTokens": 5612,
+      "implicitRead2": 5610,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.openai.gpt-5.6-terra",
+      "kind": "profile",
+      "promptTokens": 5609,
+      "implicitRead2": 5607,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.openai.gpt-6-astra",
+      "kind": "profile",
+      "promptTokens": 5613,
+      "implicitRead2": 5611,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.openai.gpt-6-luna",
+      "kind": "profile",
+      "promptTokens": 5613,
+      "implicitRead2": 5611,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.openai.gpt-6-sol",
+      "kind": "profile",
+      "promptTokens": 5614,
+      "implicitRead2": 5612,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.twelvelabs.pegasus-1-2-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.xai.grok-4.6",
+      "kind": "profile",
+      "promptTokens": 5626,
+      "implicitRead2": 5504,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "global.xai.grok-4.7",
+      "kind": "profile",
+      "promptTokens": 5626,
+      "implicitRead2": 5504,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "google.gemma-3-12b-it",
+      "kind": "model",
+      "promptTokens": 7861,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "google.gemma-3-27b-it",
+      "kind": "model",
+      "promptTokens": 7857,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "google.gemma-3-4b-it",
+      "kind": "model",
+      "promptTokens": 7857,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "meta.llama3-1-70b-instruct-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "meta.llama3-1-8b-instruct-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "meta.llama3-3-70b-instruct-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "meta.llama3-70b-instruct-v1:0",
+      "kind": "model",
+      "promptTokens": 5616,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "meta.llama3-8b-instruct-v1:0",
+      "kind": "model",
+      "promptTokens": 5617,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "meta.llama4-maverick-17b-instruct-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "meta.llama4-scout-17b-instruct-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "minimax.minimax-m2",
+      "kind": "model",
+      "promptTokens": 5618,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "minimax.minimax-m2.1",
+      "kind": "model",
+      "promptTokens": 5616,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "minimax.minimax-m2.5",
+      "kind": "model",
+      "promptTokens": 5618,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "mistral.devstral-2-123b",
+      "kind": "model",
+      "promptTokens": 7454,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "mistral.magistral-small-2509",
+      "kind": "model",
+      "promptTokens": 7456,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "mistral.ministral-3-14b-instruct",
+      "kind": "model",
+      "promptTokens": 7454,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "mistral.ministral-3-3b-instruct",
+      "kind": "model",
+      "promptTokens": 7452,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "mistral.ministral-3-8b-instruct",
+      "kind": "model",
+      "promptTokens": 7452,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "mistral.mistral-7b-instruct-v0:2",
+      "kind": "model",
+      "skipped": "fails WITHOUT markers too: ValidationException: This model doesn't support system messages. Try again without a system message or use a model that supports system messages."
+    },
+    {
+      "region": "us-east-1",
+      "id": "mistral.mistral-large-2402-v1:0",
+      "kind": "model",
+      "promptTokens": 7856,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "mistral.mistral-large-3-675b-instruct",
+      "kind": "model",
+      "promptTokens": 7450,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "mistral.mistral-small-2402-v1:0",
+      "kind": "model",
+      "promptTokens": 7855,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "mistral.mixtral-8x7b-instruct-v0:1",
+      "kind": "model",
+      "skipped": "fails WITHOUT markers too: ValidationException: This model doesn't support system messages. Try again without a system message or use a model that supports system messages."
+    },
+    {
+      "region": "us-east-1",
+      "id": "mistral.pixtral-large-2502-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "mistral.voxtral-mini-3b-2507",
+      "kind": "model",
+      "promptTokens": 7453,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "mistral.voxtral-small-24b-2507",
+      "kind": "model",
+      "promptTokens": 7451,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "moonshot.kimi-k2-thinking",
+      "kind": "model",
+      "promptTokens": 5617,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "moonshotai.kimi-k2.5",
+      "kind": "model",
+      "promptTokens": 5613,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "moonshotai.kimi-k3",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "nvidia.nemotron-nano-12b-v2",
+      "kind": "model",
+      "promptTokens": 7462,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "nvidia.nemotron-nano-3-30b",
+      "kind": "model",
+      "promptTokens": 7465,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "nvidia.nemotron-nano-9b-v2",
+      "kind": "model",
+      "promptTokens": 7459,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "nvidia.nemotron-super-3-120b",
+      "kind": "model",
+      "promptTokens": 7463,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "openai.gpt-5.4",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "openai.gpt-5.5",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "openai.gpt-5.6-luna",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "openai.gpt-5.6-sol",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "openai.gpt-5.6-terra",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "openai.gpt-6-astra",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "openai.gpt-6-luna",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "openai.gpt-6-sol",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "openai.gpt-oss-120b-1:0",
+      "kind": "model",
+      "promptTokens": 5673,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "openai.gpt-oss-20b-1:0",
+      "kind": "model",
+      "promptTokens": 5673,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "openai.gpt-oss-safeguard-120b",
+      "kind": "model",
+      "promptTokens": 5674,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "openai.gpt-oss-safeguard-20b",
+      "kind": "model",
+      "promptTokens": 5675,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "qwen.qwen3-32b-v1:0",
+      "kind": "model",
+      "promptTokens": 7466,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "qwen.qwen3-coder-30b-a3b-v1:0",
+      "kind": "model",
+      "promptTokens": 7461,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "qwen.qwen3-coder-next",
+      "kind": "model",
+      "promptTokens": 7462,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "qwen.qwen3-next-80b-a3b",
+      "kind": "model",
+      "promptTokens": 7457,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "qwen.qwen3-vl-235b-a22b",
+      "kind": "model",
+      "promptTokens": 7461,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "twelvelabs.pegasus-1-2-v1:0",
+      "kind": "model",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.amazon.nova-2-lite-v1:0",
+      "kind": "profile",
+      "promptTokens": 5645,
+      "implicitRead2": 0,
+      "write1": 5637,
+      "read2": 5637,
+      "readTries": 2,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.amazon.nova-lite-v1:0",
+      "kind": "profile",
+      "promptTokens": 7450,
+      "implicitRead2": 0,
+      "write1": 7439,
+      "read2": 7439,
+      "readTries": 2,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.amazon.nova-micro-v1:0",
+      "kind": "profile",
+      "promptTokens": 7451,
+      "implicitRead2": 0,
+      "write1": 7440,
+      "read2": 7440,
+      "readTries": 1,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.amazon.nova-premier-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ResourceNotFoundException: This model version has reached the end of its life. Please refer to the AWS documentation for more details."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.amazon.nova-pro-v1:0",
+      "kind": "profile",
+      "promptTokens": 7447,
+      "implicitRead2": 0,
+      "write1": 7436,
+      "read2": 7436,
+      "readTries": 1,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.anthropic.claude-3-haiku-20240307-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ResourceNotFoundException: This model version has reached the end of its life. Please refer to the AWS documentation for more details."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.anthropic.claude-3-sonnet-20240229-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ResourceNotFoundException: This model version has reached the end of its life. Please refer to the AWS documentation for more details."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.anthropic.claude-fable-5",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: The model returned the following errors: data retention mode 'default' is not available for this model"
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.anthropic.claude-fable-5-1",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: The model returned the following errors: data retention mode 'default' is not available for this model"
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+      "kind": "profile",
+      "promptTokens": 6409,
+      "implicitRead2": 0,
+      "write1": 6395,
+      "read2": 6395,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.anthropic.claude-opus-4-1-20250805-v1:0",
+      "kind": "profile",
+      "promptTokens": 6411,
+      "implicitRead2": 0,
+      "write1": 6397,
+      "read2": 6397,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.anthropic.claude-opus-4-5-20251101-v1:0",
+      "kind": "profile",
+      "promptTokens": 6409,
+      "implicitRead2": 0,
+      "write1": 6395,
+      "read2": 6395,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.anthropic.claude-opus-4-6-v1",
+      "kind": "profile",
+      "promptTokens": 6413,
+      "implicitRead2": 0,
+      "write1": 6399,
+      "read2": 6399,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.anthropic.claude-opus-4-7",
+      "kind": "profile",
+      "promptTokens": 8024,
+      "implicitRead2": 0,
+      "write1": 8002,
+      "read2": 8002,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.anthropic.claude-opus-4-8",
+      "kind": "profile",
+      "promptTokens": 8018,
+      "implicitRead2": 0,
+      "write1": 8002,
+      "read2": 8002,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.anthropic.claude-opus-5",
+      "kind": "profile",
+      "promptTokens": 8021,
+      "implicitRead2": 0,
+      "write1": 8005,
+      "read2": 8005,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.anthropic.claude-opus-5-5",
+      "kind": "profile",
+      "promptTokens": 8019,
+      "implicitRead2": 0,
+      "write1": 8001,
+      "read2": 8001,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.anthropic.claude-sonnet-4-20250514-v1:0",
+      "kind": "profile",
+      "promptTokens": 6410,
+      "implicitRead2": 0,
+      "write1": 6396,
+      "read2": 6396,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+      "kind": "profile",
+      "promptTokens": 6412,
+      "implicitRead2": 0,
+      "write1": 6398,
+      "read2": 6398,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.anthropic.claude-sonnet-4-6",
+      "kind": "profile",
+      "promptTokens": 6412,
+      "implicitRead2": 0,
+      "write1": 6398,
+      "read2": 6398,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.anthropic.claude-sonnet-5",
+      "kind": "profile",
+      "promptTokens": 8023,
+      "implicitRead2": 0,
+      "write1": 8007,
+      "read2": 8007,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.cohere.embed-v4:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.deepseek.r1-v1:0",
+      "kind": "profile",
+      "promptTokens": 5613,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.meta.llama3-1-70b-instruct-v1:0",
+      "kind": "profile",
+      "promptTokens": 5616,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.meta.llama3-1-8b-instruct-v1:0",
+      "kind": "profile",
+      "promptTokens": 5618,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.meta.llama3-2-11b-instruct-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ResourceNotFoundException: This model version has reached the end of its life. Please refer to the AWS documentation for more details."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.meta.llama3-2-1b-instruct-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ResourceNotFoundException: This model version has reached the end of its life. Please refer to the AWS documentation for more details."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.meta.llama3-2-3b-instruct-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ResourceNotFoundException: This model version has reached the end of its life. Please refer to the AWS documentation for more details."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.meta.llama3-2-90b-instruct-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ResourceNotFoundException: This model version has reached the end of its life. Please refer to the AWS documentation for more details."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.meta.llama3-3-70b-instruct-v1:0",
+      "kind": "profile",
+      "promptTokens": 5640,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.meta.llama4-maverick-17b-instruct-v1:0",
+      "kind": "profile",
+      "promptTokens": 5638,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.meta.llama4-scout-17b-instruct-v1:0",
+      "kind": "profile",
+      "promptTokens": 5638,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.mistral.pixtral-large-2502-v1:0",
+      "kind": "profile",
+      "promptTokens": 7854,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.moonshotai.kimi-k3",
+      "kind": "profile",
+      "promptTokens": 5698,
+      "implicitRead2": 5691,
+      "cachePoint": "rejected",
+      "markerError": "ValidationException: This model doesn't support the cachePoint field. Remove cachePoint and try again."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.openai.gpt-5.4",
+      "kind": "profile",
+      "promptTokens": 5612,
+      "implicitRead2": 5470,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.openai.gpt-5.5",
+      "kind": "profile",
+      "promptTokens": 5615,
+      "implicitRead2": 5470,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.openai.gpt-5.6-luna",
+      "kind": "profile",
+      "promptTokens": 5610,
+      "implicitRead2": 5608,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.openai.gpt-5.6-sol",
+      "kind": "profile",
+      "promptTokens": 5613,
+      "implicitRead2": 5611,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.openai.gpt-5.6-terra",
+      "kind": "profile",
+      "promptTokens": 5614,
+      "implicitRead2": 5612,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.openai.gpt-6-astra",
+      "kind": "profile",
+      "promptTokens": 5611,
+      "implicitRead2": 5609,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.openai.gpt-6-luna",
+      "kind": "profile",
+      "promptTokens": 5612,
+      "implicitRead2": 5610,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.openai.gpt-6-sol",
+      "kind": "profile",
+      "promptTokens": 5611,
+      "implicitRead2": 5609,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.stability.stable-conservative-upscale-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.stability.stable-creative-upscale-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.stability.stable-fast-upscale-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.stability.stable-image-control-sketch-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.stability.stable-image-control-structure-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.stability.stable-image-erase-object-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.stability.stable-image-inpaint-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.stability.stable-image-remove-background-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.stability.stable-image-search-recolor-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.stability.stable-image-search-replace-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.stability.stable-image-style-guide-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.stability.stable-outpaint-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.stability.stable-style-transfer-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.twelvelabs.marengo-embed-2-7-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.twelvelabs.marengo-embed-3-0-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.twelvelabs.pegasus-1-2-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.writer.palmyra-x4-v1:0",
+      "kind": "profile",
+      "promptTokens": 7457,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.writer.palmyra-x5-v1:0",
+      "kind": "profile",
+      "promptTokens": 7455,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.xai.grok-4.6",
+      "kind": "profile",
+      "promptTokens": 5624,
+      "implicitRead2": 5504,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "us.xai.grok-4.7",
+      "kind": "profile",
+      "promptTokens": 5626,
+      "implicitRead2": 5504,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "writer.palmyra-vision-7b",
+      "kind": "model",
+      "skipped": "fails WITHOUT markers too: ValidationException: The model returned the following errors: {\"error\":{\"code\":\"validation_error\",\"message\":\"ErrorEvent { error: APIError { type: \\\"BadRequestError\\\", code: Some(400), message: \\\"Conve"
+    },
+    {
+      "region": "us-east-1",
+      "id": "writer.palmyra-x4-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "writer.palmyra-x5-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "xai.grok-4.6",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "xai.grok-4.7",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-east-1",
+      "id": "zai.glm-4.7",
+      "kind": "model",
+      "promptTokens": 6086,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "zai.glm-4.7-flash",
+      "kind": "model",
+      "promptTokens": 6087,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-east-1",
+      "id": "zai.glm-5",
+      "kind": "model",
+      "promptTokens": 6084,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "amazon.nova-2-lite-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "amazon.nova-2-sonic-v1:0",
+      "kind": "model",
+      "skipped": "no TEXT input"
+    },
+    {
+      "region": "us-west-2",
+      "id": "amazon.nova-lite-v1:0",
+      "kind": "model",
+      "promptTokens": 7451,
+      "implicitRead2": 0,
+      "write1": 7440,
+      "read2": 7440,
+      "readTries": 1,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "amazon.nova-micro-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "amazon.nova-pro-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "amazon.rerank-v1:0",
+      "kind": "model",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-west-2",
+      "id": "anthropic.claude-fable-5",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "anthropic.claude-fable-5-1",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "anthropic.claude-haiku-4-5-20251001-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "anthropic.claude-opus-4-1-20250805-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "anthropic.claude-opus-4-5-20251101-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "anthropic.claude-opus-4-6-v1",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "anthropic.claude-opus-4-7",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "anthropic.claude-opus-4-8",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "anthropic.claude-opus-5",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "anthropic.claude-opus-5-5",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "anthropic.claude-sonnet-4-20250514-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "anthropic.claude-sonnet-4-5-20250929-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "anthropic.claude-sonnet-4-6",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "anthropic.claude-sonnet-5",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "anthropic.claude-sonnet-5-5",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "cohere.rerank-v3-5:0",
+      "kind": "model",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-west-2",
+      "id": "deepseek.r1-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "deepseek.v3-v1:0",
+      "kind": "model",
+      "promptTokens": 5604,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "deepseek.v3.2",
+      "kind": "model",
+      "promptTokens": 5608,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.amazon.nova-2-lite-v1:0",
+      "kind": "profile",
+      "promptTokens": 5648,
+      "implicitRead2": 0,
+      "write1": 5640,
+      "read2": 5640,
+      "readTries": 1,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.anthropic.claude-fable-5",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: The model returned the following errors: data retention mode 'default' is not available for this model"
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.anthropic.claude-fable-5-1",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: The model returned the following errors: data retention mode 'default' is not available for this model"
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.anthropic.claude-haiku-4-5-20251001-v1:0",
+      "kind": "profile",
+      "promptTokens": 6411,
+      "implicitRead2": 0,
+      "write1": 6397,
+      "read2": 6397,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.anthropic.claude-opus-4-5-20251101-v1:0",
+      "kind": "profile",
+      "promptTokens": 6409,
+      "implicitRead2": 0,
+      "write1": 6395,
+      "read2": 6395,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.anthropic.claude-opus-4-6-v1",
+      "kind": "profile",
+      "promptTokens": 6411,
+      "implicitRead2": 0,
+      "write1": 6397,
+      "read2": 6397,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.anthropic.claude-opus-4-7",
+      "kind": "profile",
+      "promptTokens": 8027,
+      "implicitRead2": 0,
+      "write1": 8005,
+      "read2": 8005,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.anthropic.claude-opus-4-8",
+      "kind": "profile",
+      "promptTokens": 8019,
+      "implicitRead2": 0,
+      "write1": 8003,
+      "read2": 8003,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.anthropic.claude-opus-5",
+      "kind": "profile",
+      "promptTokens": 8021,
+      "implicitRead2": 0,
+      "write1": 8005,
+      "read2": 8005,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.anthropic.claude-opus-5-5",
+      "kind": "profile",
+      "promptTokens": 8022,
+      "implicitRead2": 0,
+      "write1": 8004,
+      "read2": 8004,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.anthropic.claude-sonnet-4-20250514-v1:0",
+      "kind": "profile",
+      "promptTokens": 6411,
+      "implicitRead2": 0,
+      "write1": 6397,
+      "read2": 6397,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.anthropic.claude-sonnet-4-5-20250929-v1:0",
+      "kind": "profile",
+      "promptTokens": 6410,
+      "implicitRead2": 0,
+      "write1": 6396,
+      "read2": 6396,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.anthropic.claude-sonnet-4-6",
+      "kind": "profile",
+      "promptTokens": 6410,
+      "implicitRead2": 0,
+      "write1": 6396,
+      "read2": 6396,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.anthropic.claude-sonnet-5",
+      "kind": "profile",
+      "promptTokens": 8022,
+      "implicitRead2": 0,
+      "write1": 8006,
+      "read2": 8006,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.anthropic.claude-sonnet-5-5",
+      "kind": "profile",
+      "promptTokens": 8023,
+      "implicitRead2": 0,
+      "write1": 8005,
+      "read2": 8005,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.cohere.embed-v4:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.moonshotai.kimi-k3",
+      "kind": "profile",
+      "promptTokens": 5695,
+      "implicitRead2": 5688,
+      "cachePoint": "rejected",
+      "markerError": "ValidationException: This model doesn't support the cachePoint field. Remove cachePoint and try again."
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.openai.gpt-5.4",
+      "kind": "profile",
+      "promptTokens": 5617,
+      "implicitRead2": 5470,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.openai.gpt-5.5",
+      "kind": "profile",
+      "promptTokens": 5616,
+      "implicitRead2": 5470,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.openai.gpt-5.6-luna",
+      "kind": "profile",
+      "promptTokens": 5609,
+      "implicitRead2": 5607,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.openai.gpt-5.6-sol",
+      "kind": "profile",
+      "promptTokens": 5610,
+      "implicitRead2": 5608,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.openai.gpt-5.6-terra",
+      "kind": "profile",
+      "promptTokens": 5611,
+      "implicitRead2": 5609,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.openai.gpt-6-astra",
+      "kind": "profile",
+      "promptTokens": 5612,
+      "implicitRead2": 5610,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.openai.gpt-6-luna",
+      "kind": "profile",
+      "promptTokens": 5611,
+      "implicitRead2": 5609,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.openai.gpt-6-sol",
+      "kind": "profile",
+      "promptTokens": 5615,
+      "implicitRead2": 5613,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.twelvelabs.pegasus-1-2-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.xai.grok-4.6",
+      "kind": "profile",
+      "promptTokens": 5625,
+      "implicitRead2": 5504,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "global.xai.grok-4.7",
+      "kind": "profile",
+      "promptTokens": 5623,
+      "implicitRead2": 5504,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "google.gemma-3-12b-it",
+      "kind": "model",
+      "promptTokens": 7860,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "google.gemma-3-27b-it",
+      "kind": "model",
+      "promptTokens": 7861,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "google.gemma-3-4b-it",
+      "kind": "model",
+      "promptTokens": 7861,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "meta.llama3-1-70b-instruct-v1:0",
+      "kind": "model",
+      "promptTokens": 5618,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "meta.llama3-1-70b-instruct-v1:0:128k",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (PROVISIONED): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "meta.llama3-1-8b-instruct-v1:0",
+      "kind": "model",
+      "promptTokens": 5620,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "meta.llama3-1-8b-instruct-v1:0:128k",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (PROVISIONED): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "meta.llama3-3-70b-instruct-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "meta.llama3-3-70b-instruct-v1:0:128k",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "meta.llama3-70b-instruct-v1:0",
+      "kind": "model",
+      "promptTokens": 5618,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "meta.llama3-8b-instruct-v1:0",
+      "kind": "model",
+      "promptTokens": 5616,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "meta.llama4-maverick-17b-instruct-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "meta.llama4-scout-17b-instruct-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "minimax.minimax-m2",
+      "kind": "model",
+      "promptTokens": 5619,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "minimax.minimax-m2.1",
+      "kind": "model",
+      "promptTokens": 5618,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "minimax.minimax-m2.5",
+      "kind": "model",
+      "promptTokens": 5618,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "mistral.devstral-2-123b",
+      "kind": "model",
+      "promptTokens": 7448,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "mistral.magistral-small-2509",
+      "kind": "model",
+      "promptTokens": 7454,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "mistral.ministral-3-14b-instruct",
+      "kind": "model",
+      "promptTokens": 7452,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "mistral.ministral-3-3b-instruct",
+      "kind": "model",
+      "promptTokens": 7451,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "mistral.ministral-3-8b-instruct",
+      "kind": "model",
+      "promptTokens": 7455,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "mistral.mistral-7b-instruct-v0:2",
+      "kind": "model",
+      "skipped": "fails WITHOUT markers too: ValidationException: This model doesn't support system messages. Try again without a system message or use a model that supports system messages."
+    },
+    {
+      "region": "us-west-2",
+      "id": "mistral.mistral-large-2402-v1:0",
+      "kind": "model",
+      "promptTokens": 7855,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "mistral.mistral-large-2407-v1:0",
+      "kind": "model",
+      "promptTokens": 7853,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "mistral.mistral-large-3-675b-instruct",
+      "kind": "model",
+      "promptTokens": 7455,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "mistral.mixtral-8x7b-instruct-v0:1",
+      "kind": "model",
+      "skipped": "fails WITHOUT markers too: ValidationException: This model doesn't support system messages. Try again without a system message or use a model that supports system messages."
+    },
+    {
+      "region": "us-west-2",
+      "id": "mistral.pixtral-large-2502-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "mistral.voxtral-mini-3b-2507",
+      "kind": "model",
+      "promptTokens": 7449,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "mistral.voxtral-small-24b-2507",
+      "kind": "model",
+      "promptTokens": 7457,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "moonshot.kimi-k2-thinking",
+      "kind": "model",
+      "promptTokens": 5615,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "moonshotai.kimi-k2.5",
+      "kind": "model",
+      "promptTokens": 5618,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "moonshotai.kimi-k3",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "nvidia.nemotron-nano-12b-v2",
+      "kind": "model",
+      "promptTokens": 7462,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "nvidia.nemotron-nano-3-30b",
+      "kind": "model",
+      "promptTokens": 7459,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "nvidia.nemotron-nano-9b-v2",
+      "kind": "model",
+      "promptTokens": 7459,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "nvidia.nemotron-super-3-120b",
+      "kind": "model",
+      "promptTokens": 7466,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "openai.gpt-5.4",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "openai.gpt-5.5",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "openai.gpt-5.6-luna",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "openai.gpt-5.6-sol",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "openai.gpt-5.6-terra",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "openai.gpt-6-astra",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "openai.gpt-6-luna",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "openai.gpt-6-sol",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "openai.gpt-oss-120b-1:0",
+      "kind": "model",
+      "promptTokens": 5676,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "openai.gpt-oss-20b-1:0",
+      "kind": "model",
+      "promptTokens": 5672,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "openai.gpt-oss-safeguard-120b",
+      "kind": "model",
+      "promptTokens": 5673,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "openai.gpt-oss-safeguard-20b",
+      "kind": "model",
+      "promptTokens": 5673,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "qwen.qwen3-235b-a22b-2507-v1:0",
+      "kind": "model",
+      "promptTokens": 7464,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "qwen.qwen3-32b-v1:0",
+      "kind": "model",
+      "promptTokens": 7463,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "qwen.qwen3-coder-30b-a3b-v1:0",
+      "kind": "model",
+      "promptTokens": 7464,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "qwen.qwen3-coder-480b-a35b-v1:0",
+      "kind": "model",
+      "promptTokens": 7461,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "qwen.qwen3-next-80b-a3b",
+      "kind": "model",
+      "promptTokens": 7461,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "qwen.qwen3-vl-235b-a22b",
+      "kind": "model",
+      "promptTokens": 7459,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "twelvelabs.pegasus-1-2-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.amazon.nova-2-lite-v1:0",
+      "kind": "profile",
+      "promptTokens": 5648,
+      "implicitRead2": 0,
+      "write1": 5640,
+      "read2": 5640,
+      "readTries": 2,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.amazon.nova-lite-v1:0",
+      "kind": "profile",
+      "promptTokens": 7450,
+      "implicitRead2": 0,
+      "write1": 7439,
+      "read2": 7439,
+      "readTries": 1,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.amazon.nova-micro-v1:0",
+      "kind": "profile",
+      "promptTokens": 7451,
+      "implicitRead2": 0,
+      "write1": 7440,
+      "read2": 7440,
+      "readTries": 1,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.amazon.nova-premier-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ResourceNotFoundException: This model version has reached the end of its life. Please refer to the AWS documentation for more details."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.amazon.nova-pro-v1:0",
+      "kind": "profile",
+      "promptTokens": 7450,
+      "implicitRead2": 0,
+      "write1": 7439,
+      "read2": 7439,
+      "readTries": 1,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.anthropic.claude-3-haiku-20240307-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ResourceNotFoundException: This model version has reached the end of its life. Please refer to the AWS documentation for more details."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.anthropic.claude-3-sonnet-20240229-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ResourceNotFoundException: This model version has reached the end of its life. Please refer to the AWS documentation for more details."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.anthropic.claude-fable-5",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: The model returned the following errors: data retention mode 'default' is not available for this model"
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.anthropic.claude-fable-5-1",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: The model returned the following errors: data retention mode 'default' is not available for this model"
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+      "kind": "profile",
+      "promptTokens": 6407,
+      "implicitRead2": 0,
+      "write1": 6393,
+      "read2": 6393,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.anthropic.claude-opus-4-1-20250805-v1:0",
+      "kind": "profile",
+      "promptTokens": 6407,
+      "implicitRead2": 0,
+      "write1": 6393,
+      "read2": 6393,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.anthropic.claude-opus-4-5-20251101-v1:0",
+      "kind": "profile",
+      "promptTokens": 6410,
+      "implicitRead2": 0,
+      "write1": 6396,
+      "read2": 6396,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.anthropic.claude-opus-4-6-v1",
+      "kind": "profile",
+      "promptTokens": 6411,
+      "implicitRead2": 0,
+      "write1": 6397,
+      "read2": 6397,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.anthropic.claude-opus-4-7",
+      "kind": "profile",
+      "promptTokens": 8027,
+      "implicitRead2": 0,
+      "write1": 8005,
+      "read2": 8005,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.anthropic.claude-opus-4-8",
+      "kind": "profile",
+      "promptTokens": 8021,
+      "implicitRead2": 0,
+      "write1": 8005,
+      "read2": 8005,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.anthropic.claude-opus-5",
+      "kind": "profile",
+      "promptTokens": 8021,
+      "implicitRead2": 0,
+      "write1": 8005,
+      "read2": 8005,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.anthropic.claude-opus-5-5",
+      "kind": "profile",
+      "promptTokens": 8025,
+      "implicitRead2": 0,
+      "write1": 8007,
+      "read2": 8007,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.anthropic.claude-sonnet-4-20250514-v1:0",
+      "kind": "profile",
+      "promptTokens": 6411,
+      "implicitRead2": 0,
+      "write1": 6397,
+      "read2": 6397,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+      "kind": "profile",
+      "promptTokens": 6411,
+      "implicitRead2": 0,
+      "write1": 6397,
+      "read2": 6397,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.anthropic.claude-sonnet-4-6",
+      "kind": "profile",
+      "promptTokens": 6412,
+      "implicitRead2": 0,
+      "write1": 6398,
+      "read2": 6398,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.anthropic.claude-sonnet-5",
+      "kind": "profile",
+      "promptTokens": 8019,
+      "implicitRead2": 0,
+      "write1": 8003,
+      "read2": 8003,
+      "cachePoint": "reads"
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.cohere.embed-v4:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.deepseek.r1-v1:0",
+      "kind": "profile",
+      "promptTokens": 5606,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.meta.llama3-1-70b-instruct-v1:0",
+      "kind": "profile",
+      "promptTokens": 5616,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.meta.llama3-1-8b-instruct-v1:0",
+      "kind": "profile",
+      "promptTokens": 5617,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.meta.llama3-2-11b-instruct-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ResourceNotFoundException: This model version has reached the end of its life. Please refer to the AWS documentation for more details."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.meta.llama3-2-1b-instruct-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ResourceNotFoundException: This model version has reached the end of its life. Please refer to the AWS documentation for more details."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.meta.llama3-2-3b-instruct-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ResourceNotFoundException: This model version has reached the end of its life. Please refer to the AWS documentation for more details."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.meta.llama3-2-90b-instruct-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ResourceNotFoundException: This model version has reached the end of its life. Please refer to the AWS documentation for more details."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.meta.llama3-3-70b-instruct-v1:0",
+      "kind": "profile",
+      "promptTokens": 5639,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.meta.llama4-maverick-17b-instruct-v1:0",
+      "kind": "profile",
+      "promptTokens": 5637,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.meta.llama4-scout-17b-instruct-v1:0",
+      "kind": "profile",
+      "promptTokens": 5638,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.mistral.pixtral-large-2502-v1:0",
+      "kind": "profile",
+      "promptTokens": 7854,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.moonshotai.kimi-k3",
+      "kind": "profile",
+      "promptTokens": 5703,
+      "implicitRead2": 5696,
+      "cachePoint": "rejected",
+      "markerError": "ValidationException: This model doesn't support the cachePoint field. Remove cachePoint and try again."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.openai.gpt-5.4",
+      "kind": "profile",
+      "promptTokens": 5611,
+      "implicitRead2": 5470,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.openai.gpt-5.5",
+      "kind": "profile",
+      "promptTokens": 5612,
+      "implicitRead2": 5470,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.openai.gpt-5.6-luna",
+      "kind": "profile",
+      "promptTokens": 5611,
+      "implicitRead2": 5609,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.openai.gpt-5.6-sol",
+      "kind": "profile",
+      "promptTokens": 5614,
+      "implicitRead2": 5612,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.openai.gpt-5.6-terra",
+      "kind": "profile",
+      "promptTokens": 5612,
+      "implicitRead2": 5610,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.openai.gpt-6-astra",
+      "kind": "profile",
+      "promptTokens": 5616,
+      "implicitRead2": 5614,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.openai.gpt-6-luna",
+      "kind": "profile",
+      "promptTokens": 5612,
+      "implicitRead2": 5610,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.openai.gpt-6-sol",
+      "kind": "profile",
+      "promptTokens": 5615,
+      "implicitRead2": 5613,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.stability.stable-conservative-upscale-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.stability.stable-creative-upscale-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.stability.stable-fast-upscale-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.stability.stable-image-control-sketch-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.stability.stable-image-control-structure-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.stability.stable-image-erase-object-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.stability.stable-image-inpaint-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.stability.stable-image-remove-background-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.stability.stable-image-search-recolor-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.stability.stable-image-search-replace-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.stability.stable-image-style-guide-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.stability.stable-outpaint-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.stability.stable-style-transfer-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.twelvelabs.pegasus-1-2-v1:0",
+      "kind": "profile",
+      "skipped": "fails WITHOUT markers too: ValidationException: This action doesn't support the model that you provided. Try again with a supported text or chat model."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.writer.palmyra-x4-v1:0",
+      "kind": "profile",
+      "promptTokens": 7456,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.writer.palmyra-x5-v1:0",
+      "kind": "profile",
+      "promptTokens": 7456,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.xai.grok-4.6",
+      "kind": "profile",
+      "promptTokens": 5625,
+      "implicitRead2": 5504,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "us.xai.grok-4.7",
+      "kind": "profile",
+      "promptTokens": 5622,
+      "implicitRead2": 5504,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "writer.palmyra-vision-7b",
+      "kind": "model",
+      "skipped": "fails WITHOUT markers too: ValidationException: The model returned the following errors: {\"error\":{\"code\":\"validation_error\",\"message\":\"ErrorEvent { error: APIError { type: \\\"BadRequestError\\\", code: Some(400), message: \\\"Conve"
+    },
+    {
+      "region": "us-west-2",
+      "id": "writer.palmyra-x4-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "writer.palmyra-x5-v1:0",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "xai.grok-4.6",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "xai.grok-4.7",
+      "kind": "model",
+      "skipped": "not ON_DEMAND (INFERENCE_PROFILE): reached by profile"
+    },
+    {
+      "region": "us-west-2",
+      "id": "zai.glm-4.7",
+      "kind": "model",
+      "promptTokens": 6087,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "zai.glm-4.7-flash",
+      "kind": "model",
+      "promptTokens": 6086,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    },
+    {
+      "region": "us-west-2",
+      "id": "zai.glm-5",
+      "kind": "model",
+      "promptTokens": 6086,
+      "implicitRead2": 0,
+      "cachePoint": "rejected",
+      "markerError": "AccessDeniedException: You invoked an unsupported model or your request did not allow prompt caching. See the documentation for more information."
+    }
+  ]
+}

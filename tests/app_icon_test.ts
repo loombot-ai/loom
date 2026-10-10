@@ -1,0 +1,164 @@
+/**
+ * ONE ICON BUTTON, DEFINED ONCE — the palette's lesson applied to a piece of chrome.
+ *
+ * `loomd/theme.ts` exists because the palette was copied four times and one copy disagreed, so a shipped
+ * app drew a dark viewer inside a light loomd. The icon button then did the same thing more quietly: two
+ * shipped app pages each carried their own 40 x 40 / 20 px / stroked-glyph rules, and a third copy was
+ * written by hand before anyone looked (2026-10-09). Nothing about that fails a test -- the pages simply
+ * drift apart a pixel and a stroke weight at a time.
+ *
+ * So the rule lives in the theme, under a PREFIXED class (the sheet is linked by pages we do not own, and
+ * `.icon` is a name an app may already use), and this file is what stops copy four: a page that defines its
+ * own icon geometry, or forgets the class, fails here.
+ *
+ * AND THE STRIP THEY SIT IN, which is how the very same fault came back a second time (2026-10-09). The
+ * button's geometry was collected; the space BETWEEN two of them was not -- the board's .icons said
+ * gap:0.75rem and the viewer's #actions gap:0.4rem, one declaration per page, 12px against 6.4px, and a
+ * person comparing the two pages saw it. So the strip's gap is a piece of chrome too: the theme names it
+ * (--icon-gap) and spends it in .loom-icons, both pages name that class, and the two tests at the bottom of
+ * this file are what keeps a third copy from being written.
+ */
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { THEME_CSS } from "../loomd/theme.ts";
+import { rulesIn } from "./css_rules.ts";
+
+const PAGES = {
+  "task-board": new URL("../loom/library/task-board/page/index.html", import.meta.url),
+  "file-viewer": new URL("../loom/library/file-viewer/page/index.html", import.meta.url),
+};
+
+/** The geometry that IS the decision: instead of a copy, a page names the class and gets these. */
+const GEOMETRY = [
+  ".loom-icon {",
+  "width: 40px;",
+  "height: 40px;",
+  "stroke-width: 2;",
+  "pointer-events: none;",
+  // AND THE FACE: 6px of radius against the viewer's own 4px is the same drift one level down, so the shared
+  // rule carries the border, the fill and the hover too -- a size-only rule gave two buttons of the same size
+  // that were visibly not the same button.
+  "border: 1px solid var(--line);",
+  "border-radius: 6px;",
+  "background: var(--panel);",
+];
+
+Deno.test("theme: the icon button's geometry is defined HERE, once", () => {
+  for (const piece of GEOMETRY) assertStringIncludes(THEME_CSS, piece);
+  assertStringIncludes(
+    THEME_CSS,
+    ".loom-icon svg {",
+    "the glyph is sized with the button, not by each page",
+  );
+});
+
+Deno.test("theme: no app page carries its own copy of the icon button", async () => {
+  for (const [name, url] of Object.entries(PAGES)) {
+    const page = await Deno.readTextFile(url);
+    // A selector for the button itself, whether the old bare `.icon` or `button.icon`. `.icons` (a strip of
+    // them, which IS a page's own layout) does not match, deliberately: only the button's geometry is shared.
+    assert(
+      !/\.icon\s*\{/.test(page),
+      name + " defines its own .icon rule; that belongs in loomd/theme.ts",
+    );
+    assert(!/button\.icon/.test(page), name + " defines its own button.icon rule");
+    assert(
+      !/place-items/.test(page) && !/stroke-width/.test(page),
+      name + " carries icon geometry (place-items / stroke-width); it must come from the theme",
+    );
+    assertStringIncludes(page, 'class="loom-icon"', name + " must use the theme's class");
+    assertStringIncludes(
+      page,
+      'href="/theme.css"',
+      name + " must link the sheet the class comes from",
+    );
+  }
+});
+
+/**
+ * Every spacing declaration a sheet makes in a rule that NAMES one of `names` -- a name being the strip's own
+ * id or class, so ".icons" does not fire on ".icons2". "gap" AND "margin" are the two the fault is made of;
+ * 0 and auto are let through, because the absence of space and ALIGNMENT are not rhythm (the same line
+ * loomd's own spacing audit draws in web_test.ts).
+ */
+function spacingOnStrip(
+  sheet: string,
+  names: string[],
+): Array<{ sel: string; decl: string; at: number }> {
+  const out: Array<{ sel: string; decl: string; at: number }> = [];
+  rulesIn(sheet, (sel, body, at) => {
+    if (!names.some((n) => new RegExp("[.#]" + n + "(?![\\w-])").test(sel))) return;
+    for (const d of body.matchAll(/([a-z-]+)\s*:\s*([^;]*)/g)) {
+      const prop = d[1];
+      const value = d[2].trim();
+      const margin = prop === "margin" || /^margin-(top|right|bottom|left)$/.test(prop);
+      const gap = prop === "gap" || prop === "row-gap" || prop === "column-gap";
+      if (!gap && !margin) continue;
+      if (margin && value.split(/\s+/).every((t) => t === "0" || t === "auto")) continue;
+      out.push({ sel, decl: prop + ": " + value, at: at + (d.index ?? 0) });
+    }
+  });
+  return out;
+}
+
+Deno.test("theme: the icon strip's gap is defined HERE, once", () => {
+  assertStringIncludes(
+    THEME_CSS,
+    "--icon-gap: 0.75rem;",
+    "the space between two icon buttons has to be a value the theme names",
+  );
+  const at = THEME_CSS.indexOf(".loom-icons {");
+  assert(
+    at > 0,
+    "the theme has no .loom-icons rule: a gap per page is the bug this is here to stop",
+  );
+  const strip = THEME_CSS.slice(at, THEME_CSS.indexOf("}", at));
+  assertStringIncludes(strip, "display: flex", "the strip is a row, and the row is the theme's");
+  assertStringIncludes(
+    strip,
+    "gap: var(--icon-gap)",
+    "the strip must SPEND the named gap rather than carry a number of its own",
+  );
+});
+
+/**
+ * WHAT THIS REFUSES, precisely: a rule in either page's own <style> naming the element that carries the
+ * theme's .loom-icons class, declaring a gap or a margin. NOT a shape -- the names come from the page's OWN
+ * MARKUP, read by the test, so a page that renames its container is still read -- and the two declarations
+ * refused are exactly the ones the fault was made of.
+ *
+ * WHAT IT GIVES UP, said out loud: a page could still space its icon buttons with a margin on the BUTTONS, or
+ * by wrapping one in an element; an app that links /theme.css may write any gap it likes, and only the two
+ * pages loomd ships are read here; and a strip reached by a selector that does not name it (say
+ * "header > span:nth-child(3)") is not read at all. Each of those is a new, deliberate act -- what happened
+ * twice was a declaration copied from the page next door.
+ */
+Deno.test("theme: no app page spaces its own icon strip", async () => {
+  const bad: string[] = [];
+  for (const [name, url] of Object.entries(PAGES)) {
+    const page = await Deno.readTextFile(url);
+    const tag = /<[a-z]+[^>]*\sclass="[^"]*\bloom-icons\b[^"]*"[^>]*>/.exec(page);
+    if (tag === null) {
+      bad.push(name + " carries no .loom-icons element: its strip would get no gap at all");
+      continue;
+    }
+    const classes = (/\sclass="([^"]*)"/.exec(tag[0]) as RegExpExecArray)[1].trim().split(/\s+/);
+    const id = /\sid="([^"]*)"/.exec(tag[0]);
+    const names = [...classes, ...(id === null ? [] : [id[1]])];
+    const styleAt = page.indexOf("<style>") + "<style>".length;
+    const sheet = page.slice(styleAt, page.indexOf("</style>", styleAt));
+    for (const d of spacingOnStrip(sheet, names)) {
+      const line = page.slice(0, styleAt + d.at).split("\n").length;
+      bad.push(name + " page/index.html:" + line + " -- " + d.sel + " { " + d.decl + " }");
+    }
+  }
+  assertEquals(
+    bad,
+    [],
+    "an app page wrote its own gap or margin on the icon strip. The space between two icon buttons is ONE " +
+      "value, --icon-gap, spent by .loom-icons in loomd/theme.ts, and that is what stops the two pages " +
+      "drifting apart a pixel at a time: this exact pair of declarations (0.75rem in the board, 0.4rem in " +
+      "the viewer) was reported from the two pages side by side on 2026-10-09, four months after the button's " +
+      "own radius had been collected from the same two pages. Alignment stays a page's own (margin: auto " +
+      "passes); the space BETWEEN the buttons does not.",
+  );
+});

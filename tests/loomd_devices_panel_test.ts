@@ -1,0 +1,857 @@
+// THE DEVICE PANEL, END TO END: what has paired with this machine, what a revocation does, and that it lands
+// in the SAME PROCESS with no restart (docs/remote-access.md 7.6 asked for the panel; 7.8 item 6 lists the
+// three actions - list, revoke, revoke all - as tests that are not optional).
+//
+// WHY A FILE OF ITS OWN. The store's own properties are in devices_test.ts (the file, its mode, its
+// fail-closed reading) and the door's are in pairing_enroll_test.ts. THIS file is about the half that did not
+// exist until 2026-10-06: the three routes and the section that reaches them. Every claim here is about a REAL
+// SERVER answering a real request, because the ones that matter cannot be proved from a store:
+//
+//   1. NO SESSION MEANS REFUSAL - for the list and for both writes. A revocation surface an unauthenticated
+//      caller can reach is a way to empty somebody's device table, a denial of service with no upside.
+//   2. A REVOKED DEVICE IS REFUSED WITH NO RESTART, IN THE SAME PROCESS. This is the whole point of the
+//      feature: the table is the authority and the guard reads it per request (auth.ts check), so the write IS
+//      the answer the next request gets. A test that restarted the server between the revoke and the check
+//      would pass for the wrong reason.
+//   3. THE RECORD SURVIVES THE REVOCATION - the row stays, marked, because "which devices have there ever
+//      been" is the question you ask AFTER a phone is lost (devices.ts).
+//
+// WOULD BREAK: a route mounted ABOVE the cookie guard in routes.ts (nothing here would be refused); a
+// revocation that wrote the file and left this process's own copy alone (the same-process assertion); a route
+// that deleted the row instead of stamping revokedAt (the record assertion, and the panel's whole list); a
+// section reachable without a session, or one whose words about what revoking is NOT left the served bytes.
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { DeviceRepo, devicesPath } from "../loomd/devices.ts";
+import { join } from "@std/path";
+import { Registry } from "../loomd/registry.ts";
+import { NonceTable, SessionTable } from "../loomd/sessions.ts";
+import { b64urlEncode } from "../loomd/b64.ts";
+import { noteLoginSuccess } from "../loomd/auth.ts";
+import { PairCode } from "../loomd/pair_code.ts";
+import { serveRegistry } from "../loomd/serve.ts";
+import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
+import { PANEL_JS } from "../loomd/web.ts";
+
+/** ONE DEVICE: a P-256 keypair generated the way the page generates it, and the public half as the wire wants it. */
+async function device(): Promise<{ priv: CryptoKey; pub: string }> {
+  const pair = await crypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["sign", "verify"],
+  );
+  const spki = new Uint8Array(await crypto.subtle.exportKey("spki", pair.publicKey));
+  return { priv: pair.privateKey, pub: b64urlEncode(spki) };
+}
+
+async function req(base: string, path: string, init: RequestInit = {}) {
+  const res = await fetch("http://" + base + path, { redirect: "manual", ...init });
+  return { status: res.status, headers: res.headers, body: await res.text() };
+}
+
+const post = (value: unknown, cookie?: string) => ({
+  method: "POST",
+  headers: { "content-type": "application/json", ...(cookie === undefined ? {} : { cookie }) },
+  body: JSON.stringify(value),
+});
+
+/** What a request authenticated as one device looks like. */
+const bearer = (cookie: string) => ({ headers: { cookie } });
+
+type World = {
+  base: string;
+  codes: PairCode;
+  devices: DeviceRepo;
+  sessions: SessionTable;
+};
+
+/** A real server on a real port, with its own HOME, device table and sessions - the harness the door's own
+ *  tests use, so the two files cannot disagree about what a server is. */
+async function withServer(fn: (w: World) => Promise<void>): Promise<void> {
+  const root = await Deno.makeTempDir({ prefix: "loomd_devpanel_" });
+  const home = join(root, "home");
+  await Deno.mkdir(home, { recursive: true });
+  const codes = new PairCode({});
+  const devices = await DeviceRepo.open(devicesPath(home));
+  const sessions = new SessionTable();
+  const reg = new Registry({
+    home,
+    indexFile: join(home, ".loom", "loomd", "workspaces.json"),
+    sessionOptions: () => ({
+      workdir: home,
+      provider: "scripted:[]",
+      task: "",
+      mode: "interactive",
+      maxContext: DEFAULT_MAX_CONTEXT,
+    }),
+  });
+  const server = serveRegistry(reg, 0, {
+    scope: home,
+    hostname: "127.0.0.1",
+    pairCodes: codes,
+    devices,
+    sessions,
+    nonces: new NonceTable(),
+  });
+  const port = (server.addr as Deno.NetAddr).port;
+  // THE THROTTLE IS PER PROCESS, and this file provokes refusals: reset it on the way in and on the way out.
+  noteLoginSuccess();
+  try {
+    await fn({ base: "127.0.0.1:" + port, codes, devices, sessions });
+  } finally {
+    noteLoginSuccess();
+    await server.shutdown();
+    await reg.closeAll();
+    await Deno.remove(root, { recursive: true }).catch(() => {});
+  }
+}
+
+type Paired = { id: string; cookie: string; label: string };
+
+/** One device through the DOOR (a code from the terminal, a public key, a session) - never by hand. */
+async function pair(w: World, label: string): Promise<Paired> {
+  const key = await device();
+  const live = w.codes.mint();
+  const res = await req(w.base, "/pairing/enroll", post({ code: live.code, pub: key.pub, label }));
+  assertEquals(res.status, 201, "fixture: enrollment works " + res.body);
+  return {
+    id: (JSON.parse(res.body) as { device: { id: string } }).device.id,
+    cookie: (res.headers.get("set-cookie") ?? "").split(";")[0],
+    label,
+  };
+}
+
+type Row = {
+  id: string;
+  label: string;
+  createdAt: number;
+  lastSeenAt: number;
+  lastIp?: string;
+  revokedAt: number | null;
+  live: boolean;
+  current: boolean;
+};
+type ListAnswer = { ok: boolean; devices: Row[]; live: number };
+type WriteAnswer = {
+  ok: boolean;
+  reason?: string;
+  revoked?: number;
+  sessions?: number;
+  you?: boolean;
+  state?: ListAnswer;
+};
+
+/** GET /devices, with the BODY beside the parsed answer: an assertion about what is NOT in a JSON answer needs
+ *  the bytes, because a parse has already forgotten them. */
+async function list(
+  w: World,
+  cookie: string,
+): Promise<{ status: number; body: string; json: ListAnswer }> {
+  const res = await req(w.base, "/devices", bearer(cookie));
+  return { status: res.status, body: res.body, json: JSON.parse(res.body) as ListAnswer };
+}
+async function write(
+  w: World,
+  path: string,
+  value: unknown,
+  cookie: string,
+): Promise<{ status: number; json: WriteAnswer }> {
+  const res = await req(w.base, path, post(value, cookie));
+  return { status: res.status, json: JSON.parse(res.body) as WriteAnswer };
+}
+/** The row for one device, or a failure that names what was there instead. */
+function rowOf(answer: ListAnswer, id: string): Row {
+  const found = answer.devices.find((r) => r.id === id);
+  if (found === undefined) {
+    throw new Error("no row for " + id + " in " + JSON.stringify(answer.devices));
+  }
+  return found;
+}
+
+Deno.test("devices: with NO session the list and both revokes are refused, and a browser is sent to the door", async () => {
+  await withServer(async (w) => {
+    // THE LIST, from a JSON client: the plain 401 everything unauthenticated gets.
+    assertEquals((await req(w.base, "/devices")).status, 401, "the list is not public");
+    // AND A BROWSER GETS THE DOOR rather than a 401 it cannot act on (the guard, wantsHtml).
+    const browser = await req(w.base, "/devices", { headers: { accept: "text/html" } });
+    assertEquals(browser.status, 303, "a browser is redirected");
+    assertStringIncludes(browser.headers.get("location") ?? "", "/pairing", "to the one way in");
+    // THE TWO WRITES, which are the ones that would matter to an attacker: emptying this machine's device
+    // table would need no credential and no rate limit.
+    for (const path of ["/devices/revoke", "/devices/revoke-all"]) {
+      assertEquals(
+        (await req(w.base, path, post({ id: "anything" }))).status,
+        401,
+        path + " is refused without a session",
+      );
+    }
+    // AND NOTHING WAS WRITTEN BY ANY OF IT.
+    assertEquals(w.devices.list().length, 0, "the table is untouched");
+  });
+});
+
+Deno.test("devices: a paired device is listed with what identifies it, and the row asking is marked", async () => {
+  await withServer(async (w) => {
+    const phone = await pair(w, "iPhone · Safari");
+    const laptop = await pair(w, "Mac · Safari");
+    const got = await list(w, laptop.cookie);
+    assertEquals(got.status, 200, "a paired device may read the panel");
+    assertEquals(got.json.devices.length, 2, "BOTH devices, in one answer");
+    assertEquals(got.json.live, 2, "and both are live");
+    // THE ROW THAT IS MAKING THIS REQUEST - 7.6's "which one is making the request", and the one fact a
+    // boolean guard answer could not carry (auth.ts deviceOf).
+    assertEquals(rowOf(got.json, laptop.id).current, true, "the asking device is marked");
+    assertEquals(rowOf(got.json, phone.id).current, false, "and the other one is not");
+    // WHAT IDENTIFIES IT: the label the door gave it, when it was paired, when it was last heard from, and the
+    // address it was seen from (7.6's four fields).
+    const theirs = rowOf(got.json, phone.id);
+    assertEquals(theirs.label, "iPhone · Safari");
+    assertEquals(typeof theirs.createdAt, "number");
+    assertEquals(typeof theirs.lastSeenAt, "number");
+    assertEquals(theirs.lastIp, "127.0.0.1", "the address is recorded for the panel");
+    assertEquals(theirs.revokedAt, null, "nothing is revoked yet");
+    assertEquals(theirs.live, true);
+    // AND NO CREDENTIAL TRAVELS, not even the public half: devices.ts states that the FILE holds no secret,
+    // and this is the same property one layer out (asserted as BYTES, because a parse forgets).
+    assert(!got.body.includes('"pub"'), "the public key is not in the answer either: " + got.body);
+    assert(!got.body.includes('"key"'), "and neither is anything called a key");
+  });
+});
+
+Deno.test("devices: revoking ONE is immediate - the SAME process refuses it, with no restart", async () => {
+  await withServer(async (w) => {
+    const laptop = await pair(w, "the laptop in your hand");
+    const lost = await pair(w, "the phone that was lost");
+    // IT WORKS TO BEGIN WITH, which is what makes the refusal afterwards mean something.
+    assertEquals(
+      (await req(w.base, "/", bearer(lost.cookie))).status,
+      200,
+      "the phone is let in now",
+    );
+
+    const done = await write(w, "/devices/revoke", { id: lost.id }, laptop.cookie);
+    assertEquals(done.status, 200, JSON.stringify(done.json));
+    assertEquals(done.json.ok, true);
+    assertEquals(done.json.revoked, 1);
+    assertEquals(done.json.you, false, "somebody else's device was revoked");
+    assertEquals(done.json.state?.live, 1, "one device left, and the answer carries the new list");
+
+    // **THE SAME PROCESS, NO RESTART.** This is the server that answered the revocation, and its guard reads
+    // the table per request - so the write IS the refusal (auth.ts check -> devices.live).
+    assertEquals(
+      (await req(w.base, "/", bearer(lost.cookie))).status,
+      401,
+      "the revoked device's session is refused by the same process",
+    );
+    assertEquals(
+      (await req(w.base, "/devices", bearer(lost.cookie))).status,
+      401,
+      "and it cannot even read the panel to see what happened",
+    );
+    // NOR SIGN ITS WAY BACK IN: no live row means no nonce, and a signature is refused before it is ever read.
+    assertEquals(
+      (await req(w.base, "/pairing/challenge", post({ id: lost.id }))).status,
+      401,
+      "a revoked device gets no nonce",
+    );
+    assertEquals(
+      (await req(
+        w.base,
+        "/pairing/session",
+        post({
+          id: lost.id,
+          nonce: "AAAAAAAAAAAAAAAAAAAAAA",
+          sig: b64urlEncode(new Uint8Array(64).fill(3)),
+        }),
+      )).status,
+      401,
+      "and a signature does not bring it back",
+    );
+    // THE DEVICE THAT DID THE REVOKING IS UNAFFECTED: the difference between revoking a key and revoking
+    // every key.
+    assertEquals(
+      (await req(w.base, "/", bearer(laptop.cookie))).status,
+      200,
+      "the other device still works",
+    );
+
+    // **THE RECORD SURVIVES** (devices.ts: revoke writes revokedAt, it does not delete the row): a phone that
+    // vanished from this list would take the answer to "what was paired with this machine" with it.
+    const after = await list(w, laptop.cookie);
+    const gone = rowOf(after.json, lost.id);
+    assertEquals(gone.revokedAt !== null, true, "the row is still there, stamped");
+    assertEquals(gone.live, false, "and the server says it is no longer accepted");
+    assertEquals(gone.label, "the phone that was lost", "with what identified it intact");
+    assertEquals(after.json.live, 1, "one device is left");
+    assertEquals(
+      after.json.devices.length,
+      2,
+      "and the list still holds both: the record is the point",
+    );
+    // LIVE ROWS FIRST, so the reason you opened this page is at the top and the history is under it.
+    assertEquals(after.json.devices[0].id, laptop.id, "the live device is drawn first");
+
+    // AND REVOKING THE SAME ID TWICE IS REFUSED, with the list still right: two tabs pressing revoke is the
+    // ordinary way this happens.
+    const again = await write(w, "/devices/revoke", { id: lost.id }, laptop.cookie);
+    assertEquals(again.status, 404, "no live device with that id");
+    assertEquals(again.json.state?.devices.length, 2, "and the answer still carries the list");
+    // A BODY WITH NO ID IS A 400 RATHER THAN A GUESS: a revoke that quietly picked a device would be the worst
+    // possible failure of this route.
+    assertEquals((await write(w, "/devices/revoke", {}, laptop.cookie)).status, 400);
+  });
+});
+
+Deno.test("devices: revoking the device you are USING is a logout, and the answer says so", async () => {
+  await withServer(async (w) => {
+    const only = await pair(w, "the phone in your hand");
+    const done = await write(w, "/devices/revoke", { id: only.id }, only.cookie);
+    assertEquals(done.status, 200, JSON.stringify(done.json));
+    assertEquals(done.json.you, true, "told, not inferred: the revoked device was the one asking");
+    const row = rowOf(done.json.state as ListAnswer, only.id);
+    assertEquals(row.current, true, "the row is still the one that asked");
+    assertEquals(row.live, false, "and it is no longer accepted");
+    assertEquals(done.json.state?.live, 0, "nothing is left live");
+    assertEquals(
+      (done.json.sessions ?? 0) >= 1,
+      true,
+      "its own session went with it, which is what immediate means for the cookie in the hand",
+    );
+    assertEquals(
+      (await req(w.base, "/", bearer(only.cookie))).status,
+      401,
+      "and this session is over",
+    );
+  });
+});
+
+Deno.test("devices: revoke all empties it in one press, ends every session, and is not a dead end", async () => {
+  await withServer(async (w) => {
+    const one = await pair(w, "phone");
+    const two = await pair(w, "laptop");
+    const three = await pair(w, "old tablet");
+    for (const p of [one, two, three]) {
+      assertEquals(
+        (await req(w.base, "/", bearer(p.cookie))).status,
+        200,
+        "all three work to begin with",
+      );
+    }
+
+    const all = await write(w, "/devices/revoke-all", null, one.cookie);
+    assertEquals(all.status, 200, JSON.stringify(all.json));
+    assertEquals(all.json.revoked, 3, "EVERY live device, the asking one included - all means all");
+    assertEquals(all.json.state?.live, 0, "nothing is left live");
+    assertEquals(
+      all.json.state?.devices.length,
+      3,
+      "and all three rows are still the record of what paired",
+    );
+    for (const r of all.json.state?.devices ?? []) {
+      assertEquals(r.live, false, "no row is left live");
+      assertEquals(r.revokedAt !== null, true, "every row is stamped with when it was revoked");
+    }
+    // EVERY SESSION IS GONE, in the same process, for the same reason one revocation is: the guard checks the
+    // device per request. Asserted through /, which is the route a person actually holds.
+    for (const p of [one, two, three]) {
+      assertEquals(
+        (await req(w.base, "/", bearer(p.cookie))).status,
+        401,
+        "the session of " + p.label + " is over",
+      );
+    }
+
+    // **NOT A DEAD END** (7.6): running out of devices is not the same as being locked out, because a code is
+    // always printed on loomd's own terminal. That is the sentence the page's confirmation carries, and this
+    // is the property behind it - asserted, not assumed.
+    const fresh = await pair(w, "a new phone");
+    assertEquals(
+      (await req(w.base, "/", bearer(fresh.cookie))).status,
+      200,
+      "a fresh code pairs a new device",
+    );
+    const after = await list(w, fresh.cookie);
+    assertEquals(after.json.live, 1, "and the panel says exactly one device is live again");
+    assertEquals(after.json.devices.length, 4, "four rows: three revoked ones and this");
+    assertEquals(
+      after.json.devices[0].id,
+      fresh.id,
+      "the live one is first, and it is the one asking",
+    );
+    assertEquals(after.json.devices[0].current, true);
+  });
+});
+
+Deno.test("devices: a wrong method on our routes is a 405, and a path that is not ours is still the 404", async () => {
+  await withServer(async (w) => {
+    const p = await pair(w, "phone");
+    // A POST to the list and a GET to a write are answered AS REFUSALS OF THE METHOD: a 404 here would claim
+    // the route does not exist, which is a different - and wrong - statement about this server.
+    assertEquals((await req(w.base, "/devices", post({}, p.cookie))).status, 405, "POST /devices");
+    assertEquals(
+      (await req(w.base, "/devices/revoke", bearer(p.cookie))).status,
+      405,
+      "GET /devices/revoke",
+    );
+    assertEquals(
+      (await req(w.base, "/devices/revoke-all", bearer(p.cookie))).status,
+      405,
+      "GET /devices/revoke-all",
+    );
+    // AND A PATH THAT IS NOT OURS IS STILL THE ONE 404, from the bottom of routes.ts.
+    assertEquals((await req(w.base, "/devices/nonsense", bearer(p.cookie))).status, 404);
+  });
+});
+
+Deno.test("devices: the panel is a page under /settings, and the words about what revoking is NOT are in its bytes", async () => {
+  await withServer(async (w) => {
+    const p = await pair(w, "phone");
+    // NO SESSION, NO PAGE: 7.4d is explicit that the device panel needs a session and is not part of the door.
+    assertEquals(
+      (await req(w.base, "/settings/devices", { headers: { accept: "text/html" } })).status,
+      303,
+      "a browser without a session is sent to the door, not shown the device table",
+    );
+    assertEquals((await req(w.base, "/settings/devices")).status, 401, "and a client gets the 401");
+    const page = await req(w.base, "/settings/devices", bearer(p.cookie));
+    assertEquals(page.status, 200, "a paired device opens it");
+    // THE SECTION AND ITS CONTROLS ARE IN THE SERVED BYTES, before any script has run - the page's other
+    // sections are asserted the same way, and for the same reason: a control that needs script to exist shows
+    // nothing when the script does not run.
+    for (
+      const id of [
+        'id="settingsdevices"',
+        'id="devwhat"',
+        'id="devlist"',
+        'id="devempty"',
+        'id="devmsg"',
+      ]
+    ) {
+      assertStringIncludes(page.body, id, "the panel carries " + id);
+    }
+    // **THE ONE CONTROL THAT MUST NOT LOOK READY BEFORE THE ANSWER IS IN**: revoke all is disabled in the
+    // bytes and enabled by the count the server sends. Nobody may press the irreversible one against a list
+    // the page has not read yet.
+    assertStringIncludes(
+      page.body,
+      'id="devrevokeall" class="btn devrevokeall" type="button" disabled',
+      "revoke all starts disabled",
+    );
+    // **AND WHAT IT DOES NOT DO IS ON THE PAGE, IN WORDS, WITHOUT SCRIPT** - the failure this whole section
+    // exists to prevent is somebody believing they revoked access to a MACHINE:
+    assertStringIncludes(page.body, "What revoking does", "the section says what a revocation is");
+    assertStringIncludes(page.body, "What it does NOT do", "...and what it is not");
+    assertStringIncludes(page.body, "relay", "naming the half that does not exist yet");
+    assertStringIncludes(
+      page.body,
+      "not a machine",
+      "a KEY, not a machine: the sentence that must not drift",
+    );
+    // AND IT IS THE SAME DOCUMENT AS /settings, byte for byte (routes.ts serves one page at three names, as
+    // /settings/models already is): a second document would be a second sidebar and a second script.
+    const settings = await req(w.base, "/settings", bearer(p.cookie));
+    assertEquals(page.body, settings.body, "/settings/devices is /settings, byte for byte");
+  });
+});
+
+// ==================================================================================================
+// THE SECTION'S OWN SCRIPT, driven the way the model section's is (tests/loomd_provider_page_test.ts):
+// PANEL_JS is a string in a template literal, so deno check never compiles it and this is the walk that does.
+// ==================================================================================================
+
+interface El {
+  tag: string;
+  className: string;
+  textContent: string;
+  title: string;
+  hidden?: boolean;
+  disabled?: boolean;
+  children: El[];
+  dataset: Record<string, string>;
+  appendChild: (c: El) => void;
+  setAttribute: (k: string, v: string) => void;
+  getAttribute: (k: string) => string | null;
+  onclick?: (e?: unknown) => void;
+  onmousedown?: (e: { preventDefault: () => void }) => void;
+}
+
+/** Enough DOM for the panel's chrome and this section: elements, their text, and the attributes they set. */
+function fakeDom() {
+  const make = (tag: string): El => {
+    const attrs = new Map<string, string>();
+    let own = "";
+    const el: El = {
+      tag,
+      className: "",
+      title: "",
+      children: [],
+      dataset: {},
+      get textContent() {
+        return own;
+      },
+      set textContent(t: string) {
+        own = t;
+        el.children.length = 0;
+      },
+      appendChild(c: El) {
+        el.children.push(c);
+      },
+      setAttribute(k: string, v: string) {
+        attrs.set(k, v);
+      },
+      getAttribute: (k: string) => attrs.get(k) ?? null,
+    };
+    return el;
+  };
+  const byId = new Map<string, El>();
+  const document = {
+    createElement: make,
+    createTextNode: (t: string) => {
+      const n = make("#text");
+      n.textContent = t;
+      return n;
+    },
+    getElementById: (id: string) => byId.get(id) ?? null,
+    body: make("body"),
+    addEventListener: () => {},
+  };
+  return { document, byId, make };
+}
+
+type Panel = {
+  drawDevices(state: unknown): void;
+  devRevoke(d: unknown): Promise<void>;
+  devRevokeAll(): Promise<void>;
+};
+
+/** The ids the settings page carries that the panel's script binds or writes to. */
+const PANEL_IDS = [
+  "panel",
+  "menu",
+  "scrim",
+  "wslist",
+  "panelmsg",
+  "devlist",
+  "devempty",
+  "devmsg",
+  "devrevokeall",
+];
+
+function runPanel(
+  d: ReturnType<typeof fakeDom>,
+  fetchFake: (url: string, init?: { method?: string; body?: string }) => Promise<unknown>,
+  confirmFake: (message?: string) => boolean,
+): Panel {
+  const make = new Function(
+    "document",
+    "innerWidth",
+    "fetch",
+    "location",
+    "confirm",
+    "setInterval",
+    "localStorage",
+    "addEventListener",
+    PANEL_JS +
+      "; return { drawDevices: drawDevices, devRevoke: devRevoke, devRevokeAll: devRevokeAll };",
+  );
+  return make(
+    d.document,
+    1280,
+    fetchFake,
+    { pathname: "/settings/devices", href: "" },
+    confirmFake,
+    () => 0,
+    { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    () => {},
+  ) as Panel;
+}
+
+Deno.test("devices panel: one row each, no button on a revoked row, and revoke all follows the count", () => {
+  const d = fakeDom();
+  for (const id of PANEL_IDS) d.byId.set(id, d.make("div"));
+  const asked: string[] = [];
+  const panel = runPanel(d, (url) => {
+    asked.push(url);
+    return new Promise(() => {});
+  }, () => true);
+
+  // THE LOAD ASKS ONCE, AND FOR THE ONE THING THIS SECTION SHOWS. The counterfactual is asserted right under
+  // it: on a page with no #devlist the script asks for nothing at all, which is what lets PANEL_JS load on the
+  // home page and on every conversation page (two other tests hold it to exactly that).
+  assertEquals(asked, ["/devices"], "loading /settings/devices asks for the list once");
+  {
+    const bare = fakeDom();
+    for (const id of ["panel", "menu", "scrim", "wslist", "panelmsg"]) {
+      bare.byId.set(id, bare.make("div"));
+    }
+    const askedThere: string[] = [];
+    runPanel(bare, (url) => {
+      askedThere.push(url);
+      return new Promise(() => {});
+    }, () => true);
+    assertEquals(askedThere, [], "a page with no device section fetches nothing");
+  }
+
+  const row = (
+    id: string,
+    label: string,
+    live: boolean,
+    current: boolean,
+    revokedAt: number | null,
+  ) => ({
+    id,
+    label,
+    createdAt: 1790000000000,
+    lastSeenAt: Date.now(),
+    lastIp: "127.0.0.1",
+    revokedAt,
+    live,
+    current,
+  });
+  const both = [
+    row("aaaa1111", "the laptop in your hand", true, true, null),
+    row(
+      "bbbb2222",
+      "the phone that was lost",
+      false,
+      false,
+      1785000000000,
+    ),
+  ];
+  panel.drawDevices({ ok: true, live: 1, devices: both });
+  const list = d.byId.get("devlist")!;
+  assertEquals(list.children.length, 2, "one row per device, revoked ones included");
+  const live = list.children[0];
+  const gone = list.children[1];
+  // THE ROW MAKING THE REQUEST IS MARKED TWICE: the class the border hangs on, and the words. Colour alone is
+  // not something a person can read out (the panel's own rule for the running model row).
+  assertEquals(live.className, "devrow here");
+  const liveText = JSON.stringify(live.children);
+  assertStringIncludes(liveText, "this device", "the asking row says so in words");
+  assertStringIncludes(liveText, "paired ", "and says when it was paired");
+  assertStringIncludes(liveText, "127.0.0.1", "and where it was seen from");
+  assertEquals(live.children[1].children.length, 1, "the live row carries its one verb");
+  assertEquals(live.children[1].children[0].textContent, "revoke");
+  // A REVOKED ROW IS DRAWN AS THE RECORD IT IS: muted and dashed (the .gone class, which the first phone
+  // screenshot caught the script never setting) - and it carries NO BUTTON AT ALL, not a disabled one, because
+  // there is nothing left to revoke and the row says so in words above.
+  assertEquals(gone.className, "devrow gone");
+  assertEquals(gone.children.length, 1, "no action strip");
+  assertStringIncludes(JSON.stringify(gone.children), "no longer accepted");
+  // AND revoke all FOLLOWS THE SERVER'S COUNT rather than the rows the page happens to hold.
+  assertEquals(d.byId.get("devrevokeall")!.disabled, false, "one is live: the control can fire");
+  panel.drawDevices({ ok: true, live: 0, devices: both });
+  assertEquals(
+    d.byId.get("devrevokeall")!.disabled,
+    true,
+    "none is left: it is disabled, not absent",
+  );
+  // THE EMPTY STATE IS SAID RATHER THAN LEFT BLANK, and it names where the first device comes from.
+  panel.drawDevices({ ok: true, live: 0, devices: [] });
+  const empty = d.byId.get("devempty")!;
+  assertEquals(empty.hidden, false, "an empty list says so");
+  assertStringIncludes(empty.textContent, "six-digit code", "and where a device comes from");
+  panel.drawDevices({ ok: true, live: 1, devices: both });
+  assertEquals(d.byId.get("devempty")!.hidden, true, "and the sentence goes away again");
+});
+
+Deno.test("devices panel: a press asks first, POSTs the id, and draws the list the answer carries", async () => {
+  const d = fakeDom();
+  for (const id of PANEL_IDS) d.byId.set(id, d.make("div"));
+  const calls: Array<{ url: string; method?: string; body?: string }> = [];
+  const confirmations: string[] = [];
+  const answer = {
+    ok: true,
+    revoked: 1,
+    sessions: 1,
+    you: true,
+    state: {
+      ok: true,
+      live: 0,
+      devices: [{
+        id: "aaaa1111",
+        label: "the phone in your hand",
+        createdAt: 1790000000000,
+        lastSeenAt: 1790000000000,
+        revokedAt: 1790000000001,
+        live: false,
+        current: true,
+      }],
+    },
+  };
+  const held = {
+    id: "aaaa1111",
+    label: "the phone in your hand",
+    createdAt: 1790000000000,
+    lastSeenAt: 1790000000000,
+    revokedAt: null,
+    live: true,
+    current: true,
+  };
+  const panel = runPanel(d, (url, init) => {
+    calls.push({ url, method: init?.method, body: init?.body });
+    // A REAL SERVER ANSWERS THE GET WITH THE LIST IT HOLDS, and a write with the state the write left - the
+    // two are different shapes and the stub must not pretend otherwise.
+    const body = url === "/devices" ? { ok: true, live: 1, devices: [held] } : answer;
+    return Promise.resolve({ status: 200, json: () => Promise.resolve(body) });
+  }, (message) => {
+    confirmations.push(message ?? "");
+    return true;
+  });
+  // LET THE LOAD SETTLE FIRST, then clear the ledger: what is under test below is what a PRESS sends.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assertEquals(calls.length, 1, "the page asked for the list at load");
+  assertEquals(calls[0].url, "/devices");
+  assertEquals(d.byId.get("devlist")!.children.length, 1, "and drew what the server holds");
+  calls.length = 0;
+
+  await panel.devRevoke({
+    id: "aaaa1111",
+    label: "the phone in your hand",
+    createdAt: 1790000000000,
+    lastSeenAt: 1790000000000,
+    revokedAt: null,
+    live: true,
+    current: true,
+  });
+  // ONE ROUTE, ONE METHOD, THE ID IN THE BODY - never in a URL, which is the rule every write here follows.
+  assertEquals(calls.length, 1, "one request");
+  assertEquals(calls[0].url, "/devices/revoke");
+  assertEquals(calls[0].method, "POST");
+  assertEquals(JSON.parse(calls[0].body ?? "{}"), { id: "aaaa1111" });
+  // ASKED FIRST, and the question carries the half a person must not get wrong: a KEY, not a machine, and the
+  // relay half does not exist yet.
+  assertEquals(confirmations.length, 1, "it asks before it writes");
+  assertStringIncludes(confirmations[0], "Revoke the phone in your hand?");
+  assertStringIncludes(confirmations[0], "does NOT");
+  assertStringIncludes(confirmations[0], "relay");
+  // REVOKING THE DEVICE YOU ARE USING IS SAID OUT LOUD AT THE PRESS, not discovered afterwards.
+  assertStringIncludes(confirmations[0], "logged out");
+  // AND THE LIST IS REDRAWN FROM THE ANSWER, so the row that was just revoked is drawn as revoked.
+  const list = d.byId.get("devlist")!;
+  assertEquals(list.children.length, 1, "the answer's own list");
+  // THE ROW IS NOW BOTH, and the two classes are answering two different questions: revoked (gone) and - still
+  // - the device this request came from.
+  assertEquals(list.children[0].className, "devrow gone here");
+  assertStringIncludes(JSON.stringify(list.children[0].children), "no longer accepted");
+  // ONE LINE, PLUS THE WAY BACK, AS AN EQUALITY (Xiaohu, 2026-10-06: "the side panel is not the log"). What
+  // changed, and - because the device just revoked was the one making this request - that this page is logged
+  // out and the terminal is where a code comes from. WOULD BREAK: 'It is refused from now on' growing back
+  // (devWarningOne says it before the press and the ROW goes on saying it afterwards), or the one sentence
+  // about the way back being stretched out again.
+  assertEquals(
+    d.byId.get("devmsg")!.textContent,
+    "Revoked the phone in your hand — this session is over; pair again with a fresh code from the terminal.",
+    "the notice is the change, and the one thing a person needs after it",
+  );
+
+  // THE WHOLE-LIST VERB GOES THROUGH THE SAME SHAPE, with no body at all, and its own confirmation names the
+  // one way back in.
+  calls.length = 0;
+  confirmations.length = 0;
+  await panel.devRevokeAll();
+  assertEquals(calls[0].url, "/devices/revoke-all");
+  assertEquals(calls[0].method, "POST");
+  assertEquals(calls[0].body, undefined, "no body: there is nothing to say");
+  assertStringIncludes(confirmations[0], "THERE IS NO UNDO");
+  assertStringIncludes(confirmations[0], "terminal", "and it names how a device comes back");
+  // THE SAME SHAPE FOR THE WHOLE LIST, and here the way back is ALWAYS owed: 'all' includes the device reading
+  // this, so a revoke-all always ends this session. The number is the ANSWER's, which is where the panel gets
+  // it - and the notice is one line plus that sentence, nothing else.
+  assertEquals(
+    d.byId.get("devmsg")!.textContent,
+    "Revoked every device (1). This session is over — pair again with a fresh code from the terminal.",
+    "the whole-list notice, said once",
+  );
+});
+
+Deno.test("devices panel: a refusal is shown, and the list is redrawn from the server's own answer", async () => {
+  const d = fakeDom();
+  for (const id of PANEL_IDS) d.byId.set(id, d.make("div"));
+  const answer = {
+    ok: false,
+    reason: "no live device with that id",
+    state: { ok: true, live: 0, devices: [] },
+  };
+  const panel = runPanel(
+    d,
+    () => Promise.resolve({ status: 200, json: () => Promise.resolve(answer) }),
+    () => true,
+  );
+  panel.drawDevices({
+    ok: true,
+    live: 1,
+    devices: [{
+      id: "cccc3333",
+      label: "a device another tab just revoked",
+      createdAt: 1790000000000,
+      lastSeenAt: 1790000000000,
+      revokedAt: null,
+      live: true,
+      current: false,
+    }],
+  });
+  assertEquals(d.byId.get("devlist")!.children.length, 1, "one stale row to begin with");
+  await panel.devRevoke({
+    id: "cccc3333",
+    label: "a device another tab just revoked",
+    createdAt: 1790000000000,
+    lastSeenAt: 1790000000000,
+    revokedAt: null,
+    live: true,
+    current: false,
+  });
+  // "no live device with that id" means somebody else got there first, and THAT is the moment to stop
+  // believing this page's rows: the refusal carries the list, and the list is drawn.
+  assertEquals(d.byId.get("devlist")!.children.length, 0, "the stale row is gone");
+  assertStringIncludes(d.byId.get("devmsg")!.textContent, "no live device with that id");
+  assertEquals(
+    d.byId.get("devmsg")!.className,
+    "provnote bad",
+    "a refusal, in this section's line",
+  );
+});
+
+// A REVOCATION THE TABLE WOULD NOT TAKE IS NOT A REVOCATION (2026-10-10). Every other test in this file runs
+// against a table that can be written, so none of them can tell "the row is stamped" from "the row is
+// stamped AND the file says so". On a disk with room those are the same thing; on one without, confusing
+// them is the worst answer this surface has - a device the panel draws as revoked, that this process
+// refuses, and that the NEXT START hands back, because the file a restart reads never heard about it.
+// `add` has had this discipline all along (loomd/devices.ts: "writes the file BEFORE the caller is allowed
+// to treat it as enrolled"); this is the same rule in the other direction, at the button a person presses.
+Deno.test("devices: a revocation the FILE would not take is a refusal, not a revoked row", async () => {
+  await withServer(async (w) => {
+    const laptop = await pair(w, "the laptop in your hand");
+    const lost = await pair(w, "the phone that was lost");
+    // THE WRITE IS BROKEN FROM HERE ON, and without touching permissions: a DIRECTORY where `saveDevices`
+    // puts its temp file, so it fails the same way for every user who runs this.
+    await Deno.mkdir(w.devices.path + ".tmp", { recursive: true });
+
+    const one = await write(w, "/devices/revoke", { id: lost.id }, laptop.cookie);
+    assertEquals(one.status, 500, JSON.stringify(one.json));
+    assertEquals(one.json.ok, false, "it is not reported as revoked");
+    assertEquals(
+      rowOf(one.json.state as ListAnswer, lost.id).live,
+      true,
+      "and the list in the same answer says the device is still paired",
+    );
+    // THE DEVICE IS STILL IN, in the process that answered: nothing was taken away, so nothing pretends
+    // that it was.
+    assertEquals(
+      (await req(w.base, "/", bearer(lost.cookie))).status,
+      200,
+      "the phone that could not be revoked is still let in",
+    );
+
+    const all = await write(w, "/devices/revoke-all", null, laptop.cookie);
+    assertEquals(all.status, 500, JSON.stringify(all.json));
+    assertEquals(all.json.ok, false);
+    assertEquals((await list(w, laptop.cookie)).json.live, 2, "both devices are still live");
+    // AND EVERYBODY IS STILL SIGNED IN: "revoke all" that ended every session while leaving every row
+    // live would be the one answer this surface must never give - logged out, and nothing taken back.
+    assertEquals(
+      (await req(w.base, "/", bearer(laptop.cookie))).status,
+      200,
+      "the device that pressed it is still signed in",
+    );
+  });
+});

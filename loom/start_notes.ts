@@ -1,0 +1,55 @@
+/**
+ * WHERE A START-TIME CLEANUP FAILURE IS SAID — one line, once, and never raw across a drawn screen.
+ *
+ * The start sweeps (`tmpdir.ts` `sweepStaleRunDirsAtStart`, `doctor.ts` `sweepDeadRuns`) run before the
+ * session exists, and the temp sweep may finish AFTER its 300 ms budget, by which time an interactive `loom`
+ * is a full-screen ink app. A raw `console.error` then lands in the middle of a frame. So a note goes:
+ *
+ * - to the SCREEN once one is attached (`toScreen`, given the TUI store's `notice`, so ink draws it the way
+ *   it draws the driver's own lines), and to stderr only while there is none: task mode and loomd never
+ *   attach one, and in interactive mode everything before the UI loads is before anything is drawn;
+ * - to the RUN'S LOG (`root/log/handoff.log`) as well, once there is a run (`toRunLog`); a line that lands
+ *   earlier is held and written when it is attached.
+ */
+import { dirname } from "@std/path";
+
+/** One line onto a log file, making its folder; never throws (a log that cannot be written loses a line). */
+export function appendLine(path: string, line: string): void {
+  try {
+    Deno.mkdirSync(dirname(path), { recursive: true });
+    Deno.writeTextFileSync(path, line + "\n", { append: true });
+  } catch { /* the line has already been said on the screen or stderr */ }
+}
+
+interface StartNotes {
+  /** Say one line: the screen if attached, else stderr; and the run's log, now or once it exists. */
+  note(line: string): void;
+  /** The UI is up: from now on a note is drawn by it, never written raw to stderr. */
+  toScreen(notice: (line: string) => void): void;
+  /** The run folder exists: write the held lines to its log, and every later one as it comes. */
+  toRunLog(path: string): void;
+}
+
+export function startNotes(stderr: (line: string) => void = (l) => console.error(l)): StartNotes {
+  let screen: ((line: string) => void) | undefined;
+  let runLog: string | undefined;
+  const held: string[] = [];
+  return {
+    note(line) {
+      try {
+        if (screen) screen(line);
+        else stderr(line);
+      } catch { /* saying it must never be what fails a start */ }
+      if (runLog === undefined) held.push(line);
+      else appendLine(runLog, line);
+    },
+    toScreen(notice) {
+      screen = notice;
+    },
+    toRunLog(path) {
+      if (runLog !== undefined) return; // the FIRST run of this process: a /resume opens another
+      runLog = path;
+      for (const line of held.splice(0)) appendLine(path, line);
+    },
+  };
+}

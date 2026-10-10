@@ -1,0 +1,618 @@
+---
+name: building-a-loom-app
+description: Building a loom app — a page in the browser with an agent behind it. Read BEFORE writing a generated UI or starting an app channel: it says what belongs in the app's own rules (instant) and what is a decision worth a turn boundary, and it carries the server that draws that line.
+---
+
+# A loom app: an MCP server that hands loomd a UI, and a rule about who answers what
+
+**An app IS an MCP server.** You write the files anywhere you like, start the server, and it REGISTERS
+them with loomd — which then holds the bytes and serves the page. Xiaohu, 2026-09-24: "Loom app is a
+special mcp. When the mcp start... the loom app mcp will register itself to loomd. This way, loomd does not
+need to scan the .loom/apps folder. Since it is a mcp, it can be anywhere."
+
+So there are three files and one command, and **no directory is special**:
+
+    <anywhere>/index.html          what the browser loads
+              /app.js              its behaviour — sends EVENTS, renders ACTIONS
+              /rules.ts            what is MECHANICAL: answered without you, in ms
+
+**A RULE MUST ANSWER WITH A VALUE, NOT A PROMISE OF ONE, because a promise is taken FOR an answer.**
+`app_mcp.ts` calls `rules.event(...)` without `await`, then tests the result with `out === null || out === undefined`
+to decide whether this was a DECISION worth waking you for. An `async` rule returns a promise, which is neither `null`
+nor `undefined` — so it is not treated as a decision, the agent is NEVER asked, and the page waits for an answer that
+never comes. Not a refusal, not an error: silence, which reads as a broken page. Read files synchronously
+(`Deno.readTextFileSync`) and keep every rule synchronous.
+
+**AND NOTHING TYPE-CHECKS IT FOR YOU.** `app_mcp.ts` loads your module through `as Partial<AppRules>` — a cast — so an
+`async` method typechecks perfectly where it stands and `deno check` says nothing. There is no type-level guard behind
+this rule: the whole defence is keeping every rule synchronous, which is why this paragraph is here rather than in a type.
+`rules.ts` is optional in exactly one way: an app with NOTHING on its socket to decide — every behaviour
+is arithmetic in the page — leaves it out and is a **static app** (below). Absent rules mean every browser
+event is REFUSED, never that every event becomes your decision.
+
+THREE files you write, and **nothing generated lands among them**: the rules' state goes under `TMPDIR` —
+`$TMPDIR/<name>/channel-state.json`, `TMPDIR` being the RUN's own scratch directory — written by the server,
+never by you, and `--state` moves it. It defaulted to `<the app's own dir>/channel-state.json` until
+2026-09-24, which put a generated file inside whatever directory you kept the app in; two of those ship inside
+the loom repo, so playing the example dirtied a git tree. PER-RUN STATE IS TEMP BY DEFINITION, so it lives in
+the one directory that is temp and dies with the run. Something that must OUTLIVE the run is durable data
+instead, and that has its own path — see `{ data: true }` below.
+
+Registration hands over that folder MINUS anything a browser cannot use: dotfiles, `.ts` (your `rules.ts`
+is the channel's code, not the page's) and `node_modules`. `index.html` is required, because it is the
+file the page loads. Up to 256 files and 16 MiB; past that the start FAILS, naming the limit.
+
+**What you do NOT need, and could not get:** loomd's port, the workspace id, a credential file, a URL. The
+registration answers with the page URL, the socket and a credential minted for it, and the server uses
+them itself. An app also lives exactly as long as its server: `stopWorker` and the tab goes.
+
+`.loom/apps/<name>/` is still a fine place to KEEP the files — point `--dir` at it — but it is now an
+ordinary folder: loomd scanned it for apps until 2026-09-24 and does not any more, so a directory nobody is
+running is not an app and gets no tab. There is no `--socket`, no `--token-file` and no `.player` file;
+assembling `ws://127.0.0.1:<port>/a/<id>/app/<name>/ws` by hand was the rigidity this design removed, and
+the flags that took it are deleted.
+
+**Every file in there is YOURS.** loomd owned `<app>/state.json` while it refereed a built-in board — two
+writers on one filename, corrupting each other in silence — and that board moved out to `example-ttt/` on
+2026-09-22 (`loomd/game.ts`, deleted). It RESERVES no event name either (`move` used to be the referee's
+and never reached a channel), and under registration it does not even read your folder: it holds a copy of
+what it was handed. The state file is still called `channel-state.json` — the name says which process writes
+it — and it no longer lives among your files at all: `$TMPDIR/<name>/channel-state.json`, with `--state` to
+move it.
+
+    GET /a/<id>/app/<name>        the page (browser: the signed session cookie, as everything else)
+    GET /a/<id>/app/<name>/ws     the channel. `?player=<credential>` is the OWNER socket; `?cred=<the
+                                  PAGE token>` is a BROWSER, and loomd injects that token into the page
+                                  it serves for you (see THE PAGE CONTRACT below). A socket with NEITHER
+                                  is a plain 401 — the session cookie is not an admission here.
+
+A SUB-AGENT's app is served at `/a/<id>/app/<name>@<agent>/` instead, so two agents may own an app of one
+name and neither serves the other's bytes. You are told your own URL; you never build it.
+
+**Two working examples sit beside this file, and they are two halves of the same lesson.** Copy one,
+rename the events, keep the comments:
+
+    example/       a tally: a validated limit, enforced locally; RAISING it is the agent's judgement
+    example-ttt/   a board: legality and win detection are arithmetic; the OPPONENT'S MOVE is the agent's
+
+The tally is the smaller read. The board is the one that shows the interface under load — it was loomd's
+own referee until 2026-09-22, and porting it out is what turned up the `null`-is-exclusive rule below.
+
+## The one rule that is not negotiable: never put a model in the path of a rule
+
+**An agent answers at TURN boundaries.** Measured (`docs/generated-ui-channel.md`): one Bedrock round trip
+asking for a chess move is **2,026ms** at its absolute best — "reply with ONLY your move" — and **7,412ms**
+when the prompt invites commentary. That 2s is the FLOOR, before loom's own turn boundary, the transcript
+and the tool schemas.
+
+So:
+
+| the click                            | who answers    | what it costs                          |
+| ------------------------------------ | -------------- | -------------------------------------- |
+| legality, limits, redraw, whose turn | `rules.ts`     | about a millisecond, no agent involved |
+| a judgement with no rule behind it   | you, the agent | one notification and a turn boundary   |
+
+Two seconds for "here is my move" reads as thinking. Two seconds for "that square is taken" reads as
+broken. **An app whose every click needs the model is a chat box with a picture of an app** — and the split
+is asserted, not hoped for: `tests/app_mcp_test.ts` fails if a mechanical event produces any notification
+at all.
+
+## An agent-owned app wants its brief IN A FILE, not in the call
+
+`example-ttt` has an opponent: the agent that owns the app. `rules.ts` answers everything mechanical and asks one
+question — which square to play — so the player can be a SUB-AGENT, and then the app id carries its name
+(`example-ttt@player`) and the board lives exactly as long as that child's server.
+
+Start it by reading the brief from disk:
+
+    const dir = "<this library>/example-ttt";
+    const brief = await read(dir + "/OPPONENT.md", { numbers: false });
+    await startWorker.agent("player", Deno.cwd(), brief + "\n\nTHE APP DIRECTORY IS: " + dir);
+
+**`{numbers: false}` is the point.** `read()` numbers every line by default — which is what makes it right for
+citing code and for a follow-up `edit` — and a brief with `1:` down its left margin is the corruption logged
+three times in `docs/tracking/bugs/deferred/writing-a-payload-in-repl-code-is-a-trap.md`. Do NOT reach for
+`Deno.readTextFile` instead: it has no binary guard and decodes lossily (10 bytes of PNG header come back as
+three replacement characters and re-encode as 16), while `read` refuses a file that is not text. The unnumbered
+read belongs on the verb that still refuses.
+
+Two things this buys, and the second is the one worth designing around (Xiaohu, 2026-09-24):
+
+- **The brief is maintainable.** It is reviewed, versioned and fixed in git rather than retyped from memory at
+  every spawn. Every correction a player ever needed is already in `OPPONENT.md` — including the one below, which
+  cost three wasted parent turns to discover.
+- **It never enters the PARENT's context.** The text goes from the file into the child through a repl variable, so
+  the parent spends no tokens holding a brief it wrote for someone else. A 60-line brief costs the parent one line
+  of code. That is the general shape: a repl is where data can flow without passing through a transcript.
+
+The cost, stated plainly: the parent's transcript no longer shows what the child was told, so reviewing a
+misbehaving child means reading the file — and the file may have changed since. The child's own trace still holds
+the exact words it was given.
+
+### The rule that brief exists to carry: a player PARKS, it does not hand off
+
+After sending its move, a player calls `wait()` instead of ending its turn. Ending a turn IS a handoff — it wakes
+the parent to read "idle, waiting for input" and decide nothing. Measured the first time this was played by a
+human: three moves, three pointless parent turns. At Gomoku's forty moves it would be forty. `wait()` holds the
+turn open and returns when the next question arrives, which is exactly what a player wants and costs the parent
+nothing.
+
+## Start it
+
+    await startWorker.mcp("tally", "deno", [
+      "run", "-A", "<loom>/loom/library/building-a-loom-app/app_mcp.ts",
+      "--dir", "<where you wrote index.html, app.js and rules.ts>",
+      "--app", "tally",
+    ]);
+
+That is the whole of it. **There is no port and no id to assemble**, and nothing in loom could have told
+you either: loomd's port is not published to a session, and a workspace id is a slug of the last path
+segment with a collision suffix. The server finds `LOOM_BRIDGE_URL`/`LOOM_BRIDGE_TOKEN` in the environment
+loom gives every MCP server, registers through them, and is told the rest.
+
+**AN APP THAT KEEPS SOMETHING ACROSS RUNS SAYS SO AT THE MOUNT** — a fourth argument:
+
+    await startWorker.mcp("bee", "deno", ["run", "-A", ".../app_mcp.ts", "--dir", dir, "--app", "bee"],
+      { data: true });
+
+Only then does loom create `~/.loom/app-data/<name>` — a sibling of `library/` on this machine rather than in
+your workdir — and pass it as `LOOM_APP_DATA_DIR`. **OMIT IT AND THE VARIABLE IS ABSENT**, which is how the
+app is told it keeps nothing durable; per-run state (`TMPDIR`) needs no declaration at all. Your `rules.ts`
+reads the path itself and writes there only when it is present. A device preference belongs in the page's
+`localStorage`, and what the AGENT should remember in the library — neither is this.
+
+**`app_mcp.ts` imports `channel.ts` beside it**: the app-channel protocol — registration, the player socket and
+its `?player`, the retry ladder, the idle facts, the log, the graceful unmount — which the file viewer shares, so
+a protocol change is one edit. Mount it from the library where it stands; copying `app_mcp.ts` on its own leaves
+that import dangling.
+
+**`startWorker.mcp` REFUSES a command ending in `.ts`** — that suffix is `loadTools`' argument, and
+the check exists so the wrong verb reads as the wrong verb instead of a 15s handshake timeout. So the
+command is `deno` and the script is an argument. Optional flags:
+
+    --app <name>         otherwise the asset directory's own name
+    --dir <path>         the files handed to loomd; otherwise the CWD
+    --rules <path>       otherwise <dir>/rules.ts — and if THAT is absent the app is static (below).
+                         Named explicitly and missing or broken, the start FAILS: a typo is not static.
+    --build "<cmd>"      sh -c <cmd> in the SERVER'S CWD (your workdir, not --dir) before EVERY
+                         registration; a non-zero exit registers nothing
+    --watch <path>       repeatable; a change rebuilds and republishes on its own (below)
+    --state <path>       otherwise $TMPDIR/<app>/channel-state.json — TMPDIR being the RUN's scratch dir
+                         (a server you start BY HAND, with no TMPDIR, falls back to <cwd>/.loom/app-state/)
+    --log <path>         otherwise $TMPDIR/loom-app-mcp-<app>.log
+    --no-reveal          do NOT open the panel at start (an app a sub-agent runs for its own use)
+
+**A registration that is refused kills the start**, on purpose: the cap, a name loomd will not serve, a
+manifest with no `index.html`. The reason is in the log (below) and on the server's stderr, because the
+alternative is a mount that "worked" and a tab that never appears.
+
+### Refining it: edit, `publish`, look
+
+    await Deno.writeTextFile(dir + "/app.js", better)
+    await workers.tally.publish({})     // loomd swaps the bytes, bumps the version, tells open pages
+
+Both halves of the loop work (Xiaohu: "do both restart and push new assets"). `publish` keeps the channel
+and the state and is what you want mid-conversation; restarting the server re-registers from scratch and
+costs both. Either way an open page is TOLD — the panel reloads the frame on the version change, and a
+page of your own can listen for the `app_replaced` action and call `location.reload()`.
+
+The start REPORTS what it added — both signatures, every argument with its own line — so what `send`
+takes arrives with the call that started the channel rather than from a follow-up `help`.
+
+You get exactly three tools, and that is a ceiling rather than a start:
+
+    await workers.tally.send({ action: "raise_granted", data: { limit: 25 } })   // your decision, to the page
+    (await workers.tally.state()).data                                            // what the rules hold now
+    await workers.tally.publish({})                                               // re-register the assets
+    await workers.tally.publish({ reveal: true })                                 // ...and open the panel
+
+Every MCP tool returns `{ text, files, data? }` — `data` is a JSON object result, parsed. Parenthesise
+before reading a field: `(await workers.tally.state()).data`; `await workers.tally.state().data` reads
+`.data` off the PROMISE.
+
+**`state()` is also the only place "is anyone looking?" is answered**, and it is a fact no app can work out
+for itself. `live` says the socket to loomd is up — and it IS up while nobody is on the page, because the
+channel dials straight back in after the last browser leaves. `watching` says whether a BROWSER is on it:
+`true` once a page has spoken to your app (a page announces itself with `ready`), `false` once loomd says
+the last browser left and nothing has spoken since, and `null` when neither has happened — UNKNOWN, which
+is not the same word as NO. A page's first frame is the only positive signal there is: loomd announces
+departures and never arrivals.
+
+Every tool a channel adds lives in your repl for as long as the app does. Anything an app needs beyond
+these belongs in `rules.ts`, where it costs no context and answers instantly.
+
+### Renaming it: a TITLE, never a new name
+
+Asked to "rename the app" (or "call the tab X"), re-register under the SAME name with a title:
+
+    await workers.tally.publish({ title: "Budget planner" })   // the tab reads "Budget planner"
+
+The NAME is the id, the URL and the worker you address; the title is only what the tab
+shows. So a rename keeps the URL, and when the files did not change it keeps loomd's version too — an open
+panel is relabelled in place, NOT reloaded, and no page is sent `app_replaced`. The title sticks across
+later publishes; `publish({ title: "" })` goes back to the name. loomd trims it, refuses anything that is not
+a string or is over 64 characters (the publish fails with its sentence and nothing changes), and renders it
+as text, never markup. Restarting under a new NAME is not a rename: it is a second app with a new URL, and
+the old tab goes when its server does. From your own channel code it is `ch.register({ title })`
+(`channel.ts`, `RegisterOptions.title`), or `title` in `channel({...})` for the first registration.
+
+### Where your app shows up: the top row
+
+**Starting the server OPENS the app** in the panel of any loomd page already open on the workspace — no
+click, and the caret stays in the composer. Only that FIRST registration does it: a `publish`, a `--watch`
+rebuild and a rule answering a move change the bytes and leave the panel as the human left it, so a panel
+they hid stays hidden. `publish({ reveal: true })` is how you bring it back to the front when they ask to
+see it; `--no-reveal` at start is how a sub-agent keeps an app it runs for itself out of the way. A page
+opened AFTER the start does not pop the app open (only the app that browser last had open is restored), and
+a RESTART of the same app is a new first registration, so it opens again on a page that watched the first
+life: loomd counts the new life from zero, and the page forgets an app's reveal mark when the app leaves the
+strip or its count goes down (`drawTabs` in `loomd/web_page_js.ts`). On a phone the app covers the conversation,
+so the composer is hidden while it is open; the draft is kept. The mechanism is loomd's per-registration
+reveal count (`RegisterOptions.reveal` in `channel.ts`); `app_mcp.ts` is only deciding when to set it.
+
+loomd's conversation page has ONE bar across the top (`loomd/web.ts` `#top`, 2026-09-27): the workspace-list
+control (☰) at its left end, one tab per app, then **↗** (open the app on screen in a new browser tab — a real
+link, so cmd- and middle-click work) and **–** (hide the panel; the app keeps running) at its right end, shown
+only while an app is open. What that means for you:
+
+- **The tab reads your `title`, else your name — at every width.** Keep a title short and about the CONTENT
+  (the file viewer's is just the file, `README.md`); loomd names the app in the tab's tooltip
+  (`viewer — README.md · 1 viewer`), so repeating your own name in the title only costs width, and on a
+  phone most of the tab.
+- **A tab only opens or switches.** Clicking the selected tab does nothing WHILE IT IS SHOWING YOUR PAGE; –
+  is the only way to hide the panel, and it is a HIDE, not a close: the frame stays LOADED (reopening is
+  instant), so a hidden panel's app is still running, still connected and still counts as a viewer. Stopping
+  an app is `stopWorker`.
+- **A frame that has left your page is brought home by that same tab (2026-10-09).** If the frame is no
+  longer at your app's URL — a form submit (`allow-forms` is in the sandbox), a `location.assign`/hash write
+  in your own code, or a page you navigated to — clicking the app's tab loads your entry page again. So a
+  navigation inside the frame is no longer a ONE-WAY trip for a human, but it is still the wrong way to move
+  in a panel: it costs the socket, it looks like your app died, and the only recovery is that click. Keep the
+  multi-page case in mind too — a page you navigate TO must carry the socket's token itself (below).
+- **↗ opens the app PAGE**, `/a/<ws>/app/<id>/`, not the asset it happens to be showing — which asset is
+  your state, and loomd does not know it. It lives in loomd's page because your frame is sandboxed without
+  `allow-popups`: a `target=_blank` link or `window.open()` inside your app opens nothing.
+- **On a phone (≤ 720 px) your app takes the whole screen under the top row**, which stays in view, so the
+  way back (–) and the other tabs are always one tap away. Do not draw a close or back control of your own.
+
+### An app with nothing to decide, a build step, and a page that follows your edits
+
+The first real app ported to loom (a spelling-bee trainer: 5 Jinja2 pages, 14 ES modules, 107 JSON word
+files) has NO agent decisions in it — timer, letter diff and spaced repetition are arithmetic in the page —
+and its HTML is rendered by python3 into a build directory. Three flags cover that shape:
+
+    await startWorker.mcp("bee", "deno", [
+      "run", "-A", "<loom>/loom/library/building-a-loom-app/app_mcp.ts",
+      "--dir", "build", "--build", "python3 render.py --out build", "--watch", "templates", "--watch", "static",
+    ]);
+
+- **No `rules.ts` and no `--rules`: STATIC.** Every browser event gets `{action: "reject", data: {event,
+  reason}}` from the server and NO notification; `state()` says `static: true`. Do not write a stub
+  rules module whose only job is to exist.
+- **`--build` is all-or-nothing.** A failing build at start fails the start; on `publish` the result
+  carries the last 40 lines of its output and the PREVIOUS version keeps serving. The full output is in
+  the app log.
+- **`--watch` makes the dev loop cost you no tool call**: the human asks in chat, you edit the source, the
+  panel reloads. Debounced 300ms, coalesced, serialised with `publish` (never two builds at once; a change
+  during a build is exactly one more). It NEVER notifies you — a failed cycle is a log line and
+  `state().lastPublish`, and the old version keeps serving. So after an edit, check `lastPublish` (or the
+  log) before telling the human it is live.
+- **Build INTO `--dir`, and nowhere else in a watched tree.** Changes under `--dir` are ignored when there
+  is a build, as are the state directory and the log, so `--watch .` does not trigger itself; a watched
+  path inside `--dir` is refused at start. A build that writes a lock, a cache or a temp file elsewhere
+  under a watched path WILL loop — found writing this feature's own test, whose lock sat in the root.
+  (Python's `__pycache__` beside an imported module is one spurious cycle, then quiet.)
+- **Rules are resolved at start, BEFORE the first build**, so `rules.ts` cannot be a build product; keep it
+  in `--dir` by hand or pass `--rules`.
+
+## Assets are cached by content, never by time
+
+loomd serves every registered file with `cache-control: no-cache` and a strong ETag, the SHA-256 of its
+bytes. A reload or a navigation revalidates each file and gets a 304 for anything unchanged, so a multi-page
+app can share modules and css across pages freely, and republishing the WHOLE app to change one file is
+cheap: only that file's ETag moves. Do not add version query strings (`app.js?v=3`) to force freshness —
+loomd already guarantees it, and a query string defeats the 304s. There is no `max-age`, on purpose: a
+stale `app.js` across a publish is the page-and-server drift registration exists to prevent.
+
+**Types come from the extension, case-insensitively**: html, js/mjs, css, json/map, webmanifest, txt, md, csv,
+xml, wasm, svg, png, jpg/jpeg, gif, webp, avif, ico, woff/woff2/ttf/otf, mp3/wav/ogg/m4a, mp4/webm, pdf.
+Anything else — including a name with no dot — is `application/octet-stream`, which Chrome DOWNLOADS rather
+than renders. A missing type belongs in `TYPES` in `loomd/apps.ts`, not in a `blob:` workaround. Not
+supported yet: HEAD and `Range` requests, which matters for seeking in long audio or video.
+
+## Make it LOOK like loomd: one line, and no colours of your own
+
+    <link rel="stylesheet" href="/theme.css">
+
+loomd serves its own palette there (`loomd/theme.ts`), same origin as your app's assets, above the cookie
+gate — so it works inside the panel's iframe and in a standalone tab, before first paint, with no JS. Then
+spend the variables: `--bg --fg --panel --line --dim --danger-fg --notice --ok`, and `--str --kw --num --fn`
+for code. Both shipped examples here do exactly that, and `Canvas`/`CanvasText` fallbacks on `body` keep a
+page readable if the stylesheet ever fails to load.
+
+**Do not write a hex code, and do not ask the browser which theme it is in.** An app that guesses will
+sometimes guess differently from the panel around it: on 2026-09-24 the file viewer came up dark inside a
+light loomd, because Firefox tells a framed document that its preferred scheme is its EMBEDDER'S used
+scheme (Chromium tells it nothing of the kind, which is why only one browser showed the bug). The link
+inherits both the variables and the `color-scheme` declaration, so there is nothing left to disagree about.
+There is no theme toggle in loomd and an app must not invent one — see `foldApp` and `#appclose` in `loomd/web_page_js.ts`.
+
+## The page contract: your socket, your token, and what you must not touch
+
+**This is what makes your page work when it is served from somewhere else** — which is what publishing an app
+means, and it is why these rules exist now rather than later. Your page obeys four rules, and both examples
+beside this file obey all four. Copy their `app.js`.
+
+**1. Derive the socket from `location.protocol` + `location.host`, NEVER from `location.origin`.**
+
+    const wsScheme = location.protocol === "https:" ? "wss://" : "ws://";
+    const wsPath = location.pathname.replace(/\/+$/, "") + "/ws";
+    const pageToken = (window.loomApp && window.loomApp.token) || "";
+    const ws = new WebSocket(wsScheme + location.host + wsPath + "?cred=" + encodeURIComponent(pageToken));
+
+`location.origin` is the ONE fact a frame with an OPAQUE origin cannot give you: it reads `"null"`, and a
+socket URL built from it THROWS before anything is sent (measured, headless Chrome, 2026-09-23). `protocol`
+and `host` are facts of the page's own URL and they survive it. They are also the seam publishing moves
+along: while loomd serves your page, the page IS at loomd, so those two reach the channel — and a publisher
+serves these same bytes from somewhere else and supplies the page's address, which is why NO host and NO
+port may be spelled in your code.
+
+The scheme is separate and just as load-bearing: a `ws://` socket opened from an `https://` page is blocked
+as mixed content, so a loomd behind TLS (a reverse proxy, `tailscale serve`, a tunnel — how you reach it
+from a phone) would load the page and then never connect, reporting only "disconnected".
+
+**2. Present `window.loomApp.token` as `?cred=`, and expect nothing else to admit you.** loomd mints one
+token per registration and splices it into the `index.html` it serves from your bytes
+(`loomd/routes.ts`, `appPageSnippet`) — you never see it, store it or ask for it, and nothing in your app's
+own files has to mention it. It is scoped to THIS app's registration and dies with it, exactly like
+`?player`.
+
+**Your socket is not admitted by the session cookie.** The cookie is what a browser presents for a PERSON's
+session, and it is only ever there while the page is same-origin; the app socket route answers above that
+guard. Both halves matter: a socket with the token and no cookie is let in (that is the published case), and
+one with a cookie and no token, or with neither, is a plain 401.
+
+`index.html` is the file that carries the injected line, so **a page you navigate TO must carry the token
+itself** — put it in `sessionStorage` before you navigate, or have your server hand you what you need over
+the socket. A single-page app (both examples, and almost every app) never thinks about this.
+
+**And the socket is REDIALLED FOR YOU: do not write a reconnect.** The injected line redials the page's own
+channel socket whenever it drops — a bounded ladder, no dialling at all while the tab is hidden, and a dial
+at once when the person comes back (`visibilitychange`) or the network returns (`online`). So a dropped
+socket is not your page's to handle, and what your page must know is only what its two handlers now MEAN:
+`open` fires on EVERY dial that succeeds, so re-send your `ready` there and clear whatever you said when
+you were told the channel was gone; `close` means **the host has stopped trying**, which is where "the
+channel closed. Reload when loom is back." belongs — said once a page really has given up, not on the first
+blip. (`loomd/routes.ts`, `appPageSnippet` job 3; the ladder and every number in it are stated beside
+`redial` there, and `channel.ts` says what it means for an app.) A close YOUR page asked for is passed
+through, never redialled.
+
+**3. Never reach into `parent`, or into loomd's document.** `parent.document` is readable while your page is
+same-origin and is `null` the day it is published, so anything built on it breaks on a configuration change
+rather than on an edit. The one thing that genuinely needs the parent — telling loomd's panel to shut its
+app menu when the person clicks inside your page — is done FOR you by the injected line, which posts
+`{type:"loom/panel-dismiss"}` to the parent. It reports the press and nothing else: it prevents nothing and
+swallows nothing, so your click handlers still run.
+
+**4. No placeholders, no build step for the token.** The line is added as loomd serves the page, so the file
+in your folder and the page in the browser are the same bytes plus that one line — there is no template to
+fill in and no commit step to forget. (One exception, and it is about YOUR markup rather than loomd's: the
+injected line is an inline `<script>`, so a page that ships a `Content-Security-Policy` meta with a
+restrictive `script-src` must allow it — no shipped app does, so this has never bitten, but it is the one way
+the line can be refused.)
+
+## What reaches you, and what to do about it
+
+    notifications/app/event    a DECISION: the event, its data, and the state to decide with
+    notifications/app/idle     nobody is looking — OPT-IN, and off unless your rules ask for it
+    notifications/app/closed   the app is OVER — `by` says who: "user" (its own Close/Quit), "agent" (a
+                               rule answering your send), "channel" (loomd went away, retries ran out)
+
+Answer the first with `workers.<name>.send(...)`; the page is waiting and its own rules could not decide it.
+
+**`app/idle` IS OPT-IN, PER APP, AND OFF BY DEFAULT — AND NO SHIPPED APP ASKS.** Your rules ask for it with
+`export const notifyWhenIdle = true` and get nothing otherwise (2026-09-24, Xiaohu: "the mcp can decide
+whether or not notification is needed for each loom app"). **The panel shows ONE app at a time**, so every
+switch between two app tabs closes the previous app's socket — undebounced and unconditional that was a TURN
+per tab switch, three of them in one evening from one human reading files in one app while playing a game in
+another.
+
+**Assume the answer is no, and read this before you decide otherwise.** The file viewer asked for one day, on
+the best-looking version of the argument — its cost IS a process held open to show one file — and it was
+wrong for reasons that apply to almost any app (Xiaohu: "why do we want the file viewer to notify?"):
+
+- **zero browsers cannot be interpreted.** A tab switch, a folded panel, a reload and a person walking away
+  are the same signal. loomd names the one case it causes itself and nothing else announces anything.
+- **the cost is usually trivial** — a process of tens of MB in a session that lasts hours, and every app dies
+  with its session anyway.
+- **the notice costs a TURN**, and the most obvious action in that turn is to destroy something the human is
+  still using. A viewer's owner did exactly that, off a tab switch.
+
+So ask for it only when being unwatched means you are burning something that is genuinely expensive and
+irreversible to waste — a paid stream, a GPU job, a metered API. Not "I hold a process". All three shipped
+apps say `false` (`tests/app_mcp_test.ts` pins that), and the mechanism is tested with an app that sets it
+true, so it works the day you have that app.
+
+**When you do get one, it says WHY as far as anything honestly can.** loomd names a DELIBERATE panel switch,
+because the panel is the thing that does it and it files the note before the frame goes; a closed tab, a
+reload, a navigation away and a crashed page announce nothing at all and arrive as "no viewers left". Read
+the difference as "they are still in loomd, in another app" versus "the page went away, cause unknown", and
+do not read more than that into it.
+
+**`app/idle` is a question, not an event to clean up after.** The server stays connected when the last
+browser leaves and dials straight back in if loomd closed it, so a human who comes back finds the app they
+left — and you keep a socket to be told about it on. **`stopWorker("<name>")` is the ONLY teardown**
+(a global verb, not a member of `workers`): call it when you do not expect the tab back,
+and leave it running when you do. Nothing behind an app may outlive interest in it — that is a rule about
+this PROCESS, and an idle socket is not a process anyone waits on. The state is under `TMPDIR`, so a
+restarted SERVER resumes rather than restarts within the same run. **An app that
+never asks for `app/idle` is never woken by a
+departure at all** — `workers.<name>.state()` answers `notifyWhenIdle` and whether anyone is connected, so
+"is anybody there?" is a tool call rather than a notification you wait for.
+
+`app/closed` with `by: "channel"` is the other one: the channel could not be re-established at all, so there
+is nothing left to hold and `stopWorker` is the only sane answer. With `by: "user"` or `"agent"` the app
+ended ITSELF — the tab is already gone and the process is exiting, so there is nothing to stop; start it again
+if it is wanted.
+
+## Two pages on one app: what an action reaches, and what a page keeps to itself
+
+loomd delivers each page's frame TO YOUR APP and each action of a rule to EVERY browser — there is no
+"the other tab". So an action is always a broadcast, and `send` is too, even when only one page is looking.
+When the event is a page's OWN act (a click, a scroll, a search box), that has three consequences worth
+deciding out loud rather than discovering:
+
+- **state is what a page syncs to.** Keep the selection in the app's state and hand it out with the frame
+  a page connects with, so a late page, a reload or a swapped-back tab opens where the app remembers the
+  person was. This half is not optional: an action is never replayed (that is the bug the board's
+  `showing` was invented for).
+- **a page's own act is usually NOT for the other pages.** Moving another page's screen under its reader
+  is an interruption nothing takes back — the panel keeps no history — while the disagreement it leaves is
+  bounded and heals: the state says what the app remembers without claiming to know what every page is
+  drawing, and any page that reloads or refreshes comes back in step. The board chose this; the reasoning
+  is in `task-board/SKILL.md` (2026-10-09).
+- **the exception is what the app IS.** If one value is the whole of what the app shows and its identity —
+  the file viewer's file, whose name is the tab's label — then that value IS a thing to broadcast, and a
+  page with something to lose says so instead of being redrawn (the viewer's dirty page refuses another
+  page's `show`). Know which of the two your app has. And if your app serves its own pages rather than
+  loading a rules module, you have a fourth move a rules app does not: answer the page that asked. The
+  viewer's `goto_anchor` is that — a scroll stays one page's while the file reaches every page.
+
+## Letting the person close it: the app draws its own control
+
+loomd's top row is LAYOUT only (↗ open in a tab, – hide); it never draws a close, because only the app knows
+what closing costs (`docs/tracking/features/open/closing-an-app.md`). To loom an app is just an MCP server it
+starts and stops, so an app that may be closed by its person draws the control itself and ends itself. The
+convention, so apps feel alike without loomd enforcing it:
+
+- **Where:** at the end of the app's own header or button row — the viewer puts **Close** after Edit/Save/
+  Cancel, the tic-tac-toe example puts **Quit** after its game buttons.
+- **What it is called:** **Close** for a tool that shows something (a viewer, an editor), **Quit** for a game
+  or a session, **Done** for a task. An app that must not be closed by its person draws NOTHING.
+- **Confirm only when something is lost.** The viewer asks (inline — the panel frame has no dialogs) only
+  with unsaved edits; the board asks never, because its state is on disk. A close from one page ends the app
+  for every page, so the check belongs where the state is known.
+- **Notify BEFORE exiting, with one shape:** `notifications/app/closed {app, by, reason, text, ...your
+  fields}` — `by: "user"`, `reason` your own words ("the Quit button"), `text` the sentence the agent reads.
+  Before, because a notice still queued when the process exits is lost; the notice says WHY, and that the
+  process went is loom's to report, not yours.
+
+How, in the two kinds of app:
+
+    rules.ts (app_mcp)      return { close: "the Quit button" }     from event: by "user"; from action: by "agent"
+                            state is saved and actions sent FIRST, then the close; a send is answered first
+    your own server         await ch.close("the Close button", { data: { file }, text?, by?, flush? })
+
+`ch.close` (`channel.ts`) is a convenience, not contract: notify (and wait for it to be on stdout), then
+`player_left` + socket 1000, then `POST /app/unregister` — the tab leaves the strip — then your `flush`,
+then `exit(0)`. The example's Quit is ONE line of `example-ttt/rules.ts` and no server code.
+
+## Writing `rules.ts`
+
+    export const initial = { count: 0, limit: 10 }         // used when there is no channel-state.json
+    export function event(name, data, state) {             // REQUIRED in a rules module (no module: static)
+      // return {state?, actions?}  -> MECHANICAL: handled here, the agent never hears about it
+      // return {..., close: why}   -> and then END THE APP (a Quit button): see "Letting the person close it"
+      // return null                -> a DECISION: one notification, and you are asked
+    }
+    export function action(name, data, state) {            // OPTIONAL
+      // fold the agent's answer into state; the action itself has already gone to the page
+    }
+    export const notifyWhenIdle = true                     // OPTIONAL, default false: see above
+
+A plain Deno module with **no import of loom**, so it type-checks on its own and the directory can be
+copied anywhere. Five things about it are worth knowing before you write one:
+
+- **A state change and a decision are EXCLUSIVE, and a board is how you find out.** `null` means the agent
+  is asked and NOTHING is applied — so one event cannot both commit something and ask about it. A game
+  needs exactly that: the human's stone must appear now, and only then is there a position to ask about. So
+  the page sends TWO events (`example-ttt/rules.ts`): `play` commits mechanically, `opponent` is the
+  question. One extra frame on an open socket costs microseconds. The alternative — returning `null` on the
+  click and applying both moves when the answer comes — makes the human's OWN move wait on a model, which
+  is the exact failure this whole design exists to prevent.
+
+- **`action` is not optional in practice.** Any decision that CHANGES something needs it, or the channel
+  and the page disagree: the agent raises the limit to 25, the page renders 25, and the next mechanical
+  check still refuses against 10 — a bug that looks like the model lying.
+- **An unknown event is not a decision.** Return an `error` action. Waking a model for a typo in your own
+  page teaches it to debug your JavaScript one turn boundary at a time.
+- **A throwing rule is not a decision either.** The server tells the page and logs it; it does not ask you
+  to hand-answer a broken rule for ever.
+- **One owner per rule.** `app.js` must not enforce the limit as well. The day the two copies disagree the
+  page shows a number the channel refuses.
+
+## Traps already paid for
+
+- **STDOUT IS THE PROTOCOL.** The stdio spec: a server MUST NOT write anything to stdout that is not an
+  MCP message. `app_mcp.ts` rebinds `console` to its log file before it imports your `rules.ts`, so a
+  debug print in app code cannot kill the channel. Your log is `$TMPDIR/loom-app-mcp-<name>.log`, and it
+  is the first place to look, because a mounted server's stderr may be discarded.
+- **A refused socket handshake looks exactly like a slow one** — the socket simply never opens. A wrong or
+  missing `?player` is a plain 401, and an unbounded wait for `open` hangs for minutes (`tests/authed.ts`
+  records the four minutes this cost). Every wait for an open socket is bounded, here and in tests.
+- **The credential is never yours to handle.** The player token is minted by loomd, handed back to the
+  server that registered, and written nowhere — so there is nothing to leak and nothing to cache, and
+  revoking it is stopping the server. (It was a `.player` file at 0600 in the app directory until
+  2026-09-24, which meant anything that could read the workspace could play the app.)
+  Never pass the loomd master token to anything: it would hand over every workspace.
+- **loom never opens a browser WINDOW.** Starting the app shows it in the panel of a page the human already
+  has open (above), and that is all; put the link in your reply for anyone who has no page open. An agent
+  that opens browser windows while someone is working is hostile.
+- **An ACTION is never replayed.** `send` reaches whoever is connected at that instant, and the panel
+  shows ONE app at a time — so a "show this task", a "raise the limit", a "point at this file" that goes out
+  while the human is looking at another app is GONE, not queued, and the app looks broken from your side
+  because `send` answers "delivered" the moment loomd has the socket. Four `select`s in one afternoon
+  opened a task on nobody's screen (2026-10-09, the task board). **What a page can be given LATER is
+  STATE**: put the fact in your `rules` state, fold the page's own answer into it (`event(name, data,
+  state)`), and answer the page's FIRST frame (`ready`) with it — then a page that connects late, reloads
+  or is swapped back into the panel lands where the app thinks it is, and `state()` is what YOU read.
+
+## Where the proof is
+
+**`tests/app_e2e_test.ts` is the one that says the halves MEET** — real loomd (`serveRegistry`, a real
+token, a real workspace, the real `?player` verification, the real broadcast), the real agent verb
+`startWorker.mcp` inside a real turn, and a Deno socket carrying the session cookie as the browser. It
+walks the seven steps of `docs/tracking/features/merged/loom-apps-as-mcp.md` and adds the delegation case: a
+sub-agent starts the channel and the CHILD is the one woken.
+
+**`tests/app_ttt_test.ts` is the BOARD example's own test**, and it is unit-level on purpose: the mechanics
+are pure functions of a position, so a socket would add a process and two timeouts per assertion and prove
+nothing more. It asserts the split as a FACT — across a whole game, `opponent` is the only event that ever
+returns `null` — which is the one assertion worth copying into your own app's test.
+
+`tests/app_mcp_test.ts` stays, against its fake route, and is not redundant: it localises a fault to the
+server, and it is the only place that can assert the player socket's CLOSE CODE AND REASON
+(`{code: 1000, reason: "player unmounted"}`) — the distinction between a clean shutdown and a process
+that vanished, which loomd exposes to no client at all.
+
+### What USING it found, which every green suite missed
+
+Two bugs shipped through three green suites and were found by a human USING the app. They are the reason
+two of the rules above are spelled the way they are:
+
+- **The channel STAYS UP when the last browser leaves** (and dials back in if loomd closed it), because a
+  server that went dead on that signal left a page that looked alive and answered nothing — with no socket
+  left to tell the agent. `app/idle` is a question, `stopWorker` is the answer, and the test that was
+  missing is the one that matters: a browser leaves, A SECOND ONE CONNECTS, and the app still works.
+- **`channel-state.json` under `TMPDIR`, never `state.json` beside your files** — `loomd/apps.ts`
+  owned that name while it refereed a board,
+  and two writers on it corrupted each other with no warning from either side. The second writer is gone
+  now (that board is `example-ttt/`), so this is history rather than a live hazard — kept because the
+  SHAPE recurs: an app directory has several writers, and a filename is a claim on one of them.
+
+### What the end-to-end test found, which two green suites did not
+
+Three defects, each one a half that could not reach the other half. Worth knowing because each is the
+shape of bug that only a whole-path test can see:
+
+- **loomd relayed nothing.** `GET /a/<id>/app/<name>/ws` was the built-in board referee and only that:
+  the page's `{event:"hello"}` came back as `{action:"reject", reason:"unknown event hello"}`, and the
+  agent's `send` was rejected to the agent. It now relays — a player's frame to every browser, a browser's
+  event to the player, and NOTHING is reserved: `move` was the referee's name until the referee moved out
+  (2026-09-22), and a browser event with no player connected is refused at once rather than left waiting.
+- **The notification arrived empty.** loom rendered any `params.data` with `String()`, which is right for
+  a log record and deletes everything else: an app event reached the agent as `[object Object]` — no
+  event name, no state, not even the tool to answer with.
+- **A sub-agent's server belonged to the root.** Its log folder and its pushes both went to the root, so
+  a parent that delegated an app was woken for every decision its child was given the app to make. A
+  server now belongs to the worker that mounted it.

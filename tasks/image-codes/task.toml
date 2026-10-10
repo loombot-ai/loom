@@ -1,0 +1,33 @@
+schema_version = "1.4"
+artifacts = []
+
+[task]
+name = "loom/image-codes"
+version = "1.0.0"
+description = "Read a code rendered inside each of two PNGs and report both"
+keywords = ["multimodal", "vision"]
+[[task.authors]]
+name = "example"
+
+[metadata]
+
+[verifier]
+timeout_sec = 600.0
+collect = []
+
+[verifier.env]
+
+[agent]
+timeout_sec = 600.0
+
+[environment]
+network_mode = "public"
+build_timeout_sec = 600.0
+os = "linux"
+mcp_servers = []
+
+[environment.env]
+# No FAKETIME. A seeded clock is container-wide and breaks the harness's own provider call
+# (certificate "not valid yet", SigV4 skew) — see tasks/README.md. Nothing here depends on time.
+
+[solution.env]

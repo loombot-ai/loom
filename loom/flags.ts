@@ -1,0 +1,306 @@
+// The FLAG SPEC and the FLAG MAPPING: loom's command-line surface, and how each flag becomes a knob a
+// `Session` takes. No argv is read here and nothing is printed — a door calls these three functions.
+//
+// **It lives in the shared library because there are TWO doors onto the same agent.** `loom` reads its
+// own argv with `parseFlags`; `loomd` (2026-10-05) has its own short flag list, builds an object of the
+// same shape out of it, and hands that to `checkFlagValues` and `agentOptions` (`loomd/serve.ts`). So a
+// flag's MEANING lives once even though the two launchers disagree about which flags exist — and `loomd`
+// no longer parses or forwards loom's argv at all: the separator is gone, and with it the arrangement
+// that had `--provider` and `--max-context` hand-forwarded into loomd's session options.
+//
+// So: the SPEC (`parseFlags`), the value REFUSALS every door owes (`checkFlagValues`), and the MAPPING
+// to session knobs (`agentOptions`). What is NOT here is anything a door decides for itself — the
+// workdir, the task, the session file, the mode — because those are what the doors disagree about on
+// purpose: `loom` takes them from the invocation, and loomd from the workspace that was clicked.
+import { parseArgs } from "@std/cli/parse-args";
+import { resolve } from "@std/path";
+import type { SessionOptions } from "./session.ts";
+import { UsageError } from "./usage_error.ts";
+/** Re-exported: `flags.ts` is where a caller of the parser reaches for it. */
+export { UsageError };
+import { DEFAULT_MAX_CONTEXT, DEFAULT_TTL_SEC } from "./worker/rollout.ts";
+
+/**
+ * The flag SPEC, which is a declaration and not logic — so it sits on its own rather than as the first
+ * forty lines of `main`.
+ */
+export function parseFlags(argv: string[]) {
+  return parseArgs(argv, {
+    string: [
+      "add-dir",
+      "library",
+      // THE ENTRY'S NAME, and nothing else (2026-10-05): the kind, model, endpoint, key and context
+      // window come from that entry in `~/.loom/config.json`. The old `NAME:MODEL[@URL]` value is
+      // REFUSED by `providers/config.ts` `resolveProvider`, not deprecated - nothing has been released.
+      "provider",
+      // THE TWO OVERRIDES, and the only things that belong on a command line beside the name: a model id
+      // and an endpoint, each beating the entry for this run.
+      "model",
+      // THE SESSION TO RESUME, and it TAKES AN ID: the id names the conversation FOLDER
+      // (`<workdir>/.loom/sessions/<id>/conversation.jsonl`). It used to be spelled `--session`, and a
+      // session now has a display NAME as well as an id — two sessions may share a name, so a flag named
+      // after "the session" would suggest the name is what it takes. The old spelling is GONE rather than
+      // aliased: an unknown flag is this CLI standing answer to a rename (`main.ts`).
+      //
+      // IT MAY BE BARE, which parses as the empty string and means "the LAST session here" — see
+      // `sessionPath`. That is why this is a `string` and not a boolean-and-value pair: the difference
+      // between absent (a new conversation) and present-with-no-value (the last one) is the whole flag.
+      "resume",
+      "task-file",
+      "max-tokens",
+      "max-context",
+      "max-processes",
+      "task-ttl",
+      "max-inline-imgs",
+    ],
+    // Repeatable, so `--add-dir a --add-dir b` collects rather than the last one winning.
+    collect: ["add-dir"],
+    // `prod` LEFT this list and `negatable` 2026-10-02 (Xiaohu, docs/release.md): prod mode is
+    // environment-plus-default now, so there is no flag to declare, negate or help-list. `--prod` and
+    // `--no-prod` are unknown options like any other gone flag, which is this CLI's standing answer to a
+    // name that is gone.
+    //
+    // `global-update` LEFT the same way 2026-10-05, and `repl-sh` is the only negatable left. Xiaohu:
+    // "我觉得不需要做隔离" - the isolation a measured run needs is now `--library`, which REPLACES the
+    // personal library rather than sitting beside it, so there is nothing for a grant/deny switch to
+    // decide. `--global-update` and `--no-global-update` are unknown options now.
+    boolean: [
+      "help",
+      "repl-sh",
+    ],
+    negatable: ["repl-sh"],
+    /**
+     * **The FLAG has no default, deliberately.** A default has to name a concrete model, and no model is
+     * available to everyone — one requiring an OpenAI key fails at the first turn for anybody without
+     * one, and fails by talking to OpenAI, so the error reads as a credentials problem rather than "you
+     * have not chosen a model". A guess that is wrong more often than right is worse than a required
+     * answer: the wrong guess fails far from the thing you forgot. Same rule as the endpoint in
+     * `providers/openai.ts`.
+     *
+     * A MACHINE may still have one, and that is not this kind of guess: `~/.loom/config.json` names a
+     * `default` that the user chose (`providers/config.ts`, and `loom providers` prints where the answer
+     * came from). What is refused is a default WE invent.
+     */
+    default: {
+      "repl-sh": true,
+      // NOT a second default: the one decision lives in the prompt's own constant, and it is seeded here
+      // because `parseArgs` gives a declared boolean `false` when the flag is absent — so without this
+      // the CLI would DENY by omission while `new Rollout({})` granted, which is the bug one door over
+      // from the one this replaced.
+    },
+    /**
+     * An unknown flag is an ERROR, not something to ignore.
+     *
+     * Measured the moment `--no-allow-run` became `--no-repl-sh`: the old spelling was accepted,
+     * ignored, and the run proceeded **with subprocesses enabled** — the exact opposite of what
+     * whoever typed it wanted. A capability flag that fails open is the one kind of typo that must
+     * never be silent, and every other flag here has the same shape of consequence (a `--task-ttl`
+     * misspelling means no wall clock at all).
+     *
+     * No special case for a flag that was RENAMED or MOVED, and no exception for the ones that left for
+     * `--doctor`: `--help` lists what exists, and a per-name hint is migration scaffolding that
+     * outlives the migration. `--doctor` had one for a day (2026-09-23) and it is deleted with the rest
+     * of them (`tracking:tools-and-workers-split`) — an unknown option is this CLI's standing answer to
+     * a name that is gone.
+     */
+    unknown: (arg: string) => {
+      if (!arg.startsWith("-")) return true; // a positional: the task
+      throw new UsageError(`unknown option ${arg}. Run 'loom --help' for the list.`);
+    },
+  });
+}
+
+/** INFERRED from the spec above, so nothing below can describe a flag set that does not exist. */
+export type LoomArgs = ReturnType<typeof parseFlags>;
+
+/** A flag that is a NUMBER on the wire but arrives as a string. */
+const num = (v: string | undefined) => v === undefined ? undefined : Number(v);
+
+/**
+ * PROD MODE: the environment, plus the one default a COMPILED artifact gets.
+ *
+ * Its own function because the EXTRACTION and the DEFAULT are the part worth testing and it was a ternary
+ * inside an options literal, where nothing could reach it. Three rules, and the middle one is the one that
+ * gets written backwards:
+ *
+ *   - **Only the exact string `"1"` enables it.** `LOOM_PROD=0`, `LOOM_PROD=false` and `LOOM_PROD=` all mean
+ *     off, which is what someone writing `LOOM_PROD=0` to disable it expects — and a truthiness test would
+ *     have turned all three ON. A value that is PRESENT and not `"1"` returns `false` rather than
+ *     `undefined`: `LOOM_PROD=0` is a decision someone made, while only silence is "nothing happened".
+ *   - **Unset + a SOURCE run returns `undefined`, not `false`.** `Caps.prod` is optional, and returning
+ *     `false` would still be a change to every default run's options — the prompt is byte-identical either
+ *     way, but "off means nothing happened" is easier to keep true when nothing is set.
+ *   - **Unset + `standalone` returns `true`.** A compiled artifact is prod by DEFAULT, so a release needs
+ *     no variable set; `LOOM_PROD=0` in front of the command is the escape hatch for someone debugging one.
+ *
+ * `standalone` is a PARAMETER defaulting to `Deno.build.standalone`, so the defaulting rule is reachable
+ * from a source run — where the real bit is always `false` — and a test can exercise both worlds.
+ */
+export function resolveProd(
+  env: string | undefined,
+  standalone: boolean = Deno.build.standalone,
+): boolean | undefined {
+  if (env !== undefined) return env === "1";
+  return standalone ? true : undefined;
+}
+
+/**
+ * The value refusals EVERY door owes: a flag that parses and then names something impossible.
+ *
+ * Returns the message, or `undefined` when the flags are usable — so the caller owns printing and the
+ * exit code, and two doors cannot come to hold different rules about the same flag. `who` is the name of
+ * the binary that was typed, because the prefix is the only part of a usage error that differs between
+ * `loom` and `loomd` and a reader has to know which command refused.
+ *
+ * Only flags whose bad values are the same bad values everywhere. `--provider` is NOT here: `loom`
+ * requires it and says so in its own words, while `loomd` has no such flag at all any more (the model is
+ * configured in the panel, which writes `~/.loom/config.json`), so the remedy differs and each door
+ * prints its own.
+ */
+export function checkFlagValues(args: LoomArgs, who: string): string | undefined {
+  // `--task-ttl 0` is REFUSED, not honoured as "no limit". `rollout.ts` guards its clock with
+  // `if (ttl && Number.isFinite(ttl))`, and 0 is falsy — so it fell through to an unbounded
+  // `await root.done`. Measured: a task-mode run with a wedged turn and `--task-ttl 0` was still alive
+  // at 20s with no clock at all, and would have run forever.
+  //
+  // That is the exact opposite of what this flag promises. Its own `--help` text calls it "the ONLY
+  // bound the harness has" and `docs/runner.md` repeats it in bold, so a value that silently removes
+  // the bound is a documentation lie rather than an escape hatch — and it removes it on the UNATTENDED
+  // path, where nobody is watching. Interactive has no TTL by design because you are sitting there; a
+  // gym trial has nobody, and this is where a hung run burns a container until an outer harness kills it.
+  //
+  // Refused rather than clamped: someone who types 0 means something, and quietly substituting an hour
+  // would be a different run than they asked for. Someone who genuinely wants effectively-no-limit can
+  // pass a large number and SEE that they did.
+  //
+  // Only 0 is checked here, and the reason is measured rather than assumed: a negative never reaches a
+  // clock at all, because `parseArgs` reads `--task-ttl -5` as the flag followed by an unknown option
+  // `-5` and `main` already refuses that with exit 2. I first wrote that a negative "fires the timer
+  // immediately, which is a bound" — plausible, and not what happens.
+  if (args["task-ttl"] !== undefined && num(args["task-ttl"]) === 0) {
+    return (
+      `${who}: --task-ttl 0 is not a way to say 'no limit'. Omit the flag for the default ` +
+      `(${DEFAULT_TTL_SEC}s in task mode, none interactive), or pass the seconds you want, e.g. ` +
+      `--task-ttl 3600.`
+    );
+  }
+
+  // `--max-context 0` is REFUSED, and so is a negative or a non-number, because there is no value of
+  // this flag left that turns compaction off. 0 used to, by falling through `?? 0` deep inside the agent
+  // — so the flag carried a mode nothing at the call site named, and any door that forgot the option got
+  // that mode by accident (audit item 9; `loomd` was shipping it). Compaction is what keeps a long run
+  // alive: without it a run does not go faster, it dies at the provider's context limit, and a
+  // context-length error is not transient so no retry can save the session.
+  //
+  // Refused rather than clamped to `DEFAULT_MAX_CONTEXT`, on the `--task-ttl 0` precedent above:
+  // somebody who types 0 means something, and handing them a 200K window instead is a different run
+  // than they asked for. Somebody who wants compaction to be effectively unreachable passes a large
+  // number and SEES that they did.
+  //
+  // Unlike `--task-ttl`, the NEGATIVE case is reachable here: `--max-context=-5` is a single argv word,
+  // so parseArgs reads `-5` as this flag's value rather than as an unknown option. `Number.isFinite`
+  // covers the third form, `--max-context abc`, which arrives as NaN — and NaN is the worst of the
+  // three, because every threshold comparison against it is false and compaction is off again, by a
+  // route no message would have named.
+  // NOT A NUMBER AT ALL — `--task-ttl 10m`, `--max-processes lots` — is refused for every numeric flag,
+  // because `Number()` makes it NaN and NaN reaches each consumer as a different silent mode: the TTL guard
+  // `if (ttl && Number.isFinite(ttl))` in `rollout.ts` is false, so `--task-ttl 10m` removed the clock
+  // exactly as `0` did; a NaN process budget passed agent.ts's `procFree < 1` (unlimited repls) and failed
+  // rollout.ts's `procFree >= cost` (no workers ever); a NaN `--max-tokens` went to Bedrock as the cap.
+  // A negative is refused on the same grounds: none of these has a meaning below zero.
+  for (
+    const flag of [
+      "task-ttl",
+      "max-tokens",
+      "max-processes",
+      "max-inline-imgs",
+    ] as const
+  ) {
+    const raw = args[flag];
+    if (raw === undefined) continue;
+    const n = num(raw);
+    if (n === undefined || !Number.isFinite(n) || n < 0 || String(raw).trim() === "") {
+      return `${who}: --${flag} ${JSON.stringify(raw)} is not a number of ${
+        flag === "task-ttl" ? "seconds" : flag === "max-tokens" ? "tokens" : "items"
+      } — pass a plain non-negative number (e.g. --${flag} ${flag === "task-ttl" ? "3600" : "8"}).`;
+    }
+  }
+
+  const ctxWindow = num(args["max-context"]);
+  if (ctxWindow !== undefined && !(Number.isFinite(ctxWindow) && ctxWindow > 0)) {
+    return (
+      `${who}: --max-context ${args["max-context"]} is not a window. Pass a positive number of ` +
+      `tokens, e.g. --max-context 1000000, or omit the flag for the default (${DEFAULT_MAX_CONTEXT}).`
+    );
+  }
+  return undefined;
+}
+
+/**
+ * Everything a flag decides about an AGENT, ready to spread into `SessionOptions`.
+ *
+ * `provider` is optional HERE, and each door resolves it in the same order — this flag, else the default
+ * in `~/.loom/config.json` — and then refuses in its OWN words when neither exists: `loom` cannot run
+ * without a model, while `loomd` serves the page so the model can be set there (`loomd/provider_api.ts`
+ * is that surface). It stopped being "optional here and required there" when loomd learned to boot
+ * with nothing configured (2026-10-03).
+ */
+export type AgentFlags =
+  & Omit<SessionOptions, "workdir" | "task" | "sessionFile" | "mode" | "provider">
+  & {
+    provider?: string;
+  };
+
+/**
+ * Flags -> the knobs an AGENT runs with. A MAPPING, so it is one function rather than forty lines inside
+ * a loop — and the ONLY place a flag becomes a session knob, so a new flag has one home and both doors
+ * get it at once.
+ *
+ * Everything interesting about it is per-field and commented per-field. What a CALLER still owes is the
+ * four things a flag cannot say: the workdir, the task, the session file and the mode.
+ */
+export function agentOptions(
+  args: LoomArgs,
+  /**
+   * THE ENTRY `--provider` (or the file's `default`) resolved to, when there is one. Optional because a
+   * door may have no entry at all (a built-in kind in the file's `default`, an unconfigured loomd) and
+   * because `loomd` calls this with the flags alone - the two numbers below then fall back exactly as
+   * they did before, so nothing that did not pass an entry changes behaviour.
+   */
+  entry?: { maxContext?: number; maxTokens?: number },
+): AgentFlags {
+  return {
+    // Whatever was asked for, or nothing: the door that requires a model says so in its own words.
+    provider: args.provider,
+    // No `mcp` field, and no discovery: a server exists when the agent names its command
+    // (`startWorker.mcp`). `<entry>/mcp.json` was deleted 2026-09-17 — a library entry names
+    // its server in prose now, which is what an agent reads anyway.
+    // THE USER LIBRARY (2026-10-05) - what `--library` names, replacing `~/.loom/library` rather than
+    // being read beside it. Resolved here so the prompt, the repl's `loom.libraries` and the write grant
+    // all carry the same absolute path: a relative one would be read against the harness's cwd and
+    // granted against the repl's, which differ.
+    libraryDir: args.library ? resolve(args.library) : undefined,
+    // Resolved HERE for the same reason `--library` is: a relative path would be read against the
+    // harness's cwd and granted against the repl's, and those differ.
+    addDirs: (args["add-dir"] ?? []).map((d) => resolve(d)),
+    maxProcesses: num(args["max-processes"]),
+    // No step budget anywhere. `--max-steps` went first, because it could only ever bound the ROOT's
+    // own turns and so named a tree-wide limit it did not have; the per-child `maxSteps` option went
+    // with it, because in 118 measured eval runs no agent ever passed one and its only remaining
+    // callers were tests working around a shared test fixture. TIME is now the single bounding
+    // concept for the whole tree: `--task-ttl` here, and `{ttlSec}` on a spawn.
+    rolloutTtlSec: num(args["task-ttl"]),
+    maxInlineImages: num(args["max-inline-imgs"]),
+    // THE FLAG, THEN THE ENTRY, THEN THE ADAPTER'S OWN DEFAULT (2026-10-05): both numbers are properties
+    // of a MODEL, so the entry that names the model may carry them, and the flag overrides for one run.
+    // Omission stays the only thing defaulted - a value that is present has already been checked positive.
+    maxTokens: num(args["max-tokens"]) ?? entry?.maxTokens,
+    // OMISSION is the only thing defaulted: a value that is present has already been checked for
+    // being positive by `checkFlagValues` above, and 0 no longer means anything. Compaction is not optional —
+    // a run that dies at the provider's context limit is strictly worse than one that pauses to
+    // summarise, and there is no flag for "die instead".
+    maxContext: num(args["max-context"]) ?? entry?.maxContext ?? DEFAULT_MAX_CONTEXT,
+    allowSh: args["repl-sh"],
+    prod: resolveProd(Deno.env.get("LOOM_PROD")),
+  };
+}

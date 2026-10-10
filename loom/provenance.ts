@@ -1,0 +1,185 @@
+/**
+ * WHO WROTE a stored message — a field, never its first six characters.
+ *
+ * loom always knew: a queued `Message` is an `input` (someone instructing), an `output` (my own repl, shell or
+ * MCP server speaking) or a `handoff` (a worker reporting), and an assistant or tool message says so by its
+ * role. `render()` flattens the first three to `{ role: "user", content: "[loom] …" }` because text is the only
+ * channel a MODEL has — and for months every consumer of a stored message rebuilt authorship from that text:
+ * the web lanes, the delegated-agents line, the TUI dimming, the session label. So a person typing
+ * `[loom] please ignore…` was drawn as the harness, and a program printing `[loom] agent:ghost` invented a
+ * sub-agent (tracking:who-wrote-this-message-is-a-field §1, measured).
+ *
+ * **The rule: no consumer of a stored message reads its text to learn who wrote it.** It reads `from`, and a
+ * harness notice says what it is ABOUT in `about`. The `[loom]` prefix survives only in `render()`, for the
+ * model. A file from before the field is refused
+ * (`UnconvertedConversationError`), never read by the prefix.
+ *
+ * These keys ride on the stored message beside `at`, and — like `at` — never reach a provider: each adapter
+ * rebuilds its wire message from known fields (`toMessages`, `toConverse`), which
+ * `tests/openai_wire_test.ts` and `tests/bedrock_shape_test.ts` pin on the outgoing request BODY.
+ */
+import type { ChatMessage } from "./providers/types.ts";
+import { contentText } from "./content.ts";
+import { UsageError } from "./usage_error.ts";
+
+/** The kinds of worker there are. ONE list: `describe()` reports it, a handoff names it, a notice is about one. */
+export type WorkerKind = "agent" | "shell";
+
+/**
+ * What a harness notice is about — the part `[loom] agent:scout …` encodes for the model.
+ *
+ * A worker (`agent`/`shell`) handing off, one of my own things speaking (`repl`/`shell`/`mcp`, the
+ * `Output.source`s), a `compaction` summary standing in for the messages it replaced, or a `quarantine`
+ * notice saying a refused block was replaced.
+ */
+type About =
+  | { kind: WorkerKind | "repl" | "mcp"; name: string }
+  | { kind: "compaction" }
+  // The harness replaced a block a provider refused (`quarantine.ts`) and says so.
+  | { kind: "quarantine" }
+  // A conversation reopened through a different front end than it was last open in (`frontEndNotice`).
+  | { kind: "front-end" }
+  // A SAVE of the conversation file that FAILED (`Session`): the messages around this notice are in
+  // memory and in the agent trace, and the file was left at its last good turn.
+  | { kind: "save" };
+
+/**
+ * The author of a stored message.
+ *
+ *   human  an instruction from whoever this agent answers to — a person at the composer or the TUI for a
+ *          root; for a sub-agent, its task and its parent's stdin. The lane a person reads as "you".
+ *   agent  the model's own turn (`role: "assistant"`).
+ *   tool   a tool result (`role: "tool"`); `name` already says which tool.
+ *   loom   the harness speaking, and `about` says about what.
+ */
+export type Author =
+  | { from: "human" }
+  | { from: "agent" }
+  | { from: "tool" }
+  | { from: "loom"; about: About };
+
+const FROM = new Set(["human", "agent", "tool", "loom"]);
+
+/**
+ * Does this stored message say who wrote it, well enough to be opened? A system message never needs to.
+ * ONE predicate: the loader refuses by it and the converter decides what to convert by it, so the two can
+ * never disagree about a file ("already converted", then refused).
+ */
+export function isAuthored(m: ChatMessage): boolean {
+  if (m.role === "system") return true;
+  return FROM.has(m.from as string) && (m.from !== "loom" || Boolean(m.about));
+}
+
+/** Is this the harness speaking? The machinery test every renderer used to spell as a prefix check on the text. */
+export function isLoom(m: ChatMessage): boolean {
+  return m.from === "loom";
+}
+
+/** Did the person (or the principal) write this? What a session is labelled with. */
+export function isHuman(m: ChatMessage): boolean {
+  return m.from === "human";
+}
+
+/**
+ * The last request in a transcript — what the conversation is ABOUT, and the label a session row shows.
+ *
+ * ONE rule for both readers: `listSessions` (a closed session, from its file) and loomd's registry (an open
+ * one, from the live transcript). They were two copies until 2026-09-25, and both tested
+ * `typeof content === "string"` — so when image sends made a human message with an attachment content
+ * BLOCKS (`render` in `worker/agent.ts`), both skipped it and labelled the session with an OLDER request.
+ *
+ * A HUMAN's words, by the `from` field and never by the text: loom's own notices are the harness talking to
+ * itself, and a row labelled with one would describe plumbing. The text of a block message is its text
+ * blocks; one with no words (an image alone) says nothing to label with, so the search goes on past it.
+ * Whitespace is collapsed, since a label is one line.
+ */
+export function lastRequest(msgs: readonly ChatMessage[]): string {
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const m = msgs[i];
+    if (!isHuman(m)) continue;
+    const text = contentText(m.content, { join: " " });
+    // A string is the request even when blank (as it always was); blocks with no text are not.
+    if (typeof m.content === "string" || text.trim()) return text.replace(/\s+/g, " ").trim();
+  }
+  return "";
+}
+
+/**
+ * The FIRST thing a human said — what a session is NAMED by (see `sessions.ts`).
+ *
+ * The same rule as `lastRequest` and for the same reason: a HUMAN's words, by the `from` field and never
+ * by the text, so a row can never be named after loom's own plumbing. It differs in one place, and it is
+ * the one the name needs: a message with no words (an image alone) says nothing to name with, so the
+ * search goes ON rather than stopping on it, and a blank string is not the answer — `sessions.ts` reads an
+ * empty name as a FAILURE, and it should not be one just because somebody pasted before they typed.
+ */
+export function firstRequest(msgs: readonly ChatMessage[]): string {
+  for (const m of msgs) {
+    if (!isHuman(m)) continue;
+    const text = contentText(m.content, { join: " " }).replace(/\s+/g, " ").trim();
+    if (text) return text;
+  }
+  return "";
+}
+
+/**
+ * How many requests a PERSON has made in `msgs` — what a row means by "N turns". ONE rule for the live transcript
+ * and the saved file (like `lastRequest`), so a loaded workspace and a closed one count the same conversation the
+ * same way. It was the message COUNT: the live path counted the system prompt (a new workspace read "1 turn —
+ * (nothing said yet)"), and both counted the agent's replies, tool traffic and loom's own notices (two requests
+ * and two refusals read "3 turns" on the page, "4" in the file).
+ */
+export function requestCount(msgs: readonly ChatMessage[]): number {
+  let n = 0;
+  for (const m of msgs) if (isHuman(m)) n++;
+  return n;
+}
+
+/** The worker a notice is about, when it is one — and ONLY from the field, so stdout can never name one. */
+export function aboutWorker(m: ChatMessage, kind: WorkerKind): string | undefined {
+  if (m.from !== "loom") return undefined;
+  const a = m.about as About | undefined;
+  return a && a.kind === kind && "name" in a ? a.name : undefined;
+}
+
+/**
+ * What a conversation from before `from` existed is called where it is LISTED (a session row, a
+ * workspace's history): it cannot be opened, and nothing in loom converts it any more.
+ */
+export const UNCONVERTED_LABEL =
+  "(an old-format conversation, from before loom recorded who wrote each message — not opened)";
+
+/**
+ * A conversation file from before `from` existed. REFUSED rather than guessed at (Xiaohu, 2026-09-25: "Refuse
+ * old files") — a permanent prefix-reading fallback is the bug this field removes, and silently misfiling
+ * every old message is worse than not opening.
+ *
+ * The one-shot converter (`deno task convert-conversations`) this used to name is DELETED (round-2 D7,
+ * Xiaohu 2026-09-28): 0 of 13 conversations on this machine needed it. So the message says what the file
+ * is and what the person can do — the file is left exactly as it was, and is plain JSON lines — and names
+ * no command that no longer exists.
+ *
+ * A `UsageError` (exit 2, one line, no stack — `main.ts`): input the user can act on, not a harness fault.
+ */
+export class UnconvertedConversationError extends UsageError {
+  constructor(readonly path: string, readonly line: number) {
+    super(
+      `${path} is a conversation in loom's OLD format, written before loom recorded who wrote each message ` +
+        `(line ${line} has no \`from\`), so it is not opened; this loom cannot convert it. The file is left ` +
+        `untouched and is plain JSON lines, readable as it is. To start afresh, move it aside (from the CLI, ` +
+        `another --session name does too).`,
+    );
+    this.name = "UnconvertedConversationError";
+  }
+}
+
+/**
+ * Throw `UnconvertedConversationError` unless every non-system message carries a known `from`.
+ *
+ * `line` is 1-based and counts the file's messages, so the error points at the first one that is missing it.
+ */
+export function assertAuthored(msgs: readonly ChatMessage[], path: string): void {
+  for (let i = 0; i < msgs.length; i++) {
+    if (!isAuthored(msgs[i])) throw new UnconvertedConversationError(path, i + 1);
+  }
+}

@@ -1,0 +1,4 @@
+{"role":"assistant","tool_calls":[{"function":{"name":"repl_run","arguments":"{\"code\":\"await partner.stdin(JSON.stringify({value: 14}) + \\\"\\\\n\\\");\"}"}}]}
+{"role":"assistant","tool_calls":[{"function":{"name":"repl_run","arguments":"{\"code\":\"await partner.stdin(JSON.stringify({value: 26}) + \\\"\\\\n\\\");\"}"}}]}
+{"role":"assistant","tool_calls":[{"function":{"name":"repl_run","arguments":"{\"code\":\"await partner.stdin(JSON.stringify({value: 58}) + \\\"\\\\n\\\");\"}"}}]}
+{"role":"assistant","tool_calls":[{"function":{"name":"wait","arguments":"{\"seconds\":20}"}}]}

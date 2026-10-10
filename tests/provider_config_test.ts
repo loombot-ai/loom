@@ -1,0 +1,883 @@
+// THE CONFIG FILE AND THE REGISTRY UNDER IT - `~/.loom/config.json` (milestone 1 of `tracking:provider-management`).
+//
+// What this file is for, in one line: after it, a machine can be pointed at a model ONCE, and the flag is
+// optional. So the things that have to be true are the things that make that safe rather than merely
+// convenient - the file is private (0600, and its directory 0700), it is written atomically (a temp file and a
+// rename, so an interrupted save cannot leave a half-written config behind), a file that is WRONG says which
+// file and which field rather than quoting a JSON parser, the file NAMES the variable a key is read from and
+// NEVER HOLDS THE VALUE (Xiaohu, 2026-10-05), and such a name is kept out of every process the agent starts -
+// it is data a page writes, so no static list knows it.
+//
+// EVERY TEST PASSES ITS OWN HOME (`HomeArg`), and that is not a style choice: `deno test --parallel` runs
+// every test file in ONE process with ONE environment, so a test that moved `HOME` would move it for a
+// sibling (`tests/env_isolation_test.ts` is the guard, and it scans this file too). The two process-global
+// things this module owns - the provider registry and the registered key names - are cleared in a `finally`
+// for the same reason.
+import {
+  assert,
+  assertEquals,
+  assertRejects,
+  assertStringIncludes,
+  assertThrows,
+} from "@std/assert";
+import { dirname, fromFileUrl, join } from "@std/path";
+import {
+  ANTHROPIC_URL,
+  clearProviderRegistry,
+  ConfigError,
+  configPath,
+  keySourceLabel,
+  loadConfig,
+  migrateConfigFile,
+  migrateConfigText,
+  parseConfig,
+  PROTOCOL_INFO,
+  PROVIDER_OFFERED_PROTOCOLS,
+  PROVIDER_PROTOCOLS,
+  providersReport,
+  readConfig,
+  registerProviders,
+  resolveKey,
+  resolveProvider,
+  resolveSpec,
+  writeConfig,
+  writeProvider,
+} from "../loom/providers/config.ts";
+import { makeProvider } from "../loom/providers/factory.ts";
+import { ADAPTER_KEY_VARS, mustScrub } from "../loom/providers/keyvars.ts";
+import { inheritableEnv } from "../loom/repl/proc.ts";
+import { UsageError } from "../loom/usage_error.ts";
+import { childEnv, withSpawned } from "./spawned.ts";
+
+const root = fromFileUrl(import.meta.resolve("../"));
+
+/** A private home, removed however the test ends. */
+async function withHome<T>(body: (home: string) => Promise<T> | T): Promise<T> {
+  const home = await Deno.makeTempDir({ prefix: "loom-config-" });
+  try {
+    return await body(home);
+  } finally {
+    await Deno.remove(home, { recursive: true }).catch(() => {});
+  }
+}
+
+const local = { protocol: "openai", baseUrl: "http://localhost:8000/v1" } as const;
+
+Deno.test("config: a round trip keeps every field, and the path is <home>/.loom/config.json", async () => {
+  await withHome(async (home) => {
+    const entry = {
+      protocol: "bedrock",
+      region: "us-east-1",
+      profile: "aws-work",
+      baseUrl: "https://bedrock.us-east-1.amazonaws.com",
+      keyEnv: "BEDROCK_TEST_KEY",
+    } as const;
+    const path = writeProvider("work", entry, { home });
+    assertEquals(path, configPath(home));
+    assertEquals(path, join(home, ".loom", "config.json"));
+    const config = readConfig({ home });
+    assertEquals(config.providers.work, entry);
+    // And through the real bytes: a field that survives `readConfig` but not the file would be a field the
+    // page (milestone 3) cannot rely on.
+    assertEquals(JSON.parse(await Deno.readTextFile(path)).providers.work, entry);
+    // A second entry does not disturb the first, which is the whole point of read-modify-write here.
+    writeProvider("local", local, { home });
+    const both = readConfig({ home });
+    assertEquals(Object.keys(both.providers).sort(), ["local", "work"]);
+    // AND NO KEY VALUE IS WRITTEN BY A ROUND TRIP (Xiaohu, 2026-10-05): the entry has no such field, and a
+    // write that invented one would be the thing this whole round removed.
+    assert(
+      !("key" in both.providers.work),
+      "a key VALUE survived the file: " + JSON.stringify(both),
+    );
+  });
+});
+
+Deno.test("config: the file is 0600 and ~/.loom is 0700 - and a looser directory is TIGHTENED", async () => {
+  await withHome(async (home) => {
+    const dir = join(home, ".loom");
+    const path = writeProvider("local", local, { home });
+    assertEquals(((await Deno.stat(path)).mode ?? 0) & 0o777, 0o600, "the machine's config: 0600");
+    assertEquals(((await Deno.stat(dir)).mode ?? 0) & 0o777, 0o700, "~/.loom holds the file: 0700");
+    // MUTANT, measured: `mkdir` with `mode` and nothing else. It does nothing to a directory that already
+    // exists, so a `~/.loom` a person made with the default umask stays world-readable while the file inside
+    // it claims otherwise. Widened by hand here, because the umask on this machine may already be 077.
+    await Deno.chmod(dir, 0o755);
+    writeProvider("local", local, { home });
+    assertEquals(
+      ((await Deno.stat(dir)).mode ?? 0) & 0o777,
+      0o700,
+      "a loose ~/.loom was left loose",
+    );
+  });
+});
+
+Deno.test("config: a write REPLACES the file - and a refused write does not touch it", async () => {
+  await withHome(async (home) => {
+    const path = writeProvider("local", local, { home });
+    const before = await Deno.stat(path);
+    writeProvider("local", { ...local, baseUrl: "http://localhost:9999/v1" }, { home });
+    const after = await Deno.stat(path);
+    // THE ATOMICITY, measured the only way a single process can: an in-place truncate-and-write keeps the
+    // inode, a temp file plus `rename` gives a NEW one. Same inode means the window in which a crash leaves a
+    // half-written config - the only copy of a key - was open.
+    assert(before.ino !== undefined && after.ino !== undefined, "this platform reports no inode");
+    assert(before.ino !== after.ino, "the file was rewritten in place, not replaced by a rename");
+    // No scratch file left behind, in the directory the temp file has to live in for the rename to be atomic.
+    const names: string[] = [];
+    for await (const e of Deno.readDir(join(home, ".loom"))) names.push(e.name);
+    assertEquals(names, ["config.json"], "a temp file survived the write");
+    // A REFUSED write: the entry is checked through the reader's own validation BEFORE anything is written,
+    // so the file on disk is byte-for-byte what it was.
+    const bytes = await Deno.readTextFile(path);
+    // Parsed, because that is how a page's entry arrives - and because the point is that the refusal happens
+    // on the way IN, before any bytes are written.
+    assertThrows(
+      () => writeProvider("bad", JSON.parse('{ "protocol": "not-a-protocol" }'), { home }),
+      ConfigError,
+      "is not a provider protocol",
+    );
+    assertEquals(await Deno.readTextFile(path), bytes);
+  });
+});
+
+Deno.test("config: a missing file is an empty config, not an error", async () => {
+  await withHome((home) => {
+    assertEquals(readConfig({ home }), { providers: {} });
+    // No HOME at all is the same answer - and the honest one: there is nowhere for the file to be.
+    assertEquals(readConfig({ home: null }), { providers: {} });
+    assertEquals(configPath(null), undefined);
+  });
+});
+
+Deno.test("config: malformed JSON names the FILE, not a parser position", async () => {
+  await withHome(async (home) => {
+    const path = configPath(home);
+    await Deno.mkdir(join(home, ".loom"), { recursive: true });
+    await Deno.writeTextFile(path!, '{ "providers": { "local": { "protocol": } } }');
+    const e = assertThrows(() => readConfig({ home }), ConfigError);
+    assertStringIncludes(e.message, path!, "the file it read has to be in the message");
+    assertStringIncludes(e.message, "not valid JSON");
+    // The remedy, because the person reading this is looking at a page or an editor and not at a position.
+    assertStringIncludes(e.message, "or delete it");
+  });
+});
+
+Deno.test("config: an unknown protocol, an unknown field and a bad keyEnv each name the file AND the field", () => {
+  const path = "/tmp/loom-config-test/config.json";
+  const protocol = assertThrows(
+    () => parseConfig('{ "providers": { "local": { "protocol": "vllm" } } }', path),
+    ConfigError,
+  );
+  assertStringIncludes(protocol.message, path);
+  assertStringIncludes(protocol.message, "providers.local.protocol");
+  assertStringIncludes(protocol.message, "vllm");
+  const field = assertThrows(
+    () =>
+      parseConfig('{ "providers": { "local": { "protocol": "openai", "baseURL": "x" } } }', path),
+    ConfigError,
+  );
+  assertStringIncludes(field.message, "providers.local.baseURL");
+  // A variable NAME is not a variable: `MY KEY=1` never sets anything, and a name that cannot be exported
+  // is a config that fails silently at the first turn instead of at the save.
+  const name = assertThrows(
+    () =>
+      parseConfig('{ "providers": { "a": { "protocol": "openai", "keyEnv": "MY KEY" } } }', path),
+    ConfigError,
+  );
+  assertStringIncludes(name.message, "providers.a.keyEnv");
+  // And a `providers` entry with no protocol at all - the field a page must always write.
+  const missing = assertThrows(
+    () => parseConfig('{ "providers": { "a": { "baseUrl": "http://x/v1" } } }', path),
+    ConfigError,
+  );
+  assertStringIncludes(missing.message, "providers.a.protocol");
+  assertStringIncludes(missing.message, "missing");
+  // A local server is legitimate, so this one must PARSE rather than be refused for being plain HTTP.
+  assertEquals(
+    parseConfig(
+      '{ "providers": { "a": { "protocol": "openai", "baseUrl": "http://x/v1" } } }',
+      path,
+    )
+      .providers.a.baseUrl,
+    "http://x/v1",
+  );
+});
+
+Deno.test("precedence: the flag beats the file's default, the default is used when there is no flag, and neither is a message that teaches both shapes", () => {
+  const path = "/tmp/loom-config-test/config.json";
+  const entry = { ...local, model: "llama3" };
+  const config = { default: "local", providers: { local: entry } };
+  // AN ENTRY'S NAME: the model comes from the ENTRY (2026-10-05), which is what makes `--provider local`
+  // a whole answer rather than half of one.
+  const flag = resolveSpec({ flag: "local", config, path });
+  assertEquals(flag.ok && flag.choice, {
+    // THE ENDPOINT RIDES IN THE SPEC, for every protocol: it is the one channel that reaches the adapter with
+    // an endpoint that is not the file's - a one-off spec carries its own, and there is no flag for it.
+    spec: "local:llama3@http://localhost:8000/v1",
+    source: "flag",
+    name: "local",
+    entry,
+    model: "llama3",
+    baseUrl: "http://localhost:8000/v1",
+  });
+  // AN ENTRY WITH NO MODEL IS REFUSED, and the message names the field that is missing and both ways to
+  // fill it - the model is what goes on the wire and nothing can guess it.
+  const noModel = resolveSpec({
+    flag: "local",
+    config: { providers: { local: { ...local } } },
+    path,
+  });
+  assert(!noModel.ok);
+  assertStringIncludes(noModel.message, "has no model");
+  assertStringIncludes(noModel.message, "--model");
+  // A ONE-OFF PROTOCOL with an inline model, which is what the whole test suite runs on: the entry lookup
+  // finds nothing called `scripted`, so the first segment is read as a PROTOCOL.
+  const oneOff = resolveSpec({ flag: "scripted:/tmp/x.json", config, path });
+  assertEquals(oneOff.ok && oneOff.choice, {
+    spec: "scripted:/tmp/x.json",
+    source: "flag",
+    name: "scripted",
+    model: "/tmp/x.json",
+  });
+  // THE FILE'S DEFAULT, which is a bare NAME and resolves through the same entry.
+  const def = resolveSpec({ config, path });
+  assertEquals(def.ok && def.choice.spec, "local:llama3@http://localhost:8000/v1");
+  assertEquals(def.ok && def.choice.source, "config");
+  const blank = resolveSpec({ flag: "   ", config, path });
+  assertEquals(blank.ok && blank.choice.source, "config", "a blank flag is not a choice");
+  const none = resolveSpec({ config: { providers: {} }, path });
+  assert(!none.ok);
+  assertStringIncludes(none.message, "--provider is required");
+  assertStringIncludes(none.message, path, "the message must name the file as the other way");
+  assertStringIncludes(none.message, "--provider work", "an ENTRY");
+  assertStringIncludes(none.message, "openai:MODEL@URL", "and a ONE-OFF");
+  assertStringIncludes(none.message, '"default"', "the message must show the config's shape");
+  // A default that names nothing is refused BY NAME - a typo here is otherwise a boot failure about a spec
+  // nobody typed.
+  const typo = resolveSpec({ config: { default: "silcionflow:m", providers: {} }, path });
+  assert(!typo.ok);
+  assertStringIncludes(typo.message, path + ": default:");
+  assertStringIncludes(typo.message, "silcionflow");
+  // ...and a default that names a BUILT-IN type needs no entry, which is the escape hatch for a machine
+  // that wants one model and no names.
+  const builtin = resolveSpec({ config: { default: "bedrock:model-id", providers: {} }, path });
+  assertEquals(builtin.ok && builtin.choice.name, "bedrock");
+});
+
+Deno.test("precedence: THE COLON IS THE DISCRIMINATOR — a bare name is an ENTRY, a colon is a one-off PROTOCOL", () => {
+  // Xiaohu, 2026-10-05: "一次性 --provider protocol:model[@api-base] 里面 protocol 只是类型，不是条目名，也不保存
+  // 条目，不支持 api_key". There is no precedence rule to get wrong, because the two forms cannot
+  // collide: `parseEntry` refuses an entry NAME holding ':' or '@', so a colon can only ever mean the
+  // one-off. What the one-off gives up is the ONLY thing it could not have anyway - a key, because argv
+  // is world-readable.
+  const path = "/tmp/loom-config-test/config.json";
+  const config = {
+    providers: {
+      siliconflow: {
+        protocol: "openai" as const,
+        model: "deepseek-ai/DeepSeek-V3",
+        baseUrl: "https://api.siliconflow.com/v1",
+        keyEnv: "SILICONFLOW_API_KEY",
+      },
+      local: { protocol: "openai" as const, model: "llama3", baseUrl: "http://localhost:8000/v1" },
+    },
+  };
+  // A BARE NAME: the ENTRY, and its own model, endpoint and key variable.
+  const named = resolveProvider({ flag: "siliconflow", config, path });
+  assertEquals(
+    named.ok && named.choice.spec,
+    "siliconflow:deepseek-ai/DeepSeek-V3@https://api.siliconflow.com/v1",
+  );
+  assertEquals(named.ok && named.choice.entry?.keyEnv, "SILICONFLOW_API_KEY");
+  assertEquals(named.ok && named.choice.source, "flag");
+  // `--model` IS THE ONE OVERRIDE the command line has, and this is why it exists: the ENTRY supplies
+  // the key (SILICONFLOW_API_KEY here) while the model changes for one run. The one-off CANNOT do this -
+  // `openai:m2@https://api.siliconflow.com/v1` would read OPENAI_API_KEY instead (2026-10-05).
+  const overridden = resolveProvider({ flag: "siliconflow", model: "m2", config, path });
+  assertEquals(
+    overridden.ok && overridden.choice.spec,
+    "siliconflow:m2@https://api.siliconflow.com/v1",
+    "the model moves, the entry's endpoint does not",
+  );
+  // AND THE WINDOW STAYS THE ENTRY'S, which is the resolution detail that goes with `--model`: a window
+  // is never guessed for a model nobody described, so the session's number is the entry's own.
+  assertEquals(
+    overridden.ok && overridden.choice.entry?.maxContext,
+    undefined,
+    "the entry has no window here",
+  );
+  // A ONE-OFF PROTOCOL: the file is NOT consulted, even though an entry stands there with the same protocol.
+  const oneOff = resolveProvider({
+    flag: "openai:gpt-4o-mini@https://api.openai.com/v1",
+    config,
+    path,
+  });
+  assertEquals(oneOff.ok && oneOff.choice, {
+    spec: "openai:gpt-4o-mini@https://api.openai.com/v1",
+    source: "flag",
+    name: "openai",
+    model: "gpt-4o-mini",
+    baseUrl: "https://api.openai.com/v1",
+  });
+  assertEquals(
+    oneOff.ok && oneOff.choice.entry,
+    undefined,
+    "a one-off carries no entry: nothing is saved",
+  );
+  // `scripted:` IS a type, which is what keeps every hermetic test in this repo on the spelling it had.
+  const scripted = resolveProvider({ flag: "scripted:/abs/path.json", config, path });
+  assertEquals(scripted.ok && scripted.choice.spec, "scripted:/abs/path.json");
+  assertEquals(scripted.ok && scripted.choice.entry, undefined);
+  // A PROTOCOL IS NOT AN ENTRY, AND THIS IS THE MESSAGE A PERSON'S OWN FINGERS MEET FIRST. `siliconflow` above
+  // is an ENTRY THE FILE NAMES - one of the person's own, of protocol `openai` - so this spec names something
+  // that is NOT a PROTOCOL, and it is refused in exactly the words every other non-protocol is refused
+  // in. It said
+  // "siliconflow is a KIND an entry may have" until that kind was deleted (2026-10-05): a paragraph for one
+  // service is how that protocol came to exist at all.
+  const habit = resolveProvider({ flag: "siliconflow:deepseek-ai/DeepSeek-V3", config, path });
+  assert(!habit.ok);
+  assertStringIncludes(habit.message, '"siliconflow" is not a PROTOCOL');
+  assertStringIncludes(
+    habit.message,
+    "Protocols: " + PROVIDER_PROTOCOLS.join(", "),
+    "and the types a one-off MAY name",
+  );
+  assertStringIncludes(
+    habit.message,
+    "Anything with an endpoint or a key of its own is an ENTRY: --provider NAME",
+    "and it says what to do instead",
+  );
+  assert(
+    !habit.message.includes("SILICONFLOW"),
+    "the refusal must not name a service: the VALUE is what is wrong here, not a vendor",
+  );
+  // THE FILE IS READ MORE WIDELY THAN THE FLAG, in ONE direction, and this is the half loomd depends on:
+  // its page writes `"default": "<entry>:<model>@<url>"` (it is how the row it just saved remembers its own
+  // model), so a default WITH a colon resolves the ENTRY, with the spec's model as an override. The page
+  // should move to the bare name; until it does, a file it wrote must still resolve - and an asymmetry
+  // nobody tested is an asymmetry nobody knew about.
+  const page = resolveProvider({
+    config: {
+      default: "siliconflow:another-model@https://api.siliconflow.com/v1",
+      providers: config.providers,
+    },
+    path,
+  });
+  assertEquals(
+    page.ok && page.choice.spec,
+    "siliconflow:another-model@https://api.siliconflow.com/v1",
+  );
+  assertEquals(page.ok && page.choice.source, "config");
+  assertEquals(page.ok && page.choice.entry?.keyEnv, "SILICONFLOW_API_KEY", "the entry came along");
+  // ...and a default naming a PROTOCOL needs no entry at all, which is the escape hatch for a machine that
+  // wants one model and no names.
+  const hatch = resolveProvider({
+    config: { default: "scripted:/tmp/s.json", providers: {} },
+    path,
+  });
+  assertEquals(hatch.ok && hatch.choice.spec, "scripted:/tmp/s.json");
+  assertEquals(hatch.ok && hatch.choice.entry, undefined);
+
+  // AN UNKNOWN BARE NAME: refused with the entries that ARE there and the one-off shapes beside them.
+  const neither = resolveProvider({ flag: "wrok", config, path });
+  assert(!neither.ok);
+  assertStringIncludes(neither.message, "is not an entry in");
+  assertStringIncludes(neither.message, "siliconflow", "the entries the file holds");
+  assertStringIncludes(neither.message, "scripted:/path/replay.json", "and the one-off shapes");
+});
+
+Deno.test("key precedence: the entry's keyEnv in the ENVIRONMENT, then the adapter's own variable, then nothing", () => {
+  const env = (m: Record<string, string>) => (name: string) => m[name];
+  // 1. The variable the entry NAMES, when it is set: the only key a config can point at (2026-10-05).
+  assertEquals(
+    resolveKey({ keyEnv: "MINE" }, "openai", env({ MINE: "from-env" })),
+    { value: "from-env", varName: "MINE", source: "env" },
+  );
+  // 2. Named but UNSET - the empty string included, which is what a cleared variable looks like: the answer is
+  // `none`, and the NAME is still the entry's, because that is the variable to export. There used to be a step
+  // here (the entry's own `key` in the file) and it is gone with the field, which is what makes this order
+  // three steps rather than four.
+  assertEquals(
+    resolveKey({ keyEnv: "MINE" }, "openai", env({ MINE: "" })),
+    { varName: "MINE", source: "none" },
+  );
+  // 3. Nothing in the entry: the adapter's own variable, which is what a bare `--provider` uses too.
+  assertEquals(
+    resolveKey({}, "anthropic", env({ ANTHROPIC_API_KEY: "k" })),
+    { value: "k", varName: "ANTHROPIC_API_KEY", source: "adapter" },
+  );
+  // 4. Nothing anywhere: `none`, with the variable the adapter would have read, so the caller can name it.
+  assertEquals(resolveKey({}, "openai", env({})), {
+    varName: "OPENAI_API_KEY",
+    source: "none",
+  });
+  // ...and a protocol that reads no variable at all answers the same way without inventing one.
+  assertEquals(resolveKey({}, "bedrock", env({})), { varName: undefined, source: "none" });
+});
+Deno.test("the scrub covers a keyEnv the CONFIG named, not only the static list", async () => {
+  // THE TRAP. `keyEnv` is data a page writes, so `providers/keyvars.ts`'s static list - which is what
+  // `tests/provider_keys_test.ts` guards - cannot contain it. The config loader registers it, and
+  // `repl/proc.ts` asks at spawn time.
+  const name = "CONFIG_TEST_PROVIDER_KEY";
+  await withHome((home) => {
+    Deno.env.set(name, "not-a-real-key");
+    try {
+      writeConfig(
+        {
+          providers: {
+            mine: { protocol: "openai", baseUrl: "http://localhost:8000/v1", keyEnv: name },
+          },
+        },
+        { home },
+      );
+      // THE CONTROL, and without it the assertion below would pass against any static list that happened to
+      // name this variable: BEFORE the loader runs, the name IS inherited, which is the defect.
+      assert(
+        name in inheritableEnv(),
+        "this name must start out inherit-able, or nothing is being proved",
+      );
+      loadConfig({ home });
+      assert(
+        !(name in inheritableEnv()),
+        "a configured keyEnv reached the environment a repl child or an MCP command inherits",
+      );
+      assert(mustScrub(name), "the registered name is not scrubbed");
+      // A LIST, not a wipe - the other half of the same rule.
+      assert("PATH" in inheritableEnv(), "the scrub took the environment with it");
+    } finally {
+      Deno.env.delete(name);
+      clearProviderRegistry();
+    }
+  });
+});
+
+/** `loom providers` for real, in a child with its own HOME - the output a person sees. */
+async function loomProviders(home: string, extra: Record<string, string> = {}) {
+  // `OPENAI_API_KEY`/`SILICONFLOW_API_KEY` are forced EMPTY so the report is a statement about the file
+  // rather than about what this machine happens to export. A caller may set one - which is how a test asks
+  // what the report says about a key that IS there, and the only place a key value can be any more.
+  return await withSpawned(Deno.execPath(), {
+    args: ["run", "-A", root + "loom/main.ts", "providers"],
+    cwd: home,
+    env: childEnv({ HOME: home, OPENAI_API_KEY: "", SILICONFLOW_API_KEY: "", ...extra }),
+    stdin: "null",
+    stdout: "piped",
+    stderr: "piped",
+  }, async (child) => {
+    const out = await child.output();
+    const dec = new TextDecoder();
+    return { code: out.code, out: dec.decode(out.stdout), err: dec.decode(out.stderr) };
+  });
+}
+
+Deno.test("config: a file that still holds a key VALUE is REFUSED, by name, with the fix", () => {
+  // **NO BACKWARD COMPATIBILITY, AND NOT SILENT EITHER** (Xiaohu, 2026-10-05). Once a key value is not stored
+  // in this file, a reader has three choices about a file that holds one: IGNORE the field (leaving a file
+  // that visibly holds a key and a machine that says "no key set" - the silent break), MIGRATE it away
+  // (deleting the only working copy on the machines that have one), or REFUSE IT BY NAME. This is the third,
+  // and the message has to carry the two things to do, because a person cannot paste that key back in from
+  // a page any more - the page has nowhere to put it.
+  const path = "/tmp/loom-config-test/config.json";
+  const refused = assertThrows(
+    () =>
+      parseConfig(
+        '{ "providers": { "work": { "protocol": "openai", "baseUrl": "http://x/v1", "key": "sk-abc" } } }',
+        path,
+      ),
+    ConfigError,
+  );
+  assertStringIncludes(refused.message, path);
+  assertStringIncludes(refused.message, "providers.work.key");
+  assertStringIncludes(refused.message, "not stored in this file any more");
+  assertStringIncludes(refused.message, "keyEnv");
+  assertStringIncludes(refused.message, "Environment=");
+  assertStringIncludes(refused.message, "delete this field");
+  // AN EMPTY ONE IS REFUSED TOO: the field is GONE rather than merely empty, and a reader that accepted
+  // a `"key": ""` would be the back door this refusal closes.
+  assertThrows(
+    () => parseConfig('{ "providers": { "work": { "protocol": "openai", "key": "" } } }', path),
+    ConfigError,
+  );
+  // AND IT IS THE FIELD THAT IS REFUSED, NOT THE ENTRY: the same entry without it parses, which is exactly
+  // what the message tells a person to produce.
+  assertEquals(
+    parseConfig(
+      '{ "providers": { "work": { "protocol": "openai", "baseUrl": "http://x/v1" } } }',
+      path,
+    ).providers.work.protocol,
+    "openai",
+  );
+});
+Deno.test("loom providers: two entries, and NO key material anywhere in the output", async () => {
+  const secret = "sk-live-DO-NOT-PRINT-8f2c1a";
+  await withHome(async (home) => {
+    writeConfig({
+      default: "siliconflow:deepseek-ai/DeepSeek-V4.1-Flash",
+      providers: {
+        siliconflow: {
+          protocol: "openai",
+          baseUrl: "https://api.siliconflow.com/v1",
+          keyEnv: "SILICONFLOW_API_KEY",
+        },
+        local: {
+          protocol: "openai",
+          baseUrl: "http://localhost:8000/v1",
+          keyEnv: "CONFIG_TEST_LOCAL_KEY",
+        },
+      },
+    }, { home });
+    // THE VALUE IS IN THE CHILD'S ENVIRONMENT, which is the only place a key lives now: the report names the
+    // variable and says SET, and the assertion at the end is that the secret itself never appears.
+    const r = await loomProviders(home, { SILICONFLOW_API_KEY: secret });
+    const all = r.out + r.err;
+    assertEquals(r.code, 0, "a resolvable default is exit 0: " + all);
+    assertStringIncludes(all, "loom providers - " + configPath(home));
+    assertStringIncludes(all, "protocol openai");
+    assertStringIncludes(
+      all,
+      "spec siliconflow:deepseek-ai/DeepSeek-V4.1-Flash@https://api.siliconflow.com/v1",
+    );
+    assertStringIncludes(all, "spec local:MODEL@http://localhost:8000/v1");
+    assertStringIncludes(all, "SILICONFLOW_API_KEY");
+    // The ENVIRONMENT's key is what is being reported on here, and `SET` says so - naming the VARIABLE and
+    // never the value.
+    assertStringIncludes(all, "SET (the environment)");
+    assert(
+      /CONFIG_TEST_LOCAL_KEY\s+NOT SET/.test(all),
+      "an unset variable has to be reported as unset: " + all,
+    );
+    assertEquals(
+      all.includes(secret),
+      false,
+      "loom providers printed the key itself - the one thing it must never do",
+    );
+  });
+});
+
+Deno.test("loom providers: 1 when nothing is configured, 2 when the file is wrong", async () => {
+  await withHome(async (home) => {
+    // No file at all: nothing is configured, and the report teaches both ways to fix that.
+    const none = await providersReport({ home });
+    assertEquals(none.code, 1);
+    assertStringIncludes(none.lines.join("\n"), "no config file at " + configPath(home));
+    assertStringIncludes(none.lines.join("\n"), "--provider openai:MODEL@URL", "the one-off shape");
+    assertStringIncludes(none.lines.join("\n"), "--provider work", "and the entry shape");
+    // A file with entries but no default: still nothing to run.
+    writeConfig({ providers: { local: { ...local } } }, { home });
+    assertEquals((await providersReport({ home })).code, 1);
+    // A file that cannot be READ is a different fact, and gets the different code.
+    await Deno.writeTextFile(configPath(home)!, "{ not json");
+    const broken = await providersReport({ home });
+    assertEquals(broken.code, 2);
+    assertStringIncludes(broken.lines.join("\n"), configPath(home)!);
+    // ...and so is a default that resolves to nothing.
+    writeConfig({ default: "typo:model", providers: { local: { ...local } } }, { home });
+    const typo = await providersReport({ home });
+    assertEquals(typo.code, 2);
+    assertStringIncludes(typo.lines.join("\n"), "typo");
+    // THE CONTROL: the same file with the entry the default names resolves, and exits 0.
+    writeConfig({ default: "local:llama3", providers: { local: { ...local } } }, { home });
+    const ok = await providersReport({ home });
+    assertEquals(ok.code, 0);
+    assertStringIncludes(ok.lines.join("\n"), "local:llama3");
+  });
+});
+
+Deno.test("the registry: a configured NAME is a provider the factory builds, and it wins over the protocol it is spelled like", async () => {
+  await withHome(async (home) => {
+    const script = join(home, "turn.json");
+    await Deno.writeTextFile(script, JSON.stringify([{ final: "hi" }]));
+    // A name that is ALSO a built-in prefix, on purpose: the config's names are the person's own, and a
+    // config could not name a provider after the protocol it happens to speak otherwise.
+    writeConfig({ providers: { openai: { protocol: "scripted" } } }, { home });
+    try {
+      loadConfig({ home });
+      const provider = await makeProvider("openai:" + script);
+      assert(provider, "the registry entry did not build a provider");
+      // The spec grammar is unchanged, so the model half is still the model half - here, the script's path.
+      await assertRejects(
+        () => makeProvider("openai:"),
+        UsageError,
+        "no model after 'openai:'",
+      );
+      // THE CONTROL: with the registry EMPTY the same spec is the built-in `openai:` prefix again, which
+      // needs an endpoint whatever the environment says. This is what "the built-in prefixes still work"
+      // means, and it is the assertion that would fail if the registry path had replaced the dispatch.
+      clearProviderRegistry();
+      await assertRejects(() => makeProvider("openai:" + script), UsageError, "no endpoint");
+    } finally {
+      clearProviderRegistry();
+    }
+  });
+});
+
+Deno.test("a configured entry with no baseUrl is refused by NAME, before any turn", async () => {
+  await withHome(async (home) => {
+    writeConfig({ providers: { bare: { protocol: "openai" } } }, { home });
+    try {
+      loadConfig({ home });
+      await assertRejects(() => makeProvider("bare:gpt-4o-mini"), UsageError, "has no baseUrl");
+    } finally {
+      clearProviderRegistry();
+    }
+  });
+});
+
+Deno.test("loomd resolves a session's MODEL from the file, and names the FILE when there is none", async () => {
+  // **THE OTHER DOOR, AND THE WHOLE OF ITS ANSWER** (milestone 2; the flag's removal 2026-10-05): the file's
+  // `default`, else nothing at all - and "nothing at all" is NOT a refusal to boot any more. What is asserted
+  // here is what `serve.ts` `sessionProvider` answers, with its own HOME, because that is the function a
+  // session's creation calls. **THERE IS NO `--provider` AT THIS DOOR ANY MORE**: the PANEL writes this file,
+  // so "where does the model come from" has one answer and nothing that could beat it. The message for the
+  // empty case is `resolveSpec`'s own, so every way out of it is taught in one place (a second message here
+  // would paraphrase it and drift).
+  const { sessionProvider } = await import("../loomd/serve.ts");
+  await withHome(async (home) => {
+    try {
+      // NOTHING CONFIGURED: a session cannot start, and the message says how to fix it. The file it names
+      // is THIS home's, not the operator's.
+      //
+      // **AND IT NAMES NO FLAG** (Xiaohu, 2026-10-05). `--provider is required` is `loom`'s half of the
+      // story - it is `resolveSpec`'s own default, pinned directly above and through the binary in
+      // `tests/main_test.ts` - while LOOMD REFUSES that flag by name, and THIS is the first message a fresh
+      // loomd shows anybody. A first answer that sends a person to a flag that answers "gone" is the one
+      // thing this message must not do.
+      const empty = assertThrows(() => sessionProvider({ home }), UsageError);
+      assertStringIncludes(empty.message, "no model is configured");
+      assertStringIncludes(empty.message, configPath(home)!);
+      assertStringIncludes(empty.message, "config.json");
+      assertEquals(
+        empty.message.includes("--provider"),
+        false,
+        "no gone flag in the loomd refusal",
+      );
+      assertEquals(empty.message.includes("--model"), false, "nor the other one loomd refuses");
+      assertStringIncludes(empty.message, "open /settings, press 'add model'");
+      assertStringIncludes(empty.message, "with no restart", "the fix, rather than homework");
+
+      // THE FILE ANSWERS, and it is the only thing that can...
+      writeConfig({ default: "local:tiny", providers: { local: local } }, { home });
+      // THE SPEC CARRIES THE ENDPOINT now, exactly as `loom providers` prints it: the entry's baseUrl
+      // rides in the spec, so one string says where a run goes without consulting the file again.
+      const chosen = sessionProvider({ home });
+      assertEquals(chosen.spec, "local:tiny@http://localhost:8000/v1");
+      // ...AND THE ENTRY RIDES WITH IT: the window and the turn cap are properties of the MODEL, so a
+      // session cannot be given the spec without them (`serve.ts` `agentSessionOptions`).
+      assertEquals(chosen.entry?.baseUrl, "http://localhost:8000/v1");
+      assertEquals(chosen.source, "config", "and the answer says where it came from");
+
+      // A BROKEN FILE IS NOT a silent fallback: it names the file and the field rather than resolving to
+      // something nobody chose.
+      await Deno.writeTextFile(configPath(home)!, "{ not json");
+      const broken = assertThrows(() => sessionProvider({ home }), UsageError);
+      assertStringIncludes(broken.message, configPath(home)!);
+      assertStringIncludes(broken.message, "cannot be read");
+    } finally {
+      clearProviderRegistry();
+    }
+  });
+});
+
+Deno.test("the protocols a form may OFFER are the offered list, and every protocol the file ACCEPTS is one factory.ts dispatches on", async () => {
+  // TWO LISTS, and the difference between them is a fact since 2026-10-05: `PROVIDER_PROTOCOLS` is what an
+  // entry's `protocol` field may SAY, and `PROVIDER_OFFERED_PROTOCOLS` is what a MENU may draw. A protocol in the
+  // first and not the second is one a file may hold and a person must not be handed - today that is
+  // `scripted` alone, the tests' and the gym's deterministic protocol.
+  //
+  // A SOURCE SCAN, and knowingly: `factory.ts` exports no list (it cannot be edited from here either), so
+  // its dispatch - `inner`'s `spec.startsWith("<protocol>:")` chain and `fromEntry`'s `case "<protocol>":`
+  // switch - IS the definition. THREE directions are checked, because the three ways to be wrong cost
+  // different things: an OFFERED protocol with no adapter is a broken button; a protocol the file ACCEPTS and
+  // nothing dispatches on is an entry that saves and then fails; and a prefix `factory.ts` dispatches on
+  // that the file refuses is a provider nobody can configure.
+  const factory = await Deno.readTextFile(new URL("../loom/providers/factory.ts", import.meta.url));
+  const dispatches = (protocol: string) =>
+    factory.includes('startsWith("' + protocol + ':")') ||
+    factory.includes('case "' + protocol + '":');
+  for (const protocol of PROVIDER_OFFERED_PROTOCOLS) {
+    assert(
+      dispatches(protocol),
+      "factory.ts dispatches on no " + protocol + ", so a menu must not offer it",
+    );
+  }
+  for (const protocol of PROVIDER_PROTOCOLS) {
+    assert(
+      dispatches(protocol),
+      "the file ACCEPTS " + protocol + " but factory.ts dispatches on no such prefix",
+    );
+  }
+  const dispatched = new Set(
+    [...factory.matchAll(/spec\.startsWith\("([a-z]+):"\)/g)].map((m) => m[1]),
+  );
+  // THE SCAN FOUND SOMETHING TO CHECK AGAINST: the one-off chain is still there. It is the FOUR protocols and
+  // nothing else since 2026-10-05 - a service with a name of its own is the `openai` protocol plus the endpoint
+  // its entry names, so it has no prefix to dispatch on and no `case` in `fromEntry`.
+  assert(
+    dispatched.size >= PROVIDER_OFFERED_PROTOCOLS.length,
+    "the scan found nothing to check against",
+  );
+  assert(dispatched.has("scripted"), "the one-off chain the hermetic tests run on is still there");
+  for (const name of dispatched) {
+    assert(
+      (PROVIDER_PROTOCOLS as readonly string[]).includes(name),
+      "factory.ts dispatches on " + name +
+        ", which PROVIDER_PROTOCOLS refuses - a provider nobody can configure",
+    );
+  }
+});
+
+Deno.test("PROTOCOL_INFO: every protocol has ONE line, and the endpoints and variables are the protocols' own", () => {
+  // THE MENU'S ONE SOURCE (`config.ts` `PROTOCOL_INFO`, read by the wizard and by loomd's page): a protocol with
+  // no line is a row that cannot be drawn, and a line that is two lines is a menu that breaks its shape.
+  assertEquals(Object.keys(PROTOCOL_INFO).sort(), [...PROVIDER_PROTOCOLS].sort());
+  for (const protocol of PROVIDER_PROTOCOLS) {
+    assert(PROTOCOL_INFO[protocol].about.length > 0, "no line at all for " + protocol);
+    assert(!PROTOCOL_INFO[protocol].about.includes("\n"), "the line must be ONE line: " + protocol);
+  }
+  // THE ONE ENDPOINT A PROTOCOL OWNS. `openai` has NONE on purpose: that protocol IS 'aim at your own server',
+  // so an entry (and the wizard) must name one - a stored default would be an address nobody chose. A
+  // service with a name of its own is that protocol plus its endpoint, never a protocol of its own (2026-10-05).
+  assertEquals(PROTOCOL_INFO.anthropic.baseUrl, ANTHROPIC_URL);
+  assertEquals(PROTOCOL_INFO.openai.baseUrl, undefined);
+  // AND THE VARIABLES COME FROM `keyvars.ts`, one table rather than two, so a name read in one place is
+  // the name the scrub drops in the other.
+  assertEquals(PROTOCOL_INFO.anthropic.keyEnv, ADAPTER_KEY_VARS.anthropic);
+  assertEquals(PROTOCOL_INFO.bedrock.keyEnv, undefined, "bedrock resolves a chain instead");
+  assertEquals(PROTOCOL_INFO.scripted.keyEnv, undefined, "a script reads nothing");
+});
+
+Deno.test("a bedrock entry's diagnostics are ONE string, shared by the report and the page", async () => {
+  // DECIDED 5: the sheet shows diagnostics INSTEAD of a key field for bedrock, and it must not grow a second
+  // opinion about which region and profile are in play. `bedrockDiagnostics` is the report's own string, with
+  // a deadline the caller owns because a person may be watching it; the chain itself is given 1ms here, so
+  // this test never reaches SSO or the network - what it pins is that region and profile are reported and that
+  // the credential is resolved rather than printed.
+  const { bedrockDiagnostics } = await import("../loom/providers/config.ts");
+  const line = await bedrockDiagnostics(
+    { protocol: "bedrock", region: "us-east-1", profile: "loom-test-profile" },
+    { deadlineMs: 1 },
+  );
+  assertStringIncludes(line, "aws  ");
+  assertStringIncludes(line, "region us-east-1");
+  assertStringIncludes(line, "profile loom-test-profile");
+  assert(
+    line.includes("chain resolves") || line.includes("chain does NOT resolve"),
+    "the chain's answer must be said either way: " + line,
+  );
+});
+
+Deno.test("the LEGACY `url` spelling: read as baseUrl, so the entry WORKS, and migrated in place", async () => {
+  await withHome(async (home) => {
+    const path = configPath(home)!;
+    // A REAL FILE, from the machine this was found on (minus the key material): the endpoint is spelled
+    // `url`. `factory.ts` reads `entry.baseUrl`, so that entry had NO endpoint - and with protocol `openai`,
+    // which requires one, the provider had never worked, silently, since it was written.
+    const before = [
+      "{",
+      '  "providers": {',
+      '    "keep-me": { "protocol": "anthropic", "model": "claude-x", "keyEnv": "MY_KEY" },',
+      '    "deepseek": { "protocol": "openai", "model": "deepseek-ai/DeepSeek-V4.1-Flash",',
+      '      "url": "https://api.siliconflow.com/v1" }',
+      "  },",
+      '  "default": "deepseek"',
+      "}",
+      "",
+    ].join("\n");
+    await Deno.mkdir(dirname(path), { recursive: true });
+    await Deno.writeTextFile(path, before);
+    await Deno.chmod(path, 0o600);
+
+    // 1. IT READS, under the house name, wherever a reader looks.
+    const config = readConfig({ home });
+    assertEquals(config.providers.deepseek.baseUrl, "https://api.siliconflow.com/v1");
+    assertEquals("url" in config.providers.deepseek, false, "the typed config holds baseUrl only");
+
+    // 2. THE ENDPOINT REACHES THE FACTORY, which is the thing that never happened: the spec carries it and
+    //    `makeProvider` builds an OpenAI-compatible provider rather than refusing "an openai entry needs a
+    //    baseUrl". This is the provider that "has never worked" now working.
+    const chosen = resolveProvider({ config, path });
+    assertEquals(chosen.ok, true);
+    assertEquals(
+      chosen.ok && chosen.choice.spec,
+      "deepseek:deepseek-ai/DeepSeek-V4.1-Flash@https://api.siliconflow.com/v1",
+    );
+    registerProviders(config);
+    const provider = await makeProvider(chosen.ok ? chosen.choice.spec : "");
+    assert(provider, "the entry did not build a provider");
+    assertEquals(provider.constructor.name, "OpenAIProvider");
+
+    // 3. THE DIAGNOSTICS STAY HONEST about a key nobody named: NO keyEnv is invented, and the variable
+    //    REPORTED is the adapter's own, with the source saying where it would be read from.
+    const key = resolveKey(config.providers.deepseek, "openai", () => undefined);
+    assertEquals(key.varName, "OPENAI_API_KEY", "the adapter's variable, not a made-up one");
+    assertEquals(key.source, "none");
+    assertEquals(keySourceLabel(key), "not set");
+
+    // 4. THE MIGRATION IS PURE TEXT, and it moves ONE key: an entry holding both spellings is left for the
+    //    reader to refuse, every other key keeps its value AND its place, and something this build does not
+    //    know survives the rewrite untouched (`parseConfig` is what refuses it, out loud, by name).
+    const moved = migrateConfigText(before);
+    assertEquals(moved.renamed, ["providers.deepseek.url -> baseUrl"]);
+    const doc = JSON.parse(moved.text) as {
+      providers: Record<string, Record<string, unknown>>;
+      default: string;
+    };
+    assertEquals(Object.keys(doc.providers.deepseek), ["protocol", "model", "baseUrl"]);
+    assertEquals(doc.providers["keep-me"], JSON.parse(before).providers["keep-me"]);
+    assertEquals(doc.default, "deepseek");
+    assertEquals(
+      parseConfig(moved.text, path),
+      config,
+      "the old and new files MEAN the same config",
+    );
+    const odd = JSON.stringify(
+      {
+        providers: { a: { protocol: "openai", model: "m", url: "http://x/v1", future: 1 } },
+        extra: true,
+      },
+      null,
+      2,
+    );
+    const oddDoc = JSON.parse(migrateConfigText(odd).text) as {
+      providers: Record<string, Record<string, unknown>>;
+      extra: unknown;
+    };
+    assertEquals(oddDoc.extra, true, "a top-level key this build refuses is not dropped");
+    assertEquals(oddDoc.providers.a.future, 1, "nor a field it refuses inside an entry");
+    assertEquals(oddDoc.providers.a.baseUrl, "http://x/v1");
+    // ...and an entry with BOTH is not guessed at:
+    const both = JSON.stringify({
+      providers: {
+        a: { protocol: "openai", model: "m", url: "http://x/v1", baseUrl: "http://y/v1" },
+      },
+    });
+    assertEquals(
+      migrateConfigText(both).renamed,
+      [],
+      "both spellings: the reader refuses, the rewrite does not choose",
+    );
+    assertThrows(() => parseConfig(both, path), ConfigError, "keep one");
+
+    // 5. THE FILE-LEVEL STEP: written back atomically, 0600, said once, and idempotent.
+    const note = migrateConfigFile({ home });
+    assert(note !== undefined);
+    assertStringIncludes(note, "rewrote providers.deepseek.url -> baseUrl");
+    assertStringIncludes(note, path);
+    const onDisk = await Deno.readTextFile(path);
+    assertStringIncludes(onDisk, '"baseUrl"');
+    assertEquals(onDisk.includes('"url"'), false);
+    assertEquals(((await Deno.stat(path)).mode ?? 0) & 0o777, 0o600, "still 0600");
+    assertEquals(readConfig({ home }), config, "and it still means the same thing");
+    assertEquals(
+      await migrateConfigFile({ home }),
+      undefined,
+      "the second call has nothing left to do",
+    );
+    assertEquals(await Deno.readTextFile(path), onDisk, "and does not touch the file");
+    // NO FILE, NOTHING TO SAY: a machine that has configured nothing is the ordinary case.
+    const empty = await Deno.makeTempDir({ prefix: "loom-legacy-none-" });
+    assertEquals(migrateConfigFile({ home: empty }), undefined);
+    await Deno.remove(empty, { recursive: true });
+  });
+});

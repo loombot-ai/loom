@@ -1,0 +1,15 @@
+# Widens the docker build context from `environment/` to the TASK directory.
+#
+# WHY THIS FILE EXISTS. Harbor sets the build context to the environment directory
+# (`ComposeInfraEnvVars(context_dir=self.environment_dir...)` in harbor/environments/docker/docker.py),
+# so a Dockerfile here cannot `COPY fixture/` — the fixture is a sibling of `environment/`, outside
+# the context, and the build fails with `"/fixture": not found`. Measured against harbor 0.22.0.
+#
+# Harbor's Option 2 for task authors is exactly this: a task's own docker-compose.yaml is merged LAST
+# so it can override scalars from the built-in build override, and its relative paths resolve against
+# the file that declares them. So `context: ..` here means the task directory.
+services:
+  main:
+    build:
+      context: ..
+      dockerfile: environment/Dockerfile

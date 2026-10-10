@@ -1,0 +1,433 @@
+// THE DOOR, end to end over a real socket: the redirect that sends a browser to it, what the page carries, the
+// methods it refuses, and the clients that must keep getting a 401 instead.
+//
+// WHY A SECOND FILE next to auth_test.ts: that one is about the CHECK — `check`, `safeNext`, `wantsHtml` — and
+// none of those prove the guard is WIRED to answer a browser at all. Measured on
+// this repo before (auth_test.ts:148): every unit test passed while the token was never handed to the server.
+// A redirect, a `Set-Cookie` and a status code are only real through `fetch`.
+//
+// Xiaohu, 2026-09-22: "instead of using url to pass the token, let loomd have a simple login page to type in
+// the token (if auth failed). The token will be saved in some header (I am thinking cookie). For local test, I
+// do not need to change token everytime, so that I do not need to reauth everytime I restart loomd."
+import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
+import { AUTH } from "./authed.ts";
+import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
+import { join } from "@std/path";
+import { Registry } from "../loomd/registry.ts";
+import { noteLoginSuccess } from "../loomd/auth.ts";
+import { childEnv, scriptedProvider } from "./spawned.ts";
+import { serveRegistry } from "../loomd/serve.ts";
+import { PairCode } from "../loomd/pair_code.ts";
+import { noCodeIn } from "./pair_code_guard.ts";
+
+const T = "abc123abc123abc123abc123abc123ab";
+/**
+ * The Set-Cookie a loomd plants: the shared prefix, THIS INSTANCE'S hash, and the session format.
+ *
+ * A pattern rather than the literal `loom_session=v1.` this file used to assert, because the name carries a
+ * hash of the scope since 2026-09-23 (loomd/auth.ts `cookieName`) and these servers each have their own temp
+ * scope. The shape is what matters here — that it is a session and not the token — and the exact name is
+ * covered by the instance-isolation test in tests/loomd_scope_test.ts.
+ */
+/** What a browser sends. The presence of `text/html` is the whole basis of "show the form, not a 401". */
+const BROWSER = { accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" };
+
+/** A real server on a real port, with HOME and the workspace index under a temp dir. */
+async function withServer(fn: (base: string, codes: PairCode) => Promise<void>): Promise<void> {
+  const root = await Deno.makeTempDir({ prefix: "loomd_login_" });
+  const home = join(root, "home");
+  await Deno.mkdir(home, { recursive: true });
+  // THE CODE STORE, handed in rather than left to the server's own default: a test that says a response
+  // carries no form of the live code has to know WHICH code is live, and a store of its own is one it can
+  // mint into. An empty store is a claim nothing can fail.
+  const codes = new PairCode({});
+  const reg = new Registry({
+    home,
+    indexFile: join(home, ".loom", "loomd", "workspaces.json"),
+    sessionOptions: () => ({
+      workdir: home,
+      provider: "scripted:[]",
+      task: "",
+      mode: "interactive",
+      maxContext: DEFAULT_MAX_CONTEXT,
+    }),
+  });
+  const server = serveRegistry(reg, 0, {
+    ...AUTH,
+    scope: home,
+    hostname: "127.0.0.1",
+    pairCodes: codes,
+  });
+  const port = (server.addr as Deno.NetAddr).port;
+  try {
+    await fn(`127.0.0.1:${port}`, codes);
+  } finally {
+    await server.shutdown();
+    await reg.closeAll();
+    await Deno.remove(root, { recursive: true }).catch(() => {});
+  }
+}
+
+/** `redirect: "manual"`, because a followed 303 hides the thing under test. Bodies are always read. */
+async function req(
+  base: string,
+  path: string,
+  init: RequestInit = {},
+): Promise<{ status: number; headers: Headers; body: string }> {
+  const res = await fetch(`http://${base}${path}`, { redirect: "manual", ...init });
+  return { status: res.status, headers: res.headers, body: await res.text() };
+}
+
+/**
+ * A real loomd, on a port the OS picked, with its OWN HOME.
+ *
+ * `env` is merged rather than replacing everything, but HOME is always ours: loomd writes
+ * ~/.loom/loomd/workspaces.json, and a suite that let the real one through would put temp directories into a
+ * person's panel. `childEnv` decides the child's whole environment, so a value exported in the shell that
+ * runs the suite cannot change what a test observes.
+ */
+function spawnLoomd(
+  port: number,
+  home: string,
+  script: string,
+  extra: string[],
+  env: Record<string, string> = {},
+): Deno.ChildProcess {
+  // THE MODEL, an ENTRY in this home's config file (2026-10-05). loomd's own command line has no
+  // `--provider` and no separator, so what a hermetic run is pointed at is a file the child reads rather
+  // than a flag it is passed. Sync, like the key above, for the same reason.
+  scriptedProvider(home, script);
+  return new Deno.Command(Deno.execPath(), {
+    args: [
+      "run",
+      "-A",
+      new URL("../loomd/main.ts", import.meta.url).pathname,
+      "--port",
+      String(port),
+      // `extra` is loomd's own flags, and ALL of them: there is no separator and no second half.
+      ...extra,
+    ],
+    stdout: "piped",
+    stderr: "piped",
+    // **CWD IS THE SCOPE** since 2026-09-23: loomd serves the folder it was started in and keeps its
+    // workspace list at <scope>/.loom/loomd/workspaces.json, so a child that inherited the test runner's cwd
+    // would write that file into the repository. The temp directory these tests already use as HOME is the
+    // natural scope for them.
+    cwd: home,
+    env: childEnv({ HOME: home, ...env }),
+  }).spawn();
+}
+
+/** Killed and DRAINED: an unread piped stream is a resource the test sanitizer reports. */
+async function stopLoomd(child: Deno.ChildProcess): Promise<void> {
+  child.kill("SIGKILL");
+  await child.status;
+  await child.stdout.cancel();
+  await child.stderr.cancel();
+}
+
+/** Polls /pairing, which is the one route that answers 200 before anybody has logged in. */
+async function upWithin(port: number, ms: number): Promise<boolean> {
+  for (let i = 0; i < ms / 100; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    try {
+      const r = await fetch(`http://127.0.0.1:${port}/pairing`, { redirect: "manual" });
+      await r.body?.cancel();
+      if (r.status === 200) return true;
+    } catch { /* not listening yet */ }
+  }
+  return false;
+}
+
+/** A port the OS picks, released before loomd binds it: loomd takes a port rather than choosing one. */
+function freePort(): number {
+  const probe = Deno.listen({ port: 0 });
+  const port = (probe.addr as Deno.NetAddr).port;
+  probe.close();
+  return port;
+}
+
+const form = (fields: Record<string, string>) => ({
+  method: "POST",
+  headers: { "content-type": "application/x-www-form-urlencoded" },
+  body: new URLSearchParams(fields).toString(),
+});
+
+Deno.test("pairing: an unauthenticated HTML request is sent to the form, carrying where it was going", async () => {
+  // The behaviour change a person notices: a 401 page telling you to go and find a URL is replaced by the
+  // form, and logging in lands you on the page you asked for rather than at the panel.
+  //
+  // MUTANT: `return wantsHtml(req) ? toPairing(path) : unauthorized()` reduced to `unauthorized()`. Fails here.
+  await withServer(async (base) => {
+    for (const path of ["/", "/a/repo-one", "/sessions"]) {
+      const r = await req(base, path, { headers: BROWSER });
+      assertEquals(r.status, 303, `${path} sends a browser to the form`);
+      assertEquals(r.headers.get("location"), `/pairing?next=${encodeURIComponent(path)}`);
+      assertEquals(r.headers.get("set-cookie"), null, "and plants nothing on the way");
+    }
+  });
+});
+
+Deno.test("pairing: GET /pairing is reachable without auth, and it is the only door", async () => {
+  // It has to be reachable: it is the way in, and guarding the door with itself locks everyone out.
+  //
+  // WHAT THE PAGE MUST CARRY IS A SCRIPT, and what it must NOT carry is any way for a credential to come
+  // back out of it: it drives the three exchanges in JavaScript, and there is nothing to submit.
+  await withServer(async (base, codes) => {
+    // A LIVE CODE FOR THIS REQUEST, minted here: the thing a response may not carry has to EXIST, or the
+    // assertion below could not tell a page that leaks it from one that leaks nothing.
+    const live = codes.mint();
+    const r = await req(base, "/pairing?next=%2Fa%2Frepo-one");
+    assertEquals(r.status, 200);
+    assertStringIncludes(r.headers.get("content-type") ?? "", "text/html");
+    assert(
+      !/<form[^>]*method="post"/.test(r.body),
+      "NO FORM: a POST to this path is a 405 (the test below), so a form here would be a dead end",
+    );
+    assertStringIncludes(r.body, 'id="digits"', "the one input left: the six-digit code");
+    // The CSS variables the other pages use, so this is the same product rather than a bare browser form.
+    assertStringIncludes(r.body, "--bg:");
+    assertStringIncludes(r.body, "prefers-color-scheme: light");
+    // **THE PAGE MAKES ITS OWN KEY, SO IT CARRIES A SCRIPT** (2026-10-05). It used to have none, and that was
+    // right while a code bought a session: a form that posts is the whole interaction. It cannot be right now —
+    // the credential is a PRIVATE KEY that must never leave the device, so the page generates it and sends only
+    // the public half. What replaces "no script" is that the script is INLINE: a `/pairing.js` would be a SECOND
+    // thing reachable without a session, and the one-prefix rule is worth more than a readable file.
+    assertStringIncludes(r.body, '<script type="module">');
+    assert(
+      !/<script[^>]*\ssrc=/.test(r.body),
+      "INLINE: no sub-resource request, and no second route",
+    );
+    // THE GUARD IS ABOUT THIS CODE, NOT ABOUT SIX DIGITS (narrowed 2026-10-09, `tests/pair_code_guard.ts`):
+    // the page is answered by a server with one live, and no usable form of it may be in the bytes a caller
+    // can read. `!body.includes("000000")` was the same shape of proxy the guard dropped - a colour or a
+    // build number quoted on this page would have failed it.
+    assert(noCodeIn(r.body, live.code), "no form of the live code on the page");
+    assertEquals(
+      codes.live()?.code,
+      live.code,
+      "and asking for the page neither spent nor replaced it",
+    );
+    // AND THE CONTROL, without which the line above would pass on any page at all: six digits that are NOT
+    // this code are not a leak - that is what was given up, deliberately.
+    assert(
+      noCodeIn("/* build 20261009 */ :root { --ink: #000000 }", live.code),
+      "an unrelated six-digit run is not this code",
+    );
+    assertEquals(r.headers.get("cache-control"), "no-store", "a door must not be cached");
+  });
+});
+
+Deno.test("pairing: a POST to the door is a method that does not exist", async () => {
+  // The door has no body to read: a POST is answered before anything is looked at, and the answer is 405 with
+  // `Allow: GET` — "there is nothing to try here" rather than "try again". A 401 would invite a retry of a
+  // request that can never succeed, which is a worse answer to a wrong method than saying the method is wrong.
+  await withServer(async (base) => {
+    const r = await req(
+      base,
+      "/pairing",
+      form({ token: "definitely-not-it", next: "/a/repo-one" }),
+    );
+    assertEquals(r.status, 405);
+    assertEquals(r.headers.get("allow"), "GET", "and it names the method that would work");
+    assertEquals(
+      r.headers.get("set-cookie"),
+      null,
+      "nothing is planted by a method that does not exist",
+    );
+    assert(!r.body.includes("definitely-not-it"), "and nothing typed is echoed");
+  });
+});
+
+Deno.test("pairing: next is validated, so the door is not an open redirect", async () => {
+  // The classic hole in one: our door, and the person who arrives through it lands on somebody else's page as
+  // if it followed from being here. `//evil.com` is a HOST, not a path, which is the case a naive "starts
+  // with /" check waves through.
+  //
+  // MUTANT: `safeNext` returning its argument unchanged. Fails here.
+  await withServer(async (base) => {
+    for (const bad of ["//evil.com", "https://evil.com", "/\\evil.com", "http://evil.com/x"]) {
+      const rendered = await req(base, `/pairing?next=${encodeURIComponent(bad)}`);
+      assertEquals(rendered.status, 200);
+      assert(!rendered.body.includes("evil.com"), `the page must not carry ${bad} anywhere`);
+    }
+    // A path IS a destination, and it survives: a validator that replaced everything would pass the loop above
+    // and break every deep link.
+    const good = await req(base, "/pairing?next=%2Fa%2Frepo-one");
+    assertStringIncludes(good.body, "repo-one", "a local path is kept");
+  });
+});
+Deno.test("pairing: a fetch, a JSON client and the SOCKET keep the plain-text 401", async () => {
+  // A form is useless to all three, and a redirect is worse than useless: a WebSocket client cannot follow
+  // one, so it reports a broken socket instead of "you are not logged in".
+  //
+  // MUTANT: redirect the WS upgrade to the form (make `wantsHtml` ignore the upgrade header). Fails here.
+  await withServer(async (base) => {
+    const plain = await req(base, "/sessions");
+    assertEquals(plain.status, 401, "a bare fetch");
+    assertStringIncludes(plain.headers.get("content-type") ?? "", "text/plain");
+    assert(!plain.body.includes("<form"), "and it is not the page");
+
+    const json = await req(base, "/sessions", { headers: { accept: "application/json" } });
+    assertEquals(json.status, 401, "a JSON client");
+    assertStringIncludes(json.headers.get("content-type") ?? "", "text/plain");
+
+    const ws = await req(base, "/a/repo-one/ws", {
+      headers: {
+        // A handshake that also claims to accept html, which is the case a naive Accept check gets wrong.
+        ...BROWSER,
+        connection: "Upgrade",
+        upgrade: "websocket",
+        "sec-websocket-version": "13",
+        "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+      },
+    });
+    assertEquals(ws.status, 401, "the upgrade is refused, and NOT redirected");
+    assertStringIncludes(ws.headers.get("content-type") ?? "", "text/plain");
+  });
+});
+
+Deno.test("pairing: a token in the URL does not authenticate anything any more", async () => {
+  // It used to: one click from the startup line, accepted once, exchanged for a cookie. Deleted on
+  // 2026-09-22 rather than deprecated — a secret in a URL is in the address bar, the history, the Referer of
+  // every link on the page and any access log in front of us.
+  //
+  // MUTANT: restore the query branch in `presented()`. Fails here.
+  await withServer(async (base) => {
+    const api = await req(base, `/sessions?token=${T}`);
+    assertEquals(api.status, 401, "not even with the right token");
+    assertEquals(api.headers.get("set-cookie"), null, "and nothing is planted");
+    const page = await req(base, `/?token=${T}`, { headers: BROWSER });
+    assertEquals(page.status, 303, "a browser is sent to the form instead");
+    assertEquals(page.headers.get("location"), "/pairing?next=%2F");
+    // The query is dropped from `next`, deliberately: it is the one part of a request line that used to
+    // carry a token, and a redirect is the wrong place to reintroduce it.
+    assert(
+      !(page.headers.get("location") ?? "").includes(T),
+      "and the token is not reflected back",
+    );
+  });
+});
+
+// A FRESH INSTALL HAS NOTHING TO SUPPLY: no key file, no flag, no environment variable. loomd comes up, and
+// what admits a caller is a DEVICE that has signed for a session.
+Deno.test("pairing: with nothing supplied at all, loomd comes up and refuses what nobody signed for", async () => {
+  const dir = await Deno.makeTempDir({ prefix: "loomd_nokey_" });
+  const script = join(dir, "s.json");
+  await Deno.writeTextFile(script, JSON.stringify([{ final: "ACK" }]));
+  const port = freePort();
+  // NOTHING IS SUPPLIED HERE: this is the first run of a fresh install.
+  const child = spawnLoomd(port, dir, script, []);
+  try {
+    assert(await upWithin(port, 10_000), "loomd came up with nothing supplied");
+    // NO KEY IS MADE, because there is no key: what a browser needs is a device row, and nothing on a fresh
+    // install has one.
+    await assertRejects(
+      () => Deno.stat(join(dir, ".loom", "loomd", "master.key")),
+      Deno.errors.NotFound,
+    );
+    const bare = await fetch(`http://127.0.0.1:${port}/sessions`);
+    await bare.body?.cancel();
+    assertEquals(bare.status, 401, "a fresh process has no sessions to honour");
+  } finally {
+    await stopLoomd(child);
+    await Deno.remove(dir, { recursive: true }).catch(() => {});
+  }
+});
+
+Deno.test("pairing: the NAME check is WIRED — an undeclared Host is refused, --public-host answers for a tunnel", async () => {
+  // WHY THIS IS NOT IN auth_test.ts, in this file's own words: every unit test passed once while the token was
+  // never handed to the server. `originAndHostRefusal` as a FUNCTION is proven there; what this proves is that
+  // the guard CALLS it, and that the flag reaches it.
+  //
+  // OVER A RAW SOCKET, and that is not a style choice: `Host` is a FORBIDDEN header in `fetch`, so a request
+  // through it cannot forge one - the first version of this test asserted 403 and got the form, because the
+  // forged Host had been silently dropped. Written by hand the header arrives, like a rebinding browser's.
+  noteLoginSuccess(); // the throttle is per PROCESS, and this file's servers run in it
+  const root = await Deno.makeTempDir();
+  const home = join(root, "home");
+  await Deno.mkdir(home, { recursive: true });
+  const reg = new Registry({
+    home,
+    indexFile: join(home, ".loom", "loomd", "workspaces.json"),
+    sessionOptions: () => ({
+      workdir: home,
+      provider: "scripted:[]",
+      task: "",
+      mode: "interactive",
+      maxContext: DEFAULT_MAX_CONTEXT,
+    }),
+  });
+  const server = serveRegistry(reg, 0, {
+    ...AUTH,
+    scope: home,
+    hostname: "127.0.0.1",
+    publicHosts: ["loom.test"],
+  });
+  const port = (server.addr as Deno.NetAddr).port;
+  const raw = async (head: string[], body = "") => {
+    const conn = await Deno.connect({ hostname: "127.0.0.1", port });
+    const bytes = new TextEncoder();
+    const len = bytes.encode(body).length;
+    await conn.write(
+      bytes.encode([...head, "content-length: " + len, "connection: close", "", body].join("\r\n")),
+    );
+    const chunks: Uint8Array[] = [];
+    const buf = new Uint8Array(8192);
+    while (true) {
+      const n = await conn.read(buf);
+      if (n === null) break;
+      chunks.push(buf.slice(0, n));
+    }
+    try {
+      conn.close();
+    } catch {
+      // the peer closed first
+    }
+    let out = "";
+    for (const c of chunks) out += new TextDecoder().decode(c);
+    return { status: Number(out.split(" ")[1]), body: out };
+  };
+  // THE TARGETS ARE GUARDED ROUTES (`/`), not `/pairing`, and that distinction was found by running this: the
+  // login route is registered AHEAD of the guard - it has to be, a person who is not logged in needs it - so
+  // neither check covers it. That costs nothing (no session to steal there, and no cookie is sent to it), but
+  // it must not be assumed away.
+  try {
+    // A HOST NOBODY DECLARED, which is the DNS-rebinding shape: 403, and the body names the way out.
+    const forged = await raw(["GET / HTTP/1.1", "Host: evil.com"]);
+    assertEquals(forged.status, 403, forged.body.slice(0, 200));
+    assertStringIncludes(forged.body, "does not answer to that name");
+    assertStringIncludes(forged.body, "loom.test", "and it lists what IS declared");
+    // A DECLARED NAME reaches the form - the whole reason the flag exists, since a server listening on
+    // loopback cannot guess what a tunnel calls it.
+    const declared = await raw(["GET / HTTP/1.1", "Host: loom.test", "Accept: text/html"]);
+    assertEquals(declared.status, 303, declared.body.slice(0, 200));
+    assertStringIncludes(declared.body, "location: /pairing", "sent to the form, not refused");
+    // CROSS-SITE, WITH THE COOKIE A BROWSER WOULD SEND, which is gap 2: another PORT on loopback is same-SITE
+    // and a different ORIGIN, so the cookie travels and the request must still be refused.
+    const cross = await raw([
+      "GET / HTTP/1.1",
+      "Host: 127.0.0.1:" + port,
+      "Origin: https://evil.com",
+    ]);
+    assertEquals(cross.status, 403, cross.body.slice(0, 200));
+    assertStringIncludes(cross.body, "cross-origin");
+    // THE SAME REQUEST from the origin it was served from is NOT refused, which is what proves the rule is not
+    // simply "refuse anything carrying an Origin".
+    const same = await raw([
+      "GET / HTTP/1.1",
+      "Host: 127.0.0.1:" + port,
+      "Origin: http://127.0.0.1:" + port,
+      "Accept: text/html",
+    ]);
+    assertEquals(same.status, 303, same.body.slice(0, 200));
+    // AND ONE WITH NO ORIGIN AT ALL: curl, a script, loom's own tooling, and most of this suite.
+    const none = await raw(["GET / HTTP/1.1", "Host: 127.0.0.1:" + port, "Accept: text/html"]);
+    assertEquals(none.status, 303, none.body.slice(0, 200));
+  } finally {
+    await server.shutdown();
+    await reg.closeAll();
+    await Deno.remove(root, { recursive: true }).catch(() => {});
+  }
+  noteLoginSuccess();
+});

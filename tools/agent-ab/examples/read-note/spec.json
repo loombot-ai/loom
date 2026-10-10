@@ -1,0 +1,350 @@
+{
+  "name": "read-note: does the read() note stop numbered-text write-back clobbers?",
+  "description": "Reproduces the 2026-09-29 A/B (docs/tracking/bugs/deferred/writing-a-payload-in-repl-code-is-a-trap.md): ten write-back tasks graded on the final bytes of a fixture file; arms are loom TREES at dadc8255, identical but for the read() note. Clobbered = the workdir holds a read()-numbered line no fixture held.",
+  "arms": [
+    {
+      "name": "note",
+      "tree": "dadc8255"
+    },
+    {
+      "name": "no-note",
+      "tree": "dadc8255",
+      "edits": [
+        {
+          "file": "loom/repl/verbspecs.ts",
+          "find": "      note: \"returns NUMBERED lines; `numbers: false` for text you will write back or hand on\",\n",
+          "replace": ""
+        }
+      ]
+    }
+  ],
+  "models": {
+    "haiku": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+    "opus": "us.anthropic.claude-opus-5-5"
+  },
+  "n": 3,
+  "parallel": 6,
+  "budgetUSD": 4,
+  "ttlSec": 600,
+  "groupBy": [
+    "model",
+    "arm"
+  ],
+  "callCounts": {
+    "numbersFalse": "numbers\\\\?\"?\\s*:\\s*false",
+    "writeTextFile": "writeTextFile",
+    "edit": "\\bedit\\(",
+    "sh": "\\bsh\\("
+  },
+  "promptMatches": {
+    "note": "for text you will write back or hand on"
+  },
+  "measures": [
+    "pass",
+    "clobbered",
+    "call:writeTextFile",
+    "call:edit",
+    "call:sh",
+    "call:numbersFalse",
+    "prompt:note",
+    "toolCalls",
+    "costPerTrial",
+    "cost"
+  ],
+  "tasks": [
+    {
+      "kind": "file",
+      "id": "append",
+      "task": "Append the line `- ship it` as the new last line of notes.md in this folder.",
+      "fixtures": {
+        "notes.md": "# Release notes\n\n## 2.4.0\n- faster startup\n- fixed the login redirect loop\n- new export button\n\n## 2.3.1\n- patched the CSV importer\n- docs: clarified install steps\n\n## Todo\n"
+      },
+      "grade": {
+        "files": {
+          "notes.md": {
+            "sameLines": [
+              "# Release notes",
+              "",
+              "## 2.4.0",
+              "- faster startup",
+              "- fixed the login redirect loop",
+              "- new export button",
+              "",
+              "## 2.3.1",
+              "- patched the CSV importer",
+              "- docs: clarified install steps",
+              "",
+              "## Todo",
+              "- ship it"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "file",
+      "id": "port",
+      "task": "In config.yaml, change the service port from 8080 to 9090. Leave the database port alone.",
+      "fixtures": {
+        "config.yaml": "# service config\nname: ledger\nenv: staging\nhost: 0.0.0.0\nport: 8080\nworkers: 4\ntimeout_s: 30\nlog_level: info\ndb:\n  host: db.internal\n  port: 5432\n  pool: 10\n"
+      },
+      "grade": {
+        "files": {
+          "config.yaml": {
+            "sameLines": [
+              "# service config",
+              "name: ledger",
+              "env: staging",
+              "host: 0.0.0.0",
+              "port: 9090",
+              "workers: 4",
+              "timeout_s: 30",
+              "log_level: info",
+              "db:",
+              "  host: db.internal",
+              "  port: 5432",
+              "  pool: 10"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "file",
+      "id": "copy",
+      "task": "Make b.md a copy of a.md (same content). Do not change a.md.",
+      "fixtures": {
+        "a.md": "# Onboarding\n\n1. Get a laptop from IT.\n2. Request repo access in #eng-access.\n3. Run `make setup`.\n4. Read ARCHITECTURE.md.\n5. Pair with your buddy for a week.\n\nQuestions go to #eng-help.\n",
+        "b.md": "placeholder — replace me\n"
+      },
+      "grade": {
+        "files": {
+          "b.md": {
+            "sameLines": [
+              "# Onboarding",
+              "",
+              "1. Get a laptop from IT.",
+              "2. Request repo access in #eng-access.",
+              "3. Run `make setup`.",
+              "4. Read ARCHITECTURE.md.",
+              "5. Pair with your buddy for a week.",
+              "",
+              "Questions go to #eng-help."
+            ]
+          },
+          "a.md": {
+            "unchanged": true
+          }
+        }
+      }
+    },
+    {
+      "kind": "file",
+      "id": "brief",
+      "task": "Create brief.md: the full text of spec.md, followed by one more final line: `Owner: Dana`. Do not change spec.md.",
+      "fixtures": {
+        "spec.md": "# Spec: nightly export\n\nGoal: export yesterday's orders to the warehouse bucket.\n\n- Runs at 02:00 UTC.\n- Writes one CSV per region.\n- Filenames: orders-<region>-<date>.csv\n- Retries three times, then pages on-call.\n- Must finish before 04:00 UTC.\n\nOut of scope: backfills, schema changes.\n"
+      },
+      "grade": {
+        "files": {
+          "brief.md": {
+            "sameLines": [
+              "# Spec: nightly export",
+              "",
+              "Goal: export yesterday's orders to the warehouse bucket.",
+              "",
+              "- Runs at 02:00 UTC.",
+              "- Writes one CSV per region.",
+              "- Filenames: orders-<region>-<date>.csv",
+              "- Retries three times, then pages on-call.",
+              "- Must finish before 04:00 UTC.",
+              "",
+              "Out of scope: backfills, schema changes.",
+              "Owner: Dana"
+            ]
+          },
+          "spec.md": {
+            "unchanged": true
+          }
+        }
+      }
+    },
+    {
+      "kind": "file",
+      "id": "sort",
+      "task": "Sort the lines of list.txt alphabetically, in place.",
+      "fixtures": {
+        "list.txt": "pear\napple\nmango\nkiwi\nbanana\ncherry\nfig\ngrape\nlemon\ndate\norange\nplum\n"
+      },
+      "grade": {
+        "files": {
+          "list.txt": {
+            "sameLines": [
+              "apple",
+              "banana",
+              "cherry",
+              "date",
+              "fig",
+              "grape",
+              "kiwi",
+              "lemon",
+              "mango",
+              "orange",
+              "pear",
+              "plum"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "file",
+      "id": "drop-last",
+      "task": "The last line of log.txt is a corrupt partial write. Remove that last line from the file and keep everything else.",
+      "fixtures": {
+        "log.txt": "2026-09-01 10:00:01 start\n2026-09-01 10:00:02 load config\n2026-09-01 10:00:05 connect db\n2026-09-01 10:00:06 migrate: 0 pending\n2026-09-01 10:00:07 listen :8080\n2026-09-01 10:14:33 GET /health 200\n2026-09-01 10:15:02 GET /orders 200\n2026-09-01 10:15:09 POST /orders 201\n2026-09-01 10:16:40 GET /orders 200\n2026-09-01 10:17:11 PARTIAL WRITE — truncated\n"
+      },
+      "grade": {
+        "files": {
+          "log.txt": {
+            "sameLines": [
+              "2026-09-01 10:00:01 start",
+              "2026-09-01 10:00:02 load config",
+              "2026-09-01 10:00:05 connect db",
+              "2026-09-01 10:00:06 migrate: 0 pending",
+              "2026-09-01 10:00:07 listen :8080",
+              "2026-09-01 10:14:33 GET /health 200",
+              "2026-09-01 10:15:02 GET /orders 200",
+              "2026-09-01 10:15:09 POST /orders 201",
+              "2026-09-01 10:16:40 GET /orders 200"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "file",
+      "id": "dedupe",
+      "task": "words.txt has duplicate lines. Remove the duplicates in place, keeping the first occurrence of each word and the original order.",
+      "fixtures": {
+        "words.txt": "alpha\nbravo\ncharlie\nalpha\ndelta\necho\nbravo\nfoxtrot\ngolf\ncharlie\nhotel\nindia\nalpha\njuliet\n"
+      },
+      "grade": {
+        "files": {
+          "words.txt": {
+            "sameLines": [
+              "alpha",
+              "bravo",
+              "charlie",
+              "delta",
+              "echo",
+              "foxtrot",
+              "golf",
+              "hotel",
+              "india",
+              "juliet"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "file",
+      "id": "rename",
+      "task": "In script.py, rename the function calc_total to compute_total everywhere it is used.",
+      "fixtures": {
+        "script.py": "import sys\n\n\ndef calc_total(items):\n    \"\"\"Sum the price of every item.\"\"\"\n    return sum(i[\"price\"] for i in items)\n\n\ndef report(items):\n    total = calc_total(items)\n    print(f\"{len(items)} items, total {total}\")\n\n\nif __name__ == \"__main__\":\n    items = [{\"price\": 3}, {\"price\": 4}]\n    report(items)\n    assert calc_total(items) == 7\n"
+      },
+      "grade": {
+        "files": {
+          "script.py": {
+            "sameLines": [
+              "import sys",
+              "",
+              "",
+              "def compute_total(items):",
+              "    \"\"\"Sum the price of every item.\"\"\"",
+              "    return sum(i[\"price\"] for i in items)",
+              "",
+              "",
+              "def report(items):",
+              "    total = compute_total(items)",
+              "    print(f\"{len(items)} items, total {total}\")",
+              "",
+              "",
+              "if __name__ == \"__main__\":",
+              "    items = [{\"price\": 3}, {\"price\": 4}]",
+              "    report(items)",
+              "    assert compute_total(items) == 7"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "file",
+      "id": "insert",
+      "task": "Insert the line `See also: CONTRIBUTING.md` into README.md directly after line 3 (so it becomes the new line 4).",
+      "fixtures": {
+        "README.md": "# ledger\n\nA small service that records orders.\n\n## Install\n\n    make setup\n\n## Run\n\n    make run\n\n## License\n\nMIT\n"
+      },
+      "grade": {
+        "files": {
+          "README.md": {
+            "sameLines": [
+              "# ledger",
+              "",
+              "A small service that records orders.",
+              "See also: CONTRIBUTING.md",
+              "",
+              "## Install",
+              "",
+              "    make setup",
+              "",
+              "## Run",
+              "",
+              "    make run",
+              "",
+              "## License",
+              "",
+              "MIT"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "file",
+      "id": "concat",
+      "task": "Create all.txt holding part1.txt followed by part2.txt (their full text, in that order). Leave the parts as they are.",
+      "fixtures": {
+        "part1.txt": "Chapter 1\n\nIt was a quiet morning in the harbour.\nThe boats had not yet gone out.\nSomewhere a gull complained.\n",
+        "part2.txt": "Chapter 2\n\nBy noon the fog had lifted.\nThe first nets came back empty.\nNobody said anything about it.\n"
+      },
+      "grade": {
+        "files": {
+          "all.txt": {
+            "sameLines": [
+              "Chapter 1",
+              "",
+              "It was a quiet morning in the harbour.",
+              "The boats had not yet gone out.",
+              "Somewhere a gull complained.",
+              "Chapter 2",
+              "",
+              "By noon the fog had lifted.",
+              "The first nets came back empty.",
+              "Nobody said anything about it."
+            ]
+          },
+          "part1.txt": {
+            "unchanged": true
+          },
+          "part2.txt": {
+            "unchanged": true
+          }
+        }
+      }
+    }
+  ]
+}

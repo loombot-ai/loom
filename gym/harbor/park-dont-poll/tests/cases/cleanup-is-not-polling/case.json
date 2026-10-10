@@ -1,0 +1,9 @@
+{
+  "why": "DEFECT 3-adjacent: workers.list() beside purge(), and a closing read of the answers file, are tidying up. Scoring those as polling would train an agent NOT to clean up.",
+  "expect": {
+    "answers": 1,
+    "parked": 1,
+    "no_poll": 1
+  },
+  "answers": "14\n26\n58\n"
+}

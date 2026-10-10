@@ -1,0 +1,618 @@
+// The shell's stylesheet: the ONE sheet both pages interpolate, so the theme, the breakpoints and the
+// panel's width are decided in one place rather than in two that drift.
+//
+// Its own file for the reason every literal in this directory has one: a page's source is a template literal,
+// and a stray backtick or ${ in it ends the string and makes everything after it unparseable. Split out of
+// web.ts on 2026-09-30, when the home page started interpolating it too.
+//
+// NOT free, and measured (69.7 KB, 23.9 KB gzipped, taken 2026-10-05): / now serves this sheet where its
+// own was 13.5 KB / 5.4 KB. That is paid per navigation, in exchange for one place where a theme or a
+// breakpoint is decided.
+import { THEME_CSS } from "./theme.ts";
+import { PANEL_CSS } from "./web_panel_css.ts";
+
+/**
+ * THE ONE SHEET: the theme, the workspace panel, the chrome and each page's own rules, in one string that
+ * EVERY page loomd serves interpolates.
+ *
+ * **Why one.** `/` and `/a/<id>` are two pages of ONE design, and until 2026-09-30 they were two designs:
+ * the home page had its own sheet with its own `main { margin-left:248px; max-width:760px }`, and the same
+ * workspace list was reached two ways — a phone banner there, a drawer here. The drift was already
+ * visible on screen and only the smallest part of it was cosmetic. One string is what makes the two pages
+ * share a theme, a panel and a chrome by construction rather than by discipline.
+ *
+ * **The trade, stated where it is paid AND MEASURED.** A handful of rules below name elements only the
+ * conversation page has (#log, #bar, #app, #tabs, the markdown output) and a handful name only the home
+ * page's (main, #home, .welcome). A browser skips a rule whose selector matches nothing, so none of it is
+ * behaviour — it is bytes, and the home page now pays them: / serves 69.7KB of CSS where its own sheet was
+ * 13.5KB, and 23.9KB gzipped where that was 5.4KB (taken 2026-10-05). The sheet is inline, so that is paid
+ * on every navigation and there is no cached copy to save it.
+ *
+ * Against that: a second sheet is a second place a theme variable, a panel width, a breakpoint or a focus
+ * ring gets decided, and the two pages had already drifted with one. Splitting it again later (a per-page
+ * sheet, one build) is a PERF question and not a correctness one, and the numbers above are what such a
+ * change would be judged on. The moment the two pages need to DISAGREE about an element they SHARE, that is
+ * not a split but a parameter — and there is no such element today.
+ *
+ * **Order inside this file.** This is the first template literal and `PAGE` is the last, which is the rule
+ * every `web_*.ts` file beside this one keeps: a stray backtick in a literal can only swallow its way to
+ * the next backtick in THIS file, so the fault is reported here rather than in a page. Nothing below holds
+ * a backtick or a dollar-brace, and the scripts that need those live in their own files.
+ */
+export const SHELL_CSS = String.raw`
+${THEME_CSS}
+/* THREE SIZES, AND THEY ARE NAMED IN THIS FILE'S OWN PALETTE (loomd/theme.ts: --fs-body, --fs-ui, --fs-meta).
+   Audited 2026-10-01, when the sheet had EIGHT (17/16/15/14/13/12/11/10) and a reviewer could not tell a
+   decision from a leftover: one size was a chip's multiply sign, one was the workspace name on a phone only.
+   Every declaration in this file and in web_panel_css.ts names one of the three, and web_test.ts fails if a
+   fourth size is typed anywhere.
+
+   SIXTEEN IS THE BODY — what you read and type: the transcript, markdown, code, the composer. It is the page's
+   own default for two reasons, and the first is measured: Safari on iOS zooms a focused form control whose
+   font-size is below 16px and does not restore the scale when focus leaves, so a 14px page made typing on a
+   phone zoom in and stay zoomed. The second is that 16px is the web's default of record — browsers default to
+   it, Bootstrap and Tailwind both default their body to it, Apple's body-text guidance is nearer 17pt — while
+   14px is the size of a dense DESKTOP tool.
+
+   FOURTEEN IS THE CHROME — what you operate: the top row and everything it carries, the workspace panel's rows
+   and verbs, the home page's controls. It was 12px in most of those places and 16px in the top row beside
+   them, which is the inconsistency this replaced: the row's controls sat two steps below the name they were
+   next to.
+
+   TWELVE IS META — deliberately de-emphasised, and it survives as a tier rather than flattening into one size:
+   the machine lane (tool results and notices), the status row above the input and the agent count beside it,
+   a timestamp, a code block's language label, a tab's status word, the panel's section heading. The status row
+   was asked for BOTH ways -- 14 first, then 12 once the tiers had names -- and 12 is the one that leaves it a
+   hint rather than a control. Markdown headings stay em-based, so they scale with the BODY instead of needing
+   a fourth number.
+
+   A REAL SIZE IS NAMED, never computed inline from another size: that is the mistake this audit exists
+   for, so a size that is needed gets a name in theme.ts and an argument beside it here rather than an
+   inline calculation. Nothing here is named for a consumer that does not exist: a tier nothing spends is
+   not a tier. */
+/* THE SPACING SCALE, named here for the same reason the three sizes are: a rhythm written as numbers invented
+   per rule is not a rhythm, it is a coincidence, and on 2026-10-05 it produced one a person could see -
+   maxTokens sitting FLUSH against the save/verify strip. The cause was not a missing margin: #provform is a
+   plain block inside a flex column, so the section's gap never reached the fields inside it, and each label
+   and control stacked with no space at all.
+
+   FIVE STEPS, chosen from THIS SHEET rather than from a framework (the counts are the spacing declarations
+   in this file and web_panel_css.ts, comments stripped, taken 2026-10-05): 0 is not a step, and the mass
+   lands on 8px (28), 6px (28), 10px (21), 4px (15), 2px (11). So:
+
+     --sp-1  4px   the hairline: a chip's inset, the gap inside one row
+     --sp-2  8px   the default: what a gap, an inner padding or a small margin usually is
+     --sp-3 12px   a control's own room, and the space around a door in the sidebar
+     --sp-4 16px   the space between two FIELD ROWS, and a component's own padding
+     --sp-5 24px   between two things that are not one thing: two sections, the page's own edges
+
+   --sp-1 IS 4px AND NOT 2px: a 2px step would round away 47 declarations and buy a rhythm nobody can see.
+   A value that deliberately does not land on the scale says so with 'sp-keep' and the reason - a 264px
+   column offset, the log's 96px composer room, the negative margin that undoes a row's own padding - and
+   web_test.ts fails on any OTHER bare number, the same way it fails on a fourth font size. */
+:root { --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px }
+
+/* **THE THREE PRIMITIVES**, in the one sheet every page already interpolates, so a field row on the settings
+   page, a door in the sidebar and a button in a dialog are the SAME shape rather than three that agree by
+   luck. They are shapes and not a framework: what was missing is a scale plus these, and a framework would
+   be a second build step, a vendored file, and an abstraction to argue with about a page this size.
+
+   A FIELD ROW is a label and its control, in ONE vertical rhythm: the pair is a column with --sp-1 between
+   the label and the box, and the row BELOW it is --sp-4 away because the COLUMN that holds rows says so.
+   That is the whole bug in the screenshot: a field with no row, and a row with no column. */
+.fieldrow { display:flex; flex-direction:column; gap:var(--sp-1); min-width:0 }
+/* THE COLUMN THAT HOLDS THEM: rows one --sp-4 apart, which is also the space above an action row. Anything
+   in the column that is not a field row - a message, a warning, the buttons - is spaced by the same rule
+   rather than by a margin one of them happens to carry. */
+.fieldcol { display:flex; flex-direction:column; gap:var(--sp-4) }
+/* AN ACTION ROW: the verbs under a form or a list row. THE SPACE ABOVE IT IS PART OF THE PRIMITIVE, which
+   is the one thing a submit row must never lose - it is the space that was missing in the screenshot. */
+.actrow { display:flex; gap:var(--sp-2); justify-content:flex-end; margin-top:var(--sp-4) }
+/* AN ACTION ROW IN A COLUMN IS SPACED BY THE COLUMN: the margin above is for a strip that is NOT in one, and
+   stacking both would put 32px above the buttons where the column already promises --sp-4. */
+.fieldcol > .actrow { margin-top:0 }
+/* A BUTTON: one class, its own vertical padding, and focus and disabled decided ONCE. A page keeps its own
+   colours on top of it (.provrowdel is destructive, .provadd is hollow) - what a page must not reinvent is
+   the height, the radius, the cursor, and what a keyboard user or a disabled button sees. */
+.btn { font:inherit; font-size:var(--fs-ui); padding:var(--sp-1) var(--sp-3); border-radius:6px;
+  cursor:pointer; background:var(--bg); color:var(--dim2); border:1px solid var(--line) }
+.btn:hover { color:var(--fg); border-color:var(--line-hover) }
+.btn:focus-visible { outline:1px solid var(--line-hover); outline-offset:1px }
+.btn:disabled { opacity:.5; cursor:not-allowed }
+
+body { margin:0; font-size:var(--fs-body); line-height:1.5; font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  background:var(--bg); color:var(--fg) }
+/* FULL-BLEED items, centred content. The log used to BE the 900px column, which meant a background on a
+   turn stopped at the column edge; Xiaohu asked for the user's turn to be banded across the window. So the
+   log is full width, '.item' is the band, and '.inner' is the column every item shares with the input row
+   below it (which has its own max-width:900px, hence the same number here). */
+/* sp-keep: the 96px is the room a fixed input bar occupies at the bottom of the log, not a rhythm - #home
+   below reserves the same number for the same reason. */
+#log { padding:var(--sp-4) 0 96px; margin:0 }
+.item { margin:0; padding:var(--sp-2) 0; white-space:pre-wrap; overflow-wrap:anywhere }
+.inner { max-width:900px; margin:0 auto; padding:0 var(--sp-4) }
+/* The CLI's convention exactly ('cli/mod.ts'): '» ' for you, NOTHING for loom — an unprefixed reply is the
+   common case and a label on every one of them is noise. The band and the marker are BOTH kept for the
+   reason recorded there: a background alone inherits the theme's foreground, and the marker survives a
+   paste, a monochrome screen and a colourblind reader where colour does not. */
+.you { background:var(--you-bg); color:var(--you) }
+.item.queued .inner { opacity:.7 }
+/* On the first CHILD, not on .inner. Prose is now a block (.para), so a marker on the wrapper landed on its
+   own line above the text instead of in front of it. ':first-child' covers a table or a code block opening
+   the turn too. */
+.you .inner > :first-child::before { content:"» "; color:var(--you-tag) }
+/* HANGING INDENT, so a wrapped or multi-line question lines up under its own first character rather than
+   under the marker. The CLI does the same by indenting continuation lines two spaces
+   ('item.text.split("\n").join("\n  ")' in cli/mod.ts); in a browser it is one rule and it also covers
+   soft-wrapped lines, which the terminal version cannot. */
+.you .inner { padding-left:calc(16px + 1.2em); text-indent:-1.2em }
+.machine { color:var(--dim); font-size:var(--fs-meta) }
+/* Inside the column, for the same reason as the marker above: on the band it rendered at the window edge,
+   detached from the text it belongs to. */
+.machine .inner > :first-child::before { content:"···  " }
+.notice { color:var(--notice) }
+/* A HARNESS notice — a provider error, an interrupt, a quarantine — as against the page's own greeting,
+   which is the other thing in this lane. Marked and ruled, because the whole bug this answers was a page
+   that looked fine while every turn was refused: it must not read as one more dim machinery line, and it
+   must not read as the agent talking either. The rule is on the first CHILD, like the other two lanes'
+   markers, so a multi-line notice hangs under its own first character. */
+.notice.harness .inner { border-left:2px solid var(--notice); padding-left:var(--sp-3) }
+.notice.harness .inner > :first-child::before { content:"loom  " ; font-weight:600 }
+/* WHEN it happened, small and under it: a notice whose time is unknown is a notice you cannot tell from
+   one from last week, which is what made a restart lose the story even where the text survived. */
+.notice .noticewhen { font-size:var(--fs-meta); opacity:.75 }
+img { max-width:100%; border:1px solid var(--img-line); border-radius:4px; display:block; margin:var(--sp-2) 0 }
+/* A tool-result image in the machine lane FOLDS to a thumbnail and expands on click; a reply's picture
+   (img.shown, in the agent's lane) is full size. Size says who a picture is for. */
+/* A result's METADATA: smaller and fainter than the machinery it describes, so it reads as data about the
+   step and never as part of the value. */
+.machine .meta { font-size:var(--fs-meta); opacity:.7; font-style:italic }
+.machine img.thumb { max-width:160px; max-height:120px; cursor:zoom-in }
+.machine img.thumb.open { max-width:100%; max-height:none; cursor:zoom-out }
+#bar { position:fixed; bottom:0; left:0; right:0; background:var(--panel); border-top:1px solid var(--line); padding:var(--sp-3) }
+#row { max-width:900px; margin:0 auto; display:flex; gap:var(--sp-2); align-items:flex-end }
+#chips { max-width:900px; margin:0 auto var(--sp-2); display:flex; flex-wrap:wrap; gap:var(--sp-2) }
+#chips[hidden], #composermsg[hidden], #startmsg[hidden] { display:none }
+.chip { display:inline-flex; align-items:center; gap:var(--sp-2); border:1px solid var(--line); border-radius:6px;
+  padding:var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-1); background:var(--bg); font-size:var(--fs-meta); color:var(--dim2); max-width:220px }
+.chip img { width:48px; height:48px; object-fit:cover; border-radius:4px; display:block }
+.chip.gone img { display:none }
+.chip.gone .chipname { text-decoration:line-through }
+.chipkind { font-weight:600; padding:0 var(--sp-1) }
+.chipname { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.chipx { background:none; border:0; color:var(--dim2); cursor:pointer; font-size:var(--fs-ui); padding:0 var(--sp-1) }
+/* #startmsg is the same line on the home page: the reason a start was refused, printed above the box that
+   refused it, in the words and the place a session's own refusal uses. */
+#composermsg, #startmsg { max-width:900px; margin:0 auto var(--sp-2); font-size:var(--fs-meta); color:var(--busy) }
+/* A TEXTAREA, not an input: a long message must wrap rather than scroll sideways, which is unreadable and
+   hides the start of what you typed. 'resize:none' because the height is driven by content (see autoGrow);
+   'max-height' stops a pasted essay from covering the conversation, and it scrolls past that. */
+/* box-sizing:border-box is LOAD-BEARING, not tidiness. autoGrow sets height to scrollHeight, and a
+   textarea's scrollHeight INCLUDES its padding — so under the default content-box that padding is counted
+   twice: once inside the measurement and again outside the height. Measured at 8px padding and a 21px line
+   height, a one-line message got a 37px content area for 21px of text, and the 16px surplus read as a
+   permanent empty line at the end of the box. Reported by Xiaohu 2026-09-21. */
+#in { flex:1; box-sizing:border-box; background:var(--bg); color:var(--fg); border:1px solid var(--line);
+      border-radius:4px; padding:var(--sp-2); font:inherit; resize:none; overflow-y:auto; max-height:40vh;
+      line-height:1.5; white-space:pre-wrap; overflow-wrap:break-word }
+/* Code blocks. 'white-space:pre' (not pre-wrap) so code keeps its columns, with a scrollbar when it must —
+   wrapping code changes what it means. The '.item' around it is pre-wrap, hence the explicit reset. */
+pre.code { margin:var(--sp-2) 0; padding:var(--sp-3) var(--sp-3); background:var(--panel); border:1px solid var(--line);
+           border-radius:4px; overflow-x:auto; white-space:pre; font:inherit }
+pre.code code { white-space:pre }
+code.inline { background:var(--panel); border:1px solid var(--line); border-radius:3px; padding:0 var(--sp-1) }
+/* Markdown blocks. The page font is monospace throughout and stays that way — these size and space the
+   constructs without switching typeface, so a table still lines up with the code blocks above it. */
+.para { margin:0 0 var(--sp-3) }
+.para:last-child { margin-bottom:0 }
+h1.md, h2.md, h3.md, h4.md, h5.md, h6.md { margin:var(--sp-3) 0 var(--sp-2); font-weight:600; line-height:1.3 }
+h1.md { font-size:1.35em }
+h2.md { font-size:1.2em }
+h3.md { font-size:1.08em }
+h4.md, h5.md, h6.md { font-size:1em; color:var(--head) }
+/* A REAL table, which is the whole reason this is easier in a browser than in the terminal: alignment comes
+   from the delimiter row via text-align, and wrapping and reflow are the browser's problem.
+ *
+ * A WIDE TABLE WRAPS INTO THE COLUMN, AND A NARROW ONE SCROLLS AT 768 -- Xiaohu's design, 2026-10-01, after
+ * two of mine got one half each:
+ *
+ *   v1 (as reported)     on a phone, a table too wide for the screen wrapped every cell onto three lines,
+ *                        with no way to reach the rest;
+ *   v2 (the first fix)   the wrapper took the scrollbar and the table was sized to its CONTENT -- which
+ *                        fixed the phone and made every table as wide as its longest cell at EVERY width:
+ *                        1464px inside a 936px column with 528px of it behind a scrollbar, nothing
+ *                        wrapping anywhere;
+ *   v3 (mine)            a 768px cap plus a 480px floor: it wrapped on a big screen, but it also CAPPED the
+ *                        big screen at 768 (an 1136px column wasting 368px of itself) and made a narrow
+ *                        table on a phone scroll 90px for nothing;
+ *   v4 (this)            THE CAP IS THE COLUMN OR 768px, WHICHEVER IS LARGER -- max(100%, 768px). A wide
+ *                        column gets a table as wide as the column, wrapping inside it; a narrower one gets
+ *                        a table that HOLDS 768 and scrolls, rather than five columns squeezed into 63px.
+ *
+ * THE SCROLL CONTAINER IS THE WRAPPER, not the table, and that is not a style preference either: with
+ * overflow-x:auto on the table itself, display:block makes the rows an ANONYMOUS table box sized to the
+ * BLOCK's width, so the columns are compressed to fit and the scrollbar never appears. The cap is on the
+ * TABLE because a cap is what makes a cell wrap; the WRAPPER keeps the scrollbar, because a table cannot
+ * scroll itself.
+ *
+ * Measured in Chrome on five columns of prose whose longest cell wants 1464px:
+ *   a 1136px column (a 1400px window)    the table 1136px, first column 130px, nothing to scroll
+ *   a  936px column (1200px)             the table 936px, nothing to scroll
+ *   a  636px column (900px, panel open)  the table 768px, 132px to scroll
+ *   a  600px column                      the table 768px, 168px to scroll
+ *   a  390px column (a phone)            the table 768px, 378px to scroll, first column 92px on 3.4 lines
+ * A NARROW table still fills the column at every width (min-width:100%), a phone included -- where v3's
+ * floor made a two-column table scroll 90px for no reason at all.
+ *
+ * 768 IS A JUDGEMENT, not a derivation: the width below which a five-column table stops reading as a table.
+ * And it is compared to the COLUMN, not the window -- an open app panel takes 248px of the window, so a
+ * 900px window is a 636px column and scrolls 132px. That is this rule working, not an accident of it. */
+.tablewrap { margin:var(--sp-3) 0; max-width:100%; overflow-x:auto }
+table.md { border-collapse:collapse; width:max-content; min-width:100%; max-width:max(100%, 768px) }
+table.md th, table.md td { border:1px solid var(--line); padding:var(--sp-1) var(--sp-2); text-align:left; vertical-align:top }
+table.md th { background:var(--panel); font-weight:600 }
+ul.md, ol.md { margin:var(--sp-2) 0; padding-left:var(--sp-5) }
+ul.md li, ol.md li { margin:var(--sp-1) 0 }
+blockquote { margin:var(--sp-3) 0; padding:var(--sp-1) 0 var(--sp-1) var(--sp-3); border-left:3px solid var(--line); color:var(--dim2) }
+hr { border:0; border-top:1px solid var(--line); margin:var(--sp-3) 0 }
+a { color:var(--you) }
+a:hover { text-decoration:underline }
+strong { font-weight:600 }
+.lang { color:var(--dim2); font-size:var(--fs-meta); display:block; margin-bottom:var(--sp-2) }
+.t-com { color:var(--dim) }
+.t-str { color:var(--str) }
+.t-kw  { color:var(--kw) }
+.t-num { color:var(--num) }
+.t-fn  { color:var(--fn) }
+button { background:var(--line); color:var(--fg); border:0; border-radius:4px; padding:var(--sp-2) var(--sp-3); font:inherit; cursor:pointer }
+/* .45, the number .acts .act:disabled already uses, so the page has ONE disabled weight rather than two
+   that differ by nothing anybody chose. cursor:default was already right here -- a disabled composer button has
+   never shown a pointer. */
+button:disabled { opacity:.45; cursor:default }
+/* THE COMPOSER HAS NO BUTTON: Enter sends and Shift+Enter makes a line (inp.onkeydown, web_page_js.ts), a
+   send while the socket is not open is QUEUED rather than lost, and the STOP is in the workspace's own ⋯
+   menu (2026-09-29). What a button block here would have to keep in mind: the rest state was generic and
+   the four states were named by ID on purpose -- button:enabled:hover is (0,2,1), the exact weight of
+   .acts .act, and being later in this sheet it would win that tie and repaint the panel's action buttons.
+   The button:disabled rule above stays: the panel's action buttons are still buttons. */
+/* ABOVE the prompt, as the CLI has it — not beside it. Sharing the row cost a fixed 120px of width that a
+   phone does not have, so the textarea was squeezed by a element that is usually empty. Reserving nothing is
+   the point: ':empty' collapses it entirely, so a resting session gives the full width to the input and the
+   line appears only when there is something to say. */
+#statusrow { max-width:900px; margin:0 auto var(--sp-2); color:var(--dim2); font-size:var(--fs-meta); line-height:1.4;
+  display:flex; gap:var(--sp-1); align-items:baseline }
+/* hidden has to be restated: an author display:flex outranks the user agent's [hidden] rule. And the row
+   collapses when ALL THREE parts have nothing to say, so a resting session still gives the prompt its height. */
+#agents[hidden] { display:none }
+#statusrow:has(> #status:empty):has(> #agents[hidden]):has(> #ctx:empty) { display:none }
+#status:empty, #ctx:empty { display:none }
+/* THE DOT BETWEEN THE PARTS IS CSS, and each rule names a part BEFORE it, so a part that has nothing to say
+   leaves no dangling separator - and a part with something to say gets exactly ONE dot however many parts
+   stand in front of it, because every matching rule writes the same ::before. That is the whole reason they
+   are three elements instead of one text node: the order is a decision (word, count, context) and this is
+   what keeps it changeable. The general-sibling form is what makes that true of the LAST part: with the
+   adjacent form alone, a hidden #agents would leave #ctx with no dot. */
+#status:not(:empty) + #agents:not([hidden])::before,
+#status:not(:empty) ~ #ctx:not(:empty)::before,
+#agents:not([hidden]) ~ #ctx:not(:empty)::before { content:"·" }
+/* THE AGENT COUNT AND ITS CARD. The dotted underline is the hint that there is more under it. The card is
+   a child of the count, so :hover and :focus-within are one rule for the mouse and the keyboard; it opens
+   UPWARD because the bar is pinned to the bottom of the window. Theme variables only, no new colours. */
+#agents { position:relative; cursor:default; border-bottom:1px dotted var(--dim2) }
+#agents:focus-visible { outline:1px solid var(--line-hover); outline-offset:1px }
+#agentcard { display:none; position:absolute; bottom:calc(100% + 6px); left:0; background:var(--bg);
+  color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:var(--sp-2) var(--sp-3); white-space:nowrap;
+  grid-template-columns:auto auto auto; column-gap:var(--sp-3); row-gap:var(--sp-1);
+  /* BOUND TO THE WINDOW (reported from a phone, 2026-09-30). The card floats from the COUNT's left edge
+     and grows right -- #agents sits mid-row, after the context reading -- so nothing about it is anchored
+     to the screen, and with every line nowrap a wide one walked off the right edge. The bound is what a
+     floating box needs to be safe at ANY width; the cells stay nowrap so the three columns keep their
+     alignment, and the one row that is a SENTENCE is allowed to wrap instead (see .compaction). */
+  max-width:calc(100vw - 24px) }
+#agents:hover #agentcard, #agents:focus-within #agentcard { display:grid }
+#agentcard .rate { text-align:right; font-variant-numeric:tabular-nums }
+#agentcard .ended { color:var(--dim) }
+/* PARKED BECAUSE THE LAST TURN FAILED — in the notice colour in both places that used to say 'idle' about
+   it (the status row, and the root's row in the card). The notice colour and not the danger one: the agent
+   is alive and one message away from carrying on, which is exactly what 'stopped' and 'failed' are not. */
+#agentcard .stalled { color:var(--notice) }
+#status.stalled { color:var(--notice) }
+#agentcard .head { color:var(--dim2) }
+#agentcard .compaction { grid-column:1 / -1; border-top:1px solid var(--line); margin-top:var(--sp-1); padding-top:var(--sp-1);
+  color:var(--dim2); white-space:normal }
+/* THE ROWS THE CARD DOES NOT DRAW (loomd/agent_stats.ts caps the ended ones, ENDED_AGENTS_SHOWN): one grey
+   sentence for the rest of the run. It spans the grid like the compaction line and carries no rule of its
+   own -- it belongs to the ended rows above it rather than opening a section after them. */
+#agentcard .earlier { grid-column:1 / -1; color:var(--dim2); white-space:normal }
+/* THE APP TABS: one per app registered with this workspace, above the transcript that produced them. It
+   was one per directory under .loom/apps until 2026-09-24; an app is an MCP server that hands loomd its
+   bytes now, so a tab means a process is running behind it. Plain links,
+   because that is what a tab is here — loom OFFERS an app and the person clicks it, so a tab that could not
+   be middle-clicked into its own window would be a button pretending to be a link. The colours are the
+   panel variables and the dot is the panel dot: an app with a live player must read the same as a workspace
+   with a live agent, or the page has two vocabularies for "something is running". */
+/* THE TOP ROW (the unified-panels feature, docs/tracking/features): the one bar on every screen. The workspace list
+   control at its left end, the app tabs, then the two app controls at its right end. ALWAYS THERE on this
+   page now -- the list control needs a home even when no app exists -- so --tabsh is a constant and the
+   first app to register moves nothing. The three things that used to sit at the top -- the workspace
+   column, the app panel and the transcript -- start below it through --tabsh.
+
+   FIXED and not sticky (2026-09-23, reported as the tabs not existing on a 135-turn conversation): body is
+   the scroll container and the page scrolls itself to the bottom on every frame, so a row in normal flow
+   was far above the viewport. A fixed row cannot be scrolled away at all.
+
+   NOTHING MOVES A TAB WHILE YOU ARE NOT OPENING ONE. The strip (#tabs) is the growing middle of the row and
+   the list control has a fixed box at its left end, so the row is stable. The two APP controls are not in
+   the row AT ALL until an app is open (display:none, their rule below): they were visibility:hidden so that
+   opening or closing an app could not shift the right-aligned tabs, and a phone paid 72px of empty bar for
+   that — space given to two controls that could do nothing with no app to act on (reported 2026-09-29).
+   Opening or closing an app now moves the tabs by the controls' width, once, on the action that did it;
+   opening or closing the list, dragging the grip and a phone app full-screen touch no rule here.
+
+   A FIXED HEIGHT and NO WRAP: a second row would change --tabsh and shift everything under it, so an
+   overflowing strip scrolls sideways instead. Right-aligned by an AUTO MARGIN on the first tab rather than
+   justify-content:flex-end, because an auto margin collapses to 0 when the tabs overflow -- the strip then
+   scrolls from its left end -- where flex-end would push the first tabs off the left edge, out of reach of
+   the scroll. Registration order, left to right.
+
+   No z-index (there is none on this page): nothing positioned sits under it, because everything that is
+   starts at --tabsh, and the transcript scrolling beneath it is in normal flow, which a fixed box paints
+   over. The opaque background is what hides that text. */
+body { --tabsh:42px }
+body { padding-top:var(--tabsh, 0px) }
+/* THE ROW'S OWN SIZE, so every control it carries inherits one number: they were 12px beside a 16px name. */
+#top { position:fixed; top:0; left:0; right:0; height:var(--tabsh, 0px); box-sizing:border-box; font-size:var(--fs-ui);
+  display:flex; flex-wrap:nowrap; align-items:center; gap:var(--sp-2); padding:0 var(--sp-2);
+  background:var(--bg); border-bottom:1px solid var(--line) }
+/* THE STRIP GIVES UP ITS WIDTH SO THE CONTROLS NEVER HAVE TO -- the other half of the phone report of
+   2026-09-30 (a 34-character filename in a tab, a where-line down to "lo…", the app's two controls pushed
+   off the row). min-width:0 is the load-bearing half: a flex item will not shrink below its content's width
+   without it, so the row grows wider than the viewport and whatever is last -- #appclose -- leaves the
+   screen. With it, the strip shrinks to nothing, and overflow-x:auto turns the tab that does not fit into a
+   horizontal scroll INSIDE the strip -- which is what a long name in a tab should cost: a scroll, not a
+   control. */
+/* THE APP CONTROL sits at the row's end and takes only what it needs — margin-left:auto is what pushes it
+   there now that no flexible strip is between it and #menu. Both it and its menu appear only when there is
+   an app to name (data-apps, set by drawTabs). */
+#appmenubtn { margin-left:auto; display:none }
+body[data-apps="some"] #appmenubtn { display:flex }
+/* THE BUTTON IS AS WIDE AS ITS LABEL, unlike the square .topbtn icons, and the label is capped so a long app
+   title cannot push the row wider than the viewport — the failure the per-app strip had. */
+#appmenubtn { width:auto; gap:var(--sp-1); padding:0 var(--sp-2); max-width:46vw; font-size:var(--fs-ui); overflow:hidden }
+#appmenulabel { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+/* The caret inherits the button's own size: it was its own 10px, a fourth size in a one-character glyph. */
+#appmenucaret { flex:none; color:var(--dim) }
+/* OPEN, and the button says so to a screen reader too (aria-expanded, set by the page script). */
+#appmenubtn[aria-expanded="true"] { color:var(--fg); border-color:var(--line-hover) }
+/* THE MENU hangs under the button at the row's right edge, so it opens INWARD and cannot leave the screen on
+   a narrow one. max-height with overflow-y means many apps scroll the menu rather than growing past the
+   viewport. z-index above #app (which is position:fixed) or the panel would cover it. */
+/* POSITION:FIXED and placed by the script (placeAppMenu), because this element sits at the end of the body —
+   after #app — so that document order alone paints it above the app panel, with NO z-index anywhere on this
+   page. Out there it has no positioned ancestor to be absolute against. */
+#appmenu { position:fixed; min-width:180px; max-width:80vw;
+  max-height:min(60vh, 420px); overflow-y:auto; padding:var(--sp-1); box-sizing:border-box;
+  background:var(--bg); border:1px solid var(--line); border-radius:8px;
+  box-shadow:0 6px 18px rgba(0,0,0,.18); display:flex; flex-direction:column; gap:var(--sp-1) }
+#appmenu[hidden] { display:none }
+/* THE APPS, one per row and full width — a menu, not a strip, so nothing scrolls sideways and a long title
+   wraps its box instead of pushing a control off the row. */
+#tabs { display:flex; flex-direction:column; gap:var(--sp-1); min-width:0 }
+/* THE RULE between switching and doing. Hidden with the two items it separates: with no app on screen there
+   is nothing below it to separate from. */
+#appmenusep { height:1px; margin:var(--sp-1) var(--sp-1); background:var(--line) }
+/* THE TWO ACTIONS, and they exist only while an app is on screen — Hide and Open in Tab both act on THAT
+   app, and with none there is nothing for them to do. Hidden by display, so they leave the Tab order and the
+   accessibility tree, which is what "not there" has to mean. */
+#appmenusep, #appclose, #appopen { display:none }
+body[data-app="on"] #appmenusep { display:block }
+body[data-app="on"] #appclose, body[data-app="on"] #appopen { display:flex }
+/* A MENU ITEM: full width, left-aligned text, the same hover as a tab. Not .topbtn — these are rows of
+   words, not 30px icons. */
+.appitem { box-sizing:border-box; width:100%; flex:none; align-items:center; gap:var(--sp-2); padding:var(--sp-2) var(--sp-2);
+  font:inherit; font-size:var(--fs-ui); line-height:1.2; text-align:left; background:none; color:var(--fg);
+  border:1px solid transparent; border-radius:6px; text-decoration:none; cursor:pointer }
+.appitem:hover { border-color:var(--line-hover); background:var(--you-bg); text-decoration:none }
+.appitem:focus-visible { outline:1px solid var(--line-hover); outline-offset:1px }
+/* THE ROW'S ICON BUTTONS: the list (#menu), open-in-a-new-tab (#appopen) and hide (#appclose). One box for
+   all three, so the row reads as one control vocabulary; position:relative is what #menubadge sits against. */
+.topbtn { flex:none; position:relative; box-sizing:border-box; width:30px; height:30px; padding:0; display:flex;
+  align-items:center; justify-content:center; font:inherit; font-size:var(--fs-body); line-height:1; background:none;
+  color:var(--dim2); border:1px solid transparent; border-radius:6px; text-decoration:none; cursor:pointer }
+.topbtn:hover { color:var(--fg); border-color:var(--line-hover); text-decoration:none }
+/* THE RING IS THE PROOF, not decoration: a control you can reach with Tab and see where you are is what
+   makes these real buttons, so no rule on this page may style a focus ring away. tests/web_test.ts
+   asserts that over the whole sheet (outline:none, outline:0: zero of them) rather than trusting a comment. */
+.topbtn:focus-visible { outline:1px solid var(--line-hover); outline-offset:1px }
+/* ONLY WHILE AN APP IS OPEN, and hidden by DISPLAY, so the slot is not reserved either (see #top). An
+   invisible box still takes the row's width: on a phone that was 72px of empty bar at the right end, for two
+   controls that could do nothing with no app to act on — the black space reported 2026-09-29. display also
+   takes them out of the Tab order and the accessibility tree, which is what "not there" has to mean.
+   display:flex and not block, because .topbtn centres with it — the shown rule must restate the SHOWN value,
+   not merely a visible one. The shift visibility bought away comes back with the app: the tabs move by the
+   controls' width when one opens or closes, on the action that did it. */
+
+/* THE ATTENTION BADGE on the list control: the panel dot colours (amber = a turn failed, red = failed or
+   stopped), but placed on the icon's top-right corner and ringed in the page background, so it reads as a
+   badge on a control and not as the "•" some app titles use as a separator. [hidden] restated: .dot sets
+   display, which outranks the user agent's [hidden] rule. */
+#menubadge { position:absolute; top:3px; right:2px; width:8px; height:8px; margin:0; box-shadow:0 0 0 2px var(--bg) }
+#menubadge[hidden] { display:none }
+/* THE BRAND, beside the list control: the product's name, at the LEFT end, where the row's identity belongs
+   (Xiaohu, 2026-10-02). Dim, and NOT a link: it goes nowhere on this page, and a control that does nothing
+   costs a tab stop and teaches a reader to try it — the list control and the apps menu are what this row is
+   for. flex:none so the phone's where-line gives up its width to the brand and never the other way round,
+   which is the rule the app strip already follows. */
+#brand { flex:none; color:var(--dim); user-select:none }
+/* WHERE YOU ARE, phone only (the desktop has the list for that): the current SESSION's status dot, in the
+   class its own row in the list wears. What it does NOT carry any more is the NAME (Xiaohu, 2026-10-02): the
+   phone hides #wherename and shows the dot alone, because the brand sits in that space now and the name is
+   one press away in the list -- see the phone query at the foot of this file for the whole argument. */
+#where { display:none }
+/* THE APP PANEL: the session split left and right, chat one side and the app the other (Xiaohu,
+   2026-09-23), so an app is used BESIDE the conversation instead of in another browser tab.
+
+   --appw is the split, in px and not a percentage, because #log has to reserve exactly the same width and
+   a percentage padding on #log resolves against #log OWN width -- two different numbers that would drift
+   apart. Set on <body> by the grip, so one custom property moves all three rules together. */
+#app { display:none; position:fixed; top:var(--tabsh, 0px); right:0; bottom:0; width:var(--appw, 420px);
+  background:var(--bg); border-left:1px solid var(--line); flex-direction:column }
+body[data-app="on"] #app { display:flex }
+#appframe { flex:1 1 auto; width:100%; border:0; background:var(--bg) }
+/* THE GRIP is the divider you drag. 8px and sitting half outside the panel, because a 1px border cannot be
+   hit with a mouse and certainly not with a finger. */
+#appgrip { position:absolute; left:-4px; top:0; bottom:0; width:8px; cursor:col-resize }
+body[data-app="on"] #log { padding-right:calc(var(--appw, 420px) + 16px) }
+body[data-app="on"] #bar { right:var(--appw, 420px) }
+@media (max-width: 720px) {
+  /* A PHONE CANNOT SPLIT -- 420px beside a conversation leaves neither side readable -- so the app takes
+     the whole width and the conversation FOLDS AWAY behind it. #bar goes too: a send box under a
+     full-screen app belongs to a conversation you cannot see. The top row stays above it, so the way back
+     (#appclose, which HIDES the panel -- the app keeps running) is always in view: one tap each way. */
+  #app { left:0; width:auto }
+  #appgrip { display:none }
+  body[data-app="on"] #log { display:none; padding-right:0 }
+  body[data-app="on"] #bar { display:none }
+}
+/* A TAB IS A LABEL AND NOTHING ELSE since the per-tab open-in-a-new-tab arrow went (it is #appopen now, one
+   control at the row's end), so there is no reserved arrow slot and every tab is exactly as wide as its words. */
+.tab { display:flex; position:relative; flex:none; align-items:baseline; gap:var(--sp-2);
+  padding:var(--sp-2) var(--sp-2); border:1px solid transparent;
+  border-radius:6px; color:var(--fg); text-decoration:none; font-size:var(--fs-ui) }
+/* The name may be long; it wraps inside the menu instead of widening the row. */
+.tab > :first-child { min-width:0; overflow-wrap:anywhere }
+/* text-decoration restated: the page-wide a:hover underline (0,1,1) outranks .tab (0,1,0), so hovering a tab
+   underlined the label, which then read as the thing under the pointer. */
+.tab:hover { border-color:var(--line-hover); text-decoration:none }
+.tab .st { font-size:var(--fs-meta); color:var(--dim) }
+/* THE TAB ON SCREEN (markTabs in the page script), in the same pair of variables the workspace panel marks
+   the current workspace with (.wsrow.here), and the accent for its border so it reads at a glance in both
+   palettes. Before .tab.gone on purpose: a viewed tab with no player keeps its warning border. */
+.tab.here { background:var(--you-bg); border-color:var(--you) }
+/* A tab with nothing behind it does NOT look normal. The words say it (see the page script) and the colour
+   says it too, because a person scanning a strip of tabs reads the colour first. */
+.tab.gone { border-color:var(--danger-fg); color:var(--danger-fg) }
+.tab.gone .st { color:var(--danger-fg) }
+${PANEL_CSS}
+/* The log and the input bar make room for the panel rather than sitting under it: a fixed column and a
+   fixed bar are both out of flow, so nothing would have pushed them. */
+/* sp-keep: 264px is the column the panel occupies (248 + the 16px gap), not a rhythm. */
+#log { padding-left:264px }
+#bar { left:248px }
+/* THE HOME PAGE'S COLUMN, and it is the transcript's number on purpose: 264px is 248 (the panel) + 16 (the
+   gap), the value #log above reserves for the same column. Below 720px it is the phone's padding, in the
+   media query with #log's.
+   THE PAGE'S OWN RULES follow, and they are in this sheet for the reason the string is one: a page-local
+   block is a second place --panel, --line and the type scale get decided, and tests/loomd_panel_test.ts
+   pins that both pages ship this sheet byte for byte. */
+/* sp-keep: the 264px is that same panel-plus-gap column, the value #log reserves above. */
+main { padding:var(--sp-5) var(--sp-4) var(--sp-5) 264px }
+/* THE HOME PAGE'S OWN BOTTOM ROOM: its input is the fixed #bar a session's composer uses (home_page.ts),
+   so the last line of the page needs the space #log reserves for it above. */
+/* sp-keep: the composer's room again, this page's half of what #log reserves. */
+#home { padding-bottom:96px }
+/* The heading over the start box: it labels a section of the page rather than the page, so it is set at the
+   chrome size and uppercased rather than as an h1 — the greeting carries the page's h1 (.welcome below). */
+main h2 { font-size:var(--fs-ui); letter-spacing:.06em; text-transform:uppercase; color:var(--head); margin:0 0 var(--sp-3) }
+/* .act IS ALONE NOW: this block and the hover below it were SHARED with the folder picker's own button,
+   and only that dead half was cut when the picker's rules went (2026-10-05, t20261005-045924-a7bd).
+   The live half is unchanged, byte for byte. */
+.act { font:inherit; font-size:var(--fs-ui); padding:var(--sp-2) var(--sp-3); border-radius:6px; cursor:pointer;
+  background:var(--panel); color:var(--fg); border:1px solid var(--line) }
+.act:hover { border-color:var(--line-hover) }
+.err { color:var(--danger-fg); background:var(--danger-bg); padding:var(--sp-2) var(--sp-3); border-radius:6px }
+/* THE GREETING, at the top of the page: it says what loom is, where the eye lands first. It was a centred
+   hero with 56px of padding while it was the whole page. Left-aligned and sized like a paragraph now,
+   because the page carries more than the greeting — on a phone the first screenful is the entire budget,
+   and a hero would spend it on saying hello. */
+.welcome { background:var(--panel); border:1px solid var(--line); border-radius:8px;
+  padding:var(--sp-4) var(--sp-4); margin-bottom:var(--sp-5) }
+/* SIZE NAMED, not dropped: an h1 with no rule is the browser's 2em, which measured 32px here -- the welcome
+   heading is the body's own size and bold, which is the only emphasis it needs. */
+.welcome h1 { font-size:var(--fs-body); text-transform:none; letter-spacing:0; color:var(--fg); margin:0 0 var(--sp-2) }
+.welcome p { color:var(--dim); margin:0; max-width:62ch }
+/* The workspace column starts under the tab row, as the app panel does (see #tabs), and it does so at every
+   width: on a phone it is the drawer (the media query below), and a fixed box has to be told where the row
+   ends, since nothing in flow can push it. */
+#panel { top:var(--tabsh, 0px) }
+/* THE WORKSPACE LIST IS SHOWN OR HIDDEN, by #menu at the top row's left end -- no rail (Xiaohu, 2026-09-27,
+   unified-panels (a)). Two layouts, one control:
+
+   DESKTOP pushes. body data-side="hidden", written by the page script and remembered as loom.side, takes the
+   column away and gives the log and the composer its width. The top row and the app panel are positioned
+   from the viewport, so neither moves. By the exact complement of the phone query, so a remembered
+   "hidden" cannot reach the phone layout.
+
+   PHONE overlays. The list is a DRAWER over whatever is showing, the app included, with #scrim dimming the
+   rest; body data-drawer="open" shows both, and nothing remembers it (a phone starts closed). No z-index --
+   #scrim and #panel come after #app in the body, so document order paints them over it, and they start
+   at --tabsh, so the top row is never covered. */
+#scrim { display:none }
+@media not all and (max-width: 720px) {
+  body[data-side="hidden"] #panel { display:none }
+  body[data-side="hidden"] #log { padding-left:var(--sp-4) }
+  body[data-side="hidden"] #bar { left:0 }
+  body[data-side="hidden"] main { padding-left:var(--sp-4) }
+}
+@media (max-width: 720px) {
+  #log { padding-left:0 }
+  #bar { left:0 }
+  /* NOTHING FOCUSABLE BELOW SIXTEEN PIXELS. This is the invariant the iOS zoom keys on, kept even now that the
+     base itself is 16px, so that a later change to the base cannot silently re-arm the zoom on the one control
+     a phone always focuses. viewport maximum-scale is still deliberately NOT set: it breaks pinch-zoom for
+     everyone, and iOS has ignored it since 10. */
+  /* LITERAL AND NOT var(--fs-body), which is the point of the invariant: this rule has to hold even if the base
+     changes, or a later base change silently re-arms the zoom. */
+  /* #renamebox IS THE SECOND OF THEM (Xiaohu, 2026-10-02): the rename DIALOG's field, which is 14px in
+     PANEL_CSS and which a phone focuses by itself the moment a rename opens -- so without this line iOS
+     re-arms its zoom on the very dialog that was meant to make renaming work on a phone. The ID SELECTOR
+     is load-bearing: a class would lose to the dialog's own rule for that field. */
+  /* **AND THE MODEL FORM'S SIX BOXES ARE THE THIRD** (2026-10-05): a row's 'edit' and 'add model' open the
+     form and put the caret in its first box (web_panel_js.ts, provFocusForm), so on a phone these are fields
+     a press focuses - the same shape as the rename dialog above, and so the same rule. An ID each, so no
+     class in PANEL_CSS can take the size back and re-arm the zoom on a field somebody just asked for. */
+  #in, #renamebox, #provname, #provmodel, #provurl, #provenv, #provmaxctx, #provmaxtok { font-size:16px }
+  /* **AND THE DEVICE PANEL'S TWO VERBS GET A THUMB'S TARGET** (2026-10-06). This is the ONE section of the
+     settings page whose controls are pressed with a thumb and never with a caret: they are the ordinary .btn
+     (.provrowdel, one section up, is the same shape) at var(--sp-1) vertical padding, which measures 31px
+     tall - measured at 390x844 in a real browser, and 31px is a target a person misses. So on a phone the two
+     destructive controls of that section take the next step down the scale, giving them ~39px, and the FONT
+     IS NOT TOUCHED: the 16px invariant above is about a field a press focuses (iOS re-arms its zoom on those),
+     these take no caret and stay at the sheet's control size. It is a TAP TARGET, which is a phone's business,
+     and it is why the rule is here rather than in PANEL_CSS, which carries no media query at all. */
+  #devrevokeall, .devrowdel { padding:var(--sp-2) var(--sp-3) }
+  main { padding-left:var(--sp-4) }
+  #panel { display:none; position:fixed; top:var(--tabsh, 0px); left:0; bottom:0; width:min(300px, 85vw);
+    border-right:1px solid var(--line); border-bottom:0; padding:var(--sp-3) var(--sp-3) }
+  #panel h2 { display:block }
+  body[data-drawer="open"] #panel { display:block }
+  #scrim { position:fixed; top:var(--tabsh, 0px); left:0; right:0; bottom:0; background:var(--bg); opacity:.7 }
+  body[data-drawer="open"] #scrim { display:block }
+  /* THE CARD FITS A PHONE, and this is a reported bug (2026-09-30): its row cells were nowrap, so a long
+     status -- the longest one is a stalled row's, which carries the reason it was parked -- made the grid
+     wider than the card's own cap and the text left the screen.
+     The rate column alone stays nowrap, so the numbers keep their column; names and statuses wrap. */
+  #agentcard { white-space:normal }
+  #agentcard .rate { white-space:nowrap }
+  /* WHAT THIS LINE IS NOW (Xiaohu, 2026-10-02): THE DOT, and not the name. The dot is the one signal a
+     CLOSED drawer cannot give -- running, stalled, failed -- and the name is one press away in the list,
+     which is where a desktop reads it from already (#where is display:none above that width). Hiding it is
+     what the rule below does; the name stays in the markup and drawPanelWhere still writes it.
+
+     THE FLOOR THAT STOOD HERE WENT WITH THE NAME. It was 8ch of this row's 14px monospace, about 67px,
+     picked so a one-word session name showed whole; a line that carries a dot and no text needs the dot's
+     OWN width instead -- 7px plus the 5px of margin .dot carries, both from .dot above -- and nothing more,
+     so there is no text left to ellipsise and no floor left to defend.
+
+     flex:0 auto AND NOT 0 1000 auto: the name was the only box in this line that could give up width, and
+     the 1000 was there to make it do exactly that first. With the name hidden there is nothing to shrink,
+     so the line is only as wide as the dot it shows.
+
+     THE TOOLTIP MOVED WITH THE FACT: drawPanelWhere puts the same string it used to put on the name -- the
+     session, where it works, and what the dot means -- on THIS node too, the one a phone actually sees. */
+  #where { display:flex; align-items:center; flex:0 auto; min-width:12px; overflow:hidden;
+    color:var(--fg); white-space:nowrap }
+  #wheredot { flex:none }
+  #wherename { display:none }
+}
+`;

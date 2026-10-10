@@ -1,0 +1,44 @@
+schema_version = "1.4"
+artifacts = []
+
+[task]
+name = "loom/system-time"
+version = "1.0.0"
+description = "Write the current time in ISO 8601 to note/system_time.txt"
+keywords = []
+[[task.authors]]
+name = "example"
+
+[metadata]
+
+[verifier]
+timeout_sec = 600.0
+collect = []
+
+[verifier.env]
+
+[agent]
+timeout_sec = 600.0
+
+[environment]
+network_mode = "public"
+build_timeout_sec = 600.0
+os = "linux"
+mcp_servers = []
+
+[environment.env]
+# No FAKETIME: this task runs on the REAL clock, deliberately.
+#
+# A seeded clock is container-wide, so it also reaches the loom harness — the process that calls
+# the model. A deep-past clock breaks that call twice over: the endpoint's certificate is "not
+# valid yet", and SigV4 signs with x-amz-date, which AWS rejects outside a few minutes of skew.
+#
+# Seeding only the agent's repl and the MCP servers, leaving the harness on the real clock, needs
+# loom to pass env to its children (see docs/runner.md). Until then a task that seeds the clock
+# can be run by `oracle` but not by a real model, and this task's job is to exercise the agent.
+#
+# The verifier degrades cleanly: its "clock is seeded where the task asked" test skips when
+# FAKETIME is unset, and its "agent reported the environment clock" test compares against the
+# verifier's own now, whatever that is.
+
+[solution.env]

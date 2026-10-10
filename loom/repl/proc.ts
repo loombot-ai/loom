@@ -1,0 +1,192 @@
+import { mustScrub } from "../providers/keyvars.ts";
+import { descendants, killAll, type ProcScan } from "../proctree.ts";
+// Proc — one repl child and its protocol channel. A dumb transport: spawn, send a request, push every
+// event to a handler, kill.
+//
+// The frames travel on a `ReplLink` (./channel.ts) — a WebSocket on the run's bridge — and NOT on the
+// child's stdio (tracking:repl-protocol-shares-stdio). The child's stdin carries exactly one line, its
+// credentials, and is then closed; its stdout is plain OUTPUT, never parsed, so whatever a grandchild
+// prints there appears in the log and nothing it prints can be a frame. It has no notion of a request/response pair, and that is the point.
+//
+// It used to own a `request()` that sent, awaited a terminal `result`, and abandoned
+// the stream on timeout. Async execs (loom-design §5) made that shape wrong: an exec
+// that outruns the wait keeps producing, so somebody must still be listening after
+// the harness stopped awaiting. A persistent handler is the whole fix — and it also
+// deleted the line-pull machinery, the timeout plumbing, and the `body_done` event.
+import type { Part } from "./js/value.ts";
+import type { ReplLink } from "./channel.ts";
+
+export type WireEvent =
+  /** `console.log` — the LOG, never context. */
+  | { event: "output"; text: string }
+  /**
+   * An exec finished. `id` is the exec it belongs to — the tool call id the harness sent — because a
+   * repl runs several at once and more than one caller may be waiting. Optional so a repl that dies
+   * without one still settles everybody.
+   *
+   * `parts` is the encoded return (text, and the files that ride with it — `Part` in ./js/value.ts), and
+   * it is the ONLY thing that reaches context from a repl. There
+   * used to be a second event for that (`notify`), which meant output could arrive at any moment and
+   * the harness had to decide where a given piece belonged; now the answer is structural — an exec
+   * produces exactly one value, when it ends.
+   */
+  | { event: "result"; id?: string; error?: string | null; parts?: Part[] };
+
+interface ProcOptions {
+  cwd: string;
+  env?: Record<string, string>;
+  /** The channel the frames travel on, already minted for this child. */
+  link: ReplLink;
+  /**
+   * What the child is told on the FIRST LINE OF ITS STDIN, which is then closed: where to connect and the
+   * credentials to present. Never the environment (every grandchild inherits it) and never argv (same-user
+   * `ps` reads it). The link's own token is added here.
+   */
+  hello: Record<string, unknown>;
+  /** Called for EVERY event, including `result`, whether or not anyone is awaiting. Plain stdout arrives
+   * as `output`, one line at a time. */
+  onEvent: (ev: WireEvent) => void;
+}
+
+/**
+ * NO `LOOM_*` VARIABLE, NO `_API_KEY` AND NO KEY A CONFIG ENTRY NAMED reaches a process the agent
+ * chooses, not even one the HARNESS inherited: configuration arrives on ONE channel, the init line on stdin
+ * (`hello`), and an env var is inherited by every process the agent then runs.
+ *
+ * THE RULE LIVES IN ONE FUNCTION (`../providers/keyvars.ts` `mustScrub`), and THIS FILE DOES NOT RESTATE
+ * ANY PART OF IT. `inheritableEnv` below asks it of every variable, and the constructor asks it again of the
+ * environment a caller supplies, because `opts.env` can carry a credential the base environment never had.
+ * Two places APPLY the rule; neither of them DECIDES it.
+ *
+ * MEASURED 2026-10-02, from inside a repl child: `ANTHROPIC_API_KEY` and `SILICONFLOW_API_KEY` were VISIBLE
+ * while `LOOM_OPENAI_API_KEY` was not. That measurement is why the rule is a PATTERN over `_API_KEY`
+ * rather than a list of the services we knew about - a list is one adapter behind the moment another
+ * arrives.
+ */
+
+/** This process's environment minus every `LOOM_` variable — what any process the AGENT chooses may
+ * inherit: a repl child here, and an MCP server command in `../mcp.ts`. One rule, one place. */
+export function inheritableEnv(): Record<string, string> {
+  const env = Deno.env.toObject();
+  for (const k of Object.keys(env)) if (mustScrub(k)) delete env[k];
+  return env;
+}
+
+export class Proc {
+  #child: Deno.ChildProcess;
+  #out?: ReadableStreamDefaultReader<Uint8Array>;
+  #exitCode: number | null = null;
+
+  constructor(cmd: string, args: string[], private opts: ProcOptions) {
+    const env = { ...inheritableEnv(), ...(opts.env ?? {}) };
+    for (const k of Object.keys(env)) if (mustScrub(k)) delete env[k];
+    this.#child = new Deno.Command(cmd, {
+      args,
+      cwd: opts.cwd,
+      env,
+      clearEnv: true,
+      stdin: "piped",
+      stdout: "piped",
+      stderr: "piped",
+    }).spawn();
+    this.#hello();
+    this.#readOutput();
+    this.#watch();
+  }
+
+  get pid(): number {
+    return this.#child.pid;
+  }
+
+  /**
+   * The exit code the child ended with, or null while it is alive.
+   *
+   * Reported because a child that died before it ran anything has no other evidence: the code and its
+   * stderr are what `deno_cli.ts` childNeverCameUp puts in front of a person.
+   */
+  get exitCode(): number | null {
+    return this.#exitCode;
+  }
+
+  /** Raw stderr, for a LogSink to drain. Never parsed, never context. */
+  get stderr(): ReadableStream<Uint8Array> | null {
+    return this.#child.stderr ?? null;
+  }
+
+  /** One line, then EOF. After this fd 0 of the child is a pipe at end-of-file, so a grandchild that
+   * inherits it reads nothing and needs no guard. */
+  async #hello(): Promise<void> {
+    const line = JSON.stringify({ ...this.opts.hello, channelToken: this.opts.link.token }) + "\n";
+    try {
+      const w = this.#child.stdin.getWriter();
+      await w.write(new TextEncoder().encode(line));
+      await w.close();
+    } catch { /* died before reading it; #watch reports that */ }
+  }
+
+  /** Plain stdout — the child's own writes and every grandchild that inherited it — as `output` lines. */
+  async #readOutput(): Promise<void> {
+    const dec = new TextDecoder();
+    const reader = this.#out = this.#child.stdout.getReader();
+    let carry = "";
+    const line = (text: string) => this.opts.onEvent({ event: "output", text: text + "\n" });
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        carry += dec.decode(value, { stream: true });
+        let nl: number;
+        while ((nl = carry.indexOf("\n")) >= 0) {
+          line(carry.slice(0, nl));
+          carry = carry.slice(nl + 1);
+        }
+      }
+    } catch { /* cancelled on kill */ }
+    if (carry) line(carry);
+  }
+
+  /**
+   * LIVENESS: the process exited AND its socket has closed — the second so every frame it sent before
+   * dying is delivered before the death is. Not stdout EOF, which is what it used to be: a grandchild
+   * that inherits stdout holds that pipe open after the repl is gone, and the death went unreported.
+   */
+  async #watch(): Promise<void> {
+    try {
+      this.#exitCode = (await this.#child.status).code;
+    } catch { /* a rejected status still means the process is over, which is all this waits for */ }
+    this.opts.link.abandon();
+    await this.opts.link.closed;
+    // Anyone awaiting an exec must hear about it, or a killed repl leaves its caller waiting.
+    this.opts.onEvent({ event: "result", error: "repl died" });
+  }
+
+  send(req: unknown): void {
+    this.opts.link.send(req);
+  }
+  async kill(scan?: ProcScan): Promise<number[]> {
+    // Descendants FIRST, and collected BEFORE the kill: once the repl's `deno` is gone the parent links
+    // are rewritten to init and the tree that identifies its children no longer exists.
+    //
+    // This is the whole of the leaked-repl-subprocess-trees fix. A subprocess started by repl code and
+    // still running at quit used to SURVIVE loom: this killed the `deno` child and reaped it, and nothing
+    // walked below it, so `sh("sleep 3671")` without an await was reparented to init and outlived the
+    // session. `ShellWorker.dispose()` had this walk for exactly the same reason; the repl path did not.
+    const doomed = await descendants(this.#child.pid, scan);
+    // The socket BEFORE the SIGKILL. The other order — kill, then close a socket whose peer is already
+    // dead — left Deno busy ~15 s after close() returned: a harness that did not call `Deno.exit` sat
+    // there (measured 15.2 s; closing first, 0.37 s). tests/hang_backstop_test.ts holds it.
+    this.opts.link.abandon();
+    try {
+      this.#child.kill("SIGKILL");
+    } catch { /* already dead */ }
+    killAll(doomed);
+    try {
+      await this.#child.status;
+    } catch { /* a rejected status still means the process is over, which is all this waits for */ }
+    // A grandchild outside the tree (a daemon) may still hold stdout open; stop reading it.
+    this.#out?.cancel().catch(() => {});
+    // The pids, RETURNED: the shutdown record wants "+2 procs" beside the repl's own pid and this is the
+    // only place that knows them. Observability only — nothing about the killing changed.
+    return doomed;
+  }
+}

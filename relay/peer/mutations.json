@@ -1,0 +1,162 @@
+{
+  "tests": [
+    "tests/relay_peer_crypto_test.ts",
+    "tests/relay_peer_test.ts",
+    "tests/relay_peer_http_test.ts",
+    "tests/relay_peer_key_test.ts",
+    "tests/relay_client_test.ts",
+    "tests/relay_peer_page_test.ts"
+  ],
+  "mutations": [
+    {
+      "id": "M01",
+      "note": "the sealed-frame length check deleted, so a frame shorter than its tag is opened",
+      "file": "relay/peer_crypto.ts",
+      "old": "      if (sealed.length < BROWSER_TAG_BYTES) {",
+      "new": "      if (false) {",
+      "expect": [
+        "a cut tag are all refused"
+      ]
+    },
+    {
+      "id": "M02",
+      "note": "the frame key is derived from a DIFFERENT transcript label, so the two ends disagree",
+      "file": "relay/peer_crypto.ts",
+      "old": "const KEY_INFO = new TextEncoder().encode(\"loom-relay-frame-key-v1\");",
+      "new": "const KEY_INFO = new TextEncoder().encode(\"loom-relay-frame-key-v2\");",
+      "expect": [
+        "the key comes from the SAME bytes on both ends"
+      ]
+    },
+    {
+      "id": "M03",
+      "note": "the stream is opened BEFORE the claim, so an answer arriving during open() has nowhere to go",
+      "file": "relay/stream.ts",
+      "old": "    claim?.(sender);\n    this.emit(stream, \"open\");",
+      "new": "    this.emit(stream, \"open\");\n    claim?.(sender);",
+      "expect": [
+        "a device that answers in the wrong grammar"
+      ]
+    },
+    {
+      "id": "M04",
+      "note": "the default chunk raised past one frame - the constant the page uses is pinned by its own test",
+      "file": "relay/peer_http.ts",
+      "old": "export const CHUNK_BYTES = 64 << 10;",
+      "new": "export const CHUNK_BYTES = 8 << 20;",
+      "expect": [
+        "the chunk the page actually uses is the value measured"
+      ]
+    },
+    {
+      "id": "M05",
+      "note": "a drop with a half-read answer reported as RETRYABLE, so a prefix would be replayed",
+      "file": "relay/peer_http.ts",
+      "old": "      const err = entry.head === null ? linkGone(why) : tunnelRefused(",
+      "new": "      const err = entry.head === null ? linkGone(why) : linkGone(",
+      "expect": [
+        "a drop with an answer half-read ERRORS the body"
+      ]
+    },
+    {
+      "id": "M06",
+      "note": "the pinned device key check deleted, so any device's hello is accepted",
+      "file": "relay/protocol.ts",
+      "old": "    if (pinned !== null && hex(pinned) !== hex(hello.deviceKey)) {",
+      "new": "    if (false) {",
+      "expect": [
+        "a hello from a device this phone did not pin is refused"
+      ]
+    },
+    {
+      "id": "M07",
+      "note": "the handshake freshness window dropped, so a replayed hello establishes a second session",
+      "file": "relay/protocol.ts",
+      "old": "    if (this.window.has(hello.nonce)) {",
+      "new": "    if (false) {",
+      "expect": [
+        "a replayed hello is refused"
+      ]
+    },
+    {
+      "id": "M08",
+      "note": "a forward clock jump counts in full, so a phone waking after an hour looks long dead",
+      "file": "relay/clock.ts",
+      "old": "    if (step > 0) this.mono += Math.min(step, this.maxStepMs);",
+      "new": "    if (step > 0) this.mono += step;",
+      "expect": [
+        "a clock that jumps can neither kill a live link"
+      ]
+    },
+    {
+      "id": "M09",
+      "note": "the device key accepted at any length, so a truncated key pins something unpinnable",
+      "file": "relay/peer_key.ts",
+      "old": "const RELAY_KEY = /^[A-Za-z0-9_-]{43}$/;",
+      "new": "const RELAY_KEY = /^[A-Za-z0-9_-]{1,}$/;",
+      "expect": [
+        "the line a person pastes is the config's own line"
+      ]
+    },
+    {
+      "id": "M10",
+      "note": "the claim guard deleted: an opener that forgets the claim reports the wrong failure",
+      "file": "relay/peer_http.ts",
+      "old": "    if (!claimed) {\n      stream.reset();\n      throw tunnelRefused(\"the opener did not claim the stream before opening it\");\n    }",
+      "new": "    if (!claimed) {\n      stream.reset();\n      throw linkGone(\"there is no handshaken link to ask on\");\n    }",
+      "expect": [
+        "an opener that forgets the claim fails loudly"
+      ]
+    },
+    {
+      "id": "M11",
+      "note": "the root-cause fix removed: the served page is written exactly as it arrived (run as a whole-file run of tests/relay_peer_page_test.ts: 26 passed at baseline)",
+      "file": "relay/peer/main.ts",
+      "old": "writeDocument(freshScripts(text, held.writes + 1));",
+      "new": "writeDocument(text);",
+      "expect": [
+        "a page written again names its own script differently"
+      ]
+    },
+    {
+      "id": "M12",
+      "note": "the marker does not move: every write names a page script the same (run as a whole-file run of tests/relay_peer_page_test.ts: 26 passed at baseline)",
+      "file": "relay/peer/main.ts",
+      "old": "writeDocument(freshScripts(text, held.writes + 1));",
+      "new": "writeDocument(freshScripts(text, 1));",
+      "expect": [
+        "a page written again names its own script differently"
+      ]
+    },
+    {
+      "id": "M13",
+      "note": "the quiet sweep deleted: a page that never asks for anything is never mentioned (run as a whole-file run of tests/relay_peer_page_test.ts: 26 passed at baseline)",
+      "file": "relay/peer/main.ts",
+      "old": "if (held.showing !== null && client.ready) {",
+      "new": "if (false && held.showing !== null && client.ready) {",
+      "expect": [
+        "a page that never asks for anything is said and written again"
+      ]
+    },
+    {
+      "id": "M14",
+      "note": "the sentence without the rewrite: said, and never written again (run as a whole-file run of tests/relay_peer_page_test.ts: 26 passed at baseline)",
+      "file": "relay/peer/main.ts",
+      "old": "held.inertTries++;\n          held.showing = null;",
+      "new": "held.inertTries++;",
+      "expect": [
+        "a page that never asks for anything is said and written again"
+      ]
+    },
+    {
+      "id": "M15",
+      "note": "the leash removed: a page that cannot come alive is written again forever (run as a whole-file run of tests/relay_peer_page_test.ts: 26 passed at baseline)",
+      "file": "relay/peer/main.ts",
+      "old": "if (held.inertTries < INERT_TRIES) {",
+      "new": "if (true) {",
+      "expect": [
+        "a page that never asks for anything is said and written again"
+      ]
+    }
+  ]
+}

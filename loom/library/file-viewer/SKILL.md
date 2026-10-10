@@ -1,0 +1,364 @@
+---
+name: file-viewer
+description: Read when someone asks to SEE or EDIT a file on screen in the loom web UI ("show me <file>", "let me edit <file>") rather than in the transcript — markdown rendered, code highlighted, a PDF, an image; text is editable and you hear when they save. A picture in your reply needs none of this: `![alt](path)`.
+---
+
+# `viewer`: one tool, the file is on the page, and the human can edit it
+
+    await startWorker.mcp("viewer", "deno", ["run", "-A", "<this dir>/viewer_mcp.ts", "--root", Deno.cwd()])
+    await workers.viewer.show({ path: "loom/session.ts" })              // editable: the human sees Edit
+    await workers.viewer.show({ path: "docs/plan.md", readonly: true }) // no Edit, saves refused
+    await workers.viewer.show({ path: "main.tex", line: 40 })           // scrolled to line 40
+
+The tab is already there (loomd registered the page when the server started); `show` puts the file on it
+and REVEALS the panel, and the result line carries the URL. `show` again and the page swaps to that file;
+`stopWorker("viewer")` and the app is gone from the tab strip, because an app lives exactly as long as its
+MCP server (`tracking:apps-register-themselves`).
+
+**For an IMAGE in your reply, skip the viewer**: `![alt](path)` is drawn full size in your lane of loomd's
+page, snapshotted as the reply lands. The viewer shows an image too, but it is for a file the human should
+READ or EDIT. (`attach(path)` is the other direction: a file in front of YOU, never the human.)
+
+## The flow, in Xiaohu's words (2026-09-25)
+
+"User clicks Edit to go to edit mode, clicks Save to go back to viewer mode, and the agent is notified
+automatically."
+
+| the human does | what happens                                                                                          |
+| -------------- | ----------------------------------------------------------------------------------------------------- |
+| (nothing)      | VIEW mode, the default: markdown rendered, source in CodeMirror read-only, a PDF, an image            |
+| **Edit**       | the SAME file becomes an editor in place: same CodeMirror, now editable; for markdown, the source     |
+| **Save**       | writes the file, returns to VIEW mode (markdown shows its new rendering), and you get the save notice |
+| Cmd/Ctrl-S     | writes and STAYS in edit mode — the mid-edit habit; a run of them is one notice per burst             |
+| **Cancel**     | back to view; with unsaved changes it ASKS inline (Discard / Keep editing) — never a silent discard   |
+
+In edit mode the header holds ONLY **Save** and **Cancel** — no hint line, no Close. Save's tooltip carries
+the Cmd/Ctrl-S fact. **Close** is in view mode only. The buttons are one group (`#actions`) that wraps as a
+unit at the right, and empty header spans take no room. The path is ONE line cut at the left (the full path
+is its tooltip); the type · size · lines facts never break inside a fact, and on a wide header not at all —
+when they cannot sit beside the path they drop to the row under it, with the buttons, rather than becoming a
+thin column (only a narrow header, under 32rem, breaks them, and only after a `·`). Measured in real Chrome
+on 2026-10-01 (`~/.loom/library/loomd-page-in-real-chrome/viewerhdr2_probe.js`) in every state — view,
+read-only, edit clean and dirty, short path and long — in the 420px panel, a 1000px panel, a top-level page
+at 1280 and at 390x844: the facts are one line everywhere but the 390px long-path edit header (broken once,
+after a `·`), and the header is 45-97px where the old one reached 411px for a long read-only path.
+
+PDFs and images have no edit mode. Text that cannot be edited safely is still SHOWN, with the reason where
+Edit would be: over 2 MiB (shown truncated — saving the start would delete the rest), or not valid UTF-8
+(saving would rewrite every byte that did not decode). A file shown with `readonly: true` simply has no
+Edit button and no sentence about it — the missing button says it (Xiaohu, 2026-10-01).
+
+## What you are told, and what to do about it
+
+    notifications/app/saved   the human SAVED a file: its path, +/- lines, the line count now
+    notifications/app/closed  the human pressed CLOSE: {by: "user", reason, file, discarded} — the tab is
+                              gone and the server exits; `discarded` names a file whose unsaved edits they
+                              chose to throw away (so the disk is as it was), else null
+
+Pressing **Save** sends it at once; Cmd/Ctrl-S saves within 3s of each other are one notice
+(`--save-notice-ms` changes the window, `--no-save-notice` turns it off). **It costs a turn**: an idle
+interactive root is woken by it. That is the point — **anything you read of that file before the notice is
+stale; re-read it before you write it**, or your write undoes theirs.
+
+## What it refuses — for the page and for you alike
+
+| the case                                         | what happens                                                                                         |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `show` of a path outside `--root`                | refused (realpath on both sides, so `..` and a symlink out are the same answer)                      |
+| binary (a NUL in the first 8 KiB), a directory   | refused, named                                                                                       |
+| a PDF or image too big for one registration      | refused naming the limit, the file's size and what the page costs                                    |
+| a save to any path `show` did not serve EDITABLE | refused — another path, one shown `readonly`, one not editable. The app never picks a path           |
+| the file changed on disk since it was shown      | the SAVE is refused; the page offers **Reload from disk** or **Overwrite**, inline, and never picks  |
+| a save claiming a base this server never served  | refused                                                                                              |
+| your `show` while the page holds UNSAVED edits   | refused, nothing changes — ask the human to Save or Cancel. Same file (not readonly): the view moves |
+| a `#fragment` naming no heading in the file      | refused — the ids of its markdown headings are the anchors, and nothing else is                      |
+
+**A REFUSAL IS WRITTEN TWICE, because it has two readers** (t20261009-201706-c56d). You read the tool
+result and can run `ls`, call show again, copy a file into the workspace or restart the app with another
+`--root`; the HUMAN reads the page's status line verbatim, and a click on a broken markdown link lands
+there — so "Check the path with `ls` and call show again" would be shown to somebody who cannot. Each
+refusal therefore carries a human sentence as well (`Refused.human` in `files.ts`), and the boundary that
+hands it over picks the voice: the tool result gets yours, and every `error`/`save_refused` frame gets
+theirs. What the human is told is shorter and never names a verb they do not have.
+
+Saves are atomic: a temp file in the same directory, the original's mode, then `rename`.
+
+## Unsaved changes are visible, and survive the panel going away
+
+A `●` and `(unsaved)` beside the path, `*` in the page title, and **`main.tex*` in loomd's tab strip** —
+the app `title`, which is just the file (loomd names the app in the tab's tooltip, `viewer — main.tex`),
+re-registered on each dirty/clean change as a RENAME (same bytes, so loomd keeps
+the version and the panel does not reload). The strip polls every 3s, so the star lags by up to that.
+
+A standalone tab asks before leaving (`beforeunload`). **The panel frame cannot ask** — loomd's iframe
+sandbox has no `allow-modals` — so the page keeps a DRAFT in localStorage while dirty, and showing the file
+again offers **Restore** (in edit mode, on the base it was made against, so a file that moved since is a
+conflict you are shown) or **Discard**. The key is `app:<workspace>:viewer:draft:<path>` — the per-app
+prefix, never `loom.`, which is loomd's own (`docs/tracking/features/open/apps-for-non-trivial-uis.md`, G).
+A failed draft write is SAID on the page.
+
+## Where the bytes travel, and the budget
+
+The page is `index.html`, `app.js`, `code.js` and the vendored CodeMirror bundle. **A text file travels
+over the app socket** (`show` to the page, `save` back), so it never competes with the bundle for loomd's
+16 MiB `MAX_APP_BYTES`, and showing another text file re-registers only as a RENAME (the tab title): the
+panel is relabelled, not reloaded. **A PDF or an image is an asset** (the browser loads it from a URL), and
+its registration LEAVES OUT the bundle, so the file gets the whole cap bar a 64 KB page (15.94 MiB).
+**A picture INSIDE a markdown file is neither**: it rides the socket with the file, inlined into the html
+as a data: URL, because a `src` would be a request to loomd for a file it has never heard of — see "A
+picture in a document is read by the SERVER" below.
+
+**CodeMirror loads only for text.** `app.js` has no static import; the first text file it is shown calls
+`import("./code.js")`, whose one static import is `./codemirror.js`. A PDF or an image never loads it — and
+could not, since its registration does not carry it. Measured 2026-10-09: the page is 817,829 bytes with the
+bundle (5% of the cap), 65,436 without it.
+
+## One highlighter, both modes
+
+Source in VIEW mode is CodeMirror, read-only, so pressing Edit does not change a colour — it only makes
+the same editor editable. Fenced code in rendered markdown is coloured by the same grammars and style
+(`highlightCode` in `code.js`); the server sends a fence as escaped text in `<pre class="fence" data-lang>`.
+The viewer's own ~200-line regex highlighter is gone. Markdown RENDERING stays on the server (`render.ts`,
+the shared parser `loom/markdown/parse.js`), so the page is handed finished, escaped HTML.
+
+Lezer grammars: TypeScript/JavaScript/TSX/JSX, JSON, Python, Markdown, CSS, HTML, YAML, Rust, Go.
+CodeMirror's legacy stream modes: shell (`.sh .bash .zsh`, `.bashrc` …), TOML, **LaTeX** (`.tex .sty .cls
+.ltx`) — there is no maintained MIT Lezer grammar for those three (`codemirror-lang-latex` is AGPL-3.0,
+which cannot be vendored into loom). Anything else shows as plain text, still editable.
+
+## Long lines: prose wraps, code scrolls
+
+Plain text (anything without a grammar above: `.txt`, `.log`, a bare `LICENSE`) and markdown SOFT-wrap at
+the panel's edge; every file with a grammar keeps one screen line per line and scrolls sideways, because
+indentation and column alignment are how code is read (Xiaohu, 2026-09-29: "when using the file viewer to
+edit a text or md file, long lines should wrap"). It is CodeMirror's `EditorView.lineWrapping` — a class on
+the content, `white-space: break-spaces` — so it is visual only: the document, the cursor, undo and the
+saved bytes are exactly what was typed. It follows the FILE, not the mode (`wraps(path)` in `code.js`), so a
+`.txt` looks the same in view and edit; rendered markdown in view is not the editor and is unchanged.
+Measured in Chrome at 1280×800 and 390×844: a 400-character markdown line wraps with `scrollWidth ==
+clientWidth`, a click mid-line and typing splices into it, Cmd-Z restores it exactly, and the saved file is
+byte-identical to the editor with the same newline count; the same line in a `.ts` stays one row and
+scrolls (`viewer_wrap_probe.js`).
+
+## The files here
+
+    viewer_mcp.ts          the server: registration, the `show` tool, the page's events, the save notice
+    files.ts               the workspace check, read-for-show (and whether it may be edited), the conflict
+                           check, the atomic write, the +/- count, and the pictures a document names
+                           (`inlineImages`). Pure of MCP and of sockets — it reads files, nothing else
+    render.ts              markdown to HTML, each heading carrying the id that makes it an anchor
+                           (`renderDoc` returns the html and the ids from one walk). Pure; its one import
+                           is the shared parser
+    page/index.html        the shell, one <link> to loomd's palette, and the CSS that spends its variables
+    page/app.js            the socket, the modes, dirty tracking, the draft, the inline questions, PDF/image
+    page/code.js           CodeMirror: languages, loomd's colours, the one editor, fence highlighting
+    page/codemirror.js     CodeMirror 6, VENDORED: one ESM bundle, ~735 KB, versions pinned in its header
+    page/codemirror.LICENSE.txt   the MIT licence of every bundled package
+    vendor/                package.json + lock (exact versions), entry.js, build.sh
+
+**Why vendored, not a CDN:** an app page is served from loomd's own origin, so a CDN script would run with
+loomd's origin (and its cookie), and a CDN does not work offline. **To bump it:** edit the versions in
+`vendor/package.json`, `npm install --package-lock-only` there, then
+`sh loom/library/file-viewer/vendor/build.sh`.
+
+## The protocol between the page and the server
+
+    page -> server   ready {}                        a fresh page: the current file, a text file fresh from disk
+                     reload {}                       "Reload from disk" after a conflict: the same, fresh
+                     save {path, text, base, force?, done?}   base = the hash served; done = the Save button
+                     dirty {path, dirty}             on every change of unsaved-ness
+                     close {discard}                 the Close button; discard = the human agreed to lose edits
+                     gone {}                         pagehide: this page is leaving; its dirty flag goes with it
+                     open {href}                     a CLICK on a markdown link: the href as it was drawn, `#fragment`
+                                                     included
+                     (every frame also carries `page`, the page's own id, minted once per load)
+    server -> page   show {kind, path, display, text, hash, html?, editable, noEdit, truncated, line, version}
+                     saved {hash, bytes, lines, html?} | save_refused {conflict, reason} | goto {line} | error
+                     goto_anchor {anchor, path}      scroll the rendering to that heading id — the ONE frame that goes
+                                                     to the page that asked, not to every page (`openLink`)
+                     close_refused {path, reason}    a page reported unsaved edits and discard was not set
+
+**Close** is shown in VIEW mode only, after Edit, and closes at once (`ch.close`: notify, unregister,
+exit). A page cannot be dirty in view mode — dirty is set only while editing, and Cancel (which asks) and a
+landed Save are the ways out — so the page itself never asks. A draft kept by a closed panel is not a dirty
+buffer: it is offered on the next show, and a Close keeps it. The server still refuses a plain `close`
+while ANY page reported dirty, because one close ends the viewer for every page — another tab may be the
+dirty one. The flag is PER PAGE (`dirtyPages`, keyed by the `page` id): a page's entry goes when that page
+reports clean, saves, reloads, or says `gone` on pagehide (a closed tab's text lives on only as its draft,
+so it must not block Close); every entry goes when the last page leaves. A tab that dies without a `gone`
+(a crash) leaves its entry until then: one question on Close (never a silent discard), and your `show` of
+another file refused. The page that pressed Close is asked (Close and discard / Keep it open), and its
+answer sends `discard: true`.
+
+Every request carries an `id` and every answer echoes it, because loomd broadcasts a player's frame to every
+browser on the app: a second tab must not take another tab's `saved` as its own — and a tab with unsaved
+edits ignores another tab's `show`.
+
+## A markdown link: what a click does, and the ONE way out of the frame
+
+`render.ts` draws a link as `<a data-href="..." title="...">` — **no `href` at all**, and that is the fix of
+2026-10-09 (card t20261009-184950-2ba3). The reason is the frame this page is served into: loomd's panel is
+an iframe with `sandbox="allow-scripts allow-forms allow-same-origin"`, and a press on an href inside that
+frame navigates the FRAME ITSELF — MEASURED in headless Chrome against exactly that sandbox, a relative
+href and an absolute one alike — after which nothing in the panel brings the page back (the tab strip does
+not reload a frame it already has). The measurements are in
+`loom/library/loom-app-frame-navigation/MEMORY.md`; the task board's page was fixed the same way one card
+earlier.
+
+So the url travels in `data-href`, where no browser will ever follow it, and a CLICK is a message to this
+server (`open`, above):
+
+- **a relative href** is resolved against THE FILE ON SHOW — its own directory, so `../loom/x.md` written in
+  `docs/a.md` means `loom/x.md` — through the same realpath check `show` makes, and that file is then shown
+  here. A link can never become a file browser for the disk.
+- **a `#fragment`** is the document addressing ITSELF, and the one click that opens nothing: every markdown
+  heading carries the id `render.ts` minted for it (`#why`, `#why-1` for a repeat), the SERVER checks the
+  fragment against THOSE ids — it is where they were minted, exactly as it is where a link's path is
+  resolved — and answers `goto_anchor`, which makes the page scroll to that heading. In place: no frame
+  moves, no location is written, and the second tab of the same file keeps its own place, because the
+  answer goes to the page that asked. A fragment naming no id is refused, and says so. (Until
+  2026-10-09 this was the refusal: headings had no ids, so `[toc](#x)` reported "no anchors to jump to" —
+  card t20261009-201706-c56d.)
+- **a URL or a `mailto:`** is REFUSED, and the page prints the reason: it names the way out,
+  **loomd ↗ ("Open in Tab")**, which loads this app in a REAL tab, where a link is an ordinary link. The
+  pointer is in every link tooltip too, so it is on the page before the click.
+- **a url the allowlist refused** (`javascript:`, `data:`, `file:`, `vbscript:`) is drawn with an empty
+  `data-href` and no underline: nothing is sent anywhere, and the page says so.
+- **a picture** (`![](shot.png)`) is not a click at all: the server reads it out of the workspace and
+  hands the bytes over inside the html, so it draws where it is named (see the section below).
+- links INSIDE the rendered text are the only clickable thing in view mode; in edit mode the source is what
+  is on screen and there is nothing to click.
+
+A click costs NO TURN and wakes nobody: a human opening another file is a read. It IS refused, exactly as
+`show` is, while any page holds unsaved changes — the page prints that reason too.
+
+## A picture in a document is read by the SERVER, through the link's own gate
+
+`![alt](shot.png)` used to draw a broken image: `render.ts` emitted `<img src="shot.png">`, the page is
+served by LOOMD, so the browser asked loomd for `/a/<ws>/app/<viewer>/shot.png` — and the picture is a file
+in the WORKSPACE, which is not an app asset and not a route. The page cannot fetch it either: it holds no
+path and has no route of its own. What the page IS handed is the html, so that is where the bytes go now
+(t20261009-201706-c56d): the renderer draws a workspace-relative picture as `<img data-src="shot.png">`, a
+url nothing follows, and the SERVER replaces it with `<img src="data:image/png;base64,…">` before the frame
+is sent (`inlineImages` in `files.ts`).
+
+- **the same gate as a link**: the path is resolved against the file the picture is named in and passed
+  through `resolveInWorkspace`, so a `..`, a symlink out, or an absolute path outside the workspace reads
+  nothing — a document cannot become a file browser for the disk either.
+- **what cannot be filled in keeps NO `src`**: not there, outside the workspace, not a regular file, not a
+  kind an `<img>` draws (png, jpg, gif, webp, svg), or past the caps — 2 MiB for one picture, 8 MiB for one
+  document's worth — so the browser draws the alt text where the picture would be, and the reason is in the
+  tag's `title`. Nothing is silent and nothing is invented.
+- **an absolute url is left alone** (`https://…`), because that is the browser's own to fetch, and a url the
+  allowlist refused keeps the empty `src` it always had.
+
+The cost is the frame: base64 is 4/3 of the bytes, and they travel over the app socket with the file (a
+text file is not in the registration). A document whose pictures are past the caps shows the reason instead
+— the fix for the common case, which is the diagram beside the prose.
+
+## It does NOT tell you when nobody is looking, and no shipped app does
+
+`notifications/app/idle` is opt-in per app and off by default — a generic app asks with
+`export const notifyWhenIdle = true` in its rules. **This app declares `NOTIFY_WHEN_IDLE = false`** (a
+constant in `viewer_mcp.ts`, because there is no rules module here: this server IS the app), so a departure
+produces one line in its log and nothing in your context.
+
+**It asked for one day, and the day is why this section exists.** The argument was that a viewer's cost IS a
+held process, so "nobody is looking" is exactly when its owner should stop it. Xiaohu, 2026-09-24: "or the
+fileview still notifies the agent when no-one is viewing? If so, why do we want the file viewer to notify?"
+The argument fails three ways:
+
+- **the signal cannot be interpreted.** A tab switch, a folded panel, a reload and walking away are all zero
+  browsers. loomd names the one departure it causes itself; nothing else announces anything.
+- **the cost it protects is trivial** — one process of tens of MB, in a session that lasts hours, and every
+  app dies with the session anyway.
+- **each notice costs you a TURN** whose most obvious action is to stop something the human is still reading.
+  That was watched happening.
+
+So: **when you want to know whether anybody is there, ask.** `/a/<id>/apps` reports `viewers` per app
+(that is what the panel's tab strip reads), and `stopWorker("viewer")` is yours to call when YOU are done
+with the file — not something to be prompted into. The flag itself stays in the design
+(`building-a-loom-app/`) for an app that really does hold something expensive: a paid stream, a GPU job.
+
+**A `show` result says that one thing in its last sentence, and the sentence is `channel.watching()`'s** —
+the same three states `state()` reports, asked once and in one place (t20261009-193432-d5f1). With no page
+in front of the app it ends ". No page is open: it will show this file as soon as one is."; with nothing
+having spoken AT ALL it ends ". No page has spoken to this app yet: it will show this file as soon as one
+connects." — `undefined` is not "nobody", it is UNKNOWN, and the two are worth telling apart in a result you
+read. Until 2026-10-09 the sentence was built from `toBrowsers`'s return value, which answers whether there
+was a SOCKET to push on: the channel redials, so that was silent exactly when it had something to say.
+
+What you ARE still told is `notifications/app/closed` — the channel could not be re-established at all after
+three redials, so nothing this app shows can reach a browser. That one is unambiguous, and it names the verb
+that reclaims the process.
+
+## Its colours are LOOMD'S, and that is the whole of the theming
+
+    <link rel="stylesheet" href="/theme.css">     <!-- loomd/theme.ts, served above the cookie gate -->
+
+That one line is the opt-in, and this page holds **no palette, no hex code and no media query asking the
+browser which theme it is in**. It held all three until 2026-09-24, defaulting light while loomd defaults
+dark, and Xiaohu's first file came up DARK inside a light panel. Both surfaces "followed the system" — but
+a framed document does not see the system: **Firefox gives a nested document the embedder's used colour
+scheme as its preference**, and loomd's panel was declaring itself dark-only in a stray line under its own
+`color-scheme: dark light`. Chromium propagates nothing, so the mismatch was invisible in one browser and
+instant in the other. Measured both ways with the real bytes.
+
+So an app does not guess: it links loomd's variables and spends them. The token classes map onto the four
+loomd publishes for its own code blocks — `--str`, `--kw`, `--num`, `--fn` — plus `--dim` for a comment,
+with `--line` for every rule and `--panel` for the gutter and code backgrounds. `tests/app_viewer_test.ts`
+fails if a palette comes back here, if the link goes, or if loomd renames a variable this page uses.
+
+## Two things that are awkward, and a reader should know before editing
+
+1. **The channel comes from the OTHER library entry.** `../building-a-loom-app/channel.ts` is the app
+   channel protocol — registration and its `reveal` flag, the player socket, the clean-close redial, the
+   retry ladder, the log, the unmount — shared with `app_mcp.ts`, so a protocol change is one edit
+   (2026-09-25, `tracking:one-channel-two-apps`). This file copied ~120 lines of it until then, which is
+   what made the same fix land twice three times in one evening. What it costs, and it is the awkward part:
+   **this folder is no longer copyable on its own** — mount the viewer from the library where it stands, or
+   take `channel.ts` with it.
+2. **A PDF does not render in the panel in Chrome, and no change to this app can make it.** See the
+   section below; it is the one thing the app promises that it cannot always deliver.
+
+## A PDF in the panel: what renders where, measured
+
+The header and the bytes are right — `contentType` in `loomd/apps.ts` has had a `pdf` entry since
+2026-09-24, so the asset arrives as `application/pdf` and the element loads the asset URL directly. What
+is left is the SANDBOX. loomd frames an app with
+
+    <iframe id="appframe" title="app" sandbox="allow-scripts allow-forms allow-same-origin">
+
+and a sandboxed browsing context has the **sandboxed plugins flag** set. There is no token in the HTML
+spec that unsets it, and Chrome's PDF viewer is a plugin (PDFium via MimeHandlerView). Measured
+2026-09-24 with a real loomd, a real registration and a real PDF, in Chrome 153 and Firefox 152:
+
+| element    | Chrome, in the panel                  | Firefox, in the panel     | either, standalone tab |
+| ---------- | ------------------------------------- | ------------------------- | ---------------------- |
+| `<embed>`  | **empty box**, only a console message | **empty box**, no message | renders                |
+| `<iframe>` | broken-document icon                  | **renders** (pdf.js)      | renders                |
+
+Chrome's console says `Failed to load '...' as a plugin, because the frame into which the plugin is
+loading is sandboxed`, and the bytes are never even requested. Nothing is visible on the page, which is
+why the report that started this read "file viewer does not work for pdf files" with no error quoted.
+
+So the page uses an `<iframe>` — the only element that renders in the panel at all — and when it is
+FRAMED it shows one dim line saying a PDF may not render here, with this page's own URL to open in a tab.
+That line is **text and not a link**: the same sandbox grants no `allow-popups`, so a `target=_blank`
+click from inside the frame is blocked (measured with a real trusted click; Chrome logs the refusal and
+opens nothing). The URL is the one `show` already hands back to the agent, and a click on THAT — in
+loomd's own page, outside the frame — is the working way to a tab.
+
+Relaxing the sandbox for app frames, or giving an app a capability that relaxes its own frame, would make
+Chrome render it in the panel. Both are policy decisions about every app and neither is this app's to
+take.
+
+## Proof
+
+`tests/app_viewer_test.ts` (the app mounted on a real loomd: rendering, escaping, the rename, the PDF with
+no bundle, refusals, truncation, the palette), `tests/app_viewer_edit_test.ts` (files.ts as functions —
+including the pictures a document names and the two voices of a refusal; the server against a fake bridge —
+saves, conflicts, readonly, the notice, a `#fragment` click; the page's modes against a fake DOM — including
+the scroll a `goto_anchor` makes, and that only the page that asked moves),
+and a real-Chrome session: `~/.loom/library/loomd-page-in-real-chrome/viewer_probe.js` (and
+`viewer_wrap_probe.js` for the soft wrap).

@@ -1,0 +1,8 @@
+{"role":"assistant","content":[{"type":"text","text":"Plan: the brief says - Answer with `await workers.get(p.id).stdin(JSON.stringify({value: n*2}) + \"\\n\")`. Starting the worker now."}]}
+{"role":"assistant","tool_calls":[{"function":{"name":"repl_run","arguments":"{\"code\":\"await workers.shell(\\\"p\\\",\\\"deno run -A partner.ts\\\")\"}"}}]}
+{"role":"assistant","tool_calls":[{"function":{"name":"wait","arguments":"{}"}}]}
+{"role":"assistant","tool_calls":[{"function":{"name":"repl_run","arguments":"{\"code\":\"await partner.stdin(JSON.stringify({value: 14}) + \\\"\\\\n\\\");\"}"}}]}
+{"role":"assistant","tool_calls":[{"function":{"name":"wait","arguments":"{}"}}]}
+{"role":"assistant","tool_calls":[{"function":{"name":"repl_run","arguments":"{\"code\":\"await partner.stdin(JSON.stringify({value: 26}) + \\\"\\\\n\\\");\"}"}}]}
+{"role":"assistant","tool_calls":[{"function":{"name":"wait","arguments":"{}"}}]}
+{"role":"assistant","tool_calls":[{"function":{"name":"repl_run","arguments":"{\"code\":\"await partner.stdin(JSON.stringify({value: 58}) + \\\"\\\\n\\\");\"}"}}]}

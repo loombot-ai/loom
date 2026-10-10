@@ -1,0 +1,93 @@
+# RELEASING LOOM: push a tag whose name is a version, and this builds every platform, RUNS what it can run,
+# checksums it and attaches it to a GitHub Release. The `package` task does the work; this file only decides
+# WHERE each target is built, because that is what decides whether the artifact can be VERIFIED — a binary
+# nobody ran is not a release (tools/package.ts says so, and skips a cross target for the same reason).
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+# contents:write is what `gh release create` and `gh release upload` need, and forgetting it is the classic
+# way this job fails AFTER a six-minute build.
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      # One platform failing must not cancel the others: a release with three of four artifacts is salvageable,
+      # one where the fourth was killed by a sibling is not.
+      fail-fast: false
+      matrix:
+        include:
+          # RUNNERS, checked against actions/runner-images on 2026-09-30 rather than remembered: macos-13 is
+          # RETIRED, and macos-15-intel is the Intel macOS runner. The host target is the one that gets run, and
+          # deno task package verifies exactly that one — so each row below chooses a machine that can run what
+          # it builds.
+          - target: x86_64-apple-darwin
+            os: macos-15-intel
+          - target: aarch64-apple-darwin
+            os: macos-15
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-24.04-arm
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      # PINNED, not `deno-version: v2.x`: a compiled binary embeds the runtime it was built with, so the
+      # release should be built by the compiler the tree was developed against (2.9.7 on the author's machine).
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.7
+      # THE TAG IS THE VERSION, and this is the only place the two can disagree. deno.json declares it, the
+      # binary prints what it embedded, and the artifact's name comes from it — so a tag that says v0.2.0 over
+      # a deno.json at 0.1.0 would ship a file called 0.2.0 whose --version says 0.1.0. Fail instead.
+      - name: the tag and deno.json must agree
+        run: |
+          declared=$(deno eval 'import c from "./deno.json" with { type: "json" }; console.log(c.version)')
+          tag=${GITHUB_REF_NAME#v}
+          test "$declared" = "$tag" || {
+            echo "tag $GITHUB_REF_NAME says $tag, deno.json says $declared" >&2
+            exit 1
+          }
+          echo "building $tag"
+      - name: build, verify and checksum
+        run: deno task package --target ${{ matrix.target }} --out dist
+      # The per-target SHA256SUMS is deliberately NOT uploaded: the publish job writes one file over every
+      # platform, and four files with one name would silently keep the last.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.target }}
+          path: dist/loom*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: release
+          merge-multiple: true
+      # The LICENCE travels WITH the artifact, not only with the repository: a binary downloaded from a
+      # release page and nothing else should still say what it may be used for. Copied before the sums, so it
+      # is covered by them.
+      - name: the licence travels with the artifacts
+        run: cp LICENSE NOTICE release/
+      - name: one SHA256SUMS over every artifact
+        run: cd release && sha256sum * > SHA256SUMS && cat SHA256SUMS
+      # --notes-file rather than --generate-notes: the changelog is hand-written on purpose, because 0.1.0 is
+      # the first public description of what loom is and a commit list is not that.
+      - name: create the release if the tag has none, then upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file CHANGELOG.md
+          gh release upload "$GITHUB_REF_NAME" release/* --clobber
+          gh release view "$GITHUB_REF_NAME" --json url,assets --jq ".url"

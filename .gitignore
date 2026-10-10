@@ -1,0 +1,27 @@
+.DS_Store
+*.log
+.env
+node_modules/
+workspaces/
+sandbox-runs/
+/tmp-loom/
+# `.loom/` is entirely local: sessions, run artifacts, logs, traces — and the workdir LIBRARY.
+#
+# The library was tracked until 2026-09-15, on the argument that an entry is source and wants
+# history for a score change to be attributable to an edit. Xiaohu's call, and the simpler one:
+# what an agent writes about working here is a local note, not a reviewed artifact. What SHIPS is
+# `loom/library/`, which is tracked and bounded by its own bar (AGENTS.md).
+.loom/
+__pycache__/
+
+# `wrangler dev` and `wrangler deploy` write their own state here, including the account id.
+# It is not a source file and it must never be committed: a deploy would leave it untracked
+# forever, and the one time somebody stages everything is the one time it lands.
+.wrangler/
+# Harbor trial output — one directory per `harbor run`, written to the repo root.
+# Generated, per-run, and it contains JSON that `deno fmt --check` then reports as
+# unformatted, so a gate goes red for anyone who has ever run a gym trial.
+jobs/
+# Release artifacts (`deno task package`): ~100MB per artifact, listed in `dist/SHA256SUMS`, and
+# embedded binaries are not something git should ever try to diff.
+dist/

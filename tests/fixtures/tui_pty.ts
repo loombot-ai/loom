@@ -1,0 +1,584 @@
+/**
+ * Drive the real loom TUI under a real pty and report what the SCREEN holds, as JSON.
+ *
+ * PORTED FROM PYTHON 2026-09-30 (it was `tui_pty_pyte.py`), because no test in this suite may need an
+ * interpreter the machine might not have. Three pieces of it are replaced by what the machine has:
+ *
+ *  - THE PTY IS macOS `script(1)`. Deno 2.9.7 has no pty API (`Object.keys(Deno)` is spawn and
+ *    friends), and `script` puts its child on a pty, feeds its own stdin to the pty, and hands the
+ *    pty's output back on stdout. It cannot be told a size, so the launcher runs `stty rows/cols`
+ *    INSIDE the pty before exec-ing loom: the size is then the pty's own, which is what loom reads
+ *    through the ioctl (COLUMNS/LINES in the environment are not consulted for it).
+ *  - THE LINE DISCIPLINE IS READ FROM OUTSIDE, with `stty -f /dev/ttysNNN -a` on the device the
+ *    launcher reports with `tty > tty`. `script`'s pty is not ours to `tcgetattr`, and raw mode must
+ *    be waited for: keys sent before it are line-disciplined and `\r` inserts a newline.
+ *  - THE SCREEN IS `@xterm/headless` (xterm.js's core, pure JS). It implements the alternate screen
+ *    NATIVELY — `?1049h`/`?1049l` — which is the whole reason the python file existed: plain pyte
+ *    treats them as a no-op, so under it the conversation never leaves the buffer and a test cannot
+ *    see whether `q` brought it back. The python version subclassed pyte to fake the mode; xterm
+ *    says `buffer.active.type === "alternate"`, and the report carries that verdict beside the
+ *    byte-level one.
+ *
+ * The assertions all live in the caller, as they did: this prints nothing, it returns the screen.
+ */
+import xtermModule from "@xterm/headless";
+import { fromFileUrl, join } from "@std/path";
+
+/** The patch of xterm's API this file touches: writing in, and reading the screen back out. */
+type Emulator = {
+  write(data: string, cb?: () => void): void;
+  buffer: {
+    active: {
+      type: string;
+      getLine(y: number): { translateToString(trimRight?: boolean): string } | undefined;
+    };
+  };
+};
+
+/**
+ * `@xterm/headless` is CommonJS, and Deno's analysis finds no named export in it: the module object
+ * arrives as the default export, so `Terminal` is taken off it here rather than imported by name.
+ */
+const Terminal = (xtermModule as unknown as {
+  Terminal: new (options: Record<string, unknown>) => Emulator;
+}).Terminal;
+
+export type Look = {
+  rows: string[];
+  text: string[];
+  prompts: number[];
+  last_prompt: number;
+};
+
+/** The input box draws a single guillemet. */
+const PROMPT = "»";
+const ESC = "\u001b";
+const SCRIPT = "/usr/bin/script";
+/** BSD `script` copies the whole session into this file too; it is the price of `-q`, and it is
+ * written inside the workdir, which the caller removes. */
+const TYPESCRIPT = "typescript";
+const TTY_FILE = "tty";
+
+/** The repo this fixture lives in — loom runs from here, never from the caller's cwd. */
+const root = fromFileUrl(new URL("../../", import.meta.url));
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const utf8 = (text: string) => new TextEncoder().encode(text);
+
+/** One word, quoted for the POSIX shell the pty runs before it execs the real command. */
+export function shq(word: string) {
+  return "'" + word.replaceAll("'", "'" + "\\" + "''") + "'";
+}
+
+/**
+ * A private-mode SET or RESET, with the modes as its parameters: `?1049h`, and any list 1049 is in.
+ *
+ * Composed from the named `ESC` rather than written as a literal, the same way `tests/suspend_test.ts`
+ * and `editor.ts` do it: ESC *is* the control character being matched, so a regex literal trips
+ * `no-control-regex` and a named constant says what the byte is where a lint ignore would not.
+ */
+const ALT_MODE = new RegExp(ESC + "\\[\\?([0-9;]*)([hl])", "g");
+const ALT_BACK = utf8(ESC + "[?1049l");
+const UP_ONE = utf8(ESC + "[1A");
+
+/** Where a needle sits in the stream, or -1. */
+function find(hay: Uint8Array, needle: Uint8Array): number {
+  outer: for (let i = 0; i + needle.length <= hay.length; i++) {
+    for (let j = 0; j < needle.length; j++) {
+      if (hay[i + j] !== needle[j]) continue outer;
+    }
+    return i;
+  }
+  return -1;
+}
+
+/**
+ * How many times a needle appears in the stream.
+ *
+ * `from` accumulates, and that is the whole of it: `find` answers in the coordinate space of the
+ * slice it was handed, so feeding `at + 1` of THAT slice back in loses the offset already walked and
+ * finds the same match again — an infinite loop the moment the stream holds two of them. Measured on
+ * the overlay's byte stream (which, with the bug it pins, holds 29 x `ESC[1A` after `?1049l`): the
+ * first version of this never returned.
+ */
+function count(hay: Uint8Array, needle: Uint8Array): number {
+  let n = 0;
+  for (let from = 0;;) {
+    const at = find(hay.subarray(from), needle);
+    if (at < 0) return n;
+    n++;
+    from += at + 1;
+  }
+}
+
+/**
+ * Whether this machine can drive a pty the way this harness does — and if it cannot, WHY, so the
+ * pty tests skip loudly rather than measuring nothing. The probe is the harness in miniature: let
+ * `script` run a shell on a pty, size the pty with `stty` from inside, and read the line discipline
+ * back from outside. Both are BSD spellings (`stty -f`; util-linux's `script` takes `-c` and
+ * util-linux's `stty` takes `-F`), which is where this port's portability ends: it is macOS-only
+ * until someone writes the other dialect, in the same shape.
+ */
+export async function ptySupport(): Promise<string | null> {
+  const dir = await Deno.makeTempDir({ prefix: "loom_pty_probe_" });
+  try {
+    const ttyFile = join(dir, TTY_FILE);
+    const child = new Deno.Command(SCRIPT, {
+      args: [
+        "-q",
+        join(dir, TYPESCRIPT),
+        "/bin/sh",
+        "-c",
+        "tty > " + shq(ttyFile) + "; stty rows 5 cols 20; stty size; sleep 5",
+      ],
+      cwd: dir,
+      stdin: "piped",
+      stdout: "piped",
+      stderr: "piped",
+    }).spawn();
+    const said: string[] = [];
+    const decoder = new TextDecoder();
+    const reading = (async () => {
+      const reader = child.stdout.getReader();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        said.push(decoder.decode(value));
+      }
+    })().catch(() => {});
+    // The shell sleeps at the end of the command so the pty is still ALIVE to be asked: the device
+    // and its line discipline are only readable while something holds it open.
+    const down = async () => {
+      try {
+        child.kill();
+      } catch {
+        // already gone
+      }
+      await child.status.catch(() => {});
+      await reading;
+      return said.join("");
+    };
+    let tty = "";
+    const deadline = Date.now() + 2000;
+    while (!tty && Date.now() < deadline) {
+      try {
+        tty = (await Deno.readTextFile(ttyFile)).trim();
+      } catch {
+        // not written yet
+      }
+      if (!tty) await sleep(50);
+    }
+    if (!tty.startsWith("/dev/")) {
+      return "this pty harness needs BSD script(1) (`script -q <file> <command...>`): `tty` never " +
+        "named a pty device — it said " + JSON.stringify((await down()).slice(0, 160));
+    }
+    const st = await new Deno.Command("stty", {
+      args: ["-f", tty, "-a"],
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    if (!st.success) {
+      return "this pty harness reads the line discipline with `stty -f <tty> -a` (util-linux spells " +
+        "it `-F`): " + tty + " refused — so raw mode cannot be waited for";
+    }
+    const answer = await down();
+    if (!answer.includes("5 20")) {
+      return "this pty harness sizes the pty with `stty rows/cols` run inside it, which did not take: " +
+        JSON.stringify(answer.slice(0, 160));
+    }
+    return null;
+  } catch (e) {
+    return "no pty to drive: " + (e instanceof Error ? e.message : String(e));
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+}
+
+type PtyOptions = {
+  /** What the pty's child runs in — loom keeps its session state under it. */
+  cwd: string;
+  cols: number;
+  rows: number;
+  /** argv of the command the pty runs, once `stty` has sized the terminal. */
+  argv: string[];
+  env?: Record<string, string>;
+};
+
+/**
+ * A real terminal, driven from outside: `script` owns the pty, we own its stdin and stdout, and an
+ * xterm parser holds the screen that the escapes add up to.
+ */
+export class Pty {
+  readonly #child: Deno.ChildProcess;
+  readonly #stdin: WritableStreamDefaultWriter<Uint8Array>;
+  readonly #term: Emulator;
+  readonly #cols: number;
+  readonly #rows: number;
+  readonly #ttyFile: string;
+  readonly #raw: Uint8Array[] = [];
+  #pending: Promise<void>[] = [];
+  #tty = "";
+  #reading: Promise<void> = Promise.resolve();
+  #closed = false;
+
+  private constructor(
+    child: Deno.ChildProcess,
+    stdin: WritableStreamDefaultWriter<Uint8Array>,
+    opts: PtyOptions,
+    ttyFile: string,
+  ) {
+    this.#child = child;
+    this.#stdin = stdin;
+    this.#cols = opts.cols;
+    this.#rows = opts.rows;
+    this.#ttyFile = ttyFile;
+    this.#term = new Terminal({ cols: opts.cols, rows: opts.rows, allowProposedApi: true });
+  }
+
+  static async open(opts: PtyOptions): Promise<Pty> {
+    const ttyFile = join(opts.cwd, TTY_FILE);
+    // `tty` and `stty` run INSIDE the pty, and before the exec: the size is the pty's own by then.
+    const line = "tty > " + shq(ttyFile) + "; stty rows " + opts.rows + " cols " + opts.cols +
+      "; exec " + opts.argv.map(shq).join(" ");
+    const child = new Deno.Command(SCRIPT, {
+      args: ["-q", join(opts.cwd, TYPESCRIPT), "/bin/sh", "-c", line],
+      cwd: opts.cwd,
+      env: { ...Deno.env.toObject(), ...opts.env },
+      stdin: "piped",
+      stdout: "piped",
+      stderr: "piped",
+    }).spawn();
+    const pty = new Pty(child, child.stdin.getWriter(), opts, ttyFile);
+    await pty.#findTty(3);
+    pty.#read();
+    return pty;
+  }
+
+  /** The device `tty` reported. Without it the line discipline cannot be read at all. */
+  async #findTty(seconds: number) {
+    const deadline = Date.now() + seconds * 1000;
+    while (Date.now() < deadline) {
+      try {
+        const tty = (await Deno.readTextFile(this.#ttyFile)).trim();
+        if (tty.startsWith("/dev/")) {
+          this.#tty = tty;
+          return;
+        }
+      } catch {
+        // not written yet
+      }
+      await sleep(50);
+    }
+    throw new Error(
+      "the pty never said which device it is (`tty` wrote nothing to " + this.#ttyFile + ")",
+    );
+  }
+
+  /** Everything the pty says as it says it: bytes for the escape scans, text for the screen. */
+  #read() {
+    const reader = this.#child.stdout.getReader();
+    const decoder = new TextDecoder();
+    this.#reading = (async () => {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        this.#raw.push(value);
+        const text = decoder.decode(value, { stream: true });
+        if (text) {
+          this.#pending.push(new Promise<void>((resolve) => this.#term.write(text, resolve)));
+        }
+      }
+    })().catch(() => {
+      // the pty went away; the report is whatever arrived before it did
+    });
+  }
+
+  /** xterm parses on its own schedule: the screen is true only once everything fed has been parsed. */
+  async #settle() {
+    while (this.#pending.length) {
+      const queued = this.#pending;
+      this.#pending = [];
+      await Promise.all(queued);
+    }
+  }
+
+  /** Every byte the pty has said, in one buffer. */
+  #all(): Uint8Array {
+    let total = 0;
+    for (const chunk of this.#raw) total += chunk.length;
+    const out = new Uint8Array(total);
+    let at = 0;
+    for (const chunk of this.#raw) {
+      out.set(chunk, at);
+      at += chunk.length;
+    }
+    return out;
+  }
+
+  /** The rows the screen holds — trailing blanks off, exactly as pyte's `display` was read. */
+  async rows(): Promise<string[]> {
+    await this.#settle();
+    const buffer = this.#term.buffer.active;
+    const out: string[] = [];
+    for (let y = 0; y < this.#rows; y++) out.push(buffer.getLine(y)?.translateToString(true) ?? "");
+    return out;
+  }
+
+  /** Does any row say this? */
+  async someRow(has: (row: string) => boolean): Promise<boolean> {
+    return (await this.rows()).some(has);
+  }
+
+  /** What the screen holds: the rows, the non-blank ones, and where the input box is. */
+  async look(): Promise<Look> {
+    const rows = await this.rows();
+    const prompts = rows.map((row, y) => (row.trimStart().startsWith(PROMPT) ? y : -1))
+      .filter((y) => y >= 0);
+    return {
+      rows,
+      text: rows.filter((row) => row !== ""),
+      prompts,
+      last_prompt: prompts.length ? prompts[prompts.length - 1] : -1,
+    };
+  }
+
+  /** xterm's own verdict on the buffer — the mode pyte could not see, and the reason for xterm. */
+  async alternate(): Promise<boolean> {
+    await this.#settle();
+    return this.#term.buffer.active.type === "alternate";
+  }
+
+  /**
+   * Let the pty talk for a while. The python version `select`ed on the fd and fed the parser here;
+   * the read loop does both on its own, so this only waits.
+   */
+  async pump(seconds: number) {
+    await sleep(seconds * 1000);
+  }
+
+  /** A write to a session that has already gone is not an error here: the last keystroke of every
+   * driver's teardown races the exit it causes (EPIPE), and the report was collected already. */
+  async write(text: string) {
+    if (this.#closed) return;
+    try {
+      await this.#stdin.write(utf8(text));
+    } catch {
+      // the pty is gone
+    }
+  }
+
+  /** Wait for the SCREEN to say something, up to `seconds`; on the timeout, print the screen. */
+  async waitFor(pred: () => boolean | Promise<boolean>, seconds: number, label: string) {
+    const deadline = Date.now() + seconds * 1000;
+    for (;;) {
+      if (await pred()) return;
+      if (Date.now() > deadline) {
+        throw new Error("timed out waiting for " + label + "\n" + (await this.rows()).join("\n"));
+      }
+      await this.pump(0.1);
+    }
+  }
+
+  /**
+   * Raw mode is not instant: keys sent before it are line-disciplined and `\r` inserts a newline.
+   * The pty belongs to `script`, so its line discipline is read from outside with `stty -f <device>
+   * -a` — which is what the launcher's `tty` is for. ICANON is the flag, and `-icanon` in that
+   * output is loom having gone raw.
+   */
+  async waitRaw(seconds = 10) {
+    const deadline = Date.now() + seconds * 1000;
+    for (;;) {
+      const state = await this.#ttyState();
+      if (state !== null && !/(^|\s)icanon(\s|$)/.test(state)) return;
+      if (Date.now() > deadline) throw new Error("loom never entered raw mode");
+      await this.pump(0.1);
+    }
+  }
+
+  async #ttyState(): Promise<string | null> {
+    try {
+      const out = await new Deno.Command("stty", {
+        args: ["-f", this.#tty, "-a"],
+        stdout: "piped",
+        stderr: "null",
+      }).output();
+      return out.success ? new TextDecoder().decode(out.stdout) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * The buffer switches the stream asked for, in order. pyte answered this in `set_mode`/`reset_mode`;
+   * they are ASCII escapes, so the same reading comes off the bytes — a private mode with 1049
+   * anywhere in its list.
+   */
+  modesSeen(): string[] {
+    const seen: string[] = [];
+    const stream = new TextDecoder().decode(this.#all());
+    for (const m of stream.matchAll(ALT_MODE)) {
+      if (m[1].split(";").includes("1049")) seen.push("1049" + m[2]);
+    }
+    return seen;
+  }
+
+  /**
+   * How many rows ink erases AFTER the buffer switch — the bug, measured on the byte stream.
+   *
+   * `eraseLines(n)` is n-1 x (erase-line + cursor-up) then one erase-line, every motion RELATIVE to
+   * the cursor, so each `ESC[1A` is one row it walks up through the just-restored conversation. The
+   * window is `?1049l` to the first newline after it, which is exactly the erase that opens the next
+   * write: an erase run holds no newline, and the frame that follows starts one. Measured at 30 rows:
+   * 29 with the bug (the pager's height, spent on the conversation), 0 with the fix, because ink has
+   * erased its frame from the alternate buffer BEFORE the switch.
+   */
+  eraseRowsAfterRestore(): number | null {
+    const raw = this.#all();
+    const at = find(raw, ALT_BACK);
+    if (at < 0) return null;
+    const tail = raw.subarray(at);
+    const cut = tail.indexOf(0x0a);
+    return count(cut >= 0 ? tail.subarray(0, cut) : tail.subarray(0, 4096), UP_ONE);
+  }
+
+  /**
+   * End the session: the caller has typed whatever its shell needs, and closing `script`'s stdin
+   * closes the pty, which hangs up the session `script` led. The kill is the belt to that brace.
+   */
+  async close() {
+    if (this.#closed) return;
+    this.#closed = true;
+    try {
+      await this.#stdin.close();
+    } catch {
+      // already gone
+    }
+    // The python driver closed the pty MASTER here, which hangs the session up; the master belongs to
+    // `script`, so taking `script` down IS that hangup — its fds close, the pty's session leader's
+    // process group gets SIGHUP, and loom goes with it. Nothing else does: in raw mode Ctrl-C and
+    // Ctrl-D are just bytes, and ink does not treat them as a way out.
+    try {
+      this.#child.kill();
+    } catch {
+      // already gone
+    }
+    const exited = await Promise.race([
+      this.#child.status.then(() => true),
+      sleep(1000).then(() => false),
+    ]);
+    if (!exited) {
+      try {
+        this.#child.kill("SIGKILL");
+      } catch {
+        // already gone
+      }
+    }
+    await this.#child.status.catch(() => {});
+    await this.#reading;
+  }
+}
+
+export type OverlayReport = {
+  before: Look;
+  opened: Look;
+  after_q: Look;
+  after_key: Look;
+  modes_seen: string[];
+  erase_rows_after_restore: number | null;
+  /** xterm's own buffer type at the two moments the switch matters, beside the byte-level verdict. */
+  alternate: { opened: boolean; after_q: boolean };
+};
+
+type OverlayOptions = {
+  open?: string;
+  /** Seconds to let the agent keep working while the overlay is up. */
+  hold?: number;
+  /** A message sent just before the overlay opens, so output has to be HELD while it is up. */
+  second?: string;
+  cols?: number;
+  rows?: number;
+};
+
+/** One scripted conversation, driven under a pty: type, open an overlay, press `q`, then a key. */
+export async function driveOverlay(
+  script: unknown[],
+  { open = "/jobs", hold = 0, second = "", cols = 100, rows = 30 }: OverlayOptions = {},
+): Promise<OverlayReport> {
+  const dir = await Deno.makeTempDir({ prefix: "loom_tui_pty_" });
+  try {
+    const scriptFile = join(dir, "script.json");
+    await Deno.writeTextFile(scriptFile, JSON.stringify(script));
+    const pty = await Pty.open({
+      cwd: dir,
+      cols,
+      rows,
+      argv: [
+        "deno",
+        "run",
+        "-A",
+        "--config",
+        join(root, "deno.json"),
+        join(root, "loom", "main.ts"),
+        "--provider",
+        "scripted:" + scriptFile,
+      ],
+      env: { TERM: "xterm-256color", NO_COLOR: "1" },
+    });
+    try {
+      await pty.waitFor(
+        () => pty.someRow((row) => row.includes("Welcome to loom")),
+        30,
+        "the welcome banner",
+      );
+      await pty.waitRaw();
+      await pty.write("hello\r");
+      await pty.waitFor(
+        () => pty.someRow((row) => row.includes("first answer")),
+        30,
+        "the scripted answer",
+      );
+      await pty.pump(0.4);
+      const before = await pty.look();
+
+      if (second) {
+        await pty.write(second + "\r");
+        await pty.pump(0.3);
+      }
+      await pty.write(open + "\r");
+      await pty.waitFor(() => pty.modesSeen().includes("1049h"), 15, "the alternate screen");
+      await pty.pump(0.5);
+      const opened = await pty.look();
+      const openedAlt = await pty.alternate();
+      if (hold) await pty.pump(hold);
+
+      await pty.write("q");
+      await pty.waitFor(() => pty.modesSeen().includes("1049l"), 15, "the primary screen");
+      await pty.pump(0.7);
+      const after_q = await pty.look();
+      const afterQAlt = await pty.alternate();
+
+      await pty.write("x");
+      await pty.pump(1.0);
+      const after_key = await pty.look();
+
+      return {
+        before,
+        opened,
+        after_q,
+        after_key,
+        modes_seen: pty.modesSeen(),
+        erase_rows_after_restore: pty.eraseRowsAfterRestore(),
+        alternate: { opened: openedAlt, after_q: afterQAlt },
+      };
+    } finally {
+      await pty.write("\u0003");
+      await pty.pump(0.5);
+      await pty.write("\u0004");
+      await pty.pump(1.0);
+      await pty.close();
+      await Deno.remove(dir, { recursive: true });
+    }
+  } catch (e) {
+    throw e;
+  }
+}

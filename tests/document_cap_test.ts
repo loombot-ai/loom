@@ -1,0 +1,275 @@
+// THE REQUEST-WIDE ATTACHMENT CAP, end to end: a transcript that has ACCUMULATED more documents than the
+// provider takes per request still produces a request the provider accepts, and a payload that pushes the
+// transcript past the cap is delivered with a note naming what every later request now leaves out.
+//
+// Both halves exist because of one measured failure (2026-09-25): a real workspace conversation held 6
+// document blocks across 4 messages and every request after that was refused with "You can’t include more
+// than 5 documents in a request", including the first after a restart. The cap is per REQUEST and a request
+// re-sends the whole transcript, so a per-message check cannot bound one. The numbers and the verbatim
+// refusals are in loom/providers/attachment_limits.ts; the local Converse stand-in here enforces them.
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { join } from "@std/path";
+import { imageBlock } from "../loom/blocks.ts";
+import { BEDROCK_LIMITS } from "../loom/providers/attachment_limits.ts";
+import {
+  type Attached,
+  attachmentsInTranscript,
+  capAttachments,
+  dropNote,
+} from "../loom/providers/attachment_cap.ts";
+import { BedrockProvider, toConverse } from "../loom/providers/bedrock.ts";
+import type { ChatMessage } from "../loom/providers/types.ts";
+import { fakeConverse, withFakeAws } from "./fixtures/fake_rejecting_providers.ts";
+import { agentSaw, js, run } from "./rollout_fixtures.ts";
+
+const sink = () => ({ writeLine: (_: string) => {} });
+const human = (content: unknown): ChatMessage => ({ role: "user", from: "human", content });
+const said = (content: string): ChatMessage => ({ role: "assistant", from: "agent", content });
+
+/** A PDF of `size` bytes — `%PDF` is all the sniff reads, and the size is what the note reports. `pages`
+ * page objects, because the cap charges a PDF its pages and one with none it can see the whole budget. */
+function pdf(size: number, pages = 1): Uint8Array<ArrayBuffer> {
+  const b = new Uint8Array(size);
+  b.set(new TextEncoder().encode("%PDF-1.4\n" + "<< /Type /Page >>\n".repeat(pages)));
+  return b;
+}
+
+/** `n` documents written to `dir` and turned into blocks by the REAL writer every door goes through. */
+function documents(dir: string, n: number): ChatMessage[] {
+  const blocks = [];
+  for (let i = 0; i < n; i++) {
+    const p = join(dir, "doc-" + i + ".pdf");
+    Deno.writeFileSync(p, pdf(250_000 + i * 10_000));
+    const b = imageBlock(p, [dir], sink(), BEDROCK_LIMITS);
+    assert(b && b.type === "document", "imageBlock made no document block for " + p);
+    blocks.push(b);
+  }
+  return blocks as unknown as ChatMessage[];
+}
+
+const wireBlocks = (body: { messages: { content: unknown[] }[] }) =>
+  // deno-lint-ignore no-explicit-any
+  body.messages.flatMap((m) => m.content as any[]);
+
+/**
+ * SIX documents across four messages — the shape that killed a real conversation — reaches the provider as
+ * FIVE, oldest replaced by a note naming it, its size and where its bytes are. The transcript is untouched:
+ * nothing is destroyed, and the next request caps itself again.
+ *
+ * Real writers (`imageBlock`), the real adapter and the real SDK, against a local Converse that refuses by
+ * the measured rules.
+ * MUTANT, measured failing here: `toConverse` not calling `capAttachments` — the local server then answers
+ * the verbatim "You can’t include more than 5 documents in a request" and `generate` throws.
+ */
+Deno.test("capAttachments: six documents across four messages are sent as five, the oldest as a note", async () => {
+  const dir = await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-doc-cap-" }));
+  const fake = fakeConverse();
+  try {
+    const d = documents(dir, 6);
+    // 3 in one message, then one each — 6 documents, 4 messages, exactly the poisoned conversation.
+    const transcript: ChatMessage[] = [
+      human([{ type: "text", text: "three at once" }, d[0], d[1], d[2]]),
+      said("ok"),
+      human([{ type: "text", text: "a fourth" }, d[3]]),
+      said("ok"),
+      human([{ type: "text", text: "a fifth" }, d[4]]),
+      said("ok"),
+      human([{ type: "text", text: "a sixth" }, d[5]]),
+    ];
+    await withFakeAws(fake.url, async () => {
+      const turn = await new BedrockProvider("m", 64).generate(transcript, []);
+      assertEquals(turn.text, "ok", "the request was accepted: " + fake.answers.join(" | "));
+    });
+    assertEquals(fake.answers, ["ok"], "one request, accepted");
+    // deno-lint-ignore no-explicit-any
+    const docs = wireBlocks(fake.bodies[0]).filter((b: any) => b.document);
+    assertEquals(docs.length, 5, "five documents on the wire, not six");
+    assertEquals(
+      // deno-lint-ignore no-explicit-any
+      docs.map((b: any) => b.document.name),
+      ["doc-1-pdf", "doc-2-pdf", "doc-3-pdf", "doc-4-pdf", "doc-5-pdf"],
+      "the NEWEST five survive; the oldest is the one dropped",
+    );
+    const note = fake.bodies[0].messages[0].content[1] as { text: string };
+    assertStringIncludes(note.text, "a document (doc-0-pdf, 0.25 MB) was left out of THIS request");
+    assertStringIncludes(note.text, "Bedrock takes at most 5 documents per request");
+    assertStringIncludes(note.text, "this conversation holds 6");
+    assertStringIncludes(note.text, join(dir, "doc-0.pdf"));
+    assertEquals(
+      attachmentsInTranscript(transcript).length,
+      6,
+      "the TRANSCRIPT still holds all six: the cap shapes the request, it destroys nothing",
+    );
+    // The same transcript sent again caps itself again — the conversation is not poisoned.
+    await withFakeAws(fake.url, async () => {
+      await new BedrockProvider("m", 64).generate(transcript, []);
+    });
+    assertEquals(fake.answers, ["ok", "ok"]);
+  } finally {
+    await fake.close();
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+/**
+ * Under the cap nothing is touched at all — the same array comes back, so the request is byte-identical to
+ * what it was and a cached prefix is not perturbed.
+ * MUTANT, measured failing here: `capAttachments` always copying (assertStrictEquals fails).
+ */
+Deno.test("capAttachments: a transcript within the cap is returned unchanged, same array", async () => {
+  const dir = await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-doc-cap-under-" }));
+  try {
+    const d = documents(dir, 5);
+    const transcript: ChatMessage[] = [human([{ type: "text", text: "five" }, ...d])];
+    const capped = capAttachments(transcript, BEDROCK_LIMITS);
+    assertEquals(capped.dropped.length, 0);
+    assert(capped.messages === transcript, "the input array itself, not a copy");
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+/**
+ * A small document is named in BYTES. `mb()` is the unit provider limits are stated in and renders anything
+ * under 5 KB as "0 MB" — measured live on 2026-09-25, where the model quoted "(paper-0-txt, 0 MB)" back out
+ * of the note. A size the model reads has to be a size.
+ * MUTANT, measured failing here: dropNote using mb() for every size.
+ */
+Deno.test("dropNote: a small document is named in bytes, not 0 MB", () => {
+  const small: Attached = { kind: "document", name: "notes-txt", bytes: 45, index: 0, block: 1 };
+  assertStringIncludes(dropNote(small, BEDROCK_LIMITS, 6), "a document (notes-txt, 45 bytes)");
+  assertStringIncludes(
+    dropNote({ ...small, bytes: 4_500_000 }, BEDROCK_LIMITS, 6),
+    "a document (notes-txt, 4.5 MB)",
+  );
+});
+
+/**
+ * THE DOOR IS NOT A WALL: a repl return that pushes the CONVERSATION past the per-request cap is delivered,
+ * and its result names the older attachment every later request now leaves out. Five documents already in
+ * the conversation plus one attached is six; the next request carries the newest five and a note for the
+ * oldest. It used to be REFUSED, so a conversation holding five documents could never attach a sixth.
+ *
+ * A real rollout, a real repl child, a real `attach()`; the five held documents arrive by RESUME, which is
+ * how a conversation that has been going for a while looks.
+ * MUTANT, measured failing here: `#overLimit` refusing when `leftOutBy` names anything (the old wall).
+ */
+Deno.test("the door: a sixth document attaches, the result names the one dropping out, the next request carries 5", async () => {
+  const dir = await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-doc-door-" }));
+  try {
+    const d = documents(dir, 5);
+    const resume: ChatMessage[] = [
+      human([{ type: "text", text: "here are three papers" }, d[0], d[1], d[2]]),
+      said("ok"),
+      human([{ type: "text", text: "two more" }, d[3], d[4]]),
+      said("ok"),
+    ];
+    const { result } = await run([
+      js(
+        "Deno.writeFileSync('new-a.pdf', new TextEncoder().encode('%PDF-1.4 << /Type /Page >>'));" +
+          " return ['ATTACHED', attach('new-a.pdf')]",
+      ),
+      { final: "ok" },
+    ], { resume });
+    const saw = agentSaw(result.transcript);
+    assertStringIncludes(saw, "ATTACHED", "the payload was delivered: " + saw);
+    assertStringIncludes(saw, "this older attachment is left out");
+    assertStringIncludes(saw, ": doc-0-pdf.", "the result names the one dropping out: " + saw);
+    assert(!saw.includes("doc-1-pdf"), "only the oldest drops out: " + saw);
+    const transcript = result.transcript as ChatMessage[];
+    assertEquals(attachmentsInTranscript(transcript).length, 6, "the sixth entered the transcript");
+    // Top-level blocks AND those inside a tool result, which is where a repl return's attachment rides.
+    // deno-lint-ignore no-explicit-any
+    const blocks: any[] = wireBlocks({ messages: toConverse(transcript).messages as any });
+    const docs: string[] = blocks.flatMap((b) => b.toolResult ? b.toolResult.content : [b])
+      .filter((b) => b.document).map((b) => b.document.name);
+    assertEquals(docs.length, 5, "the next request carries five: " + docs.join(", "));
+    assert(!docs.includes("doc-0-pdf"), "and not the one the result named");
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+/** A real PDF of `pages` pages — its page objects are what Bedrock counts, and what `pdfPages` reads. */
+function pagedPdf(pages: number): Uint8Array {
+  const objs: string[] = [];
+  const kids: string[] = [];
+  objs[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+  for (let p = 0; p < pages; p++) {
+    const pg = 4 + 2 * p;
+    kids.push(pg + " 0 R");
+    objs[pg] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents " + (pg + 1) +
+      " 0 R >>";
+    const s = "BT /F1 24 Tf 20 100 Td (page " + (p + 1) + ") Tj ET";
+    objs[pg + 1] = "<< /Length " + s.length + " >>\nstream\n" + s + "\nendstream";
+  }
+  objs[2] = "<< /Type /Pages /Kids [" + kids.join(" ") + "] /Count " + pages + " >>";
+  objs[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+  let out = "%PDF-1.4\n";
+  for (let i = 1; i < objs.length; i++) out += i + " 0 obj\n" + objs[i] + "\nendobj\n";
+  return new TextEncoder().encode(out + "%%EOF\n");
+}
+
+const b64 = (u: Uint8Array) => btoa(Array.from(u, (c) => String.fromCharCode(c)).join(""));
+const pdfBlock = (name: string, bytes: Uint8Array) =>
+  ({
+    type: "document",
+    format: "pdf",
+    media_type: "application/pdf",
+    name,
+    data: b64(bytes),
+  }) as unknown as ChatMessage;
+const pngBlock = () =>
+  ({
+    type: "image",
+    media_type: "image/png",
+    data: b64(new Uint8Array(64)),
+  }) as unknown as ChatMessage;
+
+/**
+ * THE MEDIA BUDGET, counted the way Bedrock counts it: images PLUS document pages against 100. The live
+ * shape (2026-09-25, haiku-4-5): a 3-page PDF and 99 images was refused "Too much media: 3 document pages +
+ * 99 images > 100", although 1 document and 99 images are each under their own count. The request that
+ * goes out must be under 100 by that count — here the oldest, the PDF, is left out with a note.
+ * And a PDF whose pages cannot be counted is charged the whole budget, so it never travels beside media
+ * that could push the request over.
+ * MUTANT, measured failing here: `overCap` ignoring `mediaPerRequest` (the per-kind counts alone).
+ */
+Deno.test("capAttachments: images plus document PAGES stay under 100 — a 3-page PDF and 99 images", () => {
+  const images = Array.from({ length: 99 }, pngBlock);
+  const transcript: ChatMessage[] = [
+    { role: "system", content: "you are loom" },
+    human([{ type: "text", text: "a paper" }, pdfBlock("paper-pdf", pagedPdf(3))]),
+    said("ok"),
+    human([{ type: "text", text: "and pictures" }, ...images]),
+  ];
+  // deno-lint-ignore no-explicit-any
+  const blocks: any[] = wireBlocks({ messages: toConverse(transcript).messages as any });
+  const onWire = {
+    images: blocks.filter((b) => b.image).length,
+    pdfs: blocks.filter((b) => b.document).length,
+  };
+  const bedrockCount = onWire.images + 3 * onWire.pdfs;
+  assert(bedrockCount <= 100, "Bedrock's count of the request: " + JSON.stringify(onWire));
+  assertEquals(onWire, { images: 99, pdfs: 0 }, "the OLDEST, the PDF, is the one left out");
+  const note = blocks.find((b) => typeof b.text === "string" && b.text.includes("paper-pdf"));
+  assertStringIncludes(
+    note?.text ?? "",
+    "takes at most 100 images plus document pages per request",
+  );
+
+  // Uncounted: a PDF with no page objects to see is charged the budget, so it goes alone.
+  const uncounted: ChatMessage[] = [
+    { role: "system", content: "you are loom" },
+    human([{ type: "text", text: "a picture" }, pngBlock()]),
+    said("ok"),
+    human([{ type: "text", text: "a compressed paper" }, pdfBlock("packed-pdf", pdf(64, 0))]),
+  ];
+  // deno-lint-ignore no-explicit-any
+  const wire2: any[] = wireBlocks({ messages: toConverse(uncounted).messages as any });
+  assertEquals(
+    { images: wire2.filter((b) => b.image).length, pdfs: wire2.filter((b) => b.document).length },
+    { images: 0, pdfs: 1 },
+    "an uncounted PDF spends the whole budget: the older image is left out",
+  );
+});

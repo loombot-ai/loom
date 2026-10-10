@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>tally — a loom app</title>
+    <!--
+      The MODEL-FACING example of a loom app page. Two things about it are worth copying:
+
+      1. It is ONE socket and no HTTP. The page is served by loomd at /a/<id>/app/<name>/ out of the
+         bytes its MCP server registered, and its socket is that same path + "/ws". No ?player: the
+         browser authenticates with the signed session cookie it already has, and the ?player token is
+         the PLAYER's alone (the MCP server is handed it at registration, out of reach of any page).
+      2. Everything visible is rendered from one "state" action, so a reload and a click go through the
+         same code path. A page with two ways to draw itself has two ways to be wrong.
+    -->
+    <!--
+      LOOMD'S PALETTE, in one line: the daemon serves its own variables at /theme.css (loomd/theme.ts) and
+      every colour below is one of them. An app that writes its own hex codes, or asks the browser which
+      theme it is in, will sometimes disagree with the panel around it — that is a measured bug, not a
+      hypothetical one (see the file-viewer entry and tests/app_viewer_test.ts). Link, spend variables, and
+      the app cannot disagree.
+    -->
+    <link rel="stylesheet" href="/theme.css" />
+    <style>
+    body {
+      background: var(--bg, Canvas);
+      color: var(--fg, CanvasText);
+      font: 16px/1.5 system-ui, sans-serif;
+      max-width: 34rem;
+      margin: 3rem auto;
+      padding: 0 1rem;
+    }
+    #count {
+      font-size: 4rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    #note {
+      min-height: 1.5rem;
+      color: var(--danger-fg);
+    }
+    button {
+      font: inherit;
+      padding: 0.3rem 0.9rem;
+    }
+    fieldset {
+      margin-top: 2rem;
+      border: 1px solid var(--line);
+    }
+    .dead {
+      opacity: 0.45;
+    }
+    </style>
+  </head>
+  <body>
+    <h1>tally</h1>
+    <p>
+    A counter with a validated limit. <strong>The limit is enforced here, instantly</strong> —
+    raising it is a judgement, and that one goes to the agent.
+  </p>
+
+    <div id="count">0</div>
+    <p>
+      <button id="down">−1</button>
+      <button id="up">+1</button>
+      <button id="reset">reset</button>
+      <span id="limit"></span>
+    </p>
+    <p id="note"></p>
+
+    <fieldset>
+      <legend>ask the agent for a higher limit</legend>
+      <p>
+        <label>new limit <input id="to" type="number" value="25" min="1" size="4" /></label>
+        <label>why <input id="why" type="text" size="24" placeholder="because…" /></label>
+        <button id="ask">ask</button>
+      </p>
+      <p id="verdict"></p>
+    </fieldset>
+
+    <script src="app.js" type="module"></script>
+  </body>
+</html>

@@ -1,0 +1,113 @@
+# Changelog
+
+## Unreleased
+
+- **An app page redials its own channel instead of asking to be reloaded.** Every app page said "the channel
+  closed. Reload when loom is back." on the first dropped socket — heard most on a phone, where iOS silently
+  kills a backgrounded page's socket, and gone again after "switch to another app and back", which reloads
+  the frame and dials once. The PAGE half of the channel had no retry of its own (the process half has had
+  one all along, \`channel.ts\`); it has one now, written into the one line loomd splices into every app page
+  it serves (\`loomd/routes.ts\`, \`appPageSnippet\` job 3), so every app gets it at once and no app's
+  \`app.js\` changed for it: a bounded ladder of six dials over about a minute, no dialling at all while the
+  tab is hidden, a dial at once when the person comes back or the network returns, and — only once the whole
+  ladder has failed — the app's own close handler runs, which is where that sentence belongs. What an app
+  sees changed with it: \`open\` fires on EVERY dial that succeeds, and \`close\` means the host has stopped
+  trying (\`loom/library/building-a-loom-app/channel.ts\`, \`SKILL.md\`). A loomd that was REPLACED is not this
+  case and no retry can be: a registration and both of its credentials live in that process's memory and its
+  shutdown tears every agent's servers down, so there is nothing left to dial at — the agent is told
+  (\`app/closed\`) and mounts the app again, which is a new registration and a fresh page.
+
+- **The rename dialog can be left only with Save or Cancel.** A press on the scrim and a press of Escape no
+  longer close it, and neither one drops what is typed: this dialog holds an edit that is stored nowhere, and
+  the phone argument that first put the scrim on the list runs the other way — a thumb lands outside a dialog
+  constantly, so a scrim press is the most likely ACCIDENTAL dismiss rather than the safety net it was read as.
+  Save and Cancel behave exactly as before (`loomd/web_panel_js.ts`), and a press on the scrim still cannot
+  move the caret out of the field. This is that one dialog: the panel's own pointer-down dismiss, and the
+  chrome's Escape for the drawer, are untouched.
+
+- **The doctor is a flag of the CLI again: `loom --doctor`.** `loom-doctor` was a binary of its own from
+  2026-09-23; it is one flag now, and it only REPORTS — `--kill`, the pid list and everything that acted on a
+  finding are gone, so no run of it can be the thing that ended somebody's session. Five rows are the whole
+  report: RUNTIME (one real repl exec in the directory it was run in), ORPHANED, PARKED, UNKNOWN, LIVE. The
+  exit code is the RUNTIME row's alone — nonzero when a repl cannot run here, 0 for the leaks it merely
+  reports, so a leftover process on a build machine cannot fail a release. Its evidence goes to
+  `<workdir>/.loom/doctor/repl-ran.txt` and the machine-readable form of the report to
+  `<workdir>/.loom/doctor/report.json`, on every run, which is why it takes no other flag; `--check-runtime`
+  is an unknown option now, and a release carries two artifacts instead of three.
+- **`loomd --help` is a page you can read**: 114 lines of argument became 19 — a synopsis, one line per flag
+  with no reasoning in it, and one pointer at `docs/runner.md` and `docs/remote-access.md`, where the why
+  lives (a flag's own refusal still says where the thing it named went).
+
+- **loom is Apache-2.0** (`LICENSE`), and the hosted product is not part of this repository: the harness may be
+  used, forked and sold, the `loombot` name is reserved, and the licence now travels with every artifact as
+  well as with the repository.
+
+What a release CARRIES changed, and so did the way prod mode is set.
+
+- **`--prod` is gone; prod mode is the ENVIRONMENT.** `LOOM_PROD=1` turns it on, anything else turns it
+  off, and with the variable ABSENT a compiled artifact is ON while a checkout is off — the release still
+  defaults to prod, which was the flag's whole purpose. A host that passed the flag exports the variable;
+  `LOOM_PROD=0` in front of the command is how to see loom's own design on a host that ships it.
+- **The six design READMEs under `loom/` no longer travel with a release** — `loom/README.md`, `cli/`,
+  `providers/`, `worker/`, `repl/` and `worker/compactor.md`: 109,903 bytes of prose no code path reads.
+  They stay in the repository, which is where they are read.
+- **The repl child ships stripped.** Comments and type annotations are removed from every `.ts` the child
+  runs, EXCEPT under `loom/library/**`, where a script's JSDoc IS its tool spec (`deno doc --json`). The
+  `.ts` extension is kept, so every relative specifier still resolves. What is NOT hidden, and this is the
+  point of saying it: the prompt, the tool descriptions and the library all remain — the design is
+  readable by whoever looks.
+- **`/prompt` and `/jobs` stay in a release.** Whoever wants to see what the agent is told will; the
+  operator seeing it is the same stance as not minifying.
+
+The artifacts are about 2 MB smaller for it (loom 132,552,144 → 130,391,792 bytes), because the tree the
+release compiles from is both stripped and pruned of the build-only dependency.
+
+## 0.1.0 — 2026-09-30
+
+The first release. Nothing before this was published, so this is also the description of what loom is.
+
+**Loom is a code-mode agent harness.** The agent does not call tools one at a time — it writes JavaScript into a
+persistent repl, and that is where it reads, searches, edits, runs commands and delegates. What it learns is kept
+in a library of skills and memories that ships with it and grows as it works. `loomd` is the browser UI; `loom
+doctor` finds processes and temp dirs that outlived their run.
+
+What is in this release:
+
+- **The repl**, with per-exec grants scoped to your workdir, and a library that holds what earlier runs learned.
+- **Sub-agents and workers** — long or parallel work in its own process, reporting back on its own.
+- **loomd**, the web UI: sessions, files, an agent card, a workspace drawer, apps. It fits a phone, and the file
+  viewer reconnects rather than sitting grey.
+- **The doctor**, which reclaims what a killed run could not: a spawned process is recorded, so a later start can
+  prove it is ours and sweep it.
+- **Packaging**: `deno task package` compiles one artifact per platform and RUNS every host artifact before it
+  exits 0.
+
+How to install:
+
+- **From a checkout**: `deno task install` writes three launchers into `~/.deno/bin`. This path needs the Deno
+  runtime and the checkout.
+- **From this release**: download the artifact for your platform, verify it, make it executable and run it.
+
+  ```sh
+  gh release download v0.1.0 -R xiao-hu/loom -p 'loom-0.1.0-x86_64-apple-darwin' -p SHA256SUMS
+  grep x86_64-apple-darwin SHA256SUMS | shasum -a 256 -c --ignore-missing -   # OK
+  chmod +x loom-0.1.0-x86_64-apple-darwin      # AN ASSET DOWNLOADS WITHOUT THE EXECUTABLE BIT: without this,
+                                               # running it is `Permission denied` and exit 126
+  xattr -d com.apple.quarantine loom-0.1.0-x86_64-apple-darwin   # macOS; unsigned and unnotarized
+  ./loom-0.1.0-x86_64-apple-darwin --version   # 0.1.0
+  ```
+
+  The binary needs no checkout. Two things about it are worth knowing before you rely on it: a macOS download is
+  quarantined until you clear it, and the repl needs the Deno CLI on PATH (see the limitations below).
+
+Known limitations, stated rather than discovered later:
+
+- **The agent CLI needs the Deno CLI on PATH**, because every repl is a child process holding its own grants, and
+  a compiled binary cannot host one itself. It says so plainly and exits nonzero when Deno is missing;
+  `--version`, `loom-doctor` and loomd's own boot work without it. (2026-10-05: the doctor is `loom --doctor`,
+  so a download carries two binaries — see Unreleased. `loom --doctor` DOES need Deno: it answers the
+  question by running a repl.)
+- **Each artifact is about 132 MB** — the V8 runtime plus the embedded library. There is no Windows artifact until
+  somebody runs loom on Windows.
+- **A first repl on a machine with a cold `DENO_DIR` needs the network**, because the child resolves its own
+  dependencies.

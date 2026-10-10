@@ -1,0 +1,5 @@
+# Needed because reward.json carries more than one key; Harbor's default mean metric is single-key.
+#   harbor run -p gym/harbor/park-dont-poll -c gym/harbor/park-dont-poll/config.yaml
+metrics:
+  - path: metrics/per_dimension.py
+    name: compute

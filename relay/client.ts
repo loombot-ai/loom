@@ -1,0 +1,427 @@
+// THE DIAL-OUT: loomd's connection TO the relay, and the whole of loomd's side of it.
+//
+// THE SHAPE, from `docs/relay.md` 2: loomd dials OUT and holds one connection open, so it needs no public
+// IP and no inbound port; the relay forwards frames from a phone down the connection that is already there.
+// The device is reached at the relay's one host with its id in the path (`relay/worker/routing.ts`), and
+// that address is a config value (`relay.url`); the relay sends this end no name.
+//
+// ONE CONNECTION, MANY SESSIONS (`docs/relay-multiplex.md`). The connection is the device's and outlives
+// every browser; each browser that looks at this machine is a SESSION on it, with its own hello, key and
+// counters, told apart by a tag the relay puts in front of its messages. A session starts when the relay
+// says a browser joined and ends when it says the browser left, when this end refuses one of its frames
+// (then only that browser is dropped), or when the connection goes - the one thing that ends them all.
+// Nothing about a browser's coming or going touches the connection or the backoff, so there is no "reset"
+// close and no failure to count for one.
+//
+// NOT HERE: any reading of what a session carries. The tag is stripped and the rest goes to that session's
+// own `RelayStreams`; a tag naming nobody, or too short to be one, is logged by name and the message is
+// dropped - a relay that misaddresses a message is not a reason to lose every browser's session.
+//
+// NOTHING HERE TOUCHES TIME OR A SOCKET. `Reconnect` already models dial/live/waiting, the backoff and the
+// heartbeat, and it is driven the same way here: a clock is injected, `tick()` asks what to do now, and the
+// caller owns the interval. That is what lets the tests below prove a relay restart, a half-open socket and
+// a clock that jumps WITHOUT any of them sleeping - each is a sequence of `tick()` calls against a clock
+// the test moves by hand.
+//
+// THE CLOCK IS MONOTONIC ON PURPOSE. Liveness is concluded from TRAFFIC, and `Date.now()` is a number that
+// can move backwards under NTP or forwards when a laptop wakes; either would make silence look like
+// activity or activity look like silence. So the raw clock is passed through a guard that counts at most
+// one heartbeat per step, and that guard - not the wall clock - is what `Reconnect` reads.
+//
+// WHAT IS NEVER LOGGED: a device id, a key, a nonce and a payload. The log is built only from a code, a
+// scope, a stream id and a count, and the test that guards it feeds all four through a link and asserts no
+// one of them appears in a line.
+import { GuardedClock } from "./clock.ts";
+import {
+  type ConnectionState,
+  decodePeerControl,
+  encodePeerControl,
+  HEARTBEAT_MS,
+  MAX_PEERS_PER_DEVICE,
+  Reconnect,
+  RelayProtocolError,
+  tagMessage,
+  untagMessage,
+} from "./protocol.ts";
+import type { DeviceSession } from "./device.ts";
+import { refusalLine, RelayStreams, type SessionHandler } from "./stream.ts";
+
+/** One open connection, as this end uses it. The caller owns the socket underneath. */
+export interface RelayConnection {
+  /** One message: bytes are a frame, text is the relay's own channel. */
+  send(data: Uint8Array | string): void;
+  close(): void;
+}
+
+/** How a transport reports what a socket did. The client is the implementation of all three. */
+export interface RelaySocketEvents {
+  open(conn: RelayConnection): void;
+  message(data: Uint8Array | string): void;
+  /**
+   * The socket ended, AND THE CLOSE CODE COMES WITH IT.
+   *
+   * The code is the only thing that says WHY a link went away, and not carrying it made a reconnect loop
+   * unreadable: 1006 is an abnormal end with no close frame at all (the socket died underneath us), 1001
+   * is the far end saying it is going away - which is exactly what this relay sends when a second socket
+   * of a role replaces this one - and 1000 would be an orderly goodbye. Without it the only line was
+   * "waiting 345ms after 1 failures", and that sentence cannot tell a dead network from a device the
+   * relay has just evicted. Both arguments are optional because a dial that never opened has no code.
+   */
+  closed(code?: number, reason?: string): void;
+}
+
+/**
+ * HOW THE LINK IS MADE. A WebSocket in loomd, a scripted pipe in a test, and this file knows neither: it
+ * calls `dial` once per attempt and is told what happened.
+ *
+ * `protocols` is what the dial must OFFER in Sec-WebSocket-Protocol: the relay's wire and the token that
+ * admits this device (`admissionProtocols`). A socket that offered any fails its handshake if the answer
+ * does not echo one - so the transport passes the list on as it is and does not decide it.
+ */
+export interface RelayTransport {
+  dial(url: string, protocols: readonly string[], events: RelaySocketEvents): void;
+}
+
+export interface RelayClientOptions {
+  /** Where the relay is, from the machine config. Never a flag and never a default. */
+  url: string;
+  transport: RelayTransport;
+  /**
+   * What every dial offers, computed once by the caller: it comes from the device's key, which does not
+   * change while this process runs, and working it out is asynchronous where `connect` is not. A redial
+   * offers exactly the same list.
+   */
+  protocols: readonly string[];
+  /** One session per BROWSER: a fresh nonce, a fresh key, counters from zero. */
+  session: () => DeviceSession;
+  /**
+   * What serves one browser's streams. Called once per session and given that browser's id: stream ids
+   * start again in every session, so a handler that keeps state by stream id cannot be shared.
+   */
+  handler: (peerId: number) => SessionHandler;
+  log?: (line: string) => void;
+  now?: () => number;
+  random?: () => number;
+  baseMs?: number;
+  maxMs?: number;
+  stableMs?: number;
+  heartbeatMs?: number;
+  idleTimeoutMs?: number;
+}
+
+/** One browser's session on the connection: its streams, and how it ends. */
+interface PeerSession {
+  readonly streams: RelayStreams;
+  /** Stops it writing and cancels what its handler is still serving. */
+  end(): void;
+}
+
+export class RelayClient implements RelaySocketEvents {
+  private readonly url: string;
+  private readonly transport: RelayTransport;
+  private readonly protocols: readonly string[];
+  private readonly makeSession: () => DeviceSession;
+  private readonly makeHandler: (peerId: number) => SessionHandler;
+  private readonly log: (line: string) => void;
+  private readonly reconnect: Reconnect;
+  /** THE GUARDED CLOCK, now shared with the phone's own client (relay/clock.ts). */
+  private readonly clock: GuardedClock;
+  private conn: RelayConnection | null = null;
+  /** The live sessions, by the id the relay gave the browser. Empty whenever there is no connection. */
+  private readonly sessions = new Map<number, PeerSession>();
+  private waitingSince = 0;
+
+  constructor(opts: RelayClientOptions) {
+    this.url = opts.url;
+    this.transport = opts.transport;
+    this.protocols = [...opts.protocols];
+    this.makeSession = opts.session;
+    this.makeHandler = opts.handler;
+    this.log = opts.log ?? (() => {});
+    const heartbeatMs = opts.heartbeatMs ?? undefined;
+    // The cap on a forward step is one heartbeat, which is what stops a wake from sleep reading as three
+    // missed ones - so the heartbeat decides it, and Reconnect is handed the guarded time.
+    this.clock = new GuardedClock(opts.now ?? Date.now, heartbeatMs ?? HEARTBEAT_MS);
+    this.reconnect = new Reconnect({
+      now: () => this.clock.read(),
+      random: opts.random,
+      baseMs: opts.baseMs,
+      maxMs: opts.maxMs,
+      stableMs: opts.stableMs,
+      heartbeatMs,
+      idleTimeoutMs: opts.idleTimeoutMs,
+    });
+  }
+
+  get state(): ConnectionState {
+    return this.reconnect.state;
+  }
+
+  /** How many dials in a row have failed. Zero once one has stayed up. */
+  get failures(): number {
+    return this.reconnect.failures;
+  }
+
+  /** How long the caller's next dial should wait. Meaningful in the `waiting` state. */
+  get delayMs(): number {
+    return this.reconnect.delayMs;
+  }
+
+  /** How many browsers have a session on the connection right now. */
+  get peers(): number {
+    return this.sessions.size;
+  }
+
+  /** Begin, or retry after a failure. Refused while a dial is already out or a link is live. */
+  connect(): void {
+    if (this.reconnect.state === "stopped") return;
+    try {
+      this.reconnect.dial();
+    } catch (err) {
+      this.note(err);
+      return;
+    }
+    try {
+      this.transport.dial(this.url, this.protocols, this);
+    } catch (err) {
+      // A transport that could not even start a dial is a failed dial, not a crash: the backoff owns it.
+      this.log("dial failed: " + describe(err));
+      this.closed();
+    }
+  }
+
+  /** Stop for good: a person turned the relay off. Nothing dials after this. */
+  stop(): void {
+    this.reconnect.stop();
+    this.dropConnection();
+  }
+
+  /**
+   * THE ONE THING THE CALLER'S TIMER DOES. It advances the guarded clock, retries a waiting dial once the
+   * backoff has elapsed, and asks `Reconnect` whether the link needs a ping or is already gone.
+   */
+  tick(): void {
+    const at = this.clock.read();
+    if (this.reconnect.state === "waiting") {
+      if (at - this.waitingSince >= this.reconnect.delayMs) this.connect();
+      return;
+    }
+    this.clock.read();
+    const decision = this.reconnect.keepalive();
+    if (decision === "ping") {
+      this.sendText("ping");
+    } else if (decision === "dead") {
+      this.log("dead: no traffic for " + this.reconnect.idleTimeoutMs + "ms");
+      this.dropConnection();
+      this.closed();
+    }
+  }
+
+  // --- RelaySocketEvents, called by the transport ---------------------------------------------------
+
+  open(conn: RelayConnection): void {
+    if (this.reconnect.state !== "dialing") {
+      // A dial that finished after this end had already given up. It is not a link; let it go.
+      conn.close();
+      return;
+    }
+    this.conn = conn;
+    this.reconnect.connected();
+    // NO HELLO YET: a hello belongs to a browser, and none has been announced. The relay says `join` for
+    // each one - including those already waiting for this machine - and each gets its own.
+    this.log("connected");
+  }
+
+  message(data: Uint8Array | string): void {
+    this.reconnect.received();
+    if (typeof data === "string") {
+      this.text(data);
+      return;
+    }
+    let tagged: { peerId: number; body: Uint8Array };
+    try {
+      tagged = untagMessage(data);
+    } catch (err) {
+      this.note(err);
+      return;
+    }
+    const session = this.sessions.get(tagged.peerId);
+    if (session === undefined) {
+      this.log("refused PEER_UNKNOWN (peer=" + tagged.peerId + " has no session)");
+      return;
+    }
+    session.streams.frame(tagged.body);
+  }
+
+  closed(code?: number, reason?: string): void {
+    // Guarded by STATE and not by `conn`: a dial the transport could not even start never had a
+    // connection, and it is still a failure the backoff has to count.
+    if (this.reconnect.state !== "live" && this.reconnect.state !== "dialing") return;
+    this.conn = null;
+    this.endSessions();
+    const { failures, delayMs } = this.reconnect.disconnected();
+    this.waitingSince = this.clock.read();
+    this.log(
+      "waiting " + delayMs + "ms after " + failures + " failures" +
+        (code === undefined
+          ? ""
+          : " (socket closed: code=" + code + " reason=" + JSON.stringify(reason ?? "") + ")"),
+    );
+  }
+
+  // --- sessions -------------------------------------------------------------------------------------
+
+  /**
+   * A BROWSER ARRIVED. It gets a session of its own - a new nonce and ephemeral, so a new key - and its
+   * hello goes out first, tagged for it. Everything that can go wrong here is about THIS browser: a nonce
+   * that cannot be made fresh, or more browsers than a device serves, drops that one and leaves the rest.
+   */
+  private join(peerId: number): void {
+    const old = this.sessions.get(peerId);
+    if (old !== undefined) {
+      // The relay chooses ids that are unique among live browsers, so this is a leave that was lost. The
+      // browser that now holds the id has never had a hello, and the old session has no one to talk to.
+      this.log("refused PEER_REJOIN (peer=" + peerId + " already had a session; replaced)");
+      this.endSession(peerId, old);
+    }
+    if (this.sessions.size >= MAX_PEERS_PER_DEVICE) {
+      this.log("refused PEER_LIMIT (peer=" + peerId + ", " + this.sessions.size + " sessions)");
+      this.sendText(encodePeerControl({ peer: "drop", id: peerId }));
+      return;
+    }
+    let device: DeviceSession;
+    try {
+      // A NONCE THAT CANNOT BE MADE FRESH IS A SESSION THIS END REFUSES. `Session.hello` refuses a nonce
+      // it has used before, so an RNG stuck on one value is caught HERE rather than becoming the same key
+      // and the same counter space a second time - which is the failure the window exists for.
+      device = this.makeSession();
+    } catch (err) {
+      this.note(err);
+      this.sendText(encodePeerControl({ peer: "drop", id: peerId }));
+      return;
+    }
+    const handler = this.makeHandler(peerId);
+    let live = true;
+    const session: PeerSession = {
+      streams: new RelayStreams({
+        role: "device",
+        seal: device,
+        handler,
+        // A session that has ended writes nothing: its door work is being cancelled, and a late answer
+        // would be a message tagged for a browser that is gone.
+        send: (message) => {
+          if (live) this.sendBytes(tagMessage(peerId, message));
+        },
+        fail: () => {
+          this.sendText(encodePeerControl({ peer: "drop", id: peerId }));
+          this.endSession(peerId, session);
+        },
+        log: (line) => this.log("peer=" + peerId + " " + line),
+      }),
+      end: () => {
+        live = false;
+        handler.cancelAll();
+      },
+    };
+    this.sessions.set(peerId, session);
+    // THE DEVICE SAYS HELLO FIRST, and the hello is this browser's first message.
+    this.sendBytes(tagMessage(peerId, device.hello));
+    this.log("peer=" + peerId + " joined (" + this.sessions.size + " sessions)");
+  }
+
+  private leave(peerId: number): void {
+    const session = this.sessions.get(peerId);
+    if (session === undefined) return;
+    this.endSession(peerId, session);
+    this.log("peer=" + peerId + " left (" + this.sessions.size + " sessions)");
+  }
+
+  /** The session is over. Compared by identity, so a late callback cannot end the one that replaced it. */
+  private endSession(peerId: number, session: PeerSession): void {
+    if (this.sessions.get(peerId) !== session) return;
+    this.sessions.delete(peerId);
+    session.end();
+  }
+
+  /** The connection is gone, and with it every session on it. */
+  private endSessions(): void {
+    const all = [...this.sessions.values()];
+    this.sessions.clear();
+    for (const session of all) session.end();
+  }
+
+  // --- the relay's own channel ----------------------------------------------------------------------
+
+  /**
+   * A TEXT MESSAGE IS THE RELAY TALKING, not a frame. Two things arrive this way: an answer to this end's own
+   * liveness probe, and `join` / `leave` for a browser. Anything else is left alone. `drop` is this end's word and not the relay's, so one that arrives is
+   * somebody else's mistake and is ignored like any other text this end did not ask for.
+   */
+  private text(text: string): void {
+    const control = decodePeerControl(text);
+    if (control === null) {
+      this.notice(text);
+      return;
+    }
+    if (control.peer === "join") this.join(control.id);
+    else if (control.peer === "leave") this.leave(control.id);
+    else this.log("refused PEER_DROP_FROM_RELAY (peer=" + control.id + ")");
+  }
+
+  /**
+   * THE TEXT THAT IS NOT ABOUT A BROWSER: the answer to a probe, and anything else the relay sends. None
+   * of it is acted on. The relay sends this end no name, because a device's address is its `relay.url` and
+   * the relay has no other name to give.
+   *
+   * A NOTICE THAT CARRIES A NONCE IS REFUSED WHOLE. The handshake nonce is the DEVICE's and is made here; a
+   * relay that offered one would be choosing a value this end then reuses, which is the one thing the whole
+   * inner layer is built to make impossible. Refusing it here is the seam keeping the property `protocol.ts`
+   * proves - a value off the wire never becomes one this end uses.
+   */
+  private notice(text: string): void {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(text);
+    } catch {
+      return;
+    }
+    if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return;
+    const o = raw as Record<string, unknown>;
+    if ("nonce" in o) {
+      this.log("refused RELAY_NOTICE_NONCE (a nonce is this end's to make)");
+      return;
+    }
+  }
+
+  // --- the plumbing ---------------------------------------------------------------------------------
+
+  private sendBytes(message: Uint8Array): void {
+    const conn = this.conn;
+    if (conn === null) return;
+    conn.send(message);
+    this.reconnect.sent();
+  }
+
+  private sendText(text: string): void {
+    const conn = this.conn;
+    if (conn === null) return;
+    conn.send(text);
+    this.reconnect.sent();
+  }
+
+  private dropConnection(): void {
+    const conn = this.conn;
+    this.conn = null;
+    this.endSessions();
+    if (conn !== null) conn.close();
+  }
+
+  private note(err: unknown): void {
+    if (err instanceof RelayProtocolError) this.log(refusalLine(err, err.streamId));
+    else this.log("refused " + describe(err));
+  }
+}
+
+function describe(err: unknown): string {
+  return err instanceof Error ? err.name : typeof err;
+}

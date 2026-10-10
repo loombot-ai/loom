@@ -1,0 +1,16 @@
+version = "1.0"
+
+[verifier]
+# The scorer reads two logs and a three-line file. Nothing runs; 180s is the siblings' number and is ample.
+timeout_sec = 180.0
+
+[agent]
+# The PARTNER pauses 3s before each of three numbers, so ~12s of this is the task waiting on purpose.
+# 900s is the siblings' number and leaves room for an agent that explores before starting.
+timeout_sec = 900.0
+
+[environment]
+build_timeout_sec = 900.0
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240

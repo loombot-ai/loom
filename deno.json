@@ -1,0 +1,78 @@
+{
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "exclude": [
+    "gym/harbor",
+    ".loom",
+    "workspaces",
+    "dist"
+  ],
+  "tasks": {
+    "check": "deno fmt --check && deno lint && deno check relay/peer/main.ts && deno task test",
+    "disk": "deno run -A tools/disk_gate.ts",
+    "test": "deno task disk && DENO_JOBS=${DENO_JOBS:-6} deno test -A --parallel",
+    "fast": "deno fmt --check && deno lint && deno check relay/peer/main.ts && deno task test:changed",
+    "test:changed": "deno run -A tools/test_changed.ts",
+    "loom": "deno run -A loom/main.ts",
+    "loomd": "deno run -A loomd/main.ts",
+    "pages:build": "deno run -A tools/page_build.ts",
+    "install": "NPM_CONFIG_REGISTRY=https://registry.npmjs.org deno install -g -f -A -c deno.json -n loom loom/main.ts && cp deno.lock .npmrc \"$HOME/.deno/bin/.loom/\" && deno run -A loom/install.ts && deno install -g -f -A -c deno.json -n loomd loomd/main.ts && echo 'installed: loom, loomd (config + lock in ~/.deno/bin/.loom)'",
+    "hooks:install": {
+      "description": "Install BOTH loom gates and point core.hooksPath at the tracked tools/hooks/ (once per clone). What each one COSTS you: pre-commit runs deno fmt --check + deno lint on the files in that commit only - SECONDS per commit. pre-push runs the full `deno task check` gate (fmt --check && lint && test), and only when refs/heads/main is among the refs being pushed - MINUTES, which is exactly why it is main-only.",
+      "command": "chmod +x tools/hooks/pre-commit tools/hooks/pre-push && git config core.hooksPath tools/hooks && echo \"hooks:install -> core.hooksPath=$(git config core.hooksPath)\" && echo \"pre-commit: SECONDS - fmt+lint on the files in this commit; bypass with git commit --no-verify\" && echo \"pre-push: MINUTES - the full deno task check, only for refs/heads/main; bypass with git push --no-verify\""
+    },
+    "package": "deno run -A tools/package.ts",
+    "smoke": "deno run -A tools/smoke.ts",
+    "latency": "deno run -A tools/turn_latency.ts"
+  },
+  "imports": {
+    "@std/assert": "jsr:@std/assert@^1",
+    "@noble/ciphers": "jsr:@noble/ciphers@^2",
+    "@noble/hashes": "jsr:@noble/hashes@^2",
+    "@std/cli": "jsr:@std/cli@^1",
+    "@std/encoding": "jsr:@std/encoding@^1",
+    "@std/fs": "jsr:@std/fs@^1",
+    "@std/path": "jsr:@std/path@^1",
+    "@std/toml": "jsr:@std/toml@^1",
+    "@std/yaml": "jsr:@std/yaml@^1",
+    "zod": "npm:zod@4.6.4",
+    "esbuild": "npm:esbuild@0.28.2",
+    "@aws-sdk/client-bedrock-runtime": "npm:@aws-sdk/client-bedrock-runtime@^3",
+    "@aws-sdk/credential-providers": "npm:@aws-sdk/credential-providers@^3",
+    "@smithy/core": "npm:@smithy/core@^3",
+    "@smithy/shared-ini-file-loader": "npm:@smithy/shared-ini-file-loader@^4",
+    "@smithy/util-retry": "npm:@smithy/util-retry@^4",
+    "openai": "npm:openai@^6",
+    "@modelcontextprotocol/sdk": "npm:@modelcontextprotocol/sdk@^1",
+    "@xterm/headless": "npm:@xterm/headless@^6.0.0",
+    "react": "npm:react@^19.3.0",
+    "react/jsx-runtime": "npm:react@^19.3.0/jsx-runtime",
+    "ink": "npm:ink@^7.1.1",
+    "@types/react": "npm:@types/react@^19.2.0"
+  },
+  "fmt": {
+    "lineWidth": 100,
+    "proseWrap": "preserve",
+    "exclude": [
+      "loom/library/file-viewer/page/codemirror.js",
+      "relay/peer/page.js",
+      "relay/worker/assets/__loom/sw.js",
+      "relay/worker/assets/index.html",
+      "loomd/page_assets.json"
+    ]
+  },
+  "lint": {
+    "exclude": [
+      "loom/library/file-viewer/page/codemirror.js",
+      "relay/peer/page.js",
+      "relay/worker/assets/__loom/sw.js"
+    ]
+  },
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "react",
+    "types": [
+      "@types/react"
+    ]
+  }
+}

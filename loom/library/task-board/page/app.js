@@ -1,0 +1,731 @@
+// THE BROWSER HALF OF THE TASK BOARD. Its comments are the point, as in the two example apps: this file
+// is what an agent copies when it is asked for a page like this one, so what it says about the split
+// matters as much as what it does.
+//
+// THE SPLIT, from the page's side:
+//
+//   * the page READS NOTHING. Every record below arrived in ONE action from rules.ts — which read the
+//     board with tasks.ts, the same parser the agent's own verbs use. There is no path here, no fetch, no
+//     parser and no index: a page that could re-read a board on its own is a page that could disagree
+//     about one, and a second parser is the thing that drifts first.
+//   * therefore TYPING IS NOT AN EVENT. Searching and finding a record are arithmetic over the frame
+//     rules.ts already sent, so a keystroke costs nothing and reaches nobody. The events this page sends
+//     are `ready` on connect, `refresh` when the human asks, `close` when they end the app, and
+//     `showing` when THEY open a task — each one mechanical, each one answered in about a millisecond,
+//     none of them the agent's.
+//   * it WRITES NO RECORD, and it KEEPS ONE FACT. No button changes a record: claiming a task and moving
+//     it between states are decisions, and they go through the agent (`tasks.ts`). Which task is open is
+//     the page's own business and travels: a click reports it (`showing`), and `board` carries it back,
+//     which is how a page that connects LATE or reloads opens the task the app remembers instead of the
+//     list. Nothing else is cached: `board/` stays the only store of the records, and Refresh re-reads.
+//
+// THE SOCKET, and this is the whole of the page's half of the app contract (SKILL.md, "The page
+//     list. Nothing else is cached: `board/` stays the only store of the records, and Refresh re-reads.
+//   * AND IT GIVES THAT ONE FACT AN ADDRESS, which is the one place "which card is showing" can be READ
+//     without asking anybody: `?id=<card>` (or `#<card>`) names a card for a page that has none, every
+//     selection is written back to the address, and Back/Forward are followed. The address is a VIEW of
+//     `showing` and never its store — the state is the truth, and this is a second place the same fact
+//     can be read. What writing one is allowed to BE (measured) is the "the address" section below.
+//
+//   * the SCHEME follows the page and the HOST comes from the page: location.protocol + location.host,
+//     NEVER location.origin — that is the one fact a frame with an OPAQUE origin cannot give you (it
+//     reads "null", and a URL built from it throws before anything is sent). protocol and host are
+//     facts of this page's own URL, they survive it, and while loomd serves the page the page IS at
+//     loomd — so this line needs no port, no session id and no app name.
+//   * the TOKEN is the PAGE's: loomd splices window.loomApp.token into every app page IT SERVES, and
+//     this socket presents it as ?cred=. The session cookie is NOT what admits this socket.
+//
+// (?player=<credential> on the same path is the app's OWN SERVER. One socket, two ends, two credentials.)
+const wsScheme = location.protocol === "https:" ? "wss://" : "ws://";
+const wsPath = location.pathname.replace(/\/+$/, "") + "/ws";
+// `globalThis` and `window` are the same object in a page; written this way because these files are
+// linted as Deno modules, which have no `window`.
+const pageToken = (globalThis.loomApp && globalThis.loomApp.token) || "";
+const ws = new WebSocket(
+  wsScheme + location.host + wsPath + "?cred=" + encodeURIComponent(pageToken),
+);
+
+const el = (id) => document.getElementById(id);
+const send = (event, data = {}) => ws.send(JSON.stringify({ event, data }));
+
+/** The five states, in the order they are drawn: what is unfinished first, what is over last. */
+const STATES = ["open", "claimed", "done", "deferred", "dropped"];
+/** The states a reader is here for, so they are the ones already open. The rest are one click away. */
+const DEFAULT_OPEN = ["open", "claimed"];
+
+/** A record id as `tasks.ts` mints one (`t20261005-071707-5cf6`): the shape `links` means by an id. */
+const TASK_ID = /^t[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$/;
+
+/**
+ * THE ONLY DATA THIS PAGE HAS: the last frame `rules.ts` sent — {board, at, records, error?}.
+ *
+ * It is not a cache. Nothing is reused across a reload, no copy is kept anywhere, and `board/` is still
+ * the only store: Refresh asks rules.ts to read it again, and this object is replaced whole.
+ */
+let board = null;
+/** The search text: id, title and body, case-insensitive, every word required. Arithmetic, not an event. */
+let query = "";
+/**
+ * The task whose detail is open, by id, or null for the list — and it is THE APP'S fact rather than this
+ * page's: it arrives on every `board` frame (`showing`) and goes back out as `showing` when the human
+ * picks one.
+ */
+let selectedId = null;
+/** Which groups the human has opened or shut, by state. Untouched groups follow DEFAULT_OPEN. */
+const expanded = new Map();
+
+// ── the address: the same one fact, as a URL ─────────────────────────────────────────────────────────
+//
+// WHICH TASK IS SHOWING IS THE APP'S FACT: it arrives in every `board` frame as `showing`, and this page's
+// own `send("showing", …)` is how a human's choice is folded into it. THE ADDRESS IS A VIEW OF IT, and the
+// whole of the arithmetic between the two is three rules and the forty lines below them:
+//
+//   * ON THE WAY IN, `?id=<card>` — or `#<card>` — NAMES A CARD for a page that has not been told anything
+//     yet. It is read at load and spent on the FIRST `board` frame, because an id is only worth opening
+//     against records this page actually holds; an id the board does not hold is SAID and the view stays
+//     where it was. That one claim WINS over `showing`: a URL somebody handed you is an instruction, not a
+//     promise that the app's memory is right about what to look at. It is also REPORTED (`showing`) on the
+//     spot, so the app agrees at once and the two are never out of step.
+//   * ON THE WAY OUT, every change of `selectedId` is written back — `pushState` for a card somebody
+//     PICKED (a row, an id in `links`, the way back to the list), so Back returns to the card they were
+//     looking at, and `replaceState` for a selection that ARRIVED (the entry address, the app's `showing`,
+//     the agent's `select`), because nobody navigated and a view does not own anybody's history.
+//   * AND BACK/FORWARD ARE FOLLOWED: `popstate` is the human moving, so whatever the address now names is
+//     opened and reported, exactly as a click on a row is. Nothing is written there: the address is
+//     already where they put it.
+//
+// IT IS ALSO ALLOWED, and that is why this exists at all. MEASURED 2026-10-09 in headless Chrome, against
+// a frame carrying THIS page's own sandbox attribute (`allow-scripts allow-forms allow-same-origin`),
+// served from an /a/<session>/app/<name>/ path:
+//
+//   * `history.replaceState(null, "", "?id=<card>")`, `history.pushState(…)` and `location.hash = "#<card>"`
+//     ALL SUCCEED. Each is a SAME-DOCUMENT navigation: no further request for this page, the document's own
+//     token survived, and CDP reported `navigatedWithinDocument` rather than a frame navigation.
+//     `history.back()`, `history.forward()` and `popstate` all work in that frame too, and the address it
+//     writes is readable from OUTSIDE it (`frame.contentWindow.location`) because the sandbox has
+//     `allow-same-origin` — without it that same read is a cross-origin SecurityError.
+//   * `location.pathname` is untouched by any of them, so `wsPath` — computed once, at load — is still
+//     `/a/<session>/app/<name>/ws` afterwards: this page's own socket is not disturbed by its own address.
+//   * AND THE OTHER HALF IS THE TRAP THIS FILE ALREADY KNEW: assigning to `location` — `location.href = …`,
+//     `location.search = …` — is NOT an address write, it NAVIGATES. Measured in the same frame: the page
+//     re-requested its own URL at once and came back as a NEW document (a `Page.frameNavigated` event, a
+//     new token, the board gone). So this page never assigns to `location`; it writes the history, and that
+//     difference is the whole of why a card can have an address without the board, its rows and every
+//     control being thrown away with it (t20261009-182107-6176 is what that costs — see `renderDetail`).
+
+/** The card an address names: `?id=` first (the form this page writes), then `#<card>`; `""` for neither. */
+function addressId() {
+  let raw = "";
+  try {
+    raw = new URLSearchParams(location.search).get("id") || "";
+  } catch {
+    // A search string that is not one names no card, and is not a reason to throw during a page load.
+  }
+  if (raw === "") {
+    try {
+      raw = decodeURIComponent(String(location.hash).replace(/^#/, ""));
+    } catch {
+      raw = "";
+    }
+  }
+  return raw.trim();
+}
+
+/**
+ * THE ADDRESS THIS PAGE WRITES: its own path and query, `id` set (or gone), and no fragment. The `#<card>`
+ * form is READ and never written — this page has no anchors, so a fragment here only ever meant a card —
+ * and the query is the form that survives a copy-paste whole.
+ */
+function addressFor(id) {
+  const params = new URLSearchParams(location.search);
+  if (id) params.set("id", id);
+  else params.delete("id");
+  const q = params.toString();
+  return location.pathname + (q === "" ? "" : "?" + q);
+}
+
+/** Where this page actually is, in the one form the browser and this file both agree on. */
+function here() {
+  return location.pathname + location.search + location.hash;
+}
+
+/**
+ * PUT THE SELECTION IN THE ADDRESS — the ONE writer, so `?id=` and the detail cannot come to say different
+ * things. A no-op when the address already says it, which is what keeps a render that changed nothing (a
+ * keystroke in the search box, a Refresh, a frame carrying the same `showing`) out of anybody's history.
+ *
+ * `push` is for a card somebody PICKED; `false` for one that ARRIVED (see the section header). And it is
+ * never `location.href = …`: that is the navigation the measurement above closed off.
+ */
+function showInAddress(push) {
+  const want = addressFor(selectedId);
+  if (want !== here()) {
+    try {
+      history[push ? "pushState" : "replaceState"](null, "", want);
+    } catch (e) {
+      // The address is a VIEW, so a browser that refuses to write it must not take the board with it: it
+      // is said once, and the page goes on working.
+      note("this page could not write its own address (" + (e && e.message) + ")", true);
+    }
+  }
+  renderAddress();
+}
+
+/**
+ * THE ADDRESS OF THIS PAGE, ON THE PAGE — the one thing a person in the panel cannot otherwise get: the app
+ * runs in a FRAME, and a frame has no address bar. Absolute, out of `location.protocol + location.host` and
+ * never `location.origin` (the one fact a frame with an opaque origin cannot give — see the socket note at
+ * the top of this file), and drawn as TEXT, because it is something to copy rather than to click.
+ */
+function renderAddress() {
+  const line = location.protocol + "//" + location.host + here();
+  el("addr").textContent = "address " + line;
+  el("addr").title =
+    "the address of this page, and it names the card that is showing: open it and that " +
+    "card opens. Copy it — a click here would load a new document into the frame and take the board with it.";
+}
+
+/**
+ * BACK AND FORWARD, FOLLOWED. Measured to fire inside this page's own sandbox, and the reason the address
+ * is a view rather than a decoration: the human moved, so whatever the address now names is opened and
+ * REPORTED, exactly as a click on a row is. Nothing is written here — the address is already where they
+ * put it — and the one case that writes is an id the board does not hold, which cannot stay in the address
+ * of a page that is not showing it.
+ */
+globalThis.addEventListener("popstate", () => {
+  const id = addressId();
+  if (id === "") {
+    selectedId = null;
+    render();
+    send("showing", { id: null });
+    return;
+  }
+  if (showTask(id, false)) send("showing", { id });
+  else showInAddress(false);
+});
+
+/**
+ * THE CARD THE ADDRESS NAMES ON THE WAY IN, read once at load and spent on the first `board` frame. Once,
+ * and not on every frame, on purpose: a page that re-opened its URL's card each time the board was read
+ * would fight the human every time they clicked a row.
+ */
+let entryId = addressId();
+
+// AND IT IS PAINTED AT LOAD, before the socket has connected: the address is the one fact this page has
+// without being told anything, and a page in the panel has nowhere else it could be seen.
+renderAddress();
+
+// ── drawing ──────────────────────────────────────────────────────────────────────────────────────────
+// One renderer per area, fed only by `board` and by the two pieces of local UI state (query, selected).
+// Nothing here decides anything about the board: it filters, groups and prints what rules.ts sent.
+
+function render() {
+  renderHead();
+  renderList();
+  renderDetail();
+}
+
+function renderHead() {
+  // THE ADDRESS IS A FACT OF THE PAGE AND NOT OF THE BOARD, so it is drawn before the first frame arrives —
+  // and it is drawn from `location`, so the line cannot claim an address the browser is not at.
+  renderAddress();
+  if (!board) {
+    el("count").textContent = "";
+    el("count").title = "";
+    return;
+  }
+  const by = {};
+  for (const state of STATES) by[state] = 0;
+  for (const rec of board.records) if (by[rec.state] !== undefined) by[rec.state]++;
+  el("count").textContent = board.records.length + " tasks · " +
+    STATES.filter((s) => by[s] > 0).map((s) => by[s] + " " + s).join(" · ");
+  el("count").title = el("count").textContent;
+}
+
+/**
+ * The search, over ID, TITLE and BODY (why + acceptance criteria) — the name a record is quoted by, and
+ * the two things it says about itself. The id is matched as a SUBSTRING, so the short form people and
+ * agents use ("97d6") and the whole id both find the record. Every word has to appear, so "claim lock"
+ * narrows 75 records to the ones about both.
+ */
+function matches(rec) {
+  if (query === "") return true;
+  const body = (rec.why || "") + "\n" + (rec.acceptance || []).join("\n");
+  const hay = ((rec.id || "") + "\n" + rec.title + "\n" + body).toLowerCase();
+  return query.toLowerCase().split(/\s+/).every((word) => hay.includes(word));
+}
+
+function renderList() {
+  const list = el("list");
+  list.textContent = "";
+  if (!board) {
+    list.append(line("reading the board…"));
+    return;
+  }
+  let shown = 0;
+  for (const state of STATES) {
+    const all = board.records.filter((rec) => rec.state === state);
+    const hits = all.filter(matches);
+    // A SEARCH SHOWS ONLY WHAT MATCHES, headings included: a group heading over an empty list is noise
+    // while someone is narrowing 75 records down to two.
+    if (query !== "" && hits.length === 0) continue;
+
+    const group = document.createElement("details");
+    group.className = "group";
+    // `open` is set BEFORE the listener, so a programmatic change is not recorded as the human's.
+    group.open = query !== ""
+      ? true
+      : (expanded.has(state) ? expanded.get(state) : DEFAULT_OPEN.includes(state));
+    group.addEventListener("toggle", () => expanded.set(state, group.open));
+
+    const summary = document.createElement("summary");
+    summary.append(document.createTextNode(state + " "));
+    const n = document.createElement("span");
+    n.className = "n";
+    n.textContent = query === ""
+      ? "(" + hits.length + ")"
+      : "(" + hits.length + " of " + all.length + ")";
+    summary.append(n);
+    group.append(summary);
+    for (const rec of hits) {
+      group.append(row(rec));
+      shown++;
+    }
+    list.append(group);
+  }
+  if (shown === 0) {
+    list.append(line(
+      board.records.length === 0
+        ? "this board is empty. Nothing is open, claimed, done, deferred or dropped."
+        : "no record matches " + JSON.stringify(query) + " in any id, title or body.",
+    ));
+  }
+}
+
+/** One row: what a reader picks a task by — the title, its tags, and the facts that date it. */
+function row(rec) {
+  const node = document.createElement("div");
+  node.className = "row";
+  node.tabIndex = 0;
+  node.setAttribute("role", "button");
+  node.setAttribute("aria-label", "open " + rec.title);
+  const top = document.createElement("div");
+  top.className = "rowtop";
+  const title = document.createElement("span");
+  title.className = "title";
+  title.textContent = rec.title;
+  top.append(title);
+  if (rec.tags && rec.tags.length > 0) top.append(chips(rec.tags));
+  const meta = document.createElement("div");
+  meta.className = "meta";
+  meta.textContent = [
+    rec.id,
+    rec.owner || "unowned",
+    rec.worktree || "",
+    "updated " + short(rec.updated),
+  ]
+    .filter((part) => part !== "").join(" · ");
+  // One line, cut with an ellipsis: the full text is a long-press away.
+  meta.title = meta.textContent;
+  node.append(top, meta);
+  const open = () => {
+    selectedId = rec.id;
+    render();
+    // THE HUMAN'S OWN CHOICE, REPORTED: this is the one fact the app cannot work out for itself, and the
+    // rule behind `showing` folds it into state without waking anybody. A page that connects later is
+    // handed it back in the `board` frame, which is what makes the panel follow the state rather than
+    // the last action anyone happened to be connected for.
+    send("showing", { id: rec.id });
+    // AND A CHOICE IS A NAVIGATION, so it PUSHES: Back returns to the card they were looking at. What
+    // ARRIVES instead — `showing` in a frame, the agent's `select`, an id in the page's own address —
+    // replaces, because a view does not own anybody's history.
+    showInAddress(true);
+  };
+  node.addEventListener("click", open);
+  node.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      open();
+    }
+  });
+  return node;
+}
+
+/** A chip per tag, drawn wherever a record is — a row on the list and the detail alike. */
+function chips(tags) {
+  const box = document.createElement("span");
+  box.className = "chips";
+  for (const tag of tags) {
+    const chip = document.createElement("span");
+    chip.className = "tag";
+    chip.textContent = tag;
+    box.append(chip);
+  }
+  return box;
+}
+
+/**
+ * THE HEADER'S ONE SLOT HOLDS ONE OF TWO CONTROLS. A search over the list cannot narrow a page that is
+ * showing a single record, so the box and the way back are SUBSTITUTES rather than neighbours: the list
+ * gets the search box, a card gets `← all tasks`, and whichever is not showing is `hidden`. The
+ * substitution is decided HERE, in the same pass as the view, so the two cannot come to disagree about
+ * which view is on screen.
+ */
+function showSearch(on) {
+  el("q").hidden = !on;
+  el("back").hidden = on;
+}
+
+/**
+ * BACK TO THE LIST IS A CHOICE TOO: the app stops remembering the task, so the next page to connect is
+ * handed the list the human is actually looking at. And it PUSHES like any other choice, so Back returns
+ * to the card they just left.
+ */
+function backToList() {
+  selectedId = null;
+  render();
+  send("showing", { id: null });
+  showInAddress(true);
+}
+
+function renderDetail() {
+  const detail = el("detail");
+  const list = el("list");
+  const rec = board && selectedId ? board.records.find((r) => r.id === selectedId) : null;
+  if (!rec) {
+    // Back to the list — and if the record VANISHED (the board was re-read and it moved), its detail
+    // cannot be shown from memory, because there is no memory here beyond the frame. THE ADDRESS IS NOT
+    // WRITTEN FROM HERE: a renderer that writes history beats the human's own click to it ("back to the
+    // list" PUSHES, and this branch runs first), and a renderer that decides things is the drift this page
+    // is written against. The one place a selection can go STALE is a `board` frame, and the address is
+    // corrected there — where the frame that took the card away is.
+    selectedId = null;
+    detail.hidden = true;
+    detail.textContent = "";
+    list.hidden = false;
+    showSearch(true);
+    return;
+  }
+  list.hidden = true;
+  detail.hidden = false;
+  detail.textContent = "";
+  showSearch(false);
+
+  const h = document.createElement("h2");
+  h.textContent = rec.title;
+  detail.append(h);
+
+  const labels = document.createElement("div");
+  labels.className = "chips";
+  const pill = document.createElement("span");
+  pill.className = "pill " + rec.state;
+  pill.textContent = rec.state;
+  labels.append(pill);
+  if (rec.tags && rec.tags.length > 0) labels.append(chips(rec.tags));
+  detail.append(labels);
+
+  // WHERE IT CAME FROM AND WHO HAS IT, which is what a reader asks next: the id to quote, the folder
+  // whose name IS the state, the owner and their worktree, who asked for it, and the two times.
+  detail.append(terms([
+    ["id", rec.id],
+    ["owner", rec.owner || "unowned"],
+    ["worktree", rec.worktree || ""],
+    ["source", rec.source && rec.source.who ? rec.source.who : "nobody recorded"],
+    ["words", rec.source && rec.source.words ? rec.source.words : ""],
+    ["created", long(rec.created)],
+    ["updated", long(rec.updated)],
+    ["file", rec.path || ""],
+  ]));
+
+  detail.append(section("Why", body(rec.why, rec.whyHtml)));
+
+  const ul = document.createElement("ul");
+  ul.className = "acceptance";
+  // EACH ITEM IS ITS OWN MARKDOWN, rendered in the server beside the item's own text: `acceptance` holds
+  // one string per bullet, so the bullet drawn here is the one `render.ts` made of that string.
+  const itemHtml = Array.isArray(rec.acceptanceHtml) ? rec.acceptanceHtml : [];
+  (rec.acceptance || []).forEach((item, i) => {
+    const li = document.createElement("li");
+    li.className = "markdown";
+    inject(li, item, itemHtml[i]);
+    ul.append(li);
+  });
+  detail.append(section("Acceptance criteria", ul));
+
+  // WHAT A LINK VALUE MAY DO ON THIS PAGE, and this is the whole of it: nothing that touches `location`.
+  //
+  // The board is served into loomd's app panel, which is an
+  // <iframe sandbox="allow-scripts allow-forms allow-same-origin"> — and the report of 2026-10-09
+  // (t20261009-182107-6176) is what that costs: a CARD ID in `links` passed `safeUrl()` as a relative URL,
+  // so a click sent the frame to /a/<session>/app/board/<id>, loomd answered the app's 404 ("no <file> in
+  // app <name>"), and the board, its rows and every control were gone with no way back.
+  //
+  // MEASURED in headless Chrome on 2026-10-09, against a frame with exactly this sandbox attribute:
+  //
+  //   * a RELATIVE href pressed inside the frame navigates the FRAME ITSELF: /app -> /second. So does an
+  //     ABSOLUTE http:// URL. An absolute URL is NOT the safe half of this, and neither is a path that
+  //     happens to exist — this page IS the app, and any document load replaces it.
+  //   * target="_blank" does nothing at all: the frame stays and NO new page target is created (the
+  //     sandbox has no allow-popups), so a link cannot be rescued by asking for another tab.
+  //   * `mailto:` did not navigate the frame either, but that is the OS's protocol handler answering a
+  //     headless browser rather than a promise, so it is text here too.
+  //   * history.back() DID restore the app (a frame navigation is one joint-history entry), but nothing
+  //     in the panel goes back: loomd's tab strip does not reload a frame it already has (openApp,
+  //     web_page_js.ts), which is the "no way back" as it was reported.
+  //
+  // SO every link value is drawn as TEXT — selectable, copyable, inert. The ONE click that stays in the
+  // page is a value that NAMES A TASK on this board: it opens that task's detail and touches no location.
+  // Anything else a reader wants to follow is followed from loomd's own ↗ ("Open in Tab"), which loads the
+  // app at its own URL in a real tab, where a link is an ordinary link again.
+  const links = document.createElement("ul");
+  links.className = "links";
+  for (const link of rec.links || []) {
+    const li = document.createElement("li");
+    const id = String(link).trim();
+    if (TASK_ID.test(id)) {
+      li.append(taskButton(link, id));
+    } else {
+      // A URL, a path into the repo, a scheme nothing should run: each of them the TEXT it is. A click
+      // does nothing, which is the point — the value is still in front of the reader, to read or copy.
+      const code = document.createElement("code");
+      code.textContent = link;
+      li.append(code);
+    }
+    links.append(li);
+  }
+  const box = document.createElement("div");
+  box.append(linkText(), links);
+  detail.append(section("Links", box));
+
+  if (rec.notes && rec.notes.length > 0) {
+    const ul2 = document.createElement("ul");
+    ul2.className = "acceptance";
+    for (const n of rec.notes) {
+      const li = document.createElement("li");
+      // A note is history: when, who, and what they said, in the words the record kept.
+      li.textContent = (n.at ? short(n.at) + " " : "") + (n.who ? "(" + n.who + ") " : "") + n.text;
+      ul2.append(li);
+    }
+    detail.append(section("Notes", ul2));
+  }
+}
+
+function section(heading, content) {
+  const box = document.createElement("section");
+  const h = document.createElement("h3");
+  h.textContent = heading;
+  box.append(h, content);
+  return box;
+}
+
+function body(text, html) {
+  // A DIV AND NOT A `p`: the rendered markdown is blocks of its own (`<p>`, `<ul>`, `<pre>`, and a
+  // heading a record wrote), and a `p` cannot hold one.
+  const box = document.createElement("div");
+  box.className = "body markdown";
+  inject(box, text, html);
+  return box;
+}
+
+/**
+ * PUT A FIELD THE SERVER RENDERED INTO THE PAGE — the ONE place this page puts HTML in, and the whole of
+ * why that is allowed.
+ *
+ * The reason it is safe is NOT that a record is trusted. It is that the HTML was made in the SERVER
+ * (`rules.ts`, from `file-viewer/render.ts` — the renderer the file viewer's own view mode uses), which
+ * escapes every piece of text it draws and gives a link no href to follow: a script tag, an `onerror=`,
+ * a `javascript:` URL all arrive here as the characters they are. This page never renders markdown,
+ * never reads a file and never builds markup out of a record; it puts finished, escaped HTML in one
+ * place, which is exactly what the viewer's page does with the same renderer.
+ *
+ * AND THE TEXT IS STILL THE FALLBACK, so nothing depends on the rendered field being there: a frame from
+ * a server that did not render it, or a field that is empty, is drawn with `textContent` — precisely
+ * what this page drew before there was any HTML to inject.
+ */
+function inject(el, text, html) {
+  if (typeof html === "string" && html !== "") el.innerHTML = html;
+  else el.textContent = text || "";
+  return el;
+}
+
+function terms(pairs) {
+  const dl = document.createElement("dl");
+  for (const [key, value] of pairs) {
+    if (value === "" || value === undefined || value === null) continue;
+    const dt = document.createElement("dt");
+    dt.textContent = key;
+    const dd = document.createElement("dd");
+    dd.textContent = value;
+    dl.append(dt, dd);
+  }
+  return dl;
+}
+
+function line(text) {
+  const p = document.createElement("p");
+  p.className = "meta";
+  p.textContent = text;
+  return p;
+}
+
+/**
+ * OPEN ONE TASK BY ID — the whole of what `action === "select"` does, and now also what a task id in a
+ * record's links does (`taskButton`), what the page's own ADDRESS claims, and what a Back lands on: ONE
+ * path, so the agent pointing at a task, a URL somebody was handed and a click on its id cannot drift
+ * apart. A task the board does not hold is SAID, and the view stays where it was: an id that moved between
+ * the read and this call is not a reason to throw away what is on screen.
+ *
+ * `push` goes straight to `showInAddress`: a card the human picked pushes a history entry, and everything
+ * that ARRIVES here — the agent, the entry address, a Back — replaces the one that is already there.
+ */
+function showTask(id, push) {
+  const rec = board ? board.records.find((r) => r.id === id) : null;
+  if (!rec) {
+    note("no task " + JSON.stringify(id) + " on the board that was last read", true);
+    return false;
+  }
+  selectedId = rec.id;
+  // AND ITS GROUP IS OPEN BEHIND IT, so "← all tasks" comes back to a list that shows where this card
+  // lives instead of a shut group it is inside of — which is what "open that card" has to mean when the
+  // card's own state is one of the three that start collapsed.
+  expanded.set(rec.state, true);
+  render();
+  showInAddress(push);
+  return true;
+}
+
+/**
+ * THE ONE LINK VALUE THAT IS CLICKABLE: a value that names a task. A BUTTON and never an `<a>`, because a
+ * button has no href to follow — there is nothing in it for the sandbox to send this frame to. An id the
+ * last read does not hold goes down the same path as `select`: the note says so and the detail stays put.
+ */
+function taskButton(link, id) {
+  const b = document.createElement("button");
+  b.className = "link";
+  b.type = "button";
+  b.textContent = link;
+  b.title = "opens this task in the page — this click does not navigate";
+  b.addEventListener("click", () => showTask(id, true));
+  return b;
+}
+
+/** The sentence that says why the links below are text, so that text does not read as a broken link. */
+function linkText() {
+  const p = document.createElement("p");
+  p.className = "meta";
+  p.textContent =
+    "shown as text: a click on a link here would take this frame away from the app for " +
+    "good. loomd's ↗ (Open in Tab) opens the app in a real tab, where a link is an ordinary link.";
+  return p;
+}
+
+/** A timestamp as a reader wants it: the minute, and no timezone arithmetic in the page. */
+function short(iso) {
+  return String(iso || "").slice(0, 16).replace("T", " ");
+}
+function long(iso) {
+  return iso ? short(iso) + " UTC" : "";
+}
+
+function note(text, bad) {
+  const n = el("note");
+  n.textContent = text;
+  // The line is one line, cut with an ellipsis when it does not fit: the full text stays one long-press away.
+  n.title = text;
+  n.classList.toggle("bad", bad === true);
+}
+
+// ── the channel ──────────────────────────────────────────────────────────────────────────────────────
+
+el("q").addEventListener("input", (e) => {
+  query = e.target.value.trim();
+  render();
+});
+el("refresh").addEventListener("click", () => send("refresh"));
+// WIRED ONCE, because this button lives in the header for the life of the page: a listener added per
+// render would stack. (The detail's own button was created fresh each time, so it could not.)
+el("back").addEventListener("click", backToList);
+el("close").addEventListener("click", () => send("close"));
+
+ws.onmessage = (ev) => {
+  const msg = JSON.parse(ev.data);
+  const action = msg.action;
+  const data = msg.data || {};
+  if (action === "board") {
+    board = data;
+    // THE SELECTION COMES FROM THE APP, never from this page's memory: `showing` is what rules.ts
+    // remembers, and adopting it here is the whole of what makes a page that connects late, reloads or
+    // comes back to the panel open the task the agent pointed at — an action is not replayed to it.
+    selectedId = data.showing ?? null;
+    render();
+    // WHAT WAS READ AND WHEN, and a read that failed says so here rather than pretending the board is
+    // empty — a corrupt record is the one thing rules.ts cannot answer and this page cannot either.
+    if (data.error) note("the board could not be read: " + data.error, true);
+    else note("read " + short(data.at) + " UTC from " + data.board, false);
+    // A FRAME CAN ALSO TAKE THE SELECTION AWAY — a card that moved off the board, or a re-read that no
+    // longer holds it: `renderDetail` has drawn the LIST, and the address has to stop naming a card nobody
+    // is looking at. A non-null `showing` that leaves `selectedId` null is that whole condition.
+    // A FRAME THAT COULD NOT BE READ CHANGES NOTHING ABOUT THE ADDRESS: nothing is known about the board,
+    // and the address is the one fact that still holds — the next read settles it either way.
+    if (!data.error && data.showing != null && selectedId === null) showInAddress(false);
+    // THE ADDRESS GETS ITS ONE SAY — here, after the frame is drawn and after the note is written, because
+    // "no task … on the board" is something the human has to be able to READ, and `showTask` is what says it.
+    // A READ THAT FAILED IS NOT ONE OF THOSE FRAMES: there are no records to open anything against, and
+    // claiming otherwise would talk over the note that says the board could not be read — so the claim
+    // WAITS, and the next frame that can answer it is the one that spends it (Refresh, or a re-read).
+    if (entryId !== "" && !data.error) {
+      const claimed = entryId;
+      entryId = "";
+      if (showTask(claimed, false)) {
+        // Reported unless the app already remembers exactly this: one rule either way, no turn, and it is
+        // what makes a URL somebody was handed stick for the next page to connect.
+        if ((data.showing ?? "") !== claimed) send("showing", { id: claimed });
+      } else {
+        // An id the board does not hold: the note above says so, and the address stops naming a card
+        // nobody is looking at.
+        showInAddress(false);
+      }
+    }
+    return;
+  }
+  if (action === "select") {
+    // THE AGENT POINTING AT ONE TASK (`workers.board.send({ action: "select", data: { id } })`) — and the
+    // page's own answers to a task id in a record's links, to an id in its own ADDRESS and to a Back are
+    // the SAME call, so they cannot drift apart. A `select` ARRIVES rather than being picked, so it
+    // replaces the address instead of pushing one.
+    showTask(data.id, false);
+    return;
+  }
+  if (action === "error") {
+    note(data.reason || "error", true);
+    return;
+  }
+  if (action === "app_replaced") {
+    // loomd swapped this app's bytes (the agent published a new version): the page in front of the
+    // human is the OLD one, so it reloads itself rather than drifting from what is being served.
+    location.reload();
+    return;
+  }
+  if (action === "player_left") {
+    // THE APP IS OVER — the Close button (rules.ts returns a `close`), or `stopWorker("board")` on the
+    // agent's side. Without this the page keeps looking alive and answering nobody.
+    document.body.classList.add("dead");
+    note(
+      "this board app was closed (" + (data.reason || "unmounted") +
+        "). Reload once it is running again.",
+      true,
+    );
+  }
+};
+
+// The socket closing with no player_left first means loomd went away. Same honesty, different cause.
+ws.onclose = () => {
+  if (document.body.classList.contains("dead")) return;
+  document.body.classList.add("dead");
+  note("the channel closed. Reload when loom is back.", true);
+};
+
+// loomd sends nothing on connect — it holds no app state and stopped pretending to in 2026-09-22 — so
+// the page starts the conversation, and `ready` is mechanical: it costs one round trip over a socket
+// that is already open and it never reaches the agent.
+ws.onopen = () => send("ready");

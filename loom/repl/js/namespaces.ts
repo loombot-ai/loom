@@ -1,0 +1,228 @@
+// The two roots the agent sees — `workers` and `tools` — and the records they render from.
+//
+// This is the READ side of both namespaces: what one worker IS (`workerMeta`), and the builders that turn
+// a catalogue into an object with help on it. It holds no globals and calls no verb, which is exactly the
+// boundary: the WRITE side stays in `../js_repl.ts`, because every writer of these records also assigns
+// `globalThis.workers` and reads the mutable `catalogue` that a push replaces. `buildWorkers` takes the
+// catalogue as an ARGUMENT — it always did, and that is what let this half move at all.
+
+import { attachHelp, toolFn } from "./help.ts";
+import { type ToolSpec } from "../verbspecs.ts";
+
+/**
+ * What one worker IS, beside the surface it exposes: its KIND, and where its output goes.
+ *
+ * **The log path is here because losing it was measured to cost more than carrying it.**
+ * `describe().logDir` was how an agent found where a worker's output went, and the handle it hung off is
+ * gone with the rename — leaving an agent to construct a run-folder path by hand, which it gets wrong.
+ * The path is decided when the worker starts and never changes, so it is legitimately DOCUMENTATION
+ * rather than state, and `help(workers.<name>)` is where it belongs. It is reported by the HARNESS with the
+ * start (`/worker/spawn`, `/mcp/mount`) rather than derived here, because a second place that computes
+ * the run layout is a second place that can be wrong about it. For a shell worker or a sub-agent it also
+ * arrives in the catalogue push (`WorkerInfo`), so a repl that did not start one can still say where it
+ * writes.
+ */
+interface WorkerMeta {
+  kind: "mcp" | "shell" | "agent";
+  /** The worker's folder in the run tree. Absent for an MCP namespace this repl did not start itself (the
+   * harness's own, or one another repl of this agent started — a tool spec carries no folder). A shell
+   * worker or a sub-agent always has one, whichever repl started it, because `WorkerInfo` carries it. */
+  logDir?: string;
+  /** The harness's accounting key (`w-3`), for the two stdin routes. The agent never sees it: the NAME
+   * it chose is the address, and it is what that worker's messages are labelled with. */
+  id?: string;
+}
+
+/** What this repl knows about its agent's workers, by name: what it started itself, plus every shell
+ * worker and sub-agent the harness has told it about (`syncStdinWorkers`). */
+export const workerMeta: Record<string, WorkerMeta> = {};
+
+/** The stdin workers — a shell command and a sub-agent — as `workers.<name>` objects. Rebuilt from the
+ * HARNESS's own list on every catalogue push, which is what makes them agent-level: see
+ * `syncStdinWorkers`. */
+export const stdinWorkers: Record<string, Record<string, unknown>> = {};
+
+/**
+ * The `workers` namespace: every supervised process this agent owns, addressed by the NAME the agent chose.
+ *
+ * A catalogue push REPLACES `g.workers`, so the stdin handles are carried across every rebuild — without
+ * that, starting a server after `startWorker.shell("tail", …)` would silently wipe `workers.tail` and the
+ * agent would watch its own worker vanish for no reason. Loaded tools are NOT carried here and never were
+ * part of this root: they have one of their own, which is the split this namespace exists on the far side
+ * of.
+ */
+export function buildWorkers(
+  specs: ToolSpec[],
+  stdin: Record<string, Record<string, unknown>> = {},
+  /** `workers.<server>.status()`, asked of the harness — passed in because this half calls no verb. */
+  serverStatus?: (name: string) => Promise<string>,
+): Record<string, unknown> {
+  const root: Record<string, Record<string, unknown>> = { ...stdin };
+  /** Servers whose process has ended, and how — from the push (`ToolSpec.ended`). */
+  const ended: Record<string, string> = {};
+  for (const t of specs) {
+    // A catalogue spec always names its server; `server` is optional only so a bare global like
+    // `read` can share the type without inventing one.
+    if (!t.server) continue;
+    const ns = root[t.server] ??= {};
+    ns[t.name] = toolFn(t);
+    if (t.ended) ended[t.server] = t.ended;
+  }
+  for (const [name, ns] of Object.entries(root)) {
+    // A stdin worker carries its own renderer, attached where it was built: its two members are a surface
+    // to describe rather than a list of tools to index.
+    if (Object.hasOwn(stdin, name)) continue;
+    // `status()` on a SERVER too, as the other two kinds have it — the live answer to "did it die?".
+    // A server's OWN tool called `status` wins: that is the surface it advertised, and shadowing it with
+    // ours would make one of its tools uncallable.
+    if (serverStatus && !Object.hasOwn(ns, "status")) {
+      const status = () => serverStatus(name);
+      attachHelp(
+        status,
+        () =>
+          `workers.${name}.status() -> string\n  Its state right now: running while its process lives; ` +
+          `exited or failed once it has ended on its own; stopped once stopWorker has dropped it.`,
+      );
+      // NOT ENUMERABLE: `Object.keys(workers.<server>)` is its TOOL list — what the server advertised —
+      // and agent code and tests both read it that way. `serverHelp` names `status()` separately.
+      Object.defineProperty(ns, "status", { value: status, enumerable: false, configurable: true });
+    }
+    attachHelp(ns, () => serverHelp(name, ns, ended[name]));
+  }
+  attachHelp(root, () => inventory(root, ended));
+  return root;
+}
+
+/** One SERVER worker's surface: what you can call under it, and where its output goes. */
+function serverHelp(name: string, ns: Record<string, unknown>, ended?: string): string {
+  return `workers.${name} (${kindOfWorker(name)}${endedNote(ended)}): ${
+    Object.keys(ns).sort().join(", ")
+  }\n  ${whereItLogs(name)}${
+    Object.hasOwn(ns, "status") && !Object.keys(ns).includes("status")
+      ? `\n  workers.${name}.status() is its live state: running, exited, failed or stopped`
+      : ""
+  }`;
+}
+
+/** A worker's kind. A namespace that arrived in the catalogue without this repl starting it is a server:
+ * the harness's own, or one of this agent's started from another of its repls. */
+export function kindOfWorker(name: string): string {
+  return workerMeta[name]?.kind ?? "mcp";
+}
+
+/** Where a worker's output goes — see `WorkerMeta`, which is where the reasoning is. */
+export function whereItLogs(name: string): string {
+  const d = workerMeta[name]?.logDir;
+  if (d) return `log folder: ${d}`;
+  return "log folder: not named here — this repl did not start it";
+}
+
+/**
+ * `help(workers)` — THE INVENTORY: every worker, its kind, and nothing else.
+ *
+ * There is no listing verb, deliberately: `help` answers "what can I call", which is static, and a CALL
+ * answers "what is going on" — `workers.<name>.status()`, on every kind (a server's is `buildWorkers`'s). A help string that
+ * differed on every call would not be documentation, and this is the rule that also kept `repl_list`
+ * native: a state view that lives inside the thing it reports on cannot report that thing being broken.
+ *
+ * Repls are absent for the same reason, and it is not an omission: `repl_list` lists them, from outside. A
+ * repl is not a worker — `repl_run` and `repl_stop` address repls, and a repl is what a worker is started
+ * FROM.
+ *
+ * The verbs that FILL this namespace are named here too, because "what can I call" and "how do I add to
+ * it" are one question, and so is `loadTools`, which is the OTHER root — an agent that reads one inventory
+ * should not have to guess that the other exists. Nothing is listed as available-to-start, because nothing
+ * is declared anywhere: a worker exists when agent code names its command, and the LIBRARY is what says
+ * which servers this machine has and what to spell.
+ */
+/** `, exited code=0 — stopWorker(name) drops it` for an ended server; nothing for a live one. */
+function endedNote(ended?: string): string {
+  return ended ? `, ${ended} — its process is gone; stopWorker drops the record` : "";
+}
+
+function inventory(
+  root: Record<string, Record<string, unknown>>,
+  ended: Record<string, string> = {},
+): string {
+  const names = Object.keys(root).sort();
+  const started = names.length
+    ? names.map((n) => `workers.${n}: ${kindOfWorker(n)}${ended[n] ? ` (${ended[n]})` : ""}`).join(
+      "\n",
+    )
+    : "workers: (none started)";
+  return `${started}` +
+    `\nstartWorker.mcp(name, command, args?, opts?): start an MCP server — a command path, or an` +
+    ` https:// url for a remote one. A library entry names the servers you have.` +
+    `\nstartWorker.shell(name, cmd): a long-lived command; every line it prints reaches you as a message` +
+    `\nstartWorker.agent(name, dir, task, opts?): a sub-agent, which reports back on its own` +
+    `\nstopWorker(name): stop one worker, whichever kind, from whichever repl of yours started it — its` +
+    ` process goes with it. Always by NAME, and it works on one that has already finished, which drops` +
+    ` the record still listing it.` +
+    `\nhelp(workers.<name>): one worker's surface, and where its output goes` +
+    `\nloadTools(name, path) is the other category: a local module as tools.<name>.* — no process, this` +
+    ` repl only, and help(tools) lists what is loaded.`;
+}
+
+/** Namespaces `loadTools` created, in THIS repl. Keyed by name, so loading the same name again replaces
+ * the HANDLE and nothing more — a reload runs NOTHING of the old instance's. `unloadTools` is what drops a
+ * name from here, and it is THIS OBJECT that has to forget rather than `g.tools`: the root is REBUILT from
+ * it on every load, so a hand-rolled `delete tools.x` is undone by the next unrelated load. */
+export const loadedTools: Record<string, Record<string, unknown>> = {};
+
+/**
+ * The `tools` root: what this repl has LOADED, and nothing else.
+ *
+ * Rebuilt on every load rather than mutated in place, for the same reason `buildWorkers` is: `attachHelp`
+ * has to run over the root and over each namespace, and one function doing it in one place is what stops a
+ * namespace arriving without its help. The namespace OBJECTS are carried across, so a reference an agent
+ * took before a later load still works.
+ *
+ * No catalogue and no harness in sight, which is the point: this root is repl-local by PHYSICS — JS
+ * objects in one process's memory — where every worker is the agent's and answers from all of its repls.
+ */
+export function buildTools(
+  loaded: Record<string, Record<string, unknown>>,
+): Record<string, unknown> {
+  const root: Record<string, Record<string, unknown>> = { ...loaded };
+  for (const [name, ns] of Object.entries(root)) attachHelp(ns, () => toolsHelp(name, ns));
+  attachHelp(root, () => toolsInventory(root));
+  return root;
+}
+
+/** One loaded module's surface: what you can call under it, and the two facts that make it not a worker —
+ * it is THIS repl's, and there is nothing to stop. */
+function toolsHelp(name: string, ns: Record<string, unknown>): string {
+  return `tools.${name}: ${Object.keys(ns).sort().join(", ")}\n  ` +
+    `loaded code in THIS repl: no process, no log folder, and another repl of yours cannot see it. ` +
+    `loadTools(${
+      JSON.stringify(name)
+    }, path) again replaces this handle and runs nothing; unloadTools(${
+      JSON.stringify(name)
+    }) drops it, awaiting this module's dispose() first if it exports one. Either way the old instance ` +
+    `stays RESIDENT — repl_stop is what frees its timers, sockets and memory.`;
+}
+
+/**
+ * `help(tools)` — THE INVENTORY of loaded code: every name, and the verb that adds one.
+ *
+ * Same rule as `help(workers)`: `help` answers "what can I call", which is static. Nothing here has a
+ * status to report — loaded code cannot be running or parked or exited — and that absence is most of why it
+ * is a category of its own rather than a fourth kind of worker.
+ */
+function toolsInventory(root: Record<string, Record<string, unknown>>): string {
+  const names = Object.keys(root).sort();
+  const listed = names.length
+    ? names.map((n) => {
+      const k = Object.keys(root[n]).length;
+      return `tools.${n}: ${k} export${k === 1 ? "" : "s"}`;
+    }).join("\n")
+    : "tools: (nothing loaded)";
+  return `${listed}` +
+    `\nloadTools(name, path): a local module's exports, as tools.<name>.* — no process, and it lives in` +
+    ` THIS repl only` +
+    `\nunloadTools(name): drop one — it awaits the module's dispose() if it exports a function by that` +
+    ` name, then takes the namespace off this list and off tools.<name>` +
+    `\nhelp(tools.<name>): one module's surface, and its export names — which is where a cleanup called` +
+    ` something else is found, to call yourself before unloading. The MODULE stays resident either way, so` +
+    ` repl_stop is the only guaranteed reclaim.`;
+}

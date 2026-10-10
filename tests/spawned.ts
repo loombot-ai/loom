@@ -1,0 +1,292 @@
+/**
+ * A process a test spawns must not outlive the test — one place, so ten tests cannot get it ten ways.
+ *
+ * WHY THIS FILE EXISTS. The leaks measured for `bugs/merged/orphaned-and-suspended-loom-processes-
+ * accumulate.md` were almost all test-or-tool spawn: three `leakprobe_tmp.ts`, a `tests/.wsreal.ts`, a
+ * `ptycheck` loom, a gym container, a CDP Chrome. loom's own runtime paths were already fixed twice and
+ * `loom/proctree.ts` has owned the tree walk since; the suite simply reached for it inconsistently, and a
+ * probe that leaks is invisible until somebody scans the machine a week later.
+ *
+ * TWO TRAPS IT EXISTS TO ABSORB, both measured while writing it:
+ *
+ *   - THE PID YOU HOLD IS NOT THE PROCESS THAT LEAKS. `sh -c "sleep 3671"` makes a shell and a sleep;
+ *     killing the shell alone reparents the sleep to init. Hence `descendants()` before the kill, which
+ *     is the same walk and the same reason `ShellWorker` and `Proc` use it.
+ *   - A BACKGROUNDED GRANDCHILD INHERITS THE PIPE. `new Deno.Command(...).output()` on a script that
+ *     backgrounds something waits for stdout EOF, so it blocks for as long as the BACKGROUND process
+ *     lives — 120 seconds of it, before the test that found this was abandoned. Redirect the inner
+ *     process, or do not pipe.
+ */
+import { join } from "@std/path";
+import { descendants, descendantsIn, killAll } from "../loom/proctree.ts";
+import { type ProviderEntry, writeConfig } from "../loom/providers/config.ts";
+import { forgetSpawn, recordSpawn } from "../loom/doctor.ts";
+import { AWS_WALL } from "./fixtures/fake_rejecting_providers.ts";
+
+/** Collect the tree, kill it deepest-first, reap the child, and drop it from the pidfile. */
+export async function killTree(child: Deno.ChildProcess): Promise<void> {
+  // BEFORE the kill: a dead parent's children are already reparented and no walk can find them.
+  const doomed = await descendants(child.pid);
+  killAll(doomed);
+  try {
+    child.kill("SIGKILL");
+  } catch { /* already gone */ }
+  try {
+    await child.status; // reaped, or Deno fails the test for a child still running
+  } catch { /* already reaped */ }
+  forgetSpawn(child.pid);
+}
+
+/**
+ * Run `body` with a spawned process, and kill its whole tree afterwards however `body` ends.
+ *
+ * The pid is also RECORDED in `~/.loom/state/spawns`, which is the half a `finally` cannot do: SIGKILL —
+ * `deno test` timing out, a Ctrl-C at the wrong moment, a `kill -9` on the runner — runs no finally at
+ * all, and then the only thing that can reclaim the process is a later `loom --doctor` reading the file.
+ */
+export async function withSpawned<T>(
+  command: string,
+  options: Deno.CommandOptions,
+  body: (child: Deno.ChildProcess) => Promise<T>,
+): Promise<T> {
+  // THE ENV IS ALWAYS EXPLICIT, for the reason `childEnv` gives: an inherited AWS endpoint is a window
+  // that has since closed, and a child outliving it would keep pointing there. A caller's own keys win.
+  const child = new Deno.Command(command, { ...options, env: childEnv(options.env ?? {}) }).spawn();
+  // The marker is what `ps` will show, so a REUSED pid cannot be mistaken for this one.
+  recordSpawn(child.pid, {
+    workdir: String(options.cwd ?? Deno.cwd()),
+    marker: [command, ...(options.args ?? [])].join(" ").slice(0, 80),
+  });
+  try {
+    return await body(child);
+  } finally {
+    await killTree(child);
+  }
+}
+
+/**
+ * EVERY PROCESS ON THIS MACHINE WHOSE COMMAND LINE CARRIES `marker`, with pid, ppid, and whether it is one of
+ * OURS — a descendant of `root`, which defaults to this test process.
+ *
+ * **THE DEFECT THIS EXISTS TO END, measured 2026-09-24.** Three tests proved "nothing outlived the teardown"
+ * with a machine-global pattern:
+ *
+ *     ps -Ao command= | grep 'seq 1 60' | grep -v grep | wc -l     # must be "0"
+ *     ps -Ao command= | grep 'sleep 200'  | grep -v grep | wc -l
+ *     pgrep -f "sleep 44[78]"
+ *
+ * `for i in $(seq 1 60)` is the obvious way to write a bounded polling loop and `sleep 200` is the obvious way
+ * to wait, so all three match OTHER AGENTS' processes on a shared machine. One of them went red on a gate for
+ * exactly that reason — a neighbouring worktree's wait-for-the-machine loop, pid 43711, matched `seq 1 60` — and
+ * the same pattern class cost the author of this comment two gate runs, about twelve minutes, and a wrong
+ * conclusion ("contention") that only looked right because the neighbour had exited by the time he re-ran it.
+ * It is the same mistake as `grep -c "deno test"` counting the command line of a shell that is WAITING to run a
+ * suite, one level out: the process that matches is not the process the matcher had in mind.
+ *
+ * **SO IDENTITY GOES IN THE COMMAND LINE, and the caller makes it unique per run** — a token in a trailing
+ * comment, or a randomised `sleep` duration where an argument is all there is. That is a SUPERSET of scoping
+ * the scan to `root`'s descendants, and deliberately so: a process that outlives its parent is REPARENTED to
+ * init, so a tree walk is blind to exactly the leak these tests exist to catch (`loom/proctree.ts`: pid 16708,
+ * `ppid 1`, alive after the session was gone). The tree is still walked, for the `ours` field — "your own
+ * grandchild" and "an orphan nobody owns" are different bugs and the failure message should say which.
+ *
+ * `tests/mcp_test.ts` has the one scan that was always right (`pgrep -P <us> -f half_mcp_server`, children of
+ * this process only); this is that idea generalised, with orphans kept in view.
+ *
+ * ONE `ps`, three columns, and the tree walk is `loom/proctree.ts`'s — there is no second implementation of
+ * the walk here for the same reason that file gives for having none.
+ */
+interface MatchedProc {
+  pid: number;
+  ppid: number;
+  command: string;
+  /** A descendant of `root`. False means it has been REPARENTED — orphaned — which is still ours to kill. */
+  ours: boolean;
+}
+
+export async function processesMatching(
+  marker: string | RegExp,
+  root = Deno.pid,
+): Promise<MatchedProc[]> {
+  // An empty marker matches every process on the machine, which is the one way this helper could be worse
+  // than what it replaces. A caller that built its marker from a variable gets told rather than a green run.
+  if (typeof marker === "string" && !marker.trim()) {
+    throw new Error("processesMatching: an empty marker matches everything");
+  }
+  const hit = (command: string) =>
+    typeof marker === "string" ? command.includes(marker) : marker.test(command);
+  let text: string;
+  try {
+    const out = await new Deno.Command("ps", { args: ["-Ao", "pid=,ppid=,command="] }).output();
+    text = new TextDecoder().decode(out.stdout);
+  } catch {
+    return []; // no `ps`: a caller that cannot look cannot assert, and says so by finding nothing
+  }
+  const rows: MatchedProc[] = [];
+  const byParent = new Map<number, number[]>();
+  for (const line of text.split("\n")) {
+    const m = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
+    if (!m) continue;
+    const pid = Number(m[1]), ppid = Number(m[2]), command = m[3];
+    const sibs = byParent.get(ppid);
+    if (sibs) sibs.push(pid);
+    else byParent.set(ppid, [pid]);
+    // `ps` shows this scan's own `ps` and the shell that ran it; a caller's marker cannot be in them, but
+    // excluding self is what the old `| grep -v grep` was for and it costs one comparison.
+    if (pid !== Deno.pid && hit(command)) {
+      rows.push({ pid, ppid, command, ours: false });
+    }
+  }
+  const mine = new Set(descendantsIn(byParent, root));
+  for (const r of rows) r.ours = mine.has(r.pid);
+  return rows;
+}
+
+/** The same scan, rendered for an assertion message: one line per survivor, or "" when there are none. */
+export function describeProcs(procs: MatchedProc[]): string {
+  return procs.map((p) =>
+    `pid ${p.pid} (ppid ${p.ppid}, ${p.ours ? "our descendant" : "ORPHANED"}): ${
+      p.command.slice(0, 120)
+    }`
+  ).join("\n");
+}
+
+/**
+ * A `sleep` DURATION NOTHING ON THIS MACHINE IS CURRENTLY USING, so that `sleep <n>` identifies this run.
+ *
+ * Where a test needs a process it can find again, the seconds are often the only place an identity can go:
+ * macOS `sleep` rejects a second argument, so the marker-as-argument trick exits 1 immediately and leaves a
+ * green assertion that measured nothing (`tests/rollout_batch_shell_test.ts` records that trap).
+ *
+ * **WHY IT CHECKS RATHER THAN JUST RANDOMISING.** Measured while writing this: two `sleep 4xxxx` processes,
+ * `ppid 1`, FOUR AND A HALF HOURS OLD, were sitting on this machine — somebody's orphans from an earlier run.
+ * A fixed duration collides with those by design and a random one collides ~1 in `span/step` of the time, which
+ * is a flake rather than a signal. So: roll, look, roll again. The caller gets a number that is unused NOW,
+ * which is the strongest claim available — a process appearing in the window between this and the test's own
+ * precondition is a real problem and should fail loudly.
+ *
+ * @param extra also require `sleep <n+1>` .. `sleep <n+extra>` to be unused, for a script that starts several.
+ */
+export async function unusedSleepSeconds(
+  min: number,
+  span: number,
+  step = 1,
+  extra = 0,
+): Promise<number> {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const n = min + Math.floor(Math.random() * span) * step;
+    let free = true;
+    for (let k = 0; k <= extra && free; k++) {
+      free = (await processesMatching(`sleep ${n + k}`)).length === 0;
+    }
+    if (free) return n;
+  }
+  throw new Error(
+    `no unused sleep duration in [${min}, ${
+      min + span * step
+    }) after 6 tries — something on this machine is ` +
+      "sleeping for a lot of durations, and a test that cannot identify its own process cannot assert about it",
+  );
+}
+
+/**
+ * THE ENV FOR A CHILD WITH ITS OWN HOME — the isolation every spawn here wants, plus the one variable that
+ * must NOT follow HOME into the temp directory.
+ *
+ * WHY. On macOS Deno keeps its module cache at `$HOME/Library/Caches/deno` (Linux: `$XDG_CACHE_HOME/deno`,
+ * else `$HOME/.cache/deno`). So `env: { HOME: <tempdir> }` — correct, and the reason every spawn here does
+ * it — isolates the CACHE as well, and the child recompiles the whole tree from nothing. Measured on this
+ * machine with `deno run -A loom/main.ts --help`:
+ *
+ *     HOME=<tempdir>                              1,490 ms   16,108 files   96 MB under HOME
+ *     HOME=<tempdir> DENO_DIR=<runner cache>         154 ms        1 file    0 B
+ *
+ * ~10x per spawn, and the files are the worse half: one run left 3,862,873 of them in a temp dir
+ * (3.86M / 16,108 = 240 spawns, which is the whole suite), and the Ctrl-C that deleted them took 113.9 s —
+ * `tracking:a-sync-tempdir-delete-blocks-the-quit` reached from the other end.
+ *
+ * SO: ONE place builds a child env, and it always carries DENO_DIR. Pass everything the child needs, HOME
+ * included; what comes back is that plus the runner's real cache. `tests/child_cache_test.ts` spawns a
+ * child through it and asserts nothing cache-shaped appears under the temp HOME.
+ *
+ * AND IT CARRIES THE BEDROCK WALL. A child INHERITS the parent's environment — `clearEnv` defaults to
+ * false, and Deno 2.9.7 has no way to unset ONE key (`env: { K: undefined }` throws `serde_v8 error:
+ * invalid type; expected: string, got: undefined`, measured) — so a spawn that happens while an AWS
+ * window is open hands the child that window's endpoint and its fake keys, and the child keeps them
+ * long after the window is over. The window LOCK cannot help: the child's environment is a COPY of
+ * the parent's, taken at spawn. So the endpoint is named here, for every child: a child reaches a fake
+ * server when its test says so (`childEnv({ AWS_ENDPOINT_URL_BEDROCK_RUNTIME: url })`), and otherwise it
+ * reaches `AWS_WALL`, a dead loopback. The real service is not reachable from a child either way, and
+ * that is the point — no test in this suite wants a child to reach it.
+ */
+export function childEnv(env: Record<string, string>): Record<string, string> {
+  // Caller last: a test ABOUT the cache may set DENO_DIR itself, and then it means it — and a test whose
+  // child must see its own fake endpoint says so here rather than inheriting one from whoever ran first.
+  return { DENO_DIR: RUNNER_DENO_DIR, AWS_ENDPOINT_URL_BEDROCK_RUNTIME: AWS_WALL, ...env };
+}
+
+/**
+ * The cache THIS process compiles into, resolved once AT IMPORT — before any test mutates HOME. Several
+ * files point `Deno.env` at a temp HOME in-process (`tests/app_e2e_test.ts` and friends), and a cache dir
+ * resolved after that is the temp one: exactly what this exists to avoid.
+ */
+export const RUNNER_DENO_DIR = denoCacheDir();
+
+/**
+ * Deno's module cache for an environment: `DENO_DIR` when the runner has it set, else the platform default.
+ *
+ * Parameterised on the environment and the OS because it has to be checkable for the platforms this machine
+ * is NOT — a hard-coded `Library/Caches/deno` breaks the suite the day someone runs it on Linux. The answer
+ * for THIS platform is checked against `deno info --json`'s `denoDir` in `tests/child_cache_test.ts`, which
+ * is Deno's own word for where its cache is.
+ */
+export function denoCacheDir(
+  env: (key: string) => string | undefined = (key) => Deno.env.get(key),
+  os: typeof Deno.build.os = Deno.build.os,
+): string {
+  const explicit = env("DENO_DIR");
+  if (explicit) return explicit;
+  const home = env("HOME") ?? "";
+  if (os === "darwin") return join(home, "Library", "Caches", "deno");
+  if (os === "windows") return join(env("LOCALAPPDATA") ?? "", "deno");
+  const xdg = env("XDG_CACHE_HOME");
+  return join(xdg && xdg.length > 0 ? xdg : join(home, ".cache"), "deno");
+}
+
+/**
+ * A SCRIPTED PROVIDER, CONFIGURED — the config file it lives in, plus the argv that selects it.
+ *
+ * THE OLD WAY TO SPAWN A HERMETIC RUN IS GONE: `--provider scripted:PATH` is refused since 2026-10-05
+ * (the flag names an ENTRY now), so a test that wants one writes it into the `home` the child gets and
+ * names the entry. That is also what makes the child exercise the real path: it reads
+ * `~/.loom/config.json`, resolves an entry, and builds the provider from it - the same three steps a
+ * person's run takes.
+ *
+ * `name` is the entry's name, and it is ALSO written as the file's `default`, so the caller may pass the
+ * returned argv or omit it entirely. The model IS the script path for kind `scripted` (the model is what
+ * goes on the wire, and for this adapter the wire is a file), which is why there is no other field.
+ *
+ * **WRITTEN BY `writeConfig`, SO THE FILE IS THE ONE PRODUCTION WRITES.** 0600 and atomic, through the
+ * same validation the panel's save goes through, so a test cannot come to depend on a shape the page
+ * would refuse. A `writeTextFile` beside it would be a second writer of one format.
+ *
+ * SYNCHRONOUS, because a spawn helper is: `Deno.Command(...).spawn()` wants its argv now, and an `await`
+ * in the middle of assembling one is how one test file ends up with two shapes of the same helper.
+ *
+ * **A LOOMD TEST IGNORES THE RETURNED ARGV.** loomd has no `--provider` flag any more (the model is
+ * configured in the panel, and the panel writes this same file), so the loomd tests call this for the
+ * FILE and spawn with their own flags; `loom` still takes the name, which is what the return is for.
+ */
+export function scriptedProvider(
+  home: string,
+  script: string,
+  name = "test",
+  /** Anything else the ENTRY should carry: the window a model has (`maxContext`), a turn cap. */
+  entry: Partial<ProviderEntry> = {},
+): string[] {
+  writeConfig({
+    default: name,
+    providers: { [name]: { protocol: "scripted", model: script, ...entry } },
+  }, { home });
+  return ["--provider", name];
+}

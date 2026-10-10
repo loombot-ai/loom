@@ -1,0 +1,729 @@
+// The status row and the agent card, images in a reply, and the composer's attachments: a pasted image
+// and a pasted PDF, the image cap, and a refused send.
+//
+// SPLIT 2026-10-10 (board t20261009-223009-ad45): the status/images quarter of the web half of
+// `loomd_disk_history_and_push_test.ts`, over the fake DOM in `fixtures/loomd_page.ts`. One test came
+// over from the disk half: 'registry+web: a picture lands on the machinery that made it' reaches both
+// worlds — the registry projects the items and the page draws them — and a page file must not select
+// the disk tests, so what needs the page lives with the page.
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { PAGE } from "../loomd/web.ts";
+import { projectRich, type WebItem } from "../loomd/web_items.ts";
+import {
+  byTag,
+  pasteFiles,
+  press,
+  renderMd,
+  runPage,
+  settled,
+  textOf,
+} from "./fixtures/loomd_page.ts";
+import { fixture, PICTURE_HIST, writeCliSession } from "./fixtures/loomd_registry.ts";
+
+/**
+ * A picture is rendered in the turn that MADE it, in the projection and on the page.
+ *
+ * Xiaohu, 2026-09-23: "I didn't see any of the images in the previous session. Now that I restart, I see
+ * many images in the chat history." Two disagreeing render paths were suspected and there is only one —
+ * `projectRich`, reached identically for an open agent and a closed one — so those are two views of ONE
+ * defect. `machineryFor` advanced its cursor by the machine item's `count`, which counts machinery LINES,
+ * across a list that held only machinery MESSAGES. An assistant's tool CALL is a line with no message of
+ * its own, so the cursor ran one slot ahead per tool call and, from the SECOND machine item on, read the
+ * wrong window: the picture rendered against an item EARLIER than the one it happened in — never at the
+ * bottom of a running session where the person who asked for it is looking, and scattered up the history
+ * that a restart then scrolls through.
+ *
+ * MUTANT: filter `machinery` to messages again, dropping the `undefined` slot a tool call rides in. Fails
+ * here on both halves — the picture appears on the FIRST machine item and the second has none. Measured
+ * against the unfixed code, which is where this test was written.
+ */
+Deno.test("registry+web: a picture lands on the machinery that made it, not an earlier item", async () => {
+  const f = await fixture();
+  try {
+    const ws = await f.open("made-a-picture");
+    await writeCliSession(ws, PICTURE_HIST);
+
+    const items = f.reg.items(ws.id);
+    assertEquals(
+      items.map((i) => i.kind),
+      ["you", "machine", "agent", "you", "machine", "agent"],
+      "two turns, each a request, its machinery and a reply",
+    );
+    const hasImage = (i: WebItem) => i.blocks.some((b) => b.kind === "image");
+    assert(!hasImage(items[1]), "the first turn made no picture, so its machinery carries none");
+    assert(hasImage(items[4]), "the second turn's picture belongs to the second turn's machinery");
+
+    // And the placeholder is dropped exactly where the picture replaced it.
+    const textIn = (i: WebItem) =>
+      i.blocks.filter((b) => b.kind === "text").map((b) => b.kind === "text" ? b.text : "").join(
+        "\n",
+      );
+    assert(
+      !textIn(items[4]).includes("[attachment 1]"),
+      `the placeholder goes where the picture is drawn, got: ${textIn(items[4])}`,
+    );
+
+    // THE LIVE PATH, which is the one reported broken: an open agent projects the same items, so this is
+    // not a disk-only repair.
+    await f.reg.open(ws.id);
+    assertEquals(f.reg.items(ws.id), items, "a loaded agent projects what a closed one does");
+
+    // And the page, because an item is only ever drawn where the payload puts it: the <img> is inside the
+    // machinery node of the turn that made it, and nowhere else.
+    const { log, deliver } = runPage();
+    deliver({ type: "state", items, busy: false });
+    assertEquals(log.children.length, 6, "one node per item");
+    const shown = byTag(log.children[4], "img");
+    assertEquals(shown.length, 1, "the picture is drawn in the turn that made it");
+    assertStringIncludes(shown[0].src, "data:image/png;base64,");
+    assertEquals(
+      byTag(log.children[1], "img").length,
+      0,
+      "and NOT against the earlier turn, which is where the drift used to put it",
+    );
+  } finally {
+    await f.cleanup();
+  }
+});
+/**
+ * The status line carries the CONTEXT reading, in the CLI's shape, and its WORD is the root's own status.
+ *
+ * Asked for by Xiaohu, 2026-09 (and narrowed by him on 2026-10-10, when both rows lost the percentage and
+ * kept the pair): the terminal row showed `ctx 222k/500k 44%` and the page showed nothing, so the one
+ * number that says how close a conversation is to compaction was invisible in the browser.
+ *
+ * The word was the page's own until 2026-10-05 -- "thinking…" whenever the frame said `busy` -- and this
+ * row and the agent card could then name one root two ways in one instant. It is now the frame's `status`,
+ * which IS `root.status` (routes.ts), the word the card, the panel row and the CLI all draw.
+ */
+Deno.test("web status: the context reading is composed like the CLI row, and zeroes are dropped", () => {
+  const { deliver, nodes } = runPage();
+  const status = nodes.status;
+  const ctxEl = nodes.ctx;
+
+  // THE WORD IS THE ROOT'S OWN STATUS, straight from the frame: one vocabulary, the CLI row's. `busy` is
+  // a LOSSY PROJECTION of it (running or thinking, loom/session.ts) and composing a word from a projection
+  // is where the second one came from.
+  deliver({
+    type: "state",
+    items: [],
+    busy: true,
+    status: "thinking",
+    context: 221963,
+    contextLimit: 500000,
+  });
+  // NO PERCENT since 2026-10-10 (Xiaohu: the pair carries it) - the CLI dropped its own in the same
+  // change, so the pair still has to agree, which is what this test is for.
+  assertEquals([status.textContent, ctxEl.textContent], ["thinking", "ctx 222k/500k"]);
+
+  // THE PAIR THIS EXISTS FOR: a turn in flight that is RUNNING A COMMAND. `busy` is true and the root's own
+  // word is `running` -- the model is not the only thing outstanding (loom/worker/worker.ts) -- so the row
+  // must NOT say thinking, which is the narrower word and was the overclaim. MUTANT: compose the word from
+  // `busy` again (web_page_js.ts) and this line reads "thinking… · ctx ..." and fails.
+  deliver({
+    type: "state",
+    items: [],
+    busy: true,
+    status: "running",
+    context: 221963,
+    contextLimit: 500000,
+  });
+  assertEquals([status.textContent, ctxEl.textContent], ["running", "ctx 222k/500k"]);
+  assert(!status.textContent.includes("thinking"), status.textContent);
+
+  // A WORD THE ROW WOULD NOT HAVE SHOWN AT ALL: the root is in its own wait(), which is NOT busy
+  // (`waiting` is deliberately outside session.busy) -- and it is still what the root is doing, so it is
+  // still the row's word. The row CLASSIFIES nothing: it draws the word it was sent.
+  deliver({
+    type: "state",
+    items: [],
+    busy: false,
+    status: "waiting",
+    context: 48153,
+    contextLimit: 500000,
+  });
+  assertEquals([status.textContent, ctxEl.textContent], ["waiting", "ctx 48.2k/500k"]);
+
+  // AT REST the word goes and the number stays: `idle` is the one word this row drops, because idling is
+  // not news -- the panel's dot and the agent card are where a resting agent is read. Same zero-dropping.
+  deliver({
+    type: "state",
+    items: [],
+    busy: false,
+    status: "idle",
+    context: 48153,
+    contextLimit: 500000,
+  });
+  // THE WORD GOES AND THE NUMBER STAYS, in its own element: the count and the reading are the session's,
+  // the word is what the root is doing right now.
+  assertEquals([status.textContent, ctxEl.textContent], ["", "ctx 48.2k/500k"]);
+
+  // Under 1000 is exact, because a magnitude of "0.4k" says less than "412".
+  deliver({
+    type: "state",
+    items: [],
+    busy: false,
+    status: "idle",
+    context: 412,
+    contextLimit: 500000,
+  });
+  assertEquals([status.textContent, ctxEl.textContent], ["", "ctx 412/500k"]);
+
+  // NOTHING to say: empty, which is what lets `#status:empty` collapse the line and give a phone its width
+  // back. A row that always renders something would undo that -- and an idle root (the status IS in this
+  // frame) is still NO word: idling is not news.
+  deliver({
+    type: "state",
+    items: [],
+    busy: false,
+    status: "idle",
+    context: 0,
+    contextLimit: 500000,
+  });
+  assertEquals([status.textContent, ctxEl.textContent], ["", ""]);
+
+  // No limit IN THE FRAME (`contextLimit: 0`): the fraction is meaningless, so only the count is shown. No
+  // door produces that any more — `--max-context 0`, the never-compact mode, went in audit item 9 — so this
+  // pins the renderer against a frame it must still render sanely, not a mode you can ask for.
+  deliver({ type: "state", items: [], busy: false, context: 1234, contextLimit: 0 });
+  assertEquals([status.textContent, ctxEl.textContent], ["", "ctx 1.2k"]);
+});
+
+/**
+ * THE AGENT COUNT beside the ctx reading, and its card: every agent of the run, one row each (name, status,
+ * cache hit), live first and ended ones marked; a dash for a provider with no cache fields; one compaction
+ * line. Drawn from the frame's `agents` aggregate, which loomd computes (`loomd/agent_stats.ts`).
+ */
+Deno.test("web status: the agent count is drawn beside ctx, and its card lists the agents it is sent", () => {
+  const { deliver, nodes } = runPage();
+  const agents = {
+    live: 2,
+    agents: [
+      { name: "root", status: "running", ended: false, cache: 0.8, root: true },
+      { name: "kid", status: "running", ended: false, cache: null },
+      { name: "old-kid", status: "stopped", ended: true, cache: 0.304 },
+    ],
+    compaction: { count: 3, cache: 0.714 },
+  };
+  // A COMMAND-RUNNING turn, so the root's word is `running` while `busy` is true -- the pair the row used
+  // to get wrong by saying "thinking…".
+  deliver({
+    type: "state",
+    items: [],
+    busy: true,
+    status: "running",
+    context: 48153,
+    contextLimit: 500000,
+    agents,
+  });
+  assertEquals(
+    [nodes.status.textContent, nodes.ctx.textContent],
+    ["running", "ctx 48.2k/500k"],
+    "the root's own status word, and the ctx text untouched",
+  );
+  assertEquals(nodes.agents.hidden, false, "the count is shown");
+  assertEquals(nodes.agentcount.textContent, "2 agents");
+  const cells = nodes.agentcard.children.map((c) => c.textContent);
+  assertEquals(cells, [
+    "agent",
+    "status",
+    "cache hit",
+    "root",
+    "running",
+    "80%",
+    "kid",
+    "running",
+    "—",
+    "old-kid",
+    "stopped",
+    "30%",
+    "compaction: 71% cache hit over 3 compactions",
+  ]);
+  // THE PAIR, FROM ONE FRAME: the row's first part IS the word the card draws for that root. Nothing else
+  // makes them agree -- until 2026-10-05 they were two vocabularies, and at an instant like this one the row
+  // read "thinking…" while the card read "running" about one turn. MUTANT: drop `status` from pushFrame
+  // (routes.ts) and the row says nothing here; compose it from `busy` again and it says "thinking…".
+  assertEquals(cells[4], "running", "the card's root word");
+  assertEquals(
+    nodes.status.textContent,
+    cells[4],
+    "the row says the card's word: " + nodes.status.textContent,
+  );
+  // The ended row is marked ended -- name AND status cell -- and that class is what dims them. The
+  // STATUS cell matters as much as the name: the grey is the whole of what says this one has stopped now
+  // that the status word carries the ending itself ("stopped", not "ended (stopped)").
+  assert(nodes.agentcard.children[9].className.includes("ended"), "the ended row is marked ended");
+  assert(
+    nodes.agentcard.children[10].className.includes("ended"),
+    "the status word of an ended row is grey",
+  );
+  assert(!nodes.agentcard.children[3].className.includes("ended"), "a live row is not");
+  assert(
+    !nodes.agentcard.children[4].className.includes("ended"),
+    "and neither is a live row's status",
+  );
+
+  // One agent, no compactions yet: singular, and the card SAYS there were none.
+  deliver({
+    type: "state",
+    items: [],
+    busy: false,
+    context: 412,
+    contextLimit: 500000,
+    agents: {
+      live: 1,
+      agents: [{ name: "root", status: "idle", ended: false, cache: 0 }],
+      compaction: { count: 0, cache: null },
+    },
+  });
+  assertEquals(nodes.agentcount.textContent, "1 agent");
+  const last = nodes.agentcard.children[nodes.agentcard.children.length - 1];
+  assertEquals(last.textContent, "compaction: none yet");
+  assertEquals(nodes.agentcard.children[5].textContent, "0%", "a real zero is 0%, not a dash");
+
+  // Before the first turn (nothing else on the line, one agent) the count stays hidden, so the row collapses.
+  deliver({
+    type: "state",
+    items: [],
+    busy: false,
+    context: 0,
+    contextLimit: 500000,
+    agents: {
+      live: 1,
+      agents: [{ name: "root", status: "idle", ended: false, cache: null }],
+      compaction: { count: 0, cache: null },
+    },
+  });
+  assertEquals(nodes.agents.hidden, true);
+  // A frame WITHOUT the field (no session) draws no count.
+  deliver({ type: "state", items: [], busy: true, context: 10, contextLimit: 0 });
+  assertEquals(nodes.agents.hidden, true);
+});
+
+Deno.test("web status: the card draws the rows it is sent and one row for the ended ones it is not", () => {
+  // THE PAGE HALF of the 2026-10-05 cut. The cap is loomd's (agent_stats.ts, ENDED_AGENTS_SHOWN) and the
+  // payload carries the number it left out; the card's whole job is to draw that as one row, so a capped
+  // list does not read as a run that only ever had a few agents.
+  //
+  // MUTANTS, each fails below: drop the endedEarlier block (no summary row at all); draw it
+  // unconditionally (the two frames after it grow a row saying "and 0 ended earlier" and then
+  // "and undefined ended earlier"); count the summary into agentcount (the footer is live agents).
+  const { deliver, nodes } = runPage();
+  const gone = (name: string) => ({ name, status: "stopped", ended: true, cache: null });
+  const agents = {
+    live: 2,
+    agents: [
+      { name: "root", status: "thinking", ended: false, cache: 0.8 },
+      { name: "kid", status: "running", ended: false, cache: null },
+      gone("gone-4"),
+      gone("gone-5"),
+      gone("gone-6"),
+    ],
+    endedEarlier: 9,
+    compaction: { count: 0, cache: null },
+  };
+  deliver({ type: "state", items: [], busy: true, context: 1200, contextLimit: 200000, agents });
+  assertEquals(
+    nodes.agentcard.children.map((c) => c.textContent),
+    [
+      "agent",
+      "status",
+      "cache hit",
+      "root",
+      "thinking",
+      "80%",
+      "kid",
+      "running",
+      "—",
+      "gone-4",
+      "stopped",
+      "—",
+      "gone-5",
+      "stopped",
+      "—",
+      "gone-6",
+      "stopped",
+      "—",
+      "and 9 ended earlier",
+      "compaction: none yet",
+    ],
+    "the rows the payload carries, then the one row that accounts for the rest",
+  );
+  assertEquals(nodes.agentcount.textContent, "2 agents", "the count stays LIVE agents");
+  const summary = nodes.agentcard.children[nodes.agentcard.children.length - 2];
+  assert(
+    summary.className.includes("earlier"),
+    "the summary row is its own class: " + summary.className,
+  );
+  assert(
+    !nodes.agentcard.children.some((c) =>
+      c.textContent.startsWith("gone-") && c.textContent < "gone-4"
+    ),
+    "a row the payload does not carry is not invented",
+  );
+
+  // NOTHING TO ACCOUNT FOR: no row, so a run whose ended agents all fit is drawn exactly as before.
+  const short = agents.agents.slice(0, 4);
+  deliver({
+    type: "state",
+    items: [],
+    busy: false,
+    context: 1200,
+    contextLimit: 200000,
+    agents: { live: 2, agents: short, endedEarlier: 0, compaction: { count: 0, cache: null } },
+  });
+  assert(!textOf(nodes.agentcard).includes("ended earlier"), textOf(nodes.agentcard));
+
+  // AND A FRAME WITH NO FIELD AT ALL (a payload from before this, a closed workspace) draws no row for a
+  // number that is not there: "undefined" must never reach the card.
+  deliver({
+    type: "state",
+    items: [],
+    busy: true,
+    context: 1200,
+    contextLimit: 200000,
+    agents: { live: 2, agents: short, compaction: { count: 0, cache: null } },
+  });
+  assert(!textOf(nodes.agentcard).includes("ended earlier"), textOf(nodes.agentcard));
+  assert(!textOf(nodes.agentcard).includes("undefined"), textOf(nodes.agentcard));
+});
+
+Deno.test("web status: the agent card is keyboard-reachable — focusable, described, Escape closes it", () => {
+  // The markup: the count is in the tab order and names its card, so focus opens it (the CSS rule is
+  // :focus-within, the same rule as :hover).
+  assertStringIncludes(PAGE, '<div id="agents" tabindex="0" aria-describedby="agentcard"');
+  assertStringIncludes(PAGE, 'id="agentcard" role="tooltip"');
+  assertStringIncludes(
+    PAGE,
+    "#agents:hover #agentcard, #agents:focus-within #agentcard { display:grid }",
+  );
+  const { nodes } = runPage();
+  nodes.agents.onkeydown!({ key: "a", preventDefault: () => {} });
+  assertEquals(nodes.agents.blurCalls, 0, "another key leaves the card open");
+  nodes.agents.onkeydown!({ key: "Escape", preventDefault: () => {} });
+  assertEquals(
+    nodes.agents.blurCalls,
+    1,
+    "Escape takes focus off the count, which closes the card",
+  );
+});
+
+/**
+ * PICTURES, both lanes (images-attach-in-markdown-out step 4). A reply's `![alt](path)` draws its SNAPSHOT,
+ * full size, from this page's own route; one without a snapshot stays the literal text it always was. A
+ * TOOL-RESULT image in the machine lane draws as a folded thumbnail that expands on click.
+ */
+Deno.test("web images: a reply draws its snapshot from the route, an unsnapshotted one stays text", () => {
+  const { log, deliver } = runPage({ here: "ws" });
+  const text = "Here: ![the panel](shots/a.png) and ![too big](big.png)";
+  deliver({
+    type: "state",
+    items: [{
+      kind: "agent",
+      blocks: [{ kind: "text", text }],
+      shown: { "shots/a.png": "ab12.png" },
+    }],
+    busy: false,
+  });
+  const imgs = byTag(log.children[0], "img");
+  assertEquals(imgs.length, 1, "only the snapshotted reference is a picture");
+  assertEquals(
+    imgs[0].src,
+    "/a/ws/shown/ab12.png",
+    "drawn from the snapshot route, never from the href",
+  );
+  assertEquals(imgs[0].getAttribute("alt"), "the panel");
+  assertEquals(imgs[0].className, "shown", "full size: not the folded thumbnail");
+  const said = textOf(log.children[0]);
+  assertStringIncludes(said, "![too big](big.png)", "a refused reference stays literal markdown");
+  assertEquals(said.includes("shots/a.png"), false, "and a drawn one is not also printed");
+  // THE CONTROL: the same reply with no snapshot map draws no picture at all.
+  assertEquals(byTag(renderMd(text), "img").length, 0);
+});
+
+Deno.test("web images: a tool-result image draws FOLDED in the machine lane and expands on click", () => {
+  const { log, deliver } = runPage();
+  deliver({
+    type: "state",
+    items: [{
+      kind: "machine",
+      count: 1,
+      blocks: [{ kind: "text", text: "repl_run" }, {
+        kind: "image",
+        dataUrl: "data:image/png;base64,AAAA",
+      }],
+    }],
+    busy: false,
+  });
+  const [img] = byTag(log.children[0], "img");
+  assert(img, "the image is drawn");
+  assertEquals(img.className, "thumb", "folded to a thumbnail");
+  const click = (img as unknown as { onclick: () => void }).onclick;
+  assert(
+    typeof click === "function",
+    "and it has a click handler, as a property -- not an inline attribute",
+  );
+  click();
+  assertEquals(img.className, "thumb open", "a click expands it");
+  click();
+  assertEquals(img.className, "thumb", "and a second folds it again");
+  // The CSS that makes the class names mean something.
+  assertStringIncludes(PAGE, ".machine img.thumb {");
+  assertStringIncludes(PAGE, ".machine img.thumb.open {");
+});
+
+/**
+ * AN IMAGE-ONLY TURN STILL HAS ITS MARKER. "» " is a ".you .inner > :first-child::before" rule and an <img> draws
+ * no ::before, so a pasted picture sent with no words had no marker at all. The page puts an empty .para in
+ * front of an opening image for the rule to land on; the agent lane has no marker, so it gets none.
+ */
+Deno.test("web images: an item that opens with an image keeps its turn marker", () => {
+  const img = { kind: "image", dataUrl: "data:image/png;base64,AAAA" };
+  const first = (kind: string) => {
+    const { log, deliver } = runPage();
+    deliver({ type: "state", items: [{ kind, count: 1, blocks: [img] }], busy: false });
+    return log.children[0].children[0];
+  };
+  for (const kind of ["you", "machine"]) {
+    const inner = first(kind);
+    assertEquals(
+      inner.children[0].className,
+      "para",
+      kind + ": the marker has an element to hang on",
+    );
+    assertEquals(byTag(inner.children[0], "img").length, 0, kind + ": and it is not the image");
+    assertEquals(byTag(inner, "img").length, 1, kind + ": the image is still drawn, once");
+  }
+  assertEquals(
+    first("agent").children[0].className ?? "",
+    "",
+    "the agent lane opens with the image itself",
+  );
+});
+
+/**
+ * PASTE (tracking:images-attach-in-markdown-out, step 3): a pasted image becomes a CHIP with a thumbnail,
+ * rides the send frame as an upload id, and a draft holding one survives a reload — the draft stores the
+ * id, and the thumbnail is fetched back by it, so no bytes live in localStorage.
+ *
+ * MUTANTS, each measured failing here: drop `frame.uploads = ...` from send() — the frame carries no
+ * upload; `void savedChips.filter(` for the restore — the reloaded page has no chip.
+ */
+Deno.test("web: a pasted image is a chip with a thumbnail, rides the send, and survives a reload", async () => {
+  const store = new Map<string, string>();
+  const p = runPage({ store, here: "w" });
+  const e = pasteFiles(p.nodes, ["shot.png"]);
+  assert(e.prevented, "a paste with a file in it is the page's, not the textarea's");
+  await settled();
+  assertEquals(p.uploads, ["shot.png"], "uploaded AT THE PASTE");
+  assertEquals(p.nodes.chips.children.length, 1);
+  assertEquals(p.nodes.chips.hidden, false);
+  const img = byTag(p.nodes.chips, "img")[0];
+  assertEquals(
+    img.src,
+    "/a/w/upload/up1.png",
+    "the thumbnail is the upload, fetched back by its id",
+  );
+  assertStringIncludes(
+    p.nodes.chips.children[0].textContent +
+      JSON.stringify(p.nodes.chips.children[0].children.map((c) => c.textContent)),
+    "shot.png",
+  );
+  // A text-only paste is left to the textarea.
+  assertEquals(pasteFiles(p.nodes, []).prevented, false);
+  p.nodes.in.value = "look at this";
+  (p.nodes.in as unknown as { oninput: () => void }).oninput();
+
+  // RELOAD: a new page over the same storage.
+  const q = runPage({ store, here: "w" });
+  assertEquals(q.nodes.in.value, "look at this", "the words came back");
+  assertEquals(q.nodes.chips.children.length, 1, "and so did the chip");
+  assertEquals(byTag(q.nodes.chips, "img")[0].src, "/a/w/upload/up1.png");
+  assert(
+    !JSON.stringify([...store.values()]).includes("base64"),
+    "the draft holds a reference, not bytes",
+  );
+  // The budget is the SERVER's (`--max-inline-imgs` in the state frame), not a number the page assumes.
+  // MUTANT: drop the page's `maxImages = msg.maxImages` — the second image attaches.
+  q.deliver({ type: "state", items: [], queued: [], maxImages: 1 });
+  pasteFiles(q.nodes, ["second.png"]);
+  await settled();
+  assertEquals(q.nodes.chips.children.length, 1, "a restored chip counts against the budget");
+  assertStringIncludes(q.nodes.composermsg.textContent, "--max-inline-imgs 1");
+
+  press(q.nodes, "Enter");
+  assertEquals(JSON.parse(q.sent.at(-1)!), {
+    type: "send",
+    text: "look at this",
+    uploads: ["up1.png"],
+  });
+  assertEquals(q.nodes.chips.children.length, 0, "sent: the chip leaves the composer");
+  assertEquals(store.get("loom.chips.w"), undefined, "and the draft");
+});
+
+/**
+ * The refusals are WORDS IN THE COMPOSER: a file the server refused (a text file), the paste past
+ * `--max-inline-imgs`, and a send the server refused — which comes back into the composer whole.
+ *
+ * MUTANTS, each measured failing here: `if (!r.ok) return;` (the refusal not said) — no words for the text
+ * file; `> maxImages` for `>=` — a fifth chip; the `refused` branch removed from onFrame — the message is
+ * not restored; a chip's remove button doing nothing — the count stays.
+ */
+Deno.test("web: a refused paste, the paste past the image cap and a refused send are all said in the composer", async () => {
+  const p = runPage({
+    here: "w",
+    upload: (name) =>
+      name.endsWith(".txt")
+        ? {
+          ok: false,
+          error:
+            `${name} was not attached: a paste must be an image (PNG, JPEG, GIF, WebP) or a PDF`,
+        }
+        : undefined as unknown as Record<string, unknown>,
+  });
+  p.deliver({ type: "state", items: [], queued: [], maxImages: 4 });
+  pasteFiles(p.nodes, ["notes.txt"]);
+  await settled();
+  assertEquals(p.nodes.chips.children.length, 0, "no chip for a refused file");
+  assertEquals(p.nodes.composermsg.hidden, false);
+  assertStringIncludes(p.nodes.composermsg.textContent, "notes.txt was not attached");
+
+  pasteFiles(p.nodes, ["a.png", "b.png", "c.png", "d.png", "e.png"]);
+  await settled();
+  assertEquals(p.nodes.chips.children.length, 4, "four attach");
+  assertEquals(
+    p.uploads,
+    ["notes.txt", "a.png", "b.png", "c.png", "d.png"],
+    "the fifth is never uploaded",
+  );
+  assertStringIncludes(p.nodes.composermsg.textContent, "e.png was not attached");
+  assertStringIncludes(p.nodes.composermsg.textContent, "--max-inline-imgs 4");
+
+  // A chip is removable before send.
+  const x = p.nodes.chips.children[0].children.at(-1) as unknown as { onclick: () => void };
+  x.onclick();
+  assertEquals(p.nodes.chips.children.length, 3);
+
+  p.nodes.in.value = "three of them";
+  press(p.nodes, "Enter");
+  assertEquals(p.nodes.chips.children.length, 0);
+  // The server refuses (say the run ended under the uploads): nothing was sent, so it comes BACK.
+  const ids = JSON.parse(p.sent.at(-1)!).uploads;
+  p.deliver({
+    type: "refused",
+    error: "a pasted file is gone — paste it again",
+    text: "three of them",
+    uploads: ids,
+  });
+  assertEquals(p.nodes.in.value, "three of them");
+  assertEquals(p.nodes.chips.children.length, 3, "the chips are back");
+  assertStringIncludes(p.nodes.composermsg.textContent, "is gone");
+});
+
+Deno.test("web: a refused send WITHOUT attachments brings back its words and no earlier message's chips", async () => {
+  // A send that cannot reach the agent now comes back as `refused` whatever stopped it (routes.ts), not
+  // only for pasted files. The page restored chips from `lastSent`, which only a send WITH chips set - so
+  // a refused text-only send brought back the pictures of an earlier message that had already gone.
+  const p = runPage({ here: "w", upload: () => undefined as unknown as Record<string, unknown> });
+  p.deliver({ type: "state", items: [], queued: [], maxImages: 4 });
+  pasteFiles(p.nodes, ["a.png"]);
+  await settled();
+  p.nodes.in.value = "with a picture";
+  press(p.nodes, "Enter");
+  p.nodes.in.value = "words only";
+  press(p.nodes, "Enter");
+  p.deliver({ type: "refused", error: "no such workspace: w", text: "words only", uploads: [] });
+  assertEquals(p.nodes.in.value, "words only");
+  assertEquals(
+    p.nodes.chips.children.length,
+    0,
+    "the earlier message's picture is not re-attached",
+  );
+  assertStringIncludes(p.nodes.composermsg.textContent, "no such workspace");
+});
+
+/**
+ * A pasted PDF is NAMED in the sent message — a browser has no thumbnail to draw for one, and a message that
+ * silently hid a file would say less than the terminal does. MUTANT: drop the document arm of `blocksOf`
+ * in web_items.ts. Fails here.
+ */
+Deno.test("web: a message carrying a pasted PDF names it", () => {
+  const items = projectRich([{
+    role: "user",
+    content: [{ type: "text", text: "read this" }, {
+      type: "document",
+      format: "pdf",
+      data: "JVBERg==",
+    }],
+  }]);
+  assertEquals(items.map((i) => i.kind), ["you"]);
+  assertEquals(items[0].blocks, [{ kind: "text", text: "read this" }, {
+    kind: "text",
+    text: "(pdf)",
+  }]);
+});
+
+Deno.test("web: a result's metadata is its own small row, not text inside the value", () => {
+  // projectRich carries it as a FIELD on the machine item (loom/providers/tool_meta.ts)...
+  const value = '{"answer":{"ok":true}}';
+  const [item] = projectRich([
+    {
+      role: "tool",
+      from: "tool",
+      content: [{ type: "text", text: value }],
+      meta: { elapsed_ms: 273, procs_free: 7 },
+    },
+  ]);
+  assertEquals(item.meta, "273ms · procs_free 7");
+  assertEquals(item.blocks, [{ kind: "text", text: value }], "the value alone in the blocks");
+
+  // ...and the page draws it as a `.meta` element of its own, after the value.
+  const { log, deliver } = runPage();
+  deliver({ type: "state", items: [item], busy: false });
+  const inner = log.children[0].children[0];
+  const meta = inner.children.filter((c) => c.className === "meta");
+  assertEquals(meta.length, 1, "one metadata row");
+  assertEquals(textOf(meta[0]), "273ms · procs_free 7");
+  assertEquals(
+    textOf(inner.children[0]),
+    value,
+    "the value's own node holds the value and nothing else",
+  );
+  assert(inner.children.indexOf(meta[0]) > 0, "after the value");
+});
+
+/**
+ * THE FRAME'S REFUSAL COUNT IS NOT DRAWN ON THE ROW - and the whole of what crosses is a number.
+ *
+ * IT WAS DRAWN HERE FOR A DAY. Xiaohu, 2026-10-10: "4 refused" is not worth a place on the status bar, and
+ * there is no need for it normally - so the constant counter is the part he had off, and this test pins its
+ * ABSENCE over the row the page actually builds. A refusal is read where it happens: one line on loomd's log
+ * per refusal, naming the door and why (`loomd/admissions.ts`), pinned end to end in `app_page_token_test.ts`.
+ *
+ * THE COUNT ITSELF SURVIVES, in the frame (`routes.ts`) as a NUMBER: what reaches a browser, and a
+ * screenshot of that browser, cannot be a copy of anything secret - and NOTHING DRAWS IT, which is the
+ * property these assertions exist to keep. MUTANTS: give the row an element for it again, or read
+ * `msg.refusals` in web_page_js.ts, and this test fails on the first assertion or on the row's parts.
+ */
+Deno.test("web status: the refusal count the frame carries is NOT drawn on the row", () => {
+  const { deliver, nodes } = runPage();
+  // NO ELEMENT FOR IT: the row is word, count, reading (web_page_html.ts), so there is nothing the page
+  // could draw a refusal count into anywhere on it.
+  assert(!("refusals" in nodes), "the row has no refusals part: " + Object.keys(nodes).join(","));
+  const frame = (extra: Record<string, unknown>) => ({
+    type: "state",
+    items: [],
+    busy: false,
+    status: "running",
+    context: 48153,
+    contextLimit: 500000,
+    ...extra,
+  });
+  const parts = () => [nodes.status.textContent, nodes.ctx.textContent];
+  deliver(frame({}));
+  const without = parts();
+  // THE SAME FRAME WITH A COUNT DRAWS NOTHING ELSE: a part that is gone cannot be filled or emptied.
+  deliver(frame({ refusals: 3 }));
+  assertEquals(parts(), without, "a refusal count in the frame draws nothing on the row");
+  assertEquals(without, ["running", "ctx 48.2k/500k"], "the row's word and its reading, unchanged");
+});

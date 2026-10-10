@@ -1,0 +1,2790 @@
+// THE MODEL, IN THE PAGE AND ON THE WIRE (milestones 2 and 3 of `tracking:provider-management`).
+//
+// What this file is for, in one line: a person who has never configured anything can open loomd, set a model
+// in the page, save, and use it — and the four routes that make that possible hold the rules the spec
+// DECIDED, which are rules about the KEY rather than conveniences:
+//
+//   - loomd BOOTS with nothing configured. The page, the panel and the state all work; what refuses is a
+//     SESSION, with a message that says how to fix it. The empty state is not a startup failure.
+//   - the provider is resolved WHEN A SESSION IS CREATED, so a save takes effect for the next session with
+//     no restart, and a session that is already running keeps what it started with.
+//   - the key is a VARIABLE NAME and never a VALUE (Xiaohu, 2026-10-05): the file holds `keyEnv`, the secret
+//     itself lives in the environment of the process that runs a session, and a file that still spells a key
+//     VALUE is REFUSED by name rather than ignored. Nothing here writes one, returns one or logs one - and
+//     there is no longer a box on the page that could take one.
+//   - a save ends in a MINIMAL LIVE CALL, and the word it reports is 'verified'.
+//   - a MALFORMED config keeps loomd serving, with a warning.
+//
+// EVERY TEST IS HANDED ITS OWN HOME (`HomeArg`), never moving this process's: `deno test --parallel` runs
+// every file in ONE process, and `tests/env_isolation_test.ts` scans for a moved HOME. The two process-wide
+// things the provider code owns — the registry and the configured key NAMES — are cleared in a `finally`
+// for the same reason.
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { join } from "@std/path";
+import {
+  clearProviderRegistry,
+  configPath,
+  PROTOCOL_SERVICES,
+  PROVIDER_OFFERED_PROTOCOLS,
+  PROVIDER_PROTOCOLS,
+  readConfig,
+  writeConfig,
+} from "../loom/providers/config.ts";
+import type { AgentFlags } from "../loom/flags.ts";
+import { Registry } from "../loomd/registry.ts";
+import { parseLoomdArgv, serveRegistry, sessionOptionsFor } from "../loomd/serve.ts";
+import { NO_MODEL_YET } from "../loomd/provider_api.ts";
+import { PANEL_CSS, PANEL_JS } from "../loomd/web.ts";
+import { embedProviderBoot } from "../loomd/page_boot.ts";
+import { AUTH, sessionCookie } from "./authed.ts";
+import { until } from "./poll.ts";
+
+/** The token every server here runs with, and the one the cookie is minted from. */
+
+/** A secret that would be recognisable anywhere it appeared. Nothing in this file is real. */
+const SECRET = "sk-not-a-real-key-0123456789";
+
+/** The loom half of loomd's argv, with NO `--provider`: the state every test here starts from. */
+function loomdAgent(): AgentFlags {
+  const parsed = parseLoomdArgv([]);
+  if (parsed.kind !== "ok") {
+    throw new Error(
+      "this argv must parse: " + (parsed.kind === "error" ? parsed.message : parsed.kind),
+    );
+  }
+  return parsed.args.agent;
+}
+
+interface Ctx {
+  base: string;
+  home: string;
+  reg: Registry;
+  /** GET/POST with the session cookie, as a browser would send it. */
+  req: (path: string, body?: unknown) => Promise<{ status: number; body: string; json: unknown }>;
+}
+
+/**
+ * A real loomd over a private HOME, wired EXACTLY as `main` wires it: `sessionOptionsFor` with the agent
+ * flags and this home, which is the function that resolves a session's provider when the session is created.
+ * Spawning the binary would add nothing a test can assert about the page.
+ */
+async function withServer(
+  body: (c: Ctx) => Promise<void>,
+): Promise<void> {
+  const home = await Deno.makeTempDir({ prefix: "loomd-provider-" });
+  const agent = loomdAgent();
+  const reg = new Registry({
+    home,
+    indexFile: join(home, ".loom", "loomd", "sessions.json"),
+    workdir: home,
+    // THE SAME WIRING main USES, and this is the point: the provider is resolved per session, at creation.
+    // NO `flag` AND NO `provider`: loomd's own command line has no --provider any more (2026-10-05), so the
+    // file is the whole of where a session's model comes from and there is nothing that could beat it.
+    sessionOptions: sessionOptionsFor(agent, { home }),
+  });
+  const server = serveRegistry(reg, 0, { ...AUTH, scope: home, home });
+  const base = "127.0.0.1:" + (server.addr as Deno.NetAddr).port;
+  const cookie = await sessionCookie(home);
+  const req = async (path: string, payload?: unknown) => {
+    const init: RequestInit = { headers: { cookie, accept: "application/json" } };
+    if (payload !== undefined) {
+      init.method = "POST";
+      init.headers = { ...init.headers, "content-type": "application/json" };
+      init.body = JSON.stringify(payload);
+    }
+    const res = await fetch("http://" + base + path, init);
+    const text = await res.text();
+    let parsed: unknown = null;
+    try {
+      parsed = JSON.parse(text);
+    } catch { /* a page, or a plain-text refusal */ }
+    return { status: res.status, body: text, json: parsed };
+  };
+  try {
+    await body({ base, home, reg, req });
+  } finally {
+    await server.shutdown();
+    await reg.closeAll();
+    clearProviderRegistry();
+    await Deno.remove(home, { recursive: true }).catch(() => {});
+  }
+}
+
+/** A scripted provider's script, as JSON on disk: the one protocol that answers with no network at all. */
+async function script(name: string, steps: unknown[]): Promise<string> {
+  const home = await Deno.makeTempDir({ prefix: "loomd-provider-script-" });
+  const file = join(home, name);
+  await Deno.writeTextFile(file, JSON.stringify(steps));
+  return file;
+}
+
+/** Every reply in a session's transcript, as one string: what this file reads to see WHICH provider ran. */
+function replies(c: Ctx, id: string): string {
+  return JSON.stringify(c.reg.items(id));
+}
+
+Deno.test("provider api: the state offers the protocols the factory dispatches on, and the empty state", async () => {
+  await withServer(async (c) => {
+    const state = (await c.req("/provider")).json as Record<string, unknown>;
+    assertEquals(state.ok, true);
+    // THE PROTOCOLS COME FROM THE SERVER, not from a list the page carries, and they are the OFFERED ones -
+    // not every protocol an entry may hold (2026-10-05: `PROVIDER_OFFERED_PROTOCOLS`). `scripted` is deliberately
+    // absent, and `tests/provider_config_test.ts` fails the build if the menu's list and the file's list
+    // part company.
+    assertEquals(state.protocols, [...PROVIDER_OFFERED_PROTOCOLS]);
+    // NOTHING IS CONFIGURED: this is the state, not an error, and the sentence the sheet shows says what to
+    // do about it.
+    assertEquals(state.configured, false);
+    assertEquals(state.running, null);
+    assertEquals(state.entry, null);
+    assertEquals(state.empty, NO_MODEL_YET);
+    assertEquals((state.key as { set: boolean }).set, false);
+    assertEquals(state.file, configPath(c.home));
+    assertEquals(state.warning, undefined);
+  });
+});
+
+Deno.test("provider api: with nothing configured the PAGE works, the empty state is IN it, and the form is at /settings", async () => {
+  await withServer(async (c) => {
+    // THE PAGE, and it is the SIDEBAR ONLY: the model's control is an ANCHOR to /settings and the FORM IS NOT
+    // IN THESE BYTES AT ALL - a session page carries the state and the way to fix it, not the fix itself.
+    const page = await c.req("/");
+    assertEquals(page.status, 200);
+    assertStringIncludes(page.body, NO_MODEL_YET);
+    assertStringIncludes(
+      page.body,
+      '<a id="provbtn" class="open" href="/settings"',
+      "the control is a link to the page the form lives on",
+    );
+    assertStringIncludes(page.body, ">add model</a>", "and it reads what pressing it does");
+    assert(
+      !page.body.includes('id="provform"'),
+      "the form is not on a session page: /settings is a document of its own",
+    );
+    assertStringIncludes(
+      page.body,
+      '<p id="provhint" class="provnote" hidden>No model is configured yet, and a new session needs one.</p>',
+      "with the one line that keeps the empty state legible until a model is added",
+    );
+    assertStringIncludes(page.body, "var PROVIDER_BOOT = ");
+    assertStringIncludes(page.body, '"configured":false');
+
+    // **AND THE FORM IS A PAGE, at its own URL** - which is why it survives a paste, a reload and Back. The
+    // fields are the config file's own, in its own order, and the KEY is ONE BOX - the variable's name -
+    // with one line under it (Xiaohu, 2026-10-05: a key VALUE is not stored in the config, so there is nothing
+    // for a paste box or a radio to choose between).
+    const settings = await c.req("/settings");
+    assertEquals(settings.status, 200);
+    assertStringIncludes(settings.body, 'id="provform"');
+    assertStringIncludes(settings.body, 'id="provname"');
+    assertStringIncludes(settings.body, 'id="provprotocols"');
+    assertStringIncludes(settings.body, 'id="provenv"', "the one key box is the variable's name");
+    assertStringIncludes(
+      settings.body,
+      '<p id="provkeystate" class="provnote"></p>',
+      "and the line under it is the state's own, filled by the script",
+    );
+    // **AND NOTHING ON THIS PAGE CAN HOLD A KEY VALUE**: the paste radio, its password box and the line about
+    // a key not being saved are all gone with the value they used to write into this file at 0600.
+    assert(
+      !settings.body.includes("provpastemode") && !settings.body.includes('id="provkey"'),
+      "the settings page has a field for a key VALUE in it again",
+    );
+    assert(
+      !settings.body.includes('type="password"'),
+      "and no password field: there is nothing on this page to type a secret into",
+    );
+    // **AND THE FORM IS A COLUMN OF FIELD ROWS, WHICH IS THE SCREENSHOT'S BUG** (Xiaohu, 2026-10-05: maxTokens
+    // sat flush against the save/verify strip). #provform was a plain block inside a flex column, so the
+    // section's gap never reached the fields in it and every label and control stacked with no space at all.
+    // The markup now says the structure the sheets style: the form is the column (SHELL_CSS .fieldcol, --sp-4
+    // between rows), every label+control pair is one row (.fieldrow, --sp-1 inside), and the verbs are the shared
+    // action row (.actrow), whose space ABOVE is part of the primitive. The CSS side of the same rule is pinned
+    // in web_test.ts; this is the half a served page can show.
+    // **AND IT SHIPS CLOSED** (Xiaohu, 2026-10-05): the editor is opened by a verb - 'add model', or a row's
+    // 'edit' - so the served bytes carry the attribute as well as the script setting it, and the one state
+    // that opens it on arrival (nothing configured at all) is the script's own decision (provApplyView).
+    assertStringIncludes(settings.body, '<div id="provform" class="fieldcol" hidden>');
+    // **AND THE SUGGESTION MENU IS MARKUP, NOT A DATALIST** (Xiaohu, 2026-10-05: the native popup sat over
+    // the keyEnv field, and no CSS reaches an OS-drawn popup in any browser). The box says what it is to a
+    // screen reader, the list is the page's own element, and the datalist is GONE rather than left behind.
+    assertStringIncludes(
+      settings.body,
+      '<input id="provurl" class="provfield" type="text" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false"',
+    );
+    assertStringIncludes(
+      settings.body,
+      '<div id="provservicemenu" class="provservicemenu" role="listbox" aria-label="services" hidden></div>',
+    );
+    // THE ELEMENT IS GONE AND NOT MERELY UNUSED: no <datalist>, no container id, and no dangling list="..."
+    // on the box. (The WORD survives in the sheet's own comment, which is where the reason it went lives.)
+    assert(
+      !settings.body.includes("<datalist") && !settings.body.includes('id="provservices"') &&
+        !settings.body.includes('list="provservices"'),
+      "the native datalist is back in the bytes: its popup is the one thing no CSS can place",
+    );
+    assertEquals(
+      settings.body.split('class="fieldrow"').length - 1,
+      7,
+      "every field pair is a row: name, protocol, model, baseUrl, keyEnv, maxContext, maxTokens",
+    );
+    assertStringIncludes(settings.body, '<div class="actrow">');
+    assert(
+      !settings.body.includes('class="provacts"'),
+      "the strip that had no space above it is back: the verbs are .actrow now",
+    );
+    // AND /settings DOES NOT LINK TO ITSELF: a link to where you already are is a control that does nothing.
+    assert(
+      !settings.body.includes('id="provbtn"'),
+      "the model's own door is left out of the settings page",
+    );
+    // **AND THE PHONE'S HALF IS GONE ENTIRELY, WORDS AND ALL** (Xiaohu, 2026-10-05): the deletion took POST
+    // /pair, the QR and 'show a code' with it, and then took the section itself - which had come down to one
+    // paragraph saying the code is printed in the terminal. THE PAIRING PAGE SAYS THAT ITSELF NOW, and
+    // re-prints the live code on request, so the paragraph is stale here and the section (like every other
+    // half of this feature) may not creep back: neither the control, nor the words, nor the name.
+    assert(
+      !settings.body.includes('id="pairbtn"') &&
+        !settings.body.includes('id="pairbox"') &&
+        !settings.body.includes('id="pairmsg"'),
+      "the settings page offers a control for a route that is gone",
+    );
+    assert(
+      !settings.body.includes("printed in the terminal that runs loomd") &&
+        !settings.body.includes('id="settingsphone"'),
+      "and the phone section's own words are still on the page it was deleted from",
+    );
+    assert(!page.body.includes('id="pairbox"'), "and a session page carries none of it");
+
+    // THE PANEL WORKS: the session list is answered, empty.
+    assertEquals(await c.req("/sessions"), { status: 200, body: "[]", json: [] });
+
+    // AND A SESSION REFUSES, with the way out in its words - this is the whole of milestone 2's second half.
+    const started = await c.req("/sessions", { text: "hello?" });
+    assertEquals(started.status, 400, started.body);
+    const reason = String((started.json as { reason?: string }).reason ?? "");
+    assertStringIncludes(reason, "no model is configured");
+    assertStringIncludes(reason, configPath(c.home)!, "the message names the file");
+    // **AND NO FLAG THAT IS GONE** (Xiaohu, 2026-10-05): a required --provider is true for loom and false
+    // here - loomd's command line refuses --provider BY NAME - and this refusal is the first thing a fresh
+    // loomd shows. What it teaches instead is the page, the file, and "no restart".
+    assertEquals(reason.includes("--provider"), false, "the loomd refusal names no flag");
+    assertStringIncludes(reason, "open /settings, press 'add model'");
+    assertStringIncludes(reason, "with no restart");
+    // THE ROW IS NOT LEFT BEHIND: a creation that could not start an agent is a row with nothing in it.
+    assertEquals(await c.req("/sessions"), { status: 200, body: "[]", json: [] });
+    // AND A BOOKMARK STILL RENDERS: a page for a session that cannot run is still a page.
+    assertEquals((await c.req("/a/whatever")).status, 200);
+  });
+});
+
+Deno.test("provider api: a save reaches the NEXT session with no restart, and a running one keeps what it started with", async () => {
+  const a = await script("a.json", [{ final: "A-ONE" }]);
+  const b = await script("b.json", [{ final: "B-ONE" }]);
+  await withServer(async (c) => {
+    // A SAVE, THROUGH THE PAGE'S OWN DOOR. The word is `verified`, not `saved` - the last step of a write is
+    // a minimal live call, and the scripted first step is what it answers with.
+    const saved = await c.req("/provider", { protocol: "scripted", model: a });
+    assertEquals(saved.status, 200, saved.body);
+    const answer = saved.json as { status?: string; saved?: boolean; said?: string; spec?: string };
+    assertEquals(answer.saved, true);
+    assertEquals(answer.status, "verified");
+    assertEquals(answer.said, "A-ONE", "the live call ran the script it was just pointed at");
+    assertEquals(answer.spec, "scripted:" + a, "the answer names the spec a new session would get");
+    // AND THE FILE HOLDS THE BARE NAME (2026-10-05): the model lives on the ENTRY, and a colon in the FILE
+    // means the one-off `NAME:MODEL@URL` spelling - which this no longer writes.
+    assertEquals(readConfig({ home: c.home }).default, "scripted", "and the file says so");
+
+    // A SESSION CREATED NOW runs on it: the greeting names the spec, because this conversation is empty.
+    const one = c.reg.create();
+    if (!one.ok) throw new Error(one.reason);
+    await c.reg.open(one.sess.id);
+    assertStringIncludes(replies(c, one.sess.id), "scripted:" + a);
+
+    // **AND A SAVE NOW CHANGES NOTHING ABOUT SESSION ONE.** Its options were resolved when it was created;
+    // `sessionOptionsFor` answers every later question - including the greeting's - from the same string.
+    const second = await c.req("/provider", { protocol: "scripted", model: b });
+    assertEquals(second.status, 200, second.body);
+    assertEquals((second.json as { spec?: string }).spec, "scripted:" + b);
+    assertStringIncludes(replies(c, one.sess.id), "scripted:" + a);
+    assert(
+      !replies(c, one.sess.id).includes(b),
+      "the running session was relabelled by a save it never saw",
+    );
+
+    // AND THE *NEXT* ONE runs on the new provider, with NOTHING restarted: that is the requirement this
+    // milestone exists for (a first-run user cannot be asked to restart the daemon they just started).
+    const two = c.reg.create();
+    if (!two.ok) throw new Error(two.reason);
+    await c.reg.open(two.sess.id);
+    assertStringIncludes(replies(c, two.sess.id), "scripted:" + b);
+
+    // THE TURNS THEMSELVES, because a spec string is a label and a reply is BEHAVIOUR: each session answers
+    // from its own script, one A's and one B's.
+    c.reg.sessions.get(one.sess.id)?.agent?.send("again", []);
+    c.reg.sessions.get(two.sess.id)?.agent?.send("go", []);
+    await until(
+      "both turns to answer",
+      () => replies(c, one.sess.id).includes("A-ONE") && replies(c, two.sess.id).includes("B-ONE"),
+      () => JSON.stringify([replies(c, one.sess.id), replies(c, two.sess.id)]),
+      { timeoutMs: 30_000 },
+    );
+  });
+});
+
+Deno.test("provider api: a STOPPED session resolves the model afresh; a running one is not relabelled", async () => {
+  const a = await script("a.json", [{ final: "A-ONE" }]);
+  const b = await script("b.json", [{ final: "B-ONE" }]);
+  await withServer(async (c) => {
+    await c.req("/provider", { protocol: "scripted", model: a });
+    const one = c.reg.create();
+    if (!one.ok) throw new Error(one.reason);
+    await c.reg.open(one.sess.id);
+    assertStringIncludes(replies(c, one.sess.id), "scripted:" + a);
+
+    const second = await c.req("/provider", { protocol: "scripted", model: b });
+    assertEquals(second.status, 200, second.body);
+    // RUNNING: nothing about it moves (the rule the test above measures on the greeting, re-stated here so
+    // that the pair of rules is in one place).
+    assertStringIncludes(replies(c, one.sess.id), "scripted:" + a);
+
+    // STOPPED AND STARTED AGAIN: a NEW run, so it resolves the model instead of remembering the one that run
+    // was on - which is what "change the model in the settings, then restart that session" means (Xiaohu,
+    // 2026-10-03). Without `sessionOptions.forget` on teardown this session would come back on A forever.
+    await c.reg.close(one.sess.id);
+    await c.reg.open(one.sess.id);
+    assertStringIncludes(
+      replies(c, one.sess.id),
+      "scripted:" + b,
+      "a restarted session ran on the model the page now says",
+    );
+
+    // AND IT IS BEHAVIOUR, not a label: the turn answers from B's script (the same distinction the test above
+    // draws, because a spec string on its own proves nothing about which model answered).
+    c.reg.sessions.get(one.sess.id)?.agent?.send("again", []);
+    await until(
+      "the restarted session to answer from the new model",
+      () => replies(c, one.sess.id).includes("B-ONE"),
+      () => replies(c, one.sess.id),
+      { timeoutMs: 30_000 },
+    );
+  });
+});
+
+Deno.test("provider api: the key is a NAME — in no response, in no page, in no log line, and not in the file", async () => {
+  // **THIS IS THE TEST XIAOHU'S RULING CHANGED (2026-10-05)**: a key VALUE is not stored in the config, so
+  // there is nothing to be write-only ABOUT. What it pins now is the invariant that replaced it - the file
+  // holds a variable NAME, the value lives in the environment of this process, and no response, no page and
+  // no log line carries it either way.
+  const a = await script("a.json", [{ final: "ACK" }]);
+  const VAR = "LOOM_PROVIDER_PAGE_TEST_KEY";
+  // THE PROCESS'S OWN OUTPUT, captured for exactly this test: a key must not reach a log line either, and
+  // in-process this is where loomd's console.error goes.
+  const said: string[] = [];
+  const realLog = console.log;
+  const realErr = console.error;
+  const capture = (...args: unknown[]) => {
+    said.push(args.map((x) => String(x)).join(" "));
+  };
+  console.log = capture;
+  console.error = capture;
+  Deno.env.set(VAR, SECRET);
+  try {
+    await withServer(async (c) => {
+      const saved = await c.req("/provider", { protocol: "scripted", model: a, keyEnv: VAR });
+      assertEquals(saved.status, 200, saved.body);
+      assert(
+        !saved.body.includes(SECRET),
+        "the save's own answer carries the key back: " + saved.body.slice(0, 400),
+      );
+
+      // THE STATE SAYS SET, AND WHERE, AND WHICH VARIABLE - and never the value.
+      const state = await c.req("/provider");
+      assert(!state.body.includes(SECRET), "the state response carries the key");
+      const key = (state.json as {
+        key: { set: boolean; source: string; varName?: string; where: string };
+      }).key;
+      assertEquals(key.set, true);
+      assertEquals(key.source, "env");
+      assertEquals(key.varName, VAR, "the NAME is the fact a person needs, and the only one");
+      assertEquals(key.where, "the environment");
+      assert(
+        !("key" in ((state.json as { entry: Record<string, unknown> }).entry)),
+        "the entry sent to the page has a key field at all: " + JSON.stringify(state.json),
+      );
+
+      // THE PAGE, boot value and all - AND THE FIELD THAT COULD HOLD ONE IS GONE. The panel had a password
+      // box for a pasted key and a radio beside it; neither is on this page any more, because there is
+      // nowhere for such a value to go: it used to be written into this very file at 0600, which is exactly
+      // what his ruling removed.
+      const page = await c.req("/");
+      assert(!page.body.includes(SECRET), "the served page carries the key");
+      assertStringIncludes(page.body, '"set":true', "and it does say the key is set");
+      assert(!page.body.includes('id="provkey"'), "the page has a key-VALUE box again");
+      assert(!page.body.includes('type="password"'), "the page has a password field at all");
+
+      // AND THE FILE KEEPS A NAME AND NOTHING ELSE, at 0600: the mode is a rule about this FILE rather than
+      // about what happens to be in it today, and a config people attach to bug reports is the reason.
+      const path = configPath(c.home)!;
+      const written = readConfig({ home: c.home }).providers.scripted;
+      assertEquals(written.keyEnv, VAR);
+      assert(!("key" in written), "a key VALUE is in the file: " + JSON.stringify(written));
+      assert(!JSON.stringify(written).includes(SECRET), "the value reached the file");
+      assertEquals(((await Deno.stat(path)).mode ?? 0) & 0o777, 0o600);
+      assertEquals(((await Deno.stat(join(c.home, ".loom"))).mode ?? 0) & 0o777, 0o700);
+    });
+  } finally {
+    console.log = realLog;
+    console.error = realErr;
+    Deno.env.delete(VAR);
+  }
+  assert(!said.join("\n").includes(SECRET), "a log line carries the key:\n" + said.join("\n"));
+});
+
+Deno.test("provider api: the key is ASKED FOR WHERE IT LIVES — the state says which source answered", async () => {
+  const a = await script("a.json", [{ final: "ACK" }]);
+  const VAR = "LOOM_PROVIDER_PAGE_TEST_KEY";
+  try {
+    await withServer(async (c) => {
+      const saved = await c.req("/provider", { protocol: "scripted", model: a, keyEnv: VAR });
+      assertEquals(saved.status, 200, saved.body);
+
+      // THE VARIABLE IS NOT SET YET, and the state says exactly that much: not set, AND THE NAME it would
+      // read - which is the sentence the page puts under the box. There is no second source to fall back on
+      // any more (Xiaohu, 2026-10-05), so this is not 'the environment beats the file': it is the only
+      // source, unset, said out loud.
+      let state = (await c.req("/provider")).json as Record<string, unknown>;
+      let key = state.key as { set: boolean; source: string; varName?: string };
+      assertEquals(key.set, false);
+      assertEquals(key.source, "none");
+      assertEquals(key.varName, VAR);
+
+      // NOW THE VARIABLE THE ENTRY NAMES IS SET: it resolves, and the page is TOLD which source answered
+      // rather than left to guess why a key does or does not work.
+      Deno.env.set(VAR, "from-the-environment");
+      state = (await c.req("/provider")).json as Record<string, unknown>;
+      key = state.key as { set: boolean; source: string; varName?: string };
+      assertEquals(key.source, "env");
+      assertEquals(key.set, true);
+      assertEquals(key.varName, VAR);
+      assert(
+        !JSON.stringify(state).includes("from-the-environment"),
+        "the environment's value travelled into the state",
+      );
+      // AND THE ADAPTER IS TOLD, not just the page: the entry resolves to the environment's key.
+      const { resolveKey } = await import("../loom/providers/config.ts");
+      const { loadConfig } = await import("../loom/providers/config.ts");
+      const config = loadConfig({ home: c.home });
+      assertEquals(resolveKey(config.providers.scripted, "scripted").value, "from-the-environment");
+    });
+  } finally {
+    Deno.env.delete(VAR);
+    clearProviderRegistry();
+  }
+});
+
+Deno.test("provider api: an entry that names NO variable reads the ADAPTER own, and the state says so", async () => {
+  const VAR = "ANTHROPIC_API_KEY";
+  await withServer(async (c) => {
+    // THE FILE IS WRITTEN DIRECTLY: the API's own save ends in a live call to a real provider, which is not
+    // what this test is about (and would make it depend on the network).
+    writeConfig({
+      default: "anthropic:claude-sonnet-4-5",
+      providers: { anthropic: { protocol: "anthropic" } },
+    }, { home: c.home });
+    // NOTHING SET: the entry names no variable, so the ADAPTER'S own is what would be read - AND IT IS NAMED,
+    // before it is set, because that name is what a person has to export.
+    let state = (await c.req("/provider")).json as Record<string, unknown>;
+    let key = state.key as { source: string; set: boolean; varName?: string };
+    assertEquals(key.source, "none");
+    assertEquals(key.set, false);
+    assertEquals(key.varName, VAR, "the variable the adapter would read is named before it is set");
+
+    Deno.env.set(VAR, "sk-in-the-environment");
+    try {
+      state = (await c.req("/provider")).json as Record<string, unknown>;
+      key = state.key as { source: string; set: boolean; varName?: string };
+      assertEquals(key.source, "adapter", "with no variable named, the adapter's own answers");
+      assertEquals(key.set, true);
+      assertEquals(key.varName, VAR);
+      const flat = JSON.stringify(state);
+      assert(
+        !flat.includes("sk-in-the-environment"),
+        "the environment's value travelled into the state",
+      );
+      // AND THE FILE HOLDS NO KEY: `keyEnv` is the only thing an entry may say about a key at all, so a
+      // round trip through this route cannot put a value there.
+      const written = readConfig({ home: c.home }).providers.anthropic;
+      assert(!("key" in written), "a key VALUE reached the file: " + JSON.stringify(written));
+    } finally {
+      Deno.env.delete(VAR);
+      clearProviderRegistry();
+    }
+  });
+});
+
+Deno.test("provider api: a MALFORMED config keeps loomd serving, with a warning rather than a refusal", async () => {
+  await withServer(async (c) => {
+    const path = configPath(c.home)!;
+    await Deno.mkdir(join(c.home, ".loom"), { recursive: true });
+    const broken = '{\n  "providers": { "local": { "protocol": "nope" } }\n}\n';
+    await Deno.writeTextFile(path, broken);
+
+    // THE STATE ANSWERS ANYWAY, and says what is wrong with which file.
+    const state = await c.req("/provider");
+    assertEquals(state.status, 200);
+    assertStringIncludes(String((state.json as { warning?: string }).warning), path);
+    assertStringIncludes(String((state.json as { warning?: string }).warning), "nope");
+    // THE PAGE, and the panel: still served, still working.
+    assertEquals((await c.req("/")).status, 200);
+    assertEquals(await c.req("/sessions"), { status: 200, body: "[]", json: [] });
+    // A SESSION SAYS WHY IT CANNOT START, and names the file.
+    const started = await c.req("/sessions", { text: "hello?" });
+    assertEquals(started.status, 400);
+    assertStringIncludes(String((started.json as { reason?: string }).reason), path);
+    // AND A SAVE IS REFUSED with the same words: a read-modify-write over a file nobody can parse is how a
+    // hand edit gets silently deleted.
+    const save = await c.req("/provider", { protocol: "scripted", model: "/tmp/x.json" });
+    assertEquals(save.status, 400);
+    assertStringIncludes(String((save.json as { reason?: string }).reason), path);
+    assertEquals(await Deno.readTextFile(path), broken, "the refused save touched the file");
+  });
+});
+
+// =====================================================================================================
+// THE MODEL SECTION, driven the way a browser drives it: PANEL_JS is a string in a template literal, so
+// deno check never sees it and these are the tests that run it. It is the SIDEBAR plus the model section of
+// /settings - the sheet this file used to be about is GONE, and a comment that still says 'sheet' means the
+// model section of that page.
+// =====================================================================================================
+// =====================================================================================================
+
+interface El {
+  tag: string;
+  className: string;
+  textContent: string;
+  title: string;
+  value: string;
+  /** An option's own label, which a datalist suggestion sets (`provDrawServices`). */
+  label?: string;
+  hidden?: boolean;
+  checked?: boolean;
+  placeholder?: string;
+  children: El[];
+  parentNode: El | null;
+  dataset: Record<string, string>;
+  appendChild: (c: El) => void;
+  setAttribute: (k: string, v: string) => void;
+  getAttribute: (k: string) => string | null;
+  onmousedown?: (e: { preventDefault: () => void }) => void;
+  /** The panel watches this one: a field typed in is a field a protocol change must NOT move. */
+  oninput?: () => void;
+  /** The endpoint box's own keyboard (the service menu): Down/Up, Enter and Escape. */
+  onkeydown?: (e: { key: string; preventDefault: () => void; stopPropagation: () => void }) => void;
+  /** ...and its own focus, which opens the same menu. */
+  onfocus?: () => void;
+  /** A control the panel disables while it works (a button during a save) or hides outright. */
+  disabled?: boolean;
+  onclick?: (e?: unknown) => void;
+  onchange?: (e?: unknown) => void;
+  focus?: () => void;
+  select?: () => void;
+  getBoundingClientRect: () => {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+    width: number;
+    height: number;
+  };
+}
+
+/** Enough DOM for the panel and this sheet: elements, their text, and the handful of properties they set. */
+function fakeDom() {
+  const make = (tag: string): El => {
+    const attrs = new Map<string, string>();
+    let own = "";
+    const el: El = {
+      tag,
+      className: "",
+      parentNode: null,
+      get textContent() {
+        return own;
+      },
+      set textContent(t: string) {
+        own = t;
+        el.children.length = 0;
+      },
+      title: "",
+      value: "",
+      children: [],
+      dataset: {},
+      appendChild(c: El) {
+        el.children.push(c);
+        c.parentNode = el;
+      },
+      setAttribute(k: string, v: string) {
+        attrs.set(k, v);
+      },
+      getAttribute: (k: string) => attrs.get(k) ?? null,
+      focus: () => {},
+      select: () => {},
+      getBoundingClientRect: () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }),
+    };
+    return el;
+  };
+  const byId = new Map<string, El>();
+  // DOCUMENT-LEVEL LISTENERS, because that is where the ONE escape stack lives (web_panel_js.ts). The fake
+  // has no bubbling of its own, so `fire` runs them the way the browser's bubble phase would - the phase
+  // that matters here, since an element's own onkeydown has already run by then.
+  const listeners = new Map<string, ((e: unknown) => void)[]>();
+  const document = {
+    createElement: make,
+    createTextNode: (t: string) => {
+      const n = make("#text");
+      n.textContent = t;
+      return n;
+    },
+    getElementById: (id: string) => byId.get(id) ?? null,
+    body: make("body"),
+    addEventListener: (type: string, fn: (e: unknown) => void) => {
+      listeners.set(type, [...(listeners.get(type) ?? []), fn]);
+    },
+  };
+  const fire = (type: string, e: unknown) => {
+    for (const fn of listeners.get(type) ?? []) fn(e);
+  };
+  return { document, byId, make, fire };
+}
+
+/**
+ * WHERE A RIG THINKS IT IS, and how it can move. PANEL_JS reads location.pathname for the ONE thing a first
+ * run has to know - a page that is already /settings must not be sent to /settings - and navigates with
+ * location.replace when the browser has one, falling back to assigning location.href. A plain object is the
+ * whole of the address it needs, and the navigation it asked for is what a test reads.
+ */
+interface RigAt {
+  href: string;
+  pathname: string;
+  /** Every navigation the script asked for, in order. replace: undefined is a browser without one. */
+  hops: string[];
+  replace?: (url: string) => void;
+}
+
+/**
+ * A RIG'S ADDRESS: pathname '' is a session page (or the home page), '/settings' is the settings page, and
+ * withReplace false is a browser whose location has no replace() - the fallback branch of the first run.
+ */
+function rigAt(pathname = "", withReplace = true): RigAt {
+  const where: RigAt = {
+    href: "",
+    pathname,
+    hops: [],
+    replace: withReplace
+      ? (url: string) => {
+        where.hops.push(url);
+        where.href = url;
+      }
+      : undefined,
+  };
+  return where;
+}
+
+/** The panel's own script, with the globals it uses handed in, as tests/loomd_close_test.ts does. */
+function runPanel(
+  d: ReturnType<typeof fakeDom>,
+  fetchFake: (url: string, init?: { method?: string; body?: string }) => Promise<unknown>,
+  opts: { boot?: unknown; confirm?: (message?: string) => boolean; at?: RigAt } = {},
+): {
+  drawProvider(state: unknown): void;
+  provState(): unknown;
+  /** The protocol the form would POST and the name it would address: what a press and a pick change. */
+  provProtocol(): string | null;
+  provName(): string | null;
+  provSave(): Promise<void>;
+} {
+  // A PAGE WITH ITS STATE ALREADY IN IT, when the caller hands one in: that is byte for byte what the server
+  // serves (embedProviderBoot), and it is the only way to test what runs AT LOAD - which is where a machine
+  // with nothing configured SENDS the person to /settings, and where /settings itself confirms the answer it
+  // was served with one GET.
+  const js = opts.boot === undefined ? PANEL_JS : embedProviderBoot(PANEL_JS, opts.boot);
+  const make = new Function(
+    "document",
+    "innerWidth",
+    "fetch",
+    "location",
+    "confirm",
+    "setInterval",
+    js +
+      "; return { drawProvider: drawProvider, provState: function () { return provState; }, " +
+      "provProtocol: function () { return provProtocol; }, provName: function () { return provName; }, " +
+      "provSave: provSave };",
+  ) as (
+    doc: unknown,
+    w: number,
+    f: unknown,
+    l: unknown,
+    c: unknown,
+    i: unknown,
+  ) => {
+    drawProvider(state: unknown): void;
+    provState(): unknown;
+    provProtocol(): string | null;
+    provName(): string | null;
+    provSave(): Promise<void>;
+  };
+  // THE CONFIRMATION CAN BE ANSWERED BY THE TEST, because two of this page's controls ask before they act
+  // and 'a refused dialog does nothing' is a fact worth asserting rather than assuming. Anything that does not
+  // pass one is answered YES, which is what a person who presses a button expects.
+  return make(
+    d.document,
+    1280,
+    fetchFake,
+    opts.at ?? rigAt(),
+    opts.confirm ?? (() => true),
+    () => 0,
+  );
+}
+
+/** The ids the sheet is built from, and the state `provider_api.ts` answers with, in its two shapes. */
+/** The ids the settings page is built from, and the state provider_api.ts answers with, in its two shapes. */
+function providerDom() {
+  const rig = fakeDom();
+  for (
+    const id of [
+      "provbtn",
+      "provhint",
+      "provempty",
+      "provwarn",
+      "provnotices",
+      "provlistwrap",
+      "provlist",
+      "provadd",
+      "provform",
+      "provname",
+      "provprotocols",
+      "provmodel",
+      "provmaxctx",
+      "provmaxtok",
+      "provurl",
+      "provservicemenu",
+      "provkeys",
+      "provenv",
+      "provkeystate",
+      "provbedrock",
+      "provmsg",
+      "provsave",
+      "provverify",
+      "provcancel",
+    ]
+  ) {
+    rig.byId.set(id, rig.make("div"));
+  }
+  return rig;
+}
+
+/**
+ * THE ENDPOINT A TEST NAMES WHEN IT WANTS A FAILED LIVE CALL, and it is a port that REFUSES - loomd's own,
+ * which answers the adapter's POST with 401 in about 300ms. An ENDPOINT NOTHING IS LISTENING ON IS THE WRONG
+ * CHOICE, which cost three runs on 2026-10-05: a save (and a 'use this', which takes the same path) ends in
+ * that live call, and an unanswerable address spends the ADAPTER'S TIMEOUT - measured at 20.5s against
+ * 127.0.0.1:9, 127.0.0.1:1 and a random high port alike - so a test polling for the answer for 5s times out
+ * while the file it was waiting on has already been written. Always build it from the server under test:
+ * "http://" + c.base + "/v1".
+ */
+
+/**
+ * **WHAT THE SERVER STATES FOR EACH PROTOCOL** (the api test below pins every number): the endpoint the protocol's
+ * adapter calls when the entry names none, and the variable it reads a key from when the entry names none.
+ * Those two ARE the whole of what a protocol contributes - there is no table of named services anywhere any more,
+ * and no 'about' text: that is a one-line menu label for the terminal and does not travel.
+ *
+ * A panel test needs it as data, because the form is driven by the state it was served: a protocol press writes
+ * NO value, and these are the numbers its PLACEHOLDERS name.
+ */
+/** The suggestions the server sends, as the page receives them: the ONE table, keyed by protocol. */
+const SERVICES = PROTOCOL_SERVICES as Record<
+  string,
+  { label: string; baseUrl: string; keyEnv: string }[]
+>;
+
+const PROTOCOL_DEFAULTS = {
+  anthropic: { baseUrl: "https://api.anthropic.com", keyEnv: "ANTHROPIC_API_KEY" },
+  openai: { keyEnv: "OPENAI_API_KEY" },
+  bedrock: {},
+  scripted: {},
+};
+
+const EMPTY_STATE = {
+  ok: true,
+  protocols: [...PROVIDER_OFFERED_PROTOCOLS],
+  protocolDefaults: PROTOCOL_DEFAULTS,
+  services: SERVICES,
+  defaults: { maxContext: 200000 },
+  saved: [],
+  configured: false,
+  running: null,
+  entry: null,
+  label: null,
+  key: { set: false, source: "none", where: "not set" },
+  notices: [],
+  bedrock: null,
+  empty: NO_MODEL_YET,
+};
+
+const CONFIGURED_STATE = {
+  ok: true,
+  protocols: [...PROVIDER_OFFERED_PROTOCOLS],
+  protocolDefaults: PROTOCOL_DEFAULTS,
+  services: SERVICES,
+  defaults: { maxContext: 200000 },
+  // AN ENTRY OF THE DOCUMENTED SHAPE FOR A NAMED SERVICE (2026-10-05): protocol `openai`, its endpoint, and the
+  // variable a person chose for its key. There is no PROTOCOL for a service - a service is not a protocol - so
+  // this is what the entry the fixture stands for really is.
+  saved: [
+    {
+      name: "local",
+      protocol: "openai",
+      model: "deepseek-ai/DeepSeek-V3",
+      baseUrl: "https://api.siliconflow.com/v1",
+      keyEnv: "SILICONFLOW_API_KEY",
+    },
+  ],
+  configured: true,
+  running: { spec: "local:tiny" },
+  entry: {
+    name: "local",
+    protocol: "openai",
+    model: "deepseek-ai/DeepSeek-V3",
+    baseUrl: "https://api.siliconflow.com/v1",
+    keyEnv: "SILICONFLOW_API_KEY",
+  },
+  label: "deepseek-ai/DeepSeek-V3",
+  key: { set: true, source: "env", varName: "SILICONFLOW_API_KEY", where: "the environment" },
+  // EMPTY, AND IT IS WHAT THE SERVER SENDS: the two notices that used to be pushed here were states of a key
+  // VALUE in the file, which cannot exist any more (Xiaohu, 2026-10-05).
+  notices: [],
+  bedrock: null,
+};
+
+Deno.test("panel: nothing configured SENDS the page to /settings; a configured machine stays where it is", async () => {
+  // Xiaohu, 2026-10-05: "空状态自己弹出是对的" - a first run has to be told how to fix itself, and the fix is a
+  // PAGE now, so the empty state NAVIGATES rather than opening anything over what the person was reading. What
+  // he did not want is that happening to a machine that is ALREADY SET UP, and that half is asserted too.
+  const atEmpty = rigAt();
+  const nothing = providerDom();
+  const asked: string[] = [];
+  runPanel(
+    nothing,
+    (url) => {
+      asked.push(url);
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(EMPTY_STATE) });
+    },
+    { boot: EMPTY_STATE, at: atEmpty },
+  );
+  assertEquals(atEmpty.hops, ["/settings"], "the empty state goes to the settings page");
+  assertEquals(asked, [], "and asks the server nothing: the answer it needed was embedded");
+  assertEquals(nothing.byId.get("provbtn")!.textContent, "add model");
+  assertEquals(nothing.byId.get("provhint")!.hidden, false, "the one line says what is missing");
+  assertEquals(nothing.byId.get("provlistwrap")!.hidden, true, "there is nothing to list yet");
+  assertEquals(nothing.byId.get("provform")!.hidden, false, "so the form is what is up");
+  assertEquals(
+    nothing.byId.get("provsave")!.hidden,
+    false,
+    "and Save is one of the controls on screen",
+  );
+
+  // A BROWSER WITH NO location.replace IS SENT THE SAME WAY, by the fallback the script carries for it.
+  const atNoReplace = rigAt("", false);
+  runPanel(
+    providerDom(),
+    () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(EMPTY_STATE) }),
+    { boot: EMPTY_STATE, at: atNoReplace },
+  );
+  assertEquals(atNoReplace.hops, [], "there is no replace() to call");
+  assertEquals(atNoReplace.href, "/settings", "so the address is assigned instead");
+
+  // **AND ON /settings ITSELF NOTHING MOVES**: that is the page the person was already sent to, so sending it
+  // to itself would be a load that does nothing - and the answer is CONFIRMED with one GET instead.
+  const atHere = rigAt("/settings");
+  const here = providerDom();
+  const confirms: string[] = [];
+  runPanel(
+    here,
+    (url) => {
+      confirms.push(url);
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(EMPTY_STATE) });
+    },
+    { boot: EMPTY_STATE, at: atHere },
+  );
+  assertEquals(atHere.hops, [], "the settings page does not send itself to itself");
+  await until("the confirm to land", () => confirms.length === 1, () => JSON.stringify(confirms), {
+    timeoutMs: 5000,
+  });
+  assertEquals(confirms, ["/provider"], "one GET, and the same answer the bytes were served with");
+
+  // AND A MACHINE THAT IS ALREADY SET UP IS NOT SENT ANYWHERE: no navigation, no confirm, and the list is what
+  // the sidebar is holding.
+  const atSet = rigAt();
+  const set = providerDom();
+  const setAsked: string[] = [];
+  runPanel(
+    set,
+    (url) => {
+      setAsked.push(url);
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(CONFIGURED_STATE),
+      });
+    },
+    { boot: CONFIGURED_STATE, at: atSet },
+  );
+  assertEquals(atSet.hops, [], "nothing navigates on load");
+  assertEquals(atSet.href, "", "and nothing is even written to the address");
+  assertEquals(setAsked, [], "a session page asks for nothing: the answer was embedded");
+  assertEquals(set.byId.get("provlistwrap")!.hidden, false, "and the list is what it is holding");
+  assertEquals(set.byId.get("provform")!.hidden, true, "with the form behind 'add model'");
+  assertEquals(set.byId.get("provsave")!.hidden, true, "Save belongs to the form");
+});
+
+Deno.test("panel: a DRAW never navigates, and the empty state is legible without going anywhere", () => {
+  const rig = providerDom();
+  const calls: string[] = [];
+  const atHere = rigAt();
+  const panel = runPanel(rig, (url) => {
+    calls.push(url);
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(EMPTY_STATE) });
+  }, { at: atHere });
+
+  // **A DRAW IS NOT A LOAD** (Xiaohu, 2026-10-05). The empty state's own answer arrives here and NOTHING
+  // MOVES: going to /settings is provLoad's job, from the state the server embedded, and this is a redraw.
+  panel.drawProvider(EMPTY_STATE);
+  assertEquals(atHere.hops, [], "a draw does not navigate");
+  assertEquals(atHere.href, "", "and it writes nothing to the address either");
+  assertEquals(calls, [], "and it asks the server nothing");
+  assertEquals(
+    rig.byId.get("provhint")!.hidden,
+    false,
+    "the empty state is legible without leaving the page",
+  );
+  assertEquals(rig.byId.get("provbtn")!.textContent, "add model");
+  assertStringIncludes(
+    rig.byId.get("provbtn")!.title,
+    "needs one",
+    "and the title says why it matters",
+  );
+  assertEquals(
+    rig.byId.get("provbtn")!.onclick,
+    undefined,
+    "the control carries NO handler: it is an anchor to /settings, so the browser navigates",
+  );
+  // THE MODEL SECTION'S OWN LONGER SENTENCE IS STILL THERE, for the page that holds it.
+  assertEquals(rig.byId.get("provempty")!.hidden, false);
+  // THE BUTTONS THE PAGE DRAWS ARE THE PROTOCOLS THE SERVER OFFERS, in its order, and exactly one is marked -
+  // and the offered list is NOT `PROVIDER_PROTOCOLS`: `scripted` is a protocol a FILE may hold and a person must
+  // not be handed (2026-10-05).
+  const protocols = rig.byId.get("provprotocols")!.children;
+  assertEquals(protocols.map((k) => k.textContent), [...PROVIDER_OFFERED_PROTOCOLS]);
+  assertEquals(protocols.filter((k) => k.className.includes("on")).length, 1);
+
+  // CONFIGURED: labelled with the model, the empty line gone, and the list is what the page is holding.
+  panel.drawProvider(CONFIGURED_STATE);
+  assertEquals(rig.byId.get("provbtn")!.textContent, "model: deepseek-ai/DeepSeek-V3");
+  assertStringIncludes(
+    rig.byId.get("provbtn")!.title,
+    "local:tiny",
+    "the title says what is running",
+  );
+  assertStringIncludes(rig.byId.get("provbtn")!.title, "Press to change it");
+  assertEquals(rig.byId.get("provhint")!.hidden, true, "and the empty line goes away");
+  assertEquals(rig.byId.get("provempty")!.hidden, true);
+  assertEquals(atHere.hops, [], "a redraw still does not navigate");
+  assertEquals(rig.byId.get("provlist")!.children.length, 1, "and the list holds the saved entry");
+  assertEquals(rig.byId.get("provlistwrap")!.hidden, false, "and the list is what is up");
+  assertEquals(rig.byId.get("provform")!.hidden, true, "with the form behind 'add model'");
+  assertEquals(rig.byId.get("provsave")!.hidden, true);
+  void panel;
+
+  // AND WHAT THE SECTION SAYS ABOUT THE KEY: SET, WHERE FROM, AND WHICH VARIABLE. The value is never rendered,
+  // because it is never sent - and since 2026-10-05 because there is none in loomd to send.
+  assertStringIncludes(rig.byId.get("provkeystate")!.textContent, "key set");
+  assertStringIncludes(rig.byId.get("provkeystate")!.textContent, "the environment");
+  assertStringIncludes(rig.byId.get("provkeystate")!.textContent, "SILICONFLOW_API_KEY");
+  // THE NOTICES LANE IS DRAWN AND EMPTY: the two sentences that used to arrive here were states of a key VALUE
+  // in the file beside a variable name, so nothing can push one now - and a draw still CLEARS the lane rather
+  // than leaving an earlier state's sentence on the page.
+  assertEquals(
+    rig.byId.get("provnotices")!.children.length,
+    0,
+    "the notices lane has something in it: " +
+      JSON.stringify(rig.byId.get("provnotices")!.children),
+  );
+
+  // AND THE FORM IS FILLED FROM THE ANSWER EVEN WHEN NOTHING IS OPEN: a fresh rig, so the form the person is
+  // about to fill in is the entry's own - name included, which is what makes a save address THAT entry.
+  const fresh = providerDom();
+  const other = runPanel(
+    fresh,
+    () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({}) }),
+  );
+  other.drawProvider(CONFIGURED_STATE);
+  assertEquals(fresh.byId.get("provmodel")!.value, "deepseek-ai/DeepSeek-V3");
+  assertEquals(fresh.byId.get("provenv")!.value, "SILICONFLOW_API_KEY");
+  assertEquals(fresh.byId.get("provname")!.value, "local");
+  assertEquals(other.provName(), "local");
+});
+
+Deno.test("panel: bedrock shows DIAGNOSTICS instead of the key box, and a save is ONE request with the name in it", async () => {
+  const rig = providerDom();
+  const calls: { url: string; method?: string; body?: string }[] = [];
+  const answers: Record<string, unknown> = {};
+  const panel = runPanel(rig, (url, init) => {
+    calls.push({ url, method: init?.method, body: init?.body });
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve(answers[url] ?? CONFIGURED_STATE),
+    });
+  });
+  panel.drawProvider({
+    ...CONFIGURED_STATE,
+    entry: { name: "local", protocol: "bedrock", model: "us.anthropic.claude" },
+  });
+  // BEDROCK HAS NOTHING TO TYPE (DECIDED 5): the key fields are HIDDEN and the diagnostics stand in their
+  // place, and the region and profile are the server's answer.
+  panel.drawProvider({
+    ...CONFIGURED_STATE,
+    entry: {
+      name: "aws",
+      protocol: "bedrock",
+      model: "us.anthropic.claude",
+      region: "us-east-1",
+      profile: "work",
+    },
+    bedrock: { region: "us-east-1", profile: "work", endpoint: null },
+  });
+  const protocolButtons = rig.byId.get("provprotocols")!.children;
+  const bedrock = protocolButtons.find((k) => k.textContent === "bedrock")!;
+  bedrock.onclick!();
+  assertEquals(rig.byId.get("provkeys")!.hidden, true, "nothing to type on bedrock");
+  assertEquals(rig.byId.get("provbedrock")!.hidden, false);
+  assertStringIncludes(rig.byId.get("provbedrock")!.textContent, "profile work");
+  assertStringIncludes(rig.byId.get("provbedrock")!.textContent, "region us-east-1");
+
+  // A SAVE IS ONE REQUEST (2026-10-05). It used to be two - the config, then a write of the pasted value on
+  // its own, so that a secret stayed out of the config body. There is no value to keep out any more: the
+  // variable's NAME travels with the endpoint beside it, in the same body.
+  panel.drawProvider(CONFIGURED_STATE);
+  rig.byId.get("provmodel")!.value = "deepseek-ai/DeepSeek-V3";
+  typeInto(rig, "provenv", "MY_OWN_KEY_VAR");
+  answers["/provider"] = { ok: true, saved: true, status: "verified", said: "ACK" };
+  rig.byId.get("provsave")!.onclick!();
+  await until("the one write to land", () => calls.length >= 1, () => JSON.stringify(calls), {
+    timeoutMs: 5000,
+  });
+  assertEquals(calls.map((x) => x.url), ["/provider"], "one request, and no key write of its own");
+  assertEquals(
+    (JSON.parse(calls[0].body!) as { keyEnv?: string }).keyEnv,
+    "MY_OWN_KEY_VAR",
+    "the variable NAME is what a save configures the key with",
+  );
+  assert(
+    !calls[0].body!.includes(SECRET),
+    "a secret travelled in the config body: " + calls[0].body,
+  );
+  await until(
+    "the answer to be drawn",
+    () => rig.byId.get("provmsg")!.textContent.includes("verified"),
+    () => rig.byId.get("provmsg")!.textContent,
+    { timeoutMs: 5000 },
+  );
+  assertStringIncludes(rig.byId.get("provmsg")!.textContent, "ACK");
+});
+
+Deno.test("provider api: the state LISTS what the file already saves, and the list carries no key", async () => {
+  const a = await script("a.json", [{ final: "ACK" }]);
+  await withServer(async (c) => {
+    // NOTHING SAVED: an EMPTY LIST, not a missing field, because the sheet draws a dropdown from it either
+    // way and a missing field would be a page that cannot tell empty from absent.
+    const none = (await c.req("/provider")).json as Record<string, unknown>;
+    assertEquals(none.saved, []);
+
+    // TWO ENTRIES, one of them naming the variable its key lives in, written straight to the file: the API's
+    // own save ends in a live call, which is not what this is about.
+    // AN OLD FILE: its `default` still spells the wide `NAME:MODEL@URL` an earlier loomd wrote, and the
+    // model it names there is NOT a stale one - it is deliberately the WRONG model for that entry.
+    writeConfig({
+      default: "local:legacy-model",
+      providers: {
+        local: { protocol: "scripted", model: a },
+        work: {
+          protocol: "openai",
+          baseUrl: "https://box.lan/v1",
+          keyEnv: "LOOM_PROVIDER_PAGE_TEST_KEY",
+        },
+      },
+    }, { home: c.home });
+
+    // THE VALUE EXISTS IN THIS PROCESS while the answer is read, which is what makes the assertion below a
+    // real one rather than a search for a string nobody ever wrote.
+    Deno.env.set("LOOM_PROVIDER_PAGE_TEST_KEY", SECRET);
+    const state = (await c.req("/provider")).json as Record<string, unknown>;
+    const saved = state.saved as Record<string, unknown>[];
+    // NAME ORDER, and **THE MODEL IS THE ENTRY'S OWN** (2026-10-05): `local`'s row shows the model stored on
+    // the entry and NOT the `legacy-model` the file's spec still names, and `work` holds no model at all, so
+    // its row is empty rather than guessed. That is the half a pick fills the form with, and it must be what
+    // a save would write back.
+    assertEquals(saved.map((s) => s.name), ["local", "work"]);
+    assertEquals(saved[0], { name: "local", protocol: "scripted", model: a });
+    // THE FIELDS A PICK HAS TO FILL THE FORM WITH - protocol, model, endpoint, and the variable NAME - and
+    // nothing else: not the key, and not a field nobody named. `keyEnv` IS one of them, because naming the
+    // variable is how a key is configured at all.
+    assertEquals(saved[1], {
+      name: "work",
+      protocol: "openai",
+      model: "",
+      baseUrl: "https://box.lan/v1",
+      keyEnv: "LOOM_PROVIDER_PAGE_TEST_KEY",
+    });
+    // THE WHOLE ANSWER, not just the list, AND WITH A REAL VALUE IN THE PROCESS to be leaked: `SET` is this
+    // process's environment, the value is the test's own secret, and no part of the answer may carry it.
+    assert(!JSON.stringify(state).includes(SECRET), "the picker's list carries key material");
+    for (const row of saved) {
+      assert(!("key" in row), "a row carries a key field at all: " + JSON.stringify(row));
+    }
+    Deno.env.delete("LOOM_PROVIDER_PAGE_TEST_KEY");
+  });
+});
+
+Deno.test("panel: only the OFFERED protocols are buttons — and a saved entry's own excluded protocol is still shown and marked", () => {
+  const rig = providerDom();
+  const panel = runPanel(
+    rig,
+    () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({}) }),
+  );
+  const drawn = () => rig.byId.get("provprotocols")!.children.map((k) => k.textContent);
+  const on = () =>
+    rig.byId.get("provprotocols")!.children.filter((k) => k.className.includes("on")).map((k) =>
+      k.textContent
+    );
+
+  // **THE BUTTONS ARE THE SERVER'S OFFERED LIST** (2026-10-05): the page filters nothing out and adds no
+  // NAME of its own, so what is offered is exactly `PROVIDER_OFFERED_PROTOCOLS` - and `scripted`, which this
+  // suite runs on, is no longer one of them.
+  panel.drawProvider(EMPTY_STATE);
+  assertEquals(drawn(), [...PROVIDER_OFFERED_PROTOCOLS]);
+  assertEquals(
+    on(),
+    ["anthropic"],
+    "and a new form starts on the first protocol the server offers",
+  );
+
+  // AN ENTRY ALREADY SAVED AS scripted STAYS VISIBLE AND SELECTED: a config that holds one has to be editable
+  // from the page at all, and the entry's own protocol is the one that has to be marked - it is what a save writes.
+  // AN EXCLUDED PROTOCOL IS APPENDED to the offered list rather than filtered away (`provProtocolNames`), which is
+  // the rule that keeps such an entry editable at all.
+  panel.drawProvider({
+    ...CONFIGURED_STATE,
+    running: { spec: "scripted:/tmp/script.json" },
+    entry: { name: "scripted", protocol: "scripted", model: "/tmp/script.json" },
+  });
+  assertEquals(drawn(), [...PROVIDER_OFFERED_PROTOCOLS, "scripted"]);
+  assertEquals(on(), ["scripted"], "the protocol the saved entry holds is the one shown as chosen");
+  assertEquals(panel.provProtocol(), "scripted", "and it is what a save would write");
+});
+
+Deno.test("panel: the openai protocol is 'a server you name', and its endpoint field is the one it is about", () => {
+  const rig = providerDom();
+  const panel = runPanel(
+    rig,
+    () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({}) }),
+  );
+  panel.drawProvider(EMPTY_STATE);
+  const on = () =>
+    rig.byId.get("provprotocols")!.children.filter((k) => k.className.includes("on")).map((k) =>
+      k.textContent
+    );
+  const placeholder = (id: string): string => rig.byId.get(id)!.placeholder ?? "";
+
+  // PICKED: the protocol that would be POSTed is openai - what is pressed and what is written are one word - the
+  // mark stays on the button that was pressed, and the endpoint, which is available for EVERY protocol, is the
+  // field this choice is about. The two things openai has NOT got of its own are NAMED, not written.
+  pressProtocol(rig, "openai");
+  assertEquals(panel.provProtocol(), "openai", "the protocol IS openai");
+  assertEquals(on(), ["openai"]);
+  assertEquals(
+    rig.byId.get("provurl")!.className,
+    "provfield point",
+    "the endpoint field is the point",
+  );
+  assertEquals(rig.byId.get("provurl")!.value, "", "and nothing is written into it");
+  assertEquals(
+    placeholder("provurl"),
+    "https://api.openai.com/v1",
+    "THE PLACEHOLDER IS THE OPENAI ENDPOINT: the protocol owns none, but a SERVICE does - and a\n      placeholder is a suggestion, not a value",
+  );
+  assertEquals(placeholder("provenv"), "OPENAI_API_KEY");
+
+  // AND ANOTHER PROTOCOL TAKES IT BACK: the mark moves, the endpoint stops being the point, and the placeholder
+  // names the endpoint that protocol does have.
+  pressProtocol(rig, "anthropic");
+  assertEquals(panel.provProtocol(), "anthropic");
+  assertEquals(on(), ["anthropic"]);
+  assertEquals(rig.byId.get("provurl")!.className, "provfield");
+  assertEquals(placeholder("provurl"), "https://api.anthropic.com");
+});
+
+Deno.test("panel: baseUrl SUGGESTS services, and choosing one fills BOTH baseUrl and keyEnv", () => {
+  // Xiaohu, 2026-10-05: "can baseUrl be an input box with a dropdown, carrying some presets, siliconflow for
+  // instance - would that not be clearer?" YES, and it is still a PLAIN INPUT, so typing any endpoint works,
+  // and every suggestion is a SERVICE - a label, an endpoint and the KEY VARIABLE NAME. Choosing one fills
+  // BOTH boxes, which is what makes the endpoint and the key variable one answer rather than two fields a
+  // person has to keep in step by hand.
+  //
+  // **AND THE DROPDOWN IS THE PAGE'S OWN NOW** (the second half of the same ask: "看到下拉菜单了，不过没对齐"):
+  // the native popup is drawn by the OS and no CSS reaches it, so the rows are this document's markup - read
+  // here the way a browser reads them, role=option, the endpoint in data-endpoint, and the row's own text the
+  // LABEL plus the KEY VARIABLE it brings.
+  const rig = providerDom();
+  const panel = runPanel(
+    rig,
+    () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({}) }),
+  );
+  panel.drawProvider(CONFIGURED_STATE);
+  const rows = () => rig.byId.get("provservicemenu")!.children;
+  const values = () => rows().map((o) => o.getAttribute("data-endpoint"));
+
+  // THE PROTOCOL IN FORCE IS THE ENTRY'S OWN - the served state holds an openai entry - so the suggestions
+  // are the openai ones, the protocol's own first so the placeholder has an endpoint to name.
+  assertEquals(panel.provProtocol(), "openai", "the form landed on the entry's own protocol");
+  assertEquals(values(), [
+    "https://api.openai.com/v1",
+    "https://api.siliconflow.com/v1",
+    "https://api.deepseek.com/v1",
+    "https://api.groq.com/openai/v1",
+    "https://openrouter.ai/api/v1",
+  ]);
+  assert(
+    rows()[1].textContent.includes("SiliconFlow") &&
+      rows()[1].textContent.includes("SILICONFLOW_API_KEY"),
+    "a suggestion states the LABEL and the KEY VARIABLE NAME: " + rows()[1].textContent,
+  );
+  assertEquals(
+    rows()[1].getAttribute("role"),
+    "option",
+    "and every row the script draws is an option",
+  );
+  assertEquals(
+    rows()[0].getAttribute("aria-selected"),
+    "false",
+    "with nothing highlighted until an arrow key says so",
+  );
+
+  // A PROTOCOL WITH ONE SERVICE OF ITS OWN shows exactly it: anthropic's is the Messages API itself.
+  pressProtocol(rig, "anthropic");
+  assertEquals(values(), ["https://api.anthropic.com"]);
+  pressProtocol(rig, "openai");
+
+  // CHOOSING ONE, THE WAY A PERSON DOES IT: press the row. The endpoint goes into the box and the key
+  // variable that goes with it follows in the SAME act.
+  rows()[1].onclick!();
+  assertEquals(
+    rig.byId.get("provurl")!.value,
+    "https://api.siliconflow.com/v1",
+    "the row writes its own endpoint into the box",
+  );
+  assertEquals(rig.byId.get("provenv")!.value, "SILICONFLOW_API_KEY", "one choice, two fields");
+
+  // AND IT IS THE PERSON'S OWN CHOICE, so a protocol press cannot clear it - the touched flags mark both.
+  pressProtocol(rig, "bedrock");
+  pressProtocol(rig, "openai");
+  assertEquals(rig.byId.get("provurl")!.value, "https://api.siliconflow.com/v1");
+  assertEquals(rig.byId.get("provenv")!.value, "SILICONFLOW_API_KEY");
+
+  // A TYPED ENDPOINT THAT MATCHES NO SUGGESTION IS STILL ACCEPTED, and leaves the variable as it was: the box
+  // is an input, and SUGGESTS. (The menu has nothing to offer and stays shut - see its own test.)
+  rig.byId.get("provurl")!.value = "https://my.own.box/v1";
+  rig.byId.get("provurl")!.oninput!();
+  assertEquals(rig.byId.get("provenv")!.value, "SILICONFLOW_API_KEY");
+  assertEquals(rig.byId.get("provurl")!.value, "https://my.own.box/v1");
+
+  // bedrock and scripted suggest nothing, which is the honest answer for a protocol with no endpoint.
+  pressProtocol(rig, "bedrock");
+  assertEquals(values(), []);
+});
+
+Deno.test("panel: the SERVICE MENU is ours — it opens on typing, anchors to the box, walks with the arrows, and Escape closes it", () => {
+  // THE THREE THINGS THE NATIVE POPUP COULD NOT DO, and the geometry that is the whole reason it was replaced
+  // (Xiaohu, 2026-10-05: it sat over the keyEnv field beside the box). A fake DOM has no layout, so the ANCHOR
+  // is pinned in the sheet - the input's own box, its left edge and its full width - and everything a script
+  // does is pinned here.
+  const rig = providerDom();
+  const panel = runPanel(
+    rig,
+    () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({}) }),
+  );
+  panel.drawProvider(CONFIGURED_STATE);
+  const menu = () => rig.byId.get("provservicemenu")!;
+  const url = () => rig.byId.get("provurl")!;
+  const rows = () => menu().children;
+  const sel = () => rows().map((r) => r.getAttribute("aria-selected"));
+  const key = (k: string) => {
+    let stopped = false;
+    url().onkeydown!({
+      key: k,
+      preventDefault: () => {},
+      stopPropagation: () => {
+        stopped = true;
+      },
+    });
+    return stopped;
+  };
+  // **ESCAPE IS NOT THE BOX'S OWN KEY ANY MORE** (2026-10-09): the menu is a LAYER on the one escape stack
+  // (web_panel_js.ts), so what closes it is a keydown on the DOCUMENT -- which is what a browser fires and
+  // what this fires. The rank is what keeps the form behind it open, not a stopPropagation.
+  const escape = () => rig.fire("keydown", { key: "Escape", preventDefault: () => {} });
+
+  // A DRAW REBUILDS THE ROWS AND LEAVES THE LIST SHUT: nothing has been typed, and a menu nobody opened is
+  // covering the field below the box.
+  assertEquals(menu().hidden, true, "a draw does not open the list");
+  assertEquals(url().getAttribute("aria-expanded"), "false", "and the input says it is closed");
+  assertEquals(rows().length, 5, "with the protocol's own suggestions already in it");
+
+  // OPENING ON WHAT IS TYPED (d), and the FILTER is the typed text.
+  typeInto(rig, "provurl", "silicon");
+  assertEquals(menu().hidden, false, "typing opens the list");
+  assertEquals(url().getAttribute("aria-expanded"), "true", "and the input says so");
+  assertEquals(rows().length, 1, "filtered on what is typed");
+  assertEquals(rows()[0].getAttribute("data-endpoint"), "https://api.siliconflow.com/v1");
+
+  // ...AND ON FOCUS, which is what a box carrying presets does when you land in it.
+  typeInto(rig, "provurl", "");
+  escape();
+  assertEquals(menu().hidden, true, "closed first, so the next assertion means something");
+  assertEquals(
+    key("Escape"),
+    false,
+    "and it is not the input that stops the key: the stack decides",
+  );
+  url().onfocus!();
+  assertEquals(menu().hidden, false, "landing in the box offers the endpoints again");
+
+  // A TYPED ENDPOINT NOBODY SUGGESTS OFFERS NOTHING, which is a SHUT list rather than an empty box: the field
+  // below must not be covered by a menu with no rows in it.
+  typeInto(rig, "provurl", "https://my.own.box/v1");
+  assertEquals(rows().length, 0);
+  assertEquals(menu().hidden, true, "with nothing to offer there is no list");
+
+  // THE ARROWS WALK IT (e): Down from 'nothing highlighted' takes the FIRST row, and Up from there wraps to
+  // the last. The highlight is an attribute, because it is the only thing that says what Enter would take.
+  typeInto(rig, "provurl", "api.");
+  assert(rows().length > 1, "the filter has to leave several rows: " + rows().length);
+  assertEquals(sel().indexOf("true"), -1, "nothing is highlighted until a key says so");
+  key("ArrowDown");
+  assertEquals(sel()[0], "true", "the first row is the first thing Down takes");
+  key("ArrowUp");
+  assertEquals(sel()[sel().length - 1], "true", "and Up from the first wraps to the last");
+  key("ArrowDown");
+  assertEquals(sel()[0], "true", "and Down comes back around");
+
+  // **ENTER TAKES THE HIGHLIGHTED ROW AND NOTHING ELSE** - which is the difference between a suggestion and a
+  // restriction: with nothing highlighted it leaves what was typed exactly as it is.
+  typeInto(rig, "provurl", "silicon");
+  assertEquals(
+    url().value,
+    "silicon",
+    "nothing has been written into the box by the typing itself",
+  );
+  key("Enter");
+  assertEquals(url().value, "silicon", "Enter with nothing highlighted does not overwrite the box");
+  assertEquals(menu().hidden, false, "and the list stays up");
+  key("ArrowDown");
+  key("Enter");
+  assertEquals(
+    url().value,
+    "https://api.siliconflow.com/v1",
+    "Enter takes the row the arrows are on",
+  );
+  assertEquals(
+    rig.byId.get("provenv")!.value,
+    "SILICONFLOW_API_KEY",
+    "and the key variable comes with it",
+  );
+  assertEquals(menu().hidden, true, "and the pick closes the list");
+  assertEquals(url().getAttribute("aria-expanded"), "false");
+
+  // (e) ESCAPE CLOSES THE LIST AND NOT THE FORM BEHIND IT — by RANK, not by a stopPropagation (2026-10-09):
+  // the menu is the layer ABOVE the form on the one stack, so the document's keydown reaches the menu and the
+  // form is never asked. The assertions are the same pair of states; what changed is who decides.
+  typeInto(rig, "provurl", "api");
+  assertEquals(menu().hidden, false, "typing opens it again");
+  const formBefore = rig.byId.get("provform")!.hidden;
+  assertEquals(key("Escape"), false, "the input no longer stops the key itself: the stack decides");
+  escape();
+  assertEquals(menu().hidden, true, "the list is shut");
+  assertEquals(rig.byId.get("provform")!.hidden, formBefore, "and the form behind it is untouched");
+
+  // (f) THE ANCHOR, in the sheet: the menu is pinned to the input's OWN box - its left edge and its whole
+  // width - so it can cover nothing beside it. box-sizing keeps the two borders from adding to that width.
+  assertStringIncludes(PANEL_CSS, ".provurlbox { position:relative }");
+  const rule = PANEL_CSS.slice(
+    PANEL_CSS.indexOf(".provservicemenu {"),
+    PANEL_CSS.indexOf("}", PANEL_CSS.indexOf(".provservicemenu {")),
+  );
+  assertStringIncludes(rule, "left:0");
+  assertStringIncludes(rule, "top:100%");
+  assertStringIncludes(rule, "min-width:100%");
+  assertStringIncludes(rule, "max-width:100%");
+  assertStringIncludes(rule, "box-sizing:border-box");
+  // AND THE CLOSED STATE, which display:flex would otherwise win against (the [hidden] rule the form needed).
+  assertStringIncludes(PANEL_CSS, ".provservicemenu[hidden] { display:none }");
+  // AND A PRESS ANYWHERE ELSE CLOSES IT - asserted on the script, because the fake DOM's document has no
+  // listeners: the panel's own click-away walk, stopped at the box and the menu.
+  assertStringIncludes(PANEL_JS, "document.addEventListener('click'");
+  assertStringIncludes(PANEL_JS, "provMenuClose();");
+});
+
+Deno.test("panel: the LIST says what is configured, marks what runs, and 'use this' moves it", async () => {
+  // Xiaohu, 2026-10-05: a dropdown that shows ONE name at a time cannot express the thing he was asking for -
+  // "choose which one runs". A LIST replaced it: every configured entry, with its protocol, its model and its
+  // endpoint, the RUNNING one marked, and a 'use this' on each row that writes the file's default.
+  const rig = providerDom();
+  const calls: { url: string; method?: string; body?: string }[] = [];
+  const three: {
+    name: string;
+    protocol: string;
+    model: string;
+    baseUrl?: string;
+    keyEnv?: string;
+  }[] = [
+    {
+      name: "local",
+      protocol: "openai",
+      model: "deepseek-ai/DeepSeek-V3",
+      baseUrl: "https://api.siliconflow.com/v1",
+      keyEnv: "SILICONFLOW_API_KEY",
+    },
+    { name: "aws", protocol: "bedrock", model: "us.anthropic.claude" },
+    {
+      name: "mine",
+      protocol: "openai",
+      model: "qwen3",
+      baseUrl: "https://box.lan/v1",
+      keyEnv: "MINE_KEY",
+    },
+  ];
+  const listed = {
+    ...CONFIGURED_STATE,
+    saved: three,
+    running: { spec: "local:deepseek-ai/DeepSeek-V3" },
+    entry: three[0],
+    label: "deepseek-ai/DeepSeek-V3",
+  };
+  const picked = {
+    ...listed,
+    running: { spec: "mine:qwen3" },
+    entry: three[2],
+    label: "qwen3",
+  };
+  // THE ANSWER THE ROUTE GIVES, not the state itself: a write is answered with ok/status/spec AND the new
+  // state, and it is the state that moves the mark.
+  const answer = { ok: true, status: "verified", spec: "mine:qwen3", state: picked };
+  const panel = runPanel(rig, (url, init) => {
+    calls.push({ url, method: init?.method, body: init?.body });
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(answer) });
+  });
+  panel.drawProvider(listed);
+
+  const rows = rig.byId.get("provlist")!.children;
+  assertEquals(rows.length, 3, "one row per configured entry");
+  assertEquals(rows.map((r) => r.getAttribute("data-name")), ["local", "aws", "mine"]);
+  // WHAT A ROW SAYS: the name, the protocol, the model - and the endpoint only when that entry has one. The PROTOCOL
+  // is the protocol that entry speaks, so the row of a service-speaker says `openai` beside its URL.
+  assertStringIncludes(rowText(rows[0]), "openai");
+  assertStringIncludes(rowText(rows[0]), "https://api.siliconflow.com/v1");
+  assertStringIncludes(rowText(rows[0]), "deepseek-ai/DeepSeek-V3");
+  assert(
+    !rowText(rows[1]).includes("https://"),
+    "an entry with no endpoint says nothing about one: " + rowText(rows[1]),
+  );
+  assertStringIncludes(rowText(rows[2]), "https://box.lan/v1");
+  // **AND THE WINDOW EVERY ROW WILL RUN WITH** (Xiaohu, 2026-10-05): none of these entries pins one, and a row
+  // does not go quiet about that - it says the number that applies and that it is the default.
+  assertStringIncludes(
+    rowText(rows[1]),
+    "window 200000 (the default)",
+    "a row that pins none says so",
+  );
+  assertStringIncludes(rowText(rows[0]), "window 200000 (the default)");
+  // WHICH ONE RUNS, marked in two ways: a class on the row and the words in it.
+  assertEquals(rows.map((r) => r.className), ["provrow inuse", "provrow", "provrow"]);
+  assertStringIncludes(rowText(rows[0]), "in use");
+  assertEquals(
+    rig.byId.get("provlist")!.children.filter((r) => rowText(r).includes("in use")).length,
+    1,
+    "exactly one row is the one in use",
+  );
+
+  // **'USE THIS' ON ANOTHER ROW: ITS OWN ROUTE, AND NOTHING BUT THE NAME** (Xiaohu, 2026-10-05). It used to
+  // travel through POST /provider, which ends in a live call, so picking a row whose endpoint was unreachable
+  // left the sheet on 'making ...' for the adapter's timeout; a default is a POINTER, and the entry it points at
+  // is not touched - so the request carries the name and nothing else.
+  findButton(rows[2], "use this")!.onclick!();
+  // **WAIT FOR THE DRAW, NOT FOR THE REQUEST** - the press is asynchronous (it posts, and the ANSWER is what
+  // moves the mark), while the fake records the fetch the moment it is called. The line that names the SPEC is
+  // the one written AFTER the redraw, and it is spelled with the spec on purpose: the line written BEFORE the
+  // request says "making mine ... run on", which is why a looser match here would return a tick too early.
+  await until(
+    "the pick to land and be drawn",
+    () => rig.byId.get("provmsg")!.textContent.includes("new sessions run on mine"),
+    () => rig.byId.get("provmsg")!.textContent,
+    { timeoutMs: 5000 },
+  );
+  assertEquals(calls[0].url, "/provider/default");
+  assertEquals(JSON.parse(calls[0].body!), { name: "mine" });
+  // AND THE ANSWER MOVED THE MARK AND THE CONTROL, with no reload: the state comes back in that response.
+  assertEquals(rig.byId.get("provlist")!.children.map((r) => r.className), [
+    "provrow",
+    "provrow",
+    "provrow inuse",
+  ]);
+  assertEquals(rig.byId.get("provbtn")!.textContent, "model: qwen3");
+
+  // 'EDIT' IS THE OTHER VERB: it opens the form on that entry, addressed to ITS name - so a save corrects that
+  // entry rather than making a new one. This is what the dropdown did when it filled the form.
+  rig.byId.get("provlist")!.children[2]
+    .children.find((c) => c.className === "provrowacts")!
+    .children.find((b) => b.textContent === "edit")!.onclick!();
+  assertEquals(rig.byId.get("provform")!.hidden, false, "the form is up");
+  assertEquals(rig.byId.get("provname")!.value, "mine", "addressed to the entry's own name");
+  assertEquals(rig.byId.get("provmodel")!.value, "qwen3");
+  assertEquals(rig.byId.get("provurl")!.value, "https://box.lan/v1");
+
+  // AND AN ENTRY WITH NO MODEL SAVED CANNOT BE PICKED, said in the sheet's own words: 'name:' is not a model,
+  // and the route would refuse it. The guard is synchronous, so nothing may reach the wire here.
+  calls.length = 0;
+  panel.drawProvider({ ...listed, saved: [...three, { name: "typeless", protocol: "openai" }] });
+  findButton(rig.byId.get("provlist")!.children[3], "use this")!.onclick!();
+  assertEquals(calls, [], "nothing is sent for an entry with no model");
+  assertStringIncludes(rig.byId.get("provmsg")!.textContent, "no model is saved");
+});
+
+/** The protocol button for one presentation name, as a person presses it. */
+function pressProtocol(rig: ReturnType<typeof providerDom>, choice: string): void {
+  const btn = rig.byId.get("provprotocols")!.children.find((k) =>
+    k.getAttribute("data-protocol") === choice
+  );
+  assert(btn !== undefined && btn.onclick !== undefined, "no button for " + choice);
+  btn.onclick();
+}
+
+/** Type into a field the way a browser does: the value, then the event the panel listens for. */
+function typeInto(rig: ReturnType<typeof providerDom>, id: string, value: string): void {
+  const el = rig.byId.get(id)!;
+  el.value = value;
+  el.oninput?.();
+}
+
+/** A row's whole text, walked by hand: this rig's elements hold their OWN text and not their children's. */
+function rowText(el: El): string {
+  return el.children.map(rowText).join(" ") + " " + el.textContent;
+}
+
+/** The button carrying one label, anywhere under an element - a row's own verbs are nested two deep. */
+function findButton(el: El, label: string): El | undefined {
+  for (const c of el.children) {
+    if (c.tag === "button" && c.textContent === label) return c;
+    const deeper = findButton(c, label);
+    if (deeper) return deeper;
+  }
+  return undefined;
+}
+
+Deno.test("provider api: the state carries the five PROTOCOLS, and each protocol's own endpoint and variable", async () => {
+  // **THE PROTOCOL IS THE WHOLE VOCABULARY** (Xiaohu, 2026-10-05: "preset can be removed entirely, preset is only
+  // the base url"). There is no table of named services any more: every button the form draws is a protocol
+  // factory.ts dispatches on, and the only thing that travels beside them is what a protocol OWNS - the endpoint
+  // its adapter calls and the variable it reads a key from. Both are the adapter's own numbers, and this test
+  // pins them so the form cannot drift from the code that runs the session.
+  await withServer(async (c) => {
+    const state = (await c.req("/provider")).json as {
+      protocols: string[];
+      protocolDefaults: Record<string, { baseUrl?: string; keyEnv?: string }>;
+      services: Record<string, { label: string; baseUrl: string; keyEnv: string }[]>;
+    };
+    assertEquals(
+      state.protocols,
+      [...PROVIDER_OFFERED_PROTOCOLS],
+      "the protocols a MENU may offer, in the order the form draws them",
+    );
+    // ONE ENTRY PER PROTOCOL the file ACCEPTS, and NOT only the offered ones: the form reads this for the protocol a
+    // saved entry carries, so an entry in an excluded protocol still gets its endpoint and variable as
+    // placeholders while it is edited. A protocol with nothing to say is an EMPTY OBJECT rather than a missing
+    // key, so 'this protocol has no endpoint' is stated rather than left to be inferred.
+    assertEquals(Object.keys(state.protocolDefaults), [...PROVIDER_PROTOCOLS]);
+    assertEquals(
+      "siliconflow" in state.protocolDefaults,
+      false,
+      "the PROTOCOL is GONE, not merely unoffered: a service is not a protocol (2026-10-05)",
+    );
+    assertEquals(state.protocolDefaults.anthropic, {
+      baseUrl: "https://api.anthropic.com",
+      keyEnv: "ANTHROPIC_API_KEY",
+    });
+    // **THE STANDARD NAME, and NO endpoint** (Xiaohu, 2026-10-05): the adapter reads 'OPENAI_API_KEY' -
+    // the same variable the zero-config path reads - because the person now names the endpoint in the same
+    // form the key goes with. The protocol still owns no default URL, so factory.ts refuses a spec without
+    // one; what the form shows for it is a SERVICE's endpoint (below), which is a suggestion and not a value.
+    assertEquals(state.protocolDefaults.openai, { keyEnv: "OPENAI_API_KEY" });
+    assertEquals(state.protocolDefaults.bedrock, {}, "the region and the credential chain decide");
+    assertEquals(
+      state.protocolDefaults.scripted,
+      {},
+      "a script you write: the model field is its path",
+    );
+    // **AND THE SERVICES TRAVEL WITH THE STATE** (Xiaohu, 2026-10-05): the suggestions under the baseUrl
+    // box, projected from the ONE table ('config.ts' 'PROTOCOL_SERVICES'). A row is a label, an endpoint and
+    // the NAME of the key variable that goes with it - and the table is KEYED BY PROTOCOL, which is what
+    // makes a vendor unable to become one.
+    assertEquals(
+      state.services.openai.map((s) => s.label),
+      ["OpenAI", "SiliconFlow", "DeepSeek", "Groq", "OpenRouter"],
+      "the openai protocol's services, its own first so a placeholder has something to say",
+    );
+    assertEquals(state.services.openai[1], {
+      label: "SiliconFlow",
+      baseUrl: "https://api.siliconflow.com/v1",
+      keyEnv: "SILICONFLOW_API_KEY",
+    });
+    assertEquals(state.services.anthropic.length, 1, "the Messages API is rehosted by nobody here");
+    assertEquals(
+      state.services.bedrock,
+      [],
+      "a protocol with no endpoint of its own suggests nothing",
+    );
+    assertEquals(state.services.scripted, []);
+    // AND THE PRESET VOCABULARY IS GONE, not merely unused: nothing answers to 'customized' any more, and the
+    // field the page reads is protocolDefaults.
+    assertEquals("presets" in state, false);
+    assertEquals("customized" in state.protocolDefaults, false);
+  });
+});
+
+Deno.test("panel: a PROTOCOL press CLEARS the untouched fields and WRITES NOTHING — and the key value is never moved", () => {
+  // Xiaohu, 2026-10-04: '在该页面选anthropic，下面的选项默认值还是siliconflow'. Pressing a protocol used to carry
+  // another provider's endpoint and variable into the boxes, and Save wrote an anthropic entry carrying a
+  // SiliconFlow URL. A protocol now writes NO value at all: it CLEARS what nobody typed and NAMES its own endpoint
+  // and variable as placeholders, so a default is never mistaken for something the person chose.
+  const rig = providerDom();
+  const panel = runPanel(
+    rig,
+    () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({}) }),
+  );
+  panel.drawProvider({
+    ...CONFIGURED_STATE,
+    entry: {
+      name: "local",
+      protocol: "openai",
+      model: "deepseek-ai/DeepSeek-V3",
+      baseUrl: "https://api.siliconflow.com/v1",
+      keyEnv: "SILICONFLOW_API_KEY",
+    },
+  });
+  const value = (id: string): string => rig.byId.get(id)!.value;
+  const placeholder = (id: string): string => rig.byId.get(id)!.placeholder ?? "";
+
+  // THE FORM AS IT WAS FILLED FROM: the entry's own endpoint and variable, and the protocol's own ALSO stated as a
+  // placeholder, which is where a default belongs - never as a value the person did not type.
+  assertEquals(value("provmodel"), "deepseek-ai/DeepSeek-V3");
+  assertEquals(value("provurl"), "https://api.siliconflow.com/v1");
+  assertEquals(
+    placeholder("provurl"),
+    "https://api.openai.com/v1",
+    "the hint is the FIRST service of the protocol, which for openai is OpenAI itself",
+  );
+  assertEquals(
+    placeholder("provenv"),
+    "OPENAI_API_KEY",
+    "the named variable is the PROTOCOL's own hint, while the box holds the entry's - the two are different things",
+  );
+
+  // ANTHROPIC: every field nobody has typed in is CLEARED, and the protocol's own numbers are the hints.
+  pressProtocol(rig, "anthropic");
+  assertEquals(
+    value("provmodel"),
+    "",
+    "a SiliconFlow model id means nothing to anthropic: cleared",
+  );
+  assertEquals(
+    value("provurl"),
+    "",
+    "empty means 'this protocol's default', and the placeholder NAMES it",
+  );
+  assertEquals(placeholder("provurl"), "https://api.anthropic.com");
+  assertEquals(value("provenv"), "", "no value is written for the variable either");
+  assertEquals(
+    placeholder("provenv"),
+    "ANTHROPIC_API_KEY",
+    "the variable anthropic actually reads",
+  );
+
+  // OPENAI AND BEDROCK, whose adapters have no default endpoint and (for bedrock) no variable at all.
+  pressProtocol(rig, "openai");
+  assertEquals(value("provenv"), "", "still nothing written");
+  assertEquals(
+    placeholder("provenv"),
+    "OPENAI_API_KEY",
+    "the LOOM_-prefixed name, not OPENAI_API_KEY",
+  );
+  assertEquals(placeholder("provurl"), "https://api.openai.com/v1");
+  pressProtocol(rig, "bedrock");
+  assertEquals(value("provenv"), "", "bedrock reads no variable, so the box stays empty for it");
+  assert(placeholder("provenv").includes("bedrock"), placeholder("provenv"));
+  assert(placeholder("provurl").includes("region"), placeholder("provurl"));
+
+  // AND THE PROTOCOL THAT RUNS A SCRIPT SAYS SO, in place of the endpoint and variable it has none of. It is
+  // drawn from an ENTRY that HOLDS it: `scripted` is deliberately not a protocol the server offers, so the page
+  // appends it for the entry being edited - which is the only way a person meets that button at all.
+  panel.drawProvider({
+    ...CONFIGURED_STATE,
+    entry: { name: "local", protocol: "scripted", model: "/tmp/replay.json" },
+  });
+  pressProtocol(rig, "scripted");
+  assertEquals(
+    placeholder("provurl"),
+    "not used: this protocol runs a script",
+    "the script protocol says what it does not use",
+  );
+  assertEquals(placeholder("provenv"), "not used: this protocol reads no key");
+
+  // WHAT THE PERSON TYPED IS THEIRS, in both directions.
+  typeInto(rig, "provurl", "https://my-box.lan/v1");
+  typeInto(rig, "provmodel", "qwen3");
+  pressProtocol(rig, "anthropic");
+  assertEquals(
+    value("provurl"),
+    "https://my-box.lan/v1",
+    "a typed endpoint survives the protocol change",
+  );
+  assertEquals(value("provmodel"), "qwen3", "and so does a typed model id");
+  // THE UNTOUCHED ONE STILL FOLLOWS, so this is a rule about TOUCH and not about freezing the form - and what
+  // 'follows' means now is the HINT: the box is emptied and the protocol's own variable is what it names.
+  assertEquals(value("provenv"), "", "the name nobody typed is cleared rather than filled in");
+  assertEquals(
+    placeholder("provenv"),
+    "ANTHROPIC_API_KEY",
+    "and the protocol's own is what it names",
+  );
+  // **AND THE VARIABLE NAME IS THE HALF A PRESS MUST NOT WIPE** (2026-10-05): this is where the rule "a secret
+  // somebody pasted is not the protocol button's to wipe" used to live, in the box that held the pasted VALUE.
+  // There is no value on this form any more, and the rule now protects the NAME somebody chose - which is the
+  // only thing a save writes about a key, so wiping it would silently point the entry at another variable.
+  typeInto(rig, "provenv", "MY_OWN_KEY_VAR");
+  pressProtocol(rig, "openai");
+  assertEquals(
+    value("provenv"),
+    "MY_OWN_KEY_VAR",
+    "a variable NAME somebody typed survives a protocol press",
+  );
+  assertEquals(
+    placeholder("provenv"),
+    "OPENAI_API_KEY",
+    "while the protocol's own is what the box would name if it were empty",
+  );
+
+  // AND PRESSING THE PROTOCOL THAT IS ALREADY ON CHANGES NOTHING, not even an untouched field: its defaults are in
+  // force already, and a press under somebody's finger must not wipe the box they were filling in.
+  pressProtocol(rig, "anthropic");
+  assertEquals(value("provmodel"), "qwen3", "the protocol that is already on is a no-op");
+});
+
+Deno.test("panel + api: a PROTOCOL SWITCH then Save writes no endpoint or variable from the previous protocol", async () => {
+  // THE MISMATCH THAT SAVES SOMETHING NOBODY MEANT: an anthropic entry carrying a SiliconFlow endpoint and
+  // a SiliconFlow variable name. The page's own POST is built here and then handed to a REAL loomd, so what
+  // is asserted is the FILE - the thing that outlives the tab.
+  //
+  // AND THIS SAVE IS AN EDIT - the page is drawn from a machine whose entry 'local' already exists, so the form
+  // is ADDRESSED to it - which is why it must NOT move the default (Xiaohu, 2026-10-05). The entry changes protocol
+  // here; what a new session runs on does not change with it.
+  await withServer(async (c) => {
+    // A service-speaking entry, written the way the page writes one: protocol `openai` at its own endpoint.
+    const first = await c.req("/provider", {
+      name: "local",
+      protocol: "openai",
+      model: "deepseek-ai/DeepSeek-V3",
+      baseUrl: "https://api.siliconflow.com/v1",
+      keyEnv: "SILICONFLOW_API_KEY",
+      setDefault: true,
+    });
+    assertEquals(first.status, 200, first.body);
+    const state = (await c.req("/provider")).json as unknown;
+
+    // THE FORM, drawn from that state: the person presses 'anthropic' and types a model for it.
+    const rig = providerDom();
+    const calls: { url: string; method?: string; body?: string }[] = [];
+    const panel = runPanel(rig, (url, init) => {
+      calls.push({ url, method: init?.method, body: init?.body });
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve({
+            ok: true,
+            status: "verified",
+            said: "ACK",
+            spec: "local:claude-sonnet-4-5",
+          }),
+      });
+    });
+    panel.drawProvider(state);
+    // THE VARIABLE NAME IS THE ONE KEY CONTROL THERE IS: there is no radio to disable it from, and the box is
+    // filled from the entry the state carries.
+    assertEquals(
+      rig.byId.get("provenv")!.disabled === true,
+      false,
+      "the keyEnv box is never disabled: it is the only way to name a variable",
+    );
+    pressProtocol(rig, "anthropic");
+    assertEquals(
+      rig.byId.get("provenv")!.value,
+      "",
+      "the protocol press cleared the variable name",
+    );
+    assertEquals(rig.byId.get("provurl")!.value, "", "and the endpoint with it");
+    typeInto(rig, "provmodel", "claude-sonnet-4-5");
+    await panel.provSave();
+    await until("the save to land", () => calls.length >= 1, () => JSON.stringify(calls), {
+      timeoutMs: 5000,
+    });
+
+    // WHAT THE PAGE SENT: the new protocol, and NOT one field of the old one - nor an endpoint and a variable of
+    // the new one, because the protocol button writes no value and an empty box is not written.
+    const body = JSON.parse(calls[0].body!) as Record<string, unknown>;
+    assertEquals(body.protocol, "anthropic");
+    assertEquals(body.model, "claude-sonnet-4-5");
+    assertEquals(body.baseUrl, "", "no SiliconFlow endpoint on an anthropic entry");
+    assertEquals(body.keyEnv, "", "and no variable: anthropic's own is a placeholder, not a value");
+    assertEquals(body.setDefault, false, "an EDIT says the running model must not move");
+
+    // AND THE FILE, read back: no leftover endpoint, no leftover variable name, no leftover model.
+    const sent = await c.req("/provider", body);
+    assertEquals(sent.status, 200, sent.body);
+    const file = readConfig({ home: c.home });
+    assertEquals(
+      file.providers.local,
+      {
+        protocol: "anthropic",
+        model: "claude-sonnet-4-5",
+      },
+      "an empty field CLEARS: neither one is on the entry, and the protocol's own two are used instead",
+    );
+    assertEquals(
+      file.default,
+      "local",
+      "so the running entry is still the one it was: an EDIT leaves the file's default alone, and it is the bare name",
+    );
+    assert(
+      !JSON.stringify(file).includes("SILICONFLOW"),
+      "nothing of the previous protocol survives: " + JSON.stringify(file),
+    );
+  });
+});
+
+Deno.test("provider api: choosing a SAVED provider and saving MOVES the default, and the next session runs on it", async () => {
+  // THE REPORT THIS EXISTS FOR (Xiaohu, 2026-10-04: '还是不能选择已经配置的模型'). A pick used to fill the form
+  // and nothing else, so the default - the model a session actually ran on - never moved. What makes the
+  // pick possible at all is that each entry REMEMBERS its own model: a file has one default, so without
+  // that the second provider could only ever come back as 'no model saved'.
+  const a = await script("a.json", [{ final: "A-ONE" }]);
+  const b = await script("b.json", [{ final: "B-ONE" }]);
+  await withServer(async (c) => {
+    writeConfig({
+      default: "one:" + a,
+      providers: {
+        one: { protocol: "scripted", model: a },
+        two: { protocol: "scripted", model: b },
+      },
+    }, { home: c.home });
+    const before = (await c.req("/provider")).json as {
+      saved: { name: string; model: string }[];
+      running: { spec: string; source: string };
+    };
+    assertEquals(before.running.spec, "one:" + a, "one is what runs now");
+    // THE LIST IS WHERE THE CHOICE COMES FROM, so BOTH models have to be known - this is the half that was
+    // missing, and without it the form's model box comes back empty and the save refuses for a field nobody
+    // can fill in.
+    assertEquals(before.saved.map((s) => [s.name, s.model]), [["one", a], ["two", b]]);
+
+    // WHAT THE PAGE SENDS after picking `two` and pressing Save.
+    const picked = await c.req("/provider", {
+      name: "two",
+      protocol: "scripted",
+      model: b,
+      baseUrl: "",
+      keyEnv: "",
+      setDefault: true,
+    });
+    assertEquals(picked.status, 200, picked.body);
+    const after = (await c.req("/provider")).json as {
+      running: { spec: string };
+    };
+    // AND NO source: where the spec came from is not a question a loomd can be in two minds about any more
+    // (there is no --provider to beat the file), so the state does not carry one.
+    assertEquals(after.running, { spec: "two:" + b });
+    assertEquals(
+      readConfig({ home: c.home }).default,
+      "two",
+      "and the file names it - the BARE NAME, with the model living on the entry",
+    );
+
+    // AND A SESSION CREATED NOW RUNS ON IT - asserted in BEHAVIOUR rather than in a label: its greeting
+    // names the spec that was picked.
+    const sess = c.reg.create();
+    if (!sess.ok) throw new Error(sess.reason);
+    await c.reg.open(sess.sess.id);
+    assertStringIncludes(replies(c, sess.sess.id), "two:" + b);
+  });
+});
+
+Deno.test("panel: the key is ONE box and one line — set and where from, or which variable to start loomd with", async () => {
+  // **THE RADIO AND THE PASTE BOX ARE GONE (Xiaohu's ruling, 2026-10-05, and the bug he found on 2026-10-05):
+  // this page had ONE radio for 'paste the key instead', which a browser cannot uncheck once it is on - so a
+  // person who clicked it out of curiosity was trapped in it and could save a value they did not mean to
+  // write. That whole control is gone with the value: there is ONE box (the variable's name) and ONE line
+  // under it, and nothing on this page can hold a secret at all.
+  const rig = providerDom();
+  const calls: { url: string; body?: string }[] = [];
+  const panel = runPanel(rig, (url, init) => {
+    calls.push({ url, body: init?.body });
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ ok: true, status: "verified", said: "ACK" }),
+    });
+  });
+  const line = () => rig.byId.get("provkeystate")!.textContent;
+  const env = rig.byId.get("provenv")!;
+  assert(
+    rig.byId.get("provkey") === undefined && rig.byId.get("provpastemode") === undefined,
+    "a field for a key VALUE is still in the rig: the page must have none",
+  );
+
+  // NOTHING SET YET: the line says so AND names the variable loomd has to be started with. That sentence is
+  // the whole help this page can offer now - a value cannot be typed here, and the environment is where it
+  // goes - so a page that only said 'no key set yet' would leave somebody hunting for a box.
+  panel.drawProvider({
+    ...CONFIGURED_STATE,
+    key: { set: false, source: "none", varName: "SILICONFLOW_API_KEY", where: "not set" },
+  });
+  assertStringIncludes(line(), "no key set yet");
+  assertStringIncludes(line(), "SILICONFLOW_API_KEY");
+  assertStringIncludes(line(), "start loomd with");
+  assertEquals(
+    env.disabled === true,
+    false,
+    "the one box is never disabled: it is the only way to name one",
+  );
+  assertEquals(env.value, "SILICONFLOW_API_KEY", "and it is filled from the entry");
+
+  // AND WITH A KEY SET: WHICH VARIABLE AND WHERE IT CAME FROM, never a value - and the line is written from
+  // the state's own three facts (`set`, `where`, `varName`), so no wire field was added for it.
+  panel.drawProvider(CONFIGURED_STATE);
+  assertStringIncludes(line(), "key set");
+  assertStringIncludes(line(), "the environment");
+  assertStringIncludes(line(), "SILICONFLOW_API_KEY");
+  assert(
+    !/secret|value|sk-/i.test(line()),
+    "the line under the box says something about a key VALUE: " + line(),
+  );
+
+  // THE WIRE: ONE SAVE, WITH THE NAME IN IT, AND NO SECOND REQUEST. A save used to end in a write of the
+  // pasted value on its own; with no value to write there is one request, and the name is an ordinary field
+  // travelling with the endpoint beside it.
+  typeInto(rig, "provenv", "MY_OWN_KEY_VAR");
+  await panel.provSave();
+  await until("the save to land", () => calls.length >= 1, () => JSON.stringify(calls), {
+    timeoutMs: 5000,
+  });
+  assertEquals(calls.map((x) => x.url), ["/provider"], "one save, and no key write of its own");
+  assertEquals(
+    (JSON.parse(calls[0].body!) as { keyEnv?: string }).keyEnv,
+    "MY_OWN_KEY_VAR",
+    "the one box is what a save sends",
+  );
+});
+
+Deno.test("panel + api: TWO configurations COEXIST — the file holds two entries and the list shows both", async () => {
+  // **THE REPORT, AND THE REAL BUG BEHIND IT** (Xiaohu, 2026-10-05: "现在我添加了两个配置，我没办法选择。是不是没有保存
+  // 多个配置？"). He was right: only one was saved. The name a save addresses used to be DERIVED - the entry the
+  // file's default already names - so his SECOND save was addressed to the FIRST entry and overwrote it, which
+  // is why his screenshot shows ONE entry called siliconflow holding an anthropic model. The form now carries a
+  // NAME, filled from the model ID, so two model ids are two entries and the others are left alone.
+  //
+  // THE PAGE'S OWN POSTS ARE HANDED TO A REAL loomd and the FILE is read back: what is asserted is what
+  // outlives the tab. The protocol pressed is 'openai' - "a server you name" - pointed at loomd's own port:
+  // it builds a spec with no key whose live call is refused - the subject here is the NAME, not an adapter.
+  await withServer(async (c) => {
+    // THE ENDPOINT THE TEST NAMES, and it is loomd's OWN port rather than a dead one: the adapter's POST comes
+    // back refused in about 300ms (see the note on the constant below), where an unanswerable address costs its
+    // 20s timeout. The save still succeeds - 'saved, not verified' is the honest answer.
+    const endpoint = "http://" + c.base + "/v1";
+    const wire = (url: string, init?: { method?: string; body?: string }) => {
+      const payload = init?.body === undefined ? undefined : JSON.parse(init.body);
+      return c.req(url, payload).then((r) => ({
+        ok: r.status >= 200 && r.status < 300,
+        status: r.status,
+        json: () => Promise.resolve(r.json),
+      }));
+    };
+    const rig = providerDom();
+    const panel = runPanel(rig, wire);
+    // THE SHEET AS THE SERVER SERVES IT WITH NOTHING CONFIGURED: the form, and nothing to list.
+    panel.drawProvider((await c.req("/provider")).json);
+    assertEquals(rig.byId.get("provlistwrap")!.hidden, true, "there is nothing to list yet");
+    assertEquals(rig.byId.get("provform")!.hidden, false, "so the form is what is up");
+
+    // ONE: the model id, and the name that follows it.
+    pressProtocol(rig, "openai");
+    typeInto(rig, "provmodel", "model-one");
+    assertEquals(rig.byId.get("provname")!.value, "model-one", "the name follows the model id");
+    // THE ENDPOINT IS TYPED because the openai protocol is 'a server you name': it has no default URL of
+    // its own, and the form refuses a save without one (its own test is above).
+    typeInto(rig, "provurl", endpoint);
+    await panel.provSave();
+    // THE FILE'S `default` IS THE BARE NAME (2026-10-05) - and `specOne` is what a session still RESOLVES to,
+    // which the greeting below asserts, so the two spellings are the same run.
+    const specOne = "model-one";
+    assertEquals(readConfig({ home: c.home }).default, specOne, "one entry, and it runs");
+    assertEquals(
+      readConfig({ home: c.home }).providers["model-one"],
+      { protocol: "openai", model: "model-one", baseUrl: endpoint },
+      "the openai protocol, with the endpoint in the entry",
+    );
+
+    // AND A SAVE CLOSES THE FORM AND RETURNS TO THE LIST, with the saved entry in it.
+    assertEquals(rig.byId.get("provform")!.hidden, true, "the form is closed");
+    assertEquals(rig.byId.get("provlist")!.children.length, 1, "and the list has the saved entry");
+
+    // TWO: 'add model' opens a NEW form, empty, and its name follows the NEW model id.
+    rig.byId.get("provadd")!.onclick!();
+    assertEquals(rig.byId.get("provform")!.hidden, false, "the form is back");
+    assertEquals(rig.byId.get("provmodel")!.value, "", "empty, because this is a new entry");
+    assertEquals(
+      rig.byId.get("provname")!.value,
+      "",
+      "addressed to a name that does not exist yet",
+    );
+    pressProtocol(rig, "openai");
+    typeInto(rig, "provmodel", "model-two");
+    assertEquals(rig.byId.get("provname")!.value, "model-two");
+    typeInto(rig, "provurl", endpoint);
+    await panel.provSave();
+
+    // **THE FILE HOLDS TWO ENTRIES** - the thing he asked whether we had actually done.
+    const file = readConfig({ home: c.home });
+    assertEquals(Object.keys(file.providers).sort(), ["model-one", "model-two"]);
+    assertEquals(file.providers["model-one"].model, "model-one", "the first one is untouched");
+    assertEquals(file.providers["model-two"].model, "model-two");
+    assertEquals(
+      file.default,
+      "model-two",
+      "and the second save is what runs now",
+    );
+
+    // **AND THE LIST SHOWS BOTH**, with the one in use marked - which is what makes choosing possible at all.
+    const rows = rig.byId.get("provlist")!.children;
+    assertEquals(rows.length, 2, "two rows, one per saved configuration");
+    assertEquals(rows.map((r) => r.getAttribute("data-name")), ["model-one", "model-two"]);
+    assertEquals(
+      rows[1].className,
+      "provrow inuse",
+      "the save moved what runs, and the list says so",
+    );
+    assertEquals(rows[0].className, "provrow");
+    // AND THE CONTROL READS IT WITHOUT A RELOAD: the save's own answer drew the label.
+    assertEquals(rig.byId.get("provbtn")!.textContent, "model: model-two");
+
+    // AND THE OTHER ONE IS ONE PRESS AWAY: 'use this' writes the default, and a new session runs on it.
+    findButton(rows[0], "use this")!.onclick!();
+    await until(
+      "the pick to land and be drawn",
+      () =>
+        readConfig({ home: c.home }).default === specOne &&
+        rig.byId.get("provmsg")!.textContent.includes("new sessions run on model-one"),
+      () =>
+        rig.byId.get("provmsg")!.textContent + " | default " +
+        (readConfig({ home: c.home }).default ?? "no default"),
+      { timeoutMs: 5000 },
+    );
+    assertEquals(
+      rig.byId.get("provlist")!.children[1].className,
+      "provrow",
+      "the mark left model-two",
+    );
+    assertEquals(rig.byId.get("provlist")!.children[0].className, "provrow inuse");
+    assertEquals(rig.byId.get("provbtn")!.textContent, "model: model-one");
+  });
+});
+
+Deno.test("panel + api: a PROTOCOL that OWNS an endpoint and a variable names both — and writes neither", async () => {
+  // **WHAT A PROTOCOL CONTRIBUTES, DRIVEN THROUGH THE PAGE** (2026-10-05). `anthropic` is the one protocol left that
+  // OWNS an endpoint: its adapter always calls ANTHROPIC_URL and reads ANTHROPIC_API_KEY. Pressing the button
+  // NAMES those two as the HINTS — the endpoint an empty box means, and the variable its adapter reads — and
+  // writes NEITHER into the entry, so the file holds the protocol and the model and nothing that belongs to the
+  // protocol. (The paragraph here used to sit on a `siliconflow` PROTOCOL; that protocol was deleted the same day, because
+  // a service with a URL of its own is this same story told with the URL IN THE ENTRY.)
+  await withServer(async (c) => {
+    const rig = providerDom();
+    const calls: { url: string; method?: string; body?: string }[] = [];
+    const panel = runPanel(rig, (url, init) => {
+      calls.push({ url, method: init?.method, body: init?.body });
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ ok: true, status: "verified", said: "ACK" }),
+      });
+    });
+    panel.drawProvider((await c.req("/provider")).json);
+
+    // PRESSING IT NAMES THE TWO THINGS THE PROTOCOL OWNS, and writes neither: the endpoint an empty box means, and
+    // the variable its adapter reads a key from.
+    pressProtocol(rig, "anthropic");
+    assertEquals(panel.provProtocol(), "anthropic", "the button is the PROTOCOL itself");
+    assertEquals(rig.byId.get("provurl")!.value, "", "nothing is written for the endpoint");
+    assertEquals(rig.byId.get("provurl")!.placeholder, "https://api.anthropic.com");
+    assertEquals(rig.byId.get("provenv")!.value, "", "and nothing for the variable");
+    assertEquals(rig.byId.get("provenv")!.placeholder, "ANTHROPIC_API_KEY");
+    typeInto(rig, "provmodel", "claude-sonnet-4-5");
+    await panel.provSave();
+    await until("the save to land", () => calls.length >= 1, () => JSON.stringify(calls), {
+      timeoutMs: 5000,
+    });
+    const body = JSON.parse(calls[0].body!) as Record<string, unknown>;
+    assertEquals(body.protocol, "anthropic", "what is pressed is what is written: one vocabulary");
+    assertEquals(body.baseUrl, "", "the endpoint is the PROTOCOL's, so the request carries none");
+    assertEquals(body.keyEnv, "", "and the variable is the protocol's too");
+    assertEquals(
+      body.name,
+      "claude-sonnet-4-5",
+      "and the name is the model id it was filled from",
+    );
+
+    // AND THE FILE: ONE entry, carrying neither the endpoint nor the variable - the protocol already means both.
+    const sent = await c.req("/provider", body);
+    assertEquals(sent.status, 200, sent.body);
+    const file = readConfig({ home: c.home });
+    assertEquals(file.providers["claude-sonnet-4-5"], {
+      protocol: "anthropic",
+      model: "claude-sonnet-4-5",
+    }, "nothing of the protocol's own two is copied into the entry");
+    assertEquals(
+      file.default,
+      "claude-sonnet-4-5",
+      "the bare NAME: the model lives on the entry and the endpoint in the protocol",
+    );
+
+    // **AND THE BUTTON THAT WROTE IT IS THE ONE MARKED WHEN IT COMES BACK**: the entry's own protocol is a fact the
+    // form reads out of the file, so a round trip through a save cannot change what is chosen.
+    panel.drawProvider((await c.req("/provider")).json);
+    const on = () =>
+      rig.byId.get("provprotocols")!.children.filter((k) => k.className.includes("on")).map((k) =>
+        k.textContent
+      );
+    assertEquals(on(), ["anthropic"]);
+    assertEquals(panel.provProtocol(), "anthropic");
+  });
+});
+
+Deno.test("panel: an entry's OWN protocol is the one marked and the one a save writes back", async () => {
+  // **THE ENTRY'S OWN PROTOCOL IS A FACT** (2026-10-05): what is in the file is what the form shows and what a
+  // save writes, so an entry is never quietly converted on the way through - it LOADS (the entry's own values
+  // are in the boxes), it SHOWS (its own protocol's button is the one marked) and it SAVES (that same protocol).
+  //
+  // THE PROTOCOL HERE IS 'scripted', on purpose: it is the ONE protocol a file may hold that no button is drawn for,
+  // so the page has to ADD it to the menu to show what the entry is - which is the whole of what this pins. Any
+  // offered protocol would be marked whether the page read the entry or not.
+  const rig = providerDom();
+  const calls: { url: string; body?: string }[] = [];
+  const panel = runPanel(rig, (url, init) => {
+    calls.push({ url, body: init?.body });
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ ok: true, status: "verified", said: "ACK" }),
+    });
+  });
+  panel.drawProvider({
+    ...CONFIGURED_STATE,
+    saved: [{ name: "local", protocol: "scripted", model: "/tmp/replay.json" }],
+    entry: { name: "local", protocol: "scripted", model: "/tmp/replay.json" },
+    label: "/tmp/replay.json",
+  });
+  const on = () =>
+    rig.byId.get("provprotocols")!.children.filter((k) => k.className.includes("on")).map((k) =>
+      k.textContent
+    );
+  assertEquals(
+    on(),
+    ["scripted"],
+    "the PROTOCOL the entry holds is the one marked, offered or not",
+  );
+  assertEquals(
+    panel.provProtocol(),
+    "scripted",
+    "and the PROTOCOL is the entry's own, which is what the file holds",
+  );
+  assertEquals(rig.byId.get("provname")!.value, "local");
+  assertEquals(rig.byId.get("provmodel")!.value, "/tmp/replay.json");
+
+  await panel.provSave();
+  await until("the save to land", () => calls.length >= 1, () => JSON.stringify(calls), {
+    timeoutMs: 5000,
+  });
+  const body = JSON.parse(calls[0].body!) as Record<string, unknown>;
+  assertEquals(body.protocol, "scripted", "a save writes back what it read");
+  // AND NOTHING ELSE MOVED: the endpoint this entry never had stays absent, rather than being filled in with
+  // the protocol's own URL on the way through.
+  assertEquals(body.baseUrl, "");
+});
+
+Deno.test("panel + api: delete removes ONE entry and leaves the others, and takes the default with it", async () => {
+  // **THE FOUR THINGS A DELETE HAS TO GET RIGHT** (Xiaohu, 2026-10-05): it ASKS FIRST, it removes the entry,
+  // it does NOT touch the others, and when what went was the model `config.default` names it clears that too -
+  // so the panel falls back to 'no model' instead of naming something that is not there. Driven through the
+  // ROW's own button against a real loomd, so the FILE is what is asserted.
+  const a = await script("delete-a.json", [{ final: "A-ONE" }]);
+  const b = await script("delete-b.json", [{ final: "B-ONE" }]);
+  await withServer(async (c) => {
+    writeConfig({
+      default: "one:" + a,
+      providers: {
+        one: { protocol: "scripted", model: a },
+        two: { protocol: "scripted", model: b },
+      },
+    }, { home: c.home });
+    const paths: string[] = [];
+    const wire = (url: string, init?: { method?: string; body?: string }) => {
+      paths.push(url);
+      const payload = init?.body === undefined ? undefined : JSON.parse(init.body);
+      return c.req(url, payload).then((r) => ({
+        ok: r.status >= 200 && r.status < 300,
+        status: r.status,
+        json: () => Promise.resolve(r.json),
+      }));
+    };
+    const rig = providerDom();
+    // THE CONFIRMATION IS ANSWERED BY THIS TEST, and its TEXT is captured: 'it asks first, and a refusal does
+    // nothing' is half of what this test is for.
+    const asked: string[] = [];
+    let agreed = false;
+    const panel = runPanel(rig, wire, {
+      confirm: (message) => {
+        asked.push(String(message));
+        return agreed;
+      },
+    });
+    panel.drawProvider((await c.req("/provider")).json);
+    assertEquals(rig.byId.get("provlist")!.children.length, 2);
+
+    // **A REFUSED CONFIRMATION DOES NOTHING AT ALL** (Xiaohu, 2026-10-05: 'DELETE ASKS FIRST' - destructive, and
+    // there is no undo). No request leaves this page, the file is untouched, and nothing is said about deleting.
+    findButton(rig.byId.get("provlist")!.children[1], "delete")!.onclick!();
+    await new Promise((r) => setTimeout(r, 25));
+    assertEquals(asked.length, 1, "one question, naming the row");
+    assertStringIncludes(asked[0], '"two"', "and it names what it is about to remove");
+    assertStringIncludes(asked[0], "not touched", "and says the others are safe");
+    assertEquals(paths, [], "a refused delete sends NOTHING");
+    assertEquals(
+      Object.keys(readConfig({ home: c.home }).providers).length,
+      2,
+      "the file is untouched",
+    );
+    assert(
+      !rig.byId.get("provmsg")!.textContent.includes("deleting"),
+      "and the sheet does not claim to have deleted anything",
+    );
+
+    // **NOT THE RUNNING ONE**: the entry goes, and the other entry AND the default are left exactly as they
+    // were - a delete is not a reason to move somebody else's configuration.
+    agreed = true;
+    findButton(rig.byId.get("provlist")!.children[1], "delete")!.onclick!();
+    await until(
+      "the first delete to land and be drawn",
+      () => rig.byId.get("provmsg")!.textContent.includes("deleted two"),
+      () => rig.byId.get("provmsg")!.textContent,
+      { timeoutMs: 5000 },
+    );
+    const afterOne = readConfig({ home: c.home });
+    assertEquals(
+      Object.keys(afterOne.providers),
+      ["one"],
+      "one entry removed, the other untouched",
+    );
+    assertEquals(afterOne.providers.one.model, a, "and its model is the model it always had");
+    assertEquals(
+      afterOne.default,
+      "one:" + a,
+      "the default did not move: it never named what went",
+    );
+    assertEquals(rig.byId.get("provlist")!.children.length, 1);
+    assertEquals(
+      rig.byId.get("provlist")!.children[0].className,
+      "provrow inuse",
+      "still the running one",
+    );
+    assertEquals(rig.byId.get("provbtn")!.textContent, "model: " + a);
+
+    // **AND THE RUNNING ONE**: the dialog says what that costs before it happens, and the default goes with the
+    // entry, so the machine is honestly back to having no model.
+    findButton(rig.byId.get("provlist")!.children[0], "delete")!.onclick!();
+    assertStringIncludes(
+      asked[asked.length - 1],
+      "no model until you add one",
+      "the running one says what is lost",
+    );
+    await until(
+      "the second delete to land and be drawn",
+      () => rig.byId.get("provmsg")!.textContent.includes("new sessions have no model now"),
+      () => rig.byId.get("provmsg")!.textContent,
+      { timeoutMs: 5000 },
+    );
+    // THE NOTICE IS THE CHANGE AND NOTHING ELSE (Xiaohu, 2026-10-06: the side panel is not the log). The
+    // instruction belongs to the warning above, which is asserted in the same test, and the two halves must
+    // not both say it: this fails if the after-the-fact line grows the warning back.
+    assert(
+      !rig.byId.get("provmsg")!.textContent.includes("add one"),
+      "the notice does not repeat the warning instruction",
+    );
+    assertStringIncludes(rig.byId.get("provmsg")!.textContent, "deleted ");
+    assertStringIncludes(
+      rig.byId.get("provmsg")!.textContent,
+      "new sessions have no model now",
+      "and says the one consequence a person cannot see from the list",
+    );
+    const afterTwo = readConfig({ home: c.home });
+    assertEquals(Object.keys(afterTwo.providers), [], "nothing is left");
+    assertEquals(afterTwo.default, undefined, "and no default names an entry that is gone");
+    assertEquals(rig.byId.get("provlist")!.children.length, 0);
+    assertEquals(
+      rig.byId.get("provbtn")!.textContent,
+      "add model",
+      "the control says what pressing it does",
+    );
+    assertEquals(rig.byId.get("provhint")!.hidden, false, "and the empty state is legible again");
+    assertEquals(
+      rig.byId.get("provform")!.hidden,
+      false,
+      "with nothing to list, the form is what is up",
+    );
+  });
+});
+
+Deno.test("panel + api: edit changes an entry IN PLACE and LEAVES WHAT RUNS ALONE; a rename of the running one moves it", async () => {
+  // (A) 'edit' opens the same form PREFILLED from that entry and saves back to the SAME name, so correcting a
+  // model does not leave a second entry behind - **AND IT DOES NOT MOVE WHAT NEW SESSIONS RUN ON** (Xiaohu,
+  // 2026-10-05): fixing a model in an entry that is not running must not silently switch the machine over to
+  // it, and the list still marks whichever entry IS running. (B) A RENAME is a new entry PLUS a removal of the
+  // old one, IN THAT ORDER. Renaming an entry that is NOT running leaves the default exactly where it was;
+  // renaming THE RUNNING ONE moves it, because the removal would otherwise leave the default naming a name
+  // that is gone.
+  const a = await script("edit-a.json", [{ final: "A-ONE" }]);
+  const b = await script("edit-b.json", [{ final: "B-ONE" }]);
+  const cScript = await script("edit-c.json", [{ final: "C-ONE" }]);
+  await withServer(async (c) => {
+    writeConfig({
+      default: "one:" + a,
+      providers: {
+        one: { protocol: "scripted", model: a },
+        two: { protocol: "scripted", model: b },
+      },
+    }, { home: c.home });
+    const wire = (url: string, init?: { method?: string; body?: string }) => {
+      const payload = init?.body === undefined ? undefined : JSON.parse(init.body);
+      return c.req(url, payload).then((r) => ({
+        ok: r.status >= 200 && r.status < 300,
+        status: r.status,
+        json: () => Promise.resolve(r.json),
+      }));
+    };
+    const rig = providerDom();
+    const panel = runPanel(rig, wire);
+    const rows = () =>
+      rig.byId.get("provlist")!.children.map((r) => [r.getAttribute("data-name"), r.className]);
+    panel.drawProvider((await c.req("/provider")).json);
+    assertEquals(rows(), [["one", "provrow inuse"], ["two", "provrow"]]);
+
+    // (A) IN PLACE, AND THE DEFAULT STAYS PUT.
+    findButton(rig.byId.get("provlist")!.children[1], "edit")!.onclick!();
+    assertEquals(rig.byId.get("provform")!.hidden, false, "edit opens the form");
+    assertEquals(rig.byId.get("provname")!.value, "two", "addressed to the entry's own name");
+    assertEquals(rig.byId.get("provmodel")!.value, b, "and filled from the entry");
+    typeInto(rig, "provmodel", cScript);
+    // AND THE WINDOW, which is an edit like any other: it changes THIS entry and nothing about what runs.
+    typeInto(rig, "provmaxctx", "128000");
+    typeInto(rig, "provmaxtok", "4096");
+    await panel.provSave();
+    const edited = readConfig({ home: c.home });
+    assertEquals(Object.keys(edited.providers).sort(), ["one", "two"], "no third entry appeared");
+    assertEquals(edited.providers.two.model, cScript, "the entry itself changed");
+    assertEquals(edited.providers.two.maxContext, 128000, "and so did its window");
+    assertEquals(edited.providers.two.maxTokens, 4096);
+    assertEquals(edited.default, "one:" + a, "and what new sessions run on did NOT move");
+    assertEquals(
+      rows(),
+      [["one", "provrow inuse"], ["two", "provrow"]],
+      "the list still marks one",
+    );
+    assertStringIncludes(
+      rig.byId.get("provmsg")!.textContent,
+      "still run on one:",
+      "and the sheet says so",
+    );
+
+    // (B) RENAMING AN ENTRY THAT IS NOT RUNNING: two entries afterwards, and the default untouched.
+    panel.drawProvider((await c.req("/provider")).json);
+    findButton(rig.byId.get("provlist")!.children[1], "edit")!.onclick!();
+    typeInto(rig, "provname", "two-renamed");
+    await panel.provSave();
+    const renamed = readConfig({ home: c.home });
+    assertEquals(
+      Object.keys(renamed.providers).sort(),
+      ["one", "two-renamed"],
+      "the old name is gone",
+    );
+    assertEquals(
+      renamed.providers["two-renamed"].model,
+      cScript,
+      "and the new entry carries what it held",
+    );
+    assertEquals(
+      renamed.default,
+      "one:" + a,
+      "a rename of a row that was NOT running leaves the default alone",
+    );
+    assertEquals(rows(), [["one", "provrow inuse"], ["two-renamed", "provrow"]]);
+
+    // (C) RENAMING THE RUNNING ONE: the default follows, or it would name what is about to be removed.
+    panel.drawProvider((await c.req("/provider")).json);
+    findButton(rig.byId.get("provlist")!.children[0], "edit")!.onclick!();
+    assertEquals(rig.byId.get("provname")!.value, "one");
+    typeInto(rig, "provname", "one-renamed");
+    await panel.provSave();
+    const moved = readConfig({ home: c.home });
+    assertEquals(
+      Object.keys(moved.providers).sort(),
+      ["one-renamed", "two-renamed"],
+      "the old name is gone",
+    );
+    assertEquals(moved.providers["one-renamed"].model, a, "and it still holds its model");
+    assertEquals(
+      moved.default,
+      "one-renamed",
+      "the default followed the running entry's rename, as the bare name",
+    );
+    assertEquals(
+      rows(),
+      [["one-renamed", "provrow inuse"], ["two-renamed", "provrow"]],
+      "and the list still marks the entry that runs",
+    );
+    assertStringIncludes(
+      rig.byId.get("provmsg")!.textContent,
+      "removed one",
+      "the sheet says what it did",
+    );
+  });
+});
+
+Deno.test("panel: the form is CLOSED until a verb opens it — and CANCEL abandons a draft without touching the file", async () => {
+  // **THE PAGE LEADS WITH THE LIST, AND THE EDITOR IS SOMETHING YOU ASK FOR** (Xiaohu, 2026-10-05): every
+  // field of the form used to be on screen the moment /settings loaded - an editor nobody had asked for -
+  // while the verbs ON THE ROWS read 'use this / edit / remove', so the form contradicted its own list. It is
+  // the file viewer's pattern: view first, a verb turns the same place into an editor, and Save returns it.
+  //
+  // WOULD BREAK: the form being up on arrival with something configured (a); 'edit' opening an empty form, or
+  // one addressed to a name the row does not have (b); cancel sending anything, or leaving a draft behind to
+  // be opened again (d). THE EMPTY CASE - a closed form over an empty list, which is a dead end - is asserted
+  // by the test above ('with nothing to list, the form is what is up').
+  //
+  // **AND THE SHEET IS PART OF THIS, which the fake DOM cannot see**: .fieldcol is display:flex, and an AUTHOR
+  // rule outranks the user agent's own [hidden] { display:none } - the rig was right and the real page showed
+  // the form anyway. The last block asserts the line that lets the attribute win, so deleting it fails here.
+  const a = await script("form-closed-a.json", [{ final: "A-ONE" }]);
+  await withServer(async (c) => {
+    writeConfig({
+      default: "one:" + a,
+      providers: { one: { protocol: "scripted", model: a } },
+    }, { home: c.home });
+    const sent: string[] = [];
+    const wire = (url: string, init?: { method?: string; body?: string }) => {
+      const payload = init?.body === undefined ? undefined : JSON.parse(init.body);
+      sent.push((init?.method ?? "GET") + " " + url);
+      return c.req(url, payload).then((r) => ({
+        ok: r.status >= 200 && r.status < 300,
+        status: r.status,
+        json: () => Promise.resolve(r.json),
+      }));
+    };
+    const rig = providerDom();
+    // THE CARET IS PART OF THE BEHAVIOUR - a press that opens a form owes a keyboard user the form - so the
+    // rig records where focus() landed instead of throwing it away.
+    const focused: string[] = [];
+    rig.byId.get("provname")!.focus = () => {
+      focused.push("provname");
+    };
+    const panel = runPanel(rig, wire);
+    panel.drawProvider((await c.req("/provider")).json);
+
+    // (a) ON ARRIVAL: the list and 'add model'. No editor, and none of its verbs.
+    assertEquals(
+      rig.byId.get("provform")!.hidden,
+      true,
+      "the editor is not what the page opens on",
+    );
+    assertEquals(rig.byId.get("provsave")!.hidden, true, "nor is Save");
+    assertEquals(
+      rig.byId.get("provcancel")!.hidden,
+      true,
+      "nor cancel: there is no list to go back to yet",
+    );
+    assertEquals(
+      rig.byId.get("provlistwrap")!.hidden,
+      false,
+      "the list of configured models is what is up",
+    );
+
+    const before = await Deno.readTextFile(configPath(c.home)!);
+
+    // (b) 'edit' ON A ROW opens it PREFILLED, addressed to that entry, with the caret in it.
+    findButton(rig.byId.get("provlist")!.children[0], "edit")!.onclick!();
+    assertEquals(rig.byId.get("provform")!.hidden, false, "edit opens the editor");
+    assertEquals(rig.byId.get("provname")!.value, "one", "addressed to the row's own name");
+    assertEquals(rig.byId.get("provmodel")!.value, a, "and filled from the entry");
+    assertEquals(rig.byId.get("provcancel")!.hidden, false, "with the way out of it drawn");
+    assertEquals(focused, ["provname"], "and the caret is in the form's first box");
+
+    // (d) A DRAFT THAT IS ABANDONED: nothing is sent, and the stored entry is untouched BYTE FOR BYTE.
+    typeInto(rig, "provmodel", "something-else.json");
+    typeInto(rig, "provname", "renamed-by-hand");
+    rig.byId.get("provcancel")!.onclick!();
+    assertEquals(rig.byId.get("provform")!.hidden, true, "cancel puts the list back");
+    assertEquals(sent, [], "and it sent nothing at all: an abandoned draft is not a write");
+    assertEquals(
+      await Deno.readTextFile(configPath(c.home)!),
+      before,
+      "the stored entry is exactly what it was",
+    );
+
+    // AND THE NEXT 'edit' OF THAT ROW OPENS THE STORED ENTRY, not the draft that was abandoned.
+    findButton(rig.byId.get("provlist")!.children[0], "edit")!.onclick!();
+    assertEquals(rig.byId.get("provname")!.value, "one", "the abandoned rename is gone");
+    assertEquals(rig.byId.get("provmodel")!.value, a, "and so is the abandoned model");
+
+    // **THE LINE THAT MAKES 'hidden' MEAN SOMETHING** (see the note at the top): every element the script
+    // closes has to be named in it, because an author display rule outranks the user agent's [hidden] one.
+    //
+    // provkeys WAS MISSING UNTIL 2026-10-09, and it was the one dead switch left: it is a .fieldrow
+    // (SHELL_CSS, display:flex) and it is hidden by provShow(id, shown) rather than by a literal assignment,
+    // so a scan for `el.hidden =` never saw it. Measured in Chrome on the served page: hidden -> display flex
+    // at 1400px and at 390px, and none after this line was added. tests/web_test.ts holds the whole table.
+    for (const id of ["provform", "provlistwrap", "provkeys", "provsave", "provcancel"]) {
+      assertStringIncludes(
+        PANEL_CSS,
+        "#" + id + "[hidden]",
+        "the sheet must let " + id + "'s hidden attribute win over its own display rule",
+      );
+    }
+  });
+});
+
+Deno.test("provider api: POST /provider/default POINTS the default and answers AT ONCE, with no live call", async () => {
+  // **WHY THIS ROUTE EXISTS** (Xiaohu, 2026-10-05): 'use this' used to travel through POST /provider, which
+  // ends in a live call - so picking a row whose endpoint was unreachable left the sheet on 'making X the model'
+  // for the ADAPTER'S TIMEOUT, measured at 20.5s against an address nothing answers. A default is a POINTER: the
+  // entry is untouched, and it was verified when it was saved. THE BOUND BELOW IS THE ASSERTION - if this route
+  // ever grew a live call, the test would fail 20 seconds later rather than pass quietly.
+  await withServer(async (c) => {
+    const dead = "http://127.0.0.1:9/v1";
+    writeConfig({
+      default: "one:m@" + dead,
+      providers: {
+        one: { protocol: "openai", model: "m", baseUrl: dead },
+        two: { protocol: "openai", model: "n", baseUrl: dead },
+      },
+    }, { home: c.home });
+    const t0 = Date.now();
+    const out = await c.req("/provider/default", { name: "two" });
+    const ms = Date.now() - t0;
+    assertEquals(out.status, 200, out.body);
+    const body = out.json as { ok?: boolean; defaulted?: string; spec?: string };
+    assertEquals(body.ok, true);
+    assertEquals(body.defaulted, "two");
+    assertEquals(body.spec, "two:n@" + dead, "the answer names what a new session would get");
+    assert(ms < 5000, "it must answer with NO live call: took " + ms + "ms");
+    assertEquals(
+      readConfig({ home: c.home }).default,
+      "two",
+      "and the file says the same: the bare name of the entry it points at",
+    );
+
+    // **AND IT REFUSES THE TWO THINGS A POINTER CANNOT MEAN**: a name that is not in the file, and an entry that
+    // remembers no model - 'name:' is not a model, and a session pointed at it would fail at its first turn.
+    const missing = await c.req("/provider/default", { name: "nope" });
+    assertEquals(missing.status, 400);
+    assertStringIncludes(missing.body, "no provider named");
+    writeConfig({
+      default: "one:m@" + dead,
+      providers: {
+        one: { protocol: "openai", model: "m", baseUrl: dead },
+        bare: { protocol: "openai", baseUrl: dead },
+      },
+    }, { home: c.home });
+    const bare = await c.req("/provider/default", { name: "bare" });
+    assertEquals(bare.status, 400);
+    assertStringIncludes(bare.body, "no model is saved");
+    assertEquals(
+      readConfig({ home: c.home }).default,
+      "one:m@" + dead,
+      "a refused request changes NOTHING",
+    );
+  });
+});
+
+Deno.test("panel + api: the settings page SHOWS and EDITS the model window, and an entry that pins none gets NO field", async () => {
+  // **THE ENTRY CARRIES THE WINDOW AND THE CAP** (Xiaohu, 2026-10-05): the resolution is flag first, then the
+  // ENTRY, then DEFAULT_MAX_CONTEXT (200000) for the window and the adapter's own default for the cap - and
+  // until now the page could neither show nor set either, so a machine's window was a hand edit of the file.
+  // The form states both defaults, a row shows the window it will run with, and an EMPTY box saves NO FIELD -
+  // which is what keeps 'this entry chooses' apart from 'this entry does not'.
+  await withServer(async (c) => {
+    const endpoint = "http://" + c.base + "/v1";
+    const wire = (url: string, init?: { method?: string; body?: string }) => {
+      const payload = init?.body === undefined ? undefined : JSON.parse(init.body);
+      return c.req(url, payload).then((r) => ({
+        ok: r.status >= 200 && r.status < 300,
+        status: r.status,
+        json: () => Promise.resolve(r.json),
+      }));
+    };
+    const rig = providerDom();
+    const panel = runPanel(rig, wire);
+    panel.drawProvider((await c.req("/provider")).json);
+    // THE DEFAULTS ARE STATED, and the window's number is the SERVER's - the page has no copy of 200000 to
+    // drift from the constant a session actually applies.
+    // (the empty string is the assertion's own trap: a placeholder the page never wrote reads as absent, and
+    // this fails with that rather than passing on undefined.)
+    assertStringIncludes(
+      rig.byId.get("provmaxctx")!.placeholder ?? "",
+      "200000",
+      "the window's default is stated",
+    );
+    assertStringIncludes(rig.byId.get("provmaxtok")!.placeholder ?? "", "provider's own default");
+    const rowFor = (name: string) =>
+      rig.byId.get("provlist")!.children.find((r) => r.getAttribute("data-name") === name)!;
+
+    // ONE: a NEW entry WITH a window.
+    rig.byId.get("provadd")!.onclick!();
+    pressProtocol(rig, "openai");
+    typeInto(rig, "provmodel", "win-one");
+    typeInto(rig, "provurl", endpoint);
+    typeInto(rig, "provmaxctx", "128000");
+    typeInto(rig, "provmaxtok", "4096");
+    await panel.provSave();
+    const file = readConfig({ home: c.home });
+    assertEquals(file.providers["win-one"], {
+      protocol: "openai",
+      model: "win-one",
+      baseUrl: endpoint,
+      maxContext: 128000,
+      maxTokens: 4096,
+    }, "the two numbers are on the entry, as NUMBERS");
+    assertStringIncludes(
+      rowText(rowFor("win-one")),
+      "window 128000",
+      "and the row shows the window that entry will run with",
+    );
+
+    // TWO: a NEW entry with NO window. The file gets no field at all, and the row says WHICH window applies
+    // rather than going quiet.
+    rig.byId.get("provadd")!.onclick!();
+    assertEquals(
+      rig.byId.get("provmaxctx")!.value,
+      "",
+      "a new entry starts with no window of its own",
+    );
+    pressProtocol(rig, "openai");
+    typeInto(rig, "provmodel", "win-two");
+    typeInto(rig, "provurl", endpoint);
+    await panel.provSave();
+    const two = readConfig({ home: c.home }).providers["win-two"];
+    assertEquals("maxContext" in two, false, "an entry that pins none gets NO field");
+    assertEquals("maxTokens" in two, false, "and neither does the cap");
+    assertStringIncludes(
+      rowText(rowFor("win-two")),
+      "window 200000 (the default)",
+      "and the row says so rather than leaving it blank",
+    );
+
+    // THREE: what is not a whole positive count is REFUSED by the route, in its own words, and the entry keeps
+    // the window it had - the refusal is the half that stops a file holding a number nothing can interpret.
+    findButton(rowFor("win-one"), "edit")!.onclick!();
+    assertEquals(
+      rig.byId.get("provmaxctx")!.value,
+      "128000",
+      "edit fills the window box from the entry",
+    );
+    typeInto(rig, "provmaxctx", "ten");
+    await panel.provSave();
+    await until(
+      "the refusal to land",
+      () => rig.byId.get("provmsg")!.textContent.includes("maxContext must be a whole number"),
+      () => rig.byId.get("provmsg")!.textContent,
+      { timeoutMs: 5000 },
+    );
+    assertEquals(
+      readConfig({ home: c.home }).providers["win-one"].maxContext,
+      128000,
+      "and the file is untouched",
+    );
+  });
+});
+
+Deno.test("provider api: the WRITER stores the endpoint as baseUrl - including when a request spells it url", async () => {
+  // **THE REPORT THIS EXISTS FOR** (Xiaohu, 2026-10-05): his ~/.loom/config.json carried
+  // `url: https://api.siliconflow.com/v1` while `factory.ts` reads `entry.baseUrl` - so with protocol openai,
+  // which REQUIRES an endpoint, that provider had never run. The config layer's reader migrates the file
+  // (`LEGACY_ENTRY_FIELDS` in `loom/providers/config.ts`, and its own test pins that), and this pins the
+  // WRITER's half: the only key this route writes is `baseUrl`, and a request that names the endpoint the old
+  // way is UNDERSTOOD rather than dropped.
+  await withServer(async (c) => {
+    const asked = await c.req("/provider", {
+      name: "legacy",
+      protocol: "openai",
+      model: "qwen3",
+      url: "https://api.siliconflow.com/v1",
+      setDefault: true,
+    });
+    assertEquals(asked.status, 200, asked.body);
+    const file = readConfig({ home: c.home });
+    assertEquals(
+      file.providers.legacy.baseUrl,
+      "https://api.siliconflow.com/v1",
+      "the endpoint landed under the house name",
+    );
+    assertEquals("url" in file.providers.legacy, false, "and the old spelling was NOT written");
+    // WHAT THE FILE'S default SAYS is the config layer's shape, not this route's: it writes a full
+    // name:model@url spec and the layer stores the form it wants for a file whose entry carries both (measured
+    // 2026-10-05: it stores the NAME). So this asserts the fact that matters here - the entry that runs is the
+    // one that was just written - rather than a spelling another module owns.
+    const state = (await c.req("/provider")).json as { running?: { spec?: string } | null };
+    assertStringIncludes(
+      String(state.running?.spec ?? ""),
+      "legacy",
+      "and it is what a session runs on",
+    );
+    // AND THE BYTES ON DISK hold ONE spelling, which is the state the reader of the file accepts: it REFUSES an
+    // entry carrying both, so a writer that copied one and added the other would make the file unreadable.
+    const onDisk = await Deno.readTextFile((asked.json as { file: string }).file);
+    assertEquals(onDisk.includes('"url"'), false, onDisk);
+  });
+});

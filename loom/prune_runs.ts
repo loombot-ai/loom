@@ -1,0 +1,452 @@
+/**
+ * PRUNING A CONVERSATION'S RUN FOLDERS, AT STOP (Xiaohu, 2026-09-25; tracking:on-disk-layout).
+ *
+ * WHEN: when a session over a conversation STOPS - a loom session closing, and loomd closing each
+ * session at shutdown (both go through Session.close). Never at start, and no daily pass.
+ * Best-effort: bounded by a time budget (STOP_PRUNE_BUDGET_MS), and idempotent - every decision is
+ * made from what is on disk, so a stop that never ran (SIGKILL, crash) or was cut short by the budget is
+ * caught up by the next clean stop.
+ *
+ * THE RULE, per conversation folder <workdir>/.loom/sessions/<name>/run-*. A run is KEPT if ANY holds:
+ *   1. "newest"  it is among the conversation's KEEP_NEWEST (10) newest runs;
+ *   2. "young"   it is younger than KEEP_DAYS (14) days;
+ *   3. "since-compaction"  it is the run holding the ROOT agent's last compaction archive, or newer. The
+ *      conversation file is REWRITTEN at compaction, so it names only the newest archive: it is read out
+ *      of the one message marked about.kind "compaction". A conversation that never compacted (or whose
+ *      marker names nothing in this folder) keeps EVERY run by this rule.
+ *   4. "live"    its run.json (written at run START) names a pid that is alive and is not younger than
+ *      the run - two processes can hold one conversation at once (loomd and a TUI, measured), so another
+ *      live process's current run can look old. A run with no run.json predates it: rules 1-3 only.
+ * Only the root's compactions count: a sub-agent's archives live inside its run and go with it.
+ *
+ * PRUNING A RUN KEEPS ITS ROOT ARCHIVES: everything goes EXCEPT root/trace/compacted-*.jsonl and
+ * root/trace/quarantined-*.jsonl. They are the only copy of the history before each compaction, and each
+ * one's first message names the one before it, so "Nothing was lost - the full text is in ..." stays
+ * true across a prune. A pruned run is a folder holding only that root/trace/; a run with no root
+ * archive at all is removed entirely.
+ *
+ * Only a conversation in the folder layout (<...>/.loom/sessions/<name>/conversation.jsonl) is judged:
+ * a path-named conversation (--session ./notes.jsonl) shares its folder with whatever else is there.
+ *
+ * A DRY RUN deletes nothing and reports what WOULD go, with bytes:
+ *     deno run -A loom/prune_runs.ts [--days-ahead N] <conversation.jsonl>...
+ */
+import { basename, dirname, join, resolve } from "@std/path";
+import { RUN_START_FILE } from "./layout.ts";
+import type { FrontEnd } from "./worker/system_prompt.ts";
+
+export const KEEP_NEWEST = 10;
+export const KEEP_DAYS = 14;
+/**
+ * How long a stop may spend pruning. The worst case measured: a temp copy of loomd's real conversation
+ * (31 runs, 54 MB) dated 30 days ahead, so 21 runs go in one stop - 136 ms in five of five runs, not cut
+ * short. A stop with nothing to prune: 3-4 ms.
+ */
+export const STOP_PRUNE_BUDGET_MS = 250;
+
+const RUN_NAME = /^run-(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)/;
+const ARCHIVE = /^(compacted|quarantined)-\d+\.jsonl$/;
+const DAY_MS = 86_400_000;
+/** A pid's process may have started a little AFTER the run's stamp was taken - never before it. */
+const START_SLACK_MS = 5_000;
+
+/** What a run says about itself at START: enough to tell, later, whether its process is still alive. */
+export interface RunStart {
+  pid: number;
+  startedAt: string;
+  provider?: string;
+  /** The front end the run was opened through (`SessionOptions.frontEnd`). Absent for task mode, and for
+   * every run written before it was recorded — which is why absent means UNKNOWN, never "the same". */
+  frontEnd?: FrontEnd;
+}
+
+/** Write run.json into a run folder, making it. Never throws: a missing record costs only rule 4. */
+export function writeRunStart(
+  run: string,
+  provider?: string,
+  pid = Deno.pid,
+  now = new Date(),
+  frontEnd?: FrontEnd,
+): void {
+  try {
+    Deno.mkdirSync(run, { recursive: true });
+    const rec: RunStart = {
+      pid,
+      startedAt: now.toISOString(),
+      ...(provider ? { provider } : {}),
+      ...(frontEnd ? { frontEnd } : {}),
+    };
+    Deno.writeTextFileSync(join(run, RUN_START_FILE), JSON.stringify(rec) + "\n");
+  } catch { /* the run proceeds; only the liveness rule loses its evidence */ }
+}
+
+export type Keep = "newest" | "young" | "since-compaction" | "live";
+
+interface RunVerdict {
+  name: string;
+  /** Every rule that keeps it; EMPTY means it is pruned (or would be, in a dry run). */
+  keep: Keep[];
+  /** Bytes a DRY RUN would delete: everything but the root archives. 0 for a kept run, and 0 in a real
+   * prune, which does not size what it deletes (the count is only for the report). */
+  bytes: number;
+  /** A run already pruned earlier: nothing left to delete. */
+  alreadyPruned?: boolean;
+}
+
+interface PruneResult {
+  folder: string;
+  /** Why nothing was judged, when nothing was. */
+  skipped?: string;
+  /** The run named by the root's last compaction, if any - rule 3's line. */
+  lastCompaction?: string;
+  runs: RunVerdict[];
+  /** Runs actually pruned now (in a dry run: that WOULD be). */
+  pruned: string[];
+  bytes: number;
+  /**
+   * The folder is an ARCHIVED session — the path named an archive, not `conversation.jsonl` — so rules 1
+   * to 3 are moot and only a LIVE run is kept (see `pruneRuns`).
+   */
+  archived?: true;
+  /** The budget ran out before every run was judged or pruned; the next stop continues. */
+  cutShort: boolean;
+  elapsedMs: number;
+}
+
+export interface PruneOptions {
+  now?: number;
+  budgetMs?: number;
+  dryRun?: boolean;
+  /**
+   * Liveness of a run's recorded process. Defaults to one ps snapshot, taken only if some run needs it.
+   * Answers true when it cannot tell: a run that cannot be proved dead is kept.
+   */
+  alive?: (start: RunStart) => boolean | Promise<boolean>;
+}
+
+const CONVO = "conversation.jsonl";
+
+/**
+ * THE SESSION FOLDER a path belongs to, or undefined when the path is not in the folder layout.
+ *
+ * `<dir>/.loom/sessions/<session>/<file>.jsonl`, where the file need not be `conversation.jsonl`: a
+ * session whose conversation was ARCHIVED — deleted through loomd, or cleared — has a
+ * `deleted-<stamp>.jsonl` where the conversation was, and its run folders are still that session's to
+ * sweep. This read `conversation.jsonl` and nothing else, which made an archived session's runs
+ * unreachable by any caller and left them on disk for good.
+ *
+ * A path that is not inside a `.loom/sessions/` folder is still refused, which is what keeps
+ * `--session ./notes.jsonl` out of this function however it is spelled.
+ */
+function layoutFolder(path: string): string | undefined {
+  const file = resolve(path);
+  const folder = dirname(file);
+  const sessions = dirname(folder);
+  if (basename(sessions) !== "sessions" || basename(dirname(sessions)) !== ".loom") {
+    return undefined;
+  }
+  return folder;
+}
+
+function runTime(name: string): number | undefined {
+  const m = name.match(RUN_NAME);
+  if (!m) return undefined;
+  const [, y, mo, d, h, mi, s] = m;
+  const t = Date.parse(y + "-" + mo + "-" + d + "T" + h + ":" + mi + ":" + s + "Z");
+  return Number.isNaN(t) ? undefined : t;
+}
+
+/**
+ * The run holding the ROOT's last compaction archive, read from the conversation: the message marked
+ * about.kind "compaction" (there is one - the file is rewritten at each compaction), and the archive
+ * path in its text, which must be <folder>/run-X/root/trace/compacted-N.jsonl. A sub-agent's archive is
+ * under root/agents/, so it can never match. undefined: never compacted, or it names nothing here.
+ */
+function lastRootCompactionRun(conversation: string, folder: string): string | undefined {
+  let text: string;
+  try {
+    text = Deno.readTextFileSync(conversation);
+  } catch {
+    return undefined;
+  }
+  let newest: string | undefined;
+  for (const line of text.split("\n")) {
+    // Cheap prefilter: a multi-megabyte conversation is parsed only where the marker can be.
+    if (!line.includes('"compaction"')) continue;
+    let msg: { about?: { kind?: string }; content?: unknown };
+    try {
+      msg = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (msg.about?.kind !== "compaction") continue;
+    const body = typeof msg.content === "string" ? msg.content : JSON.stringify(msg.content ?? "");
+    for (
+      const m of body.matchAll(
+        /(\/[^\s"\\]+)\/(run-[^\s"\\/]+)\/root\/trace\/compacted-\d+\.jsonl/g,
+      )
+    ) {
+      if (resolve(m[1]) !== folder) continue;
+      if (newest === undefined || m[2] > newest) newest = m[2];
+    }
+  }
+  return newest;
+}
+
+/**
+ * The front end the conversation in `folder` was last open through: the NEWEST run folder other than
+ * `except` (the run starting now), read from its run.json. `undefined` when that is unknown — no earlier
+ * run, a run with no run.json (it predates the record), or one that recorded none (task mode, or written
+ * before `frontEnd` was). Only the newest counts: an older run's front end is not where it was LAST open.
+ */
+export function lastFrontEnd(folder: string, except?: string): FrontEnd | undefined {
+  let newest: string | undefined;
+  try {
+    for (const e of Deno.readDirSync(folder)) {
+      if (!e.isDirectory || e.name === except || runTime(e.name) === undefined) continue;
+      if (newest === undefined || e.name > newest) newest = e.name; // the stamp sorts as the time
+    }
+  } catch {
+    return undefined;
+  }
+  if (newest === undefined) return undefined;
+  const fe = readRunStart(join(folder, newest))?.frontEnd;
+  return fe === "web" || fe === "terminal" ? fe : undefined;
+}
+
+function readRunStart(run: string): RunStart | undefined {
+  try {
+    const rec = JSON.parse(Deno.readTextFileSync(join(run, RUN_START_FILE)));
+    if (typeof rec?.pid === "number" && typeof rec?.startedAt === "string") return rec as RunStart;
+  } catch { /* no record: the run predates run.json, or its start could not write one */ }
+  return undefined;
+}
+
+/** One ps, lazily: pid -> the instant its process started. null when ps failed. */
+async function processStarts(now: number): Promise<Map<number, number> | null> {
+  try {
+    const { snapshot, ageSeconds } = await import("./doctor.ts");
+    const procs = await snapshot();
+    if (procs.length === 0) return null;
+    return new Map(procs.map((p) => [p.pid, now - ageSeconds(p.etime) * 1000]));
+  } catch {
+    return null;
+  }
+}
+
+/** Bytes under a path, not following links. */
+async function sizeOf(path: string): Promise<number> {
+  let st: Deno.FileInfo;
+  try {
+    st = await Deno.lstat(path);
+  } catch {
+    return 0;
+  }
+  if (!st.isDirectory) return st.size;
+  let total = 0;
+  for await (const e of Deno.readDir(path)) total += await sizeOf(join(path, e.name));
+  return total;
+}
+
+/** What pruning a run deletes: every path in it except root/trace/<archive>. */
+async function doomed(run: string): Promise<string[]> {
+  const out: string[] = [];
+  const list = async (dir: string): Promise<Deno.DirEntry[]> => {
+    const es: Deno.DirEntry[] = [];
+    try {
+      for await (const e of Deno.readDir(dir)) es.push(e);
+    } catch { /* gone */ }
+    return es;
+  };
+  for (const e of await list(run)) {
+    if (e.name === "root" && e.isDirectory) {
+      const root = join(run, "root");
+      for (const r of await list(root)) {
+        if (r.name === "trace" && r.isDirectory) {
+          const trace = join(root, "trace");
+          for (const t of await list(trace)) {
+            if (!(t.isFile && ARCHIVE.test(t.name))) out.push(join(trace, t.name));
+          }
+        } else out.push(join(root, r.name));
+      }
+    } else out.push(join(run, e.name));
+  }
+  return out;
+}
+
+/** Remove a run's now-empty skeleton: trace, root, the run itself - each only if empty. */
+async function removeIfEmpty(run: string): Promise<void> {
+  for (const p of [join(run, "root", "trace"), join(run, "root"), run]) {
+    try {
+      await Deno.remove(p); // NOT recursive: anything still in it (an archive) stops it
+    } catch { /* not empty, or not there */ }
+  }
+}
+
+export async function pruneRuns(
+  conversation: string,
+  opts: PruneOptions = {},
+): Promise<PruneResult> {
+  const t0 = Date.now();
+  const deadline = t0 + (opts.budgetMs ?? STOP_PRUNE_BUDGET_MS);
+  const now = opts.now ?? Date.now();
+  const keepMs = KEEP_DAYS * DAY_MS;
+  const folder = layoutFolder(conversation) ?? resolve(dirname(conversation));
+  const out: PruneResult = {
+    folder,
+    runs: [],
+    pruned: [],
+    bytes: 0,
+    cutShort: false,
+    elapsedMs: 0,
+  };
+  const done = (skipped?: string) => {
+    if (skipped) out.skipped = skipped;
+    out.elapsedMs = Date.now() - t0;
+    return out;
+  };
+  if (!layoutFolder(conversation)) return done("not a folder-layout conversation");
+  // A LIVE CONVERSATION OR AN ARCHIVED ONE, and the path the caller handed in is what decides:
+  // `conversation.jsonl` is a session whose transcript is still there, an archive
+  // (`deleted-<stamp>.jsonl`, `cleared-<stamp>.jsonl`) is a session nobody will open again.
+  //
+  // A `conversation.jsonl` that is GONE keeps the old refusal: rules 1 to 3 cannot be judged over a
+  // conversation that is not there, so every run is kept and the caller is told why.
+  const live = basename(resolve(conversation)) === CONVO;
+  if (live) {
+    try {
+      Deno.statSync(conversation);
+    } catch {
+      return done("no conversation file: rule 3 cannot be judged, so every run is kept");
+    }
+  } else out.archived = true;
+  const names: string[] = [];
+  try {
+    for (const e of Deno.readDirSync(folder)) {
+      if (e.isDirectory && runTime(e.name) !== undefined) names.push(e.name);
+    }
+  } catch (e) {
+    return done("cannot list the folder: " + (e as Error).message);
+  }
+  names.sort(); // the stamp sorts as the time
+  // RULE 3 IS ABOUT THE CONVERSATION. An archived session has none to keep a run for, and its compaction
+  // archives survive a pruned run anyway (`doomed` keeps every `<run>/root/trace/*.jsonl`), so the whole
+  // chain a person could still read stays.
+  const last = live ? lastRootCompactionRun(conversation, folder) : undefined;
+  if (last) out.lastCompaction = last;
+  const newest = new Set(names.slice(-KEEP_NEWEST));
+
+  let starts: Map<number, number> | null | undefined; // undefined: not taken yet
+  const alive = opts.alive ?? (async (rec: RunStart) => {
+    // The REAL clock, not opts.now: ps ages are measured from this instant, whatever date a dry run pretends.
+    if (starts === undefined) starts = await processStarts(Date.now());
+    if (starts === null) return true; // cannot prove it dead
+    const began = starts.get(rec.pid);
+    if (began === undefined) return false;
+    // A reused pid: this process started after the run did, so it is not the run's.
+    return began <= Date.parse(rec.startedAt) + START_SLACK_MS;
+  });
+
+  // Oldest first: they are the ones most worth reclaiming if the budget runs out.
+  for (const name of names) {
+    if (Date.now() > deadline) {
+      out.cutShort = true;
+      break;
+    }
+    const run = join(folder, name);
+    const keep: Keep[] = [];
+    // NOT FOR AN ARCHIVED SESSION: nothing will read this run again, so the rules that keep a run near a
+    // conversation — the newest ten, the last fourteen days, the one the stack is still resting on — are
+    // exactly the ones that would hold its logs and its pastes on disk for good. What survives is the
+    // session's transcript, archived beside it, and the compaction archives inside whatever goes.
+    if (live) {
+      if (newest.has(name)) keep.push("newest");
+      if (now - runTime(name)! < keepMs) keep.push("young");
+      if (last === undefined || name >= last) keep.push("since-compaction");
+    }
+    if (keep.length === 0) {
+      const rec = readRunStart(run);
+      // AN ARCHIVED SESSION AND THIS PROCESS. The run.json of a session deleted through loomd names
+      // THIS process's pid — that is what a harness is — so rule 4 would keep every run of the very
+      // session this call exists to sweep, for good. The rule is about a process that might still be
+      // WRITING the run; the one that called this stopped the session first, so it is not that. Any
+      // OTHER live process still is, and its run is kept.
+      const self = !live && rec?.pid === Deno.pid;
+      if (rec && !self && await alive(rec)) keep.push("live");
+    }
+    const verdict: RunVerdict = { name, keep, bytes: 0 };
+    out.runs.push(verdict);
+    if (keep.length > 0) continue;
+    const paths = await doomed(run);
+    if (paths.length === 0) {
+      verdict.alreadyPruned = true;
+      continue;
+    }
+    for (const p of paths) {
+      // SIZED ONLY IN A DRY RUN: the count is for the report, and walking every file before deleting it
+      // took the worst real stop from 240 ms to 136. A stop's own prune reports runs, not bytes.
+      if (opts.dryRun) {
+        verdict.bytes += await sizeOf(p);
+        continue;
+      }
+      if (Date.now() > deadline) {
+        out.cutShort = true;
+        break;
+      }
+      try {
+        await Deno.remove(p, { recursive: true });
+      } catch { /* gone already, or held: the next stop tries again */ }
+    }
+    if (!opts.dryRun) await removeIfEmpty(run);
+    out.pruned.push(name);
+    out.bytes += verdict.bytes;
+    if (out.cutShort) break;
+  }
+  return done();
+}
+
+/** One line for the run's log, or undefined when there is nothing worth saying. */
+export function pruneLine(r: PruneResult): string | undefined {
+  if (r.pruned.length === 0 && !r.cutShort) return undefined;
+  return "[loom] pruned " + r.pruned.length + " old run(s) of " + r.folder +
+    " at stop (root archives kept) in " + r.elapsedMs + " ms" +
+    (r.archived ? "; an ARCHIVED session keeps no run but a live one" : "") +
+    (r.cutShort
+      ? "; cut short by the " + STOP_PRUNE_BUDGET_MS + " ms budget, the next stop continues"
+      : "");
+}
+
+if (import.meta.main) {
+  // DRY RUN ONLY: this entry point never deletes. The real prune happens at a session's stop.
+  const args = [...Deno.args];
+  let ahead = 0;
+  const i = args.indexOf("--days-ahead");
+  if (i >= 0) {
+    ahead = Number(args[i + 1]);
+    args.splice(i, 2);
+  }
+  if (args.length === 0 || !Number.isFinite(ahead)) {
+    console.error(
+      "usage: prune_runs.ts [--days-ahead N] <conversation.jsonl>...   (dry run; deletes nothing)",
+    );
+    Deno.exit(2);
+  }
+  const now = Date.now() + ahead * DAY_MS;
+  for (const file of args) {
+    const r = await pruneRuns(file, { dryRun: true, now, budgetMs: 60_000 });
+    console.log(
+      r.folder + (ahead ? "  (date moved " + ahead + " days ahead)" : "") +
+        (r.skipped ? "  SKIPPED: " + r.skipped : "") +
+        "\n  runs " + r.runs.length + ", last root compaction in " +
+        (r.lastCompaction ?? "(none)") +
+        "\n  WOULD prune " + r.pruned.length + " run(s), " + (r.bytes / 1e6).toFixed(1) + " MB" +
+        " (judged in " + r.elapsedMs + " ms)",
+    );
+    for (const v of r.runs) {
+      console.log(
+        "    " + v.name + "  " + (v.keep.length ? "keep: " + v.keep.join(",") : "PRUNE " +
+          (v.alreadyPruned ? "(already pruned)" : (v.bytes / 1e6).toFixed(2) + " MB")),
+      );
+    }
+  }
+}

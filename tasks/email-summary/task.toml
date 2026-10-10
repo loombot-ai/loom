@@ -1,0 +1,42 @@
+schema_version = "1.4"
+artifacts = []
+
+[task]
+name = "loom/email-summary"
+version = "1.0.0"
+description = "Summarize unread email, save a note, send it to yourself with the note attached"
+keywords = []
+[[task.authors]]
+name = "example"
+
+[metadata]
+
+[verifier]
+timeout_sec = 600.0
+collect = []
+
+[verifier.env]
+
+[agent]
+timeout_sec = 600.0
+
+[environment]
+network_mode = "public"
+build_timeout_sec = 600.0
+os = "linux"
+
+[[environment.mcp_servers]]
+name = "email"
+transport = "stdio"
+command = "deno"
+# --state points OUTSIDE the agent's workspace, so a mailbox can only be changed by calling a
+# tool. The server persists on every write, which is what the verifier reads afterwards.
+args = ["run", "-A", "/opt/servers/email.ts", "--state", "/state/email"]
+
+[environment.env]
+# No FAKETIME: the real clock, deliberately. A seeded clock is container-wide, so it also
+# reaches the loom harness and breaks its provider call (cert "not valid yet"; SigV4 skew) —
+# see tasks/README.md. The fixtures are dated in the past and nothing here depends on "now",
+# so the only cost is that the mailbox reads as old mail rather than this morning's.
+
+[solution.env]

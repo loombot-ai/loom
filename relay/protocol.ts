@@ -1,0 +1,1444 @@
+// THE RELAY PROTOCOL, AND NOTHING ELSE: what a frame is on the wire, what either end may do with one, and
+// what a client does when the connection under it goes away.
+//
+// THE SHAPE, because every rule below is a consequence of it (`docs/relay.md`, `docs/remote-access.md` 7.10):
+// a loomd dials OUT to a relay and holds that one connection open; a phone reaches the same relay; the relay
+// pairs the two by device id and forwards frames between them. It is a pipe WE operate, and it terminates the
+// outer TLS - so it can see that two ends are talking, and how much they say, and it must be unable to read a
+// byte of what they say. Content is end-to-end encrypted above these frames; the frame layer is the part the
+// relay is allowed to see, and this file is where that sentence is made true rather than promised.
+//
+// WHAT THIS FILE OWNS, and it is exactly four things:
+//
+//   1. THE WIRE FORMAT. A frame is one WebSocket message: a 14-byte header (version, type, streamId,
+//      counter, length) and its payload. `open`, `data`, `close`, `reset` are the card's four types and the
+//      relay routes on none of them - but it does need frames it can forward without parsing, and the two
+//      ends need to tell a truncated frame from a short one, so the header carries a length the receiver
+//      CHECKS rather than trusts.
+//
+//   2. THE TWO STATE MACHINES. `Link` owns the streams on one connection (who may open which id, what may
+//      follow what, and what is left of a stream after each frame). `Reconnect` owns the connection itself
+//      (dial, live, waiting, and the delay before the next dial), plus the 30-second heartbeat.
+//
+//   3. THE NONCE DISCIPLINE. This is the security of the whole design and it is four lines of arithmetic:
+//      a frame's counter is its index in THIS DIRECTION, and the ChaCha20-Poly1305 nonce for a sealed frame
+//      is a function of THAT COUNTER AND THIS END. The counters THIS end sends under are the ones it
+//      allocated itself, in order - no value off the wire ever becomes a nonce we send with, and a counter
+//      that arrives is only ever COMPARED against the one expected. So a relay that replays, reorders or
+//      steers frames can only ever cause a REFUSAL; it cannot make either end use a nonce twice. `docs/remote-access.md` 7.10 is
+//      the requirement ("the re-handshake nonce must be given by loomd at the INNER layer, not sent by the
+//      relay") and the handshake half of it is `NonceWindow` below.
+//
+//   4. THE HAND-SHAKE'S SHAPE, not its cryptography. The device (the long-lived side) makes the nonce and
+//      says it first; the peer (the phone) refuses anything but the pinned device key and refuses a nonce
+//      it has already accepted. The DH and the AEAD are INJECTED (`Aead`, `deriveKey`) because this file
+//      must not become a second, unaudited implementation of either - the runtime supplies them.
+//
+// WHY BINARY AND NOT JSON WITH BASE64, which the card left open and asked to be justified:
+//   - A TRUNCATED FRAME MUST NAME ITS STREAM. With `{"streamId":3,...}` the id is inside the syntax, so a
+//     frame cut in half is unparseable and the best a reader can say is "some frame, somewhere". A fixed
+//     header is readable from the first six bytes, so the refusal names the stream even when the message
+//     was cut mid-header - which is the failure this protocol is mostly about.
+//   - BYTES ARE BYTES. Base64 costs 33% on every payload and forces an encode/decode pair on the hot path,
+//     and the relay's bandwidth is billed per device (`docs/relay.md` 9). It also makes invalid UTF-8 a
+//     special case to think about; here it is simply bytes, because the payload is never a string.
+//   - THE RELAY NEVER PARSES IT ANYWAY: it forwards opaque frames. So JSON buys the relay nothing, and the
+//     thing it is actually good at - a human reading a log - is what `debugFrame` is for.
+//
+// WHAT IS NOT HERE, said plainly rather than discovered later:
+//   - No networking of any kind. No socket, no timer, no clock, no RNG: `now` and `random` are injected and
+//     the heartbeat RETURNS a decision instead of sending anything, so every rule below is tested without
+//     sleeping and this module runs wherever the relay runtime does.
+//   - No relay address, and there never will be one here. Where the relay is, is not a protocol fact: the
+//     device's address is its configured `relay.url` (`docs/relay.md` 2), and this module has no default
+//     host, no URL constant and no flag.
+//   - No device ALIAS, and no device id inside any frame. The only identity that crosses this wire is the
+//     device KEY, in the hello. The name a person sees is DISPLAY and never a route (the card's own
+//     decision), so there is no field here for one to be mistaken for a key.
+//   - No persistence. Who is connected right now is the relay's in-memory business, and nothing in this
+//     file keeps a routing table, a peer list or a file.
+//   - No HTTP. What goes INSIDE a stream (a request head, a response body, a WebSocket upgrade) is the
+//     layer above; a stream is bytes with a beginning, an end and a reset.
+//
+// A refusal is never a string to match on: every one is a `RelayProtocolError` carrying a CODE, the STREAM
+// it is about when there is one, and a SCOPE saying what the caller has to do about it - reset that stream,
+// or take the link down. The named failure is the point: this module exists mostly for what happens when
+// something arrives that should not have.
+
+/** The version of the frame format. A different format is a different NUMBER, never a reinterpretation. */
+export const PROTOCOL_VERSION = 1;
+
+/** The four frames, and the only four: the card names them and the relay understands nothing beyond them. */
+export type FrameType = "open" | "data" | "close" | "reset";
+
+const TYPE_CODE: Record<FrameType, number> = { open: 1, data: 2, close: 3, reset: 4 };
+const CODE_TYPE: Record<number, FrameType> = { 1: "open", 2: "data", 3: "close", 4: "reset" };
+
+/**
+ * version:1 | type:1 | streamId:4 | counter:4 | length:4 | payload - big-endian after the first two bytes.
+ *
+ * THE ORDER IS THE POINT: the identifiers a refusal has to name come before the length, so a frame that was
+ * cut anywhere after the sixth byte can still say WHICH STREAM it was about.
+ */
+export const HEADER_BYTES = 14;
+
+/**
+ * The largest payload one frame may carry: 1 MiB, and it is OUR cap, not the transport's.
+ *
+ * A payload is a CHUNK, not a message - a response body crosses as many frames - so a caller that hands
+ * over more than this forgot to chunk, and finding out at the encoder is finding out before a relay we pay
+ * for carries it. On the way IN the cap is what makes a length field safe at all: a claimed length is
+ * refused BEFORE anything is sliced or allocated, so a header claiming 4 GiB costs the receiver nothing.
+ */
+export const MAX_PAYLOAD_BYTES = 1 << 20;
+
+/** 30 seconds, the design's heartbeat (`docs/relay.md` 4): a ping over an otherwise idle link. */
+export const HEARTBEAT_MS = 30_000;
+
+/**
+ * When silence means the link is dead: three heartbeats.
+ *
+ * A socket whose peer has vanished (sleeping laptop, a dropped NAT mapping) stays open forever and no
+ * error is ever raised on it, so liveness has to be concluded from traffic. One missed pong is a lost
+ * packet or a peer that was busy; three is a peer that is gone, and reconnecting costs less than waiting.
+ */
+export const IDLE_TIMEOUT_MS = 90_000;
+
+/** The device's handshake nonce: 32 bytes, fresh per connection, made by the DEVICE and by nothing else. */
+export const HANDSHAKE_NONCE_BYTES = 32;
+
+/** The hello record's own version byte, separate from the frame version: they version different things. */
+export const HELLO_VERSION = 1;
+
+/** How many handshake nonces a peer remembers. A relay replaying an old hello is what this window is for. */
+export const NONCE_WINDOW = 64;
+
+/** One frame. `bytes` is the payload as it goes on the wire: empty for `close`/`reset`. */
+export interface Frame {
+  readonly type: FrameType;
+  readonly streamId: number;
+  /** This frame's index in the direction it travels. The nonce of a sealed frame comes from it. */
+  readonly counter: number;
+  readonly bytes: Uint8Array;
+}
+
+const EMPTY = new Uint8Array(0);
+
+/** Every refusal this module makes. A caller branches on the code, never on the prose. */
+export type RefusalCode =
+  // The frame itself did not decode. The SCOPE is the link: a frame nobody can read is a disagreement
+  // about the format, not a fact about a stream.
+  | "FRAME_SHORT"
+  | "FRAME_VERSION"
+  | "FRAME_TYPE"
+  | "FRAME_STREAM_ID"
+  | "FRAME_COUNTER"
+  | "FRAME_TOO_LARGE"
+  | "FRAME_TRUNCATED"
+  | "FRAME_TRAILING"
+  // Decoded, but not the frame that came next in this direction: a gap, a duplicate or a replay.
+  | "FRAME_OUT_OF_ORDER"
+  // Stream lifecycle. UNKNOWN/EXISTS/OWNER are link-scoped (a stream that was never allocated, or an id
+  // allocated twice, says the far end is confused or the relay is inventing); CLOSED/RESET/NOT_OPEN are
+  // stream-scoped, because that stream is what is wrong.
+  | "STREAM_UNKNOWN"
+  | "STREAM_EXISTS"
+  | "STREAM_OWNER"
+  | "STREAM_CLOSED"
+  | "STREAM_RESET"
+  | "STREAM_NOT_OPEN"
+  // The handshake.
+  | "HANDSHAKE_VERSION"
+  | "HANDSHAKE_MALFORMED"
+  | "HANDSHAKE_UNPINNED"
+  | "HANDSHAKE_NONCE_REPLAY"
+  // The end-to-end channel.
+  | "SESSION_UNAUTHENTICATED"
+  | "SESSION_ROLE"
+  | "SESSION_NONCE_REUSE"
+  | "SESSION_TAG"
+  // The relay's own envelope on the device's connection: a message that cannot name its browser.
+  | "PEER_TAG_SHORT"
+  | "PEER_TAG_ZERO"
+  // The connection machine, used wrongly by its caller. Not a fact about the wire at all.
+  | "RECONNECT_STATE";
+
+/** What the caller has to do about a refusal: reset one stream, or take the link down. */
+export type RefusalScope = "stream" | "link";
+
+/** One refusal, with the three things a caller needs: which stream, what kind, and what to tear down. */
+export class RelayProtocolError extends Error {
+  readonly code: RefusalCode;
+  /** The stream this is about, or `null` when the frame did not decode far enough to name one. */
+  readonly streamId: number | null;
+  readonly scope: RefusalScope;
+  /** The numbers behind the refusal (claimed vs actual, expected vs received), for a log or a test. */
+  readonly detail: Record<string, number | string>;
+
+  constructor(
+    code: RefusalCode,
+    message: string,
+    opts: {
+      streamId?: number | null;
+      scope?: RefusalScope;
+      detail?: Record<string, number | string>;
+    } = {},
+  ) {
+    super(message);
+    this.name = "RelayProtocolError";
+    this.code = code;
+    this.streamId = opts.streamId ?? null;
+    this.scope = opts.scope ?? "link";
+    this.detail = opts.detail ?? {};
+  }
+}
+
+/** "stream=3", or "no stream known" - every refusal message says which, because the code alone cannot. */
+function where(streamId: number | null): string {
+  return streamId === null ? "no stream known" : "stream=" + streamId;
+}
+
+function readU32(bytes: Uint8Array, at: number): number {
+  return (((bytes[at] << 24) | (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3]) >>> 0);
+}
+
+function writeU32(out: Uint8Array, at: number, value: number): void {
+  out[at] = (value >>> 24) & 0xff;
+  out[at + 1] = (value >>> 16) & 0xff;
+  out[at + 2] = (value >>> 8) & 0xff;
+  out[at + 3] = value & 0xff;
+}
+
+function checkStreamId(streamId: number, what: string): void {
+  if (!Number.isInteger(streamId) || streamId < 1 || streamId > 0xffffffff) {
+    throw new RelayProtocolError(
+      "FRAME_STREAM_ID",
+      what + ": " + String(streamId) + " is not a stream id",
+      {
+        detail: { streamId: String(streamId) },
+      },
+    );
+  }
+}
+
+function checkCounter(counter: number, what: string): void {
+  if (!Number.isInteger(counter) || counter < 0 || counter > 0xffffffff) {
+    throw new RelayProtocolError(
+      "FRAME_COUNTER",
+      what + ": " + String(counter) + " is not a counter",
+      {
+        detail: { counter: String(counter) },
+      },
+    );
+  }
+}
+
+/**
+ * A frame to the bytes that carry it. The header is written here and nowhere else, so the two ends cannot
+ * drift about a field's position or its width.
+ */
+export function encodeFrame(frame: Frame): Uint8Array {
+  const type = TYPE_CODE[frame.type];
+  if (type === undefined) {
+    throw new RelayProtocolError("FRAME_TYPE", "not a frame type: " + String(frame.type), {
+      streamId: Number.isInteger(frame.streamId) ? frame.streamId : null,
+    });
+  }
+  checkStreamId(frame.streamId, "encoding");
+  checkCounter(frame.counter, "encoding");
+  if (frame.bytes.length > MAX_PAYLOAD_BYTES) {
+    throw new RelayProtocolError(
+      "FRAME_TOO_LARGE",
+      where(frame.streamId) + ": a payload of " + frame.bytes.length + " bytes is over the " +
+        MAX_PAYLOAD_BYTES + "-byte cap; a payload is a chunk, so chunk it",
+      { streamId: frame.streamId, detail: { length: frame.bytes.length, cap: MAX_PAYLOAD_BYTES } },
+    );
+  }
+  const out = new Uint8Array(HEADER_BYTES + frame.bytes.length);
+  out[0] = PROTOCOL_VERSION;
+  out[1] = type;
+  writeU32(out, 2, frame.streamId);
+  writeU32(out, 6, frame.counter);
+  writeU32(out, 10, frame.bytes.length);
+  out.set(frame.bytes, HEADER_BYTES);
+  return out;
+}
+
+/**
+ * The bytes of one WebSocket message as one frame - or a named refusal, never a guess.
+ *
+ * The order of the checks is deliberate: the length is judged BEFORE the payload is touched, so a header
+ * claiming four gigabytes costs nothing to refuse, and a frame that was cut short is reported as WHAT IT
+ * CLAIMED against WHAT ARRIVED rather than silently delivered as a shorter payload.
+ *
+ * The payload comes back as a COPY. A view into the message buffer would keep the whole transport buffer
+ * alive for as long as the caller holds the chunk, and a later write to that buffer (a reused read buffer)
+ * would rewrite a frame that was already decoded.
+ */
+export function decodeFrame(message: Uint8Array): Frame {
+  // As much of the id as arrived: a frame cut before its sixth byte cannot name a stream, and one cut
+  // after it can - which is why the header carries the id before the length.
+  const named = message.length >= 6 ? readU32(message, 2) : null;
+  if (message.length < HEADER_BYTES) {
+    throw new RelayProtocolError(
+      "FRAME_SHORT",
+      where(named) + ": " + message.length + " bytes is less than a " + HEADER_BYTES +
+        "-byte header",
+      { streamId: named, detail: { arrived: message.length, header: HEADER_BYTES } },
+    );
+  }
+  // Past the length check the id is readable, and a message that got that far always has one.
+  const streamId = readU32(message, 2);
+  if (message[0] !== PROTOCOL_VERSION) {
+    throw new RelayProtocolError(
+      "FRAME_VERSION",
+      where(streamId) + ": frame version " + message[0] + ", and this end speaks " +
+        PROTOCOL_VERSION,
+      { streamId, detail: { version: message[0], speaks: PROTOCOL_VERSION } },
+    );
+  }
+  const type = CODE_TYPE[message[1]];
+  if (type === undefined) {
+    throw new RelayProtocolError(
+      "FRAME_TYPE",
+      where(streamId) + ": frame type " + message[1] + " is not one of the four",
+      {
+        streamId,
+        detail: { type: message[1] },
+      },
+    );
+  }
+  if (streamId === 0) {
+    throw new RelayProtocolError("FRAME_STREAM_ID", where(streamId) + ": 0 is not a stream id", {
+      streamId,
+      detail: { streamId: 0 },
+    });
+  }
+  const counter = readU32(message, 6);
+  const claimed = readU32(message, 10);
+  const arrived = message.length - HEADER_BYTES;
+  if (claimed > MAX_PAYLOAD_BYTES) {
+    throw new RelayProtocolError(
+      "FRAME_TOO_LARGE",
+      where(streamId) + ": the header claims " + claimed + " bytes, over the " + MAX_PAYLOAD_BYTES +
+        "-byte cap",
+      { streamId, detail: { claimed, cap: MAX_PAYLOAD_BYTES } },
+    );
+  }
+  if (claimed > arrived) {
+    throw new RelayProtocolError(
+      "FRAME_TRUNCATED",
+      where(streamId) + ": the header claims " + claimed + " bytes and " + arrived + " arrived",
+      { streamId, detail: { claimed, arrived } },
+    );
+  }
+  if (claimed < arrived) {
+    throw new RelayProtocolError(
+      "FRAME_TRAILING",
+      where(streamId) + ": the header claims " + claimed + " bytes and " + arrived +
+        " arrived after it",
+      { streamId, detail: { claimed, arrived } },
+    );
+  }
+  return { type, streamId, counter, bytes: message.slice(HEADER_BYTES) };
+}
+
+/** How much of a payload `debugFrame` shows before it says how much it did not. */
+const DEBUG_PREVIEW_BYTES = 32;
+
+function hex(bytes: Uint8Array): string {
+  let out = "";
+  for (const b of bytes) out += b.toString(16).padStart(2, "0");
+  return out;
+}
+
+/** The payload as text, or `null` when ANY of it is not printable ASCII - a half-escaped preview lies. */
+function printable(bytes: Uint8Array): string | null {
+  if (bytes.length === 0) return null;
+  let out = "";
+  for (const b of bytes) {
+    if (b < 0x20 || b > 0x7e) return null;
+    out += String.fromCharCode(b);
+  }
+  return out;
+}
+
+/**
+ * ONE LINE ABOUT A FRAME, for the log of whoever is watching the relay - and it NEVER throws, because a
+ * debug decoder that cannot print the frame you most need printed is not one.
+ *
+ * Handed bytes it decodes them itself and, when they do not decode, prints the refusal in the same shape -
+ * so a truncated frame appears in a log as `!FRAME_TRUNCATED stream=3 ...` rather than as an exception in
+ * the middle of the crash you were reading.
+ *
+ * THE PAYLOAD IS PRINTED AS HEX, never by assuming it is text: after the handshake it is ciphertext, and
+ * before it, it is whatever the caller sealed there. A UTF-8 decode of ciphertext is exactly the kind of
+ * help that costs an afternoon.
+ */
+export function debugFrame(input: Uint8Array | Frame, opts: { preview?: number } = {}): string {
+  const preview = opts.preview ?? DEBUG_PREVIEW_BYTES;
+  let frame: Frame;
+  if (input instanceof Uint8Array) {
+    try {
+      frame = decodeFrame(input);
+    } catch (err) {
+      if (!(err instanceof RelayProtocolError)) throw err;
+      return "!" + err.code + " " + where(err.streamId) + " " + err.message;
+    }
+  } else {
+    frame = input;
+  }
+  const shown = frame.bytes.subarray(0, preview);
+  const rest = frame.bytes.length - shown.length;
+  let line = frame.type + " " + where(frame.streamId) + " counter=" + frame.counter + " bytes=" +
+    frame.bytes.length + " hex=" + (hex(shown) || "-");
+  const text = printable(shown);
+  if (text !== null) line += " text=" + JSON.stringify(text);
+  if (rest > 0) line += " ...(+" + rest + ")";
+  return line;
+}
+
+/** Which end of the link this is. The device is the long-lived side (a loomd); the peer is a phone or page. */
+export type Role = "device" | "peer";
+
+/** One half of a stream: still sending, ended by a close, or abandoned by a reset. */
+export type Direction = "open" | "closed" | "reset";
+
+/** A stream as a whole. `half-closed` is a request whose body ended while its response streams back. */
+export type StreamStatus = "open" | "half-closed" | "closed" | "reset";
+
+/**
+ * ONE STREAM, from one end's point of view.
+ *
+ * The frames a caller sends are BUILT here and sealed by the caller: `data()` and `open()` return a frame
+ * with an EMPTY payload, the caller seals what it wants to put there with `Session.seal` and spreads the
+ * sealed bytes in. That order is not an accident - the counter is part of what gets sealed, so the frame
+ * has to exist before its payload does.
+ *
+ * The states are per DIRECTION, because that is what the protocol needs: a peer closes its request while the
+ * response is still arriving, and a stream that died on the first of those two closes would make the shape
+ * this whole thing exists for - a request and its streaming response - impossible.
+ */
+export class Stream {
+  readonly id: number;
+  readonly openedBy: "local" | "remote";
+  private readonly link: Link;
+  private sentOpen = false;
+  private sendState: Direction = "open";
+  private recvState: Direction = "open";
+
+  /** Internal: a stream is made by its link, which is also what allocates its frames. */
+  constructor(link: Link, id: number, openedBy: "local" | "remote") {
+    this.link = link;
+    this.id = id;
+    this.openedBy = openedBy;
+  }
+
+  /** What this end may still send. */
+  get send(): Direction {
+    return this.sendState;
+  }
+
+  /** What the other end may still send. */
+  get recv(): Direction {
+    return this.recvState;
+  }
+
+  get status(): StreamStatus {
+    if (this.sendState === "reset" || this.recvState === "reset") return "reset";
+    if (this.sendState === "closed" && this.recvState === "closed") return "closed";
+    if (this.sendState === "closed" || this.recvState === "closed") return "half-closed";
+    return "open";
+  }
+
+  /** Both halves are done, so nothing more can legally name this id. */
+  get over(): boolean {
+    return this.sendState !== "open" && this.recvState !== "open";
+  }
+
+  /**
+   * The frame that starts this stream, once. Only the end that allocated the id may send it: an id the
+   * other end chose is the other end's to open, and a frame that opened it twice would merge two streams.
+   */
+  open(): Frame {
+    if (this.openedBy !== "local") {
+      throw new RelayProtocolError(
+        "STREAM_NOT_OPEN",
+        where(this.id) + ": this end did not allocate that id, so it is not this end's to open",
+        { streamId: this.id, scope: "stream" },
+      );
+    }
+    if (this.sentOpen) {
+      throw new RelayProtocolError(
+        "STREAM_EXISTS",
+        where(this.id) + ": this stream has already been opened",
+        {
+          streamId: this.id,
+          scope: "stream",
+        },
+      );
+    }
+    this.sentOpen = true;
+    return this.link.nextFrame(this, "open");
+  }
+
+  /** One chunk. `bytes` is empty until the caller seals something into it. */
+  data(): Frame {
+    this.requireSending("data");
+    return this.link.nextFrame(this, "data");
+  }
+
+  /**
+   * This end is done sending: no more `data` from here, and the other end may still be mid-response.
+   *
+   * A SECOND close is refused rather than sent, on both ends of the wire. A close is a claim about the end
+   * of a body, so two of them mean the sender has lost track of the stream - and a stream whose end is
+   * claimed twice is exactly how a response gets mistaken for a complete one.
+   */
+  close(): Frame {
+    this.requireSending("close");
+    this.sendState = "closed";
+    const frame = this.link.nextFrame(this, "close");
+    this.link.forgetIfOver(this);
+    return frame;
+  }
+
+  /**
+   * Abandon the stream, both halves at once - or `null` when there is nothing left to abandon.
+   *
+   * A close is a claim; a reset is giving up, and giving up twice is the same giving up. So this is the one
+   * frame that is legal in EVERY live state: the two ends can cross a close and a reset, and refusing the
+   * loser of that crossing would tear down a link over a benign race. The local case returns `null` rather
+   * than throwing for the same reason the receive side tolerates the crossing - the cleanup path that
+   * abandons a stream it may or may not still hold is a normal caller, not a bug. What is NOT tolerated is a
+   * reset naming a stream that is already finished: there is nothing there to abandon.
+   */
+  reset(): Frame | null {
+    if (this.over) return null;
+    this.sendState = "reset";
+    this.recvState = "reset";
+    const frame = this.link.nextFrame(this, "reset");
+    this.link.forgetIfOver(this);
+    return frame;
+  }
+
+  /** Internal: the peer closed its half. */
+  closeRemote(): void {
+    this.recvState = "closed";
+  }
+
+  /** Internal: the peer abandoned the stream, which ends both halves - there is nothing to answer with. */
+  abandon(): void {
+    this.sendState = "reset";
+    this.recvState = "reset";
+  }
+
+  private requireSending(what: string): void {
+    if (this.sendState === "reset") {
+      throw new RelayProtocolError(
+        "STREAM_RESET",
+        where(this.id) + ": this stream was reset, so " + what + " is too late",
+        {
+          streamId: this.id,
+          scope: "stream",
+        },
+      );
+    }
+    if (this.sendState === "closed") {
+      throw new RelayProtocolError(
+        "STREAM_CLOSED",
+        where(this.id) + ": this end already closed the stream, so " + what + " is too late",
+        { streamId: this.id, scope: "stream" },
+      );
+    }
+  }
+}
+
+/**
+ * THE STREAMS ON ONE CONNECTION, and the two rules that decide whether a frame may exist at all.
+ *
+ * 1. WHO MAY ALLOCATE AN ID. Both ends open streams (a request opens one; a WebSocket upgrade opens one),
+ *    and neither asks the other first - a round trip before every request would be absurd. So the space is
+ *    split by parity: the PEER takes the odd ids and the DEVICE the even ones, agreed once by position and
+ *    never negotiated. Without that bit, two ends allocating 1 and 1 would silently merge two streams.
+ *
+ * 2. THE COUNTER IS THE ORDER. Every frame in one direction carries its index in that direction, and the
+ *    receiver accepts only the next one. A gap, a duplicate and a replay are the same refusal, and it is
+ *    the ONLY place reordering is caught - which is what makes it worth the four bytes: the relay forwards
+ *    frames it never parsed, and nothing below this layer would notice if it reordered or repeated one.
+ *    That counter is also the AEAD nonce (`Session`), which is why it is not merely a nicety.
+ *
+ * Ids are allocated in INCREASING order by each end, so "this id is finished" is one comparison against a
+ * high-water mark and the table holds only live streams - which matters because a device's link lives for
+ * days and a phone opens a stream per request.
+ */
+export class Link {
+  readonly role: Role;
+  private readonly byId = new Map<number, Stream>();
+  private nextLocalId: number;
+  private localHigh = 0;
+  private remoteHigh = 0;
+  private sendCounter = 0;
+  private expectCounter = 0;
+
+  constructor(role: Role) {
+    this.role = role;
+    this.nextLocalId = role === "peer" ? 1 : 2;
+  }
+
+  /** How many frames this end has sent. The next one is this value. */
+  get sent(): number {
+    return this.sendCounter;
+  }
+
+  /** The counter this end expects next from the peer. Unmoved by a refusal, which is asserted. */
+  get expected(): number {
+    return this.expectCounter;
+  }
+
+  /** A new stream this end owns: its id is taken from this role's parity, increasing, never reused. */
+  open(): Stream {
+    const id = this.nextLocalId;
+    this.nextLocalId += 2;
+    this.localHigh = id;
+    const stream = new Stream(this, id, "local");
+    this.byId.set(id, stream);
+    return stream;
+  }
+
+  /** The live stream with that id, or `null` - a stream that is over is not in the table any more. */
+  stream(id: number): Stream | null {
+    return this.byId.get(id) ?? null;
+  }
+
+  /** Every live stream, oldest id first. */
+  streams(): Stream[] {
+    return [...this.byId.values()].sort((a, b) => a.id - b.id);
+  }
+
+  /**
+   * One frame from the peer, or a named refusal. The stream it returns is the one the frame is about.
+   *
+   * THE COUNTER IS JUDGED FIRST, before anything about the stream: whether a frame is the one that came
+   * next is a fact about the direction, and reporting a stream-level complaint about a frame that was not
+   * even next would name the wrong problem.
+   */
+  accept(frame: Frame): Stream {
+    if (frame.counter !== this.expectCounter) {
+      throw new RelayProtocolError(
+        "FRAME_OUT_OF_ORDER",
+        where(frame.streamId) + ": expected counter " + this.expectCounter +
+          " in this direction and " +
+          frame.counter + " arrived",
+        {
+          streamId: frame.streamId,
+          detail: { expected: this.expectCounter, received: frame.counter },
+        },
+      );
+    }
+    const live = this.byId.get(frame.streamId) ?? null;
+    if (live === null) return this.acceptOnFreshId(frame);
+    if (frame.type === "open") {
+      throw new RelayProtocolError(
+        "STREAM_EXISTS",
+        where(frame.streamId) + ": that id is already open",
+        {
+          streamId: frame.streamId,
+        },
+      );
+    }
+    if (frame.type === "reset") {
+      live.abandon();
+    } else {
+      if (live.recv === "reset") {
+        throw new RelayProtocolError(
+          "STREAM_RESET",
+          where(frame.streamId) + ": that stream was reset, so " + frame.type +
+            " belongs to no one",
+          { streamId: frame.streamId, scope: "stream" },
+        );
+      }
+      if (live.recv === "closed") {
+        throw new RelayProtocolError(
+          "STREAM_CLOSED",
+          where(frame.streamId) + ": the peer already closed that stream, so a second " +
+            frame.type,
+          { streamId: frame.streamId, scope: "stream" },
+        );
+      }
+      if (frame.type === "close") live.closeRemote();
+    }
+    this.expectCounter += 1;
+    this.forgetIfOver(live);
+    return live;
+  }
+
+  /** A frame for an id the table does not hold: a new stream, or one that is finished, or nonsense. */
+  private acceptOnFreshId(frame: Frame): Stream {
+    if (this.allocates(frame.streamId)) {
+      // Our parity. We either allocated it and it is over, or nobody ever did - and the peer may not.
+      if (frame.streamId <= this.localHigh) {
+        throw new RelayProtocolError(
+          "STREAM_CLOSED",
+          where(frame.streamId) + ": that stream is over (this end allocated it, and it ended)",
+          { streamId: frame.streamId, scope: "stream" },
+        );
+      }
+      throw new RelayProtocolError(
+        "STREAM_OWNER",
+        where(frame.streamId) + ": ids of this parity are this end's to allocate, and it never did",
+        { streamId: frame.streamId },
+      );
+    }
+    if (frame.streamId <= this.remoteHigh) {
+      throw new RelayProtocolError(
+        "STREAM_CLOSED",
+        where(frame.streamId) + ": that stream is over (the peer allocated it, and it ended)",
+        { streamId: frame.streamId, scope: "stream" },
+      );
+    }
+    if (frame.type !== "open") {
+      throw new RelayProtocolError(
+        "STREAM_UNKNOWN",
+        where(frame.streamId) + ": no stream was ever opened there, and " + frame.type +
+          " cannot open one",
+        { streamId: frame.streamId },
+      );
+    }
+    const fresh = new Stream(this, frame.streamId, "remote");
+    this.byId.set(frame.streamId, fresh);
+    this.remoteHigh = frame.streamId;
+    this.expectCounter += 1;
+    return fresh;
+  }
+
+  /** Internal: the id space this role allocates from. The peer takes odd, the device even. */
+  private allocates(id: number): boolean {
+    return id % 2 === (this.role === "peer" ? 1 : 0);
+  }
+
+  /** Internal: the next frame this end sends, with the counter this end is up to. */
+  nextFrame(stream: Stream, type: FrameType): Frame {
+    const frame: Frame = { type, streamId: stream.id, counter: this.sendCounter, bytes: EMPTY };
+    this.sendCounter += 1;
+    return frame;
+  }
+
+  /** Internal: a stream with both halves done is dropped; its id is remembered by the high-water mark. */
+  forgetIfOver(stream: Stream): void {
+    if (stream.over) this.byId.delete(stream.id);
+  }
+}
+
+/**
+ * THE AEAD, INJECTED. `seal` returns ciphertext with its tag appended; `open` returns the plaintext or
+ * THROWS.
+ *
+ * It is an interface and not an implementation because the primitive is ChaCha20-Poly1305
+ * (`docs/relay.md` 12) and it must come from the runtime the two ends already have: a hand-rolled copy in
+ * this file would be a second, unaudited implementation of the one piece of this design that cannot be
+ * checked by reading it. What this file owns is the NONCE and the AAD - which is where the security
+ * actually goes wrong.
+ */
+export interface Aead {
+  seal(key: Uint8Array, nonce: Uint8Array, aad: Uint8Array, plaintext: Uint8Array): Uint8Array;
+  open(key: Uint8Array, nonce: Uint8Array, aad: Uint8Array, sealed: Uint8Array): Uint8Array;
+}
+
+/** The ChaCha20-Poly1305 nonce is 96 bits: 4 of direction and the counter's 8. */
+export const NONCE_BYTES = 12;
+
+const DIRECTION: Record<Role, number> = { peer: 1, device: 2 };
+
+function other(role: Role): Role {
+  return role === "peer" ? "device" : "peer";
+}
+
+/**
+ * THE NONCE FOR A SEALED FRAME, and the whole of the nonce discipline: it is built from WHO IS SENDING and
+ * WHICH FRAME THIS IS, and from nothing else. There is no path by which a value off the wire can become a
+ * nonce on the way OUT - the signature has no parameter for one.
+ *
+ * The direction word is not decoration. Two ends sharing one key with counters that both start at 0 would
+ * use the same nonce for their first frame in each direction, which is the one mistake in this whole area
+ * that hands over the plaintext, and it is invisible in every test that only exercises one direction.
+ */
+export function frameNonce(sender: Role, counter: number): Uint8Array {
+  const nonce = new Uint8Array(NONCE_BYTES);
+  writeU32(nonce, 0, DIRECTION[sender]);
+  writeU32(nonce, 4, Math.floor(counter / 0x100000000));
+  writeU32(nonce, 8, counter >>> 0);
+  return nonce;
+}
+
+/**
+ * WHAT A SEALED FRAME IS BOUND TO: its version, its type and its stream - never its counter, which the
+ * nonce already carries AND which the receiver compares against the one value it expects, so a relay that
+ * changes it can only turn an accepted frame into a refused one.
+ *
+ * Without this, the relay could take a sealed chunk out of stream 3 and deliver it on stream 7, and stream
+ * 7's own reader would decrypt it happily: the bytes are authentic, they are just not THAT stream's. The
+ * type is in here for the same reason - a chunk from a `data` frame is not an `open` frame's body.
+ */
+export function frameAad(frame: Frame): Uint8Array {
+  const type = TYPE_CODE[frame.type];
+  if (type === undefined) {
+    throw new RelayProtocolError("FRAME_TYPE", "not a frame type: " + String(frame.type), {
+      streamId: Number.isInteger(frame.streamId) ? frame.streamId : null,
+    });
+  }
+  const out = new Uint8Array(6);
+  out[0] = PROTOCOL_VERSION;
+  out[1] = type;
+  writeU32(out, 2, frame.streamId);
+  return out;
+}
+
+/** What the device says first on a fresh connection. The peer refuses anything but its pinned key. */
+export interface DeviceHello {
+  /** 32 bytes, made by the DEVICE, fresh for this connection. The relay never sees it in the clear. */
+  nonce: Uint8Array;
+  deviceKey: Uint8Array;
+  ephemeral: Uint8Array;
+}
+
+/**
+ * version:1 | nonce:32 | keyLen:1 | key | ephemeralLen:1 | ephemeral.
+ *
+ * The two lengths are here for the same reason the frame carries one: a record the receiver cannot compare
+ * against its own length is a record a cut in half gets misread as a shorter one.
+ */
+export function encodeHello(hello: DeviceHello): Uint8Array {
+  if (hello.nonce.length !== HANDSHAKE_NONCE_BYTES) {
+    throw new RelayProtocolError(
+      "HANDSHAKE_MALFORMED",
+      "the handshake nonce must be " + HANDSHAKE_NONCE_BYTES + " bytes and this one is " +
+        hello.nonce.length,
+      { detail: { nonce: hello.nonce.length } },
+    );
+  }
+  if (
+    hello.deviceKey.length < 1 || hello.deviceKey.length > 255 || hello.ephemeral.length < 1 ||
+    hello.ephemeral.length > 255
+  ) {
+    throw new RelayProtocolError(
+      "HANDSHAKE_MALFORMED",
+      "a key or ephemeral length outside 1..255 cannot be encoded",
+      {
+        detail: { key: hello.deviceKey.length, ephemeral: hello.ephemeral.length },
+      },
+    );
+  }
+  const out = new Uint8Array(
+    1 + HANDSHAKE_NONCE_BYTES + 2 + hello.deviceKey.length + hello.ephemeral.length,
+  );
+  out[0] = HELLO_VERSION;
+  out.set(hello.nonce, 1);
+  out[1 + HANDSHAKE_NONCE_BYTES] = hello.deviceKey.length;
+  out.set(hello.deviceKey, 2 + HANDSHAKE_NONCE_BYTES);
+  const at = 2 + HANDSHAKE_NONCE_BYTES + hello.deviceKey.length;
+  out[at] = hello.ephemeral.length;
+  out.set(hello.ephemeral, at + 1);
+  return out;
+}
+
+export function decodeHello(bytes: Uint8Array): DeviceHello {
+  const fixed = 2 + HANDSHAKE_NONCE_BYTES;
+  if (bytes.length < fixed) {
+    throw new RelayProtocolError(
+      "HANDSHAKE_MALFORMED",
+      "a hello is at least " + fixed + " bytes and " + bytes.length + " arrived",
+      { detail: { arrived: bytes.length } },
+    );
+  }
+  if (bytes[0] !== HELLO_VERSION) {
+    throw new RelayProtocolError(
+      "HANDSHAKE_VERSION",
+      "hello version " + bytes[0] + ", and this end speaks " + HELLO_VERSION,
+      {
+        detail: { version: bytes[0] },
+      },
+    );
+  }
+  const keyLen = bytes[1 + HANDSHAKE_NONCE_BYTES];
+  const keyAt = fixed;
+  const ephLenAt = keyAt + keyLen;
+  if (keyLen < 1 || ephLenAt + 1 > bytes.length) {
+    throw new RelayProtocolError(
+      "HANDSHAKE_MALFORMED",
+      "the hello's key length runs past its own end",
+      {
+        detail: { keyLen, arrived: bytes.length },
+      },
+    );
+  }
+  const ephLen = bytes[ephLenAt];
+  const ephAt = ephLenAt + 1;
+  if (ephLen < 1 || ephAt + ephLen !== bytes.length) {
+    throw new RelayProtocolError(
+      "HANDSHAKE_MALFORMED",
+      "the hello's ephemeral length does not end the record: " + ephLen + " claimed, " +
+        (bytes.length - ephAt) + " there",
+      { detail: { ephLen, arrived: bytes.length - ephAt } },
+    );
+  }
+  return {
+    nonce: bytes.slice(1, 1 + HANDSHAKE_NONCE_BYTES),
+    deviceKey: bytes.slice(keyAt, ephLenAt),
+    ephemeral: bytes.slice(ephAt),
+  };
+}
+
+/**
+ * THE HANDSHAKE NONCES THIS END HAS ALREADY ACCEPTED, and it is the load-bearing part of the handshake.
+ *
+ * WHY IT HAS TO EXIST. The device makes a fresh nonce per connection and the key is derived from it, so a
+ * relay that REPLAYS an old hello verbatim hands both ends the same key and the same counter space a second
+ * time - and two sessions under one nonce space is nonce reuse, which is the failure this whole layer is
+ * built to make impossible. There is nothing in the transcript that a replay changes, so the only defence
+ * is memory: this window.
+ *
+ * Bounded on purpose (the newest 64, oldest evicted), because a device's link lives for days and an
+ * unbounded set of 32-byte nonces is a leak. What that costs, said rather than discovered: a replay of a
+ * hello older than the window's worth of connections is accepted again - and by then the counter spaces
+ * have long diverged, so the two sessions cannot collide on a nonce.
+ */
+export class NonceWindow {
+  readonly capacity: number;
+  private readonly live = new Set<string>();
+  private readonly order: string[] = [];
+
+  constructor(capacity: number = NONCE_WINDOW) {
+    if (!Number.isInteger(capacity) || capacity < 1) {
+      throw new RelayProtocolError(
+        "HANDSHAKE_MALFORMED",
+        "a nonce window holds at least one nonce",
+        {
+          detail: { capacity },
+        },
+      );
+    }
+    this.capacity = capacity;
+  }
+
+  has(nonce: Uint8Array): boolean {
+    return this.live.has(hex(nonce));
+  }
+
+  remember(nonce: Uint8Array): void {
+    const key = hex(nonce);
+    if (this.live.has(key)) return;
+    this.live.add(key);
+    this.order.push(key);
+    while (this.order.length > this.capacity) {
+      const oldest = this.order.shift();
+      if (oldest !== undefined) this.live.delete(oldest);
+    }
+  }
+}
+
+export interface SessionOptions {
+  role: Role;
+  aead: Aead;
+  /** HKDF over the handshake's DH outputs, in the real thing. Injected: see `Aead` for why. */
+  deriveKey: (transcript: Uint8Array) => Uint8Array;
+  /** The peer's pinned device key. Required on the peer side, and it is the whole of identity here. */
+  pinnedDeviceKey?: Uint8Array;
+  /** Shared with the other sessions of one peer, so a replay is remembered across connections. */
+  window?: NonceWindow;
+}
+
+/**
+ * THE END-TO-END CHANNEL: the handshake's shape and the nonce space, with the cryptography handed in.
+ *
+ * The two rules a caller cannot get wrong because there is no API for them:
+ *   - `seal` takes NO nonce. It builds one from this end's role and the frame's counter, so the relay
+ *     cannot choose what this end uses next, and neither can a caller who has just read something alarming
+ *     off the wire.
+ *   - a frame whose counter is not past the highest this end has SEALED (on the way out) or OPENED (on the
+ *     way in) is refused as a reuse, not sealed. The link already refuses out-of-order frames, so this is
+ *     insurance against a caller that reuses a frame object - the one way a correct link can still be
+ *     driven into two frames with one counter.
+ *
+ * WHAT A FRAME'S BYTES ARE. Every frame after the handshake carries `seal(...)` as its bytes, including
+ * `close` and `reset`, whose plaintext is empty: a close the relay could forge is a truncated response
+ * reported as a complete one, and sixteen bytes of tag is a cheap way not to have that argument.
+ */
+export class Session {
+  readonly role: Role;
+  private readonly aead: Aead;
+  private readonly derive: (transcript: Uint8Array) => Uint8Array;
+  private readonly pinned: Uint8Array | null;
+  private readonly window: NonceWindow;
+  private key: Uint8Array | null = null;
+  private sealedHigh = -1;
+  private openedHigh = -1;
+
+  constructor(opts: SessionOptions) {
+    this.role = opts.role;
+    this.aead = opts.aead;
+    this.derive = opts.deriveKey;
+    this.pinned = opts.pinnedDeviceKey ? opts.pinnedDeviceKey.slice() : null;
+    this.window = opts.window ?? new NonceWindow();
+    if (this.role === "peer" && this.pinned === null) {
+      throw new RelayProtocolError(
+        "HANDSHAKE_UNPINNED",
+        "a peer with no pinned device key would accept any device that reached it, which is the whole attack",
+      );
+    }
+  }
+
+  /** True once the handshake has given this end a key. Nothing may be sealed before that. */
+  get established(): boolean {
+    return this.key !== null;
+  }
+
+  /**
+   * The device side: the hello that goes first, and the nonce in it is the DEVICE's - never the relay's.
+   *
+   * A nonce this end has already used is refused rather than sent again. That is what catches the failure
+   * a random number generator cannot be trusted to stay out of on its own: a constant, a zero, or a seed
+   * that did not move, which would otherwise hand every connection the same key and the same counter space.
+   */
+  hello(parts: DeviceHello): Uint8Array {
+    if (this.role !== "device") {
+      throw new RelayProtocolError(
+        "SESSION_ROLE",
+        "only the device side makes the handshake nonce",
+        {
+          detail: { role: this.role },
+        },
+      );
+    }
+    if (this.window.has(parts.nonce)) {
+      throw new RelayProtocolError(
+        "HANDSHAKE_NONCE_REPLAY",
+        "this end has used that handshake nonce before; a fresh one is what makes the counter space fresh",
+      );
+    }
+    const bytes = encodeHello(parts);
+    this.window.remember(parts.nonce);
+    this.establish(bytes);
+    return bytes;
+  }
+
+  /**
+   * The peer side: take the device's hello, or refuse it - and there are exactly three ways to refuse.
+   *
+   * The transcript the key is derived from is THE BYTES AS THEY ARRIVED, not a re-encoding of the record:
+   * a relay that changed a length byte and nothing else would otherwise change the key on one side only.
+   */
+  acceptHello(bytes: Uint8Array): void {
+    if (this.role !== "peer") {
+      throw new RelayProtocolError("SESSION_ROLE", "only the peer side accepts a device hello", {
+        detail: { role: this.role },
+      });
+    }
+    const hello = decodeHello(bytes);
+    const pinned = this.pinned;
+    if (pinned !== null && hex(pinned) !== hex(hello.deviceKey)) {
+      throw new RelayProtocolError(
+        "HANDSHAKE_UNPINNED",
+        "that is not the device this end pinned; a relay, an account or anyone else in the middle is exactly who this refuses",
+      );
+    }
+    if (this.window.has(hello.nonce)) {
+      throw new RelayProtocolError(
+        "HANDSHAKE_NONCE_REPLAY",
+        "that handshake nonce has been accepted before, so it is a replay: the same key and the same counters " +
+          "a second time is nonce reuse",
+      );
+    }
+    this.window.remember(hello.nonce);
+    this.establish(bytes.slice());
+  }
+
+  /**
+   * A sealed frame's bytes. The nonce comes from `frame.counter` and this end's role - and a counter this
+   * end has already sealed is refused, because sealing it would use one nonce twice.
+   */
+  seal(frame: Frame, plaintext: Uint8Array = EMPTY): Uint8Array {
+    const key = this.requireKey();
+    if (frame.counter <= this.sealedHigh) {
+      throw new RelayProtocolError(
+        "SESSION_NONCE_REUSE",
+        where(frame.streamId) + ": counter " + frame.counter +
+          " is not past the last one this end sealed (" + this.sealedHigh +
+          "), and sealing it again would use one nonce twice",
+        { streamId: frame.streamId, detail: { counter: frame.counter, sealed: this.sealedHigh } },
+      );
+    }
+    const sealed = this.aead.seal(
+      key,
+      frameNonce(this.role, frame.counter),
+      frameAad(frame),
+      plaintext,
+    );
+    this.sealedHigh = frame.counter;
+    return sealed;
+  }
+
+  /**
+   * The plaintext of a sealed frame, or a refusal that says which stream and why.
+   *
+   * The counter only moves on SUCCESS: a frame that failed its tag (a forgery, a chunk moved between
+   * streams, a key that is not the same at both ends) must not be able to advance this end's expectation,
+   * or one forged frame would lock out the honest one behind it.
+   */
+  open(frame: Frame, sealed: Uint8Array): Uint8Array {
+    const key = this.requireKey();
+    if (frame.counter <= this.openedHigh) {
+      throw new RelayProtocolError(
+        "SESSION_NONCE_REUSE",
+        where(frame.streamId) + ": counter " + frame.counter +
+          " is not past the last one opened (" +
+          this.openedHigh + "), so this frame is one this end has already seen",
+        { streamId: frame.streamId, detail: { counter: frame.counter, opened: this.openedHigh } },
+      );
+    }
+    try {
+      const plain = this.aead.open(
+        key,
+        frameNonce(other(this.role), frame.counter),
+        frameAad(frame),
+        sealed,
+      );
+      this.openedHigh = frame.counter;
+      return plain;
+    } catch (err) {
+      throw new RelayProtocolError(
+        "SESSION_TAG",
+        where(frame.streamId) + ": the frame did not authenticate" +
+          (err instanceof Error ? " (" + err.message + ")" : ""),
+        { streamId: frame.streamId, detail: { counter: frame.counter } },
+      );
+    }
+  }
+
+  private establish(transcript: Uint8Array): void {
+    this.key = this.derive(transcript);
+  }
+
+  private requireKey(): Uint8Array {
+    const key = this.key;
+    if (key === null) {
+      throw new RelayProtocolError(
+        "SESSION_UNAUTHENTICATED",
+        "there is no key yet: the handshake has not completed on this end",
+      );
+    }
+    return key;
+  }
+}
+
+/** The first delay's ceiling. Half of it at least, so a reconnect is never a spin. */
+export const BACKOFF_BASE_MS = 500;
+
+/** The ceiling the delay never passes, however long the relay stays down. */
+export const BACKOFF_MAX_MS = 30_000;
+
+/**
+ * THE DEVICE'S ONE CONNECTION CARRIES EVERY BROWSER, and these are the only two things the relay adds to it.
+ *
+ * A device holds one socket to the relay for as long as it runs; each browser that is looking at it has a
+ * session of its own on that socket (its own hello, its own key, its own counters from zero - sharing a
+ * hello would put two browsers under one key with both counting from 0, which is nonce reuse). What tells
+ * them apart is a number the RELAY chose when the browser arrived:
+ *
+ *   binary message  =  | peer: u32, big-endian | the whole message the device and that browser exchange |
+ *
+ * The relay puts the tag on in front of what a browser sends and takes it off what the device sends back;
+ * everything after the tag is the browser's own bytes, untouched and unparsed, so one message is still one
+ * message and the count the relay is billed for does not change. Zero is not an id (an all-zero tag is what
+ * a truncated or uninitialised buffer looks like), and the ids are random and not a counter because a
+ * Durable Object that hibernates forgets a counter and would hand out one a device still holds.
+ *
+ * The three events that are not bytes go on the TEXT channel as JSON, the channel the relay already uses to
+ * talk to a device (its name, the liveness probe): `join` and `leave` come from the relay, `drop` from the
+ * device, which is how a device ends ONE browser's session - a frame it refused - without ending the others.
+ */
+export const PEER_ID_BYTES = 4;
+
+/** What a device dials with. A device that does not offer it does not speak the tagged wire, and is refused by name. */
+export const RELAY_SUBPROTOCOL = "loom-relay.2";
+
+/** The most browsers one device serves at once. The relay refuses the next one rather than queueing it. */
+export const MAX_PEERS_PER_DEVICE = 8;
+
+/**
+ * HOW MUCH ONE ADMITTED DEVICE MAY ASK OF THE RELAY, and these are the relay's limits, not the device's.
+ *
+ * A device cannot declare them: the relay sees only counted messages, and what a device would declare (open
+ * streams, say) is inside frames the relay cannot read. What it CAN count is how often a browser joins and
+ * how many messages one browser sends, and those bound the cost of a client that holds the key and is
+ * broken, which is the only client left once admission has refused everyone else.
+ *
+ * The joins are per MINUTE and generous because a page navigation is a leave and a join, a page with an app
+ * in a frame is two joins, and a person moving quickly through a panel does that many times a minute. The
+ * messages are per SECOND and generous because an upload is cut into 64 KiB chunks, one message each: a phone
+ * sending a large image on a fast link legitimately sends hundreds a second.
+ */
+export const MAX_JOINS_PER_MINUTE = 120;
+export const MAX_PEER_MESSAGES_PER_SECOND = 2000;
+
+/** The largest id. Zero is reserved for "no browser". */
+export const MAX_PEER_ID = 0xffffffff;
+
+/** `message` with the browser's tag in front of it. */
+export function tagMessage(peerId: number, message: Uint8Array): Uint8Array {
+  if (!Number.isInteger(peerId) || peerId < 1 || peerId > MAX_PEER_ID) {
+    throw new RelayProtocolError("PEER_TAG_ZERO", "a browser id is 1.." + MAX_PEER_ID, {
+      detail: { peerId: String(peerId) },
+    });
+  }
+  const out = new Uint8Array(PEER_ID_BYTES + message.length);
+  writeU32(out, 0, peerId);
+  out.set(message, PEER_ID_BYTES);
+  return out;
+}
+
+/** The browser a message belongs to, and the message itself - a COPY, so the buffer it came in can be reused. */
+export function untagMessage(message: Uint8Array): { peerId: number; body: Uint8Array } {
+  if (message.length < PEER_ID_BYTES) {
+    throw new RelayProtocolError(
+      "PEER_TAG_SHORT",
+      "a device message of " + message.length + " bytes cannot hold a " + PEER_ID_BYTES +
+        "-byte browser tag",
+      { detail: { length: message.length } },
+    );
+  }
+  const peerId = readU32(message, 0);
+  if (peerId === 0) {
+    throw new RelayProtocolError(
+      "PEER_TAG_ZERO",
+      "a message tagged for browser 0, which is no browser",
+      {
+        detail: { length: message.length },
+      },
+    );
+  }
+  return { peerId, body: message.slice(PEER_ID_BYTES) };
+}
+
+export type PeerControl = { readonly peer: "join" | "leave" | "drop"; readonly id: number };
+
+/** The text the relay and a device exchange about one browser. */
+export function encodePeerControl(control: PeerControl): string {
+  return JSON.stringify({ peer: control.peer, id: control.id });
+}
+
+/**
+ * A control message, or `null` for text that is not one - the channel also carries the liveness probe and
+ * whatever else a relay says, and a message that is not about a browser is somebody else's. A message that
+ * IS about a browser but names an impossible one is also `null`: it is not acted on, and nothing is guessed.
+ */
+export function decodePeerControl(text: string): PeerControl | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  if (o.peer !== "join" && o.peer !== "leave" && o.peer !== "drop") return null;
+  const id = o.id;
+  if (typeof id !== "number" || !Number.isInteger(id) || id < 1 || id > MAX_PEER_ID) return null;
+  return { peer: o.peer, id };
+}
+
+/**
+ * THE CLOSE THE RELAY SENDS EVERY BROWSER WHEN ITS DEVICE'S CONNECTION WENT AWAY, and what it means is
+ * "dial again at once - the relay is fine and the device will be back in a moment".
+ *
+ * A browser that waited out the ordinary backoff after this would sit on a screen saying "trying again in
+ * 3s" for a machine that redialled in a third of a second; and the relay HOLDS a browser that arrives while
+ * its device is away (it is not refused), so redialling immediately cannot lose a race with the device's own
+ * redial. A private-use code (4000-4999): no standard code says this, and a client should not parse prose to decide
+ * whether to count a failure.
+ */
+export const DEVICE_GONE_CLOSE = {
+  code: 4002,
+  reason: "the device went away; dial again",
+} as const;
+
+/**
+ * How long a connection must STAY up before the backoff forgets the failures before it.
+ *
+ * Not "a connect resets it", which is the version with a bug: a relay that accepts every connection and
+ * drops it a moment later (a restart loop, a proxy that half-opens) would reset the backoff every time and
+ * every device in the world would hammer it in lockstep. Two heartbeats is a connection; less is a flap.
+ */
+export const BACKOFF_STABLE_MS = 60_000;
+
+/** Where a client is between one connection and the next. `stopped` is terminal. */
+export type ConnectionState = "idle" | "dialing" | "live" | "waiting" | "stopped";
+
+export interface ReconnectOptions {
+  /** The clock, injected: every rule below is tested without sleeping. */
+  now?: () => number;
+  /** Uniform in [0,1], injected for the same reason. Values outside are clamped, not trusted. */
+  random?: () => number;
+  baseMs?: number;
+  maxMs?: number;
+  stableMs?: number;
+  heartbeatMs?: number;
+  idleTimeoutMs?: number;
+}
+
+/**
+ * THE CLIENT'S OWN STATE MACHINE: it dials, it is live, it is told when the connection went away, and it
+ * says how long to wait before dialing again.
+ *
+ * RECONNECTION IS THE CLIENT'S JOB AND NEVER THE RELAY'S (`docs/relay.md` 4). The relay holds no state on
+ * disk and forgets a device the moment its socket closes, so there is nobody else who could retry: if this
+ * end does not dial again, nothing does.
+ *
+ * IT DOES NOTHING WITH TIME. It is handed a clock, it computes a delay, and the caller waits - so the
+ * jitter, the cap and the reset are all asserted in microseconds rather than by sleeping, and this file
+ * keeps its promise of no timers and no networking.
+ *
+ * THE CEILING DOUBLES WITH EACH CONSECUTIVE FAILURE: the first retry waits `base/2 .. base`, the second
+ * `base .. 2*base`, and so on until the cap. `delayFor(failures)` is the wait that follows `failures`
+ * failures in a row, and it is the ONE place the sequence is written down.
+ *
+ * THE DELAY IS HALF THAT CEILING PLUS UP TO THE OTHER HALF (equal jitter, not full jitter): `random() *
+ * cap` would let a relay that just went down be hit by every device at once with the only spread coming
+ * from a random number that can come out 0. This shape is never below `base/2` and never above `max`, and
+ * both ends of that band are asserted.
+ */
+export class Reconnect {
+  private readonly now: () => number;
+  private readonly random: () => number;
+  readonly baseMs: number;
+  readonly maxMs: number;
+  readonly stableMs: number;
+  readonly heartbeatMs: number;
+  readonly idleTimeoutMs: number;
+  private stateName: ConnectionState = "idle";
+  private consecutiveFailures = 0;
+  private connectedAt = 0;
+  private lastInbound = 0;
+  private lastOutbound = 0;
+  private lastDelay = 0;
+
+  constructor(opts: ReconnectOptions = {}) {
+    this.now = opts.now ?? Date.now;
+    this.random = opts.random ?? Math.random;
+    this.baseMs = opts.baseMs ?? BACKOFF_BASE_MS;
+    this.maxMs = opts.maxMs ?? BACKOFF_MAX_MS;
+    this.stableMs = opts.stableMs ?? BACKOFF_STABLE_MS;
+    this.heartbeatMs = opts.heartbeatMs ?? HEARTBEAT_MS;
+    this.idleTimeoutMs = opts.idleTimeoutMs ?? IDLE_TIMEOUT_MS;
+  }
+
+  get state(): ConnectionState {
+    return this.stateName;
+  }
+
+  /** How many times in a row this has failed. Zero after a connection that stayed up. */
+  get failures(): number {
+    return this.consecutiveFailures;
+  }
+
+  /** The delay `disconnected()` decided on. What the caller is waiting out, if it is waiting. */
+  get delayMs(): number {
+    return this.lastDelay;
+  }
+
+  /** Start a dial. The caller then actually dials; this machine never touches a socket. */
+  dial(): void {
+    if (this.stateName !== "idle" && this.stateName !== "waiting") {
+      throw this.refuse("dial", ["idle", "waiting"]);
+    }
+    this.stateName = "dialing";
+    this.lastOutbound = this.now();
+  }
+
+  /** The dial worked. */
+  connected(): void {
+    if (this.stateName !== "dialing") throw this.refuse("connected", ["dialing"]);
+    this.stateName = "live";
+    this.connectedAt = this.now();
+    this.lastInbound = this.connectedAt;
+    this.lastOutbound = this.connectedAt;
+  }
+
+  /**
+   * The connection is gone - a close, an error, or `keepalive()` having said dead. The caller waits for
+   * `delayMs` and calls `dial()` again, or calls `stop()` instead.
+   */
+  disconnected(): { failures: number; delayMs: number } {
+    if (this.stateName !== "live" && this.stateName !== "dialing") {
+      throw this.refuse("disconnected", ["live", "dialing"]);
+    }
+    const stayed = this.stateName === "live" && this.now() - this.connectedAt >= this.stableMs;
+    this.consecutiveFailures = stayed ? 0 : this.consecutiveFailures + 1;
+    this.stateName = "waiting";
+    this.lastDelay = this.delayFor(this.consecutiveFailures);
+    return { failures: this.consecutiveFailures, delayMs: this.lastDelay };
+  }
+
+  /**
+   * The relay ended this connection on purpose and said to dial again (`DEVICE_GONE_CLOSE`). Not a failure,
+   * so nothing is added to the count - a connection that stayed up long enough still forgets what was
+   * there, as in `disconnected()` - and the wait is the first rung of the ladder: jittered and never zero, so
+   * an end that is told this in a loop cannot spin.
+   */
+  redialAtOnce(): { failures: number; delayMs: number } {
+    if (this.stateName !== "live" && this.stateName !== "dialing") {
+      throw this.refuse("redialAtOnce", ["live", "dialing"]);
+    }
+    const stayed = this.stateName === "live" && this.now() - this.connectedAt >= this.stableMs;
+    if (stayed) this.consecutiveFailures = 0;
+    this.stateName = "waiting";
+    this.lastDelay = this.delayFor(1);
+    return { failures: this.consecutiveFailures, delayMs: this.lastDelay };
+  }
+
+  /** Stop for good: a person turned the relay off, or this end gave up. Nothing dials after this. */
+  stop(): void {
+    this.stateName = "stopped";
+  }
+
+  /** Something went out. Any frame counts, so an application that is talking does not also ping. */
+  sent(): void {
+    this.lastOutbound = this.now();
+  }
+
+  /** Something came in - a frame, or a pong. This is what keeps the link from being declared dead. */
+  received(): void {
+    this.lastInbound = this.now();
+  }
+
+  /**
+   * What the caller should do about the link right now: `ping` it, declare it `dead`, or nothing.
+   *
+   * A QUESTION, not a command: it changes nothing, so a caller that is told to ping and then fails to send
+   * one is told again rather than losing its heartbeat. The caller marks `sent()` when it has sent, and the
+   * answer to a link that has gone quiet is `dead` - a socket whose peer vanished raises no error, ever.
+   */
+  keepalive(): "ping" | "dead" | null {
+    if (this.stateName !== "live") return null;
+    const at = this.now();
+    if (at - this.lastInbound >= this.idleTimeoutMs) return "dead";
+    if (at - this.lastOutbound >= this.heartbeatMs) return "ping";
+    return null;
+  }
+
+  /** The next delay: half the ceiling at least, the ceiling at most, and never a spin at zero. */
+  delayFor(failures: number): number {
+    const ceiling = Math.min(this.maxMs, this.baseMs * Math.pow(2, Math.max(0, failures - 1)));
+    const spread = Math.min(1, Math.max(0, this.random()));
+    return Math.round(ceiling / 2 + (ceiling / 2) * spread);
+  }
+
+  private refuse(what: string, from: ConnectionState[]): RelayProtocolError {
+    return new RelayProtocolError(
+      "RECONNECT_STATE",
+      "cannot " + what + " from " + this.stateName + "; that is only legal from " +
+        from.join(" or "),
+      { detail: { state: this.stateName } },
+    );
+  }
+}

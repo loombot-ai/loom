@@ -1,0 +1,43 @@
+# Canonical identities for this repository's history.
+#
+# THIS FILE MAPS NOTHING TODAY, AND THAT IS THE DECISION. A mailmap line has the shape
+#     Canonical Name <canonical@address>  Other Name <other@address>
+# so writing one MEANS WRITING THE OTHER ADDRESS INTO A TRACKED FILE. The two former owner
+# addresses are in no ref this repository would publish, so there is nothing for such a line to
+# buy -- and naming one here would put back the single most disclosing string this file ever held.
+# Measured on 2026-10-10 rather than assumed:
+#
+#   * every REF that could be published -- the local branches, origin/main, and refs/tags/v0.1.0 --
+#     carries ONE author address, woods.xie@gmail.com: 1356 commits on main, spanning
+#     2026-08-31T20:39:06Z .. 2026-10-10T07:41:29Z, under the names Xiaohu Xie (1354), loom-viewer
+#     (1) and loom (1).
+#   * the remote, read-only (git ls-remote --heads --tags origin): three refs (refs/heads/main,
+#     refs/tags/v0.1.0 and its peeled copy), all on that same history.
+#   * the former addresses survive in THIS CLONE ONLY. One is on 1177 commits reachable solely from
+#     four LOCAL tags (archive/search-measure, archive/library-grep-measurement, and their
+#     archive-old/ twins); the other is on 451 commits that no ref reaches at all. Both are
+#     pre-2026-10-10, and neither tag is on the remote.
+#
+# THE REWRITE ALREADY RAN, on 2026-10-10 (git filter-repo, over the whole history; its old-to-new
+# sha maps are kept outside this tree). Every sha from the first rewritten commit onward changed,
+# so nothing in this file can be the input to a SECOND rewrite -- it would be a no-op. The canonical
+# address history carries is the one that rewrite chose (woods.xie@gmail.com), not one of the
+# addresses proposed before it; changing it now means another rewrite before the first public push,
+# which is a decision for the owner, not an edit here.
+#
+# WHAT A MAILMAP DOES AND DOES NOT DO (measured 2026-10-05, kept because it cost a redo): git
+# shortlog, git blame and the %aN/%aE placeholders read it; %an/%ae stay RAW, so
+# "git log --use-mailmap --format=%ae" looks like it did nothing. A FORGE IS NOT COVERED: GitHub's
+# own docs search returns nothing for mailmap, so treat "the commit list on github.com shows the raw
+# address" as unsolved by this file. Only a rewrite changes a raw commit -- and a FORCE-PUSH IS NOT
+# A PURGE: the refs are clean (measured with ls-remote), the objects are not, and they stay
+# fetchable by SHA until GitHub Support removes them.
+#
+# TO RE-MEASURE, in any clone, no network:
+#   git log --all --format=%ae | sort | uniq -c      # per address, over every ref
+#   git log --format=%ae | sort | uniq -c            # main alone
+#   git for-each-ref --format=%(refname) | while read r; do printf %s" " "$r"; git log "$r" --format=%ae | sort -u | tr "\n" " "; echo; done
+#
+# IF A FUTURE COMMIT IS MADE under a second address, add ONE line with the canonical identity on
+# the RIGHT. Keep the machine identity names (loom, loom-viewer): mapping a machine name away
+# erases the only thing in history saying a commit was not made by hand.

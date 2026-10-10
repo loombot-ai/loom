@@ -1,0 +1,5 @@
+{"role":"assistant","tool_calls":[{"function":{"name":"repl_run","arguments":"{\"code\":\"await workers.shell(\\\"p\\\",\\\"deno run -A partner.ts\\\")\"}"}}]}
+{"role":"assistant","tool_calls":[{"function":{"name":"wait","arguments":"{}"}}]}
+{"role":"assistant","tool_calls":[{"function":{"name":"repl_run","arguments":"{\"code\":\"await partner.stdin(JSON.stringify({value: 14}) + \\\"\\\\n\\\");\"}"}}]}
+{"role":"assistant","tool_calls":[{"function":{"name":"repl_run","arguments":"{\"code\":\"const w = workers.list(); workers.get(id).purge(); return w.length;\"}"}}]}
+{"role":"assistant","tool_calls":[{"function":{"name":"repl_run","arguments":"{\"code\":\"return { file: await Deno.readTextFile(\\\"/app/answers.txt\\\"), workers: workers.list().length };\"}"}}]}
