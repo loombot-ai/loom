@@ -1486,14 +1486,9 @@ Deno.test("stable ids: an index written before ids existed gets them ONCE, and t
     assertEquals(disk.sessions.length, 3, "under the new name, with the ids, at construction");
     // Once: from here the ids are data. Take a row out BY HAND (not through delete, which would rewrite
     // the file anyway): a restart that re-minted would give the remaining two different ids.
-    // WHICH ROW GOES is the file's own first, and the file is written in the registry's order — so the row
-    // to expect back is named by the disk, not by an index into a list.
-    const dropped = disk.sessions[0].path;
     disk.sessions = disk.sessions.slice(1);
     await Deno.writeTextFile(f.indexFile, JSON.stringify(disk));
-    const kept = Object.fromEntries(
-      Object.entries(got).filter(([, path]) => path !== dropped),
-    );
+    const kept = Object.fromEntries(got && Object.entries(got).slice(1));
     assertEquals(ids(f.fresh()), kept);
   } finally {
     await f.cleanup();

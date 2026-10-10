@@ -48,7 +48,7 @@ button { margin-top: 0.75rem; width: 100%; min-height: 48px; font-size: 1rem; fo
 </main>
 <div id="loom-banner" hidden></div>
 <script type="module">
-/* loom-relay-page-bundle build=678dc281b43b82f5 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
+/* loom-relay-page-bundle build=7835e2b1195732b0 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
 (() => {
   // relay/protocol.ts
   var PROTOCOL_VERSION = 1;
@@ -3564,7 +3564,7 @@ button { margin-top: 0.75rem; width: 100%; min-height: 48px; font-size: 1rem; fo
   };
 
   // relay/peer/build_id.ts
-  var WORKER_BUILD = "678dc281b43b82f5";
+  var WORKER_BUILD = "7835e2b1195732b0";
 
   // relay/peer_key.ts
   var KEY_DB = "loomd";
@@ -4095,7 +4095,7 @@ button { margin-top: 0.75rem; width: 100%; min-height: 48px; font-size: 1rem; fo
   function frameWhere(box) {
     try {
       const href = box.contentWindow?.location?.href ?? "";
-      if (href === "") return null;
+      if (href === "" || href === "about:blank") return null;
       const url = new URL(href);
       return url.pathname + url.search;
     } catch {

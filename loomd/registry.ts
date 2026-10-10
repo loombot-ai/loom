@@ -274,24 +274,22 @@ interface Session {
   /** Open only while someone is talking to it. `undefined` means "on the panel, not loaded". */
   agent?: Agent;
   /**
-   * When this session last went from closed to RUNNING. NOT A SORT KEY ANY MORE (Xiaohu, 2026-10-10 — see
-   * `list()`: the panel's order cannot depend on whether a process is alive), so nothing reads it
-   * today; it is stamped because a start IS a transition, and when one happened is the record of it.
+   * When this session last went from closed to RUNNING — the running group's sort key, most recent first.
    *
-   * Stamped in exactly one place: the branch of `open()` that CREATES a session. The already-open
-   * branch, which is what the socket hits per frame and what a click on a running session reaches, stamps
-   * nothing, so a running row never moved (Xiaohu, 2026-09-25: "If I click on a running agent, don't change
-   * it's position, keep the position stable"). 0 until the first start in this process.
+   * Stamped in exactly one place: the branch of `open()` that CREATES a session. The already-open branch,
+   * which is what the socket hits per frame and what a click on a running session reaches, stamps nothing,
+   * so a running row never moves (Xiaohu, 2026-09-25: "If I click on a running agent, don't change it's
+   * position, keep the position stable"). 0 until the first start in this process.
    */
   startedAt: number;
   /**
-   * When this session last went from running to CLOSED. NOT A SORT KEY ANY MORE (Xiaohu, 2026-10-10 — see
-   * `list()`), and neither is the disk seed below: nothing reads it today.
+   * When this session last went from running to CLOSED — the closed group's sort key, most recent first.
    *
-   * Stamped by `close()` when it stops a RUNNING session, by the root's own ending when it dies on its
-   * own (see `open()`), and by `create()`. SEEDED at `adopt` from the last write to the conversation
-   * on disk, so the record of when this session last worked survives a restart — read once, because a
-   * running agent's own saves must never be able to write it.
+   * Stamped by `close()` when it stops a RUNNING session, by the root's own ending when it dies on its own
+   * (see `open()`), and by `create()` — a session you have just made is the most recent thing on the panel.
+   * SEEDED at `adopt` from the last write to the conversation on disk, so after a loomd restart — when every
+   * session is closed — the closed group comes back in the order the agents last worked, not in index order.
+   * A running agent's saves never re-seed it: it is read once.
    */
   stoppedAt: number;
   /**
@@ -633,9 +631,9 @@ export class Registry {
     }
     if (!stat.isDirectory) return { ok: false, reason: `not a directory: ${path}` };
     const sess = this.adopt(path);
-    // THE ROW YOU JUST MADE IS THE MOST RECENT ONE, so it takes a stamp. It is the closed group's stamp,
-    // which no longer orders the panel (`list()`): what puts a new session on top of the list is its own
-    // `created`, which the id it was just given carries.
+    // THE ROW YOU JUST MADE IS THE MOST RECENT ONE, so it takes a stamp: `adopt` seeds `stoppedAt` from the
+    // disk, and a session with nothing written in it yet would otherwise sort at the bottom of the closed
+    // group until its own page opened it.
     sess.stoppedAt = this.tick();
     this.persist();
     return { ok: true, sess };
@@ -905,29 +903,16 @@ export class Registry {
    * which is the one thing a list must not do.
    */
   list(): SessionSummary[] {
-    // A ROW'S PLACE IS WHEN THE SESSION BEGAN, AND NOTHING ELSE (Xiaohu, 2026-10-10): "当两个 session 同时
-    // 工作的时候，右边的 session selector 和顶部的 app selector 在两个 session 间跳来跳去 ... chat 面板与
-    // app 面板稳定在当前 session".
-    //
-    // It used to be two groups, running first, each keyed by its last transition (`startedAt` / `stoppedAt`),
-    // and what that cannot survive is that LIVENESS IS NOT A PROPERTY OF THE SESSION. `running` is true only
-    // while a process is up, so a start (a click on a row that is not loaded), a stop, and a root that ends
-    // on its own are all transitions — and every transition moved a row. With two sessions in use, the two
-    // rows come out in the other order, which is the report: a list that edits its own order reads as a list
-    // that jumps between your two sessions.
-    //
-    // `created` is the session's own beginning and cannot move: it is the stamp inside the id, assigned
-    // once, so a session that is started, stopped, restarted, or adopted after a restart keeps the place it
-    // began in. What the grouping gives up is POSITION, not information: whether a session is alive is on the
-    // ROW — the dot's class and the status word beside it (web_panel_css.ts, panelRow) — which is where a
-    // reader asking "which of mine is up" is looking anyway.
-    //
-    // Sorted on the SUMMARIES because the sort key IS the `created` the row prints ("began ..."): one
-    // number in one place, so the order a reader sees cannot disagree with the row that describes it. `id`
-    // breaks a tie — two sessions made in one second are `...T192622` and `...T192622-2` — rather than
-    // leaving it to the Map's insertion order, which is an order nobody could reason about.
+    // TWO GROUPS, and only a TRANSITION moves a row within one (Xiaohu, 2026-09-25): running first, the
+    // most recently STARTED at the top; then — below the panel's divider — closed, the most recently
+    // STOPPED at the top. Sorted on the sessions rather than on the summaries, because the summary a
+    // browser is sent carries no timestamp of its own: the order IS the information, and the group is
+    // `running`.
+    const key = (sess: Session) => this.isRunning(sess) ? [1, sess.startedAt] : [0, sess.stoppedAt];
     return [...this.sessions.values()]
-      .map((sess) => {
+      .map((sess) => ({ sess, k: key(sess) }))
+      .sort((x, y) => (y.k[0] - x.k[0]) || (y.k[1] - x.k[1]))
+      .map(({ sess }) => {
         // ONE UNREADABLE FILE COSTS ONE ROW. `listSessions` throws on a session file that does not parse
         // (a torn last line from a killed writer) — ANY session in the folder, not only this one — and this
         // list is the first paint of `/` and of every `/a/<id>`, and the panel's poll. Measured before the
@@ -988,8 +973,7 @@ export class Registry {
           ...(this.stalled(sess.id) ? { stalled: true as const } : {}),
           running: this.isRunning(sess),
         };
-      })
-      .sort((x, y) => (y.created - x.created) || (x.id < y.id ? 1 : x.id > y.id ? -1 : 0));
+      });
   }
 
   /**
@@ -1073,9 +1057,9 @@ export class Registry {
     sess.agent = agent;
     sess.startedAt = this.tick();
     // RUNNING -> CLOSED WITHOUT A CLICK: the root ended on its own (a crash, or a provider error in a mode
-    // that is fatal). `isRunning` reads the root, so the row is DRAWN as closed the moment it happens,
-    // and this stamp records when — it no longer moves the row (`list()`). Guarded on identity so an
-    // ending CAUSED by `close()` (which clears `sess.agent` first) stamps nothing here:
+    // that is fatal). The row leaves the running group the moment that happens — `isRunning` reads the
+    // root — so it is stamped then, and lands at the top of the closed group like any other stop. Guarded
+    // on identity so an ending CAUSED by `close()` (which clears `sess.agent` first) stamps nothing here:
     // `close()` has already decided whether that ending is a stop.
     root.done.then(() => {
       if (sess.agent !== agent) return;
@@ -1168,9 +1152,10 @@ export class Registry {
     const id = sess.id;
     const s = sess.agent;
     if (!s) return false;
-    // RUNNING -> CLOSED: the row is drawn as closed from here on, and this stamp records when. Stamped only
-    // when it WAS running — a session whose root already ended was stamped by that ending, and stopping the
-    // corpse is not a second stop. NOT at shutdown: the stamps live in this process's memory and die with it.
+    // RUNNING -> CLOSED: the row goes to the top of the closed group. Stamped only when it WAS running — a
+    // session whose root already ended was stamped by that ending, and stopping the corpse is not a second
+    // stop. NOT at shutdown: the stamps live in this process's memory and die with it, and a restarted
+    // loomd orders the closed group from the disk seed instead (`adopt`).
     if (this.isRunning(sess) && !shutdown) sess.stoppedAt = this.tick();
     // Cleared BEFORE awaiting: `close()` cascades stop() through the worker tree and can take a moment,
     // and a socket arriving in that window must not be handed a Agent that is being torn down.
