@@ -2742,6 +2742,41 @@ var log = document.getElementById("log") || document.getElementById("home");
 // Whether the reader is at the live edge of the page. Set here rather than on the conversation page
 // because the picker box grows into the same room.
 var atBottom = true;
+// **THE READER'S PLACE IS READ FROM THE WINDOW THAT SCROLLS, AND IT IS NOT ALWAYS THIS ONE.** Served by
+// loomd directly, this page IS the tab's document: the reader scrolls this window, and scrollY, innerHeight
+// and scrollTo mean exactly what they look like. Through the relay the shell serves THE SAME PAGE as a
+// same-origin FRAME (relay/peer/main.ts), and the scroll is the PARENT's: in a frame nothing inside it ever
+// scrolls, so its own scroll event never comes, its innerHeight is the whole frame rather than the window
+// the reader is looking through, and scrollTo here moves nobody. Ask that frame where the reader is and the
+// answer is a reading of a document with nothing to scroll -- TRUE wherever they are standing -- so atBottom
+// never leaves its initial true and every new message takes a reader who was up to the live edge.
+//
+// window.frameElement is the whole test, and it needs nothing from the shell: null in a top document, the
+// element when this page IS a frame. The shell's frames are same-origin, so the parent is readable; a frame
+// that is not ours to read throws on the access, and is left alone rather than guessed at.
+var readerParent = (function () {
+  try {
+    return frameElement ? parent : null;
+  } catch (e) {
+    return null;
+  }
+})();
+// THE FOUR READINGS BELOW ARE THE READER'S, ONE WINDOW OR THE OTHER, and the no-frame branch of each is the
+// page's own name with nothing between: this is a redirection to the window that scrolls, not a second way
+// of measuring where the reader is.
+function readerY() {
+  return readerParent ? readerParent.scrollY : scrollY;
+}
+function readerViewport() {
+  return readerParent ? readerParent.innerHeight : innerHeight;
+}
+function readerHeight() {
+  return (readerParent ? readerParent.document : document).body.scrollHeight;
+}
+function readerScrollTo(y) {
+  if (readerParent) readerParent.scrollTo(0, y);
+  else scrollTo(0, y);
+}
 // **THE READER'S PLACE OUTLIVES THE DOCUMENT, AND IT IS NOT ALWAYS THE READER'S PLACE.** On a phone this
 // page is REPLACED far more often than on a desk, in two ways that look identical to this file and are not:
 //
@@ -2822,7 +2857,7 @@ function readerRestore() {
   // A REMEMBERED OFFSET AND NOT A REMEMBERED ITEM: after a rewrite the same items can sit at other
   // offsets, so this is where the reader was and not exactly what they were looking at. What the reader
   // gets either way is the promise that matters -- the page does not take them to the live edge.
-  if (!atBottom && readerUp !== null && readerUp > 0) scrollTo(0, readerUp);
+  if (!atBottom && readerUp !== null && readerUp > 0) readerScrollTo(readerUp);
 }
 function readerRemember() {
   // **A DOCUMENT WITH NOTHING DRAWN IN IT HAS NO READER TO READ.** A page written into a live window starts
@@ -2836,7 +2871,7 @@ function readerRemember() {
   // of a document that has not drawn yet is where the live edge will be anyway.
   if (!readerSettled && log && log.children.length === 0) return;
   try {
-    sessionStorage.setItem(readerKey, atBottom ? "edge" : "up:" + Math.round(scrollY));
+    sessionStorage.setItem(readerKey, atBottom ? "edge" : "up:" + Math.round(readerY()));
   } catch (e) { /* the page works without it */ }
 }
 // WHERE THE LOG WAS WHEN IT WENT BEHIND THE APP PANEL, taken by openApp (PAGE_JS) BEFORE the panel hides it:
@@ -2850,9 +2885,9 @@ function logHideRemember() {
   hiddenAtBottom = atBottom;
   // ROUNDED, because it is an offset and not a reading: a number either way, and the callers compare
   // it with > and hand it to scrollTo.
-  hiddenY = Math.round(scrollY);
+  hiddenY = Math.round(readerY());
 }
-addEventListener("scroll", function () {
+function readerMoved() {
   // **A SCROLL EVENT THAT CANNOT SAY ANYTHING BUT "AT THE BOTTOM" IS NOT THE READER'S.** The browser sends
   // one of its own when a document is written over a live one -- document.open() resets the scroll
   // position, which it reports as a scroll event -- and it reports it against the layout it has NOT computed
@@ -2864,16 +2899,21 @@ addEventListener("scroll", function () {
   // who is up to the live edge, and go on sending them there on every frame that follows. THE RULE IS
   // readerRemember'S, read off the document instead of off the log: nothing drawn, no reader to read, and a
   // document the browser has not laid out yet reads as exactly that.
-  if (innerHeight >= document.body.scrollHeight - 40) return;
+  if (readerViewport() >= readerHeight() - 40) return;
   // BOTH READINGS BELOW ARE READINGS OF THE DOCUMENT, NOT OF THE READER, and only one of them can be wrong:
   // readerSettle (see the note above) sets atBottom and restorePending from the note at the first frame, so a
   // scroll event that arrives before anything is drawn cannot outvote it -- while the NOTE it would have
   // written can outlive the document, which is why the refusal to write one lives in readerRemember.
-  atBottom = innerHeight + scrollY >= document.body.scrollHeight - 40;
+  atBottom = readerViewport() + readerY() >= readerHeight() - 40;
   // A SCROLL OF THEIR OWN SETTLES IT: whatever else moved, the reader is now looking at this.
   restorePending = false;
   readerRemember();
-});
+}
+addEventListener("scroll", readerMoved);
+// **AND WHEN THIS PAGE IS THE SHELL'S FRAME, THE SHELL'S WINDOW IS THE ONLY ONE THAT SCROLLS**, so its
+// events are the only ones that can say where the reader is. Without this line the reading above is taken
+// only from a window nothing scrolls, and the reader's own scrolling never reaches atBottom.
+if (readerParent) readerParent.addEventListener("scroll", readerMoved);
 // composed -- it is not the person saying send. Measured in headless Chrome over CDP
 // (Input.imeSetComposition, then Enter): the keydown arrives as key "Enter", keyCode 229, isComposing
 // true, and the conversation handler SENT the half-composed text to the agent. keyCode 229 is the older
@@ -2905,7 +2945,7 @@ function syncBarSpace() {
   if (!bar || !log.style || barHidden()) return;
   log.style.paddingBottom = (bar.offsetHeight + 24) + "px";
   if (atBottom) {
-    scrollTo(0, document.body.scrollHeight);
+    readerScrollTo(readerHeight());
   }
 }
 addEventListener("resize", syncBarSpace);
@@ -2918,7 +2958,7 @@ function autoGrow() {
   // scrollHeight of 0, so this used to write "0px" — see the note on barHidden.
   if (barHidden()) return;
   inp.style.height = "auto";
-  inp.style.height = Math.min(inp.scrollHeight, Math.round(innerHeight * 0.4)) + "px";
+  inp.style.height = Math.min(inp.scrollHeight, Math.round(readerViewport() * 0.4)) + "px";
   // The bar just changed height, so what the log has to reserve changed with it.
   syncBarSpace();
 }

@@ -287,8 +287,8 @@ function foldApp() {
   // up in the history.
   if (onPhone() && wasShowing) {
     if (hiddenAtBottom) {
-      scrollTo(0, document.body.scrollHeight);
-    } else if (hiddenY > 0) scrollTo(0, hiddenY);
+      readerScrollTo(readerHeight());
+    } else if (hiddenY > 0) readerScrollTo(hiddenY);
   }
   // AND THE OPEN-IN-A-NEW-TAB LINK GOES WITH THE SELECTION (markTabs), so it never points at an app that is
   // not on screen -- the poll folds through here when an app disappears (see drawTabs).
@@ -875,7 +875,7 @@ function onFrame(ev) {
     // Only autoscroll if the reader was already at the bottom: yanking the view while someone reads
     // back is the single most annoying thing a chat UI does.
     if (atBottom) {
-      scrollTo(0, document.body.scrollHeight);
+      readerScrollTo(readerHeight());
     } else readerRestore();
   }
 }

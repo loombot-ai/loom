@@ -1319,6 +1319,81 @@ Deno.test("web: a page written over another keeps the reader's place, and a refr
   );
 });
 /**
+ * **THE SAME PAGE INSIDE THE SHELL'S FRAME: THE READER'S PLACE BELONGS TO THE SHELL'S WINDOW.** The relay
+ * does not serve this page as the tab's document: the shell carries it as a same-origin FRAME (relay/peer/
+ * main.ts, relay/peer/sw.ts), and in that structure the window the reader scrolls is the PARENT's. Nothing in
+ * the frame ever scrolls, so its own scroll event never comes, its innerHeight is the height of the frame
+ * rather than the window the reader is looking through, and a scrollTo taken here moves nobody. Read off the
+ * frame, "is the reader at the bottom" is a reading of a document with nothing to scroll: it comes out TRUE
+ * wherever the reader is standing, and atBottom then never leaves the true it started as.
+ *
+ * WHAT THIS PINS is the reading and the window it is taken from -- the frame's own scrollTo moves nobody, so a
+ * fake DOM is where the two halves can be told apart at all: where the NOTE comes from, and which window a
+ * new message is sent to. A real browser agrees with the reading (both windows measured in Chrome, and the
+ * frame cannot move its reader -- the probe and its numbers are in the same commit's report).
+ *
+ * THREE THINGS, each red on the source before this change:
+ *   - A SCROLL IN THE SHELL IS THE READER'S SCROLL. Mutant: the listener on this window only, which is what
+ *     shipped -- the parent's scroll is never heard and the note is never written at all, so the place is
+ *     lost and a shell rewrite puts the reader at the live edge instead of where they were.
+ *   - THE PLACE IS AN OFFSET IN THE WINDOW THAT SCROLLS. Mutant: readerY reading scrollY -- "up:0" for a
+ *     reader 3000px into the shell's history, which is the same place as no note at all.
+ *   - A MESSAGE GOES TO THE SHELL'S WINDOW, both ways round: nothing at all for a reader who is up (mutant:
+ *     atBottom read off the frame's own innerHeight, which is what shipped -- the page scrolls ITSELF,
+ *     [0, 5000], and moves a window nobody is looking at), and the live edge once they are back at its
+ *     bottom.
+ */
+Deno.test("web: a page served as the shell's frame reads the reader's place off the shell's window", () => {
+  const frame = {
+    type: "state",
+    items: [{ kind: "you", blocks: [{ kind: "text", text: "hello" }] }],
+    busy: false,
+  };
+  const store = new Map<string, string>();
+  // THE SHELL: 5000px of history in a window 800px tall, with this page carried as a frame AS TALL AS ITS
+  // CONTENT -- the geometry the card describes, and the one where the frame's own reading says "at the
+  // bottom" wherever the reader is.
+  const page = runPage({
+    store,
+    here: "x",
+    innerHeight: 5000,
+    frame: { innerHeight: 800, scrollHeight: 5000 },
+  });
+  const shell = page.parent;
+  assert(shell, "a page served as a frame has a shell window");
+  page.body.scrollHeight = 5000;
+  page.deliver(frame);
+  // THE READER SCROLLS UP IN THE SHELL, which is the only window there is to scroll: the event is the
+  // parent's, and the place the page remembers has to come from it.
+  shell.scrollY(3000);
+  shell.fire("scroll");
+  assertEquals(
+    store.get("loom.reader.x"),
+    "up:3000",
+    "the place is the shell window's, and the frame's own window is not what says it",
+  );
+  // AND A MESSAGE ARRIVES WHILE THEY ARE UP THERE: neither window is moved.
+  shell.scrolls.length = 0;
+  page.scrolls.length = 0;
+  page.deliver(frame);
+  assertEquals(shell.scrolls, [], "a reader who is up in the shell is not sent to the live edge");
+  assertEquals(
+    page.scrolls,
+    [],
+    "and the frame's own window is not asked to move anybody: it cannot",
+  );
+  // THE READER COMES BACK TO THE SHELL'S BOTTOM BY HAND, and follows again with no other switch: 4200 is the
+  // end of 5000 in an 800px window.
+  shell.scrollY(4200);
+  shell.fire("scroll");
+  assertEquals(store.get("loom.reader.x"), "edge", "back at the live edge, the note says so");
+  shell.scrolls.length = 0;
+  page.scrolls.length = 0;
+  page.deliver(frame);
+  assertEquals(shell.scrolls, [[0, 5000]], "and the shell's window is the one that goes there");
+  assertEquals(page.scrolls, [], "still not the frame's own");
+});
+/**
  * OPEN IN A NEW TAB is ONE link at the top row's right end, before x, and no tab carries an arrow any more
  * (unified-panels, Xiaohu 2026-09-27: "remove the per-app open-in-tab button"). It has to live in loomd's own
  * page: the app frame is sandboxed without allow-popups, so from inside an app a target=_blank click opens

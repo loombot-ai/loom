@@ -268,6 +268,15 @@ export function runPage(
     /** The viewport width the page sees as innerWidth: 1280 (a desktop) unless given. 720 and under is
      * the phone layout, where the workspace list is a drawer. */
     width?: number;
+    /** What THIS window is as `innerHeight`: 800 unless given. A page inside a frame as tall as its own
+     * content reads its own height here, which is the geometry `frame` exists to reproduce. */
+    innerHeight?: number;
+    /** THE SHELL'S WINDOW, when this load is served as a same-origin FRAME -- the relay's own structure,
+     * and the only one in which the window that scrolls is SOMEBODY ELSE'S. The page then reads and writes
+     * the parent's place and listens to the parent's events (PANEL_JS, readerParent): `scrollHeight` is how
+     * far down the shell can be scrolled and `innerHeight` the window the reader is looking through.
+     * Absent -- the default -- the page is a top document, which is what loomd serves directly. */
+    frame?: { scrollY?: number; innerHeight?: number; scrollHeight?: number };
   } = {},
 ): {
   log: El;
@@ -301,6 +310,14 @@ export function runPage(
   fire: (type: string, e: unknown) => void;
   /** The same for the WINDOW's, which is where Escape and the click-anywhere-else dismiss live. */
   win: (type: string, e?: unknown) => void;
+  /** THE SHELL'S window, when `frame` was given: where it is scrolled to, the events the page would hear
+   * from it, and every scroll the page asked IT for (the frame's OWN window is `scrolls`). */
+  parent?: {
+    scrolls: [number, number][];
+    scrollY: (y: number) => void;
+    scrollHeight: (h: number) => void;
+    fire: (type: string) => void;
+  };
 } {
   const probes: string[] = [];
   const scrolls: [number, number][] = [];
@@ -422,6 +439,20 @@ export function runPage(
       return true;
     },
   };
+  // THE SHELL'S WINDOW, when this page is a FRAME in one (opts.frame). It is a window only in the parts
+  // the page touches: where it is scrolled to, how tall the window is, how far down its document goes, the
+  // scrolls it is asked for, and its scroll events. Absent, the page is a top document and reads its own
+  // (PANEL_JS, readerParent).
+  const parentScrolls: [number, number][] = [];
+  const parentListeners: [string, (e: unknown) => void][] = [];
+  const parentWin = {
+    scrollY: opts.frame?.scrollY ?? 0,
+    innerHeight: opts.frame?.innerHeight ?? 800,
+    document: { body: { scrollHeight: opts.frame?.scrollHeight ?? 0 } },
+    scrollTo: (y: number, x: number) => void parentScrolls.push([y, x]),
+    addEventListener: (type: string, fn: (e: unknown) => void) =>
+      void parentListeners.push([type, fn]),
+  };
   let sock: Sockish & {
     onclose?: (e: { code: number }) => void;
     onopen?: () => void;
@@ -514,13 +545,15 @@ export function runPage(
     "setInterval",
     "clearInterval",
     "setTimeout",
+    "frameElement",
+    "parent",
     withoutImports(m[1]),
   )(
     doc,
     { pathname: "/a/" + (opts.here ?? "x"), host: "127.0.0.1:1", origin: "http://127.0.0.1:1" },
     FakeWS,
     (type: string, fn: (e: unknown) => void) => void winListeners.push([type, fn]),
-    800,
+    opts.innerHeight ?? 800,
     opts.width ?? 1280,
     { valueOf: () => pageScrollY } as unknown as number,
     (y: number, x: number) => void scrolls.push([y, x]),
@@ -540,6 +573,8 @@ export function runPage(
         return 0;
       }
       : setTimeout,
+    opts.frame ? new El("iframe") : null,
+    parentWin,
   );
   return {
     log: nodes.log,
@@ -575,6 +610,19 @@ export function runPage(
     fire: (type: string, e: unknown) => {
       for (const [t, fn] of doc.docListeners) if (t === type) fn(e);
     },
+    // THE SHELL'S SIDE OF IT, and only when there is a shell: `page.parent` is how a test scrolls the
+    // window the reader is really looking through, fires the event that comes with it, and reads back what
+    // the page asked that window to do. Undefined for a page served directly -- there is no parent to be.
+    parent: opts.frame
+      ? {
+        scrolls: parentScrolls,
+        scrollY: (y: number) => void (parentWin.scrollY = y),
+        scrollHeight: (h: number) => void (parentWin.document.body.scrollHeight = h),
+        fire: (type: string) => {
+          for (const [t, fn] of parentListeners) if (t === type) fn({});
+        },
+      }
+      : undefined,
   };
 }
 /** The row of the workspace with this id in #wslist, found by its link -- the panel draws one per row. */

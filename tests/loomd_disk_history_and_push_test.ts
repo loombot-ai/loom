@@ -1306,6 +1306,15 @@ function runPage(
     /** The viewport width the page sees as innerWidth: 1280 (a desktop) unless given. 720 and under is
      * the phone layout, where the workspace list is a drawer. */
     width?: number;
+    /** What THIS window is as `innerHeight`: 800 unless given. A page inside a frame as tall as its own
+     * content reads its own height here, which is the geometry `frame` exists to reproduce. */
+    innerHeight?: number;
+    /** THE SHELL'S WINDOW, when this load is served as a same-origin FRAME -- the relay's own structure,
+     * and the only one in which the window that scrolls is SOMEBODY ELSE'S. The page then reads and writes
+     * the parent's place and listens to the parent's events (PANEL_JS, readerParent): `scrollHeight` is how
+     * far down the shell can be scrolled and `innerHeight` the window the reader is looking through.
+     * Absent -- the default -- the page is a top document, which is what loomd serves directly. */
+    frame?: { scrollY?: number; innerHeight?: number; scrollHeight?: number };
   } = {},
 ): {
   log: El;
@@ -1339,6 +1348,14 @@ function runPage(
   fire: (type: string, e: unknown) => void;
   /** The same for the WINDOW's, which is where Escape and the click-anywhere-else dismiss live. */
   win: (type: string, e?: unknown) => void;
+  /** THE SHELL'S window, when `frame` was given: where it is scrolled to, the events the page would hear
+   * from it, and every scroll the page asked IT for (the frame's OWN window is `scrolls`). */
+  parent?: {
+    scrolls: [number, number][];
+    scrollY: (y: number) => void;
+    scrollHeight: (h: number) => void;
+    fire: (type: string) => void;
+  };
 } {
   const probes: string[] = [];
   const scrolls: [number, number][] = [];
@@ -1460,6 +1477,20 @@ function runPage(
       return true;
     },
   };
+  // THE SHELL'S WINDOW, when this page is a FRAME in one (opts.frame). It is a window only in the parts
+  // the page touches: where it is scrolled to, how tall the window is, how far down its document goes, the
+  // scrolls it is asked for, and its scroll events. Absent, the page is a top document and reads its own
+  // (PANEL_JS, readerParent).
+  const parentScrolls: [number, number][] = [];
+  const parentListeners: [string, (e: unknown) => void][] = [];
+  const parentWin = {
+    scrollY: opts.frame?.scrollY ?? 0,
+    innerHeight: opts.frame?.innerHeight ?? 800,
+    document: { body: { scrollHeight: opts.frame?.scrollHeight ?? 0 } },
+    scrollTo: (y: number, x: number) => void parentScrolls.push([y, x]),
+    addEventListener: (type: string, fn: (e: unknown) => void) =>
+      void parentListeners.push([type, fn]),
+  };
   let sock: Sockish & {
     onclose?: (e: { code: number }) => void;
     onopen?: () => void;
@@ -1552,13 +1583,15 @@ function runPage(
     "setInterval",
     "clearInterval",
     "setTimeout",
+    "frameElement",
+    "parent",
     withoutImports(m[1]),
   )(
     doc,
     { pathname: "/a/" + (opts.here ?? "x"), host: "127.0.0.1:1", origin: "http://127.0.0.1:1" },
     FakeWS,
     (type: string, fn: (e: unknown) => void) => void winListeners.push([type, fn]),
-    800,
+    opts.innerHeight ?? 800,
     opts.width ?? 1280,
     { valueOf: () => pageScrollY } as unknown as number,
     (y: number, x: number) => void scrolls.push([y, x]),
@@ -1578,6 +1611,8 @@ function runPage(
         return 0;
       }
       : setTimeout,
+    opts.frame ? new El("iframe") : null,
+    parentWin,
   );
   return {
     log: nodes.log,
@@ -1613,6 +1648,19 @@ function runPage(
     fire: (type: string, e: unknown) => {
       for (const [t, fn] of doc.docListeners) if (t === type) fn(e);
     },
+    // THE SHELL'S SIDE OF IT, and only when there is a shell: `page.parent` is how a test scrolls the
+    // window the reader is really looking through, fires the event that comes with it, and reads back what
+    // the page asked that window to do. Undefined for a page served directly -- there is no parent to be.
+    parent: opts.frame
+      ? {
+        scrolls: parentScrolls,
+        scrollY: (y: number) => void (parentWin.scrollY = y),
+        scrollHeight: (h: number) => void (parentWin.document.body.scrollHeight = h),
+        fire: (type: string) => {
+          for (const [t, fn] of parentListeners) if (t === type) fn({});
+        },
+      }
+      : undefined,
   };
 }
 
@@ -3282,6 +3330,81 @@ Deno.test("web: a page written over another keeps the reader's place, and a refr
     [[0, 5000]],
     "a refresh of a relayed page is a new document too: the shell's FIRST write is not a rewrite",
   );
+});
+/**
+ * **THE SAME PAGE INSIDE THE SHELL'S FRAME: THE READER'S PLACE BELONGS TO THE SHELL'S WINDOW.** The relay
+ * does not serve this page as the tab's document: the shell carries it as a same-origin FRAME (relay/peer/
+ * main.ts, relay/peer/sw.ts), and in that structure the window the reader scrolls is the PARENT's. Nothing in
+ * the frame ever scrolls, so its own scroll event never comes, its innerHeight is the height of the frame
+ * rather than the window the reader is looking through, and a scrollTo taken here moves nobody. Read off the
+ * frame, "is the reader at the bottom" is a reading of a document with nothing to scroll: it comes out TRUE
+ * wherever the reader is standing, and atBottom then never leaves the true it started as.
+ *
+ * WHAT THIS PINS is the reading and the window it is taken from -- the frame's own scrollTo moves nobody, so a
+ * fake DOM is where the two halves can be told apart at all: where the NOTE comes from, and which window a
+ * new message is sent to. A real browser agrees with the reading (both windows measured in Chrome, and the
+ * frame cannot move its reader -- the probe and its numbers are in the same commit's report).
+ *
+ * THREE THINGS, each red on the source before this change:
+ *   - A SCROLL IN THE SHELL IS THE READER'S SCROLL. Mutant: the listener on this window only, which is what
+ *     shipped -- the parent's scroll is never heard and the note is never written at all, so the place is
+ *     lost and a shell rewrite puts the reader at the live edge instead of where they were.
+ *   - THE PLACE IS AN OFFSET IN THE WINDOW THAT SCROLLS. Mutant: readerY reading scrollY -- "up:0" for a
+ *     reader 3000px into the shell's history, which is the same place as no note at all.
+ *   - A MESSAGE GOES TO THE SHELL'S WINDOW, both ways round: nothing at all for a reader who is up (mutant:
+ *     atBottom read off the frame's own innerHeight, which is what shipped -- the page scrolls ITSELF,
+ *     [0, 5000], and moves a window nobody is looking at), and the live edge once they are back at its
+ *     bottom.
+ */
+Deno.test("web: a page served as the shell's frame reads the reader's place off the shell's window", () => {
+  const frame = {
+    type: "state",
+    items: [{ kind: "you", blocks: [{ kind: "text", text: "hello" }] }],
+    busy: false,
+  };
+  const store = new Map<string, string>();
+  // THE SHELL: 5000px of history in a window 800px tall, with this page carried as a frame AS TALL AS ITS
+  // CONTENT -- the geometry the card describes, and the one where the frame's own reading says "at the
+  // bottom" wherever the reader is.
+  const page = runPage({
+    store,
+    here: "x",
+    innerHeight: 5000,
+    frame: { innerHeight: 800, scrollHeight: 5000 },
+  });
+  const shell = page.parent;
+  assert(shell, "a page served as a frame has a shell window");
+  page.body.scrollHeight = 5000;
+  page.deliver(frame);
+  // THE READER SCROLLS UP IN THE SHELL, which is the only window there is to scroll: the event is the
+  // parent's, and the place the page remembers has to come from it.
+  shell.scrollY(3000);
+  shell.fire("scroll");
+  assertEquals(
+    store.get("loom.reader.x"),
+    "up:3000",
+    "the place is the shell window's, and the frame's own window is not what says it",
+  );
+  // AND A MESSAGE ARRIVES WHILE THEY ARE UP THERE: neither window is moved.
+  shell.scrolls.length = 0;
+  page.scrolls.length = 0;
+  page.deliver(frame);
+  assertEquals(shell.scrolls, [], "a reader who is up in the shell is not sent to the live edge");
+  assertEquals(
+    page.scrolls,
+    [],
+    "and the frame's own window is not asked to move anybody: it cannot",
+  );
+  // THE READER COMES BACK TO THE SHELL'S BOTTOM BY HAND, and follows again with no other switch: 4200 is the
+  // end of 5000 in an 800px window.
+  shell.scrollY(4200);
+  shell.fire("scroll");
+  assertEquals(store.get("loom.reader.x"), "edge", "back at the live edge, the note says so");
+  shell.scrolls.length = 0;
+  page.scrolls.length = 0;
+  page.deliver(frame);
+  assertEquals(shell.scrolls, [[0, 5000]], "and the shell's window is the one that goes there");
+  assertEquals(page.scrolls, [], "still not the frame's own");
 });
 /**
  * OPEN IN A NEW TAB is ONE link at the top row's right end, before x, and no tab carries an arrow any more
