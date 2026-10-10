@@ -433,34 +433,29 @@ Deno.test("serve: STOP keeps a queued message; CLOSING the workspace hands it ba
 });
 
 /**
- * THE PANEL'S ORDER. Three reports from Xiaohu, and the third is the last of this class: on 2026-09-24 rows
- * moved while a turn ran ("the frequent reorder make it hard to click"), on 2026-09-25 a click on a RUNNING
- * workspace still sent it to the top — and on 2026-10-10, with two sessions in use, "右边的 session selector
- * 和顶部的 app selector 在两个 session 间跳来跳去".
- *
- * The model since the third: a row's place is the session's OWN BEGINNING (`Registry.list`), so no
- * transition moves a row at all — not a turn, not the agent's own save hitting the disk, not a start, not a
- * stop. The two earlier reports are contained in that: a click on a running workspace and a reload were
- * already no-ops, and now a click that STARTS a closed one is a no-op too.
+ * THE PANEL'S ORDER. Two reports from Xiaohu: on 2026-09-24 rows moved while a turn ran ("the frequent reorder
+ * make it hard to click"), and on 2026-09-25 a click on a RUNNING workspace still sent it to the top. The model
+ * since the second: two groups, running then closed, and only a TRANSITION between them moves a row.
  *
  * ORDER is what this asserts, never a timestamp: the panel is a list of rows a human aims a cursor at, and a
  * test on stamp values would pass a fix that stamped consistently and still resorted the list.
  *
+ * THE ONE CLAIM THAT WAS INVERTED: this test used to end "clicking a workspace DOES reorder the panel" — a page
+ * request for an already-open workspace brought it to the top. That was the behaviour he reported as
+ * confusing, so it now asserts the opposite: a click, and a reload, on a running workspace moves nothing.
+ *
  * MUTANTS, confirmed to fail this test:
- *   - list()'s key back to liveness first ([isRunning(sess) ? 1 : 0, ...]): the two visits below are STARTS,
- *     so the second one puts `top` above `bottom` and the baseline assertion fails.
- *   - key: [0, sess.created] (oldest first): the baseline is the newest session on top.
+ *   - ws.startedAt = this.tick() in open()'s already-open branch: the second click reorders the panel.
+ *   - Math.max(ws.stoppedAt, info.at) folded into list()'s key: the session's own save reorders it.
  */
 Deno.test("panel order: a turn never reorders the panel, and neither does opening a RUNNING workspace", async () => {
   await withServer(async (base, f) => {
     const top = await f.open("stays-on-top");
     const bottom = await f.open("stays-at-bottom");
     const order = () => f.reg.list().map((r) => r.id);
-    // The BASELINE is the order the two were MADE in — newest first — which is now the whole of the panel's
-    // order. It used to be set THROUGH the human seam (two page requests, each starting a closed workspace,
-    // the most recent first); the visits stay because the claims after this are about RUNNING workspaces,
-    // and what changed on 2026-10-10 is that they no longer decide where anything sits.
-    const baseline = [bottom.id, top.id];
+    // The BASELINE is set through the human seam itself — two page requests, each STARTING a closed
+    // workspace, most recent first — rather than by writing a stamp, so this cannot pass against a registry
+    // whose seam has moved elsewhere.
     const visit = async (id: string) => {
       const r = await authedFetch("http://" + base + "/a/" + encodeURIComponent(id), SCOPE);
       assertEquals(r.status, 200, "the workspace page is served");
@@ -468,11 +463,7 @@ Deno.test("panel order: a turn never reorders the panel, and neither does openin
     };
     await visit(bottom.id);
     await visit(top.id);
-    assertEquals(
-      order(),
-      baseline,
-      "the newest session is first, and starting the two did not move them",
-    );
+    assertEquals(order(), [top.id, bottom.id], "the workspace STARTED most recently is first");
 
     // A WHOLE TURN through the row at the BOTTOM. One socket message drives every mechanism the old code
     // re-stamped on: registry.open() per frame, the root going thinking then idle, the 250ms push loop, and
@@ -499,7 +490,7 @@ Deno.test("panel order: a turn never reorders the panel, and neither does openin
     assert(rowOf(bottom.id).turns > 0, "the turn really happened in the workspace at the bottom");
     assertEquals(
       order(),
-      baseline,
+      [top.id, bottom.id],
       "a turn, a status change and a save left the order alone",
     );
     // AND AFTER THE SAVE, which is the other machine event that used to sort the panel: `list()` folded the
@@ -516,7 +507,7 @@ Deno.test("panel order: a turn never reorders the panel, and neither does openin
       },
       () => "nothing written under " + bottom.path,
     );
-    assertEquals(order(), baseline, "and not when the agent's own save hits the disk");
+    assertEquals(order(), [top.id, bottom.id], "and not when the agent's own save hits the disk");
     sock.close();
 
     // THE INVERTED CLAIM. Both workspaces are RUNNING, so a page request for either is a click on a running
@@ -525,11 +516,11 @@ Deno.test("panel order: a turn never reorders the panel, and neither does openin
     await visit(bottom.id);
     assertEquals(
       order(),
-      baseline,
+      [top.id, bottom.id],
       "clicking a RUNNING workspace does not reorder the panel",
     );
     await visit(top.id);
-    assertEquals(order(), baseline, "nor does reloading one");
+    assertEquals(order(), [top.id, bottom.id], "nor does reloading one");
     assert(f.reg.list().every((r) => r.running), "and both really were running throughout");
   });
 });
@@ -538,25 +529,23 @@ Deno.test("panel order: a turn never reorders the panel, and neither does openin
  * THE TRANSITIONS, each through the path a person takes: a click on a closed row (the page request, which
  * starts it), the panel's stop action (POST /a/<id>/stop), and a root that ends on its own.
  *
- *   closed -> running   the FLAG on the row changes; the row's place does not
- *   running -> closed   the same, the other way
- *   a click on running  nothing at all (the no-op half is also pinned by the test above)
+ *   closed -> running   the row goes to the TOP of the running group
+ *   running -> closed   the row goes to the TOP of the closed group
+ *   a click on running  nothing moves (the no-op half is also pinned by the test above)
  *
- * Asserted as ORDER plus the flags beside it, never as stamps: in a list ordered by the session's own
- * beginning there is no transition that can move a row, and this drives every transition there is.
+ * Asserted as ORDER plus the group flag the divider is drawn from, never as stamps.
  *
  * MUTANTS, confirmed to fail this test:
- *   - list()'s key back to liveness first ([isRunning(sess) ? 1 : 0, ...]): every stop sends its row to the
- *     other end of the list.
- *   - key: [0, sess.created] (oldest first): the baseline is the newest session on top.
+ *   - no ws.startedAt stamp in start(): a clicked closed row stays under the running ones.
+ *   - no ws.stoppedAt stamp in close(): a stopped row keeps its seed and lands at the bottom of the closed group.
+ *   - no stamp in the root.done handler: a root that dies on its own sinks below an earlier stop.
+ *   - isRunning() as Boolean(ws.session): the dead root stays in the running group.
  */
-Deno.test("panel order: a start and a stop move the flag on a row, and never the row", async () => {
+Deno.test("panel order: a start goes to the top of running, a stop to the top of closed", async () => {
   await withServer(async (base, f) => {
     const a = await f.open("order-a");
     const b = await f.open("order-b");
     const c = await f.open("order-c");
-    const order = () => f.reg.list().map((r) => r.id);
-    const flags = () => f.reg.list().map((r) => (r.running ? "+" : "-"));
     const rows = () => f.reg.list().map((r) => r.id + (r.running ? "+" : "-"));
     const click = async (id: string) => {
       const r = await authedFetch("http://" + base + "/a/" + encodeURIComponent(id), SCOPE);
@@ -571,112 +560,70 @@ Deno.test("panel order: a start and a stop move the flag on a row, and never the
       );
       assertEquals(await r.json(), { stopped: true }, "the stop action stopped it");
     };
-    // THE ORDER THE THREE WERE MADE IN, newest first, and it is the order the whole test holds to.
-    const made = [c.id, b.id, a.id];
-    assertEquals(order(), made, "the newest session is first");
-
-    // CLOSED -> RUNNING, three times: each click STARTS a closed workspace, and a start is not a move.
+    // CLOSED -> RUNNING, three times: each click starts a closed workspace and puts it on top.
     await click(a.id);
     await click(b.id);
     await click(c.id);
-    assertEquals(order(), made, "three starts did not move a row");
-    assertEquals(flags(), ["+", "+", "+"], "and every one of them is running");
+    assertEquals(
+      rows(),
+      [c.id + "+", b.id + "+", a.id + "+"],
+      "each start lands at the top of running",
+    );
 
-    // RUNNING -> CLOSED from the BOTTOM of the list: the flag moves, the row does not.
+    // RUNNING -> CLOSED from the BOTTOM of the running group: it crosses the line.
     await stop(a.id);
-    assertEquals(order(), made, "a stop moved a row");
-    assertEquals(flags(), ["+", "+", "-"], "the stopped row's flag is the thing that moved");
-    // ...and from the TOP, which is where the old code put a row above the one that stopped before it.
+    assertEquals(
+      rows(),
+      [c.id + "+", b.id + "+", a.id + "-"],
+      "a stopped row is below every running one",
+    );
+    // ...and from the TOP: it leaves the running group AND goes above the row that stopped before it,
+    // which is what separates "top of closed" from "wherever it was".
     await stop(c.id);
-    assertEquals(order(), made, "the second stop moved a row");
-    assertEquals(flags(), ["-", "+", "-"], "and only its own flag moved");
+    assertEquals(
+      rows(),
+      [b.id + "+", c.id + "-", a.id + "-"],
+      "the most recent stop is the top of closed",
+    );
 
-    // A CLICK ON A CLOSED ROW starts it again: the flag comes back, the row does not move.
+    // A CLICK ON A CLOSED ROW starts it and puts it ABOVE the one still running.
     await click(a.id);
-    assertEquals(order(), made, "restarting it moved a row");
-    assertEquals(flags(), ["-", "+", "+"], "and its flag is back");
-    // A click on a RUNNING row: nothing at all (the no-op half is also pinned by the test above).
+    assertEquals(
+      rows(),
+      [a.id + "+", b.id + "+", c.id + "-"],
+      "a clicked closed row starts, at the top",
+    );
+    // A click on a RUNNING row that is not on top: nothing moves.
     await click(b.id);
-    assertEquals(order(), made, "a click on a running row moved a row");
-    assertEquals(flags(), ["-", "+", "+"], "nor did it change a flag");
+    assertEquals(
+      rows(),
+      [a.id + "+", b.id + "+", c.id + "-"],
+      "a click on a running row moves nothing",
+    );
 
     // A ROOT THAT ENDS ON ITS OWN is a stop with nobody clicking: its session is still open, and it cannot
-    // be sent to, so it is not running — and the row is drawn with the flag off, where it stands.
+    // be sent to, so it is not running — and it goes to the top of closed, above c, which stopped earlier.
     const root = f.reg.sessions.get(b.id)!.agent!.rollout.root!;
     await root.stop();
-    // Waited on the FLAG, not on a position, so a registry that fails to notice the ending fails the
-    // assertions below with the flags it chose rather than timing out.
+    // Waited on the GROUP, not on the position, so a registry that fails to stamp the ending fails the
+    // assertion below with the order it chose rather than timing out.
     const runningOf = (id: string) => f.reg.list().find((r) => r.id === id)!.running;
     await until("b's ending to be seen", () => !runningOf(b.id), () => rows().join(" "));
-    assertEquals(order(), made, "a root that ended on its own moved a row");
     assertEquals(
-      flags(),
-      ["-", "-", "+"],
-      "its flag is off, which is how the panel shows the ending",
+      rows(),
+      [a.id + "+", b.id + "-", c.id + "-"],
+      "a root that ends on its own is a stop",
     );
-    // And a click on it STARTS it again — a fresh session over the same conversation — rather than handing
-    // back the dead one.
+    // And a click on it STARTS it again — a fresh session over the same conversation — rather than
+    // handing back the dead one.
     await click(b.id);
-    assertEquals(order(), made, "restarting the dead root moved a row");
-    assertEquals(flags(), ["-", "+", "+"], "and its flag is back");
-    assert(f.reg.sessions.get(b.id)!.agent!.rollout.root !== root, "with a new root");
+    assertEquals(
+      rows(),
+      [b.id + "+", a.id + "+", c.id + "-"],
+      "a click on a dead root restarts it",
+    );
     assert(f.reg.sessions.get(b.id)!.agent!.rollout.root !== root, "with a new root");
   });
-});
-/**
- * TWO SESSIONS, AND THE ROWS DO NOT TRADE PLACES (Xiaohu, 2026-10-10): "当两个 session 同时工
- * 作的时候，右边的 session selector ... 在两个 session 间跳来跳去 ... chat 面板与 app 面板稳定在当前
- * session".
- *
- * THE PANEL IS A LIST A PERSON AIMS A CURSOR AT, so its order is an ANSWER rather than a picture of the
- * moment: two rows must not be able to swap because a process came up or went away. This is the same claim
- * the two tests above make about a turn and a click, asked of the one thing that still moved a row -- the
- * LIVENESS of the session itself.
- *
- * Asserted as ORDER plus the CURRENT row's index, and the index is the mark: `drawPanel` draws `.here` on
- * the row whose id is the id the page is on, so a row that changes index is a mark that moves on screen
- * (the drawing itself is pinned in `loomd_panel_test.ts`, which is why nothing here touches the DOM).
- *
- * The session that is USED is the one created first, because that is the direction the old key got wrong:
- * a row only ever climbed, so the second-created row sat on top until the first one was started.
- *
- * MUTANTS, confirmed to fail this test (both runs): the key this replaced (`running ? [1, startedAt] :
- * [0, stoppedAt]` — the code the test was written against, and the run that wrote it), and liveness first
- * with the rest unchanged (`(y.running ? 1 : 0) - (x.running ? 1 : 0)`, then `created`): either one
- * puts a start on top.
- */
-Deno.test("panel order: using one of two sessions does not move a row, so the two cannot swap", async () => {
-  const f = await fixture();
-  try {
-    const a = await f.open("report-a");
-    const b = await f.open("report-b");
-    const ids = () => f.reg.list().map((r) => r.id);
-    const placeOf = (id: string) => f.reg.list().findIndex((r) => r.id === id);
-    // BOTH ROWS ARE CLOSED to begin with: a session that has just been created is not running yet, which
-    // is also the state every row comes back in after a loomd restart.
-    const order = ids();
-    const mark = placeOf(a.id);
-    assert(order.length === 2 && mark >= 0, "two rows, and the page's own row is one of them");
-    // THE CONVERSATION PAGE FOR `a` IS OPENED: the session starts, and its row must stay where it is.
-    await f.reg.open(a.id);
-    assertEquals(
-      ids(),
-      order,
-      "starting a session put its row somewhere else: the two rows swapped places on the panel",
-    );
-    assertEquals(placeOf(a.id), mark, "and the mark the panel draws on that row moved with it");
-    // THE OTHER ONE TOO, so this is the pair rather than one lucky direction.
-    await f.reg.open(b.id);
-    assertEquals(ids(), order, "starting the other session swapped them again");
-    // AND THE TRANSITIONS THE OTHER WAY: a stop is a transition out of the running group too.
-    await f.reg.close(a.id);
-    assertEquals(ids(), order, "a stop moved a row: the two swapped places on the panel");
-    await f.reg.close(b.id);
-    assertEquals(ids(), order, "and so did the second stop");
-    assertEquals(placeOf(a.id), mark, "the mark is still on the same row, at the same place");
-  } finally {
-    await f.cleanup();
-  }
 });
 /**
  * ONLY A REAL NAVIGATION STARTS A WORKSPACE. The page route starts a closed one (37f7216), which makes a load
@@ -728,18 +675,21 @@ Deno.test("page route: a prefetch or prerender starts nothing, a navigation star
   });
 });
 /**
- * A RESTART IS NOT A RESHUFFLE. loomd keeps only a list of paths, so a restarted panel used to come back in
- * index order with every row at zero — which is why a session was once stamped from the last write to its own
- * conversation on disk, read ONCE when it was adopted. Since 2026-10-10 the panel's order is the session's
- * own beginning, carried IN THE ID: it survives a restart without reading anything, and it cannot move at all.
+ * ORDERING ACROSS A RESTART, and the other half of why it is not re-read per poll.
  *
- * What the disk seed used to decide is decided by the id now, so the load-bearing half of this test is the
- * negative one: activity on the disk — a CLI appending in that folder, or that session's own agent saving a
- * turn — must not reorder the panel, neither just after a restart nor while loomd has been running all along.
+ * loomd keeps only a list of paths, so a restarted panel would come back in index order with every row at
+ * zero. The seed is the last write to the workspace's own conversation, read ONCE when the workspace is
+ * adopted: after a restart the order reflects disk activity, and from then on only a human opening one moves
+ * it. Reading it once is what makes that true — folding the disk time into every list() call, which is what
+ * the code did before, put a running agent's own saves back in charge of the order.
  *
- * MUTANT, confirmed to fail: key: [0, sess.created] (oldest first) — the first assertion is newest-first.
+ * After a restart every workspace is CLOSED — no session survives the process — so this is the closed group's
+ * order, and its key is the disk seed.
+ *
+ * MUTANTS: stoppedAt: 0 in adopt() fails the first assertion (the order becomes index order); folding
+ * Math.max(ws.stoppedAt, info.at) into list()'s key fails the second.
  */
-Deno.test("panel order: a restart keeps the order, which is the session's own beginning", async () => {
+Deno.test("panel order: a restart recovers the order from disk, and reads it once", async () => {
   const f = await fixture();
   try {
     const quiet = await f.open("never-talked-to");
@@ -749,11 +699,11 @@ Deno.test("panel order: a restart keeps the order, which is the session's own be
     assertEquals(
       after.list().map((r) => r.id),
       [chatty.id, quiet.id],
-      "the newest session is first, and a restart is not a reshuffle",
+      "a workspace with a conversation on disk outranks one with none: a restart is not a reshuffle",
     );
     assert(
       after.list().every((r) => !r.running),
-      "after a restart every row is drawn closed",
+      "after a restart nothing is running, so there is one group",
     );
     // A write while loomd is RUNNING is machine activity — the CLI appending in that folder, or that
     // workspace's own agent saving a turn — and the panel must not move under it.

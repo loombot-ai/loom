@@ -917,10 +917,16 @@ function drawPanel(rows, currentId) {
     return;
   }
   for (var i = 0; i < rows.length; i++) {
-    // THE ROWS GO OUT IN THE ORDER THE SERVER SENT THEM, and nothing here reorders them (2026-10-10):
-    // Registry.list is the one that decides, and it decides by the session's own beginning. There used to
-    // be a line drawn where the rows stopped being running (the two groups the server sent), which is gone
-    // with the grouping: a divider can only be placed where the list is sorted by liveness.
+    // THE LINE between the running agents and the closed ones (Xiaohu, 2026-09-25). The server sends the
+    // rows running-first (Registry.list), so the line goes exactly where running turns false -- and only
+    // there, which is what leaves it out when either group is empty: a line under nothing is noise. No
+    // label: the dots already say which side is alive (filled above, hollow or red below).
+    if (i > 0 && rows[i - 1].running && !rows[i].running) {
+      var gap = document.createElement('div');
+      gap.className = 'wsgap';
+      gap.setAttribute('role', 'separator');
+      list.appendChild(gap);
+    }
     list.appendChild(panelRow(rows[i], rows[i].id === currentId));
   }
   if (hadFocus) panelRefocus(list, hadFocus);
