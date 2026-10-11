@@ -265,6 +265,11 @@ export function toAnthropic(
           try {
             input = JSON.parse(raw || "{}");
           } catch {
+            // NOT the case `openai.ts` `parseCompletion` answers: this is the REPLAY fold, so nothing read
+            // here is ever executed, and `tool_use.input` must be an OBJECT — the alternative to `{}` is
+            // dropping the block, which orphans its `tool_result` and is refused. A transcript written by
+            // this version cannot hold a truncated string anyway: such a call is answered as it arrives
+            // (`types.ts` `ToolCall.unparsed`) and stored as `{}`.
             input = {};
           }
         }

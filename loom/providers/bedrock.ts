@@ -429,6 +429,11 @@ export function toConverse(
           try {
             input = JSON.parse(raw || "{}");
           } catch {
+            // NOT the case `openai.ts` `parseCompletion` answers: this is the REPLAY fold, so nothing read
+            // here is ever executed, and a Converse `toolUse.input` must be an OBJECT — the alternative to
+            // `{}` is dropping the block, which orphans its `toolResult` and is refused. A transcript
+            // written by this version cannot hold a truncated string anyway: such a call is answered as it
+            // arrives (`types.ts` `ToolCall.unparsed`) and stored as `{}`.
             input = {};
           }
         }

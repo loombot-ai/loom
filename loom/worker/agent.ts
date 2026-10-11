@@ -4,7 +4,7 @@
 // All output goes ONE way: whatever its repls produce lands in this worker's OWN
 // input queue as `output` messages, and an exec's tool result carries only metadata.
 // So there is one buffer here, not two — the public one its parent drains at handoff.
-import type { ChatMessage, Provider } from "../providers/types.ts";
+import type { ChatMessage, Provider, ToolCall, UnparsedArguments } from "../providers/types.ts";
 import { NONSTREAM_TURN_MS, withTurnDeadline } from "../providers/retry.ts";
 import { ContentRefusal, ProviderRejection, refusalNotice } from "../providers/rejection.ts";
 import { attachmentsInTranscript } from "../providers/attachment_cap.ts";
@@ -458,6 +458,31 @@ export function render(m: Message): ChatMessage {
   // information.
   const head = `[loom] ${m.worker}:${m.name} ${why}\n`;
   return { role: "user", content: [{ type: "text", text: head }, ...m.blocks] };
+}
+
+/**
+ * What the model is told when a call's `arguments` did not parse — the ONE answer such a call ever gets.
+ *
+ * It has to be ACTIONABLE, because nothing in the model's own turn says "the JSON you are writing is about
+ * to be cut off": the truncation is the provider's output limit (or a stream that died), invisible from the
+ * inside. So the tool, the characters that actually arrived, the parser's own words and `finish_reason` are
+ * all named, and the last sentence is the action — the same call again, in smaller pieces.
+ */
+function truncatedArguments(name: string, un: UnparsedArguments): string {
+  return `[loom] ${name}: the provider's arguments for this call were TRUNCATED — ${un.raw.length} ` +
+    `characters of JSON arrived and could not be parsed (${un.error}). NOT run, and no argument was ` +
+    `guessed: send the call again in smaller pieces, since a long file body, command or string is what ` +
+    `overruns the limit.` +
+    finishSaid(un);
+}
+
+/** `finish_reason` in the words the model needs: `length` is the one that says what to do differently. */
+function finishSaid(un: UnparsedArguments): string {
+  if (!un.finishReason) return "";
+  if (un.finishReason === "length") {
+    return " `finish_reason` was `length`: the model's output limit was reached mid-call.";
+  }
+  return ` finish_reason: ${un.finishReason}.`;
 }
 
 export class AgentWorker extends Worker {
@@ -1490,6 +1515,9 @@ export class AgentWorker extends Worker {
             tool_calls: turn.toolCalls.map((c) => ({
               id: c.id,
               type: "function",
+              // `{}` for a call that did not parse (`ToolCall.unparsed`): this message is REPLAYED
+              // verbatim (`openai.ts` `toMessages` passes `tool_calls` through), so it has to be JSON a
+              // provider accepts — and the tool result answering the call is where the truncation is said.
               function: { name: c.name, arguments: JSON.stringify(c.arguments) },
             })),
           }
@@ -1936,9 +1964,7 @@ export class AgentWorker extends Worker {
     return true;
   }
 
-  async #dispatch(
-    call: { id: string; name: string; arguments: Record<string, unknown> },
-  ): Promise<ChatMessage> {
+  async #dispatch(call: ToolCall): Promise<ChatMessage> {
     // `blocks` is how a returned VALUE rides back with its own call: a tool result is a content
     // array, so an image can travel in it exactly as it can in a message.
     //
@@ -1957,6 +1983,13 @@ export class AgentWorker extends Worker {
           tool_call_id: call.id,
           content: [...blocks, { type: "text" as const, text }],
         };
+
+    // A CALL WHOSE ARGUMENTS DID NOT PARSE IS ANSWERED, NEVER RUN (`providers/types.ts`
+    // `ToolCall.unparsed`, set by `openai.ts` `parseCompletion`). This is the only place it can be
+    // honoured — everything below assumes `arguments` is the model's own object — and the check goes
+    // FIRST, because the schema check below would otherwise refuse the call and blame the model for
+    // arguments it never wrote.
+    if (call.unparsed) return reply(truncatedArguments(call.name, call.unparsed));
 
     // A TABLE, not a switch: the key IS the tool name, so nothing maps one to the other. Typed
     // `Record<Native, …>`, which is the check that the schemas and the handlers stay in step — a tool

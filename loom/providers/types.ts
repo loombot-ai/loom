@@ -2,10 +2,42 @@ import type { AttachmentLimits } from "../repl/sendable.ts";
 // A Provider turns the running transcript + tool schemas into the next assistant
 // turn (text and/or tool calls). An empty toolCalls list ends the episode.
 
-interface ToolCall {
+/**
+ * A tool call the model made, as the agent runs it. `arguments` is an OBJECT, not the provider's JSON
+ * string, because the object is what the handler checks against its own schema (`worker/agent.ts`
+ * `NATIVE_ARGS`) before anything runs.
+ */
+export interface ToolCall {
   id: string;
   name: string;
   arguments: Record<string, unknown>;
+  /**
+   * Present ONLY when the provider sent an `arguments` string that did not parse. `openai.ts`
+   * `parseCompletion` is where it is set, because that is the one adapter that receives the arguments as
+   * TEXT — the Messages and Converse APIs return the input already decoded.
+   *
+   * **A call carrying this is NEVER RUN**, and `arguments` is `{}` only because the field has nowhere else
+   * to go: nothing may invent the half of the argument list that never arrived, or a tool needing no
+   * argument (`repl_list`, `wait`) would run on arguments the model never sent. `agent.ts` `#dispatch`
+   * ANSWERS such a call instead, which is what lets the session carry on — a call with no result at all is
+   * refused by the very next request (`rejection.ts` `NO_RESULT`).
+   */
+  unparsed?: UnparsedArguments;
+}
+
+/**
+ * What a provider's `arguments` string looked like when it could not be parsed: the model's JSON arrived
+ * CUT OFF, which is what the output-token limit and a stream that dies mid-argument produce. Kept as the
+ * EVIDENCE (the raw string, and the parser's own words with the position in them) and as the facts the
+ * model is told, so it can send the call again in smaller pieces instead of stalling.
+ */
+export interface UnparsedArguments {
+  /** What the provider sent, unchanged — and the only record of it: the transcript stores `{}` instead. */
+  raw: string;
+  /** The parser's own sentence, which is what names the position (`Unterminated string in JSON at …`). */
+  error: string;
+  /** `finish_reason`: `length` is the tell that this was the output limit and not something intermittent. */
+  finishReason?: string;
 }
 
 /**

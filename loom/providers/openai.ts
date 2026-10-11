@@ -15,7 +15,13 @@
 // receives one `AssistantTurn` and only the stall watchdog sees the deltas (`GenerateOptions.onEvent`).
 import OpenAI from "openai";
 import { OPENAI_LIMITS } from "./attachment_limits.ts";
-import type { AssistantTurn, ChatMessage, GenerateOptions, Provider } from "./types.ts";
+import type {
+  AssistantTurn,
+  ChatMessage,
+  GenerateOptions,
+  Provider,
+  UnparsedArguments,
+} from "./types.ts";
 import { ATTEMPTS, MidStreamError, StreamTruncatedError, withMidStreamRetry } from "./retry.ts";
 import { metaLine, withMetaLine } from "./tool_meta.ts";
 import {
@@ -391,6 +397,69 @@ export class OpenAIProvider implements Provider {
 }
 
 /**
+ * A tool call whose `arguments` did not parse AND cannot be ANSWERED — so the run stops here, saying why.
+ *
+ * The answer is the normal path (`UnparsedArguments`, and `#dispatch` in `worker/agent.ts`): the model is
+ * told what arrived and asked for the call again in smaller pieces. This is the one case with nothing to
+ * tell it — a call with no `id` can be given no `tool_call_id`, so no tool result can be paired with it,
+ * and a transcript holding a call and no result is refused by the very next request (`rejection.ts`
+ * `NO_RESULT`). Stopping is then correct; stopping on `Unterminated string in JSON at position 3147` and
+ * nothing else is not, which is why the message carries every fact a person needs: the provider, the tool,
+ * the characters that arrived, the parser's own words, and `finish_reason`.
+ */
+export class TruncatedToolCallError extends Error {
+  override name = "TruncatedToolCallError";
+  constructor(
+    readonly provider: string,
+    readonly tool: string,
+    readonly unparsed: UnparsedArguments,
+  ) {
+    super(
+      `${provider}: the tool call ${tool ? `\`${tool}\`` : "(no name)"} could not be answered. ` +
+        `Its \`arguments\` string (${unparsed.raw.length} characters) did not parse — ${unparsed.error} ` +
+        `— and the call carries no id, so no tool result can be paired with it` +
+        (unparsed.finishReason ? `; finish_reason: ${unparsed.finishReason}` : "") + ".",
+    );
+  }
+}
+
+/**
+ * The model's `arguments` STRING as the object the agent runs, or the reason it is not one.
+ *
+ * A BARE `JSON.parse` here was a crash and not a parse. An OpenAI-compatible endpoint assembles this
+ * string from streamed fragments that the MODEL wrote, so a long call that reaches the output limit — or a
+ * stream that dies mid-argument — arrives as JSON that stops mid-token, and the throw left the adapter,
+ * where `retry.ts` treats a provider error as FATAL by design. Measured 2026-10-11: `Unterminated string in
+ * JSON at position 3147`, and a worker parked on it (card t20261011-025145-e0e0).
+ *
+ * `{}` is deliberately NOT the fallback, though it is right where the other two adapters use it:
+ * `anthropic.ts` `toAnthropic` and `bedrock.ts` `toConverse` are the REPLAY fold, where a request is being
+ * rebuilt and nothing can execute, while THIS value is what the agent dispatches. `repl_list` and `wait`
+ * take no required argument, so a `{}` here is a VALID call that really runs — with arguments nobody sent.
+ * The call is marked instead, and answered with a tool result that says so.
+ */
+function argumentsOf(
+  raw: string,
+  finishReason?: string,
+): { arguments: Record<string, unknown>; unparsed?: UnparsedArguments } {
+  // A call with NO arguments is legal and arrives as `"{}"` (or `""`, which some servers send), so only a
+  // string with something in it can be a truncation.
+  if (!raw.trim()) return { arguments: {} };
+  try {
+    return { arguments: JSON.parse(raw) as Record<string, unknown> };
+  } catch (e) {
+    return {
+      arguments: {},
+      unparsed: {
+        raw,
+        error: e instanceof Error ? e.message : String(e),
+        ...(finishReason ? { finishReason } : {}),
+      },
+    };
+  }
+}
+
+/**
  * A chat completion — non-streamed, or assembled by `assembleCompletion` — as an `AssistantTurn`. The ONE
  * parser for both, so the turn cannot differ by transport.
  */
@@ -408,19 +477,26 @@ export function parseCompletion(res: Record<string, any>): AssistantTurn {
     reasoning_content?: string | null;
     reasoning?: string | null;
   };
+  // Read FIRST: `finish_reason` is what tells a call cut off at the output limit from one the model
+  // simply wrote wrong, and the refusal checks below read it too.
+  const finish = res.choices[0].finish_reason;
   const calls = (msg.tool_calls ?? []).map((tc) => {
     const fn = (tc as { function?: { name: string; arguments?: string } }).function;
-    return {
-      id: tc.id,
-      name: fn?.name ?? "",
-      arguments: JSON.parse(fn?.arguments || "{}"),
-    };
+    const name = fn?.name ?? "";
+    // THE ONE PLACE a provider's arguments are parsed out of TEXT, so the one place a TRUNCATED call can
+    // arrive. Marked rather than thrown, and never `{}`-ed into a runnable call (`argumentsOf`).
+    const { arguments: args, unparsed } = argumentsOf(fn?.arguments ?? "", finish);
+    // An unanswerable one is the exception, and it has to stop the run rather than take the conversation
+    // with it — see `TruncatedToolCallError`.
+    if (unparsed && !(typeof tc.id === "string" && tc.id)) {
+      throw new TruncatedToolCallError("openai", name, unparsed);
+    }
+    return { id: tc.id, name, arguments: args, ...(unparsed ? { unparsed } : {}) };
   });
   // A REFUSAL, whatever the content: `content_filter` means "content was omitted due to a flag from our
   // content filters" (the client's own `finish_reason` doc), so what did arrive is not the answer. And
   // a message whose `refusal` is set with nothing else in it is the model declining — vLLM sends the key
   // as null on every message (measured), so only a non-empty string counts.
-  const finish = res.choices[0].finish_reason;
   if (finish === "content_filter") {
     throw new ContentRefusal("openai", "finish_reason: content_filter");
   }
