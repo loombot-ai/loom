@@ -372,6 +372,29 @@ interface Tunnel {
   /** True once a request the written page is built from failed for good; cleared when a page is written. */
   lostMidLoad: boolean;
   /**
+   * A SCRIPT THIS SHELL CARRIED FOR THE PAGE THAT IS ON SCREEN NEVER CAME BACK - and the one fact the
+   * inert guard acts on (see the ticker). `lostMidLoad` is the same kind of evidence kept for the banner's
+   * own sentence; this one is narrower (a `script` and nothing else) because the sentence it backs is a
+   * claim about the page's SCRIPT.
+   *
+   * SILENCE IS NOT THIS FACT, and the guard read silence as if it were. A page with nothing to say asks
+   * for nothing: the door signs nothing in when no key is stored, so its document is the ONLY request the
+   * shell carries for it (measured 2026-10-11, `.loom/evidence/relay_idle.ts`, real Chrome + real loomd: two
+   * document requests in 60s, both `dest: iframe`, and no other request at all). The shell
+   * wrote that page again twice and then gave up on it - the bottom banner saying its script had not
+   * started - while the page's own script was running and its code box was on screen. The panel pages
+   * escaped only because each happens to poll `/sessions` every 3s (measured: 20 requests per 60s on /
+   * /settings, 40 on a conversation page); a page whose timer stops - a hidden WebKit tab, where an
+   * interval stops and a chained timeout goes on, which is exactly the tick against exactly that poll
+   * (see the tick comment) - is written again while it is perfectly healthy (measured: 3 navigations of
+   * a conversation page in 45s with its poll suspended and its script running).
+   *
+   * CLEARED WHEN THIS SHELL SENDS THE FRAME SOMEWHERE (`showFrame`: another document is about to arrive)
+   * and NOT in `arrived`: a script that fails to load fails BEFORE the frame's load event, so clearing it
+   * at arrival would throw away the very failure this remembers.
+   */
+  lostScript: boolean;
+  /**
    * HOW MANY TIMES THE PAGE THIS SHELL IS SHOWING HAS ASKED FOR SOMETHING - the shell's one liveness signal
    * for it.
    *
@@ -381,9 +404,16 @@ interface Tunnel {
    * places a page's request can reach this shell: its `fetch` in the SHELL's window (the fetch shim, which is
    * what a page that IS the shell's document uses) and every request the worker carries here on behalf of the
    * FRAME (`answerWorker` - its scripts, its styles, its polls, and not the document itself, which is this
-   * shell pointing the frame at an address and says nothing about the page's script). Every page loomd serves polls
-   * the panel with `fetch` (its own script, on a 3s timer), so a page that has not asked for anything is a
-   * page whose script never started.
+   * shell pointing the frame at an address and says nothing about the page's script).
+   *
+   * WHAT IT IS NOT IS PROOF THAT A PAGE'S SCRIPT STARTED, though it was read that way until 2026-10-11. The
+   * panel pages do poll - `/sessions` every 3s from `/`, `/settings` and a conversation page alike
+   * (measured: 20 requests in 60s from `/` and from `/settings`, 40 from a conversation page) - but the door page asks for nothing at all and is fine, and a
+   * count of requests cannot tell a page with nothing to say from a page whose script never came. See
+   * `Tunnel.lostScript`: the evidence the guard acts on is a script that FAILED, and this count is what
+   * says whether the page has gone quiet around it. ONE EXCEPTION: a script that did not come back does not
+   * count as an ask (`answerWorker`), because a page asking for code it never gets is not a page whose script
+   * is running - and counting it would re-arm the guard with the very failure the guard is about.
    */
   pageAsks: number;
   /** `pageAsks` as of the last page that landed, and how many ticks in a row it has not moved. */
@@ -682,13 +712,17 @@ const PARTIAL_PAGE =
  * session to `/settings` and back, the page's script never ran at all (the shell was writing the page over
  * the live document, so its module had already been evaluated - see `freshScripts`, which is gone: a page in
  * a frame is a new document every time). Said on the banner, and the page is loaded again.
+ *
+ * WHAT PROVES IT IS A SCRIPT THAT DID NOT COME BACK, never the page's silence (2026-10-11): every page
+ * here has its own reason to be quiet, and the door page - the page a phone meets first - asks for
+ * nothing at all once it has landed and is perfectly healthy (measured). See `Tunnel.lostScript`.
  */
 const INERT_PAGE =
   "This page's own script has not started, so nothing on it is connected. Writing it again.";
 /** The same, once writing it again has been tried: a page this shell cannot bring alive is a reload. */
 const INERT_GAVE_UP =
   "This page's own script has not started, so nothing on it is connected. Reload the page.";
-/** How many ticks in a row a written page may ask for nothing before it is said and written again. */
+/** How many ticks of silence, with a script that never came back, before the page is said and written again. */
 const QUIET_TICKS = 8;
 /** How many times a page that never came alive is written again before the sentence becomes "reload". */
 const INERT_TRIES = 2;
@@ -712,12 +746,18 @@ async function answerWorker(held: Tunnel, req: WorkerRequest, port: MessagePort)
       headers: req.headers,
       body: req.body === null ? null : new Uint8Array(req.body),
     };
-    // THE PAGE IN THE FRAME IS ALIVE: everything it asks for arrives here - its modules, its styles, its own
-    // polls - and that, and not the tunnel's traffic, is what says its script started (see `Tunnel.pageAsks`).
-    // Its DOCUMENT is the exception: that request is this shell pointing the frame at an address, which says
-    // nothing at all about the page's script.
-    if (!framed) held.pageAsks++;
     const answer = await exchange(held, sent, req.target, false);
+    // WHAT CAME BACK DECIDES WHETHER THIS WAS THE PAGE ASKING AT ALL (`Tunnel.pageAsks`). Everything the
+    // page asks for arrives here - its modules, its styles, its own polls - and that, and not the tunnel's
+    // traffic, is what says its script started. Its DOCUMENT is the exception that is not about the page's
+    // script at all (`framed` above), and a SCRIPT THAT DID NOT COME BACK is the exception that says the
+    // opposite of alive: loomd's own module or a chunk a page loads later, 404 or 500 - the shell carries the
+    // request, so it is the only thing in the system that can see the answer. It therefore does NOT count as
+    // an ask, and it IS the evidence the ticker's guard acts on (`Tunnel.lostScript`). Counting it would
+    // re-arm the quiet clock and the leash with the failure itself, and a page whose module is missing would
+    // be written again every QUIET_TICKS forever - the one thing INERT_TRIES exists to stop.
+    if (req.dest === "script" && answer.status >= 400) held.lostScript = true;
+    else if (!framed) held.pageAsks++;
     port.postMessage({ t: "head", status: answer.status, headers: answer.headers });
     // A 401 IS AN INSTRUCTION, AND THIS SHELL IS THE ONLY THING THAT CAN FOLLOW IT. loomd answers an unpaired
     // browser with a sentence that says to open `/pairing` and type the six digits - and on a phone there is
@@ -744,6 +784,10 @@ async function answerWorker(held: Tunnel, req: WorkerRequest, port: MessagePort)
   } catch (err) {
     if (!cancelled) {
       port.postMessage({ t: "error", why: describe(err) });
+      // THE SAME RULE FOR A REQUEST THIS SHELL COULD NOT FINISH (see the note in the try above): a script the
+      // page asked for and did not get is not the page asking; anything else is.
+      if (req.dest === "script") held.lostScript = true;
+      else if (!framed) held.pageAsks++;
       if (BUILDING_KINDS.has(req.dest)) {
         held.lostMidLoad = true;
         draw(held);
@@ -794,6 +838,9 @@ function frameFor(held: Tunnel): LoomElement | null {
 function showFrame(held: Tunnel, target: string): void {
   const box = frameFor(held);
   if (box === null) return;
+  // ANOTHER DOCUMENT IS ABOUT TO ARRIVE, so what a script of the last one did is no longer evidence about
+  // this page (`Tunnel.lostScript`).
+  held.lostScript = false;
   held.showing = null;
   held.navigating = target;
   box.src = target;
@@ -937,6 +984,7 @@ export async function start(pairing: RelayPairing): Promise<void> {
     worker: false,
     unavailable: null,
     lostMidLoad: false,
+    lostScript: false,
     pageAsks: 0,
     quietAt: 0,
     quietTicks: 0,
@@ -1013,26 +1061,33 @@ export async function start(pairing: RelayPairing): Promise<void> {
         held.showing = want;
       }
     }
-    // THE OTHER SILENCE, and the one a reader cannot tell from a slow connection: a page that ARRIVED AND NEVER
-    // ASKED FOR ANYTHING. Every page loomd serves polls its own panel through `fetch` (its script, on a 3s
-    // timer), so a page that has not asked for anything in QUIET_TICKS ticks did not run its own script - and
-    // this shell, which answers every request the frame makes (`answerWorker`), is the only thing in the
-    // system that can notice. It is SAID on the shell's own line and the frame is sent to the page again -
-    // which is a real second chance, because the document it lands on is a NEW one, with an empty module map.
-    // Both stop after INERT_TRIES: a page that cannot come alive is not one to reload forever.
+    // THE OTHER SILENCE, and the one a reader cannot tell from a slow connection: a page that ARRIVED AND
+    // WHOSE OWN SCRIPT NEVER CAME. WHAT SAYS SO IS A FAILED SCRIPT AND NOT SILENCE - silence is what a page
+    // with nothing to say looks like as well, and this shell is the only thing in the system that sees the
+    // answer a page's own script came back with (`Tunnel.lostScript`, set in `answerWorker`). A page that has
+    // asked for nothing in QUIET_TICKS ticks AND lost a script is SAID on the shell's own line and the frame
+    // is sent to the page again - which is a real second chance, because the document it lands on is a NEW
+    // one, with an empty module map. Both stop after INERT_TRIES: a page that cannot come alive is not one to
+    // reload forever.
     if (held.showing !== null && client.ready) {
       if (held.pageAsks !== held.quietAt) {
         held.quietAt = held.pageAsks;
         held.quietTicks = 0;
         held.inertTries = 0;
         held.inertGaveUp = false;
-      } else if (++held.quietTicks >= QUIET_TICKS) {
-        held.quietTicks = 0;
-        if (held.inertTries < INERT_TRIES) {
-          held.inertTries++;
-          held.showing = null;
-        } else {
-          held.inertGaveUp = true;
+      } else {
+        held.quietTicks++;
+        // AND THE EVIDENCE IS WHAT ACTS. A page that has asked for nothing because it has nothing to say -
+        // the door page, a panel page whose timer a hidden tab stopped - is NOT a page whose script never
+        // started, and writing it again is how a reader loses their place (`Tunnel.lostScript`).
+        if (held.lostScript && held.quietTicks >= QUIET_TICKS) {
+          held.quietTicks = 0;
+          if (held.inertTries < INERT_TRIES) {
+            held.inertTries++;
+            held.showing = null;
+          } else {
+            held.inertGaveUp = true;
+          }
         }
       }
     }

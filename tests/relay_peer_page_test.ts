@@ -1308,6 +1308,29 @@ function scriptedPage(): StreamDoor {
   });
 }
 
+/**
+ * A PAGE WHOSE OWN SCRIPT IS MISSING: the document arrives and what it is built from does not. This is the
+ * failure the inert guard exists for, and the only one it may act on - a page that reaches for its own code
+ * and never gets it is a page whose script has not started, whether the 404 came from loomd or from a link
+ * that was cut (`relay/peer/main.ts`, `Tunnel.lostScript`).
+ */
+function pageWithAMissingScript(): StreamDoor {
+  return new StreamDoor({
+    door: (request) => {
+      const html = request.head.target === "/";
+      return Promise.resolve({
+        head: {
+          status: html ? 200 : 404,
+          headers: { "content-type": html ? "text/html; charset=utf-8" : "text/plain" },
+        },
+        body: (async function* () {
+          yield new TextEncoder().encode(html ? PAGE_WITH_SCRIPTS : "not here");
+        })(),
+      } as never);
+    },
+  });
+}
+
 /** The shell's own banner, over the frame: the one line of the shell a reader can still see behind it. */
 function bannerOf(rig: Rig): LoomElement | null {
   return (rig.page.document.getElementById as (id: string) => LoomElement | null)("loom-banner");
@@ -1348,27 +1371,30 @@ Deno.test("page: the shell writes no document of its own; a page is a navigation
 });
 
 /**
- * AND THE OTHER HALF OF THE SAME SILENCE: a page that ARRIVED AND NEVER ASKED FOR ANYTHING is said, written
- * again, and kept on a leash.
+ * A PAGE WHOSE OWN SCRIPT NEVER CAME BACK is said, written again, and kept on a leash.
  *
- * The markup of every loomd page ships the word `loading…` where its status line goes, and the page's own
- * script replaces it. A page whose script never started therefore LOOKS loaded and says nothing else, forever
- * - the one failure a reader cannot tell from a slow connection, and the shell is the only thing in the
- * system that can (it holds the tunnel the page would have had to ask through). Every page loomd serves polls
- * its panel through `fetch` (its own script, on a 3s timer), so "not one request since this page arrived" is
- * evidence - and the page is shown again, which is a real second chance: the frame navigates, and the document
- * it lands on is a NEW one with an empty module map, not the same document written over. A page that cannot
- * come alive is not reloaded forever.
+ * WHAT SAYS SO IS THE FAILED SCRIPT AND NOT THE SILENCE (2026-10-11). The markup of every loomd page ships
+ * the word `loading…` where its status line goes and the page's own script replaces it, so a page whose
+ * script never started LOOKS loaded and says nothing else, forever - but a page with nothing to say looks
+ * the same way, and that is not a guess: the door page asks for NOTHING after it lands and is perfectly
+ * healthy (measured on a real browser, `.loom/evidence/relay_idle.ts`: two document requests in 60s, both
+ * `dest: iframe`, and the shell wrote that page again twice and then gave up on it). The shell carries every
+ * request the frame makes, so it is the only thing in the system that sees the ANSWER a page's own script
+ * came back with - and a script that came back 404 (or not at all) is the one fact that means "this page's
+ * script has not started" (`Tunnel.lostScript`). The page is then shown again, which is a real second chance:
+ * the frame navigates, and the document it lands on is a NEW one with an empty module map, not the same
+ * document written over. A page that cannot come alive is not reloaded forever.
  *
  * MUTANTS, each confirmed to fail here: the sweep deleted (nothing said, nothing shown again), the SENTENCE
- * without the reload (`held.showing = null` removed), and the leash removed (reloaded every QUIET_TICKS
- * ticks forever instead of twice).
+ * without the reload (`held.showing = null` removed), the leash removed (reloaded every QUIET_TICKS ticks
+ * forever instead of twice) - and, on the other side, the guard acting on SILENCE alone, which the two tests
+ * below hold down: a page that asks for nothing, and a page that asked and then went quiet, are left alone.
  */
-Deno.test("page: a page that never asks for anything is said and shown again, and the leash holds", async () => {
+Deno.test("page: a page whose own script never came back is said and shown again, and the leash holds", async () => {
   const rig = await runPage({ record: RECORD });
   try {
     rig.pipe.open();
-    rig.device(scriptedPage()).attach();
+    rig.device(pageWithAMissingScript()).attach();
     await rig.everySecond();
     rig.land();
     assertEquals(
@@ -1376,14 +1402,17 @@ Deno.test("page: a page that never asks for anything is said and shown again, an
       true,
       "a page that has just arrived has nothing said about it",
     );
-    // NOT ONE REQUEST FROM THE PAGE: in this rig the page's script never runs, exactly as on the phone. The
-    // frame is landed each time the shell sends it there again, which is what a browser does.
+    // THE EVIDENCE: the page asked for its own script and did not get it. The frame is landed each time the
+    // shell sends it there again, which is what a browser does - and a browser asks for the script again in
+    // the new document, which is why the ask is repeated here.
+    assertEquals(await rig.ask("/assets/session.abc.js", "script"), 404, "the script is missing");
     let landed = rig.frame()!.navigations.length;
     for (let i = 0; i < 10; i++) {
       await rig.everySecond();
       if (rig.frame()!.navigations.length > landed) {
         landed = rig.frame()!.navigations.length;
         rig.land();
+        assertEquals(await rig.ask("/assets/session.abc.js", "script"), 404, "and again");
       }
     }
     assertEquals(bannerOf(rig)?.hidden, false, "the banner says it");
@@ -1398,6 +1427,7 @@ Deno.test("page: a page that never asks for anything is said and shown again, an
       if (rig.frame()!.navigations.length > shownAgain) {
         shownAgain = rig.frame()!.navigations.length;
         rig.land();
+        await rig.ask("/assets/session.abc.js", "script");
       }
     }
     assertEquals(
@@ -1406,6 +1436,58 @@ Deno.test("page: a page that never asks for anything is said and shown again, an
       "it stops loading a page that will not come alive",
     );
     assertStringIncludes(bannerOf(rig)?.textContent ?? "", "Reload the page");
+  } finally {
+    rig.restore();
+  }
+});
+
+/**
+ * AND THE OTHER SIDE OF THE SAME GUARD, which is the bug these two tests were written for (2026-10-11): a
+ * page that asks for NOTHING is not a page whose script never started.
+ *
+ * It is not a hypothetical page. The door signs nothing in when no key is stored, so it makes no request at
+ * all after it lands - and with silence read as death the shell wrote it again, twice, and then said on the
+ * banner that its script had not started, while its script was running and its code box was on screen
+ * (measured on a real browser with a real loomd: `.loom/evidence/relay_idle.ts`, two document requests in 60
+ * seconds and nothing else). A phone meets that page first.
+ */
+Deno.test("page: a page that asks for nothing at all is left alone - silence is not a missing script", async () => {
+  const rig = await runPage({ record: RECORD });
+  try {
+    rig.pipe.open();
+    rig.device(answeringPage([])).attach();
+    await rig.everySecond();
+    rig.land();
+    for (let i = 0; i < 20; i++) await rig.everySecond();
+    assertEquals(rig.frame()!.navigations, ["/"], "the page is never written again");
+    assertEquals(bannerOf(rig)?.hidden, true, "and nothing is said about it");
+    assertEquals(rig.page.body.dataset.relayWrites, "1", "one page shown, and only one");
+  } finally {
+    rig.restore();
+  }
+});
+
+/**
+ * THE SAME SILENCE ON A PAGE THAT WAS WORKING: it asked, and then its timer stopped. That is what a hidden
+ * WebKit tab does to an interval (relay/peer/main.ts, the tick comment: seven fires and then nothing, while
+ * a chained timeout goes on) - the shell's tick against the panel's poll - and the page is perfectly alive.
+ */
+Deno.test("page: a page that asked and then went quiet is left alone - a hidden tab is not a dead page", async () => {
+  const rig = await runPage({ record: RECORD });
+  try {
+    rig.pipe.open();
+    rig.device(answeringPage([])).attach();
+    await rig.everySecond();
+    rig.land();
+    assertEquals(
+      await rig.ask("/sessions", ""),
+      200,
+      "the page's script is running: it asks for something",
+    );
+    for (let i = 0; i < 20; i++) await rig.everySecond();
+    assertEquals(rig.frame()!.navigations, ["/"], "and it is not written again for going quiet");
+    assertEquals(bannerOf(rig)?.hidden, true, "nothing is said about it");
+    assertEquals(rig.page.body.dataset.relayWrites, "1", "one page shown, and only one");
   } finally {
     rig.restore();
   }
