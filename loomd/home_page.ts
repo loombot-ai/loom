@@ -16,7 +16,7 @@
 // directory is: a page source is a template literal, and a stray backtick or interpolation ends the string
 // and makes everything after it unparseable. The big literal is the LAST thing in the file.
 import { PANEL_JS, panelHtml, SHELL_CSS } from "./web.ts";
-import { ICON_LINKS, menuMark } from "./brand_icon.ts";
+import { ICON_LINKS, menuMark, navMark } from "./brand_icon.ts";
 
 // THE SHEET IS NOT HERE: `/` is styled by the same SHELL_CSS the conversation page is (`loomd/web.ts`), so
 // the theme, the panel, the chrome and this page own controls are ONE string. A second sheet is a second
@@ -73,9 +73,17 @@ export function homePage(workdir: string): string {
 </div>
 <main id="home">
 <section class="welcome">
-<h1>welcome to loom</h1>
-<p>An agent that writes code to act. Send the first thing you want to work on and it starts a session —
-your message is the session name in the list, and everything after it goes in that one conversation.</p>
+<!-- THE MARK, AND THE SAME SENTENCE THE HOME PAGE OPENS WITH (Xiaohu, 2026-10-11). The page had no loom mark
+     of its own: the one in the top row belongs to the list control, so the first thing a person reads here
+     said nothing about which product it is. navMark() is the mark painted for a DOCUMENT -- currentColor kept,
+     no baked-in ink -- so it takes the h1 colour and moves with the theme; the favicon form would pin it to
+     the light-strip colour and go invisible on a dark page. The sentence is the home page own lede verbatim,
+     because one product should introduce itself the same way in both places; what FOLLOWS it is this page
+     alone: how the first message becomes the session. -->
+<h1><span class="mark">${navMark()}</span>welcome to loom</h1>
+<p>An intuitive, productive coding agent. Tools, memory, long-running jobs and browser use all work the way
+you would expect. Send the first thing you want to work on and it starts a session — your message is the
+session name in the list, and everything after it goes in that one conversation.</p>
 </section>
 <h2>start a session</h2>
 <!-- WHAT THIS SESSION MAY TOUCH, said before it starts rather than discovered afterwards. THE DIRECTORY IS

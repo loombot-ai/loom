@@ -564,6 +564,11 @@ main h2 { font-size:var(--fs-ui); letter-spacing:.06em; text-transform:uppercase
    heading is the body's own size and bold, which is the only emphasis it needs. */
 .welcome h1 { font-size:var(--fs-body); text-transform:none; letter-spacing:0; color:var(--fg); margin:0 0 var(--sp-2) }
 .welcome p { color:var(--dim); margin:0; max-width:62ch }
+/* THE MARK IN THE GREETING (Xiaohu, 2026-10-11). Sized in em so it is the h1 own size and moves with the type
+   scale, nudged down so it sits on the text baseline rather than floating above it. It paints in
+   currentColor, which is the h1 colour -- so it is visible in both themes without a rule of its own. */
+.welcome h1 .mark { display:inline-flex; align-items:center; margin-right:.5em; vertical-align:-.12em }
+.welcome h1 .mark svg { width:1.15em; height:1.15em; display:block }
 /* The workspace column starts under the tab row, as the app panel does (see #tabs), and it does so at every
    width: on a phone it is the drawer (the media query below), and a fixed box has to be told where the row
    ends, since nothing in flow can push it. */
