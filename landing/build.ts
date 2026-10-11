@@ -79,7 +79,10 @@ function parseArgs(argv: string[]): Args {
 
 const enc = new TextEncoder();
 async function sha256(bytes: Uint8Array): Promise<string> {
-  const d = await crypto.subtle.digest("SHA-256", bytes);
+  // `new Uint8Array(bytes)` IS FOR THE TYPE, NOT THE VALUE: `digest` wants BufferSource, and what
+  // `Deno.readFile` hands back is a `Uint8Array<ArrayBufferLike>`, which is not one. Same line
+  // tools/package.ts and tools/viewer_page_probe.ts take.
+  const d = await crypto.subtle.digest("SHA-256", new Uint8Array(bytes));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 const short = (h: string) => h.slice(0, 16);
@@ -87,7 +90,7 @@ const short = (h: string) => h.slice(0, 16);
 /** Every asset the page NAMES in its own HTML, as a path relative to the page. Anchors (#x) and full
  * URLs are not files and are listed separately: a snapshot is only as good as this list, so the script
  * derives it from the page's bytes rather than from a hand-written manifest that can fall behind. */
-function assetRefs(html: string): { files: string[]; skipped: string[] } {
+function assetRefs(html: string): { files: string[]; root: string[]; skipped: string[] } {
   const files = new Set<string>();
   const skipped = new Set<string>();
   const root = new Set<string>();
