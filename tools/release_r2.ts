@@ -13,6 +13,10 @@
  *
  * WHAT MAKES IT FAIL LOUDLY: its last act re-fetches every object from the PUBLIC host, anonymously, and
  * compares sha256 with the file on disk. Anything missing, or present as different bytes, exits non-zero.
+ * The set it checks is EVERY FILE IT UPLOADED, SHA256SUMS included -- a check over a narrower set than the
+ * reader fetches is a check that can go green over a broken release: on 2026-10-11 this script uploaded ten
+ * objects, verified those ten, and left SHA256SUMS out of the bucket entirely, which is the one file
+ * install.sh fetches first.
  *
  *   deno task release:r2 --version v0.2.0             publish that tag GitHub release's artifacts
  *   deno task release:r2 --version v0.2.0 --check     verify only: upload nothing
@@ -97,7 +101,7 @@ if (staging === "") {
   ]);
 }
 
-// ---- 2. what is on disk must be what SHA256SUMS says before anything is uploaded --------------------------
+// ---- 2. what is on disk must be what SHA256SUMS says, before anything is uploaded ------------------------
 const sumsPath = staging + "/SHA256SUMS";
 let sumsText = "";
 try {
@@ -127,11 +131,17 @@ if (sums.size === 0) {
   console.error("SHA256SUMS has no usable line");
   Deno.exit(1);
 }
-// SHA256SUMS cannot list itself, so it is the one file that is uploaded and NOT checked against the sums.
-const names = [...Deno.readDirSync(staging)].filter((e) => e.isFile && e.name !== "SHA256SUMS").map(
-  (e) => e.name,
-).sort();
+// EVERY FILE IS UPLOADED, SHA256SUMS included -- it is the first thing install.sh fetches. Only the
+// cross-check below excludes it, because a file cannot carry a line about itself.
+const names = [...Deno.readDirSync(staging)].filter((e) => e.isFile).map((e) => e.name).sort();
+// The digest each name must have in the bucket: its line in SHA256SUMS, or -- for SHA256SUMS itself -- the
+// bytes on disk, which is exactly what has to arrive.
+const digest = new Map<string, string>();
 for (const name of names) {
+  digest.set(name, sums.get(name) ?? await sha256(await Deno.readFile(staging + "/" + name)));
+}
+for (const name of names) {
+  if (name === "SHA256SUMS") continue;
   const want = sums.get(name);
   if (want === undefined) {
     console.error(name + " is in " + staging + " and not in SHA256SUMS");
@@ -149,9 +159,11 @@ for (const name of sums.keys()) {
     Deno.exit(1);
   }
 }
-console.log(names.length + " object(s) verified against SHA256SUMS");
+console.log(
+  names.length + " file(s), each verified against SHA256SUMS; " + names.length + " to publish",
+);
 
-// ---- 3. upload: artifacts, then the pointer LAST ---------------------------------------------------------
+// ---- 3. upload: artifacts and SHA256SUMS, then the pointer LAST -----------------------------------------
 if (!args.check) {
   for (const name of names) {
     console.log("  put " + args.version + "/" + name);
@@ -200,10 +212,10 @@ for (const name of names) {
     continue;
   }
   const got = await sha256(new Uint8Array(await r.arrayBuffer()));
-  if (got !== sums.get(name)) {
+  if (got !== digest.get(name)) {
     console.error(
       "  MISMATCH " + args.version + "/" + name + "\n    published " + got + "\n    on disk   " +
-        sums.get(name),
+        digest.get(name),
     );
     bad++;
   }
