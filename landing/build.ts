@@ -162,7 +162,7 @@ async function main() {
   const { files: refs, root: rootRefs, skipped } = assetRefs(html);
 
   // Whatever the page asks for by an absolute path must be something the DEPLOY provides at its root.
-  const PROVIDED_AT_ROOT = new Set(["theme.css"]);
+  const PROVIDED_AT_ROOT = new Set(["theme.css", "favicon.ico", "apple-touch-icon.png"]);
   for (const rel of rootRefs) {
     if (!PROVIDED_AT_ROOT.has(rel)) {
       throw new Error(
@@ -203,6 +203,11 @@ async function main() {
   const out = new Map<string, Uint8Array>(assets);
   out.set("index.html", indexBytes);
   out.set("theme.css", enc.encode(themeCss));
+  // THE BROWSER'S OWN REQUEST, ANSWERED FOR REAL. Every crawler and link unfurler asks for /favicon.ico
+  // whether or not the page names an icon, and on Pages anything this snapshot does not hold is the HTML
+  // page: a 200 with text/html in place of an icon. Same origin-less rule as theme.css -- it is a file at
+  // the root of the deploy, read from the app like every other asset.
+  out.set("favicon.ico", await readAsset(args.app, "favicon.ico"));
 
   // ---- 4. write it, or compare it (--check) ------------------------------------------------------
   if (args.check) {

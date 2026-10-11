@@ -1,7 +1,7 @@
 {
   "what": "a frozen snapshot of the loombot home page (a loom app) as a deployable static site",
   "generated_by": "landing/build.ts  (deno run -A landing/build.ts)",
-  "generated_at": "2026-10-10T22:06:32.946Z",
+  "generated_at": "2026-10-11T00:26:33.372Z",
   "do_not_edit": "dist/ is generated. Edit the app, then re-run the script. Content belongs to the app's agent.",
   "app_dir": "~/Workspace/loombot-ai/loom-hq/apps/loombot-homepage",
   "app_page_url_shape": "https://<host>/a/<ws>/app/loombot-homepage@homepage/",
@@ -28,14 +28,24 @@
       "sha256": "6143da5b04a8966725088183902973f3518c1432c58f8f3a68ca2689d3dbc168"
     },
     {
+      "path": "apple-touch-icon.png",
+      "bytes": 3249,
+      "sha256": "ad5cccaf471a5f95a543969e33e65c0ce88fb05c0c269850de69b3fc38f2c1ba"
+    },
+    {
+      "path": "favicon.ico",
+      "bytes": 1051,
+      "sha256": "426449926e043bf99679cfea2433dbfcd4f59a2f9fabdf1e1e565f7ee01e573f"
+    },
+    {
       "path": "icons/loombot.svg",
       "bytes": 706,
       "sha256": "5e1fa71cf180d339ce980ce6b878974eaa7d6828d62b8224ac18dce356cb945b"
     },
     {
       "path": "index.html",
-      "bytes": 25280,
-      "sha256": "8c138ba303920b64cc12119fb812b25521473245723d42cc6074ecdf373f722b"
+      "bytes": 25344,
+      "sha256": "c74971524b47497c50b1d1965ad60849ba758e4c6b22e4db20c64e8efc43c8c9"
     },
     {
       "path": "theme.css",
