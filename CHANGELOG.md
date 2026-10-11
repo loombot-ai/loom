@@ -1,6 +1,40 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 — 2026-10-11
+
+- **The transcript's dimmed lines dim with a colour now, so the top row covers them again.** Scroll the
+  transcript under loomd's top row and a result's meta line used to float ACROSS it while ordinary text was
+  covered — heard most on a phone. The row is `position:fixed` and FIRST in the body, and the page declares
+  no z-index anywhere (a test pins that zero), so it covers normal flow by document order alone; an `opacity`
+  below 1 is a STACKING CONTEXT and paints over it instead. The three rules that can sit inside the log — a
+  result's meta line, a notice's age, a queued item's line — now dim with `color-mix` against the page's own
+  background, which is the same pixels over an opaque background (`loomd/web_shell_css.ts`), and a regression
+  test refuses `opacity` in the transcript from here on.
+
+- **The tab wears the mark, and the menu button does too.** loomd's pages had no icon at all: a browser drew
+  its blank-document glyph and a phone's home screen had nothing to add. The icon is an inline `data:` URI
+  built from one constant (`loomd/brand_icon.ts`) and spliced into all four page heads, so there is no PNG
+  pipeline to keep in step; `apple-touch-icon` points at `https://loombot.ai/apple-touch-icon.png`, and the
+  ☰ in the menu button became the same mark, whose 16px ceiling is measured (at 18px the badge bites the
+  caret). The two status-row sentences that meant the same thing — the first connect and a dropped socket
+  coming back — are one sentence now, `connecting…`: the row called a socket "reconnecting" that had never
+  been open, which is what a phone saw the most.
+
+- **The relay's shell acts on a failed script, not on silence — a page that asks for nothing is not a dead
+  page.** An unpaired loomd page left open drifted into a false "the page is gone" notice after eight quiet
+  beats and was reloaded, because the shell read silence as evidence; a page waiting to be paired sends
+  nothing, by design. `Tunnel.lostScript` now records a script frame that could not be forwarded, and the
+  notice and the reload need BOTH that and the silence, so a page sitting quietly stays as it is. The shell is
+  served by the relay worker, so this took effect without restarting loomd.
+
+- **`install.sh` installs the release the bucket points at, and publishing proves the bytes arrived.** The
+  installer's version was a hard-coded default, so a release that forgot to edit it would hand every new
+  Linux user the OLD one, silently — the same shape as a `wrangler r2 object put` that writes to a local
+  bucket and still prints "Upload complete". The bucket root now carries a version-independent pointer,
+  `current`, which the installer reads and falls back from (to its built-in default) rather than failing when
+  it cannot be read. `deno task release:r2` is the publishing step: every artifact, then `SHA256SUMS`, then
+  the pointer LAST — and then every object is re-fetched from the public host and compared by sha256, which is
+  how the published 0.1.0 set turned out to be a DIFFERENT build from its GitHub release.
 
 - **An app page redials its own channel instead of asking to be reloaded.** Every app page said "the channel
   closed. Reload when loom is back." on the first dropped socket — heard most on a phone, where iOS silently
