@@ -337,7 +337,7 @@ button:disabled { opacity:.45; cursor:default }
    own -- it belongs to the ended rows above it rather than opening a section after them. */
 #agentcard .earlier { grid-column:1 / -1; color:var(--dim2); white-space:normal }
 /* THE MODEL THIS CARD IS ABOUT (Xiaohu, 2026-10-11): one line per SESSION, because the choice is resolved
-   per session and every agent of a run shares it -- a line per row would say the same thing N times and
+   per session, and a child that names no provider inherits its parent rather than the root; a line per row
    imply the rows could differ. Its own class rather than .earlier, whose name is about the rows the card
    does not draw; it spans the grid like that one and introduces nothing of its own. */
 #agentcard .model { grid-column:1 / -1; color:var(--dim2); white-space:normal }

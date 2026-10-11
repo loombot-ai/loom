@@ -1246,8 +1246,11 @@ export class Registry {
   /**
    * THE MODEL THIS SESSION RUNS ON, asked through the SAME door the greeting and the panel row use
    * (`sessionOptions`, resolved once per session and remembered). One answer for the whole session, because
-   * the choice is per session: every agent of a run shares it, and a card that said it per row would imply
-   * they could differ (Xiaohu, 2026-10-11). A session still running gets the choice it resolved with; one
+   * the choice is resolved per SESSION (Xiaohu, 2026-10-11): it is what the root, and any child that names
+   * no provider of its own, run on. A child MAY carry its own provider - `startWorker.agent` takes one, and
+   * a child that names none inherits its PARENT rather than the root (`tests/subagent_provider_test.ts`) - so
+   * this is the SESSION model, not a claim about every row a card draws. A session still running gets the
+   * choice it resolved with; one
    * that has stopped has already forgotten it, and this then answers what a RESTART would use, which is the
    * truth about that session. Empty when no such session is held.
    */

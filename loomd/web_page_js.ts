@@ -999,6 +999,9 @@ function drawAgents(ag, st, stalled, model) {
   // 的，所以显示一行就好，不要每个 agent 显示一行). It sits immediately ABOVE the compaction line on purpose:
   // that line is a cache-hit rate, and a hit rate is a fact about a model and its provider (the prompt cache
   // TTL and the window are theirs), so the number and the thing it is about are read together.
+  // A CHILD AGENT MAY RUN ON ANOTHER PROVIDER: startWorker.agent takes one, and a child that names none
+  // inherits its PARENT rather than the root (tests/subagent_provider_test.ts). This line is therefore the
+  // SESSION model - what the root runs on - and deliberately not a claim about every row above it.
   if (model) agentCard.appendChild(cell("model: " + model, "model"));
   const n = ag.compaction ? ag.compaction.count : 0;
   agentCard.appendChild(cell(

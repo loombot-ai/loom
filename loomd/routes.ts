@@ -631,8 +631,9 @@ export function serveRegistry(
     const session = registry.sessions.get(id)?.agent;
     const stalled = registry.stalled(id);
     // THE MODEL THE WHOLE SESSION IS ON, one line for the agent card rather than one per agent: the choice is
-    // resolved per SESSION (serve.ts sessionOptionsFor), so every agent of this run shares it. Absent when
-    // there is no session, which is this frame house rule for every field it may not have.
+    // resolved per SESSION (serve.ts sessionOptionsFor), and a child agent may name a provider of its own, so
+    // this is the session model rather than a claim about every agent below. Absent when there is no session,
+    // which is this frame house rule for every field it may not have.
     const model = registry.model(id);
     // `context` and `contextLimit` mirror what the CLI status row shows (`cli/status.ts`): the tokens the
     // LAST provider call paid for, against the window compaction fires inside. Read off the root's usage

@@ -81,7 +81,7 @@ export const COMMANDS: Command[] = [
       if (!root) return { text: "[loom] not started" };
       const out: string[] = [];
       // ONE LINE FOR THE WHOLE TREE (Xiaohu, 2026-10-11): the model is resolved per SESSION, so every worker
-      // in it shares one, and a line per worker would say the same thing N times. Same words as the loomd
+      // in it shares the root one -- a child may name its own provider -- and a line per worker would say it
       // page agent card, from the same field (`Session.spec`).
       out.push("model: " + ctx.session.spec);
       walk(root, out);
