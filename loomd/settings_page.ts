@@ -225,11 +225,12 @@ export function settingsPage(): string {
 </main>
 <!-- THE SCRIM AND THE PANEL, in the conversation page order and for the same reason: no z-index exists on
      either page, so document order is what paints the scrim over the content and the panel over the scrim.
-     THE MODEL'S DOOR IS LEFT OUT HERE (panelHtml's second argument): this IS the settings page, so a link
-     to it would be a control that appears to do nothing. The new-session link is the real one, because a
-     session starts on the home page. -->
+     THE MODEL'S DOOR IS DRAWN HERE, GREYED (Xiaohu, 2026-10-11: "同理，设置页面也可以保留按钮，只是变灰就好"). It
+     used to be left out, because a link to the page you are already on appears to do nothing -- but
+     omitting it cost the sidebar the one row that says WHERE you are, which is the same complaint the home
+     page fixed the same way. The new-session link stays the real one: a session starts on the home page. -->
 <div id="scrim"></div>
-${panelHtml('<a class="open" href="/">new session\u2026</a>', false)}
+${panelHtml('<a class="open" href="/">new session\u2026</a>', "here")}
 <script>
 ${PANEL_JS}
 // THE SAME LIST AS EVERY OTHER PAGE. PANEL_JS defines the renderer, the poll and the chrome, and starts
