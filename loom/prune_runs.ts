@@ -2,10 +2,12 @@
  * PRUNING A CONVERSATION'S RUN FOLDERS, AT STOP (Xiaohu, 2026-09-25; tracking:on-disk-layout).
  *
  * WHEN: when a session over a conversation STOPS - a loom session closing, and loomd closing each
- * session at shutdown (both go through Session.close). Never at start, and no daily pass.
- * Best-effort: bounded by a time budget (STOP_PRUNE_BUDGET_MS), and idempotent - every decision is
- * made from what is on disk, so a stop that never ran (SIGKILL, crash) or was cut short by the budget is
- * caught up by the next clean stop.
+ * session at shutdown (both go through Session.close) - and, for the SCRATCH ONLY, when one STARTS
+ * (`sweepRunScratch`, from `Session.open`). The RUN-FOLDER prune stays stop-only: it judges a
+ * conversation that a fresh start may not have yet. Best-effort: each half has its own budget
+ * (STOP_PRUNE_BUDGET_MS, SCRATCH_STOP_BUDGET_MS), and idempotent - every decision is read off the
+ * disk, so a stop that never ran (SIGKILL, crash) or was cut short by a budget is caught up by the
+ * next clean stop, or by the next start.
  *
  * THE RULE, per conversation folder <workdir>/.loom/sessions/<name>/run-*. A run is KEPT if ANY holds:
  *   1. "newest"  it is among the conversation's KEEP_NEWEST (10) newest runs;
@@ -25,6 +27,22 @@
  * true across a prune. A pruned run is a folder holding only that root/trace/; a run with no root
  * archive at all is removed entirely.
  *
+ * THE SCRATCH IS NOT THE RECORD, and it is swept by a rule of its own (Xiaohu, 2026-10-11, twice:
+ * 'loom 在退出的时候应该清理自己的 tmp folder，不要等 14 天'). A run's `tmp/` is its $TMPDIR
+ * (`loom/session.ts`), and the two are three orders of magnitude apart: one measured run held
+ * 1.02 GB / 13,016 files of scratch beside a 9.5 MB / 26 file record. The keep rules above are for the
+ * RECORD, and they used to hold the scratch with it - which is how GB-scale temp data came to be kept
+ * for the full KEEP_DAYS.
+ *
+ * So, at a clean stop and again at the next start: every run whose run.json names a process that is
+ * PROVABLY GONE loses its `tmp/`, whether or not the rules above keep the run itself. Three things are
+ * never a candidate: a run whose process is alive (one byte of a live run does not move, whatever else
+ * is true of it); a run with no readable run.json (nothing proves its process is gone, and reclaiming
+ * scratch is never worth a live run's scratch - note that such a run is nearly unreachable anyway, since
+ * `tmp/` only survives a run that was SIGKILLed, and such a run has the run.json it wrote at START); and
+ * a path the removal could not reach inside its budget, which is reported with its path and taken next
+ * time rather than held on to.
+ *
  * Only a conversation in the folder layout (<...>/.loom/sessions/<name>/conversation.jsonl) is judged:
  * a path-named conversation (--session ./notes.jsonl) shares its folder with whatever else is there.
  *
@@ -33,6 +51,7 @@
  */
 import { basename, dirname, join, resolve } from "@std/path";
 import { RUN_START_FILE } from "./layout.ts";
+import { removeWithinBudget } from "./tmpdir.ts";
 import type { FrontEnd } from "./worker/system_prompt.ts";
 
 export const KEEP_NEWEST = 10;
@@ -43,6 +62,24 @@ export const KEEP_DAYS = 14;
  * short. A stop with nothing to prune: 3-4 ms.
  */
 export const STOP_PRUNE_BUDGET_MS = 250;
+/**
+ * How long a stop may spend removing the SCRATCH of runs that are over - its own budget rather than a
+ * share of the one above, because judging a run is milliseconds and a GB of scratch is not.
+ *
+ * One second is the number `tmpdir.ts` gives the run's OWN scratch (TMP_REMOVE_MS) and the argument is
+ * the same: it is under STALL_MS (2 s, `shutdown.ts`), so a tidy-up can never be what makes a quit print
+ * 'still stopping'. MEASURED 2026-10-11 on this machine: 1,065 MB / 13,000 files went in 870 ms, so the
+ * case this rule exists for fits; what does not fit is named with its path and taken at the next start.
+ */
+export const SCRATCH_STOP_BUDGET_MS = 1000;
+
+/**
+ * How long a START waits for the same sweep before carrying on without it (the removal keeps going).
+ *
+ * The same number and the same argument as `tmpdir.ts` START_SWEEP_BUDGET_MS: a task run leaves through
+ * Deno.exit about 0.4 s after it starts, so a sweep nobody waits for never finishes in one.
+ */
+export const SCRATCH_START_BUDGET_MS = 300;
 
 const RUN_NAME = /^run-(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)/;
 const ARCHIVE = /^(compacted|quarantined)-\d+\.jsonl$/;
@@ -104,6 +141,24 @@ interface PruneResult {
   pruned: string[];
   bytes: number;
   /**
+   * Runs whose SCRATCH (`<run>/tmp`) was taken: every run whose process is provably gone, whether or
+   * not the rules above hold its RECORD. In a dry run: which WOULD be taken.
+   */
+  scratchSwept: string[];
+  /** Every run whose scratch was LEFT, with the reason - the claim a reader checks instead of trusting. */
+  scratchKept: { name: string; why: string }[];
+  /** Bytes the scratch would give back. A DRY RUN only: a real sweep does not size what it deletes. */
+  scratchBytes: number;
+  /** Paths a removal was still walking when its budget ran out: what a person can `rm -rf`. */
+  scratchLeft: string[];
+  /**
+   * Removals still running when this returned - the budget ran out, and the work does not stop for it.
+   * Returned so a TEST can await them instead of tripping the op sanitizer (`tmpdir.ts`).
+   */
+  scratchRemovals: Promise<void>[];
+  /** The budget the scratch sweep was given, for the report line. */
+  scratchBudgetMs: number;
+  /**
    * The folder is an ARCHIVED session — the path named an archive, not `conversation.jsonl` — so rules 1
    * to 3 are moot and only a LIVE run is kept (see `pruneRuns`).
    */
@@ -117,6 +172,13 @@ export interface PruneOptions {
   now?: number;
   budgetMs?: number;
   dryRun?: boolean;
+  /**
+   * Judge and prune RUN FOLDERS by the keep rules above. FALSE is the START sweep (`sweepRunScratch`):
+   * no conversation is there to judge rule 3 against, so nothing but scratch goes.
+   */
+  prune?: boolean;
+  /** How long the scratch sweep may take. Defaults to SCRATCH_STOP_BUDGET_MS. */
+  scratchBudgetMs?: number;
   /**
    * Liveness of a run's recorded process. Defaults to one ps snapshot, taken only if some run needs it.
    * Answers true when it cannot tell: a run that cannot be proved dead is kept.
@@ -234,6 +296,19 @@ async function processStarts(now: number): Promise<Map<number, number> | null> {
   }
 }
 
+/**
+ * Is there a DIRECTORY here? The one question the scratch pass asks before it needs a liveness answer,
+ * and `lstat` on purpose: a `tmp` that is a symlink is not a candidate, so nothing here can be talked
+ * into walking out of the run folder it was asked about.
+ */
+async function isDir(path: string): Promise<boolean> {
+  try {
+    return (await Deno.lstat(path)).isDirectory;
+  } catch {
+    return false;
+  }
+}
+
 /** Bytes under a path, not following links. */
 async function sizeOf(path: string): Promise<number> {
   let st: Deno.FileInfo;
@@ -297,6 +372,12 @@ export async function pruneRuns(
     runs: [],
     pruned: [],
     bytes: 0,
+    scratchSwept: [],
+    scratchKept: [],
+    scratchBytes: 0,
+    scratchLeft: [],
+    scratchRemovals: [],
+    scratchBudgetMs: opts.scratchBudgetMs ?? SCRATCH_STOP_BUDGET_MS,
     cutShort: false,
     elapsedMs: 0,
   };
@@ -313,13 +394,18 @@ export async function pruneRuns(
   // A `conversation.jsonl` that is GONE keeps the old refusal: rules 1 to 3 cannot be judged over a
   // conversation that is not there, so every run is kept and the caller is told why.
   const live = basename(resolve(conversation)) === CONVO;
-  if (live) {
+  // WHY THE RUN FOLDERS ARE NOT JUDGED, when they are not. It is NOT a reason to skip the scratch:
+  // nothing about a run's `tmp/` depends on the conversation, so a stop whose conversation was never
+  // written still takes the scratch of the runs that are over.
+  let unjudged: string | undefined;
+  if (live && opts.prune !== false) {
     try {
       Deno.statSync(conversation);
     } catch {
-      return done("no conversation file: rule 3 cannot be judged, so every run is kept");
+      unjudged = "no conversation file: rule 3 cannot be judged, so every run is kept";
     }
-  } else out.archived = true;
+  }
+  if (!live) out.archived = true;
   const names: string[] = [];
   try {
     for (const e of Deno.readDirSync(folder)) {
@@ -332,7 +418,11 @@ export async function pruneRuns(
   // RULE 3 IS ABOUT THE CONVERSATION. An archived session has none to keep a run for, and its compaction
   // archives survive a pruned run anyway (`doomed` keeps every `<run>/root/trace/*.jsonl`), so the whole
   // chain a person could still read stays.
-  const last = live ? lastRootCompactionRun(conversation, folder) : undefined;
+  // (Not read at all on a START sweep: a multi-megabyte conversation parsed for a rule the caller has
+  // switched off.)
+  const last = live && opts.prune !== false
+    ? lastRootCompactionRun(conversation, folder)
+    : undefined;
   if (last) out.lastCompaction = last;
   const newest = new Set(names.slice(-KEEP_NEWEST));
 
@@ -348,7 +438,13 @@ export async function pruneRuns(
   });
 
   // Oldest first: they are the ones most worth reclaiming if the budget runs out.
-  for (const name of names) {
+  //
+  // PASS 1, THE RECORD: the keep rules, and the whole run folder of a run none of them holds. Skipped
+  // entirely when the caller asked for the scratch alone (`sweepRunScratch`, the START sweep).
+  // (An EMPTY list is how the START sweep switches this pass off, which is why the flag is read once
+  // here rather than inside the loop.)
+  const judge = opts.prune === false ? [] : names;
+  for (const name of judge) {
     if (Date.now() > deadline) {
       out.cutShort = true;
       break;
@@ -402,18 +498,114 @@ export async function pruneRuns(
     out.bytes += verdict.bytes;
     if (out.cutShort) break;
   }
-  return done();
+
+  // PASS 2, THE SCRATCH: the `tmp/` of every run whose process is provably gone. ONE walk with two jobs,
+  // because a stop should pay for one ps snapshot rather than one per job (a ps is ~150 ms on this machine
+  // and the judging budget alone is 250 ms). Its OWN clock, started when it starts: judging a run is
+  // milliseconds and a GB of scratch is not, so a share of the same budget would cut the deletion off at
+  // nothing.
+  const scratchBudget = opts.scratchBudgetMs ?? SCRATCH_STOP_BUDGET_MS;
+  // THE CLOCK STARTS AT THE FIRST REMOVAL, not here: the one `ps` a liveness answer costs (~150 ms on
+  // this machine, over a second under load) is not the deleting being budgeted, and charging the one to
+  // the other is how a loaded machine would decide it had run out of time before it removed anything.
+  // It is taken at most once (`alive` keeps its snapshot), so every later removal starts from a full
+  // budget minus what the deletions before it spent.
+  let until = 0;
+  let spent = false; // the deadline has passed: every later run is REPORTED, none is started
+  for (const name of names) {
+    const dir = join(folder, name, "tmp");
+    // THE CHEAP QUESTION FIRST. Most runs have no scratch at all - their own stop took it - and a run
+    // with none must not cost a liveness answer, which is what keeps an ordinary stop free of the ps.
+    if (!(await isDir(dir))) continue;
+    const rec = readRunStart(join(folder, name));
+    if (!rec) {
+      out.scratchKept.push({ name, why: "no run.json: nothing proves its process is gone" });
+      continue;
+    }
+    if (await alive(rec)) {
+      out.scratchKept.push({ name, why: "its process (pid " + rec.pid + ") is alive" });
+      continue;
+    }
+    if (until === 0) until = Date.now() + scratchBudget;
+    if (spent || Date.now() >= until) {
+      // NOT STARTED, and deliberately not started as `removeWithinBudget(dir, 0)`: that races a zero
+      // timer and leaves the removal RUNNING, so a stop with a dozen over-budget runs would launch a
+      // dozen recursive deletes into a process that is about to exit.
+      spent = true;
+      out.scratchKept.push({ name, why: "the " + scratchBudget + " ms scratch budget ran out" });
+      out.scratchLeft.push(dir);
+      continue;
+    }
+    if (opts.dryRun) {
+      out.scratchSwept.push(name);
+      out.scratchBytes += await sizeOf(dir);
+      continue;
+    }
+    const { finished, removal } = await removeWithinBudget(dir, Math.max(0, until - Date.now()));
+    out.scratchRemovals.push(removal);
+    if (finished) out.scratchSwept.push(name);
+    else {
+      out.scratchLeft.push(dir);
+      out.scratchKept.push({ name, why: "still being removed when the budget ran out" });
+    }
+  }
+  return done(unjudged);
 }
 
-/** One line for the run's log, or undefined when there is nothing worth saying. */
+/**
+ * One line for the run's log, or undefined when there is nothing worth saying: what went, and - when
+ * something did not - the PATH it is still at, because a leftover a person can `rm -rf` is a note and one
+ * they cannot find is a leak (`tmpdir.ts`, and `shutdown.ts` PhaseEnd, which say the same about the run's
+ * own scratch).
+ */
 export function pruneLine(r: PruneResult): string | undefined {
-  if (r.pruned.length === 0 && !r.cutShort) return undefined;
-  return "[loom] pruned " + r.pruned.length + " old run(s) of " + r.folder +
-    " at stop (root archives kept) in " + r.elapsedMs + " ms" +
-    (r.archived ? "; an ARCHIVED session keeps no run but a live one" : "") +
-    (r.cutShort
-      ? "; cut short by the " + STOP_PRUNE_BUDGET_MS + " ms budget, the next stop continues"
-      : "");
+  const swept = r.scratchSwept.length;
+  if (r.pruned.length === 0 && !r.cutShort && swept === 0 && r.scratchLeft.length === 0) {
+    return undefined;
+  }
+  const parts: string[] = [];
+  if (r.pruned.length || r.cutShort) {
+    parts.push("pruned " + r.pruned.length + " old run(s) (root archives kept)");
+  }
+  if (swept) parts.push("removed the scratch (tmp/) of " + swept + " run(s) that are over");
+  if (r.scratchLeft.length) {
+    parts.push(
+      "could not remove the scratch of " + r.scratchLeft.length + " run(s) in the " +
+        r.scratchBudgetMs + " ms budget - left behind " +
+        r.scratchLeft.join(", ") + " (rm -rf to reclaim it, or the next start continues)",
+    );
+  }
+  if (r.cutShort) {
+    parts.push("cut short by the " + STOP_PRUNE_BUDGET_MS + " ms budget, the next stop continues");
+  }
+  // NO "at stop" IN IT: the START sweep writes through this same line, and a line that names the wrong
+  // moment is worse than one that names none.
+  return "[loom] " + r.folder + ": " + parts.join("; ") + " in " + r.elapsedMs + " ms" +
+    (r.archived ? "; an ARCHIVED session keeps no run but a live one" : "");
+}
+
+/**
+ * THE START SWEEP: the scratch of every run that is over, taken when a session OPENS.
+ *
+ * A run that was SIGKILLed never had a close, so its own stop never came and the record rules below are
+ * the only thing that would ever have looked at it - which, for a run the rules keep, means KEEP_DAYS of
+ * its GB-scale `tmp/` on disk (Xiaohu, 2026-10-11: 'loom 在退出的时候应该清理自己的 tmp folder，不要等 14
+ * 天'). This is the same walk with the keep rules switched OFF (`prune: false`): nothing is judged against
+ * a conversation that a fresh session may not have yet, and nothing but `tmp/` is removed.
+ *
+ * Bounded (`SCRATCH_START_BUDGET_MS`) and never fatal. Whatever the budget cut short keeps being removed
+ * in the background - the returned `scratchRemovals` are those promises, for a TEST to await - and what
+ * was not even started is in `scratchLeft`, which the caller reports.
+ */
+export function sweepRunScratch(
+  conversation: string,
+  opts: PruneOptions = {},
+): Promise<PruneResult> {
+  return pruneRuns(conversation, {
+    ...opts,
+    prune: false,
+    scratchBudgetMs: opts.scratchBudgetMs ?? SCRATCH_START_BUDGET_MS,
+  });
 }
 
 if (import.meta.main) {
@@ -440,6 +632,8 @@ if (import.meta.main) {
         "\n  runs " + r.runs.length + ", last root compaction in " +
         (r.lastCompaction ?? "(none)") +
         "\n  WOULD prune " + r.pruned.length + " run(s), " + (r.bytes / 1e6).toFixed(1) + " MB" +
+        "\n  WOULD remove the scratch (tmp/) of " + r.scratchSwept.length + " run(s), " +
+        (r.scratchBytes / 1e6).toFixed(1) + " MB" +
         " (judged in " + r.elapsedMs + " ms)",
     );
     for (const v of r.runs) {

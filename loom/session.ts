@@ -13,7 +13,13 @@ import { AGENT_LOG, mcpLogDir, rootAgentDir } from "./layout.ts";
 import { snapshotReply } from "./shown.ts";
 import { appendSession, readSession, runDir, stamp, trim, writeSession } from "./sessions.ts";
 import { writeTraces } from "./traces.ts";
-import { lastFrontEnd, pruneLine, pruneRuns, writeRunStart } from "./prune_runs.ts";
+import {
+  lastFrontEnd,
+  pruneLine,
+  pruneRuns,
+  sweepRunScratch,
+  writeRunStart,
+} from "./prune_runs.ts";
 import { appendLine } from "./start_notes.ts";
 import { Rollout, type RolloutOptions, type RolloutResult } from "./worker/rollout.ts";
 import { UNOWNED } from "./worker/bridge.ts";
@@ -313,6 +319,13 @@ export class Session {
     // under `root/`. Per RUN rather than per session, because a session spans every resume and
     // /restart while these describe one process — sharing a directory is what made each run
     // overwrite the last one's traces.
+    //
+    // AND THE SCRATCH OF RUNS THAT ARE OVER GOES AT THE START TOO, not only at a stop
+    // (`prune_runs.ts` sweepRunScratch). A run that is SIGKILLed runs no handler, so the next clean stop
+    // used to be the only door there was - and a conversation nobody reopened never got one. BEFORE this
+    // run's own folder exists, so nothing here can be looking at the run it is starting; bounded, and
+    // never fatal.
+    const scratchLine = file ? await Session.sweepOldScratchLine(file) : undefined;
     const run = runDir(file, opts.workdir);
     // THE RUN'S SCRATCH DIR IS *INSIDE* THE RUN — `<runDir>/tmp` — and it is made HERE, as the run starts
     // (2026-10-01). It is the same directory the `loom-run-…` folder used to be: granted to every repl,
@@ -323,6 +336,9 @@ export class Session {
     // what a dead run left is visible exactly where an operator already looks for that run.
     const tmpDir = join(run, "tmp");
     await Deno.mkdir(tmpDir, { recursive: true });
+    // What that sweep did is said in THIS run's log, which is where the stop's own prune line goes as
+    // well: one conversation, and the runs it has left behind.
+    if (scratchLine) appendLine(join(rootAgentDir(run), AGENT_LOG), scratchLine);
     // AT START, not at close with meta.json: a later stop's prune keeps a run whose process is alive
     // (`prune_runs.ts`, rule 4), and a crashed run's close never comes. Only with a conversation: that is
     // what a run folder is pruned beside, and #pruneIfNothingWasSaid removes it if nothing is said.
@@ -1392,6 +1408,22 @@ export class Session {
   }
 
   /**
+   * THE START-TIME SWEEP of this conversation's older runs' SCRATCH, as a line for this run's log - or
+   * undefined when it had nothing to say (`prune_runs.ts` sweepRunScratch has the rule and the budget).
+   * Never throws: a sweep that fails is a line, never a reason to refuse a session.
+   *
+   * Public rather than private only because `Session.open` is static and builds one: the object it
+   * becomes does not exist yet when the sweep is worth doing (before its own run folder does).
+   */
+  static async sweepOldScratchLine(file: string): Promise<string | undefined> {
+    try {
+      return pruneLine(await sweepRunScratch(file));
+    } catch (e) {
+      return "[loom] the start-time sweep of older runs' scratch failed: " + (e as Error).message;
+    }
+  }
+
+  /**
    * THE STOP-TIME PRUNE of this conversation's older runs (`prune_runs.ts` has the rule). A session that
    * STOPS is when it runs - a loom quit, and loomd closing each session at shutdown - bounded by
    * STOP_PRUNE_BUDGET_MS and never fatal: every decision is read off the disk, so whatever this skips or is
@@ -1401,8 +1433,14 @@ export class Session {
     const file = this.opts.sessionFile;
     if (!file) return;
     try {
-      const line = pruneLine(await pruneRuns(file));
+      const r = await pruneRuns(file);
+      const line = pruneLine(r);
       if (line) appendLine(join(rootAgentDir(this.opts.runDir), AGENT_LOG), line);
+      // A SCRATCH DIR THAT COULD NOT BE REMOVED IS NOT JUST A LINE IN A LOG. A stop is the last moment
+      // this process can say where it is, and `tmpdir.ts` sets the standard for a leftover: the PATH, on
+      // the way out, so a person can `rm -rf` it rather than go looking for it. Whatever else a budget
+      // cut short is caught by the next start (`sweepRunScratch`).
+      if (line && r.scratchLeft.length) console.error(line);
     } catch (e) {
       console.error("[loom] pruning old runs at stop failed: " + (e as Error).message);
     }
