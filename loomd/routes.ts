@@ -967,11 +967,14 @@ export function serveRegistry(
     // the state where a person is least able to tell why. loomd/theme.ts has the rest of the argument.
     if (path === "/theme.css" && req.method === "GET") return themeResponse();
 
-    // **NO ICON, AND NO 401 EITHER.** Every browser asks for /favicon.ico on its own, whether or not a page
-    // mentions one, and until now the answer was a 401 before login and the 404 below after -- one
-    // meaningless line in every console, on a page that is otherwise working (reported 2026-10-01). There is
-    // no icon to serve and none is wanted: the tab wears the title. So the answer is the empty one, and the
-    // browser stops asking for a day.
+    // **NO ICON, AND NO 401 EITHER.** Every page loomd serves now DECLARES its icon in the head, so a browser
+    // with an icon to follow does not come here at all -- measured over CDP 2026-10-10: with `<link
+    // rel="icon">` in the document, a session page's whole request list has no icon in it, not even
+    // /favicon.ico. What this route is for is the OTHER browser: one with no link to follow (anything that
+    // asked before the page was read), one that ignores an SVG data: icon, or a person who typed the URL. It
+    // used to be answered by a 401 before login and the 404 below after -- one meaningless line in every
+    // console, on a page that is otherwise working (reported 2026-10-01). So the answer is the quiet one, and
+    // the browser stops asking for a day. The ICON ITSELF is `brand_icon.ts`'s (a `data:` URI, four heads).
     //
     // ABOVE THE COOKIE GUARD, with `/theme.css` and for the same kind of reason: the connect page is a page,
     // the browser asks for its icon too, and a request that asks nothing and says nothing should not be

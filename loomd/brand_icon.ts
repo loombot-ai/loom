@@ -21,6 +21,22 @@
 // having taken control of the page - a first visit and a hundredth are the same, which is the case a route is
 // worst at. What it costs is bytes in the document, measured below rather than estimated.
 //
+// **THE INK IS TWO INKS, BECAUSE A TAB STRIP CAN BE DARK** (Xiaohu, 2026-10-10). The first version of this
+// file named one colour, and the canvas measurement then showed the mark was INVISIBLE on a dark strip: zero
+// light pixels, the ink and the strip both dark. The fix is a rule inside the SVG - the only place a favicon
+// can keep its own state, since it has no parent document - and it is preferred over a grey that is "just about
+// visible on both": the bare glyph is kept, and the light strip keeps the colour the art was authored with:
+//
+//     <style>@media (prefers-color-scheme: dark){svg{stroke:#ddddee}}</style>
+//
+// The light ink is loomd's OWN dark-theme body colour (`--fg`), so at night the mark is the colour of the text
+// it is drawn for rather than a new one. Nothing else is added: `color-scheme: light dark` on the root is NOT
+// needed (measured: identical pixels with and without it), and neither form runs any script.
+//
+// WHAT IF A BROWSER IGNORES THE RULE? The ink falls back to the root's own #141414, which is exactly the
+// behaviour of the one-ink version - a dark strip loses the icon and nothing breaks. That is the failure mode
+// this choice has, and it is also why the fallback is named on the ROOT and not inside the rule.
+//
 // WHAT IS CUT, AND WHAT IS NOT. The shape is the authored one entire. What comes off - `CUTS`, one line each -
 // is everything that is not the drawing: the author's `<!-- CODE IS ACTION -->` note, the `<title>` that names
 // the DRAFT, `role="img"` with its `aria-labelledby`, the newlines and the indent between elements, and the
@@ -28,20 +44,21 @@
 // INHERIT `currentColor` FROM, so that colour has to become the ink itself, and the ink used is the file's OWN
 // fallback: #141414, the colour this drawing was authored against. Nothing was chosen here.
 //
-// **THE ENCODING IS base64, AND THE MEASUREMENT IS THE REASON.** Percent-encoding was the expectation, and it
-// is MORE expensive on this payload - 22 bytes on the payload, 15 as a whole <link> - because the SVG is
-// quote-heavy and each of its twelve `"` costs three characters as `%22`:
+// **THE ENCODING IS base64, AND THE MEASUREMENT IS THE REASON.** Percent-encoding was the expectation, and
+// base64 is smaller here because the SVG is quote-heavy: each of its twelve `"` costs three characters as
+// `%22`, which is where the whole of base64's narrow win comes from:
 //
 //     the file as copied                                 706 bytes
 //     the drawing alone, after the strip                 272 bytes
-//     base64 of it                                       364 bytes
-//     percent-encoded instead                            386 bytes
-//     the whole <link> with base64                       436 bytes
-//     the whole <link> with percent-encoding             451 bytes
+//     the drawing plus the dark-scheme rule              343 bytes
+//     base64 of that                                      460 bytes
+//     percent-encoded instead (same drawing)              464 bytes
+//     the whole <link>, base64                            532 bytes
+//     the whole <link>, percent-encoded                   536 bytes
 //
-// Base64 also needs no escaping at all - no `#`, no `<`, no `"` to get wrong inside an attribute - which is
-// the same 15 bytes saying the same thing, and the reason this file encodes rather than leaving it to whoever
-// edits a head.
+// Base64 wins by four bytes now rather than fifteen - the rule is mostly characters percent-encoding leaves
+// alone - and it is still the choice, for the reason that has not changed: nothing in base64 needs escaping
+// inside an attribute.
 //
 // **THE HOME-SCREEN ICON IS NOT OURS** (Xiaohu, 2026-10-10): iOS does not read an SVG for a home screen, so a
 // PNG is needed, and loomd grows no PNG pipeline for it. The link names the landing page's own file at the
@@ -65,6 +82,21 @@ const STYLE = ' style="color:var(--loombot-icon-fg,#141414)"';
  * the same four things. Both forms strip it; the tab's form then changes one thing more (the ink), because
  * a favicon has no element to inherit `currentColor` from.
  */
+/** Where the rule goes: the root start tag's own end, never before it - an element in ATTRIBUTE position makes
+ * the document unparseable, which is how the first experiment with this measured two empty results. */
+const ANCHOR = 'stroke-linejoin="round">';
+const ICON_ROOT = 'stroke="#141414"';
+
+/**
+ * THE DARK STRIP, in the only place a favicon can hold state. Measured in Chrome 2026-10-10 as an EMBEDDED SVG
+ * IMAGE (the way a tab loads one), by counting the pixels a 32px raster puts on a strip of each colour:
+ * one ink - 111 dark pixels on white, and ZERO light pixels on #202124, the mark gone; this rule - 111 dark on
+ * white under the light scheme, and 123 LIGHT pixels on the dark strip under the dark one. `color-scheme: light
+ * dark` on the root changes nothing here (measured: identical pixels), so it is not added. A browser that
+ * ignores the rule keeps the root's ink: the icon is lost on a dark strip and nothing else changes.
+ */
+const DARK_STRIP_RULE = "<style>@media (prefers-color-scheme: dark){svg{stroke:#ddddee}}</style>";
+
 const CUTS: Array<[string | RegExp, string]> = [
   // The author's note about the drawing: it explains the DRAFT, and it is on every page that shows the mark.
   [/<!--[\s\S]*?-->/, ""],
@@ -107,12 +139,24 @@ export function navMark(): string {
 }
 
 /**
- * The mark as A TAB paints it: the row's form plus an INK, because there is no element up there to inherit
- * one from - and the ink is the file's OWN fallback, #141414, the colour this drawing was authored against.
- * Nothing was chosen here, and `tests/brand_icon_test.ts` asserts both halves of that sentence.
+/**
+ * The mark as A TAB paints it: the row's form plus an ink, because there is no element up there to inherit one
+ * from - the file's OWN fallback, #141414, the colour this drawing was authored against.
+ *
+ * AND PLUS THE ONE RULE A FAVICON NEEDS AND A ROW DOES NOT: a tab strip can be dark, and a favicon is the one
+ * drawing in this repository with no parent document to inherit a colour from and no page to restyle it - so
+ * the switch lives INSIDE the SVG, and nowhere else can carry it. The ink it switches to is loomd's own dark
+ * theme body colour; the light strip keeps the authored one.
  */
 export function faviconSvg(): string {
-  return stripped().replace('stroke="currentColor"', 'stroke="#141414"');
+  const drawn = stripped().replace('stroke="currentColor"', ICON_ROOT);
+  if (!drawn.includes(ANCHOR)) {
+    throw new Error(
+      "brand_icon: the mark's root no longer carries " + JSON.stringify(ANCHOR) +
+        ", so the dark-strip rule has nowhere to go - and a tab is where nobody would see it missing",
+    );
+  }
+  return drawn.replace(ANCHOR, ANCHOR + DARK_STRIP_RULE);
 }
 
 /** The `data:` URL a `<link rel="icon">` carries: the drawing, base64, and nothing to escape. */

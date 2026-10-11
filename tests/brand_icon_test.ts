@@ -62,7 +62,7 @@ Deno.test("a tab costs the page no request: the icon is a data: URI of the drawi
   assertStringIncludes(ICON_LINKS, url, "and the head's lines carry that URL");
 });
 
-Deno.test("the tab's icon has an ink of its own, because a favicon has no document to inherit from", () => {
+Deno.test("the tab's icon has an ink of its own, and a second one for a dark strip", () => {
   const svg = faviconSvg();
   assertStringIncludes(
     svg,
@@ -82,6 +82,40 @@ Deno.test("the tab's icon has an ink of its own, because a favicon has no docume
     assertEquals(svg.includes(gone), false, "not in a tab: " + gone);
   }
   assertEquals(/\n/.test(svg), false, "and no newlines: they are neither the drawing nor content");
+  // THE DARK STRIP: a rule inside the SVG, because a favicon is the one drawing here with no parent document
+  // and no page to restyle it. Asserted by POSITION as well as by presence: an element in attribute position
+  // (inside the root start tag) makes the whole document unparseable, which is how the first experiment with
+  // this measured two empty results rather than a wrong colour.
+  const rule = svg.slice(svg.indexOf("<style>"), svg.indexOf("</style>") + 8);
+  assertStringIncludes(
+    rule,
+    "@media (prefers-color-scheme: dark)",
+    "the switch is the media query, not a guess",
+  );
+  assert(
+    svg.indexOf("<style>") > svg.indexOf('stroke-linejoin="round">'),
+    "after the root start tag",
+  );
+  assert(svg.indexOf("<style>") < svg.indexOf("<path"), "and before the drawing");
+  // The ink it switches TO has to be light, and that is arithmetic rather than a comment.
+  const ink = /stroke:(#[0-9a-fA-F]{6})/.exec(rule)?.[1] ?? "";
+  const lum = parseInt(ink.slice(1, 3), 16) * 0.2126 + parseInt(ink.slice(3, 5), 16) * 0.7152 +
+    parseInt(ink.slice(5, 7), 16) * 0.0722;
+  assert(lum > 200, "the dark-strip ink is light: " + ink + " at " + Math.round(lum));
+  // `color-scheme: light dark` measured the SAME pixels here, so it is not carried; and no script: an SVG in a
+  // tab may not run one.
+  // (The RULE says `prefers-color-scheme`, so this asks about the ATTRIBUTE: `color-scheme` on the root
+  // measured the very same pixels as no attribute at all, so it is not carried.)
+  assertEquals(
+    / style="/.test(svg),
+    false,
+    "no style attribute on the root: measured, it changes nothing",
+  );
+  assertEquals(
+    svg.includes("<script"),
+    false,
+    "and no script, which a tab would refuse to run anyway",
+  );
   // The row's form is the one that keeps the author's DRESS, because there the colour MUST follow the theme:
   // the style is in the one copy of the art, and `navMark()` is what takes it off.
   assertStringIncludes(
@@ -91,25 +125,34 @@ Deno.test("the tab's icon has an ink of its own, because a favicon has no docume
   );
   assertEquals(navMark().includes("--loombot-icon-fg"), false, "and off in the string a page gets");
   assertEquals(navMark().includes(' style="'), false, "with the attribute, not the value alone");
+  assertEquals(
+    navMark().includes("prefers-color-scheme"),
+    false,
+    "a row needs no rule: it inherits from the row",
+  );
 });
-
 Deno.test("the encoding is the cheaper of the two, and this is what keeps it that way", () => {
   const svg = faviconSvg();
   const percent = '<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,' +
     svg.replace(/%/g, "%25").replace(/#/g, "%23").replace(/</g, "%3C").replace(/>/g, "%3E")
       .replace(/"/g, "%22").replace(/ /g, "%20") +
     '">';
-  // Measured 2026-10-10: 272 bytes of drawing -> 364 base64 -> 436 as a <link>, against 386 -> 451 percent.
+  // Measured 2026-10-10: the drawing is 343 bytes -> 460 base64 -> 532 as a <link>, against 464 -> 536
+  // percent-encoded. Base64's margin narrows to four bytes with the dark-strip rule in, and stays.
   const link = '<link rel="icon" type="image/svg+xml" href="' + faviconUrl() + '">';
   assert(
     link.length < percent.length,
     "base64 is the smaller <link>: " + link.length + " against " + percent.length,
   );
-  assert(faviconSvg().length < 300, "the drawing alone is 272 bytes: " + faviconSvg().length);
   assert(
-    ICON_LINKS.length < 600,
-    "and both head lines together stay under 600: " + ICON_LINKS.length,
+    faviconSvg().length < 400,
+    "the drawing plus the rule is 343 bytes: " + faviconSvg().length,
   );
+  assert(
+    ICON_LINKS.length < 650,
+    "and both head lines together stay under 650: " + ICON_LINKS.length,
+  );
+  assertEquals(link.length, 532, "the number the report gives: a <link> of 532 bytes");
 });
 
 Deno.test("the home-screen icon is the landing page's file, and loomd keeps no PNG pipeline of its own", async () => {
