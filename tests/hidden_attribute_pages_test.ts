@@ -210,8 +210,8 @@ Deno.test("app + phone pages: the six elements a script hides rest on the user a
       id: "loom-banner",
       markup: "phone",
       hides: [
-        ["relay/peer/main.ts", peerMain, "banner.hidden = true"],
-        ["relay/peer/page.js", PAGE_BUNDLE, "banner.hidden = true"],
+        ["relay/peer/main.ts", peerMain, 'banner.hidden = said === "";'],
+        ["relay/peer/page.js", PAGE_BUNDLE, 'banner.hidden = said === "";'],
       ],
     },
   ];
