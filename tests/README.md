@@ -39,6 +39,13 @@ described 6 of. It is now five test files over two fixtures, 80 tests unchanged:
 13 helpers that were scattered among the web tests) and `fixtures/loomd_registry.ts` (`fixture`,
 `withServer`, `SCOPE`, the CLI-written conversations).
 
+**The file itself is gone now (2026-10-10).** The split COPIED rather than moved, so it stayed on with 80
+of its 81 tests byte-identical to a copy in one of the five — and a change to one page file went on
+selecting all 81 of them. Those 80 came off it first (commit `ffddc7b`), which left the one test no other
+file had: `web top row: open-in-a-new-tab is one real link to the app on screen, hide beside it, and no tab
+carries an arrow` — page markup, needing no disk fixture. It moved into `web_app_test.ts` (now 20 tests),
+the file is deleted, and no test name was lost: the set of names the suite registers is unchanged.
+
 **Why `pinned together` stopped being a reason, measured.** This checkout is 143 commits ahead of
 `origin/main`, so `deno task test:changed` selects 114 of 159 test files whatever changes and cannot
 show the reach of anything; the probe below was run in a CLONE whose `origin/main` IS its own HEAD, with
