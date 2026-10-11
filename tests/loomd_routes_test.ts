@@ -514,17 +514,25 @@ Deno.test("routes: / is the page a session STARTS from — the welcome, the work
       assert(!home.body.includes(gone), "the picker is gone, so nothing mentions " + gone);
     }
 
-    // ONE ADDRESS, from this page, and it is the PANEL'S OWN: the model's door to /settings lives in the
-    // session list's markup, which every page interpolates, and it is the only href this page has - the page
-    // itself still links nowhere, because everything it offers is on it. (The phone's own door is one tap
-    // inside /settings now, so it is not a second link here.)
+    // TWO ADDRESSES, AND ONE OF THEM IS DELIBERATELY HARD TO FOLLOW (Xiaohu, 2026-10-11): the model door to
+    // /settings, which every page interpolates, and the new-session door -- the same row a conversation page
+    // carries, drawn DISABLED here because this IS the page it points at. He reported the vanishing row as
+    // confusing, so it stays: greyed, out of the tab order, and not a live link that would throw away a
+    // half-typed first message. Both halves are asserted, so it can neither disappear again nor come back
+    // live on the page it points at.
     const homeLinks = [
       ...new Set([...home.body.matchAll(/<a\b[^>]*?\shref="([^"#]+)"/g)].map((m) => m[1])),
     ];
     assertEquals(
       homeLinks,
-      ["/settings"],
-      "the panel's model link and nothing else: " + JSON.stringify(homeLinks),
+      ["/settings", "/"],
+      "the model door and the disabled new-session door, and nothing else: " +
+        JSON.stringify(homeLinks),
+    );
+    assertStringIncludes(
+      home.body,
+      'class="open current"',
+      "and that row is the DISABLED one, not the live door on the page it points at",
     );
 
     // `/open` is DELETED, not redirected. `redirect: "manual"` so a 303 is visible as itself rather than
@@ -745,10 +753,21 @@ Deno.test("routes: both pages reach the list the SAME way — a real button, a d
         html.indexOf("<script", html.indexOf('<div id="panel">')),
       )
         .replace(/\s+/g, " ").trim();
+    // THE OPENER IS PRESENT ON BOTH PAGES AND DIFFERS IN STATE (Xiaohu, 2026-10-11). It used to be REMOVED
+    // on `/`, and a door that vanishes is what he reported as confusing: the sidebar is where the eye looks
+    // for "where am I". So `/` shows the same door, greyed and not pressable, instead of no row at all.
+    // BOTH ENDS ARE ASSERTED, so neither "removed again" nor "live on the page that is already open" can
+    // come back by accident.
+    const DISABLED_DOOR =
+      '<a class="open current" href="/" aria-current="page" aria-disabled="true" tabindex="-1">new session…</a>';
     assertEquals(
       panelOf(home),
-      panelOf(conv).replace('<a class="open" href="/">new session…</a>', ""),
-      "the same panel, and the opener link is the only difference: `/` is the opener and links nowhere",
+      panelOf(conv).replace('<a class="open" href="/">new session…</a>', DISABLED_DOOR),
+      "the same panel, and the opener differs only in state: greyed on `/`, live on a conversation",
+    );
+    assert(
+      panelOf(home).includes(DISABLED_DOOR),
+      "`/` really carries the disabled door, not something else",
     );
   });
 });

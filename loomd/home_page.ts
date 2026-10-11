@@ -101,10 +101,17 @@ your message is the session name in the list, and everything after it goes in th
 </div>
 <!-- THE SCRIM AND THE PANEL, in the conversation page order and for the same reason: no z-index exists on
      either page, so document order is what paints the scrim over the content and the panel over the scrim.
-     panelHtml is the conversation page markup verbatim; the one thing it does not get is the new-session
-     link, because this page IS where a session starts. -->
+     panelHtml is the conversation page markup verbatim, INCLUDING the new-session door -- which this page
+     draws DISABLED rather than not at all (Xiaohu, 2026-10-11: "keep the button, and show it on the new
+     session page too, just greyed out"). Removing it made the sidebar lose the one line that says where you
+     are, which is what he reported as confusing; it is not pressable, and takes no focus, because a link
+     back here would throw away a half-typed first message -- and this page IS where a session starts. -->
 <div id="scrim"></div>
-${panelHtml("")}
+${
+      panelHtml(
+        '<a class="open current" href="/" aria-current="page" aria-disabled="true" tabindex="-1">new session…</a>',
+      )
+    }
 <script>
 ${PANEL_JS}
 // STARTING IS ONE REQUEST: the text, and nothing else. No directory is asked for and none could be used —

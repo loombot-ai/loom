@@ -139,6 +139,12 @@ export const PANEL_CSS = `
   background:var(--bg); color:var(--fg); border:1px solid var(--line-hover); border-radius:6px;
   font:inherit; font-size:var(--fs-ui) }
 #panel .open:hover { border-color:var(--fg) }
+/* THE THIRD STATE OF THE DOOR (Xiaohu, 2026-10-11). On the new-session page the same row is drawn DISABLED
+   instead of being removed: it keeps the sidebar answering "where am I", and it keeps the shape, the width
+   and the margin of the live door, so nothing around it moves between the two pages. It takes no focus
+   (tabindex="-1" on the markup) and no pointer, because pressing it could only discard what was typed. */
+#panel .open.current { color:var(--dim); border-color:var(--line-hover); opacity:.55; cursor:default;
+  pointer-events:none }
 /* THE RENAME MODAL, and why the field is out here rather than in the row (Xiaohu, 2026-10-02).
    THE MEASUREMENT. The in-row box was in the DOM, focused, and holding the right value, and it was
    UNREADABLE: Chrome and Safari both painted the row as a name-shaped field containing a bare "...". The
