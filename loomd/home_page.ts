@@ -77,13 +77,17 @@ export function homePage(workdir: string): string {
      of its own: the one in the top row belongs to the list control, so the first thing a person reads here
      said nothing about which product it is. navMark() is the mark painted for a DOCUMENT -- currentColor kept,
      no baked-in ink -- so it takes the h1 colour and moves with the theme; the favicon form would pin it to
-     the light-strip colour and go invisible on a dark page. The sentence is the home page own lede verbatim,
-     because one product should introduce itself the same way in both places; what FOLLOWS it is this page
-     alone: how the first message becomes the session. -->
+     the light-strip colour and go invisible on a dark page.
+
+     AND NOTHING AFTER THE LEDE (Xiaohu, 2026-10-11: "your message is the session name in the list, and
+     everything after it goes in that one conversation. 这句话真的有必要说吗?" -- no). It said three things
+     and two were already on the screen twice: the h2 above says start a session and the box placeholder says
+     "say something -- Enter starts the session", and "everything after it goes in that one conversation" is
+     what every conversation UI is. The one fact that is NOWHERE ELSE and changes what a person types -- the
+     first message becomes the session name, clamped to 48 characters or 7 words (loom/sessions.ts) -- is
+     discovered in the list a second later, and the page should say what it IS, not narrate what happens. -->
 <h1><span class="mark">${navMark()}</span>welcome to loom</h1>
-<p>An intuitive, productive coding agent. Tools, memory, long-running jobs and browser use all work the way
-you would expect. Send the first thing you want to work on and it starts a session — your message is the
-session name in the list, and everything after it goes in that one conversation.</p>
+<p>An intuitive, productive coding agent. Tools, memory, long-running jobs and browser use all work the way you would expect.</p>
 </section>
 <h2>start a session</h2>
 <!-- WHAT THIS SESSION MAY TOUCH, said before it starts rather than discovered afterwards. THE DIRECTORY IS
