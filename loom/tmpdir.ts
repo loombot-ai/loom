@@ -1,10 +1,18 @@
 /**
  * THE RUN TEMP DIRECTORY — made, marked, BOUNDED at the quit, and swept at the next start.
  *
- * A run gets a private scratch dir under the OS temp root and exports it as `TMPDIR` to every repl it
- * starts (`worker/rollout.ts`, `repl/repl.ts`). That is the design and it stays: a narrow grant, cleaned
- * up, per run. What it also means is that every `Deno.makeTempDir()` in a suite an AGENT runs lands
- * inside it, and a killed test cleans up nothing.
+ * A private scratch dir under the OS temp root, exported as `TMPDIR` to the repl children it starts — the
+ * design that stays: a narrow grant, cleaned up, per run. What it also means is that every
+ * `Deno.makeTempDir()` in a suite an AGENT runs lands inside it, and a killed test cleans up nothing.
+ *
+ * WHAT STILL LIVES HERE, AND WHAT DOES NOT (corrected 2026-10-11). A SESSION stopped using this on
+ * 2026-10-01: a session run's scratch is `<workdir>/.loom/sessions/<name>/run-<stamp>/tmp` (`session.ts`), and
+ * `prune_runs.ts` sweeps it with the run folder. What is still made HERE is the scratch of a BARE `Rollout`
+ * (every test — which is why this module has its own sweep at all) and of `child_snapshot`, the module graph
+ * a repl child runs from. That second one is worth knowing before deleting anything here: a live worker
+ * HOLDS THE PATH to its child's snapshot, so removing that directory under it makes every new repl in that
+ * worker fail to start (`Error reading config file .../repl-child/deno.json`) until it is restarted.
+ * `main.ts` sweeps stale ones at the next start.
  *
  * **MEASURED, 2026-09-25.** One run dir held 3,862,873 files in 5,618 subdirectories — `loom-rollout-…`,
  * `loom-ttl-…`, `loom-dispose-fail-…`, test dirs, ~50 suite runs of them in a night. Deletion runs at
