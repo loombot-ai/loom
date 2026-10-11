@@ -16,6 +16,7 @@
 // directory is: a page source is a template literal, and a stray backtick or interpolation ends the string
 // and makes everything after it unparseable. The big literal is the LAST thing in the file.
 import { PANEL_JS, panelHtml, SHELL_CSS } from "./web.ts";
+import { brandMark, ICON_LINKS } from "./brand_icon.ts";
 
 // THE SHEET IS NOT HERE: `/` is styled by the same SHELL_CSS the conversation page is (`loomd/web.ts`), so
 // the theme, the panel, the chrome and this page own controls are ONE string. A second sheet is a second
@@ -29,6 +30,7 @@ import { PANEL_JS, panelHtml, SHELL_CSS } from "./web.ts";
 const shell = (title: string, body: string) =>
   `<!doctype html>
 <html><head><meta charset="utf-8"><title>${title}</title>
+${ICON_LINKS}
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <style>
 ${SHELL_CSS}</style></head><body>
@@ -64,8 +66,9 @@ export function homePage(workdir: string): string {
   title="Hide the session list" aria-label="Hide the session list">☰<span id="menubadge" class="dot"
   hidden></span></button>
 <!-- THE BRAND, the same span the conversation page carries (web_page_html.ts): one row, one shell, so the
-     name has to sit in the same place on both pages. -->
-<span id="brand">loom</span>
+     name has to sit in the same place on both pages - and one STRING, 'brandMark()' in brand_icon.ts, so the
+     mark and the word beside it cannot be one page's and not another's. -->
+${brandMark()}
 </div>
 <main id="home">
 <section class="welcome">

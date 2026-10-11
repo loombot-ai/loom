@@ -429,34 +429,110 @@ function textOf(html: string, tag: string): string {
     .replace(/\s+/g, " ").trim();
 }
 
-Deno.test("routes: the browser's OWN /favicon.ico request is answered, not refused", async () => {
+Deno.test("routes: the browser's OWN /favicon.ico request is answered with the icon, and never refused", async () => {
   // EVERY BROWSER ASKS FOR /favicon.ico on its own, whether or not a page mentions one. Until 2026-10-01 the
   // answer was a 401 before login and the 404 below it after: one meaningless line in every console, on a
-  // page that is otherwise working (reported by the real-browser check of the panel). There is no icon to
-  // serve and none is wanted -- the tab wears the title -- so the answer is the empty one, and it is the
-  // same answer for every caller: no cookie needed, no session, no body, nothing disclosed.
+  // page that is otherwise working (reported by the real-browser check of the panel). The answer THEN was an
+  // empty 204 -- there was no icon and none was wanted, and the browser stopped asking for a day.
   //
-  // WOULD BREAK: the favicon falling through to the guard (the 401 is back), an icon served as if there were
-  // one, and a route that answers for a verb the browser does not use.
+  // **2026-10-10: THE ICON EXISTS** (Xiaohu), so the empty answer is gone and what that decision was made of
+  // stays: NO 401 (the route is above the guard), a body a browser can actually use, and THE SAME ANSWER FOR
+  // EVERY CALLER - which is the property the 204 was really about, and the one the anonymous half below
+  // pins. `brand_icon.ts` argues where the bytes come from and why they are a route rather than a `data:` URI.
+  //
+  // WOULD BREAK: the icon falling through to the guard (the 401 is back), an empty body at the one URL every
+  // browser asks for, a type a browser will not render as an icon, and a route that answers for a verb the
+  // browser does not use.
   await withServer(async (c) => {
     const icon = await fetch("http://" + c.base + "/favicon.ico", { headers: HEAD });
-    assertEquals(icon.status, 204, "the icon the browser asks for is answered, not refused");
-    assertEquals(await icon.text(), "", "with no body at all");
+    assertEquals(icon.status, 200, "the icon the browser asks for is answered, not refused");
+    assertEquals(
+      icon.headers.get("content-type"),
+      "image/x-icon",
+      "as an icon, which is what the URL is",
+    );
     assert(
       icon.headers.get("cache-control"),
       "and with a cache header, so it is not asked for on every navigation",
     );
+    const bytes = new Uint8Array(await icon.arrayBuffer());
+    assertEquals(
+      [...bytes.slice(0, 4)],
+      [0, 0, 1, 0],
+      "and the body is an ICO: reserved 0, type 1",
+    );
+    assert(bytes.length > 100, "real bytes rather than the empty answer: " + bytes.length);
 
-    // ANONYMOUS TOO: the login page is a page, the browser asks for its icon as well, and a request that
-    // asks for nothing and says nothing is not the guard's business. This is the console line being removed.
+    // ANONYMOUS TOO, and this is the console line being kept away: the pairing page is a page, the browser
+    // asks for its icon as well, and an icon is not the guard's business. Byte-for-byte the same answer,
+    // because there is nothing per-request in it.
     const anon = await fetch("http://" + c.base + "/favicon.ico");
-    assertEquals(anon.status, 204, "and it is not refused for the want of a session");
-    assertEquals(await anon.text(), "", "no body for an anonymous caller either");
+    assertEquals(anon.status, 200, "and it is not refused for the want of a session");
+    assertEquals(
+      (await anon.arrayBuffer()).byteLength,
+      bytes.length,
+      "the same bytes for a caller with no cookie at all",
+    );
 
     // GET is the browser's own request; anything else falls through to the 404 the route's end answers, which
     // is what keeps this route from looking like a place to post to.
     const posted = await post(c.base, "/favicon.ico");
     assertEquals(posted.status, 404, "only the browser's own GET is the icon: " + posted.status);
+  });
+});
+
+Deno.test("routes: the icons a page DECLARES are served above the guard, in the types its <link> claims", async () => {
+  // The head of every loomd page names two icons (`ICON_LINKS`, brand_icon.ts): the SVG a tab draws and the
+  // PNG an iOS home screen needs. BOTH ARE SUBRESOURCES OF A PAGE THE BROWSER LOADS BEFORE THERE IS A SESSION
+  // - the pairing page is the one a person sees first - so both live above the guard with `/theme.css` and
+  // `/favicon.ico`, and the same request without a cookie has to be the same answer.
+  //
+  // WOULD BREAK: a declared URL the route does not answer (a 404 on every page load, and the kind nobody
+  // looks at), a type that does not match the bytes (a browser that sniffs is a browser that renders the
+  // markup instead of the icon), and an apple icon that is not a PNG, which is the one thing iOS will not
+  // take - it does not read an SVG for a home screen at all.
+  await withServer(async (c) => {
+    const svg = await fetch("http://" + c.base + "/icon.svg", { headers: HEAD });
+    assertEquals(svg.status, 200, "the SVG the heads declare is served");
+    assertEquals(svg.headers.get("content-type"), "image/svg+xml; charset=utf-8");
+    const text = await svg.text();
+    assertStringIncludes(text, "<svg", "and it is the drawing, not a placeholder");
+    assertStringIncludes(
+      text,
+      'stroke="currentColor"',
+      "with no colour of its own, which is what lets the top row theme it",
+    );
+
+    const apple = await fetch("http://" + c.base + "/apple-touch-icon.png");
+    assertEquals(
+      apple.status,
+      200,
+      "and the apple icon, anonymously like the pairing page asks for it",
+    );
+    assertEquals(apple.headers.get("content-type"), "image/png");
+    const bytes = new Uint8Array(await apple.arrayBuffer());
+    assertEquals(
+      [...bytes.slice(0, 8)],
+      [137, 80, 78, 71, 13, 10, 26, 10],
+      "a real PNG: iOS is the one client that cannot be talked out of one",
+    );
+
+    // ONE NAME PER FILE, AND THE LIFT IS ONLY OVER THE THREE OF THEM. An anonymous caller asking for a
+    // fourth name is still the guard's business - the icon route does not make its neighbours public - and a
+    // caller WITH a session gets the 404 the route list ends with, so a second URL for the same bytes is a
+    // decision somebody has to take rather than a path that quietly works.
+    const near = await fetch("http://" + c.base + "/icon.png");
+    assertEquals(
+      near.status,
+      401,
+      "a path that is not an icon is still behind the guard: " + near.status,
+    );
+    const nearAuthed = await fetch("http://" + c.base + "/icon.png", { headers: HEAD });
+    assertEquals(
+      nearAuthed.status,
+      404,
+      "and with a session it is nothing at all: " + nearAuthed.status,
+    );
   });
 });
 

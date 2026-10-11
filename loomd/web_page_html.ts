@@ -6,6 +6,7 @@
 // web.ts on 2026-09-30. The ASSEMBLY of that script is here, and the parser it carries is inlined into
 // it by web_parser_js.ts. web.ts re-exports what this file defines.
 import { SHELL_CSS } from "./web_shell_css.ts";
+import { brandMark, ICON_LINKS } from "./brand_icon.ts";
 import { PANEL_JS } from "./web_panel_js.ts";
 import { PARSER_JS } from "./web_parser_js.ts";
 import { PAGE_JS } from "./web_page_js.ts";
@@ -84,6 +85,7 @@ ${openLink}</div></div>`;
 
 export const PAGE = String.raw`<!doctype html>
 <html><head><meta charset="utf-8"><title>loom</title>
+${ICON_LINKS}
 <!-- Without this a phone lays the page out at ~980 CSS pixels and then zooms out: the fixed input bar and the
      panel become unreadable, which is the whole difference between "works on a phone" and "renders on a
      phone". interactive-widget keeps the log visible when the keyboard comes up instead of the bar being
@@ -100,7 +102,7 @@ ${SHELL_CSS}</style></head><body>
   hidden></span></button>
 <!-- THE BRAND: the page's own name, beside the list control, so the row says WHICH app this is before you
      have read anything in it (Xiaohu, 2026-10-02). Plain text and not a link — see the #brand rule for why. -->
-<span id="brand">loom</span>
+${brandMark()}
 <span id="where"><span id="wheredot" class="dot"></span><span id="wherename"></span></span>
 <!-- ONE CONTROL FOR EVERY APP, and the reason is width: one tab per app costs n tabs, so on a phone the strip
      scrolls and the controls sit at the edge of a row that has already run out of room. This costs one button

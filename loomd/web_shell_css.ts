@@ -443,7 +443,18 @@ body[data-app="on"] #appclose, body[data-app="on"] #appopen { display:flex }
    costs a tab stop and teaches a reader to try it — the list control and the apps menu are what this row is
    for. flex:none so the phone's where-line gives up its width to the brand and never the other way round,
    which is the rule the app strip already follows. */
-#brand { flex:none; color:var(--dim); user-select:none }
+#brand { flex:none; color:var(--dim); user-select:none; display:flex; align-items:center; gap:var(--sp-1) }
+/* THE loombot MARK, BEFORE THE NAME, AND IT IS 'currentColor' RATHER THAN A COLOUR OF ITS OWN (Xiaohu,
+   2026-10-10). The file loomd serves is drawn in 'currentColor', and the ONE piece of dress taken off it is
+   the '--loombot-icon-fg' fallback that would otherwise freeze the ink at #141414 - so the mark IS the colour
+   of the element it sits in, and a theme change moves the mark and the word together. That is what the
+   light/dark pair of the row in the evidence is for; 'brand_icon.ts' argues the attribute.
+
+   EIGHTEEN PIXELS, and the width/height attributes ON THE SVG are overridden here on purpose: the file is ONE
+   drawing at a 128-unit viewBox serving a 16px tab and this row, so the size belongs to the place it is put
+   rather than to the file. Tall enough to read beside the --fs-ui word in the row, small enough that the row
+   still reads as a word with a mark and not as two controls. */
+#brand svg { display:block; width:18px; height:18px; flex:none }
 /* WHERE YOU ARE, phone only (the desktop has the list for that): the current SESSION's status dot, in the
    class its own row in the list wears. What it does NOT carry any more is the NAME (Xiaohu, 2026-10-02): the
    phone hides #wherename and shows the dot alone, because the brand sits in that space now and the name is

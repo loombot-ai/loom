@@ -919,7 +919,12 @@ Deno.test("web: the top row spans the page above both columns, and nothing about
   // screen. The menu itself is NOT in the row — see the z-index test for why it sits at the end of the body.
   assertStringIncludes(row, '<button id="appmenubtn"', "the apps are one button in the row");
   // THE BRAND, between the list control and the where-line: the row's own identity, at the left end.
-  assertStringIncludes(row, '<span id="brand">loom</span>', "the brand is in the row");
+  // THE BRAND IS THE MARK AND THE NAME, in that order, and it is ONE string (`brandMark()`,
+  // loomd/brand_icon.ts) for all three pages that carry a top row: a page that dropped either half is the
+  // failure this looks for. The mark itself is asserted in tests/brand_icon_test.ts, against the art.
+  const brand = row.slice(row.indexOf('<span id="brand">'), row.indexOf('<span id="where">'));
+  assertStringIncludes(brand, "<svg", "the brand carries the loombot mark");
+  assertStringIncludes(brand, "</span>loom</span>", "and the product's name, after it");
   assert(
     row.indexOf('id="menu"') < row.indexOf('id="brand"') &&
       row.indexOf('id="brand"') < row.indexOf('id="where"'),

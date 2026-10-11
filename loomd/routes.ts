@@ -16,6 +16,7 @@ import { type HomeArg, homeOf } from "../loom/home.ts";
 import { Registry } from "./registry.ts";
 import { agentStats } from "./agent_stats.ts";
 import { ASSET_PREFIX, assetResponse, type PageKind, servedPage } from "./page_assets.ts";
+import { iconResponse } from "./brand_icon.ts";
 import { themeResponse } from "./theme.ts";
 
 import { readSnapshot } from "../loom/shown.ts";
@@ -967,21 +968,25 @@ export function serveRegistry(
     // the state where a person is least able to tell why. loomd/theme.ts has the rest of the argument.
     if (path === "/theme.css" && req.method === "GET") return themeResponse();
 
-    // **NO ICON, AND NO 401 EITHER.** Every browser asks for /favicon.ico on its own, whether or not a page
-    // mentions one, and until now the answer was a 401 before login and the 404 below after -- one
-    // meaningless line in every console, on a page that is otherwise working (reported 2026-10-01). There is
-    // no icon to serve and none is wanted: the tab wears the title. So the answer is the empty one, and the
-    // browser stops asking for a day.
+    // **THE ICON, IN THREE SHAPES, AND STILL NO 401.** Every browser asks for /favicon.ico on its own,
+    // whether or not a page mentions one, and until 2026-10-01 the answer was a 401 before login and the 404
+    // below after -- one meaningless line in every console, on a page that is otherwise working. The answer
+    // then was an empty 204: there was no icon and none was wanted, so the browser stopped asking for a day.
+    // **THE FIRST HALF OF THAT DECISION IS REVERSED (Xiaohu, 2026-10-10): the tab now wears the loombot
+    // mark**, and all three answers are real files with a type - the SVG the pages declare in their heads,
+    // the PNG an iOS home screen needs (it does not read an SVG), and the .ico a browser asks for by itself.
+    // The other way to put a mark on a tab, a `data:` URI in each head, and why this is not it, is argued at
+    // the top of `brand_icon.ts`.
     //
     // ABOVE THE COOKIE GUARD, with `/theme.css` and for the same kind of reason: the connect page is a page,
-    // the browser asks for its icon too, and a request that asks nothing and says nothing should not be
-    // refused for the want of a session. Nothing is disclosed -- there is no body, and the status is the
-    // same for every caller, cookie or none.
-    if (path === "/favicon.ico" && req.method === "GET") {
-      return new Response(null, {
-        status: 204,
-        headers: { "cache-control": "private, max-age=86400" },
-      });
+    // the browser asks for its icon too, and an icon is not a secret. NOTHING ABOUT THE ANSWER DEPENDS ON
+    // THE CALLER: the bytes, the type and the status are the same with a cookie and without one, which is
+    // what the anonymous half of `tests/loomd_routes_test.ts` pins. GET only, so a POST to an icon URL is
+    // still the 404 the route list ends with - a route that answers a method the browser does not use is a
+    // route that looks like a place to post to.
+    if (req.method === "GET") {
+      const icon = iconResponse(path);
+      if (icon !== null) return icon;
     }
 
     // **THE PLAYER SOCKET IS THE SECOND ROUTE ABOVE THE GUARD**, because the credential it presents is

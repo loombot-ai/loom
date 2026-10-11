@@ -58,7 +58,8 @@
       "relay/peer/page.js",
       "relay/worker/assets/__loom/sw.js",
       "relay/worker/assets/index.html",
-      "loomd/page_assets.json"
+      "loomd/page_assets.json",
+      "loomd/icon_pngs.json"
     ]
   },
   "lint": {
