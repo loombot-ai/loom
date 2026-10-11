@@ -161,7 +161,7 @@ Deno.test("web: a socket that closes on a DELETED session says so and stops retr
     const n = later.length;
     p.closeSocket();
     await settle();
-    assertEquals(p.nodes.status.textContent, "disconnected — retrying…", String(probe));
+    assertEquals(p.nodes.status.textContent, "connecting…", String(probe));
     assertEquals(later.length, n + 1, "a retry is scheduled: " + probe);
     later[n]();
     assertEquals(p.sockets(), 2, "and firing it builds a new socket: " + probe);
