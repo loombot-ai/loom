@@ -159,10 +159,25 @@ async function main() {
   }
 
   // ---- 1. the page's own bytes, and the assets it names -------------------------------------------
-  const indexBytes = await readAsset(args.app, "index.html");
+  // ONE OR TWO PAGES. `zh.html` is the same page in Chinese and is OPTIONAL: a site is single-page
+  // until the app has one. Both are shipped VERBATIM (the audit asserts each by hash), and the assets
+  // are the UNION of what the two name -- so an asset only one of them asks for still resolves here.
+  const PAGES = ["index.html", "zh.html"];
+  const pages = new Map<string, Uint8Array>();
+  for (const p of PAGES) {
+    if (await exists(args.app + "/" + p)) pages.set(p, await readAsset(args.app, p));
+  }
+  const indexBytes = pages.get("index.html")!;
   const pageHash = await sha256(indexBytes);
-  const html = new TextDecoder().decode(indexBytes);
-  const { files: refs, root: rootRefs, skipped } = assetRefs(html);
+  const refs = new Set<string>();
+  const rootRefs = new Set<string>();
+  const skipped = new Set<string>();
+  for (const bytes of pages.values()) {
+    const r = assetRefs(new TextDecoder().decode(bytes));
+    for (const f of r.files) refs.add(f);
+    for (const f of r.root) rootRefs.add(f);
+    for (const f of r.skipped) skipped.add(f);
+  }
 
   // Whatever the page asks for by an absolute path must be something the DEPLOY provides at its root.
   const PROVIDED_AT_ROOT = new Set(["theme.css", "favicon.ico", "apple-touch-icon.png"]);
@@ -204,7 +219,7 @@ async function main() {
 
   // ---- 3. what the deploy will contain -----------------------------------------------------------
   const out = new Map<string, Uint8Array>(assets);
-  out.set("index.html", indexBytes);
+  for (const [name, bytes] of pages) out.set(name, bytes);
   out.set("theme.css", enc.encode(themeCss));
   // THE BROWSER'S OWN REQUEST, ANSWERED FOR REAL. Every crawler and link unfurler asks for /favicon.ico
   // whether or not the page names an icon, and on Pages anything this snapshot does not hold is the HTML
@@ -243,23 +258,26 @@ async function main() {
 
   // ---- 5. AUDIT: prove the freeze changed nothing, and that nothing in it is dead ----------------
   const problems: string[] = [];
-  const frozen = await Deno.readFile(args.out + "/index.html");
-  if ((await sha256(frozen)) !== pageHash) {
-    problems.push("index.html in dist is not the app's index.html, byte for byte");
-  }
-  if (!(await exists(args.out + "/theme.css"))) {
-    problems.push("theme.css is missing from dist (the page links /theme.css)");
-  }
-  // every reference the FROZEN page makes must resolve inside the deploy, or be an anchor/full URL
-  const { files: frozenRefs, root: frozenRoot } = assetRefs(new TextDecoder().decode(frozen));
-  for (const rel of frozenRefs) {
-    if (!(await exists(args.out + "/" + rel))) {
-      problems.push("dist has no " + rel + ", which the frozen page asks for");
+  // EVERY PAGE, not just the first: this is the assertion that the freeze edited nothing.
+  for (const [name, bytes] of pages) {
+    const frozen = await Deno.readFile(args.out + "/" + name);
+    if ((await sha256(frozen)) !== (await sha256(bytes))) {
+      problems.push(name + " in dist is not the app copy, byte for byte");
     }
   }
-  for (const rel of frozenRoot) {
-    if (!(await exists(args.out + "/" + rel))) {
-      problems.push("dist has no /" + rel + " at its root, which the frozen page asks for");
+  // every reference a FROZEN page makes must resolve inside the deploy, or be an anchor/full URL
+  for (const name of pages.keys()) {
+    const html = new TextDecoder().decode(await Deno.readFile(args.out + "/" + name));
+    const { files: frozenRefs, root: frozenRoot } = assetRefs(html);
+    for (const rel of frozenRefs) {
+      if (!(await exists(args.out + "/" + rel))) {
+        problems.push("dist has no " + rel + ", which " + name + " asks for");
+      }
+    }
+    for (const rel of frozenRoot) {
+      if (!(await exists(args.out + "/" + rel))) {
+        problems.push("dist has no /" + rel + " at its root, which " + name + " asks for");
+      }
     }
   }
   if (problems.length) {
@@ -281,7 +299,7 @@ async function main() {
     app_dir: shortHome(args.app),
     app_page_url_shape: "https://<host>/a/<ws>/app/loombot-homepage@homepage/",
     page_unchanged:
-      "index.html and app.js in dist are byte-identical to the app's own (sha256 asserted at build time)",
+      "every page in dist (index.html, and zh.html when the app has one) and app.js are byte-identical to the app own bytes (sha256 asserted at build time)",
     theme: {
       source: themeSource,
       sha256: themeHash,
@@ -289,8 +307,8 @@ async function main() {
       repo_theme_sha256: repoHash,
       note: themeNote,
     },
-    skipped_refs: skipped,
-    root_absolute_refs: rootRefs,
+    skipped_refs: [...skipped].sort(),
+    root_absolute_refs: [...rootRefs].sort(),
     files: rows,
   };
   await Deno.writeTextFile(

@@ -1,11 +1,11 @@
 {
   "what": "a frozen snapshot of the loombot home page (a loom app) as a deployable static site",
   "generated_by": "landing/build.ts  (deno run -A landing/build.ts)",
-  "generated_at": "2026-10-11T04:19:15.278Z",
+  "generated_at": "2026-10-11T04:28:32.744Z",
   "do_not_edit": "dist/ is generated. Edit the app, then re-run the script. Content belongs to the app's agent.",
   "app_dir": "~/Workspace/loombot-ai/loom-hq/apps/loombot-homepage",
   "app_page_url_shape": "https://<host>/a/<ws>/app/loombot-homepage@homepage/",
-  "page_unchanged": "index.html and app.js in dist are byte-identical to the app's own (sha256 asserted at build time)",
+  "page_unchanged": "every page in dist (index.html, and zh.html when the app has one) and app.js are byte-identical to the app own bytes (sha256 asserted at build time)",
   "theme": {
     "source": "http://127.0.0.1:7777/theme.css",
     "sha256": "a8a86340e2978e8bfa96e3c128d60c6067655254ce293d2973f304710db247a7",
@@ -24,8 +24,8 @@
   "files": [
     {
       "path": "app.js",
-      "bytes": 3507,
-      "sha256": "6143da5b04a8966725088183902973f3518c1432c58f8f3a68ca2689d3dbc168"
+      "bytes": 3953,
+      "sha256": "b019320bb2ddf67a76fc595861b812e0b56390c2c87fc9cb05848566265b78b8"
     },
     {
       "path": "apple-touch-icon.png",
@@ -44,13 +44,23 @@
     },
     {
       "path": "index.html",
-      "bytes": 25344,
-      "sha256": "c74971524b47497c50b1d1965ad60849ba758e4c6b22e4db20c64e8efc43c8c9"
+      "bytes": 18124,
+      "sha256": "4b935401b04e80ca719bfb45ec6adb820e7e80b3b7eae4fcd8bd145db78ff9c3"
+    },
+    {
+      "path": "page.css",
+      "bytes": 7816,
+      "sha256": "086d0dfe8754ae6157286602a12044b3a17fa17db953e7504f5050bfdf49392a"
     },
     {
       "path": "theme.css",
       "bytes": 7492,
       "sha256": "a8a86340e2978e8bfa96e3c128d60c6067655254ce293d2973f304710db247a7"
+    },
+    {
+      "path": "zh.html",
+      "bytes": 6551,
+      "sha256": "8dc2121206846f71dbc06bc2f008099ced37680ac3eb484a83d688b962b0d31f"
     }
   ]
 }
