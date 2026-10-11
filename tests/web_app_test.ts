@@ -3,6 +3,13 @@
 //
 // SPLIT 2026-10-10 (board t20261009-223009-ad45): the app/chrome quarter of the web half of
 // `loomd_disk_history_and_push_test.ts`, over the fake DOM in `fixtures/loomd_page.ts`.
+//
+// That file outlived the split: it kept the 80 of its 81 tests that had been COPIED rather than moved,
+// and a change to one page file selected all 81 of them. When the 80 came off it (commit `ffddc7b`) the
+// one test no other file had was left alone in it, and that test lives here now — `web top row:
+// open-in-a-new-tab is one real link to the app on screen, hide beside it, and no tab carries an arrow`
+// — so `loomd_disk_history_and_push_test.ts` is deleted, and no file in this tree names a test that is
+// not there.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { PAGE } from "../loomd/web.ts";
 import { type ClickEv, Doc, El, runPage, textOf } from "./fixtures/loomd_page.ts";
@@ -1405,3 +1412,112 @@ Deno.test("web: a page served as the shell's frame reads the reader's place off 
  * branch dropped (a closed panel keeps an href); the href built without appUrl (no trailing slash, no
  * encoding); the per-tab arrow restored; the link's mousedown not cancelled.
  */
+
+/**
+ * OPEN IN A NEW TAB is ONE link at the top row's right end, before x, and no tab carries an arrow any more
+ * (unified-panels, Xiaohu 2026-09-27: "remove the per-app open-in-tab button"). It has to live in loomd's own
+ * page: the app frame is sandboxed without allow-popups, so from inside an app a target=_blank click opens
+ * nothing (measured 2026-09-24). A REAL LINK -- target=_blank, rel=noopener, a real href -- so cmd-click and
+ * middle-click work and following it needs no script; the href is appUrl of the app ON SCREEN (the same
+ * function the frame uses, trailing slash and encoded id), and there is none while nothing is.
+ *
+ * MUTANTS, each confirmed to fail here: markTabs not writing the href (open, switch); the removeAttribute
+ * branch dropped (a closed panel keeps an href); the href built without appUrl (no trailing slash, no
+ * encoding); the per-tab arrow restored; the link's mousedown not cancelled.
+ */
+Deno.test("web top row: open-in-a-new-tab is one real link to the app on screen, hide beside it, and no tab carries an arrow", async () => {
+  // THE BAR IS GONE: inside the panel, only the grip comes before the frame.
+  const panel = PAGE.slice(PAGE.indexOf('<div id="app"'), PAGE.indexOf('<iframe id="appframe"'));
+  assertEquals(
+    panel.replace(/<!--[\s\S]*?-->/g, "").replace(/\s+/g, ""),
+    '<divid="app"aria-label="apppanel"><divid="appgrip"></div>',
+    "no bar between the panel's top and its frame",
+  );
+  // THE MARKUP. The top row carries the list control and ONE app control; the apps and the two actions are in
+  // that control's menu, which sits at the END of the body so document order paints it over the app panel
+  // (no z-index anywhere on this page — tests/web_test.ts asserts the zero).
+  const top = PAGE.slice(PAGE.indexOf('<div id="top">'), PAGE.indexOf('<div id="log">'))
+    .replace(/<!--[\s\S]*?-->/g, "");
+  const atTop = (id: string) => top.indexOf('id="' + id + '"');
+  assert(
+    atTop("menu") >= 0 && atTop("menu") < atTop("appmenubtn"),
+    "the list control is at the left end",
+  );
+  assert(atTop("tabs") < 0 && atTop("appmenu") < 0, "the apps and their menu are NOT in the row");
+  assertStringIncludes(
+    top,
+    '<button id="appmenubtn" class="topbtn" type="button" aria-haspopup="true" aria-expanded="false"',
+    "a real button that says it owns a menu, and whether it is open",
+  );
+  // THE MENU, in this order: the apps, a rule, then the two things you can do to the one on screen.
+  const menu = PAGE.slice(PAGE.indexOf('<div id="appmenu"'), PAGE.indexOf('<script type="module">'))
+    .replace(/<!--[\s\S]*?-->/g, "");
+  const at = (id: string) => menu.indexOf('id="' + id + '"');
+  assert(at("tabs") >= 0, "the apps are in the menu");
+  assert(
+    at("tabs") < at("appmenusep") && at("appmenusep") < at("appclose") &&
+      at("appclose") < at("appopen"),
+    "apps, then a rule, then Hide, then Open in Tab",
+  );
+  // AND THE MENU IS AFTER THE APP PANEL, which is the whole reason it needs no z-index.
+  assert(
+    PAGE.indexOf('<div id="app"') < PAGE.indexOf('<div id="appmenu"'),
+    "the menu comes after #app, so it paints over it by document order",
+  );
+  assertStringIncludes(
+    menu,
+    '<a id="appopen" class="appitem" role="menuitem" target="_blank" rel="noopener" title="Open the app in a new browser tab"',
+    "a real link to a new browser tab, with no window.opener onto this page",
+  );
+  assertStringIncludes(menu, 'aria-label="Open the app in a new browser tab">Open in Tab</a>');
+  assertStringIncludes(
+    menu,
+    '<button id="appclose" class="appitem" type="button" role="menuitem" title="Hide the panel (the app keeps running)" aria-label="Hide the panel (the app keeps running)">Hide</button>',
+    "a real button, labelled for the mouse and a screen reader -- and labelled HIDE, because foldApp keeps the app running and connected",
+  );
+  // MUTANT: the old "Close the app" / multiplication-sign button back in web.ts. It never closed anything.
+  assert(!menu.includes("Close the app"), "the button does not claim to close the app");
+
+  const apps = [
+    { id: "example-ttt@player", name: "example-ttt", agent: "player", player: true, viewers: 0 },
+    { name: "viewer", player: true, viewers: 1 },
+  ];
+  const { nodes, body, poll, focused } = runPage({ apps });
+  await new Promise((r) => setTimeout(r, 0));
+  const tabs = () => nodes.tabs.children;
+  const href = () => nodes.appopen.getAttribute("href");
+  const arrows = () => tabs().map((t) => t.children.filter((c) => c.className === "open").length);
+  assertEquals(href(), null, "nothing on screen: nowhere to go");
+  let cancelled = false;
+  nodes.appopen.onmousedown!({ preventDefault: () => void (cancelled = true) });
+  assert(cancelled, "a press on it does not move focus off the composer");
+  // ITS CLICK SHUTS THE MENU AND NOTHING ELSE. It exists so that coming back to this tab does not find the
+  // menu hanging open; what it must NOT do is cancel the navigation, so it never calls preventDefault -- the
+  // default (a new browser tab) is the whole point of the control.
+  let navCancelled = false;
+  nodes.appopen.onclick!({ preventDefault: () => void (navCancelled = true) });
+  assert(!navCancelled, "its click is the browser's: nothing cancels the new tab");
+
+  tabs()[0].onclick!({ preventDefault: () => {} });
+  assertEquals(
+    href(),
+    "/a/x/app/example-ttt%40player/",
+    "the app on screen, encoded, with its slash",
+  );
+  assertEquals(arrows(), [0, 0], "no tab carries an arrow");
+  tabs()[1].onclick!({ preventDefault: () => {} });
+  await new Promise((r) => setTimeout(r, 0));
+  assertEquals(href(), "/a/x/app/viewer/", "it follows a switch");
+  await poll();
+  assertEquals(href(), "/a/x/app/viewer/", "and survives the redraw");
+  assertEquals(arrows(), [0, 0]);
+  nodes.appclose.onclick!({ preventDefault: () => {} });
+  assertEquals(href(), null, "closed: no href pointing at an app that is not on screen");
+  tabs()[1].onclick!({ preventDefault: () => {} });
+  assertEquals(href(), "/a/x/app/viewer/");
+  apps.splice(1, 1);
+  await poll();
+  assertEquals(body.dataset.app, "off", "the app went away, and the panel with it");
+  assertEquals(href(), null, "and so did the link");
+  assertEquals(focused, [], "no part of this ever asked for the caret");
+});
