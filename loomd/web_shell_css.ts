@@ -443,18 +443,28 @@ body[data-app="on"] #appclose, body[data-app="on"] #appopen { display:flex }
    costs a tab stop and teaches a reader to try it — the list control and the apps menu are what this row is
    for. flex:none so the phone's where-line gives up its width to the brand and never the other way round,
    which is the rule the app strip already follows. */
-#brand { flex:none; color:var(--dim); user-select:none; display:flex; align-items:center; gap:var(--sp-1) }
-/* THE loombot MARK, BEFORE THE NAME, AND IT IS 'currentColor' RATHER THAN A COLOUR OF ITS OWN (Xiaohu,
-   2026-10-10). The file loomd serves is drawn in 'currentColor', and the ONE piece of dress taken off it is
-   the '--loombot-icon-fg' fallback that would otherwise freeze the ink at #141414 - so the mark IS the colour
-   of the element it sits in, and a theme change moves the mark and the word together. That is what the
-   light/dark pair of the row in the evidence is for; 'brand_icon.ts' argues the attribute.
+#brand { flex:none; color:var(--dim); user-select:none }
+/* THE loombot MARK IS THE LIST CONTROL, AND IT IS 'currentColor' RATHER THAN A COLOUR OF ITS OWN (Xiaohu,
+   2026-10-10). The file is drawn in 'currentColor', and the one piece of dress taken off it is the
+   '--loombot-icon-fg' fallback that would otherwise freeze the ink at #141414 - so the mark IS the colour of
+   the control it sits in, and it follows the row through a theme change, a hover and the focus ring exactly
+   as the ☰ glyph it replaced did. 'brand_icon.ts' argues the attribute; the light/dark pair of the row in
+   the evidence is what shows it.
 
-   EIGHTEEN PIXELS, and the width/height attributes ON THE SVG are overridden here on purpose: the file is ONE
-   drawing at a 128-unit viewBox serving a 16px tab and this row, so the size belongs to the place it is put
-   rather than to the file. Tall enough to read beside the --fs-ui word in the row, small enough that the row
-   still reads as a word with a mark and not as two controls. */
-#brand svg { display:block; width:18px; height:18px; flex:none }
+   SIXTEEN PIXELS in a THIRTY PIXEL box, and the width/height attributes ON THE SVG are overridden here on
+   purpose: the file is ONE drawing at a 128-unit viewBox serving a 16px tab, a 30px control and a bookmark
+   bar, so the size belongs to the place it is put and not to the file.
+
+   NO STROKE-WIDTH OVERRIDE, and that is a decision rather than an omission: the drawing's own 10 and 14 units
+   ARE the small-size tuning, and at 16px they are 1.25px and 1.75px - the thread lighter than the caret,
+   which is the drawing's intent. Sixteen rather than eighteen because the badge is a real 8px box at the
+   control's top-right (top:3px right:2px) and the caret's upper arm reaches x=13.25 of 16: at eighteen the
+   two would touch, and the badge's 2px background ring would take a bite out of the caret instead.
+
+   THE MARK IS CENTRED BY .topbtn (display:flex) like every other control in the row, so no rule here has to
+   place it, and it is NOT sized BY ITS FONT: the glyph was text and this is not, which is why the box is
+   what has to be the same and not the font. */
+#menu svg { display:block; width:16px; height:16px; flex:none }
 /* WHERE YOU ARE, phone only (the desktop has the list for that): the current SESSION's status dot, in the
    class its own row in the list wears. What it does NOT carry any more is the NAME (Xiaohu, 2026-10-02): the
    phone hides #wherename and shows the dot alone, because the brand sits in that space now and the name is

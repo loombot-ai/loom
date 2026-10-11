@@ -1,204 +1,146 @@
-// THE loombot MARK: the ONE copy of it in this repository, and everything loomd makes out of it.
+// THE loombot MARK: the ONE copy of it in this repository, and the TWO forms loomd makes of it.
 //
 // **THE ART IS THE OWNER'S, AND IT IS COPIED RATHER THAN REDRAWN** (Xiaohu, 2026-10-10). The source is
-// `loom-hq/apps/loombot-homepage/icons/loombot.svg` - the loombot.ai home page's own favicon and its
-// `#mark` - 706 bytes, SHA-256 5e1fa71cf180d339ce980ce6b878974eaa7d6828d62b8224ac18dce356cb945b. It is draft 3 of five ("a thread goes in, a caret
+// `loom-hq/apps/loombot-homepage/icons/loombot.svg` - the loombot.ai home page's own favicon and its `#mark`
+// - 706 bytes. What the test asserts about it is not a hash but the DRAWING: the viewBox, both `d`
+// values, both stroke widths and the two cap/join declarations, because a hash of a file this repository does
+// not own would be a claim about somebody else's edit. It is draft 3 of five ("a thread goes in, a caret
 // comes out"), the one that was chosen; the other four drafts are not in this repository at all. Nothing here
 // redraws it, and nothing here may: a change to the shape is a change to loom-hq's file first.
 //
 // **ONE COPY, EVERYTHING ELSE DERIVED FROM IT.** loomd cannot read a file beside itself - a compiled loomd
-// carries its module graph and not a checkout, which is the argument `page_assets.ts` makes for the JSON it
-// reads - so the bytes are the literal at the foot of this file. The three things loomd needs out of them
-// (the served file, the mark in the top row, and the two rasters) are each MADE from that one string, so
-// there is never a second copy to keep in step: `tools/icon_build.ts` renders `icon_pngs.json` from
-// `markSvg()`, and the test that keeps the rasters honest compares the hash of `markSvg()` with the hash
-// recorded there. Change the mark and both of those tell you what to re-run.
+// carries its module graph and not a checkout, the argument `page_assets.ts` makes for the JSON artifact it
+// reads - so the bytes are the literal at the foot of this file. Both forms below are FUNCTIONS of that one
+// string, so there is never a second copy of the drawing to keep in step: the tab's icon, the mark in the top
+// row, and nothing else.
 //
-// **A ROUTE AND NOT A `data:` URI IN THE HEAD** (decided here, 2026-10-10). The other way to put a mark on a
-// tab is to inline it: about 950 base64 bytes, typed into FOUR document heads that can drift apart
-// (`web_page_html.ts`, `home_page.ts`, `settings_page.ts`, `auth.ts`). A route costs one `<link>` line
-// of about 80 bytes per head, and the bytes themselves are fetched once per day (`cache-control` below) and
-// shared by every page of every session instead of repeated in each. It is also the shape loomd already has:
-// `/theme.css` is the same kind of route, ABOVE the cookie guard and identical for every caller, for the
-// same reason - a page has to be able to look like itself before there is a session to speak of, and a
-// request that carries no credential is not the guard's business.
+// **THE TAB'S ICON IS A `data:` URI IN THE HEAD, AND THERE IS NO ICON ROUTE** (Xiaohu, 2026-10-10). This
+// replaces a decision of the SAME DAY, which served `/icon.svg` from a route above the cookie guard: a route
+// costs a request and a `data:` URI costs none. Nothing is fetched, so there is nothing to cache, nothing to
+// revalidate, nothing to carry down the relay's tunnel, and nothing that waits on the relay's service worker
+// having taken control of the page - a first visit and a hundredth are the same, which is the case a route is
+// worst at. What it costs is bytes in the document, measured below rather than estimated.
 //
-// WHAT A `data:` URI WOULD DO BETTER IS NEED NO REQUEST, and the case that matters is the FIRST visit, with
-// the relay's service worker installed but not yet controlling the page. It does not decide this, because a
-// `<link rel="icon">` is not fetched by the page's script at all: the browser fetches it itself, with no
-// worker, no script and no cookie in the way, which is the same on the first load as on the hundredth.
+// WHAT IS CUT, AND WHAT IS NOT. The shape is the authored one entire. What comes off - `CUTS`, one line each -
+// is everything that is not the drawing: the author's `<!-- CODE IS ACTION -->` note, the `<title>` that names
+// the DRAFT, `role="img"` with its `aria-labelledby`, the newlines and the indent between elements, and the
+// `style` whose `--loombot-icon-fg` fallback is a colour for loom-hq's own page. A FAVICON HAS NO DOCUMENT TO
+// INHERIT `currentColor` FROM, so that colour has to become the ink itself, and the ink used is the file's OWN
+// fallback: #141414, the colour this drawing was authored against. Nothing was chosen here.
 //
-// **WHY THIS loombot SERVES ITS OWN ICON AND NOT loombot.ai'S** (Xiaohu, 2026-10-10 - the decision, and the
-// reason is the product's stance rather than the bytes). loomd runs on YOUR machine and asks for no account,
-// and a page that points its icon at a public origin tells that origin something every time the page is
-// opened: a request from a machine with loom on it is the one signal that its owner uses loom, and a CDN
-// edge learns it one request at a time. It also means the icon is MISSING when the machine is offline or the
-// page is on localhost with no way out - the state this product is built for. Same-origin costs one more
-// request down the tunnel, about 700 bytes cacheable for a day, and buys the property the rest of the daemon
-// already has: everything on this machine talks to this machine's own daemon.
+// **THE ENCODING IS base64, AND THE MEASUREMENT IS THE REASON.** Percent-encoding was the expectation, and it
+// is MORE expensive on this payload - 22 bytes on the payload, 15 as a whole <link> - because the SVG is
+// quote-heavy and each of its twelve `"` costs three characters as `%22`:
 //
-// THE PUBLIC COPY IS ONE LINE AWAY, and it is deliberately not that line: pointing the tab at
-// https://loombot.ai/icons/loombot.svg is a change to `ICON_LINKS` here and nothing else. WHY IT IS NOT THE
-// DEFAULT, measured 2026-10-10: that host serves exactly ONE usable icon URL, `icons/loombot.svg` (what its
-// own page declares) - `/favicon.ico`, `/favicon.svg`, `/icon.svg` and `/apple-touch-icon.png` all answer
-// 25,280 bytes of `text/html`, which is a Pages fallback page and not an icon - and it has no
-// apple-touch-icon at all, so an iOS home screen would still need the PNG rendered below. The relay SHELL
-// is the other case and the opposite answer: it is always on the public internet itself, so an icon of its
-// own has nothing to hide and no tunnel to spend.
-import ICON_PNGS from "./icon_pngs.json" with { type: "json" };
-
-/** Where the mark is served. `ICON_LINKS` and `iconResponse` both name these, so a URL cannot drift. */
-export const ICON_SVG_PATH = "/icon.svg";
-export const APPLE_TOUCH_PATH = "/apple-touch-icon.png";
-export const FAVICON_PATH = "/favicon.ico";
+//     the file as copied                                 706 bytes
+//     the drawing alone, after the strip                 272 bytes
+//     base64 of it                                       364 bytes
+//     percent-encoded instead                            386 bytes
+//     the whole <link> with base64                       436 bytes
+//     the whole <link> with percent-encoding             451 bytes
+//
+// Base64 also needs no escaping at all - no `#`, no `<`, no `"` to get wrong inside an attribute - which is
+// the same 15 bytes saying the same thing, and the reason this file encodes rather than leaving it to whoever
+// edits a head.
+//
+// **THE HOME-SCREEN ICON IS NOT OURS** (Xiaohu, 2026-10-10): iOS does not read an SVG for a home screen, so a
+// PNG is needed, and loomd grows no PNG pipeline for it. The link names the landing page's own file at the
+// public root. TWO REAL CONSEQUENCES: that request belongs to iOS and NOT to a page load (nothing fetches it
+// until somebody taps "Add to Home Screen"), so the no-request property above is untouched; and ON A MACHINE
+// THAT CANNOT REACH THE INTERNET the fetch fails and iOS falls back to a SCREENSHOT OF THE PAGE it was looking
+// at. That is a hole this line accepts knowingly, and the file is the `landing-icon` line's, not this
+// repository's.
 
 /**
- * THE ONE PIECE OF DRESS loomd CHANGES: the authored `style="color:var(--loombot-icon-fg,#141414)"`, which
- * becomes `style="color-scheme: light dark"`. Both halves of that are measured, not reasoned about.
- *
- * WHY THE COLOUR COMES OFF. That fallback is there for loom-hq's own page, which DEFINES
- * `--loombot-icon-fg`; nothing outside loom-hq does. Left in place it beats the stroke's own `currentColor`
- * in both places loomd uses the mark, and the mark stops being the document's colour: in the top row it
- * would stay #141414 on a dark theme (where the row's colour is a light grey, so the mark would be the one
- * thing on the page that does not follow it). WITH IT OFF, `currentColor` is the inherited colour in the row
- * - measured in Chrome 2026-10-10, the served mark's computed stroke is `rgb(107,113,128)` on the light
- * theme and `rgb(102,102,119)` on the dark one, which is #brand's own `--dim` in each.
- *
- * WHY `color-scheme` GOES ON. A favicon is a DOCUMENT OF ITS OWN with no page to inherit a colour from, so
- * `currentColor` there resolves once, to `canvastext` - and an image document is LIGHT unless it is told
- * otherwise. Measured on a canvas at 16px, 2026-10-10: the file as authored (and with the fallback merely
- * REMOVED) draws 58 opaque pixels at luminance 0 - BLACK - in the light scheme and in the dark scheme
- * alike, which on Chrome's dark tab strip (#202124-ish) is a black mark on a dark strip. The same file
- * with `color-scheme: light dark` on it measures luminance 0 in light and 255 in dark: the tab strip's own
- * theme now decides the ink, and it is the browser's `canvastext` doing it rather than a colour invented
- * here. The measurement is ~/.loom/sessions/.../iconrig4 (see the report with this change).
- *
- * NOTHING ELSE IS TOUCHED, and that is asserted rather than trusted: `tests/brand_icon_test.ts` compares the
- * viewBox, both path `d` values and both stroke widths against the authored file, so a re-copy that changed
- * the drawing fails there instead of shipping. Stroke width is the ONE thing a future 16px measurement is
- * allowed to tune, and it has to say so where it does it.
+ * The one piece of dress on the authored mark that has to come off, and it comes off for a reason worth
+ * naming: it names a colour (#141414), so it BEATS the stroke's own `currentColor`, and a mark that is one
+ * fixed grey on both themes is not what the owner asked for. Off, the mark IS the colour of the element it
+ * sits in - measured in Chrome 2026-10-10, `rgb(107,113,128)` on the light theme and `rgb(102,102,119)` on
+ * the dark one, which is `#brand`'s own `--dim` in each.
  */
-const DRESS: Array<[string, string]> = [
-  ['style="color:var(--loombot-icon-fg,#141414)"', 'style="color-scheme: light dark"'],
+const STYLE = ' style="color:var(--loombot-icon-fg,#141414)"';
+
+/**
+ * WHAT NEITHER FORM NEEDS, one line per thing removed, so that this list IS the code and the test can name
+ * the same four things. Both forms strip it; the tab's form then changes one thing more (the ink), because
+ * a favicon has no element to inherit `currentColor` from.
+ */
+const CUTS: Array<[string | RegExp, string]> = [
+  // The author's note about the drawing: it explains the DRAFT, and it is on every page that shows the mark.
+  [/<!--[\s\S]*?-->/, ""],
+  // The title names the draft - and inside a button it would also pop as a TOOLTIP over the control, over the
+  // button's own title, which is the sentence that says what a press DOES ("Hide the session list").
+  [/\s*<title[\s\S]*?<\/title>/, ""],
+  // The role and its labelled-by pointed at that title: with the title gone they name nothing.
+  [/\s*role="img" aria-labelledby="ttl"/, ""],
+  // And with the style gone the stroke's own `currentColor` is what is left, which is the whole point of it.
+  [STYLE, ""],
 ];
 
-/**
- * The mark as loomd serves and paints it: the author's bytes with that one attribute replaced. A function
- * rather than a second literal, so the drawing exists in one form in this repository and in memory, and a
- * THROW rather than a silent skip if the authored attribute is not there any more - a re-copy that spelled
- * it differently would otherwise ship the fallback and nobody would see it until a dark tab strip did.
- */
-export function markSvg(): string {
+function stripped(): string {
   let out = LOOMBOT_SVG;
-  for (const [from, to] of DRESS) {
-    if (!out.includes(from)) {
+  for (const [from, to] of CUTS) {
+    // A string is asked whether it is THERE and a RegExp whether it MATCHES: an edit to the authored file that
+    // moved one of these would leave the strip quietly incomplete, and a half-stripped mark is not something a
+    // screenshot would catch.
+    const found = typeof from === "string" ? out.includes(from) : from.test(out);
+    if (!found) {
       throw new Error(
-        "brand_icon: the mark does not carry " + JSON.stringify(from) +
-          " any more - re-copy loom-hq's file, and say here what changed",
+        "brand_icon: the mark does not carry " +
+          (typeof from === "string" ? JSON.stringify(from.slice(0, 40)) : String(from)) +
+          " any more - re-copy loom-hq's file",
       );
     }
     out = out.replace(from, to);
   }
-  return out;
-}
-/**
- * THE TWO LINES EVERY PAGE'S HEAD CARRIES, and they are one string rather than four copies for a reason that
- * has already bitten this repository once: there are FOUR heads (the session page, the home page, the settings
- * page and the door's pairing page), and a page that forgot them would still work - the browser asks for
- * /favicon.ico on its own, and loomd answers that - so the miss would be INVISIBLE rather than loud.
- * `tests/brand_icon_test.ts` asserts all four carry this, which is what makes a fifth page think about it.
- *
- * `type="image/svg+xml"`: the file is an SVG, and saying so is what stops a browser treating it as something
- * it might have to sniff. `apple-touch-icon` names a PNG because iOS does not read an SVG for a home-screen
- * icon at all - `tools/icon_build.ts` says how that PNG is made.
- */
-export const ICON_LINKS = '<link rel="icon" href="' + ICON_SVG_PATH + '" type="image/svg+xml">\n' +
-  '<link rel="apple-touch-icon" href="' + APPLE_TOUCH_PATH + '">';
-
-/**
- * The brand in the top row of every page: the mark, then the product's own name. ONE string, because the
- * three pages that carry a top row say the same thing in it.
- *
- * THE MARK IS WRAPPED `aria-hidden`: the word beside it is the name, the drawing would say the same thing
- * twice, and the file's own `<title>` names the DRAFT - design history rather than something to read out.
- */
-export function brandMark(): string {
-  return '<span id="brand"><span aria-hidden="true">' + markSvg() + "</span>loom</span>";
-}
-
-/** What `tools/icon_build.ts` writes and this file reads. */
-export interface IconPngs {
-  /** The SHA-256 of `markSvg()` when the rasters were rendered: what the staleness test compares. */
-  source: string;
-  /** Who rasterised them - the browser and its version. A raster is a browser's opinion, and this names it. */
-  generator: string;
-  /** 180x180 PNG, base64: the `apple-touch-icon`. */
-  apple_touch_180: string;
-  /** 16 and 32 in one `.ico`, base64: the file a browser asks for when a page names no icon. */
-  favicon_ico: string;
-}
-
-const ARTIFACT = ICON_PNGS as IconPngs;
-
-/** base64 to bytes. `atob` is in Deno and in every browser; the served files below are the only caller. */
-function bytes(base64: string): Uint8Array {
-  return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-}
-
-/** One served file: its bytes and what they are called. */
-interface ServedIcon {
-  type: string;
-  /** Text or bytes; the same cast `routes.ts` makes where it hands a snapshot body to a `Response`. */
-  body: string | Uint8Array;
+  // The newlines and the two-space indents between the elements: not the drawing and not content, and one of
+  // the two forms rides in EVERY page's markup. Whitespace between SVG elements is not rendered.
+  return out.replace(/\n\s*/g, "");
 }
 
 /**
- * The three files, decoded on the FIRST request rather than at import. A daemon that will not start because a
- * generated artifact is corrupt is a worse failure than an icon route that answers 500 - and this IS generated
- * data, checked by a test and needed by nobody until somebody asks for an icon.
+ * The mark as THE TOP ROW paints it: the four things above off, `currentColor` kept, so the mark IS the colour
+ * of the control it sits in and a theme change moves the mark and the row together.
  */
-let served: Map<string, ServedIcon> | null = null;
-
-function servedIcons(): Map<string, ServedIcon> {
-  if (served === null) {
-    const files: Array<[string, ServedIcon]> = [
-      [ICON_SVG_PATH, { type: "image/svg+xml; charset=utf-8", body: markSvg() }],
-      [APPLE_TOUCH_PATH, { type: "image/png", body: bytes(ARTIFACT.apple_touch_180) }],
-      [FAVICON_PATH, { type: "image/x-icon", body: bytes(ARTIFACT.favicon_ico) }],
-    ];
-    served = new Map<string, ServedIcon>(files);
-  }
-  return served;
+export function navMark(): string {
+  return stripped();
 }
 
 /**
- * THE ANSWER FOR `GET /icon.svg`, `/apple-touch-icon.png` AND `/favicon.ico`, or null when the path is
- * none of them. `routes.ts` asks this ABOVE the cookie guard, and the argument is there rather than here:
- * every browser asks for a page's icon on its own, the pairing page is a page, and an icon is not a secret.
- *
- * THE SAME BYTES FOR EVERY CALLER, cookie or none, and no `vary`: there is nothing per-request in them, which
- * is what makes `public` the honest cache directive - a phone on the far side of the relay pays for one
- * request a day rather than one per navigation.
- *
- * A DAY, NOT `immutable`: these URLs are the same across upgrades, so a longer window would leave a changed
- * mark on a tab for as long as it lasted. The pages' own script and style are hash-named files
- * (`page_assets.ts`) and can say `immutable`; a URL that cannot carry a hash has to make the other trade.
+ * The mark as A TAB paints it: the row's form plus an INK, because there is no element up there to inherit
+ * one from - and the ink is the file's OWN fallback, #141414, the colour this drawing was authored against.
+ * Nothing was chosen here, and `tests/brand_icon_test.ts` asserts both halves of that sentence.
  */
-export function iconResponse(path: string): Response | null {
-  const file = servedIcons().get(path);
-  if (file === undefined) return null;
-  return new Response(file.body as BodyInit, {
-    headers: {
-      "content-type": file.type,
-      "cache-control": "public, max-age=86400",
-      "x-content-type-options": "nosniff",
-    },
-  });
+export function faviconSvg(): string {
+  return stripped().replace('stroke="currentColor"', 'stroke="#141414"');
 }
 
-// THE ART, LAST: a file like this one is a template literal away from being unparseable, and a stray backtick
-// ends the string and makes everything after it dead (`home_page.ts` and `settings_page.ts` keep their big
-// literal last for the same reason). Copy loom-hq's file byte for byte; `tools/icon_build.ts` and
+/** The `data:` URL a `<link rel="icon">` carries: the drawing, base64, and nothing to escape. */
+export function faviconUrl(): string {
+  return "data:image/svg+xml;base64," + btoa(faviconSvg());
+}
+
+/**
+ * WHERE THE HOME-SCREEN ICON LIVES: the landing page's own root, produced and deployed by the `landing-icon`
+ * line. Named here rather than typed into `ICON_LINKS` so that this file, and the test, can say where it comes
+ * from - loomd serves no PNG, and this URL is the only thing in the mark's story that does not.
+ */
+export const APPLE_TOUCH_URL = "https://loombot.ai/apple-touch-icon.png";
+
+/**
+ * THE LIST CONTROL'S GLYPH IS THE MARK (Xiaohu, 2026-10-10), in place of the ☰ that used to be typed into the
+ * button. WHAT SAYS WHAT THE CONTROL IS STAYS ON THE BUTTON, and none of it is decoration: `title` for the
+ * mouse, `aria-label` for a screen reader, `aria-controls` for what it operates and `aria-expanded` for its
+ * state - the page script keeps the label and the expanded state in step as the list opens and closes
+ * (`drawMenu()`, web_panel_js.ts). The drawing is wrapped `aria-hidden` for the same reason the file's title
+ * is stripped: a label already says it, and the title named a draft.
+ */
+export function menuMark(): string {
+  return '<span aria-hidden="true">' + navMark() + "</span>";
+}
+// THE ART, LAST: a file like this one is a stray backtick away from being unparseable, and a stray backtick ends
+// the string and makes everything after it dead (`home_page.ts` and `settings_page.ts` keep their big literal
+// last for the same reason). Copy loom-hq's file byte for byte; the functions above and
 // `tests/brand_icon_test.ts` are what tell you whether you did.
 export const LOOMBOT_SVG = String
   .raw`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" style="color:var(--loombot-icon-fg,#141414)" role="img" aria-labelledby="ttl">
@@ -209,3 +151,18 @@ export const LOOMBOT_SVG = String
   <path d="M18 64C28 44 40 84 52 64" stroke-width="10"/>
   <path d="M62 34L106 64L62 94" stroke-width="14"/>
 </svg>`;
+
+/**
+ * THE TWO LINES EVERY PAGE'S HEAD CARRIES - and this constant, rather than four copies, is the part that has
+ * already bitten this repository once: there are FOUR heads (the session page, the home page, the settings page
+ * and the door's pairing page), and a page that forgot them would still WORK - the browser asks for
+ * /favicon.ico by itself and loomd answers that with its 204 (`routes.ts`) - so the miss would be INVISIBLE
+ * rather than loud. `tests/brand_icon_test.ts` asserts all four carry this, which is what makes a fifth page
+ * think about it. There is no head CONSTRUCTOR to hang it on (each of the four builds its own head, three in
+ * their own file and the door in `auth.ts`), so this is the one place the icon is named.
+ *
+ * IT IS DECLARED HERE, BELOW THE ART, because it is COMPUTED FROM IT: a `const` at the top of the file would
+ * read `LOOMBOT_SVG` before the literal had been evaluated, and the module would throw on import.
+ */
+export const ICON_LINKS = '<link rel="icon" type="image/svg+xml" href="' + faviconUrl() + '">\n' +
+  '<link rel="apple-touch-icon" href="' + APPLE_TOUCH_URL + '">';

@@ -16,7 +16,7 @@
 // literal, and a stray backtick ends the string and makes everything after it unparseable - and because this
 // form belongs to a page of its own rather than to markup two other pages also carry.
 import { PANEL_JS, panelHtml, SHELL_CSS } from "./web.ts";
-import { brandMark, ICON_LINKS } from "./brand_icon.ts";
+import { ICON_LINKS, menuMark } from "./brand_icon.ts";
 
 /** One head, one body - the same head `home_page.ts` writes, so a viewport tag cannot exist on one page
  *  and not another. */
@@ -66,9 +66,9 @@ export function settingsPage(): string {
       session on this page), no #tabs and no app controls, because this page has no conversation and no app. -->
 <div id="top">
 <button id="menu" class="topbtn" type="button" aria-controls="panel" aria-expanded="true"
-  title="Hide the session list" aria-label="Hide the session list">\u2630<span id="menubadge" class="dot"
+  title="Hide the session list" aria-label="Hide the session list">${menuMark()}<span id="menubadge" class="dot"
   hidden></span></button>
-${brandMark()}
+<span id="brand">loom</span>
 </div>
 <main id="settings">
 <section id="settingsmodels">

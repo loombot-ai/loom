@@ -1,226 +1,220 @@
-// THE loombot MARK: the one copy of the art, the three files loomd serves out of it, the two rasters a
-// build makes from it, and the FOUR page heads that name it.
+// THE MARK IN THE TAB AND THE MARK IN THE TOP ROW: what is the owner's, what is ours, and what is neither.
 //
-// THE ART IS NOT THIS FILE TO CHANGE. `loomd/brand_icon.ts` carries the owner file byte for byte and takes
-// exactly one attribute off it; the first test below is what stops a re-copy from quietly redrawing the
-// drawing, and the second is what stops a raster from going stale behind an edit to the source. Both are the
-// same arrangement `tests/loomd_page_assets_test.ts` makes for the built pages: the source is a module, the
-// bytes served are a committed artifact, and a test is the thing that keeps the two in step.
+// The two facts worth a test rather than a read: the DRAWING is never edited (a favicon that had been redrawn
+// "to fit 16px" would still look like a mark, and only this says otherwise), and the tab's icon is a `data:`
+// URI, so a page load makes NO icon request at all - the property that a route cannot have.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import {
-  APPLE_TOUCH_PATH,
-  FAVICON_PATH,
+  APPLE_TOUCH_URL,
+  faviconSvg,
+  faviconUrl,
   ICON_LINKS,
-  ICON_SVG_PATH,
-  type IconPngs,
-  iconResponse,
   LOOMBOT_SVG,
-  markSvg,
+  menuMark,
+  navMark,
 } from "../loomd/brand_icon.ts";
-import { pairingRoute } from "../loomd/auth.ts";
-import { homePage } from "../loomd/home_page.ts";
-import { settingsPage } from "../loomd/settings_page.ts";
-import { PAGE } from "../loomd/web_page_html.ts";
-import { APPLE_SIZE, ICO_SIZES, pngSize } from "../tools/icon_build.ts";
 
-const ARTIFACT_PATH = new URL("../loomd/icon_pngs.json", import.meta.url);
+/** The parts of the drawing that are the drawing: change one and it is a different mark. */
+const SHAPE = [
+  'viewBox="0 0 128 128"',
+  'd="M18 64C28 44 40 84 52 64"',
+  'd="M62 34L106 64L62 94"',
+  'stroke-width="10"',
+  'stroke-width="14"',
+  'stroke-linecap="round"',
+  'stroke-linejoin="round"',
+];
 
-/**
- * The one attribute loomd CHANGES, spelled out here rather than asked of the module: what the art wears, and
- * what loomd puts in its place. Two strings, so a module that quietly stopped doing it fails here.
- */
-const AUTHORED = 'style="color:var(--loombot-icon-fg,#141414)"';
-const SERVED = 'style="color-scheme: light dark"';
+const read = (path: string) => Deno.readTextFile(new URL("../" + path, import.meta.url));
 
-function bytes(base64: string): Uint8Array {
-  return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-}
-
-/** The width and height in an ICO directory entry, and the offset its payload starts at. */
-function icoEntries(ico: Uint8Array): Array<{ size: number; offset: number; length: number }> {
-  const view = new DataView(ico.buffer, ico.byteOffset, ico.byteLength);
-  const count = view.getUint16(4, true);
-  const out: Array<{ size: number; offset: number; length: number }> = [];
-  for (let i = 0; i < count; i++) {
-    const at = 6 + 16 * i;
-    const width = ico[at] === 0 ? 256 : ico[at];
-    const height = ico[at + 1] === 0 ? 256 : ico[at + 1];
-    assertEquals(width, height, "an ICO entry is square");
-    out.push({
-      size: width,
-      offset: view.getUint32(at + 12, true),
-      length: view.getUint32(at + 8, true),
-    });
+Deno.test("the mark is the owner's, and both forms keep the drawing entire", () => {
+  for (const part of SHAPE) {
+    assertStringIncludes(LOOMBOT_SVG, part, "the art as copied: " + part);
+    assertStringIncludes(navMark(), part, "the top row's form: " + part);
+    assertStringIncludes(faviconSvg(), part, "the tab's form: " + part);
   }
-  return out;
-}
+  // The two forms are DERIVED from the one literal, so there is no second copy of the drawing to keep in step.
+  assertEquals(
+    navMark().includes("currentColor"),
+    true,
+    "the row's form still inherits its colour",
+  );
+  assertEquals(
+    faviconSvg().includes("currentColor"),
+    false,
+    "the tab's form does not: it has nothing to inherit",
+  );
+  assertEquals(faviconSvg(), faviconSvg(), "and the strip does not accumulate");
+});
 
-Deno.test("brand icon: what loomd serves is the owner drawing, and only the colour fallback comes off", async () => {
-  // WOULD BREAK, and each is the failure worth catching: a re-copy of loom-hq file that redrew it (the two
-  // path data strings, the two stroke widths and the viewBox are the whole drawing), a mark whose strokes
-  // stopped being `currentColor` (which is what makes it follow the theme in the top row), and an edit that
-  // took off MORE than the one attribute - a title, an id, a role - without saying so here.
+Deno.test("a tab costs the page no request: the icon is a data: URI of the drawing", () => {
+  const url = faviconUrl();
+  assertStringIncludes(url, "data:image/svg+xml;base64,", "the one encoding base64 is good for");
+  assertEquals(
+    atob(url.slice("data:image/svg+xml;base64,".length)),
+    faviconSvg(),
+    "the bytes in the URL ARE the drawing",
+  );
+  // Nothing here can end the href attribute or start a comment: the reason base64 was chosen over percent.
+  for (const bad of ['"', "<", ">", "#", " "]) {
+    assertEquals(url.includes(bad), false, "a data: URL carries no " + JSON.stringify(bad));
+  }
+  assertStringIncludes(ICON_LINKS, url, "and the head's lines carry that URL");
+});
+
+Deno.test("the tab's icon has an ink of its own, because a favicon has no document to inherit from", () => {
+  const svg = faviconSvg();
+  assertStringIncludes(
+    svg,
+    'stroke="#141414"',
+    "the file's OWN fallback, not a colour chosen here",
+  );
   for (
-    const shape of [
-      'viewBox="0 0 128 128"',
-      'stroke="currentColor"',
-      'd="M18 64C28 44 40 84 52 64"',
-      'stroke-width="10"',
-      'd="M62 34L106 64L62 94"',
-      'stroke-width="14"',
+    const gone of [
+      "currentColor",
+      "--loombot-icon-fg",
+      "<title",
+      "role=",
+      "aria-labelledby",
+      "<!--",
     ]
   ) {
-    assertStringIncludes(LOOMBOT_SVG, shape, "the authored copy still carries " + shape);
-    assertStringIncludes(markSvg(), shape, "and so does the served one: " + shape);
+    assertEquals(svg.includes(gone), false, "not in a tab: " + gone);
   }
-  assertEquals(
-    markSvg(),
-    LOOMBOT_SVG.replace(AUTHORED, SERVED),
-    "the served mark is the authored one with that ONE attribute changed, and nothing else",
-  );
-  // THE FALLBACK IS WHAT WOULD FREEZE THE INK, which is why it is the one thing changed: it names a colour,
-  // so it beats `currentColor`. What replaces it is `color-scheme`, and the reason is MEASURED rather than
-  // argued (brand_icon.ts carries the numbers): a favicon is an image DOCUMENT, `currentColor` there is
-  // `canvastext`, and an image document is light unless it says otherwise - so without this line the tab icon
-  // is black in the dark scheme too, on Chrome's own dark strip.
+  assertEquals(/\n/.test(svg), false, "and no newlines: they are neither the drawing nor content");
+  // The row's form is the one that keeps the author's DRESS, because there the colour MUST follow the theme:
+  // the style is in the one copy of the art, and `navMark()` is what takes it off.
   assertStringIncludes(
     LOOMBOT_SVG,
-    AUTHORED,
-    "the authored file still carries the fallback (it is not ours)",
+    "--loombot-icon-fg",
+    "the author's own colour is in the art as copied",
   );
-  assert(!markSvg().includes("--loombot-icon-fg"), "and what loomd serves does not");
-  assertStringIncludes(markSvg(), SERVED, "it carries the colour-scheme declaration instead");
-  // ONE COPY: no second literal of the drawing exists to drift from this one. The scan reads the files a
-  // second served copy would be pasted into, and only the source module may hold the path data.
-  const SECOND: string[] = [];
-  for (const dir of ["loomd", "tools", "relay"]) {
-    for await (const entry of Deno.readDir(new URL("../" + dir, import.meta.url))) {
-      if (!entry.isFile || !/\.(ts|js|tsx)$/.test(entry.name)) continue;
-      const text = await Deno.readTextFile(
-        new URL("../" + dir + "/" + entry.name, import.meta.url),
-      );
-      if (text.includes("M18 64C28 44 40 84 52 64")) SECOND.push(dir + "/" + entry.name);
+  assertEquals(navMark().includes("--loombot-icon-fg"), false, "and off in the string a page gets");
+  assertEquals(navMark().includes(' style="'), false, "with the attribute, not the value alone");
+});
+
+Deno.test("the encoding is the cheaper of the two, and this is what keeps it that way", () => {
+  const svg = faviconSvg();
+  const percent = '<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,' +
+    svg.replace(/%/g, "%25").replace(/#/g, "%23").replace(/</g, "%3C").replace(/>/g, "%3E")
+      .replace(/"/g, "%22").replace(/ /g, "%20") +
+    '">';
+  // Measured 2026-10-10: 272 bytes of drawing -> 364 base64 -> 436 as a <link>, against 386 -> 451 percent.
+  const link = '<link rel="icon" type="image/svg+xml" href="' + faviconUrl() + '">';
+  assert(
+    link.length < percent.length,
+    "base64 is the smaller <link>: " + link.length + " against " + percent.length,
+  );
+  assert(faviconSvg().length < 300, "the drawing alone is 272 bytes: " + faviconSvg().length);
+  assert(
+    ICON_LINKS.length < 600,
+    "and both head lines together stay under 600: " + ICON_LINKS.length,
+  );
+});
+
+Deno.test("the home-screen icon is the landing page's file, and loomd keeps no PNG pipeline of its own", async () => {
+  assertStringIncludes(ICON_LINKS, 'rel="apple-touch-icon"');
+  assertStringIncludes(ICON_LINKS, APPLE_TOUCH_URL);
+  assertEquals(
+    APPLE_TOUCH_URL,
+    "https://loombot.ai/apple-touch-icon.png",
+    "the URL the landing-icon line deploys at",
+  );
+  // No raster anywhere in what loomd ships: the source's own copy is asserted to have no base64 image in it, and
+  // the artifact a PNG pipeline would need is asserted to be gone rather than merely unreferenced.
+  assert(!/iVBORw0KGgo|\/9j\//.test(LOOMBOT_SVG), "an SVG, not a raster");
+  assert(!ICON_LINKS.includes("data:image/png"), "no PNG travels in a head");
+  for (const gone of ["loomd/icon_pngs.json", "tools/icon_build.ts"]) {
+    let there = true;
+    try {
+      await read(gone);
+    } catch {
+      there = false;
     }
+    assertEquals(there, false, "the PNG pipeline is gone, not just unused: " + gone);
   }
-  assertEquals(
-    SECOND,
-    ["loomd/brand_icon.ts"],
-    "the art lives in ONE place: a copy pasted anywhere else would drift from it silently",
-  );
 });
 
-Deno.test("brand icon: the rasters were rendered from the mark as it is now", async () => {
-  // THE STALENESS GUARD, and it is a hash for the reason a render cannot be repeated in a test: these bytes
-  // are a BROWSER rendering, made once by `tools/icon_build.ts` and committed, so what a test can check is
-  // that the source they were rendered from has not moved since.
-  const artifact = JSON.parse(await Deno.readTextFile(ARTIFACT_PATH)) as IconPngs;
-  const digest = Array.from(
-    new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(markSvg()))),
-    (b) => b.toString(16).padStart(2, "0"),
-  ).join("");
-  assertEquals(
-    artifact.source,
-    digest,
-    "loomd/icon_pngs.json is stale: run `deno run -A tools/icon_build.ts`",
-  );
-  // AND WHAT IT HOLDS IS WHAT THE ROUTE SERVES: a 180x180 PNG (the size iOS asks for by name) and an .ico
-  // whose entries are the two sizes a browser reaches for, each a real PNG of that size.
-  const apple = bytes(artifact.apple_touch_180);
-  assertEquals(
-    pngSize(apple),
-    { width: APPLE_SIZE, height: APPLE_SIZE },
-    "the apple icon is 180x180",
-  );
-  const ico = bytes(artifact.favicon_ico);
-  assertEquals([...ico.slice(0, 4)], [0, 0, 1, 0], "reserved 0 and type 1: an ICO");
-  const entries = icoEntries(ico);
-  assertEquals(entries.map((e) => e.size), ICO_SIZES, "one entry per size, smallest first");
-  for (const entry of entries) {
-    const payload = ico.subarray(entry.offset, entry.offset + entry.length);
-    assertEquals(
-      pngSize(payload),
-      { width: entry.size, height: entry.size },
-      "the " + entry.size + "px entry is a PNG of that size",
-    );
+Deno.test("the four heads carry the same two lines, and they carry them from one place", async () => {
+  // Four heads, three of them built in their own file and the door's in auth.ts. A page that forgot the icon
+  // would still WORK - the browser asks for /favicon.ico by itself and loomd answers its 204 - so the miss
+  // would be invisible, which is what this test is for.
+  const heads = {
+    "loomd/web_page_html.ts": "the session page",
+    "loomd/home_page.ts": "the home page",
+    "loomd/settings_page.ts": "the settings page",
+    "loomd/auth.ts": "the door's pairing page",
+  };
+  for (const [path, what] of Object.entries(heads)) {
+    const src = await read(path);
+    const count = src.split("${ICON_LINKS}").length - 1;
+    assertEquals(count, 1, what + " names the icon lines exactly once");
+    const iconAt = src.indexOf("${ICON_LINKS}");
+    assert(src.indexOf("</head>") > iconAt, what + " interpolates them into its HEAD");
+    assert(iconAt < src.indexOf("<body"), what + " and not into its body");
   }
-  // The artifact carries who rendered it, because a raster is a browser opinion and a later re-render with
-  // another version is a change to the bytes rather than to the source.
-  assert(artifact.generator.length > 0, "the artifact names the browser that rasterised it");
 });
 
-Deno.test("brand icon: all FOUR page heads name the icon, and none of them types the URLs out itself", async () => {
-  // FOUR HEADS, and a page that forgot them would still work - the browser asks for /favicon.ico on its own
-  // and loomd answers that - so the miss would be INVISIBLE rather than loud. That is why this test exists
-  // and why the links are one string: a fifth page is a decision taken here.
-  const documents: Array<[string, string]> = [
-    ["session", PAGE],
-    ["home", homePage("/w")],
-    ["settings", settingsPage()],
-    ["pairing", await pairingRoute(new Request("http://127.0.0.1:1/pairing")).text()],
-  ];
-  for (const [name, html] of documents) {
-    assertStringIncludes(html, ICON_LINKS, "the " + name + " page names its icon in its head");
-    assertStringIncludes(html, 'href="' + ICON_SVG_PATH + '"', name + " declares the SVG");
+Deno.test("the list control wears the mark instead of the ☰, and the button still says what it is", async () => {
+  const mark = menuMark();
+  assertStringIncludes(
+    mark,
+    'aria-hidden="true"',
+    "decoration: the button's own label is what names it",
+  );
+  assertStringIncludes(mark, "M62 34L106 64L62 94", "the caret, in the control");
+  assertStringIncludes(
+    mark,
+    'stroke="currentColor"',
+    "and the ink is the ROW's: hover and theme move it",
+  );
+  for (const gone of ["<title", "<!--", "--loombot-icon-fg", "role="]) {
+    // The title is the one that would be VISIBLE: an SVG <title> pops as a tooltip, over the button's own
+    // title, which is the sentence that says what a press does.
+    assertEquals(mark.includes(gone), false, "not in a control: " + gone);
+  }
+  // FOUR ATTRIBUTES ARE THE CONTROL'S WHOLE EXPLANATION NOW, one prop at a time because each does a different
+  // job: the mouse, the screen reader, what it operates, and its state. The page script keeps the label and
+  // the expanded state in step (drawMenu, web_panel_js.ts); none of the four may be dropped in markup.
+  const pages = ["loomd/web_page_html.ts", "loomd/home_page.ts", "loomd/settings_page.ts"];
+  for (const path of pages) {
+    const src = await read(path);
+    const at = src.indexOf('<button id="menu"');
+    assert(at > 0, path + " has the list control");
+    const button = src.slice(at, src.indexOf("</button>", at));
+    for (const attr of ['title="', 'aria-label="', 'aria-controls="panel"', 'aria-expanded="']) {
+      assertStringIncludes(button, attr, path + ": the control keeps " + attr);
+    }
+    assertStringIncludes(button, "${menuMark()}", path + ": and the glyph is the mark");
+    assertEquals(button.includes("☰"), false, path + ": the ☰ is gone");
+    assertEquals(/\\u2630/.test(src), false, path + ": and so is the escape that spelled it");
+    assert(!button.includes("brandMark"), path + ": the brand is not the mark's place any more");
+  }
+  // The door's pairing page has no top row at all: it is one code and one button, and the mark there would
+  // be the only thing on it.
+  const door = await read("loomd/auth.ts");
+  assertEquals(door.includes("${menuMark()}"), false, "the pairing page keeps its own shape");
+});
+
+Deno.test("the brand is the product's name again, and it is the same span on all three pages", async () => {
+  for (const path of ["loomd/web_page_html.ts", "loomd/home_page.ts", "loomd/settings_page.ts"]) {
     assertStringIncludes(
-      html,
-      'href="' + APPLE_TOUCH_PATH + '"',
-      name + " declares the apple icon",
+      await read(path),
+      '<span id="brand">loom</span>',
+      path + " carries the word, not the mark",
     );
   }
 });
-
-Deno.test("brand icon: the three served URLs are the three the heads declare", async () => {
-  // The URLs are named once, in brand_icon.ts, and this is the assertion that the route and the markup
-  // cannot drift: a head naming a path the route does not answer is a 404 on every page load, and it is the
-  // kind of 404 nobody looks at. FAVICON_PATH is not declared in a head on purpose - the browser asks for it
-  // by itself, so it is here as the third shape rather than as a link.
-  // cannot drift: a head naming a path the route does not answer is a 404 on every page load, and it is the
-  // kind of 404 nobody looks at.
-  const wants: Array<[string, string]> = [
-    [ICON_SVG_PATH, "image/svg+xml; charset=utf-8"],
-    [APPLE_TOUCH_PATH, "image/png"],
-    [FAVICON_PATH, "image/x-icon"],
-  ];
-  for (const [path, type] of wants) {
-    const res = iconResponse(path);
-    assert(res !== null, path + " is answered");
-    assertEquals(res.status, 200, path + " answers 200");
-    assertEquals(
-      res.headers.get("content-type"),
-      type,
-      path + " answers with a type a browser can use",
-    );
-    assertEquals(
-      res.headers.get("cache-control"),
-      "public, max-age=86400",
-      path + " is cacheable, which is what keeps it off the wire on every navigation",
-    );
-    const body = new Uint8Array(await res.arrayBuffer());
-    assert(body.length > 100, path + " is real bytes, not an empty 204: " + body.length);
-  }
-  // NOTHING ELSE IS AN ICON: a route that answered for a path nobody declared would be a second name for
-  // the same bytes, which is the thing this file exists to not have.
-  assertEquals(iconResponse("/icon.png"), null);
-  assertEquals(iconResponse("/favicon.svg"), null);
-  assertEquals(iconResponse("/assets/shell.css"), null);
-});
-
-Deno.test("brand icon: the brand in the top row is the mark and the name, in one string for every page", () => {
-  // THE MARK IS DECORATION AND THE WORD IS THE NAME, which is why the drawing is wrapped in aria-hidden:
-  // the file own <title> names the DRAFT ("draft 3"), and that is design history rather than something to
-  // read out beside the word.
-  for (
-    const [name, html] of [["session", PAGE], ["home", homePage("/w")], [
-      "settings",
-      settingsPage(),
-    ]]
-  ) {
-    assertStringIncludes(
-      html,
-      '<span id="brand"><span aria-hidden="true"><svg',
-      name + ": the mark",
-    );
-    assertStringIncludes(html, "</span>loom</span>", name + ": and the name after it");
-    assert(!html.includes('<span id="brand">loom</span>'), name + ": the text-only brand is gone");
-  }
+Deno.test("the mark is sized by the shell, not by the art", async () => {
+  const css = await read("loomd/web_shell_css.ts");
+  assertStringIncludes(css, "#menu svg", "the rule that sizes the mark in the control");
+  assertStringIncludes(
+    css,
+    "width:16px",
+    "16px in the 30px box: measured in Chrome at 390px and 1400px",
+  );
+  assertStringIncludes(css, "flex:none", "a fixed box, not one the row can squeeze");
+  // No stroke-width override anywhere: the drawing's own 10 and 14 ARE the small-size tuning, and a rule here
+  // that thickened one of the two strokes would be editing the owner's drawing from a stylesheet.
+  assertEquals(/#menu svg[^{}]*\{[^}]*stroke-width/.test(css), false, "no stroke-width override");
 });

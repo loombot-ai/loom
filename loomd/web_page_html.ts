@@ -6,7 +6,7 @@
 // web.ts on 2026-09-30. The ASSEMBLY of that script is here, and the parser it carries is inlined into
 // it by web_parser_js.ts. web.ts re-exports what this file defines.
 import { SHELL_CSS } from "./web_shell_css.ts";
-import { brandMark, ICON_LINKS } from "./brand_icon.ts";
+import { ICON_LINKS, menuMark } from "./brand_icon.ts";
 import { PANEL_JS } from "./web_panel_js.ts";
 import { PARSER_JS } from "./web_parser_js.ts";
 import { PAGE_JS } from "./web_page_js.ts";
@@ -98,11 +98,13 @@ ${SHELL_CSS}</style></head><body>
      page script keeps both in step with the state. -->
 <div id="top">
 <button id="menu" class="topbtn" type="button" aria-controls="panel" aria-expanded="true"
-  title="Hide the session list" aria-label="Hide the session list">☰<span id="menubadge" class="dot"
+  title="Hide the session list" aria-label="Hide the session list">${menuMark()}<span id="menubadge" class="dot"
   hidden></span></button>
 <!-- THE BRAND: the page's own name, beside the list control, so the row says WHICH app this is before you
-     have read anything in it (Xiaohu, 2026-10-02). Plain text and not a link — see the #brand rule for why. -->
-${brandMark()}
+     have read anything in it (Xiaohu, 2026-10-02). Plain text and not a link — see the #brand rule for why. The
+     loombot mark is NOT here any more: it went into the list control, at the row's left end, which is the one
+     place in this row that is the same on all three pages (Xiaohu, 2026-10-10). -->
+<span id="brand">loom</span>
 <span id="where"><span id="wheredot" class="dot"></span><span id="wherename"></span></span>
 <!-- ONE CONTROL FOR EVERY APP, and the reason is width: one tab per app costs n tabs, so on a phone the strip
      scrolls and the controls sit at the edge of a row that has already run out of room. This costs one button
