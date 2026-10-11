@@ -48,7 +48,7 @@ button { margin-top: 0.75rem; width: 100%; min-height: 48px; font-size: 1rem; fo
 </main>
 <div id="loom-banner" hidden></div>
 <script type="module">
-/* loom-relay-page-bundle build=7835e2b1195732b0 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
+/* loom-relay-page-bundle build=1ed7a7bcdfbe97a1 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
 (() => {
   // relay/protocol.ts
   var PROTOCOL_VERSION = 1;
@@ -3564,7 +3564,7 @@ button { margin-top: 0.75rem; width: 100%; min-height: 48px; font-size: 1rem; fo
   };
 
   // relay/peer/build_id.ts
-  var WORKER_BUILD = "7835e2b1195732b0";
+  var WORKER_BUILD = "1ed7a7bcdfbe97a1";
 
   // relay/peer_key.ts
   var KEY_DB = "loomd";
@@ -4018,8 +4018,9 @@ button { margin-top: 0.75rem; width: 100%; min-height: 48px; font-size: 1rem; fo
         headers: req.headers,
         body: req.body === null ? null : new Uint8Array(req.body)
       };
-      if (!framed) held.pageAsks++;
       const answer = await exchange(held, sent, req.target, false);
+      if (req.dest === "script" && answer.status >= 400) held.lostScript = true;
+      else if (!framed) held.pageAsks++;
       port.postMessage({
         t: "head",
         status: answer.status,
@@ -4050,6 +4051,8 @@ button { margin-top: 0.75rem; width: 100%; min-height: 48px; font-size: 1rem; fo
           t: "error",
           why: describe2(err)
         });
+        if (req.dest === "script") held.lostScript = true;
+        else if (!framed) held.pageAsks++;
         if (BUILDING_KINDS.has(req.dest)) {
           held.lostMidLoad = true;
           draw(held);
@@ -4072,6 +4075,7 @@ button { margin-top: 0.75rem; width: 100%; min-height: 48px; font-size: 1rem; fo
   function showFrame(held, target) {
     const box = frameFor(held);
     if (box === null) return;
+    held.lostScript = false;
     held.showing = null;
     held.navigating = target;
     box.src = target;
@@ -4158,6 +4162,7 @@ button { margin-top: 0.75rem; width: 100%; min-height: 48px; font-size: 1rem; fo
       worker: false,
       unavailable: null,
       lostMidLoad: false,
+      lostScript: false,
       pageAsks: 0,
       quietAt: 0,
       quietTicks: 0,
@@ -4211,13 +4216,16 @@ button { margin-top: 0.75rem; width: 100%; min-height: 48px; font-size: 1rem; fo
           held.quietTicks = 0;
           held.inertTries = 0;
           held.inertGaveUp = false;
-        } else if (++held.quietTicks >= QUIET_TICKS) {
-          held.quietTicks = 0;
-          if (held.inertTries < INERT_TRIES) {
-            held.inertTries++;
-            held.showing = null;
-          } else {
-            held.inertGaveUp = true;
+        } else {
+          held.quietTicks++;
+          if (held.lostScript && held.quietTicks >= QUIET_TICKS) {
+            held.quietTicks = 0;
+            if (held.inertTries < INERT_TRIES) {
+              held.inertTries++;
+              held.showing = null;
+            } else {
+              held.inertGaveUp = true;
+            }
           }
         }
       }
