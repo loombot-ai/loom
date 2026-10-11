@@ -618,7 +618,20 @@ async function main(): Promise<number> {
 
   // THE DISPATCH, in one place (`plan`), because the two buckets are the thing worth asserting: TO RUN is
   // the walk over VALUE edges, TO CHECK is everything else the change can break.
-  const { run, all, check: toCheck } = plan(changed, graph, tests);
+  const { run, all, check: planned } = plan(changed, graph, tests);
+  // A CHANGED PATH THAT IS GONE IS NOT A FILE TO TYPE-CHECK (2026-10-11, hit twice in one afternoon).
+  // `git status` and the diff against origin/main both report a DELETED path, and `plan` is right to keep
+  // it: the graph has to walk it to find the tests that still name it (`resolveSpecifier` resolves a
+  // missing specifier from its own text on purpose). But `deno check <deleted>` fails with TS2307 BEFORE
+  // anything runs, so the lane reported red for a change whose tests had not started - and the deletion of
+  // a test file selects no run either, so the whole fast lane was dead for that commit. What a deleted file
+  // can break is its importers, which the walk already selected; the path itself is not checkable.
+  const gone: string[] = [];
+  for (const f of planned) {
+    if (!(await isFile(join(root, f)))) gone.push(f);
+  }
+  const goneSet = new Set(gone);
+  const toCheck = planned.filter((f) => !goneSet.has(f));
   const toRun = [...run.keys()].sort();
   const typesOnly = [...all.keys()].filter((t) => !run.has(t));
 
@@ -652,6 +665,11 @@ async function main(): Promise<number> {
   const unreached = changed.filter((f) => !loaded.has(f));
   if (unreached.length > 0) {
     console.log("  no test imports: " + unreached.join(", ") + " (only the full suite covers it)");
+  }
+  // SAID OUT LOUD, next to the other "why this is not in the list" lines: a path that is gone is a reason
+  // NOT to check it, and "the file is gone" and "this script could not read it" must not look the same.
+  if (gone.length > 0) {
+    console.log("  deleted, so not type-checked: " + gone.join(", "));
   }
   if (toRun.length === 0 && toCheck.length === 0) {
     console.log(
