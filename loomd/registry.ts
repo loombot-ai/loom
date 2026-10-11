@@ -1243,6 +1243,19 @@ export class Registry {
    * said. A second ACCOUNT would be a list kept BESIDE the transcript, able to disagree with it. This
    * is the transcript, read from where it lives.
    */
+  /**
+   * THE MODEL THIS SESSION RUNS ON, asked through the SAME door the greeting and the panel row use
+   * (`sessionOptions`, resolved once per session and remembered). One answer for the whole session, because
+   * the choice is per session: every agent of a run shares it, and a card that said it per row would imply
+   * they could differ (Xiaohu, 2026-10-11). A session still running gets the choice it resolved with; one
+   * that has stopped has already forgotten it, and this then answers what a RESTART would use, which is the
+   * truth about that session. Empty when no such session is held.
+   */
+  model(id: string): string {
+    const sess = this.sessions.get(id);
+    return sess ? this.opts.sessionOptions({ id: sess.id, path: sess.path }).provider : "";
+  }
+
   items(id: string): WebItem[] {
     const sess = this.sessions.get(id);
     if (!sess) return [];

@@ -336,6 +336,11 @@ button:disabled { opacity:.45; cursor:default }
    sentence for the rest of the run. It spans the grid like the compaction line and carries no rule of its
    own -- it belongs to the ended rows above it rather than opening a section after them. */
 #agentcard .earlier { grid-column:1 / -1; color:var(--dim2); white-space:normal }
+/* THE MODEL THIS CARD IS ABOUT (Xiaohu, 2026-10-11): one line per SESSION, because the choice is resolved
+   per session and every agent of a run shares it -- a line per row would say the same thing N times and
+   imply the rows could differ. Its own class rather than .earlier, whose name is about the rows the card
+   does not draw; it spans the grid like that one and introduces nothing of its own. */
+#agentcard .model { grid-column:1 / -1; color:var(--dim2); white-space:normal }
 /* THE APP TABS: one per app registered with this workspace, above the transcript that produced them. It
    was one per directory under .loom/apps until 2026-09-24; an app is an MCP server that hands loomd its
    bytes now, so a tab means a process is running behind it. Plain links,

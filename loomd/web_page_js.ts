@@ -867,7 +867,7 @@ function onFrame(ev) {
     }
     // The count hides when the rest of the row is empty and only ONE agent is live: "1 agent" on its own is
     // not worth a line, which is why the test is on the rest of the row and not on the count.
-    drawAgents(msg.agents, word || ctxText, msg.stalled);
+    drawAgents(msg.agents, word || ctxText, msg.stalled, msg.model);
     // A BOOLEAN, and the only thing msg.busy is still used for here: the panel's Interrupt item enables on
     // it, and "is there a turn to stop" is a question a boolean answers. What the root is DOING is the
     // status word above, not this.
@@ -943,7 +943,7 @@ function ago(at) {
  * its first turn still collapses the status row entirely. Redrawn only when the aggregate CHANGES, for
  * the reason the items are: replacing nodes under a pointer that is reading them is what flickers.
  */
-function drawAgents(ag, st, stalled) {
+function drawAgents(ag, st, stalled, model) {
   const show = !!(ag && ag.agents && (st || ag.live > 1));
   if (agentsEl.hidden !== !show) {
     agentsEl.hidden = !show;
@@ -952,7 +952,7 @@ function drawAgents(ag, st, stalled) {
   if (!show) return;
   // The stall is part of the signature, or a card already drawn would keep saying "idle" about an agent
   // that has since been parked by a failed turn.
-  const sig = JSON.stringify([ag, stalled || null]);
+  const sig = JSON.stringify([ag, model || null, stalled || null]);
   if (sig === cardSig) return;
   cardSig = sig;
   agentCount.textContent = ag.live + (ag.live === 1 ? " agent" : " agents");
@@ -995,6 +995,11 @@ function drawAgents(ag, st, stalled) {
   if (ag.endedEarlier) {
     agentCard.appendChild(cell("and " + ag.endedEarlier + " ended earlier", "earlier"));
   }
+  // THE MODEL THE WHOLE SESSION RUNS ON, ONE LINE, NOT ONE PER ROW (Xiaohu, 2026-10-11: model 是整个 session
+  // 的，所以显示一行就好，不要每个 agent 显示一行). It sits immediately ABOVE the compaction line on purpose:
+  // that line is a cache-hit rate, and a hit rate is a fact about a model and its provider (the prompt cache
+  // TTL and the window are theirs), so the number and the thing it is about are read together.
+  if (model) agentCard.appendChild(cell("model: " + model, "model"));
   const n = ag.compaction ? ag.compaction.count : 0;
   agentCard.appendChild(cell(
     n

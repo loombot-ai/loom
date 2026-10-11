@@ -630,6 +630,10 @@ export function serveRegistry(
   const pushFrame = (id: string): string => {
     const session = registry.sessions.get(id)?.agent;
     const stalled = registry.stalled(id);
+    // THE MODEL THE WHOLE SESSION IS ON, one line for the agent card rather than one per agent: the choice is
+    // resolved per SESSION (serve.ts sessionOptionsFor), so every agent of this run shares it. Absent when
+    // there is no session, which is this frame house rule for every field it may not have.
+    const model = registry.model(id);
     // `context` and `contextLimit` mirror what the CLI status row shows (`cli/status.ts`): the tokens the
     // LAST provider call paid for, against the window compaction fires inside. Read off the root's usage
     // rather than tracked here, so the two renderers cannot disagree about the same number.
@@ -661,6 +665,7 @@ export function serveRegistry(
       // The agent count and its cache card, aggregated HERE so the page never derives it from the
       // transcript (`agent_stats.ts`). Absent without a session: there is no run to count.
       ...(session ? { agents: agentStats(session.rollout) } : {}),
+      ...(model ? { model } : {}),
       // PARKED BECAUSE THE LAST TURN FAILED, with the reason and when it happened (`registry.stalled`).
       // Absent whenever the agent is not in that state, so the page draws the field and never a predicate
       // of its own — and `busy` above stays the answer to "is a turn in flight", which is a different

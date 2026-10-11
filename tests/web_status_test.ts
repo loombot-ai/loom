@@ -727,3 +727,45 @@ Deno.test("web status: the refusal count the frame carries is NOT drawn on the r
   assertEquals(parts(), without, "a refusal count in the frame draws nothing on the row");
   assertEquals(without, ["running", "ctx 48.2k/500k"], "the row's word and its reading, unchanged");
 });
+
+/**
+ * THE MODEL IS ONE LINE FOR THE SESSION, NOT ONE PER AGENT.
+ *
+ * Xiaohu, 2026-10-11: "model 是整个 session 的。所以显示一行就好，不要每个 agent 显示一行". The choice is
+ * resolved once per SESSION (`loomd/serve.ts` sessionOptionsFor) and every agent of a run shares it, so a
+ * line per row would say the same thing N times and imply the rows could differ. It sits directly ABOVE the
+ * compaction line, which is a cache-hit rate - and a hit rate is a fact about a model and its provider (the
+ * prompt cache TTL and the window are theirs), so the number and the thing it is about read together.
+ *
+ * MUTANT: move the append inside the loop over `ag.agents`. Three agents then make three model lines and the
+ * count below fails; so does moving it below the compaction line, which is the pairing this pins.
+ */
+Deno.test("web: the agent card names the session model ONCE, above the cache-hit line it explains", () => {
+  const { deliver, nodes } = runPage();
+  const agents = {
+    live: 3,
+    agents: [
+      { name: "root", status: "running", ended: false, cache: 0.8, root: true },
+      { name: "kid", status: "running", ended: false, cache: null },
+      { name: "old-kid", status: "stopped", ended: true, cache: 0.304 },
+    ],
+    compaction: { count: 3, cache: 0.714 },
+  };
+  deliver({
+    type: "state",
+    items: [],
+    busy: false,
+    status: "running",
+    agents,
+    model: "deepseek:deepseek-ai/DeepSeek-V3",
+  });
+  const lines = nodes.agentcard.children.map(textOf);
+  const modelLines = lines.filter((s) => s.startsWith("model: "));
+  assertEquals(modelLines.length, 1, "one line for the whole session, however many agents it has");
+  assertEquals(modelLines[0], "model: deepseek:deepseek-ai/DeepSeek-V3");
+  assertEquals(
+    lines.indexOf(modelLines[0]) + 1,
+    lines.findIndex((s) => s.startsWith("compaction:")),
+    "the model sits directly above the cache-hit line it is about",
+  );
+});
