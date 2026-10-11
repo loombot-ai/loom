@@ -16,6 +16,7 @@
 // directory is: a page source is a template literal, and a stray backtick or interpolation ends the string
 // and makes everything after it unparseable. The big literal is the LAST thing in the file.
 import { PANEL_JS, panelHtml, SHELL_CSS } from "./web.ts";
+import { ICON_LINKS, menuMark } from "./brand_icon.ts";
 
 // THE SHEET IS NOT HERE: `/` is styled by the same SHELL_CSS the conversation page is (`loomd/web.ts`), so
 // the theme, the panel, the chrome and this page own controls are ONE string. A second sheet is a second
@@ -29,6 +30,7 @@ import { PANEL_JS, panelHtml, SHELL_CSS } from "./web.ts";
 const shell = (title: string, body: string) =>
   `<!doctype html>
 <html><head><meta charset="utf-8"><title>${title}</title>
+${ICON_LINKS}
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <style>
 ${SHELL_CSS}</style></head><body>
@@ -61,10 +63,12 @@ export function homePage(workdir: string): string {
       layout must not do. -->
 <div id="top">
 <button id="menu" class="topbtn" type="button" aria-controls="panel" aria-expanded="true"
-  title="Hide the session list" aria-label="Hide the session list">☰<span id="menubadge" class="dot"
+  title="Hide the session list" aria-label="Hide the session list">${menuMark()}<span id="menubadge" class="dot"
   hidden></span></button>
 <!-- THE BRAND, the same span the conversation page carries (web_page_html.ts): one row, one shell, so the
-     name has to sit in the same place on both pages. -->
+     name sits in the same place on both pages. The loombot mark is not here: it went into the list control,
+     which is the one control all three pages carry (Xiaohu, 2026-10-10), and it is one STRING, 'menuMark()' in
+     brand_icon.ts, so a page cannot show one mark and not another. -->
 <span id="brand">loom</span>
 </div>
 <main id="home">

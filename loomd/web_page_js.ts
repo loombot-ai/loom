@@ -1029,7 +1029,7 @@ function onClose(e) {
   // menu offered to stop a turn in a session that may no longer exist. Re-enabled by the next frame.
   setTurnBusy(false);
   if (e && e.code === 4404) return deleted();
-  status.textContent = "disconnected — retrying…";
+  status.textContent = "connecting…";
   fetch(base + "/ws", { cache: "no-store" }).then(
     (r) => r.status === 404,
     () => false,

@@ -893,7 +893,7 @@ Deno.test("web: the app panel is a sandboxed frame that splits the session, and 
  * data-drawer); the two app controls are OUT OF THE ROW entirely (display, not visibility) while no app is
  * open -- visibility:hidden kept a 72 px empty bar at the right end, measured in Chrome at 390 px and at
  * 1400 px (2026-09-29) -- and the columns that used to share the top start below it. The measured half: the
- * row 42.00 px tall with its left edge and ☰ unmoved in all 16 width x state combinations, and the tabs
+ * row 42.00 px tall with its left edge and its list control unmoved in all 16 width x state combinations, and the tabs
  * sliding 72 px only when an app opens or closes. Real Chrome, numbers in the commit message.
  *
  * MUTANTS, each confirmed to fail here: a body[data-app="on"] #tabs margin-right rule; the row moved into
@@ -918,8 +918,20 @@ Deno.test("web: the top row spans the page above both columns, and nothing about
   // boxes in a row that had already run out of width on a phone, and now cost a button that names the one on
   // screen. The menu itself is NOT in the row — see the z-index test for why it sits at the end of the body.
   assertStringIncludes(row, '<button id="appmenubtn"', "the apps are one button in the row");
-  // THE BRAND, between the list control and the where-line: the row's own identity, at the left end.
-  assertStringIncludes(row, '<span id="brand">loom</span>', "the brand is in the row");
+  // THE BRAND, between the list control and the where-line: the row's own identity, and the product's NAME
+  // and nothing else. The loombot mark went INTO THE LIST CONTROL (Xiaohu, 2026-10-10), which is the one
+  // control all three pages carry; tests/brand_icon_test.ts asserts the mark and what says what the control
+  // is. So this looks for the word exactly: a page that grew the mark back here, or dropped the word, is the
+  // failure.
+  const brand = row.slice(row.indexOf('<span id="brand">'), row.indexOf('<span id="where">'));
+  assertStringIncludes(brand, '<span id="brand">loom</span>', "the brand is the name");
+  assertEquals(brand.includes("<svg"), false, "and not the mark as well: the row wears one");
+  const control = row.slice(row.indexOf('id="menu"'), row.indexOf('id="brand"'));
+  assertStringIncludes(
+    control,
+    "<svg",
+    "and the mark is in the list control, at the row's left end",
+  );
   assert(
     row.indexOf('id="menu"') < row.indexOf('id="brand"') &&
       row.indexOf('id="brand"') < row.indexOf('id="where"'),

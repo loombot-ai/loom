@@ -37,6 +37,7 @@ import { type NonceTable, SESSION_TTL_MS, type SessionTable } from "./sessions.t
 import { verifyDeviceSignature } from "./device_auth.ts";
 import { deviceSessionScript } from "./device_session_js.ts";
 import { THEME_CSS } from "./theme.ts";
+import { ICON_LINKS } from "./brand_icon.ts";
 
 /**
  * The address to print at startup: a URL a person can click, with NO token in it.
@@ -562,6 +563,7 @@ function pairingPage(next: string): string {
   // `//evil.com` passes.
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>loomd — pair this device</title>
+${ICON_LINKS}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 ${THEME_CSS}
