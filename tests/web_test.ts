@@ -1130,6 +1130,23 @@ Deno.test("web: the lifecycle verbs are behind one trigger, a disabled one LOOKS
  * in Chrome at 390x844 (5 squeezed columns inside 386px with every cell three lines tall, against a 780px
  * table in a 386px wrapper that scrolls), so the shape below is the measurement rather than a preference.
  */
+Deno.test("web css: nothing in the transcript dims with OPACITY -- the top row wins by document order, and opacity escapes it", () => {
+  // THE BUG (Xiaohu, 2026-10-11, from a phone): a result's meta line floated across the top row as the
+  // transcript scrolled under it, while ordinary text was covered. #top is fixed and FIRST in the body,
+  // and this page sets no z-index anywhere (the test below asserts the zero), so the row covers normal
+  // flow by document order alone -- and an `opacity` below 1 is a STACKING CONTEXT, which paints over it
+  // instead. Measured in a real browser at 390x844: `document.elementFromPoint` inside the meta line's own
+  // text returns the meta with opacity and the row once it is a colour. The three rules that can be inside
+  // #log therefore dim with color-mix, which is the same pixels over the page's own --bg and is not one.
+  for (const sel of [".machine .meta {", ".notice .noticewhen {", ".item.queued .inner {"]) {
+    const at = PAGE.indexOf(sel);
+    assert(at !== -1, sel + " is in the sheet");
+    const rule = PAGE.slice(at, PAGE.indexOf("}", at));
+    assert(!rule.includes("opacity"), sel + " dims with a colour, not with opacity: " + rule);
+    assertStringIncludes(rule, "color-mix", sel + " still DRAWS the dim");
+  }
+});
+
 Deno.test("web css: a wide table wraps to the column or 768px, and scrolls in its wrapper", () => {
   const style = PAGE.slice(PAGE.indexOf("<style>") + "<style>".length, PAGE.indexOf("</style>"));
   const css = style.replace(/\/\*[\s\S]*?\*\//g, " ");

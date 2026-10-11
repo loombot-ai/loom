@@ -136,7 +136,12 @@ body { margin:0; font-size:var(--fs-body); line-height:1.5; font-family:ui-monos
    reason recorded there: a background alone inherits the theme's foreground, and the marker survives a
    paste, a monochrome screen and a colourblind reader where colour does not. */
 .you { background:var(--you-bg); color:var(--you) }
-.item.queued .inner { opacity:.7 }
+/* The third one that can be in the transcript (see .machine .meta): a colour per lane, because the
+   ink being dimmed is the lane's own. A block nested inside -- a code fence's background -- keeps its
+   own colour now instead of being faded with the text; the state is transient and the text is what
+   carries it. */
+.item.queued .inner { color:color-mix(in srgb, var(--fg) 70%, var(--bg)) }
+.item.you.queued .inner { color:color-mix(in srgb, var(--you) 70%, var(--you-bg)) }
 /* On the first CHILD, not on .inner. Prose is now a block (.para), so a marker on the wrapper landed on its
    own line above the text instead of in front of it. ':first-child' covers a table or a code block opening
    the turn too. */
@@ -160,13 +165,20 @@ body { margin:0; font-size:var(--fs-body); line-height:1.5; font-family:ui-monos
 .notice.harness .inner > :first-child::before { content:"loom  " ; font-weight:600 }
 /* WHEN it happened, small and under it: a notice whose time is unknown is a notice you cannot tell from
    one from last week, which is what made a restart lose the story even where the text survived. */
-.notice .noticewhen { font-size:var(--fs-meta); opacity:.75 }
+.notice .noticewhen { font-size:var(--fs-meta); color:color-mix(in srgb, var(--notice) 75%, var(--bg)) }
 img { max-width:100%; border:1px solid var(--img-line); border-radius:4px; display:block; margin:var(--sp-2) 0 }
 /* A tool-result image in the machine lane FOLDS to a thumbnail and expands on click; a reply's picture
    (img.shown, in the agent's lane) is full size. Size says who a picture is for. */
 /* A result's METADATA: smaller and fainter than the machinery it describes, so it reads as data about the
    step and never as part of the value. */
-.machine .meta { font-size:var(--fs-meta); opacity:.7; font-style:italic }
+/* DIMMED BY COLOUR, NOT BY OPACITY (2026-10-11, reported from a phone: a result's meta line floated
+   across the top row as the transcript scrolled under it, while ordinary text was covered). An opacity
+   below 1 makes a STACKING CONTEXT, and this page decides paint order by DOCUMENT ORDER with no z-index
+   anywhere (tests/web_test.ts asserts the zero): #top is fixed and FIRST in the body, so an opacity box
+   later in the tree paints OVER it. color-mix is not a stacking context, and on text over the page's
+   own --bg it is the same pixels -- 70% of an ink over an opaque background IS what opacity .7
+   composited to. .notice .noticewhen and .item.queued .inner are the other two in the transcript. */
+.machine .meta { font-size:var(--fs-meta); color:color-mix(in srgb, var(--dim) 70%, var(--bg)); font-style:italic }
 .machine img.thumb { max-width:160px; max-height:120px; cursor:zoom-in }
 .machine img.thumb.open { max-width:100%; max-height:none; cursor:zoom-out }
 #bar { position:fixed; bottom:0; left:0; right:0; background:var(--panel); border-top:1px solid var(--line); padding:var(--sp-3) }
