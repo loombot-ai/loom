@@ -6,7 +6,13 @@
 import { assert, assertEquals } from "@std/assert";
 import { existsSync } from "@std/fs";
 import { join } from "@std/path";
-import { type PruneOptions, pruneRuns, type RunStart } from "../loom/prune_runs.ts";
+import {
+  pruneLine,
+  type PruneOptions,
+  pruneRuns,
+  type RunStart,
+  sweepRunScratch,
+} from "../loom/prune_runs.ts";
 import { Session } from "../loom/session.ts";
 
 const DAY = 86_400_000;
@@ -278,16 +284,26 @@ Deno.test("prune: a Session writes run.json at START and prunes its conversation
   assert(log.includes("pruned 2 old run(s)"), log);
 });
 
-Deno.test("prune: a run's TMPDIR is INSIDE its run folder and is swept with it", async () => {
+Deno.test("prune: at a clean stop the SESSION takes the scratch of every run that is over", async () => {
   // THE RUN'S SCRATCH IS `TMPDIR`, AND `TMPDIR` IS `<runDir>/tmp` (2026-10-01). A per-run state directory
   // needs no variable of its own (`LOOM_APP_STATE_DIR` is gone) — but only if `TMPDIR` is somewhere that dies
-  // with the run. That is the whole reason it moved off the OS temp root: a run killed with a suite's worth of
-  // files in it left them there, and the sweep for them had to guess staleness from a pid and an age. Here the
-  // guess is gone, because deleting the run folder takes its scratch with it — which is what this pins, from
-  // both ends: the live session's, and a dead run's leftovers going with the prune.
+  // with the run. Moving it off the OS temp root made the sweep's GUESS unnecessary; it did not make the
+  // guess right. A run FOLDER is kept by rules written for the RECORD, so a kept run used to keep its
+  // GB-scale scratch with it for the full 14 days (board t20261011-040559-8c3c). This is that whole story
+  // through a real Session: the clean stop.
   const { workdir, folder, convo } = await folderFor("tmp-inside");
-  // 11 old runs one day apart; the newest 10 + this session's own are kept, so old[0] is doomed and old[2] is not.
+  // 11 old runs one day apart; the newest 10 + this session's own are kept, so old[0] is doomed and old[2]
+  // is not. BOTH are runs that are over - old[2] carries the run.json a killed run leaves behind - so both
+  // lose their scratch, and only old[0]'s record goes with its folder.
   const old = mkRuns(folder, 11, 40, Date.now());
+  const deadPid = await exitedPid();
+  Deno.writeTextFileSync(
+    join(folder, old[2], "run.json"),
+    JSON.stringify({
+      pid: deadPid,
+      startedAt: new Date(Date.now() - 40 * 86_400_000).toISOString(),
+    }),
+  );
   writeConvo(convo, [compactionLine(folder, old[10])]);
   // What a dead run leaves behind, in a run the prune takes AND one it keeps.
   for (const [i, file] of [[0, "doomed.bin"], [2, "kept.bin"]] as const) {
@@ -334,11 +350,28 @@ Deno.test("prune: a run's TMPDIR is INSIDE its run folder and is swept with it",
     true,
     "and only the root archives stay, as for every other pruned run",
   );
+  // THE KEPT RUN. Rules 1 and 3 hold its record, and its scratch goes anyway...
   assertEquals(
     existsSync(join(folder, old[2], "tmp", "kept.bin")),
-    true,
-    "a run the prune keeps keeps its scratch",
+    false,
+    "a run the keep rules hold still loses its scratch",
   );
+  assertEquals(existsSync(join(folder, old[2], "tmp")), false, "and the directory with it");
+  // ...while every record the card names is untouched.
+  assert(existsSync(join(folder, old[2], "meta.json")), "meta.json");
+  assert(existsSync(join(folder, old[2], "prompt", "system-aaaa.md")), "prompt/");
+  assert(existsSync(join(folder, old[2], "root", "log", "handoff.log")), "root/log/");
+  assert(existsSync(join(folder, old[2], "root", "trace", "trace.jsonl")), "the agent trace");
+  assert(existsSync(join(folder, old[2], "root", "trace", "compacted-1.jsonl")), "the archive");
+  assert(
+    existsSync(join(folder, old[2], "root", "agents", "sub", "trace", "compacted-1.jsonl")),
+    "a sub-agent archive",
+  );
+  // AND THE RUN'S OWN LOG SAYS SO, which is where a person looks after a quit: the START sweep's line
+  // first (it took old[2]'s scratch on the way in), then the stop's own prune line.
+  const log = Deno.readTextFileSync(join(session.runDir, "root", "log", "handoff.log"));
+  assert(log.includes("removed the scratch (tmp/) of 1 run(s) that are over"), log);
+  assert(log.includes("pruned 2 old run(s)"), log);
 });
 
 function tree(dir: string, pre = ""): string[] {
@@ -368,4 +401,255 @@ Deno.test("prune: the keep rules are the constants — no option can move them (
   // @ts-expect-error keepDays is not an option
   const b: PruneOptions = { keepDays: 1 };
   assertEquals([a, b].length, 2);
+});
+
+// ==================================================================================================
+// THE SCRATCH OF A RUN THAT IS OVER (board t20261011-040559-8c3c)
+//
+// The keep rules above are for the RECORD, and the two are three orders of magnitude apart: one
+// measured run's scratch was 1.02 GB / 13,016 files while its whole record was 9.5 MB / 26 files.
+// Kept runs therefore used to keep their `tmp/` for the full 14 days, which is what Xiaohu reported
+// twice: 'loom 在退出的时候应该清理自己的 tmp folder，不要等 14 天'.
+//
+// So a clean stop takes the scratch of EVERY run whose process is gone, whatever keeps its record; a
+// live run is not touched at all; and the records the card names (root/trace archives, meta.json,
+// prompt/, root/log/) stay exactly where they were.
+// ==================================================================================================
+
+/** The pid of a process that has already exited: proof of death that needs no stubbed `alive`. */
+async function exitedPid(): Promise<number> {
+  const child = new Deno.Command("true").spawn();
+  await child.status;
+  return child.pid;
+}
+
+/** A run's scratch (its `$TMPDIR`), with real bytes in it: 'gone' and 'untouched' are both measurable. */
+function mkScratch(run: string, file = "scratch.bin", bytes = 4096): string {
+  Deno.mkdirSync(join(run, "tmp"), { recursive: true });
+  Deno.writeTextFileSync(join(run, "tmp", file), "s".repeat(bytes));
+  return join(run, "tmp");
+}
+
+interface ScratchFixture {
+  folder: string;
+  convo: string;
+  /** Kept by NO rule: pruned whole, so its scratch goes with its folder. */
+  doomed: string[];
+  /** Outside the newest ten and younger than 14 days, so rule 2 ALONE holds its record. */
+  rn0: string;
+  /** Inside the newest ten: rule 1. */
+  middle: string;
+  /** The run the compaction marker names: rules 1 and 3, and the archive that must survive. */
+  newest: string;
+  /** This process's own run: rule 4, alive, and not one byte of it may move. */
+  live: string;
+  /** Kept by rule 2 and holding NO run.json: nothing proves its process is gone. */
+  noRecord: string;
+}
+
+/**
+ * A session folder with one run per keep rule, plus a doomed one, a live one and a recordless one.
+ *
+ * One clock, laid out so each rule is represented and no two of the claims below can be confused:
+ * three runs 40-42 days old (no rule keeps them), eleven minutes apart 5-10 minutes ago (the newest
+ * ten), a compaction marker in the newest of those, and this process's own run stamped now - which is
+ * what pushes `rn0` out of the newest ten and makes rule 2 the only one holding its record.
+ */
+async function scratchFixture(): Promise<ScratchFixture> {
+  const { folder, convo } = await folderFor("scratch");
+  const deadPid = await exitedPid();
+  const dead = (t: number): RunStart => ({ pid: deadPid, startedAt: new Date(t).toISOString() });
+  const doomed = [0, 1, 2].map((i) => mkRun(folder, NOW - (40 + i) * DAY));
+  const at = (i: number) => NOW - (600 - i * 30) * 1000;
+  const cluster = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) =>
+    mkRun(folder, at(i), { archives: ["compacted-1.jsonl"], start: dead(at(i)) })
+  );
+  const noRecord = mkRun(folder, NOW - 3_600_000, { archives: ["compacted-1.jsonl"] });
+  const live = mkRun(folder, NOW, {
+    archives: ["compacted-1.jsonl"],
+    start: { pid: Deno.pid, startedAt: new Date().toISOString() },
+  });
+  writeConvo(convo, [compactionLine(folder, cluster[10])]);
+  return {
+    folder,
+    convo,
+    doomed,
+    rn0: cluster[0],
+    middle: cluster[5],
+    newest: cluster[10],
+    live,
+    noRecord,
+  };
+}
+
+Deno.test("prune: the scratch of a run that is OVER goes at a clean stop, whatever keeps its record", async () => {
+  const f = await scratchFixture();
+  for (const n of [f.rn0, f.middle, f.newest, f.noRecord, f.live]) mkScratch(join(f.folder, n));
+  // What each rule says, so the assertions below cannot pass for the wrong reason.
+  const r = await pruneRuns(f.convo, { now: NOW, budgetMs: 60_000 });
+  assertEquals(
+    verdict(r, f.doomed[0]).keep,
+    [],
+    "no rule keeps a 40-day-old run outside the newest ten",
+  );
+  assertEquals(verdict(r, f.rn0).keep, ["young"], "rule 2 alone");
+  assert(verdict(r, f.middle).keep.includes("newest"), "rule 1");
+  assertEquals(verdict(r, f.newest).keep, ["newest", "young", "since-compaction"], "rules 1 and 3");
+  // NOTE: the live run's keep is rule 1, not rule 4 - the liveness rule is only consulted for a run
+  // the keep rules do NOT hold. The scratch pass must ask liveness SEPARATELY, for every run.
+  assert(verdict(r, f.live).keep.includes("newest"), "kept by rule 1");
+  // 1. THE SCRATCH OF EVERY RUN THAT IS OVER IS GONE, kept record or not.
+  for (const n of [f.rn0, f.middle, f.newest]) {
+    assertEquals(existsSync(join(f.folder, n, "tmp")), false, "scratch of a KEPT run: " + n);
+  }
+  assertEquals(r.scratchSwept.sort(), [f.middle, f.newest, f.rn0].sort());
+  // ...and a pruned run's went with its folder, archive or no archive.
+  assertEquals(existsSync(join(f.folder, f.doomed[0], "tmp")), false);
+  // 2. THE RECORDS STAY, every one the card names.
+  for (const n of [f.rn0, f.middle, f.newest]) {
+    const run = join(f.folder, n);
+    assert(existsSync(join(run, "meta.json")), "meta.json: " + n);
+    assert(existsSync(join(run, "prompt", "system-aaaa.md")), "prompt/: " + n);
+    assert(existsSync(join(run, "root", "log", "handoff.log")), "root/log/: " + n);
+    assert(existsSync(join(run, "root", "trace", "compacted-1.jsonl")), "the archive: " + n);
+    assert(existsSync(join(run, "root", "trace", "trace.jsonl")), "the live trace: " + n);
+    assert(
+      existsSync(join(run, "root", "agents", "sub", "trace", "compacted-1.jsonl")),
+      "a sub-agent archive: " + n,
+    );
+  }
+  // 3. A RECORDLESS RUN IS NOT A CANDIDATE: nothing proves its process is gone (see `scratchKept`).
+  assert(existsSync(join(f.folder, f.noRecord, "tmp")), "a run with no run.json keeps its scratch");
+  assert(
+    r.scratchKept.some((k) => k.name === f.noRecord),
+    "and says so: " + JSON.stringify(r.scratchKept),
+  );
+  // 4. AND THE LINE A PERSON READS NAMES WHAT WENT, so the log of a stop answers the question without
+  // anyone re-deriving it from the tree.
+  const line = pruneLine(r)!;
+  assert(line.includes("removed the scratch (tmp/) of 3 run(s) that are over"), line);
+  assertEquals(r.scratchRemovals.length, 3, "the removals are handed out for a test to await");
+});
+
+Deno.test("prune: a LIVE run's scratch is untouched, byte for byte", async () => {
+  const f = await scratchFixture();
+  mkScratch(join(f.folder, f.live), "live.bin", 8192);
+  const scratch = join(f.folder, f.live, "tmp");
+  const before = tree(scratch).map((p) => p + ":" + Deno.statSync(join(scratch, p)).size);
+  const r = await pruneRuns(f.convo, { now: NOW, budgetMs: 60_000 });
+  assertEquals(existsSync(scratch), true, "the live run's scratch is still there");
+  assertEquals(tree(scratch).map((p) => p + ":" + Deno.statSync(join(scratch, p)).size), before);
+  assertEquals(
+    Deno.readTextFileSync(join(scratch, "live.bin")),
+    "s".repeat(8192),
+    "and its bytes are the same ones",
+  );
+  assert(!r.scratchSwept.includes(f.live), "a live run is never swept");
+  assert(
+    r.scratchKept.some((k) => k.name === f.live && /alive/.test(k.why)),
+    "and is reported as alive: " + JSON.stringify(r.scratchKept),
+  );
+});
+
+Deno.test("prune: scratch the budget cannot reach is LEFT on disk, named, and taken next time", async () => {
+  const f = await scratchFixture();
+  for (const n of [f.rn0, f.middle, f.newest]) mkScratch(join(f.folder, n));
+  const cut = await pruneRuns(f.convo, { now: NOW, budgetMs: 60_000, scratchBudgetMs: -1 });
+  assertEquals(cut.scratchSwept, [], "a spent budget removes NOTHING");
+  assertEquals(
+    cut.scratchLeft.length,
+    3,
+    "and names every path it left: " + JSON.stringify(cut.scratchLeft),
+  );
+  for (const p of cut.scratchLeft) assert(p.startsWith(f.folder) && p.endsWith("/tmp"), p);
+  assert(cut.scratchLeft.includes(join(f.folder, f.middle, "tmp")));
+  for (const n of [f.rn0, f.middle, f.newest]) {
+    assert(existsSync(join(f.folder, n, "tmp")), "still on disk: " + n);
+  }
+  const next = await pruneRuns(f.convo, { now: NOW, budgetMs: 60_000 });
+  assertEquals(
+    next.scratchSwept.sort(),
+    [f.middle, f.newest, f.rn0].sort(),
+    "the next stop catches up",
+  );
+  assertEquals(next.scratchLeft, []);
+});
+
+Deno.test("prune: a DRY RUN takes no scratch and says what it would give back", async () => {
+  const f = await scratchFixture();
+  for (const n of [f.rn0, f.middle, f.newest]) mkScratch(join(f.folder, n), "blob.bin", 2048);
+  const before = tree(f.folder);
+  const r = await pruneRuns(f.convo, { now: NOW, budgetMs: 60_000, dryRun: true });
+  assertEquals(tree(f.folder), before, "a dry run deletes nothing at all");
+  assertEquals(
+    r.scratchSwept.sort(),
+    [f.middle, f.newest, f.rn0].sort(),
+    "but says whose scratch would go",
+  );
+  assertEquals(r.scratchBytes, 3 * 2048, "and how many bytes that is");
+});
+
+Deno.test("sweep: the START sweep takes a dead run's scratch with no conversation to judge", async () => {
+  // A run that is SIGKILLed runs no handler, so its own stop never came - and a conversation nobody
+  // reopens never gets a later clean stop either. This is the other door, and it had to cost the
+  // refusal in `pruneRuns` that used to stop everything when `conversation.jsonl` was missing: a fresh
+  // session folder has no conversation file at all, and NOTHING about a run's scratch depends on one.
+  const { folder, convo } = await folderFor("start-sweep");
+  const deadPid = await exitedPid();
+  const dead = (t: number) => ({ pid: deadPid, startedAt: new Date(t).toISOString() });
+  const killed = mkRun(folder, Date.now() - 3 * DAY, { start: dead(Date.now() - 3 * DAY) });
+  const live = mkRun(folder, Date.now() - 2 * DAY, {
+    start: { pid: Deno.pid, startedAt: new Date().toISOString() },
+  });
+  mkScratch(join(folder, killed), "killed.bin");
+  mkScratch(join(folder, live), "live.bin", 8192);
+  assert(!existsSync(convo), "no conversation file: rule 3 cannot be judged at all");
+  const r = await sweepRunScratch(convo);
+  // NOTHING IS REFUSED, because nothing is judged: the refusal the stop makes here (`every run is kept`)
+  // is about the RECORD, and this call never looks at one.
+  assertEquals(r.skipped, undefined);
+  assertEquals(r.runs, [], "no run is judged against keep rules that cannot be read");
+  assertEquals(r.pruned, [], "and the start sweep prunes no RUN: only scratch");
+  assertEquals(r.scratchSwept, [killed]);
+  assertEquals(existsSync(join(folder, killed, "tmp")), false, "the killed run's scratch is gone");
+  assert(existsSync(join(folder, killed, "meta.json")), "its record is not");
+  assert(existsSync(join(folder, killed, "prompt", "system-aaaa.md")), "nor its prompt");
+  assert(existsSync(join(folder, killed, "root", "trace", "trace.jsonl")), "nor its trace");
+  assert(existsSync(join(folder, killed, "root", "log", "handoff.log")), "nor its log");
+  assertEquals(
+    Deno.readTextFileSync(join(folder, live, "tmp", "live.bin")),
+    "s".repeat(8192),
+    "a live run's scratch is not read, let alone removed",
+  );
+  await Promise.all(r.scratchRemovals);
+});
+
+Deno.test("sweep: Session.open runs it, before the run it is starting exists", async () => {
+  const { workdir, folder, convo } = await folderFor("start-sweep-session");
+  const deadPid = await exitedPid();
+  const killed = mkRun(folder, Date.now() - 3 * DAY, {
+    start: { pid: deadPid, startedAt: new Date(Date.now() - 3 * DAY).toISOString() },
+  });
+  mkScratch(join(folder, killed), "killed.bin");
+  const script = join(workdir, "script.json");
+  Deno.writeTextFileSync(script, JSON.stringify([{ final: "ok" }]));
+  const session = await Session.open({
+    workdir,
+    provider: "scripted:" + script,
+    task: "",
+    mode: "interactive",
+    sessionFile: convo,
+    maxContext: 200_000,
+    maxProcesses: 8,
+  });
+  // Read the log BEFORE the close: nothing was said with a scripted provider nothing drove, so the stop
+  // removes this run's folder entirely (`#pruneIfNothingWasSaid`).
+  const log = Deno.readTextFileSync(join(session.runDir, "root", "log", "handoff.log"));
+  assert(log.includes("removed the scratch (tmp/) of 1 run(s) that are over"), log);
+  // The scratch is ALREADY gone at this point, which is the claim: the log line above was written by the
+  // sweep at OPEN, and the close has not run yet.
+  assertEquals(existsSync(join(folder, killed, "tmp")), false, "taken at OPEN, before the close");
+  await session.close();
+  assertEquals(existsSync(join(folder, killed, "tmp")), false, "gone by the time the run started");
+  assert(existsSync(join(folder, killed, "meta.json")), "and its record is still there");
 });
