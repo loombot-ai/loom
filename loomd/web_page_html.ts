@@ -73,7 +73,7 @@ export const panelHtml = (openLink: string, showModel: boolean | "here" = true) 
   const model = showModel === false
     ? ""
     : showModel === "here"
-    ? '<a class="open current" href="/settings" aria-current="page" aria-disabled="true" tabindex="-1"' +
+    ? '<a id="provhere" class="open current" href="/settings" aria-current="page" aria-disabled="true" tabindex="-1"' +
       ' title="The model every new session runs on"' +
       ' aria-label="The model every new session runs on">model</a>'
     : '<a id="provbtn" class="open" href="/settings"' +

@@ -199,7 +199,7 @@ export const PANEL_CSS = `
    IT WEARS .open, the same class the new-session link does: one button shape, one width, one gap, which is
    what makes the sidebar's two controls line up. The only thing it adds is the ellipsis - a model spec is
    longer than this column, and a door that wraps to two lines moves everything under it. */
-#panel #provbtn { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#panel #provbtn, #panel #provhere { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 /* The one line beside the control, shown by the script only while nothing resolves: it says on the panel
    what the settings page will also say, so a first-run user is not left pressing a door to find out. */
 #panel #provhint { margin:0 var(--sp-1) var(--sp-2) }

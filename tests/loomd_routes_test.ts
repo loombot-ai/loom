@@ -574,6 +574,10 @@ Deno.test("routes: /settings is a DOCUMENT of its own — the model, at a real U
     assertEquals(one.status, 200, "the settings page is served");
     assertStringIncludes(one.body, 'id="settings"', "with a main element of its own");
     assertStringIncludes(one.body, 'id="settingsmodels"', "the model half is on it");
+    // THE ROW THAT SAYS WHERE YOU ARE (Xiaohu, 2026-10-11): /settings keeps the model row and grey
+    // it, rather than leaving it out, so the sidebar never loses the line that says where you are.
+    assertStringIncludes(one.body, 'id="provhere"', "the greyed model row is on it");
+    assertStringIncludes(one.body, 'aria-disabled="true"', "and it is not pressable");
     // **THE DAEMON'S NOTE AND BUTTON ARE IN A SECTION OF THEIR OWN, WHICH IS A WIDTH FIX AND NOT A TIDY-UP**
     // (Xiaohu, 2026-10-05): loose in <main> they were outside the page's own 34rem column (PANEL_CSS puts it
     // on the sections), and the note - white-space:pre-wrap, so its long line is kept whole - ran to the

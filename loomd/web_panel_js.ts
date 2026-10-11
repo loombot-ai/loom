@@ -1811,17 +1811,24 @@ function provProtocolBits() {
 function drawProvider(state) {
   if (!state) return;
   provState = state;
+  // ONE SPELLING OF THE RULE, TWO ROWS. #provbtn is the sidebar control on every page that is not
+  // /settings; #provhere is the SAME row on /settings, drawn greyed and not pressable because it is the
+  // page you are on. Both state the same fact -- what the next session would run on -- so the label is
+  // computed once and written twice, and either id being absent changes nothing.
+  var provLabel = state.label ? 'model: ' + state.label : 'add model';
+  var provTitle = state.running
+    ? 'Every new session runs on ' + state.running.spec + ' (the config file).'
+    : 'No model is configured yet, and a new session needs one.';
   var btn = document.getElementById('provbtn');
   if (btn) {
-    // **'add model' WHEN THERE IS NOTHING, 'model: <name>' WHEN THERE IS**. The label is still the state; the
-    // empty one is a NOUN PHRASE FOR A PLACE, because pressing it goes to /settings rather than opening
-    // anything here.
-    btn.textContent = state.label ? 'model: ' + state.label : 'add model';
-    btn.title = state.running
-      ? 'Every new session runs on ' + state.running.spec +
-        ' (the config file). Press to change it.'
-      : 'No model is configured yet, and a new session needs one. Press to add one.';
+    // **'add model' WHEN THERE IS NOTHING, 'model: <name>' WHEN THERE IS**. The label is still the state;
+    // the empty one is a NOUN PHRASE FOR A PLACE, because pressing it goes to /settings rather than
+    // opening anything here.
+    btn.textContent = provLabel;
+    btn.title = provTitle + (state.running ? ' Press to change it.' : ' Press to add one.');
   }
+  var here = document.getElementById('provhere');
+  if (here) { here.textContent = provLabel; here.title = provTitle; }
   provNote('provempty', state.empty || '', false);
   provNote('provwarn', state.warning || '', true);
   // THE NOTICES, verbatim from the server: one of them says a variable the entry names is beating the key in
