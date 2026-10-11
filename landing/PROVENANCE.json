@@ -1,11 +1,36 @@
 {
   "what": "a frozen snapshot of the loombot home page (a loom app) as a deployable static site",
   "generated_by": "landing/build.ts  (deno run -A landing/build.ts)",
-  "generated_at": "2026-10-10T22:06:32.946Z",
+  "generated_at": "2026-10-11T00:31:32.834Z",
   "do_not_edit": "dist/ is generated. Edit the app, then re-run the script. Content belongs to the app's agent.",
   "app_dir": "~/Workspace/loombot-ai/loom-hq/apps/loombot-homepage",
   "app_page_url_shape": "https://<host>/a/<ws>/app/loombot-homepage@homepage/",
   "page_unchanged": "index.html and app.js in dist are byte-identical to the app's own (sha256 asserted at build time)",
+  "page_edit": {
+    "inserted_line": null,
+    "note": "the app already names an apple-touch-icon, so this snapshot inserted nothing: index.html is byte-identical to the app's",
+    "app_index_sha256": "c74971524b47497c50b1d1965ad60849ba758e4c6b22e4db20c64e8efc43c8c9",
+    "dist_index_sha256": "c74971524b47497c50b1d1965ad60849ba758e4c6b22e4db20c64e8efc43c8c9"
+  },
+  "icons": {
+    "mark": "icons/loombot.svg",
+    "ink": "#141414 (the SVG strokes currentColor; this is the colour its own style falls back to)",
+    "tile": "#ffffff (opaque: iOS composites a transparent apple-touch-icon onto black)",
+    "root": "both files sit at the ROOT of the deploy, which is where /favicon.ico and /apple-touch-icon.png are asked for",
+    "engine": "Google Chrome 154.0.8037.99",
+    "files": [
+      {
+        "path": "apple-touch-icon.png",
+        "pixels": "180x180",
+        "why": "iOS reads this path when a page is added to the home screen"
+      },
+      {
+        "path": "favicon.ico",
+        "frames": "16x16, 32x32",
+        "why": "an ICO container around the same rasters, for a crawler that guesses this path"
+      }
+    ]
+  },
   "theme": {
     "source": "http://127.0.0.1:7777/theme.css",
     "sha256": "a8a86340e2978e8bfa96e3c128d60c6067655254ce293d2973f304710db247a7",
@@ -28,14 +53,24 @@
       "sha256": "6143da5b04a8966725088183902973f3518c1432c58f8f3a68ca2689d3dbc168"
     },
     {
+      "path": "apple-touch-icon.png",
+      "bytes": 3462,
+      "sha256": "935c2ac25b9b03ac82d3b0d3c95432ab94cd8a8225d6199cb03a52b9d716792f"
+    },
+    {
+      "path": "favicon.ico",
+      "bytes": 1045,
+      "sha256": "09ef89f2578e42a857d5aabdb24b77ddf36ce1e11f9aa03073d3d0b0a1922cd7"
+    },
+    {
       "path": "icons/loombot.svg",
       "bytes": 706,
       "sha256": "5e1fa71cf180d339ce980ce6b878974eaa7d6828d62b8224ac18dce356cb945b"
     },
     {
       "path": "index.html",
-      "bytes": 25280,
-      "sha256": "8c138ba303920b64cc12119fb812b25521473245723d42cc6074ecdf373f722b"
+      "bytes": 25344,
+      "sha256": "c74971524b47497c50b1d1965ad60849ba758e4c6b22e4db20c64e8efc43c8c9"
     },
     {
       "path": "theme.css",
