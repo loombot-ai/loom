@@ -29,7 +29,10 @@
 #     curl -fsSLO https://downloads.loombot.dev/install.sh && less install.sh && sh install.sh
 #
 # KNOBS (environment, all optional):
-#     LOOM_VERSION      which release to install          (default: v0.1.0)
+#     LOOM_VERSION      an ESCAPE HATCH: testing, and going back to an older release. Left unset, the
+#                       version comes from the bucket's own pointer ($LOOM_BASE_URL/current), which is
+#                       what publishing a release moves. The built-in default is only the fallback for
+#                       when that pointer cannot be read (t20261010-192247-b1cd).
 #     LOOM_BASE_URL     where the release is served       (default: https://downloads.loombot.dev)
 #     LOOM_INSTALL_DIR  where the binaries are installed  (default: $HOME/.local/bin)
 #
@@ -43,13 +46,9 @@
 
 set -eu
 
-version="${LOOM_VERSION:-v0.1.0}"
 base="${LOOM_BASE_URL:-https://downloads.loombot.dev}"
 [ -n "${HOME:-}" ] || { printf "%s\n" "install.sh: HOME is not set" >&2; exit 1; }
 install_dir="${LOOM_INSTALL_DIR:-$HOME/.local/bin}"
-
-# The release directory is always v<version>, whatever form LOOM_VERSION was given in.
-case "$version" in v*) ;; *) version="v$version" ;; esac
 
 say() { printf "%s\n" "$*"; }
 die() { printf "install.sh: %s\n" "$*" >&2; exit 1; }
@@ -86,6 +85,38 @@ fi
 
 tmp=$(mktemp -d) || die "could not create a temporary directory"
 trap 'rm -rf "$tmp"; rm -f "$install_dir/.loom.new" "$install_dir/.loomd.new"' EXIT HUP INT TERM
+
+# ---- WHICH RELEASE: the escape hatch, else the bucket's pointer, else the built-in default ----------
+# THE POINTER IS HOW A NEW RELEASE REACHES AN OLD INSTALLER (t20261010-192247-b1cd). The bucket root
+# carries a version-independent plain-text object, `current`, holding one line: the release to install.
+# Publishing moves that pointer LAST, after the artifacts are up -- so a reader sees either the old
+# version with its files there, or the new one with its files there, never a pointer at an empty
+# directory. Before this, the default below was the only place the version lived, and a release that
+# forgot to edit it handed every new Linux user the OLD version, silently.
+#
+# NOTHING HERE IS ALLOWED TO FAIL, and that is why it does not use `fetch` directly: a bucket with no
+# pointer yet (404), an empty body, a proxy's HTML error page, a body that is not a version -- every one
+# of them falls back to the built-in default with one line of explanation. An installer that REFUSES to
+# run because a convenience pointer is missing would be worse than one that installs the version it was
+# published with. Plain text and not JSON on purpose: a parser is one more way to fail.
+FALLBACK_VERSION="v0.1.0"
+if [ -n "${LOOM_VERSION:-}" ]; then
+  version="$LOOM_VERSION"
+else
+  pointed=""
+  if fetch "$base/current" "$tmp/current" 2>/dev/null; then
+    pointed=$(head -n 1 "$tmp/current" | tr -d " \t\r\n")
+  fi
+  case "$pointed" in
+    v[0-9]*.[0-9]*.[0-9]*) version="$pointed" ;;
+    *)
+      say "install.sh: no usable version pointer at $base/current, using $FALLBACK_VERSION"
+      version="$FALLBACK_VERSION"
+      ;;
+  esac
+fi
+# The release directory is always v<version>, whatever form LOOM_VERSION was given in.
+case "$version" in v*) ;; *) version="v$version" ;; esac
 
 url_prefix="$base/$version"
 say "loom $version for $target"

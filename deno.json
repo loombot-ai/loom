@@ -22,6 +22,7 @@
       "command": "chmod +x tools/hooks/pre-commit tools/hooks/pre-push && git config core.hooksPath tools/hooks && echo \"hooks:install -> core.hooksPath=$(git config core.hooksPath)\" && echo \"pre-commit: SECONDS - fmt+lint on the files in this commit; bypass with git commit --no-verify\" && echo \"pre-push: MINUTES - the full deno task check, only for refs/heads/main; bypass with git push --no-verify\""
     },
     "package": "deno run -A tools/package.ts",
+    "release:r2": "deno run -A tools/release_r2.ts",
     "smoke": "deno run -A tools/smoke.ts",
     "latency": "deno run -A tools/turn_latency.ts"
   },

@@ -1,0 +1,230 @@
+#!/usr/bin/env -S deno run -A
+/**
+ * release:r2 -- put a release on the public bucket, then PROVE the bytes are there.
+ *
+ * WHY THIS EXISTS (t20261010-192247-b1cd). install.sh fetches its artifacts from an R2 bucket, and uploading
+ * them used to be a hand step: "npx wrangler r2 object put ...". A step that is typed by hand is a step that
+ * does not happen, and its failure is SILENT -- wrangler r2 object put WITHOUT --remote prints
+ * "Upload complete" against its own local simulated bucket, so a release looks published and is not.
+ *
+ * THE ORDER IS THE POINT. The version-independent pointer, "current", is written LAST: it is what an
+ * install.sh of any age reads, and moving it before the artifacts are up would point readers at a directory
+ * that is still empty. Every artifact, then SHA256SUMS, then the pointer.
+ *
+ * WHAT MAKES IT FAIL LOUDLY: its last act re-fetches every object from the PUBLIC host, anonymously, and
+ * compares sha256 with the file on disk. Anything missing, or present as different bytes, exits non-zero.
+ *
+ *   deno task release:r2 --version v0.2.0             publish that tag GitHub release's artifacts
+ *   deno task release:r2 --version v0.2.0 --check     verify only: upload nothing
+ *   deno task release:r2 --version v0.2.0 --from dist publish a local directory instead
+ */
+
+const BUCKET_DEFAULT = "loom-downloads";
+const BASE_DEFAULT = "https://downloads.loombot.dev";
+
+function usage(): never {
+  console.error(
+    "usage: release_r2 --version <vX.Y.Z> [--check] [--from <dir>] [--bucket <name>] [--base <url>]",
+  );
+  Deno.exit(2);
+}
+
+function parse(argv: string[]) {
+  const a = { version: "", check: false, from: "", bucket: BUCKET_DEFAULT, base: BASE_DEFAULT };
+  for (let i = 0; i < argv.length; i++) {
+    const f = argv[i];
+    if (f === "--version") a.version = argv[++i] ?? "";
+    else if (f === "--from") a.from = argv[++i] ?? "";
+    else if (f === "--bucket") a.bucket = argv[++i] ?? BUCKET_DEFAULT;
+    else if (f === "--base") a.base = argv[++i] ?? BASE_DEFAULT;
+    else if (f === "--check") a.check = true;
+    else if (f === "-h" || f === "--help") usage();
+    else {
+      console.error("unknown argument: " + f);
+      usage();
+    }
+  }
+  if (a.version === "") usage();
+  if (!a.version.startsWith("v")) a.version = "v" + a.version;
+  return a;
+}
+
+async function sha256(bytes: Uint8Array): Promise<string> {
+  // new Uint8Array(bytes) is for the TYPE, not the value: digest wants BufferSource and Deno.readFile hands
+  // back a Uint8Array<ArrayBufferLike>. Same line tools/package.ts takes.
+  const d = await crypto.subtle.digest("SHA-256", new Uint8Array(bytes));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function run(argv: string[]): Promise<{ code: number; out: string; err: string }> {
+  const dec = new TextDecoder();
+  const r = await new Deno.Command(argv[0], {
+    args: argv.slice(1),
+    stdout: "piped",
+    stderr: "piped",
+  }).output();
+  return { code: r.code, out: dec.decode(r.stdout), err: dec.decode(r.stderr) };
+}
+
+async function must(argv: string[]): Promise<string> {
+  const r = await run(argv);
+  if (r.code !== 0) {
+    console.error("FAILED: " + argv.join(" "));
+    console.error(r.err.trim() || r.out.trim() || "(no output)");
+    Deno.exit(1);
+  }
+  return r.out;
+}
+
+const args = parse(Deno.args);
+console.log("release:r2 " + args.version + (args.check ? "  (check only)" : ""));
+
+// ---- 1. the artifact set: the GITHUB RELEASE by default, because that is the one CI built and ran --------
+let staging = args.from;
+if (staging === "") {
+  staging = await Deno.makeTempDir({ prefix: "loom-release-" });
+  console.log("downloading the GitHub release " + args.version + " into " + staging);
+  await must([
+    "gh",
+    "release",
+    "download",
+    args.version,
+    "--dir",
+    staging,
+    "--pattern",
+    "*",
+    "--clobber",
+  ]);
+}
+
+// ---- 2. what is on disk must be what SHA256SUMS says before anything is uploaded --------------------------
+const sumsPath = staging + "/SHA256SUMS";
+let sumsText = "";
+try {
+  sumsText = await Deno.readTextFile(sumsPath);
+} catch {
+  if (args.from === "") {
+    console.error("no SHA256SUMS in " + staging + ": a release is the artifacts AND their sums");
+    Deno.exit(1);
+  }
+  console.log(
+    "no SHA256SUMS in " + staging + ", writing one from the files there (--from was given)",
+  );
+  const namesNow = [...Deno.readDirSync(staging)].filter((e) => e.isFile).map((e) => e.name).sort();
+  const lines: string[] = [];
+  for (const n of namesNow) {
+    lines.push((await sha256(await Deno.readFile(staging + "/" + n))) + "  " + n);
+  }
+  sumsText = lines.join("\n") + "\n";
+  await Deno.writeTextFile(sumsPath, sumsText);
+}
+const sums = new Map<string, string>();
+for (const line of sumsText.split("\n")) {
+  const m = line.trim().match(/^([0-9a-f]{64})\s+\*?(.+)$/);
+  if (m) sums.set(m[2].trim(), m[1]);
+}
+if (sums.size === 0) {
+  console.error("SHA256SUMS has no usable line");
+  Deno.exit(1);
+}
+// SHA256SUMS cannot list itself, so it is the one file that is uploaded and NOT checked against the sums.
+const names = [...Deno.readDirSync(staging)].filter((e) => e.isFile && e.name !== "SHA256SUMS").map(
+  (e) => e.name,
+).sort();
+for (const name of names) {
+  const want = sums.get(name);
+  if (want === undefined) {
+    console.error(name + " is in " + staging + " and not in SHA256SUMS");
+    Deno.exit(1);
+  }
+  const got = await sha256(await Deno.readFile(staging + "/" + name));
+  if (got !== want) {
+    console.error(name + ": on disk " + got + ", SHA256SUMS says " + want);
+    Deno.exit(1);
+  }
+}
+for (const name of sums.keys()) {
+  if (!names.includes(name)) {
+    console.error(name + " is in SHA256SUMS and not in " + staging + ": the release is incomplete");
+    Deno.exit(1);
+  }
+}
+console.log(names.length + " object(s) verified against SHA256SUMS");
+
+// ---- 3. upload: artifacts, then the pointer LAST ---------------------------------------------------------
+if (!args.check) {
+  for (const name of names) {
+    console.log("  put " + args.version + "/" + name);
+    await must([
+      "npx",
+      "wrangler",
+      "r2",
+      "object",
+      "put",
+      args.bucket + "/" + args.version + "/" + name,
+      "--file",
+      staging + "/" + name,
+      "--remote",
+    ]);
+  }
+  const pointer = staging + "/.current";
+  await Deno.writeTextFile(pointer, args.version + "\n");
+  console.log("  put current -> " + args.version + "   (LAST, on purpose)");
+  await must([
+    "npx",
+    "wrangler",
+    "r2",
+    "object",
+    "put",
+    args.bucket + "/current",
+    "--file",
+    pointer,
+    "--content-type",
+    "text/plain; charset=utf-8",
+    "--remote",
+  ]);
+}
+
+// ---- 4. and now the half that catches a silent failure: read it back from the PUBLIC host ----------------
+// Cache-busted, so this is the object and not an edge that remembers an older one -- it proves the bytes are
+// THERE; a cached read of the plain URL is a different question and not the one being asked.
+console.log("verifying from " + args.base);
+let bad = 0;
+const bust = "?release_r2=" + Date.now();
+for (const name of names) {
+  const url = args.base + "/" + args.version + "/" + name + bust;
+  const r = await fetch(url, { headers: { "cache-control": "no-cache" } });
+  if (!r.ok) {
+    console.error("  HTTP " + r.status + "  " + args.version + "/" + name);
+    bad++;
+    continue;
+  }
+  const got = await sha256(new Uint8Array(await r.arrayBuffer()));
+  if (got !== sums.get(name)) {
+    console.error(
+      "  MISMATCH " + args.version + "/" + name + "\n    published " + got + "\n    on disk   " +
+        sums.get(name),
+    );
+    bad++;
+  }
+}
+const pr = await fetch(args.base + "/current" + bust, { headers: { "cache-control": "no-cache" } });
+const pointed = pr.ok ? (await pr.text()).trim() : "(HTTP " + pr.status + ")";
+if (pointed !== args.version) {
+  console.error("  current says " + JSON.stringify(pointed) + ", expected " + args.version);
+  bad++;
+} else {
+  console.log("  ok  current -> " + pointed);
+}
+if (bad > 0) {
+  console.error(bad + " of " + (names.length + 1) + " did not arrive from " + args.base);
+  console.error(
+    "NOTE: the pointer may already name " + args.version +
+      " -- fix the bucket before readers see it.",
+  );
+  Deno.exit(1);
+}
+console.log(
+  "published and verified: " + args.version + ", " + names.length + " objects, current -> " +
+    args.version,
+);
