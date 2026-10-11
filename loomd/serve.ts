@@ -57,6 +57,7 @@ import {
   configPath,
   loadConfig,
   type LoomConfig,
+  resolveProvider,
   resolveSpec,
   type SpecChoice,
 } from "../loom/providers/config.ts";
@@ -492,7 +493,7 @@ function noModelAtLoomd(why: { path?: string; name?: string }): string {
  * resolve to something ELSE, because a session running on a provider nobody chose is worse than a session
  * that refuses to start and says why.
  */
-export function sessionProvider(opts: { home?: HomeArg } = {}): SpecChoice {
+export function sessionProvider(opts: { home?: HomeArg; model?: string } = {}): SpecChoice {
   const path = configPath(opts.home);
   let config: LoomConfig;
   try {
@@ -505,7 +506,15 @@ export function sessionProvider(opts: { home?: HomeArg } = {}): SpecChoice {
   }
   // **THE WORDS ARE LOOMD'S OWN** (`noModelAtLoomd`): the shared message teaches `--provider`, which this
   // door refuses by name, and this is the first thing a person with nothing configured reads.
-  const choice = resolveSpec({ config, path, noModel: noModelAtLoomd });
+  // A CHOICE MADE FOR THIS CONVERSATION WINS, and is resolved the way the config default is - the same
+  // function, the same spellings (`resolveProvider`: flag, else the file default).
+  const chosen = opts.model ? resolveProvider({ config, path, flag: opts.model }) : undefined;
+  const choice = chosen?.ok ? chosen : resolveSpec({ config, path, noModel: noModelAtLoomd });
+  // A STORED CHOICE THAT NO LONGER RESOLVES DOES NOT REFUSE THE START: the conversation opens on the default
+  // rather than becoming unopenable because a model was renamed or a tap was removed out from under it. The
+  // refusal belongs where the choice is MADE, not where it is obeyed - `specResolves` below is what the page
+  // asks before it writes one, so a person is told at the moment they pick, while a stale file on disk is a
+  // session that still opens.
   if (!choice.ok) {
     throw new UsageError(
       "loomd: no session can start - no model is configured.\n" + choice.message,
@@ -539,7 +548,7 @@ export function sessionProvider(opts: { home?: HomeArg } = {}): SpecChoice {
  * the one that run was on (`sessionOptionsFor` says why).
  */
 type SessionOptionsFor =
-  & ((sess: { id: string; path: string }) => SessionOptions)
+  & ((sess: { id: string; path: string; model?: string }) => SessionOptions)
   & { forget?: (id: string) => void };
 
 export function sessionOptionsFor(

@@ -9,6 +9,12 @@
 // library. Two binaries, one library, and the tests exercise `serveRegistry` directly rather than through a
 // second entry point — `loom --serve` is GONE, and a comment promising it was stale.
 import { type HomeArg, homeOf } from "../loom/home.ts";
+import {
+  configPath,
+  loadConfig,
+  type LoomConfig,
+  resolveProvider,
+} from "../loom/providers/config.ts";
 import { join, resolve } from "@std/path";
 import { type Handoff, Session as Agent } from "../loom/session.ts";
 import {
@@ -46,6 +52,8 @@ import { RegisteredApps } from "./registered.ts";
 
 /** Where sessions live under a workdir — the one place this path is spelled. */
 const SESSIONS_DIR = ".loom/sessions";
+/** The session model choice: a spec, one line, beside the conversation (`modelFile`). */
+export const MODEL_FILE = "model";
 
 /** Marks the FOLDER shape: a session directory holds its conversation under this name. */
 const CONVO_DIR_MARKER = "conversation.jsonl";
@@ -292,6 +300,19 @@ interface Session {
    * A running agent's saves never re-seed it: it is read once.
    */
   stoppedAt: number;
+  /**
+   * THE MODEL THIS CONVERSATION RESUMES ON, when someone chose one for IT rather than taking the config
+   * default. Nullish means "no choice of its own" and is the ordinary case.
+   *
+   * A SPEC (NAME:MODEL[@URL]) with the SAME spelling the config file default carries, so it resolves
+   * through the same function the flag and the file go through (`resolveProvider`), and so a person who
+   * moves it between the config and a session sees one vocabulary rather than two.
+   *
+   * IT LIVES BESIDE THE CONVERSATION, NOT IN THIS MACHINE INDEX: the choice belongs to the conversation
+   * (it travels with the folder, survives a rebuilt index, and the CLI can honour it too). This field is
+   * the copy read at load; the file is the account.
+   */
+  model?: string;
   /**
    * Words the human sent that the agent will now NEVER read: still in the root's queue when its session
    * ended (a close, or the root ending on its own). Handed back to the page, which puts them in the
@@ -563,10 +584,12 @@ export class Registry {
        * in) and a caller spelling them is a caller that can disagree with the row that was clicked. That
        * disagreement is the bug this redesign was for.
        */
-      sessionOptions: ((sess: { id: string; path: string }) => Parameters<typeof Agent.open>[0]) & {
-        /** Called when an agent is torn down: the next start of the same id is a NEW run (`serve.ts`). */
-        forget?: (id: string) => void;
-      };
+      sessionOptions:
+        & ((sess: { id: string; path: string; model?: string }) => Parameters<typeof Agent.open>[0])
+        & {
+          /** Called when an agent is torn down: the next start of the same id is a NEW run (`serve.ts`). */
+          forget?: (id: string) => void;
+        };
       /**
        * `Agent.open`, replaceable — A TEST SEAM and nothing else. It is how a test holds a start OPEN, which
        * is the only way to put a stop or a delete deterministically inside the window between "the session
@@ -794,6 +817,7 @@ export class Registry {
       startedAt: 0,
       stoppedAt: lastWriteOnDisk(this.conversationFile({ id, path })),
     };
+    sess.model = this.readChosenModel(sess);
     this.sessions.set(id, sess);
     return sess;
   }
@@ -809,6 +833,54 @@ export class Registry {
    * A function of the SESSION rather than of the directory, so nothing has to be looked up or guessed:
    * ONE SPELLING, computed here, so there is no gap between two on-disk shapes for a bug to live in.
    */
+  /**
+   * WHERE A CONVERSATION CHOSEN MODEL LIVES: one small file beside its transcript, so the choice travels with
+   * the conversation rather than with this machine index - a rebuilt index does not lose it, and a door that
+   * is not loomd (the CLI resuming the same file) can read it too.
+   */
+  modelFile(sess: { id: string; path: string }): string {
+    return join(sess.path, SESSIONS_DIR, sess.id, MODEL_FILE);
+  }
+
+  /** The choice on disk, or undefined - including when the file is unreadable, which is not an error here. */
+  readChosenModel(sess: { id: string; path: string }): string | undefined {
+    try {
+      const text = Deno.readTextFileSync(this.modelFile(sess)).trim();
+      return text || undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * CHOOSE THE MODEL THIS CONVERSATION RESUMES ON (Xiaohu, 2026-10-11: the middle path - a session may name
+   * its own model, and it takes effect at its NEXT START).
+   *
+   * NOTHING RUNNING CHANGES: this writes the choice and drops the resolved memo (`sessionOptions.forget`) so
+   * the next START resolves afresh, and deliberately does not touch an open agent - its provider is fixed for
+   * its life (`loom/worker/agent.ts`), which is exactly what `model()` above reports.
+   */
+  async setModel(id: string, spec: string): Promise<{ ok: true } | { ok: false; message: string }> {
+    const sess = this.sessions.get(id);
+    if (!sess) return { ok: false, message: "no such session" };
+    // REFUSED HERE, WHERE IT CAN BE READ, not at the next start - and with the resolution a start makes
+    // (`resolveProvider`: flag, else the file default), so a spec that passes here is a spec that starts.
+    let config: LoomConfig;
+    try {
+      config = loadConfig({ home: this.opts.home });
+    } catch (e) {
+      return { ok: false, message: e instanceof Error ? e.message : String(e) };
+    }
+    const verdict = resolveProvider({ config, path: configPath(this.opts.home), flag: spec });
+    if (!verdict.ok) return { ok: false, message: verdict.message };
+    const file = this.modelFile(sess);
+    await Deno.mkdir(join(sess.path, SESSIONS_DIR, sess.id), { recursive: true });
+    await Deno.writeTextFile(file, spec.trim() + "\n");
+    sess.model = spec.trim() || undefined;
+    this.opts.sessionOptions.forget?.(id);
+    return { ok: true };
+  }
+
   conversationFile(sess: { id: string; path: string }): string {
     return join(sess.path, SESSIONS_DIR, sess.id, CONVO_DIR_MARKER);
   }
@@ -1256,7 +1328,13 @@ export class Registry {
    */
   model(id: string): string {
     const sess = this.sessions.get(id);
-    return sess ? this.opts.sessionOptions({ id: sess.id, path: sess.path }).provider : "";
+    if (!sess) return "";
+    // TWO STATES, TWO TRUE ANSWERS. A RUNNING session is asked what it is running on - the spec its open
+    // agent was built with, which a choice made for the NEXT start does not change - and anything else is
+    // asked what a restart would use, which is that choice when there is one. Answering the first question
+    // with the second is how a card comes to say a model the session is not on.
+    if (sess.agent) return sess.agent.spec;
+    return this.opts.sessionOptions({ id: sess.id, path: sess.path, model: sess.model }).provider;
   }
 
   items(id: string): WebItem[] {
@@ -1267,7 +1345,8 @@ export class Registry {
     const items = projectRich(s.rollout.root?.transcript ?? [], this.notices(id));
     if (items.length) return items;
     return [welcomeItem({
-      provider: this.opts.sessionOptions({ id: sess.id, path: sess.path }).provider,
+      provider:
+        this.opts.sessionOptions({ id: sess.id, path: sess.path, model: sess.model }).provider,
       // The WORKSPACE, which is what the greeting is about: the directory this agent may read and write.
       workdir: sess.path,
       servers: s.mountedServers,
