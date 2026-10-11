@@ -286,6 +286,18 @@ export class Session {
     return this.opts.runDir;
   }
 
+  /**
+   * THE MODEL THIS SESSION RUNS ON, as the resolved spec (`NAME:MODEL[@URL]`).
+   *
+   * THE SAME STRING ON BOTH DOORS, which is the only reason a page and a terminal may both name it: `loomd`
+   * builds these options from `SpecChoice.spec` (`serve.ts`, sessionOptionsFor) and the CLI assigns
+   * `args.provider = chosen.choice.spec` (`main.ts`) before it builds them. So "the model this session is on"
+   * is one string, not two — the trap this accessor exists to close.
+   */
+  get spec(): string {
+    return this.opts.provider;
+  }
+
   /** Build the rollout and mount every configured MCP server. */
   static async open(opts: SessionOptions): Promise<Session> {
     const file = opts.sessionFile;

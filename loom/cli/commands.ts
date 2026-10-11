@@ -80,6 +80,10 @@ export const COMMANDS: Command[] = [
       const root = ctx.session.rollout.root;
       if (!root) return { text: "[loom] not started" };
       const out: string[] = [];
+      // ONE LINE FOR THE WHOLE TREE (Xiaohu, 2026-10-11): the model is resolved per SESSION, so every worker
+      // in it shares one, and a line per worker would say the same thing N times. Same words as the loomd
+      // page agent card, from the same field (`Session.spec`).
+      out.push("model: " + ctx.session.spec);
       walk(root, out);
       return { page: out.join("\n"), title: "jobs" };
     },

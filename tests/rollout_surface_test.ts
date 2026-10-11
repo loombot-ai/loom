@@ -2973,6 +2973,49 @@ Deno.test("quit: a wedged sub-agent does not stop the session being torn down", 
   }
 });
 
+Deno.test("/jobs: the model is ONE line for the whole tree, not one per worker", async () => {
+  // Xiaohu, 2026-10-11: "CLI worker tree也可以加，不过也是一行，因为每个session都用同一个模型." The model is
+  // resolved per SESSION (loomd/serve.ts sessionOptionsFor, and loom/main.ts resolves the CLI to the same
+  // string), so however many workers a run has, one line names what they all run on. The command pushes it
+  // before `walk` recurses, which is what makes it one line by construction rather than by counting.
+  //
+  // MUTANT: move the push inside `walk`. This tree has a root AND a parked child, so two lines appear and
+  // the count below fails.
+  const workdir = await Deno.makeTempDir({ prefix: "loom-jobs-model-" });
+  const rollout = new Rollout({
+    maxContext: DEFAULT_MAX_CONTEXT,
+    workdir,
+    task: "spawn one",
+    provider: new RoutedProvider({
+      "spawn one": [
+        { tool: "repl_run", args: { code: 'return await startWorker.agent("bg", ".", "wait")' } },
+        { final: "spawned" },
+      ],
+    }),
+  });
+  try {
+    await rollout.run();
+    const result = await dispatch("/jobs", {
+      session: fakeSession(rollout, "deepseek:deepseek-ai/DeepSeek-V3"),
+      arg: "",
+    });
+    const lines = (result?.page ?? "").split("\n");
+    const models = lines.filter((l) => l.startsWith("model: "));
+    assertEquals(
+      models,
+      ["model: deepseek:deepseek-ai/DeepSeek-V3"],
+      "one line for the whole tree",
+    );
+    assert(
+      lines.filter((l) => l.includes("· repl:") || l.includes("bg")).length >= 1,
+      "the tree really does hold more than the root, or one line would prove nothing",
+    );
+    assertEquals(models.length, 1, "and the worker count above does not multiply it");
+  } finally {
+    await rollout.close();
+  }
+});
+
 Deno.test("/jobs: a child is shown under its AGENT, never under a repl", async () => {
   // A child's parent is the agent, not the repl the spawn was typed in — so stopping a repl leaves
   // its children running, and every repl of that agent sees all of them. The tree has to say that.

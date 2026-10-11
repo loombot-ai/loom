@@ -369,6 +369,7 @@ export class RoutedProvider {
 }
 
 /** `dispatch` only reaches `session.rollout` for `/jobs`, so a whole Session would need a provider
- * spec and MCP mounting for a display test. */
+ * spec and MCP mounting for a display test. The spec IS here now, because `/jobs` prints it: one line for
+ * the whole tree (loom/cli/commands.ts), which is the thing a test of that line needs. */
 // deno-lint-ignore no-explicit-any
-export const fakeSession = (r: Rollout) => ({ rollout: r }) as any;
+export const fakeSession = (r: Rollout, spec = "test:test-model") => ({ rollout: r, spec }) as any;
