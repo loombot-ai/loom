@@ -18,6 +18,7 @@ import { PeerClient, peerSessions, type PeerSocketEvents } from "../relay/peer.t
 import { browserAead, browserKeyFromTranscript } from "../relay/peer_crypto.ts";
 import { PeerHttp } from "../relay/peer_http.ts";
 import { ADMISSION_PREFIX, admissionToken } from "../relay/admission.ts";
+import { signLease } from "../relay/lease_issue.ts";
 import { DEVICE_GONE_CLOSE, RELAY_SUBPROTOCOL } from "../relay/protocol.ts";
 import worker from "../relay/worker/index.ts";
 import { RelayDevice } from "../relay/worker/object.ts";
@@ -37,6 +38,23 @@ const DEVICE_KEY = new Uint8Array(32).fill(7);
 // Worker does, before the object is woken - so nothing here depends on it being accepted; what is
 // asserted is that every dial, the device's and each browser's, offered it.
 const ADMISSION = await admissionFor(DEVICE_KEY);
+
+/** The signing key these tests use; the public half is what `env` hands the Worker. */
+const LEASE_JWK = JSON.parse(
+  '{"kty":"OKP","crv":"Ed25519","d":"IdV4j1GAjNK4tRKBEjkidD6L2W2rGkwSa1-TFRgYW10","x":"O94iMfeTCyPdP5tT7dsvVYUIbUCH8t9B4TxPJG-00lY","key_ops":["sign"],"ext":true}',
+) as JsonWebKey;
+
+// EVERY DIAL THROUGH THE WORKER CARRIES A LEASE NOW, because the edge checks entitlement before it wakes an
+// object. It hangs on the header builder rather than on any one dial, so a dial added later is entitled by
+// default - and the STRANGER dials here still fail, because they offer their own key token, which the admission
+// check refuses before entitlement is ever asked. The id is read out of the fixture own URL rather than off a
+// field, so it cannot drift from the id those dials actually use.
+const FIXTURE_ID = new URL(ADMISSION.url("device")).pathname.split("/")[2];
+const LEASE_FOR_THE_FIXTURE = await signLease(LEASE_JWK, {
+  account: "test",
+  deviceId: FIXTURE_ID,
+  exp: Date.now() + 86_400_000,
+});
 
 interface Ends {
   open(conn: { send(data: never): void; close(): void }): void;
@@ -74,14 +92,18 @@ function world(opts: { viaWorker?: boolean } = {}) {
   const rt = new FakeRuntime();
   const slot: { object: RelayDevice | null } = { object: null };
   const namespace = new FakeNamespace({ fetch: (request) => slot.object!.fetch(request) });
-  const env: RelayEnv = { RELAY_DEVICE: namespace };
+  /** The public half whose lease `OFFERED` carries: the entitlement check is part of the edge now. */
+  const LEASE_PUBLIC_KEY = "O94iMfeTCyPdP5tT7dsvVYUIbUCH8t9B4TxPJG-00lY";
+  const env: RelayEnv = { RELAY_DEVICE: namespace, LEASE_PUBLIC_KEY };
   const object = new RelayDevice(host, env, rt);
   slot.object = object;
   host.owner = object;
   /** One handshake, however this world routes it. */
   function reach(role: "device" | "panel", protocols: readonly string[]): Promise<Response> {
     const headers: Record<string, string> = {};
-    if (protocols.length > 0) headers["sec-websocket-protocol"] = protocols.join(", ");
+    if (protocols.length > 0) {
+      headers["sec-websocket-protocol"] = protocols.join(", ") + ", " + LEASE_FOR_THE_FIXTURE;
+    }
     if (opts.viaWorker) {
       return Promise.resolve(
         worker.fetch(handshake(ADMISSION.url(role).replace(/^wss:/, "https:"), headers), env),

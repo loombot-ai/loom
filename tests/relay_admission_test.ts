@@ -44,6 +44,15 @@ Deno.test("admission: what is not a token is null, not an exception - the relay 
 Deno.test("admission: the offer is the wire protocol and then the token, and the token is found in a real header", () => {
   const offered = admissionProtocols(TOKEN);
   assertEquals(offered, [RELAY_SUBPROTOCOL, ADMISSION_PREFIX + TOKEN]);
+  // THE LEASE RIDES IN THE SAME LIST, and a device with none offers nothing extra - which is what makes a
+  // machine with no subscription indistinguishable, at this layer, from one that never had a lease.
+  assertEquals(admissionProtocols(TOKEN, "loom-lease.v1.a.b"), [
+    RELAY_SUBPROTOCOL,
+    ADMISSION_PREFIX + TOKEN,
+    "loom-lease.v1.a.b",
+  ]);
+  assertEquals(admissionProtocols(TOKEN, null), offered);
+  assertEquals(admissionProtocols(TOKEN, ""), offered);
   const header = offered.join(", ");
   assertEquals(tokenOffered(header), TOKEN);
   assertEquals(tokenOffered(offered.slice().reverse().join(",")), TOKEN);

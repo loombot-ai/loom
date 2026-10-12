@@ -30,6 +30,8 @@
 //      A phone that slept must not look like a phone that is working.
 import { type KeyStoreFactory } from "../peer_key.ts";
 import { admissionProtocols, admissionToken } from "../admission.ts";
+import { usableLease } from "../lease.ts";
+import { deviceIdInUrl } from "../device_url.ts";
 import { idMismatch } from "../device_url.ts";
 import { browserAead, browserKeyFromTranscript } from "../peer_crypto.ts";
 import { PeerClient, peerSessions, type PeerStatus, webSocketTransport } from "../peer.ts";
@@ -969,7 +971,10 @@ export async function start(pairing: RelayPairing): Promise<void> {
     return;
   }
   // WORKED OUT ONCE: the key is fixed for this page, and every redial offers the same list.
-  const protocols = admissionProtocols(await admissionToken(decodeKey(pairing.deviceKey)));
+  // THE SAME RULE THE MACHINE USES, on the device id this pairing is FOR: a lease that names another device,
+  // or has run out, is simply not offered - and the relay then refuses with one answer however it is wrong.
+  const offered = usableLease(pairing.lease, deviceIdInUrl(pairing.url) ?? "", Date.now());
+  const protocols = admissionProtocols(await admissionToken(decodeKey(pairing.deviceKey)), offered);
   const origin = relayOrigin(pairing.url);
   const jar = cookieJar();
   const held: Tunnel = {

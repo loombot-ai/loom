@@ -45,13 +45,14 @@ export interface ContractOptions {
 }
 
 /**
- * The files this contract covers: the whole Worker, and the two files outside it that wrangler bundles into
- * it - the admission rule and the wire's constants - because they are built from a directory with no
+ * The files this contract covers: the whole Worker, and the three files outside it that wrangler bundles into
+ * it - the admission rule, the wire's constants and the lease format - because they are built from a directory with no
  * node_modules and so are held to the same imports as the Worker itself.
  */
 const FILES = [
   "../admission.ts",
   "../protocol.ts",
+  "../lease.ts",
   "object.ts",
   "index.ts",
   "workerd.ts",
@@ -288,12 +289,20 @@ const RULES: readonly Rule[] = [
   {
     id: "admission-before-object",
     why:
-      "a refused stranger must cost nothing, so the check sits in front of the call that wakes an " +
-      "object: a check after it is still a refusal, and an object was woken for it",
+      "a refused stranger must cost nothing and an unentitled device must cost nothing, so BOTH checks " +
+      "sit in front of the call that wakes an object: a check after it is still a refusal, and an object " +
+      "was woken for it",
     run: (files) => {
       const code = files.code("index.ts");
       const check = code.indexOf("admits(");
-      const wake = code.indexOf(".get(");
+      // THE WAKE, NAMED PRECISELY. This used to look for any `.get(` and it held only by luck: the FIRST
+      // `.get(` in this file is `request.headers.get(...)` inside the admission call, so the moment another
+      // check moved in front of that read the rule reported a wake that had not happened. Measured, not
+      // guessed - the false positive is what named the needle.
+      const wake = code.indexOf("env.RELAY_DEVICE.get(");
+      // ENTITLEMENT IS THE SAME SHAPE OF RULE, so it is checked in the same place: a lease that fails here
+      // costs one signature check, and an object that was woken for it would cost what a customer costs.
+      const entitled = code.indexOf("verifyLease(");
       const out: Finding[] = [];
       if (check === -1) {
         out.push({
@@ -306,6 +315,19 @@ const RULES: readonly Rule[] = [
           file: "index.ts",
           rule: "admission-before-object",
           detail: "an object is asked for (.get() before admits( is called",
+        });
+      }
+      if (entitled === -1) {
+        out.push({
+          file: "index.ts",
+          rule: "admission-before-object",
+          detail: "no verifyLease( call: entitlement is not checked at the edge at all",
+        });
+      } else if (wake !== -1 && wake < entitled) {
+        out.push({
+          file: "index.ts",
+          rule: "admission-before-object",
+          detail: "an object is asked for (.get() before verifyLease( is called",
         });
       }
       if (files.count("object.ts", "admits(") > 0) {
@@ -325,7 +347,7 @@ const RULES: readonly Rule[] = [
       "admission rule and the wire's constants may use WebCrypto and nothing else of the host",
     run: (files) => {
       const out: Finding[] = [];
-      for (const name of ["../admission.ts", "../protocol.ts"]) {
+      for (const name of ["../admission.ts", "../protocol.ts", "../lease.ts"]) {
         if (files.hits(name, /\b(Deno|process|Buffer)\./) > 0) {
           out.push({
             file: name,
@@ -360,6 +382,41 @@ const RULES: readonly Rule[] = [
           rule: "one-console",
           detail: "say.ts writes nothing, so there is no log at all",
         });
+      }
+      return out;
+    },
+  },
+  {
+    id: "no-private-key-in-the-worker",
+    why:
+      "the edge verifies leases and must never be ABLE to mint one: the signing half lives on the " +
+      "issuer's machine, and the module the Worker bundles confirms signatures rather than making them",
+    run: (files) => {
+      const out: Finding[] = [];
+      for (const name of [...DEPLOYED, "../lease.ts"]) {
+        if (files.code(name).includes("lease_issue")) {
+          out.push({
+            file: name,
+            rule: "no-private-key-in-the-worker",
+            detail:
+              "the signing half is named here: a private key would be one import from the edge",
+          });
+        }
+      }
+      const signing: readonly (readonly [string, string])[] = [
+        ["sign(", "a sign( call"],
+        ['"jwk"', "a JWK import"],
+        ['"pkcs8"', "a pkcs8 import"],
+      ];
+      for (const [needle, what] of signing) {
+        if (files.count("../lease.ts", needle) > 0) {
+          out.push({
+            file: "../lease.ts",
+            rule: "no-private-key-in-the-worker",
+            detail: what +
+              " in the module the Worker bundles: it verifies a lease and cannot make one",
+          });
+        }
       }
       return out;
     },

@@ -29,6 +29,7 @@
 // IT KILLS WHAT IT STARTED, BY PID, AND READS `ps` FIRST - including the workerd child, because `pkill -f`
 // on a shared machine is how somebody else's process dies.
 import { admissionProtocols, admissionToken, deviceIdOfKey } from "../admission.ts";
+import { newLeaseKey, signLease } from "../lease_issue.ts";
 import {
   DEVICE_GONE_CLOSE,
   MAX_JOINS_PER_MINUTE,
@@ -48,20 +49,50 @@ interface Holder {
   readonly protocols: string[];
 }
 
-async function holder(): Promise<Holder> {
+// THIS RIG IS ALLOWED TO HOLD A KEY, and the deployed Worker is not: `contract.ts` asserts that no file
+// wrangler bundles can name the signing half. So the key is made here, for this run, and the Worker is told
+// only its public half - which is also why no key is ever committed to the repository.
+const LEASE_KEY = await newLeaseKey();
+
+// THREE STATES, ONE REFUSAL EACH, and they are built at the checks below: no lease at all, one that has run
+// out, and one issued to another device. The last matters most - a lease NAMES a device, so a stolen lease is
+// useless on another device's path.
+
+/**
+ * A device key made for this run. `entitled` decides whether this holder is a DEVICE with a subscription -
+ * which in this design means it offers a lease signed for its own id - or a stranger, who offers none.
+ */
+async function holder(entitled = false): Promise<Holder> {
   const key = crypto.getRandomValues(new Uint8Array(32));
   const token = await admissionToken(key);
-  return { id: await deviceIdOfKey(key), token, protocols: admissionProtocols(token) };
+  const id = await deviceIdOfKey(key);
+  const protocols = admissionProtocols(token);
+  if (!entitled) return { id, token, protocols };
+  return {
+    id,
+    token,
+    protocols: [
+      ...protocols,
+      await signLease(LEASE_KEY.jwk, {
+        account: "rig",
+        deviceId: id,
+        exp: Date.now() + 3_600_000,
+      }),
+    ],
+  };
 }
 
 // Six keys, so six objects that cannot disturb each other, and a stranger who holds none of them.
-const MAIN = await holder();
-const OTHER = await holder();
-const CROWDED = await holder();
-const STRANGER = await holder();
-const BREAKER = await holder();
-const FLOODER = await holder();
+const MAIN = await holder(true);
+const OTHER = await holder(true);
+const CROWDED = await holder(true);
+const STRANGER = await holder(true);
+const BREAKER = await holder(true);
+const FLOODER = await holder(true);
 const ID = MAIN.id;
+
+/** What a device with a subscription offers: its admission protocols, and a lease it was issued. */
+const MAIN_LEASE = MAIN.protocols[MAIN.protocols.length - 1];
 const SECRET_PAYLOAD = "SECRET-frame-payload";
 const SECRET_KEY = "SECRET-device-key";
 const HERE = new URL(".", import.meta.url);
@@ -81,7 +112,18 @@ function check(what: string, ok: boolean, detail: string): void {
 
 const persist = (Deno.env.get("TMPDIR") ?? "/tmp") + "/loom-relay-devcheck-" + ID;
 const server = new Deno.Command("wrangler", {
-  args: ["dev", "--ip", "127.0.0.1", "--port", String(PORT), "--persist-to", persist],
+  args: [
+    "dev",
+    "--ip",
+    "127.0.0.1",
+    "--port",
+    String(PORT),
+    "--persist-to",
+    persist,
+    // THE PUBLIC HALF, MADE FOR THIS RUN: a deployment sets the real one as a secret, which overrides a var.
+    "--var",
+    "LEASE_PUBLIC_KEY:" + LEASE_KEY.publicKeyB64,
+  ],
   cwd: HERE.pathname,
   stdin: "null",
   stdout: "piped",
@@ -203,7 +245,7 @@ try {
 
   // 2. The device dials in on a real socket. It must offer the wire as well as its token, and the 101
   //    must echo the wire and only the wire.
-  const oldDevice = await openFails(ws("/device"), ["loom-admit." + MAIN.token]);
+  const oldDevice = await openFails(ws("/device"), ["loom-admit." + MAIN.token, MAIN_LEASE]);
   check(
     "a holder that offers its token but not the wire is refused (426)",
     oldDevice,
@@ -424,6 +466,40 @@ try {
   );
   for (const socket of [resident, fastDevice]) socket.close();
 
+  // 15b. ENTITLEMENT, the behavioural half of the contract rule `admission-before-object`: three ways to
+  //      have no usable lease, one 403 each, and NO OBJECT WOKEN FOR ANY OF THEM - counted the same way the
+  //      admission refusals above are counted, from our own `[relay] awake` lines.
+  const awakeBeforeLeases = awakeCount();
+  const bare = [RELAY_SUBPROTOCOL, "loom-admit." + MAIN.token];
+  const noLeaseAtAll = await openFails(ws("/device"), bare);
+  const ranOut = await openFails(ws("/device"), [
+    ...bare,
+    await signLease(LEASE_KEY.jwk, {
+      account: "rig",
+      deviceId: ID,
+      exp: Date.now() - 1000,
+    }),
+  ]);
+  const otherDeviceLease = await openFails(ws("/device"), [
+    ...bare,
+    await signLease(LEASE_KEY.jwk, {
+      account: "rig",
+      deviceId: OTHER.id,
+      exp: Date.now() + 3_600_000,
+    }),
+  ]);
+  const awakeAfterLeases = awakeCount();
+  check(
+    "a device with no lease, one that ran out, and one issued to another device are all refused (403)",
+    noLeaseAtAll && ranOut && otherDeviceLease,
+    "no lease=" + noLeaseAtAll + " expired=" + ranOut + " another device=" + otherDeviceLease,
+  );
+  check(
+    "NO REFUSAL WOKE THE OBJECT: the lease is checked before the call that would",
+    awakeAfterLeases === awakeBeforeLeases,
+    "awake lines " + awakeBeforeLeases + " -> " + awakeAfterLeases,
+  );
+
   // 16. NOTHING THIS WORKER WROTE CARRIES A SECRET. Only the `[relay]` lines are ours - the dev server's own
   //     request lines are the dev server's - and the scan is for the device id as well as for the two
   //     markers, because that is the standard `relay/door.ts` already keeps.
@@ -438,11 +514,16 @@ try {
       ]),
     ].some((secret) => line.includes(secret))
   );
-  const noted = ours.filter((line) => line.includes("NOT_ADMITTED")).length;
+  // TWO FIXED LINES NOW, because there are two reasons a refusal can happen at the edge - no token whose
+  // hash is the device in the path (admission), and no lease for that device (entitlement) - and a refusal
+  // is still exactly one of them. The count is what the admission section above asserts, unchanged.
+  const noted = ours.filter((line) =>
+    line.includes("NOT_ADMITTED") || line.includes("NOT_ENTITLED")
+  ).length;
   check(
     "the worker logged each refusal as a fixed line",
     noted >= refusals.length,
-    noted + " NOT_ADMITTED line(s) for " + refusals.length + " refusals",
+    noted + " fixed refusal line(s) for " + refusals.length + " refusals",
   );
   check(
     "no worker log line carries a device id, a token, the key or a payload byte",

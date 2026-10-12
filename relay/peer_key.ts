@@ -66,11 +66,20 @@ export const KEY_STORE = "device";
 export const RELAY_RECORD = "relay";
 
 /** What this page needs to reach one device, and nothing else. */
+import { parseLease } from "./lease.ts";
+
 export interface RelayPairing {
   /** The relay endpoint for THIS device: ws:// or wss://, and always the peer path. */
   readonly url: string;
   /** base64url of this machine's device key, as `~/.loom/config.json` holds it. */
   readonly deviceKey: string;
+  /**
+   * THE DEVICE'S LEASE, when the machine has one to hand over. It is the DEVICE's, and a phone offers the
+   * same statement its machine does - a decision: the lease names a device and an expiry, the phone already
+   * holds the device key, and a phone without its device can relay nothing. Refreshed by pairing again, or
+   * over the tunnel while one is up; `usableLease` decides whether it may be offered at all.
+   */
+  readonly lease?: string;
 }
 
 /** Everything a record or a paste can be wrong about, as a sentence for the person holding the phone. */
@@ -126,7 +135,14 @@ export function parsePairing(text: string): RelayPairing {
   if (typeof o.deviceKey !== "string" || !RELAY_KEY.test(o.deviceKey)) {
     throw new PairingError("the deviceKey must be 43 characters of base64url, which is 32 bytes.");
   }
-  return { url: o.url, deviceKey: o.deviceKey };
+  // THE LEASE RIDES IN THE SAME LINE, and it is checked here only for SHAPE: whether it names this device
+  // and has not run out is `usableLease`'s call, made where the id is known, so a stale lease can sit in a
+  // pairing harmlessly and simply not be offered.
+  const lease = o.lease === undefined ? undefined : String(o.lease);
+  if (lease !== undefined && parseLease(lease) === null) {
+    throw new PairingError("the lease in that line is not a lease this phone can read.");
+  }
+  return { url: o.url, deviceKey: o.deviceKey, ...(lease === undefined ? {} : { lease }) };
 }
 
 /**
@@ -136,7 +152,13 @@ export function parsePairing(text: string): RelayPairing {
  * get wrong and the parse rules above are strict.
  */
 export function relayKeyLine(pairing: RelayPairing): string {
-  return JSON.stringify({ url: pairing.url, deviceKey: pairing.deviceKey });
+  // The lease is written only when there is one: a machine with no subscription produces exactly the line
+  // it always did, and the difference between "no lease" and "an empty lease" never reaches a phone.
+  return JSON.stringify({
+    url: pairing.url,
+    deviceKey: pairing.deviceKey,
+    ...(pairing.lease === undefined ? {} : { lease: pairing.lease }),
+  });
 }
 
 /** base64url to bytes, with no padding, which is the encoding `~/.loom/config.json` uses. */

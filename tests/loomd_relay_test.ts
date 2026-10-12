@@ -376,3 +376,66 @@ Deno.test("loomd: the real transport puts the admission protocols in the handsha
     await server.shutdown();
   }
 });
+
+/**
+ * THE DEVICE HALF OF ENTITLEMENT, and the three ways of having no usable lease. A machine with no file, an
+ * expired statement and one issued to another device all dial WITHOUT a lease - because the relay answers
+ * all three the same way, and the log line a person reads is the same sentence.
+ */
+Deno.test("loomd: a lease on file is offered beside the token, and one that ran out or names another device is not", async () => {
+  const { newLeaseKey, signLease } = await import("../relay/lease_issue.ts");
+  const { deviceIdOfKey } = await import("../relay/admission.ts");
+  const key = await newLeaseKey();
+  const id = await deviceIdOfKey(DEVICE_KEY);
+  const soon = Date.now() + 3_600_000;
+  const cases: [string, string | null, string | null][] = [
+    [
+      "a live lease",
+      await signLease(key.jwk, { account: "test", deviceId: id, exp: soon }),
+      "lease",
+    ],
+    [
+      "an expired one",
+      await signLease(key.jwk, { account: "test", deviceId: id, exp: Date.now() - 1000 }),
+      null,
+    ],
+    [
+      "another device lease",
+      await signLease(key.jwk, { account: "test", deviceId: "f".repeat(32), exp: soon }),
+      null,
+    ],
+    ["junk", "loom-lease.v1.!!!.!!!", null],
+  ];
+  for (const [what, lease, wanted] of cases) {
+    const transport = new FakeTransport();
+    const handle = await startRelay({
+      config: CONFIG,
+      port: 7778,
+      transport,
+      log: () => {},
+      tickMs: 60_000,
+      now: () => 0,
+      lease,
+    });
+    assert(handle !== null, what + ": the link started (this URL names this device)");
+    const offered = transport.protocols[0] ?? [];
+    assertEquals(
+      offered.length,
+      wanted === null ? 2 : 3,
+      what + ": the offer is the wire and the token" + (wanted === null ? "" : " and the lease"),
+    );
+    assert(
+      offered.includes(
+        "loom-admit." + await (async () => {
+          const { admissionToken } = await import("../relay/admission.ts");
+          return admissionToken(DEVICE_KEY);
+        })(),
+      ),
+      what + ": the token is still offered",
+    );
+    if (wanted !== null) {
+      assertEquals(offered[2], lease, what + ": THE lease itself, not a copy of it");
+    }
+    handle?.stop();
+  }
+});

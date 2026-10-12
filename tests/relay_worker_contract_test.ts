@@ -22,6 +22,7 @@ import {
 const OBJECT = await Deno.readTextFile(new URL("../relay/worker/object.ts", import.meta.url));
 const INDEX = await Deno.readTextFile(new URL("../relay/worker/index.ts", import.meta.url));
 const ADMISSION = await Deno.readTextFile(new URL("../relay/admission.ts", import.meta.url));
+const LEASE = await Deno.readTextFile(new URL("../relay/lease.ts", import.meta.url));
 const TOML = await Deno.readTextFile(new URL("../relay/worker/wrangler.toml", import.meta.url));
 
 Deno.test("the relay worker: the four properties and the admission order a reviewer cannot hold in their head", async () => {
@@ -92,6 +93,43 @@ Deno.test("the relay worker: the contract bites - each broken copy is reported, 
       rule: "admission-before-object",
       what: "admission repeated inside the object",
       also: { "object.ts": OBJECT + "\nconst again = admits(id, header);\n" },
+    },
+    {
+      rule: "admission-before-object",
+      what: "an object asked for before the lease is checked",
+      also: {
+        "index.ts": INDEX.replace(
+          "!await verifyLease(",
+          "env.RELAY_DEVICE.get(0);\n    if (!await verifyLease(",
+        ),
+      },
+    },
+    {
+      rule: "admission-before-object",
+      what: "entitlement checked only after the object was woken",
+      also: { "index.ts": INDEX.replace("verifyLease(", "entitled(") },
+    },
+    {
+      rule: "no-private-key-in-the-worker",
+      what: "the edge importing the signing half",
+      also: {
+        "index.ts": INDEX.replace(
+          'import { leaseOffered, verifyLease } from "../lease.ts";',
+          'import { signLease } from "../lease_issue.ts";\nimport { leaseOffered, verifyLease } from "../lease.ts";',
+        ),
+      },
+    },
+    {
+      rule: "no-private-key-in-the-worker",
+      what: "a signing call inside the module the Worker bundles",
+      also: {
+        "../lease.ts": LEASE + '\nconst made = crypto.subtle.sign("Ed25519", key, bytes);\n',
+      },
+    },
+    {
+      rule: "bundle-safe",
+      what: "a host API in the lease format the Worker bundles",
+      also: { "../lease.ts": LEASE + "\nconst home = Deno.env.get('HOME');\n" },
     },
     {
       rule: "bundle-safe",

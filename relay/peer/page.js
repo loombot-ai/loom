@@ -1,4 +1,4 @@
-/* loom-relay-page-bundle build=1ed7a7bcdfbe97a1 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
+/* loom-relay-page-bundle build=9a904e0fa4a842a8 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
 (() => {
   // relay/protocol.ts
   var PROTOCOL_VERSION = 1;
@@ -864,11 +864,69 @@
   async function deviceIdOfKey(deviceKey) {
     return await deviceIdOfToken(await admissionToken(deviceKey));
   }
-  function admissionProtocols(token) {
-    return [
+  function admissionProtocols(token, lease) {
+    const offered = [
       RELAY_SUBPROTOCOL,
       ADMISSION_PREFIX + token
     ];
+    if (lease) offered.push(lease);
+    return offered;
+  }
+
+  // relay/lease.ts
+  var LEASE_PREFIX = "loom-lease.";
+  var LEASE_VERSION = "v1";
+  function unb64url(s) {
+    if (s.length === 0 || s.length % 4 === 1) return null;
+    if (!/^[A-Za-z0-9_-]+$/.test(s)) return null;
+    const pad = s.replaceAll("-", "+").replaceAll("_", "/") + "=".repeat((4 - s.length % 4) % 4);
+    try {
+      const raw = atob(pad);
+      const out = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+      return out;
+    } catch {
+      return null;
+    }
+  }
+  function parseLease(wire) {
+    if (typeof wire !== "string" || !wire.startsWith(LEASE_PREFIX)) return null;
+    const parts = wire.slice(LEASE_PREFIX.length).split(".");
+    if (parts.length !== 3) return null;
+    const [version, payloadB64, sigB64] = parts;
+    if (version !== LEASE_VERSION) return null;
+    const payload = unb64url(payloadB64);
+    const signature = unb64url(sigB64);
+    if (!payload || !signature || signature.length !== 64) return null;
+    let raw;
+    try {
+      raw = JSON.parse(new TextDecoder().decode(payload));
+    } catch {
+      return null;
+    }
+    if (typeof raw !== "object" || raw === null) return null;
+    const o = raw;
+    if (o.v !== LEASE_VERSION) return null;
+    if (typeof o.account !== "string" || o.account.length === 0) return null;
+    if (typeof o.deviceId !== "string" || !/^[0-9a-f]{32}$/.test(o.deviceId)) return null;
+    if (typeof o.exp !== "number" || !Number.isFinite(o.exp) || !Number.isInteger(o.exp)) return null;
+    return {
+      payload,
+      signature,
+      fields: {
+        account: o.account,
+        deviceId: o.deviceId,
+        exp: o.exp
+      }
+    };
+  }
+  function usableLease(lease, deviceId, now) {
+    if (!lease) return null;
+    const parsed = parseLease(lease);
+    if (!parsed) return null;
+    if (parsed.fields.deviceId !== deviceId) return null;
+    if (!(parsed.fields.exp > now)) return null;
+    return lease;
   }
 
   // relay/device_url.ts
@@ -3514,7 +3572,7 @@
   };
 
   // relay/peer/build_id.ts
-  var WORKER_BUILD = "1ed7a7bcdfbe97a1";
+  var WORKER_BUILD = "9a904e0fa4a842a8";
 
   // relay/peer_key.ts
   var KEY_DB = "loomd";
@@ -3560,9 +3618,16 @@
     if (typeof o.deviceKey !== "string" || !RELAY_KEY.test(o.deviceKey)) {
       throw new PairingError("the deviceKey must be 43 characters of base64url, which is 32 bytes.");
     }
+    const lease = o.lease === void 0 ? void 0 : String(o.lease);
+    if (lease !== void 0 && parseLease(lease) === null) {
+      throw new PairingError("the lease in that line is not a lease this phone can read.");
+    }
     return {
       url: o.url,
-      deviceKey: o.deviceKey
+      deviceKey: o.deviceKey,
+      ...lease === void 0 ? {} : {
+        lease
+      }
     };
   }
   function decodeKey(value) {
@@ -4097,7 +4162,8 @@
       showForm(problem);
       return;
     }
-    const protocols = admissionProtocols(await admissionToken(decodeKey(pairing.deviceKey)));
+    const offered = usableLease(pairing.lease, deviceIdInUrl(pairing.url) ?? "", Date.now());
+    const protocols = admissionProtocols(await admissionToken(decodeKey(pairing.deviceKey)), offered);
     const origin = relayOrigin(pairing.url);
     const jar = cookieJar();
     const held = {

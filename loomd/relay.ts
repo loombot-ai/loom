@@ -24,7 +24,8 @@
 import { b64urlDecode } from "./b64.ts";
 import { type HomeArg } from "../loom/home.ts";
 import { readConfig, type RelayConfig } from "../loom/providers/config.ts";
-import { admissionProtocols, admissionToken } from "../relay/admission.ts";
+import { admissionProtocols, admissionToken, deviceIdOfKey } from "../relay/admission.ts";
+import { usableLease } from "../relay/lease.ts";
 import { RelayClient, type RelayConnection, type RelayTransport } from "../relay/client.ts";
 import { hkdfKey, runtimeAead } from "../relay/crypto.ts";
 import { deviceSessions } from "../relay/device.ts";
@@ -91,6 +92,15 @@ export interface RelayHandle {
 
 export interface StartRelayOptions {
   config: RelayConfig;
+  /**
+   * THE DEVICE'S LEASE, exactly as the local issuer printed it, or absent - and ABSENT IS THE HONEST STATE
+   * of a machine with no subscription. The relay refuses such a device, so the log says so ONCE and with
+   * what to do about it, rather than letting a person watch a link that retries in silence.
+   *
+   * A lease that has run out, or that names another device, is treated as absent. That check is HERE and not
+   * at the relay because this side needs no public key to make it: `parseLease` reads the statement.
+   */
+  lease?: string | null;
   /** The port loomd's own door is bound to; a relayed request is handed back to it over loopback. */
   port: number;
   log?: (line: string) => void;
@@ -124,7 +134,15 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
     );
     return null;
   }
-  const protocols = admissionProtocols(await admissionToken(deviceKey));
+  const lease = usableLease(opts.lease ?? null, await deviceIdOfKey(deviceKey), Date.now());
+  if (lease === null) {
+    log(
+      opts.lease
+        ? "this machine has a lease on file but it is expired or names another device - the relay will refuse until a new one is issued"
+        : "no relay lease on this machine - the relay will refuse it until one is issued",
+    );
+  }
+  const protocols = admissionProtocols(await admissionToken(deviceKey), lease);
   // ONE loopback door, and a StreamDoor for each browser: the door is stateless and shared, while a
   // StreamDoor keeps what it is serving by stream id, and every browser's session numbers its streams again.
   const loopback = loopbackDoor(opts.port);

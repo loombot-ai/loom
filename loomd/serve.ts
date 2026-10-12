@@ -912,9 +912,20 @@ export async function main(argv: string[]): Promise<number> {
       // machine dials, keeps the two in step by construction.
       const relayHost = new URL(relayConfig.url).host;
       if (!publicHosts.includes(relayHost)) publicHosts.push(relayHost);
+      // THE ISSUER OUTPUT, BESIDE THE CONFIG IT BELONGS TO - and its ABSENCE IS A NORMAL STATE, not an error:
+      // an unsubscribed machine has no file, the link starts anyway, and the relay refuses it with a line in
+      // the log that says what to do. Nothing here decides whether this machine is entitled; the relay does,
+      // from a signature it can check and we cannot forge.
+      const home = homeDir();
+      const lease = home
+        ? await Deno.readTextFile(join(home, ".loom", "relay-lease"))
+          .then((text) => text.trim())
+          .catch(() => null)
+        : null;
       relay = await startRelay({
         config: relayConfig,
         port,
+        lease,
         log: (line) => console.error("[loomd] relay: " + line),
       }) ?? undefined;
       // A relay that refused to start has said why, in its own line; this one is for the one that did.

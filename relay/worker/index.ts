@@ -21,6 +21,7 @@
 // here" (503), since the edge cannot know it without asking.
 import { admits } from "../admission.ts";
 import { isUpgrade, routeOf } from "./routing.ts";
+import { leaseOffered, verifyLease } from "../lease.ts";
 import { note, refusal } from "./say.ts";
 import type { RelayEnv } from "./workerd.ts";
 
@@ -44,6 +45,25 @@ export default {
     if (!await admits(route.id, request.headers.get("sec-websocket-protocol"))) {
       note("refused NOT_ADMITTED");
       return refusal(403, "this relay admits only holders of the device's key");
+    }
+    // ENTITLEMENT, AND IT SITS HERE FOR THE SAME REASON ADMISSION DOES: `env.RELAY_DEVICE.get(...)` is what
+    // wakes an object, so a device with no lease must cost nothing - one offline signature check and a 403,
+    // with the object never created, woken or billed.
+    //
+    // THIS REFUSAL IS ALLOWED TO SAY MORE THAN THE ONE ABOVE, and that asymmetry is deliberate: a caller that
+    // reached this line has ALREADY PROVED IT HOLDS THE DEVICE KEY, so telling it "no subscription for this
+    // device" tells a stranger nothing - it is a sentence for the person holding the phone, who otherwise sees
+    // only "cannot connect" and has nothing to act on. The body still quotes nothing the caller sent.
+    if (
+      !await verifyLease(
+        env.LEASE_PUBLIC_KEY,
+        leaseOffered(request.headers.get("sec-websocket-protocol")),
+        route.id,
+        Date.now(),
+      )
+    ) {
+      note("refused NOT_ENTITLED");
+      return refusal(403, "this device has no relay subscription");
     }
     return env.RELAY_DEVICE.get(env.RELAY_DEVICE.idFromName(route.id)).fetch(request);
   },

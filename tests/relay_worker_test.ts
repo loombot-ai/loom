@@ -57,16 +57,38 @@ import {
 // The relay's one host: every device is reached through it, with its id in the path.
 const HOST = "relay.loombot.dev";
 const DEVICE_KEY = new Uint8Array(32).fill(7);
+import { signLease } from "../relay/lease_issue.ts";
+
+// ENTITLEMENT IS PART OF THE WIRE NOW, so a dial that means to REACH an object must carry a lease exactly as a
+// real loomd does - and the tests that offer something deliberately wrong still offer exactly that. One lease
+// appended to the holder protocol string covers every dial in this file; `env()` below carries the public half,
+// and a test that wants the unentitled answer drops the lease (see the lease suite for the refusals themselves).
+const LEASE_JWK = JSON.parse(
+  '{"kty":"OKP","crv":"Ed25519","d":"IdV4j1GAjNK4tRKBEjkidD6L2W2rGkwSa1-TFRgYW10","x":"O94iMfeTCyPdP5tT7dsvVYUIbUCH8t9B4TxPJG-00lY","key_ops":["sign"],"ext":true}',
+) as JsonWebKey;
+const LEASE_PUBLIC_KEY = "O94iMfeTCyPdP5tT7dsvVYUIbUCH8t9B4TxPJG-00lY";
+
 // The device these tests are about, and a stranger who holds a key of their own. `holderOf(7)` is
 // `DEVICE_KEY`'s holder, so the id below is the one that key makes.
 const HOLDER = await holderOf(7);
 const STRANGER = await holderOf(8);
 const ID = HOLDER.id;
 const KEY = new Uint8Array(32).fill(9);
+/** Long enough that this suite never sees it expire, and signed by the key `env()` carries. */
+const HOLDER_LEASE = await signLease(LEASE_JWK, {
+  account: "test",
+  deviceId: ID,
+  exp: Date.now() + 86_400_000,
+});
+const OFFERED = HOLDER.offered + ", " + HOLDER_LEASE;
+
 const HANDLER: SessionHandler = { opened() {}, data() {}, closed() {}, reset() {}, cancelAll() {} };
 
 function env(): RelayEnv {
-  return { RELAY_DEVICE: new FakeNamespace({ fetch: () => new Response("stub") }) };
+  return {
+    RELAY_DEVICE: new FakeNamespace({ fetch: () => new Response("stub") }),
+    LEASE_PUBLIC_KEY,
+  };
 }
 
 interface Rig {
@@ -108,10 +130,10 @@ function rigOver(object: RelayDevice, host: FakeHost, rt: FakeRuntime): Rig {
       return { res, end: rt.pairs[rt.pairs.length - 1].client };
     },
     device(id) {
-      return self.connect(deviceUrl(id), { "sec-websocket-protocol": HOLDER.offered });
+      return self.connect(deviceUrl(id), { "sec-websocket-protocol": OFFERED });
     },
     browser(id) {
-      return self.connect(peerUrl(id), { "sec-websocket-protocol": HOLDER.offered });
+      return self.connect(peerUrl(id), { "sec-websocket-protocol": OFFERED });
     },
     ask(url, extra) {
       return object.fetch(handshake(url, extra));
@@ -456,11 +478,11 @@ Deno.test("worker: the ninth browser is refused with 503 and a place frees when 
   r.device();
   const browsers = [];
   for (let n = 0; n < MAX_PEERS_PER_DEVICE; n++) browsers.push(r.browser());
-  const refused = r.ask(peerUrl(), { "sec-websocket-protocol": HOLDER.offered });
+  const refused = r.ask(peerUrl(), { "sec-websocket-protocol": OFFERED });
   assertEquals(refused.status, 503);
   assertEquals(r.host.sockets.length, 1 + MAX_PEERS_PER_DEVICE);
   browsers[3].end.close(1000, "gone");
-  assertEquals(r.ask(peerUrl(), { "sec-websocket-protocol": HOLDER.offered }).status, 101);
+  assertEquals(r.ask(peerUrl(), { "sec-websocket-protocol": OFFERED }).status, 101);
 });
 
 Deno.test("worker: a device must offer the wire's subprotocol, and every 101 echoes it and only it", async () => {
@@ -478,7 +500,7 @@ Deno.test("worker: a device must offer the wire's subprotocol, and every 101 ech
 
   // Offered among others, the way a client may list several.
   const ok = r.connect(deviceUrl(), {
-    "sec-websocket-protocol": "other, " + HOLDER.offered,
+    "sec-websocket-protocol": "other, " + OFFERED,
   });
   assertEquals(ok.res.status, 101);
   assertEquals(ok.res.headers.get("sec-websocket-protocol"), RELAY_SUBPROTOCOL);
@@ -593,7 +615,7 @@ Deno.test("worker: the one path shape routes the same on the relay's host and on
   //
   // IT EXISTS BECAUSE THE RIG CAUGHT IT: a version that read the role off the WHOLE path saw "/d/<id>/device"
   // and took the device for a browser, which no in-process test that handed over only "/device" could see.
-  const offered = { "sec-websocket-protocol": HOLDER.offered };
+  const offered = { "sec-websocket-protocol": OFFERED };
   const device = r.connect("http://127.0.0.1:8787/d/" + ID + "/device", offered);
   const peer = r.connect("http://127.0.0.1:8787/d/" + ID + "/panel", offered);
   device.end.send(tagged(lastJoin(device.end), frame(2, 0, "hello")));
@@ -609,10 +631,10 @@ Deno.test("worker: the one path shape routes the same on the relay's host and on
 
 /** The Worker's environment around a namespace that records every question it is asked. */
 function siteOf(namespace: FakeNamespace): RelayEnv {
-  return { RELAY_DEVICE: namespace };
+  return { RELAY_DEVICE: namespace, LEASE_PUBLIC_KEY };
 }
 
-const OFFER = { "sec-websocket-protocol": HOLDER.offered };
+const OFFER = { "sec-websocket-protocol": OFFERED };
 
 Deno.test("worker: an ordinary request is refused at the edge and never reaches an object", async () => {
   const namespace = new FakeNamespace({ fetch: () => new Response("stub") });
@@ -700,43 +722,43 @@ Deno.test("worker: admission - only a holder of the device's key reaches the obj
     {
       what: "two tokens, one of them the right one",
       url: deviceUrl(),
-      header: HOLDER.offered + ", loom-admit." + STRANGER.token,
+      header: OFFERED + ", loom-admit." + STRANGER.token,
       admitted: false,
     },
     {
       what: "this device's token used on another device's id",
       url: deviceUrl(STRANGER.id),
-      header: HOLDER.offered,
+      header: OFFERED,
       admitted: false,
     },
     {
       what: "this device's token on an id it does not make, as a browser",
       url: peerUrl(STRANGER.id),
-      header: HOLDER.offered,
+      header: OFFERED,
       admitted: false,
     },
     {
       what: "the holder's token on /device",
       url: deviceUrl(),
-      header: HOLDER.offered,
+      header: OFFERED,
       admitted: true,
     },
     {
       what: "the holder's token on /panel",
       url: peerUrl(),
-      header: HOLDER.offered,
+      header: OFFERED,
       admitted: true,
     },
     {
       what: "the holder's token, local shape, device",
       url: "http://127.0.0.1:8787/d/" + ID + "/device",
-      header: HOLDER.offered,
+      header: OFFERED,
       admitted: true,
     },
     {
       what: "the holder's token, local shape, browser",
       url: "http://127.0.0.1:8787/d/" + ID + "/panel",
-      header: HOLDER.offered,
+      header: OFFERED,
       admitted: true,
     },
   ];
@@ -814,7 +836,7 @@ Deno.test("worker: no key, nonce, payload, cookie, id or token ever reaches a lo
     const deviceRes = await worker.fetch(
       handshake(deviceUrl() + "?key=SECRET-KEY&nonce=SECRET-NONCE", {
         ...cookie,
-        "sec-websocket-protocol": HOLDER.offered,
+        "sec-websocket-protocol": OFFERED,
       }),
       site,
     );

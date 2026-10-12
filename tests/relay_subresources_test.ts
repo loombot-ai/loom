@@ -93,7 +93,7 @@ Deno.test("worker: the shipped worker and shell are the bytes their sources make
   assertEquals(
     shell,
     phonePage(),
-    "relay/worker/assets/index.html is stale: regenerate it with phonePage()",
+    "relay/worker/assets/index.html is stale: run deno run -A relay/peer/shell.ts",
   );
 });
 

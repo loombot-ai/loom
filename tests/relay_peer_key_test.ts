@@ -136,3 +136,35 @@ Deno.test("key: a store that refuses to open is a screen, not a thrown promise",
   } as unknown as KeyStoreFactory;
   assertEquals(await readPairing(broken), null);
 });
+
+const LEASE_URL = "wss://relay.example/d/abc/panel";
+
+/**
+ * THE DEVICE LEASE TRAVELS IN THE SAME LINE AS THE KEY, and a machine with no subscription produces exactly
+ * the line it always did - that difference is what a phone must be able to trust, so it is asserted rather
+ * than assumed. A field that is not a lease this phone can read is refused BY NAME: keeping it would mean
+ * offering something the relay will refuse and nobody can explain.
+ */
+Deno.test("key: the pairing line carries the device lease, and refuses a lease it cannot read", async () => {
+  const { newLeaseKey, signLease } = await import("../relay/lease_issue.ts");
+  const key = await newLeaseKey();
+  const lease = await signLease(key.jwk, {
+    account: "test",
+    deviceId: "0ff668d0c0946256c4282fc6ca7af3cd",
+    exp: Date.now() + 3_600_000,
+  });
+  const bare = JSON.stringify({ url: LEASE_URL, deviceKey: KEY });
+  assertEquals(
+    relayKeyLine({ url: LEASE_URL, deviceKey: KEY }),
+    bare,
+    "no lease, the OLD bytes, unchanged",
+  );
+  assertEquals(parsePairing(bare).lease, undefined);
+  const withLease = relayKeyLine({ url: LEASE_URL, deviceKey: KEY, lease });
+  assertEquals(parsePairing(withLease).lease, lease);
+  assertEquals(parsePairing(withLease).deviceKey, KEY, "and the key is still carried");
+  assertThrows(
+    () => parsePairing(JSON.stringify({ url: LEASE_URL, deviceKey: KEY, lease: "nonsense" })),
+    PairingError,
+  );
+});

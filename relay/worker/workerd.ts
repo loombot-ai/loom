@@ -45,6 +45,13 @@ export interface DeviceNamespace {
 /** The Worker's bindings: the one namespace, which holds an object per device. */
 export interface RelayEnv {
   readonly RELAY_DEVICE: DeviceNamespace;
+  /**
+   * THE SUBSCRIPTION PUBLIC KEY, base64url of the 32 raw bytes - and OPTIONAL, which is a decision:
+   * `verifyLease` refuses everybody when it is absent, so a deployment that forgot the secret refuses
+   * rather than admits. Production sets the real key as a worker SECRET (a secret overrides a var);
+   * `relay/worker/dev_check.ts` passes a key it generates for the run, so no key lives in this repository.
+   */
+  readonly LEASE_PUBLIC_KEY?: string;
 }
 
 /** The four runtime facts, as one value - see the banner for why they are a value at all. */

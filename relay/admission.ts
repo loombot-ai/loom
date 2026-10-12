@@ -93,9 +93,19 @@ export async function deviceIdOfKey(deviceKey: Uint8Array): Promise<string> {
   return (await deviceIdOfToken(await admissionToken(deviceKey))) as string;
 }
 
-/** The subprotocols a device or a browser offers: the wire, then the token that admits it. */
-export function admissionProtocols(token: string): string[] {
-  return [RELAY_SUBPROTOCOL, ADMISSION_PREFIX + token];
+/**
+ * The subprotocols a device or a browser offers: the wire, the token that admits it, and - when there is
+ * one - the LEASE that entitles it.
+ *
+ * THE LEASE IS THE DEVICE'S, AND A PAIRED PHONE OFFERS THE SAME ONE. That is a decision, not an oversight:
+ * the lease names a device and an expiry, the phone already holds the device key (it computes the same
+ * token), and a phone without its device can relay nothing - so entitling the device is what makes the
+ * service paid, and a second credential per phone would be a second thing to issue, deliver and revoke.
+ */
+export function admissionProtocols(token: string, lease?: string | null): string[] {
+  const offered = [RELAY_SUBPROTOCOL, ADMISSION_PREFIX + token];
+  if (lease) offered.push(lease);
+  return offered;
 }
 
 /**
