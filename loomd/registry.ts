@@ -304,15 +304,15 @@ interface Session {
    * THE MODEL THIS CONVERSATION RESUMES ON, when someone chose one for IT rather than taking the config
    * default. Nullish means "no choice of its own" and is the ordinary case.
    *
-   * AN ENTRY NAME FROM THE CONFIG FILE - the spelling `--provider` carries, and what the picker offers
-   * (`GET /provider` lists those entries). It resolves through `resolveProvider`, the one function both
-   * doors resolve a provider with; the doors differ in which spellings REACH it, which is why this stores
-   * the flag own spelling rather than the config default one. A name that no longer exists falls back to
-   * the default instead of making the conversation unopenable (see `sessionProvider`).
+   * WHATEVER `--provider` TAKES: an entry name from the config file (what the picker offers - `GET
+   * /provider` lists those entries), or a whole one-off spec (`NAME:MODEL[@URL]`). Measured 2026-10-11:
+   * `setModel` accepts `openai:switched@http://127.0.0.1:9/v1` and returns ok, so this is the flag own
+   * grammar and not just a name - my earlier comment here said "an entry name" and was too narrow.
    *
-   * IT LIVES BESIDE THE CONVERSATION, NOT IN THIS MACHINE INDEX: the choice belongs to the conversation
-   * (it travels with the folder, survives a rebuilt index, and the CLI can honour it too). This field is
-   * the copy read at load; the file is the account.
+   * It resolves through `resolveProvider`, the one function both doors resolve a provider with; the doors
+   * differ in which spellings REACH it, which is why this is stored in the flag own spelling rather than the
+   * config default one. A choice that no longer resolves falls back to the default instead of making the
+   * conversation unopenable (see `sessionProvider`).
    */
   model?: string;
   /**
@@ -1389,11 +1389,15 @@ export class Registry {
   model(id: string): string {
     const sess = this.sessions.get(id);
     if (!sess) return "";
-    // TWO STATES, TWO TRUE ANSWERS. A RUNNING session is asked what it is running on - the spec its open
-    // agent was built with, which a choice made for the NEXT start does not change - and anything else is
+    // TWO STATES, TWO TRUE ANSWERS. A RUNNING session is asked what it is running on and anything else is
     // asked what a restart would use, which is that choice when there is one. Answering the first question
     // with the second is how a card comes to say a model the session is not on.
-    if (sess.agent) return sess.agent.spec;
+    //
+    // A RUNNING SESSION IS ASKED THE LIVE ROOT, NOT `sess.agent.spec` (Xiaohu, 2026-10-11). That accessor
+    // is `opts.provider` - the string the session was BUILT with - so it goes stale the moment a handover
+    // is adopted at a turn boundary, and the card would name the model the session left. The root own
+    // `providerSpec` moves with its provider (measured on card a844: the wrong answer is exactly this one).
+    if (sess.agent) return sess.agent.rollout.root?.providerSpec ?? sess.agent.spec;
     return this.opts.sessionOptions({ id: sess.id, path: sess.path, model: sess.model }).provider;
   }
 

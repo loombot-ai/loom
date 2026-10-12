@@ -58,10 +58,13 @@ export async function fixture(steps?: unknown[]): Promise<Fix> {
     JSON.stringify(steps ?? Array.from({ length: 20 }, () => ({ final: "ACK" }))),
   );
   const indexFile = join(home, ".loom", "loomd", "sessions.json");
-  const sessionOptions = () => ({
+  // HONOURS `model` (Xiaohu, 2026-10-11): a session may name its own model, and `Registry.setModel` and
+  // `start()` both ask through this one door with `{id, path, model}`. An arrow that ignored the argument
+  // silently handed every session the machine default, which made a handover look like a no-op.
+  const sessionOptions = (o?: { id: string; path: string; model?: string }) => ({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir: join(root, "not-a-workspace"),
-    provider: `scripted:${script}`,
+    provider: o?.model ?? `scripted:${script}`,
     task: "",
     mode: "interactive" as const,
   });
