@@ -588,6 +588,11 @@ export class Rollout {
    * spec is built by the same factory as `--provider`; a malformed one throws the factory's message before
    * anything is reserved. `maxContext` is TAKEN AS GIVEN — loom looks up no model windows (Xiaohu,
    * 2026-09-27, dropping the clamp) — and only its shape is checked: a positive integer, else refused.
+   *
+   * IT USED TO SAY "never changed afterwards" (Xiaohu, 2026-09-27). A mid-session switch exists now —
+   * `AgentWorker.adoptModelAtNextTurn`, Xiaohu 2026-10-11 — adopted at the worker own next turn boundary, so
+   * what is decided HERE is what a worker STARTS on. A worker that starts after such a switch inherits the new
+   * model by itself: this method reads the parent fields that moved.
    */
   async #childModel(opts: Record<string, unknown>, parent: Worker): Promise<ChildModel> {
     const from = parent instanceof AgentWorker ? parent : undefined;
@@ -931,6 +936,7 @@ export class Rollout {
     return (req) => {
       const id = this.#id();
       const w = new AgentWorker({
+        providerFor: (spec: string) => this.#providerFor(spec),
         // The parent's loom folder too: the fork's prompt must be the parent's, byte for byte.
         ...this.#common(id, req.name, undefined, workdir, loomDir),
         workdir,
@@ -1185,6 +1191,7 @@ export class Rollout {
     // decided by the spawner at spawn time.
     const logDir = subAgentDir(parent.logDir, name);
     const w = new AgentWorker({
+      providerFor: (spec: string) => this.#providerFor(spec),
       ...common,
       workdir,
       logDir,
@@ -1239,6 +1246,7 @@ export class Rollout {
     // The root's folder is the run's `root/`, and every descendant's nests inside it.
     const rootLogDir = rootAgentDir(this.#runRoot());
     this.root = new AgentWorker({
+      providerFor: (spec: string) => this.#providerFor(spec),
       id,
       name: "root",
       onTurn: () => this.opts.onTurn?.(),

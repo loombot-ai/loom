@@ -895,7 +895,42 @@ export class Registry {
     await Deno.writeTextFile(file, spec.trim() + "\n");
     sess.model = spec.trim() || undefined;
     this.opts.sessionOptions.forget?.(id);
+    // HAND IT TO THE WHOLE TREE (Xiaohu, 2026-10-11), to take effect at each worker own next turn: a worker
+    // in flight is never interrupted, so a parked or busy one keeps its old model until it runs again. A
+    // worker that STARTS later needs nothing here - `#childModel` reads `providerSpec` and `maxContext` off
+    // the parent, so a child spawned after this inherits the new model by itself.
+    const given = this.opts.sessionOptions({ id: sess.id, path: sess.path, model: sess.model });
+    const root = sess.agent?.rollout?.root;
+    if (root) this.handModelTo(root, given);
+    // THE RECORD (Xiaohu, 2026-10-11): one line in the conversation, and ONLY a record - a notice lives in
+    // `notices.jsonl` beside the transcript and never in it, so the model never reads it (`loomd/notices.ts`).
+    // It says WHICH boundary, because that is the whole difference between this and the settings page.
+    appendNotices(noticesFile(this.conversationFile(sess)), [
+      {
+        at: Date.now(),
+        text: sess.model
+          ? "[loom] model: " + sess.model + " - this session will use it " +
+            (sess.agent ? "from its next turn." : "when it next starts.")
+          : "[loom] model: back to the machine default - " +
+            (sess.agent ? "from this session next turn." : "when it next starts."),
+      },
+    ]);
     return { ok: true };
+  }
+
+  /**
+   * HAND A MODEL DOWN A WORKER TREE, one worker at a time, each to adopt at its own turn boundary. Walks
+   * children because a sub-agent holds its own provider for its whole life; the duck-typed test is what
+   * keeps repls and shells - the other kinds in the same tree - out of it.
+   */
+  private handModelTo(
+    w: Parameters<NonNullable<Agent["rollout"]>["spawn"]>[1],
+    given: Parameters<typeof Agent.open>[0],
+  ): void {
+    const adopt =
+      (w as { adoptModelAtNextTurn?: (s: string, m: number) => void }).adoptModelAtNextTurn;
+    if (typeof adopt === "function") adopt.call(w, given.provider, given.maxContext);
+    for (const c of w.children ?? []) this.handModelTo(c, given);
   }
 
   conversationFile(sess: { id: string; path: string }): string {

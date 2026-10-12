@@ -272,3 +272,31 @@ Deno.test("an invalid maxContext is refused at the spawn, and nothing starts", a
   assertStringIncludes(rootSaw, "RESULT NO,NO,NO,NO,NO");
   assert(![...rollout.workers.values()].some((w) => w.name === "kid"), "no worker was created");
 });
+
+/**
+ * A MODEL HANDED TO A WORKER IS ADOPTED AT ITS OWN TURN BOUNDARY, AND NOT BEFORE.
+ *
+ * Xiaohu, 2026-10-11: a worker in flight waits for its own boundary and is never interrupted. The rule is
+ * not a busy check that could race - `#adoptPending` runs as the FIRST statement of a turn, which is the one
+ * place in the loop where no provider call is open. So this asserts the other half of it: a worker that is
+ * not running keeps the model it was built with, and its window does not move either, because they are one
+ * decision and not two.
+ *
+ * WHAT THIS DOES NOT YET PIN: that the NEXT turn really adopts it. That needs a turn after the handover, and
+ * one `rollout.run()` is exactly one turn - the seam it needs is a start-then-run gap in the rollout fixture.
+ * Until that exists, the adoption itself is verified by hand and by the loomd-level check on card a844.
+ */
+Deno.test("a handover waits for the worker own turn: a parked worker keeps its model and its window", async () => {
+  const a = new Fake("A", { [ROOT]: [js("return 'one'")] });
+  const { worker } = await go(a, {}, {});
+  const root = worker("root");
+  assertEquals(root.providerSpec, ROOT_SPEC, "built with the root spec");
+  assertEquals(root.maxContext, 500_000, "and the window that came with it");
+  root.adoptModelAtNextTurn("openai:new-model", 1_000_000);
+  assertEquals(
+    root.providerSpec,
+    ROOT_SPEC,
+    "nothing is adopted off-turn: it waits for its own boundary",
+  );
+  assertEquals(root.maxContext, 500_000, "and the window moves WITH the model, not ahead of it");
+});

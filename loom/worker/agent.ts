@@ -6,6 +6,7 @@
 // So there is one buffer here, not two — the public one its parent drains at handoff.
 import type { ChatMessage, Provider, ToolCall, UnparsedArguments } from "../providers/types.ts";
 import { NONSTREAM_TURN_MS, withTurnDeadline } from "../providers/retry.ts";
+import { makeProvider } from "../providers/factory.ts";
 import { ContentRefusal, ProviderRejection, refusalNotice } from "../providers/rejection.ts";
 import { attachmentsInTranscript } from "../providers/attachment_cap.ts";
 import { placeholder, quarantine } from "../quarantine.ts";
@@ -261,12 +262,23 @@ interface AgentWorkerInit extends WorkerInit {
   task: string;
   /** Attachments that ride with `task`, already built by the bridge from the SPAWNER's grants. */
   taskBlocks?: ContentBlock[];
-  /** MY provider — the root's, or the one my spawn named (`Rollout.#childModel`). Fixed for my life: there
-   * is no mid-session switch, so no window or cache ever changes under my transcript. */
+  /** MY provider — the root's, or the one my spawn named (`Rollout.#childModel`). FIXED FOR MY LIFE EXCEPT AT A
+   * TURN BOUNDARY (Xiaohu, 2026-10-11): `setPendingModel` lets my owner hand me a different model, and I adopt
+   * it at the top of my next turn, where nothing is in flight. So a window and a cache CAN change under my
+   * transcript now - the old rule was "they never do", which is no longer true - but never during a call, and
+   * never mid-turn. `providerSpec` below moves with it, because a label that named the old model would make
+   * the run report and the turn lines say something the provider did not do. */
   provider: Provider;
   /** The spec `provider` was built from, as a label: my `meta.json`, my turn lines and my spawn report
    * name it. Absent only where a test builds an agent by hand. */
   providerSpec?: string;
+
+  /**
+   * Build a provider from a spec - the ROLLOUT own `#providerFor`, so a model adopted mid-session comes through
+   * the same door the root and every child did, sharing one instance per spec per session. Absent on a
+   * hand-built agent (tests), where the factory is called directly.
+   */
+  providerFor?: (spec: string) => Promise<Provider>;
   /** A sub-agent's one-line spawn report of what it runs on and why its budget is what it is. */
   runsOn?: string;
   bridgeUrl: string;
@@ -586,6 +598,12 @@ export class AgentWorker extends Worker {
    * SNAPSHOT for the same reason the catalogue is: a repl created later copies it. */
   #workers: WorkerInfo[] = [];
   #provider: Provider;
+  /**
+   * A model chosen for the NEXT turn boundary, not yet adopted: `spec` plus the window compaction is a
+   * fraction of. Set by the owner (loomd, from a session choice); adopted in `#adoptPendingModel`, which the
+   * turn loop calls before its first provider call - the one place where nothing is in flight.
+   */
+  #pendingModel?: { spec: string; maxContext: number };
   /** Undefined means NO OPINION: `Repl.run` applies `REPL_WAIT_MS`, the only place it is stated. */
   #replWaitMs: number | undefined;
   /**
@@ -767,6 +785,40 @@ export class AgentWorker extends Worker {
   #hardTried = false;
 
   /** My provider, my spec and my context budget — what a child of mine inherits when its spawn names none. */
+  /**
+   * THE MODEL THIS WORKER WILL USE FROM ITS NEXT TURN (Xiaohu, 2026-10-11). A worker in flight is NEVER
+   * interrupted: a parked or busy one keeps its old model until it runs again, which is what "at its own
+   * turn boundary" means.
+   *
+   * The window rides with it because it is not a separate setting - the entry carries it, compaction fires
+   * as a fraction of it (`SOFT`/`HARD` above), and these three are read together everywhere.
+   */
+  adoptModelAtNextTurn(spec: string, maxContext: number): void {
+    this.#pendingModel = { spec, maxContext };
+  }
+
+  /**
+   * Build and adopt the pending model. Called at the TOP of a turn, before the first provider call: nothing
+   * is in flight there, which is the whole reason the swap is allowed at all - the field comments in
+   * `AgentWorkerInit` say a provider used to be fixed for the worker whole life precisely so that no window
+   * or cache ever changed under a transcript.
+   */
+  async #adoptPending(): Promise<void> {
+    const pending = this.#pendingModel;
+    if (!pending) return;
+    this.#pendingModel = undefined;
+    // THE SAME DOOR A START USES: the rollout builds one provider per distinct spec per session, so a swap to
+    // a spec already built SHARES that instance - and no `maxTokens` is passed, because a start does not pass
+    // one either: a worker that adopted this model must be indistinguishable from one that started on it.
+    const provider = await (this.init.providerFor ?? ((s: string) => makeProvider(s)))(
+      pending.spec,
+    );
+    this.#provider = provider;
+    this.init.provider = provider;
+    this.init.providerSpec = pending.spec;
+    this.init.maxContext = pending.maxContext;
+  }
+
   get provider(): Provider {
     return this.#provider;
   }
@@ -1302,6 +1354,7 @@ export class AgentWorker extends Worker {
         // signing — is invisible to it. That
         // was measured: 34 minutes of `thinking` with no socket and no CPU, unkillable because the
         // promise never settled, so the loop's catch never ran and Ctrl-C had nothing to land on.
+        await this.#adoptPending();
         const call = () =>
           withTurnDeadline(
             (signal, onWire, onEvent, onRestart, onRefused) =>
