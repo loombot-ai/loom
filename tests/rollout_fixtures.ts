@@ -89,6 +89,12 @@ export async function run(script: Step[], opts: {
   routes?: Record<string, Step[]>;
   // deno-lint-ignore no-explicit-any
   resume?: any[];
+  /**
+   * Runs after the root exists and BEFORE its turns - the one seam where a test can hand the root
+   * something (a model to adopt, say). `Rollout.start()` is idempotent and `run()` calls it, so this is
+   * the same root the turns will use.
+   */
+  afterStart?: (root: ReturnType<Rollout["start"]>) => void;
   /** Anything else `Rollout` takes, applied LAST — a test that brings its own provider(s) passes them here. */
   rollout?: Partial<RolloutOptions>;
 } = {}) {
@@ -146,6 +152,8 @@ export async function run(script: Step[], opts: {
     rollout.bridge.mount(server, tools);
   }
   try {
+    const root = rollout.start();
+    opts.afterStart?.(root);
     const result = await rollout.run();
     return { result, rollout, workdir, ticks: () => ticks };
   } finally {

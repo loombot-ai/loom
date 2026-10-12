@@ -77,13 +77,18 @@ const wait = (seconds = 20): Step => ({ tool: "wait", args: { seconds } });
 async function go(
   root: Fake,
   others: Record<string, Fake>,
-  extra: { maxContext?: number; files?: Record<string, string> } = {},
+  extra: {
+    maxContext?: number;
+    files?: Record<string, string>;
+    afterStart?: (root: { adoptModelAtNextTurn(s: string, m: number): void }) => void;
+  } = {},
 ) {
   const built: string[] = [];
   const out = await run([], {
     procBudget: 10,
     rolloutTtlSec: 60,
     files: { "sub/README": "a child's directory", ...extra.files },
+    afterStart: extra.afterStart as never,
     rollout: {
       provider: root as unknown as Provider,
       providerSpec: ROOT_SPEC,
@@ -299,4 +304,50 @@ Deno.test("a handover waits for the worker own turn: a parked worker keeps its m
     "nothing is adopted off-turn: it waits for its own boundary",
   );
   assertEquals(root.maxContext, 500_000, "and the window moves WITH the model, not ahead of it");
+});
+
+/**
+ * THE OTHER HALF: the handover is TAKEN at the next turn, and everything downstream of that decision moves
+ * with it. OBSERVED THROUGH A CHILD, because that is the one thing in the same run that reads the root
+ * fields AFTER the adoption: `#childModel` takes the parent providerSpec and maxContext as they stand, so a
+ * child spawned inside the adopting turn proves the model really moved - and it inherits it by itself.
+ *
+ * MUTANT (must be run by hand before believing this): delete the `await this.#adoptPending();` from the top
+ * of the turn loop. Then the root still answers on ROOT_SPEC, the child inherits THAT, and lines 2 and 4
+ * below fail while every other test in this file still passes.
+ */
+Deno.test("the next turn runs on the model it was handed, and a child spawned in that turn inherits it", async () => {
+  const old = new Fake("A", { [ROOT]: [{ final: "the old model was asked" }] });
+  const fresh = new Fake("N", {
+    [ROOT]: [
+      js("return await startWorker.agent('kid', 'sub', 'KID: answer');"),
+      wait(),
+      { final: "done" },
+    ],
+    "KID:": [{ final: "kid answer" }],
+  });
+  const { worker, built } = await go(old, { "openai:new-model": fresh }, {
+    afterStart: (root) => root.adoptModelAtNextTurn("openai:new-model", 1_000_000),
+  });
+  assertEquals(
+    worker("root").providerSpec,
+    "openai:new-model",
+    "the turn runs on the model it was handed",
+  );
+  assertEquals(worker("root").maxContext, 1_000_000, "with the window that came with it");
+  assertEquals(
+    worker("kid").providerSpec,
+    "openai:new-model",
+    "a child spawned inside that turn inherits it",
+  );
+  assertEquals(
+    worker("kid").maxContext,
+    1_000_000,
+    "with the same window, because it is one decision",
+  );
+  assertEquals(
+    built.includes("openai:new-model"),
+    true,
+    "built through the rollout one-per-spec builder",
+  );
 });
