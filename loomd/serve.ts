@@ -506,8 +506,10 @@ export function sessionProvider(opts: { home?: HomeArg; model?: string } = {}): 
   }
   // **THE WORDS ARE LOOMD'S OWN** (`noModelAtLoomd`): the shared message teaches `--provider`, which this
   // door refuses by name, and this is the first thing a person with nothing configured reads.
-  // A CHOICE MADE FOR THIS CONVERSATION WINS, and is resolved the way the config default is - the same
-  // function, the same spellings (`resolveProvider`: flag, else the file default).
+  // A CHOICE MADE FOR THIS CONVERSATION WINS, and goes through the one function both doors resolve a
+  // provider with (`resolveProvider`: the flag, else the file default). The DOORS differ in which spellings
+  // reach it - the flag takes an entry name, the file default takes a spec - so a stored choice is written
+  // in the flag spelling (`registry.setModel`).
   const chosen = opts.model ? resolveProvider({ config, path, flag: opts.model }) : undefined;
   const choice = chosen?.ok ? chosen : resolveSpec({ config, path, noModel: noModelAtLoomd });
   // A STORED CHOICE THAT NO LONGER RESOLVES DOES NOT REFUSE THE START: the conversation opens on the default

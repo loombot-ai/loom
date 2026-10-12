@@ -304,9 +304,11 @@ interface Session {
    * THE MODEL THIS CONVERSATION RESUMES ON, when someone chose one for IT rather than taking the config
    * default. Nullish means "no choice of its own" and is the ordinary case.
    *
-   * A SPEC (NAME:MODEL[@URL]) with the SAME spelling the config file default carries, so it resolves
-   * through the same function the flag and the file go through (`resolveProvider`), and so a person who
-   * moves it between the config and a session sees one vocabulary rather than two.
+   * AN ENTRY NAME FROM THE CONFIG FILE - the spelling `--provider` carries, and what the picker offers
+   * (`GET /provider` lists those entries). It resolves through `resolveProvider`, the one function both
+   * doors resolve a provider with; the doors differ in which spellings REACH it, which is why this stores
+   * the flag own spelling rather than the config default one. A name that no longer exists falls back to
+   * the default instead of making the conversation unopenable (see `sessionProvider`).
    *
    * IT LIVES BESIDE THE CONVERSATION, NOT IN THIS MACHINE INDEX: the choice belongs to the conversation
    * (it travels with the folder, survives a rebuilt index, and the CLI can honour it too). This field is
