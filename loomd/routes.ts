@@ -1504,6 +1504,48 @@ export function serveRegistry(
       const r = registry.rename(id, name);
       return Response.json(r, { status: r.ok ? 200 : 404 });
     }
+    // CHOOSE THE MODEL THIS CONVERSATION RESUMES ON (Xiaohu, 2026-10-11: the middle path - a session may
+    // name its own model, and it takes effect at that session NEXT START).
+    //
+    // POST /a/<id>/model with {spec}, keyed by the ID for the reason /rename is (two sessions may share a
+    // name and only the id addresses one) and POST rather than GET for the reason /stop is: a prefetch must
+    // not be able to change what a session runs on.
+    //
+    // THE SPEC IS THE CONFIG OWN SPELLING - a NAME for an entry, PROTOCOL:MODEL[@URL] for a one-off - so the
+    // choice resolves through the SAME function a start resolves through: registry.setModel calls
+    // resolveProvider with the spec as the flag and returns that function own message when it refuses. Two
+    // consequences, both deliberate: a spec that passes here is a spec that starts, and the refusal the page
+    // shows is the resolver sentence rather than a second vocabulary written in this file.
+    const modelMatch = path.match(/^[/]a[/]([^/]+)[/]model$/);
+    if (modelMatch && req.method === "POST") {
+      const id = decodeURIComponent(modelMatch[1]);
+      if (!hasSession(id)) {
+        return Response.json({ ok: false, reason: `no such session: ${id}` }, { status: 404 });
+      }
+      let spec: unknown;
+      try {
+        spec = ((await req.json()) as { spec?: unknown }).spec;
+      } catch {
+        return Response.json({ ok: false, reason: "expected JSON {spec}" }, { status: 400 });
+      }
+      if (typeof spec !== "string") {
+        return Response.json(
+          {
+            ok: false,
+            reason:
+              "expected JSON {spec} - a string: an entry NAME, PROTOCOL:MODEL[@URL], or empty to go back " +
+              "to the model new sessions run on",
+          },
+          { status: 400 },
+        );
+      }
+      const r = await registry.setModel(id, spec);
+      // `reason` IS THE FIELD THE PAGE ALREADY READS (panelRename shows it), and it carries the resolver own
+      // words: a refusal is never a silent no-op.
+      return Response.json(r.ok ? { ok: true } : { ok: false, reason: r.message }, {
+        status: r.ok ? 200 : 400,
+      });
+    }
     // A PICTURE A REPLY SHOWED: /a/<id>/shown/<name> (`loom/shown.ts`). Takes a snapshot NAME, never a
     // path — the name must be a content hash loom wrote beside this session's conversation, so a browser
     // can only ask for what loom already copied, and traversal is not a question to defend against. Below

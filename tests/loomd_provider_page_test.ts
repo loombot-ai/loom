@@ -32,7 +32,12 @@ import {
 } from "../loom/providers/config.ts";
 import type { AgentFlags } from "../loom/flags.ts";
 import { Registry } from "../loomd/registry.ts";
-import { parseLoomdArgv, serveRegistry, sessionOptionsFor } from "../loomd/serve.ts";
+import {
+  parseLoomdArgv,
+  serveRegistry,
+  sessionOptionsFor,
+  sessionProvider,
+} from "../loomd/serve.ts";
 import { NO_MODEL_YET } from "../loomd/provider_api.ts";
 import { PANEL_CSS, PANEL_JS } from "../loomd/web.ts";
 import { embedProviderBoot } from "../loomd/page_boot.ts";
@@ -2786,5 +2791,157 @@ Deno.test("provider api: the WRITER stores the endpoint as baseUrl - including w
     // entry carrying both, so a writer that copied one and added the other would make the file unreadable.
     const onDisk = await Deno.readTextFile((asked.json as { file: string }).file);
     assertEquals(onDisk.includes('"url"'), false, onDisk);
+  });
+});
+
+// =====================================================================================================
+// THE SESSION'S OWN MODEL (Xiaohu, 2026-10-11: the middle path - a session may name its own model, and it
+// takes effect at that session NEXT START, never on anything already running).
+//
+// THREE FACTS, AND THE MUTANT EACH ONE KILLS:
+//
+//   RESOLVER  the spec a session stored WINS over the config default, and one that no longer resolves
+//             FALLS BACK to it rather than throwing. A conversation must not become unopenable because an
+//             entry was renamed or a tap removed: the refusal belongs where the choice is MADE.
+//             MUTANT: sessionProvider ignoring opts.model (it resolved resolveSpec unconditionally until
+//             8db7dd2) - the first assertion fails. Turning the fallback into a refusal (if the stored
+//             choice does not resolve, throw) - the stale-choice assertion fails.
+//   START     the choice is what the session NEXT start is built with, and nothing running moves.
+//             MUTANT: registry.ts start() asking sessionOptions({id, path}) WITHOUT model: sess.model -
+//             which is what the base commit does - so the restarted session comes back on the file
+//             DEFAULT, and the assertion after the restart fails.
+//   ROUTE     POST /a/<id>/model stores the choice through the resolver own door, and a refusal is the
+//             resolver OWN words.
+//             MUTANT: a route answering {ok:true} without calling setModel - the file assertion fails.
+//             A route composing its own refusal - the words assertion fails.
+// =====================================================================================================
+
+Deno.test("session model: a stored choice beats the config default, and one that no longer resolves falls back to it", async () => {
+  const home = await Deno.makeTempDir({ prefix: "loomd-session-model-" });
+  const big = await script("big.json", [{ final: "BIG" }]);
+  const small = await script("small.json", [{ final: "SMALL" }]);
+  try {
+    writeConfig(
+      {
+        default: "big",
+        providers: {
+          big: { protocol: "scripted", model: big },
+          small: { protocol: "scripted", model: small },
+        },
+      },
+      { home },
+    );
+    // (1) THE STORED SPEC WINS, and the file default is untouched for every session that names none.
+    const mine = sessionProvider({ home, model: "small" });
+    assertEquals(mine.spec, "small:" + small, "this conversation runs on the model it chose");
+    assertEquals(mine.source, "flag", "and it came from the choice, not from the file");
+    assertEquals(
+      sessionProvider({ home }).spec,
+      "big:" + big,
+      "a session that names no model still runs on the default",
+    );
+    // (2) A CHOICE THAT NO LONGER RESOLVES FALLS BACK AND DOES NOT THROW: an entry renamed, a tap removed, a
+    // file hand-edited. The refusal belongs where the choice is MADE (registry.setModel refuses at the
+    // moment of the pick), not here.
+    const stale = sessionProvider({ home, model: "gone" });
+    assertEquals(stale.spec, "big:" + big, "the stale choice falls back to the file default");
+    assertEquals(stale.source, "config", "reported as what it is: the file, not the choice");
+  } finally {
+    clearProviderRegistry();
+    await Deno.remove(home, { recursive: true }).catch(() => {});
+  }
+});
+
+Deno.test("session model: the choice is stored beside the conversation, moves nothing running, and is what the NEXT start is built with", async () => {
+  const big = await script("route-big.json", [{ final: "BIG" }]);
+  const small = await script("route-small.json", [{ final: "SMALL" }]);
+  await withServer(async (c) => {
+    writeConfig(
+      {
+        default: "big",
+        providers: {
+          big: { protocol: "scripted", model: big },
+          small: { protocol: "scripted", model: small },
+        },
+      },
+      { home: c.home },
+    );
+    const made = await c.req("/sessions", { text: "which model am I on" });
+    assertEquals(made.status, 200, made.body);
+    const id = String((made.json as { id?: string }).id);
+    const started = c.reg.model(id);
+    assertStringIncludes(started, "big:", "it started on the file default, as its agent was built");
+    // A SESSION THAT IS NOT THERE IS A 404, not a silent success.
+    const nobody = await c.req("/a/nope/model", { spec: "small" });
+    assertEquals(nobody.status, 404, nobody.body);
+    // THE CHOICE, through one POST keyed by the session ID.
+    const chosen = await c.req("/a/" + id + "/model", { spec: "small" });
+    assertEquals(chosen.status, 200, chosen.body);
+    assertEquals(chosen.json, { ok: true });
+    const sess = c.reg.sessions.get(id)!;
+    assertEquals(
+      (await Deno.readTextFile(c.reg.modelFile(sess))).trim(),
+      "small",
+      "the choice is one line, beside the conversation it belongs to, not in the machine index",
+    );
+    // NOTHING RUNNING MOVES - the promise the dialog makes in words, here as a fact about the open agent: it
+    // is still on the provider it was BUILT with, because an agent provider is fixed for its life.
+    assertEquals(
+      c.reg.model(id),
+      started,
+      "the running session still reports what its agent was built with",
+    );
+    // AND THE NEXT START IS BUILT WITH THE CHOICE: stop this session, open the same conversation again.
+    assertEquals((await c.req("/a/" + id + "/stop", {})).status, 200, "the session stopped");
+    await c.reg.open(id);
+    assertStringIncludes(
+      c.reg.model(id),
+      "small:",
+      "the next start runs on the model this session chose",
+    );
+    await c.req("/a/" + id + "/stop", {});
+    // AND THE WAY BACK: the empty spec IS the machine default, which is what makes a pick undoable rather
+    // than permanent (it is the first candidate in the page own list). It CLEARS the choice instead of
+    // storing a model called nothing, and the session then resolves the file default again - the same call
+    // a start makes, asked for a session that is not running.
+    const cleared = await c.req("/a/" + id + "/model", { spec: "" });
+    assertEquals(cleared.status, 200, cleared.body);
+    assertEquals(c.reg.sessions.get(id)!.model, undefined, "the choice is gone rather than empty");
+    assertEquals(
+      (await Deno.readTextFile(c.reg.modelFile(sess))).trim(),
+      "",
+      "and the file holds nothing",
+    );
+    assertStringIncludes(c.reg.model(id), "big:", "so the session is back on the file default");
+  });
+});
+
+Deno.test("session model: a spec that cannot resolve comes back as the resolver OWN words, and writes nothing", async () => {
+  const big = await script("refuse-big.json", [{ final: "BIG" }]);
+  await withServer(async (c) => {
+    writeConfig(
+      { default: "big", providers: { big: { protocol: "scripted", model: big } } },
+      { home: c.home },
+    );
+    const made = await c.req("/sessions", { text: "no model for you" });
+    const id = String((made.json as { id?: string }).id);
+    const bad = await c.req("/a/" + id + "/model", { spec: "gone" });
+    assertEquals(bad.status, 400, bad.body);
+    const r = bad.json as { ok?: boolean; reason?: string };
+    assertEquals(r.ok, false, "a spec that cannot resolve is never a silent ok");
+    const reason = String(r.reason);
+    assertStringIncludes(reason, "gone", "the resolver own message, naming what was asked for");
+    assertStringIncludes(reason, configPath(c.home)!, "and the file it looked in");
+    assertStringIncludes(reason, "Entries: big", "and what the file does have");
+    // NOTHING WAS WRITTEN, and the session keeps what it had.
+    const file = c.reg.modelFile(c.reg.sessions.get(id)!);
+    let wrote = true;
+    try {
+      await Deno.readTextFile(file);
+    } catch {
+      wrote = false;
+    }
+    assertEquals(wrote, false, "a refused choice writes no file at all");
+    assertEquals(c.reg.model(id), "big:" + big, "and the session is still on what it was on");
   });
 });

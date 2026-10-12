@@ -7,7 +7,7 @@
 import { assert, assertEquals, assertNotEquals, assertStringIncludes } from "@std/assert";
 import { PAGE, PANEL_CSS, PANEL_JS } from "../loomd/web.ts";
 import { homePage } from "../loomd/home_page.ts";
-import { serveRegistry } from "../loomd/serve.ts";
+import { parseLoomdArgv, serveRegistry, sessionOptionsFor } from "../loomd/serve.ts";
 import { Registry } from "../loomd/registry.ts";
 import { join } from "@std/path";
 import { appendSession, readName } from "../loom/sessions.ts";
@@ -15,6 +15,7 @@ import { existsSync } from "@std/fs";
 import { AUTH, sessionCookie } from "./authed.ts";
 import { servedScript } from "./page_script.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
+import { clearProviderRegistry, writeConfig } from "../loom/providers/config.ts";
 
 /**
  * THE NEW-SESSION PAGE, as this file's style and markup tests want it. One argument — the workdir every
@@ -1967,12 +1968,16 @@ Deno.test("panel: the lifecycle verbs live behind one trigger, which toggles and
     );
     assertEquals(trigger().getAttribute("aria-expanded"), "false", "and it says so, for a reader");
 
-    // OPEN: the three verbs, stacked, in the order they are offered, and the state announced.
+    // OPEN: the four verbs, stacked, in the order they are offered, and the state announced.
+    //
+    // 'model' ARRIVED 2026-10-11 and it sits between the two it belongs between: 'stop agent' ends what is
+    // RUNNING now, the model item decides what the NEXT start is built with, 'rename' changes the LABEL,
+    // and 'delete' (last, the only one that asks first) ends the session.
     trigger().onclick!();
     assertEquals(
       sheet()!.children.map((b) => b.textContent),
-      ["stop agent", "rename", "delete"],
-      "all three verbs are reachable, and rename sits beside the others",
+      ["stop agent", "model", "rename", "delete"],
+      "all four verbs are reachable, in the order of what each one changes",
     );
     assertEquals(trigger().getAttribute("aria-expanded"), "true", "announced as open");
 
@@ -2628,7 +2633,7 @@ Deno.test("panel: Escape closes only the TOP layer — the drawer stays open und
   // written down, which is exactly what four listeners in three files could not be.
   assertEquals(
     escLayers.map((l: { name: string; rank: number }) => [l.name, l.rank]),
-    [["rename", 100], ["drawer", 60], ["provmenu", 40], ["provform", 20]],
+    [["rename", 100], ["model", 90], ["drawer", 60], ["provmenu", 40], ["provform", 20]],
     "the layers Escape can reach, ranked the way they paint",
   );
 
@@ -2660,6 +2665,19 @@ Deno.test("panel: Escape closes only the TOP layer — the drawer stays open und
   dialog().buttons.find((b) => b.textContent === "cancel")!.onclick!();
   assertEquals(dialog().shown, false, "cancel shuts the dialog");
   assertEquals(body.dataset.drawer, "open", "with the drawer still where the person was standing");
+
+  // AND THE MODEL DIALOG IS A LAYER TOO, one rank under the rename dialog and for the same reason: it
+  // holds a choice that is stored NOWHERE until Save is pressed, so Escape is spent on it and the drawer
+  // UNDER it stays open. A dialog that forgot to register here would close the drawer from under the
+  // person looking at it, which is the exact bug this stack replaced.
+  const model = () => modelDialog(body as unknown as ActEl);
+  control(row, "model")!.onclick!();
+  assertEquals(model().shown, true, "the model dialog opens over the drawer");
+  fire("keydown", { key: "Escape" });
+  assertEquals(model().shown, true, "and it refuses the key, like the rename dialog");
+  assertEquals(body.dataset.drawer, "open", "so the drawer under IT stays open too");
+  model().buttons.find((b) => b.textContent === "cancel")!.onclick!();
+  assertEquals(model().shown, false, "and cancel is one of the two ways out");
   fire("keydown", { key: "Escape" });
   assertEquals(
     body.dataset.drawer,
@@ -2994,4 +3012,258 @@ Deno.test("panel: the page leaves for the door only when nothing here can sign b
     "/pairing?next=%2Fsettings",
     "and the door is still the only answer",
   );
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// THE SESSION'S OWN MODEL, from the row (Xiaohu, 2026-10-11: the middle path - a session may name its own
+// model, and it takes effect at that session NEXT START).
+//
+// THE SERVER HALF LANDED IN 8db7dd2: the choice is one small file beside the conversation (registry.ts
+// MODEL_FILE / modelFile / readChosenModel / setModel, read in adopt), setModel validates through the SAME
+// resolution a start makes and returns the resolver own words, and sessionProvider({home, model}) prefers
+// the stored choice and falls back when it no longer resolves. THIS IS THE BUTTON, and it is driven the way
+// the rename path is: the item in the row menu, then the dialog read off <body>, then the EFFECT checked on
+// the real server - a fake fetch could pass while the button pointed at the wrong URL.
+// ---------------------------------------------------------------------------------------------------------
+
+/**
+ * A REAL server over a REAL config file, wired the way `main` wires it.
+ *
+ * A HOME of its own for two reasons, and both matter to this button: the picker candidates come from
+ * GET /provider - the SAME source the settings page draws its list from, read on the server, never out of
+ * the config file by the page - and the save is validated against the same file a start resolves through.
+ */
+async function withModelPanel(
+  fn: (c: {
+    reg: Registry;
+    base: string;
+    cookie: string;
+    home: string;
+    ws: { id: string; path: string };
+  }) => Promise<void>,
+): Promise<void> {
+  const home = await Deno.makeTempDir({ prefix: "loomd-panel-model-" });
+  const workdir = join(home, "w");
+  await Deno.mkdir(workdir, { recursive: true });
+  const scriptFile = join(home, "s.json");
+  await Deno.writeTextFile(scriptFile, JSON.stringify([{ final: "ACK" }]));
+  // TWO CONFIGURED MODELS, written the way the settings page writes them: an entry carrying a protocol and
+  // its model, and a `default` naming one of them. The second is openai and is never called - setModel
+  // makes no live request, it resolves.
+  writeConfig({
+    default: "big",
+    providers: {
+      big: { protocol: "scripted", model: scriptFile },
+      small: { protocol: "openai", model: "gpt-small", baseUrl: "http://127.0.0.1:9/v1" },
+    },
+  }, { home });
+  const parsed = parseLoomdArgv([]);
+  if (parsed.kind !== "ok") throw new Error("this argv must parse");
+  const reg = new Registry({
+    home,
+    indexFile: join(home, ".loom", "loomd", "sessions.json"),
+    workdir,
+    // THE SAME WIRING main USES, which is what makes `reg.model(id)` answer what a restart would use.
+    sessionOptions: sessionOptionsFor(parsed.args.agent, { home }),
+  });
+  const made = reg.create(workdir);
+  if (!made.ok) throw new Error(made.reason);
+  const ws = { id: made.sess.id, path: workdir };
+  const convo = join(workdir, ".loom", "sessions", ws.id, "conversation.jsonl");
+  await Deno.mkdir(join(workdir, ".loom", "sessions", ws.id), { recursive: true });
+  await appendSession(convo, [{ role: "user", from: "human", content: "choose my model" }]);
+  const srv = serveRegistry(reg, 0, { ...AUTH, scope: home, home });
+  const base = "http://127.0.0.1:" + (srv.addr as Deno.NetAddr).port;
+  try {
+    await fn({ reg, base, cookie: await sessionCookie(home), home, ws });
+  } finally {
+    await srv.shutdown();
+    await reg.closeAll();
+    clearProviderRegistry();
+    await Deno.remove(home, { recursive: true }).catch(() => {});
+  }
+}
+
+/**
+ * THE MODEL DIALOG, found from <body> the way the rename dialog is: not in the row, and built by the script
+ * rather than declared in the markup, so `getElementById` (which the fake answers only for registered ids)
+ * is not the way to reach it.
+ */
+function modelDialog(body: ActEl) {
+  const scrim = under(body).find((n) => n.className.split(" ")[0] === "modelscrim");
+  const inside = scrim ? under(scrim) : [];
+  const card = inside.find((n) => n.className === "modelcard");
+  return {
+    scrim,
+    card,
+    /** Shown or shut: the class the script toggles, as on the rename dialog. */
+    shown: !!scrim && scrim.className.split(" ").indexOf("shut") < 0,
+    /** The promise the dialog makes, in its own words, before anything is pressed. */
+    note: inside.find((n) => n.className.split(" ")[0] === "modelnote"),
+    /** One control per candidate: the machine default, then the configured models. */
+    options: inside.filter((n) => n.tag === "button" && n.getAttribute("data-spec") !== null),
+    /** Which candidate is marked as the one this session is on. */
+    chosen: inside.filter((n) => n.className.split(" ").indexOf("chosen") >= 0),
+    /** What a refused save says, with the dialog still up. */
+    msg: inside.find((n) => n.className.split(" ")[0] === "modelmsg"),
+    buttons: card
+      ? under(card).filter((n) => n.tag === "button" && n.getAttribute("data-spec") === null)
+      : [],
+  };
+}
+
+/** THE MODEL FILE, where the choice lives: one line, beside the conversation. */
+function modelFileOf(c: { ws: { id: string; path: string } }): string {
+  return join(c.ws.path, ".loom", "sessions", c.ws.id, "model");
+}
+
+/** A tick, for the two steps of this dialog that are requests: the candidates, and the save. */
+const modelTick = (ms = 150) => new Promise((r) => setTimeout(r, ms));
+
+Deno.test("panel: a row MODEL item opens a picker drawn from the settings page own list, and the dialog says WHEN the change lands", async () => {
+  // THE BUTTON HALF. WOULD BREAK: a candidate list the page read out of the config file itself (it has no
+  // business there, and a second vocabulary for what a model is), a POST keyed by the NAME instead of the id
+  // (two sessions may share a name), a dialog that claims the change moves a running session, a dialog that
+  // claims a child agent follows the session model, and a pick that cannot be undone - which is why the
+  // machine default is one of the candidates.
+  await withModelPanel(async (c) => {
+    const p = panelAgainst(c.base, c.cookie);
+    p.drawPanel(c.reg.list(), c.ws.id);
+    const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
+    const open = () => rowOf(c.ws.id);
+    const dialog = () => modelDialog(p.document.body as unknown as ActEl);
+    const modelFile = modelFileOf(c);
+
+    // IN THE MENU, beside the verbs a row already offers, and nothing opens until it is asked for.
+    assert(control(() => open(), "model"), "a row can choose its model from its menu");
+    assertEquals(dialog().scrim, undefined, "and no dialog exists until you ask for one");
+
+    control(() => open(), "model")!.onclick!();
+    await modelTick();
+    const d = dialog();
+    assertEquals(d.shown, true, "the dialog opens over the page");
+    assert(
+      d.scrim!.parentNode === (p.document.body as unknown as ActEl),
+      "it is a child of <body>, so the row cannot size or clip it",
+    );
+    assertStringIncludes(
+      open().text(),
+      "choose my model",
+      "and the row keeps saying which session it is",
+    );
+    // THE CANDIDATES COME FROM THE SAME SOURCE THE SETTINGS PAGE DRAWS ITS LIST FROM: GET /provider.
+    assertEquals(
+      d.options.map((o) => o.getAttribute("data-spec")),
+      ["", "big", "small"],
+      "the machine default first, then the configured models, in the settings page own order",
+    );
+    assertEquals(
+      d.chosen.map((o) => o.getAttribute("data-spec")),
+      [""],
+      "the session has no choice of its own yet, so the machine default is the one marked",
+    );
+    // MARKED TWICE, the way the settings page marks its running row: the class draws it and a WORD says it,
+    // because colour alone is not something a screen reader can hear.
+    assertStringIncludes(
+      d.chosen[0]!.text(),
+      "in force",
+      "and it says so in words as well as in colour",
+    );
+
+    // THE WORDS, and they are the point of the card: WHEN it lands, and that it does not move what runs now.
+    const note = d.note!.text();
+    assertStringIncludes(note, "when this session NEXT STARTS");
+    assertStringIncludes(note, "Nothing running changes now");
+    // NOT A CLAIM ABOUT EVERY AGENT: a child may carry a provider of its own (tests/subagent_provider_test.ts).
+    assertStringIncludes(note, "child agent");
+
+    // PICK, THEN SAVE.
+    d.options.find((o) => o.getAttribute("data-spec") === "small")!.onclick!();
+    assertEquals(
+      dialog().chosen.map((o) => o.getAttribute("data-spec")),
+      ["small"],
+      "the pick is drawn before it is sent",
+    );
+    dialog().buttons.find((b) => b.textContent === "save model")!.onclick!();
+    await modelTick();
+    assertEquals(dialog().shown, false, "saving closes the dialog");
+    assertEquals(await Deno.readTextFile(modelFile), "small\n", "one line beside the conversation");
+    assertEquals(
+      c.reg.model(c.ws.id),
+      "small:gpt-small@http://127.0.0.1:9/v1",
+      "and this session next start is that model, resolved the way a start resolves it",
+    );
+    assertStringIncludes(
+      p.byId.get("panelmsg")!.textContent,
+      "when it next starts",
+      "the panel says when the change lands",
+    );
+
+    // AND IT REMEMBERS: the choice is on the row, so opening the dialog again marks what this session is on.
+    // (The stored choice is the position of the picker - not a claim that a running agent is on it.)
+    p.drawPanel(c.reg.list(), c.ws.id);
+    control(() => open(), "model")!.onclick!();
+    await modelTick();
+    assertEquals(
+      dialog().chosen.map((o) => o.getAttribute("data-spec")),
+      ["small"],
+      "the stored choice is the one marked",
+    );
+    // CANCEL WRITES NOTHING: one of the two ways out, and the one that leaves the choice alone.
+    dialog().options.find((o) => o.getAttribute("data-spec") === "big")!.onclick!();
+    dialog().buttons.find((b) => b.textContent === "cancel")!.onclick!();
+    await modelTick();
+    assertEquals(dialog().shown, false, "cancel closes the dialog");
+    assertEquals(await Deno.readTextFile(modelFile), "small\n", "and cancel stores nothing");
+  });
+});
+
+Deno.test("panel: a model the server refuses is shown in the resolver own words, in the dialog, and nothing is written", async () => {
+  // THE PAGE LIST CAN BE OUT OF DATE - the entry deleted from the settings page in another tab, the file
+  // hand-edited - so the server is the only judge, and a refusal has to REACH the person. It arrives as the
+  // resolver OWN sentence (registry.setModel returns it verbatim, routes.ts passes it on as `reason`), never
+  // as a word this page invented, and the dialog stays up so another candidate can be picked without going
+  // back to the menu. WOULD BREAK: a silent no-op, a dialog that shuts on a refusal, and a page that put its
+  // own words over the resolver ones.
+  await withModelPanel(async (c) => {
+    const p = panelAgainst(c.base, c.cookie);
+    p.drawPanel(c.reg.list(), c.ws.id);
+    const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
+    const open = () => rowOf(c.ws.id);
+    const dialog = () => modelDialog(p.document.body as unknown as ActEl);
+    const modelFile = modelFileOf(c);
+
+    control(() => open(), "model")!.onclick!();
+    await modelTick();
+    assertEquals(dialog().shown, true, "the dialog is up, holding the list it fetched");
+    // THE ENTRY GOES WHILE THE DIALOG IS OPEN: what the page holds is now stale, which is the ordinary way
+    // this happens.
+    writeConfig({
+      default: "big",
+      providers: { big: { protocol: "scripted", model: join(c.home, "s.json") } },
+    }, { home: c.home });
+    dialog().options.find((o) => o.getAttribute("data-spec") === "small")!.onclick!();
+    dialog().buttons.find((b) => b.textContent === "save model")!.onclick!();
+    await modelTick();
+    assertEquals(
+      dialog().shown,
+      true,
+      "a refusal leaves the dialog open, with the list still there",
+    );
+    const msg = dialog().msg!.text();
+    assertStringIncludes(msg, "small", "the resolver own message says what was asked for");
+    assertStringIncludes(msg, "Entries: big", "and what the file does have");
+    assertEquals(existsSync(modelFile), false, "a refused choice writes no file at all");
+    // AND THE SAME DIALOG CAN STILL BE USED: a candidate that does resolve goes through, so a refusal is
+    // not a dead end.
+    dialog().options.find((o) => o.getAttribute("data-spec") === "big")!.onclick!();
+    dialog().buttons.find((b) => b.textContent === "save model")!.onclick!();
+    await modelTick();
+    assertEquals(dialog().shown, false, "a good pick after a refusal still saves");
+    assertEquals(
+      await Deno.readTextFile(modelFile),
+      "big\n",
+      "and it is the choice that was stored",
+    );
+  });
 });

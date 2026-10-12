@@ -185,6 +185,46 @@ export const PANEL_CSS = `
 .renameacts button { font:inherit; font-size:var(--fs-ui); padding:var(--sp-1) var(--sp-3); border-radius:6px;
   cursor:pointer; background:var(--bg); color:var(--dim2); border:1px solid var(--line) }
 .renameacts button:hover { color:var(--fg); border-color:var(--line-hover) }
+/* THE MODEL DIALOG: which model THIS session resumes on (Xiaohu, 2026-10-11). The same scrim-and-card shape
+   as the rename dialog, for the same reasons -- it is a dialog over the page rather than a control inside the
+   row, it is the LAST child of <body> so document order paints it over everything, and NO Z-INDEX anywhere
+   (tests/web_test.ts pins the zero). What differs is what is inside it: a LIST of candidates rather than a
+   field, so the card keeps a definite width and the list scrolls inside it instead of growing the card off a
+   phone screen. THE .shut CLASS IS THE CLOSED STATE, as there: this rule is display:flex, which outranks the
+   user agent's [hidden] rule. */
+.modelscrim { position:fixed; left:0; right:0; top:0; bottom:0; display:flex; align-items:center;
+  justify-content:center; background:rgba(0,0,0,.5) }
+.modelscrim.shut { display:none }
+.modelcard { display:flex; flex-direction:column; gap:var(--sp-2); box-sizing:border-box;
+  min-width:18rem; max-width:min(90vw,30rem); padding:var(--sp-3); border-radius:8px;
+  background:var(--bg); color:var(--fg); border:1px solid var(--line-hover);
+  box-shadow:0 10px 30px rgba(0,0,0,.35); font-size:var(--fs-ui) }
+.modeltitle { font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase; color:var(--dim) }
+.modelwho { color:var(--dim2) }
+.modelnote { margin:0; color:var(--dim2); font-size:var(--fs-meta) }
+.modellist { display:flex; flex-direction:column; gap:var(--sp-1); max-height:40vh; overflow:auto }
+/* ONE CANDIDATE: the name, and the three facts that tell two entries apart under it. */
+.modelopt { display:flex; flex-direction:column; gap:var(--sp-1); width:100%; box-sizing:border-box;
+  text-align:left; font:inherit; font-size:var(--fs-ui); padding:var(--sp-1) var(--sp-2); border-radius:6px;
+  cursor:pointer; background:var(--bg); color:var(--fg); border:1px solid var(--line) }
+.modelopt:hover { border-color:var(--line-hover) }
+/* THE ONE IN FORCE, and it carries a WORD as well: a border alone is not something a screen reader can hear
+   (aria-checked is what says it there, and this is the same fact drawn). */
+/* THE ONE IN FORCE, marked twice: the tint and border draw it, and the WORD beside it says it (colour
+   alone is not something a screen reader can hear - the same rule the settings page's running row
+   follows). --panel rather than --bg, so the row reads as raised inside the card. */
+.modelopt.chosen { border-color:var(--line-hover); background:var(--panel) }
+.modeloptuse { color:var(--dim2); font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase }
+.modeloptmeta { color:var(--dim); font-size:var(--fs-meta) }
+.modelwait { color:var(--dim); font-size:var(--fs-meta) }
+/* THE REFUSAL, in the dialog and in the panel's own error colour (.err is SHELL_CSS's). An empty line takes
+   no room and draws nothing, so a dialog that has nothing to say is a dialog with no gap in it. */
+.modelmsg { margin:0; font-size:var(--fs-meta) }
+.modelmsg:empty { display:none }
+.modelacts { display:flex; gap:var(--sp-2); justify-content:flex-end }
+.modelacts button { font:inherit; font-size:var(--fs-ui); padding:var(--sp-1) var(--sp-3); border-radius:6px;
+  cursor:pointer; background:var(--bg); color:var(--dim2); border:1px solid var(--line) }
+.modelacts button:hover { color:var(--fg); border-color:var(--line-hover) }
 /* NO MEDIA QUERY IN THIS STRING, deliberately. The width-specific half of the panel -- a column on a
    desktop, a drawer on a phone -- is in SHELL_CSS (loomd/web.ts), beside #top, #scrim and the column
    offsets it depends on: the panel is a fixed box rooted at --tabsh, and a breakpoint in this file could

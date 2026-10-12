@@ -559,7 +559,12 @@ export function sessionOptionsFor(
   const options: SessionOptionsFor = (sess) => {
     let choice = choiceOf.get(sess.id);
     if (choice === undefined) {
-      choice = sessionProvider({ home: opts.home });
+      // **THE CHOICE RIDES WITH THE SESSION** (2026-10-11): `sess.model` is the spec this conversation
+      // stored beside its own transcript (`registry.ts`), and `sessionProvider` is the ONE place that
+      // decides between it and the file's default - so passing it here is the whole of "a session's own
+      // model takes effect at its NEXT start", and omitting it is a button that writes a file nothing
+      // reads.
+      choice = sessionProvider({ home: opts.home, model: sess.model });
       choiceOf.set(sess.id, choice);
     }
     return agentSessionOptions(agent, choice.spec, choice.entry);

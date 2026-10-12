@@ -192,6 +192,37 @@ async function runPanelVerb(verb, w) {
     drawPanel(panelRowsSeen, panelCurrentSeen);
     return;
   }
+  // THE MODEL, and it is the RENAME path a second time on purpose: a DIALOG over the page rather than a
+  // control in the row, and SAVING is the request. The menu shuts on the way in, because a menu left up
+  // would sit under the scrim -- and the row is not touched while it is open.
+  //
+  // WHAT IT DOES NOT DO, in the file rather than only in the dialog: it does NOT change what this session
+  // is running on now. An open agent provider is fixed for its life (loom/worker/agent.ts) and setModel does
+  // not touch it; what it writes is the choice the session NEXT START is built with (registry.ts).
+  if (verb === 'model') {
+    panelModelFor = w.id;
+    // WHERE THE DIALOG STARTS: on the choice this session already has, so the marked candidate is the
+    // truth about it, and Save without a pick is a no-op rather than a surprise.
+    panelModelSpec = w.chosenModel || '';
+    panelModelMsg = '';
+    panelModelChoices = null;
+    panelMenuFor = null;
+    drawPanel(panelRowsSeen, panelCurrentSeen);
+    openModelModal();
+    loadModelChoices();
+    return;
+  }
+  if (verb === 'model-save') {
+    if (panelModelFor !== null) panelModelSave(panelModelSpec);
+    return;
+  }
+  if (verb === 'model-cancel') {
+    panelModelFor = null;
+    panelModelMsg = '';
+    closeModelModal();
+    drawPanel(panelRowsSeen, panelCurrentSeen);
+    return;
+  }
   if (verb === 'delete' && !confirm(deleteWarning(w))) return;
   // STOPPING TAKES TIME -- an agent process has to be torn down -- so the control grays the moment it is
   // pressed, and is drawn from panelStopping so the three-second redraw keeps it grayed rather than resetting
@@ -415,6 +446,280 @@ function closeRenameModal() {
   if (panelRenameEls) panelRenameEls.scrim.className = 'renamescrim shut';
 }
 /**
+ * THE SESSION MODEL DIALOG: the row menu own item, and the only place a single session model is chosen
+ * (Xiaohu, 2026-10-11: the middle path -- a session may name its own model, and it takes effect at that
+ * session NEXT START). The settings page keeps being the DEFAULT for new sessions, and stays the only place
+ * that changes it: nothing here writes the config file, it writes ONE session choice.
+ *
+ * **THE WORDS ARE THE FEATURE**, and they are in modelWords() below rather than in a commit message: a
+ * person reading this dialog has to be able to tell that (a) the change lands at the NEXT START, (b) nothing
+ * running moves now, and (c) this is not a claim about every agent in the tree -- a child agent may carry a
+ * provider of its own (startAgent takes one, tests/subagent_provider_test.ts), so what the session model
+ * decides is the ROOT, and any child that names none.
+ *
+ * **WHERE THE CANDIDATES COME FROM.** GET /provider -- the SAME state the settings page draws its list
+ * from (provider_api.ts describe(), which reads the config file on the SERVER). The page never reads
+ * ~/.loom/config.json, and a candidate is a SPEC in the file own spelling: the entry NAME, which is exactly
+ * what the config file default carries and what a start resolves (registry.setModel validates through the same
+ * resolveProvider, the same function a start uses, so a spec that passes here is a spec that starts).
+ *
+ * **THE MACHINE DEFAULT IS A CANDIDATE**, as the empty spec: setModel with no spec clears the choice, so a
+ * session can go back to what every other session runs on. Without it a pick would be permanent.
+ *
+ * BUILT LAZILY, ONCE, and appended to the END of <body>, exactly like the rename dialog and for the same
+ * reasons (nothing above it can size it, there is no z-index anywhere on this page, and a page that never
+ * opens it carries no dialog). THE .shut CLASS IS THE CLOSED STATE, as there.
+ */
+var panelModelFor = null;
+var panelModelSpec = '';
+var panelModelChoices = null;
+var panelModelMsg = '';
+var panelModelEls = null;
+/**
+ * THE ROW THIS DIALOG IS FOR, from the id the state holds -- the same lookup renameTarget makes, and for the
+ * same reason: the dialog is built once and outlives every row the three-second poll rebuilds.
+ */
+function modelTarget() {
+  for (var i = 0; i < panelRowsSeen.length; i++) {
+    if (panelRowsSeen[i].id === panelModelFor) return panelRowsSeen[i];
+  }
+  // A ROW THAT LEFT THE LIST under an open dialog: the id is still there to key the request by.
+  return { id: panelModelFor, title: '' };
+}
+/**
+ * WHAT THIS DIALOG IS ALLOWED TO CLAIM, in the page own words. Three sentences, each one a fact this file
+ * would otherwise be tempted to overstate:
+ *   - WHEN IT LANDS. Not 'changes the model', which reads as 'changes it now'.
+ *   - THAT NOTHING RUNNING MOVES. An agent provider is fixed for its life, and the panel row for a running
+ *     session keeps reporting what that agent was BUILT with (routes.ts pushFrame -> registry.model).
+ *   - THAT IT IS NOT EVERY AGENT. A child may name a provider of its own, and this does not reach it.
+ */
+function modelWords() {
+  return 'Takes effect when this session NEXT STARTS. Nothing running changes now: a session that is ' +
+    'already running keeps the model its agent was built with. A child agent that names its own provider ' +
+    'is not affected.';
+}
+/** ONE CANDIDATE. A real button, so a keyboard reaches it, and the SPEC it stands for is in data-spec. */
+function modelChoice(spec, name, meta) {
+  var b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'modelopt' + (spec === panelModelSpec ? ' chosen' : '');
+  b.setAttribute('data-spec', spec);
+  // ANNOUNCED AS A CHOICE, because that is what this list is: a screen reader hears how many candidates
+  // there are and which one is in force.
+  b.setAttribute('role', 'radio');
+  b.setAttribute('aria-checked', spec === panelModelSpec ? 'true' : 'false');
+  b.title = spec
+    ? 'Run this session on ' + name + ' when it next starts'
+    : 'Go back to the model new sessions run on, at this session next start';
+  var n = document.createElement('span');
+  n.className = 'modeloptname';
+  n.textContent = name;
+  var m = document.createElement('span');
+  m.className = 'modeloptmeta';
+  m.textContent = meta;
+  b.appendChild(n);
+  b.appendChild(m);
+  // MARKED TWICE, like the settings page's running row: a class draws it, and a WORD says it -- colour
+  // alone is not something a screen reader can hear.
+  if (spec === panelModelSpec) {
+    var use = document.createElement('span');
+    use.className = 'modeloptuse';
+    use.textContent = 'in force';
+    b.appendChild(use);
+  }
+  // THE PICK IS HELD OUT HERE, not read back off the DOM: the list is rebuilt to move the mark, and Save
+  // reads the state rather than the node -- the rule the rename dialog field follows for the same reason.
+  b.onclick = function () {
+    panelModelSpec = spec;
+    drawModelChoices();
+  };
+  return b;
+}
+/** THE CANDIDATES, redrawn whenever the answer arrives or the pick moves. */
+function drawModelChoices() {
+  if (!panelModelEls) return;
+  var box = panelModelEls.list;
+  box.textContent = '';
+  box.appendChild(modelChoice(
+    '',
+    'the machine default',
+    'what new sessions run on - clears this session own choice',
+  ));
+  if (panelModelChoices === null) {
+    var wait = document.createElement('div');
+    wait.className = 'modelwait';
+    wait.textContent = 'reading the configured models...';
+    box.appendChild(wait);
+    return;
+  }
+  if (!panelModelChoices.length) {
+    var none = document.createElement('div');
+    none.className = 'modelwait';
+    none.textContent = 'no model is configured yet: add one on the settings page';
+    box.appendChild(none);
+    return;
+  }
+  for (var i = 0; i < panelModelChoices.length; i++) {
+    var e = panelModelChoices[i];
+    // THE SAME THREE FACTS THE SETTINGS PAGE SHOWS PER ROW (protocol, model, endpoint), because that is
+    // what tells two entries apart; the NAME is the value, and it is what the file's default carries.
+    var meta = e.protocol + (e.model ? ' \u00b7 ' + e.model : ' \u00b7 no model saved');
+    if (e.baseUrl) meta = meta + ' \u00b7 ' + e.baseUrl;
+    box.appendChild(modelChoice(e.name, e.name, meta));
+  }
+}
+/**
+ * THE LIST, ASKED FOR THROUGH THE ROUTE THE SETTINGS PAGE ASKS: GET /provider.
+ *
+ * A 401 IS NOT THIS DIALOG BUSINESS: authedFetch renews the device session and repeats, or takes the page
+ * to the door (null), and either way there is nothing to draw here.
+ */
+async function loadModelChoices() {
+  var res = null;
+  try {
+    res = await authedFetch('/provider');
+  } catch (e) {
+    res = null;
+  }
+  if (res === null) return;
+  var state = null;
+  try {
+    state = await res.json();
+  } catch (e) {
+    state = null;
+  }
+  // AN EMPTY LIST IS A STATE AND NOT A FAILURE: a machine with nothing configured shows the machine default
+  // and the sentence that says where to add one.
+  panelModelChoices = (state && state.saved) || [];
+  drawModelChoices();
+}
+/** THE DIALOG ITSELF, built on the first press and reused for every one after it. */
+function buildModelModal() {
+  var scrim = document.createElement('div');
+  scrim.className = 'modelscrim shut';
+  var card = document.createElement('div');
+  card.className = 'modelcard';
+  card.setAttribute('role', 'dialog');
+  card.setAttribute('aria-modal', 'true');
+  // NAMED BY ITS OWN STRING rather than by aria-labelledby: a label pointing at an id would put a new id on
+  // the page for the sake of one string this file already owns.
+  card.setAttribute('aria-label', 'session model');
+  var title = document.createElement('div');
+  title.className = 'modeltitle';
+  title.textContent = 'session model';
+  var who = document.createElement('div');
+  who.className = 'modelwho';
+  var note = document.createElement('p');
+  note.className = 'modelnote';
+  var list = document.createElement('div');
+  list.className = 'modellist';
+  list.setAttribute('role', 'radiogroup');
+  list.setAttribute('aria-label', 'models');
+  // WHAT A REFUSAL SAYS. IN THE DIALOG, and not in #panelmsg behind the scrim: the server's own sentence
+  // arrives here (panelModelSave), and the dialog stays up so another candidate can be picked.
+  var msg = document.createElement('p');
+  msg.className = 'modelmsg';
+  var acts = document.createElement('div');
+  acts.className = 'modelacts';
+  var save = document.createElement('button');
+  save.type = 'button';
+  save.className = 'act';
+  save.textContent = 'save model';
+  save.title = 'Stores the model this session runs on at its NEXT start. Nothing running changes now.';
+  save.onclick = function () { runPanelVerb('model-save', null); };
+  var cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'act';
+  cancel.textContent = 'cancel';
+  cancel.title = 'Leaves this session on the model it has, and closes the dialog.';
+  cancel.onclick = function () { runPanelVerb('model-cancel', null); };
+  acts.appendChild(save);
+  acts.appendChild(cancel);
+  card.appendChild(title);
+  card.appendChild(who);
+  card.appendChild(note);
+  card.appendChild(list);
+  card.appendChild(msg);
+  card.appendChild(acts);
+  scrim.appendChild(card);
+  // NO keepFocus HERE, unlike the rename dialog: that one holds a FIELD whose caret must not be taken, while
+  // this one holds BUTTONS, and cancelling mousedown on the scrim would cancel it for them too.
+  document.body.appendChild(scrim);
+  return { scrim: scrim, card: card, list: list, note: note, who: who, msg: msg };
+}
+/** Opens it on the row the state names, with the choice it already has and the promise it makes. */
+function openModelModal() {
+  if (!panelModelEls) panelModelEls = buildModelModal();
+  var row = modelTarget();
+  panelModelEls.who.textContent = row.title ? 'this session: ' + row.title : '';
+  panelModelEls.note.textContent = modelWords();
+  showModelMsg();
+  panelModelEls.scrim.className = 'modelscrim';
+  drawModelChoices();
+}
+/** Shuts it WITHOUT clearing the state: every caller clears panelModelFor in the same breath. */
+function closeModelModal() {
+  if (panelModelEls) panelModelEls.scrim.className = 'modelscrim shut';
+}
+/** Whether the model dialog is on screen: the scrim class is the state, as on the rename dialog. */
+function modelModalOpen() {
+  return !!panelModelEls && panelModelEls.scrim.className.split(' ').indexOf('shut') < 0;
+}
+/** The refusal line, drawn or emptied. The words are the server's, never this file's. */
+function showModelMsg() {
+  if (!panelModelEls) return;
+  panelModelEls.msg.textContent = panelModelMsg;
+  panelModelEls.msg.className = panelModelMsg ? 'modelmsg err' : 'modelmsg';
+}
+/**
+ * SAVE: ONE POST, keyed by the session ID and never by the name (two sessions may share a name), carrying
+ * the SPEC.
+ *
+ * **THE DIALOG CLOSES ONLY ON SUCCESS.** A refusal comes back as the answer reason field, which routes.ts fills with
+ * registry.setModel's own message -- the resolver sentence, naming what was asked for and what the file
+ * does have -- and it is shown IN the dialog, which stays up with the list still in it. A dialog that shut
+ * on a refusal would leave a row reading what it read before and no way to tell why, and a silent no-op is
+ * exactly what this card forbids.
+ *
+ * THE PANEL LINE, on success, says what changed and WHEN, because the row itself cannot: a running session
+ * still runs on what it runs on.
+ */
+async function panelModelSave(spec) {
+  var row = modelTarget();
+  var res = null;
+  try {
+    res = await authedFetch('/a/' + encodeURIComponent(row.id) + '/model', {
+      method: 'POST',
+      body: JSON.stringify({ spec: spec }),
+    });
+  } catch (e) {
+    panelModelMsg = 'could not set the model: ' + (e && e.message ? e.message : e);
+    showModelMsg();
+    return;
+  }
+  if (res === null) return;
+  var r = {};
+  try { r = await res.json(); } catch (e) { r = {}; }
+  if (!r.ok) {
+    panelModelMsg = r.reason || 'the model was refused';
+    showModelMsg();
+    return;
+  }
+  closeModelModal();
+  panelModelFor = null;
+  panelModelMsg = '';
+  panelMsg(
+    spec
+      ? row.title + ' runs on ' + spec + ' when it next starts'
+      : row.title + ' goes back to the model new sessions run on, at its next start',
+    false,
+  );
+  // AND THE ROW IS REDRAWN FROM THE SERVER, so the choice it carries is the one that was stored rather than
+  // the one this page hoped for.
+  refreshPanel(panelCurrentSeen);
+}
+/**
  * A PRESS AIMED PAST THE SHEET. Returns the id of the row whose trigger the press point is on, or null when
  * the press is the sheet's own business.
  *
@@ -552,6 +857,21 @@ function panelSheet(w) {
     if (stopping) s.disabled = true;
     sheet.appendChild(s);
   }
+  // THE MODEL, and it sits between 'stop agent' and 'rename' because of what each one changes: stop agent
+  // ends what is RUNNING now, this decides what the NEXT start is built with, rename changes the LABEL, and
+  // delete (last, and the only one that asks first) ends the session.
+  //
+  // IT ALWAYS APPEARS, unlike 'stop agent': a session that is closed is exactly the one a choice is for.
+  sheet.appendChild(actButton(
+    'model',
+    'model',
+    w,
+    false,
+    'Choose the model this session runs on WHEN IT NEXT STARTS, from the models configured on the settings ' +
+      'page. Nothing running changes now: an open agent keeps the provider it was built with, and a child ' +
+      'agent that names its own provider is not affected.',
+    false,
+  ));
   // RENAME, offered BEFORE DELETE, because it is the only verb here that changes the LABEL rather than the
   // life of the session -- and the only one that cannot be got wrong: it archives nothing and stops nothing.
   // It sits after stop agent only because that one interrupts what is happening now.
@@ -994,6 +1314,10 @@ async function refreshPanel(currentId) {
   // renaming (and, on a phone, drop the keyboard). The list catches up on the next tick after Save or Cancel
   // -- both of which call this function again.
   if (panelRenaming !== null) return;
+  // AND SO DOES AN OPEN MODEL DIALOG, for the same reason and one of its own: the poll rebuilds every row
+  // from scratch, and the dialog names the session it is for (the row it was opened from). The list
+  // catches up on the tick after Save or Cancel, both of which call this function again.
+  if (panelModelFor !== null) return;
   // A RENEWAL IS ALREADY IN FLIGHT, so this tick has nothing to ask: the tick that found the session gone
   // is the one waiting for the answer, and a fetch here would only queue another 401 behind it.
   if (sessionRenewal !== null) return;
@@ -2691,12 +3015,17 @@ function renameModalOpen() {
 //                          holds is stored NOWHERE, so Save and Cancel are the only ways out
 //                          (buildRenameModal, 2026-10-02). That refusal is what keeps the drawer open UNDER
 //                          it, and the drawer is where the person was standing.
+//    90 THE MODEL DIALOG   the same refusal as the rename dialog, one rank under it: it holds a choice that
+//                          is stored NOWHERE until Save is pressed, so Save and Cancel are the two ways out
+//                          and Escape is spent on it. Both dialogs are appended to <body>, and only one is
+//                          ever up -- opening either one shuts the row menu (runPanelVerb).
 //    60 THE DRAWER          #scrim and #panel, fixed over the page on a phone.
 //    40 THE ENDPOINT MENU   the service listbox inside the provider form.
 //    20 THE PROVIDER FORM   a draft: Escape is the desktop half of Cancel (the button is the phone's).
 // (80, THE APP MENU, is registered from PAGE_JS with this same function: it exists on one of the two pages
 // that inline this script, and PAGE_JS is the file that knows about it. Ranks are global, not per file.)
 escLayer("rename", 100, renameModalOpen, function () { /* the key is spent and nothing is closed */ });
+escLayer("model", 90, modelModalOpen, function () { /* the key is spent and nothing is closed */ });
 escLayer("drawer", 60, function () { return document.body.dataset.drawer === "open"; }, function () { setDrawer(false); });
 escLayer("provmenu", 40, provMenuShown, provMenuClose);
 escLayer("provform", 20, function () { return !!provFormOpen; }, provCancel);

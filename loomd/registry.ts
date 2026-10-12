@@ -393,6 +393,21 @@ interface SessionSummary {
    */
   running: boolean;
   /**
+   * THE MODEL THIS SESSION NAMED FOR ITSELF, when it has named one (Xiaohu, 2026-10-11): the spec stored
+   * beside its conversation (`modelFile`, read in `adopt`), which its NEXT start will be built with.
+   *
+   * **THE CHOICE, NOT THE RUNNING TRUTH, and the two are different fields on purpose.** A session that is
+   * already running is on the provider its agent was BUILT with, which is what `model(id)` answers (off the
+   * open agent); choosing here does not move it (`setModel` says the same thing in one place). Answering
+   * this question with that one is how a row comes to name a model the session is not on - and answering
+   * it the other way, as a resolution, is how a list comes to be stale: this is the string that is ALREADY
+   * in memory, read from the file once, and kept in step by `setModel`.
+   *
+   * ABSENT, NOT EMPTY, when the session has no choice of its own: the picker reads 'no choice' from the
+   * absence, and a field that could be "" would be a second way of saying the same thing.
+   */
+  chosenModel?: string;
+  /**
    * PARKED BECAUSE ITS LAST TURN FAILED — the row's dot and word say so instead of `idle`.
    *
    * Absent unless it is true, so a healthy row carries no extra field. `Registry.stalled` is the predicate
@@ -1044,6 +1059,9 @@ export class Registry {
           // that has been refused six times is the lie this whole change is about.
           ...(this.stalled(sess.id) ? { stalled: true as const } : {}),
           running: this.isRunning(sess),
+          // THE SESSION'S OWN MODEL, when it has one, for the row's picker (`chosenModel` above says why
+          // this is the stored choice and not a resolution).
+          ...(sess.model ? { chosenModel: sess.model } : {}),
         };
       });
   }
@@ -1096,7 +1114,12 @@ export class Registry {
     // did (below). `teardown` and NOT `close()`: this start is already in `starting`, and `close()` waits
     // for the start in `starting` — so calling it here would be this start waiting for itself.
     if (sess.agent) await this.teardown(sess);
-    const given = this.opts.sessionOptions({ id: sess.id, path: sess.path });
+    // **THE SESSION'S OWN MODEL GOES IN HERE** (2026-10-11), or a choice made for this conversation reaches
+    // nothing: `sessionOptions` is the ONE door a start resolves its provider through (`serve.ts`
+    // `sessionOptionsFor` -> `sessionProvider`), and the choice is what makes `setModel` a setting rather
+    // than a note. `sess.model` is read off the disk at `adopt` and kept in step by `setModel`, so this is
+    // the same string `model()` answers with for a session that is not running - one answer, two readers.
+    const given = this.opts.sessionOptions({ id: sess.id, path: sess.path, model: sess.model });
     const agent = await (this.opts.openSession ?? Agent.open)({
       ...given,
       // The two the WORKSPACE decides, applied LAST so no caller's spelling can win: the directory the
