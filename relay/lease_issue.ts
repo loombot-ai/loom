@@ -12,6 +12,13 @@
 //
 //     deno run -A relay/lease_issue.ts --new-key ~/.loom/relay-lease.jwk
 //     deno run -A relay/lease_issue.ts --key ~/.loom/relay-lease.jwk --account xiaohu --device <32 hex> --days 30
+//
+// WHAT IT PRINTS GOES IN THE CONFIG, in the relay section, as a "lease" field beside url and deviceKey:
+//
+//     ~/.loom/config.json:  "relay": { "url": ..., "deviceKey": ..., "lease": "<the line above>" }
+//
+// That section is what a phone copies (and what loomd reads), so putting the lease there is the whole of
+// "the phone gets its own copy" - no second file, no second mechanism.
 
 import { type Lease, LEASE_PREFIX, LEASE_VERSION, leasePayload } from "./lease.ts";
 

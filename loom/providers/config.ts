@@ -289,6 +289,15 @@ export interface RelayConfig {
   readonly url: string;
   /** base64url of this machine's device key; 32 bytes. */
   readonly deviceKey: string;
+  /**
+   * The machine's entitlement, as whoever issued it wrote it: a signed statement the relay checks without
+   * asking anybody. ABSENT IS A NORMAL STATE - a machine with no subscription relays nothing - and the only
+   * thing decided here is that a field of the wrong TYPE is a mistake in the file. Whether the string is a
+   * lease at all, whether it has expired and whether it names THIS device belongs where it is used
+   * (`usableLease`): a stale one then reads as "no lease" with a line in the log, rather than as a config
+   * that will not parse.
+   */
+  readonly lease?: string;
 }
 
 export interface LoomConfig {
@@ -391,8 +400,8 @@ function parseRelay(raw: unknown, path: string): RelayConfig {
   }
   const o = raw as Record<string, unknown>;
   for (const field of Object.keys(o)) {
-    if (field !== "url" && field !== "deviceKey") {
-      throw bad(path, at + "." + field, "unknown field - relay takes url and deviceKey");
+    if (field !== "url" && field !== "deviceKey" && field !== "lease") {
+      throw bad(path, at + "." + field, "unknown field - relay takes url, deviceKey and lease");
     }
   }
   if (typeof o.url !== "string" || !isRelayUrl(o.url)) {
@@ -410,7 +419,20 @@ function parseRelay(raw: unknown, path: string): RelayConfig {
         describe(o.deviceKey),
     );
   }
-  return { url: o.url.trim(), deviceKey: o.deviceKey };
+  let lease: string | undefined;
+  if (o.lease !== undefined) {
+    if (typeof o.lease !== "string") {
+      throw bad(
+        path,
+        at + ".lease",
+        "must be the issuer's statement as a string, not " + describe(o.lease),
+      );
+    }
+    lease = o.lease.trim();
+  }
+  return lease === undefined
+    ? { url: o.url.trim(), deviceKey: o.deviceKey }
+    : { url: o.url.trim(), deviceKey: o.deviceKey, lease };
 }
 
 function describe(value: unknown): string {

@@ -61,3 +61,27 @@ Deno.test("relay: a machine that is not registered with one has no relay to dial
     assertEquals(relayConfigOf({ home }), null);
   });
 });
+
+/**
+ * ABSENT AND JUNK ARE DIFFERENT FAILURES, and it matters which one is the config's business. A field of the
+ * wrong TYPE is a mistake in the file and is refused where the file is read. A string that is not a lease -
+ * stale, or issued to another machine - is carried, and the dialer treats it as absent (`usableLease`), so a
+ * lapsed subscription reads as "relays nothing, with a line in the log" rather than as a config that will
+ * not parse.
+ */
+Deno.test("relay: the lease in the section round-trips, and a machine with none is the same object", () => {
+  const lease = "loom-lease.v1." + "A".repeat(8) + "." + "B".repeat(8);
+  const section = (extra: Record<string, unknown>) =>
+    parseConfig(
+      JSON.stringify({ providers: {}, relay: { url: URL, deviceKey: KEY, ...extra } }),
+      "config.json",
+    );
+  assertEquals(section({ lease }).relay, { url: URL, deviceKey: KEY, lease });
+  assertEquals(section({ lease: "was a lease once" }).relay?.lease, "was a lease once");
+  assertThrows(() => section({ lease: 42 }), ConfigError, "relay.lease");
+  assertEquals(
+    section({}).relay,
+    { url: URL, deviceKey: KEY },
+    "no lease: the same object as before",
+  );
+});
