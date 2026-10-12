@@ -1401,6 +1401,26 @@ export class Registry {
     return this.opts.sessionOptions({ id: sess.id, path: sess.path, model: sess.model }).provider;
   }
 
+  /**
+   * THE CONFIG ENTRY THIS SESSION RUNS ON, FOR A PERSON TO READ (Xiaohu, 2026-10-12): `deepseek-4-1-flash`,
+   * not `deepseek-4-1-flash:deepseek-ai/DeepSeek-V4.1-Flash@https://api.siliconflow.com/v1`. He sent a
+   * screenshot of the long form wrapping onto three lines in a phone-width status row: "just the config name,
+   * the model id and url are not needed".
+   *
+   * A SPEC IS `NAME:MODEL[@URL]` - `SpecChoice.spec` says so in those words - and NAME is the config entry
+   * (or a built-in protocol, when a file `default` names one). So the part before the FIRST colon is the
+   * name and everything after it is what he does not need. The first colon, because the URL after `@` has one
+   * too. Nothing is cut when the spec has no colon at all: the whole spec beats an empty label.
+   *
+   * DERIVED FROM `model()`, so it follows a session that adopted a model at a turn boundary - the label is a
+   * function of what it is on NOW, and cannot go stale the way a stored string would.
+   */
+  modelLabel(id: string): string {
+    const spec = this.model(id);
+    const cut = spec.indexOf(":");
+    return cut > 0 ? spec.slice(0, cut) : spec;
+  }
+
   items(id: string): WebItem[] {
     const sess = this.sessions.get(id);
     if (!sess) return [];

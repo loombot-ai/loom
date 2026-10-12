@@ -634,7 +634,7 @@ export function serveRegistry(
     // resolved per SESSION (serve.ts sessionOptionsFor), and a child agent may name a provider of its own, so
     // this is the session model rather than a claim about every agent below. Absent when there is no session,
     // which is this frame house rule for every field it may not have.
-    const model = registry.model(id);
+    const model = registry.modelLabel(id);
     // `context` and `contextLimit` mirror what the CLI status row shows (`cli/status.ts`): the tokens the
     // LAST provider call paid for, against the window compaction fires inside. Read off the root's usage
     // rather than tracked here, so the two renderers cannot disagree about the same number.

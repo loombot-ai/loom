@@ -48,6 +48,12 @@ Deno.test("loomd: the choice reaches the running tree at its next turn, and the 
       chosen,
       "and the line follows what it is ON, not what it started on",
     );
+    assertEquals(
+      f.reg.modelLabel(ws.id),
+      "openai",
+      "the status row names the entry, not the whole spec",
+    );
+
     // The window moving WITH the model is pinned one layer down, where a real number is visible:
     // `tests/subagent_provider_test.ts` asserts that a worker which adopted a model compacts at ITS window.
 
