@@ -1,0 +1,183 @@
+// THE PHONE'S CREDENTIAL, WITHOUT A BROWSER: the store, the ticket, the renewal and the kick.
+//
+// This is the module `relay/peer/main.ts` boots with, and every part of it takes its storage, its fetch and its
+// clock as arguments precisely so that this file can drive it with a Map and a scripted fetcher. What it pins:
+// a ticket is spent ONCE and only ever exchanged once; what is KEPT is the credential and never the ticket; a
+// lease close to expiry is renewed BEFORE it runs out; and a refusal that says the phone was kicked CLEARS the
+// credential rather than retrying it.
+
+import { assert, assertEquals } from "@std/assert";
+import {
+  ACCOUNT_ORIGIN,
+  claimTicket,
+  clearCredential,
+  type Credential,
+  CREDENTIAL_KEY,
+  type CredentialStore,
+  deviceIdInPath,
+  isExpired,
+  needsRenewal,
+  readCredential,
+  renewCredential,
+  ticketFromSearch,
+  writeCredential,
+} from "../relay/peer/credential.ts";
+
+const DEVICE = "0ff668d0c0946256c4282fc6ca7af3cd";
+const NOW = 1_800_000_000_000;
+
+/** A store that is a Map, and that can be made to refuse a write the way a locked-down browser does. */
+function store(
+  options: { readonly refuse?: boolean } = {},
+): CredentialStore & { readonly map: Map<string, string> } {
+  const map = new Map<string, string>();
+  return {
+    map,
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      if (options.refuse) throw new Error("this browser will not store anything");
+      map.set(key, value);
+    },
+    removeItem: (key: string) => void map.delete(key),
+  };
+}
+
+const CREDENTIAL: Credential = {
+  deviceId: DEVICE,
+  clientId: "cl_0123456789abcdef",
+  lease: "loom-client.v1.payload.signature",
+  exp: NOW + 15 * 60 * 1000,
+};
+
+/** A scripted fetcher: what was asked, and what to answer, and it never touches a network. */
+function fetcher(answers: readonly { readonly status: number; readonly body: unknown }[]) {
+  const seen: { readonly url: string; readonly body: unknown; readonly credentials?: string }[] =
+    [];
+  const scripted = answers.slice();
+  const call = ((url: string | URL, init?: RequestInit) => {
+    seen.push({
+      url: String(url),
+      body: init?.body === undefined ? null : JSON.parse(String(init.body)),
+      credentials: init?.credentials,
+    });
+    const next = scripted.shift() ?? { status: 500, body: {} };
+    return Promise.resolve(
+      new Response(JSON.stringify(next.body), {
+        status: next.status,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+  }) as typeof fetch;
+  return { call, seen };
+}
+
+Deno.test("credential: the ticket is read from the link and NEVER kept", async () => {
+  assertEquals(ticketFromSearch("?ticket=abc123"), "abc123");
+  assertEquals(ticketFromSearch("?ticket="), null);
+  assertEquals(ticketFromSearch(""), null);
+  assertEquals(ticketFromSearch("?other=1"), null);
+  assertEquals(deviceIdInPath("/" + DEVICE), DEVICE);
+  assertEquals(deviceIdInPath("/" + DEVICE + "/panel"), null, "the page's own path, and only that");
+  assertEquals(deviceIdInPath("/"), null);
+  const kept = store();
+  const fetcher1 = fetcher([{
+    status: 200,
+    body: {
+      lease: CREDENTIAL.lease,
+      deviceId: DEVICE,
+      clientId: CREDENTIAL.clientId,
+      exp: CREDENTIAL.exp,
+    },
+  }]);
+  const claimed = await claimTicket({
+    ticket: "SECRET-TICKET",
+    deviceId: DEVICE,
+    fetch: fetcher1.call,
+  });
+  assert(claimed.ok, "the exchange was refused");
+  assertEquals(claimed.credential.lease, CREDENTIAL.lease);
+  assertEquals(fetcher1.seen[0].url, ACCOUNT_ORIGIN + "/phone/ticket");
+  assertEquals(fetcher1.seen[0].body, { ticket: "SECRET-TICKET" });
+  writeCredential(kept, claimed.credential);
+  // WHAT IS IN THE STORE IS THE CREDENTIAL AND NOT THE TICKET: the ticket is a live secret for a few minutes
+  // and it is spent, so keeping it would be keeping something with no use and one risk.
+  const text = kept.map.get(CREDENTIAL_KEY) ?? "";
+  assert(!text.includes("SECRET-TICKET"), "the ticket was kept: " + text);
+  assertEquals(readCredential(kept), claimed.credential);
+});
+
+Deno.test("credential: junk in the store is null, and a browser that will not write says so", () => {
+  const kept = store();
+  assertEquals(readCredential(kept), null);
+  kept.map.set(CREDENTIAL_KEY, "not json");
+  assertEquals(readCredential(kept), null);
+  kept.map.set(CREDENTIAL_KEY, JSON.stringify({ ...CREDENTIAL, lease: "loom-lease.v1.a.b" }));
+  assertEquals(readCredential(kept), null, "a MACHINE's lease is not a phone's credential");
+  kept.map.set(CREDENTIAL_KEY, JSON.stringify({ ...CREDENTIAL, clientId: "" }));
+  assertEquals(
+    readCredential(kept),
+    null,
+    "no client id is no credential: that is what a kick names",
+  );
+  // AND A STORE THAT REFUSES IS A FALSE, NOT A THROW: the page can say so and still work in this tab.
+  assertEquals(writeCredential(store({ refuse: true }), CREDENTIAL), false);
+  const throwing = store();
+  throwing.map.set(CREDENTIAL_KEY, "x");
+  clearCredential({
+    ...throwing,
+    removeItem: () => {
+      throw new Error("no");
+    },
+  });
+});
+
+Deno.test("credential: the renewal is asked for BEFORE the lease runs out, and with the account's cookie", async () => {
+  assert(!needsRenewal(CREDENTIAL, NOW), "a fresh lease is not renewed");
+  assert(needsRenewal(CREDENTIAL, CREDENTIAL.exp - 60_000), "a lease about to die is renewed");
+  assert(!isExpired(CREDENTIAL, NOW));
+  assert(
+    isExpired(CREDENTIAL, CREDENTIAL.exp),
+    "at the instant it dies it is dead, exactly as the relay says",
+  );
+  const next = { ...CREDENTIAL, exp: CREDENTIAL.exp + 15 * 60 * 1000 };
+  const scripted = fetcher([{
+    status: 200,
+    body: { lease: next.lease, deviceId: DEVICE, clientId: next.clientId, exp: next.exp },
+  }]);
+  const renewed = await renewCredential({ credential: CREDENTIAL, fetch: scripted.call });
+  assert(renewed.ok);
+  assertEquals(renewed.credential.exp, next.exp);
+  assertEquals(scripted.seen[0].url, ACCOUNT_ORIGIN + "/phone/lease");
+  assertEquals(scripted.seen[0].body, { clientId: CREDENTIAL.clientId });
+  assertEquals(
+    scripted.seen[0].credentials,
+    "include",
+    "a renewal is a request by a signed-in person",
+  );
+});
+
+Deno.test("credential: a kicked phone is TOLD so, and the refusal is not something to retry", async () => {
+  const scripted = fetcher([{
+    status: 403,
+    body: { message: "this phone was kicked from the account" },
+  }]);
+  const renewed = await renewCredential({ credential: CREDENTIAL, fetch: scripted.call });
+  assert(!renewed.ok);
+  assertEquals(renewed.failure.revoked, true);
+  // AND THE CREDENTIAL IS DROPPED, so the next boot does not dial with a statement the relay will refuse.
+  const kept = store();
+  writeCredential(kept, CREDENTIAL);
+  clearCredential(kept);
+  assertEquals(readCredential(kept), null);
+  // A SPENT TICKET IS REFUSED THE SAME WAY, and a network that never answered is not a revocation: the page
+  // retries one and not the other.
+  const spent = fetcher([{ status: 403, body: { message: "that ticket has already been used" } }]);
+  const claimed = await claimTicket({ ticket: "used", deviceId: DEVICE, fetch: spent.call });
+  assert(!claimed.ok);
+  const unreachable = await renewCredential({
+    credential: CREDENTIAL,
+    fetch: (() => Promise.reject(new Error("offline"))) as unknown as typeof fetch,
+  });
+  assert(!unreachable.ok);
+  assertEquals(unreachable.failure.revoked, false);
+});

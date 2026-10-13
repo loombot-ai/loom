@@ -1,4 +1,4 @@
-/* loom-relay-page-bundle build=9a904e0fa4a842a8 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
+/* loom-relay-page-bundle build=21096e19f8fefe88 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
 (() => {
   // relay/protocol.ts
   var PROTOCOL_VERSION = 1;
@@ -551,6 +551,8 @@
     aead;
     derive;
     pinned;
+    pinnedId;
+    deviceIdOf;
     window;
     key = null;
     sealedHigh = -1;
@@ -560,9 +562,11 @@
       this.aead = opts.aead;
       this.derive = opts.deriveKey;
       this.pinned = opts.pinnedDeviceKey ? opts.pinnedDeviceKey.slice() : null;
+      this.pinnedId = opts.pinnedDeviceId ?? null;
+      this.deviceIdOf = opts.deviceIdOf ?? null;
       this.window = opts.window ?? new NonceWindow();
-      if (this.role === "peer" && this.pinned === null) {
-        throw new RelayProtocolError("HANDSHAKE_UNPINNED", "a peer with no pinned device key would accept any device that reached it, which is the whole attack");
+      if (this.role === "peer" && this.pinned === null && (this.pinnedId === null || this.deviceIdOf === null)) {
+        throw new RelayProtocolError("HANDSHAKE_UNPINNED", "a peer with nothing pinned would accept any device that reached it, which is the whole attack");
       }
     }
     /** True once the handshake has given this end a key. Nothing may be sealed before that. */
@@ -607,8 +611,7 @@
         });
       }
       const hello = decodeHello(bytes);
-      const pinned = this.pinned;
-      if (pinned !== null && hex(pinned) !== hex(hello.deviceKey)) {
+      if (!this.helloIsThePinnedDevice(hello)) {
         throw new RelayProtocolError("HANDSHAKE_UNPINNED", "that is not the device this end pinned; a relay, an account or anyone else in the middle is exactly who this refuses");
       }
       if (this.window.has(hello.nonce)) {
@@ -616,6 +619,19 @@
       }
       this.window.remember(hello.nonce);
       this.establish(bytes.slice());
+    }
+    /**
+     * WHETHER THIS HELLO IS THE PINNED DEVICE'S, by the key or by the id that key makes - and exactly one of the
+     * two is set (the constructor refuses a peer with neither).
+     *
+     * THE ID IS NOT A WEAKER PIN: `deviceIdOf` is the id derivation `admission.ts` uses to name a device at all,
+     * so a device can only pass this by presenting a key whose hash is the id - which is the real device's key,
+     * because finding another one is a preimage search.
+     */
+    helloIsThePinnedDevice(hello) {
+      if (this.pinned !== null) return hex(this.pinned) === hex(hello.deviceKey);
+      if (this.pinnedId === null || this.deviceIdOf === null) return false;
+      return this.deviceIdOf(hello.deviceKey) === this.pinnedId;
     }
     /**
      * A sealed frame's bytes. The nonce comes from `frame.counter` and this end's role - and a counter this
@@ -872,96 +888,11 @@
     if (lease) offered.push(lease);
     return offered;
   }
-
-  // relay/lease.ts
-  var LEASE_PREFIX = "loom-lease.";
-  var LEASE_VERSION = "v1";
-  function unb64url(s) {
-    if (s.length === 0 || s.length % 4 === 1) return null;
-    if (!/^[A-Za-z0-9_-]+$/.test(s)) return null;
-    const pad = s.replaceAll("-", "+").replaceAll("_", "/") + "=".repeat((4 - s.length % 4) % 4);
-    try {
-      const raw = atob(pad);
-      const out = new Uint8Array(raw.length);
-      for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
-      return out;
-    } catch {
-      return null;
-    }
-  }
-  function parseLease(wire) {
-    if (typeof wire !== "string" || !wire.startsWith(LEASE_PREFIX)) return null;
-    const parts = wire.slice(LEASE_PREFIX.length).split(".");
-    if (parts.length !== 3) return null;
-    const [version, payloadB64, sigB64] = parts;
-    if (version !== LEASE_VERSION) return null;
-    const payload = unb64url(payloadB64);
-    const signature = unb64url(sigB64);
-    if (!payload || !signature || signature.length !== 64) return null;
-    let raw;
-    try {
-      raw = JSON.parse(new TextDecoder().decode(payload));
-    } catch {
-      return null;
-    }
-    if (typeof raw !== "object" || raw === null) return null;
-    const o = raw;
-    if (o.v !== LEASE_VERSION) return null;
-    if (typeof o.account !== "string" || o.account.length === 0) return null;
-    if (typeof o.deviceId !== "string" || !/^[0-9a-f]{32}$/.test(o.deviceId)) return null;
-    if (typeof o.exp !== "number" || !Number.isFinite(o.exp) || !Number.isInteger(o.exp)) return null;
-    return {
-      payload,
-      signature,
-      fields: {
-        account: o.account,
-        deviceId: o.deviceId,
-        exp: o.exp
-      }
-    };
-  }
-  function usableLease(lease, deviceId, now) {
-    if (!lease) return null;
-    const parsed = parseLease(lease);
-    if (!parsed) return null;
-    if (parsed.fields.deviceId !== deviceId) return null;
-    if (!(parsed.fields.exp > now)) return null;
-    return lease;
-  }
-
-  // relay/device_url.ts
-  function deviceIdInUrl(url) {
-    let parts;
-    try {
-      parts = new URL(url).pathname.split("/");
-    } catch {
-      return null;
-    }
-    if (parts.length >= 3 && parts[0] === "" && parts[1] === "d" && parts[2] !== "") {
-      return parts[2].toLowerCase();
-    }
-    return null;
-  }
-  function urlNaming(url, id) {
-    const parsed = new URL(url);
-    const parts = parsed.pathname.split("/");
-    if (deviceIdInUrl(url) !== null) {
-      parts[2] = id;
-      parsed.pathname = parts.join("/");
-    } else {
-      parsed.pathname = "/d/" + id + "/device";
-    }
-    return parsed.toString();
-  }
-  async function idMismatch(url, deviceKey) {
-    const named = deviceIdInUrl(url);
-    const belongs = await deviceIdOfKey(deviceKey);
-    if (named === belongs) return null;
-    return {
-      named,
-      belongs,
-      corrected: urlNaming(url, belongs)
-    };
+  function clientLeaseProtocols(lease) {
+    return [
+      RELAY_SUBPROTOCOL,
+      lease
+    ];
   }
 
   // deno:https://jsr.io/@noble/ciphers/2.4.0/src/utils.ts
@@ -2167,6 +2098,307 @@
   function browserKeyFromTranscript(transcript) {
     return hkdf(sha256, transcript, new Uint8Array(0), KEY_INFO, BROWSER_KEY_BYTES);
   }
+  function browserDeviceIdOfKey(deviceKey) {
+    if (deviceKey.length !== 32) return null;
+    const token = hkdf(sha256, deviceKey, new Uint8Array(0), ADMISSION_INFO, ADMISSION_TOKEN_BYTES);
+    let out = "";
+    for (const byte of sha256(token)) out += byte.toString(16).padStart(2, "0");
+    return out.slice(0, DEVICE_ID_HEX_DIGITS);
+  }
+
+  // relay/lease.ts
+  var LEASE_PREFIX = "loom-lease.";
+  var LEASE_VERSION = "v1";
+  function unb64url(s) {
+    if (s.length === 0 || s.length % 4 === 1) return null;
+    if (!/^[A-Za-z0-9_-]+$/.test(s)) return null;
+    const pad = s.replaceAll("-", "+").replaceAll("_", "/") + "=".repeat((4 - s.length % 4) % 4);
+    try {
+      const raw = atob(pad);
+      const out = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+      return out;
+    } catch {
+      return null;
+    }
+  }
+  function splitWire(wire, prefix) {
+    if (typeof wire !== "string" || !wire.startsWith(prefix)) return null;
+    const parts = wire.slice(prefix.length).split(".");
+    if (parts.length !== 3) return null;
+    const [version, payloadB64, sigB64] = parts;
+    if (version !== LEASE_VERSION) return null;
+    const payload = unb64url(payloadB64);
+    const signature = unb64url(sigB64);
+    if (!payload || !signature || signature.length !== 64) return null;
+    let raw;
+    try {
+      raw = JSON.parse(new TextDecoder().decode(payload));
+    } catch {
+      return null;
+    }
+    if (typeof raw !== "object" || raw === null) return null;
+    const o = raw;
+    if (o.v !== LEASE_VERSION) return null;
+    return {
+      payload,
+      signature,
+      fields: o
+    };
+  }
+  function commonFields(o) {
+    if (typeof o.account !== "string" || o.account.length === 0) return null;
+    if (typeof o.deviceId !== "string" || !/^[0-9a-f]{32}$/.test(o.deviceId)) return null;
+    if (typeof o.exp !== "number" || !Number.isFinite(o.exp) || !Number.isInteger(o.exp)) return null;
+    return {
+      account: o.account,
+      deviceId: o.deviceId,
+      exp: o.exp
+    };
+  }
+  function parseLease(wire) {
+    const split2 = splitWire(wire, LEASE_PREFIX);
+    if (!split2) return null;
+    const fields = commonFields(split2.fields);
+    if (!fields) return null;
+    return {
+      payload: split2.payload,
+      signature: split2.signature,
+      fields
+    };
+  }
+  function usableLease(lease, deviceId, now) {
+    const parsed = parseLease(lease);
+    if (!parsed) return null;
+    if (parsed.fields.deviceId !== deviceId) return null;
+    if (!(parsed.fields.exp > now)) return null;
+    return lease;
+  }
+
+  // relay/peer/credential.ts
+  var ACCOUNT_ORIGIN = "https://loombot.ai";
+  var CREDENTIAL_KEY = "loom-relay-credential";
+  var RENEW_BEFORE_MS = 2 * 60 * 1e3;
+  function deviceIdInPath(pathname) {
+    const parts = pathname.split("/").filter((part) => part !== "");
+    if (parts.length !== 1) return null;
+    return /^[a-z0-9-]{1,63}$/.test(parts[0]) ? parts[0] : null;
+  }
+  function ticketFromSearch(search) {
+    const value = new URLSearchParams(search).get("ticket");
+    return value === null || value.trim() === "" ? null : value.trim();
+  }
+  function readCredential(store) {
+    let text = null;
+    try {
+      text = store.getItem(CREDENTIAL_KEY);
+    } catch {
+      return null;
+    }
+    if (text === null || text === "") return null;
+    let raw;
+    try {
+      raw = JSON.parse(text);
+    } catch {
+      return null;
+    }
+    if (typeof raw !== "object" || raw === null) return null;
+    const o = raw;
+    if (typeof o.deviceId !== "string" || o.deviceId === "") return null;
+    if (typeof o.clientId !== "string" || o.clientId === "") return null;
+    if (typeof o.lease !== "string" || !o.lease.startsWith("loom-client.")) return null;
+    if (typeof o.exp !== "number" || !Number.isFinite(o.exp)) return null;
+    return {
+      deviceId: o.deviceId,
+      clientId: o.clientId,
+      lease: o.lease,
+      exp: o.exp
+    };
+  }
+  function writeCredential(store, credential) {
+    try {
+      store.setItem(CREDENTIAL_KEY, JSON.stringify(credential));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  function clearCredential(store) {
+    try {
+      if (typeof store.removeItem === "function") store.removeItem(CREDENTIAL_KEY);
+      else store.setItem(CREDENTIAL_KEY, "");
+    } catch {
+    }
+  }
+  function isExpired(credential, now) {
+    return !(credential.exp > now);
+  }
+  function needsRenewal(credential, now) {
+    return credential.exp - now <= RENEW_BEFORE_MS;
+  }
+  function failureFrom(status, body) {
+    const said = typeof body.message === "string" ? body.message : "";
+    if (status === 401) {
+      return {
+        why: said === "" ? "the account does not know this browser: sign in there once" : said,
+        revoked: false
+      };
+    }
+    if (status === 403) {
+      return {
+        why: said === "" ? "the account refused this phone" : said,
+        revoked: true
+      };
+    }
+    return {
+      why: said === "" ? "the account answered " + status : said,
+      revoked: false
+    };
+  }
+  function credentialFrom(body, deviceIdFallback) {
+    if (typeof body.lease !== "string" || !body.lease.startsWith("loom-client.")) return null;
+    if (typeof body.exp !== "number" || !Number.isFinite(body.exp)) return null;
+    if (typeof body.clientId !== "string" || body.clientId === "") return null;
+    const deviceId = typeof body.deviceId === "string" && body.deviceId !== "" ? body.deviceId : deviceIdFallback;
+    if (deviceId === "") return null;
+    return {
+      deviceId,
+      clientId: body.clientId,
+      lease: body.lease,
+      exp: body.exp
+    };
+  }
+  async function claimTicket(opts) {
+    const origin = opts.accountOrigin ?? ACCOUNT_ORIGIN;
+    let answer;
+    try {
+      answer = await opts.fetch(origin + "/phone/ticket", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          ticket: opts.ticket
+        })
+      });
+    } catch (err) {
+      return {
+        ok: false,
+        failure: {
+          why: "the account could not be reached: " + describe(err),
+          revoked: false
+        }
+      };
+    }
+    const body = await readAnswer(answer);
+    if (!answer.ok) return {
+      ok: false,
+      failure: failureFrom(answer.status, body)
+    };
+    const credential = credentialFrom(body, opts.deviceId ?? "");
+    if (credential === null) {
+      return {
+        ok: false,
+        failure: {
+          why: "the account answered without a credential",
+          revoked: false
+        }
+      };
+    }
+    return {
+      ok: true,
+      credential
+    };
+  }
+  async function renewCredential(opts) {
+    const origin = opts.accountOrigin ?? ACCOUNT_ORIGIN;
+    let answer;
+    try {
+      answer = await opts.fetch(origin + "/phone/lease", {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          clientId: opts.credential.clientId
+        })
+      });
+    } catch (err) {
+      return {
+        ok: false,
+        failure: {
+          why: "the account could not be reached: " + describe(err),
+          revoked: false
+        }
+      };
+    }
+    const body = await readAnswer(answer);
+    if (!answer.ok) return {
+      ok: false,
+      failure: failureFrom(answer.status, body)
+    };
+    const credential = credentialFrom(body, opts.credential.deviceId);
+    if (credential === null) {
+      return {
+        ok: false,
+        failure: {
+          why: "the account answered without a credential",
+          revoked: false
+        }
+      };
+    }
+    return {
+      ok: true,
+      credential
+    };
+  }
+  async function readAnswer(answer) {
+    try {
+      const parsed = await answer.json();
+      return parsed !== null && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  function describe(err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+
+  // relay/device_url.ts
+  function deviceIdInUrl(url) {
+    let parts;
+    try {
+      parts = new URL(url).pathname.split("/");
+    } catch {
+      return null;
+    }
+    if (parts.length >= 3 && parts[0] === "" && parts[1] === "d" && parts[2] !== "") {
+      return parts[2].toLowerCase();
+    }
+    return null;
+  }
+  function urlNaming(url, id) {
+    const parsed = new URL(url);
+    const parts = parsed.pathname.split("/");
+    if (deviceIdInUrl(url) !== null) {
+      parts[2] = id;
+      parsed.pathname = parts.join("/");
+    } else {
+      parsed.pathname = "/d/" + id + "/device";
+    }
+    return parsed.toString();
+  }
+  async function idMismatch(url, deviceKey) {
+    const named = deviceIdInUrl(url);
+    const belongs = await deviceIdOfKey(deviceKey);
+    if (named === belongs) return null;
+    return {
+      named,
+      belongs,
+      corrected: urlNaming(url, belongs)
+    };
+  }
 
   // relay/clock.ts
   var GuardedClock = class {
@@ -2376,6 +2608,8 @@
       aead: opts.aead,
       deriveKey: opts.deriveKey,
       pinnedDeviceKey: opts.pinnedDeviceKey,
+      pinnedDeviceId: opts.pinnedDeviceId,
+      deviceIdOf: opts.deviceIdOf,
       window
     });
   }
@@ -2462,7 +2696,7 @@
         this.transport.dial(this.url, this.protocols, this);
       } catch (err) {
         this.why = "this browser would not open the connection";
-        this.log("dial failed: " + describe(err));
+        this.log("dial failed: " + describe2(err));
         this.closed();
       }
     }
@@ -2641,7 +2875,7 @@
     }
     note(err) {
       if (err instanceof RelayProtocolError) this.log(refusalLine(err, err.streamId));
-      else this.log("refused " + describe(err));
+      else this.log("refused " + describe2(err));
     }
   };
   function webSocketTransport(Socket2 = WebSocket) {
@@ -2685,7 +2919,7 @@
         return "the link was refused (" + err.code + ")";
     }
   }
-  function describe(err) {
+  function describe2(err) {
     return err instanceof Error ? err.name : typeof err;
   }
 
@@ -3572,7 +3806,7 @@
   };
 
   // relay/peer/build_id.ts
-  var WORKER_BUILD = "9a904e0fa4a842a8";
+  var WORKER_BUILD = "21096e19f8fefe88";
 
   // relay/peer_key.ts
   var KEY_DB = "loomd";
@@ -3972,7 +4206,7 @@
       });
       await container.ready;
     } catch (err) {
-      throw new Error(NO_WORKER + " (" + describe2(err) + ")");
+      throw new Error(NO_WORKER + " (" + describe3(err) + ")");
     }
     if (!await sameBuild(container)) {
       await new Promise((resolve, reject) => {
@@ -4064,7 +4298,7 @@
       if (!cancelled) {
         port.postMessage({
           t: "error",
-          why: describe2(err)
+          why: describe3(err)
         });
         if (req.dest === "script") held.lostScript = true;
         else if (!framed) held.pageAsks++;
@@ -4164,7 +4398,30 @@
     }
     const offered = usableLease(pairing.lease, deviceIdInUrl(pairing.url) ?? "", Date.now());
     const protocols = admissionProtocols(await admissionToken(decodeKey(pairing.deviceKey)), offered);
-    const origin = relayOrigin(pairing.url);
+    dial({
+      url: peerUrl(pairing.url),
+      origin: relayOrigin(pairing.url),
+      protocols,
+      pinnedDeviceId: deviceIdInUrl(pairing.url) ?? "",
+      pinnedDeviceKey: decodeKey(pairing.deviceKey)
+    });
+  }
+  function startWithCredential(credential) {
+    dial({
+      url: relaySocketUrl(location.origin, credential.deviceId),
+      origin: location.origin,
+      protocols: clientLeaseProtocols(credential.lease),
+      pinnedDeviceId: credential.deviceId,
+      pinnedDeviceKey: null
+    });
+  }
+  function relaySocketUrl(origin, deviceId) {
+    const socket = origin.startsWith("https:") ? "wss:" + origin.slice("https:".length) : "ws:" + origin.slice("http:".length);
+    return socket + "/d/" + deviceId + "/panel";
+  }
+  function dial(door) {
+    const protocols = door.protocols;
+    const origin = door.origin;
     const jar = cookieJar();
     const held = {
       client: null,
@@ -4194,13 +4451,19 @@
     held.tunnel = tunnel;
     const realSocket = WebSocket;
     const client = new PeerClient({
-      url: peerUrl(pairing.url),
+      url: door.url,
       transport: webSocketTransport(realSocket),
       protocols,
       session: peerSessions({
         aead: browserAead(),
         deriveKey: browserKeyFromTranscript,
-        pinnedDeviceKey: decodeKey(pairing.deviceKey)
+        // ONE PIN OR THE OTHER, never both: the key a paired phone holds, or the ID a credential names.
+        ...door.pinnedDeviceKey === null ? {
+          pinnedDeviceId: door.pinnedDeviceId,
+          deviceIdOf: browserDeviceIdOfKey
+        } : {
+          pinnedDeviceKey: door.pinnedDeviceKey
+        }
       }),
       handler: tunnel,
       onLinkLost: (why) => tunnel.lost(why),
@@ -4256,7 +4519,7 @@
     };
     client.connect();
     void controlledByWorker(held).catch((err) => {
-      held.unavailable = describe2(err);
+      held.unavailable = describe3(err);
       client.stop();
       draw(held);
     });
@@ -4266,7 +4529,7 @@
     const here = location.pathname + location.search;
     return here === "/" || here === "/index.html" || here === "" ? HOME : here;
   }
-  function describe2(err) {
+  function describe3(err) {
     return err instanceof Error ? err.message : String(err);
   }
   function showForm(message, bad = true) {
@@ -4291,7 +4554,7 @@
       try {
         pairing = parsePairing(text);
       } catch (err) {
-        refuse2(err instanceof PairingError ? err.message : describe2(err));
+        refuse2(err instanceof PairingError ? err.message : describe3(err));
         return;
       }
       void (async () => {
@@ -4308,7 +4571,7 @@
         try {
           await savePairing(store, pairing);
         } catch (err) {
-          refuse2("This browser would not store it: " + describe2(err));
+          refuse2("This browser would not store it: " + describe3(err));
           return;
         }
         if (page.form !== null) page.form.hidden = true;
@@ -4317,9 +4580,68 @@
       })();
     });
   }
+  function phoneStore() {
+    const raw = globals()["localStorage"];
+    if (raw === void 0 || raw === null) return null;
+    if (typeof raw.getItem !== "function" || typeof raw.setItem !== "function") return null;
+    return raw;
+  }
+  function pageFetch() {
+    return (...args) => fetch(...args);
+  }
+  async function heldCredential() {
+    const store = phoneStore();
+    if (store === null) return null;
+    let credential = readCredential(store);
+    if (credential === null) return null;
+    if (isExpired(credential, Date.now())) {
+      clearCredential(store);
+      return null;
+    }
+    if (needsRenewal(credential, Date.now())) {
+      const renewed = await renewCredential({
+        credential,
+        fetch: pageFetch()
+      });
+      if (renewed.ok) {
+        credential = renewed.credential;
+        if (!writeCredential(store, credential)) say(WILL_NOT_STORE, true);
+      } else if (renewed.failure.revoked) {
+        clearCredential(store);
+        return null;
+      } else {
+        say(renewed.failure.why, true);
+      }
+    }
+    return credential;
+  }
+  var WILL_NOT_STORE = "This browser will not keep the phone's credential: it lasts only while this page stays open.";
   async function boot() {
     wireForm();
     if (workerContainer() === void 0) limit(NO_WORKER);
+    const ticket = ticketFromSearch(location.search);
+    if (ticket !== null) {
+      const claimed = await claimTicket({
+        ticket,
+        deviceId: deviceIdInPath(location.pathname),
+        fetch: pageFetch()
+      });
+      if (!claimed.ok) {
+        showForm(claimed.failure.why);
+        return;
+      }
+      const store = phoneStore();
+      if (store === null || !writeCredential(store, claimed.credential)) say(WILL_NOT_STORE, true);
+      history.replaceState(null, "", location.pathname);
+      startWithCredential(claimed.credential);
+      return;
+    }
+    const credential = await heldCredential();
+    if (credential !== null) {
+      history.replaceState(null, "", location.pathname);
+      startWithCredential(credential);
+      return;
+    }
     let pairing;
     try {
       pairing = await readPairing(indexedDB);

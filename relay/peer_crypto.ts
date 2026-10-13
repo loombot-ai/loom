@@ -17,6 +17,7 @@
 // A HANDSHAKE TRANSCRIPT IS IN HERE, so the two derivations must agree exactly: the device derives the key
 // from the hello it encoded, the peer from the bytes as they arrived (`Session.acceptHello`), and a
 // different HKDF would make every frame fail its tag with no way to tell why.
+import { ADMISSION_INFO, ADMISSION_TOKEN_BYTES, DEVICE_ID_HEX_DIGITS } from "./admission.ts";
 import { chacha20poly1305 } from "@noble/ciphers/chacha.js";
 import { hkdf } from "@noble/hashes/hkdf.js";
 import { sha256 } from "@noble/hashes/sha2.js";
@@ -62,4 +63,26 @@ export function browserAead(): Aead {
  */
 export function browserKeyFromTranscript(transcript: Uint8Array): Uint8Array {
   return hkdf(sha256, transcript, new Uint8Array(0), KEY_INFO, BROWSER_KEY_BYTES);
+}
+
+/**
+ * THE DEVICE ID A KEY MAKES, SYNCHRONOUSLY - and it is here, beside the other synchronous primitive, for the
+ * same reason: `admission.ts` derives the same value through `crypto.subtle`, which is ASYNC ONLY, and the
+ * peer's hello is compared on the frame path (`Session.acceptHello`), where nothing can be awaited.
+ *
+ * SO THE PHONE CAN PIN BY ID RATHER THAN BY KEY, which is what lets it work without holding the device key at
+ * all: its relay credential (a client lease) names one device, and this is how it checks that the device which
+ * greeted it really is that one. A different device cannot pass - it would have to present a key whose hash is
+ * this id.
+ *
+ * THE TWO IMPLEMENTATIONS ARE PINNED TO EACH OTHER BY A TEST (`tests/relay_peer_crypto_test.ts`), on random
+ * keys and on RFC 5869's, exactly as this file's HKDF is pinned to node's. The info string and both lengths
+ * come from `admission.ts` so that only the PRIMITIVE can differ, never the rule.
+ */
+export function browserDeviceIdOfKey(deviceKey: Uint8Array): string | null {
+  if (deviceKey.length !== 32) return null;
+  const token = hkdf(sha256, deviceKey, new Uint8Array(0), ADMISSION_INFO, ADMISSION_TOKEN_BYTES);
+  let out = "";
+  for (const byte of sha256(token)) out += byte.toString(16).padStart(2, "0");
+  return out.slice(0, DEVICE_ID_HEX_DIGITS);
 }

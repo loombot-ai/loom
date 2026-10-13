@@ -7,11 +7,14 @@
 //
 // ADMISSION IS DECIDED HERE AND NOT IN THE OBJECT, for one reason: a stranger who is refused must cost
 // nothing. `env.RELAY_DEVICE.get(...)` is what wakes an object, so the check sits in front of it and a
-// request for a made-up id is one hash and a 403, with no object created, woken or billed. It applies to
-// BOTH roles - a device (`/device`) and a browser (anything else) offer the same token, because both hold
-// the device's key - so the one question asked is "does this handshake's token hash to this id", and
-// whether the caller is a phone or a device is not part of it. `relay/admission.ts` is the rule, and this
-// file only places it.
+// request for a made-up id is one hash and a 403, with no object created, woken or billed.
+//
+// TWO CREDENTIALS, ONE DOOR EACH, and that is the whole split below. The device's own path
+// (`/d/<id>/device`) is UNCHANGED: it proves it holds the device key (`admits`, `relay/admission.ts`) and
+// offers a MACHINE lease. EVERY OTHER PATH IS A PHONE'S, and a phone proves itself with a CLIENT lease -
+// signed by the same account key under its own prefix, naming the device in the path - so a phone no longer
+// needs the device key, and the device key never leaves the machine. `relay/lease.ts` is both formats, and
+// this file only decides which one a path asks for.
 //
 // What is left is a handshake from a holder of the key, and it is routed by ONE lookup:
 // `idFromName(deviceId)`. That IS the routing table - there is no index, no registry and no row anywhere
@@ -20,8 +23,8 @@
 // is not dialled in is still a valid name with an object behind it; the object is what says "no device
 // here" (503), since the edge cannot know it without asking.
 import { admits } from "../admission.ts";
-import { isUpgrade, routeOf } from "./routing.ts";
-import { leaseOffered, verifyLease } from "../lease.ts";
+import { isDevicePath, isUpgrade, routeOf } from "./routing.ts";
+import { clientLeaseOffered, leaseOffered, verifyClientLease, verifyLease } from "../lease.ts";
 import { note, refusal } from "./say.ts";
 import type { RelayEnv } from "./workerd.ts";
 
@@ -40,30 +43,45 @@ export default {
       note("refused NOT_AN_UPGRADE");
       return refusal(426, "this relay moves WebSockets only");
     }
-    // Missing, malformed, another device's, and two tokens are ONE answer, so a refusal is not a question
-    // anyone can probe. The body names the rule and quotes nothing the client sent.
-    if (!await admits(route.id, request.headers.get("sec-websocket-protocol"))) {
-      note("refused NOT_ADMITTED");
-      return refusal(403, "this relay admits only holders of the device's key");
+    // THE DEVICE'S DOOR, and NOTHING BELOW THIS CHANGED with the arrival of client leases: missing,
+    // malformed, another device's and two tokens are ONE answer, so a refusal is not a question anyone can
+    // probe. The body names the rule and quotes nothing the client sent.
+    const protocols = request.headers.get("sec-websocket-protocol");
+    if (isDevicePath(route.path)) {
+      if (!await admits(route.id, protocols)) {
+        note("refused NOT_ADMITTED");
+        return refusal(403, "this relay admits only holders of the device's key");
+      }
+      // ENTITLEMENT, AND IT SITS HERE FOR THE SAME REASON ADMISSION DOES: `env.RELAY_DEVICE.get(...)` is
+      // what wakes an object, so a device with no lease must cost nothing - one offline signature check and
+      // a 403, with the object never created, woken or billed.
+      //
+      // THIS REFUSAL IS ALLOWED TO SAY MORE THAN THE ONE ABOVE, and that asymmetry is deliberate: a caller
+      // that reached this line has ALREADY PROVED IT HOLDS THE DEVICE KEY, so telling it "no subscription
+      // for this device" tells a stranger nothing - it is a sentence for the person holding the phone, who
+      // otherwise sees only "cannot connect" and has nothing to act on. The body still quotes nothing.
+      if (!await verifyLease(env.LEASE_PUBLIC_KEY, leaseOffered(protocols), route.id, Date.now())) {
+        note("refused NOT_ENTITLED");
+        return refusal(403, "this device has no relay subscription");
+      }
+      return env.RELAY_DEVICE.get(env.RELAY_DEVICE.idFromName(route.id)).fetch(request);
     }
-    // ENTITLEMENT, AND IT SITS HERE FOR THE SAME REASON ADMISSION DOES: `env.RELAY_DEVICE.get(...)` is what
-    // wakes an object, so a device with no lease must cost nothing - one offline signature check and a 403,
-    // with the object never created, woken or billed.
+    // EVERY OTHER PATH IS A PHONE'S, and ONE check admits it: a client lease, signed for THIS device, that
+    // has not run out. There is no admission token to look for and no device key to derive one from - the
+    // phone never had to hold it - and the sentence below is the only thing a refused phone is told.
     //
-    // THIS REFUSAL IS ALLOWED TO SAY MORE THAN THE ONE ABOVE, and that asymmetry is deliberate: a caller that
-    // reached this line has ALREADY PROVED IT HOLDS THE DEVICE KEY, so telling it "no subscription for this
-    // device" tells a stranger nothing - it is a sentence for the person holding the phone, who otherwise sees
-    // only "cannot connect" and has nothing to act on. The body still quotes nothing the caller sent.
+    // A REVOKED PHONE IS REFUSED BY EXPIRY AND NOT BY A LOOKUP: the account stops renewing the `clientId`,
+    // so the lease in the phone's hand runs out - minutes later - and this line is what it meets.
     if (
-      !await verifyLease(
+      !await verifyClientLease(
         env.LEASE_PUBLIC_KEY,
-        leaseOffered(request.headers.get("sec-websocket-protocol")),
+        clientLeaseOffered(protocols),
         route.id,
         Date.now(),
       )
     ) {
       note("refused NOT_ENTITLED");
-      return refusal(403, "this device has no relay subscription");
+      return refusal(403, "this phone has no client lease for this device");
     }
     return env.RELAY_DEVICE.get(env.RELAY_DEVICE.idFromName(route.id)).fetch(request);
   },

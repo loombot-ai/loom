@@ -942,8 +942,20 @@ export interface SessionOptions {
   aead: Aead;
   /** HKDF over the handshake's DH outputs, in the real thing. Injected: see `Aead` for why. */
   deriveKey: (transcript: Uint8Array) => Uint8Array;
-  /** The peer's pinned device key. Required on the peer side, and it is the whole of identity here. */
+  /**
+   * ONE OF THE TWO PINS, AND A PEER NEEDS EXACTLY ONE. `pinnedDeviceKey` is the key itself, for a holder that
+   * has it - a phone handed the machine's line. `pinnedDeviceId` is the ID that key makes, for a holder that
+   * does NOT have it: a phone holding only a client lease, which names a device and never a key. Pinning by id
+   * is as strong as pinning by key (an id is a hash of one, so a different device cannot present a key whose id
+   * is this one without finding a preimage), and it is what lets the phone work without the device key at all.
+   *
+   * `deviceIdOf` IS INJECTED because the derivation is ASYNCHRONOUS in WebCrypto (`admission.ts`) and this file
+   * has no host primitives on purpose - `acceptHello` compares on the frame path and cannot await. The phone
+   * passes the synchronous implementation in `peer_crypto.ts`, and a test pins the two to each other.
+   */
   pinnedDeviceKey?: Uint8Array;
+  pinnedDeviceId?: string;
+  deviceIdOf?: (deviceKey: Uint8Array) => string | null;
   /** Shared with the other sessions of one peer, so a replay is remembered across connections. */
   window?: NonceWindow;
 }
@@ -969,6 +981,8 @@ export class Session {
   private readonly aead: Aead;
   private readonly derive: (transcript: Uint8Array) => Uint8Array;
   private readonly pinned: Uint8Array | null;
+  private readonly pinnedId: string | null;
+  private readonly deviceIdOf: ((deviceKey: Uint8Array) => string | null) | null;
   private readonly window: NonceWindow;
   private key: Uint8Array | null = null;
   private sealedHigh = -1;
@@ -979,11 +993,16 @@ export class Session {
     this.aead = opts.aead;
     this.derive = opts.deriveKey;
     this.pinned = opts.pinnedDeviceKey ? opts.pinnedDeviceKey.slice() : null;
+    this.pinnedId = opts.pinnedDeviceId ?? null;
+    this.deviceIdOf = opts.deviceIdOf ?? null;
     this.window = opts.window ?? new NonceWindow();
-    if (this.role === "peer" && this.pinned === null) {
+    if (
+      this.role === "peer" && this.pinned === null &&
+      (this.pinnedId === null || this.deviceIdOf === null)
+    ) {
       throw new RelayProtocolError(
         "HANDSHAKE_UNPINNED",
-        "a peer with no pinned device key would accept any device that reached it, which is the whole attack",
+        "a peer with nothing pinned would accept any device that reached it, which is the whole attack",
       );
     }
   }
@@ -1035,8 +1054,7 @@ export class Session {
       });
     }
     const hello = decodeHello(bytes);
-    const pinned = this.pinned;
-    if (pinned !== null && hex(pinned) !== hex(hello.deviceKey)) {
+    if (!this.helloIsThePinnedDevice(hello)) {
       throw new RelayProtocolError(
         "HANDSHAKE_UNPINNED",
         "that is not the device this end pinned; a relay, an account or anyone else in the middle is exactly who this refuses",
@@ -1051,6 +1069,20 @@ export class Session {
     }
     this.window.remember(hello.nonce);
     this.establish(bytes.slice());
+  }
+
+  /**
+   * WHETHER THIS HELLO IS THE PINNED DEVICE'S, by the key or by the id that key makes - and exactly one of the
+   * two is set (the constructor refuses a peer with neither).
+   *
+   * THE ID IS NOT A WEAKER PIN: `deviceIdOf` is the id derivation `admission.ts` uses to name a device at all,
+   * so a device can only pass this by presenting a key whose hash is the id - which is the real device's key,
+   * because finding another one is a preimage search.
+   */
+  private helloIsThePinnedDevice(hello: DeviceHello): boolean {
+    if (this.pinned !== null) return hex(this.pinned) === hex(hello.deviceKey);
+    if (this.pinnedId === null || this.deviceIdOf === null) return false;
+    return this.deviceIdOf(hello.deviceKey) === this.pinnedId;
   }
 
   /**

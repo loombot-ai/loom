@@ -33,6 +33,13 @@ export const LEASE_PREFIX = "loom-lease.";
 export const LEASE_VERSION = "v1";
 
 /**
+ * THE PHONE'S PREFIX, and the only thing on the wire that tells the two kinds of holder apart. `loom-lease.`
+ * names a MACHINE; `loom-client.` names ONE PHONE. The account signs both with the same key, the relay decides
+ * which one a path asks for (`relay/worker/index.ts`), and nothing else about the two formats differs.
+ */
+export const CLIENT_PREFIX = "loom-client.";
+
+/**
  * What a lease says. `exp` is WALL-CLOCK MILLISECONDS, the unit every stamp in this repository uses (`Date.now`).
  *
  * `account` is carried but the relay does not act on it: it exists so the statement itself names who it was issued
@@ -43,6 +50,18 @@ export interface Lease {
   deviceId: string;
   exp: number;
 }
+/**
+ * WHAT A PHONE'S LEASE SAYS: the account, the device and the expiry a machine's lease says, plus the id the
+ * ACCOUNT made up for this one phone. `clientId` exists for exactly one act - revoking this phone and leaving
+ * the machine alone - and it is the account that remembers the revocation: the relay stays a verifier with no
+ * registry, so a lease whose `clientId` was revoked is simply never renewed.
+ */
+export interface ClientLease {
+  account: string;
+  deviceId: string;
+  exp: number;
+  clientId: string;
+}
 
 /** THE WRITER BOTH SIDES SHARE. Field order is the format - see the banner. */
 export function leasePayload(lease: Lease): Uint8Array<ArrayBuffer> {
@@ -51,6 +70,20 @@ export function leasePayload(lease: Lease): Uint8Array<ArrayBuffer> {
     account: lease.account,
     deviceId: lease.deviceId,
     exp: lease.exp,
+  }));
+}
+/**
+ * THE WRITER FOR A PHONE'S LEASE. The same rule as above and the same version: the field order here is part
+ * of the format too (a pinned vector in `tests/relay_lease_test.ts` holds it), and `clientId` is LAST because
+ * the four shared semantics come first and the one extra field is appended rather than woven in.
+ */
+export function clientPayload(lease: ClientLease): Uint8Array<ArrayBuffer> {
+  return new TextEncoder().encode(JSON.stringify({
+    v: LEASE_VERSION,
+    account: lease.account,
+    deviceId: lease.deviceId,
+    exp: lease.exp,
+    clientId: lease.clientId,
   }));
 }
 
@@ -70,14 +103,25 @@ function unb64url(s: string): Uint8Array<ArrayBuffer> | null {
 }
 
 /**
- * A lease as it arrived, or null. JUNK IS NULL AND NOT AN EXCEPTION: the relay feeds this whatever a stranger
- * put in a subprotocol list, the same convention `admission.ts` follows for a token.
+ * A WIRE STRING TAKEN APART: the payload bytes AS THEY ARRIVED (which is what the signature covers, so there is
+ * no canonicalisation rule to get wrong), the signature, and the payload's own JSON. Null for anything that is
+ * not exactly one of these - a character outside base64url, a length no encoder produces, a version that does
+ * not match, junk in the payload.
+ *
+ * ONE SPLITTER FOR BOTH KINDS, and that is the point of the refactor: the machine's wire and the phone's differ
+ * in their PREFIX and in which fields the payload must carry, and in nothing else. `parseLease` and
+ * `parseClientLease` below are the two answers that differ, over this one reader.
  */
-export function parseLease(wire: string | null | undefined):
-  | { payload: Uint8Array<ArrayBuffer>; signature: Uint8Array<ArrayBuffer>; fields: Lease }
-  | null {
-  if (typeof wire !== "string" || !wire.startsWith(LEASE_PREFIX)) return null;
-  const parts = wire.slice(LEASE_PREFIX.length).split(".");
+function splitWire(
+  wire: string | null | undefined,
+  prefix: string,
+): {
+  payload: Uint8Array<ArrayBuffer>;
+  signature: Uint8Array<ArrayBuffer>;
+  fields: Record<string, unknown>;
+} | null {
+  if (typeof wire !== "string" || !wire.startsWith(prefix)) return null;
+  const parts = wire.slice(prefix.length).split(".");
   if (parts.length !== 3) return null;
   const [version, payloadB64, sigB64] = parts;
   if (version !== LEASE_VERSION) return null;
@@ -93,12 +137,49 @@ export function parseLease(wire: string | null | undefined):
   if (typeof raw !== "object" || raw === null) return null;
   const o = raw as Record<string, unknown>;
   if (o.v !== LEASE_VERSION) return null;
+  return { payload, signature, fields: o };
+}
+
+/** The three fields BOTH kinds of lease carry, or null when one is missing or the wrong shape. */
+function commonFields(
+  o: Record<string, unknown>,
+): { account: string; deviceId: string; exp: number } | null {
   if (typeof o.account !== "string" || o.account.length === 0) return null;
   if (typeof o.deviceId !== "string" || !/^[0-9a-f]{32}$/.test(o.deviceId)) return null;
   if (typeof o.exp !== "number" || !Number.isFinite(o.exp) || !Number.isInteger(o.exp)) return null;
-  return { payload, signature, fields: { account: o.account, deviceId: o.deviceId, exp: o.exp } };
+  return { account: o.account, deviceId: o.deviceId, exp: o.exp };
 }
 
+/**
+ * A MACHINE LEASE as it arrived, or null. JUNK IS NULL AND NOT AN EXCEPTION: the relay feeds this whatever a
+ * stranger put in a subprotocol list, the same convention `admission.ts` follows for a token.
+ */
+export function parseLease(wire: string | null | undefined):
+  | { payload: Uint8Array<ArrayBuffer>; signature: Uint8Array<ArrayBuffer>; fields: Lease }
+  | null {
+  const split = splitWire(wire, LEASE_PREFIX);
+  if (!split) return null;
+  const fields = commonFields(split.fields);
+  if (!fields) return null;
+  return { payload: split.payload, signature: split.signature, fields };
+}
+
+/**
+ * A PHONE'S LEASE as it arrived, or null. `clientId` must be there and must not be empty: it is what the
+ * account revokes and what its device list shows a phone by, so a client lease without one is a phone nobody
+ * could turn off - refused HERE, at the reader, rather than trusted to the issuer.
+ */
+export function parseClientLease(wire: string | null | undefined):
+  | { payload: Uint8Array<ArrayBuffer>; signature: Uint8Array<ArrayBuffer>; fields: ClientLease }
+  | null {
+  const split = splitWire(wire, CLIENT_PREFIX);
+  if (!split) return null;
+  const common = commonFields(split.fields);
+  if (!common) return null;
+  const clientId = split.fields.clientId;
+  if (typeof clientId !== "string" || clientId.length === 0) return null;
+  return { payload: split.payload, signature: split.signature, fields: { ...common, clientId } };
+}
 /** One imported key per distinct value, so a connection does not pay an import every time. */
 const keys = new Map<string, Promise<CryptoKey | null>>();
 
@@ -120,12 +201,31 @@ function verifyKey(publicKeyB64: string): Promise<CryptoKey | null> {
 }
 
 /**
- * THE ENTIRE ENTITLEMENT CHECK, offline: the signature holds, the lease names THIS device, and it has not expired.
- * Null means "no lease", and that covers a missing key, junk, a forgery, another device lease and an old one -
- * one answer for every refusal, so a refusal is not a question anyone can probe.
+ * THE SIGNATURE HALF, and it is shared: import the key once, check these exact bytes, and answer one way for
+ * every way it can fail (no key configured, a key that is not 32 bytes, a signature that does not hold).
  *
- * NO CONFIGURED KEY MEANS NO LEASES, deliberately: a deployment that forgot to set one refuses everybody rather
- * than admitting everybody, and the rig proves it.
+ * NO CONFIGURED KEY MEANS NO LEASES, deliberately: a deployment that forgot to set one refuses everybody
+ * rather than admitting everybody, and the rig proves it.
+ */
+async function signatureHolds(
+  publicKeyB64: string | undefined,
+  payload: Uint8Array<ArrayBuffer>,
+  signature: Uint8Array<ArrayBuffer>,
+): Promise<boolean> {
+  if (!publicKeyB64) return false;
+  const key = await verifyKey(publicKeyB64);
+  if (!key) return false;
+  try {
+    return await crypto.subtle.verify("Ed25519", key, signature, payload);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * THE ENTIRE ENTITLEMENT CHECK FOR A MACHINE, offline: the signature holds, the lease names THIS device, and
+ * it has not expired. Null means "no lease", and that covers a missing key, junk, a forgery, another device's
+ * lease and an old one - one answer for every refusal, so a refusal is not a question anyone can probe.
  */
 export async function verifyLease(
   publicKeyB64: string | undefined,
@@ -133,26 +233,37 @@ export async function verifyLease(
   deviceId: string,
   now: number,
 ): Promise<Lease | null> {
-  if (!publicKeyB64) return null;
   const parsed = parseLease(wire);
   if (!parsed) return null;
-  const key = await verifyKey(publicKeyB64);
-  if (!key) return null;
-  let ok = false;
-  try {
-    ok = await crypto.subtle.verify("Ed25519", key, parsed.signature, parsed.payload);
-  } catch {
-    return null;
-  }
-  if (!ok) return null;
+  if (!await signatureHolds(publicKeyB64, parsed.payload, parsed.signature)) return null;
   if (parsed.fields.deviceId !== deviceId) return null;
   if (!(parsed.fields.exp > now)) return null;
   return parsed.fields;
 }
 
 /**
- * WHICH LEASE MAY BE OFFERED, decided the same way on both clients - the machine and the phone - because
- * they are the same kind of holder and a second spelling of this rule is a second thing to get wrong.
+ * THE SAME CHECK FOR A PHONE, and the SAME KEY: the account signs both kinds with one private key, the relay
+ * verifies both with one public key, and a client lease is no easier to forge than a machine's - only easier
+ * to STOP, because the account remembers the `clientId` and simply stops renewing it.
+ *
+ * `deviceId` is the id IN THE PATH, so a phone's lease is useless on another device: it names one.
+ */
+export async function verifyClientLease(
+  publicKeyB64: string | undefined,
+  wire: string | null | undefined,
+  deviceId: string,
+  now: number,
+): Promise<ClientLease | null> {
+  const parsed = parseClientLease(wire);
+  if (!parsed) return null;
+  if (!await signatureHolds(publicKeyB64, parsed.payload, parsed.signature)) return null;
+  if (parsed.fields.deviceId !== deviceId) return null;
+  if (!(parsed.fields.exp > now)) return null;
+  return parsed.fields;
+}
+/**
+ * WHICH LEASE MAY BE OFFERED, decided the same way on every holder - the machine and the phone are the same
+ * kind of holder and a second spelling of this rule is a second thing to get wrong.
  *
  * Null covers every way of having none: nothing at all, junk, a statement for another device, one that has
  * run out. The relay answers all of them the same way, and a person needs one sentence rather than five.
@@ -165,20 +276,54 @@ export function usableLease(
   deviceId: string,
   now: number,
 ): string | null {
-  if (!lease) return null;
   const parsed = parseLease(lease);
   if (!parsed) return null;
   if (parsed.fields.deviceId !== deviceId) return null;
   if (!(parsed.fields.exp > now)) return null;
-  return lease;
+  return lease as string;
 }
 
-/** The lease offered in a handshake, or null. Mirrors `admission.ts` tokenOffered: scan the list, no parsing. */
-export function leaseOffered(header: string | null | undefined): string | null {
+/**
+ * THE SAME RULE FOR A PHONE'S OWN LEASE, and the phone does not get to offer one for another device either.
+ * This is the offline half of a phone's renewal: a lease that has run out is not offered, so the page asks the
+ * account for the next one instead of dialling with a statement the relay will refuse.
+ */
+export function usableClientLease(
+  lease: string | null | undefined,
+  deviceId: string,
+  now: number,
+): string | null {
+  const parsed = parseClientLease(lease);
+  if (!parsed) return null;
+  if (parsed.fields.deviceId !== deviceId) return null;
+  if (!(parsed.fields.exp > now)) return null;
+  return lease as string;
+}
+
+/**
+ * The first subprotocol value under one prefix, or null. Mirrors `admission.ts` tokenOffered: scan the list
+ * and pick the one that is this KIND - no parsing, and no decision about whether it is any good. A handshake
+ * may offer a machine lease and a phone lease at once (a holder that has both), and each path reads only its
+ * own prefix, which is why this takes the prefix rather than knowing about two.
+ */
+function offeredValue(header: string | null | undefined, prefix: string): string | null {
   if (typeof header !== "string") return null;
   for (const part of header.split(",")) {
     const value = part.trim();
-    if (value.startsWith(LEASE_PREFIX)) return value;
+    if (value.startsWith(prefix)) return value;
   }
   return null;
+}
+
+/** The MACHINE lease a handshake offered, or null. What `/d/<id>/device` is read for. */
+export function leaseOffered(header: string | null | undefined): string | null {
+  return offeredValue(header, LEASE_PREFIX);
+}
+
+/**
+ * THE CLIENT LEASE a handshake offered, or null. What EVERY OTHER PATH is read for: a phone proves itself with
+ * its own lease and never with the device key, which is the whole point of the second prefix.
+ */
+export function clientLeaseOffered(header: string | null | undefined): string | null {
+  return offeredValue(header, CLIENT_PREFIX);
 }

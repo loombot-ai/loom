@@ -12,13 +12,18 @@
 // `proving-a-webcrypto-primitive-in-workerd`, whose probe measured both halves of this format).
 import { assert, assertEquals } from "@std/assert";
 import {
+  CLIENT_PREFIX,
+  clientLeaseOffered,
   LEASE_PREFIX,
   leaseOffered,
+  parseClientLease,
   parseLease,
+  usableClientLease,
   usableLease,
+  verifyClientLease,
   verifyLease,
 } from "../relay/lease.ts";
-import { signLease } from "../relay/lease_issue.ts";
+import { signClientLease, signLease } from "../relay/lease_issue.ts";
 
 /** A fixed key, so the wire string below is a value and not a shape. */
 const JWK = JSON.parse(
@@ -131,5 +136,139 @@ Deno.test("lease: what a client may offer is the device id and the clock, and NO
     usableLease(WIRE_OTHER_ACCOUNT, DEVICE, 0),
     WIRE_OTHER_ACCOUNT,
     "A TAMPERED PAYLOAD PASSES HERE ON PURPOSE: the relay is where the signature is checked",
+  );
+});
+
+// --- THE PHONE'S LEASE: the same key, the same shape, a second prefix and one more field ---------------
+
+/**
+ * THE SAME KEY SIGNS BOTH KINDS, so the second vector is what holds the second FORMAT: `clientId` is inside
+ * the signed bytes (change it and the wire changes), the prefix is the only thing that says which kind this
+ * is, and the relay and the account have to agree on both down to the byte. The account carries its own copy
+ * of the writer and pins ITSELF to these two strings (`apps/loom-account/tests/lease_vector_test.ts`), which
+ * is what makes a drift between the two repositories a failing test rather than a refused phone.
+ */
+const CLIENT_ID = "cl-7f3a91";
+const CLIENT = { account: "acct-A", deviceId: DEVICE, exp: EXP, clientId: CLIENT_ID };
+const CLIENT_WIRE: string =
+  "loom-client.v1.eyJ2IjoidjEiLCJhY2NvdW50IjoiYWNjdC1BIiwiZGV2aWNlSWQiOiIwZmY2NjhkMGMwOTQ2MjU2YzQyODJmYzZjYTdhZjNjZCIsImV4cCI6MTgwMDAwMDAwMDAwMCwiY2xpZW50SWQiOiJjbC03ZjNhOTEifQ.rNIlQoLefYNUk8yiiV3y9tqm781foamSb_9tU-kKZoAicGDNdJXlC8b7Zzj6AFvn68am_bv2XhTkVXHqscShBg";
+const CLIENT_WIRE_OTHER_CLIENT: string =
+  "loom-client.v1.eyJ2IjoidjEiLCJhY2NvdW50IjoiYWNjdC1BIiwiZGV2aWNlSWQiOiIwZmY2NjhkMGMwOTQ2MjU2YzQyODJmYzZjYTdhZjNjZCIsImV4cCI6MTgwMDAwMDAwMDAwMCwiY2xpZW50SWQiOiJjbC04ZTAxYjIifQ.rmrD6CtcAqp8HhSlIhRZ6rCGhzFAl4L4h8zBzQ2r9IOmKj2woLK3G2STeR1TbRjg2deNcMoFxV6ErQJQTK2wAQ";
+
+Deno.test("client lease: the wire for one key is this exact string, forever", async () => {
+  assertEquals(await signClientLease(JWK, CLIENT), CLIENT_WIRE);
+  assertEquals(CLIENT_WIRE.startsWith(CLIENT_PREFIX), true);
+  assertEquals(CLIENT_WIRE.startsWith(LEASE_PREFIX), false, "and it is not a machine lease");
+  // THE ONE FIELD THE MACHINE'S FORMAT DOES NOT HAVE IS SIGNED, not merely carried: a phone's id that a
+  // holder could swap would be a phone nobody could revoke.
+  assert(CLIENT_WIRE_OTHER_CLIENT !== CLIENT_WIRE);
+  assertEquals(
+    await signClientLease(JWK, { ...CLIENT, clientId: "cl-8e01b2" }),
+    CLIENT_WIRE_OTHER_CLIENT,
+  );
+});
+
+Deno.test("client lease: the signature is the SAME KEY's, checked offline, and it says what it says", async () => {
+  assertEquals(await verifyClientLease(PUBLIC_KEY, CLIENT_WIRE, DEVICE, EXP - 1), CLIENT);
+  assertEquals(parseClientLease(CLIENT_WIRE)?.fields, CLIENT);
+});
+
+Deno.test("client lease: AN EXPIRED ONE IS NO LEASE, and the boundary is exact", async () => {
+  assertEquals(await verifyClientLease(PUBLIC_KEY, CLIENT_WIRE, DEVICE, EXP - 1), CLIENT);
+  assertEquals(
+    await verifyClientLease(PUBLIC_KEY, CLIENT_WIRE, DEVICE, EXP),
+    null,
+    "at the instant it dies",
+  );
+  assertEquals(await verifyClientLease(PUBLIC_KEY, CLIENT_WIRE, DEVICE, EXP + 1), null);
+  assertEquals(
+    usableClientLease(CLIENT_WIRE, DEVICE, EXP),
+    null,
+    "and a client does not offer it either",
+  );
+});
+
+Deno.test("client lease: A PHONE'S LEASE NAMES ONE DEVICE, and is useless on another", async () => {
+  assertEquals(await verifyClientLease(PUBLIC_KEY, CLIENT_WIRE, OTHER_DEVICE, EXP - 1), null);
+  assertEquals(usableClientLease(CLIENT_WIRE, OTHER_DEVICE, EXP - 1), null);
+  assertEquals(usableClientLease(CLIENT_WIRE, DEVICE, EXP - 1), CLIENT_WIRE);
+});
+
+Deno.test("client lease: THE WRONG PREFIX IS REFUSED BOTH WAYS, and that is the whole split", async () => {
+  // A machine lease is not a way into a phone's path, and a phone's lease is not a way into /device. Both
+  // are signed by the same key and both are perfectly valid statements - the PREFIX is what says which door
+  // each one opens, so neither verifier may accept the other's wire.
+  assertEquals(
+    await verifyClientLease(PUBLIC_KEY, WIRE, DEVICE, EXP - 1),
+    null,
+    "a machine lease as a client",
+  );
+  assertEquals(
+    await verifyLease(PUBLIC_KEY, CLIENT_WIRE, DEVICE, EXP - 1),
+    null,
+    "a client lease as a machine",
+  );
+  assertEquals(parseClientLease(WIRE), null);
+  assertEquals(parseLease(CLIENT_WIRE), null);
+  assertEquals(clientLeaseOffered("loom-relay.2, " + CLIENT_WIRE), CLIENT_WIRE);
+  assertEquals(
+    leaseOffered("loom-relay.2, " + CLIENT_WIRE),
+    null,
+    "the machine reader picks its own prefix only",
+  );
+  assertEquals(
+    clientLeaseOffered("loom-relay.2, " + WIRE),
+    null,
+    "and the client reader picks its own only",
+  );
+  assertEquals(leaseOffered("loom-relay.2"), null);
+  assertEquals(clientLeaseOffered(null), null);
+  // One of each in one handshake: each path gets its own, and neither is the other.
+  const both = "loom-relay.2, " + CLIENT_WIRE + ", " + WIRE;
+  assertEquals(clientLeaseOffered(both), CLIENT_WIRE);
+  assertEquals(leaseOffered(both), WIRE);
+});
+
+Deno.test("client lease: junk is null, and a lease with NO clientId is refused at the reader", async () => {
+  const junk = [
+    "",
+    CLIENT_PREFIX,
+    CLIENT_PREFIX + "v1",
+    CLIENT_PREFIX + "v1.a",
+    CLIENT_PREFIX + "v1.a.b",
+    CLIENT_PREFIX + "v2.a.b",
+    CLIENT_PREFIX + "v1.!!!.!!!",
+    CLIENT_WIRE.slice(0, -1),
+    CLIENT_WIRE + "A",
+    CLIENT_PREFIX + CLIENT_WIRE,
+    CLIENT_WIRE.replace("v1", "v2"),
+  ];
+  for (const j of junk) {
+    assertEquals(
+      await verifyClientLease(PUBLIC_KEY, j, DEVICE, 0),
+      null,
+      JSON.stringify(j.slice(0, 46)),
+    );
+    assertEquals(parseClientLease(j), null, JSON.stringify(j.slice(0, 46)));
+  }
+  // `clientId` IS WHAT A PHONE IS REVOKED BY, so one that is empty is a phone with no off switch. The
+  // issuer never makes one - and the READER refuses it rather than trusting that.
+  const empty = await signClientLease(JWK, { ...CLIENT, clientId: "" });
+  assertEquals(parseClientLease(empty), null);
+  assertEquals(await verifyClientLease(PUBLIC_KEY, empty, DEVICE, 0), null);
+  // A CLIENT LEASE FROM ANOTHER KEY IS NOT A CLIENT LEASE EITHER.
+  const other = await crypto.subtle.generateKey("Ed25519", true, [
+    "sign",
+    "verify",
+  ]) as CryptoKeyPair;
+  const foreign = await signClientLease(
+    await crypto.subtle.exportKey("jwk", other.privateKey),
+    CLIENT,
+  );
+  assertEquals(await verifyClientLease(PUBLIC_KEY, foreign, DEVICE, 0), null);
+  assertEquals(
+    await verifyClientLease(undefined, CLIENT_WIRE, DEVICE, 0),
+    null,
+    "no configured key, no leases",
   );
 });

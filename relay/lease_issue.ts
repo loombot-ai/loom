@@ -20,7 +20,15 @@
 // That section is what a phone copies (and what loomd reads), so putting the lease there is the whole of
 // "the phone gets its own copy" - no second file, no second mechanism.
 
-import { type Lease, LEASE_PREFIX, LEASE_VERSION, leasePayload } from "./lease.ts";
+import {
+  CLIENT_PREFIX,
+  type ClientLease,
+  clientPayload,
+  type Lease,
+  LEASE_PREFIX,
+  LEASE_VERSION,
+  leasePayload,
+} from "./lease.ts";
 
 function b64url(bytes: Uint8Array): string {
   let s = "";
@@ -45,6 +53,18 @@ export async function signLease(privateJwk: JsonWebKey, lease: Lease): Promise<s
   const payload = leasePayload(lease);
   const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", key, payload));
   return LEASE_PREFIX + LEASE_VERSION + "." + b64url(payload) + "." + b64url(signature);
+}
+
+/**
+ * SIGN ONE PHONE'S STATEMENT. The same key, the same primitive and the same three-part shape as above - only
+ * the prefix and the payload writer differ, so a deployment cannot end up with two signing rules that drift
+ * apart. The account calls this one for the lease a phone is handed; a revoked phone is simply not renewed.
+ */
+export async function signClientLease(privateJwk: JsonWebKey, lease: ClientLease): Promise<string> {
+  const key = await crypto.subtle.importKey("jwk", privateJwk, "Ed25519", false, ["sign"]);
+  const payload = clientPayload(lease);
+  const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", key, payload));
+  return CLIENT_PREFIX + LEASE_VERSION + "." + b64url(payload) + "." + b64url(signature);
 }
 
 function flag(args: string[], name: string): string | undefined {

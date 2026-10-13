@@ -63,8 +63,15 @@ export interface PeerTransport {
 export interface PeerSessionOptions {
   aead: Aead;
   deriveKey: (transcript: Uint8Array) => Uint8Array;
-  /** The device key this phone pinned when it was paired. The whole of identity here. */
-  pinnedDeviceKey: Uint8Array;
+  /**
+   * WHAT THIS PHONE PINNED, and it is the whole of identity here: the device's KEY if it holds one (a phone
+   * handed the machine's line), or the ID that key makes if it does not (a phone holding only a client lease -
+   * which names a device and never a key). Exactly one of the two.
+   */
+  pinnedDeviceKey?: Uint8Array;
+  pinnedDeviceId?: string;
+  /** Required with `pinnedDeviceId`: the synchronous id derivation the phone takes from `peer_crypto.ts`. */
+  deviceIdOf?: (deviceKey: Uint8Array) => string | null;
   /**
    * SHARED BY EVERY CONNECTION OF ONE PHONE. A fresh window per dial would remember nothing and catch
    * exactly nothing: the replay it exists to refuse is a SECOND SESSION under one nonce space, which
@@ -82,6 +89,8 @@ export function peerSessions(opts: PeerSessionOptions): () => Session {
       aead: opts.aead,
       deriveKey: opts.deriveKey,
       pinnedDeviceKey: opts.pinnedDeviceKey,
+      pinnedDeviceId: opts.pinnedDeviceId,
+      deviceIdOf: opts.deviceIdOf,
       window,
     });
 }

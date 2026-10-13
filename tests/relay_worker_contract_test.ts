@@ -110,11 +110,26 @@ Deno.test("the relay worker: the contract bites - each broken copy is reported, 
       also: { "index.ts": INDEX.replace("verifyLease(", "entitled(") },
     },
     {
+      rule: "admission-before-object",
+      what: "a phone admitted with no credential of its own",
+      also: { "index.ts": INDEX.replace("verifyClientLease(", "clientEntitled(") },
+    },
+    {
+      rule: "admission-before-object",
+      what: "an object asked for before the phone's credential is checked",
+      also: {
+        "index.ts": INDEX.replace(
+          "!await verifyClientLease(",
+          "env.RELAY_DEVICE.get(0);\n    if (!await verifyClientLease(",
+        ),
+      },
+    },
+    {
       rule: "no-private-key-in-the-worker",
       what: "the edge importing the signing half",
       also: {
         "index.ts": INDEX.replace(
-          'import { leaseOffered, verifyLease } from "../lease.ts";',
+          'import { clientLeaseOffered, leaseOffered, verifyClientLease, verifyLease } from "../lease.ts";',
           'import { signLease } from "../lease_issue.ts";\nimport { leaseOffered, verifyLease } from "../lease.ts";',
         ),
       },

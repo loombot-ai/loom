@@ -35,7 +35,7 @@ import { RELAY_SUBPROTOCOL } from "./protocol.ts";
 // that mattered (the cipher inside a session) are in other files that keep their own primitives.
 
 /** The domain separation: the same key makes other things too, and none of them may collide with this. */
-const ADMISSION_INFO = new TextEncoder().encode("loom relay admission v1");
+export const ADMISSION_INFO = new TextEncoder().encode("loom relay admission v1");
 
 /** The token's length in bytes, before base64url. */
 export const ADMISSION_TOKEN_BYTES = 32;
@@ -94,18 +94,27 @@ export async function deviceIdOfKey(deviceKey: Uint8Array): Promise<string> {
 }
 
 /**
- * The subprotocols a device or a browser offers: the wire, the token that admits it, and - when there is
- * one - the LEASE that entitles it.
+ * THE MACHINE'S DOOR: the wire, the token that admits it, and - when there is one - the MACHINE LEASE that
+ * entitles it. This is what a device offers, and nothing else offers it any more.
  *
- * THE LEASE IS THE DEVICE'S, AND A PAIRED PHONE OFFERS THE SAME ONE. That is a decision, not an oversight:
- * the lease names a device and an expiry, the phone already holds the device key (it computes the same
- * token), and a phone without its device can relay nothing - so entitling the device is what makes the
- * service paid, and a second credential per phone would be a second thing to issue, deliver and revoke.
+ * A PHONE USED TO OFFER EXACTLY THIS - the same token, from the same key, plus the device's lease - and that
+ * is what "one credential on both ends" meant: a phone that could prove nothing of its own had to hold the
+ * device key. It offers `clientLeaseProtocols` below instead, and the device key never reaches it.
  */
 export function admissionProtocols(token: string, lease?: string | null): string[] {
   const offered = [RELAY_SUBPROTOCOL, ADMISSION_PREFIX + token];
   if (lease) offered.push(lease);
   return offered;
+}
+
+/**
+ * THE PHONE'S DOOR: the wire and ITS OWN client lease, and no token at all - because the phone does not hold
+ * the device key, which is the whole point of the split. The relay reads the `loom-client.` prefix on every
+ * path but `/device` (`relay/worker/index.ts`), so this list is what admits a phone and what entitles it, in
+ * one statement that names a device, an expiry and the phone itself.
+ */
+export function clientLeaseProtocols(lease: string): string[] {
+  return [RELAY_SUBPROTOCOL, lease];
 }
 
 /**

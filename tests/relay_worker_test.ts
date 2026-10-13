@@ -57,7 +57,7 @@ import {
 // The relay's one host: every device is reached through it, with its id in the path.
 const HOST = "relay.loombot.dev";
 const DEVICE_KEY = new Uint8Array(32).fill(7);
-import { signLease } from "../relay/lease_issue.ts";
+import { signClientLease, signLease } from "../relay/lease_issue.ts";
 
 // ENTITLEMENT IS PART OF THE WIRE NOW, so a dial that means to REACH an object must carry a lease exactly as a
 // real loomd does - and the tests that offer something deliberately wrong still offer exactly that. One lease
@@ -81,6 +81,17 @@ const HOLDER_LEASE = await signLease(LEASE_JWK, {
   exp: Date.now() + 86_400_000,
 });
 const OFFERED = HOLDER.offered + ", " + HOLDER_LEASE;
+
+// THE PHONE'S OWN CREDENTIAL, signed by the same key under the other prefix: `clientId` is what the account
+// revokes and what its device list shows a phone by.
+const CLIENT_ID = "cl-0000000000000001";
+const CLIENT_LEASE = await signClientLease(LEASE_JWK, {
+  account: "test",
+  deviceId: ID,
+  exp: Date.now() + 86_400_000,
+  clientId: CLIENT_ID,
+});
+const CLIENT_OFFERED = RELAY_SUBPROTOCOL + ", " + CLIENT_LEASE;
 
 const HANDLER: SessionHandler = { opened() {}, data() {}, closed() {}, reset() {}, cancelAll() {} };
 
@@ -682,7 +693,7 @@ Deno.test("worker: the device id in the URL picks the object, and a URL with no 
   assertEquals(namespace.asked, [ID, ID]);
 });
 
-Deno.test("worker: admission - only a holder of the device's key reaches the object, on both roles", async () => {
+Deno.test("worker: the DEVICE'S door is unchanged - its own key, its own lease", async () => {
   const namespace = new FakeNamespace({ fetch: () => new Response("stub") });
   const site = siteOf(namespace);
   const forged = "A".repeat(43);
@@ -696,12 +707,6 @@ Deno.test("worker: admission - only a holder of the device's key reaches the obj
       admitted: false,
     },
     {
-      what: "an empty token",
-      url: peerUrl(),
-      header: RELAY_SUBPROTOCOL + ", loom-admit.",
-      admitted: false,
-    },
-    {
       what: "a token of the right shape that hashes to some other id",
       url: deviceUrl(),
       header: RELAY_SUBPROTOCOL + ", loom-admit." + forged,
@@ -710,12 +715,6 @@ Deno.test("worker: admission - only a holder of the device's key reaches the obj
     {
       what: "the stranger's own token, on this device",
       url: deviceUrl(),
-      header: STRANGER.offered,
-      admitted: false,
-    },
-    {
-      what: "the same stranger's token, as a browser",
-      url: peerUrl(),
       header: STRANGER.offered,
       admitted: false,
     },
@@ -732,32 +731,17 @@ Deno.test("worker: admission - only a holder of the device's key reaches the obj
       admitted: false,
     },
     {
-      what: "this device's token on an id it does not make, as a browser",
-      url: peerUrl(STRANGER.id),
-      header: OFFERED,
+      // THE SPLIT, FROM THE DEVICE'S SIDE: a phone's lease is a perfectly good statement signed by the same
+      // key, and it is NOT a way onto /device - the prefix is the door.
+      what: "a CLIENT lease on the device's own path",
+      url: deviceUrl(),
+      header: RELAY_SUBPROTOCOL + ", " + CLIENT_LEASE,
       admitted: false,
     },
-    {
-      what: "the holder's token on /device",
-      url: deviceUrl(),
-      header: OFFERED,
-      admitted: true,
-    },
-    {
-      what: "the holder's token on /panel",
-      url: peerUrl(),
-      header: OFFERED,
-      admitted: true,
-    },
+    { what: "the holder's token on /device", url: deviceUrl(), header: OFFERED, admitted: true },
     {
       what: "the holder's token, local shape, device",
       url: "http://127.0.0.1:8787/d/" + ID + "/device",
-      header: OFFERED,
-      admitted: true,
-    },
-    {
-      what: "the holder's token, local shape, browser",
-      url: "http://127.0.0.1:8787/d/" + ID + "/panel",
       header: OFFERED,
       admitted: true,
     },
@@ -793,12 +777,13 @@ Deno.test("worker: admission - only a holder of the device's key reaches the obj
         "not-a-token",
         "loom-admit",
         RELAY_SUBPROTOCOL,
+        CLIENT_ID,
       ]
     ) {
       assert(!body.includes(echoed), one.what + ": the refusal quoted " + echoed + ": " + body);
     }
   }
-  assert(admitted === 4, "the matrix lost its admitted cases");
+  assert(admitted === 2, "the matrix lost its admitted cases");
   assertEquals(namespace.got.length, admitted);
   assertEquals(namespace.asked.length, admitted);
   // ONE ANSWER for every reason, byte for byte, and it names the rule.
@@ -806,6 +791,138 @@ Deno.test("worker: admission - only a holder of the device's key reaches the obj
   assert([...refusedBodies][0].includes("admits only holders of the device's key"));
 });
 
+/**
+ * THE OTHER DOOR, AND THE WHOLE POINT OF THE SECOND PREFIX: every path that is not `/device` wants a CLIENT
+ * lease. A phone that offers exactly what a paired phone used to offer - the device's own admission token and
+ * the device's lease - is refused, because the device key is not a credential here any more. The relay holds
+ * nothing and looks nothing up: a lease is refused for the four ways it can be wrong (missing, mis-signed,
+ * for another device, expired) and accepted for the one way it can be right.
+ */
+Deno.test("worker: every other path wants a CLIENT lease, and a device key is not one", async () => {
+  const namespace = new FakeNamespace({ fetch: () => new Response("stub") });
+  const site = siteOf(namespace);
+  const other = await crypto.subtle.generateKey("Ed25519", true, [
+    "sign",
+    "verify",
+  ]) as CryptoKeyPair;
+  const foreignKey = await crypto.subtle.exportKey("jwk", other.privateKey);
+  const foreign = await signClientLease(foreignKey, {
+    account: "test",
+    deviceId: ID,
+    exp: Date.now() + 86_400_000,
+    clientId: "cl-forged",
+  });
+  const expired = await signClientLease(LEASE_JWK, {
+    account: "test",
+    deviceId: ID,
+    exp: Date.now() - 1,
+    clientId: "cl-expired",
+  });
+  const elsewhere = await signClientLease(LEASE_JWK, {
+    account: "test",
+    deviceId: STRANGER.id,
+    exp: Date.now() + 86_400_000,
+    clientId: "cl-elsewhere",
+  });
+  const cases: { what: string; url: string; header: string | null; admitted: boolean }[] = [
+    { what: "no header at all", url: peerUrl(), header: null, admitted: false },
+    {
+      what: "the wire and no credential",
+      url: peerUrl(),
+      header: RELAY_SUBPROTOCOL,
+      admitted: false,
+    },
+    {
+      what: "EXACTLY WHAT A PAIRED PHONE USED TO OFFER: the device's token and the device's lease",
+      url: peerUrl(),
+      header: OFFERED,
+      admitted: false,
+    },
+    { what: "the device's token alone", url: peerUrl(), header: HOLDER.offered, admitted: false },
+    {
+      what: "a MACHINE lease under the other prefix",
+      url: peerUrl(),
+      header: RELAY_SUBPROTOCOL + ", " + HOLDER_LEASE,
+      admitted: false,
+    },
+    {
+      what: "a client lease nobody signed",
+      url: peerUrl(),
+      header: RELAY_SUBPROTOCOL + ", " + foreign,
+      admitted: false,
+    },
+    {
+      what: "a client lease that has run out",
+      url: peerUrl(),
+      header: RELAY_SUBPROTOCOL + ", " + expired,
+      admitted: false,
+    },
+    {
+      what: "a client lease for ANOTHER device",
+      url: peerUrl(),
+      header: RELAY_SUBPROTOCOL + ", " + elsewhere,
+      admitted: false,
+    },
+    {
+      what: "a client lease used on the other device's id",
+      url: peerUrl(STRANGER.id),
+      header: CLIENT_OFFERED,
+      admitted: false,
+    },
+    {
+      what: "a client lease for this device",
+      url: peerUrl(),
+      header: CLIENT_OFFERED,
+      admitted: true,
+    },
+    {
+      what: "a client lease on the local shape, where wrangler dev serves",
+      url: "http://127.0.0.1:8787/d/" + ID + "/panel",
+      header: CLIENT_OFFERED,
+      admitted: true,
+    },
+    {
+      what: "a client lease on a LOOMD path rather than /panel",
+      url: peerUrl(ID, "/v1/chat"),
+      header: CLIENT_OFFERED,
+      admitted: true,
+    },
+  ];
+  const refusedBodies = new Set<string>();
+  let admitted = 0;
+  for (const one of cases) {
+    const asked = namespace.asked.length;
+    const res = await worker.fetch(
+      handshake(one.url, one.header === null ? {} : { "sec-websocket-protocol": one.header }),
+      site,
+    );
+    if (one.admitted) {
+      admitted += 1;
+      assertEquals(res.status, 200, one.what);
+      assertEquals(namespace.asked.length, asked + 1, one.what);
+      continue;
+    }
+    assertEquals(res.status, 403, one.what);
+    assertEquals(namespace.asked.length, asked, one.what + " reached idFromName");
+    const body = await res.text();
+    refusedBodies.add(body);
+    for (
+      const echoed of [
+        ID,
+        STRANGER.id,
+        HOLDER.token,
+        CLIENT_ID,
+        "cl-forged",
+        CLIENT_LEASE.slice(0, 40),
+      ]
+    ) {
+      assert(!body.includes(echoed), one.what + ": the refusal quoted " + echoed + ": " + body);
+    }
+  }
+  assert(admitted === 3, "the matrix lost its admitted cases");
+  assertEquals(refusedBodies.size, 1, "every refusal is the same bytes");
+  assert([...refusedBodies][0].includes("no client lease for this device"));
+});
 Deno.test("worker: admission is checked after the URL and the upgrade, so those refusals keep their own answers", async () => {
   const namespace = new FakeNamespace({ fetch: () => new Response("stub") });
   const site = siteOf(namespace);
@@ -841,7 +958,10 @@ Deno.test("worker: no key, nonce, payload, cookie, id or token ever reaches a lo
       site,
     );
     const pairs = r.rt.pairs.length;
-    const peerRes = await worker.fetch(handshake(peerUrl(), { ...cookie, ...OFFER }), site);
+    const peerRes = await worker.fetch(
+      handshake(peerUrl(), { ...cookie, "sec-websocket-protocol": CLIENT_OFFERED }),
+      site,
+    );
     assertEquals([deviceRes.status, peerRes.status], [101, 101]);
     const device = r.rt.pairs[pairs - 1].client;
     const peer = r.rt.pairs[pairs].client;

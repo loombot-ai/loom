@@ -18,7 +18,7 @@ import { PeerClient, peerSessions, type PeerSocketEvents } from "../relay/peer.t
 import { browserAead, browserKeyFromTranscript } from "../relay/peer_crypto.ts";
 import { PeerHttp } from "../relay/peer_http.ts";
 import { ADMISSION_PREFIX, admissionToken } from "../relay/admission.ts";
-import { signLease } from "../relay/lease_issue.ts";
+import { signClientLease, signLease } from "../relay/lease_issue.ts";
 import { DEVICE_GONE_CLOSE, RELAY_SUBPROTOCOL } from "../relay/protocol.ts";
 import worker from "../relay/worker/index.ts";
 import { RelayDevice } from "../relay/worker/object.ts";
@@ -44,16 +44,25 @@ const LEASE_JWK = JSON.parse(
   '{"kty":"OKP","crv":"Ed25519","d":"IdV4j1GAjNK4tRKBEjkidD6L2W2rGkwSa1-TFRgYW10","x":"O94iMfeTCyPdP5tT7dsvVYUIbUCH8t9B4TxPJG-00lY","key_ops":["sign"],"ext":true}',
 ) as JsonWebKey;
 
-// EVERY DIAL THROUGH THE WORKER CARRIES A LEASE NOW, because the edge checks entitlement before it wakes an
-// object. It hangs on the header builder rather than on any one dial, so a dial added later is entitled by
-// default - and the STRANGER dials here still fail, because they offer their own key token, which the admission
-// check refuses before entitlement is ever asked. The id is read out of the fixture own URL rather than off a
-// field, so it cannot drift from the id those dials actually use.
+// EVERY DIAL BY A HOLDER CARRIES THE CREDENTIAL ITS PATH WANTS, because the edge checks entitlement before it
+// wakes an object - and WHICH credential is not a detail any more: `/device` wants a MACHINE lease (proved on
+// top of the device key) and every other path a CLIENT lease. It hangs on the header builder rather than on
+// any one dial, so a dial added later is entitled by default, and the STRANGER dials pass `false` for the same
+// reason a stranger has nothing: they offer only a token of their own key. The id is read out of the fixture
+// own URL rather than off a field, so it cannot drift from the id those dials actually use.
 const FIXTURE_ID = new URL(ADMISSION.url("device")).pathname.split("/")[2];
 const LEASE_FOR_THE_FIXTURE = await signLease(LEASE_JWK, {
   account: "test",
   deviceId: FIXTURE_ID,
   exp: Date.now() + 86_400_000,
+});
+// THE PHONE'S OWN CREDENTIAL, for the same fixture: a browser reaches the object with a client lease and no
+// claim on the device key at all, which is the whole of what changed.
+const CLIENT_LEASE_FOR_THE_FIXTURE = await signClientLease(LEASE_JWK, {
+  account: "test",
+  deviceId: FIXTURE_ID,
+  exp: Date.now() + 86_400_000,
+  clientId: "cl_mux_fixture",
 });
 
 interface Ends {
@@ -99,10 +108,19 @@ function world(opts: { viaWorker?: boolean } = {}) {
   slot.object = object;
   host.owner = object;
   /** One handshake, however this world routes it. */
-  function reach(role: "device" | "panel", protocols: readonly string[]): Promise<Response> {
+  function reach(
+    role: "device" | "panel",
+    protocols: readonly string[],
+    entitled = true,
+  ): Promise<Response> {
     const headers: Record<string, string> = {};
     if (protocols.length > 0) {
-      headers["sec-websocket-protocol"] = protocols.join(", ") + ", " + LEASE_FOR_THE_FIXTURE;
+      // THE PATH DECIDES WHICH CREDENTIAL, and a caller that is not the holder carries none at all.
+      const lease = entitled
+        ? (role === "device" ? LEASE_FOR_THE_FIXTURE : CLIENT_LEASE_FOR_THE_FIXTURE)
+        : null;
+      headers["sec-websocket-protocol"] = protocols.join(", ") +
+        (lease === null ? "" : ", " + lease);
     }
     if (opts.viaWorker) {
       return Promise.resolve(
@@ -114,7 +132,7 @@ function world(opts: { viaWorker?: boolean } = {}) {
   /** A stranger's attempt: what the answer was, and whether a socket pair was ever made for it. */
   async function stranger(role: "device" | "panel", protocols: readonly string[]) {
     const before = rt.pairs.length;
-    const res = await reach(role, protocols);
+    const res = await reach(role, protocols, false);
     return { status: res.status, accepted: rt.pairs.length !== before };
   }
   const now = { at: 0 };

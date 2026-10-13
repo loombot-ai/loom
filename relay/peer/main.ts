@@ -30,7 +30,22 @@
 //      A phone that slept must not look like a phone that is working.
 import { type KeyStoreFactory } from "../peer_key.ts";
 import { admissionProtocols, admissionToken } from "../admission.ts";
+import { clientLeaseProtocols } from "../admission.ts";
+import { browserDeviceIdOfKey } from "../peer_crypto.ts";
 import { usableLease } from "../lease.ts";
+import {
+  claimTicket,
+  clearCredential,
+  type Credential,
+  type CredentialStore,
+  deviceIdInPath,
+  isExpired,
+  needsRenewal,
+  readCredential,
+  renewCredential,
+  ticketFromSearch,
+  writeCredential,
+} from "./credential.ts";
 import { deviceIdInUrl } from "../device_url.ts";
 import { idMismatch } from "../device_url.ts";
 import { browserAead, browserKeyFromTranscript } from "../peer_crypto.ts";
@@ -964,6 +979,21 @@ export async function pairingProblem(pairing: RelayPairing): Promise<string | nu
  * Everything one pairing needs: one link, one tunnel, one ticker. A line whose id is not its key's dials
  * nothing and asks for a corrected one on the form.
  */
+/**
+ * WHAT CONNECTING NEEDS, whichever way this phone was let in, and there are now TWO ways - which is what this
+ * type exists for: `start` below takes the machine's line (the way a phone was paired), and
+ * `startWithCredential` takes a CLIENT lease the account handed over. Everything after the door is identical,
+ * and identical is the point: one tunnel, one ticker, one place a page learns the link came back.
+ */
+interface Door {
+  readonly url: string;
+  readonly origin: string;
+  readonly protocols: readonly string[];
+  readonly pinnedDeviceId: string;
+  /** NULL WHEN THE PHONE HOLDS NO DEVICE KEY AT ALL, which is the whole of the new way in. */
+  readonly pinnedDeviceKey: Uint8Array | null;
+}
+
 export async function start(pairing: RelayPairing): Promise<void> {
   const problem = await pairingProblem(pairing);
   if (problem !== null) {
@@ -975,7 +1005,51 @@ export async function start(pairing: RelayPairing): Promise<void> {
   // or has run out, is simply not offered - and the relay then refuses with one answer however it is wrong.
   const offered = usableLease(pairing.lease, deviceIdInUrl(pairing.url) ?? "", Date.now());
   const protocols = admissionProtocols(await admissionToken(decodeKey(pairing.deviceKey)), offered);
-  const origin = relayOrigin(pairing.url);
+  dial({
+    url: peerUrl(pairing.url),
+    origin: relayOrigin(pairing.url),
+    protocols,
+    pinnedDeviceId: deviceIdInUrl(pairing.url) ?? "",
+    pinnedDeviceKey: decodeKey(pairing.deviceKey),
+  });
+}
+
+/**
+ * THE WAY IN THAT NEEDS NO DEVICE KEY: a credential the account handed this phone, exchanged from a one-time
+ * ticket (`relay/peer/credential.ts`). The url is built from THIS page's own origin - the page is served by
+ * the relay - and the device it is for is the id inside the lease, so nothing here has to be told twice.
+ *
+ * AND IT PINS THE DEVICE BY ID: `browserDeviceIdOfKey` checks that the device which greeted this end really is
+ * the one the credential names. That is what makes holding no key safe - a different device cannot present one
+ * whose hash is this id - and it is why the page can now be let in without the machine's secret ever reaching
+ * it.
+ */
+export function startWithCredential(credential: Credential): void {
+  dial({
+    url: relaySocketUrl(location.origin, credential.deviceId),
+    origin: location.origin,
+    protocols: clientLeaseProtocols(credential.lease),
+    pinnedDeviceId: credential.deviceId,
+    pinnedDeviceKey: null,
+  });
+}
+
+/**
+ * The relay's own socket for one device, out of THE ORIGIN THE PAGE WAS SERVED FROM - which is the relay's,
+ * because the relay is what serves this page. `https` becomes `wss`, everything else `ws`; the device id comes
+ * out of the credential, so there is no second place to get it wrong.
+ */
+function relaySocketUrl(origin: string, deviceId: string): string {
+  const socket = origin.startsWith("https:")
+    ? "wss:" + origin.slice("https:".length)
+    : "ws:" + origin.slice("http:".length);
+  return socket + "/d/" + deviceId + "/panel";
+}
+
+/** EVERYTHING ONE LINK IS, from the hello to the ticker, and it does not care how the phone was let in. */
+function dial(door: Door): void {
+  const protocols = door.protocols;
+  const origin = door.origin;
   const jar = cookieJar();
   const held: Tunnel = {
     client: null,
@@ -1007,13 +1081,16 @@ export async function start(pairing: RelayPairing): Promise<void> {
   // a fake as a parameter of the bundle, which only the identifier can see.
   const realSocket = WebSocket;
   const client = new PeerClient({
-    url: peerUrl(pairing.url),
+    url: door.url,
     transport: webSocketTransport(realSocket),
     protocols,
     session: peerSessions({
       aead: browserAead(),
       deriveKey: browserKeyFromTranscript,
-      pinnedDeviceKey: decodeKey(pairing.deviceKey),
+      // ONE PIN OR THE OTHER, never both: the key a paired phone holds, or the ID a credential names.
+      ...(door.pinnedDeviceKey === null
+        ? { pinnedDeviceId: door.pinnedDeviceId, deviceIdOf: browserDeviceIdOfKey }
+        : { pinnedDeviceKey: door.pinnedDeviceKey }),
     }),
     handler: tunnel,
     onLinkLost: (why) => tunnel.lost(why),
@@ -1187,11 +1264,98 @@ function wireForm(): void {
 }
 
 /** Boot: read the store, and either connect or ask. This is what the bundle calls at load. */
+/**
+ * THE BROWSER'S OWN STORE, which is the one place this page steps outside its eight injected globals - and read
+ * through `globals()` for exactly that reason: `localStorage` is not one of them (`document`, `indexedDB`,
+ * `location`, `sessionStorage`, `history`, the two timers and `WebSocket` are), and a credential has to outlive
+ * the tab, which `sessionStorage` cannot do. ABSENT OR UNUSABLE IS NULL, not a throw: a browser in a private
+ * window, a page under a policy that forbids it, and this repository's own page tests all reach the same
+ * branch, and the phone still works for as long as the page is open.
+ */
+function phoneStore(): CredentialStore | null {
+  const raw = globals()["localStorage"] as CredentialStore | undefined;
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw.getItem !== "function" || typeof raw.setItem !== "function") return null;
+  return raw;
+}
+
+/** `fetch` AS IT IS NOW, not as it was when this module was evaluated: the page's own tests swap it in and out. */
+function pageFetch(): typeof fetch {
+  return ((...args: Parameters<typeof fetch>) => fetch(...args)) as typeof fetch;
+}
+
+/**
+ * THE CREDENTIAL THIS PHONE HOLDS, RENEWED IF IT HAS TO BE - or null when it holds none, it has run out, or the
+ * account has said it was kicked.
+ *
+ * A KICK IS NOT RETRIED, and an unreachable account is: the first says the credential is worthless, so it is
+ * cleared; the second may be a phone with no signal, and the statement in hand still works until it expires.
+ */
+async function heldCredential(): Promise<Credential | null> {
+  const store = phoneStore();
+  if (store === null) return null;
+  let credential = readCredential(store);
+  if (credential === null) return null;
+  if (isExpired(credential, Date.now())) {
+    clearCredential(store);
+    return null;
+  }
+  if (needsRenewal(credential, Date.now())) {
+    const renewed = await renewCredential({ credential, fetch: pageFetch() });
+    if (renewed.ok) {
+      credential = renewed.credential;
+      if (!writeCredential(store, credential)) say(WILL_NOT_STORE, true);
+    } else if (renewed.failure.revoked) {
+      clearCredential(store);
+      return null;
+    } else {
+      // The account could not be reached. Say so, and use what is in hand while it lasts.
+      say(renewed.failure.why, true);
+    }
+  }
+  return credential;
+}
+
+const WILL_NOT_STORE =
+  "This browser will not keep the phone's credential: it lasts only while this page stays open.";
+
 export async function boot(): Promise<void> {
   wireForm();
   // BEFORE THE FORM IS OFFERED: a person who pastes a key into a browser that cannot use it would be refused
   // a moment later, so the sentence is already on the screen they paste into.
   if (workerContainer() === undefined) limit(NO_WORKER);
+  // 1. THE TICKET, WHICH IS THE WAY IN NOW: the account's button sent this browser here with one. It is spent on
+  // the exchange, and WHAT IS KEPT IS THE CREDENTIAL, never the ticket - it is a live secret with minutes to
+  // live, and keeping it would be keeping something with no use and one risk (`relay/peer/credential.ts`).
+  const ticket = ticketFromSearch(location.search);
+  if (ticket !== null) {
+    const claimed = await claimTicket({
+      ticket,
+      deviceId: deviceIdInPath(location.pathname),
+      fetch: pageFetch(),
+    });
+    if (!claimed.ok) {
+      showForm(claimed.failure.why);
+      return;
+    }
+    const store = phoneStore();
+    if (store === null || !writeCredential(store, claimed.credential)) say(WILL_NOT_STORE, true);
+    // AND THE TICKET LEAVES THE ADDRESS BAR: it is spent, and a spent secret on screen is still a secret on
+    // screen - the next person to look at this phone would see it.
+    history.replaceState(null, "", location.pathname);
+    startWithCredential(claimed.credential);
+    return;
+  }
+  // 2. A CREDENTIAL THIS PHONE ALREADY HOLDS.
+  const credential = await heldCredential();
+  if (credential !== null) {
+    history.replaceState(null, "", location.pathname);
+    startWithCredential(credential);
+    return;
+  }
+  // 3. THE MACHINE'S LINE, WHICH IS HOW A PHONE WAS PAIRED - and a line alone is no longer enough to reach a
+  // device: it holds the MACHINE's credential, which the relay refuses on a phone's path (the split is by
+  // credential, `relay/worker/index.ts`). So a phone that has only a line is told how to get a credential.
   let pairing: RelayPairing | null;
   try {
     pairing = await readPairing(indexedDB);
@@ -1204,5 +1368,4 @@ export async function boot(): Promise<void> {
   }
   await start(pairing);
 }
-
 void boot();

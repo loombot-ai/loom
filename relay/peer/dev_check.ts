@@ -22,11 +22,16 @@
 //
 // IT KILLS WHAT IT STARTED, BY PID, AFTER READING `ps` - including Workerd, which wrangler starts as a
 // grandchild. `pkill -f` on a shared machine is how somebody else's process dies.
-import { browserAead, browserKeyFromTranscript } from "../peer_crypto.ts";
+import { browserAead, browserDeviceIdOfKey, browserKeyFromTranscript } from "../peer_crypto.ts";
 import { PeerClient, peerSessions, webSocketTransport } from "../peer.ts";
 import { PeerHttp } from "../peer_http.ts";
-import { admissionProtocols, admissionToken, deviceIdOfKey } from "../admission.ts";
-import { relayKeyLine } from "../peer_key.ts";
+import {
+  admissionProtocols,
+  admissionToken,
+  clientLeaseProtocols,
+  deviceIdOfKey,
+} from "../admission.ts";
+import { newLeaseKey, signClientLease, signLease } from "../lease_issue.ts";
 
 interface Result {
   readonly what: string;
@@ -56,6 +61,31 @@ const WORKER_DIR = new URL("../worker/", import.meta.url).pathname;
 const REPO = new URL("../../", import.meta.url).pathname;
 
 const deviceKey = base64url(KEY_BYTES);
+// THIS RIG IS ALLOWED TO HOLD A SIGNING KEY, and neither the relay nor a phone is: it is the ACCOUNT here, so
+// it makes one key, hands the Worker only the public half, and signs both kinds of statement with it - which is
+// the fact the two local processes are proving one against the other.
+const LEASE_KEY = await newLeaseKey();
+/** The machine's own statement, exactly as `POST /lease` would issue one. loomd will not dial without it. */
+const MACHINE_LEASE = await signLease(LEASE_KEY.jwk, {
+  account: "rig",
+  deviceId: ID,
+  exp: Date.now() + 3_600_000,
+});
+/**
+ * THE PHONE'S OWN CREDENTIAL, and the whole point of this rig: signed by the SAME key under `loom-client.`,
+ * naming one device and this one phone - and the phone holds NO device key at all. It is deliberately SHORT
+ * (seconds, so the rig does not wait minutes for the part of the design that is about expiry) because a phone
+ * renews itself: "kick this phone" is the account not renewing it, and the statement in its hand running out.
+ */
+const CLIENT_ID = "cl_rig_" + ID.slice(0, 8);
+async function phoneLease(ms: number): Promise<string> {
+  return await signClientLease(LEASE_KEY.jwk, {
+    account: "rig",
+    deviceId: ID,
+    exp: Date.now() + ms,
+    clientId: CLIENT_ID,
+  });
+}
 const RELAY_URL = "ws://127.0.0.1:" + RELAY_PORT + "/d/" + ID;
 // The host a relayed request carries is the relay's, and loomd declares it from its own `relay.url`
 // (`loomd/serve.ts`): here that is the local rig's address, where the deployed one is relay.loombot.dev.
@@ -70,6 +100,30 @@ function base64url(bytes: Uint8Array): string {
 
 function line(text: string): void {
   console.log(text);
+}
+
+/**
+ * A RAW HANDSHAKE, so a REFUSAL is a status code rather than a client state machine's sentence: this is the
+ * relay's own answer to a credential, which is what the expiry half of the design is about. A 101 is a socket
+ * this script lets the runtime reap at exit; anything else is a number to assert on.
+ */
+async function dial(path: string, protocols: readonly string[]): Promise<number> {
+  try {
+    const answer = await fetch("http://127.0.0.1:" + RELAY_PORT + path, {
+      headers: {
+        upgrade: "websocket",
+        connection: "upgrade",
+        "sec-websocket-version": "13",
+        "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+        "sec-websocket-protocol": protocols.join(", "),
+      },
+    });
+    await answer.body?.cancel();
+    return answer.status;
+  } catch (err) {
+    line("  dial failed: " + (err instanceof Error ? err.message : String(err)));
+    return -1;
+  }
 }
 
 /** Every pid this run started, so nothing is killed that this run did not start. */
@@ -155,14 +209,28 @@ try {
   await Deno.mkdir(HOME + "/.loom", { recursive: true });
   await Deno.writeTextFile(
     HOME + "/.loom/config.json",
-    JSON.stringify({ relay: { url: RELAY_URL + "/device", deviceKey } }, null, 2) + "\n",
+    JSON.stringify(
+      { relay: { url: RELAY_URL + "/device", deviceKey, lease: MACHINE_LEASE } },
+      null,
+      2,
+    ) + "\n",
   );
 
   line("relay : wrangler dev on 127.0.0.1:" + RELAY_PORT + " (" + ID + ")");
   const relay = spawn(
     "wrangler",
     "wrangler",
-    ["dev", "--ip", "127.0.0.1", "--port", String(RELAY_PORT), "--persist-to", TMP + "/relay"],
+    [
+      "dev",
+      "--ip",
+      "127.0.0.1",
+      "--port",
+      String(RELAY_PORT),
+      "--persist-to",
+      TMP + "/relay",
+      "--var",
+      "LEASE_PUBLIC_KEY:" + LEASE_KEY.publicKeyB64,
+    ],
     WORKER_DIR,
     { NO_COLOR: "1", CI: "1", WRANGLER_SEND_METRICS: "false" },
   );
@@ -189,9 +257,11 @@ try {
   if (!loomdUp) throw new Error("loomd never came up: " + loomd.output.join("").slice(-1200));
   home.already = true;
 
-  // OUT OF THE CONFIG, NOT OUT OF THIS FILE: the key the phone pins is the one loomd was given, so a phone
-  // that pinned something else would be refused by the device rather than by this script.
-  const pinned = new Uint8Array(32).fill(7);
+  // THE PHONE PINS THE DEVICE BY ID, NOT BY KEY, and that is not a detail: the id comes from the client lease
+  // it was handed (`deviceId`), the derivation is the synchronous one in `peer_crypto.ts`, and the phone
+  // therefore never holds the device key - which is the property the whole card is about.
+  const SHORT_MS = 5_000;
+  const staleLease = await phoneLease(SHORT_MS);
 
   const logs: string[] = [];
   // THE TWO ARE MADE OF EACH OTHER, so one of them is held: the tunnel asks the client for a stream and the
@@ -204,11 +274,12 @@ try {
   const client: PeerClient = new PeerClient({
     url: RELAY_URL + "/panel",
     transport: webSocketTransport(),
-    protocols: admissionProtocols(await admissionToken(KEY_BYTES)),
+    protocols: clientLeaseProtocols(staleLease),
     session: peerSessions({
       aead: browserAead(),
       deriveKey: browserKeyFromTranscript,
-      pinnedDeviceKey: pinned,
+      pinnedDeviceId: ID,
+      deviceIdOf: browserDeviceIdOfKey,
     }),
     handler: tunnel,
     onLinkLost: (why) => tunnel.lost(why),
@@ -228,13 +299,23 @@ try {
     "phase=" + status.phase + " why=" + String(status.why),
   );
   if (ready) {
-    // THE DEVICE'S OWN PAGE, served by loomd's own server, over a stream the relay carried.
-    const answer = await tunnel.request({
+    // THE DEVICE'S OWN PAGE, served by loomd's own server, over a stream the relay carried. LOOMD REDIRECTS ITS
+    // ROOT (`/` is not a page there), so the one hop is followed here rather than asserted as a 200 - which is
+    // what the rig used to do, and it had gone stale in exactly that way.
+    let answer = await tunnel.request({
       method: "GET",
       target: "/",
       headers: { origin: "http://" + NAME, accept: "text/html" },
     });
-    const body = await new Response(answer.body).text();
+    let body = await new Response(answer.body).text();
+    if (answer.status >= 300 && answer.status < 400 && answer.headers["location"] !== undefined) {
+      answer = await tunnel.request({
+        method: "GET",
+        target: String(answer.headers["location"]),
+        headers: { origin: "http://" + NAME, accept: "text/html" },
+      });
+      body = await new Response(answer.body).text();
+    }
     check(
       "loomd's own server answers over the tunnel",
       answer.status === 200 && (answer.headers["content-type"] ?? "").includes("text/html"),
@@ -251,6 +332,40 @@ try {
     check("no device key reached a log line or a body", !refused, "log lines=" + logs.length);
   }
 
+  // ---- THE KICK, AND THE MACHINE THAT DOES NOT NOTICE ---------------------------------------------------
+  //
+  // A PHONE IS KICKED BY NOT RENEWING IT, so the statement in its hand runs out - and the two doors have to
+  // disagree here: the phone's must shut, and the machine's must not. Every dial below is the relay's own
+  // answer to a credential, taken on a raw handshake so that a refusal is a status rather than a sentence.
+  if (ready) {
+    line("waiting for the phone's lease (" + Math.round(SHORT_MS / 1000) + "s) to run out");
+    await new Promise((ok) => setTimeout(ok, SHORT_MS + 3_000));
+    const shut = await dial("/d/" + ID + "/panel", clientLeaseProtocols(staleLease));
+    check(
+      "a phone whose lease has run out is REFUSED - which is what a kick is, minutes later",
+      shut === 403,
+      "status=" + shut,
+    );
+    const fresh = await dial("/d/" + ID + "/panel", clientLeaseProtocols(await phoneLease(60_000)));
+    check("and a phone holding a live credential still gets in", fresh === 101, "status=" + fresh);
+    const machine = await dial(
+      "/d/" + ID + "/device",
+      admissionProtocols(await admissionToken(KEY_BYTES), MACHINE_LEASE),
+    );
+    check(
+      "THE MACHINE'S OWN DOOR IS UNTOUCHED while the phone's is shut",
+      machine === 101,
+      "status=" + machine,
+    );
+    const loomdUp = await fetch("http://127.0.0.1:" + LOOMD_PORT + "/").then((one) => one.status)
+      .catch(() => 0);
+    check(
+      "and loomd itself answers on its own port, which is what the machine renewing looks like here",
+      loomdUp > 0,
+      "GET http://127.0.0.1:" + LOOMD_PORT + "/ -> " + loomdUp,
+    );
+  }
+
   failed = results.filter((one) => !one.ok);
   line("");
   for (const one of results) line((one.ok ? "  ok   " : "  FAIL ") + one.what + " - " + one.detail);
@@ -265,7 +380,10 @@ try {
     line("");
     line("KEPT RUNNING: relay " + RELAY_PORT + ", loomd " + LOOMD_PORT + ", HOME " + HOME);
     line("  the phone's pairing line:");
-    line("    " + relayKeyLine({ url: RELAY_URL + "/panel", deviceKey }));
+    line(
+      "  the phone's way in is the account page's \"Use on this device\" button: this rig has no account,",
+    );
+    line("  so the credential it would hand over is the one this run signed (" + CLIENT_ID + ").");
     line("  and the page's origin for the door: http://" + NAME);
     line("  kill by pid when done: " + [...started].join(" "));
   } else {

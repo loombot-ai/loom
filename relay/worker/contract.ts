@@ -330,6 +330,36 @@ const RULES: readonly Rule[] = [
           detail: "an object is asked for (.get() before verifyLease( is called",
         });
       }
+      // THE PHONE'S DOOR IS THE SAME SHAPE OF RULE, and it is a SEPARATE credential: a client lease is
+      // verified here, at the edge, before anything is woken - and a phone that could reach an object without
+      // one would be the device-key model this design replaced.
+      const phone = code.indexOf("verifyClientLease(");
+      // HOW MANY WAKES COME BEFORE THE PHONE'S CHECK, and it must be exactly ONE: the device's own return,
+      // on the branch above, which only a caller that proved it holds the device key reaches. A second one
+      // there is an object woken for a phone that has proved nothing.
+      let wakesBeforePhone = 0;
+      for (
+        let at = code.indexOf("env.RELAY_DEVICE.get(");
+        at !== -1 && at < phone;
+        at = code.indexOf("env.RELAY_DEVICE.get(", at + 1)
+      ) {
+        wakesBeforePhone += 1;
+      }
+      if (phone === -1) {
+        out.push({
+          file: "index.ts",
+          rule: "admission-before-object",
+          detail:
+            "no verifyClientLease( call: a phone's credential is not checked at the edge at all",
+        });
+      } else if (wakesBeforePhone !== 1) {
+        out.push({
+          file: "index.ts",
+          rule: "admission-before-object",
+          detail: "an object is asked for (.get() " + wakesBeforePhone +
+            " times before a phone's credential is checked, and only the device's own branch may do that once",
+        });
+      }
       if (files.count("object.ts", "admits(") > 0) {
         out.push({
           file: "object.ts",
