@@ -928,10 +928,9 @@ export async function main(argv: string[]): Promise<number> {
       const relayHost = new URL(relayConfig.url).host;
       if (!publicHosts.includes(relayHost)) publicHosts.push(relayHost);
       // THE LEASE COMES FROM THE CONFIG'S OWN SECTION - the one a phone copies - so that handing a phone its
-      // copy needs no second mechanism. ABSENCE IS A NORMAL STATE, not an error: an unsubscribed machine has
-      // none, the link starts anyway, and the relay refuses it with a line in the log that says what to do.
-      // Nothing here decides whether this machine is entitled; the relay does, from a signature it can check
-      // and we cannot forge.
+      // copy needs no second mechanism. Whether this machine MAY dial on it is decided in ONE place,
+      // `startRelay`, beside its check on the id the url names: absence, expiry and another device's lease are
+      // one answer there, and a refusal to dial is a null carrying the sentence that explains it.
       relay = await startRelay({
         config: relayConfig,
         port,

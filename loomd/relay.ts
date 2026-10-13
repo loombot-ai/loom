@@ -117,7 +117,10 @@ export interface StartRelayOptions {
  * rather than waiting for the first tick: a machine that has just started and has a relay is a machine that
  * wants to be reachable now.
  *
- * NULL IS A URL THAT NAMES THE WRONG DEVICE, said once in the log and not dialled. The id in the URL must be
+ * NULL IS A MACHINE THAT MUST NOT DIAL, for one of TWO reasons, each said once in the log: the url names
+ * the wrong device (a relay would refuse the connection and loomd would retry forever while saying nothing a
+ * person could act on, so the check is here, before any socket exists), or this machine has NO USABLE LEASE.
+ * A failure to dial is not a null: the backoff owns that.
  * the one this machine's key makes; a relay would refuse the connection and loomd would retry it forever
  * while saying nothing a person could act on, so the check is here, before any socket exists. A failure to
  * dial is not a null: the backoff owns that.
@@ -134,13 +137,22 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
     );
     return null;
   }
-  const lease = usableLease(opts.lease ?? null, await deviceIdOfKey(deviceKey), Date.now());
+  const lease = usableLease(
+    opts.lease ?? null,
+    await deviceIdOfKey(deviceKey),
+    opts.now?.() ?? Date.now(),
+  );
   if (lease === null) {
     log(
       opts.lease
         ? "this machine has a lease on file but it is expired or names another device - the relay will refuse until a new one is issued"
         : "no relay lease on this machine - the relay will refuse it until one is issued",
     );
+    // **AND NO DIAL** (Xiaohu, 2026-10-12: the relay is off until the machine is signed in). A machine with a
+    // relay section and no usable lease USED TO dial anyway and be refused - a log line and a mystery. Nothing
+    // is lost by not dialling: the relay can do nothing for a machine it will refuse, and the sentence above is
+    // the whole diagnosis. A lease arrives from the panel's Sign in, or from `loom account login`.
+    return null;
   }
   const protocols = admissionProtocols(await admissionToken(deviceKey), lease);
   // ONE loopback door, and a StreamDoor for each browser: the door is stateless and shared, while a

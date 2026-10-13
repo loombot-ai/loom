@@ -9,10 +9,11 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { startRelay, webSocketTransport } from "../loomd/relay.ts";
+import { newLeaseKey, signLease } from "../relay/lease_issue.ts";
 import { writeConfig } from "../loom/providers/config.ts";
 import { b64urlEncode } from "../loomd/b64.ts";
 import { hkdfKey, runtimeAead } from "../relay/crypto.ts";
-import { admissionToken } from "../relay/admission.ts";
+import { admissionToken, deviceIdOfKey } from "../relay/admission.ts";
 import { RELAY_SUBPROTOCOL, untagMessage } from "../relay/protocol.ts";
 import { decodeResponseHead, encodeRequestHead } from "../relay/http.ts";
 import { admissionFor, FakeRelay, FakeTransport, hex } from "./fixtures/relay_fakes.ts";
@@ -23,6 +24,14 @@ const ADMISSION = await admissionFor(DEVICE_KEY);
 const CONFIG = {
   url: ADMISSION.url("device"),
   deviceKey: b64urlEncode(DEVICE_KEY),
+  // A USABLE LEASE, because a machine WITHOUT one must not dial at all (`relay.ts`, 2026-10-12). Signed for
+  // THIS device, so `usableLease` accepts it: the client availability rule checks the format, the device id
+  // and the clock, and deliberately NOT the signature - the relay is where a signature is checked.
+  lease: await signLease((await newLeaseKey()).jwk, {
+    account: "test",
+    deviceId: await deviceIdOfKey(DEVICE_KEY),
+    exp: Date.now() + 3_600_000,
+  }),
 };
 /** The shape of an id from before an id was a function of the key: 16 hex digits, written by hand. */
 const HAND_WRITTEN_ID = "0123456789abcdef";
@@ -33,6 +42,7 @@ Deno.test("loomd: a registered machine starts dialing, and stop() ends the link"
   const transport = new FakeTransport();
   const handle = (await startRelay({
     config: CONFIG,
+    lease: CONFIG.lease,
     port: 7777,
     transport,
     log: () => {},
@@ -41,8 +51,12 @@ Deno.test("loomd: a registered machine starts dialing, and stop() ends the link"
   }))!;
   try {
     assertEquals(transport.dials, [CONFIG.url]);
-    assertEquals(transport.protocols, [[RELAY_SUBPROTOCOL, "loom-admit." + ADMISSION.token]]);
-    assertEquals(transport.protocols, [ADMISSION.protocols]);
+    assertEquals(transport.protocols, [[
+      RELAY_SUBPROTOCOL,
+      "loom-admit." + ADMISSION.token,
+      CONFIG.lease,
+    ]]);
+    // (the assertion above IS this expectation, and it names the lease too: one fact, one line)
     assertEquals(handle.client.state, "dialing");
     const conn = transport.open();
     assertEquals(handle.client.state, "live");
@@ -85,6 +99,7 @@ Deno.test("loomd: each browser is served by its own session, and one leaving sto
   const transport = new FakeTransport();
   const handle = (await startRelay({
     config: CONFIG,
+    lease: CONFIG.lease,
     port: server.addr.port,
     transport,
     log: () => {},
@@ -137,6 +152,7 @@ Deno.test("loomd: every redial offers the same admission protocols as the first 
   let at = 0;
   const handle = (await startRelay({
     config: CONFIG,
+    lease: CONFIG.lease,
     port: 7777,
     transport,
     log: () => {},
@@ -155,7 +171,13 @@ Deno.test("loomd: every redial offers the same admission protocols as the first 
       }
     }
     assert(transport.dials.length >= 2, "the device did not redial");
-    for (const offered of transport.protocols) assertEquals(offered, ADMISSION.protocols);
+    for (const offered of transport.protocols) {
+      assertEquals(
+        offered,
+        [...ADMISSION.protocols, CONFIG.lease],
+        "the lease is offered beside the token",
+      );
+    }
   } finally {
     handle.stop();
   }
@@ -414,9 +436,20 @@ Deno.test("loomd: a lease on file is offered beside the token, and one that ran 
       transport,
       log: () => {},
       tickMs: 60_000,
-      now: () => 0,
       lease,
     });
+    if (wanted === null) {
+      // A LEASE THIS MACHINE CANNOT USE MEANS NO DIAL AT ALL (relay.ts, 2026-10-12): expired, another
+      // device's, and junk are one answer, and the log carries the sentence that explains it. The clock is
+      // the REAL one here: with `now: () => 0` an expired lease reads as live, which is exactly how this
+      // test used to expect a link the new rule forbids.
+      assert(
+        handle === null,
+        what + ": NOTHING may be dialled with a lease this machine cannot use",
+      );
+      assertEquals(transport.dials, [], what + ": and no socket was opened");
+      continue;
+    }
     assert(handle !== null, what + ": the link started (this URL names this device)");
     const offered = transport.protocols[0] ?? [];
     assertEquals(
