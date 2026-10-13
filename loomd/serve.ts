@@ -70,7 +70,9 @@ import {
   ShutdownReport,
   streamSink,
 } from "../loom/shutdown.ts";
-import { serveRegistry } from "./routes.ts";
+// `RelayBox` is the ONE mutable thing handed to the routes: the panel's Sign in and Sign out press on it
+// (`routes.ts`), and this file is what owns the link behind it.
+import { type RelayBox, serveRegistry } from "./routes.ts";
 import { relayConfigOf, type RelayHandle, startRelay } from "./relay.ts";
 import { renewIntoConfig } from "./account.ts";
 import { VERSION } from "../loom/version.ts";
@@ -762,6 +764,87 @@ export async function main(argv: string[]): Promise<number> {
   // The relay link, if this machine is registered with one. Started below, once the door is listening,
   // because a relayed request is served BY that door - and stopped by the one teardown.
   let relay: RelayHandle | undefined;
+  /**
+   * **START THE LINK FROM THE CONFIG -- THE ONE PATH, TAKEN TWICE.** Once at boot (below, when the door is
+   * listening) and once when the panel's Sign in lands a session (`routes.ts` -> the box below). It is a
+   * function rather than two copies of the same twenty lines because a second copy would be a second policy
+   * about when a machine dials, and the one that mattered would be whichever a later fix happened to touch.
+   *
+   * THE BODY IS THE BOOT BLOCK MOVED, comments and all: each of its lines carries a reason that took a
+   * measurement to learn, and a move that dropped them would be a rewrite.
+   *
+   * A MACHINE WITH NO ACCOUNT FILE, OR NO RELAY SECTION, DOES NOTHING HERE AND LOGS NOTHING: absence is the
+   * ordinary state, and a start that says nothing is a start that changed nothing. Only a renewal that
+   * happened, or a reason worth reading, gets a line - and a failure says WHY, once, because loomd's stderr
+   * IS its log and a machine that stopped relaying without a reason is the bug this try/catch exists for.
+   */
+  async function startRelayLink(): Promise<void> {
+    try {
+      // THE LEASE IS RENEWED BEFORE ANYTHING READS THE CONFIG, because the renewal WRITES TO IT and the
+      // dialer below reads that same field.
+      try {
+        const renewed = await renewIntoConfig({ home });
+        if (
+          renewed !== "no account on this machine" &&
+          renewed !== "no relay section to put a lease in"
+        ) {
+          console.error("[loomd] account: " + renewed);
+        }
+      } catch (e) {
+        console.error("[loomd] account: " + (e instanceof Error ? e.message : String(e)));
+      }
+      const relayConfig = relayConfigOf({ home });
+      if (relayConfig === null) return;
+      // THE NAME A RELAYED REQUEST CARRIES, DECLARED FROM THE CONFIG.
+      //
+      // A request that comes through the relay is handed to the door above with the name the PHONE typed
+      // still on it - `relay.loombot.dev` - and `auth.ts` accepts a host it has been TOLD about. The device
+      // id is in the PATH (`relay/worker/routing.ts`), so no request carries a host of its own and the relay
+      // sends no name to learn. Declaring what a person will actually type, from the address this machine
+      // dials, keeps the two in step by construction.
+      const relayHost = new URL(relayConfig.url).host;
+      if (!publicHosts.includes(relayHost)) publicHosts.push(relayHost);
+      // THE LEASE COMES FROM THE CONFIG'S OWN SECTION - the one a phone copies - so that handing a phone
+      // its copy needs no second mechanism. Whether this machine MAY dial on it is decided in ONE place,
+      // `startRelay`, beside its check on the id the url names: absence, expiry and another device's lease
+      // are one answer there, and a refusal to dial is a null carrying the sentence that explains it.
+      relay = await startRelay({
+        config: relayConfig,
+        port,
+        lease: relayConfig.lease ?? null,
+        log: (line) => console.error("[loomd] relay: " + line),
+      }) ?? undefined;
+      // A relay that refused to start has said why, in its own line; this one is for the one that did.
+      if (relay !== undefined) {
+        console.error("[loomd] relay: dialing out (the address is in ~/.loom/config.json)");
+      }
+    } catch (e) {
+      console.error(
+        "[loomd] relay: " + (e instanceof Error ? e.message : String(e)) +
+          "\n  (no relay this run; loomd answers on loopback and any --public-host as before)",
+      );
+    }
+  }
+  /**
+   * THE BOX THE ROUTES HOLD (`routes.ts` `RelayBox`), and it is `relay` itself that is mutable - not the box.
+   * `isOn` is what the panel states, `start` is what a sign-in does, `stop` is what a sign-out does and what
+   * the one teardown below does.
+   *
+   * `start` IS IDEMPOTENT: a link that is already up is left alone, so a second sign-in cannot stack a second
+   * dialer, and a failure at boot (a relay that refused) is not remembered here - the next sign-in tries again,
+   * which is exactly what a person pressing Sign in after fixing their config means.
+   */
+  const relayBox: RelayBox = {
+    isOn: () => relay !== undefined,
+    start: async () => {
+      if (relay !== undefined) return;
+      await startRelayLink();
+    },
+    stop: () => {
+      relay?.stop();
+      relay = undefined;
+    },
+  };
   let server: Deno.HttpServer;
   try {
     // THE DEV-ONLY CLOSE, wired here because this file owns both halves of it: whether this is a RELEASE
@@ -791,6 +874,10 @@ export async function main(argv: string[]): Promise<number> {
       devices,
       sessions,
       nonces,
+      // THE RELAY, as the two account routes and the panel see it (`RelayBox`): one mutable box over the
+      // link this file owns, so signing in turns on the very thing boot would have started, and signing out
+      // turns it off.
+      relay: relayBox,
     });
   } catch (e) {
     // **ONE INSTANCE PER PORT, and the refusal names the other one.** Two scopes cannot share a port, and
@@ -900,54 +987,9 @@ export async function main(argv: string[]): Promise<number> {
   }
   // THE RELAY, IF THIS MACHINE IS REGISTERED WITH ONE, and started here because a relayed request is
   // handed back to the door above. The boot line says it is dialing and never where: the address lives in
-  // the config file, and a URL is the wrong thing to put in a log.
-  try {
-    // THE LEASE IS RENEWED BEFORE ANYTHING READS THE CONFIG, because the renewal WRITES TO IT and the dialer
-    // below reads that same field. A machine with no account file, or with no relay section, does nothing here
-    // and logs nothing: absence is the ordinary state, and a start that says nothing is a start that changed
-    // nothing. Only a renewal that happened, or a reason worth reading, gets a line.
-    try {
-      const renewed = await renewIntoConfig({ home });
-      if (
-        renewed !== "no account on this machine" && renewed !== "no relay section to put a lease in"
-      ) {
-        console.error("[loomd] account: " + renewed);
-      }
-    } catch (e) {
-      console.error("[loomd] account: " + (e instanceof Error ? e.message : String(e)));
-    }
-    const relayConfig = relayConfigOf({ home });
-    if (relayConfig !== null) {
-      // THE NAME A RELAYED REQUEST CARRIES, DECLARED FROM THE CONFIG.
-      //
-      // A request that comes through the relay is handed to the door above with the name the PHONE typed
-      // still on it - `relay.loombot.dev` - and `auth.ts` accepts a host it has been TOLD about. The
-      // device id is in the PATH (`relay/worker/routing.ts`), so no request carries a host of its own and
-      // the relay sends no name to learn. Declaring what a person will actually type, from the address this
-      // machine dials, keeps the two in step by construction.
-      const relayHost = new URL(relayConfig.url).host;
-      if (!publicHosts.includes(relayHost)) publicHosts.push(relayHost);
-      // THE LEASE COMES FROM THE CONFIG'S OWN SECTION - the one a phone copies - so that handing a phone its
-      // copy needs no second mechanism. Whether this machine MAY dial on it is decided in ONE place,
-      // `startRelay`, beside its check on the id the url names: absence, expiry and another device's lease are
-      // one answer there, and a refusal to dial is a null carrying the sentence that explains it.
-      relay = await startRelay({
-        config: relayConfig,
-        port,
-        lease: relayConfig.lease ?? null,
-        log: (line) => console.error("[loomd] relay: " + line),
-      }) ?? undefined;
-      // A relay that refused to start has said why, in its own line; this one is for the one that did.
-      if (relay !== undefined) {
-        console.error("[loomd] relay: dialing out (the address is in ~/.loom/config.json)");
-      }
-    }
-  } catch (e) {
-    console.error(
-      "[loomd] relay: " + (e instanceof Error ? e.message : String(e)) +
-        "\n  (no relay this run; loomd answers on loopback and any --public-host as before)",
-    );
-  }
+  // the config file, and a URL is the wrong thing to put in a log. THE SAME CALL THE PANEL'S SIGN IN MAKES
+  // (`relayBox.start`), so there is one policy about when a machine dials.
+  await startRelayLink();
   // A blank line, so what follows reads as its own block in a terminal.
   console.error();
   // **A START PRINTS NO CODE — THE PHONE'S WAY IN IS ASKED FOR, NOT ANNOUNCED** (Xiaohu, 2026-10-06, his last

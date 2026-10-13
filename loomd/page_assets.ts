@@ -24,6 +24,10 @@
 // drops the comment markers `stripDevOnly` cuts at) and one with it kept.
 import ARTIFACT from "./page_assets.json" with { type: "json" };
 import { panelBootLine, providerBootLine } from "./page_boot.ts";
+// THE ACCOUNT LINE, the one piece of MARKUP a request writes into a document (`ACCOUNT_SLOT`), and it comes
+// from its own small module for exactly the reason the line above comes from `page_boot.ts`: whatever is
+// imported here is in the daemon, and the pages' authored scripts are not.
+import { ACCOUNT_SLOT, accountBlock, type AccountView, SIGNED_OUT } from "./account_line.ts";
 
 /** The three documents that carry a script of their own. The connect page (`auth.ts`) is not one of them. */
 export type PageKind = "session" | "home" | "settings";
@@ -127,6 +131,12 @@ export interface ServeOptions {
   closeable: boolean;
   /** The directory the home page names; the one request value that lives in the markup. */
   workdir?: string;
+  /**
+   * WHAT THIS MACHINE'S ACCOUNT IS, for the one line the panel states it in (`accountBlock`). Omitted is
+   * `SIGNED_OUT`: a caller that knows nothing about an account is a machine that is not signed in, which is
+   * the state `homePage` renders for a one-argument call too - the two cannot disagree.
+   */
+  account?: AccountView;
 }
 
 /**
@@ -142,9 +152,13 @@ export function servedPage(o: ServeOptions): string {
   const skeleton = ASSETS.pages[o.kind];
   const script = ASSETS.scripts[o.kind][o.closeable ? "dev" : "release"];
   const boot = panelBootLine(o.rows) + "\n" + providerBootLine(o.provider) + "\n";
-  const between = o.workdir === undefined
+  // THE SKETCH'S TWO HOLES, and each is filled only where a page has one: the home page's directory
+  // (`WORKDIR_SLOT`) and its account line (`ACCOUNT_SLOT`, `account_line.ts`). Every other page carries
+  // neither, so both replaces are no-ops there.
+  const named = o.workdir === undefined
     ? skeleton.between
     : skeleton.between.replace(WORKDIR_SLOT, () => o.workdir!);
+  const between = named.replace(ACCOUNT_SLOT, () => accountBlock(o.account ?? SIGNED_OUT));
   const link = '<link rel="stylesheet" href="' + assetPath("shell", ASSETS.css, "css") + '">';
   const src = ' src="' + assetPath(o.kind, script, "js") + '" onerror="loomScriptFailed(this)">';
   return skeleton.head + link + between + "<script>\n" + boot + SCRIPT_FAILED + "</script>" +

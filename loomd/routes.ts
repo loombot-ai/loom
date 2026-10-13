@@ -47,10 +47,29 @@ import { NonceTable, SessionTable } from "./sessions.ts";
 // the routes live and where the cookie guard is, and it is given the HOME and the BIND this server was
 // started with - the two facts its rules turn on.
 import { providerApi } from "./provider_api.ts";
+// THE RELAY SECTION'S OWN READER (`relay.ts` `relayConfigOf`), so this file does not spell the shape of that
+// section a second time; and the config's writer, for the one thing Sign out must take back out of it (the
+// lease). `writeConfig` re-parses what it writes, so a section this file got wrong is never left on disk.
+import { relayConfigOf } from "./relay.ts";
+import { readConfig, writeConfig } from "../loom/providers/config.ts";
 // THE DEVICE PANEL'S ROUTES (loomd/devices_api.ts): what has paired with this machine, and how to take one
 // back. Mounted from here for the same reason the model's are - this file is where the guard is, and a route
 // about THIS MACHINE rather than about one session belongs after it.
 import { devicesApi } from "./devices_api.ts";
+// THE ACCOUNT'S OWN TWO ROUTES -- Sign in and Sign out -- and the account-service calls they make. The
+// machine's side of that service is `account.ts` (the split halves, the session file, the lease); this file
+// is the SURFACE a browser presses, and it is where the cookie guard already is. `AccountView` is the one
+// module the page markup and the daemon share without dragging the authored scripts along (`account_line.ts`).
+import {
+  type DeviceCode,
+  forgetAccount,
+  pollDeviceToken,
+  readAccount,
+  requestDeviceCode,
+  revokeSelf,
+  writeAccount,
+} from "./account.ts";
+import type { AccountView } from "./account_line.ts";
 import {
   appLeaving,
   appPeers,
@@ -431,6 +450,57 @@ function whoAsked(req: Request, device: Device | undefined): string {
   return "referer " + (referer === "" ? "(none)" : JSON.stringify(referer)) + ", device " + who;
 }
 
+/**
+ * THE RELAY LINK AS THIS FILE NEEDS IT: three questions, all about the one link this process has. It is
+ * `serve.ts`'s object (`startRelayLink` and the `relay` variable), and the interface is here because a route
+ * is what holds it.
+ */
+export interface RelayBox {
+  /** Whether the link is dialing right now. This is what the panel's account line states. */
+  isOn(): boolean;
+  /**
+   * Dial, if this machine may. IDEMPOTENT: a link that is already up is left alone, so a second sign-in
+   * cannot stack a second dialer. Whether a machine MAY dial is not decided here - `startRelay` owns that
+   * (`relay.ts`: no usable lease means no dial at all).
+   */
+  start(): Promise<void>;
+  /** End the link, if there is one. Idempotent, and it is what Sign out does to the machine's half. */
+  stop(): void;
+}
+
+/** A SERVER WITH NO RELAY: off for ever, and nothing can turn it on. */
+const NO_RELAY: RelayBox = {
+  isOn: () => false,
+  start: () => Promise.resolve(),
+  stop: () => {},
+};
+
+/**
+ * **A 303, AND NOTHING ELSE.** Both account routes are FORM POSTS, so the answer to a press is a
+ * NAVIGATION: the method becomes GET on purpose (a reload of the answer must not POST again), and the body is
+ * empty because the next thing the browser does is fetch the Location. A RELATIVE Location is right here and
+ * `auth.ts` `toPairing` does the same; the one absolute case is the account service's own approval page,
+ * which is another origin and cannot be spelled any other way.
+ */
+function seeOther(location: string): Response {
+  return new Response(null, { status: 303, headers: { location } });
+}
+
+/** Where this machine signs in, unless the environment names another account service. */
+const ACCOUNT_ORIGIN = "https://loombot.ai";
+
+/**
+ * THE ACCOUNT SERVICE'S ORIGIN, with no trailing slash so a path can be appended to it (`account.ts`
+ * `readAccount` trims one the same way, so the origin this dials and the one on file agree).
+ *
+ * `ACCOUNT_ORIGIN` is read ONCE PER SERVER, where every other per-server fact is read (`HOME`, the cookie
+ * name, the device tables): two readings of it could disagree, and a machine does not move accounts while
+ * loomd runs. A rig that keeps its account service on loopback sets it before the server starts.
+ */
+function accountOrigin(): string {
+  return (Deno.env.get("ACCOUNT_ORIGIN") ?? ACCOUNT_ORIGIN).replace(/\/+$/, "");
+}
+
 export function serveRegistry(
   registry: Registry,
   port: number,
@@ -451,6 +521,18 @@ export function serveRegistry(
      * (`loomd/serve.ts`), so a close and a Ctrl-C cannot drift into two shutdowns.
      */
     close?: () => void | Promise<void>;
+    /**
+     * **THE RELAY, AS ONE MUTABLE BOX** (Xiaohu, 2026-10-12). `serve.ts` owns the link; this file's account
+     * routes are what press on it, and `page()` is what states it. ONE object with three methods rather than
+     * a callback per verb, because the three answers must be about the SAME link: `isOn` is what the panel
+     * says, and `start`/`stop` are what a sign-in and a sign-out do. It is mutated, not replaced, so a
+     * route's answer cannot be about a link that has since been swapped underneath it.
+     *
+     * OMITTED: a server with NO relay at all. It says off and nothing can turn it on, which is the honest
+     * answer for `main`'s teaser-free callers - and it is what every test that does not care about the relay
+     * gets rather than a null it would have to check.
+     */
+    relay?: RelayBox;
     /**
      * The ONE live pairing code for this server (`pair_code.ts`). `main` passes the one store its terminal and
      * its page share, so the two show the SAME code rather than two; omitted, a
@@ -505,6 +587,14 @@ export function serveRegistry(
   const devices = opts.devices ?? DeviceRepo.none();
   const sessions = opts.sessions ?? new SessionTable();
   const nonces = opts.nonces ?? new NonceTable();
+  /**
+   * THE RELAY BOX, exactly as `serve.ts` handed it in, or the box that is off for ever. Read PER REQUEST
+   * rather than remembered: a sign-in starts the link while a browser is watching, and the page it is
+   * looking at when it comes back must state the link that exists now.
+   */
+  const relay = opts.relay ?? NO_RELAY;
+  /** Where this machine signs in, read once for this server (`accountOrigin`). */
+  const accountsAt = accountOrigin();
   // HOME — not the picker's root any more (the SCOPE is), but still what a typed `~` means. Read ONCE per
   // server, not per request, and a caller may pass it (`opts.home`): a loomd does not change HOME while it
   // runs, and a per-request read let any other code in the process that moved HOME change the answer
@@ -576,6 +666,53 @@ export function serveRegistry(
     sessions,
     who: async (r) => (await deviceOf(r, cookie, { sessions, devices, now: Date.now() }))?.id,
   });
+
+  /**
+   * WHAT THE PANEL SAYS ABOUT THE ACCOUNT: the session file on this machine (`account.ts`) and the relay
+   * box's own answer, read at the moment a document is built. ONE PROJECTION, per page load rather than
+   * cached at boot: the file changes under a running loomd (a sign-in that just landed, a sign-out in this
+   * very tab), and a remembered value is how the panel comes to say something that stopped being true.
+   */
+  const accountView = async (): Promise<AccountView> => {
+    const account = await readAccount({ home: found });
+    return {
+      signedIn: account !== null,
+      ...(account === null ? {} : { deviceId: account.deviceId }),
+      relayOn: relay.isOn(),
+    };
+  };
+
+  /**
+   * **THE HALF OF A SIGN-IN THAT OUTLIVES THE REQUEST.** `POST /account/signin` hands the browser to the
+   * account service and ANSWERS; this runs behind that answer, waiting for somebody to approve the six
+   * digits - up to ten minutes of waiting, which is why the request cannot do it (`pollDeviceToken`).
+   *
+   * WHAT IT DOES WHEN THE APPROVAL LANDS, in this order: the session is written where a credential belongs
+   * (`~/.loom/account.json`, 0600), and then the relay is started through THE SAME CALL BOOT MAKES (`start`
+   * on the box) - so the lease is renewed from the account this machine now has, and there is one policy
+   * about when a machine dials rather than two.
+   *
+   * NOBODY IS HOLDING A RESPONSE, so ITS FAILURES ARE ITS OWN: a code nobody approved, a service that went
+   * away mid-poll, a disk that refused the write - each is one line in loomd's log, and the machine is left
+   * exactly as it was, signed out. Nothing here prints the six digits or the session.
+   */
+  const finishSignIn = async (o: { code: DeviceCode; origin: string }): Promise<void> => {
+    try {
+      const got = await pollDeviceToken({
+        origin: o.origin,
+        deviceCode: o.code.deviceCode,
+        deviceId: o.code.deviceId,
+        intervalMs: o.code.intervalMs,
+      });
+      await writeAccount({ origin: o.origin, deviceId: got.deviceId, session: got.session }, {
+        home: found,
+      });
+      console.error("[loomd] account: signed in as device " + got.deviceId);
+      await relay.start();
+    } catch (e) {
+      console.error("[loomd] account: " + (e instanceof Error ? e.message : String(e)));
+    }
+  };
 
   // One push loop for every socket, keyed by the agent it is watching. Polling rather than eventing for
   // the reason `web.ts` gives: the transcript is the single source of truth, and a redraw cannot
@@ -1202,6 +1339,91 @@ export function serveRegistry(
       if (answered) return answered;
     }
 
+    // **THE ACCOUNT: this machine signs in, and unbinds again** (Xiaohu, 2026-10-12). TWO FORM POSTS, and
+    // both of them END IN A 303, because the browser that pressed a button is NAVIGATING rather than
+    // fetching - which is why neither verb needs a line of JavaScript in the panel.
+    //
+    // BEHIND THE GUARD, with the model's routes and the devices' and for the same reason: whoever presses
+    // Sign in already holds a session on THIS loomd - a pairing code is how it was obtained
+    // (docs/remote-access.md 7.4d) - and a sign-in offered to a caller with no session would bind this
+    // machine to an account on a stranger's behalf. Sign out is the same argument backwards.
+    if (path === "/account/signin" && req.method === "POST") {
+      // ALREADY SIGNED IN IS A 303 AND NOTHING ELSE. Asking for a second code would redeem it into a SECOND
+      // device row for one machine, and the list a phone reads would then say this machine is attached twice.
+      if (await readAccount({ home: found }) !== null) return seeOther("/");
+      const deviceKey = relayConfigOf({ home: found })?.deviceKey;
+      if (deviceKey === undefined) {
+        // A SENTENCE, because a BROWSER is looking at it: `text/plain` is what a person reads in a tab, and
+        // a JSON refusal here would be a page of punctuation with no way forward in it.
+        return new Response(
+          "loomd has no relay section in its config (~/.loom/config.json), so there is no device key to " +
+            "sign in with. Add one (url and deviceKey), then press Sign in again.",
+          { status: 409, headers: { "content-type": "text/plain; charset=utf-8" } },
+        );
+      }
+      let code: DeviceCode;
+      try {
+        code = await requestDeviceCode({ origin: accountsAt, name: Deno.hostname(), deviceKey });
+      } catch (e) {
+        return new Response(
+          "the account service would not start a sign-in: " +
+            (e instanceof Error ? e.message : String(e)),
+          { status: 502, headers: { "content-type": "text/plain; charset=utf-8" } },
+        );
+      }
+      // WHAT GOES IN THE LOG IS NOTHING A STRANGER COULD USE: a device id, which the account page itself
+      // prints - and never the six digits or the polling secret. loomd's stderr IS its log, and a code in a
+      // log is a code somebody else can type.
+      console.error(
+        "[loomd] account: a sign-in for device " + code.deviceId +
+          " is waiting for somebody to approve it in a browser",
+      );
+      // AND THE WAITING IS NOT THIS REQUEST'S: up to ten minutes of it, which a browser must not be made to
+      // sit through. Everything it takes to finish is in `finishSignIn`, which is not awaited anywhere.
+      void finishSignIn({ code, origin: accountsAt });
+      // THE CODE IS PREFILLED IN THE URL, so the person types nothing: the account service's own page reads
+      // `?user_code=` and fills its own field (`account` `page.ts`).
+      return seeOther(code.verificationUri + "?user_code=" + encodeURIComponent(code.userCode));
+    }
+
+    if (path === "/account/signout" && req.method === "POST") {
+      const account = await readAccount({ home: found });
+      if (account !== null) {
+        // ① THE ACCOUNT IS TOLD FIRST, and only BEST EFFORT. After this the session is gone and there is
+        // nothing left to ask with, so a service that is down - or that refuses a machine's own session,
+        // which is what `POST /devices/<id>/revoke` does today: it reads the ACCOUNT's cookie (`account`
+        // `flow.ts` `revokeMachine`) - must not leave a person signed in on a machine they told to sign out.
+        // Either answer goes in the log, because "the phone's list still shows this machine" is a question
+        // somebody will ask, and this line is the answer.
+        const told = await revokeSelf({ account });
+        console.error(
+          "[loomd] account: " + ("reason" in told ? told.reason : "revoked at the account") +
+            " -- signing this machine out anyway",
+        );
+        // ② THE SESSION GOES.
+        await forgetAccount({ home: found });
+        // ③ AND THE LEASE WITH IT. A lease outlives the session it came from: the next start would find no
+        // account to renew with, and `startRelay` would dial on a lease still valid for up to a day - a
+        // machine that signed out, and is still reachable (2026-10-12, the reason this step is here at all).
+        // The section is exactly url, deviceKey and lease (`loom/providers/config.ts` `parseRelay`), so
+        // writing the two that stay is the whole of dropping the third.
+        const config = readConfig({ home: found });
+        const section = config.relay;
+        if (section !== undefined && section.lease !== undefined) {
+          writeConfig(
+            { ...config, relay: { url: section.url, deviceKey: section.deviceKey } },
+            { home: found },
+          );
+        }
+        console.error("[loomd] account: this machine is signed out");
+      }
+      // ④ THE LINK STOPS - OUTSIDE the `if`, because a link with no session behind it is exactly what
+      // signing out must not leave running - and ⑤ the person lands where the answer is: `/`, which now
+      // renders signed out (the words come from `accountBlock`, off the same session file and this same box).
+      relay.stop();
+      return seeOther("/");
+    }
+
     // NO /markdown/parse.js ANY MORE, and its absence is part of the fix. It served the shared parser to
     // the page as a MODULE, which put one request on the page's boot path: one failed request there killed
     // the whole page before a line of it ran, leaving markup that looked perfect and said nothing
@@ -1760,11 +1982,15 @@ export function serveRegistry(
      * ONE funnel for every document a browser can get, `/a/<id>`, `/` and `/settings`, so a page added later
      * cannot forget the cut or the minified script.
      */
-    const page = (kind: PageKind, workdir?: string) =>
+    const page = async (kind: PageKind, workdir?: string) =>
       html(servedPage({
         kind,
         workdir,
         rows: registry.list(),
+        // WHETHER THIS MACHINE IS SIGNED IN, as of this request: the one place the panel states it
+        // (`account_line.ts` `accountBlock`). Read here rather than remembered at boot, so a sign-in or a
+        // sign-out shows up in the next document a browser is served.
+        account: await accountView(),
         // THE MODEL'S FIRST PAINT, embedded beside the panel's: the settings sheet opens ITSELF when
         // nothing is configured, because the empty state has to be visible without hunting - including on a
         // page whose script has not run yet. ONE projection (`provider.state()`), the same one GET /provider

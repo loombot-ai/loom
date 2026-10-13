@@ -78,6 +78,22 @@ export async function writeAccount(file: AccountFile, deps: AccountDeps = {}): P
   await Deno.writeTextFile(path, JSON.stringify(file, null, 2) + "\n", { mode: 0o600 });
 }
 
+/**
+ * UNBIND THIS MACHINE: the session file goes. ABSENT IS A STATE (`readAccount` above), so a second sign-out,
+ * or a file somebody already deleted, is not a failure - there is nothing to undo. What it does NOT do is
+ * touch the relay section of the config: a lease on file outlives the session it came from, and dropping it
+ * is the caller's step, because the caller is what knows whether the relay is still meant to run.
+ */
+export async function forgetAccount(deps: AccountDeps = {}): Promise<void> {
+  const path = accountPath(deps.home);
+  if (path === null) return;
+  try {
+    await Deno.remove(path);
+  } catch {
+    // No file is the state this call exists to reach.
+  }
+}
+
 interface CodeResponse {
   readonly device_code?: string;
   readonly user_code?: string;
@@ -235,6 +251,50 @@ export async function renewLease(opts: {
     reason: "the account refused the renewal: " + (body.error ?? answer.status) +
       (body.message === undefined ? "" : " - " + body.message),
   };
+}
+
+/**
+ * **TELL THE ACCOUNT THIS MACHINE IS LEAVING** - `POST /devices/<id>/revoke`, the one revocation switch the
+ * service has (`account` `flow.ts` `revokeMachine`). It is BEST EFFORT, and the answer is a REASON rather
+ * than an exception: a machine that has decided to forget its session must not stay signed in because the
+ * account service was unreachable, and the caller prints this line instead of propagating it.
+ *
+ * THE SESSION LOOMD HOLDS IS THE MACHINE'S, AND THIS ROUTE ASKS FOR THE ACCOUNT'S. `revokeMachine` reads its
+ * caller with `accountOf` - a browser's account cookie - so a device session earns 401 `no_session` there
+ * (read in that service's source, 2026-10-12; the deployed `https://loombot.ai` answers 405 to every one of
+ * these paths, so nothing live was asked). What this call can do is send the credential this machine has, in
+ * the form every other machine call uses (`authorization: Bearer`, like `renewLease`), and report what came
+ * back: the account's own words are the only ones worth printing, and the phone's list keeps saying what it
+ * says until the account service answers a device session here.
+ */
+export async function revokeSelf(opts: {
+  readonly account: AccountFile;
+  readonly fetch?: typeof fetch;
+}): Promise<{ revoked: true } | { reason: string }> {
+  const doFetch = opts.fetch ?? fetch;
+  try {
+    const answer = await doFetch(
+      opts.account.origin + "/devices/" + opts.account.deviceId + "/revoke",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: "Bearer " + opts.account.session,
+        },
+      },
+    );
+    if (answer.ok) return { revoked: true };
+    const body = (await answer.json().catch(() => ({}))) as { error?: string; message?: string };
+    return {
+      reason: "the account would not revoke this machine: " + (body.error ?? answer.status) +
+        (body.message === undefined ? "" : " - " + body.message),
+    };
+  } catch (e) {
+    return {
+      reason: "the account service is unreachable (" +
+        (e instanceof Error ? e.message : String(e)) + ")",
+    };
+  }
 }
 
 /**

@@ -21,6 +21,9 @@ import { PAGE } from "../loomd/web_page_html.ts";
 import { homePage } from "../loomd/home_page.ts";
 import { settingsPage } from "../loomd/settings_page.ts";
 import { stripDevOnly, withoutBootLines } from "../loomd/page_boot.ts";
+// THE ACCOUNT LINE'S HOLE, so the sketch carries a place for it rather than a guess: the state of a
+// machine's account is a request fact and the server writes it in (`page_assets.ts` `servedPage`).
+import { ACCOUNT_SLOT } from "../loomd/account_line.ts";
 import {
   type Asset,
   type PageAssets,
@@ -34,7 +37,7 @@ export const ARTIFACT_PATH = new URL("../loomd/page_assets.json", import.meta.ur
 
 /** A page as authored, by the kind the server asks for. The home page's directory is a request value. */
 function documents(): Record<PageKind, string> {
-  return { session: PAGE, home: homePage(WORKDIR_SLOT), settings: settingsPage() };
+  return { session: PAGE, home: homePage(WORKDIR_SLOT, ACCOUNT_SLOT), settings: settingsPage() };
 }
 
 /** A document cut at its one style and its one script; the pieces are what lies between. */
