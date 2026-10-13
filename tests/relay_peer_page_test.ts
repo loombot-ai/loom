@@ -16,7 +16,9 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { StreamDoor } from "../relay/door.ts";
 import { PAGE_BUNDLE, phonePage } from "../relay/peer_page.ts";
 import { renderBuild } from "../relay/peer/build.ts";
-import { ADMISSION, type DeviceEnd, PEER_URL, Pipe } from "./fixtures/relay_peer_fakes.ts";
+import { clientLeaseProtocols } from "../relay/admission.ts";
+import { ACCOUNT_ORIGIN, CREDENTIAL_KEY } from "../relay/peer/credential.ts";
+import { ADMISSION, type DeviceEnd, Pipe } from "./fixtures/relay_peer_fakes.ts";
 import { countingBytes } from "./fixtures/relay_fakes.ts";
 import type { LoomElement, LoomEvent } from "../relay/peer/dom.ts";
 
@@ -118,10 +120,7 @@ function fakePage(): FakePage {
     const id of [
       "loom-status",
       "loom-limits",
-      "loom-form",
-      "loom-key",
-      "loom-save",
-      "loom-note",
+      "loom-unpaired",
       "loom-banner",
     ]
   ) {
@@ -171,58 +170,11 @@ function fakePage(): FakePage {
   };
 }
 
-// --- a store, a socket, timers, and the run --------------------------------------------------------
-
-function fakeStore(record: unknown): { factory: unknown; saved: unknown[] } {
-  const saved: unknown[] = [];
-  let held = record;
-  const request = (result: () => unknown) => {
-    const req: Record<string, unknown> = { onsuccess: null, onerror: null };
-    queueMicrotask(() => {
-      (req.result as unknown) = result();
-      (req.onsuccess as (() => void) | null)?.();
-    });
-    return req;
-  };
-  const store = {
-    get: () => request(() => held),
-    put: (value: unknown) => {
-      held = value;
-      saved.push(value);
-      return request(() => undefined);
-    },
-    delete: () => {
-      held = undefined;
-      return request(() => undefined);
-    },
-  };
-  const factory = {
-    open: () => {
-      const req: Record<string, unknown> = {
-        onupgradeneeded: null,
-        onsuccess: null,
-        onerror: null,
-      };
-      const db = {
-        objectStoreNames: { contains: () => true },
-        createObjectStore: () => undefined,
-        transaction: () => ({ objectStore: () => store }),
-        close: () => {},
-      };
-      queueMicrotask(() => {
-        req.result = db;
-        (req.onsuccess as (() => void) | null)?.();
-      });
-      return req;
-    },
-  };
-  return { factory, saved };
-}
+// --- the browser's store, a socket, timers, and the run --------------------------------------------------------
 
 interface Rig {
   readonly page: FakePage;
   readonly pipe: Pipe;
-  readonly saved: unknown[];
   readonly sockets: FakeSocket[];
   readonly everySecond: () => Promise<void>;
   readonly worker: ReturnType<typeof fakeWorkerContainer> | undefined;
@@ -342,16 +294,38 @@ function fakeWorkerContainer(setup: WorkerSetup) {
  */
 async function runPage(
   opts: {
-    record?: unknown;
+    credential?: unknown;
+    /** The page's own address, when a test cares: `?ticket=` is read out of it. */
+    search?: string;
+    /** The page's own path, which is `/` unless a test is standing in for `/<device>`. */
+    path?: string;
     realFetch?: typeof fetch;
     noWorker?: boolean;
     worker?: WorkerSetup;
   } = {},
 ): Promise<Rig> {
   const page = fakePage();
+  if (opts.path !== undefined) page.location.pathname = opts.path;
+  if (opts.search !== undefined) page.location.search = opts.search;
   const pipe = new Pipe();
   const sockets: FakeSocket[] = [];
-  const store = fakeStore(opts.record ?? null);
+  // THE BROWSER'S OWN STORE, WHICH THIS PROCESS ALREADY HAS ONE OF. `localStorage` is read through
+  // `globalThis` by the page (`phoneStore`), and Deno 2.9 has a real one - so a rig that did not replace it
+  // would read and write the MACHINE's, and a credential one test wrote would be found by the next. It is
+  // replaced and put back like `fetch` and `WebSocket` below, and the map is this rig's own.
+  const held = new Map<string, string>();
+  if (opts.credential !== undefined && opts.credential !== null) {
+    held.set(CREDENTIAL_KEY, JSON.stringify(opts.credential));
+  }
+  const savedStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", {
+    value: {
+      getItem: (key: string) => held.get(key) ?? null,
+      setItem: (key: string, value: string) => void held.set(key, value),
+      removeItem: (key: string) => void held.delete(key),
+    },
+    configurable: true,
+  });
   const timers: (() => void)[] = [];
   const worker = opts.noWorker === true
     ? undefined
@@ -369,10 +343,20 @@ async function runPage(
     else Object.defineProperty(globalThis.navigator, "serviceWorker", savedWorker);
     globalThis.fetch = savedFetch;
     globalThis.WebSocket = savedSocket;
+    if (savedStorage === undefined) Reflect.deleteProperty(globalThis, "localStorage");
+    else Object.defineProperty(globalThis, "localStorage", savedStorage);
+  };
+  // A BROWSER MOVES THE WHOLE ADDRESS, query string and all: `history.replaceState(null, "", "/x")` takes
+  // a `?ticket=` off the bar, which is the whole reason boot does it. A fake that wrote only the pathname
+  // would leave the spent ticket in `location.search`, and the shell's own `entryPath` - pathname PLUS
+  // search - would then name an address the browser is not at.
+  const move = (url: string): void => {
+    const at = url.indexOf("?");
+    page.location.pathname = at === -1 ? url : url.slice(0, at);
+    page.location.search = at === -1 ? "" : url.slice(at);
   };
   const body = new Function(
     "document",
-    "indexedDB",
     "location",
     "sessionStorage",
     "history",
@@ -383,7 +367,6 @@ async function runPage(
   );
   body(
     page.document,
-    store.factory,
     page.location,
     {
       getItem: (key: string) => page.storage.get(key) ?? null,
@@ -392,11 +375,9 @@ async function runPage(
     {
       pushState: (_data: unknown, _title: string, url: string) => {
         page.pushes.push(url);
-        page.location.pathname = url;
+        move(url);
       },
-      replaceState: (_data: unknown, _title: string, url: string) => {
-        page.location.pathname = url;
-      },
+      replaceState: (_data: unknown, _title: string, url: string) => move(url),
     },
     (fn: () => void) => {
       timers.push(fn);
@@ -427,7 +408,6 @@ async function runPage(
   return {
     page,
     pipe,
-    saved: store.saved,
     sockets,
     // The ticker re-arms itself with a timeout, so one second is: take what is armed, clear it, run it.
     everySecond: async () => {
@@ -511,23 +491,48 @@ function answeringPage(origins: string[]): StreamDoor {
 
 // --- the tests --------------------------------------------------------------------------------------
 
-Deno.test("page: with no key at all, a phone gets a form and a sentence - never an exception", async () => {
-  const rig = await runPage({ record: null });
+Deno.test("page: with no credential at all, a phone is told so and sent to its account", async () => {
+  const rig = await runPage({ credential: null });
   try {
-    assertEquals(rig.sockets.length, 0, "nothing may be dialled without a key");
-    assertEquals(rig.page.nodes.get("loom-form")?.hidden, false, "the form is shown");
+    assertEquals(rig.sockets.length, 0, "nothing may be dialled without a credential");
+    assertEquals(
+      rig.page.nodes.get("loom-unpaired")?.hidden,
+      false,
+      "the block that points at the account is on the screen",
+    );
     const status = rig.page.nodes.get("loom-status")?.textContent ?? "";
-    assertStringIncludes(status, "no tunnel key");
+    assertStringIncludes(status, "no credential");
+    assertNoSecret(status);
     assertEquals(rig.page.written.length, 0, "nothing was written into the document");
   } finally {
     rig.restore();
   }
 });
 
+/**
+ * AND NOTHING TO TYPE INTO, which is the whole of the change this file's page went through. A device key
+ * reaches a phone only through the page's own MARKUP, so the markup is where the absence has to be asserted;
+ * the one thing left to tap is the account.
+ */
+Deno.test("page: the phone's markup carries no field at all, and the account link is there instead", () => {
+  const html = phonePage();
+  // THE MARKUP AND NOT THE INLINE BUNDLE: the bundle is code, and the code is held by the relay's own
+  // contract (rule `phone-page-never-holds-the-device-key`, tests/relay_worker_contract_test.ts). What a
+  // person types into is this.
+  const markup = html.slice(0, html.indexOf("<script"));
+  assertEquals(
+    /<(input|textarea|select|form)\b/i.test(markup),
+    false,
+    "the phone's page must carry no field and no form",
+  );
+  assertStringIncludes(markup, 'href="' + ACCOUNT_ORIGIN + '/account"');
+  assertStringIncludes(markup, "authorization is done in your account");
+});
+
 Deno.test("page: a browser that cannot run a service worker says so and fetches nothing", async () => {
   const origins: string[] = [];
   const rig = await runPage({
-    record: { url: PEER_URL, deviceKey: "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc" },
+    credential: CREDENTIAL,
     noWorker: true,
   });
   try {
@@ -556,12 +561,16 @@ Deno.test("page: a browser that cannot run a service worker says so and fetches 
   }
 });
 
-Deno.test("page: the key form of a browser without a service worker already says so", async () => {
+Deno.test("page: the account block of a browser without a service worker already says so", async () => {
   const rig = await runPage({ noWorker: true });
   try {
     await rig.everySecond();
     await rig.everySecond();
-    assertEquals(rig.page.nodes.get("loom-form")?.hidden, false, "the form is on the screen");
+    assertEquals(
+      rig.page.nodes.get("loom-unpaired")?.hidden,
+      false,
+      "the way to the account is on the screen",
+    );
     const limits = rig.page.nodes.get("loom-limits")?.textContent ?? "";
     assertStringIncludes(limits, "cannot run the service worker");
     assertStringIncludes(limits, "private window");
@@ -573,12 +582,25 @@ Deno.test("page: the key form of a browser without a service worker already says
   }
 });
 
-const RECORD = { url: PEER_URL, deviceKey: "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc" };
+/**
+ * WHAT A PHONE THAT HAS BEEN LET IN HOLDS: a client lease the account minted, naming THIS device and this
+ * phone. The id is the device's, which is a HASH of the machine's key - so the device end of the rig (a real
+ * `DeviceEnd` holding that key) is what checks it, and the page holds no key at all.
+ */
+const CREDENTIAL = {
+  deviceId: ADMISSION.id,
+  clientId: "cl_page_test",
+  lease: "loom-client.v1.payload.signature",
+  exp: Date.now() + 60 * 60 * 1000,
+};
+
+/** A credential's own door: THIS page's own origin, the peer path, and the device id out of the lease. */
+const CREDENTIAL_URL = "wss://phone.example/d/" + ADMISSION.id + "/panel";
 
 Deno.test("page: a worker of another build is replaced, and the page waits for the new one", async () => {
   const origins: string[] = [];
   const rig = await runPage({
-    record: RECORD,
+    credential: CREDENTIAL,
     worker: { controller: "0123456789abcdef", afterUpdate: BUILD },
   });
   try {
@@ -599,7 +621,7 @@ Deno.test("page: a worker of another build is replaced, and the page waits for t
 
 Deno.test("page: a first visit with no worker in control yet waits for it to claim the page", async () => {
   const origins: string[] = [];
-  const rig = await runPage({ record: RECORD, worker: { controller: null } });
+  const rig = await runPage({ credential: CREDENTIAL, worker: { controller: null } });
   try {
     rig.pipe.open();
     rig.device(answeringPage(origins)).attach();
@@ -619,7 +641,7 @@ Deno.test("page: a first visit with no worker in control yet waits for it to cla
 
 Deno.test("page: a worker that stays of another build ends in a sentence that says to reload", async () => {
   const origins: string[] = [];
-  const rig = await runPage({ record: RECORD, worker: { controller: "0123456789abcdef" } });
+  const rig = await runPage({ credential: CREDENTIAL, worker: { controller: "0123456789abcdef" } });
   try {
     rig.pipe.open();
     rig.device(answeringPage(origins)).attach();
@@ -639,7 +661,7 @@ Deno.test("page: a worker that stays of another build ends in a sentence that sa
 
 Deno.test("page: a worker replaced under an open tab is said, not silently wrong", async () => {
   const origins: string[] = [];
-  const rig = await runPage({ record: RECORD });
+  const rig = await runPage({ credential: CREDENTIAL });
   try {
     rig.pipe.open();
     rig.device(answeringPage(origins)).attach();
@@ -657,7 +679,7 @@ Deno.test("page: a worker replaced under an open tab is said, not silently wrong
 });
 
 Deno.test("page: only a worker of the page's own build is told it holds the tunnel", async () => {
-  const rig = await runPage({ record: RECORD });
+  const rig = await runPage({ credential: CREDENTIAL });
   try {
     const ask = async (build: string): Promise<string> => {
       const channel = new MessageChannel();
@@ -679,105 +701,113 @@ Deno.test("page: only a worker of the page's own build is told it holds the tunn
   }
 });
 
-Deno.test("page: a stored key dials, handshakes with a real device, and shows its page", async () => {
+Deno.test("page: a credential the phone already holds dials, handshakes with a real device, and shows its page", async () => {
   const origins: string[] = [];
-  const rig = await runPage({
-    record: { url: PEER_URL, deviceKey: "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc" },
-  });
+  const rig = await runPage({ credential: CREDENTIAL });
   try {
-    assertEquals(rig.sockets.map((s) => s.url), [PEER_URL]);
-    // The browser's own socket offers the relay's wire and the token the pinned key makes.
-    assertEquals(rig.sockets[0].protocols, ADMISSION.protocols);
+    assertEquals(rig.sockets.map((s) => s.url), [CREDENTIAL_URL]);
+    // THE PHONE'S OWN DOOR: the relay's wire and the CLIENT lease, and no token derived from any device key.
+    assertEquals(rig.sockets[0].protocols, clientLeaseProtocols(CREDENTIAL.lease));
+    assertNoSecret(rig.sockets[0].protocols.join(" "));
     assertStringIncludes(bannerOf(rig)?.textContent ?? "", "Reaching ");
-    assertStringIncludes(
-      bannerOf(rig)?.textContent ?? "",
-      "relay.loombot.dev",
-    );
+    assertStringIncludes(bannerOf(rig)?.textContent ?? "", "phone.example");
     // The device's hello is the first thing on the wire, and it is a REAL device session that sends it.
     rig.pipe.open();
     rig.device(answeringPage(origins)).attach();
     await rig.everySecond();
     // AND NOTHING IS SAID ONCE IT IS UP: a link the shell's own banner describes is a link that is NOT
     // working (ready says nothing - see `draw`), and the status line underneath is the shell's, which the
-    // frame covers as soon as a page is up. What this test pins about the handshake is above: the socket,
-    // the protocols, and the status line while it dialled.
+    // frame covers as soon as a page is up.
     assertEquals(bannerOf(rig)?.hidden, true, "a working link says nothing on the banner");
     // THE SHELL DOES NOT FETCH THE PAGE; it names its address and the FRAME is what loads it, through the
-    // worker (relay/peer/sw.ts). So the door is not asked for anything here at all - the request is the
-    // browser's, and the shell sees it as a worker request (see the door and the watchdog tests below).
+    // worker (relay/peer/sw.ts). So what the device is asked for is the page's own document, carried as a
+    // worker's request - which is the whole of "it connected AND got loomd's page".
     assertEquals(rig.frame()?.src, "/", "the page's address is in the frame");
-    assertEquals(origins, [], "and this shell asked the device for no page of its own");
-  } finally {
-    rig.restore();
-  }
-});
-
-const DEVICE_KEY_TEXT = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc";
-const WRONG_URL = "wss://relay.loombot.dev/d/0123456789abcdef/panel";
-
-/** What must never be on a screen: the key in either spelling and the token made from it. */
-function assertNoSecret(text: string): void {
-  for (const secret of [DEVICE_KEY_TEXT, ADMISSION.token]) {
-    assertEquals(text.includes(secret), false, "a secret is on the screen: " + text);
-  }
-}
-
-Deno.test("page: a stored line whose id is not its key's dials nothing, and says what the id should be", async () => {
-  const rig = await runPage({ record: { url: WRONG_URL, deviceKey: DEVICE_KEY_TEXT } });
-  try {
-    assertEquals(rig.sockets.length, 0, "nothing may be dialled with the wrong id");
     assertEquals(
-      rig.page.nodes.get("loom-form")?.hidden,
-      false,
-      "the form is shown to take a new line",
+      await rig.ask("/", "iframe"),
+      200,
+      "and loomd's own page comes back over the tunnel",
     );
-    const status = rig.page.nodes.get("loom-status")?.textContent ?? "";
-    assertStringIncludes(status, "0123456789abcdef");
-    assertStringIncludes(status, "does not belong to its deviceKey");
-    assertStringIncludes(status, ADMISSION.id);
-    assertStringIncludes(status, ADMISSION.url("panel"));
-    assertEquals(rig.page.nodes.get("loom-status")?.className, "bad");
-    assertNoSecret(status);
+    assertEquals(
+      origins,
+      ["https://phone.example"],
+      "over a stream the relay carried for this device",
+    );
   } finally {
     rig.restore();
   }
 });
 
-/** Paste `line` into the form and press the button, as a person would. */
-async function paste(rig: Rig, line: string): Promise<void> {
-  rig.page.nodes.get("loom-key")!.value = line;
-  const submit = rig.page.nodes.get("loom-form")!.submits;
-  assertEquals(submit.length, 1, "the form is wired");
-  submit[0]({ preventDefault() {} } as never);
-  for (let i = 0; i < 24; i++) await Promise.resolve();
-  await new Promise((resolve) => setTimeout(resolve, 25));
+/**
+ * What a phone must never hold and never offer: the token a device key makes. There is no key on this page to
+ * make one from, and offering it would be knocking on the MACHINE's door rather than the phone's.
+ */
+function assertNoSecret(text: string): void {
+  assertEquals(
+    text.includes(ADMISSION.token),
+    false,
+    "a token derived from the machine's key is on a phone: " + text,
+  );
 }
 
-Deno.test("page: a pasted line with the wrong id is refused on the form, not kept, and not dialled", async () => {
-  const rig = await runPage({ record: null });
+/**
+ * THE TICKET, WHICH IS THE WAY A PHONE IS LET IN - and it had no PAGE-level test before this one. The exchange
+ * itself is `tests/relay_peer_credential_test.ts`'s; what THAT file cannot hold is the page: that boot spends
+ * the ticket once, keeps the credential and not the ticket, and connects with what comes back.
+ */
+Deno.test("page: a ticket in the link is exchanged with the account, and the phone connects with it", async () => {
+  const asked: { url: string; body: unknown }[] = [];
+  const rig = await runPage({
+    credential: null,
+    path: "/" + ADMISSION.id,
+    search: "?ticket=tkt_abc",
+    realFetch: ((url: string | URL, init?: RequestInit) => {
+      asked.push({
+        url: String(url),
+        body: init?.body === undefined ? null : JSON.parse(String(init.body)),
+      });
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            lease: CREDENTIAL.lease,
+            deviceId: ADMISSION.id,
+            clientId: CREDENTIAL.clientId,
+            exp: Date.now() + 600_000,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      );
+    }) as typeof fetch,
+  });
   try {
-    await paste(rig, JSON.stringify({ url: WRONG_URL, deviceKey: DEVICE_KEY_TEXT }));
-    const note = rig.page.nodes.get("loom-note");
-    assertStringIncludes(note?.textContent ?? "", "0123456789abcdef");
-    assertStringIncludes(note?.textContent ?? "", "does not belong to its deviceKey");
-    assertStringIncludes(note?.textContent ?? "", ADMISSION.id);
-    assertEquals(note?.className, "bad");
-    assertNoSecret(note?.textContent ?? "");
-    assertEquals(rig.sockets.length, 0, "nothing may be dialled with the wrong id");
-    assertEquals(rig.saved, [], "a line that cannot connect is not kept");
-  } finally {
-    rig.restore();
-  }
-});
-
-Deno.test("page: a pasted line with the right id is kept and dialled, offering the admission protocols", async () => {
-  const rig = await runPage({ record: null });
-  try {
-    await paste(rig, JSON.stringify({ url: PEER_URL, deviceKey: DEVICE_KEY_TEXT }));
-    assertEquals(rig.saved.length, 1);
-    assertEquals(rig.sockets.map((s) => s.url), [PEER_URL]);
-    assertEquals(rig.sockets[0].protocols, ADMISSION.protocols);
-    assertEquals(rig.page.nodes.get("loom-form")?.hidden, true);
+    // ONE EXCHANGE, TO THE ACCOUNT and not to this page's own origin - and it is the ticket that is sent.
+    assertEquals(asked.length, 1, "the ticket is exchanged exactly once");
+    assertEquals(asked[0].url, ACCOUNT_ORIGIN + "/phone/ticket");
+    assertEquals(asked[0].body, { ticket: "tkt_abc" });
+    // AND THE PAGE DIALS WITH WHAT CAME BACK: the credential's own door, offering no token at all.
+    assertEquals(rig.sockets.map((s) => s.url), [CREDENTIAL_URL]);
+    assertEquals(rig.sockets[0].protocols, clientLeaseProtocols(CREDENTIAL.lease));
+    assertNoSecret(rig.sockets[0].protocols.join(" "));
+    // THE TICKET LEFT THE ADDRESS BAR: it is spent, and a spent secret on screen is still a secret on screen.
+    assertEquals(rig.page.location.pathname, "/" + ADMISSION.id);
+    // AND THE LINK COMES UP, AND LOOMD'S OWN PAGE ARRIVES OVER IT.
+    const origins: string[] = [];
+    rig.pipe.open();
+    rig.device(answeringPage(origins)).attach();
+    await rig.everySecond();
+    // THE SHELL NAMES ITS OWN ADDRESS - the link the account sent the phone to - and the FRAME's request for
+    // it is what the service worker carries down the tunnel.
+    assertEquals(
+      rig.frame()?.src,
+      "/" + ADMISSION.id,
+      "the address the phone was opened at is the address the frame is sent to",
+    );
+    assertEquals(
+      await rig.ask("/" + ADMISSION.id, "iframe"),
+      200,
+      "and loomd's own page comes back over the tunnel",
+    );
+    assertEquals(bannerOf(rig)?.hidden, true, "on a link that says nothing because it is working");
   } finally {
     rig.restore();
   }
@@ -787,7 +817,7 @@ Deno.test("page: the shim carries same-origin requests down the tunnel and leave
   const origins: string[] = [];
   const passthrough: string[] = [];
   const rig = await runPage({
-    record: { url: PEER_URL, deviceKey: "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc" },
+    credential: CREDENTIAL,
     realFetch: ((input: unknown) => {
       passthrough.push(String(input));
       return Promise.resolve(new Response("elsewhere"));
@@ -802,7 +832,10 @@ Deno.test("page: the shim carries same-origin requests down the tunnel and leave
     const answer = await fetch("/api/whatever");
     assertEquals(answer.status, 200);
     assertStringIncludes(await answer.text(), "fake loomd");
-    assertStringIncludes(origins[0], "relay.loombot.dev");
+    // THE MARKER IS THIS PAGE'S OWN ORIGIN (`location.origin`), because the page IS served by the relay:
+    // in the rig that is the fake host, and on the phone it is `relay.loombot.dev`, which is the name loomd
+    // was told about out of its own `relay.url` (`loomd/serve.ts`, `publicHosts`).
+    assertEquals(origins[0], "https://phone.example");
     // ANOTHER ORIGIN IS NOT OURS: it goes to the real fetch and nowhere near the tunnel.
     await fetch("https://example.com/thing");
     assertEquals(passthrough, ["https://example.com/thing"]);
@@ -815,7 +848,7 @@ Deno.test("page: the shim carries same-origin requests down the tunnel and leave
 Deno.test("page: a drop mid-page is said on the banner, and the honest sentence is the client's own", async () => {
   const origins: string[] = [];
   const rig = await runPage({
-    record: { url: PEER_URL, deviceKey: "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc" },
+    credential: CREDENTIAL,
   });
   try {
     rig.pipe.open();
@@ -883,7 +916,7 @@ async function dropAndRedial(rig: Rig, door: StreamDoor): Promise<void> {
 
 Deno.test("page: a request whose link drops before any answer is asked again, up to three times", async () => {
   const seen: string[] = [];
-  const rig = await runPage({ record: RECORD });
+  const rig = await runPage({ credential: CREDENTIAL });
   try {
     rig.pipe.open();
     rig.device(doorLosingScript(seen, 3)).attach();
@@ -902,7 +935,7 @@ Deno.test("page: a request whose link drops before any answer is asked again, up
 
 Deno.test("page: a request whose link keeps dropping fails after its retries instead of waiting forever", async () => {
   const seen: string[] = [];
-  const rig = await runPage({ record: RECORD });
+  const rig = await runPage({ credential: CREDENTIAL });
   try {
     rig.pipe.open();
     rig.device(doorLosingScript(seen, 99)).attach();
@@ -937,7 +970,7 @@ Deno.test("page: a script cut off by a dropped link is said on the banner once t
         } as never);
       },
     });
-  const rig = await runPage({ record: RECORD });
+  const rig = await runPage({ credential: CREDENTIAL });
   try {
     rig.pipe.open();
     rig.device(cutOff()).attach();
@@ -980,7 +1013,7 @@ Deno.test("page: a navigation the shell did not ask for is the frame's own, and 
   // the frame: the browser makes the history entry and asks for the document, the worker carries it, and the
   // frame's own `load` is what tells this shell where it landed (and moves the address bar to match). The
   // click handler the shell used to install on its own document went with the document that held the page.
-  const rig = await runPage({ record: RECORD });
+  const rig = await runPage({ credential: CREDENTIAL });
   try {
     rig.pipe.open();
     rig.device(answeringPage([])).attach();
@@ -1007,7 +1040,7 @@ Deno.test("page: the frame is sent to the page ONCE and the ticker does not send
   // link and is the only thing that can notice it come back, so a guard that only stops CONCURRENT loads
   // navigates the frame at the same address on every tick. On a phone that is a page that reloads itself once
   // a second, forever, with the panel's scroll position and open menu thrown away each time.
-  const rig = await runPage({ record: RECORD });
+  const rig = await runPage({ credential: CREDENTIAL });
   try {
     rig.pipe.open();
     rig.device(answeringPage([])).attach();
@@ -1037,7 +1070,7 @@ Deno.test("page: the frame is sent to the page ONCE and the ticker does not send
  * above is here to catch.
  */
 Deno.test("page: an address the shell did not move is a label, not a load", async () => {
-  const rig = await runPage({ record: RECORD });
+  const rig = await runPage({ credential: CREDENTIAL });
   try {
     // THE ADDRESS THE READER LANDED WITH carries the notice, so that is the address the frame is sent to.
     rig.page.location.search = "?panelmsg=deleted%20x";
@@ -1062,13 +1095,17 @@ Deno.test("page: an address the shell did not move is a label, not a load", asyn
     );
     assertEquals(rig.page.body.dataset.relayWrites, "1", "and no second page is shown");
     // AND THE SAME FOR A LABEL OF ANY SHAPE: the address is the page's own, and the shell follows it.
+    // TWO RELABELS AND NOT ONE, since 2026-10-13: the fake address bar used to keep the query string when
+    // `replaceState` had written a whole URL into `pathname`, so stripping `?panelmsg=` left `entryPath`
+    // unchanged and no relabel happened. It now moves the address the way a browser does, and BOTH moves
+    // below - the page taking the notice out, and the page's own path - are the address moving by itself.
     rig.page.location.pathname = "/a/9";
     await rig.everySecond();
     await rig.everySecond();
     assertEquals(
       rig.page.body.dataset.relayRelabels,
-      "1",
-      "the shell said on its own document that the address moved by itself",
+      "2",
+      "the shell said on its own document that the address moved by itself, twice",
     );
     assertEquals(rig.frame()?.navigations, ["/?panelmsg=deleted%20x"], "and it was not loaded");
   } finally {
@@ -1109,7 +1146,7 @@ Deno.test("page: an unpaired browser is taken to the door ONCE, and no tick send
   // is decided.
   const asked: string[] = [];
   const rig = await runPage({
-    record: { url: PEER_URL, deviceKey: "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc" },
+    credential: CREDENTIAL,
   });
   try {
     rig.pipe.open();
@@ -1172,7 +1209,7 @@ Deno.test("page: a File, a FormData, a typed array and a Request all cross the t
   // knew strings and byte arrays. Every kind of body is checked for its bytes AND its content type.
   const seen: { method: string; type: string; bytes: Uint8Array }[] = [];
   const rig = await runPage({
-    record: { url: PEER_URL, deviceKey: "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc" },
+    credential: CREDENTIAL,
   });
   try {
     rig.pipe.open();
@@ -1235,7 +1272,7 @@ Deno.test("page: the panel's own same-origin WebSocket rides the tunnel and any 
   // own dial (and a foreign socket) still reach the class the page had before.
   const asked: { target: string; upgrade: string; origin: string }[] = [];
   const rig = await runPage({
-    record: { url: PEER_URL, deviceKey: "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc" },
+    credential: CREDENTIAL,
   });
   try {
     rig.pipe.open();
@@ -1254,7 +1291,8 @@ Deno.test("page: the panel's own same-origin WebSocket rides the tunnel and any 
     const last = upgrades[0];
     assertEquals(last.target, "/ws?x=1");
     assertEquals(last.upgrade.toLowerCase(), "websocket");
-    assertEquals(last.origin, "https://relay.loombot.dev");
+    // same rule as the fetch shim above: the upgraded request carries THIS page's own origin.
+    assertEquals(last.origin, "https://phone.example");
     assertEquals(closes, [1006], "a refused upgrade is a failed socket, not a hang");
     assertEquals(rig.sockets.length, dialled, "and the tunnel's own socket was not touched");
     new Shim("wss://elsewhere.example/feed");
@@ -1351,7 +1389,7 @@ function bannerOf(rig: Rig): LoomElement | null {
  * writes nothing at all.
  */
 Deno.test("page: the shell writes no document of its own; a page is a navigation of the frame", async () => {
-  const rig = await runPage({ record: RECORD });
+  const rig = await runPage({ credential: CREDENTIAL });
   try {
     rig.pipe.open();
     rig.device(scriptedPage()).attach();
@@ -1391,7 +1429,7 @@ Deno.test("page: the shell writes no document of its own; a page is a navigation
  * below hold down: a page that asks for nothing, and a page that asked and then went quiet, are left alone.
  */
 Deno.test("page: a page whose own script never came back is said and shown again, and the leash holds", async () => {
-  const rig = await runPage({ record: RECORD });
+  const rig = await runPage({ credential: CREDENTIAL });
   try {
     rig.pipe.open();
     rig.device(pageWithAMissingScript()).attach();
@@ -1452,7 +1490,7 @@ Deno.test("page: a page whose own script never came back is said and shown again
  * seconds and nothing else). A phone meets that page first.
  */
 Deno.test("page: a page that asks for nothing at all is left alone - silence is not a missing script", async () => {
-  const rig = await runPage({ record: RECORD });
+  const rig = await runPage({ credential: CREDENTIAL });
   try {
     rig.pipe.open();
     rig.device(answeringPage([])).attach();
@@ -1473,7 +1511,7 @@ Deno.test("page: a page that asks for nothing at all is left alone - silence is 
  * a chained timeout goes on) - the shell's tick against the panel's poll - and the page is perfectly alive.
  */
 Deno.test("page: a page that asked and then went quiet is left alone - a hidden tab is not a dead page", async () => {
-  const rig = await runPage({ record: RECORD });
+  const rig = await runPage({ credential: CREDENTIAL });
   try {
     rig.pipe.open();
     rig.device(answeringPage([])).attach();

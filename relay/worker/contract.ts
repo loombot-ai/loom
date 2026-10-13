@@ -45,14 +45,19 @@ export interface ContractOptions {
 }
 
 /**
- * The files this contract covers: the whole Worker, and the three files outside it that wrangler bundles into
- * it - the admission rule, the wire's constants and the lease format - because they are built from a directory with no
- * node_modules and so are held to the same imports as the Worker itself.
+ * The files this contract covers: the whole Worker, the three files outside it that wrangler bundles into it
+ * - the admission rule, the wire's constants and the lease format, because they are built from a directory
+ * with no node_modules and so are held to the same imports as the Worker itself - and THE PHONE'S OWN PAGE,
+ * which this Worker serves and which carries one rule of its own (see `PHONE_PAGE`).
  */
 const FILES = [
   "../admission.ts",
   "../protocol.ts",
   "../lease.ts",
+  "../peer/main.ts",
+  "../peer/credential.ts",
+  "../peer/dom.ts",
+  "../peer_page.ts",
   "object.ts",
   "index.ts",
   "workerd.ts",
@@ -69,6 +74,24 @@ const FILES = [
  * code may do are scoped to this list and the ones about this directory are not.
  */
 const DEPLOYED = ["object.ts", "index.ts", "workerd.ts", "routing.ts", "say.ts"] as const;
+
+/**
+ * THE PHONE'S OWN PAGE, which this Worker SERVES: `relay/worker/assets/index.html` is `phonePage()` and nothing
+ * else, the client inlined into it is the bundle `relay/peer/build.ts` makes from `main.ts`, and the worker
+ * script beside it is `sw.ts`.
+ *
+ * THE BUNDLE IS NOT SCANNED, and that is not an omission. `relay/peer/page.js` is these four files PLUS the wire
+ * - `protocol.ts` and `peer.ts` name the device key on purpose, because it is the field a device's hello
+ * carries - so a scan of the bundle would fire on the protocol rather than on the page. That the bundle is
+ * these bytes is `tests/relay_subresources_test.ts`'s business; what the page's OWN code may say is the rule
+ * below.
+ */
+const PHONE_PAGE = [
+  "../peer/main.ts",
+  "../peer_page.ts",
+  "../peer/credential.ts",
+  "../peer/dom.ts",
+] as const;
 
 /** The compatibility date the design needs, and the reason is in `wrangler.toml`. */
 export const MIN_COMPAT_DATE = "2026-04-07";
@@ -445,6 +468,40 @@ const RULES: readonly Rule[] = [
             rule: "no-private-key-in-the-worker",
             detail: what +
               " in the module the Worker bundles: it verifies a lease and cannot make one",
+          });
+        }
+      }
+      return out;
+    },
+  },
+  {
+    id: "phone-page-never-holds-the-device-key",
+    why:
+      "a phone is let in by a client lease the ACCOUNT mints and never by the machine's key: a key in " +
+      "this page is the machine's own secret sitting in a browser, and the token it derives is the " +
+      "MACHINE's door",
+    run: (files) => {
+      const out: Finding[] = [];
+      const never: readonly (readonly [string, RegExp, string])[] = [
+        [
+          "deviceKey",
+          /\bdeviceKey\b/,
+          "the machine's KEY is named here, and this page must never hold one",
+        ],
+        [
+          "admissionToken",
+          /\badmissionToken\b|\badmissionProtocols\b/,
+          "the token a device key derives is built here: that is the MACHINE's door, not a phone's",
+        ],
+      ];
+      for (const name of PHONE_PAGE) {
+        for (const [needle, pattern, why] of never) {
+          const hits = files.hits(name, pattern);
+          if (hits === 0) continue;
+          out.push({
+            file: name,
+            rule: "phone-page-never-holds-the-device-key",
+            detail: why + " " + hits + "x " + needle,
           });
         }
       }

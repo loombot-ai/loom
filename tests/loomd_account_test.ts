@@ -12,7 +12,6 @@
 import { assert, assertEquals } from "@std/assert";
 import { b64urlDecode, b64urlEncode } from "../loomd/b64.ts";
 import { deviceIdOfKey } from "../relay/admission.ts";
-import { decodeKey } from "../relay/peer_key.ts";
 import { newLeaseKey, signLease } from "../relay/lease_issue.ts";
 import { readConfig, writeConfig } from "../loom/providers/config.ts";
 import {
@@ -39,11 +38,6 @@ async function withHome<T>(body: (home: string) => Promise<T> | T): Promise<T> {
 Deno.test("account: the id a machine claims is derived from its key, and both decoders agree on the key", async () => {
   const id = await machineId(KEY);
   assertEquals(id, await deviceIdOfKey(b64urlDecode(KEY)));
-  assertEquals(
-    b64urlDecode(KEY),
-    decodeKey(KEY),
-    "the dialer and the phone decode a key the same way",
-  );
   assert(/^[0-9a-f]{32}$/.test(id), "32 lowercase hex, the alphabet the account validates");
   assert(
     id !== (await machineId(b64urlEncode(new Uint8Array(32).fill(8)))),

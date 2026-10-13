@@ -1,7 +1,13 @@
 /**
  * THE THREE SITES A SHAPE SCAN COULD ONLY FLAG: the board's #q/#back/#list/#detail (loom/library/
- * task-board/page/app.js), and the phone relay page's #loom-form/#loom-banner (relay/peer/main.ts,
- * shipped as the committed bundle relay/peer/page.js). Card t20261009-221539-9107.
+ * task-board/page/app.js), and the phone relay page's #loom-banner (relay/peer/main.ts, shipped as the
+ * committed bundle relay/peer/page.js). Card t20261009-221539-9107.
+ *
+ * #loom-form IS NOT ONE OF THEM ANY MORE (2026-10-13, card t20261013-071210-08): the paste-a-line box was
+ * deleted from the phone page outright, and #loom-unpaired - the sentence and the account link that replaced
+ * it - is what this file holds to the same property now, in the row below and in the source and bundle both.
+ * The table underneath is what was MEASURED on 2026-10-09 and says so; the new element's own rendering is
+ * evidenced in the card rather than re-run through this rig.
  *
  * It comes out of d485, whose lesson was that a scan by SHAPE misses the INDIRECT path: #provkeys was
  * hidden by provShow(id, shown) rather than by an assignment, so a grep for el.hidden = never saw it, and
@@ -40,6 +46,8 @@
  * is owed. And the rig was NOT BLIND, which is what makes a clean table worth having: in the same runs the
  * same toggle on .bar and .rowtop (board, display:flex) and on #loom-form label (phone, display:block) read
  * those displays WHILE HIDDEN -- a dead switch, caught by this exact scan -- and #provform (settings) read
+ * none, the already-fixed case. The phone half of that control went with the box it belonged to, and the
+ * board's .rowtop is the one this file still carries (the `control` below).
  * none, the already-fixed case, with .fieldcol{display:flex} still matching it.
  *
  * SO THESE OWE NO LINE, and that is a decision rather than an oversight. web_panel_css.ts's own words: a
@@ -49,7 +57,7 @@
  * red naming the element, the file and the selector, rather than a switch going quiet on somebody's phone.
  *
  * WOULD BREAK: a display arriving on any rule that reaches one of the six by tag, id or class (display:flex
- * on form, on button, on main, on section, on a .back); an id leaving the markup (found here, not listed);
+ * on main, on section, on a p, on a .back); an id leaving the markup (found here, not listed);
  * one of this file's own controls ceasing to carry a display (the checker has gone blind); a hiding site
  * moving out of the script named below.
  *
@@ -194,16 +202,15 @@ Deno.test("app + phone pages: the six elements a script hides rest on the user a
       hides: [["loom/library/task-board/page/app.js", appJs, "detail.hidden = true"]],
     },
     {
-      id: "loom-form",
+      id: "loom-unpaired",
       markup: "phone",
       // BOTH SITES THE CARD NAMES: the source, and the bundle a browser actually runs. That they are the
       // same bytes is tests/relay_subresources_test.ts's business; that this page's sheet lets the attribute
-      // win is this file's.
+      // win is this file's. THERE IS ONLY ONE SITE NOW, because the block is only ever REVEALED: the box it
+      // replaced could also be taken away again after a paste, and there is nothing left to paste.
       hides: [
-        ["relay/peer/main.ts", peerMain, "page.form.hidden = false"],
-        ["relay/peer/main.ts", peerMain, "page.form.hidden = true"],
-        ["relay/peer/page.js", PAGE_BUNDLE, "page.form.hidden = false"],
-        ["relay/peer/page.js", PAGE_BUNDLE, "page.form.hidden = true"],
+        ["relay/peer/main.ts", peerMain, "account.hidden = false"],
+        ["relay/peer/page.js", PAGE_BUNDLE, "account.hidden = false"],
       ],
     },
     {

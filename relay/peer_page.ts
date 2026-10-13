@@ -19,6 +19,7 @@
 // page waits for the worker to control it before it fetches loomd's page, so nothing it names is ever asked of the
 // relay.
 import { BUNDLE_MARKER, BUNDLE_PATH } from "./peer/build.ts";
+import { ACCOUNT_ORIGIN } from "./peer/credential.ts";
 import { rootUrl } from "../loom/root.ts";
 
 /** The shell's bytes, with one hole where the client's bundle goes. */
@@ -40,13 +41,11 @@ h1 { font-size: 1.25rem; font-weight: 600; margin: 0 0 0.5rem; }
 p { margin: 0.5rem 0; }
 #loom-status { color: var(--dim); }
 #loom-status.bad { color: var(--bad); }
-#loom-note.bad, #loom-limits { color: var(--bad); }
-form { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: 1rem; }
-label { display: block; color: var(--dim); font-size: 0.9rem; margin-bottom: 0.5rem; }
-textarea { width: 100%; font: 14px/1.4 ui-monospace, monospace; color: var(--fg); background: #17171d;
-  border: 1px solid var(--line); border-radius: 10px; padding: 12px; word-break: break-all; }
-button { margin-top: 0.75rem; width: 100%; min-height: 48px; font-size: 1rem; font-weight: 600;
-  color: #101014; background: #e8e8ec; border: 0; border-radius: 10px; }
+#loom-limits { color: var(--bad); }
+/* THE ONE BLOCK THAT POINTS SOMEWHERE, and it holds a LINK rather than a field: a phone with no
+   credential is sent to its account, and the only thing that happens on this page is the tap. */
+#loom-unpaired { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: 1rem; color: var(--dim); }
+#loom-unpaired a { color: var(--fg); }
 #loom-banner { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1; padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
   background: #2a1d18; color: var(--bad); font-size: 0.9rem; border-top: 1px solid #4a2f24; }
 /* THE PAGE, IN A FRAME AS TALL AS THE WINDOW - and it SCROLLS ITSELF, which is the point: inside a frame the
@@ -63,12 +62,10 @@ button { margin-top: 0.75rem; width: 100%; min-height: 48px; font-size: 1rem; fo
 <h1>loom</h1>
 <p id="loom-status" role="status" aria-live="polite">Starting…</p>
 <p id="loom-limits"></p>
-<form id="loom-form" hidden>
-<label for="loom-key">Paste the relay line from your laptop's ~/.loom/config.json</label>
-<textarea id="loom-key" rows="4" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
-<button id="loom-save" type="submit">Save and connect</button>
-</form>
-<p id="loom-note"></p>
+<p id="loom-unpaired" hidden>There is no credential for this loomd on this phone yet, and there is
+nothing to paste: the authorization is done in your account, at
+<a href="${ACCOUNT_ORIGIN}/account">${ACCOUNT_ORIGIN}/account</a> - open it there and choose this
+machine.</p>
 </main>
 <div id="loom-banner" hidden></div>
 <script type="module">

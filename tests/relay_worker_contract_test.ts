@@ -22,8 +22,11 @@ import {
 const OBJECT = await Deno.readTextFile(new URL("../relay/worker/object.ts", import.meta.url));
 const INDEX = await Deno.readTextFile(new URL("../relay/worker/index.ts", import.meta.url));
 const ADMISSION = await Deno.readTextFile(new URL("../relay/admission.ts", import.meta.url));
+const PAGE = await Deno.readTextFile(new URL("../relay/peer_page.ts", import.meta.url));
 const LEASE = await Deno.readTextFile(new URL("../relay/lease.ts", import.meta.url));
 const TOML = await Deno.readTextFile(new URL("../relay/worker/wrangler.toml", import.meta.url));
+// THE PHONE'S OWN PAGE, which the Worker serves: the file the rule about it reads.
+const PHONE_MAIN = await Deno.readTextFile(new URL("../relay/peer/main.ts", import.meta.url));
 
 Deno.test("the relay worker: the four properties and the admission order a reviewer cannot hold in their head", async () => {
   const report = await checkRelayWorker();
@@ -160,6 +163,21 @@ Deno.test("the relay worker: the contract bites - each broken copy is reported, 
       rule: "binding-names",
       what: "a binding renamed on one side only",
       also: { "wrangler.toml": TOML.replace('name = "RELAY_DEVICE"', 'name = "RELAY_DEVICES"') },
+    },
+    {
+      rule: "phone-page-never-holds-the-device-key",
+      what: "the machine's key put back on the phone's own page",
+      also: { "../peer/main.ts": PHONE_MAIN + "\nconst held = pairing.deviceKey;\n" },
+    },
+    {
+      rule: "phone-page-never-holds-the-device-key",
+      what: "the machine's own door derived on the phone's page",
+      also: { "../peer/main.ts": PHONE_MAIN + "\nconst token = await admissionToken(bytes);\n" },
+    },
+    {
+      rule: "phone-page-never-holds-the-device-key",
+      what: "the shell markup carrying a field to paste the key into",
+      also: { "../peer_page.ts": PAGE + "\nconst pair = JSON.parse(line).deviceKey;\n" },
     },
   ];
   for (const one of cases) {

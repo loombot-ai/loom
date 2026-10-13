@@ -3,7 +3,6 @@
     "tests/relay_peer_crypto_test.ts",
     "tests/relay_peer_test.ts",
     "tests/relay_peer_http_test.ts",
-    "tests/relay_peer_key_test.ts",
     "tests/relay_client_test.ts",
     "tests/relay_peer_page_test.ts"
   ],
@@ -88,16 +87,7 @@
         "a clock that jumps can neither kill a live link"
       ]
     },
-    {
-      "id": "M09",
-      "note": "the device key accepted at any length, so a truncated key pins something unpinnable",
-      "file": "relay/peer_key.ts",
-      "old": "const RELAY_KEY = /^[A-Za-z0-9_-]{43}$/;",
-      "new": "const RELAY_KEY = /^[A-Za-z0-9_-]{1,}$/;",
-      "expect": [
-        "the line a person pastes is the config's own line"
-      ]
-    },
+
     {
       "id": "M10",
       "note": "the claim guard deleted: an opener that forgets the claim reports the wrong failure",

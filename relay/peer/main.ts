@@ -1,10 +1,12 @@
 // THE PAGE'S OWN SCRIPT: the only part of the phone client that knows there is a browser.
 //
 // Everything below it is protocol and policy - `relay/peer.ts` (the link), `relay/peer_http.ts` (one stream,
-// one HTTP exchange), `relay/peer_key.ts` (where the key lives) - and every one of those files runs in a test
-// with no DOM at all. This file is where the browser's own ideas are met, and there are exactly five:
+// one HTTP exchange), `relay/peer/credential.ts` (where the credential lives) - and every one of those files
+// runs in a test with no DOM at all. This file is where the browser's own ideas are met, and there are
+// exactly five:
 //
-//   1. GLOBALS. `document`, `indexedDB`, `location`, `sessionStorage`, `fetch`, `WebSocket`, `setTimeout`.
+//   1. GLOBALS. `document`, `location`, `sessionStorage`, `fetch`, `WebSocket`, `setTimeout` - and the one
+//      this page reaches through `globalThis` rather than a parameter, `localStorage`.
 //      They are read HERE and nowhere else, which is what lets the rest of the client be tested without a
 //      browser and this file be tested with a fake one (`tests/relay_peer_page_test.ts` runs these very
 //      bytes with `new Function` and injected globals).
@@ -28,11 +30,15 @@
 //      SEES the page it is showing: the frame's own document, and everything the page asks for, arrives here.
 //   5. HONESTY. Every state the link can be in has a sentence on the screen, and a drop is never silent.
 //      A phone that slept must not look like a phone that is working.
-import { type KeyStoreFactory } from "../peer_key.ts";
-import { admissionProtocols, admissionToken } from "../admission.ts";
+//
+// AND NOT ONE INPUT FIELD, which is the design this file is now written against. A phone reaches a loomd by
+// opening `relay.loombot.dev/<device>`, being sent to its account if it holds no credential, and coming back
+// with a ticket - three steps and no typing. The box that used to be here took the laptop's relay line, and
+// that line holds the machine's DEVICE KEY: the one place a phone could be made to hold the machine's secret
+// was this markup. With the box gone there is nothing on this page to paste a key into and nothing here that
+// would read one if there were, which is why this is a deletion rather than a guard.
 import { clientLeaseProtocols } from "../admission.ts";
 import { browserDeviceIdOfKey } from "../peer_crypto.ts";
-import { usableLease } from "../lease.ts";
 import {
   claimTicket,
   clearCredential,
@@ -46,31 +52,25 @@ import {
   ticketFromSearch,
   writeCredential,
 } from "./credential.ts";
-import { deviceIdInUrl } from "../device_url.ts";
-import { idMismatch } from "../device_url.ts";
 import { browserAead, browserKeyFromTranscript } from "../peer_crypto.ts";
 import { PeerClient, peerSessions, type PeerStatus, webSocketTransport } from "../peer.ts";
 import { type OpenedStream } from "../stream.ts";
 import { PeerHttp, PeerTunnelError, toResponse, type TunnelResponse } from "../peer_http.ts";
 import { tunnelWebSocket } from "../peer_ws.ts";
 import { WORKER_BUILD } from "./build_id.ts";
-import {
-  decodeKey,
-  PairingError,
-  parsePairing,
-  readPairing,
-  type RelayPairing,
-  savePairing,
-} from "../peer_key.ts";
 import type { LoomDocument, LoomElement, LoomLocation, LoomStorage } from "./dom.ts";
 
 /**
- * THE FIVE GLOBALS THIS PAGE RUNS ON, declared here and nowhere else.
+ * THE GLOBALS THIS PAGE RUNS ON, declared here and nowhere else.
  *
  * `declare const` and not `globalThis.document`: the tests run these very bytes through `new Function` with
- * `document`, `indexedDB`, `location`, `sessionStorage` and `setTimeout` INJECTED as parameters, so the
- * identifiers have to be resolved from the enclosing scope at run time. That is also why the fake DOM can be
- * per-test with nothing global touched - the same trick `tests/pairing_page_script_test.ts` uses.
+ * `document`, `location`, `sessionStorage`, `history`, `setTimeout` and the socket INJECTED as parameters, so
+ * the identifiers have to be resolved from the enclosing scope at run time. That is also why the fake DOM can
+ * be per-test with nothing global touched - the same trick `tests/pairing_page_script_test.ts` uses.
+ *
+ * THERE IS NO STORE HERE. The machine's line used to be read out of IndexedDB at boot (and written when
+ * somebody pasted it); a phone now holds a credential in `localStorage`, reached through `globalThis` because
+ * this page injects only what its tests need. See `phoneStore`.
  */
 declare const document: LoomDocument;
 declare const location: LoomLocation;
@@ -79,7 +79,6 @@ declare const history: {
   pushState(data: unknown, title: string, url: string): void;
   replaceState(data: unknown, title: string, url: string): void;
 };
-declare const indexedDB: KeyStoreFactory | undefined;
 
 /** How often the link is driven. A second is the granularity of both the heartbeat and the retry. */
 export const TICK_MS = 1000;
@@ -98,26 +97,22 @@ const HOME = "/";
 
 interface Page {
   readonly status: LoomElement | null;
-  readonly form: LoomElement | null;
-  readonly keyField: LoomElement | null;
-  readonly note: LoomElement | null;
   readonly limits: LoomElement | null;
+  /** THE ONE BLOCK THAT POINTS SOMEWHERE: where a phone holding no credential is sent to get one. */
+  readonly account: LoomElement | null;
 }
 
 function look(): Page {
   return {
     status: document.getElementById("loom-status"),
-    form: document.getElementById("loom-form"),
-    keyField: document.getElementById("loom-key"),
-    note: document.getElementById("loom-note"),
     limits: document.getElementById("loom-limits"),
+    account: document.getElementById("loom-unpaired"),
   };
 }
 
 /**
  * WHAT THIS BROWSER CANNOT DO, in its own line under the status. It is not the status line because the ticker
- * rewrites that every second, and it is not the form's note because a bad paste replaces that: this one is
- * written when the problem is found and nothing else touches it.
+ * rewrites that every second: this one is written when the problem is found and nothing else touches it.
  */
 function limit(text: string): void {
   const limits = look().limits;
@@ -218,57 +213,6 @@ function cookieJar(): {
 
 // --- the tunnel's own fetch -------------------------------------------------------------------------
 
-/**
- * WHERE A TUNNELLED REQUEST SAYS IT CAME FROM, which is THE RELAY'S HOST.
- *
- * `loomd/auth.ts` refuses a request whose `Origin` names neither its `Host` nor a name it was told about, and
- * the name it was told about is the relay's host out of the device's own `relay.url`
- * (`loomd/serve.ts` pushes it into `publicHosts`). A relayed request arrives over loopback, so its Host is
- * `127.0.0.1:<port>` and this header is the ONLY thing that can carry the marker - which is what
- * `relay/door.ts` means by calling the relay "another door with a proxy marker on it".
- *
- * It is derived from the SAME url the socket dialled, so there is one source of truth for what the relay is
- * called.
- */
-export function relayOrigin(url: string): string {
-  const parsed = new URL(url);
-  const scheme = parsed.protocol === "wss:" ? "https:" : "http:";
-  // ONE SHAPE, AND THE NAME IS THE HOST. The relay serves every device from ONE name - `relay.loombot.dev` -
-  // with the device id in the path (`relay/worker/routing.ts` says why: a certificate covers `*.loombot.dev`
-  // and nothing two levels below it, so `relay.loombot.dev/d/<id>/...` is the shape that can actually be
-  // reached). The name is therefore the parsed host, exactly as it arrived, and nothing is rebuilt: a name
-  // this end invented would be a name nobody serves.
-  //
-  // There is nothing else to decide: the device id is in the path of every real request, so the scheme is
-  // the only thing left to derive.
-  return scheme + "//" + parsed.host;
-}
-
-/**
- * THE URL THIS END DIALS, WHICH IS NOT THE URL A PERSON PASTES.
- *
- * The line a person has is the one in their own `~/.loom/config.json`, and that line is the DEVICE's:
- * `wss://relay.loombot.dev/d/<deviceId>/device`. A phone that dialled it VERBATIM would be knocking on the
- * device's door: it would take the device's place and close the real device's connection, which is the
- * one thing a phone must never do.
- *
- * So the ONE segment that means "the device dials out" is rewritten to the peer path, and everything else -
- * host, device id, scheme - is left exactly as it came. A line that is already a peer line is returned
- * untouched, because the fix must not depend on the caller knowing which kind it has.
- */
-export function peerUrl(url: string): string {
-  const parsed = new URL(url);
-  if (!parsed.pathname.endsWith("/" + DEVICE_SEGMENT)) return url;
-  parsed.pathname = parsed.pathname.slice(0, -DEVICE_SEGMENT.length) + PEER_SEGMENT;
-  return parsed.toString();
-}
-
-/** The path segment the relay reads as "this is the device's own dial-out" (`routing.ts` DEVICE_PATH). */
-const DEVICE_SEGMENT = "device";
-
-/** Every other path is a peer, and this is the one the phone uses. */
-const PEER_SEGMENT = "panel";
-
 /** What one request is, once the browser's own rules have made it concrete. */
 interface Outgoing {
   readonly method: string;
@@ -334,7 +278,7 @@ async function ask(
     // nobody wants.
     void answer.body.cancel().catch(() => {});
     if (!where.startsWith("/")) {
-      throw new PairingError("the door redirected off this device: " + where);
+      throw new PeerTunnelError("the door redirected off this device: " + where, false);
     }
     target = where;
     if (answer.status === 303) {
@@ -342,7 +286,10 @@ async function ask(
       body = null;
     }
   }
-  throw new PairingError("that request redirected more than " + MAX_REDIRECTS + " times.");
+  throw new PeerTunnelError(
+    "that request redirected more than " + MAX_REDIRECTS + " times.",
+    false,
+  );
 }
 
 /**
@@ -961,57 +908,21 @@ function draw(held: Tunnel): void {
 }
 
 /**
- * WHETHER THIS LINE'S DEVICE ID IS THE ONE ITS KEY MAKES, in a sentence for the person holding the phone, or
- * null when it is. A relay refuses a connection whose id is not its key's with a 403, and a browser reports
- * that as a socket that closed and nothing else, so the page says it BEFORE dialling. The sentence names the
- * ids, which are in the line already, and never the key.
- */
-export async function pairingProblem(pairing: RelayPairing): Promise<string | null> {
-  const wrong = await idMismatch(pairing.url, decodeKey(pairing.deviceKey));
-  if (wrong === null) return null;
-  return "The device id in this line (" + (wrong.named ?? "none") + ") does not belong to its " +
-    "deviceKey. The id for this key is " + wrong.belongs +
-    ": change it in the url, which would then be " +
-    wrong.corrected + ", and paste the line again.";
-}
-
-/**
- * Everything one pairing needs: one link, one tunnel, one ticker. A line whose id is not its key's dials
- * nothing and asks for a corrected one on the form.
- */
-/**
- * WHAT CONNECTING NEEDS, whichever way this phone was let in, and there are now TWO ways - which is what this
- * type exists for: `start` below takes the machine's line (the way a phone was paired), and
- * `startWithCredential` takes a CLIENT lease the account handed over. Everything after the door is identical,
- * and identical is the point: one tunnel, one ticker, one place a page learns the link came back.
+ * WHAT CONNECTING NEEDS, and there is ONE way a phone is let in now: a credential the account handed it. This
+ * type is the whole of those needs, arranged around one tunnel, one ticker and one place a page learns the
+ * link came back - which is the same whatever way in.
  */
 interface Door {
   readonly url: string;
   readonly origin: string;
   readonly protocols: readonly string[];
+  /**
+   * THE DEVICE, BY ID AND NEVER BY KEY. The id is a HASH of the machine's key
+   * (`relay/peer_crypto.ts`, `browserDeviceIdOfKey`), and a credential names it, so this page can check
+   * that the device which greeted it really is that one while holding no part of the secret. That is what
+   * makes a page with nothing to paste safe: there is nothing here a machine's key could be put into.
+   */
   readonly pinnedDeviceId: string;
-  /** NULL WHEN THE PHONE HOLDS NO DEVICE KEY AT ALL, which is the whole of the new way in. */
-  readonly pinnedDeviceKey: Uint8Array | null;
-}
-
-export async function start(pairing: RelayPairing): Promise<void> {
-  const problem = await pairingProblem(pairing);
-  if (problem !== null) {
-    showForm(problem);
-    return;
-  }
-  // WORKED OUT ONCE: the key is fixed for this page, and every redial offers the same list.
-  // THE SAME RULE THE MACHINE USES, on the device id this pairing is FOR: a lease that names another device,
-  // or has run out, is simply not offered - and the relay then refuses with one answer however it is wrong.
-  const offered = usableLease(pairing.lease, deviceIdInUrl(pairing.url) ?? "", Date.now());
-  const protocols = admissionProtocols(await admissionToken(decodeKey(pairing.deviceKey)), offered);
-  dial({
-    url: peerUrl(pairing.url),
-    origin: relayOrigin(pairing.url),
-    protocols,
-    pinnedDeviceId: deviceIdInUrl(pairing.url) ?? "",
-    pinnedDeviceKey: decodeKey(pairing.deviceKey),
-  });
 }
 
 /**
@@ -1030,7 +941,6 @@ export function startWithCredential(credential: Credential): void {
     origin: location.origin,
     protocols: clientLeaseProtocols(credential.lease),
     pinnedDeviceId: credential.deviceId,
-    pinnedDeviceKey: null,
   });
 }
 
@@ -1087,10 +997,10 @@ function dial(door: Door): void {
     session: peerSessions({
       aead: browserAead(),
       deriveKey: browserKeyFromTranscript,
-      // ONE PIN OR THE OTHER, never both: the key a paired phone holds, or the ID a credential names.
-      ...(door.pinnedDeviceKey === null
-        ? { pinnedDeviceId: door.pinnedDeviceId, deviceIdOf: browserDeviceIdOfKey }
-        : { pinnedDeviceKey: door.pinnedDeviceKey }),
+      // THE DEVICE, PINNED BY ID: this page holds no key, so the HASH of the key the device presents is the
+      // only thing that can say whether the device that greeted it is the one the credential names.
+      pinnedDeviceId: door.pinnedDeviceId,
+      deviceIdOf: browserDeviceIdOfKey,
     }),
     handler: tunnel,
     onLinkLost: (why) => tunnel.lost(why),
@@ -1202,75 +1112,34 @@ function describe(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-// --- the key-less start -----------------------------------------------------------------------------
+// --- the phone that holds nothing yet ---------------------------------------------------------------
 
 /**
- * NO KEY HERE. A fresh browser, a wiped site, a private tab: the honest answer is a screen that says so and
- * one field to paste the laptop's line into. Not a crash, not a redirect, and not a "connecting…" that never
- * ends - the three ways a page usually handles a missing secret.
+ * NO CREDENTIAL HERE, AND NOTHING TO TYPE. A fresh browser, a wiped site, a private tab: the honest answer is
+ * a sentence and the way to get one - the account page, which is where a phone is authorized and the only
+ * place a machine is ever named. Not a crash, not a redirect, and not a "connecting…" that never ends, which
+ * are the three ways a page usually handles a missing secret.
+ *
+ * THE SENTENCE AND A LINK, AND NOT A FIELD. The line a person used to paste here was the MACHINE's - its url,
+ * its device key and its lease - so the one place a phone could be made to hold the machine's secret was this
+ * page. A page nobody has to type into cannot be made to hold anything.
  */
-function showForm(message: string, bad = true): void {
-  const page = look();
+function offerAccount(message: string, bad = false): void {
   say(message, bad);
-  if (page.form !== null) page.form.hidden = false;
-  if (page.keyField !== null) page.keyField.focus();
+  const account = look().account;
+  if (account !== null) account.hidden = false;
 }
 
-function wireForm(): void {
-  const page = look();
-  if (page.form === null) return;
-  page.form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const text = page.keyField?.value ?? "";
-    const refuse = (message: string): void => {
-      if (page.note !== null) {
-        page.note.textContent = message;
-        page.note.className = "bad";
-      }
-    };
-    let pairing: RelayPairing;
-    try {
-      pairing = parsePairing(text);
-    } catch (err) {
-      refuse(err instanceof PairingError ? err.message : describe(err));
-      return;
-    }
-    void (async () => {
-      // A line with the wrong id is refused here, before it is kept: saving it would bring the page up
-      // next time already knowing it cannot connect.
-      const problem = await pairingProblem(pairing);
-      if (problem !== null) {
-        refuse(problem);
-        return;
-      }
-      // No IndexedDB at all (a private window that refuses it) means the key cannot be kept - and the honest
-      // answer is to say so rather than to connect once and lose it on the next tap.
-      const store = indexedDB;
-      if (store === undefined) {
-        refuse("This browser will not store anything, so the key cannot be kept.");
-        return;
-      }
-      try {
-        await savePairing(store, pairing);
-      } catch (err) {
-        refuse("This browser would not store it: " + describe(err));
-        return;
-      }
-      if (page.form !== null) page.form.hidden = true;
-      if (page.note !== null) page.note.textContent = "";
-      await start(pairing);
-    })();
-  });
-}
+/** The sentence for a phone that holds nothing yet, and has done nothing wrong. */
+const NO_CREDENTIAL = "This phone has no credential for any loomd yet.";
 
-/** Boot: read the store, and either connect or ask. This is what the bundle calls at load. */
 /**
- * THE BROWSER'S OWN STORE, which is the one place this page steps outside its eight injected globals - and read
- * through `globals()` for exactly that reason: `localStorage` is not one of them (`document`, `indexedDB`,
- * `location`, `sessionStorage`, `history`, the two timers and `WebSocket` are), and a credential has to outlive
- * the tab, which `sessionStorage` cannot do. ABSENT OR UNUSABLE IS NULL, not a throw: a browser in a private
- * window, a page under a policy that forbids it, and this repository's own page tests all reach the same
- * branch, and the phone still works for as long as the page is open.
+ * THE BROWSER'S OWN STORE, which is the one place this page steps outside its injected globals - and read
+ * through `globals()` for exactly that reason: `localStorage` is not one of them (`document`, `location`,
+ * `sessionStorage`, `history`, the two timers and `WebSocket` are), and a credential has to outlive the tab,
+ * which `sessionStorage` cannot do. ABSENT OR UNUSABLE IS NULL, not a throw: a browser in a private window, a
+ * page under a policy that forbids it, and this repository's own page tests all reach the same branch, and the
+ * phone still works for as long as the page is open.
  */
 function phoneStore(): CredentialStore | null {
   const raw = globals()["localStorage"] as CredentialStore | undefined;
@@ -1319,10 +1188,10 @@ async function heldCredential(): Promise<Credential | null> {
 const WILL_NOT_STORE =
   "This browser will not keep the phone's credential: it lasts only while this page stays open.";
 
+/** Boot: a ticket, or a credential this phone already holds, or the account page. What the bundle calls. */
 export async function boot(): Promise<void> {
-  wireForm();
-  // BEFORE THE FORM IS OFFERED: a person who pastes a key into a browser that cannot use it would be refused
-  // a moment later, so the sentence is already on the screen they paste into.
+  // BEFORE THE ACCOUNT IS OFFERED: a phone whose browser cannot run a service worker can do nothing with a
+  // credential either, so the sentence is already on the screen that offers it.
   if (workerContainer() === undefined) limit(NO_WORKER);
   // 1. THE TICKET, WHICH IS THE WAY IN NOW: the account's button sent this browser here with one. It is spent on
   // the exchange, and WHAT IS KEPT IS THE CREDENTIAL, never the ticket - it is a live secret with minutes to
@@ -1335,7 +1204,7 @@ export async function boot(): Promise<void> {
       fetch: pageFetch(),
     });
     if (!claimed.ok) {
-      showForm(claimed.failure.why);
+      offerAccount(claimed.failure.why, true);
       return;
     }
     const store = phoneStore();
@@ -1353,19 +1222,10 @@ export async function boot(): Promise<void> {
     startWithCredential(credential);
     return;
   }
-  // 3. THE MACHINE'S LINE, WHICH IS HOW A PHONE WAS PAIRED - and a line alone is no longer enough to reach a
-  // device: it holds the MACHINE's credential, which the relay refuses on a phone's path (the split is by
-  // credential, `relay/worker/index.ts`). So a phone that has only a line is told how to get a credential.
-  let pairing: RelayPairing | null;
-  try {
-    pairing = await readPairing(indexedDB);
-  } catch {
-    pairing = null;
-  }
-  if (pairing === null) {
-    showForm("This browser has no tunnel key for any loomd yet.", false);
-    return;
-  }
-  await start(pairing);
+  // 3. NOTHING AT ALL, which is the only other state a phone can be in: no ticket, no credential, and NOTHING
+  // ON THIS PAGE TO FILL IN. The account is the whole of what is left to say. A line pasted here would be the
+  // MACHINE's credential - the key, the url and the machine's own lease - which the relay refuses on a phone's
+  // path anyway (the split is by credential, `relay/worker/index.ts`), and which this page must never hold.
+  offerAccount(NO_CREDENTIAL);
 }
 void boot();
