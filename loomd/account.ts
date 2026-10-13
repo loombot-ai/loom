@@ -101,8 +101,46 @@ export async function deviceFlow(opts: {
   readonly sleep?: (ms: number) => Promise<void>;
   readonly attempts?: number;
 }): Promise<{ session: string; deviceId: string }> {
+  const code = await requestDeviceCode({
+    origin: opts.origin,
+    name: opts.name,
+    deviceKey: opts.deviceKey,
+    fetch: opts.fetch,
+  });
+  opts.show("  this machine is " + code.deviceId);
+  opts.show("  to let it relay, open " + code.verificationUri + " and type: " + code.userCode);
+  return await pollDeviceToken({
+    origin: opts.origin,
+    deviceCode: code.deviceCode,
+    deviceId: code.deviceId,
+    intervalMs: code.intervalMs,
+    fetch: opts.fetch,
+    sleep: opts.sleep,
+    attempts: opts.attempts,
+  });
+}
+
+export interface DeviceCode {
+  readonly deviceCode: string;
+  readonly userCode: string;
+  readonly verificationUri: string;
+  readonly intervalMs: number;
+  readonly deviceId: string;
+}
+
+/**
+ * ASK FOR A CODE, AND RETURN BEFORE ANYBODY APPROVES IT. `deviceFlow` polls to the end, which is right for a
+ * terminal - one call, one person reading it - and WRONG for the panel, where the browser leaves for the
+ * approval page the moment it holds the code, and a request that waited would be a request that hung for up to
+ * ten minutes. The two halves are the same conversation with the account, split at the only place a caller needs.
+ */
+export async function requestDeviceCode(opts: {
+  readonly origin: string;
+  readonly name: string;
+  readonly deviceKey: string;
+  readonly fetch?: typeof fetch;
+}): Promise<DeviceCode> {
   const doFetch = opts.fetch ?? fetch;
-  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const deviceId = await machineId(opts.deviceKey);
   const ask = await doFetch(opts.origin + "/device/code", {
     method: "POST",
@@ -113,17 +151,34 @@ export async function deviceFlow(opts: {
   if (!ask.ok || typeof minted.device_code !== "string" || typeof minted.user_code !== "string") {
     throw new Error("the account service would not mint a code: " + (minted.message ?? ask.status));
   }
-  const where = minted.verification_uri ?? opts.origin + "/device";
-  opts.show("  this machine is " + deviceId);
-  opts.show("  to let it relay, open " + where + " and type: " + minted.user_code);
-  const intervalMs = Math.max(1, minted.interval ?? 5) * 1000;
+  return {
+    deviceCode: minted.device_code,
+    userCode: minted.user_code,
+    verificationUri: minted.verification_uri ?? opts.origin + "/device",
+    intervalMs: Math.max(1, minted.interval ?? 5) * 1000,
+    deviceId,
+  };
+}
+
+/** The other half: wait until somebody approves the code, or say why nobody did. */
+export async function pollDeviceToken(opts: {
+  readonly origin: string;
+  readonly deviceCode: string;
+  readonly deviceId: string;
+  readonly intervalMs: number;
+  readonly fetch?: typeof fetch;
+  readonly sleep?: (ms: number) => Promise<void>;
+  readonly attempts?: number;
+}): Promise<{ session: string; deviceId: string }> {
+  const doFetch = opts.fetch ?? fetch;
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const tries = opts.attempts ?? 120;
   for (let i = 0; i < tries; i++) {
-    await sleep(intervalMs);
+    await sleep(opts.intervalMs);
     const poll = await doFetch(opts.origin + "/device/token", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ device_code: minted.device_code }),
+      body: JSON.stringify({ device_code: opts.deviceCode }),
     });
     const body = (await poll.json()) as {
       device_token?: string;
@@ -132,7 +187,7 @@ export async function deviceFlow(opts: {
       message?: string;
     };
     if (poll.ok && typeof body.device_token === "string") {
-      return { session: body.device_token, deviceId: body.device_id ?? deviceId };
+      return { session: body.device_token, deviceId: body.device_id ?? opts.deviceId };
     }
     if (body.error === "authorization_pending") continue;
     throw new Error("the account service refused this login: " + (body.error ?? poll.status));
