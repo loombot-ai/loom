@@ -72,6 +72,7 @@ import {
 } from "../loom/shutdown.ts";
 import { serveRegistry } from "./routes.ts";
 import { relayConfigOf, type RelayHandle, startRelay } from "./relay.ts";
+import { renewIntoConfig } from "./account.ts";
 import { VERSION } from "../loom/version.ts";
 
 // The surface is unchanged: every name serve.ts exported before the split it still exports.
@@ -901,6 +902,20 @@ export async function main(argv: string[]): Promise<number> {
   // handed back to the door above. The boot line says it is dialing and never where: the address lives in
   // the config file, and a URL is the wrong thing to put in a log.
   try {
+    // THE LEASE IS RENEWED BEFORE ANYTHING READS THE CONFIG, because the renewal WRITES TO IT and the dialer
+    // below reads that same field. A machine with no account file, or with no relay section, does nothing here
+    // and logs nothing: absence is the ordinary state, and a start that says nothing is a start that changed
+    // nothing. Only a renewal that happened, or a reason worth reading, gets a line.
+    try {
+      const renewed = await renewIntoConfig({ home });
+      if (
+        renewed !== "no account on this machine" && renewed !== "no relay section to put a lease in"
+      ) {
+        console.error("[loomd] account: " + renewed);
+      }
+    } catch (e) {
+      console.error("[loomd] account: " + (e instanceof Error ? e.message : String(e)));
+    }
     const relayConfig = relayConfigOf({ home });
     if (relayConfig !== null) {
       // THE NAME A RELAYED REQUEST CARRIES, DECLARED FROM THE CONFIG.
