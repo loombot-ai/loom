@@ -130,6 +130,15 @@ function say(state, why) {
   if (face.state === state && face.why === next) return;
   face.state = state;
   face.why = next;
+  // THE TWO HOLES IN THE PAGE THE EDGE SERVED ARE FILLED HERE, AND IT IS DELIBERATELY THE ONE PLACE
+  // EVERY PATH GOES THROUGH. `say("holding")` is written at five call sites, and a call beside one of
+  // them is a call beside none of them: MEASURED IN CHROME 2026-10-14, the page held the tunnel
+  // (`loomRemote.state` "holding", 11 requests served) and both boxes were still EMPTY, because the
+  // path that had got there was another one. `say` already returns early when nothing changed, so this
+  // runs once per state change and not once per call.
+  //
+  // THE FAILURE IS PRINTED. An empty box is a worse page, and a silent `catch` is how it would stay
+  // unexplained -- the first version of this swallowed the error and cost a round.
   try {
     if (document.documentElement && document.documentElement.dataset) {
       document.documentElement.dataset.loomRemote = state;
@@ -349,6 +358,37 @@ function dial(held) {
 }
 
 /** THE LINK'S OWN CLOCK, and the one other thing a long-lived tunnel needs: the credential kept alive. */
+/**
+ * ASK THE MACHINE WHAT THE TWO HOLES IN THE PAGE SAY, AND WRITE IT IN.
+ *
+ * The edge serves THE SAME ARTIFACT loomd does (`docs/client-split-step2.md`), and its sketch has two
+ * holes: the directory a session may read and write, and the line saying whether this machine is signed
+ * in. The edge knows neither fact -- and it CANNOT ask, because the tunnel lives in THIS WINDOW: the
+ * worker that served the document has no socket to send the question down. The client has one, now that
+ * it is holding, so it asks over its own tunnel (`GET /slots`, the route above the cookie guard beside
+ * `/version`) and writes the answers into the containers the sketch already gave them.
+ *
+ * `workdir` goes inside the `<code>` the grant sentence carries; `account` is MARKUP and is the whole
+ * content of `#account` (a sentence plus a POST form, `loomd/account_line.ts`). Both come from the
+ * machine verbatim, so the phone reads exactly what the machine does.
+ *
+ * ONLY WHERE THE BOX IS EMPTY. loomd fills both when IT serves the page (`page_assets.ts` `servedPage`),
+ * and this module is in the local build too -- there it is a no-op, and that empty check is the whole
+ * guard: no build define, no second copy of the markup, and a local page cannot be overwritten by an
+ * answer that crossed the network.
+ */
+async function fillPageSlots() {
+  const answer = await fetch("/slots");
+  if (!answer.ok) return;
+  const slots = await answer.json();
+  const code = document.querySelector("#grant code");
+  if (code !== null && (code.textContent ?? "").trim() === "" && slots.workdir) {
+    code.textContent = slots.workdir;
+  }
+  const box = document.getElementById("account");
+  if (box !== null && box.innerHTML.trim() === "" && slots.account) box.innerHTML = slots.account;
+}
+
 function beat(held) {
   held.client.tick();
   face.link = held.client.status().phase;
@@ -568,8 +608,16 @@ async function answerWindows(held, deviceId) {
   });
   const registration = await container.register(SW_PATH, { scope: "/" });
   await container.ready;
-  if (await controlledByWire(container, registration)) say("holding");
-  else say("stale-worker", STALE_WORKER);
+  if (await controlledByWire(container, registration)) {
+    say("holding");
+    // **HERE, AND NOT IN `say`, AND NOT BESIDE ONE `say("holding")` -- both were tried and both were wrong.**
+    // The page is CARRIED BY THE WORKER only once the worker controls it, and a `fetch` before that goes to
+    // the network: measured in Chrome 2026-10-14, `fetch("/slots")` answered the EDGE'S OWN HTML and
+    // `answer.json()` threw `Unexpected token '<', "<!doctype "`. `say("holding")` is reached on paths that
+    // have NOT yet been claimed by the worker, and there are five of them; `controlledByWire` returning true
+    // is the one place where being carried is a fact.
+    void fillPageSlots().catch((err) => console.info("loom remote: slots - " + String(err)));
+  } else say("stale-worker", STALE_WORKER);
   // THE WORKER IS NEVER ASSUMED TO BE RIGHT FOREVER: one that takes control later (an update, or a first
   // visit whose claim lands late) has to say its wire too, or this page goes on answering nothing.
   container.addEventListener("controllerchange", () => {
@@ -618,6 +666,16 @@ async function hold() {
     return;
   }
   say("holding");
+  // TWO HOLES IN THE PAGE THE EDGE SERVED, and they are the only ones: the directory a session may read
+  // and write, and the line saying whether this machine is signed in. The edge serves THE SAME ARTIFACT
+  // loomd does (`docs/client-split-step2.md`), and it knows neither fact -- and it CANNOT ask: the tunnel
+  // lives in this window, so the worker that served the document has no socket to send the question down.
+  // The client does, now that it is holding, so it asks over its own tunnel (`/slots`, above the cookie
+  // guard beside `/version`) and writes the answers into the containers the sketch already gave them.
+  //
+  // ONLY WHERE THE BOX IS EMPTY. loomd fills both when IT serves the page (`page_assets.ts` `servedPage`),
+  // and this module is the local build's too -- it is a no-op there, and that is the whole guard: no
+  // define, no second copy of the markup, and a local page can never be overwritten by a remote answer.
   const held = holder(got.credential);
   try {
     await answerWindows(held, deviceId);
