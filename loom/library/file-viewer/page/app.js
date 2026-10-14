@@ -443,6 +443,26 @@ function reloadFromDisk() {
   sendEvent("reload", { id: nextId() });
 }
 
+/**
+ * The Refresh button: read this file from disk again. A CLEAN page has nothing to lose, so it is the same
+ * `reload` a refused save offers. A DIRTY one is the human's own unsaved text — `reloadFromDisk` calls
+ * `dropDraft()` — so it is the question that path asks, never a silent discard. (The button is drawn only
+ * in view mode, where this page is clean by construction: `changed` marks dirty in edit mode alone, and
+ * every way back to view is clean. The branch stays because it is the RULE, not because it fires today.)
+ */
+function refreshFromDisk() {
+  if (!cur || cur.editable !== true) return;
+  if (!dirty) return reloadFromDisk();
+  askBar("reload from disk and lose your unsaved edits?", [
+    ["Reload from disk", "discard my edits here", () => {
+      hideBar();
+      reloadFromDisk();
+    }],
+    ["Keep editing", "go back to the text", hideBar],
+  ]);
+}
+
+el("refresh").onclick = () => refreshFromDisk();
 el("edit").onclick = () => enterEdit();
 el("save").onclick = () => save(false, true);
 el("cancel").onclick = () => cancel();

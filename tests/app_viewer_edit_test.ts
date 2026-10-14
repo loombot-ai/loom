@@ -1415,6 +1415,25 @@ Deno.test("viewer page: a PDF and an image never import CodeMirror, and offer no
   assertEquals([p.counts.imports, p.ed.loads], [1, 2]);
 });
 
+Deno.test("viewer page: Refresh reads the file again at once, and is offered only where Edit is", async () => {
+  const p = await runPage();
+  await p.push("show", TS);
+  assertEquals(p.mode(), "view");
+  assert(p.body.classes.has("can-edit"), "a text file must offer both controls");
+  await p.click("refresh");
+  assertEquals(
+    p.lastSent("reload") !== undefined,
+    true,
+    "a clean page must send reload at once: it holds nothing unsaved",
+  );
+  // THE OTHER HALF OF THE SAME RULE, and the reason the dirty branch in `refreshFromDisk` is a GUARD and
+  // not a path: the button is drawn only where the page is clean (`can-edit:not(.editing)`), and every way
+  // back to view is clean, so a dirty page never has this button to press. A file nobody can edit (a PDF,
+  // an image) has neither control — the browser's own reload is the answer there.
+  await p.push("show", { ...TS, kind: "pdf", mime: "application/pdf", text: "", editable: false });
+  assert(!p.body.classes.has("can-edit"), "a PDF offered the refresh control");
+});
+
 Deno.test("viewer page: view is the default; Edit makes the SAME editor editable; Save writes and returns", async () => {
   const p = await runPage();
   await p.push("show", TS);

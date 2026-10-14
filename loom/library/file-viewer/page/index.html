@@ -197,6 +197,7 @@
       display: none;
     }
     body.can-edit:not(.editing) #edit,
+    body.can-edit:not(.editing) #refresh,
     body.editing #save,
     body.editing #cancel {
       display: inline-block;
@@ -425,6 +426,13 @@
         <span id="ver"></span>
       </span>
       <span id="actions" class="loom-icons">
+        <button type="button" id="refresh" class="loom-icon" aria-label="Refresh from disk"
+          title="Read this file from disk again">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M21 12a9 9 0 1 1-2.6-6.4" />
+            <path d="M21 3v6h-6" />
+          </svg>
+        </button>
         <button type="button" id="edit" class="loom-icon" aria-label="Edit"
           title="Edit this file here">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
