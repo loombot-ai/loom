@@ -1,7 +1,7 @@
 {
   "what": "a frozen snapshot of the loombot home page (a loom app) as a deployable static site",
   "generated_by": "landing/build.ts  (deno run -A landing/build.ts)",
-  "generated_at": "2026-10-14T21:55:15.383Z",
+  "generated_at": "2026-10-14T23:31:39.909Z",
   "do_not_edit": "dist/ is generated. Edit the app, then re-run the script. Content belongs to the app's agent.",
   "app_dir": "~/Workspace/loombot-ai/loom-hq/apps/loombot-homepage",
   "app_page_url_shape": "https://<host>/a/<ws>/app/loombot-homepage@homepage/",
@@ -79,8 +79,8 @@
     },
     {
       "path": "page.css",
-      "bytes": 14093,
-      "sha256": "16935d775fa545600d278c6c6585cfba75c437ff45762eb5ff654e63a087066b"
+      "bytes": 16976,
+      "sha256": "265bede900f303022974eef6d71e319eb0d6eec7af7feaf0223209b729456e15"
     },
     {
       "path": "theme.css",
