@@ -226,7 +226,10 @@ export async function pages(): Promise<Page[]> {
     { at: "/settings", html: settingsPage(), from: "loomd/settings_page.ts own script" },
     {
       at: "/pairing",
-      html: await pairingRoute(new Request("http://127.0.0.1/pairing")).text(),
+      // THE DOOR'S PAGE IS ASKED FOR PLAINLY, and that is also why this reader still reads markup: a request
+      // with no accept-encoding is the one answer loomd does not encode (compress.ts), and a page's own
+      // script is what this list is about.
+      html: await (await pairingRoute(new Request("http://127.0.0.1/pairing"))).text(),
       from: "loomd/auth.ts own script",
     },
   ];
