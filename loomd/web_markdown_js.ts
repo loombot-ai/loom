@@ -273,15 +273,29 @@ function blockEl(b) {
   if (b.type === "list") {
     var list = document.createElement(b.ordered ? "ol" : "ul");
     list.className = "md";
-    if (b.ordered) {
-      // CommonMark numbers a list from its FIRST item and ignores the rest, and an HTML ol starts
-      // at 1, so a list written 3. 4. 5. drew as 1. 2. 3. without start= (Xiaohu, 2026-10-06).
-      // parseInt stops at the marker punctuation, so no regex is needed in this template literal.
-      var n = parseInt(b.items[0].marker, 10);
-      if (!isNaN(n) && n !== 1) list.setAttribute("start", String(n));
+    // A NUMBER THE MODEL CHOSE IS A REFERENCE, NOT A STYLE (Xiaohu, 2026-10-12). A list written 1. 4. 2. is a
+    // deliberate order, and the text around it points at those numbers, so drawing it 1. 2. 3. makes the page
+    // point at the wrong item. But a list written ALL 1s is the lazy convention and numbering it is exactly
+    // what its writer wanted. So all 1s is left to the browser (which numbers 1..n), and ANY other numbering
+    // is kept verbatim with li@value -- which also replaces the start= this used to set, since value on the
+    // first item says where the list begins, which was the 2026-10-06 fixs reason.
+    // parseInt stops at the marker punctuation, so no regex is needed in this template literal.
+    var markers = [];
+    var numbered = true;
+    var allOne = true;
+    for (var k = 0; k < b.items.length; k++) {
+      var m = parseInt(b.items[k].marker, 10);
+      if (isNaN(m)) {
+        numbered = false;
+        break;
+      }
+      markers.push(m);
+      if (m !== 1) allOne = false;
     }
+    var keep = numbered && !allOne;
     for (var i = 0; i < b.items.length; i++) {
       var li = document.createElement("li");
+      if (keep) li.setAttribute("value", String(markers[i]));
       inlineInto(li, b.items[i].children);
       list.appendChild(li);
     }

@@ -80,25 +80,41 @@ Deno.test("web markdown: headings, lists, blockquote and rule all get their own 
 });
 
 /**
- * CommonMark numbers an ordered list from its FIRST item and ignores every number after it (6.3),
- * and the page builds a real ol -- so the one number the page can get wrong is the one the list
- * STARTS at, and without the attribute "3. 4. 5." drew as 1. 2. 3. (Xiaohu, 2026-10-06).
+ * A NUMBER THE MODEL CHOSE IS A REFERENCE, NOT A STYLE (Xiaohu, 2026-10-12). A list written 1. 4. 2. is a
+ * deliberate order, and the prose around it points at those numbers, so drawing it 1. 2. 3. makes the page
+ * point at the wrong item. A list written ALL 1s is the lazy convention instead, and numbering it is what
+ * its writer wanted -- so all 1s goes to the browser (which numbers 1..n) and any other numbering is kept
+ * verbatim. It replaces the start= attribute this used to set: "3. 4. 5." drew as 1. 2. 3. without it
+ * (Xiaohu, 2026-10-06), and value on the first item still says where the list begins.
  */
-Deno.test("web markdown: an ordered list starts where its first item says", () => {
+Deno.test("web markdown: a list keeps the numbers it was written with, and all-1s is the browser\u2019s", () => {
   const ones = renderMd("1. a\n1. b\n1. c");
   assertEquals(byTag(ones, "ol").length, 1, "one list");
   assertEquals(byTag(ones, "li").length, 3, "three items, numbered by the browser");
   assertEquals(
     byTag(ones, "ol")[0].getAttribute("start"),
     null,
-    "a list starting at 1 needs no attribute",
+    "a list written all 1s needs no attribute",
   );
-  // The first item is where the list starts; the 7 and the 9 are ignored.
+  assertEquals(
+    byTag(ones, "li").filter((li) => (li.getAttribute("value") ?? "") !== "").length,
+    0,
+    "and none of its items claims a number",
+  );
+  // THE CASE THAT MATTERS: 1. 4. 2. is four, then two, and every number is kept exactly.
+  const mixed = renderMd("1. a\n4. b\n2. c");
+  assertEquals(byTag(mixed, "ol")[0].getAttribute("start"), null);
+  assertEquals(byTag(mixed, "li").map((li) => li.getAttribute("value")), ["1", "4", "2"]);
+  assertEquals(byTag(mixed, "li").map(textOf), ["a", "b", "c"]);
+  // A list that starts away from 1 is kept the same way, since value on the first item sets the start.
   const three = renderMd("3. a\n7. b\n9. c");
-  assertEquals(byTag(three, "ol")[0].getAttribute("start"), "3");
-  assertEquals(byTag(three, "li").map(textOf), ["a", "b", "c"]);
-  // 0 is a start HTML honours, and it must not be dropped along with the 1.
-  assertEquals(byTag(renderMd("0. a\n0. b"), "ol")[0].getAttribute("start"), "0");
+  assertEquals(byTag(three, "ol")[0].getAttribute("start"), null);
+  assertEquals(byTag(three, "li").map((li) => li.getAttribute("value")), ["3", "7", "9"]);
+  // 0 is a number a person means, so it is kept and not dropped along with the 1.
+  assertEquals(byTag(renderMd("0. a\n0. b"), "li").map((li) => li.getAttribute("value")), [
+    "0",
+    "0",
+  ]);
   // An unordered list stays a ul and gets no attribute at all.
   const ul = renderMd("- a\n- b");
   assertEquals(byTag(ul, "ul").length, 1, "still an unordered list");
