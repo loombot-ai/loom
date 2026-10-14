@@ -9,7 +9,14 @@
 // Optional: LOOM_LIVE_ANTHROPIC_MODEL (default claude-haiku-4-5, the cheap one), LOOM_LIVE_ANTHROPIC_OPUS
 // (default claude-opus-5 — the model Bedrock sends adaptive thinking to, for the signature round trip),
 // LOOM_LIVE_ANTHROPIC_URL (a proxy, as in anthropic:MODEL@URL). Costs cents: every prompt is tiny except
-// the cache test's ~6k-token system prompt, sent twice.
+// the cache test's ~6k-token system prompt, sent twice.//
+// NOT IN THE DEFAULT SUITE (2026-10-13, Xiaohu: "these tests should be separated out — not run because
+// a key exists, but because they are really needed; normally they do not run"). `deno task test` and
+// `tools/test_changed.ts` both refuse this file, and a key in the environment is not consent. It runs
+// ONLY from its own task:
+//
+//   ANTHROPIC_API_KEY=sk-ant-… deno task test:live
+//
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { AnthropicProvider } from "../loom/providers/anthropic.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";

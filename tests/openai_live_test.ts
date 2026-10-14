@@ -15,7 +15,14 @@
 // "someone will curl it eventually" is what kept them that way.
 //
 // **Raw `fetch`, not `OpenAIProvider`.** The question is what the SERVER accepts, and the provider
-// deliberately does not send these shapes — asking it to would mean changing the thing under test.
+// deliberately does not send these shapes — asking it to would mean changing the thing under test.//
+// NOT IN THE DEFAULT SUITE (2026-10-13, Xiaohu: "these tests should be separated out — not run because
+// a key exists, but because they are really needed; normally they do not run"). `deno task test` and
+// `tools/test_changed.ts` both refuse this file, and a key in the environment is not consent. It runs
+// ONLY from its own task:
+//
+//   OPENAI_API_KEY=sk-… deno task test:live
+//
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { splitOpenAiSpec } from "../loom/providers/factory.ts";
 

@@ -14,7 +14,7 @@
  * The graph is built ONCE, at module scope: it is the same graph for every assertion here, and it costs a
  * read of ~250 small files.
  */
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import {
   buildGraph,
@@ -202,9 +202,15 @@ Deno.test("the tasks: test:changed is the tool, and test is still the whole suit
       "deno.json still has `" + gone + "`, which needs the deleted lanes table",
     );
   }
-  assert(
-    /deno test -A --parallel\s*$/.test(tasks.test),
-    "`test` is no longer the whole suite, with no file list: " + tasks.test,
+  // THE WHOLE SUITE, WITH NO FILE LIST — and the ONE subtraction it is allowed, pinned exactly so a
+  // second one cannot creep in: the LIVE tests spend real money and run from `test:live` alone
+  // (2026-10-13, Xiaohu: run them because they are needed, not because a key exists).
+  const whole = tasks.test.match(/deno test -A --parallel(.*)$/);
+  assert(whole, "`test` is no longer one `deno test -A --parallel`: " + tasks.test);
+  assertEquals(
+    (whole![1] ?? "").trim(),
+    "--ignore='tests/*_live_test.ts'",
+    "`test` grew something other than the live exclusion: " + tasks.test,
   );
   assert(
     /deno task test(\s|$)/.test(tasks.check),
@@ -308,4 +314,37 @@ Deno.test("a change behind a TYPE edge still selects something: the check bucket
       f + " selected NOTHING to run and NOTHING to check: a change nobody is told about",
     );
   }
+});
+
+Deno.test("the LIVE tests are in NO graph: a key in the environment is not consent to spend", () => {
+  // THE WALK NEVER PICKED THEM UP. `tools/test_changed.ts` skips `*_live_test.ts` by its own rule
+  // (2026-10-13, Xiaohu: run them because they are needed, not because a key exists), so they are not
+  // nodes here — and a test file that is not a node cannot be selected by anything.
+  const live = (f: string) => /(anthropic|openai)_live_test\.tsx?$/.test(f);
+  assertEquals(TESTS.filter(live), [], "the scan returned a live test file as a node");
+  // AND THE PROVIDER THEY ARE ABOUT DOES NOT DRAG THEM IN: the file that would reach them is exactly the
+  // one a person edits, so this is the shape the accident would have.
+  for (const changed of ["loom/providers/anthropic.ts", "loom/providers/openai.ts"]) {
+    const p = plan([changed], GRAPH, TESTS);
+    assertEquals(
+      [...p.run.keys()].filter(live),
+      [],
+      changed + " selected a LIVE test to run — that is a real bill",
+    );
+    assertEquals(p.check.filter(live), [], changed + " selected a LIVE test to type-check");
+  }
+});
+
+Deno.test("deno.json excludes the same pattern from `test`, and keeps a way to run them ON PURPOSE", async () => {
+  // THE OTHER HALF, asserted rather than assumed: the task string is what a plain `deno task test` obeys,
+  // and `test:live` is the one door. A key in the environment is not consent — this suite says so twice.
+  const cfg = JSON.parse(await Deno.readTextFile(new URL("../deno.json", import.meta.url))) as {
+    tasks: Record<string, string>;
+  };
+  assertStringIncludes(
+    cfg.tasks.test,
+    "tests/*_live_test.ts",
+    "deno task test does not ignore them",
+  );
+  assert(cfg.tasks["test:live"], "there is no task that runs them on purpose");
 });
