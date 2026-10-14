@@ -52,3 +52,29 @@ Cloudflare 的 route 是 **host + path** ✓，所以完全可以："`loombot.ai
 - 2c：账户服务的契约检查 + 一条"太旧 ⇒ 拒绝绑定"的用例 ✓；
 - 2d：**真手机**上开一次 ✓（顺带把那个一直欠着的"手机真实收到多少字节"量掉 ✓）；
 - 2e：本地页面测试全绿 + 真浏览器 ✓。
+
+## 修正（2026-10-13，2a/2b 做完时，用实测换掉的三个假设）
+
+**① 不需要 `apiBase`** ✗。原稿写"同一份源码 + `apiBase=/d/<device>/`" ✓ ⇒ 实测后作废：数据请求
+**不改一行** ✓ —— 客户端里的绝对路径（`/sessions` ✓ `/close` ✓ `/provider*` ✓）照旧成立 ✓，理由见 ②。
+
+**② 数据路径靠【边缘的 service worker】，不是靠拼前缀** ✓。三个实测事实：
+
+- relay **只读路径里的一个 bit**、**原样转发** ✓（`relay/worker/routing.ts`：_"that is the only path the
+  relay reads, and it reads it once"_ ✓）；
+- **loomd 对 `/d/` 前缀零处理** ✓（`grep` 全空 ✓）；
+- ⇒ 今天手机**能**经隧道看面板 ✓，靠的是 `relay/peer/sw.ts` ✓：_"sw.ts answers those requests by asking a
+  window that holds the tunnel"_ ✓ —— **同源、无 CORS、客户端路径不变** ✓。
+  ⇒ 所以远程客户端的**数据**那半复用这个形状 ✓；**资产**那半才是构建的事 ✓。
+
+**③ sw 本身归 2d，不归 2b** ✓。2b = **资产**（第二份产物 ✓ 已落 `eb8df9b` ✓）；`/d/sw.js` 与它接管
+`/d/<id>/…` 的转发是**边缘的事** ✓，和 route 一起在 2d ✓。
+
+**④ device id 留在路径里** ✓（2026-10-13 讨论）。它是**每一层**的路由键 ✓（Worker → Durable Object →
+隧道 → sw ✓），而且按设计**不是秘密** ✓（`routing.ts` 明说 ✓）。**sessionStorage 不行** ✗ —— sw 与边缘
+Worker 都看不到 ✓，而且它是每个标签页的 ✓。**cookie 技术上行** ✓ 但**替代不了 URL** ✗：第一次导航还
+没有 cookie ✓，而"1 台免费 + 5 元/月 2 台"意味着会有人有多台 ✓ ⇒ 多一个"cookie 与链接打架"的第二真相 ✗。
+
+**⑤ 判官是量出来的** ✓：本地 session release **81,343** 字节 ✓、远程 **81,491** ✓ ⇒ **+148 字节** ✓ = 那句
+sw 注册 ✓（`tests/relay_remote_assets_test.ts` 3 passed ✓：committed 产物可重建 ✓、本地那份**不得**出现
+`serviceWorker` ✓、远程那份**必须**有 ✓、css 与 libs 两份**逐字节相同** ✓）。
