@@ -78,7 +78,19 @@ fi
 status=0
 
 if [ "$fmt_n" -gt 0 ]; then
-  if ! xargs -0 deno fmt --check <"$tmp/fmt"; then
+  # A GENERATED ARTIFACT IS A FILE `deno fmt` HAS NO TARGET FOR, and it says so on stderr: an artifact listed
+  # in deno.json's fmt.exclude (`loomd/page_assets.json`, `relay/worker/remote_assets.json`) is out of the
+  # formatter's business on purpose, because reformatting it would break the byte-for-byte rebuild the artifact
+  # tests assert. `deno fmt --check` on such a file EXITS 1 with "No target files found" when it is the ONLY
+  # target, and exits 0 when it is passed alongside a file deno fmt does own (measured 2026-10-13), so a commit
+  # that stages a generated artifact alone was refused with a fix that cannot be applied. Telling that apart from
+  # a file that is genuinely unformatted is the whole point of the branch below.
+  if out=$(xargs -0 deno fmt --check <"$tmp/fmt" 2>&1); then
+    :
+  elif printf '%s' "$out" | grep -q "No target files found" && ! printf '%s' "$out" | grep -q "not formatted"; then
+    echo "loom pre-commit: $fmt_n staged file(s) are not deno fmt's business (generated, excluded) - nothing to check"
+  else
+    printf '%s\n' "$out"
     status=1
     fix=$(tr '\000' '\n' <"$tmp/fmt" | sed 's/.*/"&"/' | paste -sd' ' -)
     echo ""
