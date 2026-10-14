@@ -140,6 +140,20 @@ clientWidth`, a click mid-line and typing splices into it, Cmd-Z restores it exa
 byte-identical to the editor with the same newline count; the same line in a `.ts` stays one row and
 scrolls (`viewer_wrap_probe.js`).
 
+## After you change a file the page is showing, SHOW IT AGAIN
+
+**The page is not watching anything.** It holds the `text` from the last `show` frame it was sent, and the
+only other refresh is the human pressing "Reload from disk" after a refused save. So when you edit a file
+the viewer is showing (a write, an edit, a script), **the page still has the OLD bytes** — and if you then
+say "the viewer is up to date", you have made a claim about a page you cannot see, and it is false.
+
+**Call `show` again in the SAME call as the edit.** For a file you can read back, prove it in this order:
+read it from disk and list the headings (or the line) you expect ⇒ then `show` ⇒ then say it is updated.
+Both, in that order — that is the one sequence that makes the sentence true.
+
+Measured 2026-10-13: an agent edited a design doc it had shown, told the human it was updated, and the
+human answered "app 上的内容没有更新". `show` is idempotent and cheap; a false claim is neither.
+
 ## The files here
 
     viewer_mcp.ts          the server: registration, the `show` tool, the page's events, the save notice
