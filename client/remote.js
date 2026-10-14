@@ -212,21 +212,49 @@ export function deviceStore(real, deviceId) {
  *   1. A TICKET IN THE ADDRESS (`?ticket=`), which is how the account hands a browser over. It is spent
  *      here and never kept (`relay/peer/credential.ts`); WHAT IS KEPT IS THE LEASE.
  *   2. A CREDENTIAL THIS BROWSER ALREADY HOLDS, renewed when it is close to running out.
- *   3. THE ACCOUNT, ASKED DIRECTLY: `POST /devices/<id>/use` on the account's own origin, which is THIS
- *      PAGE'S origin in production -- `loombot.ai/d/<id>/...` is the relay's and the rest of that origin is
- *      the account's (`docs/client-split-step2.md` 3) -- so a signed-in browser's cookie goes with it
+ *   3. THE ACCOUNT, ASKED DIRECTLY: `POST /devices/<id>/use` on the account's own origin, WHICH IS THIS
+ *      PAGE'S OWN ORIGIN -- `loombot.ai/d/<id>/...` is the relay's and the rest of that origin is the
+ *      account's (`docs/client-split-step2.md` 3) -- so a signed-in browser's cookie goes with it
  *      (`credentials: "include"`), it answers `{clientId, ticket}`, and the ticket is spent as in 1. ONE
  *      ORIGIN, ONE COOKIE, NO CORS.
+ *
+ *      IT IS READ AT RUNTIME (`accountAt` below), and that is the difference this page had to learn the
+ *      hard way: the constant was the same thing on `loombot.ai` and a DIFFERENT origin on any other host,
+ *      so the first-time flow could not run anywhere but production (`localhost:8080` got a CORS refusal
+ *      from `https://loombot.ai`, which is the `Failed to fetch` a local run used to show).
  *
  * IT TAKES EVERYTHING IT NEEDS AS AN ARGUMENT -- the device, the fetch, the storage, the address's search
  * and the clock -- for the reason `credential.ts` does: this is the half a browser rig cannot reach without
  * an account, so it is the half a test drives (`tests/remote_holder_test.ts`).
  */
+/**
+ * WHERE THE ACCOUNT IS: this page's own origin. `relay/peer/credential.ts` has taken `opts.accountOrigin`
+ * all along -- what was missing is a caller that SUPPLIES it, so every call below was pinned to the
+ * production host by the default.
+ *
+ * READ LAZILY AND DEFENSIVELY, because this module is also driven from Deno
+ * (`tests/remote_holder_test.ts`), where there is no `location` at all; there the constant stays the
+ * fallback, which is also what a page served from somewhere else should keep asking.
+ */
+function accountAt() {
+  try {
+    if (typeof location !== "undefined" && location.origin) return location.origin;
+  } catch {
+    // No location of its own: the constant is the only answer left.
+  }
+  return ACCOUNT_ORIGIN;
+}
+
 export async function remoteCredential(opts) {
   const { deviceId, store, search, now } = opts;
   const ticket = ticketFromSearch(search);
   if (ticket !== null) {
-    const claimed = await claimTicket({ ticket, deviceId, fetch: opts.fetch });
+    const claimed = await claimTicket({
+      ticket,
+      deviceId,
+      accountOrigin: opts.accountOrigin,
+      fetch: opts.fetch,
+    });
     if (claimed.ok) return keep(store, claimed.credential, true);
     // A TICKET THAT DID NOT WORK IS STILL SPENT, and the address it came in on is not where it may stay:
     // `hold` takes it out of the bar either way, and what is left is the credential (if any) below.
@@ -236,7 +264,11 @@ export async function remoteCredential(opts) {
     if (!needsRenewal(held, now)) {
       return { ok: true, credential: held, spentTicket: ticket !== null };
     }
-    const renewed = await renewCredential({ credential: held, fetch: opts.fetch });
+    const renewed = await renewCredential({
+      credential: held,
+      accountOrigin: opts.accountOrigin,
+      fetch: opts.fetch,
+    });
     if (renewed.ok) return keep(store, renewed.credential, ticket !== null);
     if (renewed.failure.revoked) {
       // A KICK IS NOT RETRIED: the account says this `clientId` is gone, so the credential in hand is
@@ -262,11 +294,14 @@ export async function remoteCredential(opts) {
 async function ticketFromAccount(opts, spentTicket) {
   let answer;
   try {
-    answer = await opts.fetch(ACCOUNT_ORIGIN + "/devices/" + opts.deviceId + "/use", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json" },
-    });
+    answer = await opts.fetch(
+      (opts.accountOrigin ?? ACCOUNT_ORIGIN) + "/devices/" + opts.deviceId + "/use",
+      {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+      },
+    );
   } catch (err) {
     return { ok: false, why: "the account could not be reached: " + describe(err) };
   }
@@ -282,7 +317,12 @@ async function ticketFromAccount(opts, spentTicket) {
   const body = await asJson(answer);
   const ticket = typeof body.ticket === "string" && body.ticket !== "" ? body.ticket : null;
   if (ticket === null) return { ok: false, why: "the account answered without a ticket" };
-  const claimed = await claimTicket({ ticket, deviceId: opts.deviceId, fetch: opts.fetch });
+  const claimed = await claimTicket({
+    ticket,
+    deviceId: opts.deviceId,
+    accountOrigin: opts.accountOrigin,
+    fetch: opts.fetch,
+  });
   if (!claimed.ok) return { ok: false, why: claimed.failure.why };
   return keep(opts.store, claimed.credential, spentTicket);
 }
@@ -397,6 +437,7 @@ function beat(held) {
   held.renewing = true;
   void renewCredential({
     credential: held.credential,
+    accountOrigin: accountAt(),
     fetch: (...args) => globalThis.fetch(...args),
   }).then((renewed) => {
     held.renewing = false;
@@ -652,6 +693,7 @@ async function hold() {
     // reference and `undefined` as the receiver, which WebKit refuses for the same reason. The receiver has
     // to be the global object itself.
     fetch: (...args) => globalThis.fetch(...args),
+    accountOrigin: accountAt(),
     store: storeFor(deviceId),
     search: location.search,
     now: Date.now(),

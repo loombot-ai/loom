@@ -41,8 +41,13 @@
 // secret, and one log per process. The account's dev config names absolute paths, so a file that lives in the
 // home directory describes a checkout in the workspace without either one being written to.
 
+import { decodeBase64Url } from "@std/encoding/base64url";
 import { dirname, fromFileUrl, join, resolve } from "@std/path";
 import { parse as parseToml } from "@std/toml";
+// THE WIRE BOTH ENDS OF THE RELAY SPEAK, from the one place that spells it (`relay/protocol.ts`). The bridge
+// below has to name it in the 101 it sends back, and a second copy of the string here would be a second
+// thing to keep in step with the relay.
+import { RELAY_SUBPROTOCOL } from "../relay/protocol.ts";
 
 const HERE = dirname(fromFileUrl(import.meta.url));
 /** The loom repository this file belongs to. */
@@ -53,6 +58,15 @@ const SEP = Deno.build.os === "windows" ? "\\" : "/";
 
 /** Where this stack keeps what is not a process and not a repository: config, key, secret, logs. */
 const STATE = Deno.env.get("LOOM_DEVSTACK_HOME") ?? join(HOME, ".loom", "devstack");
+
+/**
+ * WHERE THE DEV SIGNING KEY IS -- EXPORTED, because a rig that wants to prove "a device is admitted" has to
+ * sign a lease with the same key this stack hands the account and the relay checks (`tests/dev_stack_test.ts`).
+ * One function, so the path is spelled once and a rig cannot drift from the stack that made the file.
+ */
+export function devLeaseKeyPath(): string {
+  return join(STATE, "account", "lease.jwk");
+}
 
 /** Which of the three upstreams answers a path. */
 export type Segment = "landing" | "relay" | "account";
@@ -480,6 +494,39 @@ async function readProdConfig(accountDir: string): Promise<ProdConfig> {
 }
 
 /**
+ * WHERE THE RESOLVED DEV DATABASE IS REMEMBERED, and what it is remembered FOR: the name-to-id lookup is a
+ * Cloudflare API call, and a transient failure of it should not be a stack that will not start
+ * (`resolveDevD1`). It is a file in this stack's own state directory, outside every repository, and it holds
+ * a database NAME and an ID -- no secret, nothing about a person.
+ */
+function rememberedDevD1Path(): string {
+  return join(STATE, "account", "dev-d1.json");
+}
+
+async function rememberedDevD1(name: string): Promise<string | null> {
+  try {
+    const held = JSON.parse(await Deno.readTextFile(rememberedDevD1Path())) as {
+      readonly name?: string;
+      readonly id?: string;
+    };
+    // THE NAME HAS TO MATCH: a memory of some other database is not an answer to this question.
+    return held.name === name && typeof held.id === "string" && held.id !== "" ? held.id : null;
+  } catch {
+    // No memory yet, or it is unreadable: the lookup is the answer either way.
+    return null;
+  }
+}
+
+async function rememberDevD1(name: string, id: string): Promise<void> {
+  try {
+    await Deno.mkdir(join(STATE, "account"), { recursive: true });
+    await Deno.writeTextFile(rememberedDevD1Path(), JSON.stringify({ name, id }, null, 2) + "\n");
+  } catch {
+    // A memory that cannot be written is not a reason to refuse to run.
+  }
+}
+
+/**
  * THE DEV DATABASE, FOUND BY NAME AND CHECKED BEFORE IT IS USED. Two rules, and both of them exist so that a
  * typo cannot become a production incident:
  *
@@ -509,7 +556,21 @@ async function resolveDevD1(
   if (id === undefined) {
     const listed = await run(wrangler, ["d1", "list", "--json"], accountDir);
     if (listed.code !== 0) {
-      throw new Error("could not list the account's D1 databases:\n" + listed.err.trim());
+      // A CLOUDFLARE HICCUP IS NOT A REASON A STACK WILL NOT START. The lookup is an API call, and MEASURED
+      // on 2026-10-14 it failed once with `Authentication error [code: 10000]` and answered normally a minute
+      // later -- which killed a stack somebody was in the middle of using. The id of a database does not
+      // change, so the one this stack resolved for the same NAME last time is still the right answer, and it
+      // goes through the deployed-id guard below like any other. With no memory of a successful lookup there
+      // is nothing honest to fall back to, and the error stands (`--dev-d1-id <uuid>` is the way past it).
+      const remembered = await rememberedDevD1(opts.devD1Name);
+      if (remembered === null) {
+        throw new Error("could not list the account's D1 databases:\n" + listed.err.trim());
+      }
+      say(
+        "could not list the account's D1 databases just now; using the id this stack resolved for " +
+          opts.devD1Name + " last time (" + remembered + ")",
+      );
+      id = remembered;
     }
     const rows = JSON.parse(listed.out) as readonly {
       readonly name?: string;
@@ -530,6 +591,7 @@ async function resolveDevD1(
     }
     id = found.uuid;
     say("the DEV database is " + opts.devD1Name + " (" + id + ")");
+    await rememberDevD1(opts.devD1Name, id);
   }
   if (prod.databaseIds.includes(id)) {
     throw new Error(
@@ -623,7 +685,7 @@ async function assertDevLoginStaysPerRun(accountDir: string, configPath: string)
 
 /** The dev signing key: a file of its own, made by the ACCOUNT's own tool so the shape cannot drift. */
 async function ensureLeaseKey(accountDir: string, say: (line: string) => void): Promise<string> {
-  const path = join(STATE, "account", "lease.jwk");
+  const path = devLeaseKeyPath();
   if (await isFileAt(path)) return path;
   say(
     "making a dev signing key at " + path + " (never the deployed one, which is a Worker secret)",
@@ -639,6 +701,43 @@ async function ensureLeaseKey(accountDir: string, say: (line: string) => void): 
     );
   }
   return path;
+}
+
+/**
+ * THE PUBLIC HALF OF THE DEV SIGNING KEY, which is what the relay checks a lease with.
+ *
+ * AN ED25519 JWK'S `x` **IS** THE RAW PUBLIC KEY, base64url -- and that is exactly the string
+ * `relay/lease.ts` wants: `verifyKey` does `importKey("raw", unb64url(publicKeyB64), "Ed25519", ...)`, and
+ * the account's own `newLeaseKey()` returns the same `x` as its `publicKeyB64` (both are
+ * `crypto.subtle.exportKey("raw", publicKey)` under that encoding; measured against the account's module
+ * on 2026-10-14). It is DECODED HERE and refused unless it is 32 bytes, because the failure a silent
+ * mismatch produces -- "this device has no relay subscription" for every device -- is a sentence that
+ * points at the wrong thing.
+ *
+ * The private half never leaves this file's hands: it goes to the account Worker as a `--var`, and the
+ * public half to the relay. Neither goes into a repository.
+ */
+async function leasePublicKeyB64(
+  privateJwkPath: string,
+  say: (line: string) => void,
+): Promise<string> {
+  const jwk = JSON.parse(await Deno.readTextFile(privateJwkPath)) as {
+    readonly kty?: string;
+    readonly crv?: string;
+    readonly x?: string;
+  };
+  const x = jwk.x ?? "";
+  if (jwk.kty !== "OKP" || jwk.crv !== "Ed25519" || x === "") {
+    throw new Error(privateJwkPath + " is not an Ed25519 JWK with a public half (`x`)");
+  }
+  if (decodeBase64Url(x).length !== 32) {
+    throw new Error(privateJwkPath + ": `x` is not a 32-byte Ed25519 public key");
+  }
+  say(
+    "the relay is given the DEV key's public half (" + x.slice(0, 12) +
+      "...), so leases sign here check there",
+  );
+  return x;
 }
 
 /** The session secret, PERSISTED: a browser that signed in should still be signed in after a restart. */
@@ -803,6 +902,169 @@ async function forward(request: Request, upstream: URL): Promise<Response> {
   });
 }
 
+/**
+ * IS THIS REQUEST A WEBSOCKET HANDSHAKE? One line, and deliberately not `relay/worker/routing.ts`'s: that
+ * module is a Worker's and would drag its imports into this file for a header test.
+ */
+function isUpgrade(headers: Headers): boolean {
+  return (headers.get("upgrade") ?? "").toLowerCase() === "websocket";
+}
+
+/** A close code a close frame may carry: 1005, 1006 and 1015 are reserved and `close()` refuses them. */
+function sendableCode(code: number): number {
+  if (code === 1005 || code === 1006 || code === 1015) return 1000;
+  return Number.isInteger(code) && code >= 1000 && code < 5000 ? code : 1000;
+}
+
+/**
+ * A WEBSOCKET, BRIDGED BY HAND -- `fetch` cannot do this, which is why the first version of this file
+ * refused it. `Deno.serve` hands an upgrade to `Deno.upgradeWebSocket` and nothing else, so the bridge is
+ * two sockets and the messages between them:
+ *
+ *   browser/loomd  <--101-->  THIS ROUTER  <--handshake-->  the relay's `wrangler dev`
+ *
+ * WHAT HAS TO BE CARRIED, and each one is a way the tunnel would fail without it:
+ *
+ *   - **`sec-websocket-protocol`, VERBATIM.** The relay admits on it and on nothing else: the device's
+ *     admission token and its lease are both in that list (`relay/admission.ts`), and so is a phone's
+ *     client lease. It is a header a browser CANNOT set, which is exactly why the token travels there.
+ *   - **the subprotocol the relay NAMES.** `object.ts` answers every upgrade with `upgraded(client,
+ *     RELAY_SUBPROTOCOL)` -- "the wire and nothing else", never the token back -- and a client that
+ *     offered subprotocols fails the handshake when the answer names none. So the 101 this file sends
+ *     names the same constant, when the caller offered it.
+ *   - **`cookie`, `origin` and `user-agent`**, because a proxy that quietly changed them would be testing a
+ *     different request.
+ *   - **`host` CANNOT come along, and that is measured rather than assumed.** Deno's WebSocket client owns
+ *     the Host header and refuses to be told otherwise (a `host` key in the headers below is dropped, and
+ *     its own `user-agent` is kept with ours appended). It costs nothing here and it is written down rather
+ *     than left for whoever next wonders why a relay log says 127.0.0.1: the relay routes by PATH
+ *     (`routing.ts` `routeOf`) and authorises on the SUBPROTOCOL (`admits`/`verifyLease`) -- neither reads
+ *     the host. What production's own proxy has to preserve IS preserved: the path, the token and the lease.
+ *
+ * AND WHERE THE OPTIONS GO MATTERS. `new WebSocket(url, protocols, options)` DOES NOT WORK on Deno 2.9.7:
+ * the third argument is accepted and then silently ignored (measured -- the handshake carried no cookie at
+ * all), while the SECOND argument taken as an options bag carries `protocols` and `headers` both. The
+ * TypeScript signature has not caught up with the runtime, which is what the cast below is for.
+ *
+ * AND THE UPSTREAM IS ASKED FIRST. `Deno.upgradeWebSocket` is called only after the relay's own handshake
+ * completed (measured: it works after an await, and a message still round-trips through the socket it
+ * returns), so a REFUSED socket -- no subscription, an old loomd, too many joins -- is answered with an HTTP
+ * 502 rather than with a 101 followed by an immediate close. The relay's exact status does not survive the
+ * trip (Deno's WebSocket client does not report the status of a non-101 answer), so the stack says what it
+ * saw on its own stderr and the relay's log has the sentence that goes with it.
+ */
+async function bridgeSocket(
+  request: Request,
+  upstream: URL,
+  say: (line: string) => void,
+): Promise<Response> {
+  const incoming = new URL(request.url);
+  const target = new URL(incoming.pathname + incoming.search, upstream);
+  const offered = (request.headers.get("sec-websocket-protocol") ?? "")
+    .split(",")
+    .map((token) => token.trim())
+    .filter((token) => token !== "");
+  const upstreamSocket = new WebSocket(
+    (target.protocol === "https:" ? "wss://" : "ws://") + target.host + target.pathname +
+      target.search,
+    {
+      protocols: offered,
+      headers: {
+        cookie: request.headers.get("cookie") ?? "",
+        origin: request.headers.get("origin") ?? "",
+      },
+    } as unknown as string[],
+  );
+
+  // WHAT THE RELAY SAID BEFORE THE BROWSER'S SOCKET EXISTED. It can speak as soon as it accepts -- a device
+  // that was already waiting is told a browser joined -- and the queue is what keeps that frame from being
+  // dropped in the window between the two handshakes.
+  let client: WebSocket | null = null;
+  const pending: (string | ArrayBuffer | Uint8Array)[] = [];
+  const deliver = (data: string | ArrayBuffer | Uint8Array): void => {
+    const to = client;
+    if (to === null) pending.push(data);
+    else if (to.readyState === 1) to.send(data);
+  };
+  upstreamSocket.onmessage = (event: MessageEvent) => deliver(event.data);
+
+  const accepted = await new Promise<boolean>((done) => {
+    const timer = setTimeout(() => done(false), UPSTREAM_HANDSHAKE_MS);
+    const settle = (answer: boolean): void => {
+      clearTimeout(timer);
+      done(answer);
+    };
+    upstreamSocket.onopen = () => settle(true);
+    upstreamSocket.onerror = () => settle(false);
+    upstreamSocket.onclose = () => settle(false);
+  });
+  if (!accepted) {
+    try {
+      upstreamSocket.close();
+    } catch {
+      // Already gone; the answer below is the same either way.
+    }
+    say(
+      "  ws " + incoming.pathname +
+        " -> the relay refused this socket or never answered (the relay log has its reason)",
+    );
+    return new Response(
+      "502: the relay refused this socket (" + incoming.pathname +
+        "). Its own reason is in the relay log.\n",
+      { status: 502, headers: { "content-type": "text/plain; charset=utf-8" } },
+    );
+  }
+
+  const upgraded = Deno.upgradeWebSocket(
+    request,
+    offered.includes(RELAY_SUBPROTOCOL) ? { protocol: RELAY_SUBPROTOCOL } : {},
+  );
+  const browser = upgraded.socket;
+  client = browser;
+
+  // ANYTHING THE RELAY SAID WHILE THE 101 WAS BEING WRITTEN, in order, once the socket can take it.
+  const flush = (tries = 50): void => {
+    if (pending.length === 0) return;
+    if (browser.readyState === 1) {
+      for (const message of pending.splice(0)) browser.send(message);
+      return;
+    }
+    if (browser.readyState === 0 && tries > 0) setTimeout(() => flush(tries - 1), 10);
+  };
+  browser.onopen = () => flush();
+  flush();
+
+  let done = false;
+  const shut = (code: number, reason: string): void => {
+    if (done) return;
+    done = true;
+    for (const socket of [browser, upstreamSocket]) {
+      try {
+        if (socket.readyState === 0 || socket.readyState === 1) {
+          socket.close(sendableCode(code), reason);
+        }
+      } catch {
+        // A socket already going away is the outcome this wanted anyway.
+      }
+    }
+  };
+
+  browser.onmessage = (event: MessageEvent) => {
+    if (upstreamSocket.readyState === 1) upstreamSocket.send(event.data);
+  };
+  browser.onclose = (event: CloseEvent) => shut(event.code, event.reason);
+  browser.onerror = () => shut(1011, "the client's socket failed");
+  upstreamSocket.onclose = (event: CloseEvent) => shut(event.code, event.reason);
+  upstreamSocket.onerror = () => {
+    say("  ws " + incoming.pathname + " -> the relay's socket failed under a live tunnel");
+    shut(1011, "the relay's socket failed");
+  };
+  return upgraded.response;
+}
+
+/** How long the relay gets to accept an upgrade before the client is told it did not. Loopback: this is ms. */
+const UPSTREAM_HANDSHAKE_MS = 5000;
+
 // -----------------------------------------------------------------------------------------------------
 // THE STACK
 // -----------------------------------------------------------------------------------------------------
@@ -898,6 +1160,12 @@ export async function startStack(
     let relay: Child | null = null;
     if (options.relayEnabled) {
       const relayPort = options.relayPort === 0 ? freePort() : options.relayPort;
+      // THE RELAY NEEDS THE PUBLIC HALF OF THE KEY THE ACCOUNT SIGNS WITH, or it admits no device at all
+      // (`relay/lease.ts` `verifyLease`: no key, no lease, 403 "no relay subscription"). It is the SAME key
+      // the account Worker was handed a moment ago, so a lease the account signs here is one the relay
+      // accepts -- which is what makes "a device is admitted" a thing this stack can show rather than a
+      // thing it is configured to claim.
+      const leasePublicKey = await leasePublicKeyB64(leaseKey, say);
       relay = await spawnLogged(
         "relay",
         wrangler,
@@ -911,6 +1179,8 @@ export async function startStack(
           "--log-level",
           "log",
           "--show-interactive-dev-session=false",
+          "--var",
+          "LEASE_PUBLIC_KEY:" + leasePublicKey,
         ],
         options.relayDir,
         relayPort,
@@ -943,6 +1213,9 @@ export async function startStack(
               status: 503,
             });
           }
+          // THE TUNNEL IS THE ONE THING THAT IS NOT A `fetch`: an upgrade needs both sockets, so it is
+          // bridged rather than proxied (`bridgeSocket`).
+          if (isUpgrade(request.headers)) return bridgeSocket(request, relayUpstream, say);
           return await forward(request, relayUpstream);
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
