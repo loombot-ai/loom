@@ -59,14 +59,16 @@
       "relay/peer/page.js",
       "relay/worker/assets/__loom/sw.js",
       "relay/worker/assets/index.html",
-      "loomd/page_assets.json"
+      "loomd/page_assets.json",
+      "loomd/vendor/katex.min.js"
     ]
   },
   "lint": {
     "exclude": [
       "loom/library/file-viewer/page/codemirror.js",
       "relay/peer/page.js",
-      "relay/worker/assets/__loom/sw.js"
+      "relay/worker/assets/__loom/sw.js",
+      "loomd/vendor/katex.min.js"
     ]
   },
   "compilerOptions": {

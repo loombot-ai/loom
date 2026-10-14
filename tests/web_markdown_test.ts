@@ -524,3 +524,177 @@ Deno.test("web markdown: an image is drawn as it was before the shared parser, a
   for (const [md, want] of cases) assertEquals(mdShape(renderMd(md)), want, md);
   assertEquals(byTag(renderMd("![x](https://e.com/x.png)"), "img").length, 0, "no <img> yet");
 });
+
+/**
+ * MATH, THROUGH THE REAL PAGE. The parser decides where a formula starts and ends
+ * (tests/markdown_parse_test.ts asserts that tree); every one of these goes through the page script's own
+ * KaTeX, which is INLINED into that script -- so a test that finds MathML here has proved the page really
+ * carries the library and not a stub.
+ *
+ * Asserted on ELEMENTS, not on text: the question is whether MathML was built or the source was drawn, and
+ * the two can carry the same characters.
+ */
+Deno.test("web markdown: every delimiter draws real MathML, and inline and display differ", () => {
+  const inline = renderMd("the value is $x^2$ here");
+  assertEquals(byTag(inline, "math").length, 1, "a dollar pair is a formula on the page too");
+  const one = byTag(inline, "math")[0];
+  assertEquals(one.getAttribute("display"), null, "an inline formula is not a display one");
+  // KATEX'S OWN ANNOTATION, which is the proof that what the page handed the library was TYPESET and not
+  // echoed: KaTeX writes the LaTeX it read into the element it renders.
+  assertEquals(byTag(one, "annotation").map(textOf), ["x^2"]);
+  assertEquals(byTag(one, "msup").length, 1, "the superscript the LaTeX asked for");
+  assertEquals(byClass(inline, "math").length, 1, "and it sits in a span of the page's own");
+  assertEquals(byClass(inline, "math display").length, 0);
+  assertStringIncludes(textOf(inline), "the value is ");
+
+  // THE OTHER THREE FORMS. Two dollars and a backslash-bracket are display; backslash-parenthesis is the
+  // escape hatch, inline.
+  for (const md of ["$$E = mc^2$$", String.raw`\[c+d\]`]) {
+    const node = renderMd(md);
+    assertEquals(byTag(node, "math").length, 1, md);
+    assertEquals(byTag(node, "math")[0].getAttribute("display"), "block", md);
+    assertEquals(byClass(node, "math display").length, 1, md);
+  }
+  for (const md of [String.raw`\(a+b\)`]) {
+    const node = renderMd(md);
+    assertEquals(byTag(node, "math").length, 1, md);
+    assertEquals(byTag(node, "math")[0].getAttribute("display"), null, md);
+  }
+
+  // A DISPLAY FORMULA WRITTEN ON ITS OWN LINES, which is how one is nearly always written.
+  const block = renderMd("$$\n\\int_0^1 x^2 dx\n$$");
+  assertEquals(byTag(block, "math").length, 1);
+  assertEquals(
+    byTag(byTag(block, "math")[0], "msubsup").length,
+    1,
+    "the limits the LaTeX asked for",
+  );
+
+  // AND THE ESCAPED DOLLAR IS A DOLLAR: text, with the formula beside it still a formula.
+  const both = renderMd(String.raw`costs \$5 and $x$`);
+  assertEquals(byTag(both, "math").length, 1);
+  assertStringIncludes(textOf(both), "costs $5 and ");
+});
+
+/**
+ * THE SENTENCE THE DOLLAR RULES EXIST FOR, and the one that must not become a formula: two prices in one
+ * line. The opening dollar wants to open and the only dollar that could close it has a space in front of it.
+ */
+Deno.test("web markdown: a dollar that is money draws as money", () => {
+  const node = renderMd("this machine $5 a month, that one $10");
+  assertEquals(byTag(node, "math").length, 0, "two prices are not a formula");
+  assertEquals(byClass(node, "math").length, 0);
+  assertStringIncludes(textOf(node), "this machine $5 a month, that one $10");
+  // THE ONE CASE THE RULES GET WRONG IS PINNED RATHER THAN HIDDEN: two prices against each other close on
+  // a character that is not whitespace. It is rare, the damage is a mangled pair of prices, and
+  // backslash-parenthesis is what to write when it matters.
+  const tight = renderMd("$5-$10");
+  assertEquals(
+    byTag(tight, "math").length,
+    1,
+    "a tight pair IS a formula: this is the accepted cost",
+  );
+});
+
+Deno.test("web markdown: the math fence is typeset, and every other fence is still code", () => {
+  const node = renderMd("```math\n\\frac{a}{b}\n```");
+  assertEquals(byTag(node, "pre").length, 0, "a math fence is not drawn as a code block");
+  assertEquals(byTag(node, "math").length, 1);
+  assertEquals(byTag(node, "math")[0].getAttribute("display"), "block");
+  assertEquals(byTag(node, "mfrac").length, 1, "KaTeX read the fraction");
+  assertStringIncludes(textOf(byTag(node, "annotation")[0]), "\\frac{a}{b}");
+  // NOTHING ELSE CHANGED: a text fence still draws its source, and a dollar inside it stays a dollar.
+  const other = renderMd("```text\n$x$\n```");
+  assertEquals(byTag(other, "pre").length, 1);
+  assertEquals(byTag(other, "math").length, 0);
+  assertStringIncludes(textOf(other), "$x$");
+});
+
+/**
+ * THE DOOR, FROM THE OUTSIDE. KaTeX is a library fed model text, and the page puts ITS OUTPUT in the DOM
+ * through DOMParser (an inert document). What must never happen is a model's characters becoming an element.
+ */
+Deno.test("web markdown: markup a model writes inside a formula is TEXT, never an element", () => {
+  const node = renderMd("$<img src=x onerror=alert(1)>$");
+  assertEquals(byTag(node, "img").length, 0, "an element a model wrote is never built");
+  // It IS there, as the characters it is: KaTeX reads them as mathematical symbols, and its own annotation
+  // records the source verbatim -- escaped by the library, decoded by the parser, and still text.
+  assertStringIncludes(textOf(node), "<img");
+  assertEquals(byTag(byTag(node, "math")[0], "annotation").map(textOf), [
+    "<img src=x onerror=alert(1)>",
+  ]);
+});
+
+Deno.test("web markdown: a formula KaTeX cannot survive draws its source, and the rest of the reply lives", () => {
+  // MEASURED, and the reason the page's own fallback is not decoration: throwOnError answers PARSE errors,
+  // and 20,000 nested braces exhaust the stack inside the library instead (a RangeError, not a ParseError).
+  // Without the catch that escaped as an exception out of the page's message handler, which is every later
+  // frame of the conversation.
+  const deep = "{".repeat(20000);
+  const node = renderMd("before $" + deep + "$ after and $y$");
+  assertEquals(byTag(node, "math").length, 1, "the formula AFTER it still renders");
+  assertEquals(byTag(byTag(node, "math")[0], "annotation").map(textOf), ["y"]);
+  assertEquals(
+    byClass(node, "katex-error").length,
+    0,
+    "the stack overflow never reached the library's path",
+  );
+  assertStringIncludes(
+    textOf(node),
+    "before $" + deep.slice(0, 40),
+    "the source, delimiters and all",
+  );
+  assertStringIncludes(textOf(node), "{".repeat(200));
+});
+/**
+ * THE PRECONDITION OF THE WHOLE DECISION: KaTeX is an upgrade to how a formula is DRAWN, it is never what
+ * makes what was written SURVIVE. This is the page a browser is in the day the library is split out into a
+ * second request that 404s, times out, or is blocked -- a state no other test can reach, because a page
+ * that carries the library cannot be asked what it does without it. `runPage({ noKatex: true })` cuts the
+ * bytes out of the script it compiles, and the rig REFUSES that switch when there is nothing to cut, so a
+ * silent no-op cannot leave this test passing for the wrong reason.
+ *
+ * THE FALLBACK IS THE SOURCE, and the two halves differ on purpose: delimited math is the parser's raw
+ * slice, delimiters and all, which is what this page drew before any of this existed; a math fence falls
+ * through to the ORDINARY CODE BLOCK it was, lang chip and all.
+ */
+Deno.test("web markdown: a page whose KaTeX never arrived draws the source, and the reply lives", () => {
+  const md = [
+    "before **bold** and $x^2$ and $$x+y$$",
+    "",
+    "```math",
+    String.raw`\frac{a}{b}`,
+    "```",
+    "",
+    String.raw`\(a+b\) and \[c+d\]`,
+    "",
+    "after the formulas, still here",
+  ].join("\n");
+  const node = renderMd(md, { noKatex: true });
+  assertEquals(byTag(node, "math").length, 0, "nothing was typeset: there is no library");
+  const text = textOf(node);
+  assertStringIncludes(text, "before bold and $x^2$", "the delimiters come back with the LaTeX");
+  assertStringIncludes(text, "$$x+y$$", "both of the display dollars too, and its LaTeX");
+  assertStringIncludes(text, String.raw`\(a+b\) and \[c+d\]`, "and the escape hatch");
+  assertStringIncludes(
+    text,
+    "after the formulas, still here",
+    "and the rest of the reply is drawn",
+  );
+  // THE FENCE IS THE CODE BLOCK IT WAS -- the fall-through in codeBlock, not a bare text node -- and the
+  // chip is what tells a reader this was written as math.
+  const pre = byTag(node, "pre");
+  assertEquals(pre.length, 1, "the fence drew its pre");
+  assertEquals(byClass(pre[0], "code").length, 1);
+  assertStringIncludes(textOf(pre[0]), "math", "with the fence's own lang chip");
+  assertStringIncludes(textOf(pre[0]), "\\frac{a}{b}", "and its LaTeX, readable");
+});
+
+Deno.test("web markdown: a formula works in a heading, a list item, a quote and a table cell", () => {
+  const node = renderMd("# $x$\n\n- $y$\n\n> $z$\n\n| $a$ | b |\n|---|---|\n| 1 | 2 |");
+  assertEquals(byTag(node, "math").length, 4, "one in each container");
+  assertEquals(byTag(byTag(node, "h1")[0], "math").length, 1);
+  assertEquals(byTag(byTag(node, "li")[0], "math").length, 1);
+  assertEquals(byTag(byTag(node, "blockquote")[0], "math").length, 1);
+  assertEquals(byTag(byTag(node, "tr")[0], "math").length, 1, "the header row's cell");
+});

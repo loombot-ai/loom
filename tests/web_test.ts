@@ -18,6 +18,9 @@ import {
   PARSER_SOURCE,
   stripExports,
 } from "../loomd/web_parser_js.ts";
+// THE OTHER INLINED FILE, and the two guards below need it for the same reason: it is a VENDORED source
+// interpolated into the page as a VALUE (loomd/web_katex_js.ts), so its bytes are not the page's own text.
+import { KATEX_SOURCE } from "../loomd/web_katex_js.ts";
 import { project } from "../loom/cli/transcript.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
 import { stored } from "../loom/worker/agent.ts";
@@ -181,7 +184,11 @@ Deno.test("web: the parser is IN the page, so the boot path has no request left 
   // is the honest form of "no occurrence of import outside comments" on a page that highlights code.
   const asData = code.replace(/"(?:[^"\\]|\\.)*"/g, '""');
   assert(!asData.includes("import"), "every remaining import is inside a string literal");
-  assert(!asData.includes("export"), "every remaining export is inside a string literal");
+  // THE WORD, NOT THE SUBSTRING. An IDENTIFIER may contain it and does: the inlined KaTeX's UMD wrapper
+  // reads `exports` four times -- "object" == typeof exports -- which is a NAME in an expression, not a
+  // statement, and the anchored check above is what a statement would have to fail. A bare word would
+  // still be caught here.
+  assert(!/\bexport\b/.test(asData), "every remaining export is inside a string literal");
 });
 
 Deno.test("web: what the parser exports is exactly what the page's inliner strips and re-exposes", () => {
@@ -703,7 +710,12 @@ Deno.test("the page source keeps its template literal intact", () => {
   // so its backslashes never cross a literal, and the one it builds itself (new RegExp(MARK + "\d+" + MARK,
   // "g")) is covered by tests/markdown_parse_test.ts. Leaving it out keeps this guard pointed at the code it
   // is about rather than at a copy of another file.
-  const own = code.replace(noComments(PARSER_JS), "");
+  //
+  // THE INLINED KATEX IS EXEMPT FOR EXACTLY THAT REASON -- web_katex_js.ts reads a vendored FILE and
+  // interpolates it as a VALUE -- and it builds three RegExps of its own (a symbol table, an accent
+  // stripper and its own tokeniser), none of which is the page's code. Stripping both files leaves what
+  // this guard is about: the template literal's own text.
+  const own = code.replace(noComments(PARSER_JS), "").replace(noComments(KATEX_SOURCE), "");
   assert(
     own.length < code.length,
     "the inlined parser is identifiable, so this guard can leave it out",

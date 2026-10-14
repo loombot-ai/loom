@@ -83,6 +83,9 @@ function inlineHtml(nodes: Inline[]): string {
   for (const n of nodes) {
     if (n.type === "text") out += escapeHtml(n.text);
     else if (n.type === "softbreak") out += " ";
+    // THE VIEWER DOES NOT TYPESET (it carries no KaTeX), so a formula is ESCAPED TEXT like any other:
+    // n.raw is the source with its delimiters, which is what the author wrote and what marks it as math.
+    else if (n.type === "math") out += "<code>" + escapeHtml(n.raw) + "</code>";
     else if (n.type === "code") out += "<code>" + escapeHtml(n.text) + "</code>";
     else if (n.type === "image") {
       // A RELATIVE PICTURE CARRIES NO `src` (t20261009-201706-c56d). The page is served by loomd, so a

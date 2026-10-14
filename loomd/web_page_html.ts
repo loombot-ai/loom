@@ -10,6 +10,11 @@ import { ICON_LINKS, menuMark } from "./brand_icon.ts";
 import { PANEL_JS } from "./web_panel_js.ts";
 import { PARSER_JS } from "./web_parser_js.ts";
 import { PAGE_JS } from "./web_page_js.ts";
+// THE OTHER INLINED LIBRARY, and it is interpolated HERE rather than inside PAGE_JS for the reason the
+// parser is: it is a FILE (loomd/web_katex_js.ts reads the vendored build and says why), so the page is
+// assembled out of named strings rather than one literal with 273 KB of someone else's minified code in
+// the middle of it -- which is also what lets the page-script gate name it as a string of its own.
+import { KATEX_SOURCE } from "./web_katex_js.ts";
 
 /** The page as authored. No framework: a second renderer should not need a toolchain to write one. */
 /**
@@ -231,5 +236,8 @@ ${panelHtml('<a class="open" href="/">new session…</a>')}
 <script type="module">
 ${PARSER_JS}
 ${PANEL_JS}
+// KATEX, inlined: the math branch of the DOM output in PAGE_JS reads the name it declares (see the
+// wrapper in web_katex_js.ts). Ahead of PAGE_JS, because that is what uses it.
+${KATEX_SOURCE}
 ${PAGE_JS}
 </script></body></html>`;

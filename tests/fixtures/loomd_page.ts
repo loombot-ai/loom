@@ -10,6 +10,9 @@
 // `settled`, `pasteFiles`, `openMenu`, `panelRowEl`, `byClass`, `renderAs`, `mdHtml`). Every web test
 // file imports this one; nothing here imports the registry fixture.
 import { PAGE } from "../../loomd/web.ts";
+// THE BYTES OF THE LIBRARY THE PAGE CARRIES, for the one test that has to take them away again: the math
+// path declares `katex` in that chunk, and `noKatex` below removes the chunk rather than leaving a name out.
+import { KATEX_SOURCE } from "../../loomd/web_katex_js.ts";
 import { PAGE_SCRIPT, withoutImports } from ".././page_script.ts";
 import { assert } from "@std/assert";
 
@@ -188,6 +191,95 @@ export class El {
   get lastChild(): El {
     return this.children[this.children.length - 1];
   }
+  /**
+   * THE FIRST CHILD AND THE CHILD LIST, which only the math path needs: KaTeX's output is parsed into an
+   * inert document and its children are then MOVED onto a node of this one, so the page walks them. Null
+   * for an empty node, as a DOM answers.
+   */
+  get firstChild(): El | null {
+    return this.children[0] ?? null;
+  }
+  get childNodes(): El[] {
+    return this.children;
+  }
+}
+
+/** A text node: the tag is the one a real node carries for one. */
+function textEl(t: string): El {
+  const e = new El("#text");
+  e.textContent = t;
+  return e;
+}
+
+/** The five entities KaTeX's own escaper writes, plus a numeric reference of either radix. */
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', nbsp: "\u00a0" };
+
+function decodeEntities(s: string): string {
+  return s.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, (_all, name: string) => {
+    if (name.startsWith("#")) {
+      const hex = name[1] === "x" || name[1] === "X";
+      return String.fromCodePoint(parseInt(name.slice(hex ? 2 : 1), hex ? 16 : 10));
+    }
+    const v = ENTITIES[name];
+    if (v === undefined) throw new Error("the fake DOMParser has no entity &" + name + ";");
+    return v;
+  });
+}
+
+/**
+ * A MINIATURE DOMParser, for the one thing this page parses with one: KATEX'S OUTPUT, which is
+ * machine-generated markup of a single shape -- elements, double-quoted attributes, escaped text -- with
+ * no comments, no doctype, no implied end tags and no error recovery. It THROWS on anything else rather
+ * than guessing, so a page that starts handing it something new says so HERE instead of drawing a
+ * mystery.
+ *
+ * WHAT A TEST THROUGH THIS PROVES is the PAGE's half: which nodes the page builds out of KaTeX's string,
+ * and that the string is markup the page is allowed to parse at all. A browser's own HTML parsing is not
+ * the behaviour under test and nothing here stands in for it.
+ *
+ * The page MOVES the parsed children onto its own node, so the input is read once and no parent pointer is
+ * modelled: a fake that has to be un-appended from is a fake that has stopped being small.
+ */
+export class FakeDOMParser {
+  parseFromString(html: string, type: string): { body: El } {
+    if (type !== "text/html") throw new Error("the fake DOMParser reads text/html only");
+    const body = new El("body");
+    const stack: El[] = [body];
+    const token = /<(\/?)([a-zA-Z][\w:.-]*)((?:\s+[\w:.-]+\s*=\s*"[^"]*")*)\s*(\/?)>|([^<]+)/g;
+    let at = 0;
+    let m: RegExpExecArray | null;
+    while ((m = token.exec(html))) {
+      if (m.index !== at) {
+        throw new Error("the fake DOMParser stopped at " + JSON.stringify(html.slice(at, m.index)));
+      }
+      at = token.lastIndex;
+      const [, close, tag, attrs, selfClosed, text] = m;
+      const top = stack[stack.length - 1];
+      if (text !== undefined) {
+        top.appendChild(textEl(decodeEntities(text)));
+        continue;
+      }
+      if (close) {
+        const open = stack.pop();
+        if (!open || open.tag !== tag.toLowerCase()) {
+          throw new Error(
+            "the fake DOMParser: </" + tag + "> closes <" + (open?.tag ?? "nothing") + ">",
+          );
+        }
+        continue;
+      }
+      const el = new El(tag);
+      for (const a of attrs.matchAll(/([\w:.-]+)\s*=\s*"([^"]*)"/g)) {
+        el.setAttribute(a[1], decodeEntities(a[2] ?? ""));
+      }
+      top.appendChild(el);
+      if (!selfClosed) stack.push(el);
+    }
+    if (stack.length !== 1) {
+      throw new Error("the fake DOMParser left " + (stack.length - 1) + " elements open");
+    }
+    return { body };
+  }
 }
 
 /** Every element the page called focus() on, newest last. Cleared by each runPage(). */
@@ -277,6 +369,16 @@ export function runPage(
      * far down the shell can be scrolled and `innerHeight` the window the reader is looking through.
      * Absent -- the default -- the page is a top document, which is what loomd serves directly. */
     frame?: { scrollY?: number; innerHeight?: number; scrollHeight?: number };
+    /**
+     * THE PAGE A BROWSER IS IN WHEN ITS KATEX NEVER ARRIVED: the library's own bytes are cut out of the
+     * script this rig compiles, so `katex` is a name nothing declares and the math path throws a
+     * ReferenceError exactly as it would if the file had been split out and 404ed.
+     *
+     * IT CANNOT HAPPEN WHILE THE BUNDLE IS INLINED, which is why it is worth a switch: the degradation is
+     * the precondition of that split (a formula must still be READABLE), and no other test can reach it --
+     * a page that carries the library cannot be asked what it does without it.
+     */
+    noKatex?: boolean;
   } = {},
 ): {
   log: El;
@@ -338,6 +440,17 @@ export function runPage(
   let tick: (() => void) | null = null;
   const m = PAGE.match(PAGE_SCRIPT);
   assert(m, "the page has a script block");
+  // WHAT THE RIG COMPILES, and `noKatex` is refused rather than ignored when there is nothing to cut: a
+  // `replace` that quietly matched nothing would leave the no-KaTeX test passing for the wrong reason.
+  const pageBody = () => {
+    const src = withoutImports(m[1]);
+    if (!opts.noKatex) return src;
+    assert(
+      src.includes(KATEX_SOURCE),
+      "noKatex: the page's script does not carry KaTeX, so removing it would be a no-op",
+    );
+    return src.replace(KATEX_SOURCE, "");
+  };
   const nodes: Record<string, El> = {
     log: new El(),
     in: new El(),
@@ -389,6 +502,10 @@ export function runPage(
     wslist: new El(),
   };
   const doc = {
+    // A DOCTYPE IS WHY: KaTeX refuses to draw into a document in quirks mode (it warns and swaps its DOM
+    // renderer out), and a document with no doctype is exactly that. loomd serves a doctype, so the fake
+    // carries what a real one would report -- otherwise every run of this rig prints its warning.
+    compatMode: "CSS1Compat",
     getElementById: (id: string) => nodes[id],
     createElement: (t: string) => new El(t),
     // The panel's click-anywhere-else dismiss registers here AT LOAD, so this must exist for the same
@@ -547,7 +664,17 @@ export function runPage(
     "setTimeout",
     "frameElement",
     "parent",
-    withoutImports(m[1]),
+    // THE MATH PATH PARSES KATEX'S OWN OUTPUT WITH ONE: the page really calls it, so a rig without it
+    // would fail at the first formula for a reason that is not the page's fault.
+    "DOMParser",
+    // THIS PAGE'S OWN WINDOW, one per run, and it is NOT a courtesy: the inlined KaTeX is a UMD bundle
+    // that hands its library back through the global it was given (`self.katex`), and its wrapper reads it
+    // from there. Left to resolve, `self` in a `new Function` body IS Deno's globalThis, so the first test
+    // in a file left `katex` on the process and the no-KaTeX test below passed ALONE and failed after the
+    // other 25 -- measured. One object per load is also simply what a browser does: the next page does not
+    // inherit the last one's globals. Nothing else in the page reads `self`.
+    "self",
+    pageBody(),
   )(
     doc,
     { pathname: "/a/" + (opts.here ?? "x"), host: "127.0.0.1:1", origin: "http://127.0.0.1:1" },
@@ -575,6 +702,8 @@ export function runPage(
       : setTimeout,
     opts.frame ? new El("iframe") : null,
     parentWin,
+    FakeDOMParser,
+    {},
   );
   return {
     log: nodes.log,
@@ -658,8 +787,8 @@ export function byTag(root: El, tag: string): El[] {
 }
 
 /** Render one message of a given KIND through the REAL page script and return the node it produced. */
-export function renderAs(kind: string, md: string): El {
-  const { log, deliver } = runPage();
+export function renderAs(kind: string, md: string, opts?: Parameters<typeof runPage>[0]): El {
+  const { log, deliver } = runPage(opts);
   deliver({
     type: "state",
     items: [{ kind, blocks: [{ kind: "text", text: md }] }],
@@ -681,8 +810,8 @@ export function byClass(root: El, cls: string): El[] {
   return out;
 }
 
-export function renderMd(md: string): El {
-  return renderAs("agent", md);
+export function renderMd(md: string, opts?: Parameters<typeof runPage>[0]): El {
+  return renderAs("agent", md, opts);
 }
 
 /**

@@ -362,6 +362,11 @@ function inlineAnsi(
       out += "\n" + lead;
       // The quote bar is dim, and dim's off-code is bold's too.
       if (style && depth.bold && lead.includes("\x1b")) out += `\x1b[${STYLES.bold[0]}m`;
+    } else if (n.type === "math") {
+      // A TERMINAL CANNOT TYPESET, so a formula is drawn as its SOURCE -- delimiters and all, which is what
+      // n.raw is for: the shared parser keeps both, the LaTeX for a renderer that can typeset and the
+      // source for the two outputs that cannot.
+      out += style ? on("code", n.raw) : n.raw;
     } else if (n.type === "code") out += style ? on("code", n.text) : n.text;
     else if (n.type === "image") {
       // As before the shared parser: "!" and then the link inside it, and an empty description (which
