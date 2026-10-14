@@ -148,7 +148,7 @@ Deno.test("the socket is this origin's own peer path for that device, ws or wss 
 
 Deno.test("a ticket in the address is SPENT, and what is kept is the LEASE, under the device's own key", async () => {
   const store = deviceStore(local(), DEVICE);
-  const rig = account({ "/phone/ticket": await granted({ clientId: "cl_ticket" }) });
+  const rig = account({ "/client/ticket": await granted({ clientId: "cl_ticket" }) });
   const got = await ask({
     deviceId: DEVICE,
     fetch: rig.fetch as unknown as typeof fetch,
@@ -167,7 +167,7 @@ Deno.test("a ticket in the address is SPENT, and what is kept is the LEASE, unde
     "what is kept is the LEASE, never the ticket",
   );
   assertEquals(rig.seen.length, 1, "a ticket needs no second call");
-  assertEquals(rig.seen[0].includes("/phone/ticket"), true);
+  assertEquals(rig.seen[0].includes("/client/ticket"), true);
 });
 
 Deno.test("a credential this browser holds is used as it is, without asking anybody", async () => {
@@ -197,7 +197,7 @@ Deno.test("one that is close to running out is RENEWED, and the renewal is what 
     DEVICE,
   );
   const rig = account({
-    "/phone/lease": await granted({ clientId: "cl_test", exp: NOW + 20 * MINUTE }),
+    "/client/lease": await granted({ clientId: "cl_test", exp: NOW + 20 * MINUTE }),
   });
   const got = await ask({
     deviceId: DEVICE,
@@ -210,7 +210,7 @@ Deno.test("one that is close to running out is RENEWED, and the renewal is what 
   if (!got.ok) return;
   assertEquals(got.credential.exp, NOW + 20 * MINUTE);
   assertEquals(rig.seen.length, 1);
-  assertEquals(rig.seen[0].includes("/phone/lease"), true);
+  assertEquals(rig.seen[0].includes("/client/lease"), true);
   assertEquals(
     rig.seen[0].includes("(cookie)"),
     true,
@@ -227,7 +227,7 @@ Deno.test("with nothing in hand the ACCOUNT is asked, and its ticket is spent th
   const store = deviceStore(local(), DEVICE);
   const rig = account({
     ["/devices/" + DEVICE + "/use"]: { body: { clientId: "cl_use", ticket: "tkt_use" } },
-    "/phone/ticket": await granted({ clientId: "cl_use" }),
+    "/client/ticket": await granted({ clientId: "cl_use" }),
   });
   const got = await ask({
     deviceId: DEVICE,
@@ -246,7 +246,7 @@ Deno.test("with nothing in hand the ACCOUNT is asked, and its ticket is spent th
   );
   assertEquals(rig.seen.length, 2);
   assertEquals(rig.seen[0].includes("/devices/" + DEVICE + "/use"), true);
-  assertEquals(rig.seen[1].includes("/phone/ticket"), true);
+  assertEquals(rig.seen[1].includes("/client/ticket"), true);
 });
 
 Deno.test("a browser nobody has signed in gets a SENTENCE, and no credential is invented", async () => {
@@ -297,7 +297,7 @@ Deno.test("a KICK clears the credential and is not retried", async () => {
     local({ key: CREDENTIAL_KEY + ":" + DEVICE, value: JSON.stringify(held) }),
     DEVICE,
   );
-  const rig = account({ "/phone/lease": { status: 403, body: { error: "revoked" } } });
+  const rig = account({ "/client/lease": { status: 403, body: { error: "revoked" } } });
   const got = await ask({
     deviceId: DEVICE,
     fetch: rig.fetch as unknown as typeof fetch,
@@ -315,7 +315,7 @@ Deno.test("a KICK clears the credential and is not retried", async () => {
 });
 
 Deno.test("a browser that keeps nothing still works for this page's life", async () => {
-  const rig = account({ "/phone/ticket": await granted({ clientId: "cl_nostore" }) });
+  const rig = account({ "/client/ticket": await granted({ clientId: "cl_nostore" }) });
   const got = await ask({
     deviceId: DEVICE,
     fetch: rig.fetch as unknown as typeof fetch,

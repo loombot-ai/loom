@@ -1,4 +1,4 @@
-/* loom-relay-page-bundle build=8a91c84fbf7e0034 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
+/* loom-relay-page-bundle build=b87fa477e6203fbe - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
 (() => {
   // relay/protocol.ts
   var PROTOCOL_VERSION = 1;
@@ -2159,7 +2159,7 @@
     const origin = opts.accountOrigin ?? ACCOUNT_ORIGIN;
     let answer;
     try {
-      answer = await opts.fetch(origin + "/phone/ticket", {
+      answer = await opts.fetch(origin + "/client/ticket", {
         method: "POST",
         headers: {
           "content-type": "application/json"
@@ -2201,7 +2201,7 @@
     const origin = opts.accountOrigin ?? ACCOUNT_ORIGIN;
     let answer;
     try {
-      answer = await opts.fetch(origin + "/phone/lease", {
+      answer = await opts.fetch(origin + "/client/lease", {
         method: "POST",
         credentials: "include",
         headers: {
@@ -3658,7 +3658,7 @@
   };
 
   // relay/peer/build_id.ts
-  var WORKER_BUILD = "8a91c84fbf7e0034";
+  var WORKER_BUILD = "b87fa477e6203fbe";
 
   // relay/peer/main.ts
   var TICK_MS = 1e3;

@@ -782,7 +782,7 @@ Deno.test("page: a ticket in the link is exchanged with the account, and the pho
   try {
     // ONE EXCHANGE, TO THE ACCOUNT and not to this page's own origin - and it is the ticket that is sent.
     assertEquals(asked.length, 1, "the ticket is exchanged exactly once");
-    assertEquals(asked[0].url, ACCOUNT_ORIGIN + "/phone/ticket");
+    assertEquals(asked[0].url, ACCOUNT_ORIGIN + "/client/ticket");
     assertEquals(asked[0].body, { ticket: "tkt_abc" });
     // AND THE PAGE DIALS WITH WHAT CAME BACK: the credential's own door, offering no token at all.
     assertEquals(rig.sockets.map((s) => s.url), [CREDENTIAL_URL]);

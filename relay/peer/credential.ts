@@ -194,7 +194,7 @@ export async function claimTicket(opts: {
   const origin = opts.accountOrigin ?? ACCOUNT_ORIGIN;
   let answer: Response;
   try {
-    answer = await opts.fetch(origin + "/phone/ticket", {
+    answer = await opts.fetch(origin + "/client/ticket", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ ticket: opts.ticket }),
@@ -231,7 +231,7 @@ export async function renewCredential(opts: {
   const origin = opts.accountOrigin ?? ACCOUNT_ORIGIN;
   let answer: Response;
   try {
-    answer = await opts.fetch(origin + "/phone/lease", {
+    answer = await opts.fetch(origin + "/client/lease", {
       method: "POST",
       credentials: "include",
       headers: { "content-type": "application/json" },

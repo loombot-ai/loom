@@ -96,7 +96,7 @@ Deno.test("credential: the ticket is read from the link and NEVER kept", async (
   });
   assert(claimed.ok, "the exchange was refused");
   assertEquals(claimed.credential.lease, CREDENTIAL.lease);
-  assertEquals(fetcher1.seen[0].url, ACCOUNT_ORIGIN + "/phone/ticket");
+  assertEquals(fetcher1.seen[0].url, ACCOUNT_ORIGIN + "/client/ticket");
   assertEquals(fetcher1.seen[0].body, { ticket: "SECRET-TICKET" });
   writeCredential(kept, claimed.credential);
   // WHAT IS IN THE STORE IS THE CREDENTIAL AND NOT THE TICKET: the ticket is a live secret for a few minutes
@@ -147,7 +147,7 @@ Deno.test("credential: the renewal is asked for BEFORE the lease runs out, and w
   const renewed = await renewCredential({ credential: CREDENTIAL, fetch: scripted.call });
   assert(renewed.ok);
   assertEquals(renewed.credential.exp, next.exp);
-  assertEquals(scripted.seen[0].url, ACCOUNT_ORIGIN + "/phone/lease");
+  assertEquals(scripted.seen[0].url, ACCOUNT_ORIGIN + "/client/lease");
   assertEquals(scripted.seen[0].body, { clientId: CREDENTIAL.clientId });
   assertEquals(
     scripted.seen[0].credentials,
