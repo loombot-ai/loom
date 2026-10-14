@@ -262,10 +262,19 @@ export async function remoteCredential(opts) {
 async function ticketFromAccount(opts, spentTicket) {
   let answer;
   try {
+    // THE CREDENTIAL THIS BROWSER ALREADY HOLDS IS SENT ALONG, and that is the whole of how a RE-pairing
+    // replaces its own row instead of spending a second client slot (the account's quota counts clients, 8
+    // per account: card t20261014-183000-c1nt). Only for THIS device: a credential for another machine is
+    // not this browser's to spend here, and the account checks the id against the caller anyway.
+    const held = opts.store == null ? null : readCredential(opts.store);
+    const mine = held !== null && held.deviceId === opts.deviceId
+      ? { clientId: held.clientId }
+      : {};
     answer = await opts.fetch(ACCOUNT_ORIGIN + "/devices/" + opts.deviceId + "/use", {
       method: "POST",
       credentials: "include",
       headers: { "content-type": "application/json" },
+      body: JSON.stringify(mine),
     });
   } catch (err) {
     return { ok: false, why: "the account could not be reached: " + describe(err) };
