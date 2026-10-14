@@ -17,6 +17,8 @@ import { Registry } from "./registry.ts";
 import { agentStats } from "./agent_stats.ts";
 import { ASSET_PREFIX, assetResponse, type PageKind, servedPage } from "./page_assets.ts";
 import { themeResponse } from "./theme.ts";
+// ONE PLACE THAT ENCODES A TEXT RESPONSE, whatever route produced it ('compress.ts').
+import { compressResponse } from "./compress.ts";
 
 import { readSnapshot } from "../loom/shown.ts";
 import {
@@ -1108,7 +1110,9 @@ export function serveRegistry(
     // same string and is served to anyone who asks), it must arrive before first paint rather than after a
     // session is established, and a stylesheet that 401s would leave an app page looking broken in exactly
     // the state where a person is least able to tell why. loomd/theme.ts has the rest of the argument.
-    if (path === "/theme.css" && req.method === "GET") return themeResponse();
+    if (path === "/theme.css" && req.method === "GET") {
+      return compressResponse(req, themeResponse());
+    }
 
     // **NO ICON, AND NO 401 EITHER.** Every page loomd serves now DECLARES its icon in the head, so a browser
     // with an icon to follow does not come here at all -- measured over CDP 2026-10-10: with `<link
@@ -1324,7 +1328,7 @@ export function serveRegistry(
       path === "/provider/default" || path === "/provider/verify"
     ) {
       const answered = await provider(req, url);
-      if (answered) return answered;
+      if (answered) return compressResponse(req, answered);
     }
 
     // **THE DEVICES: list, revoke one, revoke all** — three paths, and all three about THIS MACHINE. Behind
@@ -1336,7 +1340,7 @@ export function serveRegistry(
     // named — the failure that file's own comment records happening once already.
     if (path === "/devices" || path === "/devices/revoke" || path === "/devices/revoke-all") {
       const answered = await devicePanel(req, url);
-      if (answered) return answered;
+      if (answered) return compressResponse(req, answered);
     }
 
     // **THE ACCOUNT: this machine signs in, and unbinds again** (Xiaohu, 2026-10-12). TWO FORM POSTS, and
@@ -1649,7 +1653,10 @@ export function serveRegistry(
       if (noneMatch(req.headers.get("if-none-match"), etag)) {
         return new Response(null, { status: 304, headers });
       }
-      return new Response(bytes.slice(), { headers });
+      // AN APP'S OWN FILES ARE TEXT OFTEN ENOUGH TO MATTER - a page, a script, a stylesheet - and a picture
+      // otherwise. 'compress.ts' leaves a body it cannot name as text exactly as it found it, so this is one
+      // line here rather than a second table of content types.
+      return compressResponse(req, new Response(bytes.slice(), { headers }));
     }
     // STOP one agent — explicit, because nothing collects automatically. `Session.close()` flushes traces
     // and cascades stop() through the worker tree, so this is also how a person reclaims the processes an
@@ -1962,18 +1969,31 @@ export function serveRegistry(
     // year (`page_assets.ts`). Before the page routes and after the guard, like everything else that is not
     // the way in. A URL this build does not have is a 404 and never another file's bytes.
     if (req.method === "GET" && path.startsWith(ASSET_PREFIX)) {
-      return assetResponse(path) ?? new Response("not found", { status: 404 });
+      // THE PAGE'S SCRIPT AND STYLE, which are the largest things loomd sends - 78,879 bytes of session script
+      // and 340,967 once the maths renderer is in it. A file is cached for a year under a URL that carries a
+      // hash of its bytes, so this is paid once per browser, and the 'vary' that comes with it is what stops a
+      // cache handing the encoded copy to a client that cannot read it ('compress.ts').
+      return compressResponse(
+        req,
+        assetResponse(path) ?? new Response("not found", { status: 404 }),
+      );
     }
 
     // **A DOCUMENT IS NEVER KEPT WITHOUT ASKING**: it carries this moment's rows and model state, and the
     // files it names are what the browser keeps.
+    // THE ONE FUNNEL EVERY BROWSER DOCUMENT LEAVES BY, so this is where a page is encoded: '/', '/a/<id>',
+    // '/settings' and the app panel are all answered through it ('servedPage'), and a page added later cannot
+    // forget to ask ('compress.ts' decides by the REQUEST's accept-encoding and by the answer's own bytes).
     const html = (body: string) =>
-      new Response(body, {
-        headers: {
-          "content-type": "text/html; charset=utf-8",
-          "cache-control": "no-cache",
-        },
-      });
+      compressResponse(
+        req,
+        new Response(body, {
+          headers: {
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache",
+          },
+        }),
+      );
 
     /**
      * THE PAGE AS THIS SERVER SERVES IT: the panel's first paint written in, and — when this server has no

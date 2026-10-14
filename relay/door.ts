@@ -448,9 +448,16 @@ export function loopbackDoor(port: number, opts: LoopbackDoorOptions = {}): Door
     // and says nothing about where it is: `/a/<id>/app/viewer` came back as the viewer's HTML at the address
     // without the trailing slash, so every relative URL in it (`app.js`) resolved one directory too high, and a
     // `Set-Cookie` riding on a 303 never left the machine.
+    // THIS HOP ASKS FOR NOTHING ENCODED, AND IT IS NOT AN OPTIMISATION (measured, Deno 2.9.7). A 'fetch' sends
+    // 'accept-encoding: gzip, br' of its own accord, and it hands back the body ALREADY DECODED while KEEPING
+    // the 'content-encoding' header: a 77-byte gzip answer arrived as its 4,800 plain bytes, still labelled
+    // 'gzip'. Forwarded, that is a body the phone's browser would try to inflate and fail on - the whole page
+    // gone, over a header that was true on some other wire. So loomd is asked for identity: what the tunnel
+    // carries is exactly what this end's half-close delimits, which is the same argument that drops the
+    // hop-by-hop content-length beside it.
     const init: RequestInit = {
       method: head.method,
-      headers: forwardable(head.headers),
+      headers: { ...forwardable(head.headers), "accept-encoding": "identity" },
       redirect: "manual",
       signal,
     };

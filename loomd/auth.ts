@@ -37,6 +37,7 @@ import { type NonceTable, SESSION_TTL_MS, type SessionTable } from "./sessions.t
 import { verifyDeviceSignature } from "./device_auth.ts";
 import { deviceSessionScript } from "./device_session_js.ts";
 import { THEME_CSS } from "./theme.ts";
+import { compressResponse } from "./compress.ts";
 import { ICON_LINKS } from "./brand_icon.ts";
 
 /**
@@ -737,16 +738,23 @@ main().catch((e) => { sayErr("Pairing failed: " + (e?.message ?? e)); askForCode
  * `no-store` because a cached login page is served to the next person at this browser, and `no-referrer` so
  * that following a link from it cannot tell another site which loomd you are on. Neither matters much on
  * loopback; both cost one header and are the reason the eventual EC2 deployment needs no second pass here.
+ *
+ * IT TAKES THE REQUEST because the answer is ENCODED for a client that can read it ('compress.ts'): this page
+ * is a form with a theme sheet inlined, and it is the one document loomd serves before anything is
+ * authenticated - so it is also the one a slow phone link waits on with nothing else on the screen.
  */
-function doorResponse(body: string, status: number): Response {
-  return new Response(body, {
-    status,
-    headers: {
-      "content-type": "text/html; charset=utf-8",
-      "cache-control": "no-store",
-      "referrer-policy": "no-referrer",
-    },
-  });
+function doorResponse(req: Request, body: string, status: number): Promise<Response> {
+  return compressResponse(
+    req,
+    new Response(body, {
+      status,
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-store",
+        "referrer-policy": "no-referrer",
+      },
+    }),
+  );
 }
 
 /**
@@ -760,9 +768,9 @@ function doorResponse(body: string, status: number): Response {
  * nothing else: no listing, no workspace, nothing worth reaching unauthenticated for its own sake. The page
  * never renders a credential back, and cannot: it is never given one.
  */
-export function pairingRoute(req: Request): Response {
+export function pairingRoute(req: Request): Promise<Response> {
   const next = safeNext(new URL(req.url).searchParams.get("next"));
-  return doorResponse(pairingPage(next), 200);
+  return doorResponse(req, pairingPage(next), 200);
 }
 
 /** The sentence a failed attempt gets: ONE answer for a wrong code and a wrong device signature alike. */
