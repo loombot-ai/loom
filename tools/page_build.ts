@@ -56,6 +56,13 @@ import { DEVICE_SIG_PREFIX } from "../loomd/device_auth.ts";
 /** Where the artifact is written, relative to the repo root. */
 export const ARTIFACT_PATH = new URL("../loomd/page_assets.json", import.meta.url);
 
+/**
+ * THE REMOTE CLIENT'S ARTIFACT, beside the Worker that serves it (`relay/worker/`, whose wrangler.toml
+ * already declares `[assets] directory = "./assets"`). It is committed for the same reason the local one
+ * is: the bytes that are served are reviewable, diffable, and provably the ones the sources produce.
+ */
+export const REMOTE_ARTIFACT_PATH = new URL("../relay/worker/remote_assets.json", import.meta.url);
+
 /** A page as authored, by the kind the server asks for. The home page's directory is a request value. */
 function documents(): Record<PageKind, string> {
   return { session: PAGE, home: homePage(WORKDIR_SLOT, ACCOUNT_SLOT), settings: settingsPage() };
@@ -160,9 +167,10 @@ async function asset(text: string): Promise<Asset> {
  * values have to be constants of the build -- so they are defines, read from the modules that declare
  * them (`device_auth.ts`, `auth.ts`), which is where they cannot drift.
  */
-function defines(devOnly: boolean): Record<string, string> {
+function defines(devOnly: boolean, remote = false): Record<string, string> {
   return {
     LOOM_DEV_ONLY: devOnly ? "true" : "false",
+    LOOM_REMOTE: remote ? "true" : "false",
     LOOM_DEVICE_PREFIX: JSON.stringify(DEVICE_SIG_PREFIX),
     LOOM_DOOR: JSON.stringify(PAIRING_PREFIX),
   };
@@ -181,6 +189,12 @@ export interface BundleOptions {
    * file a browser gets about what the code IS.
    */
   minify?: boolean;
+  /**
+   * TRUE FOR THE CLIENT THE EDGE SERVES (`docs/client-split-step2.md`, 2b), false for the one a loomd
+   * serves. It is ONE define and the same sources: `client/remote.js` reads it, the local build drops that
+   * whole branch, and the two artifacts differ by exactly that. There is no second client to keep in step.
+   */
+  remote?: boolean;
 }
 
 /**
@@ -200,7 +214,7 @@ export async function clientBundle(o: BundleOptions = {}): Promise<string> {
     format: "esm",
     write: false,
     minify: false,
-    define: defines(o.devOnly ?? false),
+    define: defines(o.devOnly ?? false, o.remote ?? false),
     charset: "utf8",
     legalComments: "none",
     logLevel: "warning",
@@ -224,8 +238,8 @@ export async function clientBundle(o: BundleOptions = {}): Promise<string> {
 }
 
 /** One page's script, as it goes on the wire: built, and asserted to be a script rather than a module. */
-async function served(entry: string, devOnly: boolean): Promise<string> {
-  const text = await clientBundle({ entry, devOnly });
+async function served(entry: string, devOnly: boolean, remote = false): Promise<string> {
+  const text = await clientBundle({ entry, devOnly, remote });
   if (/^[\t ]*(?:import|export)\b/m.test(text)) {
     throw new Error(entry + ": the served script carries an import or export statement");
   }
@@ -276,7 +290,12 @@ export async function inlineDevice(): Promise<string> {
 }
 
 /** Build every file. Pure apart from esbuild's own worker, which it stops before it returns. */
-export async function renderAssets(): Promise<PageAssets> {
+/**
+ * The same pages, built for the OTHER home. `remote` reaches `defines` and so `client/remote.js`; every
+ * other input -- the sources, the entries, the documents -- is the one the local build uses, which is what
+ * makes "one program, two builds" a fact rather than an intention (`tests/relay_remote_assets_test.ts`).
+ */
+export async function renderAssets(remote = false): Promise<PageAssets> {
   const docs = documents();
   let css: string | null = null;
   const scripts: Partial<PageAssets["scripts"]> = {};
@@ -301,8 +320,8 @@ export async function renderAssets(): Promise<PageAssets> {
     // SyntaxError that leaves the page blank. A page's entry point exports nothing and its imports are
     // already resolved, so this can only fail if one of those two stops being true.
     scripts[kind] = {
-      dev: await asset(await served(ENTRIES[kind], true)),
-      release: await asset(await served(ENTRIES[kind], false)),
+      dev: await asset(await served(ENTRIES[kind], true, remote)),
+      release: await asset(await served(ENTRIES[kind], false, remote)),
     };
   }
   esbuild.stop();
@@ -327,6 +346,10 @@ export function renderJson(assets: PageAssets): string {
 if (import.meta.main) {
   const assets = await renderAssets();
   await Deno.writeTextFile(ARTIFACT_PATH, renderJson(assets));
+  // BOTH, ALWAYS, from one command: a task that built only one of them would let the other go stale in
+  // silence, and the artifact tests would then be reporting on a build nobody ran.
+  const remoteAssets = await renderAssets(true);
+  await Deno.writeTextFile(REMOTE_ARTIFACT_PATH, renderJson(remoteAssets));
   const sizes = Object.entries(assets.scripts).map(([kind, v]) =>
     kind + " " + v.release.text.length + "/" + v.dev.text.length
   );

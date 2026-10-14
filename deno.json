@@ -61,6 +61,7 @@
       "relay/worker/assets/__loom/sw.js",
       "relay/worker/assets/index.html",
       "loomd/page_assets.json",
+      "relay/worker/remote_assets.json",
       "loomd/vendor/katex.min.js"
     ]
   },

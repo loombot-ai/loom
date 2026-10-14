@@ -15,6 +15,7 @@
 // deno-lint-ignore-file no-var no-inner-declarations
 // (client/README.md: why these two are off here, and why every other rule is on.)
 import { loomDevice } from "./device.js";
+import { startRemote } from "./remote.js";
 import { panelBoot, providerBoot } from "./boot.js";
 
 /** A line in the panel saying what just happened — an archive path, or why a verb did not work. */
@@ -3509,3 +3510,7 @@ export function edited() {
 }
 if (inp) inp.oninput = edited;
 autoGrow();
+
+// THE ONE LINE THAT TELLS THE TWO BUILDS APART. `startRemote` is a no-op in the local build, where the
+// whole call -- and the function -- is gone from the bytes.
+startRemote();
