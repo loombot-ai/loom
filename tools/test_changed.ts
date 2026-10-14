@@ -62,15 +62,6 @@ const NOT_OURS = /(^|\/)(\.git|\.loom|node_modules)\//;
 /** Deno's own rule for a test file — `{*_,*.,}test.ts` — for the two extensions this repo uses. */
 const TEST_FILE = /^(?:.*[._])?test\.tsx?$/;
 
-/**
- * TEST FILES THE GRAPH MUST NOT SELECT, for a reason of their own: they are LIVE. They call a real
- * provider and spend real money, so they run from an explicit task (`deno task test:live`) and nowhere
- * else. **A key in the environment is not consent** — and selecting them because some provider file
- * changed is exactly how a fast local run starts paying. `deno.json`'s `test` task ignores the same
- * pattern; both halves are asserted in `tests/test_changed_test.ts`.
- */
-const LIVE = /^(anthropic|openai)_live_test\.tsx?$/;
-
 /** What an import graph can say anything about. */
 const SOURCE = /\.tsx?$/;
 
@@ -499,7 +490,13 @@ export async function testFiles(root = repoRoot()): Promise<string[]> {
       const rel = dir === "" ? e.name : dir + "/" + e.name;
       if (e.isDirectory) {
         if (!skip.some((p) => rel === p || rel.startsWith(p + "/"))) await walk(rel);
-      } else if (e.isFile && TEST_FILE.test(e.name) && !LIVE.test(e.name)) out.push(rel);
+        // THE LIVE TESTS ARE NOT NODES, AND THE MECHANISM IS THE NAME (2026-10-13): they are
+        // `tests/live/*.ts`, which Deno's discovery pattern does not match, so the suite never finds
+        // them — and `deno task test:live` runs them by name, which discovery has no say in. Measured
+        // that afternoon: `deno test -A <path>` ran a file a directory scan had skipped, and the scan
+        // never saw it. A key in the environment is not consent to spend, so no rule here needs to
+        // keep them out: a rule that can never fire is worse than none.
+      } else if (e.isFile && TEST_FILE.test(e.name)) out.push(rel);
     }
   };
   await walk("");

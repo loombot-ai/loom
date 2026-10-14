@@ -18,8 +18,8 @@
 //   ANTHROPIC_API_KEY=sk-ant-… deno task test:live
 //
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { AnthropicProvider } from "../loom/providers/anthropic.ts";
-import type { ChatMessage } from "../loom/providers/types.ts";
+import { AnthropicProvider } from "../../loom/providers/anthropic.ts";
+import type { ChatMessage } from "../../loom/providers/types.ts";
 
 const key = Deno.env.get("ANTHROPIC_API_KEY");
 const model = Deno.env.get("LOOM_LIVE_ANTHROPIC_MODEL") ?? "claude-haiku-4-5";

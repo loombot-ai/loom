@@ -202,15 +202,9 @@ Deno.test("the tasks: test:changed is the tool, and test is still the whole suit
       "deno.json still has `" + gone + "`, which needs the deleted lanes table",
     );
   }
-  // THE WHOLE SUITE, WITH NO FILE LIST — and the ONE subtraction it is allowed, pinned exactly so a
-  // second one cannot creep in: the LIVE tests spend real money and run from `test:live` alone
-  // (2026-10-13, Xiaohu: run them because they are needed, not because a key exists).
-  const whole = tasks.test.match(/deno test -A --parallel(.*)$/);
-  assert(whole, "`test` is no longer one `deno test -A --parallel`: " + tasks.test);
-  assertEquals(
-    (whole![1] ?? "").trim(),
-    "--ignore='tests/*_live_test.ts'",
-    "`test` grew something other than the live exclusion: " + tasks.test,
+  assert(
+    /deno test -A --parallel\s*$/.test(tasks.test),
+    "`test` is no longer the whole suite, with no file list: " + tasks.test,
   );
   assert(
     /deno task test(\s|$)/.test(tasks.check),
@@ -316,35 +310,37 @@ Deno.test("a change behind a TYPE edge still selects something: the check bucket
   }
 });
 
-Deno.test("the LIVE tests are in NO graph: a key in the environment is not consent to spend", () => {
-  // THE WALK NEVER PICKED THEM UP. `tools/test_changed.ts` skips `*_live_test.ts` by its own rule
-  // (2026-10-13, Xiaohu: run them because they are needed, not because a key exists), so they are not
-  // nodes here — and a test file that is not a node cannot be selected by anything.
-  const live = (f: string) => /(anthropic|openai)_live_test\.tsx?$/.test(f);
+Deno.test("the LIVE tests are in NO graph, and run only when NAMED: a key is not consent to spend", () => {
+  // THE LIVENESS IS IN THE NAME (`tests/live/*.ts`, which Deno's discovery pattern does not match), so
+  // they are not nodes here — and a test file that is not a node cannot be selected by anything.
+  const live = (f: string) => f.startsWith("tests/live/");
   assertEquals(TESTS.filter(live), [], "the scan returned a live test file as a node");
-  // AND THE PROVIDER THEY ARE ABOUT DOES NOT DRAG THEM IN: the file that would reach them is exactly the
-  // one a person edits, so this is the shape the accident would have.
+  // AND THE PROVIDER THEY ARE ABOUT DOES NOT DRAG THEM IN: that file is exactly the one a person edits,
+  // so this is the shape the accident would have.
   for (const changed of ["loom/providers/anthropic.ts", "loom/providers/openai.ts"]) {
     const p = plan([changed], GRAPH, TESTS);
-    assertEquals(
-      [...p.run.keys()].filter(live),
-      [],
-      changed + " selected a LIVE test to run — that is a real bill",
-    );
+    assertEquals([...p.run.keys()].filter(live), [], changed + " selected a LIVE test to run");
     assertEquals(p.check.filter(live), [], changed + " selected a LIVE test to type-check");
   }
 });
 
-Deno.test("deno.json excludes the same pattern from `test`, and keeps a way to run them ON PURPOSE", async () => {
-  // THE OTHER HALF, asserted rather than assumed: the task string is what a plain `deno task test` obeys,
-  // and `test:live` is the one door. A key in the environment is not consent — this suite says so twice.
+Deno.test("deno.json reaches the live tests only from `test:live`, BY NAME", async () => {
   const cfg = JSON.parse(await Deno.readTextFile(new URL("../deno.json", import.meta.url))) as {
     tasks: Record<string, string>;
   };
-  assertStringIncludes(
+  // `test` is untouched — no flag, because `--ignore` REPLACES the config's `exclude` (measured
+  // 2026-10-13: it put `gym/harbor` back into the suite and two container-only fixtures started
+  // failing type-check). The live files carry the exclusion themselves, in their names.
+  assertEquals(
     cfg.tasks.test,
-    "tests/*_live_test.ts",
-    "deno task test does not ignore them",
+    "deno task disk && DENO_JOBS=${DENO_JOBS:-6} deno test -A --parallel",
   );
-  assert(cfg.tasks["test:live"], "there is no task that runs them on purpose");
+  assertStringIncludes(cfg.tasks["test:live"], "tests/live/anthropic.ts");
+  assertStringIncludes(cfg.tasks["test:live"], "tests/live/openai.ts");
+  for (const f of ["tests/live/anthropic.ts", "tests/live/openai.ts"]) {
+    assert(
+      !/(^|\/)[^/]*_test\.tsx?$/.test(f),
+      f + " matches Deno\u2019s discovery pattern, so the default suite would find and spend",
+    );
+  }
 });

@@ -24,7 +24,7 @@
 //   OPENAI_API_KEY=sk-… deno task test:live
 //
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { splitOpenAiSpec } from "../loom/providers/factory.ts";
+import { splitOpenAiSpec } from "../../loom/providers/factory.ts";
 
 const spec = Deno.env.get("LOOM_LIVE_OPENAI");
 const live = spec ? splitOpenAiSpec(spec) : undefined;
