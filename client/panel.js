@@ -1920,7 +1920,7 @@ function provListRow(entry, runningName) {
   var use = document.createElement("button");
   use.type = "button";
   use.className = "provrowpick";
-  use.textContent = "use this";
+  use.textContent = "default";
   use.setAttribute("data-use", entry.name);
   use.title = "Make " + entry.name + " the model new sessions run on";
   use.onclick = provUsePressed(entry.name);

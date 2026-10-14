@@ -1551,7 +1551,7 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
   // travel through POST /provider, which ends in a live call, so picking a row whose endpoint was unreachable
   // left the sheet on 'making ...' for the adapter's timeout; a default is a POINTER, and the entry it points at
   // is not touched - so the request carries the name and nothing else.
-  findButton(rows[2], "use this")!.onclick!();
+  findButton(rows[2], "default")!.onclick!();
   // **WAIT FOR THE DRAW, NOT FOR THE REQUEST** - the press is asynchronous (it posts, and the ANSWER is what
   // moves the mark), while the fake records the fetch the moment it is called. The line that names the SPEC is
   // the one written AFTER the redraw, and it is spelled with the spec on purpose: the line written BEFORE the
@@ -1586,7 +1586,7 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
   // and the route would refuse it. The guard is synchronous, so nothing may reach the wire here.
   calls.length = 0;
   panel.drawProvider({ ...listed, saved: [...three, { name: "typeless", protocol: "openai" }] });
-  findButton(rig.byId.get("provlist")!.children[3], "use this")!.onclick!();
+  findButton(rig.byId.get("provlist")!.children[3], "default")!.onclick!();
   assertEquals(calls, [], "nothing is sent for an entry with no model");
   assertStringIncludes(rig.byId.get("provmsg")!.textContent, "no model is saved");
 });
@@ -2127,7 +2127,7 @@ Deno.test("panel + api: TWO configurations COEXIST — the file holds two entrie
     assertEquals(rig.byId.get("provbtn")!.textContent, "model: model-two");
 
     // AND THE OTHER ONE IS ONE PRESS AWAY: 'use this' writes the default, and a new session runs on it.
-    findButton(rows[0], "use this")!.onclick!();
+    findButton(rows[0], "default")!.onclick!();
     await until(
       "the pick to land and be drawn",
       () =>
