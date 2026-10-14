@@ -168,6 +168,13 @@ export function pageModules(entry: string): string[] {
     for (const spec of specifiers(text)) {
       // A BARE SPECIFIER IS NOT A MODULE OF OURS: everything the client imports is a relative path.
       if (!spec.startsWith(".")) continue;
+      // A `.ts` MODULE IS NOT A PAGE SCRIPT, and the remote client is why one is reachable from here at all:
+      // its half imports the relay's own transport and crypto VERBATIM (`client/remote.js`), and a `.ts`
+      // file is full of syntax this gate writes as JavaScript and cannot parse. Its names are the compiler's
+      // business -- `deno check relay/peer/main.ts`, one of the gates in `deno task fast`, reads every one
+      // of them -- and what a `client/` module GETS from it is checked by the BUILD: a name a `.ts` module
+      // does not export is an esbuild error ("No matching export"), not a silent undefined at runtime.
+      if (spec.endsWith(".ts")) continue;
       visit(join(path, spec));
     }
     out.push(path);
@@ -176,11 +183,70 @@ export function pageModules(entry: string): string[] {
   return out;
 }
 
+/** The import statements of a module, in the order they are written. */
+function importStatements(text: string): string[] {
+  return [...text.matchAll(/^import\b[\s\S]*?["'][^"']+["'];?[ \t]*$/gm)].map((m) => m[0]);
+}
+
+/** What ONE import statement names, or null: its specifier. */
+function specifierOf(statement: string): string | null {
+  const m = /["']([^"']+)["'];?[ \t]*$/.exec(statement);
+  return m === null ? null : m[1];
+}
+
 /** What an import statement names, in the order it is written. */
 function specifiers(text: string): string[] {
-  const out: string[] = [];
-  for (const m of text.matchAll(/^import\b[\s\S]*?["']([^"']+)["'];?[ \t]*$/gm)) out.push(m[1]);
-  return out;
+  return importStatements(text).map(specifierOf).filter((s) => s !== null);
+}
+
+/**
+ * THE LOCAL NAMES ONE IMPORT STATEMENT BINDS, or none: `{a, b as c}` is `a` and `c`. The named form only,
+ * which is the form a `client/` module uses to reach the relay -- a default or a namespace binding is
+ * counted by the compiler and not here.
+ */
+function importedNames(statement: string): string[] {
+  const m = /^import\s+(?:type\s+)?\{([\s\S]*?)\}\s+from/.exec(statement);
+  if (m === null) return [];
+  return m[1].split(",")
+    .map((part) => part.trim().split(/\s+as\s+/).pop() ?? "")
+    .filter((name) => /^[A-Za-z_$][\w$]*$/.test(name));
+}
+
+/**
+ * THE NAMES A `.ts` MODULE HANDS A PAGE'S SCRIPT, as a declaration chunk.
+ *
+ * The gate walks a client module's imports and reads every one of them as a chunk of the page, which works
+ * because the client is all `.js`. The REMOTE CLIENT broke that assumption deliberately: its half imports
+ * the relay's own transport and crypto verbatim (`client/remote.js`), and a `.ts` file is syntax this gate
+ * writes as JavaScript and cannot parse (see `pageModules`). So the walk stops at the `.ts` boundary and
+ * the NAMES CROSS IT HERE instead: every binding those statements import is declared as a name the page has,
+ * which is exactly what the gate would have concluded from the module's own text.
+ *
+ * WHAT THAT GIVES UP, said rather than implied: whether the `.ts` module really exports the name. That is
+ * the compiler's business -- `deno check relay/peer/main.ts` reads every one of those modules -- and the
+ * BUILD's: a name a module does not export is an esbuild error, not a silent undefined.
+ */
+function relayChunk(entry: string): ScriptChunk[] {
+  const names = new Set<string>();
+  const seen = new Set<string>();
+  const visit = (path: string): void => {
+    if (seen.has(path)) return;
+    seen.add(path);
+    for (const statement of importStatements(Deno.readTextFileSync(rootUrl(path)))) {
+      const spec = specifierOf(statement);
+      if (spec === null || !spec.startsWith(".")) continue;
+      const to = join(path, spec);
+      if (to.endsWith(".ts")) { for (const name of importedNames(statement)) names.add(name); }
+      else visit(to);
+    }
+  };
+  visit(entry);
+  if (names.size === 0) return [];
+  return [{
+    key: "relay-names",
+    from: "client/, the names it takes from the relay's own .ts modules",
+    text: [...names].sort().map((name) => "var " + name + " = null;").join("\n"),
+  }];
 }
 
 /**
@@ -216,11 +282,13 @@ function join(from: string, spec: string): string {
  */
 const BUILT_WITH = [
   "var LOOM_DEV_ONLY = null;",
-  // THE FOURTH BUILD-TIME NAME, added with the remote client (2026-10-13): `client/remote.js` reads it, and
-  // it is the ONE difference between the two builds. Same reasoning as the three above — and the same
-  // safety: a name that is NOT one of the bundler's defines is still reported, which
-  // `tests/page_script_names_test.ts` proves with a mutation.
-  "var LOOM_REMOTE = null;",
+  // A FOURTH NAME, `LOOM_REMOTE`, LIVED HERE FOR ONE DAY: the remote client was a branch of `remote.js`
+  // (`if (!LOOM_REMOTE) return;`) and the local build was supposed to drop it. MEASURED 2026-10-14: a
+  // define cuts a BRANCH and not an IMPORT, so the branch went and `@noble` and the relay's transport came
+  // with it into `loomd/page_assets.json` (session page 81,503 -> 143,800 bytes, none of it reachable).
+  // The two builds now disagree about a FILE (`tools/page_build.ts` `localRemote`), the define is gone,
+  // and the same safety applies to the three below: a name that is NOT one of the bundler's defines is
+  // still reported, which `tests/page_script_names_test.ts` proves with a mutation.
   "var LOOM_DEVICE_PREFIX = null;",
   "var LOOM_DOOR = null;",
 ].join("\n");
@@ -343,7 +411,13 @@ export async function pages(): Promise<Page[]> {
     const own = s.kind === null
       ? [...pageModules("client/device.js").map(moduleChunk), ...deviceParts(s.at, body, s.from)]
       : pageModules(ENTRIES[s.kind]).map(moduleChunk);
-    const chunks = [...providedChunks(s.kind), ...own];
+    // THE RELAY'S NAMES COME BEFORE THE MODULES THAT USE THEM, which is what the rule below needs: a name is
+    // resolved against the chunks EARLIER on the page.
+    const chunks = [
+      ...providedChunks(s.kind),
+      ...relayChunk(s.kind === null ? "client/device.js" : ENTRIES[s.kind]),
+      ...own,
+    ];
     // A page can have TWO parts of its own script (the pairing page keeps a prologue before the door's
     // bytes and its real script after them), and a failure has to say which one.
     const total = new Map<string, number>();

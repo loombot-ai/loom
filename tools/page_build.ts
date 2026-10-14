@@ -52,6 +52,7 @@ import { ACCOUNT_SLOT } from "../loomd/account_line.ts";
 // declared) and the door the device signs in at (`auth.ts`, `PAIRING_PREFIX`).
 import { PAIRING_PREFIX } from "../loomd/auth.ts";
 import { DEVICE_SIG_PREFIX } from "../loomd/device_auth.ts";
+import { fromFileUrl } from "@std/path";
 
 /** Where the artifact is written, relative to the repo root. */
 export const ARTIFACT_PATH = new URL("../loomd/page_assets.json", import.meta.url);
@@ -156,6 +157,58 @@ async function asset(text: string): Promise<Asset> {
 }
 
 /**
+ * THE THREE BARE SPECIFIERS `relay/peer_crypto.ts` IMPORTS, pointed at the module `deno bundle` flattened
+ * for them (`relay/peer/noble.ts` is the seam and carries the whole argument). esbuild resolves relative
+ * paths and nothing else, so without this the remote client -- which is the only client that reaches the
+ * tunnel's transport -- cannot be built at all. THE QUANTITY IS WHAT MATTERS: the same bytes the phone's
+ * page runs, from the same `deno.lock`, rather than a second implementation of the same cipher.
+ */
+const NOBLE_JS = fromFileUrl(new URL("../relay/peer/noble.js", import.meta.url));
+
+/** The three specifiers, at that one file: it exports exactly the names `peer_crypto.ts` asks for. */
+const NOBLE_ALIAS: Record<string, string> = {
+  "@noble/ciphers/chacha.js": NOBLE_JS,
+  "@noble/hashes/hkdf.js": NOBLE_JS,
+  "@noble/hashes/sha2.js": NOBLE_JS,
+};
+
+/**
+ * WHICH `remote.js` A PASS GETS, and it is a FILE and not a define. The remote client's half is
+ * `client/remote.js` -- the worker it answers and the tunnel it holds -- and every line of it is a static
+ * import of `relay/`. **A DEFINE CANNOT CUT AN IMPORT, MEASURED 2026-10-14:** building the local client with
+ * `LOOM_REMOTE` itself as `false` still put the transport and `@noble` in the local artifact, because a
+ * module whose top level calls a function is not one a bundler may drop -- the session page went from
+ * 81,503 to 143,800 bytes, none of it reachable. So the local pass is handed the file that has nothing in
+ * it (`client/remote.local.js`, whose whole body is the no-op `startRemote`), and the remote pass the real
+ * one. ONE WORD HERE, rather than a rule every later edit to the remote half has to remember.
+ */
+const LOCAL_REMOTE = fromFileUrl(new URL("../client/remote.local.js", import.meta.url));
+
+/**
+ * THE SWAP ITSELF, as a plugin because esbuild's own `alias` refuses a relative specifier (measured:
+ * "Invalid alias name: \"./remote.js\""). `panel.js` imports `./remote.js` and calls `startRemote()` in
+ * BOTH builds -- that call is what keeps the local client's bytes unchanged -- and this is what the two
+ * passes read it as. `null` leaves esbuild alone, so a future module of another name is not caught here.
+ */
+function localRemote(): esbuild.Plugin {
+  return {
+    name: "loom-local-remote",
+    setup(build) {
+      build.onResolve(
+        { filter: /remote\.js$/ },
+        (args) =>
+          args.path !== REMOTE_SPECIFIER || args.kind === "entry-point"
+            ? null
+            : { path: LOCAL_REMOTE },
+      );
+    },
+  };
+}
+
+/** The one specifier the plugin above answers for, and the one `panel.js` writes. */
+const REMOTE_SPECIFIER = "./remote.js";
+
+/**
  * WHAT `define` TELLS THE CLIENT'S CODE, and there are three names.
  *
  * `LOOM_DEV_ONLY` is the ONE difference between the two files a page has, where a marker in the text and
@@ -167,10 +220,9 @@ async function asset(text: string): Promise<Asset> {
  * values have to be constants of the build -- so they are defines, read from the modules that declare
  * them (`device_auth.ts`, `auth.ts`), which is where they cannot drift.
  */
-function defines(devOnly: boolean, remote = false): Record<string, string> {
+function defines(devOnly: boolean): Record<string, string> {
   return {
     LOOM_DEV_ONLY: devOnly ? "true" : "false",
-    LOOM_REMOTE: remote ? "true" : "false",
     LOOM_DEVICE_PREFIX: JSON.stringify(DEVICE_SIG_PREFIX),
     LOOM_DOOR: JSON.stringify(PAIRING_PREFIX),
   };
@@ -191,8 +243,9 @@ export interface BundleOptions {
   minify?: boolean;
   /**
    * TRUE FOR THE CLIENT THE EDGE SERVES (`docs/client-split-step2.md`, 2b), false for the one a loomd
-   * serves. It is ONE define and the same sources: `client/remote.js` reads it, the local build drops that
-   * whole branch, and the two artifacts differ by exactly that. There is no second client to keep in step.
+   * serves. It picks WHICH `client/remote.js` a pass bundles (see `localRemote` above for the measurement
+   * that made it a file rather than a define); every other input is the same, so the two artifacts differ by
+   * exactly that file's contents and there is no second client to keep in step.
    */
   remote?: boolean;
 }
@@ -214,7 +267,9 @@ export async function clientBundle(o: BundleOptions = {}): Promise<string> {
     format: "esm",
     write: false,
     minify: false,
-    define: defines(o.devOnly ?? false, o.remote ?? false),
+    define: defines(o.devOnly ?? false),
+    alias: NOBLE_ALIAS,
+    plugins: o.remote === true ? [] : [localRemote()],
     charset: "utf8",
     legalComments: "none",
     logLevel: "warning",
@@ -291,7 +346,7 @@ export async function inlineDevice(): Promise<string> {
 
 /** Build every file. Pure apart from esbuild's own worker, which it stops before it returns. */
 /**
- * The same pages, built for the OTHER home. `remote` reaches `defines` and so `client/remote.js`; every
+ * The same pages, built for the OTHER home. `remote` reaches the one file the two builds disagree about; every
  * other input -- the sources, the entries, the documents -- is the one the local build uses, which is what
  * makes "one program, two builds" a fact rather than an intention (`tests/relay_remote_assets_test.ts`).
  */

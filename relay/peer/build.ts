@@ -40,6 +40,19 @@ const OUT = join(HERE, "page.js");
 export const WORKER_ENTRY = join(HERE, "sw.ts");
 export const WORKER_OUT = join(HERE, "..", "worker", "assets", "__loom", "sw.js");
 
+/**
+ * THE TUNNEL'S CRYPTO, FLATTENED FOR THE CLIENT'S OWN BROWSER BUILD.
+ *
+ * `peer_crypto.ts` imports three BARE specifiers, and the two builds that reach it resolve them in
+ * different worlds: `deno bundle` reads the project's import map (so the phone's page gets `@noble` from
+ * the same `deno.lock` as everything else), while the CLIENT is bundled by esbuild, which resolves relative
+ * paths and nothing else. `noble.ts` names the three specifiers once, this flattens it with no import left,
+ * and `tools/page_build.ts` points the three specifiers at the bytes (`NOBLE_ALIAS`) -- so both clients run
+ * the SAME implementation from the same lock file rather than two of the same cipher.
+ */
+export const NOBLE_ENTRY = join(HERE, "noble.ts");
+export const NOBLE_OUT = join(HERE, "noble.js");
+
 /** The bundling itself, as a value so the build script AND its freshness test do exactly the same thing. */
 export function bundleArgs(output: string, entry: string): string[] {
   return [
@@ -58,11 +71,16 @@ export function bundleArgs(output: string, entry: string): string[] {
 /** What the sources say before the build id is known: `build_id.ts` holds exactly this string. */
 const PLACEHOLDER = "__LOOM_WORKER_BUILD__";
 
-async function bundle(output: string, entry: string): Promise<string> {
-  // The child gets the REAL environment: a DENO_DIR or HOME dropped here sends it looking for a cache it
-  // cannot find, which is what the first version of this script did. NO_COLOR keeps its progress line plain.
+/**
+ * ONE `deno bundle`, from the argument list a caller can name rather than from a hard-coded one -- the
+ * freshness tests re-run these against the committed files and have to run EXACTLY what the build ran.
+ *
+ * The child gets the REAL environment: a DENO_DIR or HOME dropped here sends it looking for a cache it
+ * cannot find, which is what the first version of this script did. NO_COLOR keeps its progress line plain.
+ */
+export async function denoBundle(args: string[], output: string): Promise<string> {
   const command = new Deno.Command(Deno.execPath(), {
-    args: bundleArgs(output, entry),
+    args,
     stdout: "piped",
     stderr: "piped",
     env: { ...Deno.env.toObject(), NO_COLOR: "1" },
@@ -72,6 +90,26 @@ async function bundle(output: string, entry: string): Promise<string> {
     throw new Error("deno bundle failed: " + new TextDecoder().decode(done.stderr));
   }
   return await Deno.readTextFile(output);
+}
+
+async function bundle(output: string, entry: string): Promise<string> {
+  return await denoBundle(bundleArgs(output, entry), output);
+}
+
+/** The same bundling with `--format esm`: the three names have to SURVIVE for esbuild to import them. */
+export async function renderNoble(scratch: string): Promise<string> {
+  const out = join(scratch, "noble.js");
+  return await denoBundle([
+    "bundle",
+    "--platform",
+    "browser",
+    "--format",
+    "esm",
+    "--no-check",
+    "--output",
+    out,
+    NOBLE_ENTRY,
+  ], out);
 }
 
 export interface Build {
@@ -118,12 +156,15 @@ if (import.meta.main) {
   const scratch = await Deno.makeTempDir({ prefix: "loom-relay-build-" });
   try {
     const built = await renderBuild(scratch);
+    const noble = await renderNoble(scratch);
     await Deno.writeTextFile(OUT, built.page);
     await Deno.writeTextFile(WORKER_OUT, built.worker);
+    await Deno.writeTextFile(NOBLE_OUT, noble);
     console.log("relay/peer/page.js: " + built.page.length + " bytes, build " + built.id);
     console.log(
       "relay/worker/assets/__loom/sw.js: " + built.worker.length + " bytes, build " + built.id,
     );
+    console.log("relay/peer/noble.js: " + noble.length + " bytes (the client build's crypto)");
   } finally {
     await Deno.remove(scratch, { recursive: true });
   }

@@ -58,6 +58,7 @@
     "exclude": [
       "loom/library/file-viewer/page/codemirror.js",
       "relay/peer/page.js",
+      "relay/peer/noble.js",
       "relay/worker/assets/__loom/sw.js",
       "relay/worker/assets/index.html",
       "loomd/page_assets.json",
@@ -69,6 +70,7 @@
     "exclude": [
       "loom/library/file-viewer/page/codemirror.js",
       "relay/peer/page.js",
+      "relay/peer/noble.js",
       "relay/worker/assets/__loom/sw.js",
       "loomd/vendor/katex.min.js"
     ]

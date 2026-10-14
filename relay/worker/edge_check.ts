@@ -112,15 +112,17 @@ const LEASE_ID = "cl_edge_" + Date.now().toString(36);
 const KEY_BYTES = crypto.getRandomValues(new Uint8Array(32));
 const DEVICE_KEY = base64url(KEY_BYTES);
 const ID = await deviceIdOfKey(KEY_BYTES);
+const LEASE_MS = 3_600_000;
+const LEASE_EXP = Date.now() + LEASE_MS;
 const MACHINE_LEASE = await signLease(LEASE_KEY.jwk, {
   account: "rig",
   deviceId: ID,
-  exp: Date.now() + 3_600_000,
+  exp: LEASE_EXP,
 });
 const CLIENT_LEASE = await signClientLease(LEASE_KEY.jwk, {
   account: "rig",
   deviceId: ID,
-  exp: Date.now() + 3_600_000,
+  exp: LEASE_EXP,
   clientId: LEASE_ID,
 });
 const RELAY_URL = "ws://127.0.0.1:" + RELAY_PORT + "/d/" + ID;
@@ -437,6 +439,18 @@ try {
 
   const named = [...homeBody.matchAll(/(?:src|href)="(\/d\/[^"]+\.(?:js|css))"/g)].map((m) => m[1]);
   check("the document names at least the two files it needs", named.length >= 2, named.join(" "));
+  // AND THE ELEMENT IT LOADS THEM WITH IS CLOSED. Every check around this one reads a `src` out of the
+  // document, and a tag that never closes still HAS one: the browser then FETCHES the script and NEVER RUNS
+  // IT. That is how this rig reported 25 green checks on a page whose own half had never executed -- the
+  // element was `<script src="..." onerror="loomScriptFailed(this)"</script>`, because
+  // `remote.ts` `clientDocument` spliced the tag back together without its `>`. Measured in a real Safari:
+  // the asset answered 200 `text/javascript` 112,253 bytes and is in `performance`, `typeof startRemote`
+  // was "undefined", and appending the SAME `src` as a fresh element made it "function".
+  check(
+    "and the script element it names them in is a whole element",
+    /<script[^>]* src="[^"]+" onerror="loomScriptFailed\(this\)"><\/script>/.test(homeBody),
+    "element=" + (homeBody.match(/<script[^>]*src="[^"]*"[^>]*/) ?? ["(none)"])[0],
+  );
   for (const url of named) {
     const file = await fetch(BASE + url);
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -627,9 +641,31 @@ try {
   );
   report();
   if (KEEP) {
+    // THE ONE THING A BROWSER NEEDS THAT THIS RIG CANNOT OTHERWISE GIVE IT. There is no account service
+    // here (apps/loom-account is another repository), so the credential THE ACCOUNT WOULD HAVE HANDED a
+    // signed-in browser is written beside the run and its PATH is printed -- never the lease, which would
+    // then be a secret in a terminal and in a transcript. A browser reads exactly this shape out of
+    // localStorage (key loom-relay-credential:<device>, relay/peer/credential.ts), and a browser at this
+    // rig's own page is the one holder this run cannot fake: everything under it -- PeerClient, PeerHttp,
+    // the relay and loomd -- is real.
+    const credential = TMP + "/credential.json";
+    await Deno.writeTextFile(
+      credential,
+      JSON.stringify({ deviceId: ID, clientId: LEASE_ID, lease: CLIENT_LEASE, exp: LEASE_EXP }) +
+        "\n",
+    );
     line("");
     line(
       "KEPT RUNNING: relay " + BASE + ", loomd " + LOOMD_PORT + ", HOME " + HOME + ", device " + ID,
+    );
+    line("  the client's own page: " + BASE + "/d/" + ID + "/");
+    line(
+      "  the credential a browser needs (no account here; it expires in " +
+        Math.round(LEASE_MS / 60_000) + " minutes): " + credential,
+    );
+    line(
+      "    put it in the page's store as loom-relay-credential:" + ID + " (clientId " + LEASE_ID +
+        ")",
     );
     line("  kill by pid when done: " + [...started].join(" "));
   } else {

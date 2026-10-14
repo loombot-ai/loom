@@ -75,6 +75,18 @@ Deno.test("remote: a document names its files under the SAME device, one hash ea
     // context) in front of a person. The EDGE does not know either fact, and saying nothing is honest;
     // inventing one is not. The decision is written out in `remote.ts` `UNKNOWN`.
     assert(!html.includes("\u0000"), kind + " at " + rest + ": the document carries a sketch hole");
+    // AND ITS OWN SCRIPT ELEMENT IS A WHOLE ELEMENT. Every check above greps for a `src`, which a tag that
+    // never closes still has: what the browser gets then is an element it FETCHES THE SCRIPT FOR AND NEVER
+    // RUNS. Measured on a real Safari at this rig's own page (112,253 bytes, 200, `text/javascript`, in
+    // `performance` -- and `typeof startRemote` "undefined"), so the shape is parsed rather than greped.
+    const element = new RegExp(
+      '<script[^>]* src="[^"]+" onerror="loomScriptFailed\\(this\\)"></script>',
+    );
+    assert(
+      element.test(html),
+      kind + " at " + rest + ": the script element is not closed: " +
+        (html.match(/<script[^>]*src="[^"]*"[^>]*/) ?? ["(none)"])[0],
+    );
   }
 });
 

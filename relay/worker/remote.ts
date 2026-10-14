@@ -245,8 +245,17 @@ export function clientDocument(id: string, kind: ClientPage): string | null {
   const between = skeleton.between
     .replace(SLOT_MARKERS[0], () => UNKNOWN.workdir)
     .replace(SLOT_MARKERS[1], () => UNKNOWN.account);
+  // THE SCRIPT ELEMENT HAS TO BE CLOSED, AND IT WAS NOT. `skeleton.open` is the tag WITHOUT its script
+  // (`<script>` or `<script type="module">` -- `loomd/page_assets.ts` `Skeleton`), so the `>` has to be put
+  // back on. Without it the tag swallows `</script>` as part of the last attribute and the browser FETCHES
+  // the script and NEVER RUNS IT: measured on this rig's own page with a real Safari -- the asset answered
+  // 200 text/javascript 112,253 bytes and is in `performance.getEntriesByType("resource")`, `typeof
+  // startRemote` is "undefined" and `loomRemote` is null, while appending the SAME `src` as a fresh
+  // element makes `startRemote` "function" and the tunnel hold. Every check this rig had passed, because
+  // each of them greps for a `src` rather than an element: `tests/remote_client_test.ts` now parses the
+  // element, and `relay/worker/edge_check.ts` checks the document the browser actually gets.
   return skeleton.head + link + between + "<script>\n" + SCRIPT_FAILED + "</script>" + before +
-    skeleton.open.slice(0, -1) + src + "</script>" + skeleton.tail;
+    skeleton.open.slice(0, -1) + src + ">" + "</script>" + skeleton.tail;
 }
 
 /**

@@ -1,41 +1,637 @@
-// THE HALF ONLY A CLIENT SERVED BY THE EDGE RUNS, and the reason there are two builds at all.
+// THE TUNNEL, HELD BY THE PAGE: the remote client's own half, and the reason there are two builds at all
+// (docs/client-split.md, docs/client-split-step2.md).
 //
-// `LOOM_REMOTE` is a build-time define (`tools/page_build.ts` `defines`): the LOCAL client is built with
-// `false` and the branch below -- and everything only it reaches -- is gone from the bytes a loomd serves.
-// The REMOTE client is built from THESE SAME SOURCES with `true`, so the two are one program with one
-// difference, which is the whole point of the split (docs/client-split.md): a bug fixed here is fixed in
-// the copy every phone is running on its next load, without touching a single loomd.
+// THIS FILE IS THE REMOTE BUILD'S, and it is chosen by the BUILD rather than by a branch inside it: the
+// local pass bundles `client/remote.local.js` in its place (`tools/page_build.ts` `localRemote`, where the
+// measured argument is). It has to be that way, and one build proved it: every line below is a static import
+// of `relay/`, an import is not a branch, and a module whose top level CALLS something is not one a bundler
+// may drop -- building the local client with the remote branch defined away put `@noble` and the transport
+// into `loomd/page_assets.json` anyway (session page 81,503 -> 143,800 bytes). So the two clients are one
+// program with one difference, and the difference is a file: what a browser loads next is fixed once, here,
+// without touching a single loomd.
 //
-// WHAT IT IS FOR: the client served from the edge is at `/d/<device>/...` on a host that is NOT the
-// machine holding the data, so its requests must be carried down the tunnel. They are carried by a
-// SERVICE WORKER at the edge, for one reason this file cannot get around: a service worker is the only
-// thing a browser lets an origin put in front of its own fetches.
+// A CLIENT SERVED BY THE EDGE (`relay/worker/remote.ts`) IS AT `/d/<device>/...` ON A HOST THAT IS NOT THE
+// MACHINE HOLDING THE DATA. Two facts follow, and this file is both of them:
 //
-// **SCOPE `/`, NOT `/d/` — MEASURED THE HARD WAY** (2026-10-13, by the edge work, after this comment
-// claimed otherwise): the client's paths are of TWO kinds. One is derived from the page's own URL
-// (`base = location.pathname`, which is why that half already reads as prefix-shaped), and those ARE
-// inside `/d/`. The other is ROOT-ABSOLUTE — `authedFetch("/sessions")`, `"/provider"`, `"/close"`,
-// `"/devices"`, the app URLs — and a worker registered at `/d/sw.js` can NEVER see them: a service
-// worker's maximum scope is its own directory. So the edge serves this script WITH
-// `Service-Worker-Allowed: /` (the trick `relay/worker/assets/_headers` already uses for `/__loom/*`)
-// and registers it at scope `/`. Two more places in the client assume their paths ARE the origin's
-// (`HERE`'s `/a/` test and `provOnSettings`'s `/settings` test) and are the client's own half of this
-// work, not the edge's.
+//   1. THE WORKER. A service worker is the only thing a browser lets an origin put in front of its own
+//      fetches, so one at the edge (`/d/sw.js`, registered at scope `/` because this client's paths are
+//      ROOT-ABSOLUTE as well as device-prefixed) is what carries a request to the machine. It HOLDS
+//      NOTHING: a worker is killed when it is idle, so every request starts by asking the windows which of
+//      them holds the tunnel to THIS device (`{t:"hold?", device, wire}`).
+//   2. THE TUNNEL. This page is that window. `relay/peer/main.ts` is the same thing on a phone at
+//      relay.loombot.dev, and the three pieces under it are REUSED VERBATIM rather than re-derived:
+//      `relay/peer.ts` (the link), `relay/peer_http.ts` (one stream, one HTTP exchange) and
+//      `relay/peer/credential.ts` (where the credential lives). What is NOT here is the phone's shell:
+//      no frame and no hand-off navigation (the edge serves this client's own documents, so the page the
+//      person is looking at IS the page), no ticker, no banner, no input, and no socket shim.
 //
-// THE WORKER ITSELF IS NOT IN THIS BUILD. It is served by the edge (`/d/sw.js`, scope `/`, one copy for
-// every device) and it lives with the relay that owns that origin; it is installed in the step that puts
-// this client on the edge (docs/client-split-step2.md, 2d). What is here is this side of the bargain: a
-// client that asks for it, and only when it is the remote one.
-export function startRemote() {
-  if (!LOOM_REMOTE) return;
-  if (typeof navigator === "undefined" || navigator.serviceWorker === undefined) return;
-  // `/d/` and NOT `/d/<device>/`: a service worker may only take a scope at or below its own path, and one
-  // copy has to cover every device the person is looking at. Which device a request is for is in the
-  // request's own URL, which is what the worker reads.
-  // SCOPE `/`, AND THE HEADER THAT ALLOWS IT: the client's root-absolute paths are outside `/d/` (see the
-  // longer note at the top), and the worker has to see them to carry them down the tunnel. The edge must
-  // send `Service-Worker-Allowed: /` with this file, or the browser refuses the registration outright.
-  navigator.serviceWorker.register("/d/sw.js", { scope: "/" }).catch(function () {
-    /* the tunnel is still usable without it: the page falls back to the relay's own framing */
+// THE WIRE IS `relay/worker/assets/d/sw.js`'s, message for message:
+//
+//   page   -> worker   {t:"wire?"} with a port        the worker answers {t:"wire", wire}
+//   worker -> every window {t:"hold?", device, wire} with one port each; a window holding a tunnel to
+//                                                     THAT device and speaking THAT wire answers
+//                                                     {t:"yes"}, and every other window says nothing
+//   worker -> that window {t:"req", method, target, headers, body, dest}
+//   window -> worker   {t:"head", status, headers}, then {t:"data", buf}..., then {t:"end"} or
+//                      {t:"error", why}
+//   worker -> window   {t:"cancel"}                   the reader gave up
+//
+// `target` IS ALREADY THE MACHINE'S OWN PATH: the worker strips `/d/<device>` before it hands a request
+// over, because loomd has no handling of that prefix at all (measured; see the worker's own top).
+//
+// `wire?` IS ASKED BEFORE ANY OF IT IS TRUSTED. A browser keeps a worker for weeks, so the one in control
+// may be OLDER than this page; an old worker's `hold?` carries no `wire` and finds no holder, which is a
+// 503 with a sentence rather than a request handed to a dialect this page cannot read. Asking first turns
+// that into the one thing a person can act on -- reload -- and that is the phone's `STALE_WORKER`.
+//
+// AND ONE THING THE PAGE CANNOT DO, said here rather than found later: a WebSocket handshake never reaches
+// a service worker, so the panel's own `/ws` does NOT go down the tunnel. Its poll does, which is the
+// fallback `sw.js` names at its own top.
+import { clientLeaseProtocols } from "../relay/admission.ts";
+import { PeerClient, peerSessions, webSocketTransport } from "../relay/peer.ts";
+import { PeerHttp, PeerTunnelError } from "../relay/peer_http.ts";
+import {
+  browserAead,
+  browserDeviceIdOfKey,
+  browserKeyFromTranscript,
+} from "../relay/peer_crypto.ts";
+import {
+  ACCOUNT_ORIGIN,
+  claimTicket,
+  clearCredential,
+  CREDENTIAL_KEY,
+  isExpired,
+  needsRenewal,
+  readCredential,
+  renewCredential,
+  ticketFromSearch,
+  writeCredential,
+} from "../relay/peer/credential.ts";
+
+/** THE REMOTE CLIENT'S PREFIX, read off the page's own address (`remote.ts` `clientRoute`'s shape). */
+const CLIENT_PREFIX = "/d/";
+
+/** The worker the edge serves, and the scope it is registered at (see the top of this file). */
+const SW_PATH = "/d/sw.js";
+
+/** THE WIRE THIS PAGE SPEAKS, and it is `relay/worker/assets/d/sw.js`'s `WIRE`: the two have to agree. */
+const WIRE = 1;
+
+/** How long a worker has to say which wire it speaks. One that never does is one from before wires were named. */
+const WIRE_MS = 2000;
+
+/** How long this page waits for the RIGHT worker to control it before it says what to do (`main.ts`). */
+const CONTROL_MS = 8000;
+
+/** The link's own clock, one tick a second (`peer.ts` `tick`). Not a UI: nothing anywhere is drawn from it. */
+const TICK_MS = 1000;
+
+/** How many times one exchange is asked again after a RETRYABLE failure (`main.ts` `RETRIES`). */
+const RETRIES = 3;
+
+/**
+ * WHERE THE RELAYED DOOR'S OWN COOKIE IS KEPT, per tab. A relayed answer's `Set-Cookie` cannot be installed
+ * by JavaScript, so this keeps the value and puts it back on every tunnelled request -- the same thing
+ * `main.ts` does, under this client's own key because both pages can be served by the same origin in a rig.
+ */
+const JAR_KEY = "loom-remote-cookie";
+
+/** A device id, the rule `relay/worker/routing.ts` reads a routing key by. One rule, one reader, two halves. */
+const DEVICE_ID = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+
+const NO_WORKER =
+  "This browser cannot hold the tunnel this machine is reached through (no service worker: a private " +
+  "window, Lockdown Mode, or an address that is not https).";
+
+const STALE_WORKER =
+  "A newer version of this client was installed and this tab is still running the old one. Reload the page.";
+
+const NO_TICKET =
+  "This browser holds no credential for this machine. Sign in at loombot.ai and open this address again.";
+
+const WILL_NOT_STORE =
+  "This browser will not keep the credential (no localStorage), so it lasts only while this tab stays open.";
+
+/**
+ * WHAT THIS CLIENT IS DOING, WITHOUT A UI. There is no banner here -- this is the client, not a shell around
+ * one -- so the state a person (or a rig) can read is one object on the window and one line per CHANGE on
+ * the console. `state` is what this file decided; `link` is the transport's own phase, written by the tick.
+ */
+const face = {
+  state: "starting",
+  why: "",
+  deviceId: null,
+  link: "offline",
+  requests: 0,
+};
+
+function say(state, why) {
+  const next = why ?? "";
+  if (face.state === state && face.why === next) return;
+  face.state = state;
+  face.why = next;
+  try {
+    if (document.documentElement && document.documentElement.dataset) {
+      document.documentElement.dataset.loomRemote = state;
+    }
+  } catch {
+    // A rig with a made-up document needs no attribute.
+  }
+  console.info("loom remote: " + state + (next === "" ? "" : " - " + next));
+}
+
+// --- the two addresses this file reads -----------------------------------------------------------------
+
+/** THE DEVICE THIS PAGE IS ABOUT: `/d/<device>/...`, and null for any other address. */
+export function deviceInPath(pathname) {
+  if (pathname.indexOf(CLIENT_PREFIX) !== 0) return null;
+  const below = pathname.slice(CLIENT_PREFIX.length);
+  const cut = below.indexOf("/");
+  const id = (cut === -1 ? below : below.slice(0, cut)).toLowerCase();
+  return DEVICE_ID.test(id) ? id : null;
+}
+
+/**
+ * THE RELAY'S OWN SOCKET FOR ONE DEVICE, out of the origin this page was served from -- which is the edge's,
+ * because the edge is what serves this page. `https` becomes `wss`, everything else `ws`; the path is the
+ * machine's own shape (`/d/<device>/panel`), which the relay reads one bit of (`routing.ts`).
+ */
+export function tunnelUrl(origin, deviceId) {
+  const socket = origin.startsWith("https:")
+    ? "wss:" + origin.slice("https:".length)
+    : "ws:" + origin.slice("http:".length);
+  return socket + CLIENT_PREFIX + deviceId + "/panel";
+}
+
+/**
+ * THE CREDENTIAL, UNDER THE DEVICE IT IS FOR. One origin serves EVERY device a person looks at now, so the
+ * phone's one key (`credential.ts` `CREDENTIAL_KEY`) would let two devices overwrite each other's; the store
+ * is wrapped and the item is named by the device. Everything else about it is `localStorage`, as it is on a
+ * phone: a credential must be readable SYNCHRONOUSLY at boot, and it is replaced wholesale every few minutes.
+ */
+function storeFor(deviceId) {
+  let real = null;
+  try {
+    real = globalThis.localStorage;
+  } catch {
+    real = null; // a locked-down browser throws on the read itself, not on the set
+  }
+  return deviceStore(real, deviceId);
+}
+
+/**
+ * THAT STORE, as a value: `real` is `localStorage` in a browser and a `Map` in a test
+ * (`tests/remote_holder_test.ts`), which is the same seam `relay/peer/credential.ts` is written across.
+ * `null` for a browser that will not keep anything: the credential in hand still works for this page's
+ * life, which is what `WILL_NOT_STORE` says.
+ */
+export function deviceStore(real, deviceId) {
+  if (real === null || real === undefined) return null;
+  const key = CREDENTIAL_KEY + ":" + deviceId;
+  const item = (name) => name === CREDENTIAL_KEY ? key : name;
+  return {
+    getItem: (name) => real.getItem(item(name)),
+    setItem: (name, value) => real.setItem(item(name), value),
+    removeItem: (name) => real.removeItem(item(name)),
+  };
+}
+
+/**
+ * A CREDENTIAL FOR THIS DEVICE, and where it comes from -- the same three states the phone's `boot()` has,
+ * with no page to send anybody to:
+ *
+ *   1. A TICKET IN THE ADDRESS (`?ticket=`), which is how the account hands a browser over. It is spent
+ *      here and never kept (`relay/peer/credential.ts`); WHAT IS KEPT IS THE LEASE.
+ *   2. A CREDENTIAL THIS BROWSER ALREADY HOLDS, renewed when it is close to running out.
+ *   3. THE ACCOUNT, ASKED DIRECTLY: `POST /devices/<id>/use` on the account's own origin, which is THIS
+ *      PAGE'S origin in production -- `loombot.ai/d/<id>/...` is the relay's and the rest of that origin is
+ *      the account's (`docs/client-split-step2.md` 3) -- so a signed-in browser's cookie goes with it
+ *      (`credentials: "include"`), it answers `{clientId, ticket}`, and the ticket is spent as in 1. ONE
+ *      ORIGIN, ONE COOKIE, NO CORS.
+ *
+ * IT TAKES EVERYTHING IT NEEDS AS AN ARGUMENT -- the device, the fetch, the storage, the address's search
+ * and the clock -- for the reason `credential.ts` does: this is the half a browser rig cannot reach without
+ * an account, so it is the half a test drives (`tests/remote_holder_test.ts`).
+ */
+export async function remoteCredential(opts) {
+  const { deviceId, store, search, now } = opts;
+  const ticket = ticketFromSearch(search);
+  if (ticket !== null) {
+    const claimed = await claimTicket({ ticket, deviceId, fetch: opts.fetch });
+    if (claimed.ok) return keep(store, claimed.credential, true);
+    // A TICKET THAT DID NOT WORK IS STILL SPENT, and the address it came in on is not where it may stay:
+    // `hold` takes it out of the bar either way, and what is left is the credential (if any) below.
+  }
+  const held = store === null ? null : readCredential(store);
+  if (held !== null && held.deviceId === deviceId && !isExpired(held, now)) {
+    if (!needsRenewal(held, now)) {
+      return { ok: true, credential: held, spentTicket: ticket !== null };
+    }
+    const renewed = await renewCredential({ credential: held, fetch: opts.fetch });
+    if (renewed.ok) return keep(store, renewed.credential, ticket !== null);
+    if (renewed.failure.revoked) {
+      // A KICK IS NOT RETRIED: the account says this `clientId` is gone, so the credential in hand is
+      // worthless and the only honest thing left is to say so and let the link go (`main.ts`).
+      if (store !== null) clearCredential(store);
+      return { ok: false, why: renewed.failure.why };
+    }
+    // THE ACCOUNT COULD NOT BE REACHED, and an unreachable account is not a refusal: what is in hand still
+    // works until it runs out, and the tick asks again -- the phone's decision, for the phone's reason.
+    say("holding", renewed.failure.why);
+    return { ok: true, credential: held, spentTicket: ticket !== null };
+  }
+  return await ticketFromAccount(opts, ticket !== null);
+}
+
+/**
+ * THE ACCOUNT'S OWN STEP, and the one thing on this page that is NOT the machine's business: this browser
+ * is signed in at the account (the cookie says so), it is asking for a one-time ticket for THIS device, and
+ * the account answers `{clientId, ticket}` or a refusal. The shape of the request is the account's contract
+ * and the account is another repository: what is here is a bare POST with the account's own content type,
+ * which is the form every other call to it takes (`loomd/account.ts` `renewLease`, `revokeSelf`).
+ */
+async function ticketFromAccount(opts, spentTicket) {
+  let answer;
+  try {
+    answer = await opts.fetch(ACCOUNT_ORIGIN + "/devices/" + opts.deviceId + "/use", {
+      method: "POST",
+      credentials: "include",
+      headers: { "content-type": "application/json" },
+    });
+  } catch (err) {
+    return { ok: false, why: "the account could not be reached: " + describe(err) };
+  }
+  if (!answer.ok) {
+    return {
+      ok: false,
+      why: answer.status === 401 || answer.status === 403
+        ? NO_TICKET
+        : "the account would not hand this browser a ticket for this machine (" + answer.status +
+          ")",
+    };
+  }
+  const body = await asJson(answer);
+  const ticket = typeof body.ticket === "string" && body.ticket !== "" ? body.ticket : null;
+  if (ticket === null) return { ok: false, why: "the account answered without a ticket" };
+  const claimed = await claimTicket({ ticket, deviceId: opts.deviceId, fetch: opts.fetch });
+  if (!claimed.ok) return { ok: false, why: claimed.failure.why };
+  return keep(opts.store, claimed.credential, spentTicket);
+}
+
+/** WHAT IS KEPT IS THE LEASE, never the ticket, and a browser that will not keep it is said (not failed). */
+function keep(store, credential, spentTicket) {
+  if (store !== null && !writeCredential(store, credential)) say("unkeepable", WILL_NOT_STORE);
+  return { ok: true, credential, spentTicket };
+}
+
+/** A JSON body, or an empty one: a refusal from a proxy is not JSON and must not throw here. */
+async function asJson(answer) {
+  try {
+    const parsed = await answer.json();
+    return parsed !== null && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+// --- the tunnel ----------------------------------------------------------------------------------------
+
+/**
+ * THE LINK, THE TUNNEL OVER IT AND THE CREDENTIAL THEY WERE MADE FROM, in one object: an exchange reads the
+ * CURRENT link out of it, because a renewal replaces the client (its protocols ARE the lease) and never the
+ * tunnel. One page is about one device, so there is one of these.
+ */
+function holder(credential) {
+  const held = {
+    credential,
+    client: null,
+    tunnel: null,
+    jar: cookieJar(),
+    beat: 0,
+    renewing: false,
+  };
+  held.tunnel = new PeerHttp({
+    open: (claim) => held.client === null ? null : held.client.openStream(claim),
+    onLost: (why, count) =>
+      say("offline", why + " (" + count + " request" + (count === 1 ? "" : "s") + " lost)"),
   });
+  dial(held);
+  held.beat = setInterval(() => beat(held), TICK_MS);
+  return held;
+}
+
+/** ONE DIAL, with the lease in hand: the same two objects and the same four arguments as the phone's page. */
+function dial(held) {
+  const previous = held.client;
+  const credential = held.credential;
+  held.client = new PeerClient({
+    url: tunnelUrl(location.origin, credential.deviceId),
+    // The free identifier and not `globalThis.WebSocket`: in a browser they are one thing, and a rig that
+    // injects a fake has to be able to see the one this file dials with.
+    transport: webSocketTransport(WebSocket),
+    protocols: clientLeaseProtocols(credential.lease),
+    session: peerSessions({
+      aead: browserAead(),
+      deriveKey: browserKeyFromTranscript,
+      // THE DEVICE, PINNED BY ID: this page holds no key, so the HASH of the key the device presents is the
+      // only thing that can say whether the device that greeted it is the one the credential names.
+      pinnedDeviceId: credential.deviceId,
+      deviceIdOf: browserDeviceIdOfKey,
+    }),
+    handler: held.tunnel,
+    onLinkLost: (why) => held.tunnel.lost(why),
+    log: () => {},
+  });
+  held.client.connect();
+  // THE DIAL BEFORE THIS ONE GOES, rather than both holding a socket to the relay: a renewal is one link
+  // replacing another, and the first thing the new one carries is the request that was waiting for it.
+  if (previous !== null) previous.stop();
+}
+
+/** THE LINK'S OWN CLOCK, and the one other thing a long-lived tunnel needs: the credential kept alive. */
+function beat(held) {
+  held.client.tick();
+  face.link = held.client.status().phase;
+  if (held.credential.deviceId === null || !needsRenewal(held.credential, Date.now())) return;
+  if (held.renewing) return;
+  held.renewing = true;
+  void renewCredential({ credential: held.credential, fetch: fetch }).then((renewed) => {
+    held.renewing = false;
+    if (!renewed.ok) {
+      if (!renewed.failure.revoked) return; // unreachable: the lease in hand is used until it runs out
+      say("refused", renewed.failure.why);
+      stop(held);
+      return;
+    }
+    if (renewed.credential.lease === held.credential.lease) return;
+    // A NEW LEASE IS A NEW HANDSHAKE: the protocols a dial carries ARE the lease, so the link is replaced
+    // by one dialled with the renewal rather than left to run out under a dial that cannot be renewed.
+    held.credential = renewed.credential;
+    keep(storeFor(renewed.credential.deviceId), renewed.credential, false);
+    dial(held);
+  }).catch((err) => {
+    held.renewing = false;
+    say("holding", describe(err));
+  });
+}
+
+/** NOTHING IS HELD ANY MORE: the link goes and the clock stops, so no dial outlives the thing it dialled for. */
+function stop(held) {
+  clearInterval(held.beat);
+  held.client.stop();
+}
+
+/** THE RELAYED DOOR'S OWN COOKIE, in memory and in `sessionStorage`, under this client's own key. */
+function cookieJar() {
+  const read = () => {
+    try {
+      const raw = sessionStorage.getItem(JAR_KEY);
+      if (raw === null) return {};
+      const parsed = JSON.parse(raw);
+      return parsed !== null && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  };
+  const held = read();
+  const keep = () => {
+    try {
+      sessionStorage.setItem(JAR_KEY, JSON.stringify(held));
+    } catch {
+      // A browser with no sessionStorage still works for this page's life.
+    }
+  };
+  return {
+    header: () => Object.entries(held).map(([name, value]) => name + "=" + value).join("; "),
+    absorb: (headers) => {
+      // THE DEVICE SIDE JOINS MULTIPLE `set-cookie` VALUES WITH ", ", which is what a header list does to
+      // them - lossy in general (`Expires` holds a comma) and exact for the one cookie this door sets.
+      const raw = headers["set-cookie"];
+      if (raw === undefined) return;
+      for (const one of raw.split(", ")) {
+        const pair = one.split(";")[0] ?? "";
+        const at = pair.indexOf("=");
+        if (at <= 0) continue;
+        held[pair.slice(0, at).trim()] = pair.slice(at + 1).trim();
+        keep();
+      }
+    },
+  };
+}
+
+/**
+ * ONE REQUEST, ASKED OF THE DEVICE. The answer comes back without its `set-cookie`: the jar has absorbed it,
+ * and nothing else may see a credential. `main.ts` asks the same way -- and the difference is what it does
+ * with the answer, which here is nothing: there is no frame to hand a 401 to and no page to count.
+ */
+async function exchange(held, sent, target) {
+  for (let attempt = 0; attempt <= RETRIES; attempt++) {
+    // A REQUEST MADE WHILE THE LINK IS DOWN WAITS FOR IT rather than failing the page: the backoff keeps
+    // dialing for as long as the tab is open, and this is what makes a page reloaded after a sleep work.
+    if (!held.client.ready) await held.client.whenReady();
+    try {
+      const got = await held.tunnel.request({
+        method: sent.method,
+        target,
+        headers: asked(held, sent),
+        body: sent.body,
+      });
+      held.jar.absorb(got.headers);
+      const headers = { ...got.headers };
+      delete headers["set-cookie"];
+      face.requests++;
+      return { status: got.status, headers, body: got.body };
+    } catch (err) {
+      if (err instanceof PeerTunnelError && err.retryable && attempt < RETRIES) continue;
+      throw err;
+    }
+  }
+  throw new PeerTunnelError("the tunnel could not carry " + target, true);
+}
+
+/** WHAT A REQUEST CARRIES, plus the two headers only the tunnel can supply: this origin, and the jar. */
+function asked(held, sent) {
+  const headers = { ...sent.headers, origin: location.origin };
+  const cookie = held.jar.header();
+  if (cookie !== "") headers.cookie = cookie;
+  return headers;
+}
+
+// --- the worker's half ---------------------------------------------------------------------------------
+
+/** ONE REQUEST FROM THE WORKER, ANSWERED DOWN THE TUNNEL AND STREAMED BACK OVER THE PORT IT BROUGHT. */
+async function answer(held, req, port) {
+  let reader = null;
+  let cancelled = false;
+  port.onmessage = (event) => {
+    const data = event.data || {};
+    if (data.t === "cancel") {
+      cancelled = true;
+      if (reader !== null) void reader.cancel().catch(() => {});
+    }
+  };
+  try {
+    const sent = {
+      method: req.method,
+      headers: req.headers || {},
+      body: req.body === null || req.body === undefined ? null : new Uint8Array(req.body),
+    };
+    const got = await exchange(held, sent, req.target);
+    port.postMessage({ t: "head", status: got.status, headers: got.headers });
+    reader = got.body.getReader();
+    for (;;) {
+      const next = await reader.read();
+      if (next.done === true || cancelled) break;
+      // A COPY: the chunk is a view into a decrypted frame, and a transferred buffer is detached here.
+      const copy = next.value.slice().buffer;
+      port.postMessage({ t: "data", buf: copy }, [copy]);
+    }
+    if (!cancelled) port.postMessage({ t: "end" });
+  } catch (err) {
+    if (!cancelled) port.postMessage({ t: "error", why: describe(err) });
+  } finally {
+    port.close();
+  }
+}
+
+/** Which wire the worker in control speaks, or null when it does not say in time. */
+function wireOf(worker) {
+  return new Promise((resolve) => {
+    if (worker === null || worker === undefined) {
+      resolve(null);
+      return;
+    }
+    const channel = new MessageChannel();
+    const finish = (wire) => {
+      clearTimeout(timer);
+      channel.port1.close();
+      resolve(wire);
+    };
+    const timer = setTimeout(() => finish(null), WIRE_MS);
+    channel.port1.onmessage = (event) => {
+      const data = event.data || {};
+      finish(data.t === "wire" ? data.wire : null);
+    };
+    worker.postMessage({ t: "wire?" }, [channel.port2]);
+  });
+}
+
+/**
+ * THIS PAGE, WAITING TO BE CONTROLLED BY ITS OWN WIRE'S WORKER. A first visit has no controller yet -- the
+ * worker's `activate` claims this page a moment after `register` resolves -- and a visit to a deploy that
+ * landed since has the PREVIOUS build's worker in control, which `update()` replaces (a `register` of a
+ * script that is already registered does not look for a newer one). `false` is the page saying to reload.
+ */
+async function controlledByWire(container, registration) {
+  if (await wireOf(container.controller) === WIRE) return true;
+  return await new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      container.removeEventListener("controllerchange", check);
+      resolve(false);
+    }, CONTROL_MS);
+    const check = () => {
+      void wireOf(container.controller).then((wire) => {
+        if (wire !== WIRE) return;
+        clearTimeout(timer);
+        container.removeEventListener("controllerchange", check);
+        resolve(true);
+      });
+    };
+    container.addEventListener("controllerchange", check);
+    registration.update().catch(() => {});
+    check();
+  });
+}
+
+/**
+ * THE WORKER, AND THIS PAGE'S HALF OF IT. The listener is on the CONTAINER and not on the worker, because a
+ * deploy that replaces the worker under this tab still has to find the holder it asked: `hold?` arrives with
+ * the device it is for and the wire it speaks, and anything else is not answered at all.
+ */
+async function answerWindows(held, deviceId) {
+  const container = navigator.serviceWorker;
+  container.addEventListener("message", (event) => {
+    const data = event.data;
+    const port = event.ports === undefined ? undefined : event.ports[0];
+    if (data === null || data === undefined || data.t !== "hold?" || port === undefined) return;
+    // ONE ORIGIN SERVES EVERY DEVICE, and a window is asked only for its own: a request for another
+    // device, or in a dialect this page does not speak, is not answered.
+    if (data.device !== deviceId || data.wire !== WIRE) return;
+    port.onmessage = (next) => {
+      const req = next.data;
+      if (req !== null && req !== undefined && req.t === "req") void answer(held, req, port);
+    };
+    port.postMessage({ t: "yes" });
+  });
+  const registration = await container.register(SW_PATH, { scope: "/" });
+  await container.ready;
+  if (await controlledByWire(container, registration)) say("holding");
+  else say("stale-worker", STALE_WORKER);
+  // THE WORKER IS NEVER ASSUMED TO BE RIGHT FOREVER: one that takes control later (an update, or a first
+  // visit whose claim lands late) has to say its wire too, or this page goes on answering nothing.
+  container.addEventListener("controllerchange", () => {
+    void wireOf(container.controller).then((wire) => {
+      if (face.state !== "stale-worker") return;
+      if (wire === WIRE) say("holding");
+    });
+  });
+}
+
+// --- the whole of it -----------------------------------------------------------------------------------
+
+/** THE WHOLE OF IT: which device, a credential for it, a tunnel, and the worker that asks this page. */
+async function hold() {
+  const deviceId = deviceInPath(location.pathname);
+  if (deviceId === null) {
+    // The client's own files and the account's pages are on this origin too, and this runs on them: a page
+    // that does not name a device has no tunnel to hold, which is why it says so and stops.
+    say("not-a-device", "this page does not name a device in its address");
+    return;
+  }
+  face.deviceId = deviceId;
+  say("starting");
+  const got = await remoteCredential({
+    deviceId,
+    fetch: fetch,
+    store: storeFor(deviceId),
+    search: location.search,
+    now: Date.now(),
+  });
+  if (ticketFromSearch(location.search) !== null) {
+    // AND THE TICKET LEAVES THE ADDRESS BAR: it is spent, and a spent secret on screen is still a secret on
+    // screen. The credential is what is kept, never the ticket.
+    history.replaceState(null, "", location.pathname);
+  }
+  if (!got.ok) {
+    say("no-credential", got.why);
+    return;
+  }
+  say("holding");
+  const held = holder(got.credential);
+  try {
+    await answerWindows(held, deviceId);
+  } catch (err) {
+    // WITHOUT A WORKER NOTHING ON THIS PAGE CAN BE CARRIED, so the link is not worth holding (`main.ts`).
+    say("no-worker", NO_WORKER + " (" + describe(err) + ")");
+    stop(held);
+  }
+}
+
+/** The browser's own globals are read HERE and nowhere else, which is what lets the halves above be driven. */
+export function startRemote() {
+  try {
+    globalThis.loomRemote = face;
+  } catch {
+    // A rig with no `window` is not a page that holds anything.
+  }
+  if (typeof navigator === "undefined" || navigator.serviceWorker === undefined) {
+    say("no-worker", NO_WORKER);
+    return;
+  }
+  void hold().catch((err) => say("failed", describe(err)));
+}
+
+/** A sentence for a state, from whatever a promise threw. Never a key, a lease or a byte. */
+function describe(err) {
+  return err instanceof Error ? err.message : String(err);
 }

@@ -105,6 +105,24 @@
     return request.mode === "navigate" && request.destination === "document";
   }
 
+  /**
+   * THE ACCOUNT'S OWN PATHS, WHICH ARE NOT THE MACHINE'S AND ARE NEVER CARRIED.
+   *
+   * THIS ORIGIN IS SPLIT BY PATH: on the deployment, loombot.ai/d/* is this worker and the rest of that
+   * origin is the ACCOUNT's (docs/client-split-step2.md 3). A service worker registered at scope / sees BOTH
+   * halves, and the remote client's own credential comes from the account -- so a worker that carried these
+   * paths to the machine would answer the client's /phone/ticket and /devices/<id>/use out of LOOMD, WHICH
+   * HAS NO SUCH ROUTE (measured: not one mention of /phone in loomd/). A credential that cannot be fetched
+   * is a client that can never become the holder, which is why this belongs here and not later.
+   *
+   * IT IS TWO EXACT SHAPES AND NOT A PREFIX RULE, because /devices/revoke IS the machine's (loomd's own
+   * devices panel, reached over this tunnel) and only /devices/<id>/use is the account's.
+   */
+  const ACCOUNT_USE = /^\/devices\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\/use$/;
+  function isAccountPath(pathname) {
+    return pathname.indexOf("/phone/") === 0 || ACCOUNT_USE.test(pathname);
+  }
+
   scope.addEventListener("fetch", (event) => {
     const request = event.request;
     const url = new URL(request.url);
@@ -120,6 +138,8 @@
       return;
     }
     if (isDocument(request)) return;
+    // THE ACCOUNT'S OWN, to the NETWORK and nobody else's business (see isAccountPath above).
+    if (isAccountPath(url.pathname)) return;
     event.respondWith(carriedForClient(event, url));
   });
 

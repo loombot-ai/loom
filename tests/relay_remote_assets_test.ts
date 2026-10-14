@@ -9,9 +9,11 @@
 //   - THE ARTIFACT IS COMMITTED, so it can be edited by hand. The first test rebuilds it from the sources
 //     and compares BYTES: a hand-edit, a forgotten build, or a build that stopped being deterministic all
 //     fail here. That is the same rule `loomd/page_assets.json` is held to, on purpose.
-//   - "IT DIFFERS" IS NOT ENOUGH. Two files can differ because one is stale. So the difference is pinned
-//     to the ONE define (`LOOM_REMOTE`) and to the one branch that reads it (`client/remote.js`): the
-//     local build must not carry the registration, the remote build must.
+//   - "IT DIFFERS" IS NOT ENOUGH. Two files can differ because one is stale. So the difference is pinned to
+//     the ONE FILE the two builds disagree about (`client/remote.js` vs `client/remote.local.js`, chosen in
+//     `tools/page_build.ts` `localRemote`, where the measurement behind that choice is written down): the
+//     local build must carry neither the registration NOR the tunnel's transport, and the remote build must
+//     carry both.
 import { assert, assertEquals } from "@std/assert";
 import { REMOTE_ARTIFACT_PATH, renderAssets, renderJson } from "../tools/page_build.ts";
 import type { PageAssets } from "../loomd/page_assets.ts";
@@ -31,11 +33,11 @@ Deno.test("the committed remote artifact is the bytes a fresh build produces", a
 Deno.test("the remote build is the SAME sources with exactly one difference: it asks for the edge's worker", async () => {
   const local = await renderAssets(false);
   const remote = await renderAssets(true);
-  // IT IS NOT THE SAME FILE: the define reaches the bytes at all. A build that ignored `remote` would make
+  // IT IS NOT THE SAME FILE: the choice reaches the bytes at all. A build that ignored `remote` would make
   // the two identical and every claim below vacuously true.
   assert(
     renderJson(local) !== renderJson(remote),
-    "the remote build is byte-identical to the local one: LOOM_REMOTE never reached the client",
+    "the remote build is byte-identical to the local one: the choice of remote.js never reached the client",
   );
   // AND THE DIFFERENCE IS THE ONE THING: the local client must not ask for a service worker it will never
   // have (a loomd serves its own origin and needs no tunnel), and the remote one must, because its requests
@@ -52,6 +54,19 @@ Deno.test("the remote build is the SAME sources with exactly one difference: it 
       remoteJs.includes("serviceWorker"),
       kind +
         ": the remote build does not ask for the edge's worker, so nothing would carry its requests",
+    );
+    // AND NOT JUST THE REGISTRATION: the tunnel itself is a static import of `relay/`, and MEASURED
+    // 2026-10-14 a define (`LOOM_REMOTE`) could NOT keep it out of the local build -- the local session page
+    // went from 81,503 to 143,800 bytes with the branch defined away. `PeerClient` is the name that follows
+    // from getting it wrong, so it is the one asserted rather than the byte count, which moves.
+    assert(
+      !localJs.includes("PeerClient") && !localJs.includes("chacha20poly1305"),
+      kind + ": the LOCAL build carries the tunnel's transport, which a loomd cannot use",
+    );
+    assert(
+      remoteJs.includes("PeerClient"),
+      kind +
+        ": the remote build carries no tunnel, so nothing on this origin could reach the machine",
     );
   }
   // THE SHARED HALF, still shared: the sheet and the library assets are the same bytes in both, because the
