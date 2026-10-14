@@ -219,12 +219,17 @@ Deno.test("the meta names a dropped command, and its value reaches the transcrip
 Deno.test("the meta says what will never arrive, and where to look instead", async () => {
   const { result } = await run([
     js(
-      // WAIT FOR THE LISTENER TO BE BOUND, rather than guessing with a sleep. `Deno.serve` binds
-      // asynchronously, so the 300ms this used to sleep was a bet that the harness would look at the
-      // repl after the port was up -- and when it looked first, `resources` was `[]` and this test failed.
-      // MEASURED 2026-10-14: it failed in 2 of 3 full-suite runs (`gate6`, `gate8`) and passed every time
-      // it was run on its own, which is what a race looks like from outside. `onListen` fires when the
-      // port is bound, so there is nothing left to guess.
+      // WAITING FOR THE LISTENER TO BE BOUND STILL DID NOT FIX THIS TEST, and the note is here so the
+      // next reader does not repeat the guess. MEASURED 2026-10-14: it failed in `gate6`, `gate8` AND the
+      // pre-push gate, and passed on its own every time; replacing the 300ms sleep with `onListen` (a
+      // FACT rather than a duration) did not change that, so the sleep was NOT the mechanism.
+      //
+      // WHAT IS ACTUALLY DIFFERENT FROM THE TEST THAT NEVER FLAKES: that one (`what is still open is
+      // counted once`) calls `repl.run(script, "e1", …)` DIRECTLY and reads the meta it returns; THIS one
+      // goes through `run([js(…), { final: "done" }])` and reads the meta out of the finished rollout
+      // (`metas(result.transcript)`). So the race is somewhere in the rollout fixture's drive between
+      // "the exec settled" and "the meta was composed" -- not in `Deno.serve`. NOT YET FOUND; the next
+      // step is `tests/rollout_fixtures.ts`'s `run`, not this file.
       `await new Promise((bound) => { Deno.serve({ port: 0, onListen: () => bound() }, () => new Response("x")); });` +
         ` return "up";`,
     ),
