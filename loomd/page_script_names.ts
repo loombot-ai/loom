@@ -216,6 +216,11 @@ function join(from: string, spec: string): string {
  */
 const BUILT_WITH = [
   "var LOOM_DEV_ONLY = null;",
+  // THE FOURTH BUILD-TIME NAME, added with the remote client (2026-10-13): `client/remote.js` reads it, and
+  // it is the ONE difference between the two builds. Same reasoning as the three above — and the same
+  // safety: a name that is NOT one of the bundler's defines is still reported, which
+  // `tests/page_script_names_test.ts` proves with a mutation.
+  "var LOOM_REMOTE = null;",
   "var LOOM_DEVICE_PREFIX = null;",
   "var LOOM_DOOR = null;",
 ].join("\n");
