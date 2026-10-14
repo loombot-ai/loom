@@ -30,7 +30,7 @@ import { RelayClient, type RelayConnection, type RelayTransport } from "../relay
 import { hkdfKey, runtimeAead } from "../relay/crypto.ts";
 import { deviceSessions } from "../relay/device.ts";
 import { idMismatch } from "../relay/device_url.ts";
-import { loopbackDoor, StreamDoor } from "../relay/door.ts";
+import { loopbackDoor, StreamDoor, type TunnelStamp } from "../relay/door.ts";
 
 /** How often the caller's one timer runs. A second is the granularity of both the heartbeat and the retry. */
 export const RELAY_TICK_MS = 1000;
@@ -103,6 +103,13 @@ export interface StartRelayOptions {
   lease?: string | null;
   /** The port loomd's own door is bound to; a relayed request is handed back to it over loopback. */
   port: number;
+  /**
+   * THE MARK EVERY RELAYED REQUEST CARRIES INTO THAT DOOR (`relay/door.ts` `TunnelStamp`), minted once per
+   * process by `serve.ts` and handed to the routes' own box as well, so the guard and the door cannot
+   * disagree about it. It is the DOOR's to write and nobody else's, which is the whole of why it is a fact
+   * rather than a claim: see `auth.ts` `viaRelay`.
+   */
+  stamp?: TunnelStamp;
   log?: (line: string) => void;
   /** Injected by a test; the real WebSocket otherwise. */
   transport?: RelayTransport;
@@ -157,7 +164,7 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
   const protocols = admissionProtocols(await admissionToken(deviceKey), lease);
   // ONE loopback door, and a StreamDoor for each browser: the door is stateless and shared, while a
   // StreamDoor keeps what it is serving by stream id, and every browser's session numbers its streams again.
-  const loopback = loopbackDoor(opts.port);
+  const loopback = loopbackDoor(opts.port, { stamp: opts.stamp });
   const client = new RelayClient({
     url: opts.config.url,
     transport: opts.transport ?? webSocketTransport(),

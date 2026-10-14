@@ -26,7 +26,8 @@ import { join } from "@std/path";
 import { Registry } from "../loomd/registry.ts";
 import { NonceTable, SessionTable } from "../loomd/sessions.ts";
 import { b64urlEncode } from "../loomd/b64.ts";
-import { noteLoginSuccess } from "../loomd/auth.ts";
+import { noteLoginSuccess, VIA_RELAY_HEADER } from "../loomd/auth.ts";
+import type { RelayBox } from "../loomd/routes.ts";
 import { PairCode } from "../loomd/pair_code.ts";
 import { serveRegistry } from "../loomd/serve.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
@@ -57,6 +58,19 @@ const post = (value: unknown, cookie?: string) => ({
 /** What a request authenticated as one device looks like. */
 const bearer = (cookie: string) => ({ headers: { cookie } });
 
+/** THE MARK A RELAYED REQUEST CARRIES, which the server above holds as its own (`serve.ts` mints one). */
+const MARK = "the-door-s-own-value";
+
+/**
+ * What a request from the PHONE'S OWN BROWSER looks like: the door's mark and NO cookie at all - a phone
+ * holds no keypair, so it can never present a session and is never `who` for these routes.
+ */
+const relayed = (w: World, path: string, init: { method?: string; body?: string } = {}) =>
+  req(w.base, path, {
+    ...init,
+    headers: { "content-type": "application/json", [VIA_RELAY_HEADER]: MARK },
+  });
+
 type World = {
   base: string;
   codes: PairCode;
@@ -64,9 +78,27 @@ type World = {
   sessions: SessionTable;
 };
 
-/** A real server on a real port, with its own HOME, device table and sessions - the harness the door's own
- *  tests use, so the two files cannot disagree about what a server is. */
-async function withServer(fn: (w: World) => Promise<void>): Promise<void> {
+/**
+ * The relay box a LIVE LINK presents to the routes: nothing dials (the link itself is `loomd/relay.ts`'s
+ * subject), and the mark is the value that link's own door stamps on every request it carries.
+ */
+function relayOn(mark: string): RelayBox {
+  return { isOn: () => true, start: () => Promise.resolve(), stop: () => {}, tunnelMark: mark };
+}
+
+/**
+ * A real server on a real port, with its own HOME, device table and sessions - the harness the door's own
+ * tests use, so the two files cannot disagree about what a server is.
+ *
+ * `opts.mark` GIVES THE SERVER A RELAY LINK (2026-10-13): with it, the routes hold a relay box whose
+ * `tunnelMark` is that value, which is what a machine that is dialled into a relay has and what the guard
+ * compares (`auth.ts` `viaRelay`). ABSENT, the server is the one every other test has always had: no relay,
+ * an empty mark, and no way in but a session.
+ */
+async function withServer(
+  fn: (w: World) => Promise<void>,
+  opts: { mark?: string } = {},
+): Promise<void> {
   const root = await Deno.makeTempDir({ prefix: "loomd_devpanel_" });
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
@@ -91,6 +123,7 @@ async function withServer(fn: (w: World) => Promise<void>): Promise<void> {
     devices,
     sessions,
     nonces: new NonceTable(),
+    ...(opts.mark === undefined ? {} : { relay: relayOn(opts.mark) }),
   });
   const port = (server.addr as Deno.NetAddr).port;
   // THE THROTTLE IS PER PROCESS, and this file provokes refusals: reset it on the way in and on the way out.
@@ -854,4 +887,79 @@ Deno.test("devices: a revocation the FILE would not take is a refusal, not a rev
       "the device that pressed it is still signed in",
     );
   });
+});
+
+/**
+ * THE PHONE'S OWN WAY IN, WHICH IS NOT A SESSION (2026-10-13).
+ *
+ * A phone holds NO keypair (`relay/peer/main.ts`: the paste box and its store are gone), so it is never `who`
+ * for these routes: `who` answers undefined for every request it makes. Answering 401 to that is not a
+ * stricter surface - it is the panel sending ITSELF to the door (`web_panel_js.ts` `authedFetch` ->
+ * `leaveForDoor`), ON the page the person is already looking at, which is the failure these two tests exist
+ * to keep fixed. The other way in is the mark this machine's own relay door stamps (`relay/door.ts`), and it
+ * is the SAME value the guard compares - so a guess is still a stranger, and so is a request with no mark.
+ */
+Deno.test("devices: a caller with NO session that came down the relay link is let in, and no row is current", async () => {
+  await withServer(async (w) => {
+    const phone = await pair(w, "iPhone · Safari");
+    // WITHOUT THE MARK it is what it has always been, and a guess is no better.
+    assertEquals((await req(w.base, "/devices")).status, 401, "no mark, no session, no list");
+    assertEquals(
+      (await req(w.base, "/devices", { headers: { [VIA_RELAY_HEADER]: "a-guess" } })).status,
+      401,
+      "a guessed mark is not a way in either",
+    );
+    // WITH IT, the very same request is answered - and it is the ordinary answer, from the same table.
+    const got = await relayed(w, "/devices");
+    assertEquals(got.status, 200, got.body);
+    const answer = JSON.parse(got.body) as ListAnswer;
+    assertEquals(answer.ok, true, "the phone's panel reads this");
+    assertEquals(answer.devices.length, 1, "the device that has paired is listed");
+    assertEquals(answer.live, 1, "and it is live");
+    // NOBODY IS `current`: the caller is a phone, which is not a row in this table. The panel says "which one
+    // is asking" and the honest answer for a phone is that none of them is.
+    assertEquals(rowOf(answer, phone.id).current, false, "a relayed caller is not a row");
+  }, { mark: MARK });
+});
+
+Deno.test("devices: a relayed caller may revoke, and the answer never says it revoked itself", async () => {
+  await withServer(async (w) => {
+    const lost = await pair(w, "the phone that was lost");
+    const other = await pair(w, "the laptop in your hand");
+    // THE ONE A PERSON NEEDS: a phone in your hand, revoking the one you lost.
+    const done = await relayed(w, "/devices/revoke", {
+      method: "POST",
+      body: JSON.stringify({ id: lost.id }),
+    });
+    assertEquals(done.status, 200, done.body);
+    const answer = JSON.parse(done.body) as WriteAnswer & { state: ListAnswer };
+    assertEquals(answer.revoked, 1, "the revocation was recorded");
+    // `you` IS FALSE AND NOT ABSENT, which is what a caller with no row of its own needs to hear: it did not
+    // revoke itself, and its own link is not the thing that just ended.
+    assertEquals(answer.you, false, "the phone is not the device it revoked");
+    assertEquals(
+      rowOf(answer.state, lost.id).live,
+      false,
+      "and the row it revoked is drawn as revoked",
+    );
+    // AND IT TOOK EFFECT AT ONCE: the lost phone is refused by the very next request, the other one is not.
+    assertEquals(
+      // THE BROWSER'S OWN SHAPE, which is what a phone is: `wantsHtml` is what turns the refusal into the door
+      // rather than into a 401 that nothing on a phone could act on.
+      (await req(w.base, "/", { headers: { cookie: lost.cookie, accept: "text/html" } })).status,
+      303,
+      "the lost phone is out",
+    );
+    assertEquals(
+      (await req(w.base, "/", bearer(other.cookie))).status,
+      200,
+      "and yours is still in",
+    );
+    // REVOKE ALL TOO: a caller with no row of its own must not turn the control into a refusal.
+    const all = await relayed(w, "/devices/revoke-all", { method: "POST" });
+    assertEquals(all.status, 200, all.body);
+    const every = JSON.parse(all.body) as WriteAnswer;
+    assertEquals(every.ok, true, "revoke all from the phone works");
+    assertEquals(every.revoked, 1, "and it took the one device that was left");
+  }, { mark: MARK });
 });

@@ -1105,7 +1105,14 @@ function dial(door: Door): void {
 /** The shell may be served at any path (a static host serving one file for every URL), and `/` is the door. */
 function entryPath(): string {
   const here = location.pathname + location.search;
-  return here === "/" || here === "/index.html" || here === "" ? HOME : here;
+  if (here === "/" || here === "/index.html" || here === "") return HOME;
+  // AN ADDRESS THAT NAMES A DEVICE IS THE RELAY'S OWN AND NOT A PAGE. `/<deviceId>` is where a phone
+  // LANDS (the account page's link, and the id is what the ticket is claimed for - `deviceIdInPath`), and
+  // loomd has no route there: framing it asks loomd for a path that does not exist, which is a 404 and not
+  // a panel. The frame is sent to loomd's own home instead, and the address follows the frame (`arrived`
+  // replaceStates to where it landed), so a reload lands on the page rather than on the link again.
+  if (deviceIdInPath(location.pathname) !== null) return HOME;
+  return here;
 }
 
 function describe(err: unknown): string {

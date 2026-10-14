@@ -1,4 +1,4 @@
-/* loom-relay-page-bundle build=a5ab4b8dce370f86 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
+/* loom-relay-page-bundle build=8a91c84fbf7e0034 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
 (() => {
   // relay/protocol.ts
   var PROTOCOL_VERSION = 1;
@@ -3658,7 +3658,7 @@
   };
 
   // relay/peer/build_id.ts
-  var WORKER_BUILD = "a5ab4b8dce370f86";
+  var WORKER_BUILD = "8a91c84fbf7e0034";
 
   // relay/peer/main.ts
   var TICK_MS = 1e3;
@@ -4220,7 +4220,9 @@
   }
   function entryPath() {
     const here = location.pathname + location.search;
-    return here === "/" || here === "/index.html" || here === "" ? HOME : here;
+    if (here === "/" || here === "/index.html" || here === "") return HOME;
+    if (deviceIdInPath(location.pathname) !== null) return HOME;
+    return here;
   }
   function describe3(err) {
     return err instanceof Error ? err.message : String(err);
