@@ -44,9 +44,6 @@ import {
 // read here (this module is the only build-time half) and served by `loomd/page_assets.ts`, which says
 // which page loads it. Carried VERBATIM -- see `KATEX_JS` in that module for why.
 import { KATEX_JS, KATEX_PATH } from "../loomd/web_katex_js.ts";
-// THE ACCOUNT LINE'S HOLE, so the sketch carries a place for it rather than a guess: the state of a
-// machine's account is a request fact and the server writes it in (`page_assets.ts` `servedPage`).
-import { ACCOUNT_SLOT } from "../loomd/account_line.ts";
 // THE TWO CONSTANTS THE CLIENT'S OWN CODE IS BUILT WITH, read from the modules that declare them so the
 // page and the server cannot disagree: the signed message's prefix (`device_auth.ts`, the one place it is
 // declared) and the door the device signs in at (`auth.ts`, `PAIRING_PREFIX`).
@@ -66,7 +63,7 @@ export const REMOTE_ARTIFACT_PATH = new URL("../relay/worker/remote_assets.json"
 
 /** A page as authored, by the kind the server asks for. The home page's directory is a request value. */
 function documents(): Record<PageKind, string> {
-  return { session: PAGE, home: homePage(WORKDIR_SLOT, ACCOUNT_SLOT), settings: settingsPage() };
+  return { session: PAGE, home: homePage(WORKDIR_SLOT), settings: settingsPage() };
 }
 
 /** A document cut at its one style and its one script; the pieces are what lies between. */

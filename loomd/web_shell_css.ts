@@ -579,6 +579,10 @@ main h2 { font-size:var(--fs-ui); letter-spacing:.06em; text-transform:uppercase
    sheet's dim note, which sets no display of its own) and the button is the ordinary .btn, so this rule is
    layout and nothing else. It matches on the home page only, which is the only page that carries the line. */
 #account { display:flex; align-items:center; flex-wrap:wrap; gap:var(--sp-2) }
+/* IN THE SIDEBAR IT IS A COLUMN: the panel is a narrow column, so the sentence and the one
+   button stack instead of fighting for one line. Same block, the width decides the shape. */
+#panel #account { display:grid; justify-items:start; gap:var(--sp-1); padding:var(--sp-2) 0 }
+#panel #account .provnote { margin:0 }
 /* The workspace column starts under the tab row, as the app panel does (see #tabs), and it does so at every
    width: on a phone it is the drawer (the media query below), and a fixed box has to be told where the row
    ends, since nothing in flow can push it. */

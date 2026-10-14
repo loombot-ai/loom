@@ -7,6 +7,7 @@
 // is real modules under client/, and this document carries an empty `<script>` element that
 // `loomd/page_assets.ts` turns into a `<script src>`. web.ts re-exports what this file defines.
 import { SHELL_CSS } from "./web_shell_css.ts";
+import { ACCOUNT_SLOT, accountBlock } from "./account_line.ts";
 import { ICON_LINKS, menuMark } from "./brand_icon.ts";
 // KATEX IS NOT IN THIS DOCUMENT, and that is the change of 2026-10-14. It used to be interpolated into the
 // script below, as a FILE read by `web_katex_js.ts`, and 262 KB of a 340,957-byte script is 262 KB a phone
@@ -92,6 +93,14 @@ ${model}
 <!-- THE ONE LINE THAT KEEPS THE EMPTY STATE LEGIBLE: 'there is no model yet, and a new session needs
      one' is readable WITHOUT pressing anything, and the control above it is where it is fixed. -->
 <p id="provhint" class="provnote" hidden>No model is configured yet, and a new session needs one.</p>
+<!-- THE ACCOUNT: whether THIS MACHINE is signed in, and the one control that changes it. It
+     lives here rather than under the grant sentence because the sidebar is on every page, so the state
+     travels with the person instead of with the one page that happens to have a session. The words are
+     still the SERVER’S (page_assets.ts fills this slot as the page is served), and both controls are
+     forms: a press navigates and the answer is a 303. -->
+<div id="account">
+${accountBlock(ACCOUNT_SLOT)}
+</div>
 <div id="wsbody"><div id="wslist"></div>
 <div id="panelmsg"></div>
 ${openLink}</div></div>`;

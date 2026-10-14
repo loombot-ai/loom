@@ -20,7 +20,6 @@ import { ICON_LINKS, menuMark, navMark } from "./brand_icon.ts";
 // THE ACCOUNT LINE: what this machine is signed in as, and the one control that changes it. Its own small
 // module because the DAEMON fills the same hole in on every request (`page_assets.ts`), and that module may
 // not import this one -- the authored PANEL_JS above would come with it.
-import { accountBlock, type AccountView, SIGNED_OUT } from "./account_line.ts";
 
 // THE SHEET IS NOT HERE: `/` is styled by the same SHELL_CSS the conversation page is (`loomd/web.ts`), so
 // the theme, the panel, the chrome and this page own controls are ONE string. A second sheet is a second
@@ -57,16 +56,15 @@ ${body}</body></html>`;
  * The panel POLLS here, with no current row: this is where you sit while an agent works, and a session
  * going busy has to show without a reload.
  *
- * **AND IT SAYS WHETHER THIS MACHINE IS SIGNED IN** (Xiaohu, 2026-10-12): remote access is what a person
- * comes to this page to understand, and the panel is the only surface a LOCAL browser has. `accountBlock`
- * owns the markup and the words; what arrives here is a view of the machine (`AccountView`), built from the
- * session file and the relay by the server that is answering (`routes.ts`).
- *
- * THE SECOND PARAMETER IS BACKWARD COMPATIBLE ON PURPOSE: a caller that knows nothing about an account
- * (`page_script_names.ts`, a test, a person reading the page) gets `SIGNED_OUT`, and the BUILD passes
- * `ACCOUNT_SLOT` instead of a view, because a sketch is built once and an account is a request fact.
+ * **THE ACCOUNT LINE MOVED TO THE SIDEBAR** (Xiaohu, 2026-10-14): it used to sit under the grant sentence
+ * below, which meant it appeared on the one page that happens to have a session and nowhere else. It is a
+ * fact about THIS MACHINE, so it belongs where the machine's other facts are and where every page has it --
+ * `web_page_html.ts`'s `#panel`, which is the shell all three pages share. `accountBlock` still owns the
+ * markup and the words, and `ACCOUNT_SLOT` is still the hole the daemon fills per request; only its
+ * position changed, and this page no longer carries it (`page_assets.ts` `servedPage` replaces the slot
+ * wherever the shell put it).
  */
-export function homePage(workdir: string, account: AccountView | string = SIGNED_OUT): string {
+export function homePage(workdir: string): string {
   return shell(
     "loom",
     `<!-- THE TOP ROW, and on this page it is the brand and the list control, and NOTHING ELSE: no #where, because there is
@@ -113,9 +111,6 @@ export function homePage(workdir: string, account: AccountView | string = SIGNED
      build -- the same reason the directory above is a slot and not a path. So the words arrive with the
      document, nothing has to run before the paint, and a browser with no script at all still reads the
      truth. BOTH CONTROLS ARE FORMS: a press navigates and the answer is a 303. -->
-<div id="account">
-${accountBlock(account)}
-</div>
 </main>
 <!-- THE BOX IS THE BOTTOM BAR, and it is the SAME bar a session's composer uses: #bar is fixed to the
      bottom, #row is the 900px column centred in it. The place you type the first thing into should be the

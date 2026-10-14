@@ -237,7 +237,15 @@ Deno.test("page assets: the daemon's markup has every element the authored page 
       closeable: false,
     });
     const authored = splitDocument(doc);
-    assertEquals(ids(served), ids(authored.head + authored.between + authored.tail));
+    // THE ACCOUNT BLOCK IS THE ONE THING THE SKETCH CANNOT KNOW: it states whether THIS MACHINE is
+    // signed in, which is a fact of the request (loomd/account_line.ts). So the ids are compared with the
+    // account line held out, and then asserted to be PRESENT in what the daemon serves -- which is the
+    // property this test is actually about: the daemon adds the request's own markup and LOSES nothing the
+    // authored page had. (Before 2026-10-14 the line lived on the home page and the equality held only
+    // because both sides happened to render the signed-out shape.)
+    const rest = (html: string) => ids(html).filter((id) => id !== "acctline");
+    assertEquals(rest(served), rest(authored.head + authored.between + authored.tail));
+    assert(served.includes('id="acctline"'), "the account line is in what the daemon serves");
     assertEquals(served.includes("/w</code>"), kind === "home");
     assert(!served.includes("\u0000"), "the slot is filled");
   }
