@@ -5,10 +5,13 @@
 // **THE CLIENT IS REAL MODULES NOW** (`client/`), and this file BUNDLES them. One entry point per page
 // (`client/pages/{session,home,settings}.ts`) goes to esbuild with `bundle: true`, so a page's script is
 // assembled from a real import graph -- the shared panel, the markdown renderer, the parser it imports
-// from `loom/markdown/parse.js`, and the vendored KaTeX it reaches through `client/katex.ts` -- rather
+// from `loom/markdown/parse.js`, and the vendored KaTeX it reaches through `client/katex.js` -- rather
 // than pasted together out of template literals by this module.
 //
-// WHAT THE MOVE BOUGHT (2026-10-15). The client's code is `deno fmt`ed, `deno lint`ed and `deno check`able;
+// WHAT THE MOVE BOUGHT (2026-10-15). The client's code is `deno fmt`ed and `deno lint`ed, and its NAMES are
+// checked by the page gate; `deno check` is the one checker it is deliberately kept out of (the files are
+// `.js` -- browser JavaScript with DOM globals and no annotations at all -- and `client/README.md` states
+// the measurement behind that). What the move bought besides that:
 // an import naming something that no longer exists is a BUILD FAILURE where it used to be a ReferenceError
 // in a browser; and two modules that existed only to paste strings together are gone
 // (`loomd/web_parser_js.ts`, and `withoutBootLines`/`stripDevOnly` in `loomd/page_boot.ts`, whose two jobs
@@ -248,7 +251,7 @@ async function minifyStyle(source: string): Promise<string> {
  * THE EXPORT STATEMENT IS DROPPED, because these bytes are not a module of their own: they are the top of
  * the pairing page's one `<script type="module">`, and the page's own code follows them in that module, so
  * `var loomDevice` is in scope without being exported -- which is what the `var loomDevice = (function ()`
- * the string used to carry did. `client/device.ts` is the only source of these bytes; the panel imports
+ * the string used to carry did. `client/device.js` is the only source of these bytes; the panel imports
  * the same module, so the two pages cannot drift about what a device signs.
  */
 /**
@@ -268,7 +271,7 @@ export function withoutExports(text: string): string {
 
 export async function inlineDevice(): Promise<string> {
   return withoutExports(
-    await clientBundle({ entry: "client/device.ts", devOnly: false, minify: false }),
+    await clientBundle({ entry: "client/device.js", devOnly: false, minify: false }),
   );
 }
 

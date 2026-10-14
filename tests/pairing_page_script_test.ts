@@ -242,7 +242,7 @@ Deno.test("page: it has no import, and the signed-message prefix is the SERVER'S
   const script = await servedScript();
   // THE PREFIX IS STILL THE SERVER'S OWN CONSTANT, and the two still cannot drift -- by the BUILD now rather
   // than by interpolation (2026-10-15): `tools/page_build.ts` `defines()` reads it out of `device_auth.ts`,
-  // and `client/device.ts` is the ONE module this page and the panel both carry. `var` is the bundler's
+  // and `client/device.js` is the ONE module this page and the panel both carry. `var` is the bundler's
   // spelling of that module's own `const` (it lowers a top-level one), which is why the match allows either.
   assertMatch(
     script,

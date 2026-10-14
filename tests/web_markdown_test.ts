@@ -3,7 +3,7 @@
 // model output, machine and notice lanes).
 //
 // SPLIT 2026-10-10 (board t20261009-223009-ad45): the markdown quarter of the web half of
-// `loomd_disk_history_and_push_test.ts`. The parser is BUNDLED into the page's script (`client/markdown.ts`
+// `loomd_disk_history_and_push_test.ts`. The parser is BUNDLED into the page's script (`client/markdown.js`
 // imports it; `tools/page_build.ts` bundles it), so these drive it through the fake DOM in
 // `fixtures/loomd_page.ts` rather than importing the parser directly.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
@@ -134,7 +134,7 @@ Deno.test("web markdown: bold, italic, strike and links", () => {
 
 /**
  * MARKDOWN STILL RENDERS, through the page's OWN parser -- the one BUNDLED into the page's script
- * (`client/markdown.ts` imports it, and the build carries the module's source in with everything else), not
+ * (`client/markdown.js` imports it, and the build carries the module's source in with everything else), not
  * the module the test rig used to pass in.
  *
  * The bundle puts the parser's source in the page's own scope, so this is the assertion that the result is

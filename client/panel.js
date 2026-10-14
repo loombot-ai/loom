@@ -14,8 +14,8 @@
 // them would overwrite what the page wrote. `boot.ts` is where they are read.
 // deno-lint-ignore-file no-var no-inner-declarations
 // (client/README.md: why these two are off here, and why every other rule is on.)
-import { loomDevice } from "./device.ts";
-import { panelBoot, providerBoot } from "./boot.ts";
+import { loomDevice } from "./device.js";
+import { panelBoot, providerBoot } from "./boot.js";
 
 /** A line in the panel saying what just happened — an archive path, or why a verb did not work. */
 function panelMsg(text, bad) {
@@ -1315,7 +1315,7 @@ export function drawPanel(rows, currentId) {
  * page nothing had asked to redraw.
  *
  * SO A 401 IS ANSWERED WHERE IT HAPPENS: the device signs itself back in, in the background, with the key
- * this browser already holds and the same bytes the pairing page runs (client/device.ts). The
+ * this browser already holds and the same bytes the pairing page runs (client/device.js). The
  * page leaves only when the door is the only thing that can help: no stored key, a challenge the server
  * refused, or a session that is STILL refused after a renewal.
  *
@@ -2978,7 +2978,7 @@ devLoad();
  * home page loads THIS string plus its own picker script, no PAGE_JS, and gets a working list: the control,
  * the drawer, the scrim, Esc, and the one layout rule the CSS is already in.
  *
- * Everything below moved here FROM client/conversation.ts (2026-09-30, unified panels), CUT and not copied, comments
+ * Everything below moved here FROM client/conversation.js (2026-09-30, unified panels), CUT and not copied, comments
  * and all: the conversation page's script was carrying the list's behaviour, which is how / came to have a
  * banner and /a/<id> a drawer for the same list.
  *
@@ -2992,7 +2992,7 @@ devLoad();
  * home page loads THIS string plus its own picker script, no PAGE_JS, and gets a working list: the control,
  * the drawer, the scrim, Esc, and the one layout rule the CSS is already in.
  *
- * Everything below moved here FROM client/conversation.ts (2026-09-30, unified panels), CUT and not copied, comments
+ * Everything below moved here FROM client/conversation.js (2026-09-30, unified panels), CUT and not copied, comments
  * and all: the conversation page's script was carrying the list's behaviour, which is how / came to have a
  * banner and /a/(id) a drawer for the same list.
  *
@@ -3181,7 +3181,7 @@ setDrawer(false);
 // THE COMPOSER: the box (#in) and the bar (#bar), on every page that has one -- the conversation at
 // /a/<id>, and the page with no session yet at /.
 //
-// **WHY IT IS HERE AND NOT IN client/conversation.ts, WHICH IS WHERE IT LIVED UNTIL 2026-10-06.** The conversation
+// **WHY IT IS HERE AND NOT IN client/conversation.js, WHICH IS WHERE IT LIVED UNTIL 2026-10-06.** The conversation
 // page inlines PANEL_JS and PAGE_JS; the picker page inlines PANEL_JS and its own short script and no
 // PAGE_JS at all. So every behaviour written into PAGE_JS was behaviour the picker page did not have, and
 // two of them were reported by Xiaohu: on / the box did not grow when he typed several lines, and what he
@@ -3339,7 +3339,7 @@ function readerWrittenOver() {
   }
 }
 /**
- * THE ONE MOMENT THE READER'S PLACE IS DECIDED, called by the render (client/conversation.ts) as the first frame
+ * THE ONE MOMENT THE READER'S PLACE IS DECIDED, called by the render (client/conversation.js) as the first frame
  * arrives -- the first moment there is anything to decide it against, and the first moment a scroll would
  * have something to scroll through. A NEW DOCUMENT IS THE LIVE EDGE; only a page written over a live one
  * hands the note back to its reader. Called once; later frames are the same document.

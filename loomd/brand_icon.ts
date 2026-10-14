@@ -176,7 +176,7 @@ export const APPLE_TOUCH_URL = "https://loombot.ai/apple-touch-icon.png";
  * button. WHAT SAYS WHAT THE CONTROL IS STAYS ON THE BUTTON, and none of it is decoration: `title` for the
  * mouse, `aria-label` for a screen reader, `aria-controls` for what it operates and `aria-expanded` for its
  * state - the page script keeps the label and the expanded state in step as the list opens and closes
- * (`drawMenu()`, client/panel.ts). The drawing is wrapped `aria-hidden` for the same reason the file's title
+ * (`drawMenu()`, client/panel.js). The drawing is wrapped `aria-hidden` for the same reason the file's title
  * is stripped: a label already says it, and the title named a draft.
  */
 export function menuMark(): string {

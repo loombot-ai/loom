@@ -138,7 +138,7 @@ ${SHELL_CSS}</style></head><body>
        its card, so the card opens on hover AND on keyboard focus (Tab), the way the composer buttons do;
        a native title tooltip could not align the card's columns and truncates on some platforms. -->
   <!-- THE STATUS LINE SAYS SO BEFORE THE SCRIPT DOES. #status ships with the text the page script would write
-       first anyway, and the module overwrites it on its first connection attempt (client/conversation.ts). Two things
+       first anyway, and the module overwrites it on its first connection attempt (client/conversation.js). Two things
        fall out of that, both measured against a real report (an iPhone, 2026-09-30, where the status line was
        missing over a composer that worked perfectly): the row cannot COLLAPSE while the page is loading — an
        empty #status plus a hidden #agents is exactly the state the :has() rule below hides — and a module
@@ -193,7 +193,7 @@ ${SHELL_CSS}</style></head><body>
        spliced by loomd into the index.html it serves (routes.ts, appPageSnippet) and presented by the page
        as ?cred= -- and the session cookie, which only ever worked while the page was SAME-ORIGIN, is not
        an admission for an app's socket at all any more. The panel no longer reads or listens to anything
-       in the app's document either: the app page posts a dismiss message instead (client/conversation.ts). So a
+       in the app's document either: the app page posts a dismiss message instead (client/conversation.js). So a
        page served from ANOTHER ORIGIN is a configuration change rather than a rewrite of every app.
 
        WHAT REMAINS, stated rather than implied. Retained: no top-level navigation (an app cannot move this
@@ -232,7 +232,7 @@ ${SHELL_CSS}</style></head><body>
      point at the page you are standing on. -->
 ${panelHtml('<a class="open" href="/">new session…</a>')}
 <!-- THE SCRIPT ELEMENT IS A SEAM NOW AND NOT A PLACE FOR CODE (2026-10-15). This page's script is a
-     module under client/ (client/pages/session.ts); the build bundles it into /assets/<name>.<hash>.js,
+     module under client/ (client/pages/session.js); the build bundles it into /assets/<name>.<hash>.js,
      and loomd/page_assets.ts replaces this element with a script src that keeps these attributes.
      tools/page_build.ts REFUSES a document that has a script of its own, so this can only ever be the
      empty one: the panel, the composer and this page's own lines are that module's business. -->

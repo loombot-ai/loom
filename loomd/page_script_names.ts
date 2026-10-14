@@ -239,7 +239,7 @@ function scriptBlocks(html: string): { tags: string[]; body: string } {
  *
  * The list is READ FROM THE CODE THAT WRITES THEM, which is what makes taking one away a fault this gate
  * NAMES rather than a rule it stops applying: remove `katex` from `BEFORE` and the tag leaves the document,
- * the declaration leaves this list, and the use of the name in `client/katex.ts` is reported.
+ * the declaration leaves this list, and the use of the name in `client/katex.js` is reported.
  */
 function providedChunks(kind: PageKind | null): ScriptChunk[] {
   const out: ScriptChunk[] = [{
@@ -336,7 +336,7 @@ export async function pages(): Promise<Page[]> {
     // A PAGE THAT BUILDS ITS OWN SCRIPT (/pairing): the modules it carries are the door's, and the rest of
     // the script is read out of the document itself.
     const own = s.kind === null
-      ? [...pageModules("client/device.ts").map(moduleChunk), ...deviceParts(s.at, body, s.from)]
+      ? [...pageModules("client/device.js").map(moduleChunk), ...deviceParts(s.at, body, s.from)]
       : pageModules(ENTRIES[s.kind]).map(moduleChunk);
     const chunks = [...providedChunks(s.kind), ...own];
     // A page can have TWO parts of its own script (the pairing page keeps a prologue before the door's

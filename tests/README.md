@@ -49,7 +49,7 @@ the file is deleted, and no test name was lost: the set of names the suite regis
 **Why `pinned together` stopped being a reason, measured.** This checkout is 143 commits ahead of
 `origin/main`, so `deno task test:changed` selects 114 of 159 test files whatever changes and cannot
 show the reach of anything; the probe below was run in a CLONE whose `origin/main` IS its own HEAD, with
-exactly one file changed. A page-only change (`client/panel.ts`) selected 10 test files and 226
+exactly one file changed. A page-only change (`client/panel.js`) selected 10 test files and 226
 tests, the whole 80-test file among them; after the split the same probe selects 13 files and 213 tests —
 the nine page tests, the four `web_*_test.ts`, and NOT `loomd_disk_history_test.ts`. A registry-only
 change selects 380 tests before and 342 after.

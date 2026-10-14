@@ -147,7 +147,7 @@ ${
       )
     }
 <!-- THE SCRIPT ELEMENT IS A SEAM NOW AND NOT A PLACE FOR CODE (2026-10-15). This page's script is a
-     module under client/ (client/pages/home.ts); the build bundles it into /assets/<name>.<hash>.js,
+     module under client/ (client/pages/home.js); the build bundles it into /assets/<name>.<hash>.js,
      and loomd/page_assets.ts replaces this element with a script src that keeps these attributes.
      tools/page_build.ts REFUSES a document that has a script of its own, so this can only ever be the
      empty one: the panel, the composer and this page's own lines are that module's business. -->

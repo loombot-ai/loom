@@ -894,7 +894,7 @@ Deno.test("devices: a revocation the FILE would not take is a refusal, not a rev
  *
  * A phone holds NO keypair (`relay/peer/main.ts`: the paste box and its store are gone), so it is never `who`
  * for these routes: `who` answers undefined for every request it makes. Answering 401 to that is not a
- * stricter surface - it is the panel sending ITSELF to the door (`client/panel.ts` `authedFetch` ->
+ * stricter surface - it is the panel sending ITSELF to the door (`client/panel.js` `authedFetch` ->
  * `leaveForDoor`), ON the page the person is already looking at, which is the failure these two tests exist
  * to keep fixed. The other way in is the mark this machine's own relay door stamps (`relay/door.ts`), and it
  * is the SAME value the guard compares - so a guess is still a stranger, and so is a request with no mark.

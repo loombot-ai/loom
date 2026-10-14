@@ -249,7 +249,7 @@ export function devicesApi(o: DevicesApiOpts): DevicesApi {
     // reads this list on a phone too, and that phone is authorized by a mark the guard has already
     // accepted rather than by a cookie: it has no row here (a phone holds no keypair), so `me` is undefined
     // for every request it makes, and answering 401 would be the panel sending ITSELF to the door
-    // (`client/panel.ts` `authedFetch` -> `leaveForDoor`) - which is the one failure this whole change
+    // (`client/panel.js` `authedFetch` -> `leaveForDoor`) - which is the one failure this whole change
     // exists to stop. Nothing about the answer changes: no row is marked `current`, because none of them
     // is this caller.
     if (me === undefined && !(o.viaRelay?.(req) ?? false)) return unauthorized();

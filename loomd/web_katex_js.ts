@@ -1,7 +1,7 @@
 // KATEX, A SCRIPT OF ITS OWN AHEAD OF THE SESSION PAGE'S SCRIPT -- and the one library whose OUTPUT is
 // allowed into the DOM.
 //
-// The page's markdown renderer (`client/markdown.ts`) draws model output with textContent and
+// The page's markdown renderer (`client/markdown.js`) draws model output with textContent and
 // createTextNode and never with innerHTML, because what it draws is text a model wrote. Typesetting is the
 // one thing that cannot be done that way: turning LaTeX into MathML is a library's job. So there is exactly
 // ONE door, and only the library's own product walks it -- KaTeX's MathML for a span OUR PARSER delimited

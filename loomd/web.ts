@@ -24,10 +24,10 @@
 // where — plus the public surface the rest of the repo imports. Everything else moved, one seam per file:
 //   `web_items.ts`       the server side: projectRich, welcomeItem, WebBlock, WebItem (re-exported here)
 //   `web_panel_css.ts`   PANEL_CSS, the workspace panel's style
-//   `client/panel.ts`    the workspace panel's script AND the chrome every page needs (the list control,
+//   `client/panel.js`    the workspace panel's script AND the chrome every page needs (the list control,
 //                        the drawer, the scrim, Esc) -- so a page can load it alone: home_page does
-//   `client/conversation.ts`  the conversation page's script: tabs, socket, render loop, composer
-//   `client/markdown.ts`      the markdown DOM output and highlighter, and the REAL import of the shared
+//   `client/conversation.js`  the conversation page's script: tabs, socket, render loop, composer
+//   `client/markdown.js`      the markdown DOM output and highlighter, and the REAL import of the shared
 //                        parser (`loom/markdown/parse.js`) that `tools/page_build.ts` bundles into the
 //                        page, so the page carries its parser instead of fetching one: the route that
 //                        served it is gone, and that request was the only thing on the boot path that

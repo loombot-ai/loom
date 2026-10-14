@@ -5,4 +5,4 @@
 // parser and the vendored library. Where the page used to be `PARSER_JS + PANEL_JS + PAGE_JS` pasted
 // together by a template literal, the graph is now the bundler's to walk (`tools/page_build.ts`), and
 // adding a module to this page means importing it from the module that uses it.
-import "../conversation.ts";
+import "../conversation.js";

@@ -22,7 +22,7 @@ import { clientBundle, withoutExports } from "../tools/page_build.ts";
 const entry = (path: string) => new URL("../" + path, import.meta.url).pathname;
 
 /**
- * THE SESSION PAGE'S SCRIPT: `client/pages/session.ts` and everything it imports -- the panel and its
+ * THE SESSION PAGE'S SCRIPT: `client/pages/session.js` and everything it imports -- the panel and its
  * chrome, the door's own half, the markdown renderer, the parser and the KaTeX reader.
  */
 export const SESSION_JS = await clientBundle({
@@ -32,7 +32,7 @@ export const SESSION_JS = await clientBundle({
 });
 
 /**
- * THE PANEL ALONE (`client/panel.ts`): the chrome every page carries, and none of the conversation.
+ * THE PANEL ALONE (`client/panel.js`): the chrome every page carries, and none of the conversation.
  *
  * ITS EXPORT STATEMENT IS DROPPED (`withoutExports`), because the panel IS a module with exports while a
  * PAGE'S ENTRY POINT has none -- so these are the panel's declarations as a page receives them, which is
@@ -40,7 +40,7 @@ export const SESSION_JS = await clientBundle({
  * (`tools/page_build.ts` `served`), and asserts the same thing about the result.
  */
 export const PANEL_JS = withoutExports(
-  await clientBundle({ entry: entry("client/panel.ts"), devOnly: true, minify: false }),
+  await clientBundle({ entry: entry("client/panel.js"), devOnly: true, minify: false }),
 );
 
 /**
@@ -55,7 +55,7 @@ export const PANEL_JS = withoutExports(
  */
 export const SESSION_SRC = sources(ENTRIES.session);
 
-/** THE HOME PAGE'S MODULE SOURCES, the same concatenation, for the picker's own code (`client/pages/home.ts`). */
+/** THE HOME PAGE'S MODULE SOURCES, the same concatenation, for the picker's own code (`client/pages/home.js`). */
 export const HOME_SRC = sources(ENTRIES.home);
 
 /** A page's modules, concatenated, dependencies first. */
@@ -66,7 +66,7 @@ function sources(entryPoint: string): string {
 }
 
 /**
- * THE NEW-SESSION PAGE'S SCRIPT (`client/pages/home.ts`): the panel, plus the picker's own four things --
+ * THE NEW-SESSION PAGE'S SCRIPT (`client/pages/home.js`): the panel, plus the picker's own four things --
  * what starts a session, the draft slot, the picker's own list. `/settings` is the same panel with a
  * different page around it, and no test drives it alone.
  */

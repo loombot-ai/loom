@@ -11,7 +11,7 @@ import {
   saveDraft,
   setPanelTimer,
   syncBarSpace,
-} from "../panel.ts";
+} from "../panel.js";
 
 // STARTING IS ONE REQUEST: the text, and nothing else. No directory is asked for and none could be used —
 // the row is created in the loomd workdir, and the text is its first request, which is also the name the

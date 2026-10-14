@@ -119,7 +119,7 @@ Deno.test("web status: the context reading is composed like the CLI row, and zer
   // THE PAIR THIS EXISTS FOR: a turn in flight that is RUNNING A COMMAND. `busy` is true and the root's own
   // word is `running` -- the model is not the only thing outstanding (loom/worker/worker.ts) -- so the row
   // must NOT say thinking, which is the narrower word and was the overclaim. MUTANT: compose the word from
-  // `busy` again (client/conversation.ts) and this line reads "thinking… · ctx ..." and fails.
+  // `busy` again (client/conversation.js) and this line reads "thinking… · ctx ..." and fails.
   deliver({
     type: "state",
     items: [],
@@ -703,7 +703,7 @@ Deno.test("web: a result's metadata is its own small row, not text inside the va
  * THE COUNT ITSELF SURVIVES, in the frame (`routes.ts`) as a NUMBER: what reaches a browser, and a
  * screenshot of that browser, cannot be a copy of anything secret - and NOTHING DRAWS IT, which is the
  * property these assertions exist to keep. MUTANTS: give the row an element for it again, or read
- * `msg.refusals` in client/conversation.ts, and this test fails on the first assertion or on the row's parts.
+ * `msg.refusals` in client/conversation.js, and this test fails on the first assertion or on the row's parts.
  */
 Deno.test("web status: the refusal count the frame carries is NOT drawn on the row", () => {
   const { deliver, nodes } = runPage();

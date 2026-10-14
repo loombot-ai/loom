@@ -640,7 +640,7 @@ function fakeDom() {
     return el;
   };
   const byId = new Map<string, El>();
-  // DOCUMENT-LEVEL LISTENERS, because that is where the ONE escape stack lives (client/panel.ts). The fake
+  // DOCUMENT-LEVEL LISTENERS, because that is where the ONE escape stack lives (client/panel.js). The fake
   // has no bubbling of its own, so `fire` runs them the way the browser's bubble phase would - the phase
   // that matters here, since an element's own onkeydown has already run by then.
   const listeners = new Map<string, ((e: unknown) => void)[]>();
@@ -1347,7 +1347,7 @@ Deno.test("panel: the SERVICE MENU is ours — it opens on typing, anchors to th
     return stopped;
   };
   // **ESCAPE IS NOT THE BOX'S OWN KEY ANY MORE** (2026-10-09): the menu is a LAYER on the one escape stack
-  // (client/panel.ts), so what closes it is a keydown on the DOCUMENT -- which is what a browser fires and
+  // (client/panel.js), so what closes it is a keydown on the DOCUMENT -- which is what a browser fires and
   // what this fires. The rank is what keeps the form behind it open, not a stopPropagation.
   const escape = () => rig.fire("keydown", { key: "Escape", preventDefault: () => {} });
 

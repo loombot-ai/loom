@@ -415,7 +415,7 @@ export function safeNext(next: string | null | undefined): string {
  * THE DEVICE'S OWN HALF OF THE DOOR, ONCE, FOR BOTH PAGES THAT NEED IT (2026-10-06).
  *
  * A constant rather than a call at each use site, and ONE SOURCE (2026-10-15): these bytes are the build's
- * output for `client/device.ts` (`loomd/page_assets.ts` `INLINE.device`, from `tools/page_build.ts`
+ * output for `client/device.js` (`loomd/page_assets.ts` `INLINE.device`, from `tools/page_build.ts`
  * `inlineDevice`), and the panel imports that same module -- so the pairing page and the panel cannot
  * drift about what a device signs, which is the whole reason this code has one copy.
  *
@@ -665,7 +665,7 @@ placeholder="code" aria-label="pairing code" spellcheck="false">
 </main>
 <script type="module">
 // THE DEVICE'S OWN HALF OF THE DOOR IS NOT DECLARED HERE (2026-10-06, moved 2026-10-15): it is
-// client/device.ts, built into the bytes interpolated into this page's own module script below - inline,
+// client/device.js, built into the bytes interpolated into this page's own module script below - inline,
 // as every other byte of this page is, because a second thing under the door reachable without a session
 // is what the one-prefix rule forbids. THE PANEL RUNS THE SAME BYTES: its three-second poll meets the same
 // 401 when the session's Max-Age runs out, and it must answer that without leaving the page.
@@ -734,7 +734,7 @@ async function main() {
   digits.addEventListener("keydown", (event) => {
     if (event.key === "Enter") { event.preventDefault(); submit(); }
   });
-  // THE SIGN-IN IS ONE CALL, AND IT IS THE PANEL'S TOO (client/device.ts): read the stored key,
+  // THE SIGN-IN IS ONE CALL, AND IT IS THE PANEL'S TOO (client/device.js): read the stored key,
   // take a nonce, sign it, exchange it for a session. It REPORTS what happened rather than moving a page,
   // which is exactly what lets the panel keep polling on the same answer; HERE the page moves, because
   // somebody opened the door on purpose and the landing is the thing they asked for.

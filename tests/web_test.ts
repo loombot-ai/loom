@@ -149,7 +149,7 @@ Deno.test("web: the parser is IN the page's one file, so the boot path has no re
   //
   // WHAT CHANGED (2026-10-15) IS WHO PUTS IT THERE. It used to be inlined at assembly time out of
   // `loom/markdown/parse.js` by a module whose whole job that was (`loomd/web_parser_js.ts`, deleted);
-  // it is an ordinary import of `client/markdown.ts` now, and the BUNDLER inlines it. The property this
+  // it is an ordinary import of `client/markdown.js` now, and the BUNDLER inlines it. The property this
   // test is about is unchanged, and it is asserted on the same bytes: the code is in the page's file, and
   // there is nothing left for the boot path to fetch.
   const script = SESSION_JS;
@@ -194,7 +194,7 @@ Deno.test("web: a name the page imports that its module does not export is a BUI
   const dir = await Deno.makeTempDir();
   try {
     const probe = dir + "/probe.ts";
-    const target = new URL("../client/panel.ts", import.meta.url).pathname;
+    const target = new URL("../client/panel.js", import.meta.url).pathname;
     await Deno.writeTextFile(
       probe,
       'import { noSuchExport } from "' + target + '";\nnoSuchExport();\n',
@@ -443,10 +443,10 @@ Deno.test("web: a readline kill resizes the input and keeps the undo stack", () 
   );
   // The platform limitation is stated where a reader of the handler will see it, not only in a commit
   // message: Ctrl-W is close-tab on Windows and Linux and was NOT measured there.
-  // THE NOTE IS A COMMENT, so it is asserted where a reader finds it: `client/conversation.ts`. The bytes a
+  // THE NOTE IS A COMMENT, so it is asserted where a reader finds it: `client/conversation.js`. The bytes a
   // browser gets carry no comments at all -- the bundler strips them and the minifier would anyway.
   const source = Deno.readTextFileSync(
-    new URL("../client/conversation.ts", import.meta.url),
+    new URL("../client/conversation.js", import.meta.url),
   );
   assertStringIncludes(source, "macOS", "the comment says which platform this was measured on");
 });
@@ -1124,7 +1124,7 @@ Deno.test("web: the lifecycle verbs are behind one trigger, a disabled one LOOKS
  * What it used to guard was #send and its four states -- hover, active, focus-visible and disabled --
  * because #stop shipped disabled and looked exactly like #send. #stop left the composer for the workspace's
  * ⋯ menu on 2026-09-29, and #send followed it out on 2026-09-30: Enter is the only path now (inp.onkeydown
- * in client/conversation.ts, which also refuses an IME's own Enter), so a #send rule -- or the button:enabled:hover
+ * in client/conversation.js, which also refuses an IME's own Enter), so a #send rule -- or the button:enabled:hover
  * rule written for the weight #send needed -- would be styling for a control that is not served.
  *
  * What survives, and is worth keeping, is the GENERIC disabled rule: the panel's own action buttons are
@@ -1391,7 +1391,7 @@ Deno.test("web: who wrote it is the FIELD — a human typing [loom] is you, stdo
  *
  * What this used to guard was the ICON button the composer carried from 2026-09-29 -- one glyph, aria-label
  * "Send", the Enter hint in its title. The decision that replaced it is that there is no control left to
- * name: Enter sends and Shift+Enter makes a line (inp.onkeydown in client/conversation.ts, which also
+ * name: Enter sends and Shift+Enter makes a line (inp.onkeydown in client/conversation.js, which also
  * refuses an IME's own Enter), and the hint lives in the placeholder, which is the only place left to say it.
  *
  * It is guarded HERE rather than in the stylesheet test because this is markup: a button that came back
@@ -1442,8 +1442,8 @@ Deno.test("web: the temporary #diag line is gone from all four places it lived i
   // THE DIAGNOSTIC LINE was the 2026-10-09 instrumentation for the phone's relay jump -- a phone has no
   // console, so the reading had to be on the screen. What it existed to tell apart is fixed and deployed
   // (document-open-keeps-the-module-map), and its own block named what to delete with it: the div in
-  // web_page_html.ts, the rules in web_shell_css.ts, the block in the panel's script (client/panel.ts) and
-  // its call sites in the conversation's (client/conversation.ts). This test is what keeps it deleted, over the RENDERED page, because a half-removal (a call
+  // web_page_html.ts, the rules in web_shell_css.ts, the block in the panel's script (client/panel.js) and
+  // its call sites in the conversation's (client/conversation.js). This test is what keeps it deleted, over the RENDERED page, because a half-removal (a call
   // site left behind, a selector matching nothing) is exactly the shape a four-place delete invites.
   assert(!PAGE.includes('id="diag"'), "no diagnostics div in the status row");
   assert(!PAGE.includes("diagJump"), "and no call site left in the script");
@@ -1741,7 +1741,7 @@ Deno.test("a tool result cannot carry control sequences into the page", () => {
   assertStringIncludes(SESSION_JS, "[0-9;?]*[A-Za-z]");
   // THE LAST ONE IS A COMMENT, so it is asserted where a reader finds it (the bundle carries no comments).
   assertStringIncludes(
-    Deno.readTextFileSync(new URL("../client/conversation.ts", import.meta.url)),
+    Deno.readTextFileSync(new URL("../client/conversation.js", import.meta.url)),
     "but NOT newline and tab",
   );
 });

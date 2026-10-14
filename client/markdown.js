@@ -1,5 +1,5 @@
 // THE PAGE'S MARKDOWN DOM OUTPUT AND CODE HIGHLIGHTER, as a MODULE (2026-10-15; it was a fragment
-// interpolated into the page's script by `client/conversation.ts`).
+// interpolated into the page's script by `client/conversation.js`).
 //
 // **IT PARSES NOTHING.** `../loom/markdown/parse.js` is the one parser -- the CLI, the file viewer and
 // this page all import the same file, so a markdown bug is still fixed in one place -- and the import
@@ -22,8 +22,8 @@
 // deno-lint-ignore-file no-var no-inner-declarations
 // (client/README.md: why these two are off here, and why every other rule is on.)
 import { parse } from "../loom/markdown/parse.js";
-import { katexLib } from "./katex.ts";
-import { base } from "./panel.ts";
+import { katexLib } from "./katex.js";
+import { base } from "./panel.js";
 
 // ---- Code blocks and syntax highlighting -------------------------------------------------------
 //
@@ -396,7 +396,8 @@ function mathEl(tag, latex, display) {
 // **textContent and createTextNode only.** Every string in the tree is model output; nothing below builds
 // markup from it. A link becomes an anchor only for http(s) — anything else (javascript:, data:, a relative
 // path) is drawn as its own source text, so the one injection a DOM renderer can still let through is shut.
-import { parse } from "../loom/markdown/parse.js";
+// (THE PARSER IS IMPORTED ONCE, at the top: a second binding of the same name is a SyntaxError in a real
+// module, and esbuild only tolerated it while this file was spelled `.ts`.)
 
 // Inlines -> nodes. Adjacent text and soft breaks become ONE text node (a break is a newline, kept by the
 // page's pre-wrap), so a paragraph reads as the text it was rather than as fragments.

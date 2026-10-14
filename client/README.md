@@ -6,8 +6,9 @@ inside `loomd/*.ts` (`web_panel_js.ts`, `web_page_js.ts`, `web_parser_js.ts`, `d
 see inside it at all. Written here instead:
 
 - a name a page uses but does not import is a **build** failure, not a `ReferenceError` in a browser;
-- `deno fmt`, `deno lint` and `deno check` read the code itself, and so does the page-script gate
-  (`loomd/page_script_names.ts`), over these files;
+- `deno fmt` and `deno lint` read the code itself, and so does the page-script gate
+  (`loomd/page_script_names.ts`) — see "Why these files are `.js`" for the ONE check that deliberately
+  does not;
 - the parser is a real import of `loom/markdown/parse.js`, so there is no hand-kept list of its exports to
   keep in step (it was `loomd/web_parser_js.ts`'s whole job, and the reason that file is gone).
 
@@ -24,13 +25,13 @@ edit here that is not followed by a build fails the suite with "the artifact is 
 
 | file                               | what it is                                                                                                                                            |
 | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `device.ts`                        | the door's own half: the keypair, the signed message, the signed request. The panel imports it; `/pairing` carries the same bytes INLINE (see below). |
-| `panel.ts`                         | the chrome every page has — the session rows, the drawer, the scrim, the Esc stack, the poll, the model section — and the first paint.                |
-| `conversation.ts`                  | the conversation page: the composer, the transcript renderer, the socket.                                                                             |
-| `markdown.ts`                      | the markdown renderer, over `loom/markdown/parse.js`.                                                                                                 |
-| `boot.ts`                          | reads `PANEL_BOOT` / `PROVIDER_BOOT`, the two values the SERVER writes into the document ahead of this script.                                        |
-| `katex.ts`                         | reads the vendored KaTeX, which the document loads as its own file ahead of the page.                                                                 |
-| `pages/{session,home,settings}.ts` | the ENTRY POINTS: one per page, named by `ENTRIES` in `loomd/page_assets.ts`, which the builder and the gate both read.                               |
+| `device.js`                        | the door's own half: the keypair, the signed message, the signed request. The panel imports it; `/pairing` carries the same bytes INLINE (see below). |
+| `panel.js`                         | the chrome every page has — the session rows, the drawer, the scrim, the Esc stack, the poll, the model section — and the first paint.                |
+| `conversation.js`                  | the conversation page: the composer, the transcript renderer, the socket.                                                                             |
+| `markdown.js`                      | the markdown renderer, over `loom/markdown/parse.js`.                                                                                                 |
+| `boot.js`                          | reads `PANEL_BOOT` / `PROVIDER_BOOT`, the two values the SERVER writes into the document ahead of this script.                                        |
+| `katex.js`                         | reads the vendored KaTeX, which the document loads as its own file ahead of the page.                                                                 |
+| `pages/{session,home,settings}.js` | the ENTRY POINTS: one per page, named by `ENTRIES` in `loomd/page_assets.ts`, which the builder and the gate both read.                               |
 
 ## What is deliberately NOT here
 
@@ -43,10 +44,51 @@ edit here that is not followed by a build fails the suite with "the artifact is 
   FREE, so the page-script gate can still see the dependency and name the vendor file whose absence breaks
   the page.
 
+## Why these files are `.js`, and which check that turns off
+
+**They are browser JavaScript, and `.ts` was a claim about them that was not true.** Nothing here is typed:
+the DOM globals are the browser's, the parameters and the ~190 `var`s have no annotations, and the code was
+lifted out of strings rather than written under a checker.
+
+That claim cost the merged tree a red gate. `deno check` reads a `.ts` file as TypeScript, and
+`tools/test_changed.ts` type-checks every changed `.ts` file, so the client arrived in that bucket and
+reported **663 errors**: 203 `Cannot find name 'document'` (there is no DOM lib in `deno.json`), 308
+implicit-`any` parameters, variables and arrays, 80 "property does not exist on this element's type", 23
+undeclared names (the two `*_BOOT` lines the server writes, and `katex`), plus duplicates and arity
+mismatches.
+
+**A config was measured, and it is not enough.** A nested `client/deno.json` is IGNORED until the root
+declares it as a workspace member; with `"workspace": ["client"]` and `lib: ["dom", …]`, `strict: false`,
+`noImplicitAny: false`, the count falls to **137** — and those 137 are real: each wants an annotation like
+`/** @type {HTMLInputElement} */` at the access site. That is retyping lifted code at ~137 places, the same
+risk (and the same reason) the `var`s above were left alone. Making this directory pass `deno check` is a
+decision of its own, with its own evidence; it is not part of moving the code.
+
+**So the extension says what the files are.** `deno check` reports nothing for a `.js` file — measured, and
+by design rather than by accident: a scratch `.js` with `document.title` and an implicit-`any` parameter
+passes silently, while the same text in a `.ts` fails. This is the one check not applied to this directory,
+and it is written down here rather than left to a list of exemptions that nothing enforces. (The alternative
+— keep `.ts` and exclude `client/` in `tools/test_changed.ts` — was rejected for that reason: it leaves a
+`.ts` file that fails the moment somebody runs `deno check` on it by hand.)
+
+**What DOES still read these files, and each one is on:**
+
+| check                                  | how                                                                                                                                                                                                                                                                                      |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deno fmt --check`                     | every file here, like every other source file (`client/` is not in `deno.json`'s `fmt.exclude`)                                                                                                                                                                                          |
+| `deno lint`                            | every file here, with the per-file pragmas below honoured                                                                                                                                                                                                                                |
+| `loomd/page_script_names.ts`           | the check that actually describes browser code: each module's source is written into a temp file with `/// <reference lib="dom" />` and the build constants declared, and every name that does not resolve is a finding — 15 pieces, 356 declared names, 74 cross-references, 0 findings |
+| `tests/page_script.ts` + the page rigs | the real bundles are EXECUTED against a fake DOM in the suite                                                                                                                                                                                                                            |
+
+**AND THE `.js` PARSE IS STRICTER, WHICH FOUND A BUG.** `client/markdown.js` imported `parse` twice (once at
+the top, once before the markdown section). TypeScript's parser tolerated it — it was two of the 663 above,
+reported as `TS2300` — and esbuild's TypeScript loader accepted it and bundled the page anyway. As `.js` both
+refuse it, and the duplicate is gone.
+
 ## Why the lint pragmas
 
 Every file carries `// deno-lint-ignore-file no-var no-inner-declarations` (and `no-control-regex` in
-`conversation.ts`, for regexes that match control characters). **They are a record of debt, not a decision
+`conversation.js`, for regexes that match control characters). **They are a record of debt, not a decision
 about style.** The code was lifted out of the strings mechanically and changed by hand only where module
 semantics forced it (imports and exports; `panelTimer`/`panelTurn` became setters, because an imported
 binding cannot be assigned to). `var` is function-scoped and hoisted where it stands, and some of this code
@@ -57,10 +99,10 @@ the code. Count them as a to-do list, not as a rule this directory follows.
 
 1. **`PANEL_BOOT` / `PROVIDER_BOOT`** are read here, never declared: the server writes the lines into the
    document AHEAD of the script (`loomd/page_boot.ts`, `page_assets.ts` `servedPage`), and a module that
-   declared them would overwrite what the page wrote. `boot.ts` is the one reader.
-2. **`/pairing` carries `device.ts` inline.** That page is answered before a session exists, and everything
+   declared them would overwrite what the page wrote. `boot.js` is the one reader.
+2. **`/pairing` carries `device.js` inline.** That page is answered before a session exists, and everything
    under `/assets/` is behind the same door as the pages — so a `<script src>` there would be a 401 on the
-   one page that opens the door. The bytes are the build's output for `device.ts`
+   one page that opens the door. The bytes are the build's output for `device.js`
    (`tools/page_build.ts` `inlineDevice`, into `loomd/page_assets.json` as `INLINE.device`), written into
    that page's own module script by `loomd/auth.ts`.
 

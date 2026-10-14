@@ -76,7 +76,7 @@ function fakeDom() {
     /** Attributes, because the collapse is one attribute on the panel and aria-expanded is another. */
     setAttribute: (k: string, v: string) => void;
     getAttribute: (k: string) => string | null;
-    /** On <body>: where the list's drawer and column state live (`client/panel.ts`), as in the real DOM. */
+    /** On <body>: where the list's drawer and column state live (`client/panel.js`), as in the real DOM. */
     dataset: Record<string, string>;
     /**
      * What a browser would answer for this element's box, and ZERO unless a test sets it. Nothing here is
@@ -101,7 +101,7 @@ function fakeDom() {
     // copy every poll. A fake that cannot reproduce that could not have caught it.
     let own = "";
     // `href` IS AN ATTRIBUTE IN A REAL DOM: assigning the property sets the content attribute, and the
-    // panel's link walk reads that attribute back (`getAttribute("href")`, client/panel.ts) to tell "you chose
+    // panel's link walk reads that attribute back (`getAttribute("href")`, client/panel.js) to tell "you chose
     // a workspace" from "you pressed the row's dots". A plain field would make the walk find nothing and the
     // drawer never close -- which is what the test below found.
     let hrefValue = "";
@@ -1015,7 +1015,7 @@ Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR and S
   // that keeps refusing it.
   //
   // **THIS IS THE CASE WHERE THERE IS NOTHING TO SIGN WITH** (2026-10-06). A 401 is no longer a logout: the
-  // panel renews the session with the device key this browser holds (client/device.ts) and stays
+  // panel renews the session with the device key this browser holds (client/device.js) and stays
   // where it is. The door is what is left when that is impossible, and this browser holds no key at all -
   // the empty device store passed below is what makes that the case under test rather than a guess about
   // Deno's own indexedDB global. The device case and the refused case are the three tests at the end of
@@ -1252,7 +1252,7 @@ Deno.test("panel: PANEL_JS alone is a working list — ☰ works the drawer, and
   // scrim, the link walk, Esc -- has to live in the panel's script. This used to be the BANNER's test: the
   // banner was the home page's only way into the list, and this is the control that replaced it on BOTH pages.
   //
-  // WOULD BREAK: the chrome left behind in client/conversation.ts (nothing here would fire -- this runs PANEL_JS
+  // WOULD BREAK: the chrome left behind in client/conversation.js (nothing here would fire -- this runs PANEL_JS
   // alone); a control that does not write body data-drawer (the CSS never uncovers the drawer); aria-expanded
   // or the label not following the state (drawn but not announced); the scrim, the link walk or Esc dropped,
   // which is a drawer you cannot get out of.
@@ -1657,7 +1657,7 @@ function control(getRow: () => ActEl, label: string) {
  * naming neither the row nor the reason.
  *
  * THE IDENTITY IS ON THE NODE: every control in a row carries `data-focus="<session id> …"`
- * (`client/panel.ts`), and the ⋯ trigger's is `"<id> dots"`. No redraw and no reordering can move that.
+ * (`client/panel.js`), and the ⋯ trigger's is `"<id> dots"`. No redraw and no reordering can move that.
  *
  * It fails LOUD when no row carries the id: which id was asked for, and which ids the panel IS showing.
  */
@@ -1705,7 +1705,7 @@ function offeredInMenu(getRow: () => ActEl): string {
  * WAIT FOR THE EFFECT, NOT FOR THE CLOCK (2026-10-09).
  *
  * `onclick` CANNOT be awaited for the panel's round trip: the shipped handler calls `runPanelVerb(...)`
- * and drops its promise (`client/panel.ts:504`), so a press is followed by a fixed `setTimeout(…, 80)`
+ * and drops its promise (`client/panel.js:504`), so a press is followed by a fixed `setTimeout(…, 80)`
  * and the verdict becomes a measurement of THIS MACHINE. MEASURED by putting that constant back to 0: this
  * test fails at `and the page whose agent it was returns to the picker` in 95ms, on an otherwise idle
  * machine — the same failure the card saw about one run in fifteen. Stopping an agent and deleting a
@@ -2031,7 +2031,7 @@ Deno.test("panel: stopping grays its own control, and goes back to the picker on
     assertEquals(mid.disabled, true, "and cannot be pressed again while it happens");
     await pending;
     // WAIT FOR THE EFFECT, NOT FOR THE CLOCK — the same rule as `until` above, and the second half of this
-    // card's red. `onclick` CANNOT be awaited: `client/panel.ts:504` calls `runPanelVerb(verb, w)` and DROPS
+    // card's red. `onclick` CANNOT be awaited: `client/panel.js:504` calls `runPanelVerb(verb, w)` and DROPS
     // its promise, so the press returns at the handler's first `await` and the fixed 80ms that used to be
     // here measured THIS MACHINE. MEASURED 2026-10-09, whole-file runs eight at a time: press-to-message
     // 26/35/104ms (min/median/max of 48) — 80ms reds about three runs in sixty-four, at the assertion below.
@@ -2253,7 +2253,7 @@ Deno.test("panel: a session's NAME cannot close the script tag or break the pars
  */
 Deno.test("the parser's route is GONE, and the page carries its parser instead", async () => {
   // The route existed for exactly ONE caller: the page's own module import. The parser is an import the
-  // BUILD inlines into the page's one script now (`client/markdown.ts` imports it, and
+  // BUILD inlines into the page's one script now (`client/markdown.js` imports it, and
   // `tools/page_build.ts` bundles it), so a request for /markdown/parse.js is a request the page no longer makes -- and a 200 here would be a parser nobody asked for. The record is
   // tracking:page-dies-silently-when-a-request-fails.
   const dir = await Deno.makeTempDir({ prefix: "loomd-mdroute-" });
@@ -2626,7 +2626,7 @@ Deno.test("panel: Escape closes only the TOP layer — the drawer stays open und
   // shown. After: drawer "open", dialog still shown — and with the dialog gone, the same press closes the
   // drawer, which is where the person was standing.
   //
-  // THE RULE, and there is now ONE place that says it (escLayers, client/panel.ts): a press reaches the
+  // THE RULE, and there is now ONE place that says it (escLayers, client/panel.js): a press reaches the
   // TOPMOST open layer and NOTHING BELOW IT. The dialog REFUSES the key — the edit it holds is stored
   // nowhere, so Save and Cancel are the two ways out — and a layer that refuses still TAKES the press,
   // because it is the top. Escaping that means the dialog passing the key down to the drawer, or a listener

@@ -1065,7 +1065,7 @@ Deno.test("page: the frame is sent to the page ONCE and the ticker does not send
  *
  * The ticker compared the address bar with the page on screen and LOADED whenever the two differed. A page
  * moves its OWN address -- loomd's takes a `?panelmsg=` back out of it once it has shown the line
- * (client/panel.ts, panelNoticeFromAddress) -- so the shell fetched the address the page had just stripped
+ * (client/panel.js, panelNoticeFromAddress) -- so the shell fetched the address the page had just stripped
  * and showed the page again, and a document that arrives fresh starts at the top and then goes to the live
  * edge: the history jumped to the end every few seconds, for as long as the two disagreed.
  *

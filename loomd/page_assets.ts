@@ -77,7 +77,7 @@ export interface PageAssets {
   /**
    * SCRIPT TEXT A PAGE CARRIES INLINE, by name, and there is exactly one: `/pairing` is answered before a
    * session exists and every file under /assets is behind the same door as the pages (the 401
-   * `tests/loomd_page_assets_test.ts` checks), so the door's own half -- `client/device.ts`, built by
+   * `tests/loomd_page_assets_test.ts` checks), so the door's own half -- `client/device.js`, built by
    * `tools/page_build.ts` `inlineDevice` -- is written INTO that document's module script by `auth.ts`.
    *
    * The only part of the client that is not a URL: everything else here is a file with a hashed name.
@@ -117,9 +117,9 @@ export const INLINE: Record<string, string> = Object.fromEntries(
  * THIS list, so a page cannot be built from one module and checked over another.
  */
 export const ENTRIES: Record<PageKind, string> = {
-  session: "client/pages/session.ts",
-  home: "client/pages/home.ts",
-  settings: "client/pages/settings.ts",
+  session: "client/pages/session.js",
+  home: "client/pages/home.js",
+  settings: "client/pages/settings.js",
 };
 
 /** Where the files are served; the route in `routes.ts` and the URLs in the documents both come from here. */

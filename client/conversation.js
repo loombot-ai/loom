@@ -37,8 +37,8 @@ import {
   setPanelTimer,
   setPanelTurn,
   syncBarSpace,
-} from "./panel.ts";
-import { NL, textNodes } from "./markdown.ts";
+} from "./panel.js";
+import { NL, textNodes } from "./markdown.js";
 
 // The SESSION this page IS, read off the URL rather than passed in: the server renders one PAGE for every
 // session, so the only thing that distinguishes this tab is its address.
@@ -466,7 +466,7 @@ if (appGrip) {
     };
   };
 }
-// keepFocus LIVES IN client/panel.ts, with the rest of the chrome, because the home page needs it too
+// keepFocus LIVES IN client/panel.js, with the rest of the chrome, because the home page needs it too
 // and loads PANEL_JS alone. The controls below use it, which is the point decision 7 turns on: web.ts inlines
 // PANEL_JS and PAGE_JS into ONE module script, so a name either of them declares is visible to both.
 // (Nothing here runs on the home page -- this is PAGE_JS.)
@@ -515,7 +515,7 @@ if (appMenuBtn) {
 }
 // ESCAPE CLOSES IT and puts the caret back where it was — the composer keeps focus throughout (keepFocus),
 // so there is nothing to restore, only a menu to shut. **AND IT IS A LAYER ON THE ONE ESCAPE STACK**
-// (client/panel.ts, beside the drawer): escLayer and the single listener that reads it belong to PANEL_JS,
+// (client/panel.js, beside the drawer): escLayer and the single listener that reads it belong to PANEL_JS,
 // which runs before this text in the same module script, so the stack is in place by this line. Rank 80 is
 // over the drawer (60) and under the rename dialog (100), which is exactly where this menu paints — it is at
 // the END of the body (see the markup note above) and the dialog is appended after it. The registration is
@@ -607,7 +607,7 @@ const agentsEl = document.getElementById("agents");
 const agentCount = document.getElementById("agentcount");
 const agentCard = document.getElementById("agentcard");
 // Escape closes the card for a keyboard user, who opened it by focusing the count: blur is what closes it.
-// **NOT A LAYER ON THE STACK, AND GUARDED BY IT** (client/panel.ts): this takes no layer down — it gives up
+// **NOT A LAYER ON THE STACK, AND GUARDED BY IT** (client/panel.js): this takes no layer down — it gives up
 // the caret, and the key is here at all only because the CARD is what the keyboard was on. So it asks the
 // stack first: with a layer open the press belongs to that layer, and one press still has one effect. (The
 // card itself paints under everything: it is drawn from #agents by SHELL_CSS, in the page, not over it.)
@@ -1130,7 +1130,7 @@ function remeasureComposer() {
 }
 
 // THE COMPOSER ITSELF IS NOT HERE ANY MORE (2026-10-06): the box, its growth, its draft and the IME rule
-// are in PANEL_JS (client/panel.ts), because BOTH pages inline that string and this one only ever reached
+// are in PANEL_JS (client/panel.js), because BOTH pages inline that string and this one only ever reached
 // the conversation page. inp, log, bar, HERE, atBottom, autoGrow, saveDraft, edited, DRAFT and imeEnter are
 // declared there, above this text and in the same module scope. What stays here is what only a conversation
 // has -- the socket, the chips, the renderer, the app panel -- and the calls into those functions (onFrame,
@@ -1393,7 +1393,7 @@ inp.onkeydown = (e) => {
   // Already at the start: do nothing at all, and in particular do not send.
   if (start < a) killRange(start, a);
 };
-// INTERRUPT lives in this session's ⋯ menu in the list (client/panel.ts turnStopButton) since
+// INTERRUPT lives in this session's ⋯ menu in the list (client/panel.js turnStopButton) since
 // 2026-09-29, when the composer's stop button went to give the input its width. This page lends the panel
 // its socket for it: busy is the last frame's (cleared by onClose), and the interrupt goes by sendNow, so an
 // open socket or nothing. On a phone the drawer closes, so the turn you stopped is what you see; on a

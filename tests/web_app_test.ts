@@ -297,7 +297,7 @@ Deno.test("web: a fold that hides nothing, and a reader who was up, are both lef
 /**
  * **A PAGE WRITTEN OVER ANOTHER KEEPS THE READER'S PLACE; A PAGE THE BROWSER LOADED DOES NOT** (2026-10-10,
  * the 2026-10-09 phone report one load later). The place is kept OUTSIDE the document (sessionStorage,
- * keyed by the page's own name, client/panel.ts) because a page written over another IS a new document: no
+ * keyed by the page's own name, client/panel.js) because a page written over another IS a new document: no
  * scroll position, and a fresh document believes it is at the live edge.
  *
  * BUT A NEW DOCUMENT IS NOT ALWAYS THE SAME READER. The note reads the same whether the BROWSER loaded the
@@ -892,7 +892,7 @@ Deno.test("web: on a phone the list is a drawer that starts closed; the scrim, a
   const m = p.nodes.menu;
   const drawer = () => p.body.dataset.drawer;
   // WHAT THE STORE HELD BEFORE THE DRAWER WAS TOUCHED. It is not empty: the page notes its own load
-  // count and the reader's place in the same Map (client/panel.ts, 2026-10-09). What this test is about
+  // count and the reader's place in the same Map (client/panel.js, 2026-10-09). What this test is about
   // is that the drawer adds NOTHING to it, so the comparison is against this, not against empty.
   const stored = [...store.entries()];
   assertEquals(drawer(), "closed", "a phone starts with the drawer closed");
@@ -1108,7 +1108,7 @@ Deno.test("web app menu: one button names the app, and the menu closes on every 
   assertEquals(label(), "Apps", "with nothing on screen the button goes back to offering the menu");
 
   // ESCAPE, the keyboard exit — and it is the DOCUMENT's, not the window's (2026-10-09): the menu is a layer
-  // on the one escape stack (client/panel.ts escLayers), whose single listener is registered on the document,
+  // on the one escape stack (client/panel.js escLayers), whose single listener is registered on the document,
   // so that is where a browser's keydown meets it. See the next test for what the ranking buys.
   click(nodes.appmenubtn);
   fire("keydown", { key: "Escape" });
@@ -1180,7 +1180,7 @@ Deno.test("web app menu: one button names the app, and the menu closes on every 
  * drawer can be open at once — a tab pressed in the menu switches the app UNDER a drawer that stayed open,
  * which is why the menu is one of the drawer's exits at all — and until this landed ONE press closed BOTH:
  * the app menu's listener was on the window and the drawer's on the document, with no order between them.
- * Both are layers on the one stack now (client/panel.ts escLayers: the menu is PAGE_JS's own row at rank 80,
+ * Both are layers on the one stack now (client/panel.js escLayers: the menu is PAGE_JS's own row at rank 80,
  * the drawer's at 60), and the ranks are paint order — the menu is at the end of the body, over the scrim.
  *
  * MUTANT, confirmed to fail: registering the app menu at a rank UNDER the drawer's, which closes the drawer

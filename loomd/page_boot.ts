@@ -1,6 +1,6 @@
 // THE PER-REQUEST PARTS OF A PAGE SCRIPT: the two lines a document writes AHEAD of a page's file.
 //
-// Its own small module, apart from the client's code (`client/panel.ts`), for the reason it always had:
+// Its own small module, apart from the client's code (`client/panel.js`), for the reason it always had:
 // loomd's server needs these functions on every request, and importing the client's modules from here would
 // put the authored script -- and its prose -- into the daemon, where only what the build produced
 // (`loomd/page_assets.json`) is served.
@@ -10,7 +10,7 @@
 //   `withoutBootLines`  the boot lines used to be MARKER TEXT inside the assembled script, and this cut
 //                       them out before the minifier ran -- because a file that declared
 //                       `var PANEL_BOOT = null` would overwrite what the page had written. The client's
-//                       code does not declare them any more: `client/boot.ts` READS them, and a read cannot
+//                       code does not declare them any more: `client/boot.js` READS them, and a read cannot
 //                       overwrite anything. There is nothing left to cut, so the function and its two
 //                       markers are gone.
 //   `stripDevOnly`      the dev-only region used to be cut out of the text per request, and the daemon had
@@ -23,7 +23,7 @@
 // ending the script element it is written into.
 
 /**
- * THE LINE THE FIRST PAINT IS WRITTEN INTO, spelled once here and once in the client (`client/boot.ts`,
+ * THE LINE THE FIRST PAINT IS WRITTEN INTO, spelled once here and once in the client (`client/boot.js`,
  * which reads it). The two spellings are a contract, and `tests/loomd_page_assets_test.ts` serves a page
  * and reads the line back out of it.
  */
@@ -64,7 +64,7 @@ function scriptSafeJson(value: unknown): string {
 /**
  * THE LINE THE MODEL STATE IS WRITTEN INTO, and the marker is the same trick PANEL_BOOT uses: a line the
  * document carries ahead of the page's file (`tests/web_test.ts` counts script tags, so it is a line and
- * not a second element), which `client/boot.ts` reads.
+ * not a second element), which `client/boot.js` reads.
  */
 const PROVIDER_BOOT = "var PROVIDER_BOOT = null;";
 
@@ -95,7 +95,7 @@ export function providerBootLine(state: unknown): string {
  * THE SAME LINE, PUT IN FRONT OF SCRIPT TEXT THAT CAME FROM SOMEWHERE ELSE, and it is for the RIGS.
  *
  * A page's document writes the line before the page's file, so a fake-DOM rig that runs the page's bytes
- * without its document has to write it too -- and it has to go FIRST: `client/boot.ts` reads the name when
+ * without its document has to write it too -- and it has to go FIRST: `client/boot.js` reads the name when
  * the bundle's body runs, which is the top of the text it is handed.
  *
  * It used to REPLACE a marker line inside the string (`var PROVIDER_BOOT = null;`), which is what

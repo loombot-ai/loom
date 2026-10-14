@@ -13,7 +13,7 @@
 // lands, because a person opened the door on purpose; the panel must not, because a background poll that
 // moves the page is the defect this module exists to remove.
 //
-// **A REAL MODULE NOW (2026-10-15), AND THE IIFE IS GONE WITH THE STRING.** This was `client/device.ts`,
+// **A REAL MODULE NOW (2026-10-15), AND THE IIFE IS GONE WITH THE STRING.** This was `client/device.js`,
 // a `String.raw` literal returned by `deviceSessionScript(door)` and interpolated into each page's own
 // script: the wrapper existed to keep this code's names out of a scope it shared with everything else on
 // the page, and a module HAS that scope, so the wrapper only hid the code from `deno fmt`, `deno lint` and
