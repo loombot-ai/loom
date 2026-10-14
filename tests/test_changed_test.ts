@@ -14,7 +14,7 @@
  * The graph is built ONCE, at module scope: it is the same graph for every assertion here, and it costs a
  * read of ~250 small files.
  */
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import {
   buildGraph,
@@ -306,6 +306,41 @@ Deno.test("a change behind a TYPE edge still selects something: the check bucket
     assert(
       q.run.size + q.check.length > 0,
       f + " selected NOTHING to run and NOTHING to check: a change nobody is told about",
+    );
+  }
+});
+
+Deno.test("the LIVE tests are in NO graph, and run only when NAMED: a key is not consent to spend", () => {
+  // THE LIVENESS IS IN THE NAME (`tests/live/*.ts`, which Deno's discovery pattern does not match), so
+  // they are not nodes here — and a test file that is not a node cannot be selected by anything.
+  const live = (f: string) => f.startsWith("tests/live/");
+  assertEquals(TESTS.filter(live), [], "the scan returned a live test file as a node");
+  // AND THE PROVIDER THEY ARE ABOUT DOES NOT DRAG THEM IN: that file is exactly the one a person edits,
+  // so this is the shape the accident would have.
+  for (const changed of ["loom/providers/anthropic.ts", "loom/providers/openai.ts"]) {
+    const p = plan([changed], GRAPH, TESTS);
+    assertEquals([...p.run.keys()].filter(live), [], changed + " selected a LIVE test to run");
+    assertEquals(p.check.filter(live), [], changed + " selected a LIVE test to type-check");
+  }
+});
+
+Deno.test("deno.json reaches the live tests only from `test:live`, BY NAME", async () => {
+  const cfg = JSON.parse(await Deno.readTextFile(new URL("../deno.json", import.meta.url))) as {
+    tasks: Record<string, string>;
+  };
+  // `test` is untouched — no flag, because `--ignore` REPLACES the config's `exclude` (measured
+  // 2026-10-13: it put `gym/harbor` back into the suite and two container-only fixtures started
+  // failing type-check). The live files carry the exclusion themselves, in their names.
+  assertEquals(
+    cfg.tasks.test,
+    "deno task disk && DENO_JOBS=${DENO_JOBS:-6} deno test -A --parallel",
+  );
+  assertStringIncludes(cfg.tasks["test:live"], "tests/live/anthropic.ts");
+  assertStringIncludes(cfg.tasks["test:live"], "tests/live/openai.ts");
+  for (const f of ["tests/live/anthropic.ts", "tests/live/openai.ts"]) {
+    assert(
+      !/(^|\/)[^/]*_test\.tsx?$/.test(f),
+      f + " matches Deno\u2019s discovery pattern, so the default suite would find and spend",
     );
   }
 });

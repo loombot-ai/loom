@@ -490,6 +490,12 @@ export async function testFiles(root = repoRoot()): Promise<string[]> {
       const rel = dir === "" ? e.name : dir + "/" + e.name;
       if (e.isDirectory) {
         if (!skip.some((p) => rel === p || rel.startsWith(p + "/"))) await walk(rel);
+        // THE LIVE TESTS ARE NOT NODES, AND THE MECHANISM IS THE NAME (2026-10-13): they are
+        // `tests/live/*.ts`, which Deno's discovery pattern does not match, so the suite never finds
+        // them — and `deno task test:live` runs them by name, which discovery has no say in. Measured
+        // that afternoon: `deno test -A <path>` ran a file a directory scan had skipped, and the scan
+        // never saw it. A key in the environment is not consent to spend, so no rule here needs to
+        // keep them out: a rule that can never fire is worse than none.
       } else if (e.isFile && TEST_FILE.test(e.name)) out.push(rel);
     }
   };
