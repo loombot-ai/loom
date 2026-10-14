@@ -51,10 +51,29 @@ export interface Skeleton {
   tail: string;
 }
 
+/**
+ * A FILE A PAGE LOADS BEFORE ITS OWN SCRIPT: the bytes, and the repo file they are built from.
+ *
+ * `source` is carried here rather than written into the page builders because it is a fact about the BUILD:
+ * it is what a reader of the artifact, and a failure in `page_script_names.ts`, should be told to open.
+ */
+export interface LibAsset {
+  /** The path in the repo the bytes come from, which is also what a failure names. */
+  source: string;
+  asset: Asset;
+}
+
 /** What `tools/page_build.ts` writes and this file reads. */
 export interface PageAssets {
   css: Asset;
   scripts: Record<PageKind, { dev: Asset; release: Asset }>;
+  /**
+   * THE LIBRARIES A PAGE LOADS BESIDE ITS OWN SCRIPT, by name -- `BEFORE` below says which page wants
+   * which. They are built like the pages are and served from the same hashed URLs, and they are the reason
+   * a page's own script no longer carries someone else's bytes: editing the page does not change these, and
+   * a new library does not change the page.
+   */
+  libs: Record<string, LibAsset>;
   pages: Record<PageKind, Skeleton>;
 }
 
@@ -62,6 +81,17 @@ export interface PageAssets {
 export const WORKDIR_SLOT = "\u0000workdir\u0000";
 
 const ASSETS = ARTIFACT as PageAssets;
+
+/**
+ * THE ARTIFACT'S LIBRARIES, and the one field that may be absent: an artifact built before there were any
+ * (a stale `page_assets.json`) has no `libs`. Absence is not repaired here -- what is not in the artifact
+ * is not a file this daemon can serve, and pretending otherwise is how a 404 becomes a mystery -- and it is
+ * not fatal either: the document loads nothing, the page degrades to the LaTeX source on screen, and the
+ * page-script gate names the use of the name (`scriptsBefore` below). It is also what lets the BUILD import
+ * this module: `tools/page_build.ts` writes the artifact, and it reads `PageAssets` and `WORKDIR_SLOT` from
+ * here.
+ */
+const LIBS: Record<string, LibAsset> = ASSETS.libs ?? {};
 
 /** Where the files are served; the route in `routes.ts` and the URLs in the documents both come from here. */
 export const ASSET_PREFIX = "/assets/";
@@ -83,6 +113,66 @@ for (const [kind, variants] of Object.entries(ASSETS.scripts)) {
       text: asset.text,
     });
   }
+}
+for (const [name, lib] of Object.entries(LIBS)) {
+  FILES.set(assetPath(name, lib.asset, "js"), {
+    type: "text/javascript; charset=utf-8",
+    text: lib.asset.text,
+  });
+}
+
+/**
+ * WHAT EACH PAGE LOADS BEFORE ITS OWN SCRIPT, by name.
+ *
+ * This is the one fact a page's own bytes cannot supply, and it is written here because it is a decision
+ * and not a derivation: the session page's script typesets maths with KaTeX, so its document loads that
+ * file ahead of the script.
+ *
+ * THE ORDER IS WHY IT IS A `<script src>` AND NOT AN IMPORT. The page's script is a MODULE, which the
+ * browser runs only after the document is parsed; a classic script with a src runs as soon as it arrives,
+ * so one written first in the document has always run first, and `katex` is defined by the time the page's
+ * script reads it. An import would be a request on the boot path instead, which is the failure
+ * `web_parser_js.ts` exists to remove: one failed fetch and the page looks perfect and does nothing.
+ *
+ * TWO READERS, ONE LIST. `servedPage` writes the tags from it, and `loomd/page_script_names.ts` -- the gate
+ * on the page scripts -- asks the same list what each page's script is preceded by, so a name the library
+ * declares resolves instead of being reported missing. There is no second list to drift: take a name off
+ * here and the tag leaves the document, the declaration leaves the gate's input, and the gate names the use
+ * of it. `tests/page_script_names_test.ts` proves that by taking it away.
+ */
+const BEFORE: Record<PageKind, string[]> = { session: ["katex"], home: [], settings: [] };
+
+/** One file a page loads before its own script: the URL a document names, and the bytes at it. */
+export interface PreScript {
+  name: string;
+  url: string;
+  /** Where in the repo the bytes come from (`LibAsset.source`), which a failure names. */
+  source: string;
+  text: string;
+}
+
+const PRE_SCRIPTS = new Map<PageKind, PreScript[]>(
+  (Object.keys(BEFORE) as PageKind[]).map((kind) => [
+    kind,
+    BEFORE[kind].flatMap((name) => {
+      const lib = LIBS[name];
+      // A NAME THE ARTIFACT HAS NO FILE FOR IS SKIPPED RATHER THAN INVENTED: the document then names no
+      // such script and the page-script gate reports the use of the name, which is the loud half and the
+      // only honest one. `tests/page_script_names_test.ts` proves it by taking the library away.
+      if (lib === undefined) return [];
+      return [{
+        name,
+        url: assetPath(name, lib.asset, "js"),
+        source: lib.source,
+        text: lib.asset.text,
+      }];
+    }),
+  ]),
+);
+
+/** The scripts a page's own script is preceded by, in the order the document writes them. */
+export function scriptsBefore(kind: PageKind): PreScript[] {
+  return PRE_SCRIPTS.get(kind) ?? [];
 }
 
 /**
@@ -161,6 +251,14 @@ export function servedPage(o: ServeOptions): string {
   const between = named.replace(ACCOUNT_SLOT, () => accountBlock(o.account ?? SIGNED_OUT));
   const link = '<link rel="stylesheet" href="' + assetPath("shell", ASSETS.css, "css") + '">';
   const src = ' src="' + assetPath(o.kind, script, "js") + '" onerror="loomScriptFailed(this)">';
+  // THE LIBRARIES, AHEAD OF THE PAGE'S SCRIPT (`BEFORE` above says which and why the order is load-bearing)
+  // and with NO onerror of their own: SCRIPT_FAILED is a sentence for a page that does nothing and says
+  // nothing, and a library that does not arrive is not that -- the math path draws the LaTeX source
+  // instead, so a red 'could not load its script' banner over a page that works would be a lie.
+  const before = scriptsBefore(o.kind)
+    .map((s) => '<script src="' + s.url + '"></script>')
+    .join("");
   return skeleton.head + link + between + "<script>\n" + boot + SCRIPT_FAILED + "</script>" +
+    before +
     skeleton.open.slice(0, -1) + src + "</script>" + skeleton.tail;
 }

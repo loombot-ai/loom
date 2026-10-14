@@ -21,6 +21,10 @@ import { PAGE } from "../loomd/web_page_html.ts";
 import { homePage } from "../loomd/home_page.ts";
 import { settingsPage } from "../loomd/settings_page.ts";
 import { stripDevOnly, withoutBootLines } from "../loomd/page_boot.ts";
+// THE ONE LIBRARY A PAGE LOADS BESIDE ITS OWN SCRIPT, built into the artifact as a file of its own: it is
+// read here (this module is the only build-time half) and served by `loomd/page_assets.ts`, which says
+// which page loads it. Carried VERBATIM -- see `KATEX_JS` in that module for why.
+import { KATEX_JS, KATEX_PATH } from "../loomd/web_katex_js.ts";
 // THE ACCOUNT LINE'S HOLE, so the sketch carries a place for it rather than a guess: the state of a
 // machine's account is a request fact and the server writes it in (`page_assets.ts` `servedPage`).
 import { ACCOUNT_SLOT } from "../loomd/account_line.ts";
@@ -170,6 +174,11 @@ export async function renderAssets(): Promise<PageAssets> {
   return {
     css: await asset(await minifyStyle(css ?? "")),
     scripts: scripts as PageAssets["scripts"],
+    // NOT RUN THROUGH THE MINIFIER, unlike everything else here: it is minified upstream already, esbuild
+    // over it measured 500 bytes off 273,144 and would strip the line that names the version, and passing
+    // it through unchanged is what makes the artifact, the page-script gate, the fake-DOM rig and the
+    // browser read the same bytes. `web_katex_js.ts` argues it where the bytes are built.
+    libs: { katex: { source: KATEX_PATH, asset: await asset(KATEX_JS) } },
     pages: pages as PageAssets["pages"],
   };
 }
@@ -185,8 +194,9 @@ if (import.meta.main) {
   const sizes = Object.entries(assets.scripts).map(([kind, v]) =>
     kind + " " + v.release.text.length + "/" + v.dev.text.length
   );
+  const libs = Object.entries(assets.libs).map(([name, l]) => name + " " + l.asset.text.length);
   console.log(
     "loomd/page_assets.json: css " + assets.css.text.length + ", js (release/dev) " +
-      sizes.join(", "),
+      sizes.join(", ") + ", libs " + libs.join(", "),
   );
 }

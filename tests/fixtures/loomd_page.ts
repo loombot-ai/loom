@@ -10,9 +10,10 @@
 // `settled`, `pasteFiles`, `openMenu`, `panelRowEl`, `byClass`, `renderAs`, `mdHtml`). Every web test
 // file imports this one; nothing here imports the registry fixture.
 import { PAGE } from "../../loomd/web.ts";
-// THE BYTES OF THE LIBRARY THE PAGE CARRIES, for the one test that has to take them away again: the math
-// path declares `katex` in that chunk, and `noKatex` below removes the chunk rather than leaving a name out.
-import { KATEX_SOURCE } from "../../loomd/web_katex_js.ts";
+// THE BYTES OF THE LIBRARY THE PAGE IS SERVED BESIDE, for the one test that has to take them away again: the
+// page's script uses the name `katex` and no longer declares it, and `noKatex` below leaves that name
+// declared by nothing -- which is the page a browser is in when that file does not arrive.
+import { KATEX_JS } from "../../loomd/web_katex_js.ts";
 import { PAGE_SCRIPT, withoutImports } from ".././page_script.ts";
 import { assert } from "@std/assert";
 
@@ -440,16 +441,23 @@ export function runPage(
   let tick: (() => void) | null = null;
   const m = PAGE.match(PAGE_SCRIPT);
   assert(m, "the page has a script block");
-  // WHAT THE RIG COMPILES, and `noKatex` is refused rather than ignored when there is nothing to cut: a
-  // `replace` that quietly matched nothing would leave the no-KaTeX test passing for the wrong reason.
+  // WHAT THE RIG COMPILES: the page's own script, and -- unless `noKatex` -- the file loomd serves AHEAD of
+  // it, run first in the same scope. In a browser they are two scripts of one document, which share one
+  // global; here they are two pieces of one function body, which shares one scope. The library's last line
+  // declares `katex` for the code below it either way, and that is what the page's math path reads.
+  //
+  // `noKatex` IS THE PAGE THE BROWSER IS IN WHEN THAT REQUEST DOES NOT ARRIVE -- a 404, a timeout, an
+  // extension -- and it stays the strongest form of the test: the name is then declared NOWHERE, so the
+  // math path's reference to it throws, and the source is drawn instead. WHAT THAT PROVES IS ASSERTED, not
+  // assumed: a file that did not declare the name would leave this test passing for the wrong reason.
   const pageBody = () => {
     const src = withoutImports(m[1]);
-    if (!opts.noKatex) return src;
+    if (opts.noKatex) return src;
     assert(
-      src.includes(KATEX_SOURCE),
-      "noKatex: the page's script does not carry KaTeX, so removing it would be a no-op",
+      KATEX_JS.includes("var katex = self.katex"),
+      "the file loaded ahead of the page does not declare `katex` in this rig, so its absence would prove nothing",
     );
-    return src.replace(KATEX_SOURCE, "");
+    return KATEX_JS + "\n" + src;
   };
   const nodes: Record<string, El> = {
     log: new El(),
@@ -667,12 +675,13 @@ export function runPage(
     // THE MATH PATH PARSES KATEX'S OWN OUTPUT WITH ONE: the page really calls it, so a rig without it
     // would fail at the first formula for a reason that is not the page's fault.
     "DOMParser",
-    // THIS PAGE'S OWN WINDOW, one per run, and it is NOT a courtesy: the inlined KaTeX is a UMD bundle
-    // that hands its library back through the global it was given (`self.katex`), and its wrapper reads it
-    // from there. Left to resolve, `self` in a `new Function` body IS Deno's globalThis, so the first test
-    // in a file left `katex` on the process and the no-KaTeX test below passed ALONE and failed after the
-    // other 25 -- measured. One object per load is also simply what a browser does: the next page does not
-    // inherit the last one's globals. Nothing else in the page reads `self`.
+    // THIS PAGE'S OWN WINDOW, one per run, and it is NOT a courtesy: the katex file runs in this same
+    // function above the page (see pageBody), it is a UMD bundle that hands its library back through the
+    // global it was given (`self.katex`), and its wrapper reads it from there. Left to resolve, `self` in a
+    // `new Function` body IS Deno's globalThis, so the first test in a file left `katex` on the PROCESS and
+    // the no-KaTeX test passed ALONE and failed after the other 25 -- measured. One object per load is also
+    // simply what a browser does: the next page does not inherit the last one's globals. Nothing else in
+    // the page reads `self`.
     "self",
     pageBody(),
   )(

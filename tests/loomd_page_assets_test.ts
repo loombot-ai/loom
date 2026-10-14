@@ -4,6 +4,7 @@ import { join } from "@std/path";
 import { ARTIFACT_PATH, renderAssets, renderJson, splitDocument } from "../tools/page_build.ts";
 import { ASSET_PREFIX, assetResponse, type PageAssets, servedPage } from "../loomd/page_assets.ts";
 import { PAGE } from "../loomd/web_page_html.ts";
+import { KATEX_JS, KATEX_PATH } from "../loomd/web_katex_js.ts";
 import { homePage } from "../loomd/home_page.ts";
 import { settingsPage } from "../loomd/settings_page.ts";
 import { Registry } from "../loomd/registry.ts";
@@ -27,6 +28,9 @@ Deno.test("page assets: every file's URL carries the hash of its own bytes", asy
   const all = [
     committed.css,
     ...Object.values(committed.scripts).flatMap((v) => [v.dev, v.release]),
+    // THE LIBRARIES TOO: they are files this daemon serves, with a hash in the URL, and the day one of
+    // them is built with a transform in front of it is the day this loop has to be told.
+    ...Object.values(committed.libs).map((l) => l.asset),
   ];
   for (const a of all) {
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(a.text));
@@ -49,6 +53,31 @@ Deno.test("page assets: every file's URL carries the hash of its own bytes", asy
   assertEquals(
     assetResponse(ASSET_PREFIX + "shell." + committed.scripts.home.dev.hash + ".css"),
     null,
+  );
+});
+
+/**
+ * THE LIBRARY, ON ITS OWN (2026-10-14). It used to be interpolated into the session page's script, which made
+ * that script 340,957 bytes and made any edit to the page a re-download of KaTeX on a phone. The proof that
+ * the bytes MOVED rather than went away is two-sided: they are not in the page's script, and they are in a
+ * file of their own, byte for byte the ones `web_katex_js.ts` builds.
+ */
+Deno.test("page assets: the library is a file of its own, not a bigger page script", () => {
+  const katex = committed.libs.katex;
+  assertEquals(katex.source, KATEX_PATH, "the artifact says where the bytes come from");
+  assertEquals(
+    katex.asset.text,
+    KATEX_JS,
+    "the served file is the one web_katex_js.ts builds, byte for byte -- which is what lets the rigs and the gate read the same bytes the browser does",
+  );
+  assertStringIncludes(katex.asset.text, "__domTree", "the library's own bytes are in that file");
+  const session = committed.scripts.session.release.text;
+  assert(!session.includes("__domTree"), "and not in the page's script any more");
+  // THE NUMBER THIS CHANGE IS ABOUT. The session script was 340,957 bytes with the library in it, and the
+  // point of the split is that a phone no longer pays for KaTeX when the page's own code changes.
+  assert(
+    session.length < 100_000,
+    "the session script is the page's own code again: " + session.length + " bytes",
   );
 });
 
@@ -84,6 +113,18 @@ Deno.test("page assets: a direct request links the files and the document stays 
     const file = committed.scripts[kind].release;
     assertStringIncludes(html, 'href="' + ASSET_PREFIX + "shell." + committed.css.hash + '.css"');
     assertStringIncludes(html, 'src="' + ASSET_PREFIX + kind + "." + file.hash + '.js"');
+    // AND THE LIBRARY, ON THE ONE PAGE THAT NEEDS IT -- BEFORE its own script. The order is the whole
+    // reason this is a tag and not an import: the page's script is a module and runs after the document is
+    // parsed, and this is the file that defines the name `katex` it reads.
+    const lib = '<script src="' + ASSET_PREFIX + "katex." + committed.libs.katex.asset.hash +
+      '.js"></script>';
+    assertEquals(html.includes(lib), kind === "session", kind + " loads the library: " + html);
+    if (kind === "session") {
+      assert(
+        html.indexOf(lib) < html.indexOf('src="' + ASSET_PREFIX + kind),
+        "the library must be named BEFORE the page's script, not after it",
+      );
+    }
     assert(html.length < 20_000, kind + " document is " + html.length + " bytes");
     assert(!html.includes("<style"), "no inline sheet");
     assert(!html.includes("<!--"), "no comments");
@@ -147,7 +188,14 @@ Deno.test("page assets: served over HTTP - the files are immutable, the document
       assertEquals(doc.headers.get("cache-control"), "no-cache");
       const html = await doc.text();
       const files = [...html.matchAll(/(?:href|src)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
-      assertEquals(files.length, 2, path + " names a sheet and a script");
+      // A SHEET, A SCRIPT, AND -- for the conversation page only -- the library ahead of it (`BEFORE` in
+      // loomd/page_assets.ts). Every one of them is a hashed, immutable file, and the files are the same
+      // three whether the request came through the relay or straight to this daemon.
+      assertEquals(
+        files.length,
+        path === "/a/anything" ? 3 : 2,
+        path + " names a sheet and its scripts",
+      );
       for (const f of files) {
         const res = await get(f);
         assertEquals(res.status, 200, f);

@@ -52,7 +52,10 @@ import { deviceSessionScript } from "./device_session_js.ts";
 import { PANEL_JS } from "./web_panel_js.ts";
 import { PAGE_JS } from "./web_page_js.ts";
 import { PARSER_JS } from "./web_parser_js.ts";
-import { KATEX_SOURCE } from "./web_katex_js.ts";
+// THE FILES A PAGE LOADS BEFORE ITS OWN SCRIPT, from the runtime module that writes them into the
+// document: the list is one list (`page_assets.ts` `BEFORE`), so the gate checks the declaration of
+// `katex` exactly where the browser gets it and a name taken off that list is reported by name.
+import { type PageKind, scriptsBefore } from "./page_assets.ts";
 import { rootUrl } from "../loom/root.ts";
 
 /** One source literal of a page's script: the text the browser receives, and where it came from. */
@@ -68,6 +71,12 @@ export interface ScriptChunk {
    * other vendored bundle in this tree is already outside fmt and lint).
    */
   vendored?: boolean;
+  /**
+   * A SCRIPT OF ITS OWN, AHEAD OF THIS PAGE'S SCRIPT RATHER THAN A PIECE OF IT (`page_assets.ts`
+   * `scriptsBefore`). Its bytes are in the document and run first; they are not in `body`, which is the
+   * page's own script, and this is what tells the two apart when a line has to be mapped back to a string.
+   */
+  separate?: boolean;
 }
 
 /** A page as loomd builds it: the whole document, its script blocks, and the strings inside them. */
@@ -131,14 +140,8 @@ const PANEL_FROM = "loomd/web_panel_js.ts PANEL_JS";
 
 /** The strings that are shared by pages, longest first at any one offset (PANEL_JS starts with DEVICE). */
 const KNOWN: ScriptChunk[] = [
-  // THE VENDORED LIBRARY FIRST, and it is one huge LINE: the split below looks for these literals in the
-  // served bytes, so a string that contains another must come before it wherever the order could matter.
-  {
-    key: "katex",
-    from: "loomd/web_katex_js.ts KATEX_SOURCE",
-    text: KATEX_SOURCE,
-    vendored: true,
-  },
+  // ONE HUGE LINE FIRST: the split below looks for these literals in the served bytes, so a string that
+  // contains another must come before it wherever the order could matter.
   { key: "parser", from: "loomd/web_parser_js.ts PARSER_JS", text: PARSER_JS },
   { key: "panel", from: PANEL_FROM, text: PANEL_JS },
   { key: "pagejs", from: "loomd/web_page_js.ts PAGE_JS", text: PAGE_JS },
@@ -217,15 +220,28 @@ function splitScript(at: string, body: string, tailFrom: string): ScriptChunk[] 
  */
 export async function pages(): Promise<Page[]> {
   const sources = [
-    { at: "/a/<id>", html: PAGE, from: "loomd/web_page_html.ts own script" },
+    {
+      at: "/a/<id>",
+      kind: "session" as PageKind,
+      html: PAGE,
+      from: "loomd/web_page_html.ts own script",
+    },
     {
       at: "/",
+      kind: "home" as PageKind,
       html: homePage("/tmp/loom-page-script-gate"),
       from: "loomd/home_page.ts own script",
     },
-    { at: "/settings", html: settingsPage(), from: "loomd/settings_page.ts own script" },
+    {
+      at: "/settings",
+      kind: "settings" as PageKind,
+      html: settingsPage(),
+      from: "loomd/settings_page.ts own script",
+    },
     {
       at: "/pairing",
+      // NO KIND: the door's page is nobody's files, it is built by the route that answers for it.
+      kind: null,
       // THE DOOR'S PAGE IS ASKED FOR PLAINLY, and that is also why this reader still reads markup: a request
       // with no accept-encoding is the one answer loomd does not encode (compress.ts), and a page's own
       // script is what this list is about.
@@ -235,7 +251,19 @@ export async function pages(): Promise<Page[]> {
   ];
   return sources.map((s) => {
     const { tags, body } = scriptBlocks(s.html);
-    const chunks = splitScript(s.at, body, s.from);
+    // WHAT THE DOCUMENT LOADS BEFORE THE SCRIPT THIS SPLITS. A file of its own is not a piece of `body`,
+    // and a name it declares is as visible to the script after it as one an earlier STRING declares: the
+    // page is one document and the browser runs all of it. This gate is about names, not about how they
+    // crossed the wire -- and because the list comes from the code that writes the tags, a page that stops
+    // loading the file has its use of the name reported, which is the shape the test below pins.
+    const before: ScriptChunk[] = (s.kind === null ? [] : scriptsBefore(s.kind)).map((p) => ({
+      key: p.name,
+      from: p.source + ", served as its own script ahead of this page's (" + p.url + ")",
+      text: p.text,
+      vendored: true,
+      separate: true,
+    }));
+    const chunks = [...before, ...splitScript(s.at, body, s.from)];
     // A page can have TWO parts of its own literal (the pairing page keeps a prologue before
     // DEVICE_SCRIPT and its real script after it), and a failure has to say which one.
     const total = new Map<string, number>();
@@ -372,6 +400,9 @@ function missingName(message: string): string {
 function chunkAt(page: Page, line: number): { chunk: ScriptChunk; line: number } | undefined {
   let at = 0;
   for (const c of page.chunks) {
+    // A SCRIPT OF ITS OWN IS NOT IN `body` and has no lines to map: skipping it is not the "this gate is
+    // wrong" case below, which is why it is skipped by name rather than by a missing string.
+    if (c.separate) continue;
     const start = page.body.indexOf(c.text, at);
     if (start < 0) return undefined;
     const before = page.body.slice(0, start).split("\n").length;
@@ -442,6 +473,12 @@ export interface Options {
    * has does not -- the two-sided assertion, in one run.
    */
   also?: { page: string; chunk: ScriptChunk };
+  /**
+   * A STRING TAKEN OFF A PAGE, for the other half of the same proof: a page that no longer loads a file
+   * it used to load must have its use of what that file declared reported BY NAME. The name is a chunk
+   * key (`katex`), and the test that uses it removes the library the session page really loads.
+   */
+  without?: { page: string; key: string };
 }
 
 export async function checkPageScripts(opts: Options = {}): Promise<Report> {
@@ -451,6 +488,14 @@ export async function checkPageScripts(opts: Options = {}): Promise<Report> {
     if (!target) throw new Error("no page at " + opts.also.page);
     target.chunks.push(opts.also.chunk);
     target.body += "\n" + opts.also.chunk.text;
+  }
+
+  if (opts.without) {
+    const target = list.find((p) => p.at === opts.without!.page);
+    if (!target) throw new Error("no page at " + opts.without.page);
+    const had = target.chunks.some((c) => c.key === opts.without!.key);
+    if (!had) throw new Error(opts.without.page + " has no string '" + opts.without.key + "'");
+    target.chunks = target.chunks.filter((c) => c.key !== opts.without!.key);
   }
 
   const chunkOf = new Map<string, ScriptChunk>();
@@ -664,7 +709,7 @@ export async function checkPageScripts(opts: Options = {}): Promise<Report> {
             sites: 1,
             site: lineText(c.text, site.line),
             message:
-              "the name is not declared in this string, not declared by any string before it on " +
+              "the name is not declared in this script, not declared by any script before it on " +
               "this page, and is not a DOM global",
           });
         }

@@ -49,3 +49,37 @@ Deno.test("the inline page scripts: the gate names a name the page does not have
       formatReport(report),
   );
 });
+
+// THE OTHER HALF OF THE SAME PROOF, and the one this tree depends on since KaTeX became a file of its own
+// (2026-10-14): the session page's script USES `katex` and declares it nowhere -- it is declared by a file
+// the document loads AHEAD of it. That fact is only in the gate's input because `page_assets.ts` says so
+// (`BEFORE`), so the gate has to be told, and taking the file away has to be a fault it names.
+//
+// Both halves in one run, because one of them alone proves nothing: a gate that reported `katex` always
+// would fail the first test in this file, and a gate that never reported it would let the library be deleted
+// from the document without a word.
+Deno.test("the inline page scripts: a library the page loads first is a reference, and its absence is a fault", async () => {
+  const report = await checkPageScripts();
+  const cross = report.cross.filter((c) => c.name === "katex");
+  assertEquals(cross.length, 1, "\n" + formatReport(report));
+  assertEquals(cross[0].page, "/a/<id>", "katex is the session page's dependency");
+  assert(
+    cross[0].declaredBy.includes("katex.min.js") && cross[0].declaredBy.includes("its own script"),
+    "the report says it comes from another script, and which file: " + cross[0].declaredBy,
+  );
+  assertEquals(report.findings.length, 0, "\n" + formatFindings(report.findings));
+
+  // THE LIBRARY, TAKEN AWAY: the same run, with the one file the session page is served ahead of its script.
+  const gone = await checkPageScripts({ without: { page: "/a/<id>", key: "katex" } });
+  const named = gone.findings.filter((f) => f.name === "katex");
+  assertEquals(named.length, 1, "\n" + formatFindings(gone.findings));
+  assert(
+    named[0].where.includes("page /a/<id>"),
+    "the fault belongs to the page that loads the string using it: " + named[0].where,
+  );
+  assertEquals(
+    gone.cross.filter((c) => c.name === "katex").length,
+    0,
+    "and it is no longer a reference",
+  );
+});
