@@ -17,6 +17,7 @@ import { Registry } from "./registry.ts";
 import { agentStats } from "./agent_stats.ts";
 import { ASSET_PREFIX, assetResponse, type PageKind, servedPage } from "./page_assets.ts";
 import { themeResponse } from "./theme.ts";
+import { CAPABILITIES, PROTOCOL } from "./version.ts";
 // ONE PLACE THAT ENCODES A TEXT RESPONSE, whatever route produced it ('compress.ts').
 import { compressResponse } from "./compress.ts";
 
@@ -1114,6 +1115,18 @@ export function serveRegistry(
     //
     // 404 rather than 401 for a non-loopback peer: for them the route does not exist, and a 401 would be an
     // invitation to present something.
+    // **WHAT THIS LOOMD CAN DO** — the route the remote client reads before it trusts anything, and the one
+    // route that must answer ACROSS THE NETWORK.
+    //
+    // THE CONTRAST WITH `/instance` BELOW IS THE WHOLE ARGUMENT FOR HAVING BOTH: that one answers LOOPBACK
+    // ONLY and 404s for anyone else, because a directory path is this machine's business; this one is the
+    // opposite, because the caller that needs it is the client a phone downloaded from the edge — it has no
+    // cookie, may never hold one (a loomd too old to bind must still be readable), and arrives down the tunnel.
+    // `loomd/version.ts` carries the rest: why names and not version numbers, and what each name promises.
+    if (path === "/version" && req.method === "GET") {
+      return Response.json({ protocol: PROTOCOL, capabilities: [...CAPABILITIES] });
+    }
+
     if (path === "/instance" && req.method === "GET") {
       if (!isLoopback(peer)) return new Response("not found", { status: 404 });
       return Response.json({ loomd: true, scope });
