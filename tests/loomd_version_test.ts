@@ -15,6 +15,7 @@ import { join } from "@std/path";
 import type { AgentFlags } from "../loom/flags.ts";
 import { Registry } from "../loomd/registry.ts";
 import { parseLoomdArgv, serveRegistry, sessionOptionsFor } from "../loomd/serve.ts";
+import { pageSlots, servedPage } from "../loomd/page_assets.ts";
 import { CAPABILITIES, PROTOCOL } from "../loomd/version.ts";
 import { AUTH } from "./authed.ts";
 
@@ -72,4 +73,56 @@ Deno.test("version: the names are BEHAVIOURS, and the list is the module's own �
     assert(/^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/.test(n), "not a dotted behaviour name: " + n);
     assert(!n.includes("/"), "a capability names a BEHAVIOUR, not a route: " + n);
   }
+});
+
+Deno.test("slots: a STRANGER reads the two strings a sketch asks for", async () => {
+  await withServer(async (base) => {
+    // THE CALLER IS THE EDGE'S WORKER, which holds no cookie and never will — the same access as `/version`
+    // beside it, and the same reason: the client is served from a host that has no session on this machine.
+    const res = await fetch("http://" + base + "/slots");
+    assertEquals(res.status, 200, "the edge cannot substitute a hole it cannot read");
+    const slots = await res.json() as { workdir: string | null; account: string };
+    // THE DIRECTORY IS THIS SERVER'S OWN, checked against the route that already answers it: `/instance`
+    // (`{loomd, scope}`) is loopback-only and this test IS loopback, so it is a second, independent witness
+    // of the same fact rather than a second copy of the first assertion.
+    const instance = await (await fetch("http://" + base + "/instance")).json() as {
+      scope: string;
+    };
+    assertEquals(slots.workdir, instance.scope);
+    // THE ACCOUNT VALUE IS MARKUP, because it is what goes INTO the document: a sentence and the one control
+    // that changes it. Asserting only that it is non-empty would pass on a placeholder, which is exactly the
+    // failure this route exists to prevent.
+    assert(slots.account.length > 0, "an empty account line is an unfilled hole");
+    assert(
+      slots.account.includes("</p>"),
+      "the account line is the markup the document carries, not a prose summary",
+    );
+  });
+});
+
+Deno.test("slots: they are the SAME strings the document served here carries — one producer, two consumers", () => {
+  // THE ASSERTION THAT MAKES DRIFT IMPOSSIBLE, and the reason this test is a unit test rather than a request:
+  // `servedPage` substitutes these values into the document it sends, and the edge fetches them to substitute
+  // into the same sketch on another host. If the two ever came from different code, the machine's panel and
+  // the phone's panel would say different things — and only the phone's would be wrong, in front of someone
+  // who cannot see the machine to compare.
+  const view = { signedIn: true, deviceId: "a".repeat(32), relayOn: true };
+  const slots = pageSlots({ workdir: "/tmp/a-workdir", account: view });
+  const document = servedPage({
+    kind: "home",
+    workdir: "/tmp/a-workdir",
+    rows: [],
+    account: view,
+    provider: { configured: false, entries: [] } as never,
+    closeable: false,
+  });
+  assert(
+    document.includes(slots.workdir!),
+    "the document does not carry the directory the route answers",
+  );
+  assert(
+    document.includes(slots.account),
+    "the document does not carry the account line the route answers",
+  );
+  assert(!document.includes("\u0000"), "an unfilled hole reached the document");
 });

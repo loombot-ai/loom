@@ -267,17 +267,39 @@ export interface ServeOptions {
  * the 355 KB of prose-heavy script the markup was written beside stays in the modules only the build and
  * the tests import.
  */
+/**
+ * THE TWO STRINGS A SKETCH ASKS FOR, produced once and used twice.
+ *
+ * `servedPage` below substitutes them into the document it sends; the edge's worker asks this machine for
+ * them over the tunnel (`routes.ts` `/slots`) and substitutes them into the SAME sketch, because the remote
+ * client is the same page built from the same artifact. One function, one answer: an edge that rendered its
+ * own account line would drift from this one the first time either changed, and the drift would be invisible
+ * on the machine and visible only on a phone.
+ *
+ * `workdir` is undefined for every page but the home page -- which is to say, for every page whose sketch has
+ * no `WORKDIR_SLOT`. A caller substitutes each value only where its own copy of the artifact HAS the hole, and
+ * `between` below is where this side decides that.
+ */
+export function pageSlots(o: { workdir?: string; account?: AccountView }): {
+  workdir: string | null;
+  account: string;
+} {
+  return { workdir: o.workdir ?? null, account: accountBlock(o.account ?? SIGNED_OUT) };
+}
+
 export function servedPage(o: ServeOptions): string {
   const skeleton = ASSETS.pages[o.kind];
   const script = ASSETS.scripts[o.kind][o.closeable ? "dev" : "release"];
   const boot = panelBootLine(o.rows) + "\n" + providerBootLine(o.provider) + "\n";
   // THE SKETCH'S TWO HOLES, and each is filled only where a page has one: the home page's directory
   // (`WORKDIR_SLOT`) and its account line (`ACCOUNT_SLOT`, `account_line.ts`). Every other page carries
-  // neither, so both replaces are no-ops there.
+  // neither, so both replaces are no-ops there. THE VALUES COME FROM `pageSlots` ABOVE, which is also what
+  // the edge is answered with -- see its comment for why that matters.
+  const slots = pageSlots(o);
   const named = o.workdir === undefined
     ? skeleton.between
-    : skeleton.between.replace(WORKDIR_SLOT, () => o.workdir!);
-  const between = named.replace(ACCOUNT_SLOT, () => accountBlock(o.account ?? SIGNED_OUT));
+    : skeleton.between.replace(WORKDIR_SLOT, () => slots.workdir!);
+  const between = named.replace(ACCOUNT_SLOT, () => slots.account);
   const link = '<link rel="stylesheet" href="' + assetPath("shell", ASSETS.css, "css") + '">';
   const src = ' src="' + assetPath(o.kind, script, "js") + '" onerror="loomScriptFailed(this)">';
   // THE LIBRARIES, AHEAD OF THE PAGE'S SCRIPT (`BEFORE` above says which and why the order is load-bearing)

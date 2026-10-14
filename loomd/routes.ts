@@ -15,7 +15,13 @@ import { type HomeArg, homeOf } from "../loom/home.ts";
 // one path this file compares is the workdir the registry already resolved.
 import { Registry } from "./registry.ts";
 import { agentStats } from "./agent_stats.ts";
-import { ASSET_PREFIX, assetResponse, type PageKind, servedPage } from "./page_assets.ts";
+import {
+  ASSET_PREFIX,
+  assetResponse,
+  type PageKind,
+  pageSlots,
+  servedPage,
+} from "./page_assets.ts";
 import { themeResponse } from "./theme.ts";
 import { CAPABILITIES, PROTOCOL } from "./version.ts";
 // ONE PLACE THAT ENCODES A TEXT RESPONSE, whatever route produced it ('compress.ts').
@@ -1125,6 +1131,27 @@ export function serveRegistry(
     // `loomd/version.ts` carries the rest: why names and not version numbers, and what each name promises.
     if (path === "/version" && req.method === "GET") {
       return Response.json({ protocol: PROTOCOL, capabilities: [...CAPABILITIES] });
+    }
+
+    // **WHAT THIS MACHINE'S OWN PAGE WOULD SAY, for the copy of the client the EDGE serves.**
+    //
+    // The artifact is a sketch with two holes in it (`page_assets.ts` `pageSlots`): the directory this
+    // machine serves, and the line saying whether it is signed in and whether remote access is on. The local
+    // document gets them substituted by `servedPage`; the remote one is built at the edge, from the same
+    // artifact, on a host that knows neither fact -- and it must say the SAME thing, or the phone gets a
+    // lesser panel than the machine does. So the edge asks, down the tunnel, for exactly those two strings
+    // and substitutes them verbatim. The `account` value is MARKUP (a sentence and a form), which is the point:
+    // two renderings of the same fact would drift, and only one of them would be in front of a person.
+    //
+    // ABOVE THE COOKIE GUARD, like `/version` beside it and for the same reason: its caller has no cookie and
+    // never will. ON THE WIRE, "a stranger" MEANS SOMEONE WHO HOLDS A DEVICE LEASE FOR THIS MACHINE -- loomd
+    // binds loopback and this route is reached through the relay's door, whose admission requires a verified
+    // lease (`relay/worker/contract.ts` `admission-before-object`), and such a caller already sees the whole
+    // panel. That is the argument for answering here what `/instance` refuses to anyone but loopback: the
+    // refusal exists because a directory path is the machine's business, and this route is only reachable by
+    // someone whose business it already is.
+    if (path === "/slots" && req.method === "GET") {
+      return Response.json(pageSlots({ workdir: scope, account: await accountView() }));
     }
 
     if (path === "/instance" && req.method === "GET") {
