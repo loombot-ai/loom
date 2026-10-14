@@ -1,7 +1,7 @@
 {
   "what": "a frozen snapshot of the loombot home page (a loom app) as a deployable static site",
   "generated_by": "landing/build.ts  (deno run -A landing/build.ts)",
-  "generated_at": "2026-10-14T13:53:51.849Z",
+  "generated_at": "2026-10-14T21:55:15.383Z",
   "do_not_edit": "dist/ is generated. Edit the app, then re-run the script. Content belongs to the app's agent.",
   "app_dir": "~/Workspace/loombot-ai/loom-hq/apps/loombot-homepage",
   "app_page_url_shape": "https://<host>/a/<ws>/app/loombot-homepage@homepage/",
