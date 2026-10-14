@@ -130,9 +130,12 @@ export function frames(ev: Record<string, unknown>, max = MAX_FRAME): string[] {
       ...frames({ ...ev, text: ev.text.slice(mid) }, max),
     ];
   }
-  if (ev.event === "result" && ev.parts) {
+  // `background` is the same KIND of thing as `result` — a value on its way to the agent — so it is
+  // refused or trimmed by the same rules, and only the event's NAME is carried through, since it names
+  // no exec. A value nobody holds is not smaller than one that is held.
+  if ((ev.event === "result" || ev.event === "background") && ev.parts) {
     return [JSON.stringify({
-      event: "result",
+      event: ev.event,
       id: ev.id,
       error: valueError(
         `it is ${mib} MiB as sent, and one result carries at most ${cap}. Write it to a file and ` +
@@ -140,10 +143,10 @@ export function frames(ev: Record<string, unknown>, max = MAX_FRAME): string[] {
       ),
     })];
   }
-  if (ev.event === "result" && typeof ev.error === "string") {
+  if ((ev.event === "result" || ev.event === "background") && typeof ev.error === "string") {
     const head = ev.error.slice(0, Math.max(0, Math.floor(max / 8) - 200));
     return [JSON.stringify({
-      event: "result",
+      event: ev.event,
       id: ev.id,
       error: head +
         `\n[loom] error truncated: it was ${mib} MiB, and one result carries at most ${cap}`,

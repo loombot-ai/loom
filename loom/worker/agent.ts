@@ -2171,7 +2171,7 @@ export class AgentWorker extends Worker {
     // call already carries would be a second source of truth.
     // No coercion: `code` IS a string, because `#dispatch` parsed it before calling. It used to be
     // `String(code ?? "")`, a guard against the bare cast that is now a real check.
-    const { finished, error, logged, value } = await repl.run(code, callId, {
+    const { finished, error, logged, value, background, resources } = await repl.run(code, callId, {
       // Hand the turn back when there is ANYTHING to hand it back for.
       //
       // This used to exclude my own repl's `output`, on the grounds that it would arrive with the
@@ -2265,6 +2265,34 @@ export class AgentWorker extends Worker {
       meta.message =
         `${logged} line(s) went to the log and nothing was sent to you — return a value to see one`;
     }
+    // WHAT THE EXEC LEFT RUNNING — and the two kinds are not the same thing to a reader.
+    //
+    // `background` is work that will still SPEAK: a command whose value arrives as a message of its own
+    // when it finishes, which is what tells the agent it can go and do something else rather than wait
+    // on a call that has already answered.
+    //
+    // `resources` is work that never will: a listener, a socket, an open file. No promise is waiting
+    // there, so nothing arrives, ever — and saying so is the only honest use of a count. Both are their
+    // OWN fields rather than lines in `message`, for the reason `harness` and `namespace` are: the chain
+    // above wins `message` for an ERROR, which is exactly the case where nobody would otherwise mention
+    // the server still running behind it.
+    if (background?.length) meta.background = background;
+    if (resources?.length) meta.resources = resources;
+    const leftRunning: string[] = [];
+    if (background?.length) {
+      leftRunning.push(
+        `${background.length} command(s) started here are still running in the background. ` +
+          `Their values will arrive as messages.`,
+      );
+    }
+    if (resources?.length) {
+      const names = [...new Set(resources)].join(", ");
+      leftRunning.push(
+        `${resources.length} resource(s) are still open (${names}) and are not promises, so no output ` +
+          `will arrive from them. Read the log and check loom.processes.`,
+      );
+    }
+    if (leftRunning.length && !meta.message) meta.message = leftRunning.join(" ");
     return reply("", value ?? [], meta);
   }
 
