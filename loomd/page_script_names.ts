@@ -52,6 +52,7 @@ import { deviceSessionScript } from "./device_session_js.ts";
 import { PANEL_JS } from "./web_panel_js.ts";
 import { PAGE_JS } from "./web_page_js.ts";
 import { PARSER_JS } from "./web_parser_js.ts";
+import { KATEX_SOURCE } from "./web_katex_js.ts";
 import { rootUrl } from "../loom/root.ts";
 
 /** One source literal of a page's script: the text the browser receives, and where it came from. */
@@ -61,6 +62,12 @@ export interface ScriptChunk {
   /** The file and the binding this text is the value of, for a human reading a failure. */
   from: string;
   text: string;
+  /**
+   * A THIRD-PARTY FILE, INLINED VERBATIM: checked for what a page can be wrong ABOUT here, and not
+   * type-checked at all (see PRELUDE_VENDORED, which says exactly what is still asserted and why the
+   * other vendored bundle in this tree is already outside fmt and lint).
+   */
+  vendored?: boolean;
 }
 
 /** A page as loomd builds it: the whole document, its script blocks, and the strings inside them. */
@@ -124,6 +131,14 @@ const PANEL_FROM = "loomd/web_panel_js.ts PANEL_JS";
 
 /** The strings that are shared by pages, longest first at any one offset (PANEL_JS starts with DEVICE). */
 const KNOWN: ScriptChunk[] = [
+  // THE VENDORED LIBRARY FIRST, and it is one huge LINE: the split below looks for these literals in the
+  // served bytes, so a string that contains another must come before it wherever the order could matter.
+  {
+    key: "katex",
+    from: "loomd/web_katex_js.ts KATEX_SOURCE",
+    text: KATEX_SOURCE,
+    vendored: true,
+  },
   { key: "parser", from: "loomd/web_parser_js.ts PARSER_JS", text: PARSER_JS },
   { key: "panel", from: PANEL_FROM, text: PANEL_JS },
   { key: "pagejs", from: "loomd/web_page_js.ts PAGE_JS", text: PAGE_JS },
@@ -165,7 +180,9 @@ function splitScript(at: string, body: string, tailFrom: string): ScriptChunk[] 
           out.push({ key: "panel", from: PANEL_FROM, text: PANEL_BODY });
         }
       } else {
-        out.push({ key: hit.key, from: hit.from, text: hit.text });
+        // THE WHOLE ENTRY, not three fields of it: what a chunk IS (vendored, in particular) has to survive
+        // the cut, and a field-by-field copy is how a flag gets lost between the list and the checker.
+        out.push({ ...hit });
       }
       rebuilt += hit.text;
       i += hit.text.length;
@@ -234,6 +251,24 @@ export async function pages(): Promise<Page[]> {
 /** What every file this gate writes begins with: the two lines that make a browser script checkable. */
 const PRELUDE = '// @ts-check\n/// <reference lib="dom" />\n';
 const PRELUDE_LINES = PRELUDE.split("\n").length - 1;
+
+/**
+ * WHAT A VENDORED STRING BEGINS WITH INSTEAD, and the two lines are the same length on purpose so every
+ * line number this file computes keeps its meaning.
+ *
+ * WHY NOT CHECKED: this code is not ours and nothing useful can be said to us about it. A minified browser
+ * bundle reports hundreds of implicit-anys and a diagnostic from the 1xxx range (an idiom of its own: a
+ * void expression tested for truthiness) -- and 1xxx is the class this gate reads as "the string does not
+ * parse at all", which is the one thing that would be worth knowing here and is not what it means. The
+ * precedent is the tree's other vendored bundle: deno.json keeps loom/library/file-viewer/page/
+ * codemirror.js out of BOTH fmt and lint for the same reason.
+ *
+ * WHAT IS STILL CHECKED, and it is not nothing: the string is IN the page the split found it in (so
+ * removing the inlining is a visible change), its DECLARATIONS count, so a name it provides resolves
+ * rather than being reported as missing (katex, from the wrapper in web_katex_js.ts), and what would END
+ * the script element is refused where the file is read (web_katex_js.ts `inlinable`).
+ */
+const PRELUDE_VENDORED = '// @ts-nocheck\n/// <reference lib="dom" />\n';
 
 /** The codes that mean "this name is not declared" -- TS2304, and the three spellings around it. */
 const UNDEFINED = new Set(["TS2304", "TS2552", "TS2591", "TS2584"]);
@@ -426,7 +461,7 @@ export async function checkPageScripts(opts: Options = {}): Promise<Report> {
     const chunkPath = new Map<string, string>();
     for (const [key, c] of chunkOf) {
       const path = dir + "/" + stem(key) + ".js";
-      await Deno.writeTextFile(path, PRELUDE + c.text);
+      await Deno.writeTextFile(path, (c.vendored ? PRELUDE_VENDORED : PRELUDE) + c.text);
       chunkPath.set(key, path);
     }
     const pagePath = new Map<string, string>();

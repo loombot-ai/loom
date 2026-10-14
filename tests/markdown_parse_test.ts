@@ -17,6 +17,11 @@ function html(list: Inline[]): string {
     if (n.type === "text") return esc(n.text);
     if (n.type === "softbreak") return "\n";
     if (n.type === "code") return "<code>" + esc(n.text) + "</code>";
+    // A formula has no HTML of its own here: this oracle compares the SPEC'S examples, and the one thing
+    // it can say about math is which LaTeX the node carries and whether it asked for display.
+    if (n.type === "math") {
+      return (n.display ? '<math display="block">' : "<math>") + esc(n.text) + "</math>";
+    }
     if (n.type === "link") return '<a href="' + esc(n.href) + '">' + html(n.children) + "</a>";
     if (n.type === "image") {
       return '<img src="' + esc(n.href) + '" alt="' + esc(plainText(n.children)) + '" />';
@@ -492,4 +497,75 @@ Deno.test("parse: emphasis nested thousands deep does not throw, and keeps every
   assert(left.length > 0 && /^\*+$/.test(left), "the delimiters past the bound are kept");
   // A shallow nest is untouched: the bound is not reached by anything a person writes.
   assertEquals(para("*a **b ~~c~~ b** a*"), "<em>a <strong>b <del>c</del> b</strong> a</em>");
+});
+
+/**
+ * MATH. Where a formula starts and ends is the whole of the parser's part in it, so this file asserts the
+ * TREE: the four delimiters, the two things the node carries (the LaTeX for an output that typesets, the
+ * source for one that cannot), and the dollar rules that keep prose prose. What an output DRAWS from a math
+ * node is that output's own test file's business -- tests/web_markdown_test.ts for the page.
+ */
+Deno.test("parse: the four delimiters make one node, which keeps the LaTeX and the source", () => {
+  const cases: [string, string, boolean, string][] = [
+    ["$x^2$", "x^2", false, "$x^2$"],
+    ["$$E = mc^2$$", "E = mc^2", true, "$$E = mc^2$$"],
+    [String.raw`\(a+b\)`, "a+b", false, String.raw`\(a+b\)`],
+    [String.raw`\[c+d\]`, "c+d", true, String.raw`\[c+d\]`],
+    // Whitespace inside is TRIMMED off the LaTeX and KEPT in the source, which is what makes a display
+    // formula written on lines of its own the same node as one written inline.
+    ["$$\n x \n$$", "x", true, "$$\n x \n$$"],
+  ];
+  for (const [src, text, display, raw] of cases) {
+    const list = parseInline(src);
+    assertEquals(list.length, 1, JSON.stringify(src));
+    const n = list[0];
+    assert(n.type === "math", JSON.stringify(src) + " is a math node, not a " + n.type);
+    assertEquals(n.text, text, JSON.stringify(src));
+    assertEquals(n.display, display, JSON.stringify(src));
+    assertEquals(n.raw, raw, JSON.stringify(src));
+    // A formula has no plain text, so what an image's alt would carry is its SOURCE.
+    assertEquals(plainText(list), raw, JSON.stringify(src));
+  }
+  // THE FORMULA IS PARKED BEFORE EMPHASIS IS READ, so a delimiter inside one is LaTeX and not markdown.
+  assertEquals(para("$a *b* c$"), "<math>a *b* c</math>");
+  // AND A CODE SPAN STILL WINS: a dollar inside one is not an opener, as it never was.
+  assertEquals(para("`$x$`"), "<code>$x$</code>");
+});
+
+/**
+ * THE SENTENCE THE DOLLAR RULES EXIST FOR. The pair must be TIGHT: an opening dollar may not be followed by
+ * whitespace and may not be preceded by a backslash, a closing one may not be preceded by whitespace, and an
+ * inline pair may not cross a line ending. "this machine is $5 a month and that one $10" is prose by the
+ * first of those and the last: the first dollar wants to open, and the only dollar that could close it has a
+ * space in front of it and sits on the next line.
+ */
+Deno.test("parse: a tight dollar pair is a formula and a loose one is money", () => {
+  assertEquals(
+    para("this machine $5 a month, that one $10"),
+    "this machine $5 a month, that one $10",
+  );
+  assertEquals(para("$5"), "$5", "a dollar with nothing to close on is a dollar");
+  assertEquals(para("a $ b $ c"), "a $ b $ c", "both dollars are loose");
+  assertEquals(
+    para("$5\nand $x$"),
+    "$5\nand <math>x</math>",
+    "an inline pair does not cross a line",
+  );
+  // A TIGHT pair IS a formula, INCLUDING THE ONE CASE THIS RULE GETS WRONG: two prices against each other
+  // close on a character that is not whitespace. Accepted, and pinned here so it cannot change in silence.
+  assertEquals(para("$5-$10"), "<math>5-</math>10");
+  // The escape is what to write when a dollar is meant -- and a formula beside it still renders.
+  assertEquals(para(String.raw`costs \$5 and $x$`), "costs $5 and <math>x</math>");
+  assertEquals(para(String.raw`\$5`), "$5");
+  // An escaped dollar INSIDE a formula stays LaTeX: the library is what understands it there.
+  assertEquals(para(String.raw`$\$5$`), "<math>\\$5</math>");
+});
+
+Deno.test("parse: a math fence is still a CODE block, and typesetting it is the page's business", () => {
+  // One block shape for every fence, so the CLI and the file viewer go on drawing the source of a math
+  // fence exactly as they always did; only an output that can typeset looks at the info word.
+  const fence = parse("```math\n\\frac{a}{b}\n```").children[0];
+  assert(fence.type === "code");
+  assertEquals(fence.lang, "math");
+  assertEquals(fence.text, "\\frac{a}{b}\n");
 });

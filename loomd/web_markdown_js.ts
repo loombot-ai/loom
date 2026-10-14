@@ -9,6 +9,15 @@
 // renderer instead of using a markdown library, and the reason everything below builds nodes rather than
 // markup strings. The rule is repeated at `codeBlock` where it is easiest to break.
 //
+// **ONE DOOR, AND ONLY THE RENDERER'S PRODUCT WALKS IT. MODEL TEXT NEVER DOES.** Mathematics is the one
+// thing a textContent renderer cannot draw -- typesetting is a library's job -- so a math node carries the
+// LaTeX OUR PARSER delimited, `mathInto` below hands THAT STRING to KaTeX, and what reaches the DOM is
+// KATEX'S OWN OUTPUT: with `output: "mathml"` the browser renders it itself, and it arrives through
+// `DOMParser` -- an INERT document, no script run and no resource loaded -- and never through innerHTML.
+// The boundary is exactly the node the parser built; everything outside it still travels as text. KaTeX is
+// inlined ahead of this fragment by `web_katex_js.ts`, which says what it is and why a page carries it
+// rather than asking for it in a second request.
+//
 // A FRAGMENT, not a page: it is interpolated into the page script by `web_page_js.ts` and shares one
 // scope with it. One literal, last thing in the file, and inside it no backtick and no dollar-brace (BT
 // and NL below are how those characters are written) — so a stray one can only unterminate this file.
@@ -139,7 +148,21 @@ function tokenize(code, lang) {
 
 // Tokens -> DOM. **textContent only, never innerHTML**: this renders MODEL OUTPUT, so building markup
 // from it as a string is an injection waiting to happen. Spans carry the colour and the text stays data.
+// THE ONE EXCEPTION IS MATH, below: there the DOM is handed KATEX'S OWN OUTPUT, and never model text.
 function codeBlock(code, lang) {
+  // A FENCE THAT ASKS FOR MATH. Here rather than in the parser on purpose: a math fence IS a code block
+  // to the two outputs that cannot typeset (the CLI and the file viewer draw its source, as they always
+  // did), and only this output can do something better with it. The math fence is the one way to write
+  // a display formula that cannot be confused with anything else, so it is worth these lines.
+  //
+  // AND WHEN THERE IS NOTHING TO TYPESET WITH, IT FALLS THROUGH TO THE CODE BLOCK BELOW -- which is
+  // exactly what a math fence was before any of this existed, lang chip and all. This fall-through is the
+  // degradation story of the whole feature in four lines: the library changes how a formula is DRAWN, it
+  // is never what makes what was written survive.
+  if (lang === "math") {
+    var math = mathEl("div", code.trim(), true);
+    if (math) return math;
+  }
   var pre = document.createElement("pre");
   pre.className = "code";
   if (lang) {
@@ -160,6 +183,72 @@ function codeBlock(code, lang) {
   }
   pre.appendChild(el);
   return pre;
+}
+
+// ---- Mathematics: the ONE door markup comes through ---------------------------------------------
+//
+// THE IRON RULE ABOVE HAS EXACTLY ONE EXCEPTION, and this is it: what walks through the door is THE
+// RENDERING LIBRARY'S OUTPUT for a span OUR PARSER delimited -- never model text. The LaTeX a model wrote
+// is DATA, handed to KaTeX as a string, and what comes back is KaTeX's own MathML. innerHTML is still not
+// used anywhere in this file.
+//
+// MATHML, AND THAT IS THE POINT OF THE OPTION: the browser renders MathML itself, so the page pulls no
+// KaTeX font and no KaTeX stylesheet -- nothing but the script is vendored, cached or fetched, which is
+// what a phone reading through the relay needs. The string reaches the DOM through DOMParser, which builds
+// an INERT document (no script in it runs, no resource in it loads), and its children are then adopted by
+// a node of this document.
+//
+// Each option is KaTeX's own and each is here for a reason: trust stays at its default of false, so a link
+// or a url written in model LaTeX cannot become an anchor; maxSize (in multiples of the surrounding font
+// size) keeps a formula from being drawn taller than any screen; throwOnError: false turns a formula KaTeX
+// cannot read into the source text in its own error colour, which is what a reader wants to SEE rather
+// than a blank where a formula was.
+function mathInto(el, latex, display) {
+  var html;
+  try {
+    html = katex.renderToString(latex, {
+      displayMode: display,
+      output: "mathml",
+      throwOnError: false,
+      maxSize: 10,
+      trust: false,
+    });
+  } catch (e) {
+    // TWO DIFFERENT FAILURES ARRIVE HERE, AND BOTH MEAN THE SAME THING: there is no typesetting to be had.
+    //
+    // THE LIBRARY IS NOT THERE AT ALL. katex is a name the inlined bundle declares (web_katex_js.ts), so
+    // the line above is a REFERENCE ERROR -- not a ParseError, which is all throwOnError ever answers -- in
+    // the one state this catch is really for: a page whose KaTeX did not arrive. That cannot happen while
+    // the bundle is in the page's own bytes, and it is exactly what a browser is in the day the library is
+    // split out into a second request that 404s, times out, or is blocked. NOTHING BELOW ASSUMES THE
+    // LIBRARY IS PRESENT, which is what makes that split a decision about bytes and not about behaviour.
+    //
+    // OR THE LIBRARY THREW SOMETHING throwOnError DOES NOT COVER: it answers every formula KaTeX cannot
+    // READ, but nesting a formula thousands deep exhausts the stack inside KaTeX, and a RangeError is not
+    // a ParseError.
+    //
+    // FALSE IS THE ANSWER TO BOTH -- an exception out of here would take the rest of the message with it --
+    // and the SOURCE is the CALLER's to draw, because the caller is the one that knows what the source WAS.
+    return false;
+  }
+  var body = new DOMParser().parseFromString(html, "text/html").body;
+  // MOVED, one at a time: appendChild adopts a node from another document, which is how the library's
+  // output becomes part of this one. The list is COPIED first -- childNodes is live in a browser, so a
+  // loop over it would be chasing the collection it is emptying.
+  var kids = Array.prototype.slice.call(body.childNodes);
+  for (var k = 0; k < kids.length; k++) el.appendChild(kids[k]);
+  return true;
+}
+
+// One formula as the node it becomes, or NULL when there is nothing to typeset with. An INLINE one is a
+// span inside the text it sits in; a DISPLAY one is its own block; the ONLY difference between them is the
+// tag the caller asks for. WHAT TO DRAW INSTEAD IS THE CALLER's, not this function's: the two call sites
+// are the only places that know what was written -- the parser's raw slice, delimiters and all, for
+// delimited math, and the ordinary code block for a fence (see codeBlock above).
+function mathEl(tag, latex, display) {
+  var el2 = document.createElement(tag);
+  el2.className = display ? "math display" : "math";
+  return mathInto(el2, latex, display) ? el2 : null;
 }
 
 // ---- Markdown: the DOM output of the shared parser ---------------------------------------------
@@ -185,6 +274,18 @@ function inlineInto(el, nodes) {
     var n = nodes[i];
     if (n.type === "text") { lit += n.text; continue; }
     if (n.type === "softbreak") { lit += NL; continue; }
+    // THE ONE PLACE MODEL OUTPUT LEAVES THIS LOOP AS MARKUP, and it leaves as the LIBRARY'S markup and not
+    // as its own: n.text is the LaTeX the parser delimited, and mathEl is what hands it to KaTeX.
+    //
+    // NO LIBRARY (OR A FORMULA IT THREW ON): n.raw, the source slice WITH its delimiters, which is one
+    // more time what this page drew before any of this existed. Never an empty span -- a formula that
+    // cannot be typeset must still be READABLE, and the reader is the one who can see what was meant.
+    if (n.type === "math") {
+      flush();
+      var m = mathEl("span", n.text, n.display);
+      el.appendChild(m || document.createTextNode(n.raw));
+      continue;
+    }
     // A PICTURE THE REPLY SHOWS THE HUMAN: drawn from its snapshot when loom took one (loom/shown.ts), and
     // only then. The src is a route on THIS page's origin built from a content-hash name, never the href
     // itself, so model output cannot aim an img at anything. Anything not snapshotted (out of scope, not an

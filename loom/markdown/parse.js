@@ -19,10 +19,12 @@
 //            between items does not end the list), thematic rule
 //   inlines  code span (CommonMark 6.1, any backtick run, across lines), emphasis and strong
 //            (6.2's delimiter-run algorithm), ~~strike~~, [label](href "title"), ![alt](src "title")
-//            (6.4, the same destination rule as a link; the description may be empty), soft line break
+//            (6.4, the same destination rule as a link; the description may be empty), math -- four
+//            delimiters: a dollar or a backslash-parenthesis each side inline, two dollars or a
+//            backslash-bracket each side display -- soft line break
 //
-// Not read: backslash escapes, raw HTML, autolinks, reference links, setext headings, nested blocks
-// inside a quote or item, hard line breaks. Each one stays text.
+// Not read: backslash escapes except the escaped dollar, raw HTML, autolinks, reference links, setext
+// headings, nested blocks inside a quote or item, hard line breaks. Each one stays text.
 
 /**
  * @typedef {{ type: "text", text: string }
@@ -30,8 +32,11 @@
  *   | { type: "code", text: string }
  *   | { type: "em" | "strong" | "strike", children: Inline[] }
  *   | { type: "link", href: string, children: Inline[] }
- *   | { type: "image", href: string, children: Inline[] }} Inline
+ *   | { type: "image", href: string, children: Inline[] }
+ *   | { type: "math", text: string, display: boolean, raw: string }} Inline
  *   An image's `children` are its description (CommonMark 6.4); `plainText` of them is its alt text.
+ *   A math node's `text` is the LaTeX between its delimiters -- what a renderer typesets -- and `raw` is
+ *   the source slice INCLUDING them, which is what an output that cannot typeset draws instead.
  */
 /** @typedef {"left" | "right" | "center" | null} Align */
 /**
@@ -56,6 +61,8 @@
 /** @typedef {{ type: "document", lines: number, children: Block[] }} Document */
 
 const BT = "\x60";
+/** The backslash: one escape (a dollar) and the two delimiters written with it are made of it. */
+const BS = "\\";
 /** Private-use codepoint that parks a code span or link while emphasis is read around it. */
 const MARK = "\uE000";
 
@@ -244,9 +251,135 @@ function emphasis(text) {
   return nodes;
 }
 
+// ---- Mathematics ---------------------------------------------------------------------------------
+//
+// ONE NODE, FOUR WAYS TO WRITE IT: a dollar each side or a backslash and a parenthesis each side,
+// inline; two dollars or a backslash and a square bracket each side, display. This decides WHERE a
+// formula starts and ends, and nothing else -- what the node becomes is each output's own business, and
+// only the page typesets it.
+//
+// THE DOLLAR IS THE ONLY DELIMITER THAT CAN BE WRONG, so it is the only one with rules, and they are the
+// narrow ones rather than "an even number of dollars": an opening dollar may not be followed by
+// whitespace and may not be preceded by a backslash, and a closing one may not be preceded by
+// whitespace. "this machine is $5 a month and that one $10" is therefore prose: the first dollar wants
+// to open, and the only dollar after it that could close has a space in front of it, so there is no
+// formula to find. An INLINE pair also may not cross a line ending, which is what keeps a price ending a
+// line and a dollar starting the next from pairing up. TWO dollars have no tightness rule at all: a
+// display formula is written on lines of its own far more often than not, so whitespace around it and new
+// lines inside it are what it normally looks like.
+//
+// THE ONE CASE THESE RULES GET WRONG, accepted rather than fixed with more of them: two prices against
+// each other -- "$5-$10" -- close on a character that is not whitespace, so "5-" reads as a formula. It
+// is rare, the damage is a mangled pair of prices and nothing worse, and another rule for it would make
+// the common cases harder to predict. Backslash-parenthesis typesets the same formula wherever a dollar
+// is not what is meant.
+//
+// The backslash before a dollar is the ONE escape this parser reads (`dollarText` below): a dollar sign
+// that is text and never an opener, which is how a model writes a price inside a sentence it also wants a
+// formula in.
+
+/**
+ * Every math span in `s`, replaced by what `park` returns.
+ *
+ * A SCANNER, like `codeSpans` and `links` above, and for the same reason: the forms overlap (a display
+ * pair is two dollars) so one pattern for all four would have to settle precedence anyway, and a regex
+ * over model output is what the two scanners above exist to replace. Every character is visited once.
+ *
+ * @param {string} s
+ * @param {(m: { math: string, display: boolean, raw: string }) => string} park
+ */
+function mathSpans(s, park) {
+  const n = s.length;
+  let out = "";
+  let at = 0;
+  let i = 0;
+  while (i < n) {
+    if (s[i] === BS && (s[i + 1] === "(" || s[i + 1] === "[")) {
+      const display = s[i + 1] === "[";
+      const j = mathBackslashClose(s, i, display);
+      if (j < 0) {
+        i += 2;
+        continue;
+      }
+      const end = j + 2;
+      out += s.slice(at, i) +
+        park({ math: s.slice(i + 2, j).trim(), display, raw: s.slice(i, end) });
+      at = i = end;
+      continue;
+    }
+    // A DOLLAR AFTER A BACKSLASH IS THAT ESCAPE, never an opener.
+    if (s[i] !== "$" || s[i - 1] === BS) {
+      i++;
+      continue;
+    }
+    const display = s[i + 1] === "$";
+    const open = i + (display ? 2 : 1);
+    // AN INLINE OPENING DOLLAR MUST BITE INTO TEXT: whitespace after it (or the end of the source) makes
+    // it prose -- a price, a shell variable, a lone character. TWO DOLLARS ARE EXEMPT, and must be: a
+    // display formula written on lines of its own puts a newline right here, which is the commonest way
+    // one is written at all.
+    if (!display && /\s/.test(s[open] ?? "")) {
+      i++;
+      continue;
+    }
+    const j = mathClose(s, open, display);
+    if (j < 0) {
+      i++;
+      continue;
+    }
+    const end = j + (display ? 2 : 1);
+    out += s.slice(at, i) + park({ math: s.slice(open, j).trim(), display, raw: s.slice(i, end) });
+    at = i = end;
+  }
+  return out + s.slice(at);
+}
+
+/**
+ * Where the closer of a backslash-parenthesis (or -bracket) span opened at `i` sits, or -1. The next one
+ * of its kind closes it; an INLINE span may not cross a line ending, a display one may.
+ *
+ * @param {string} s
+ * @param {number} i
+ * @param {boolean} display
+ */
+function mathBackslashClose(s, i, display) {
+  const j = s.indexOf(BS + (display ? "]" : ")"), i + 2);
+  return j >= 0 && (display || !s.slice(i, j).includes("\n")) ? j : -1;
+}
+
+/**
+ * Where the dollar that closes a span opened at `at` sits, or -1 for none. `at` is the content's first
+ * character, so an empty span can never close on its own opener; an escaped dollar inside is skipped,
+ * which is the LaTeX for a dollar that is not a delimiter.
+ *
+ * @param {string} s
+ * @param {number} at
+ * @param {boolean} display
+ */
+function mathClose(s, at, display) {
+  for (let j = at; j < s.length; j++) {
+    if (s[j] === "\n" && !display) return -1;
+    if (s[j] === BS && s[j + 1] === "$") {
+      j++;
+      continue;
+    }
+    if (s[j] !== "$" || j === at) continue;
+    // One dollar closes one dollar; two close two. Display is the only form whose closer may follow
+    // whitespace, because that is what a display formula's last line looks like.
+    if (display ? s[j + 1] !== "$" : /\s/.test(s[j - 1])) continue;
+    return j;
+  }
+  return -1;
+}
+
 // ---- Inlines -------------------------------------------------------------------------------------
 
-/** @typedef {{ code: string, raw: string } | { label: string, href: string, image: boolean }} Parked */
+/**
+ * What a code span, a link or a math span WAS, parked behind MARK while emphasis is read around it.
+ *
+ * @typedef {{ code: string, raw: string } | { label: string, href: string, image: boolean }
+ *   | { math: string, display: boolean, raw: string }} Parked
+ */
 
 /**
  * Every `[label](href ...)` (or `![alt](src ...)` when `image`) in `s`, replaced by what `park` returns.
@@ -334,8 +467,9 @@ function closingHashes(s) {
 }
 
 /**
- * One run of inline source as a list of inlines. Code spans bind tightest, then links, then emphasis:
- * code and links are parked behind MARK first, so emphasis can never reach inside either.
+ * One run of inline source as a list of inlines. Code spans bind tightest, then links, then math, then
+ * emphasis: each form is parked behind MARK before the next is read, so emphasis can never reach inside
+ * any of them and no delimiter is read twice.
  *
  * @param {string} src
  * @returns {Inline[]}
@@ -359,6 +493,11 @@ export function parseInline(src) {
   // Images before links, or a link would match inside every image and leave its "!" behind as text.
   s = links(s, true, park);
   s = links(s, false, park);
+  // MATH LAST, AFTER THE LINKS, and that is a decision about which mistake is cheaper: a dollar sign
+  // is far more common inside a URL or a link's own text than a formula is inside one, and a dollar
+  // that ate half of a destination would cost the LINK. A formula written inside a link's label is
+  // therefore read as the text it is, which is a formula that does not typeset -- not a broken link.
+  s = mathSpans(s, park);
   return tidy(convert(emphasis(s), parked));
 }
 
@@ -401,9 +540,9 @@ function sourceOf(root, parked) {
     else if (n.t === "delim") out += n.ch.repeat(n.n);
     else if (n.t === "park") {
       const p = parked[n.n];
-      out += "code" in p
-        ? p.raw
-        : (p.image ? "![" : "[") + unpark(p.label, parked) + "](" + unpark(p.href, parked) + ")";
+      if ("code" in p || "math" in p) out += p.raw;
+      else {out += (p.image ? "![" : "[") + unpark(p.label, parked) + "](" +
+          unpark(p.href, parked) + ")";}
     } else {
       stack.push(n.mark);
       for (let k = n.kids.length - 1; k >= 0; k--) stack.push(n.kids[k]);
@@ -411,6 +550,20 @@ function sourceOf(root, parked) {
     }
   }
   return out;
+}
+
+/**
+ * The ONE backslash escape this parser reads: a dollar that is TEXT and never an opener, which is how a
+ * price sits inside a sentence that also holds a formula.
+ *
+ * Done HERE, on the way out, rather than on the source: a formula's own LaTeX is parked before this runs,
+ * so an escaped dollar inside one reaches the renderer as the LaTeX it is -- the library understands it
+ * there, and this parser has no business rewriting it.
+ *
+ * @param {string} s
+ */
+function dollarText(s) {
+  return s.includes(BS + "$") ? s.split(BS + "$").join("$") : s;
 }
 
 /**
@@ -423,12 +576,14 @@ function convert(nodes, parked, depth = 0) {
   /** @type {Inline[]} */
   const out = [];
   for (const n of nodes) {
-    if (n.t === "text") out.push({ type: "text", text: n.s });
+    if (n.t === "text") out.push({ type: "text", text: dollarText(n.s) });
     else if (n.t === "delim") out.push({ type: "text", text: n.ch.repeat(n.n) });
     else if (n.t === "park") {
       const p = parked[n.n];
       if ("code" in p) out.push({ type: "code", text: p.code });
-      else {
+      else if ("math" in p) {
+        out.push({ type: "math", text: p.math, display: p.display, raw: p.raw });
+      } else {
         out.push({
           type: p.image ? "image" : "link",
           href: unpark(p.href, parked),
@@ -492,6 +647,8 @@ export function plainText(nodes) {
       ? n.text
       : n.type === "softbreak"
       ? " "
+      : n.type === "math"
+      ? n.raw
       : plainText(n.children)
   ).join("");
 }
