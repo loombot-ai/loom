@@ -16,6 +16,7 @@
  *    lease it had until it expires, because the relay is the thing that decides, from a signature.
  */
 import { deviceIdOfKey } from "../relay/admission.ts";
+import { CAPABILITIES, PROTOCOL } from "./version.ts";
 import { usableLease } from "../relay/lease.ts";
 import { b64urlDecode } from "./b64.ts";
 import { readConfig, writeConfig } from "../loom/providers/config.ts";
@@ -161,7 +162,16 @@ export async function requestDeviceCode(opts: {
   const ask = await doFetch(opts.origin + "/device/code", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ name: opts.name, deviceId }),
+    // **THE MACHINE'S CLAIM, SENT WITH THE CODE** (`docs/client-split-step2.md` 2c): the account service
+    // never talks to a loomd, so the page that decides whether to bind this machine has nothing else to go
+    // on. Read from `loomd/version.ts`, the ONE place the names are defined — a second list here would be a
+    // second truth, and the two would drift the first time either was edited.
+    body: JSON.stringify({
+      name: opts.name,
+      deviceId,
+      protocol: PROTOCOL,
+      capabilities: [...CAPABILITIES],
+    }),
   });
   const minted = (await ask.json()) as CodeResponse;
   if (!ask.ok || typeof minted.device_code !== "string" || typeof minted.user_code !== "string") {
