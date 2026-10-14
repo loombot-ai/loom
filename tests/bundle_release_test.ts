@@ -50,7 +50,18 @@ Deno.test("root: from a bundle it is the directory the bundle is in", async () =
     assertEquals(b.code, 0, b.err);
     const r = await deno(["run", "-A", out], dir);
     assertEquals(r.code, 0, r.err);
-    assertEquals(JSON.parse(r.out), [true, (await Deno.realPath(dir)) + "/"]);
+    // **BOTH SIDES CANONICALIZED, and the one that is not obvious is the CHILD'S.** `rootPath("")` comes
+    // back spelled the way `import.meta.url` spells the bundle's directory — the directory THIS test made,
+    // and `Deno.makeTempDir` returns `TMPDIR`'s spelling verbatim. On macOS that spelling is usually
+    // `/var/folders/...`, a symlink to `/private/var/folders/...`, so comparing it with `realPath(dir)`
+    // failed on every machine whose `TMPDIR` is the symlinked spelling — deterministically, with nothing
+    // else in the process (measured 2026-10-13, `TMPDIR=/var/folders/... deno test -A
+    // tests/bundle_release_test.ts`: 3 runs, 3 failures). The claim under test is WHICH DIRECTORY, not how
+    // it is spelled, so both sides are canonicalized and no spelling of `TMPDIR` can decide the answer.
+    // `realPath` drops a trailing separator, so the comparison is of the DIRECTORIES and not of their
+    // spelling: the child answers with the bundle's own directory, spelled exactly as the test made it.
+    const answered = JSON.parse(r.out) as [boolean, string];
+    assertEquals([answered[0], await Deno.realPath(answered[1])], [true, await Deno.realPath(dir)]);
   } finally {
     await Deno.remove(dir, { recursive: true }).catch(() => {});
   }
