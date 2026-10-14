@@ -46,6 +46,15 @@ export interface DeviceNamespace {
 export interface RelayEnv {
   readonly RELAY_DEVICE: DeviceNamespace;
   /**
+   * THE STATIC FILES BESIDE THIS WORKER, which `wrangler.toml`'s `[assets]` directory gives every
+   * Worker on this origin. ONE file is read through it: the service worker at `/d/sw.js`, because the
+   * `/d/*` rule sends that path to this code before the asset layer sees it (`index.ts` `serviceWorker`).
+   *
+   * IT IS OPTIONAL for the reason `LEASE_PUBLIC_KEY` is: a deployment (or a rig) without it must refuse
+   * rather than pretend, and the refusal names the missing binding.
+   */
+  readonly ASSETS?: { fetch(request: Request): Promise<Response> };
+  /**
    * THE SUBSCRIPTION PUBLIC KEY, base64url of the 32 raw bytes - and OPTIONAL, which is a decision:
    * `verifyLease` refuses everybody when it is absent, so a deployment that forgot the secret refuses
    * rather than admits. Production sets the real key as a worker SECRET (a secret overrides a var);

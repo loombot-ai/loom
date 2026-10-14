@@ -1,0 +1,716 @@
+// THE HAND-RUN RIG: everything `wrangler dev` plus a REAL loomd can prove about the edge's client half.
+//
+//     deno run -A relay/worker/edge_check.ts [--port 8789] [--loomd-port 7911] [--keep]
+//
+// WHY A SCRIPT AND NOT A TEST, which is `relay/worker/dev_check.ts`'s argument and it holds here for the
+// same reason: it needs `wrangler`, a Workerd process, a real loomd, two free ports and about a minute --
+// so a gate that ran it would fail on a machine without wrangler, and a version that SKIPPED would be a
+// check that measured nothing while printing green. What is asserted mechanically is in
+// `tests/remote_client_test.ts` (in-process, fast, always run); `relay/worker/dev_check.ts` is the door a
+// person walks through before a deploy of the RELAY, and this is the door for the CLIENT it now serves.
+//
+// WHAT IT PROVES, with real requests over a real socket, because `wrangler dev` runs the real runtime and
+// the loomd below is the real daemon:
+//
+//   1. THE PAGE. `GET /d/<id>/` answers the remote client's document out of `remote_assets.json` -- 200,
+//      text/html -- built from the artifact's own sketch, with its hashed files named UNDER THAT DEVICE
+//      (`/d/<id>/assets/...`) and NO unfilled sketch hole in it.
+//   2. ITS FILES. The URL the document itself names is fetched, answers 200, is immutable, and the hash in
+//      that URL is the hash OF THE BYTES THAT CAME BACK -- which is the promise a hashed URL makes.
+//      `/d/<id>/a/<sid>` answers the CONVERSATION's sketch and `/d/<id>/settings` the model page's, so a
+//      person's address keeps the shape it has on their own machine.
+//   3. THE REFUSALS THE RELAY STILL OWES: `/d/` is a 404, and a phone's request below a device with no
+//      service worker to carry it is a 426 and not a page.
+//   4. THE WORKER. `/d/sw.js` is served by this Worker out of its assets, is JavaScript, and carries
+//      `service-worker-allowed: /` -- without which the browser REFUSES a scope-`/` registration, which is
+//      the whole reason the client's root-absolute paths can be carried at all.
+//   5. THE TUNNEL, which is the point of the whole thing: the SHIPPED worker script's own bytes (fetched
+//      from the edge, not read from disk) are run with an injected service-worker scope, and two ordinary
+//      requests are pushed through them -- `/d/<id>/version` and a root-absolute `/sessions`. Both are
+//      answered by a REAL loomd over a REAL tunnel: a real `PeerClient` + `PeerHttp` (the same objects the
+//      phone's page runs) dials the relay, the real loomd dials out to the same relay, and the request
+//      comes back through `relay/worker`'s routing, the object, loomd's own door and its own server.
+//      The `/version` body is asserted against `loomd/version.ts` itself -- protocol and the seven
+//      capability names -- which is the canary: a made-up answer cannot pass it, and a path that still
+//      carried the `/d/<id>` prefix would 404, because loomd has no handling of that prefix at all.
+//   6. WHAT THE WORKER DOES NOT CARRY: a top-level navigation to one of the client's own documents and a
+//      request for one of its own files are NOT answered by the worker (the edge's Worker answers those),
+//      and a request from a page that is not the remote client's is handed to the network untouched.
+//      A device with no window holding its tunnel is a 503 WITH A SENTENCE, which is the one failure a
+//      person can act on.
+//
+// WHAT IT CANNOT PROVE, said here rather than implied:
+//
+//   - THE BROWSER. A service worker cannot run in Deno, so `clients.matchAll`, `clients.get` and the
+//     fetch event are an injected scope around the script's own bytes, and the WINDOW that holds the
+//     tunnel is this rig's own `MessagePort` responder instead of a page. What that leaves unproven is
+//     exactly the browser's half: that a real service worker is installed at scope `/` (told by the
+//     header this rig DOES check), that `event.clientId` is the tab the request came from, and that a
+//     real page's window answers `hold?`. A phone is the only thing that closes that.
+//   - THE ROUTE. `loombot.ai/d/*` (DNS + a Worker route) is a step somebody does in the Cloudflare
+//     dashboard, and the account Worker's side of the same origin is not this repository. Nothing here
+//     dials `loombot.ai`.
+//   - THE TWO SKETCH HOLES, WHICH ARE REPORTED AND NOT DECIDED (see the report at the end of this file).
+//
+// IT KILLS WHAT IT STARTED, BY PID, AFTER READING `ps` - including Workerd, which wrangler starts as a
+// grandchild. `pkill -f` on a shared machine is how somebody else's process dies.
+import { clientLeaseProtocols, deviceIdOfKey } from "../admission.ts";
+import { newLeaseKey, signClientLease, signLease } from "../lease_issue.ts";
+import { PeerClient, peerSessions, webSocketTransport } from "../peer.ts";
+import { PeerHttp } from "../peer_http.ts";
+import { browserAead, browserDeviceIdOfKey, browserKeyFromTranscript } from "../peer_crypto.ts";
+import { CAPABILITIES, PROTOCOL } from "../../loomd/version.ts";
+
+/** The wire `assets/d/sw.js` stamps on its `hold?`, read from the file so the two cannot drift silently. */
+const WIRE = Number(
+  /const WIRE = (\d+);/.exec(
+    await Deno.readTextFile(
+      new URL("./assets/d/sw.js", import.meta.url),
+    ),
+  )?.[1] ?? NaN,
+);
+
+const RELAY_PORT = flagNumber("--port", 8789);
+const LOOMD_PORT = flagNumber("--loomd-port", 7911);
+const KEEP = Deno.args.includes("--keep");
+const TMP = (Deno.env.get("TMPDIR") ?? "/tmp") + "/loom-edge-check-" + Date.now().toString(36);
+const HOME = TMP + "/home";
+const WORKER_DIR = new URL("./", import.meta.url).pathname;
+const REPO = new URL("../../", import.meta.url).pathname;
+const BASE = "http://127.0.0.1:" + RELAY_PORT;
+
+interface Result {
+  readonly what: string;
+  readonly ok: boolean;
+  readonly detail: string;
+}
+const results: Result[] = [];
+function check(what: string, ok: boolean, detail: string): void {
+  results.push({ what, ok, detail });
+  line((ok ? "  ok   " : "  FAIL ") + what + " - " + detail);
+}
+function line(text: string): void {
+  console.log(text);
+}
+function flagNumber(name: string, fallback: number): number {
+  const at = Deno.args.indexOf(name);
+  const value = at >= 0 ? Number(Deno.args[at + 1]) : NaN;
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+function base64url(bytes: Uint8Array): string {
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+
+// THIS RIG IS ALLOWED TO HOLD A SIGNING KEY, and neither the relay nor a browser is: it is the ACCOUNT
+// here, so it makes one key, hands the Worker only its public half, and signs both kinds of statement.
+const LEASE_KEY = await newLeaseKey();
+const LEASE_ID = "cl_edge_" + Date.now().toString(36);
+// A DEVICE KEY MADE FOR THIS RUN, so the id is a real one: 32 random bytes, and the id the relay derives
+// from them. Nothing is committed and no deployment's key is touched.
+const KEY_BYTES = crypto.getRandomValues(new Uint8Array(32));
+const DEVICE_KEY = base64url(KEY_BYTES);
+const ID = await deviceIdOfKey(KEY_BYTES);
+const MACHINE_LEASE = await signLease(LEASE_KEY.jwk, {
+  account: "rig",
+  deviceId: ID,
+  exp: Date.now() + 3_600_000,
+});
+const CLIENT_LEASE = await signClientLease(LEASE_KEY.jwk, {
+  account: "rig",
+  deviceId: ID,
+  exp: Date.now() + 3_600_000,
+  clientId: LEASE_ID,
+});
+const RELAY_URL = "ws://127.0.0.1:" + RELAY_PORT + "/d/" + ID;
+
+/** Every pid this run started, so nothing is killed that this run did not start. */
+const started = new Set<number>();
+const output: Record<string, string[]> = {};
+function spawn(
+  what: string,
+  command: string,
+  args: string[],
+  cwd: string,
+  env: Record<string, string>,
+) {
+  const child = new Deno.Command(command, {
+    args,
+    cwd,
+    stdin: "null",
+    stdout: "piped",
+    stderr: "piped",
+    env: { ...Deno.env.toObject(), ...env },
+  }).spawn();
+  started.add(child.pid);
+  const lines: string[] = [];
+  output[what] = lines;
+  const pump = async (stream: ReadableStream<Uint8Array>) => {
+    const decoder = new TextDecoder();
+    for await (const chunk of stream) lines.push(decoder.decode(chunk, { stream: true }));
+  };
+  void Promise.all([pump(child.stdout), pump(child.stderr)]);
+  return { what, child, pid: child.pid };
+}
+
+async function until(what: () => boolean | Promise<boolean>, ms: number): Promise<boolean> {
+  const stop = Date.now() + ms;
+  while (Date.now() < stop) {
+    try {
+      if (await what()) return true;
+    } catch {
+      // not yet
+    }
+    await new Promise((ok) => setTimeout(ok, 250));
+  }
+  return false;
+}
+
+/**
+ * KILL WHAT THIS RUN STARTED, by pid, after looking at `ps`. Workerd is wrangler's CHILD, so the tree is
+ * walked rather than assumed: everything whose parent is one of our pids, or whose command line names the
+ * temporary directory only this run made, is ours.
+ */
+function stopAll(): void {
+  const ps = new Deno.Command("ps", { args: ["-axo", "pid=,ppid=,command="], stdout: "piped" })
+    .outputSync();
+  const rows = new TextDecoder().decode(ps.stdout).split("\n").map((one) => {
+    const match = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(one);
+    return match === null
+      ? null
+      : { pid: Number(match[1]), ppid: Number(match[2]), command: match[3] };
+  }).filter((row) => row !== null);
+  const mine = new Set(started);
+  for (let round = 0; round < 4; round++) {
+    for (const row of rows) if (mine.has(row.ppid)) mine.add(row.pid);
+  }
+  for (const row of rows) if (row.command.includes(TMP)) mine.add(row.pid);
+  for (const pid of mine) {
+    if (pid === Deno.pid) continue;
+    try {
+      Deno.kill(pid, "SIGTERM");
+      line("  killed pid " + pid);
+    } catch {
+      // already gone
+    }
+  }
+}
+// --- THE WINDOW THAT HOLDS THE TUNNEL, AND THE WORKER THAT ASKS IT ---------------------------------
+//
+// THE TUNNEL BELOW IS THE REAL ONE: `relay/peer.ts` `PeerClient` + `relay/peer_http.ts` `PeerHttp` are
+// the objects the phone's own page runs (`relay/peer/main.ts` builds exactly these two), dialled at the
+// relay with a client lease signed by this run's own account key. What is NOT real is the WINDOW: here it
+// is a `postMessage` receiver that hands the transferred port to that tunnel, where in a browser it would
+// be a page of the remote client. Everything below the window is a real process.
+interface WorkerRequest {
+  readonly t: string;
+  readonly method: string;
+  readonly target: string;
+  readonly headers: Record<string, string>;
+  readonly body: ArrayBuffer | null;
+}
+
+/** The paths the holder was asked for, in order: the evidence that the `/d/<id>` prefix was stripped. */
+const targets: string[] = [];
+/** What the worker script handed to the NETWORK instead of carrying (a page that is not the client's). */
+const passthrough: string[] = [];
+const held: { tunnel: PeerHttp | null; client: PeerClient | null } = { tunnel: null, client: null };
+
+/** The tab the worker thinks is asking, and where it is: `/d/<id>/` is the remote client's own address. */
+const clientOfRig = "rig-tab";
+let windowUrl = "";
+let windowOpen = true;
+
+async function answerOverTunnel(
+  tunnel: PeerHttp,
+  req: WorkerRequest,
+  port: MessagePort,
+): Promise<void> {
+  try {
+    const answer = await tunnel.request({
+      method: req.method,
+      target: req.target,
+      headers: req.headers ?? {},
+      body: req.body === null || req.body === undefined ? null : new Uint8Array(req.body),
+    });
+    port.postMessage({ t: "head", status: answer.status, headers: answer.headers });
+    const reader = answer.body.getReader();
+    for (;;) {
+      const next = await reader.read();
+      if (next.done) break;
+      // A COPY: the chunk is a view into a decrypted frame, and a transferred buffer is detached here.
+      const copy = next.value.slice().buffer;
+      port.postMessage({ t: "data", buf: copy }, [copy]);
+    }
+    port.postMessage({ t: "end" });
+  } catch (err) {
+    port.postMessage({ t: "error", why: err instanceof Error ? err.message : String(err) });
+  }
+}
+
+/**
+ * A PAGE OF THE REMOTE CLIENT, as far as the wire is concerned. Its `postMessage` IS the holder's half:
+ * the transferred port is where the worker's `req` arrives and where `head`/`data`/`end` go back.
+ */
+const windowClient = {
+  get url() {
+    return windowUrl;
+  },
+  postMessage(message: { t?: string; device?: string; wire?: number }, transfer: MessagePort[]) {
+    const port = transfer[0];
+    // THE SAME REFUSAL A REAL PAGE MAKES (`relay/peer/main.ts`): a `hold?` for ANOTHER device, or one in a
+    // dialect this window does not speak, is not answered at all -- so the worker finds no holder and says
+    // so, rather than handing a request to something that cannot read it. One origin serves every device
+    // now, which is why `device` is on the wire at all.
+    if (
+      message?.t !== "hold?" || message.device !== ID || message.wire !== WIRE ||
+      held.tunnel === null
+    ) {
+      port.close();
+      return;
+    }
+    port.onmessage = (next: MessageEvent) => {
+      const req = next.data as WorkerRequest;
+      if (req?.t === "req") {
+        targets.push(req.target);
+        void answerOverTunnel(held.tunnel as PeerHttp, req, port);
+      }
+    };
+    port.postMessage({ t: "yes" });
+  },
+};
+
+/** The parts of a worker's global scope the script uses; the DOM and worker typings cannot be loaded together. */
+interface SwScope {
+  readonly location: { readonly origin: string };
+  readonly clients: {
+    matchAll(options: { type: string; includeUncontrolled: boolean }): Promise<unknown[]>;
+    get(id: string): Promise<unknown>;
+  };
+  skipWaiting(): Promise<void>;
+  addEventListener(type: string, handler: (event: never) => void): void;
+}
+interface SwEvent {
+  readonly request: Request;
+  readonly clientId: string;
+  respondWith(answer: Promise<Response>): void;
+}
+
+function swScope(handlers: Map<string, (event: never) => void>): SwScope {
+  return {
+    location: { origin: BASE },
+    clients: {
+      matchAll: () => Promise.resolve(windowOpen ? [windowClient] : []),
+      get: (id: string) => Promise.resolve(id === clientOfRig ? windowClient : undefined),
+    },
+    skipWaiting: () => Promise.resolve(),
+    addEventListener: (type: string, handler: (event: never) => void) =>
+      void handlers.set(type, handler),
+  };
+}
+
+/** One request through the worker's own fetch listener: what a browser would hand it, and what it did. */
+async function push(
+  fetchEvent: (event: SwEvent) => void,
+  url: string,
+  shape: { mode?: string; destination?: string } = {},
+): Promise<{ responded: boolean; response: Response | null }> {
+  const request = new Request(url, { headers: { accept: "application/json" } });
+  if (shape.mode !== undefined) Object.defineProperty(request, "mode", { value: shape.mode });
+  if (shape.destination !== undefined) {
+    Object.defineProperty(request, "destination", { value: shape.destination });
+  }
+  let pending: Promise<Response> | null = null;
+  fetchEvent({
+    request,
+    clientId: clientOfRig,
+    respondWith: (answer: Promise<Response>) => void (pending = answer),
+  });
+  if (pending === null) return { responded: false, response: null };
+  return { responded: true, response: await pending };
+}
+
+const NUL = String.fromCharCode(0);
+
+// --- the run ---------------------------------------------------------------------------------------
+
+let failed: Result[] = [];
+let ticker: ReturnType<typeof setInterval> | null = null;
+try {
+  await Deno.mkdir(HOME + "/.loom", { recursive: true });
+  await Deno.writeTextFile(
+    HOME + "/.loom/config.json",
+    JSON.stringify(
+      { relay: { url: RELAY_URL + "/device", deviceKey: DEVICE_KEY, lease: MACHINE_LEASE } },
+      null,
+      2,
+    ) + "\n",
+  );
+  windowUrl = BASE + "/d/" + ID + "/";
+
+  line("relay : wrangler dev on " + BASE + " (device " + ID + ")");
+  spawn(
+    "wrangler",
+    "wrangler",
+    [
+      "dev",
+      "--ip",
+      "127.0.0.1",
+      "--port",
+      String(RELAY_PORT),
+      "--persist-to",
+      TMP + "/relay",
+      "--var",
+      "LEASE_PUBLIC_KEY:" + LEASE_KEY.publicKeyB64,
+    ],
+    WORKER_DIR,
+    { NO_COLOR: "1", CI: "1", WRANGLER_SEND_METRICS: "false" },
+  );
+  const relayUp = await until(async () => (await fetch(BASE + "/")).status > 0, 90_000);
+  check("the relay comes up under wrangler dev", relayUp, "wrangler dev on " + BASE);
+  if (!relayUp) {
+    throw new Error(
+      "wrangler dev never came up: " + (output["wrangler"] ?? []).join("").slice(-900),
+    );
+  }
+
+  line("loomd : deno run -A loomd/main.ts --port " + LOOMD_PORT + " (HOME=" + HOME + ")");
+  spawn(
+    "loomd",
+    Deno.execPath(),
+    ["run", "-A", "loomd/main.ts", "--port", String(LOOMD_PORT)],
+    REPO,
+    {
+      HOME,
+      NO_COLOR: "1",
+    },
+  );
+  const loomdUp = await until(
+    async () => (await fetch("http://127.0.0.1:" + LOOMD_PORT + "/")).status > 0,
+    60_000,
+  );
+  check(
+    "a real loomd comes up with a relay section in its config",
+    loomdUp,
+    "port " + LOOMD_PORT + ", dialing " + RELAY_URL + "/device",
+  );
+  if (!loomdUp) {
+    throw new Error("loomd never came up: " + (output["loomd"] ?? []).join("").slice(-1200));
+  }
+
+  // ---- 1. THE RELAY'S OWN DOORS ARE STILL THE RELAY'S ----------------------------------------------
+  const nowhere = await fetch(BASE + "/d/");
+  check(
+    "a URL naming no device is still a 404",
+    nowhere.status === 404,
+    "GET /d/ -> " + nowhere.status,
+  );
+  const phone = await fetch(BASE + "/d/" + ID + "/sessions");
+  check(
+    "a request below a device with no worker to carry it is a 426 and not a page",
+    phone.status === 426,
+    "GET /d/<id>/sessions -> " + phone.status,
+  );
+
+  // ---- 2. THE PAGE, AND THE FILES IT NAMES ---------------------------------------------------------
+  const home = await fetch(BASE + "/d/" + ID + "/");
+  const homeBody = await home.text();
+  check(
+    "the remote client's document is served at /d/<id>/",
+    home.status === 200 && (home.headers.get("content-type") ?? "").includes("text/html"),
+    "status=" + home.status + " type=" + home.headers.get("content-type") + " bytes=" +
+      homeBody.length,
+  );
+  check(
+    "and its files are named under the SAME device (or they would reach another Worker on this origin)",
+    homeBody.includes("/d/" + ID + "/assets/shell.") &&
+      homeBody.includes("/d/" + ID + "/assets/home."),
+    "device-prefixed asset URLs=" + (homeBody.match(/\/d\/[0-9a-f]+\/assets\//g) ?? []).length,
+  );
+  check(
+    "and no unfilled sketch hole reaches the page",
+    !homeBody.includes(NUL) && !homeBody.includes("\\u0000"),
+    "NUL bytes=" + (homeBody.split(NUL).length - 1) + " escaped-markers=" +
+      homeBody.includes("\\u0000"),
+  );
+
+  const named = [...homeBody.matchAll(/(?:src|href)="(\/d\/[^"]+\.(?:js|css))"/g)].map((m) => m[1]);
+  check("the document names at least the two files it needs", named.length >= 2, named.join(" "));
+  for (const url of named) {
+    const file = await fetch(BASE + url);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    const hex = [...digest].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
+    const want = /\.([0-9a-f]{16})\.(?:js|css)$/.exec(url)?.[1] ?? "";
+    check(
+      "the file comes back as the bytes its URL promises: " + url.slice(url.lastIndexOf("/") + 1),
+      file.status === 200 && hex === want &&
+        (file.headers.get("cache-control") ?? "").includes("immutable"),
+      "status=" + file.status + " hash=" + hex + " url-says=" + want + " bytes=" + bytes.length,
+    );
+  }
+  const session = await fetch(BASE + "/d/" + ID + "/a/s1");
+  const sessionBody = await session.text();
+  check(
+    "/d/<id>/a/<sid> is the CONVERSATION's document",
+    session.status === 200 && sessionBody.includes("/assets/session."),
+    "status=" + session.status + " names-the-session-script=" +
+      sessionBody.includes("/assets/session."),
+  );
+  const settings = await fetch(BASE + "/d/" + ID + "/settings");
+  const settingsBody = await settings.text();
+  check(
+    "and /d/<id>/settings is the model page's",
+    settings.status === 200 && settingsBody.includes("/assets/settings."),
+    "status=" + settings.status + " names-the-settings-script=" +
+      settingsBody.includes("/assets/settings."),
+  );
+  // ---- 3. THE WORKER SCRIPT, AND THE SCOPE IT ASKS FOR --------------------------------------------
+  const sw = await fetch(BASE + "/d/sw.js");
+  const swBody = await sw.text();
+  const onDisk = await Deno.readTextFile(new URL("./assets/d/sw.js", import.meta.url));
+  check(
+    "the worker script is served by the edge, and is this repository's file, byte for byte",
+    sw.status === 200 && swBody === onDisk,
+    "status=" + sw.status + " type=" + sw.headers.get("content-type") + " bytes=" + swBody.length,
+  );
+  check(
+    "and it carries the header that makes a scope-/ registration possible at all",
+    sw.headers.get("service-worker-allowed") === "/" &&
+      (sw.headers.get("cache-control") ?? "").includes("no-cache"),
+    "service-worker-allowed=" + sw.headers.get("service-worker-allowed") + " cache-control=" +
+      sw.headers.get("cache-control"),
+  );
+
+  // ---- 4. THE TUNNEL: THE SHIPPED SCRIPT, A REAL HOLDER, A REAL LOOMD -----------------------------
+  const tunnel = new PeerHttp({
+    open: (claim) => held.client?.openStream(claim) ?? null,
+    onLost: (why) => line("  link lost: " + why),
+  });
+  held.tunnel = tunnel;
+  const client = new PeerClient({
+    url: RELAY_URL + "/panel",
+    transport: webSocketTransport(),
+    protocols: clientLeaseProtocols(CLIENT_LEASE),
+    session: peerSessions({
+      aead: browserAead(),
+      deriveKey: browserKeyFromTranscript,
+      pinnedDeviceId: ID,
+      deviceIdOf: browserDeviceIdOfKey,
+    }),
+    handler: tunnel,
+    onLinkLost: (why) => tunnel.lost(why),
+    heartbeatMs: 5_000,
+    idleTimeoutMs: 30_000,
+  });
+  held.client = client;
+  ticker = setInterval(() => client.tick(), 1_000);
+  client.connect();
+  const ready = await until(() => client.ready, 30_000);
+  check(
+    "the tunnel holder (the phone's own PeerClient + PeerHttp) handshakes with the real loomd",
+    ready,
+    "phase=" + client.status().phase + " why=" + String(client.status().why),
+  );
+
+  // THE SHIPPED BYTES, FETCHED FROM THE EDGE AND RUN UNDER AN INJECTED SCOPE. `self` and `fetch` are the
+  // only two names supplied: everything else -- MessageChannel, Response, ReadableStream, setTimeout -- is
+  // the runtime's, exactly as it is in a browser's worker.
+  const handlers = new Map<string, (event: never) => void>();
+  new Function("self", "fetch", swBody)(
+    swScope(handlers),
+    (request: Request) => {
+      passthrough.push(request.url);
+      return fetch(request);
+    },
+  );
+  const fetchEvent = handlers.get("fetch") as ((event: SwEvent) => void) | undefined;
+  check(
+    "the served script installs the listeners a worker needs",
+    typeof fetchEvent === "function" && handlers.has("install") && handlers.has("activate"),
+    "install=" + handlers.has("install") + " activate=" + handlers.has("activate") + " fetch=" +
+      (typeof fetchEvent === "function"),
+  );
+
+  if (typeof fetchEvent === "function" && ready) {
+    const probe = new Request(BASE + "/x");
+    Object.defineProperty(probe, "mode", { value: "navigate" });
+    Object.defineProperty(probe, "destination", { value: "document" });
+    check(
+      "this rig can give a request the shape of a navigation (or the checks below prove nothing)",
+      probe.mode === "navigate" && probe.destination === "document",
+      "mode=" + probe.mode + " destination=" + probe.destination,
+    );
+
+    const version = await push(fetchEvent, BASE + "/d/" + ID + "/version");
+    const versionBody = version.response === null ? "" : await version.response.text();
+    let contract: { protocol?: unknown; capabilities?: unknown } = {};
+    try {
+      contract = JSON.parse(versionBody) as typeof contract;
+    } catch {
+      // the assertion below is what reports it
+    }
+    check(
+      "a request through the worker reaches the REAL loomd's contract",
+      version.responded && version.response?.status === 200 && contract.protocol === PROTOCOL &&
+        JSON.stringify(contract.capabilities) === JSON.stringify([...CAPABILITIES]),
+      "status=" + (version.response?.status ?? "-") + " body=" +
+        JSON.stringify(versionBody.slice(0, 130)),
+    );
+
+    const sessions = await push(fetchEvent, BASE + "/sessions");
+    const sessionsBody = sessions.response === null ? "" : await sessions.response.text();
+    check(
+      "and a ROOT-ABSOLUTE request is carried too, to the device the asking tab names",
+      sessions.responded && sessions.response?.status === 200 &&
+        sessionsBody.trimStart().startsWith("["),
+      "status=" + (sessions.response?.status ?? "-") + " bytes=" + sessionsBody.length +
+        " head=" + JSON.stringify(sessionsBody.slice(0, 50)),
+    );
+    check(
+      "the paths loomd saw are ITS OWN: the /d/<id> prefix was stripped on the way down",
+      JSON.stringify(targets) === JSON.stringify(["/version", "/sessions"]),
+      JSON.stringify(targets),
+    );
+
+    const page = await push(fetchEvent, BASE + "/d/" + ID + "/a/s1", {
+      mode: "navigate",
+      destination: "document",
+    });
+    check(
+      "a top-level navigation to the client's own page is NOT carried (the edge serves it)",
+      page.responded === false,
+      "responded=" + page.responded,
+    );
+    const file = await push(fetchEvent, BASE + named[0]);
+    check(
+      "and neither is a file of the client's own (the edge serves those too)",
+      file.responded === false,
+      "responded=" + file.responded + " url=" + named[0],
+    );
+
+    windowUrl = BASE + "/account";
+    const other = await push(fetchEvent, BASE + "/theme.css");
+    check(
+      "a request from a page that is NOT the remote client's goes to the network untouched",
+      other.responded === true && passthrough.includes(BASE + "/theme.css"),
+      "handed to fetch=" + JSON.stringify(passthrough),
+    );
+    windowUrl = BASE + "/d/" + ID + "/";
+
+    windowOpen = false;
+    const orphan = await push(fetchEvent, BASE + "/d/" + ID + "/version");
+    const orphanBody = orphan.response === null ? "" : await orphan.response.text();
+    check(
+      "a device with no window holding its tunnel is a 503 WITH A SENTENCE",
+      orphan.response?.status === 503 && orphanBody.includes("holds the tunnel"),
+      "status=" + (orphan.response?.status ?? "-") + " body=" +
+        JSON.stringify(orphanBody.slice(0, 96)),
+    );
+    windowOpen = true;
+  }
+
+  const logs = Object.values(output).map((rows) => rows.join("")).join("\n");
+  check(
+    "no device key, token or lease reached any log this run captured",
+    !logs.includes(DEVICE_KEY) && !logs.includes(MACHINE_LEASE) && !logs.includes(CLIENT_LEASE),
+    "scanned " + logs.length + " bytes of wrangler + loomd output",
+  );
+
+  failed = results.filter((one) => !one.ok);
+  line("");
+  line(
+    failed.length === 0
+      ? "EDGE: all " + results.length + " checks passed"
+      : "EDGE: " + failed.length + " of " + results.length + " failed",
+  );
+  report();
+  if (KEEP) {
+    line("");
+    line(
+      "KEPT RUNNING: relay " + BASE + ", loomd " + LOOMD_PORT + ", HOME " + HOME + ", device " + ID,
+    );
+    line("  kill by pid when done: " + [...started].join(" "));
+  } else {
+    if (ticker !== null) clearInterval(ticker);
+    client.stop();
+  }
+  failed = results.filter((one) => !one.ok);
+} catch (err) {
+  line("EDGE could not finish: " + (err instanceof Error ? err.message : String(err)));
+  failed = [];
+} finally {
+  // THE CHILDREN GO FIRST, and only then the exit code: `Deno.exit` inside the try would end this process
+  // before this ran, and Workerd would outlive the check that started it.
+  if (!KEEP) {
+    line("");
+    line("stopping what this run started");
+    stopAll();
+  }
+}
+Deno.exit(failed.length === 0 && results.length > 0 ? 0 : 1);
+
+/**
+ * THE TWO HOLES IN THE ARTIFACT'S HOME SKETCH, REPORTED AND NOT DECIDED (`remote.ts` `UNKNOWN` renders
+ * both as empty text today, and this rig asserts that no page carries a marker). The decision is whoever
+ * owns the product's words: the edge cannot know either fact, and both are loomd's.
+ */
+function report(): void {
+  line("");
+  line("REPORTED, NOT DECIDED: the two holes the artifact's HOME sketch carries");
+  line(
+    "  (the session and settings sketches carry neither; loomd/page_assets.ts `servedPage` fills both for",
+  );
+  line("   the document IT serves, and the edge has no such fact to fill them with)");
+  line("");
+  line("  PAGE      PATH        HOLE                WHAT loomd PUTS THERE");
+  line(
+    '  home      /           \\u0000workdir\\u0000     inside <p id="grant">This session may read and write <code class="inline">HERE</code>.</p>',
+  );
+  line(
+    "                                            -> the directory loomd was started in (the registry's workdir)",
+  );
+  line(
+    '  home      /           \\u0000account\\u0000     alone inside <div id="account">; accountBlock(view), which is',
+  );
+  line(
+    '                                            -> signed out: <p class="provnote" id="acctline">sign in to enable remote access</p>',
+  );
+  line(
+    '                                               plus <form method="post" action="/account/signin">',
+  );
+  line(
+    '                                            -> signed in: <p class="provnote" id="acctline">signed in as device',
+  );
+  line(
+    '                                               <code class="inline"><id></code> \\u00b7 remote access is on|off</p>',
+  );
+  line(
+    '                                               plus <form method="post" action="/account/signout">',
+  );
+  line("  session   /a/<id>     neither             --");
+  line("  settings  /settings   neither             --");
+  line("");
+  line(
+    "  LOOMD HOLDS BOTH STRINGS WHEN IT ANSWERS -- the workdir is its registry's own, the account view is",
+  );
+  line(
+    "  built from ~/.loom/account.json plus its relay box -- AND NEITHER IS ON A ROUTE THE EDGE COULD",
+  );
+  line(
+    "  READ: /version answers protocol + capabilities, /sessions answers session rows, and the account",
+  );
+  line("  line exists only in the document loomd renders itself. So the decision is one of three:");
+  line(
+    "    a) loomd says them over the tunnel (one field on /version, or a small route) and the edge fills the",
+  );
+  line("       holes from that answer;");
+  line(
+    "    b) the edge drops both regions (what this run walks today: nothing invented, and no marker);",
+  );
+  line(
+    "    c) the client's own poll carries them (it already polls /sessions; a workdir and a signed-in state",
+  );
+  line("       would be two more fields on an answer it reads anyway).");
+}

@@ -5,6 +5,7 @@
 // (client/README.md: why this one is off here, and why every other rule is on.)
 import {
   authedFetch,
+  base,
   imeEnter,
   panelFirstPaint,
   refreshPanel,
@@ -65,7 +66,10 @@ async function startSession() {
   // saveDraft removes the key for an EMPTY box rather than storing an empty string (PANEL_JS).
   box.value = "";
   saveDraft();
-  location.href = "/a/" + encodeURIComponent(r.id);
+  // THE PAGE'S OWN MOUNT: `/a/<id>` where loomd serves this picker, `/d/<device>/a/<id>` where the edge
+  // does -- and a root-absolute move would leave the device behind, after which nothing on the page can
+  // say which machine it is talking to (base, PANEL_JS).
+  location.href = base + "/a/" + encodeURIComponent(r.id);
 }
 document.getElementById("in").onkeydown = function (e) {
   // ENTER STARTS, Shift+Enter makes a line, and an IME's own Enter is neither -- that rule, and the

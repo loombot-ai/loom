@@ -1505,7 +1505,11 @@ function provOnSettings() {
   var path = typeof location !== "undefined" && location && location.pathname
     ? location.pathname
     : "";
-  return path.indexOf("/settings") === 0;
+  // THE PAGE'S OWN PATH, not the address: under the edge's `/d/<device>` prefix a settings page is at
+  // `/d/<device>/settings...` and a test against the address alone says "not settings" for every one of
+  // them -- which sends a person who deletes their last entry while standing on /settings straight back
+  // to /settings (pagePath, above).
+  return pagePath(path).indexOf("/settings") === 0;
 }
 /** WHETHER THERE IS ANYTHING TO LIST: the entries the answer carries, which is what the list is drawn from. */
 function provListable() {
@@ -2514,8 +2518,19 @@ function provLoad() {
   // something over what they were reading. It happens from the EMBEDDED state at first paint, so it is the
   // first thing they see rather than the third, and /settings is not sent to itself.
   if (provNothingConfigured() && !provOnSettings()) {
-    if (location.replace) location.replace("/settings");
-    else location.href = "/settings";
+    // THE DEVICE THIS PAGE IS SERVED UNDER, so the move stays inside it (deviceMount, below): a prefixed
+    // page sent to a root-absolute /settings lands on the ORIGIN's settings -- another Worker's path --
+    // where the person is not on their own machine's page at all.
+    //
+    // NOT `base`, WHICH IS NOT THE SAME STRING: base is the page's own MOUNT (`/a/<id>`, what its socket
+    // and uploads hang off) and it is declared at the BOTTOM of this module, while provLoad runs AT LOAD
+    // -- a const read there is a ReferenceError in a module, and the bundler prints `var`, where it is the
+    // silent `undefined` that sent a first run to "undefined/settings" (measured 2026-10-14, two failures
+    // in tests/loomd_provider_page_test.ts). `deviceMount` is a function, so it hoists, and it reads the
+    // address when it is CALLED rather than when this file was loaded.
+    var to = deviceMount() + "/settings";
+    if (location.replace) location.replace(to);
+    else location.href = to;
     return;
   }
   // AND THE ANSWER IS CONFIRMED ON THE PAGE THAT LIVES OFF IT: the tab may have been open across a save in
@@ -3215,8 +3230,42 @@ setDrawer(false);
 // the whole script AT LOAD on the two pages that have no conversation -- where `base` is used by nothing.
 const p = (typeof location !== "undefined" && location && location.pathname) || "";
 export const base = p.endsWith("/") ? p.slice(0, -1) : p;
-export var HERE = (function () {
+/**
+ * THE PAGE'S OWN PATH, with the edge's device prefix taken off when there is one.
+ *
+ * THE REMOTE CLIENT IS SERVED AT `/d/<device>/...` (`docs/client-split-step2.md`, 2d), so its address
+ * carries one more segment pair than the same page does on the machine that holds the data. Every path
+ * test in this file is about what the page IS on that machine -- this conversation, the settings page,
+ * the picker -- and a test written against `location.pathname` alone answers "not a session page" for
+ * every session the edge serves. Measured 2026-10-14: `HERE` fell back to "new" and the panel drew the
+ * picker over a conversation that was open.
+ *
+ * `base` IS NOT THIS, and the difference is the point: `base` is what the page ASKS FOR (its socket, its
+ * uploads, its images) and those requests keep the prefix -- the edge's worker is what reads the device
+ * out of them. This is only what the page IS.
+ */
+export function pagePath(path) {
+  var parts = path.split("/");
+  return parts[1] === "d" && parts[2] ? "/" + parts.slice(3).join("/") : path;
+}
+/**
+ * THE DEVICE PREFIX THIS PAGE IS SERVED UNDER: `/d/<device>` under the edge, and nothing at all on the
+ * machine's own origin. `pagePath` takes that segment pair OFF a path; this is the same pair put back in
+ * FRONT of one, which is what a move to ANOTHER page of the client needs: `/settings` is at the origin's
+ * root on both hosts (`/d/<device>/settings` through the edge), so a root-absolute move leaves the device
+ * behind, and `base` -- the page's own mount, `/a/<id>` -- would ask for a page that does not exist.
+ *
+ * A FUNCTION AND NOT A CONST, because of WHEN it is read: this module's load-time code (provLoad, above)
+ * runs before the declarations at the bottom of the file are assigned, so a const here would be a
+ * ReferenceError in a module and a silent `undefined` in the bundle the browser is served.
+ */
+export function deviceMount() {
   var path = (typeof location !== "undefined" && location && location.pathname) || "";
+  var parts = path.split("/");
+  return parts[1] === "d" && parts[2] ? "/d/" + parts[2] : "";
+}
+export var HERE = (function () {
+  var path = pagePath(p);
   return path.indexOf("/a/") === 0 ? decodeURIComponent(path.slice(3)) : "new";
 })();
 

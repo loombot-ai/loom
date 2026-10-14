@@ -23,6 +23,7 @@
 // is not dialled in is still a valid name with an object behind it; the object is what says "no device
 // here" (503), since the edge cannot know it without asking.
 import { admits } from "../admission.ts";
+import { clientAnswer, clientRoute, SW_PATH } from "./remote.ts";
 import { isDevicePath, isUpgrade, routeOf } from "./routing.ts";
 import { clientLeaseOffered, leaseOffered, verifyClientLease, verifyLease } from "../lease.ts";
 import { note, refusal } from "./say.ts";
@@ -32,9 +33,53 @@ import type { RelayEnv } from "./workerd.ts";
 // deploy rather than failing at the first connection.
 export { RelayDevice } from "./object.ts";
 
+// THE SERVICE WORKER, OUT OF THE WORKER'S OWN ASSETS DIRECTORY.
+//
+// `/d/*` reaches the Worker before the asset layer does (`wrangler.toml` `run_worker_first`), so the one
+// file the edge serves that is neither a document nor a client file is fetched from `env.ASSETS` here.
+//
+// THE TWO HEADERS ARE THE POINT OF THE ROUTE, and neither can be left to `_headers` alone:
+//
+//   - `service-worker-allowed: /` is what lets a script at `/d/sw.js` be registered with SCOPE `/`, which
+//     is the only scope that can see the client's root-absolute paths (`/sessions`, `/provider`) -- the
+//     fact `client/remote.js` records. Without it the browser refuses the registration outright.
+//   - `no-cache` is what makes a new deploy's worker replace the old one: a browser keeps a worker for
+//     weeks, and its own update check must not be answered out of a cache.
+//
+// A RESPONSE THAT IS NOT JAVASCRIPT IS A 503 AND NOT A PAGE: the asset layer's single-page fallback
+// answers a missing file with the SHELL, and a service worker script that is a page is a registration
+// that fails with nothing anywhere saying why.
+async function serviceWorker(request: Request, env: RelayEnv): Promise<Response> {
+  if (env.ASSETS === undefined) {
+    note("refused NO_ASSETS");
+    return refusal(503, "this relay cannot serve its worker script: no assets binding");
+  }
+  const answer = await env.ASSETS.fetch(request);
+  const type = answer.headers.get("content-type") ?? "";
+  if (answer.status !== 200 || !type.includes("javascript")) {
+    note("refused NOT_AN_ASSET");
+    return refusal(503, "this relay has no worker script at that address");
+  }
+  const headers = new Headers(answer.headers);
+  headers.set("service-worker-allowed", "/");
+  headers.set("cache-control", "no-cache");
+  return new Response(answer.body, { status: 200, headers });
+}
+
 export default {
   async fetch(request: Request, env: RelayEnv): Promise<Response> {
-    const route = routeOf(new URL(request.url));
+    const url = new URL(request.url);
+    // THE EDGE'S OWN CLIENT FIRST, and BEFORE `routeOf`: `/d/sw.js` has no device in it at all, and the
+    // client's documents and files resolve a device the relay's own rules have no answer for. Nothing
+    // here wakes an object -- that is the whole split: a request for the client costs this Worker a
+    // string out of its own bundle, and the tunnel is a browser's business (`assets/d/sw.js`).
+    if (url.pathname === SW_PATH) return await serviceWorker(request, env);
+    const client = clientRoute(url.pathname);
+    if (client !== null) {
+      const answer = clientAnswer(client);
+      if (answer !== null) return answer;
+    }
+    const route = routeOf(url);
     if (route === null) {
       note("refused NOT_A_DEVICE_URL");
       return refusal(404, "this relay routes by device id and this URL names none");

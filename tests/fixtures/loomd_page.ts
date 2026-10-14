@@ -322,6 +322,27 @@ export interface Sockish {
   onmessage?: (e: { data: string }) => void;
 }
 
+/** What the page read out of the address it was served at, appended to the bundle as `READS`. */
+export interface PageReads {
+  /** The session this page is about, or "new" — `HERE`, PANEL_JS. */
+  here: string;
+  /** Whether this page is the settings page — `provOnSettings`, PANEL_JS. */
+  onSettings: () => boolean;
+  /** Where the page is mounted, which is what its own requests are built from. */
+  base: string;
+  /** The URL the panel puts an app in a frame at — `appUrl`, conversation.js. */
+  appUrl: (id: string) => string;
+}
+
+/**
+ * WHAT THE PAGE MADE OF ITS OWN ADDRESS, returned out of the script.
+ *
+ * The page's readings of `location` are LOCAL to the bundle — a page runs as one function body here — so a
+ * test that wants to assert "this page knows it is session s1" has to have the script hand the values back
+ * rather than read them off the DOM, where they show up only as consequences.
+ */
+const READS = "\n; return { here: HERE, onSettings: provOnSettings, base: base, appUrl: appUrl };";
+
 export function runPage(
   opts: {
     execCommand?: true | false | "throw";
@@ -343,6 +364,13 @@ export function runPage(
     }[];
     /** Which workspace this load is of — the page reads it out of the path, as `HERE`. */
     here?: string;
+    /**
+     * THE PAGE'S WHOLE PATH, when it is not `/a/<here>`: the REMOTE client is served from the edge at
+     * `/d/<device>/...` (`docs/client-split-step2.md`, 2d), and that address is the one `HERE`,
+     * `provOnSettings` and `base` read — so a test of the prefixed shape has to be able to say what the
+     * address is rather than only which session it names.
+     */
+    path?: string;
     /** A storage that OUTLIVES the load, so a switch away and back can be tested: three loads sharing
      * one Map is what a browser does, and one runPage call cannot show it. */
     store?: Map<string, string>;
@@ -412,6 +440,8 @@ export function runPage(
   fire: (type: string, e: unknown) => void;
   /** The same for the WINDOW's, which is where Escape and the click-anywhere-else dismiss live. */
   win: (type: string, e?: unknown) => void;
+  /** What the page read out of the address it was served at (see `PageReads`). */
+  page: PageReads;
   /** THE SHELL'S window, when `frame` was given: where it is scrolled to, the events the page would hear
    * from it, and every scroll the page asked IT for (the frame's OWN window is `scrolls`). */
   parent?: {
@@ -451,7 +481,7 @@ export function runPage(
   // math path's reference to it throws, and the source is drawn instead. WHAT THAT PROVES IS ASSERTED, not
   // assumed: a file that did not declare the name would leave this test passing for the wrong reason.
   const pageBody = () => {
-    const src = withoutImports(SESSION_JS);
+    const src = withoutImports(SESSION_JS) + READS;
     if (opts.noKatex) return src;
     assert(
       KATEX_JS.includes("var katex = self.katex"),
@@ -651,7 +681,7 @@ export function runPage(
   // window-level behaviour on this page untestable — the app menu's Escape and its click-anywhere-else
   // dismiss are two, and both are real exits a menu has to have.
   const winListeners: [string, (e: unknown) => void][] = [];
-  new Function(
+  const page = new Function(
     "document",
     "location",
     "WebSocket",
@@ -686,7 +716,11 @@ export function runPage(
     pageBody(),
   )(
     doc,
-    { pathname: "/a/" + (opts.here ?? "x"), host: "127.0.0.1:1", origin: "http://127.0.0.1:1" },
+    {
+      pathname: opts.path ?? "/a/" + (opts.here ?? "x"),
+      host: "127.0.0.1:1",
+      origin: "http://127.0.0.1:1",
+    },
     FakeWS,
     (type: string, fn: (e: unknown) => void) => void winListeners.push([type, fn]),
     opts.innerHeight ?? 800,
@@ -713,8 +747,9 @@ export function runPage(
     parentWin,
     FakeDOMParser,
     {},
-  );
+  ) as PageReads;
   return {
+    page,
     log: nodes.log,
     nodes,
     /** Fire every window listener of a type, the way the browser would. */

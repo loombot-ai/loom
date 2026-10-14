@@ -63,9 +63,18 @@ const FILES = [
   "workerd.ts",
   "routing.ts",
   "say.ts",
+  // THE EDGE'S OWN CLIENT HALF, which this Worker serves: the documents, the files, and the path rule
+  // that decides which of them a request is. It is a file wrangler bundles, so it is held to the same
+  // rules as the rest of the deployed code.
+  "remote.ts",
   "contract.ts",
   "dev_check.ts",
+  "edge_check.ts",
   "wrangler.toml",
+  // THE SERVICE WORKER, a script this Worker SERVES and a BROWSER runs: not bundled, so the rules about
+  // the deployed code do not apply to it, and the one rule about what a browser is handed does (see
+  // `EDGE_SCRIPTS` below).
+  "assets/d/sw.js",
 ] as const;
 
 /**
@@ -73,7 +82,14 @@ const FILES = [
  * them and are TOOLS - the rig prints a transcript and always will - so the rules about what the deployed
  * code may do are scoped to this list and the ones about this directory are not.
  */
-const DEPLOYED = ["object.ts", "index.ts", "workerd.ts", "routing.ts", "say.ts"] as const;
+const DEPLOYED = [
+  "object.ts",
+  "index.ts",
+  "workerd.ts",
+  "routing.ts",
+  "say.ts",
+  "remote.ts",
+] as const;
 
 /**
  * THE PHONE'S OWN PAGE, which this Worker SERVES: `relay/worker/assets/index.html` is `phonePage()` and nothing
@@ -92,6 +108,14 @@ const PHONE_PAGE = [
   "../peer/credential.ts",
   "../peer/dom.ts",
 ] as const;
+
+/**
+ * THE SCRIPTS THE EDGE HANDS A BROWSER, which are held to the phone page's one rule for the phone page's
+ * one reason: `assets/d/sw.js` is the REMOTE CLIENT's service worker, served at `/d/sw.js` to every device
+ * on this origin, and a device key or the token derived from one arriving in it would put the MACHINE's
+ * secret in a browser -- there, in front of every other tab's requests.
+ */
+const EDGE_SCRIPTS = ["assets/d/sw.js"] as const;
 
 /** The compatibility date the design needs, and the reason is in `wrangler.toml`. */
 export const MIN_COMPAT_DATE = "2026-04-07";
@@ -494,7 +518,7 @@ const RULES: readonly Rule[] = [
           "the token a device key derives is built here: that is the MACHINE's door, not a phone's",
         ],
       ];
-      for (const name of PHONE_PAGE) {
+      for (const name of [...PHONE_PAGE, ...EDGE_SCRIPTS]) {
         for (const [needle, pattern, why] of never) {
           const hits = files.hits(name, pattern);
           if (hits === 0) continue;

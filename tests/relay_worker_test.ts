@@ -649,11 +649,20 @@ const OFFER = { "sec-websocket-protocol": OFFERED };
 
 Deno.test("worker: an ordinary request is refused at the edge and never reaches an object", async () => {
   const namespace = new FakeNamespace({ fetch: () => new Response("stub") });
+  const site = siteOf(namespace);
+  // A PATH BELOW A DEVICE THAT IS NOT ONE OF THE CLIENT'S OWN DOCUMENTS is the relay's own door, and a
+  // non-upgrade there is the 426 it has always been: `/d/<id>/` is the CLIENT's home page now, and the
+  // three paths the edge answers below a device are `remote.ts`'s `isClientDocument`.
   const plain = await worker.fetch(
-    new Request("https://" + HOST + "/d/" + ID + "/"),
-    siteOf(namespace),
+    new Request("https://" + HOST + "/d/" + ID + "/panel"),
+    site,
   );
   assertEquals(plain.status, 426);
+  // AND THE CLIENT'S OWN DOCUMENT IS THE EDGE'S, out of its own bundle: answering it costs no object
+  // either, and that is the whole point of the split -- a page is a string the Worker already holds.
+  const page = await worker.fetch(new Request("https://" + HOST + "/d/" + ID + "/"), site);
+  assertEquals(page.status, 200);
+  assert((page.headers.get("content-type") ?? "").includes("text/html"));
   assertEquals(namespace.asked, []);
   assertEquals(namespace.got, []);
 });

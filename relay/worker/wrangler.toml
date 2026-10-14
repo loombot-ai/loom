@@ -52,6 +52,11 @@ class_name = "RelayDevice"
 # reach the Durable Object and be refused as NOT_AN_UPGRADE rather than swallowed by a page.
 [assets]
 directory = "./assets"
+# THE NAME IS NOT DECORATION: `run_worker_first` below sends `/d/*` to the Worker, and the Worker serves
+# the remote client's service worker out of this directory -- which it can only do through a BINDING.
+# Without this line `wrangler` serves the directory and injects nothing, so `env.ASSETS` is undefined and
+# `/d/sw.js` is a 503 (MEASURED: `relay/worker/edge_check.ts`, 2026-10-14, 73 bytes of refusal).
+binding = "ASSETS"
 # THE SHELL IS SERVED AT EVERY PATH THAT IS NOT THE TUNNEL, because a refresh is a REAL navigation and the
 # panel keeps its own URLs (`/a/<session>`). The browser asks the RELAY for that path, and a path with no
 # device id in it can never reach the Durable Object - so without this, refreshing a session page on the

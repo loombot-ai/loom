@@ -45,6 +45,16 @@ export const ID_PREFIX = "d";
  */
 const DEVICE_ID = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
+/**
+ * IS THIS A ROUTING KEY AT ALL, the floor under an id. Exported because the EDGE'S CLIENT PATHS
+ * (`remote.ts`) are read by the same rule: `/d/<id>/...` names the remote client of one device, and a
+ * segment that could not name a device must not be read as one there either. One rule, two readers, so
+ * a loosening of it cannot mean two different things in the same request.
+ */
+export function isRoutingKey(name: string): boolean {
+  return DEVICE_ID.test(name);
+}
+
 /** A routing key, and the request's own path with the relay's prefix taken off. */
 export interface Route {
   /** The device this request is for. The routing key, and not a secret. */
@@ -65,7 +75,7 @@ export function routeOf(url: URL): Route | null {
   const parts = url.pathname.split("/");
   if (parts.length >= 4 && parts[0] === "" && parts[1] === ID_PREFIX) {
     const id = parts[2].toLowerCase();
-    if (!DEVICE_ID.test(id)) return null;
+    if (!isRoutingKey(id)) return null;
     return { id: id, path: "/" + parts.slice(3).join("/") };
   }
   return null;

@@ -64,7 +64,7 @@ function tabEl(app) {
   // meaning, and both are here so a tab cannot go quiet without saying which kind of quiet it is.
   a.className = "tab" + (app.player ? "" : " gone");
   tabEls[id] = a;
-  a.href = "/a/" + encodeURIComponent(HERE) + "/app/" + encodeURIComponent(id);
+  a.href = base + "/app/" + encodeURIComponent(id);
   var dot = document.createElement("span");
   dot.className = "dot " + (app.player ? "idle" : (app.viewers ? "stopped" : "closed"));
   var name = document.createElement("span");
@@ -331,7 +331,9 @@ function foldApp() {
 function appUrl(id) {
   // Trailing slash on purpose -- /app/<id> is a 301 to /app/<id>/, and a redirect inside a frame is a
   // wasted round trip on every open.
-  return "/a/" + encodeURIComponent(HERE) + "/app/" + encodeURIComponent(id) + "/";
+  // THE PAGE'S OWN MOUNT, so a prefixed page keeps its device: `base` is `/a/<id>` where loomd serves
+  // this page and `/d/<device>/a/<id>` where the edge does, and the app frame is a frame of THIS page.
+  return base + "/app/" + encodeURIComponent(id) + "/";
 }
 // TELLING loomd WHY A FRAME IS ABOUT TO GO, and it is the only place a reason for a departure exists.
 //

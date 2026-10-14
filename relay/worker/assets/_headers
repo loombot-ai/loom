@@ -2,3 +2,12 @@
 # everything outside `/__loom/` is loomd's, and the worker is what carries it down the tunnel.
 /__loom/*
   Service-Worker-Allowed: /
+
+# THE REMOTE CLIENT'S OWN WORKER, at `/d/sw.js`, and the same header for the same reason: its scope has to
+# be the ORIGIN, because the client's paths are root-absolute (`/sessions`, `/provider` - `client/remote.js`)
+# and a worker registered under `/d/` could never see them. `index.ts` sets both this and `no-cache` on the
+# response itself, because `run_worker_first` sends `/d/*` to the Worker before the asset layer sees it; the
+# rule is here so that the file is complete if it is ever served directly.
+/d/sw.js
+  Service-Worker-Allowed: /
+  Cache-Control: no-cache

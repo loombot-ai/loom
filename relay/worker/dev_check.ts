@@ -154,12 +154,23 @@ try {
   }, 60_000);
   if (!ready) throw new Error("wrangler dev never came up");
 
-  // 1. Two refusals at the edge, neither of which wakes an object.
-  const plain = await fetch(base + "/d/" + ID + "/");
+  // 1. THE EDGE'S OWN CLIENT, AND ONE REFUSAL BESIDE IT -- neither wakes an object.
+  //
+  // `/d/<id>/` IS THE REMOTE CLIENT'S DOCUMENT NOW (`remote.ts`, and `edge_check.ts` is the rig that walks
+  // it): the edge serves the page a browser is navigating to, and a device that gets ONE request for a
+  // string costs no Durable Object at all. What is refused here is every OTHER path below a device that is
+  // not an upgrade: that is a phone's request, and without a service worker carrying it, it is not one.
+  const plain = await fetch(base + "/d/" + ID + "/panel");
   check(
-    "an ordinary HTTP request is refused (426)",
+    "an ordinary HTTP request below a device is refused (426)",
     plain.status === 426,
-    "status=" + plain.status,
+    "GET /d/<id>/panel -> " + plain.status,
+  );
+  const client = await fetch(base + "/d/" + ID + "/");
+  check(
+    "and the client's own document is served there (200, HTML)",
+    client.status === 200 && (client.headers.get("content-type") ?? "").includes("text/html"),
+    "GET /d/<id>/ -> " + client.status + " " + (client.headers.get("content-type") ?? ""),
   );
   // `/d/` and not `/`: the phone shell is served at every other path, so only the tunnel prefix reaches the Worker.
   const nowhere = await fetch(base + "/d/");
