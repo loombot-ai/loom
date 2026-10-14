@@ -414,6 +414,44 @@ export class StreamDoor implements SessionHandler {
 }
 
 /**
+ * WHAT THIS DOOR PUTS ON EVERY REQUEST IT CARRIES, and the one thing that tells loomd's own server which
+ * door a request came in by.
+ *
+ * THE TWO DOORS ARE THE SAME SOCKET. A browser on this machine connects to loomd's port directly; a phone's
+ * request arrives down the relay link and this module dials loopback and speaks HTTP to the SAME port, from
+ * the SAME peer address, with the same headers. Nothing in the request says which of the two it was - and
+ * the relay adds no proxy header, because a relayed request never touches a proxy: it is a client of this
+ * server. Yet the relay's edge has ALREADY decided something about it (`relay/worker/index.ts`): its own
+ * path is the machine and EVERY other path is a phone's, admitted only with an account-signed client lease
+ * for this device.
+ *
+ * SO THE DOOR STAMPS IT, from a value loomd minted at boot and wrote nowhere (`loomd/serve.ts`): any header
+ * of this name that ARRIVED is dropped first, so a peer cannot carry one in, and the guard COMPARES the
+ * value (`auth.ts` `viaRelay`, `sameSecret`) instead of reading it. A local process cannot guess it, a
+ * phone cannot send it, and a request without it is exactly what every request has always been.
+ *
+ * IT IS NOT A PROXY HEADER, and `docs/remote-access.md` 7.5's rule is about the other direction: a header a
+ * PROXY adds off the wire may only take power away. This one is put on after the relay's edge has decided,
+ * by the process that also answers the request.
+ */
+export interface TunnelStamp {
+  readonly name: string;
+  readonly value: string;
+}
+
+/** The head with any header of the stamp's name REMOVED, and the stamp's own value in its place. */
+function stamped(head: RequestHead, stamp: TunnelStamp | undefined): RequestHead {
+  if (stamp === undefined || stamp.value === "") return head;
+  const name = stamp.name.toLowerCase();
+  const headers: Record<string, string> = {};
+  for (const [key, value] of Object.entries(head.headers)) {
+    if (key.toLowerCase() !== name) headers[key] = value;
+  }
+  headers[name] = stamp.value;
+  return { method: head.method, target: head.target, headers };
+}
+
+/**
  * LOOMD'S OWN DOOR, AS SEEN FROM A STREAM: the request goes back over loopback into the server that is
  * already running, so the answer is the one this loomd would have given a tunnel.
  *
@@ -432,6 +470,12 @@ export interface LoopbackDoorOptions {
   connect?: (hostname: string, port: number) => Promise<UpgradeConn>;
   /** How much a tunnel may hold toward loomd while loomd is not reading. */
   maxTunnelBytes?: number;
+  /**
+   * The header this door puts on every request it carries, from this process's own boot secret - the
+   * whole reason is `TunnelStamp` below. ABSENT, the head is forwarded exactly as it arrived, which is
+   * what a test that is not about the guard wants.
+   */
+  stamp?: TunnelStamp;
 }
 
 export function loopbackDoor(port: number, opts: LoopbackDoorOptions = {}): Door {
@@ -440,7 +484,10 @@ export function loopbackDoor(port: number, opts: LoopbackDoorOptions = {}): Door
   const connect = opts.connect ??
     ((hostname: string, p: number) => Deno.connect({ hostname, port: p }));
   const maxTunnelBytes = opts.maxTunnelBytes ?? MAX_TUNNEL_QUEUE_BYTES;
-  return async ({ head, body, signal }) => {
+  return async ({ head: arrived, body, signal }) => {
+    // THE STAMP GOES ON FIRST, so BOTH paths below carry it - the fetch and the raw upgrade socket - and so
+    // a header of the same name that arrived on the wire is already gone before anything reads the head.
+    const head = stamped(arrived, opts.stamp);
     if (isUpgrade(head.headers)) {
       return await dialUpgrade({ connect, host, port, maxTunnelBytes }, head);
     }

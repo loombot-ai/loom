@@ -39,7 +39,7 @@ import { join } from "@std/path";
 import { sweepStaleRunDirsAtStart } from "../loom/tmpdir.ts";
 import { replChild } from "../loom/repl/repl.ts";
 import { migrateIndexFile, Registry } from "./registry.ts";
-import { startupUrl } from "./auth.ts";
+import { newToken, startupUrl, VIA_RELAY_HEADER } from "./auth.ts";
 import { pairBanner, pairBootLine, PairCode, printPairLine } from "./pair_code.ts";
 import { type Device, DeviceRepo, devicesPath, isLive } from "./devices.ts";
 import { NonceTable, SessionTable } from "./sessions.ts";
@@ -761,6 +761,14 @@ export async function main(argv: string[]): Promise<number> {
   // (`docs/remote-access.md` 7.4d). That is the whole cost of not signing cookies any more.
   const sessions = new SessionTable();
   const nonces = new NonceTable();
+  /**
+   * THE MARK A REQUEST CARRIES WHEN IT CAME DOWN THE RELAY LINK (`auth.ts` `viaRelay`). Minted HERE, once
+   * per process, and held only in memory: the door the relayed request comes in by stamps it
+   * (`relay.ts` `stamp` -> `relay/door.ts`) and the guard compares it, so it is never written to a file, a
+   * log or a page. A restart therefore invalidates every value in flight, which costs nothing: the next
+   * request from a phone is stamped with the new one.
+   */
+  const tunnelMark = newToken();
   // The relay link, if this machine is registered with one. Started below, once the door is listening,
   // because a relayed request is served BY that door - and stopped by the one teardown.
   let relay: RelayHandle | undefined;
@@ -812,6 +820,8 @@ export async function main(argv: string[]): Promise<number> {
         config: relayConfig,
         port,
         lease: relayConfig.lease ?? null,
+        // THE FACTS A RELAYED REQUEST IS IDENTIFIED BY, handed to the ONE writer of them.
+        stamp: { name: VIA_RELAY_HEADER, value: tunnelMark },
         log: (line) => console.error("[loomd] relay: " + line),
       }) ?? undefined;
       // A relay that refused to start has said why, in its own line; this one is for the one that did.
@@ -836,6 +846,7 @@ export async function main(argv: string[]): Promise<number> {
    */
   const relayBox: RelayBox = {
     isOn: () => relay !== undefined,
+    tunnelMark,
     start: async () => {
       if (relay !== undefined) return;
       await startRelayLink();

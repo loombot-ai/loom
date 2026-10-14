@@ -112,6 +112,17 @@ export interface DevicesApiOpts {
   sessions: SessionTable;
   /** The id of the device behind a request, or undefined. `routes.ts` binds this to `auth.ts` `deviceOf`. */
   who: (req: Request) => Promise<string | undefined>;
+  /**
+   * WHETHER THIS REQUEST CAME DOWN THIS MACHINE'S RELAY LINK (`auth.ts` `viaRelay`), bound by `routes.ts`
+   * to the same mark the guard reads. A PHONE THAT CAME THAT WAY HAS NO SESSION AND NO ROW: it holds no
+   * keypair, so it can never be `who`, and the account-signed client lease the relay's edge verified (and
+   * the guard has already accepted) is the whole of its credential.
+   *
+   * OMITTED, NOBODY IS RELAY-AUTHORIZED, which is what every direct caller of this module wants - a test
+   * drives these routes with `who` alone, and a surface that admitted a caller with no device because a
+   * field was left out would be the fail-open direction.
+   */
+  viaRelay?: (req: Request) => boolean;
   /** The clock, one reading per answer. Injected so a test can revoke at a known time. */
   now?: () => number;
 }
@@ -158,7 +169,7 @@ export function devicesApi(o: DevicesApiOpts): DevicesApi {
    * the terminal is how it comes back. The state is built from the table AFTER the write, so the row that was
    * revoked is drawn as revoked in the very answer that revoked it.
    */
-  async function revokeOne(req: Request, at: number, me: string): Promise<Response> {
+  async function revokeOne(req: Request, at: number, me: string | undefined): Promise<Response> {
     const id = text((await jsonBody(req))?.id);
     if (!id) return refused(400, "id is required: the device to revoke");
     const revoked = await o.devices.revoke(id, at);
@@ -184,7 +195,9 @@ export function devicesApi(o: DevicesApiOpts): DevicesApi {
    * **BOTH CARRY THE LIST**, and not as a courtesy: a refusal is exactly the moment a page should stop
    * believing rows it is drawing, and the only moment it can learn it was wrong.
    */
-  function revokedNothing(id: string, at: number, me: string): Response {
+  // `me` IS UNDEFINED FOR A CALLER THAT CAME DOWN THE RELAY (`viaRelay`): a phone holds no keypair, so no
+  // row here is it, and nothing in these answers depends on one being found.
+  function revokedNothing(id: string, at: number, me: string | undefined): Response {
     const row = o.devices.list().find((d) => d.id === id);
     if (row === undefined || !isLive(row, at)) {
       return refused(404, "no live device with that id", state(at, me));
@@ -202,7 +215,7 @@ export function devicesApi(o: DevicesApiOpts): DevicesApi {
    * in your hand would be the worst of both, because the device you were using your own session on would be
    * the one you could not take back from it.
    */
-  async function revokeEvery(at: number, me: string): Promise<Response> {
+  async function revokeEvery(at: number, me: string | undefined): Promise<Response> {
     const revoked = await o.devices.revokeAll(at);
     // THE 0 THAT MEANS NOTHING WAS RECORDED IS NOT THE 0 THAT MEANS NOTHING WAS LIVE, and the table says
     // which one this is. It must not fall through to the sessions: "revoke all" that ended every session
@@ -232,7 +245,14 @@ export function devicesApi(o: DevicesApiOpts): DevicesApi {
     // these routes are mounted in one place and a second mount, a reorder or a test that calls the handler
     // directly must not become an unauthenticated way to read the machine's device table or empty it.
     const me = await o.who(req);
-    if (me === undefined) return unauthorized();
+    // **A CALLER WITH NO DEVICE IS NOT A CALLER WITH NOTHING, WHEN IT CAME THROUGH THE RELAY.** The panel
+    // reads this list on a phone too, and that phone is authorized by a mark the guard has already
+    // accepted rather than by a cookie: it has no row here (a phone holds no keypair), so `me` is undefined
+    // for every request it makes, and answering 401 would be the panel sending ITSELF to the door
+    // (`web_panel_js.ts` `authedFetch` -> `leaveForDoor`) - which is the one failure this whole change
+    // exists to stop. Nothing about the answer changes: no row is marked `current`, because none of them
+    // is this caller.
+    if (me === undefined && !(o.viaRelay?.(req) ?? false)) return unauthorized();
     if (p === "/devices" && req.method === "GET") return Response.json(state(at, me));
     if (p === "/devices/revoke" && req.method === "POST") return await revokeOne(req, at, me);
     if (p === "/devices/revoke-all" && req.method === "POST") return await revokeEvery(at, me);

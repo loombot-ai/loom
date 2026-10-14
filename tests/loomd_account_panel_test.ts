@@ -157,6 +157,9 @@ async function withPanel(
       box.stopped++;
       box.on = false;
     },
+    // NO RELAY DOOR IS A COUNTER: the relayed mark an authorized phone carries (`auth.ts` `viaRelay`) is
+    // not this test's subject, and an empty value matches nothing.
+    tunnelMark: "",
   };
   // THE ORIGIN IS READ AS THE SERVER STARTS, so it is set for exactly that moment and put back after it: left
   // set, the NEXT test's server would point at a service this one has already shut down.

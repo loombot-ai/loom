@@ -131,6 +131,41 @@ export function sameSecret(a: string, b: string): boolean {
 }
 
 /**
+ * THE ONE HEADER THIS SERVER READS AS A FACT, and it carries no credential at all.
+ *
+ * It is written by loomd's OWN relay door and by nothing else (`relay/door.ts` `loopbackDoor`, the single
+ * place a relayed request is handed back to this server), from a secret this process minted at boot and
+ * has never written anywhere (`serve.ts`). The door DROPS any header of this name that arrived over the
+ * wire before it stamps its own, so a phone cannot put one on a request and a value can only exist here if
+ * the request really came down this machine's relay link.
+ *
+ * Nothing in it names a device, a session or an account: what it says is WHICH DOOR, and only the relay's
+ * edge can put a browser behind that door (`relay/worker/index.ts` - its own path is the machine, every
+ * other path is admitted only with an account-signed client lease for this device). See `viaRelay` for the
+ * reading, and `routes.ts` for the one place it is consulted.
+ */
+export const VIA_RELAY_HEADER = "x-loom-via-relay";
+
+/**
+ * DID THIS REQUEST COME DOWN THIS MACHINE'S OWN RELAY LINK?
+ *
+ * `sameSecret` and not `===`, for the reason it exists: the value is a secret that is compared on a path a
+ * caller can retry, and a comparison that answers sooner the more of it is right is an oracle. An absent
+ * mark is `false` and not a wildcard: a server with no relay (`routes.ts` `NO_RELAY`) carries an empty
+ * string, and an empty string never matches.
+ *
+ * IT IS A SECOND WAY IN AND IT IS MEANT TO BE. The relay's edge has already refused every browser that
+ * held no account-signed client lease for this device, so a request behind this mark is a person's phone
+ * and not a stranger; the local door is untouched by it, because no local request can carry the value.
+ * What it deliberately does NOT do is mint a session: there is nothing to hold, no cookie to plant and no
+ * row in the device table to write, because every request from that browser arrives with the mark on it.
+ */
+export function viaRelay(req: Request, mark: string | undefined): boolean {
+  if (mark === undefined || mark === "") return false;
+  return sameSecret(req.headers.get(VIA_RELAY_HEADER) ?? "", mark);
+}
+
+/**
  * The session value this request presents, from the cookie, or undefined.
  *
  * THE NAME IS THE INSTANCE'S (`cookieName`) and it is the only thing read: `loom_token` is not a fallback, not

@@ -795,15 +795,19 @@ Deno.test("page: a ticket in the link is exchanged with the account, and the pho
     rig.pipe.open();
     rig.device(answeringPage(origins)).attach();
     await rig.everySecond();
-    // THE SHELL NAMES ITS OWN ADDRESS - the link the account sent the phone to - and the FRAME's request for
-    // it is what the service worker carries down the tunnel.
+    // THE FRAME IS SENT TO LOOMD'S OWN HOME, AND NOT TO THE ADDRESS THE PHONE WAS OPENED AT. `/<deviceId>`
+    // is the RELAY's address: it says which machine the link is about (and the ticket was claimed for it),
+    // and loomd has no route there - framing it asks loomd for a page that does not exist, which is the
+    // 404 an unpaired phone used to land on instead of a panel. loomd's own home is `/`, which is the
+    // address a FRAME's navigation reaches loomd at (`goesToTunnel`: a top-level `/` is the shell's, and a
+    // frame's `/` is loomd's). The address follows the frame when it lands (`arrived`).
     assertEquals(
       rig.frame()?.src,
-      "/" + ADMISSION.id,
-      "the address the phone was opened at is the address the frame is sent to",
+      "/",
+      "the frame is sent to loomd's own home, not to the relay address that named the device",
     );
     assertEquals(
-      await rig.ask("/" + ADMISSION.id, "iframe"),
+      await rig.ask("/", "iframe"),
       200,
       "and loomd's own page comes back over the tunnel",
     );

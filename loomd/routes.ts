@@ -34,6 +34,7 @@ import {
   sessionRoute,
   toPairing,
   unauthorized,
+  viaRelay,
   wantsHtml,
 } from "./auth.ts";
 // THE PHONE'S WAY IN: the one live code, the QR, and the URL the QR carries (`pair_code.ts`). Imported HERE
@@ -466,6 +467,16 @@ export interface RelayBox {
   start(): Promise<void>;
   /** End the link, if there is one. Idempotent, and it is what Sign out does to the machine's half. */
   stop(): void;
+  /**
+   * THE MARK A REQUEST CARRIES WHEN IT CAME DOWN THIS MACHINE'S RELAY LINK (`auth.ts` `viaRelay`), and
+   * the one thing the guard below reads besides a session. `serve.ts` mints it once per process and hands
+   * the SAME value to the link, whose door is the only writer of it (`relay/door.ts` `TunnelStamp`) - so
+   * this field is a reader's copy of a fact rather than a secret this file could hand to anybody.
+   *
+   * EMPTY WHEN THERE IS NO RELAY AT ALL, and an empty value matches nothing: a server that cannot be
+   * reached through a relay must not be reachable as if it had been.
+   */
+  readonly tunnelMark: string;
 }
 
 /** A SERVER WITH NO RELAY: off for ever, and nothing can turn it on. */
@@ -473,6 +484,7 @@ const NO_RELAY: RelayBox = {
   isOn: () => false,
   start: () => Promise.resolve(),
   stop: () => {},
+  tunnelMark: "",
 };
 
 /**
@@ -665,6 +677,11 @@ export function serveRegistry(
     devices,
     sessions,
     who: async (r) => (await deviceOf(r, cookie, { sessions, devices, now: Date.now() }))?.id,
+    // THE SECOND DOOR, ASKED THE SAME WAY THE GUARD ASKS IT: a phone that arrived down the relay link
+    // carries the door's own mark and no cookie, so a surface that asked only `who` would refuse the one
+    // caller this machine has authorized for the very act this panel is for (seeing and revoking what has
+    // paired). See `devices_api.ts` for why the answer it gets is the ordinary one.
+    viaRelay: (r) => viaRelay(r, relay.tunnelMark),
   });
 
   /**
@@ -1243,7 +1260,18 @@ export function serveRegistry(
     // is accepted once `--public-host` names it (see `docs/remote-access.md`).
     if (misnamed) return misnamed;
 
-    if (!await check(req, cookie, { sessions, devices, now: Date.now(), ip: peer })) {
+    // **THE SECOND DOOR, AND IT IS LOOMD'S OWN** (`auth.ts` `viaRelay`). A request that came down this
+    // machine's relay link is a person's phone: the relay's edge admitted it only against an account-signed
+    // client lease for this device, and the mark it carries was written by THIS process's own door, after
+    // the wire's version of the header - if any - was dropped (`relay/door.ts`). Nothing here re-checks a
+    // credential, because the edge already did and this end has no account key to check one with.
+    //
+    // THE LOCAL DOOR IS UNTOUCHED: a browser on this machine cannot carry the mark, so it meets exactly the
+    // guard it always did. `check` still runs first and unconditionally, so a phone that ALSO holds a
+    // session is a device being seen, as before.
+    const paired = await check(req, cookie, { sessions, devices, now: Date.now(), ip: peer });
+
+    if (!paired && !viaRelay(req, relay.tunnelMark)) {
       // **AN APP SOCKET MUST NEVER BE DECIDED HERE.** The `?player` and `?cred` branches above answer every
       // `/app/.../ws` path, so a handshake that got this far is a fact worth having in the tally: this is
       // the ONE way a socket could be admitted by a PERSON'S session instead of by an app credential, which
