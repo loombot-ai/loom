@@ -1,10 +1,9 @@
-// THE INLINE PAGE SCRIPTS ARE STRINGS, SO NOTHING ELSE IN THIS REPO READS THEM AS CODE.
+// THE GATE ON A PAGE'S CLIENT CODE, AND THE THREE FAILURES OF 2026-10-06 IT EXISTS FOR.
 //
-// A page's script is assembled at import time out of template literals -- PANEL_JS, PAGE_JS, PARSER_JS and
-// whatever a page builder adds of its own -- and the browser is the first and only thing that ever parses
-// the result. `deno check` and `deno lint` see the LITERAL, never its contents: a call to a function that no
-// longer exists is invisible to both, and so is a behaviour that lives in a string the page does not load.
-// Three of those shipped on 2026-10-06:
+// A page's script used to be CODE NOBODY READ: it was assembled at import time out of template literals
+// -- PANEL_JS, PAGE_JS, PARSER_JS and whatever a page builder added of its own -- and the browser was the
+// first and only thing that ever parsed the result. `deno check` and `deno lint` saw the LITERAL, never
+// its contents, and three of these shipped on 2026-10-06:
 //
 //   1. after a merge, devPost/devRefresh still called authOk(), which the merge had deleted -- two
 //      ReferenceErrors on main, with both static gates green.
@@ -13,56 +12,69 @@
 //   3. the composer's growth and draft lived in PAGE_JS while `/` inlines only PANEL_JS, so one
 //      `<textarea id="in">` behaved differently on two pages -- found only by typing in a real browser.
 //
-// WHAT THIS CHECKS, in the words of the rule the codebase already states in prose ("PANEL_JS may not read a
-// name PAGE_JS declares: it runs first, and a page that loads only PANEL_JS has no such name at all"):
+// **WHAT CHANGED ON 2026-10-15 IS WHERE THE CODE IS, NOT WHAT THIS CHECKS.** The client is real modules
+// under `client/` now, bundled by `tools/page_build.ts`, and `deno fmt`, `deno lint` and `deno check` all
+// read the files themselves. Two things still need a gate, and the second is the one no compiler has:
 //
-//   every name a string USES is declared in that string, declared by an EARLIER string on the same page,
-//   or is a name the DOM itself provides.
+//   * A BUNDLER RESOLVES IMPORTS AND SAYS NOTHING ABOUT A FREE NAME. `esbuild` leaves an identifier no
+//     module declares as a global reference, so a call to a function that no longer exists still builds
+//     green and still throws in a browser. That is failure 1.
+//   * A PAGE CAN LOAD A MODULE ANOTHER PAGE DOES NOT, and a behaviour that belongs to an element BOTH
+//     pages ship has to be on both. That is failure 3, stated as a contract in SHARED_WITH_THE_ELEMENT.
 //
-// HOW THE PAGE-TO-STRINGS MAPPING IS OBTAINED: from the code that inlines them. The page builders are
-// CALLED, the script blocks are read out of the documents they return, and each block is cut back into the
-// source literals that compose it. There is no hand-kept list of which string goes on which page -- move an
-// interpolation in a page builder and this moves with it. The page's own literal (the part a page builder
-// adds after PANEL_JS) is the one piece that cannot be named from the text, so a NEW string interpolated
-// into a page is checked as part of that literal, in that literal's position: still checked, just named less
-// precisely than the four shared ones.
+// WHAT IT CHECKS, in the words the codebase already uses:
 //
-// THE MACHINERY IS TYPESCRIPT'S OWN, not a parser written here. Each string is written to a temp file with
-// `// @ts-check` and `/// <reference lib="dom" />`, so the DOM globals are lib.dom's rather than a list this
-// file maintains, and one `deno check` over all of them reports:
+//   every name a module USES is declared in that module, imported (and so declared by another module the
+//   same page loads), declared by a file the DOCUMENT loads ahead of it, or a name the DOM itself provides.
 //
-//   TS2304/TS2552  an identifier nothing IN THAT STRING declares. That is the candidate set: each one is
-//                  resolved against the strings before it on the page (legal, and counted) and reported
-//                  only if no earlier string on that page declares it either.
-//   TS2451/TS2300  one name declared twice in one page's script, which the browser sees as one name.
-//   TS1xxx         the string does not parse at all -- the class the stray-escaping bug belongs to.
+// HOW THE PAGE-TO-MODULE MAPPING IS OBTAINED: from the imports. Each page's ENTRY POINT (`page_assets.ts`
+// `ENTRIES`, the same list the bundler builds from) is walked depth first, dependencies first, and the
+// modules it reaches -- plus the files the document loads before it -- are that page's script. There is no
+// hand-kept list of which module goes on which page: add an import and this moves with it, and take a
+// module out and every use of a name it declared is reported BY NAME.
 //
-// AND ONE MORE PARSE FOR THE PAGES THAT ARE MODULES, because TypeScript does not report a FUNCTION declared
-// twice (a .js file is a SCRIPT to it, where that is legal -- and on a classic page the browser agrees).
-// deno lint's no-redeclare has the module reading, so the pages whose script tag says type="module" get one
-// deno lint over the same bytes, and a name declared twice there is a SyntaxError in the browser.
+// THE MACHINERY IS TYPESCRIPT'S OWN, not a parser written here. Each module is written to a temp file with
+// `// @ts-check`, `/// <reference lib="dom" />` and ITS IMPORT STATEMENTS REMOVED -- a specifier would not
+// resolve from a temp directory, and a name an import brings in is a cross-module reference this gate
+// counts rather than a fault. The exports STAY, which is what makes the temp file a MODULE to TypeScript.
+// One `deno check` over all of them then reports:
+//
+//   TS2304/TS2552  an identifier nothing IN THAT MODULE declares. That is the candidate set: each one is
+//                  resolved against the modules before it on the page (legal, and counted) and reported
+//                  only if no earlier module on that page declares it either.
+//   TS2451/TS2300  one name declared twice in one module, which is a SyntaxError in the browser -- and
+//                  reported by THIS check since the move, with no second parser: a temp file carrying an
+//                  `export` is a module to TypeScript, where a duplicate is an error. It used to need a
+//                  `deno lint` run, because a .js file with no export is a SCRIPT, where two function
+//                  declarations of one name are legal (and on a classic page the browser agrees).
+//   TS1xxx         the module does not parse at all -- the class the stray-escaping bug belonged to.
 //
 NaN;
 
 import { PAGE } from "./web_page_html.ts";
 import { homePage } from "./home_page.ts";
 import { settingsPage } from "./settings_page.ts";
-import { PAIRING_PREFIX, pairingRoute } from "./auth.ts";
-import { deviceSessionScript } from "./device_session_js.ts";
-import { PANEL_JS } from "./web_panel_js.ts";
-import { PAGE_JS } from "./web_page_js.ts";
-import { PARSER_JS } from "./web_parser_js.ts";
+import { pairingRoute } from "./auth.ts";
 // THE FILES A PAGE LOADS BEFORE ITS OWN SCRIPT, from the runtime module that writes them into the
 // document: the list is one list (`page_assets.ts` `BEFORE`), so the gate checks the declaration of
-// `katex` exactly where the browser gets it and a name taken off that list is reported by name.
-import { type PageKind, scriptsBefore } from "./page_assets.ts";
+// `katex` exactly where the browser gets it and a name taken off that list is reported by name. `ENTRIES`
+// is the same idea for the script itself, and `INLINE` is the bytes the door's page carries inline.
+import { ENTRIES, INLINE, type PageKind, scriptsBefore } from "./page_assets.ts";
+// THE TWO LINES a document writes AHEAD of a page's script: names this gate has to be able to resolve, and
+// the one place their spelling is declared.
+import { BOOT_MARKERS } from "./page_boot.ts";
 import { rootUrl } from "../loom/root.ts";
 
-/** One source literal of a page's script: the text the browser receives, and where it came from. */
+/**
+ * ONE PIECE OF A PAGE'S SCRIPT: a module of the client, or a file/line the document supplies ahead of it.
+ *
+ * A module's `text` is its SOURCE with the import statements taken out (`pageModules`), and its `key` is the
+ * module's own path -- so a failure names the file a person opens rather than a literal inside another one.
+ */
 export interface ScriptChunk {
   /** Stable across pages and across runs: the temp file and the failure message are named after it. */
   key: string;
-  /** The file and the binding this text is the value of, for a human reading a failure. */
+  /** Where the bytes come from, for a reader: a repo path, or a file and what serves it. */
   from: string;
   text: string;
   /**
@@ -71,26 +83,23 @@ export interface ScriptChunk {
    * other vendored bundle in this tree is already outside fmt and lint).
    */
   vendored?: boolean;
-  /**
-   * A SCRIPT OF ITS OWN, AHEAD OF THIS PAGE'S SCRIPT RATHER THAN A PIECE OF IT (`page_assets.ts`
-   * `scriptsBefore`). Its bytes are in the document and run first; they are not in `body`, which is the
-   * page's own script, and this is what tells the two apart when a line has to be mapped back to a string.
-   */
-  separate?: boolean;
 }
 
-/** A page as loomd builds it: the whole document, its script blocks, and the strings inside them. */
+/** A page as loomd builds it: the whole document, its script blocks, and the pieces of its script. */
 export interface Page {
   /** The address this document is served at. */
   at: string;
   html: string;
   /** The attributes of each script block, in document order ("" for a plain `<script>`). */
   tags: string[];
-  /** Every script block's body, in document order: what the browser parses. */
+  /** Every script block's body, in document order. Empty for a page whose script is a bundled file. */
   body: string;
-  /** The source literal this page adds of its own, e.g. "loomd/home_page.ts own script". */
+  /** The source this page adds of its own, e.g. "loomd/home_page.ts own script". */
   from: string;
-  /** The same bytes cut back into the literals that compose them, in order. */
+  /**
+   * WHAT THIS PAGE'S SCRIPT IS, in the order the browser runs it: the files the document loads ahead of it
+   * (`katex`, the boot lines), then the modules of its entry point, dependencies first.
+   */
   chunks: ScriptChunk[];
 }
 
@@ -133,21 +142,85 @@ export interface Report {
   lintMs: number;
 }
 
-const DEVICE = deviceSessionScript(PAIRING_PREFIX);
-const PANEL_BODY = PANEL_JS.slice(DEVICE.length);
-const DEVICE_FROM = "loomd/device_session_js.ts deviceSessionScript";
-const PANEL_FROM = "loomd/web_panel_js.ts PANEL_JS";
+/** A module of a page's script, as a chunk: its imports are removed, so the names they carried become the
+ * gate's cross-module references -- `from` says which module, and the rule below resolves them against the
+ * modules before it on the page. The EXPORTS stay: they are what makes the temp file a module, and what
+ * `deno doc` reads the declared names out of. */
+function moduleChunk(path: string): ScriptChunk {
+  return { key: path, from: path, text: withoutImports(Deno.readTextFileSync(rootUrl(path))) };
+}
 
-/** The strings that are shared by pages, longest first at any one offset (PANEL_JS starts with DEVICE). */
-const KNOWN: ScriptChunk[] = [
-  // ONE HUGE LINE FIRST: the split below looks for these literals in the served bytes, so a string that
-  // contains another must come before it wherever the order could matter.
-  { key: "parser", from: "loomd/web_parser_js.ts PARSER_JS", text: PARSER_JS },
-  { key: "panel", from: PANEL_FROM, text: PANEL_JS },
-  { key: "pagejs", from: "loomd/web_page_js.ts PAGE_JS", text: PAGE_JS },
-  { key: "device", from: DEVICE_FROM, text: DEVICE },
-];
+/**
+ * THE MODULES A PAGE'S SCRIPT IS, dependency first: the entry point's imports, walked transitively.
+ *
+ * DEPENDENCIES FIRST IS LOAD-BEARING, and it is why this is a walk and not a set: the rule below resolves a
+ * free name against the modules EARLIER in this list, so a module has to come after everything it imports.
+ * A cycle would have no such order, which is a fact about this client rather than about the gate: it has
+ * none, and one would be a build error the day esbuild met it.
+ */
+export function pageModules(entry: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const visit = (path: string): void => {
+    if (seen.has(path)) return;
+    seen.add(path);
+    const text = Deno.readTextFileSync(rootUrl(path));
+    for (const spec of specifiers(text)) {
+      // A BARE SPECIFIER IS NOT A MODULE OF OURS: everything the client imports is a relative path.
+      if (!spec.startsWith(".")) continue;
+      visit(join(path, spec));
+    }
+    out.push(path);
+  };
+  visit(entry);
+  return out;
+}
 
+/** What an import statement names, in the order it is written. */
+function specifiers(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(/^import\b[\s\S]*?["']([^"']+)["'];?[ \t]*$/gm)) out.push(m[1]);
+  return out;
+}
+
+/**
+ * A module WITHOUT its import statements, which is what a temp file can be parsed as.
+ *
+ * The statement can span lines (a page's own import list is one name per line), so this is not a
+ * line-based cut: it runs from an `import` at the start of a line to the end of the line the SPECIFIER
+ * closes on. Nothing else is touched -- not a byte of the code, and not an export.
+ */
+function withoutImports(text: string): string {
+  return text.replace(/^import\b[\s\S]*?["'][^"']*["'];?[ \t]*$/gm, "");
+}
+
+/** A repo path, from the file an import is written in and the specifier it names. */
+function join(from: string, spec: string): string {
+  const parts = from.split("/").slice(0, -1);
+  for (const seg of spec.split("/")) {
+    if (seg === "." || seg === "") continue;
+    if (seg === "..") parts.pop();
+    else parts.push(seg);
+  }
+  return parts.join("/");
+}
+
+/**
+ * WHAT THE BUNDLER REPLACES BEFORE ANYTHING RUNS: the three names `tools/page_build.ts` `defines`.
+ *
+ * They are the flags the client's code is built with -- the dev-only region, and the two constants the
+ * door's module used to take as arguments -- and esbuild substitutes them as CONSTANTS, so no file declares
+ * them and TypeScript would report every use as an undefined name. This is where a page gets them, and it is
+ * a chunk like any other: the list above is read out of the code that defines them, and a use survives the
+ * build either way (a define with no name to replace is a no-op).
+ */
+const BUILT_WITH = [
+  "var LOOM_DEV_ONLY = null;",
+  "var LOOM_DEVICE_PREFIX = null;",
+  "var LOOM_DOOR = null;",
+].join("\n");
+
+/** The regex a served document's script blocks are found with. */
 const SCRIPT_RE = /<script([^>]*)>([\s\S]*?)<\/script>/g;
 
 function scriptBlocks(html: string): { tags: string[]; body: string } {
@@ -161,52 +234,59 @@ function scriptBlocks(html: string): { tags: string[]; body: string } {
 }
 
 /**
- * A page's script cut back into the literals that compose it, in order.
+ * WHAT A DOCUMENT PUTS IN FRONT OF A PAGE'S SCRIPT, as chunks: the files it loads (`page_assets.ts`
+ * `scriptsBefore`) and the two boot lines (`page_boot.ts`).
  *
- * The split is done by LOOKING FOR the known literals in the served bytes rather than by reading the page
- * builder's template by hand, which is what makes the mapping follow the code: PANEL_JS is on a page
- * because its bytes are in that page's script, not because this file says so.
+ * The list is READ FROM THE CODE THAT WRITES THEM, which is what makes taking one away a fault this gate
+ * NAMES rather than a rule it stops applying: remove `katex` from `BEFORE` and the tag leaves the document,
+ * the declaration leaves this list, and the use of the name in `client/katex.ts` is reported.
  */
-function splitScript(at: string, body: string, tailFrom: string): ScriptChunk[] {
-  const out: ScriptChunk[] = [];
-  let tails = 0;
-  let rebuilt = "";
-  let i = 0;
-  while (i < body.length) {
-    const hit = KNOWN.find((c) => body.startsWith(c.text, i));
-    if (hit) {
-      if (hit.key === "panel") {
-        // PANEL_JS IS TWO STRINGS: deviceSessionScript(...) and the panel's own literal. The seam is real,
-        // not bookkeeping -- the pairing page ships the first and never the second.
-        out.push({ key: "device", from: DEVICE_FROM, text: DEVICE });
-        if (PANEL_BODY.trim().length > 0) {
-          out.push({ key: "panel", from: PANEL_FROM, text: PANEL_BODY });
-        }
-      } else {
-        // THE WHOLE ENTRY, not three fields of it: what a chunk IS (vendored, in particular) has to survive
-        // the cut, and a field-by-field copy is how a flag gets lost between the list and the checker.
-        out.push({ ...hit });
-      }
-      rebuilt += hit.text;
-      i += hit.text.length;
-      continue;
+function providedChunks(kind: PageKind | null): ScriptChunk[] {
+  const out: ScriptChunk[] = [{
+    key: "defines",
+    from: "tools/page_build.ts, replaced by the bundler (defines)",
+    text: BUILT_WITH,
+  }];
+  if (kind !== null) {
+    for (const p of scriptsBefore(kind)) {
+      out.push({
+        key: p.name,
+        from: p.source + ", served as its own script ahead of this page's (" + p.url + ")",
+        text: p.text,
+        vendored: true,
+      });
     }
-    let next = -1;
-    for (const c of KNOWN) {
-      const found = body.indexOf(c.text, i);
-      if (found >= 0 && (next < 0 || found < next)) next = found;
-    }
-    const end = next < 0 ? body.length : next;
-    const gap = body.slice(i, end);
-    if (gap.trim().length > 0) {
-      out.push({ key: "tail:" + at + ":" + tails, from: tailFrom, text: gap });
-    }
-    rebuilt += gap;
-    tails++;
-    i = end;
   }
-  if (rebuilt !== body) {
-    throw new Error("the split of " + at + " lost bytes: this gate is wrong, not the page");
+  // THE BOOT LINES ARE NOT IN EVERY DOCUMENT: `servedPage` writes them for the three pages it serves,
+  // and /pairing is built by `auth.ts` and carries neither. A name resolved against a line the page does
+  // not have would be a false pass.
+  if (kind !== null) {
+    out.push({
+      key: "boot",
+      from: "loomd/page_boot.ts, written into the document ahead of this page's script",
+      text: BOOT_MARKERS.panel + "\n" + BOOT_MARKERS.provider + "\n",
+    });
+  }
+  return out;
+}
+
+/**
+ * THE DOOR'S PAGE, CUT AT THE BYTES IT INLINES: `auth.ts` writes `INLINE.device` into its one module
+ * script, and this says which part of that script is around them -- because a failure has to name the
+ * piece a person edits, and because the page's own code comes AFTER those bytes in the same module.
+ */
+function deviceParts(at: string, body: string, from: string): ScriptChunk[] {
+  const dev = INLINE.device;
+  const i = body.indexOf(dev);
+  if (i < 0) throw new Error(at + " does not carry the door's own bytes");
+  const out: ScriptChunk[] = [];
+  const before = body.slice(0, i);
+  if (before.trim() !== "") {
+    out.push({ key: "pairing:prologue", from: from + " (part 1)", text: before });
+  }
+  const after = body.slice(i + dev.length);
+  if (after.trim() !== "") {
+    out.push({ key: "pairing:script", from: from + " (part 2)", text: after });
   }
   return out;
 }
@@ -215,8 +295,9 @@ function splitScript(at: string, body: string, tailFrom: string): ScriptChunk[] 
  * Every page loomd serves, built by the code that serves it.
  *
  * The list of PAGES is written here, and it has to be: nothing enumerates the route table for a reader.
- * What is NOT written here is which strings a page carries -- that comes out of the document each builder
- * returns, so a page that stops inlining PANEL_JS, or gains a string, changes this check's input by itself.
+ * What is NOT written here is what a page's script is MADE OF -- that comes from each page's entry point,
+ * by its imports (`pageModules`), so a page that stops loading a module, or gains one, changes this check's
+ * input by itself.
  */
 export async function pages(): Promise<Page[]> {
   const sources = [
@@ -251,21 +332,15 @@ export async function pages(): Promise<Page[]> {
   ];
   return sources.map((s) => {
     const { tags, body } = scriptBlocks(s.html);
-    // WHAT THE DOCUMENT LOADS BEFORE THE SCRIPT THIS SPLITS. A file of its own is not a piece of `body`,
-    // and a name it declares is as visible to the script after it as one an earlier STRING declares: the
-    // page is one document and the browser runs all of it. This gate is about names, not about how they
-    // crossed the wire -- and because the list comes from the code that writes the tags, a page that stops
-    // loading the file has its use of the name reported, which is the shape the test below pins.
-    const before: ScriptChunk[] = (s.kind === null ? [] : scriptsBefore(s.kind)).map((p) => ({
-      key: p.name,
-      from: p.source + ", served as its own script ahead of this page's (" + p.url + ")",
-      text: p.text,
-      vendored: true,
-      separate: true,
-    }));
-    const chunks = [...before, ...splitScript(s.at, body, s.from)];
-    // A page can have TWO parts of its own literal (the pairing page keeps a prologue before
-    // DEVICE_SCRIPT and its real script after it), and a failure has to say which one.
+    // A PAGE WHOSE SCRIPT IS A BUNDLED FILE: the document loads the files, and the modules are the script.
+    // A PAGE THAT BUILDS ITS OWN SCRIPT (/pairing): the modules it carries are the door's, and the rest of
+    // the script is read out of the document itself.
+    const own = s.kind === null
+      ? [...pageModules("client/device.ts").map(moduleChunk), ...deviceParts(s.at, body, s.from)]
+      : pageModules(ENTRIES[s.kind]).map(moduleChunk);
+    const chunks = [...providedChunks(s.kind), ...own];
+    // A page can have TWO parts of its own script (the pairing page keeps a prologue before the door's
+    // bytes and its real script after them), and a failure has to say which one.
     const total = new Map<string, number>();
     for (const c of chunks) total.set(c.from, (total.get(c.from) ?? 0) + 1);
     const seen = new Map<string, number>();
@@ -358,59 +433,9 @@ function diagnostics(text: string): Diag[] {
   return out;
 }
 
-/**
- * The `error[no-redeclare]` blocks of a `deno lint` run: the MODULE reading of a name declared twice.
- *
- * The line the caret points at is the declaration's own source line, which is where the name is: deno lint's
- * message does not carry it (TypeScript's does).
- */
-function lintRedeclarations(
-  text: string,
-): { file: string; line: number; col: number; source: string }[] {
-  const out: { file: string; line: number; col: number; source: string }[] = [];
-  const lines = text.split("\n");
-  for (let i = 0; i < lines.length; i++) {
-    if (!/^error\[no-redeclare\]:/.test(lines[i])) continue;
-    const at = /^\s+-->\s+(\S+):(\d+):(\d+)\s*$/.exec(lines[i + 1] ?? "");
-    if (!at) continue;
-    let source = "";
-    for (let j = i + 2; j < Math.min(i + 6, lines.length); j++) {
-      const shown = /^\s*\d+ \| ?(.*)$/.exec(lines[j]);
-      if (shown) {
-        source = shown[1];
-        break;
-      }
-    }
-    out.push({ file: at[1], line: Number(at[2]), col: Number(at[3]), source });
-  }
-  return out;
-}
-
 function missingName(message: string): string {
   const m = /name '([^']+)'/.exec(message) ?? /name "([^"]+)"/.exec(message);
   return m ? m[1] : "";
-}
-
-/**
- * The STRING a line of an assembled page script falls in, and the line within that string.
- *
- * A page-level parse sees the whole script, but a failure has to point at the literal a person edits: the
- * same line number in the assembled body is a different number in PANEL_JS, and neither is the file's.
- */
-function chunkAt(page: Page, line: number): { chunk: ScriptChunk; line: number } | undefined {
-  let at = 0;
-  for (const c of page.chunks) {
-    // A SCRIPT OF ITS OWN IS NOT IN `body` and has no lines to map: skipping it is not the "this gate is
-    // wrong" case below, which is why it is skipped by name rather than by a missing string.
-    if (c.separate) continue;
-    const start = page.body.indexOf(c.text, at);
-    if (start < 0) return undefined;
-    const before = page.body.slice(0, start).split("\n").length;
-    const count = c.text.split("\n").length;
-    if (line >= before && line < before + count) return { chunk: c, line: line - before + 1 };
-    at = start + c.text.length;
-  }
-  return undefined;
 }
 
 /** The line a 1-based number names in a text, as it is written (indentation included). */
@@ -609,44 +634,12 @@ export async function checkPageScripts(opts: Options = {}): Promise<Report> {
       }
     }
 
-    // A NAME DECLARED TWICE, which TypeScript will NOT report for a FUNCTION: in a .js file it parses the
-    // page as a SCRIPT, where two function declarations of one name are legal (and on a classic page the
-    // browser agrees -- the last one wins). deno lint has the module reading, so the pages whose script tag
-    // says type="module" get one more parse, over the same bytes.
-    const modulePath = new Map<string, string>();
-    for (const p of list) {
-      if (!p.tags.some((t) => t.includes('type="module"'))) continue;
-      const path = dir + "/module-" + stem(p.at) + ".mjs";
-      await Deno.writeTextFile(path, p.body);
-      modulePath.set(path, p.at);
-    }
-    const t2 = Date.now();
-    if (modulePath.size > 0) {
-      const lintText = await denoRun([
-        "lint",
-        "--no-config",
-        "--rules-include=no-redeclare",
-        ...modulePath.keys(),
-      ]);
-      for (const d of lintRedeclarations(lintText)) {
-        const page = [...modulePath].find(([path]) => d.file.endsWith(path))?.[1];
-        if (!page) continue;
-        const who = list.find((x) => x.at === page)!;
-        const hit = chunkAt(who, d.line);
-        const from = hit ? hit.chunk.from : who.from;
-        findings.push({
-          where: "page " + page + " -> " + from,
-          file: from.split(" ")[0],
-          line: hit ? hit.line : d.line,
-          code: "no-redeclare",
-          name: (d.source.slice(d.col - 1).match(/^[A-Za-z_$][\w$]*/) ?? [""])[0],
-          sites: 1,
-          site: d.source,
-          message: "declared twice in one module script, which is a SyntaxError in the browser",
-        });
-      }
-    }
-    const lintMs = Date.now() - t2;
+    // NO SECOND PARSE IS NEEDED ANY MORE (2026-10-15). The chunk files carry their `export`s, so TypeScript
+    // reads each module AS a module, where two declarations of one name are TS2451/TS2300 and are already
+    // in `findings` above. What the run below used to catch -- a FUNCTION declared twice, which is legal in
+    // a .js file that TypeScript parses as a script -- is a build error esbuild reports before anything is
+    // served, and `tests/loomd_page_assets_test.ts` is what keeps a stale artifact from being served.
+    const lintMs = 0;
 
     // THE CONTRACT, over the same mapping and the same declared sets: a page that ships an element must
     // carry the behaviour that element is known by, whichever string it was filed into.
@@ -761,8 +754,8 @@ export function formatReport(r: Report): string {
   const lines: string[] = [];
   const declaredTotal = r.strings.reduce((n, s) => n + s.declared.length, 0);
   lines.push(
-    "page scripts: " + r.strings.length + " strings, " + declaredTotal +
-      " top-level names declared, " + r.cross.length + " cross-string references (" +
+    "page scripts: " + r.strings.length + " pieces of a page, " + declaredTotal +
+      " top-level names declared, " + r.cross.length + " cross-references (" +
       r.cross.reduce((n, c) => n + c.sites, 0) + " sites), " +
       r.findings.length + " finding(s)  [check " + r.checkMs + "ms, doc " + r.docMs + "ms, lint " +
       r.lintMs + "ms]",

@@ -39,7 +39,8 @@ import {
   sessionProvider,
 } from "../loomd/serve.ts";
 import { NO_MODEL_YET } from "../loomd/provider_api.ts";
-import { PANEL_CSS, PANEL_JS } from "../loomd/web.ts";
+import { PANEL_CSS } from "../loomd/web.ts";
+import { PANEL_JS } from "./page_script.ts";
 import { embedProviderBoot } from "../loomd/page_boot.ts";
 import { AUTH, sessionCookie } from "./authed.ts";
 import { until } from "./poll.ts";
@@ -639,7 +640,7 @@ function fakeDom() {
     return el;
   };
   const byId = new Map<string, El>();
-  // DOCUMENT-LEVEL LISTENERS, because that is where the ONE escape stack lives (web_panel_js.ts). The fake
+  // DOCUMENT-LEVEL LISTENERS, because that is where the ONE escape stack lives (client/panel.ts). The fake
   // has no bubbling of its own, so `fire` runs them the way the browser's bubble phase would - the phase
   // that matters here, since an element's own onkeydown has already run by then.
   const listeners = new Map<string, ((e: unknown) => void)[]>();
@@ -1346,7 +1347,7 @@ Deno.test("panel: the SERVICE MENU is ours — it opens on typing, anchors to th
     return stopped;
   };
   // **ESCAPE IS NOT THE BOX'S OWN KEY ANY MORE** (2026-10-09): the menu is a LAYER on the one escape stack
-  // (web_panel_js.ts), so what closes it is a keydown on the DOCUMENT -- which is what a browser fires and
+  // (client/panel.ts), so what closes it is a keydown on the DOCUMENT -- which is what a browser fires and
   // what this fires. The rank is what keeps the form behind it open, not a stopPropagation.
   const escape = () => rig.fire("keydown", { key: "Escape", preventDefault: () => {} });
 
@@ -1446,7 +1447,9 @@ Deno.test("panel: the SERVICE MENU is ours — it opens on typing, anchors to th
   assertStringIncludes(PANEL_CSS, ".provservicemenu[hidden] { display:none }");
   // AND A PRESS ANYWHERE ELSE CLOSES IT - asserted on the script, because the fake DOM's document has no
   // listeners: the panel's own click-away walk, stopped at the box and the menu.
-  assertStringIncludes(PANEL_JS, "document.addEventListener('click'");
+  // THE DOUBLE QUOTES ARE THE BUNDLER'S OWN SPELLING of this module's source (it prints one quote style for
+  // the whole file), so the assertion names the call and not the punctuation around it.
+  assertStringIncludes(PANEL_JS, 'document.addEventListener("click"');
   assertStringIncludes(PANEL_JS, "provMenuClose();");
 });
 

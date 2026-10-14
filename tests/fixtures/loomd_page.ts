@@ -9,12 +9,11 @@
 // were scattered among its web tests (`byTag`, `press`, `renderMd`, `textOf`, `mdShape`, `buttonIn`,
 // `settled`, `pasteFiles`, `openMenu`, `panelRowEl`, `byClass`, `renderAs`, `mdHtml`). Every web test
 // file imports this one; nothing here imports the registry fixture.
-import { PAGE } from "../../loomd/web.ts";
 // THE BYTES OF THE LIBRARY THE PAGE IS SERVED BESIDE, for the one test that has to take them away again: the
 // page's script uses the name `katex` and no longer declares it, and `noKatex` below leaves that name
 // declared by nothing -- which is the page a browser is in when that file does not arrive.
 import { KATEX_JS } from "../../loomd/web_katex_js.ts";
-import { PAGE_SCRIPT, withoutImports } from ".././page_script.ts";
+import { SESSION_JS, withoutImports } from ".././page_script.ts";
 import { assert } from "@std/assert";
 
 // ---- the client renderer, against a DOM small enough to assert node IDENTITY on ----
@@ -439,10 +438,11 @@ export function runPage(
   // SECOND answer (a reveal, new bytes under an open app, an app that has gone) is unreachable without it,
   // and the fake also stops every runPage() leaving a real repeating timer behind the test that made it.
   let tick: (() => void) | null = null;
-  const m = PAGE.match(PAGE_SCRIPT);
-  assert(m, "the page has a script block");
-  // WHAT THE RIG COMPILES: the page's own script, and -- unless `noKatex` -- the file loomd serves AHEAD of
-  // it, run first in the same scope. In a browser they are two scripts of one document, which share one
+  // WHAT THE RIG COMPILES: THE SESSION PAGE'S SCRIPT, from the bundler (`tests/page_script.ts`), and --
+  // unless `noKatex` -- the file loomd serves AHEAD of it, run first in the same scope. The document itself
+  // carries an EMPTY script element now (a seam `loomd/page_assets.ts` fills with a `src`), so reading the
+  // code out of `PAGE` would compile nothing at all: the rig is the page's bytes.
+  // In a browser they are two scripts of one document, which share one
   // global; here they are two pieces of one function body, which shares one scope. The library's last line
   // declares `katex` for the code below it either way, and that is what the page's math path reads.
   //
@@ -451,7 +451,7 @@ export function runPage(
   // math path's reference to it throws, and the source is drawn instead. WHAT THAT PROVES IS ASSERTED, not
   // assumed: a file that did not declare the name would leave this test passing for the wrong reason.
   const pageBody = () => {
-    const src = withoutImports(m[1]);
+    const src = withoutImports(SESSION_JS);
     if (opts.noKatex) return src;
     assert(
       KATEX_JS.includes("var katex = self.katex"),

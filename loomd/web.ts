@@ -24,14 +24,14 @@
 // where — plus the public surface the rest of the repo imports. Everything else moved, one seam per file:
 //   `web_items.ts`       the server side: projectRich, welcomeItem, WebBlock, WebItem (re-exported here)
 //   `web_panel_css.ts`   PANEL_CSS, the workspace panel's style
-//   `web_panel_js.ts`    PANEL_JS, the workspace panel's script AND the chrome every page needs (the list
-//                        control, the drawer, the scrim, Esc) -- so a page can load it alone: home_page.ts does
-//   `web_page_js.ts`     PAGE_JS, this page's script: tabs, socket, render loop, composer
-//   `web_markdown_js.ts` MARKDOWN_JS, the markdown DOM output and highlighter, inside PAGE_JS
-//   `web_parser_js.ts`   the shared parser (`loom/markdown/parse.js`) INLINED into that script at
-//                        assembly time, so the page carries its parser instead of fetching one: the route
-//                        that served it is gone, and that request was the only thing on the boot path
-//                        that could fail (tracking:page-dies-silently-when-a-request-fails)
+//   `client/panel.ts`    the workspace panel's script AND the chrome every page needs (the list control,
+//                        the drawer, the scrim, Esc) -- so a page can load it alone: home_page does
+//   `client/conversation.ts`  the conversation page's script: tabs, socket, render loop, composer
+//   `client/markdown.ts`      the markdown DOM output and highlighter, and the REAL import of the shared
+//                        parser (`loom/markdown/parse.js`) that `tools/page_build.ts` bundles into the
+//                        page, so the page carries its parser instead of fetching one: the route that
+//                        served it is gone, and that request was the only thing on the boot path that
+//                        could fail (tracking:page-dies-silently-when-a-request-fails)
 // SHELL_CSS and `panelHtml` are the other two pieces of the surface that belongs to no single page: ONE
 // stylesheet, and ONE panel, interpolated by both of them (see the note on SHELL_CSS).
 // PAGE is still assembled here and is still ONE string, the page AS AUTHORED: what the browser receives is
@@ -61,7 +61,6 @@
 // Card 6057 is the split; until it lands, this note and that test are the whole of the defence.
 
 // The surface is unchanged: every name web.ts exported before the split it still exports.
-export { PANEL_JS } from "./web_panel_js.ts";
 export { PANEL_CSS } from "./web_panel_css.ts";
 export { SHELL_CSS } from "./web_shell_css.ts";
 export { PAGE, panelHtml } from "./web_page_html.ts";

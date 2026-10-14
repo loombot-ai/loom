@@ -240,10 +240,14 @@ function envFor(
 
 Deno.test("page: it has no import, and the signed-message prefix is the SERVER'S OWN constant", async () => {
   const script = await servedScript();
+  // THE PREFIX IS STILL THE SERVER'S OWN CONSTANT, and the two still cannot drift -- by the BUILD now rather
+  // than by interpolation (2026-10-15): `tools/page_build.ts` `defines()` reads it out of `device_auth.ts`,
+  // and `client/device.ts` is the ONE module this page and the panel both carry. `var` is the bundler's
+  // spelling of that module's own `const` (it lowers a top-level one), which is why the match allows either.
   assertMatch(
     script,
-    /const PREFIX = "loomd-device-v1";/,
-    "interpolated from device_auth.ts, so the two cannot drift",
+    /(?:const|var) PREFIX = "loomd-device-v1";/,
+    "built from device_auth.ts, so the two cannot drift",
   );
   assertStringIncludes(script, "crypto.subtle", "the page checks its own context");
   assert(!/\bimport\b/.test(script), "nothing to fetch: the script is the whole page");

@@ -158,6 +158,12 @@ async function changedFiles(root = repoRoot()): Promise<string[]> {
   if (base !== undefined) {
     for (const p of parseNameList(await git(root, ["diff", "--name-only", "-z", base]))) out.add(p);
   }
+  // A CHANGE UNDER `client/` IS A CHANGE TO THE RIG, and this is the ONE edge the import graph cannot see:
+  // the page tests reach the client through `clientBundle({ entry: "client/pages/session.ts" })` -- a STRING
+  // argument to esbuild -- so no import statement joins a test to the code it drives, and a broken
+  // `client/panel.ts` would select NOTHING to run. `tests/page_script.ts` is the module every page test
+  // imports for its bundle, so naming it here puts the whole page suite back in the selection.
+  if ([...out].some((p) => p.startsWith("client/"))) out.add("tests/page_script.ts");
   return [...out].filter((p) => SOURCE.test(p) && !NOT_OURS.test(p)).sort();
 }
 

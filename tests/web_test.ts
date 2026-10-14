@@ -3,21 +3,16 @@
 // Playwright drives the real browser end of this (see `~/.loom/library/web-ui-testing`), which is where the
 // image is proved to DECODE. What belongs in the suite is the part that must not silently rot: the
 // projection contract, and the one behavioural difference from the terminal.
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { PAGE, projectRich, welcomeItem } from "../loomd/web.ts";
-import { homePage } from "../loomd/home_page.ts";
 import { settingsPage } from "../loomd/settings_page.ts";
 import { SHELL_CSS } from "../loomd/web_shell_css.ts";
 import { PANEL_CSS } from "../loomd/web_panel_css.ts";
 import { THEME_CSS, THEME_VARS } from "../loomd/theme.ts";
-import { PAGE_SCRIPT, withoutImports } from "./page_script.ts";
-import {
-  exportedNames,
-  PARSER_EXPORTS,
-  PARSER_JS,
-  PARSER_SOURCE,
-  stripExports,
-} from "../loomd/web_parser_js.ts";
+import { HOME_SRC, PAGE_SCRIPT, SESSION_JS, SESSION_SRC, withoutImports } from "./page_script.ts";
+// THE REAL BUILDER, for the one test that proves a broken import is a BUILD failure rather than a page
+// that half-works: the same function `tools/page_build.ts` writes the artifact with.
+import { clientBundle } from "../tools/page_build.ts";
 import { project } from "../loom/cli/transcript.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
 import { stored } from "../loom/worker/agent.ts";
@@ -134,69 +129,80 @@ Deno.test("web: a tool-call message does not shift the reply that follows it", (
 });
 
 Deno.test("web: the page's own JavaScript parses", () => {
-  // THE CHECK THAT CATCHES A WHOLE BUG CLASS, and it was added after being needed. The page is a
-  // template literal, so a backslash escape written for the SOURCE renders differently in the OUTPUT:
-  // `/\\/$/` became `//$/` — a line comment that swallowed the next statement. The file compiled, every
-  // unit test passed, and the browser reported `Unexpected token const` two lines below the real fault.
+  // THE CHECK THAT CATCHES A WHOLE BUG CLASS, and it earned its place. The page was one template literal,
+  // so a backslash escape written for the SOURCE rendered differently in the OUTPUT: `/\\/$/` became `//$/`
+  // — a line comment that swallowed the next statement. The file compiled, every unit test passed, and the
+  // browser reported `Unexpected token const` two lines below the real fault.
   //
-  // Nothing but parsing the rendered text can see this. `deno check` checks the literal, not its
-  // contents; a projection test never renders the page; only a browser or this would notice.
-  const m = PAGE.match(PAGE_SCRIPT);
-  assert(m, "the page has a script block");
+  // THE STRING LAYER IS GONE (2026-10-15): the client is real modules and a bundler writes the bytes, so
+  // THAT escape cannot happen any more. The guard is worth keeping for the same reason it was added — these
+  // are the SERVED bytes, and nothing but parsing them notices a file no parser can read.
   // `new Function` parses without executing — no DOM needed, and a SyntaxError is thrown here.
-  new Function(withoutImports(m[1]));
+  new Function(withoutImports(SESSION_JS));
 });
 
-Deno.test("web: the parser is IN the page, so the boot path has no request left to fail", () => {
+Deno.test("web: the parser is IN the page's one file, so the boot path has no request left to fail", () => {
   // Xiaohu's iPhone report, and the bug this closes (tracking:page-dies-silently-when-a-request-fails):
   // the page's ONE script is a module, so a single failed request on its graph killed the whole page
   // before a line of it ran -- #status stayed empty, the row collapsed, and the markup already in the
-  // document looked perfect. The markdown parser was that request. It is inlined at assembly time now.
-  const script = PAGE.match(PAGE_SCRIPT)![1];
-  // THE PARSER IS HERE, not merely named.
-  for (const fn of ["function parseInline(", "function plainText(", "function parse("]) {
+  // document looked perfect. The markdown parser was that request.
+  //
+  // WHAT CHANGED (2026-10-15) IS WHO PUTS IT THERE. It used to be inlined at assembly time out of
+  // `loom/markdown/parse.js` by a module whose whole job that was (`loomd/web_parser_js.ts`, deleted);
+  // it is an ordinary import of `client/markdown.ts` now, and the BUNDLER inlines it. The property this
+  // test is about is unchanged, and it is asserted on the same bytes: the code is in the page's file, and
+  // there is nothing left for the boot path to fetch.
+  const script = SESSION_JS;
+  // `plainText` IS NOT IN THIS LIST ANY MORE, and the reason is worth a line: the page has never CALLED it
+  // (`loom/markdown/parse.js` exports it for the CLI's renderer and the file viewer), the old inliner pasted
+  // the whole file so the page carried it anyway, and a bundler carries only what is reached. What is
+  // asserted is the parser's code being IN the page, which `parse` and the `parseInline` it calls are.
+  for (const fn of ["function parseInline(", "function parse("]) {
     assertStringIncludes(script, fn, "the parser's own " + fn + " is in the page");
   }
-  // AND ITS BYTES ARE ITS OWN: the source verbatim but for the export keywords. The inliner strips and
-  // wraps; it never rewrites, and this is what fails if it ever starts to.
-  assertStringIncludes(
-    script,
-    stripExports(PARSER_SOURCE),
-    "the parser's source, verbatim, minus its export keywords",
-  );
   // NOTHING LEFT TO FETCH. An import statement cannot appear outside a module, so it is a SyntaxError in
-  // a function body -- which is how the test above this one parses this same text.
-  const code = script.split("\n").filter((l) => !l.trim().startsWith("//")).join("\n");
+  // a function body — which is how the test above this one parses this same text.
   assert(
-    !/^[\t ]*import\b/m.test(code),
+    !/^[\t ]*import\b/m.test(script),
     "an import statement is a request the boot path cannot afford",
   );
-  assert(!/^[\t ]*export\b/m.test(code), "an export statement is not allowed outside a module");
+  assert(!/^[\t ]*export\b/m.test(script), "an export statement is not allowed outside a module");
+  // THE URL SURVIVES AS A LABEL AND NOT AS A REQUEST: the bundler writes a `// loom/markdown/parse.js`
+  // comment above each module it carries, so the check is about a request -- strip the comments, then look.
+  const withoutComments = script.replace(/^[\t ]*\/\/.*$/gm, "");
   assert(
-    !code.includes("/markdown/parse.js"),
+    !withoutComments.includes("/markdown/parse.js"),
     "the route that served the parser is off the boot path",
   );
   // The WORD import does survive, and only as DATA: the highlighter's keyword lists hold it as a string
   // ("import", "export"). Take the string literals out and it is provably not a statement any more, which
   // is the honest form of "no occurrence of import outside comments" on a page that highlights code.
-  const asData = code.replace(/"(?:[^"\\]|\\.)*"/g, '""');
+  const asData = script.replace(/"(?:[^"\\]|\\.)*"/g, '""');
   assert(!asData.includes("import"), "every remaining import is inside a string literal");
-  // THE SUBSTRING AGAIN, and it is a restoration (2026-10-14): while KaTeX was inlined into this script
-  // this had to be the WORD (`\bexport\b`), because the bundle's UMD wrapper reads `exports` in an
-  // expression -- "object" == typeof exports -- which is a name and not a statement. The library is a file
-  // of its own now, so what is left here is the page's own text and the strict form can come back. That is
-  // the form worth having: nothing but an actual `export` keyword can satisfy it.
   assert(!asData.includes("export"), "every remaining export is inside a string literal");
 });
 
-Deno.test("web: what the parser exports is exactly what the page's inliner strips and re-exposes", () => {
-  // THE GUARD ON THE STRIP, and the reason it cannot rot quietly. The page carries the parser's source
-  // with its export keywords removed, and hands the names back through a wrapper; an export nobody
-  // updated PARSER_EXPORTS for would simply be missing from the page's scope -- a half-working page, in a
-  // browser, which is the worst place to find out. inlineParser THROWS on this at import; the assertion
-  // here names the contract, so a reader sees what is checked instead of a stack trace at load.
-  assertEquals(exportedNames(PARSER_SOURCE), [...PARSER_EXPORTS].sort());
-  assert(PARSER_EXPORTS.includes("parse"), "the tree walker the DOM output calls");
+Deno.test("web: a name the page imports that its module does not export is a BUILD failure", async () => {
+  // THE GUARD THAT REPLACED A HAND-KEPT LIST, and it is the stronger one. The page used to carry the
+  // parser's source with its `export` keywords stripped and hand the names back through a wrapper, while
+  // PARSER_EXPORTS named the contract: an export nobody added to that list was simply MISSING from the
+  // page's scope — a half-working page in a browser, which is the worst place to find out.
+  //
+  // The parser is a real IMPORT now, so the same mistake is a build that refuses and nothing is served.
+  // PROVED WITH A REAL BUILD rather than asserted about the builder: the entry below names an export that
+  // does not exist, and `clientBundle` — the function that writes what is served — has to throw.
+  const dir = await Deno.makeTempDir();
+  try {
+    const probe = dir + "/probe.ts";
+    const target = new URL("../client/panel.ts", import.meta.url).pathname;
+    await Deno.writeTextFile(
+      probe,
+      'import { noSuchExport } from "' + target + '";\nnoSuchExport();\n',
+    );
+    await assertRejects(() => clientBundle({ entry: probe }));
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
 });
 
 Deno.test("web: the page derives its socket path, so one renderer serves both binaries", () => {
@@ -204,9 +210,9 @@ Deno.test("web: the page derives its socket path, so one renderer serves both bi
   // place. (The name says "both binaries" because this was written while `loom --serve` mounted the same
   // page at `/`; that flag is gone and the derivation is what survived it.) Pinned because the failure mode
   // is a page that loads and never connects — which looks like a server problem, not a renderer one.
-  const m = PAGE.match(PAGE_SCRIPT);
+  const socket = SESSION_JS;
   assertStringIncludes(
-    m![1],
+    socket,
     "location.pathname",
     "the socket path comes from where the page is served",
   );
@@ -216,7 +222,7 @@ Deno.test("web: the page derives its socket path, so one renderer serves both bi
   // cannot be escaped. The property that matters is unchanged: the host and the base path come from the
   // page's location.
   assert(
-    /new WebSocket\(WS_SCHEME \+ location\.host \+ base/.test(m![1]),
+    /new WebSocket\(WS_SCHEME \+ location\.host \+ base/.test(socket),
     "the socket URL must be built from location.host and the derived base, not hardcoded",
   );
   // And the SCHEME follows the page, which is the other half of "one renderer serves every deployment". A
@@ -225,7 +231,7 @@ Deno.test("web: the page derives its socket path, so one renderer serves both bi
   // loaded the page, said "disconnected", and sent nothing. Pinned for the same reason as the path: the
   // failure looks like a server problem and is a renderer one.
   assert(
-    /WS_SCHEME = location\.protocol === "https:" \? "wss:\/\/" : "ws:\/\/"/.test(m![1]),
+    /WS_SCHEME = location\.protocol === "https:" \? "wss:\/\/" : "ws:\/\/"/.test(socket),
     "the socket scheme must follow the page's protocol",
   );
 });
@@ -354,21 +360,35 @@ Deno.test("web: a send before the socket opens is QUEUED, not dropped", () => {
   //
   // Asserted against the page SOURCE because the alternative is a browser, and the property is structural:
   // no raw `ws.send` on a user path, and a flush on open.
-  assertStringIncludes(PAGE, "const pending = []", "there is a queue");
-  assertStringIncludes(PAGE, "function wsSend", "sends go through the queueing wrapper");
+  const script = SESSION_JS;
+  // THE PAGE'S BYTES, from the bundler: `var` rather than `const` is the BUNDLER's spelling (it lowers a
+  // top-level `const`, which changes nothing here -- the queue is declared before anything can push), and
+  // the assertion is about the queue existing rather than about the keyword.
+  assertStringIncludes(script, "var pending = []", "there is a queue");
+  assertStringIncludes(script, "function wsSend", "sends go through the queueing wrapper");
   assertStringIncludes(
-    PAGE,
+    script,
     "while (pending.length) ws.send(pending.shift())",
     "and it flushes on open",
   );
   // The user-facing paths must not call ws.send directly. The push loop legitimately does, so this checks
   // the two handlers specifically. The END of send() is the next stable marker in the source: the button
   // that used to follow it there (sendBtn.onclick) is gone with the button itself (2026-09-30).
-  const sendFn = PAGE.slice(PAGE.indexOf("function send()"), PAGE.indexOf("// READLINE KILLS"));
+  // THE END OF send() IS THE NEXT FUNCTION IN THE FILE (`killRange`), which is a marker a MINIFIER cannot
+  // take away: the comment that used to stand between them is stripped from the bundler's output.
+  const sendFn = SESSION_JS.slice(
+    SESSION_JS.indexOf("function send()"),
+    SESSION_JS.indexOf("function killRange("),
+  );
   assert(!sendFn.includes("ws.send("), `send() must use wsSend, got: ${sendFn}`);
   // The INTERRUPT is the exception, and on purpose (ca60ab7): sendNow, an open socket or nothing -- never
   // the queue. Its behaviour is tested against a fake DOM in web_conversation_test.ts.
-  const stopFn = PAGE.slice(PAGE.indexOf("panelTurn = {"), PAGE.indexOf("panelTurn = {") + 300);
+  // `panelTurn` IS ASSIGNED THROUGH ITS SETTER since the client became modules (an imported binding cannot
+  // be assigned to), so the block to read is the one the page hands over.
+  const stopFn = SESSION_JS.slice(
+    SESSION_JS.indexOf("setPanelTurn({"),
+    SESSION_JS.indexOf("setPanelTurn({") + 300,
+  );
   assertStringIncludes(
     stopFn,
     'sendNow({ type: "interrupt" })',
@@ -393,7 +413,7 @@ Deno.test("web: a send before the socket opens is QUEUED, not dropped", () => {
  * fake-driven test. (The saving half IS fake-testable, and is tested, in web_conversation_test.ts.)
  */
 Deno.test("web: a readline kill resizes the input and keeps the undo stack", () => {
-  const script = PAGE.match(PAGE_SCRIPT)![1];
+  const script = SESSION_JS;
   const kill = script.slice(
     script.indexOf("function killRange("),
     script.indexOf("function wordStart("),
@@ -423,7 +443,12 @@ Deno.test("web: a readline kill resizes the input and keeps the undo stack", () 
   );
   // The platform limitation is stated where a reader of the handler will see it, not only in a commit
   // message: Ctrl-W is close-tab on Windows and Linux and was NOT measured there.
-  assertStringIncludes(script, "macOS", "the comment says which platform this was measured on");
+  // THE NOTE IS A COMMENT, so it is asserted where a reader finds it: `client/conversation.ts`. The bytes a
+  // browser gets carry no comments at all -- the bundler strips them and the minifier would anyway.
+  const source = Deno.readTextFileSync(
+    new URL("../client/conversation.ts", import.meta.url),
+  );
+  assertStringIncludes(source, "macOS", "the comment says which platform this was measured on");
 });
 Deno.test("web: delegation is visible, and only when it happened", () => {
   // A sub-agent doing the interesting work is otherwise indistinguishable from any other machinery, so a
@@ -569,10 +594,10 @@ Deno.test("web: a new session is greeted, and the greeting is not the terminal's
   // verified against `PAGE` here rather than trusted, so the greeting cannot outlive the thing it describes.
   assertStringIncludes(text, "Enter sends", "it names how to send");
   assertStringIncludes(text, "the ⋯ menu in the list stops a turn", "and how to stop");
-  assertStringIncludes(PAGE, 'e.key === "Enter"', "Enter really does send");
+  assertStringIncludes(SESSION_JS, 'e.key === "Enter"', "Enter really does send");
   assertStringIncludes(
-    PAGE,
-    "'Interrupt'",
+    SESSION_JS,
+    '"Interrupt"',
     "and the ⋯ menu really does carry the stop",
   );
 });
@@ -616,9 +641,9 @@ Deno.test("the page input is a textarea that wraps and grows", () => {
     "without this the input keeps a phantom blank line",
   );
   assertStringIncludes(PAGE, "overflow-wrap:break-word");
-  assertStringIncludes(PAGE, "function autoGrow()");
+  assertStringIncludes(SESSION_JS, "function autoGrow()");
   // Enter still sends and Shift+Enter is what makes a newline reachable at all.
-  assertStringIncludes(PAGE, 'e.key === "Enter" && !e.shiftKey');
+  assertStringIncludes(SESSION_JS, 'e.key === "Enter" && !e.shiftKey');
 });
 
 /**
@@ -628,15 +653,15 @@ Deno.test("the page input is a textarea that wraps and grows", () => {
  * through `createTextNode`, so a fence appeared literally.
  */
 Deno.test("the page highlights fenced code without ever using innerHTML", () => {
-  assertStringIncludes(PAGE, "function tokenize(");
-  assertStringIncludes(PAGE, "function codeBlock(");
+  assertStringIncludes(SESSION_JS, "function tokenize(");
+  assertStringIncludes(SESSION_JS, "function codeBlock(");
   assertStringIncludes(PAGE, "pre.code");
   for (const cls of ["t-com", "t-str", "t-kw", "t-num", "t-fn"]) {
     assertStringIncludes(PAGE, cls, "every token class needs a colour in both themes");
   }
   // **The security property, asserted rather than assumed.** This renders MODEL OUTPUT; building markup
   // from it as a string is an injection. The renderer is DOM + textContent only.
-  const script = PAGE.match(PAGE_SCRIPT)![1];
+  const script = SESSION_JS;
   // ASSIGNMENT, not the bare word — and that distinction is what the first version of this test got
   // wrong. It asserted on the WORD and failed on the renderer's OWN COMMENT saying never to use
   // innerHTML. A test that cannot tell a warning from a use is worse than none, because the cheapest way
@@ -668,7 +693,7 @@ Deno.test("the page source keeps its template literal intact", () => {
   // PAGE is the EVALUATED string, so an unescaped backtick in the source could not have produced it — the
   // file would not compile. What this pins is the rendered page: the JS in it must not itself contain a
   // stray backtick that a future edit could leave behind, and the helpers must use fromCharCode instead.
-  const script = PAGE.match(PAGE_SCRIPT)![1];
+  const script = SESSION_JS;
   assertStringIncludes(
     script,
     "String.fromCharCode(96)",
@@ -685,7 +710,7 @@ Deno.test("the page source keeps its template literal intact", () => {
   // literal turns `/\s/` into `/s/`, still valid JS, silently matching the letter s. So run one of the
   // page's own regex-driven helpers, cut out of the RENDERED script, and check its answer. (This used to
   // assert web.ts's source contains "String.raw`" — a file that, since the split, holds no regex at all;
-  // the page script is web_page_js.ts, and the text check could not notice.)
+  // the page's CODE was a literal of its own, and a text check on another file could not notice.)
   const at = script.indexOf("function wordStart(");
   assert(at >= 0, "wordStart is gone from the page — pick another regex-driven helper to run here");
   const fn = script.slice(at, script.indexOf("\n}\n", at) + 2);
@@ -695,32 +720,16 @@ Deno.test("the page source keeps its template literal intact", () => {
   ) => number;
   assertEquals(wordStart("foo bar", 7), 4, "the word before the caret starts after the space");
   assertEquals(wordStart("foo bar  ", 9), 4, "trailing spaces are skipped first");
-  // COMMENTS STRIPPED FIRST, and this is the second time today the same mistake was made: an earlier
-  // version of the innerHTML check matched the word in the renderer's own comment saying never to use it.
-  // A test that cannot tell a warning from a use is worse than none, because the cheapest way to make it
-  // green is to delete the warning. Here the page comment explains why NOT to build a RegExp from a string.
-  const noComments = (t: string) =>
-    t.split("\n").filter((l) => !l.trim().startsWith("//")).join("\n");
-  const code = noComments(script);
-  // THE INLINED PARSER IS EXEMPT, and the string layer is exactly why. Everything else in this script is
-  // written inside a template literal, where a RegExp built from a string loses its backslashes (see the
-  // note above). loom/markdown/parse.js is a FILE: web_parser_js.ts reads it and interpolates it as a VALUE,
-  // so its backslashes never cross a literal, and the one it builds itself (new RegExp(MARK + "\d+" + MARK,
-  // "g")) is covered by tests/markdown_parse_test.ts. Leaving it out keeps this guard pointed at the code it
-  // is about rather than at a copy of another file.
+  // THE "NO RegExp FROM A STRING" GUARD IS GONE WITH THE STRING LAYER (2026-10-15). It read the rendered
+  // page for `new RegExp(` outside the inlined parser, because a template literal eats a backslash:
+  // `new RegExp("\\d")` reached the browser as `new RegExp("\d")`, which matches the letter d. The client
+  // is real modules now — what is written is what the bundler reads — so the trap cannot exist, and a
+  // guard that can no longer catch anything is worse than none. What it protected is asserted where it
+  // lives: the parser's own string-built regex by `tests/markdown_parse_test.ts`, and every other regex by
+  // being a LITERAL in a file `deno check` and `deno lint` read.
   //
-  // THE PARSER IS THE ONLY EXEMPTION LEFT (2026-10-14): KaTeX used to be inlined into this same script and
-  // built three RegExps of its own, and it is a file of its own now, so the exemption went with it. Taking
-  // one file out leaves what this guard is about: the template literal's own text.
-  const own = code.replace(noComments(PARSER_JS), "");
-  assert(
-    own.length < code.length,
-    "the inlined parser is identifiable, so this guard can leave it out",
-  );
-  assert(
-    !/new RegExp\(/.test(own),
-    "build regexes as LITERALS here: a RegExp from a string loses its backslashes to the string layer",
-  );
+  // WHAT SURVIVES IS THE HALF A BUILD COULD STILL BREAK, above: a regex-driven helper cut out of the
+  // SERVED bytes and run. The backslashes it depends on cross a bundler and a minifier now, not a string.
 });
 
 /**
@@ -808,15 +817,19 @@ Deno.test("the page uses the CLI's turn markers and bands the user's turn", () =
  * top both before and after the input grew, and the computed padding tracked the bar's height.
  */
 Deno.test("the log's bottom padding tracks the bar instead of being a fixed guess", () => {
-  assertStringIncludes(PAGE, "function syncBarSpace()");
-  assertStringIncludes(PAGE, "log.style.paddingBottom");
+  assertStringIncludes(SESSION_JS, "function syncBarSpace()");
+  assertStringIncludes(SESSION_JS, "log.style.paddingBottom");
   // Called from all three things that change the bar's height, or the reservation goes stale.
-  const script = PAGE.match(PAGE_SCRIPT)![1];
+  const script = SESSION_JS;
   // The CALL SITES, not a count. Counting matched the definition too and expected the wrong total — a
   // brittle assertion that failed for arithmetic rather than for behaviour.
+  // EIGHT TEXTUAL SITES FOR THE SAME SEVEN THINGS: `remeasureComposer` calls it twice -- once now, once
+  // inside `requestAnimationFrame` -- and `deno fmt` put the second one on a line of its own (it was written
+  // as a one-liner inside the old string, where this line-anchored count could not see it). The count is
+  // still about call sites; it is the FORMATTING that moved.
   assertEquals(
     (script.match(/^\s*syncBarSpace\(\);$/gm) ?? []).length,
-    7,
+    8,
     "called from autoGrow, from the two writes into the status row (the word and the context reading — " +
       "separate elements, 2026-10-09; the refusal count's own write went with the part, 2026-10-10), from " +
       "the agent count showing or hiding, from the chip row, from the composer's refusal line, and from the " +
@@ -870,7 +883,7 @@ Deno.test("web: the app panel is a sandboxed frame that splits the session, and 
     !/contentDocument/.test(pageCode),
     "the panel must not read or listen to the app\u2019s document",
   );
-  assertStringIncludes(PAGE, "\u0022loom/panel-dismiss\u0022");
+  assertStringIncludes(SESSION_JS, "\u0022loom/panel-dismiss\u0022");
   // One custom property drives all three offsets, so the panel and the space reserved for it cannot drift.
   assertStringIncludes(
     PAGE,
@@ -1030,9 +1043,7 @@ Deno.test("web: the page draws a tab per app and says when a player has gone", (
     '<div id="tabs"></div>',
     "the app rows live in the menu",
   );
-  const m = PAGE.match(PAGE_SCRIPT);
-  assert(m, "the page has a script block");
-  const js = m[1];
+  const js = SESSION_JS;
   assertStringIncludes(
     js,
     `"/a/" + encodeURIComponent(HERE) + "/apps"`,
@@ -1096,7 +1107,7 @@ Deno.test("web: the lifecycle verbs are behind one trigger, a disabled one LOOKS
   // And it must not be "open": #panel .open is the "open workspace…" button, display:block width:100% with a
   // border, and it out-specifies .acts. Naming the strip "open" turned it into a big empty button in a real
   // browser while every DOM assertion still passed.
-  const menuClass = PAGE.match(/'acts ([a-z]+)'/);
+  const menuClass = SESSION_JS.match(/"acts ([a-z]+)"/);
   assert(menuClass, "the open row's action strip carries a second class");
   assert(menuClass![1] !== "open", "and it is not open, which #panel .open already claims");
   assertStringIncludes(
@@ -1113,7 +1124,7 @@ Deno.test("web: the lifecycle verbs are behind one trigger, a disabled one LOOKS
  * What it used to guard was #send and its four states -- hover, active, focus-visible and disabled --
  * because #stop shipped disabled and looked exactly like #send. #stop left the composer for the workspace's
  * ⋯ menu on 2026-09-29, and #send followed it out on 2026-09-30: Enter is the only path now (inp.onkeydown
- * in web_page_js.ts, which also refuses an IME's own Enter), so a #send rule -- or the button:enabled:hover
+ * in client/conversation.ts, which also refuses an IME's own Enter), so a #send rule -- or the button:enabled:hover
  * rule written for the weight #send needed -- would be styling for a control that is not served.
  *
  * What survives, and is worth keeping, is the GENERIC disabled rule: the panel's own action buttons are
@@ -1380,8 +1391,8 @@ Deno.test("web: who wrote it is the FIELD — a human typing [loom] is you, stdo
  *
  * What this used to guard was the ICON button the composer carried from 2026-09-29 -- one glyph, aria-label
  * "Send", the Enter hint in its title. The decision that replaced it is that there is no control left to
- * name: Enter sends and Shift+Enter makes a line (inp.onkeydown in web_page_js.ts, which also refuses an
- * IME's own Enter), and the hint lives in the placeholder, which is the only place left to say it.
+ * name: Enter sends and Shift+Enter makes a line (inp.onkeydown in client/conversation.ts, which also
+ * refuses an IME's own Enter), and the hint lives in the placeholder, which is the only place left to say it.
  *
  * It is guarded HERE rather than in the stylesheet test because this is markup: a button that came back
  * would satisfy every CSS assertion there is -- there is a generic button rule waiting for it.
@@ -1431,8 +1442,8 @@ Deno.test("web: the temporary #diag line is gone from all four places it lived i
   // THE DIAGNOSTIC LINE was the 2026-10-09 instrumentation for the phone's relay jump -- a phone has no
   // console, so the reading had to be on the screen. What it existed to tell apart is fixed and deployed
   // (document-open-keeps-the-module-map), and its own block named what to delete with it: the div in
-  // web_page_html.ts, the rules in web_shell_css.ts, the block in web_panel_js.ts and its call sites in
-  // PAGE_JS. This test is what keeps it deleted, over the RENDERED page, because a half-removal (a call
+  // web_page_html.ts, the rules in web_shell_css.ts, the block in the panel's script (client/panel.ts) and
+  // its call sites in the conversation's (client/conversation.ts). This test is what keeps it deleted, over the RENDERED page, because a half-removal (a call
   // site left behind, a selector matching nothing) is exactly the shape a four-place delete invites.
   assert(!PAGE.includes('id="diag"'), "no diagnostics div in the status row");
   assert(!PAGE.includes("diagJump"), "and no call site left in the script");
@@ -1704,14 +1715,14 @@ Deno.test("web css: the page sheet the spacing scan skips says so, in its own fi
 // offsetHeight is undefined there and this guard is deliberately inert, which is what keeps the fake-driven
 // tests exercising the real paths. The phone reproduction is the human check.
 Deno.test("a composer the panel has hidden is never measured, and folding the panel re-measures it", () => {
-  assertStringIncludes(PAGE, "function barHidden()");
-  assertStringIncludes(PAGE, "bar.offsetHeight === 0");
+  assertStringIncludes(SESSION_JS, "function barHidden()");
+  assertStringIncludes(SESSION_JS, "bar.offsetHeight === 0");
   // The two measurers refuse while it is hidden …
-  assertStringIncludes(PAGE, "if (!bar || !log.style || barHidden()) return;");
-  assertStringIncludes(PAGE, "if (barHidden()) return;");
+  assertStringIncludes(SESSION_JS, "if (!bar || !log.style || barHidden()) return;");
+  assertStringIncludes(SESSION_JS, "if (barHidden()) return;");
   // … and the way back recomputes both numbers, twice (the second pass catches the keyboard collapsing).
-  assertStringIncludes(PAGE, "function remeasureComposer()");
-  assertStringIncludes(PAGE, "remeasureComposer();");
+  assertStringIncludes(SESSION_JS, "function remeasureComposer()");
+  assertStringIncludes(SESSION_JS, "remeasureComposer();");
 });
 
 // NOTHING A PROCESS PRINTED REACHES THE PAGE UNFILTERED (Xiaohu, 2026-10-02: a tool result showed raw ANSI).
@@ -1724,14 +1735,17 @@ Deno.test("a composer the panel has hidden is never measured, and folding the pa
 // Asserted against the page source because the DOM fake has no layout and no renderer to look at: the rule
 // here is "the block loop filters b.text before either branch reads it".
 Deno.test("a tool result cannot carry control sequences into the page", () => {
-  assertStringIncludes(PAGE, "function stripControls(");
-  assertStringIncludes(PAGE, "b.text = stripControls(b.text)");
+  assertStringIncludes(SESSION_JS, "function stripControls(");
+  assertStringIncludes(SESSION_JS, "b.text = stripControls(b.text)");
   // CSI (colour and cursor moves), OSC, any other escape, and the rest of C0 except newline and tab.
-  assertStringIncludes(PAGE, "[0-9;?]*[A-Za-z]");
-  assertStringIncludes(PAGE, "but NOT newline and tab");
+  assertStringIncludes(SESSION_JS, "[0-9;?]*[A-Za-z]");
+  // THE LAST ONE IS A COMMENT, so it is asserted where a reader finds it (the bundle carries no comments).
+  assertStringIncludes(
+    Deno.readTextFileSync(new URL("../client/conversation.ts", import.meta.url)),
+    "but NOT newline and tab",
+  );
 });
 
-const HOME_HTML = homePage("/w");
 const SETTINGS_HTML = settingsPage();
 
 /** The opening tag that carries one id, as the markup writes it: tolerant of attribute ORDER, so a test can
@@ -1808,7 +1822,7 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
       via: null,
       by: ["#appmenu", "#appmenu[hidden]"],
       about: ["#appmenu", "#appmenu[hidden]"],
-      js: PAGE,
+      js: SESSION_SRC,
       code: "appMenu.hidden = !on",
     },
     {
@@ -1816,7 +1830,7 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
       via: null,
       by: ["#agents[hidden]"],
       about: ["#agents[hidden]"],
-      js: PAGE,
+      js: SESSION_SRC,
       code: "agentsEl.hidden = !show",
     },
     {
@@ -1824,7 +1838,7 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
       via: null,
       by: ["#composermsg[hidden]"],
       about: ["#composermsg[hidden]"],
-      js: PAGE,
+      js: SESSION_SRC,
       code: "composerMsg.hidden = !text",
     },
     {
@@ -1832,7 +1846,7 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
       via: null,
       by: ["#chips", "#chips[hidden]"],
       about: ["#chips", "#chips[hidden]"],
-      js: PAGE,
+      js: SESSION_SRC,
       code: "chipsEl.hidden = !chips.length",
     },
     {
@@ -1840,7 +1854,7 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
       via: ".dot",
       by: [".dot", "#menubadge[hidden]"],
       about: ["#menubadge[hidden]"],
-      js: PAGE,
+      js: SESSION_SRC,
       code: "mark.hidden = !said.length",
     },
     {
@@ -1848,7 +1862,7 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
       via: null,
       by: ["#startmsg[hidden]"],
       about: ["#startmsg[hidden]"],
-      js: HOME_HTML,
+      js: HOME_SRC,
       code: "m.hidden = !text",
     },
     {
@@ -1856,47 +1870,47 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
       via: ".fieldcol",
       by: [".fieldcol", "#provform[hidden]"],
       about: ["#provform[hidden]"],
-      js: PAGE,
-      code: "provShow('provform', form)",
+      js: SESSION_SRC,
+      code: 'provShow("provform", form)',
     },
     {
       id: "provlistwrap",
       via: ".fieldcol",
       by: [".fieldcol", "#provlistwrap[hidden]"],
       about: ["#provlistwrap[hidden]"],
-      js: PAGE,
-      code: "provShow('provlistwrap', listable)",
+      js: SESSION_SRC,
+      code: 'provShow("provlistwrap", listable)',
     },
     {
       id: "provkeys",
       via: ".fieldrow",
       by: [".fieldrow", "#provkeys[hidden]"],
       about: ["#provkeys[hidden]"],
-      js: PAGE,
-      code: "provShow('provkeys', !bedrock)",
+      js: SESSION_SRC,
+      code: 'provShow("provkeys", !bedrock)',
     },
     {
       id: "provsave",
       via: null,
       by: ["#provsave[hidden]"],
       about: ["#provsave[hidden]"],
-      js: PAGE,
-      code: "provShow('provsave', form)",
+      js: SESSION_SRC,
+      code: 'provShow("provsave", form)',
     },
     {
       id: "provcancel",
       via: null,
       by: ["#provcancel[hidden]"],
       about: ["#provcancel[hidden]"],
-      js: PAGE,
-      code: "provShow('provcancel', form && listable)",
+      js: SESSION_SRC,
+      code: 'provShow("provcancel", form && listable)',
     },
     {
       id: "provservicemenu",
       via: ".provservicemenu",
       by: [".provservicemenu", ".provservicemenu[hidden]"],
       about: [],
-      js: PAGE,
+      js: SESSION_SRC,
       code: "menu.hidden = !shown",
     },
     {
@@ -1904,22 +1918,36 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
       via: null,
       by: [],
       about: [],
-      js: PAGE,
-      code: "provShow('provbedrock', bedrock)",
+      js: SESSION_SRC,
+      code: 'provShow("provbedrock", bedrock)',
     },
     {
       id: "provhint",
       via: null,
       by: [],
       about: [],
-      js: PAGE,
-      code: "provShow('provhint', !!state.empty)",
+      js: SESSION_SRC,
+      code: 'provShow("provhint", !!state.empty)',
     },
-    { id: "provmsg", via: null, by: [], about: [], js: PAGE, code: "provNote('provmsg'" },
-    { id: "provempty", via: null, by: [], about: [], js: PAGE, code: "provNote('provempty'" },
-    { id: "provwarn", via: null, by: [], about: [], js: PAGE, code: "provNote('provwarn'" },
-    { id: "provdaemonnote", via: null, by: [], about: [], js: PAGE, code: "note.hidden = false" },
-    { id: "devmsg", via: null, by: [], about: [], js: PAGE, code: "provNote('devmsg'" },
+    { id: "provmsg", via: null, by: [], about: [], js: SESSION_SRC, code: 'provNote("provmsg"' },
+    {
+      id: "provempty",
+      via: null,
+      by: [],
+      about: [],
+      js: SESSION_SRC,
+      code: 'provNote("provempty"',
+    },
+    { id: "provwarn", via: null, by: [], about: [], js: SESSION_SRC, code: 'provNote("provwarn"' },
+    {
+      id: "provdaemonnote",
+      via: null,
+      by: [],
+      about: [],
+      js: SESSION_SRC,
+      code: "note.hidden = false",
+    },
+    { id: "devmsg", via: null, by: [], about: [], js: SESSION_SRC, code: 'provNote("devmsg"' },
   ];
   // A SELECTOR IS ABOUT ONE ID when its LAST compound IS that id (or that id with an attribute, a class or a
   // pseudo): #appmenu, #appmenu[hidden], #appmenu.x, #appmenu:hover. Not #appmenubtn (a different element) and

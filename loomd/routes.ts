@@ -1459,8 +1459,9 @@ export function serveRegistry(
     // NO /markdown/parse.js ANY MORE, and its absence is part of the fix. It served the shared parser to
     // the page as a MODULE, which put one request on the page's boot path: one failed request there killed
     // the whole page before a line of it ran, leaving markup that looked perfect and said nothing
-    // (tracking:page-dies-silently-when-a-request-fails). The parser is inlined into the page now
-    // (web_parser_js.ts), so the route went with it; nothing else ever asked for it.
+    // (tracking:page-dies-silently-when-a-request-fails). The parser is BUNDLED into the page's own script
+    // now (`client/markdown.ts` imports it), so the route went with the inlining; nothing else ever asked
+    // for it.
 
     // THE SESSIONS, as JSON — the panel's poll, and what the panel's first paint is embedded from.
     if (path === "/sessions" && req.method === "GET") {
@@ -1715,7 +1716,7 @@ export function serveRegistry(
       const id = decodeURIComponent(deleteMatch[1]);
       // EVERY TAB ON IT IS TOLD, NOW. Without this a tab open on the deleted session stayed "connected" to
       // a row no longer on the panel until its socket dropped for some other reason. 4404 is the close the
-      // page reads as a deletion (web_page_js.ts, onClose) — an application code, 4000-4999, so no browser
+      // page reads as a deletion (client/conversation.ts, onClose) — an application code, 4000-4999, so no browser
       // or proxy means anything else by it.
       //
       // AT the delete, not after it: `delete()` takes the row out synchronously and then AWAITS the agent's

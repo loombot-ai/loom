@@ -15,7 +15,7 @@
 // Split out of `loomd/serve.ts` byte for byte, and it is its own file for the reason every literal in this
 // directory is: a page source is a template literal, and a stray backtick or interpolation ends the string
 // and makes everything after it unparseable. The big literal is the LAST thing in the file.
-import { PANEL_JS, panelHtml, SHELL_CSS } from "./web.ts";
+import { panelHtml, SHELL_CSS } from "./web.ts";
 import { ICON_LINKS, menuMark, navMark } from "./brand_icon.ts";
 // THE ACCOUNT LINE: what this machine is signed in as, and the one control that changes it. Its own small
 // module because the DAEMON fills the same hole in on every request (`page_assets.ts`), and that module may
@@ -146,72 +146,11 @@ ${
         '<a class="open current" href="/" aria-current="page" aria-disabled="true" tabindex="-1">new session…</a>',
       )
     }
-<script>
-${PANEL_JS}
-// STARTING IS ONE REQUEST: the text, and nothing else. No directory is asked for and none could be used —
-// the row is created in the loomd workdir, and the text is its first request, which is also the name the
-// panel will show for it. A refusal keeps what you typed where it is and says why; the box stays live, so
-// pressing Enter again sends the same words.
-var busy = false;
-function say(text, bad) {
-  var m = document.getElementById('startmsg');
-  m.textContent = text || '';
-  m.className = bad ? 'err' : '';
-  m.hidden = !text;
-  // Whether this line is on screen changes the bar's height, so the room reserved under the page changes
-  // with it -- the same call the conversation page's own refusal line makes (syncBarSpace, PANEL_JS).
-  syncBarSpace();
-}
-async function startSession() {
-  if (busy) return;
-  var box = document.getElementById('in');
-  var text = box.value.trim();
-  if (!text) { box.focus(); return; }
-  busy = true;
-  say('', false);
-  var res;
-  try {
-    res = await authedFetch('/sessions', { method: 'POST', body: JSON.stringify({ text: text }) });
-  } catch (e) {
-    say('could not reach loomd: ' + (e && e.message ? e.message : e), true);
-    busy = false;
-    return;
-}
-  // A 401 is a lost cookie, not a bad message: telling someone their words were refused sends them
-  // looking in the wrong place. Same reason as the panel poll - authedFetch renews the session and
-  // repeats the request, and null means the door is taking over.
-  if (res === null) return;
-  var r = await res.json();
-  if (!r.ok) {
-    say(r.reason || 'that did not start a session', true);
-    busy = false;
-    box.focus();
-    return;
-}
-  // The session EXISTS now, and the conversation is already running: the server handed the text to the
-  // agent before it answered. So this is a move to look at it, not a send.
-  //
-  // AND THE DRAFT GOES WITH THE WORDS. This is the rule the conversation page's send() already follows,
-  // for the same reason it states: a message that is on its way must not be restored as something still
-  // unsent the next time the page is opened. Emptying the box and saving IS how send() drops its own key --
-  // saveDraft removes the key for an EMPTY box rather than storing an empty string (PANEL_JS).
-  box.value = '';
-  saveDraft();
-  location.href = '/a/' + encodeURIComponent(r.id);
-}
-document.getElementById('in').onkeydown = function (e) {
-  // ENTER STARTS, Shift+Enter makes a line, and an IME's own Enter is neither -- that rule, and the
-  // measurement behind it, are in ONE place now (imeEnter, PANEL_JS), asked by both composer boxes: an
-  // Enter that commits a pinyin, kana or hangul candidate is the IME's, not the person's. This is the only
-  // way to start: no button, exactly as a composer has none.
-  if (e.key === 'Enter' && !e.shiftKey && !imeEnter(e)) {
-    e.preventDefault();
-    startSession();
-  }
-};
-panelFirstPaint(null);
-refreshPanel(null);
-panelTimer = setInterval(function () { refreshPanel(null); }, 3000);
-</script>`,
+<!-- THE SCRIPT ELEMENT IS A SEAM NOW AND NOT A PLACE FOR CODE (2026-10-15). This page's script is a
+     module under client/ (client/pages/home.ts); the build bundles it into /assets/<name>.<hash>.js,
+     and loomd/page_assets.ts replaces this element with a script src that keeps these attributes.
+     tools/page_build.ts REFUSES a document that has a script of its own, so this can only ever be the
+     empty one: the panel, the composer and this page's own lines are that module's business. -->
+<script></script>`,
   );
 }

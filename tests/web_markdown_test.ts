@@ -3,9 +3,9 @@
 // model output, machine and notice lanes).
 //
 // SPLIT 2026-10-10 (board t20261009-223009-ad45): the markdown quarter of the web half of
-// `loomd_disk_history_and_push_test.ts`. The parser is inlined into the page script at assembly time
-// (loomd/web_parser_js.ts), so these drive it through the fake DOM in `fixtures/loomd_page.ts` rather
-// than importing the parser directly.
+// `loomd_disk_history_and_push_test.ts`. The parser is BUNDLED into the page's script (`client/markdown.ts`
+// imports it; `tools/page_build.ts` bundles it), so these drive it through the fake DOM in
+// `fixtures/loomd_page.ts` rather than importing the parser directly.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { EMPHASIS_EXAMPLES } from "./fixtures/commonmark_emphasis.ts";
 import {
@@ -133,11 +133,12 @@ Deno.test("web markdown: bold, italic, strike and links", () => {
 });
 
 /**
- * MARKDOWN STILL RENDERS, through the page's OWN parser -- the one INLINED into the page's script at
- * assembly time (loomd/web_parser_js.ts), not the module the test rig used to pass in.
+ * MARKDOWN STILL RENDERS, through the page's OWN parser -- the one BUNDLED into the page's script
+ * (`client/markdown.ts` imports it, and the build carries the module's source in with everything else), not
+ * the module the test rig used to pass in.
  *
- * The assembly strips the parser's export keywords and puts its source in a scope of its own, so this is
- * the assertion that the result is a WORKING parser and not merely a text that parses: a fence and an
+ * The bundle puts the parser's source in the page's own scope, so this is the assertion that the result is
+ * a WORKING parser and not merely a text that parses: a fence and an
  * http link come out as the elements the renderer is supposed to build.
  */
 Deno.test("web markdown: a fence and a link render through the page's inlined parser", () => {

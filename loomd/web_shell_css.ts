@@ -281,7 +281,7 @@ button { background:var(--line); color:var(--fg); border:0; border-radius:4px; p
    that differ by nothing anybody chose. cursor:default was already right here -- a disabled composer button has
    never shown a pointer. */
 button:disabled { opacity:.45; cursor:default }
-/* THE COMPOSER HAS NO BUTTON: Enter sends and Shift+Enter makes a line (inp.onkeydown, web_page_js.ts), a
+/* THE COMPOSER HAS NO BUTTON: Enter sends and Shift+Enter makes a line (inp.onkeydown, client/conversation.ts), a
    send while the socket is not open is QUEUED rather than lost, and the STOP is in the workspace's own ⋯
    menu (2026-09-29). What a button block here would have to keep in mind: the rest state was generic and
    the four states were named by ID on purpose -- button:enabled:hover is (0,2,1), the exact weight of
@@ -616,7 +616,7 @@ main h2 { font-size:var(--fs-ui); letter-spacing:.06em; text-transform:uppercase
      re-arms its zoom on the very dialog that was meant to make renaming work on a phone. The ID SELECTOR
      is load-bearing: a class would lose to the dialog's own rule for that field. */
   /* **AND THE MODEL FORM'S SIX BOXES ARE THE THIRD** (2026-10-05): a row's 'edit' and 'add model' open the
-     form and put the caret in its first box (web_panel_js.ts, provFocusForm), so on a phone these are fields
+     form and put the caret in its first box (client/panel.ts, provFocusForm), so on a phone these are fields
      a press focuses - the same shape as the rename dialog above, and so the same rule. An ID each, so no
      class in PANEL_CSS can take the size back and re-arm the zoom on a field somebody just asked for. */
   #in, #renamebox, #provname, #provmodel, #provurl, #provenv, #provmaxctx, #provmaxtok { font-size:16px }

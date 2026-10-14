@@ -648,7 +648,10 @@ Deno.test("routes: /settings is a DOCUMENT of its own — the model, at a real U
       const line of [
         "panelFirstPaint(null)",
         "refreshPanel(null)",
-        "panelTimer=setInterval(function(){refreshPanel(null)}",
+        // THE TIMER GOES THROUGH A SETTER NOW (2026-10-15), and these bytes are the reason it is asserted here:
+        // `panelTimer` is an IMPORTED binding in this page (the panel module owns it) and an import cannot be
+        // assigned, so the page hands the id over with `setPanelTimer`. Same id, same interval, same call.
+        "setPanelTimer(setInterval(function(){refreshPanel(null)}",
       ]
     ) {
       assertStringIncludes(script, line, "the settings page boots the panel: " + line);

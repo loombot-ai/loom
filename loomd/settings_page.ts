@@ -15,7 +15,7 @@
 // IT IS ITS OWN FILE for the reason every literal in this directory has one - a page source is a template
 // literal, and a stray backtick ends the string and makes everything after it unparseable - and because this
 // form belongs to a page of its own rather than to markup two other pages also carry.
-import { PANEL_JS, panelHtml, SHELL_CSS } from "./web.ts";
+import { panelHtml, SHELL_CSS } from "./web.ts";
 import { ICON_LINKS, menuMark } from "./brand_icon.ts";
 
 /** One head, one body - the same head `home_page.ts` writes, so a viewport tag cannot exist on one page
@@ -231,16 +231,11 @@ export function settingsPage(): string {
      page fixed the same way. The new-session link stays the real one: a session starts on the home page. -->
 <div id="scrim"></div>
 ${panelHtml('<a class="open" href="/">new session\u2026</a>', "here")}
-<script>
-${PANEL_JS}
-// THE SAME LIST AS EVERY OTHER PAGE. PANEL_JS defines the renderer, the poll and the chrome, and starts
-// none of them: each page calls them with its OWN current session id, and this page has no session, so
-// it passes null - the home page calls the same three. WITHOUT THEM THIS SIDEBAR IS THE NEW-SESSION LINK
-// AND AN EMPTY #wslist: the markup is the home page's, but the answer the server embedded is never
-// painted and never refreshed, which is exactly what 'no session list here' looks like.
-panelFirstPaint(null);
-refreshPanel(null);
-panelTimer = setInterval(function () { refreshPanel(null); }, 3000);
-</script></body></html>`,
+<!-- THE SCRIPT ELEMENT IS A SEAM NOW AND NOT A PLACE FOR CODE (2026-10-15). This page's script is a
+     module under client/ (client/pages/settings.ts); the build bundles it into /assets/<name>.<hash>.js,
+     and loomd/page_assets.ts replaces this element with a script src that keeps these attributes.
+     tools/page_build.ts REFUSES a document that has a script of its own, so this can only ever be the
+     empty one: the panel, the composer and this page's own lines are that module's business. -->
+<script></script></body></html>`,
   );
 }

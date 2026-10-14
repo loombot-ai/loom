@@ -218,7 +218,7 @@ Deno.test("the list control wears the mark instead of the ☰, and the button st
   }
   // FOUR ATTRIBUTES ARE THE CONTROL'S WHOLE EXPLANATION NOW, one prop at a time because each does a different
   // job: the mouse, the screen reader, what it operates, and its state. The page script keeps the label and
-  // the expanded state in step (drawMenu, web_panel_js.ts); none of the four may be dropped in markup.
+  // the expanded state in step (drawMenu, client/panel.ts); none of the four may be dropped in markup.
   const pages = ["loomd/web_page_html.ts", "loomd/home_page.ts", "loomd/settings_page.ts"];
   for (const path of pages) {
     const src = await read(path);

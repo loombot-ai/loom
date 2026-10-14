@@ -3,13 +3,11 @@
 //
 // Its own file for the reason every literal in this directory has one: a page's source is a template literal,
 // and a stray backtick or ${ in it ends the string and makes everything after it unparseable. Split out of
-// web.ts on 2026-09-30. The ASSEMBLY of that script is here, and the parser it carries is inlined into
-// it by web_parser_js.ts. web.ts re-exports what this file defines.
+// web.ts on 2026-09-30. WHAT THIS FILE NO LONGER HOLDS (2026-10-15) is the page's SCRIPT: the client's code
+// is real modules under client/, and this document carries an empty `<script>` element that
+// `loomd/page_assets.ts` turns into a `<script src>`. web.ts re-exports what this file defines.
 import { SHELL_CSS } from "./web_shell_css.ts";
 import { ICON_LINKS, menuMark } from "./brand_icon.ts";
-import { PANEL_JS } from "./web_panel_js.ts";
-import { PARSER_JS } from "./web_parser_js.ts";
-import { PAGE_JS } from "./web_page_js.ts";
 // KATEX IS NOT IN THIS DOCUMENT, and that is the change of 2026-10-14. It used to be interpolated into the
 // script below, as a FILE read by `web_katex_js.ts`, and 262 KB of a 340,957-byte script is 262 KB a phone
 // downloaded again whenever a line of the page changed. It is a file of its own now, built into the
@@ -140,7 +138,7 @@ ${SHELL_CSS}</style></head><body>
        its card, so the card opens on hover AND on keyboard focus (Tab), the way the composer buttons do;
        a native title tooltip could not align the card's columns and truncates on some platforms. -->
   <!-- THE STATUS LINE SAYS SO BEFORE THE SCRIPT DOES. #status ships with the text the page script would write
-       first anyway, and the module overwrites it on its first connection attempt (web_page_js.ts). Two things
+       first anyway, and the module overwrites it on its first connection attempt (client/conversation.ts). Two things
        fall out of that, both measured against a real report (an iPhone, 2026-09-30, where the status line was
        missing over a composer that worked perfectly): the row cannot COLLAPSE while the page is loading — an
        empty #status plus a hidden #agents is exactly the state the :has() rule below hides — and a module
@@ -195,7 +193,7 @@ ${SHELL_CSS}</style></head><body>
        spliced by loomd into the index.html it serves (routes.ts, appPageSnippet) and presented by the page
        as ?cred= -- and the session cookie, which only ever worked while the page was SAME-ORIGIN, is not
        an admission for an app's socket at all any more. The panel no longer reads or listens to anything
-       in the app's document either: the app page posts a dismiss message instead (web_page_js.ts). So a
+       in the app's document either: the app page posts a dismiss message instead (client/conversation.ts). So a
        page served from ANOTHER ORIGIN is a configuration change rather than a rewrite of every app.
 
        WHAT REMAINS, stated rather than implied. Retained: no top-level navigation (an app cannot move this
@@ -233,8 +231,9 @@ ${SHELL_CSS}</style></head><body>
      how you get back to the picker) is the one part the home page does not get, because there it would
      point at the page you are standing on. -->
 ${panelHtml('<a class="open" href="/">new session…</a>')}
-<script type="module">
-${PARSER_JS}
-${PANEL_JS}
-${PAGE_JS}
-</script></body></html>`;
+<!-- THE SCRIPT ELEMENT IS A SEAM NOW AND NOT A PLACE FOR CODE (2026-10-15). This page's script is a
+     module under client/ (client/pages/session.ts); the build bundles it into /assets/<name>.<hash>.js,
+     and loomd/page_assets.ts replaces this element with a script src that keeps these attributes.
+     tools/page_build.ts REFUSES a document that has a script of its own, so this can only ever be the
+     empty one: the panel, the composer and this page's own lines are that module's business. -->
+<script type="module"></script></body></html>`;
