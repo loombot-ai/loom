@@ -491,6 +491,16 @@ Deno.test("provider api: the key is ASKED FOR WHERE IT LIVES — the state says 
 
 Deno.test("provider api: an entry that names NO variable reads the ADAPTER own, and the state says so", async () => {
   const VAR = "ANTHROPIC_API_KEY";
+  // **THE STATE THIS HALF ASSERTS IS ESTABLISHED HERE, NOT ASSUMED** (fixed 2026-10-13, and the reason is
+  // worth keeping: `deno test --parallel` runs every test FILE in ONE process with ONE environment, so
+  // whether a sibling has this variable exported for the two milliseconds its own test needs it is not this
+  // test's business. It was exactly how this failed, three times, with `Actual adapter` at the line below:
+  // a key nobody in THIS file set. So the process's own value is recorded, removed for the assertions that
+  // need it gone, and put back at the end — and the second half no longer deletes it either, because THAT
+  // was the other direction of the same bug: a file that leaves a key of the process's own unset has moved
+  // the ground under whichever file reads it next.
+  const wasExported = Deno.env.get(VAR);
+  Deno.env.delete(VAR);
   await withServer(async (c) => {
     // THE FILE IS WRITTEN DIRECTLY: the API's own save ends in a live call to a real provider, which is not
     // what this test is about (and would make it depend on the network).
@@ -523,7 +533,10 @@ Deno.test("provider api: an entry that names NO variable reads the ADAPTER own, 
       const written = readConfig({ home: c.home }).providers.anthropic;
       assert(!("key" in written), "a key VALUE reached the file: " + JSON.stringify(written));
     } finally {
-      Deno.env.delete(VAR);
+      // PUT BACK WHAT THE PROCESS HAD — the value, or nothing. Deleting unconditionally is what made this
+      // file a hazard to its siblings rather than only a victim of them.
+      if (wasExported === undefined) Deno.env.delete(VAR);
+      else Deno.env.set(VAR, wasExported);
       clearProviderRegistry();
     }
   });
