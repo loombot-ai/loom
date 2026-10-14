@@ -20,6 +20,10 @@ import { descendants, killAll } from "../proctree.ts";
 // The spawn RECORD (`../spawns.ts`) — the net for the paths that run no code at all. See the comment
 // beside the `sh` spawn below for what it covers that the tree walk does not, and vice versa.
 import { recordSpawn } from "../spawns.ts";
+// The async scope an exec's body runs in — the ONE thing that can answer "which exec called me" when a
+// body starts a command, since this loop runs several execs at once. `node:`-prefixed like any other
+// builtin (`../shown.ts` imports `node:crypto` the same way) and it needs no permission.
+import { AsyncLocalStorage } from "node:async_hooks";
 // The verb specs are SHARED with the harness, which renders their signatures into the system prompt.
 // See `verbspecs.ts` for why they cannot live in this file.
 import { LOOM_FACTS, NATIVE_SPECS, signature, spec, type ToolSpec } from "./verbspecs.ts";
@@ -525,6 +529,315 @@ g.stopWorker = stopWorker;
 g.loadTools = loadTools;
 g.unloadTools = unloadTools;
 
+// ── the value of a command nobody held ────────────────────────────────────────
+/**
+ * A body that starts an `sh()` and does not wait for it used to run to completion with its value
+ * dropped: the side effects land (the file is written) and the result reaches nobody, so an agent that
+ * said "the check is running" was right about the world and wrong about ever hearing back.
+ *
+ * THE LANGUAGE FACT THIS RESTS ON, measured 2026-10-12 on Deno 2.9.7 / V8 15.0 and not assumed:
+ * `await` on a NATIVE promise never touches `.then`. An own `then` property on a Promise instance is
+ * NOT called by `await p`, by `Promise.all([p])` or by `return p` from an async function — all three
+ * reach the awaiting machinery's internal PerformPromiseThen, which reads the promise's slots
+ * directly. A native promise therefore cannot be watched for a claim, and `sh()` hands back a SUBCLASS
+ * instead: `await` on it takes the thenable path, which does call ours. Measured on that subclass:
+ * await, `Promise.all`, `return` from an async function and `.catch` all mark the claim; a bare
+ * `const r = sh(...)` does not. The price is two extra microtask turns on the await path (measured
+ * 1 to 3), which nothing here can observe.
+ *
+ * So `claimed` means what the word says — SOMETHING attached to the promise — and the decision is
+ * taken when the promise SETTLES, not when the body returns. A dropped command that finishes mid-body
+ * is delivered the moment it finishes; one still running when the body returns is named in the tool
+ * result (`[meta] background`) and delivered later. Either way the value arrives as a
+ * `[loom] repl:<name>` message, on the channel a promoted exec's value already uses.
+ *
+ * Nothing is invented beyond that. The language exposes no "is anybody holding me" for a promise we
+ * did not create, so this covers `sh` and only `sh`; everything else still open is COUNTED and
+ * REPORTED instead (`openResources`), and a hand-rolled promise is left exactly as it was.
+ *
+ * What this deliberately does not promise: a promise CLAIMED after its body returned — stored in a
+ * global and awaited by a later exec — can already have been delivered as a message, so that one value
+ * arrives twice. Rare, harmless, and the alternative is not delivering it at all.
+ */
+
+/** The exec whose async scope a call was made in — see `exec()`, which is the only thing that sets
+ * it, and `sh()`, which is the only thing that reads it. */
+const execScope = new AsyncLocalStorage<string>();
+
+/** The value `sh()` resolves with. Named because the wrapper and the entry both carry it. */
+type ShResult = { code: number; stdout: string; stderr: string; timedOut?: boolean };
+
+/**
+ * One `sh` while it is still anybody's to claim. An entry leaves the set the moment it settles, so
+ * the set holds live work and nothing else.
+ */
+interface Background {
+  /**
+   * The exec whose async scope started this, or undefined when the event loop called the code that
+   * did — a `Deno.serve` handler, say. Unowned work is still delivered; it only cannot be named in a
+   * tool result, because there is no result left to name it in.
+   */
+  exec?: string;
+  /** The command as written, so the message carrying its value can say which command it was. */
+  cmd: string;
+  /** The one line `ps` would show — what a tool result and a person can both match on. */
+  name: string;
+  startedAt: number;
+  /** The PLAIN promise. Every handler of OURS attaches here: attaching to the wrapper is a claim. */
+  inner: Promise<ShResult>;
+  /** Something attached to the wrapper. See the section comment. */
+  claimed: boolean;
+  /**
+   * Resources this command holds while it runs — its two pipes and the process itself, recorded at
+   * spawn. Excluded from the report at settle, which is about what NOBODY holds. Empty when this
+   * runtime has no resource table.
+   */
+  held: number[];
+}
+
+/**
+ * Every `sh` that is still anybody's to claim.
+ *
+ * A `Set` of records rather than a Map by name: the same command may be running twice, and each of
+ * them is its own value to deliver.
+ */
+const background = new Set<Background>();
+
+/**
+ * The wrapper `sh()` hands back, and the whole claim mechanism.
+ *
+ * `Symbol.species` is `Promise` ON PURPOSE: every promise derived from this one — `then`, `catch`,
+ * `finally` — is a plain native one, so a chain of them never grows a second wrapper. (Left as `this`
+ * it would also have been wrong in a way that only shows at runtime: a derived promise is made with
+ * `new this.constructor(executor)`, and this constructor takes two arguments.)
+ */
+class Held extends Promise<ShResult> {
+  static override get [Symbol.species](): PromiseConstructor {
+    return Promise;
+  }
+  #claim: () => void = () => {};
+  constructor(inner: Promise<ShResult>, claim: () => void) {
+    // The executor runs INSIDE `super`, before `this` exists, so the callback is captured by the
+    // closure and read back into the field afterwards.
+    let mark: () => void = () => {};
+    super((resolve, reject) => {
+      mark = claim;
+      inner.then(resolve, reject);
+    });
+    this.#claim = () => mark();
+  }
+  /** The one place a claim shows: whatever a body does to the promise, it does through here. */
+  override then<T = ShResult, U = never>(
+    onfulfilled?: ((value: ShResult) => T | PromiseLike<T>) | null,
+    onrejected?: ((reason: unknown) => U | PromiseLike<U>) | null,
+  ): Promise<T | U> {
+    this.#claim();
+    return super.then(onfulfilled, onrejected);
+  }
+}
+
+/**
+ * This runtime's resource table — rid to name — or null when it has none.
+ *
+ * `Deno.resources()` was REMOVED in Deno 2 and nothing public replaced it (measured 2026-10-12 on
+ * 2.9.7: `Deno.resources is not a function`), so it is read through `Deno.internal.core`, which the
+ * same measurement found still holding it: a fresh repl shows {0:stdin, 1:stdout, 2:stderr,
+ * 4:serverWebSocket}, and `Deno.serve`, `Deno.listen`, an open file and a running child add "http",
+ * "tcpListener", "fsFile" and "child"/"childStdout"/"childStderr". A runtime that has moved on
+ * returns null and the report simply does not happen: a count nobody can take must not be invented.
+ */
+function resourceTable(): Record<string, string> | null {
+  try {
+    // `Deno.internal` is the SYMBOL Deno hangs its private namespace off, so it is read as a value and
+    // then used AS A KEY. The string key of the same name is a different property, and it is undefined
+    // — silently, which is how a first version of this returned null on every call. Measured 2026-10-12.
+    // deno-lint-ignore no-explicit-any
+    const internal = (Deno as any).internal;
+    // deno-lint-ignore no-explicit-any
+    const core = (Deno as any)[internal]?.core;
+    return typeof core?.resources === "function" ? core.resources() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The rids a spawn just took: the child's two pipes and the process handle itself.
+ *
+ * Read AROUND the spawn rather than guessed from names, so a command of the agent's own is not
+ * mistaken for one of ours. Unavailable table, empty list — which excludes nothing, the safe
+ * direction: it can over-report a resource, never hide one.
+ *
+ * An op call and two object literals, measured 2026-10-12 at 1.2µs each, against a spawn that costs
+ * milliseconds: the report can afford to be exact.
+ */
+function newRids(before: Record<string, string> | null): number[] {
+  if (!before) return [];
+  const now = resourceTable();
+  if (!now) return [];
+  return Object.keys(now).filter((rid) => !(rid in before)).map(Number);
+}
+
+/**
+ * The table as the LAST report left it, or null while this runtime has none. See `openResources`.
+ */
+let knownResources: Record<string, string> | null = null;
+
+/**
+ * What this repl is holding that is NOT a promise — a `Deno.serve`, an open socket, a file handle
+ * somebody left open — as it stands after an exec.
+ *
+ * A count is all that can be said about these: no promise is waiting to resolve, so no value will
+ * ever arrive from one, and the honest report is "N are still open" plus where to look.
+ *
+ * Relative to the last report and not to the repl's start, deliberately: a listener left open is news
+ * ONCE, where a baseline that never moves makes every later exec's result carry the same sentence —
+ * a per-result cost for a fact already told. Anything still there and still unreported is caught the
+ * next time something IS reported, because the baseline only ever moves FORWARD to what was visible.
+ *
+ * Our own running commands are excluded BY RID (`held`), not by name: their pipes are open at this
+ * very instant, they are already named as `background`, and the [meta] line would otherwise announce
+ * that something nobody holds will never speak — about the one thing that will.
+ */
+function openResources(): string[] | undefined {
+  const now = resourceTable();
+  if (!knownResources) {
+    knownResources = now;
+    return undefined;
+  }
+  if (!now) return undefined;
+  const mine = new Set<number>();
+  for (const entry of background) for (const rid of entry.held) mine.add(rid);
+  const visible: Record<string, string> = {};
+  for (const [rid, name] of Object.entries(now)) if (!mine.has(Number(rid))) visible[rid] = name;
+  // BY NAME, not by rid: Deno hands a freed rid to the next thing it opens, so a rid the last table
+  // had can now be a resource nobody has seen, and a rid-keyed diff would call it old.
+  const seen = new Map<string, number>();
+  for (const name of Object.values(knownResources)) seen.set(name, (seen.get(name) ?? 0) + 1);
+  const extras: string[] = [];
+  for (const name of Object.values(visible)) {
+    const n = seen.get(name) ?? 0;
+    if (n > 0) seen.set(name, n - 1);
+    else extras.push(name);
+  }
+  knownResources = visible;
+  return extras.length ? extras : undefined;
+}
+
+/**
+ * A value nobody claimed, as a message.
+ *
+ * It leaves on the SAME channel a promoted exec's value uses — `{event: background}` is written to the
+ * harness's output buffer, which flushes to `onOutput` and becomes a `[loom] repl:<name>` message — so
+ * nothing new has to exist for it to reach the agent, and it arrives in order with everything else
+ * this repl is saying.
+ *
+ * The header names the command, because a bare {"code":0,...} arriving out of context is a riddle: the
+ * body that started it returned something else, one or twenty minutes ago.
+ */
+function deliver(entry: Background, value: ShResult | undefined, error: unknown): void {
+  const secs = ((Date.now() - entry.startedAt) / 1000).toFixed(1);
+  const which = "sh(" + JSON.stringify(entry.cmd) + ") finished in " + secs + "s";
+  const parts: Part[] = [{
+    type: "text",
+    text: which +
+      (error === undefined
+        ? ", with nobody waiting for it. Its value:\n"
+        : ", and it FAILED — nobody was waiting for that either:\n"),
+  }];
+  if (error === undefined) {
+    try {
+      parts.push(...encode(value));
+    } catch (e) {
+      // The value is undeliverable — the same refusal a RETURNED value gets, and for the same reason:
+      // the code already ran, so re-running it is not an answer.
+      parts.push({ type: "text", text: valueError(e) + "\n" });
+    }
+  } else {
+    parts.push({
+      type: "text",
+      text: (error instanceof Error ? (error.stack ?? error.message) : String(error)) + "\n",
+    });
+  }
+  emit({ event: "background", parts });
+}
+
+/**
+ * `sh()`, wrapped: registered while it runs, delivered if nobody ever claims it.
+ *
+ * The claim is watched on the INNER promise — a handler attached to the wrapper would be the claim
+ * this exists to detect — and settling is the decision point, so a command that resolves before the
+ * body returns is delivered then, not later.
+ *
+ * No rejection can go unhandled: the wrapper gets a rejection handler of its own below, because a
+ * dropped command whose SPAWN failed would otherwise end the process, taking the value the body
+ * returned with it. The failure is delivered as a message instead, which is more use than a death.
+ */
+function startBackground(cmd: string, opts: { killAfterSec?: number }): Promise<ShResult> {
+  // AROUND the call: an async function runs to its first `await` before returning, and the spawn is
+  // before it.
+  const before = resourceTable();
+  const inner = runSh(cmd, opts);
+  // `cmd` is a string on every honest call, and these two are the only places it is TOUCHED before the
+  // command runs. Stringified once, here, because `spawnMarker` and the delivery both assume text: a
+  // non-string would otherwise throw out of THIS function, synchronously, leaving the rejected promise
+  // nobody holds — the very shape the rest of this section exists to remove.
+  const text = typeof cmd === "string" ? cmd : String(cmd);
+  const entry: Background = {
+    exec: execScope.getStore(),
+    cmd: text,
+    name: spawnMarker(text) || text.trim(),
+    startedAt: Date.now(),
+    inner,
+    claimed: false,
+    held: newRids(before),
+  };
+  const held = new Held(inner, () => {
+    entry.claimed = true;
+  });
+  // The handler that keeps a failed spawn from ending this process. `Promise.prototype.then` rather
+  // than `.catch`, so it is not a claim.
+  Promise.prototype.then.call(held, undefined, () => {});
+  background.add(entry);
+  inner.then(
+    (value) => {
+      background.delete(entry);
+      if (!entry.claimed) deliver(entry, value, undefined);
+    },
+    (error) => {
+      background.delete(entry);
+      if (!entry.claimed) deliver(entry, undefined, error);
+    },
+  );
+  return held;
+}
+
+/**
+ * The exec is over: what it started and nobody claimed is now ours to deliver.
+ *
+ * Two things are reported, and they are not the same KIND of thing:
+ *
+ *   - `background` — the commands still RUNNING at this moment. Their values WILL arrive, as messages
+ *     of their own, and naming them is what lets the tool result say "you can go and do something
+ *     else" rather than leaving the agent to wait for a result this call will never carry.
+ *   - `resources` — what the repl is holding that is not a promise at all (`Deno.serve`, a socket, a
+ *     file handle). No value is coming from any of them, ever, so a count is the whole of what can be
+ *     said.
+ *
+ * A claimed entry is dropped here rather than named: its value already has an owner, and the claim is
+ * that owner's business.
+ */
+function settleWork(exec: string): { background: string[]; resources?: string[] } {
+  const running: string[] = [];
+  for (const entry of background) {
+    if (entry.exec !== exec) continue;
+    if (entry.claimed) background.delete(entry);
+    else running.push(entry.name);
+  }
+  const resources = openResources();
+  return { background: running, ...(resources ? { resources } : {}) };
+}
+
 // A shell command line, decoded. `await sh("cd /testbed && pytest -x")`.
 //
 // Measured need: 67% of execs in a SWE-bench run shelled out, every one of them spelling
@@ -537,7 +850,8 @@ g.unloadTools = unloadTools;
 // `killAfterSec` was called `timeout` until 2026-09-21, and the rename has a measured reason: the agent that
 // BUILT the option then passed `{timeout: 1800000}` to an 8-minute gate believing it controlled how long it
 // would WAIT for a result. It does not — it is a kill timer, and delivery is decided by promotion
-// (`REPL_WAIT_MS`, `REPL_MAX_WAIT_MS`), a different mechanism with different constants. A name that misleads
+// (`REPL_WAIT_MS`, `REPL_MAX_WAIT_MS`), a different mechanism with different constants. A value NOBODY
+// waits for is decided by neither: it is delivered the moment it settles, as a message (see the section above). A name that misleads
 // someone who has just read the implementation is a bad name. `killAfterSec` cannot be read as "hand me the
 // result after N seconds". SECONDS, not ms, because every duration the agent CHOOSES is already seconds —
 // `wait(seconds)` bounds a wait and `ttlSec` bounds a child, so `killAfterSec` bounds a command with the
@@ -554,12 +868,15 @@ g.unloadTools = unloadTools;
 // promise, so `return sh("x")` works and looks like a licence to drop `await` generally. It is not:
 //
 //     return sh("echo hi")                  -> {"code":0,"stdout":"hi\n",...}   works
-//     const r = sh("echo hi"); return r.stdout   -> NOTHING. `r` is a Promise.
+//     const r = sh("echo hi"); return r.stdout   -> NOTHING from this call. `r` is a Promise, and its
+//                                                  value arrives later as a message of its own
 //     const r = sh("echo hi"); return typeof r   -> "object", not the result
 //
-// The second form is the common one and it fails SILENTLY — `undefined` is not an error, so the turn returns
-// no value and the agent has no idea why. Which is why the system prompt's examples all keep the `await`:
-// a wrong general rule that costs a whole turn is worse than six characters of ceremony.
+// The second form is still the common one and still answers its own call with nothing — `undefined` is not an
+// error, so the turn returns no value and the agent is not told why. What changed on 2026-10-12 is only that
+// the value is no longer THROWN AWAY: it arrives as a message when it does (the section above). Which is why
+// the system prompt's examples all keep the `await`: a wrong general rule that costs a whole turn is worse
+// than six characters of ceremony, and a value that arrives out of position still costs a round trip.
 //// A timeout **returns** rather than throws, with `timedOut: true` and whatever was printed before
 // the kill. A throw would discard exactly the output that says where the command got stuck, and the
 // agent would have to wrap every call in a try/catch to read it.
@@ -582,10 +899,20 @@ g.unloadTools = unloadTools;
 // all — while 3 wrote it inline. The escaping argument that justifies `repl_sh` does not transfer to a value
 // nobody had trouble quoting. A timeout genuinely cannot be expressed in the command: the `timeout` BINARY
 // does not exist on macOS, which is the bug that put this parameter here.
-async function sh(
+function sh(cmd: string, opts: { killAfterSec?: number } = {}): Promise<ShResult> {
+  return startBackground(cmd, opts);
+}
+
+/**
+ * `sh`, for real. Separate from the verb above because an `async` function hands back a promise the
+ * ENGINE made, and that is precisely the promise nothing can be told about (see the section above).
+ * The split is invisible from a call site: same parameters, same rejection for a bad option, same
+ * `{code, stdout, stderr, timedOut}`.
+ */
+async function runSh(
   cmd: string,
   opts: { killAfterSec?: number } = {},
-): Promise<{ code: number; stdout: string; stderr: string; timedOut?: boolean }> {
+): Promise<ShResult> {
   // A REMOVED option must not be silently ignored. `cwd` used to exist, so code written against the old
   // signature would otherwise keep "working" while running in the wrong directory — the exact failure in
   // `verifying-a-fix`, where an ignored `cwd` made both sides of an A/B run the same build and the identical
@@ -1602,35 +1929,51 @@ async function exec(id: string, code: string): Promise<void> {
     emit({ event: "result", id, error: syntaxReport(code, e) });
     return;
   }
+  let error: string | null = null;
+  let parts: Part[] | undefined;
   try {
+    // THE EXEC'S ASYNC SCOPE, and the only thing it is for: `sh` asks it which exec a call was made
+    // under, so the work a body abandons is reported in the result of the call that started it and in
+    // no other. A module-level "current exec" cannot do this — several execs run at once (see
+    // `onRequest`), so it would name whichever started last. Measured 2026-10-12: the store survives
+    // awaits, timers and a call into a helper an EARLIER exec defined, and costs nothing measurable
+    // (200k awaits: 8.4ms with a store against 12.8ms without — the noise is larger than the effect).
+    //
     // The body's return value IS the output. An async function auto-awaits a returned promise, so
     // `return workers.x.y()` resolves before this line completes — no promise detection anywhere.
-    const returned = await fn();
-    let parts: Part[];
+    const returned = await execScope.run(id, () => fn());
     try {
       parts = encode(returned);
     } catch (e) {
       // The code SUCCEEDED and only its value is undeliverable, which the message has to say or the
       // agent will re-run work whose side effects already landed.
-      emit({ event: "result", id, error: valueError(e) });
-      return;
+      error = valueError(e);
     }
-    // PARTS on the wire, not one string: the harness builds blocks from them (loom/blocks.ts) and never
-    // parses text looking for an image. Absent when there is nothing, as an empty value always was.
-    emit({ event: "result", id, error: null, ...(parts.length ? { parts } : {}) });
   } catch (e) {
-    let msg = e instanceof Error ? (e.stack ?? e.message) : String(e);
-    if (/is not a function/.test(msg) && /\bworkers\./.test(code)) {
-      msg += "\n[loom] hint: a worker's tool calls are async — did you forget `await`?";
+    error = e instanceof Error ? (e.stack ?? e.message) : String(e);
+    if (/is not a function/.test(error) && /\bworkers\./.test(code)) {
+      error += "\n[loom] hint: a worker's tool calls are async — did you forget `await`?";
     }
     // A dynamic import resolves against THIS file, not the workdir — so `import('./x.ts')`
     // looks for `loom/repl/x.ts` and the "not found" path is a puzzle unless we say why.
-    if (/Module not found/.test(msg) && /import\(\s*['"`]\.{1,2}\//.test(code)) {
-      msg += "\n[loom] hint: a relative import resolves against the harness, not your workdir. " +
+    if (/Module not found/.test(error) && /import\(\s*['"`]\.{1,2}\//.test(code)) {
+      error += "\n[loom] hint: a relative import resolves against the harness, not your workdir. " +
         `Use an absolute file URL: import(new URL("file://" + await Deno.realPath("./x.ts")).href).`;
     }
-    emit({ event: "result", id, error: msg });
   }
+  // The body is over, so whatever it started is now either somebody's or nobody's. Decided HERE, once,
+  // whether the body returned, threw, or both. See `settleWork`.
+  const left = settleWork(id);
+  // PARTS on the wire, not one string: the harness builds blocks from them (loom/blocks.ts) and never
+  // parses text looking for an image. Absent when there is nothing, as an empty value always was.
+  emit({
+    event: "result",
+    id,
+    error,
+    ...(parts?.length ? { parts } : {}),
+    ...(left.background.length ? { background: left.background } : {}),
+    ...(left.resources ? { resources: left.resources } : {}),
+  });
 }
 
 // ── request loop ──────────────────────────────────────────────────────────────
@@ -1663,4 +2006,11 @@ function onRequest(req: Record<string, unknown>): void {
   }
 }
 
-if (import.meta.main) await connect(onRequest, bindLoom);
+if (import.meta.main) {
+  await connect(onRequest, bindLoom);
+  // THE BASELINE for the resource report, taken HERE and not one line earlier: `connect` opens the
+  // channel, whose socket is a resource like any other, so a baseline taken in `bindLoom` would report
+  // it as something the first body opened. This is the repl's own steady state; everything after it
+  // belongs to the agent.
+  knownResources = resourceTable();
+}

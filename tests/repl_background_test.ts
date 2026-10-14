@@ -1,0 +1,230 @@
+// WHAT A REPL DOES WITH WORK NOBODY HELD.
+//
+// Measured 2026-10-12: a body that started `sh(...)` and did not await it ran the command to completion
+// and threw the value away — the file was written, the result reached nobody, and a reported "the judge is
+// running" could never be checked, because `repl_list`'s `running: false` cannot tell "finished" from "was
+// killed". These tests hold both halves of the fix, end to end: the value ARRIVES as a message, and the
+// tool result SAYS what is still running or still open.
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { Repl } from "../loom/repl/repl.ts";
+import type { ContentBlock } from "../loom/worker/types.ts";
+import { until } from "./poll.ts";
+import { agentSaw, js, metas, run, TEST_LIMITS } from "./rollout_fixtures.ts";
+
+/** Everything a repl has said to the agent, flattened — the promotion channel, as text. */
+const heard = (said: ContentBlock[][]) =>
+  said.flatMap((blocks) =>
+    blocks.filter((b) => b.type === "text").map((b) => (b as { text: string }).text)
+  ).join("\n");
+
+/** A repl of its own, plus every block it says, for a test that drives one directly. */
+async function driven(body: (repl: Repl, said: ContentBlock[][]) => Promise<void>): Promise<void> {
+  const dir = await Deno.makeTempDir({ prefix: "background-" });
+  const said: ContentBlock[][] = [];
+  const repl = new Repl({
+    name: "t",
+    workdir: dir,
+    logDir: dir,
+    bridgeUrl: "http://127.0.0.1:1",
+    token: "t",
+    workerId: "w-1",
+    attachmentLimits: TEST_LIMITS,
+    onOutput: (blocks) => said.push(blocks),
+  });
+  try {
+    await body(repl, said);
+  } finally {
+    await repl.close();
+    await Deno.remove(dir, { recursive: true }).catch(() => {});
+  }
+}
+
+// The headline case, and the one that was reported twice: a long command started and not waited for.
+// It is still running when the body returns, so the tool result NAMES it (that is what lets the agent go
+// and do something else) and its value arrives later as a message of its own.
+Deno.test("a command nobody awaited is named while it runs, and its value arrives as a message", async () => {
+  await driven(async (repl, said) => {
+    const outcome = await repl.run(
+      `sh("sleep 1; echo the-value-nobody-asked-for"); return "the body's own value";`,
+      "e1",
+      { waitMs: 50, wake: () => false },
+    );
+    assert(outcome.finished, "the BODY is quick — it is the command that runs on");
+    assertEquals(outcome.value, [{ type: "text", text: "the body's own value" }]);
+    // The one line `ps` shows, so it can be matched against `loom.processes` by eye or by a command.
+    assertEquals(outcome.background, ["sleep 1; echo the-value-nobody-asked-for"]);
+    // A running child holds three resources of its own (two pipes and the process) and they are NOT
+    // reported: it is the one thing here that WILL speak, and it is already named.
+    assertEquals(outcome.resources, undefined);
+    await until("the background value", () => heard(said).includes("the-value-nobody-asked-for"));
+    assertStringIncludes(heard(said), "nobody waiting for it");
+  });
+});
+
+// The other half of the same case: the command finished while the body was still going. Delivery is
+// decided when the promise SETTLES, so the value is said at once, and there is nothing left to name.
+Deno.test("a dropped command that finishes mid-body is delivered at once, and named nowhere", async () => {
+  await driven(async (repl, said) => {
+    const outcome = await repl.run(
+      `sh("echo the-value-nobody-asked-for"); await new Promise((r) => setTimeout(r, 500)); return "body";`,
+      "e1",
+      { waitMs: 50, wake: () => false },
+    );
+    assertEquals(outcome.background, undefined, "nothing was still running when the body returned");
+    assertStringIncludes(heard(said), "the-value-nobody-asked-for");
+    assertStringIncludes(heard(said), "nobody waiting for it");
+  });
+});
+
+// THE PATH THAT ALREADY WORKED, and the one no new mechanism may disturb: awaiting a command answers the
+// call that made it, and `return sh(...)` — the one place the `await` is optional — still resolves through
+// the same machinery. Neither leaves anything for the meta to report, and neither says anything else.
+Deno.test("an awaited value answers its own call, unchanged, and nothing else arrives", async () => {
+  await driven(async (repl, said) => {
+    const waited = await repl.run(
+      `const r = await sh("echo hi"); return r.stdout;`,
+      "e1",
+      { waitMs: 50, wake: () => false },
+    );
+    // `hi` and not `hi\n`: the VALUE path is line-oriented and drops a payload's trailing newline, as
+    // it always has (`worker/output.ts`). Nothing here changed that, and the shell's own bytes are
+    // what `sh` decodes.
+    assertEquals(waited.value, [{ type: "text", text: "hi" }]);
+    assertEquals(waited.background, undefined);
+    assertEquals(waited.resources, undefined);
+    // `return sh(...)`: an async body auto-awaits a returned promise, and the value is the same object
+    // the awaited one gives — the wrapper is a Promise, and derived from it are plain ones.
+    const returned = await repl.run(`return sh("echo hi");`, "e2", {
+      waitMs: 50,
+      wake: () => false,
+    });
+    // The value is the command's own object, as the value contract encodes it: JSON, one text part.
+    const returnedText = (returned.value ?? [])
+      .map((b) => (b.type === "text" ? b.text : "")).join("");
+    assertStringIncludes(returnedText, '"code":0');
+    assertStringIncludes(returnedText, '"stdout":"hi');
+    assertStringIncludes(returnedText, '"stderr":""');
+    const shape = await repl.run(
+      `const p = sh("echo hi"); const isPromise = p instanceof Promise && typeof p.then === "function"; return { isPromise, stdout: (await p).stdout };`,
+      "e3",
+      { waitMs: 50, wake: () => false },
+    );
+    assertStringIncludes(JSON.stringify(shape.value), "isPromise");
+    assertStringIncludes(JSON.stringify(shape.value), "true");
+    assert(shape.background === undefined && shape.resources === undefined);
+    // NOTHING else, over a window long enough for a stray message to land: claiming a promise is what
+    // stops it being delivered, and these three bodies claimed all three of theirs.
+    await new Promise((r) => setTimeout(r, 500));
+    assertEquals(heard(said), "", "an awaited value must not also arrive as a message");
+  });
+});
+
+// THE PROMOTED PATH, where the tool result cannot name anything: the call was handed back before the body
+// ended (a slow sibling, or a person speaking), so the value's own message is the ONLY delivery there is.
+Deno.test("a dropped command in a PROMOTED exec still delivers its value", async () => {
+  await driven(async (repl, said) => {
+    const outcome = await repl.run(
+      `sh("sleep 1; echo promoted-and-delivered"); await new Promise((r) => setTimeout(r, 3000)); return "slow body";`,
+      "e1",
+      { waitMs: 50, wake: () => true },
+    );
+    assert(!outcome.finished, "this test is about the PROMOTED path, or it proves nothing");
+    assertEquals(outcome.background, undefined, "the result was spent before the body ended");
+    await until(
+      "the value of the dropped command",
+      () => heard(said).includes("promoted-and-delivered"),
+      null,
+      20_000,
+    );
+    assertStringIncludes(heard(said), "nobody waiting for it");
+  });
+});
+
+// A SERVER IS NOT A PROMISE, so it cannot be adopted — it can only be counted, and the count is the whole
+// of what a reader can be told. The report is relative to the LAST one, so a listener left open is news
+// once rather than a sentence stapled to every later exec in the repl.
+Deno.test("what is still open is counted once, and a running command is not counted as a resource", async () => {
+  await driven(async (repl, _said) => {
+    const served = await repl.run(
+      `Deno.serve({ port: 0 }, () => new Response("x")); await new Promise((r) => setTimeout(r, 300)); return "up";`,
+      "e1",
+      { waitMs: 50, wake: () => false },
+    );
+    assertEquals(served.resources, ["http"]);
+    assertEquals(served.background, undefined);
+    const quiet = await repl.run(`return 1 + 1;`, "e2", { waitMs: 50, wake: () => false });
+    assertEquals(quiet.resources, undefined, "the same listener is not news twice");
+    // And the command that IS running is excluded by rid, so the two reports never contradict.
+    const busy = await repl.run(`sh("sleep 1"); return "started";`, "e3", {
+      waitMs: 50,
+      wake: () => false,
+    });
+    assertEquals(busy.background, ["sleep 1"]);
+    assertEquals(busy.resources, undefined);
+  });
+});
+
+// A COMMAND THAT FAILS BEFORE IT RUNS is the case a dropped promise used to take the whole repl down
+// with: an unhandled rejection ends this process — and the value the body had already returned dies
+// with it. The failure is DELIVERED instead, and the repl is still there afterwards.
+Deno.test("a dropped command that fails is delivered rather than allowed to kill the repl", async () => {
+  await driven(async (repl, said) => {
+    const outcome = await repl.run(
+      `sh("echo hi", { cwd: "/tmp" }); return "the body lives";`,
+      "e1",
+      { waitMs: 50, wake: () => false },
+    );
+    assertEquals(outcome.value, [{ type: "text", text: "the body lives" }]);
+    await until("the failure", () => heard(said).includes("FAILED"));
+    assertStringIncludes(heard(said), "cwd");
+    // Alive, with its namespace intact — every global this repl had is still there.
+    const after = await repl.run(`return 1 + 1;`, "e2", { waitMs: 50, wake: () => false });
+    assertEquals(after.value, [{ type: "text", text: "2" }]);
+    // A CLAIMED rejection still throws to whoever claimed it, which is the path that already worked.
+    const claimed = await repl.run(
+      `try { await sh("echo hi", { cwd: "/tmp" }); return "no throw"; } catch (e) { return "threw: " + e.message; }`,
+      "e3",
+      { waitMs: 50, wake: () => false },
+    );
+    const thrown = JSON.stringify(claimed.value);
+    assertStringIncludes(thrown, "threw");
+    assertStringIncludes(thrown, "cwd");
+  });
+});
+
+// END TO END, through the tool the agent actually calls: the meta names the work, and the value the command
+// produced reaches the TRANSCRIPT as a message — which is the thing two earlier "the judge is running"
+// claims were missing.
+Deno.test("the meta names a dropped command, and its value reaches the transcript", async () => {
+  const { result } = await run([
+    js(`sh("sleep 1; echo the-value-nobody-asked-for"); return "started";`),
+    { tool: "wait", args: { seconds: 10 } },
+    js(`return await sh("echo hi");`),
+    { final: "done" },
+  ]);
+  const [first, second] = metas(result.transcript);
+  assertEquals(first.background, ["sleep 1; echo the-value-nobody-asked-for"]);
+  assertStringIncludes(String(first.message), "still running in the background");
+  assertStringIncludes(String(first.message), "will arrive as messages");
+  // The path that already worked carries NEITHER field: an empty list is absent, not empty.
+  assertEquals(second.background, undefined);
+  assertEquals(second.resources, undefined);
+  const saw = agentSaw(result.transcript);
+  assertStringIncludes(saw, "the-value-nobody-asked-for");
+  assertStringIncludes(saw, "nobody waiting for it");
+});
+
+// The un-catchable half, said where a model will read it: a listener will never send anything, so the one
+// useful thing left is to say so and point at where to look.
+Deno.test("the meta says what will never arrive, and where to look instead", async () => {
+  const { result } = await run([
+    js(
+      `Deno.serve({ port: 0 }, () => new Response("x")); await new Promise((r) => setTimeout(r, 300)); return "up";`,
+    ),
+    { final: "done" },
+  ]);
+  const [first] = metas(result.transcript);
+  assertEquals(first.resources, ["http"]);
+  assertStringIncludes(String(first.message), "not promises");
+  assertStringIncludes(String(first.message), "Read the log and check loom.processes");
+});

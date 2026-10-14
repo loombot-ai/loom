@@ -2214,7 +2214,9 @@ Deno.test("repl: a documented OPTION is one the body actually reads", async () =
   //
   // Three outcomes per documented member, and the middle one is what keeps this free of false
   // positives: read locally -> verified; FORWARDED wholesale (`...opts`, or `opts` passed on) ->
-  // skipped, because the consumer is the harness and out of reach from here; neither -> drift.
+  // skipped, because the consumer is out of reach from here — the harness, or a HELPER in the same file.
+  // `sh` is the second kind since 2026-10-12: the verb is a wrapper around `runSh`, and the option is read
+  // there; neither -> drift.
   const { result } = await run([
     js(`const params = (fn) => {
           const src = String(fn);
@@ -2304,6 +2306,7 @@ Deno.test("repl: a documented OPTION is one the body actually reads", async () =
   // verified by a BEHAVIOUR test that passes the option from a real repl and watches it take effect. This
   // used to grep rollout.ts for `opts.<member>`, which says the file mentions it, not that it works; the
   // list below says which test proves each one, and a newly forwarded option fails here until it has one.
+  //   sh.killAfterSec               repl_sh_test "repl_sh killAfterSec kills the command, keeps the partial output, and says so"
   //   startWorker.agent.procBudget  rollout_e2e_agent_test "e2e: a budget-1 agent is a leaf"
   //   startWorker.agent.ttlSec      rollout_e2e_agent_test "e2e: a ttlSec expiry HANDS OFF"
   //   startWorker.agent.loomDir     workdir_library_test "a SUB-AGENT given an explicit loomDir ..."
@@ -2318,6 +2321,7 @@ Deno.test("repl: a documented OPTION is one the body actually reads", async () =
   assertEquals(
     listed,
     [
+      "sh.killAfterSec",
       "startWorker.agent.loomDir",
       "startWorker.agent.maxContext",
       "startWorker.agent.procBudget",

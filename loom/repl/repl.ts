@@ -189,6 +189,30 @@ interface ExecOutcome {
   /** What the body RETURNED, already parsed into blocks — the tool result's payload. Absent when the
    * exec returned nothing, or when it was promoted (then the value arrives as a message instead). */
   value?: ContentBlock[];
+  /**
+   * Commands this exec started and left RUNNING, by the one line `ps` shows. Their values are not lost —
+   * they arrive later as messages of their own (`js_repl.ts` `deliver`) — and naming them is what lets
+   * the tool result say so, instead of leaving the agent to wait for a result this call will not carry.
+   *
+   * Absent when there were none, and absent for a PROMOTED exec: the child reports them with the result,
+   * which by then has nobody to be returned to.
+   */
+  background?: string[];
+  /**
+   * What this repl is left holding that is NOT a promise — a listener, a socket, an open file — as it
+   * appeared during this exec. No value is ever coming from one of these, so the count and the names are
+   * the whole of what can be said, and the tool result says it (`agent.ts`'s `[meta]`). Absent when there
+   * were none.
+   */
+  resources?: string[];
+}
+
+/** What a FINISHED exec hands the caller waiting on it — the value's parts, and what it left running. */
+interface Settled {
+  finished: boolean;
+  parts?: Part[];
+  background?: string[];
+  resources?: string[];
 }
 
 /**
@@ -348,7 +372,7 @@ export class Repl {
    * Keyed by the tool call id rather than an invented one: `repl_run` already arrives with an id, and
    * a `result` has to say WHICH exec it belongs to or the first one back resolves the wrong caller.
    */
-  #outstanding = new Map<string, (r: { finished: boolean; parts?: Part[] }) => void>();
+  #outstanding = new Map<string, (r: Settled) => void>();
   /**
    * The CHILD CONNECTED TO ITS CHANNEL, which is the whole of what "came up" means: its first act is
    * to read the init line on stdin and open the socket, so a child that never attached ran no line of
@@ -668,6 +692,17 @@ export class Repl {
     else if (limit?.notice && ev.parts) {
       ev = { ...ev, parts: [...ev.parts, { type: "text", text: "\n" + limit.notice }] };
     }
+    // A VALUE NOBODY HELD, arriving after the exec that started it (`js_repl.ts`'s `deliver`). It is not
+    // an answer to any call and it settles nothing: it is a MESSAGE, on the same buffer a promoted
+    // exec's value uses, so it reaches the agent's queue in order with everything else this repl says.
+    // Ahead of the line below because `#error` belongs to an exec's outcome and this one has no exec.
+    if (ev.event === "background") {
+      for (const b of ev.parts ? this.#payload(ev.parts) : []) this.#out.write(b);
+      if (ev.error) this.#out.write({ type: "text", text: ev.error.replace(/\n?$/, "\n") });
+      this.#lastActive = Date.now();
+      this.#flush();
+      return;
+    }
     this.#error = ev.error ?? null;
     if (this.#error) {
       this.#out.write({ type: "text", text: this.#error.replace(/\n?$/, "\n") });
@@ -711,7 +746,15 @@ export class Repl {
     this.#lastActive = Date.now();
     // AFTER the delete, so a last exec finishing lets its trailing partial line be promoted.
     this.#flush();
-    settle?.({ finished: true, parts: ev.parts });
+    // What the exec left running rides the SAME settlement as its value: both are facts about the
+    // one moment the body ended, and splitting them into two events would make two orderings where the
+    // child has one.
+    settle?.({
+      finished: true,
+      parts: ev.parts,
+      background: ev.background,
+      resources: ev.resources,
+    });
     // LAST, and only once: every exec has been settled and every line flushed, so the owner is free to
     // drop and close this repl without racing anything this event still had to deliver.
     if (this.#dead && !this.#mourned) {
@@ -958,7 +1001,7 @@ export class Repl {
     if (this.#outstanding.size === 0) this.#logged = 0;
     this.#lastActive = Date.now();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const settled = await new Promise<{ finished: boolean; parts?: Part[] }>((resolve) => {
+    const settled = await new Promise<Settled>((resolve) => {
       this.#outstanding.set(id, resolve);
       // Paired with `#outstanding` and cleared wherever that is, so the two cannot disagree about
       // whether an exec is live — a stale entry here would report a finished exec as still running.
@@ -1006,6 +1049,8 @@ export class Repl {
       error: settled.finished ? this.#error : null,
       logged: this.#logged,
       ...(settled.parts ? { value: this.#payload(settled.parts) } : {}),
+      ...(settled.background ? { background: settled.background } : {}),
+      ...(settled.resources ? { resources: settled.resources } : {}),
     };
   }
 

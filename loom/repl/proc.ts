@@ -29,8 +29,30 @@ export type WireEvent =
    * used to be a second event for that (`notify`), which meant output could arrive at any moment and
    * the harness had to decide where a given piece belonged; now the answer is structural — an exec
    * produces exactly one value, when it ends.
+   *
+   * `background` and `resources` are what the exec LEFT RUNNING, and they are two different kinds of
+   * thing: `background` names commands whose values will still arrive as messages of their own, while
+   * `resources` names what is open and will never speak (a listener, a socket, a file handle). Both
+   * absent when there are none, which is the usual case.
    */
-  | { event: "result"; id?: string; error?: string | null; parts?: Part[] };
+  | {
+    event: "result";
+    id?: string;
+    error?: string | null;
+    parts?: Part[];
+    background?: string[];
+    resources?: string[];
+  }
+  /**
+   * A value NOBODY HELD, arriving after the exec that started it: an `sh()` a body did not wait for,
+   * so there was never anybody to return it to (`js_repl.ts`'s `deliver`). It names no exec, because
+   * there is no call left for it to answer, and it settles nothing.
+   *
+   * The harness writes it to the agent as a MESSAGE — the same buffer a promoted exec's value goes
+   * through — which is the whole point of the event: work that used to finish in silence now says what
+   * it produced, in the one channel that reaches a model.
+   */
+  | { event: "background"; parts?: Part[]; error?: string };
 
 interface ProcOptions {
   cwd: string;
