@@ -219,7 +219,14 @@ Deno.test("the meta names a dropped command, and its value reaches the transcrip
 Deno.test("the meta says what will never arrive, and where to look instead", async () => {
   const { result } = await run([
     js(
-      `Deno.serve({ port: 0 }, () => new Response("x")); await new Promise((r) => setTimeout(r, 300)); return "up";`,
+      // WAIT FOR THE LISTENER TO BE BOUND, rather than guessing with a sleep. `Deno.serve` binds
+      // asynchronously, so the 300ms this used to sleep was a bet that the harness would look at the
+      // repl after the port was up -- and when it looked first, `resources` was `[]` and this test failed.
+      // MEASURED 2026-10-14: it failed in 2 of 3 full-suite runs (`gate6`, `gate8`) and passed every time
+      // it was run on its own, which is what a race looks like from outside. `onListen` fires when the
+      // port is bound, so there is nothing left to guess.
+      `await new Promise((bound) => { Deno.serve({ port: 0, onListen: () => bound() }, () => new Response("x")); });` +
+        ` return "up";`,
     ),
     { final: "done" },
   ]);
