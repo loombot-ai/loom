@@ -604,6 +604,13 @@ export interface Plan {
   all: Map<string, string>;
   /** files to type-check, sorted: the changed ones and the types-only tests, less what the run covers. */
   check: string[];
+  /**
+   * THE FILES `check` LEFT OUT BECAUSE THE RUN COVERS THEM, sorted — named so the exemption is a DECISION
+   * THE TOOL STATES, not an absence nobody can see. A green `test:changed` here does NOT mean these
+   * type-check, and that is the whole harm of the hole (card `t20261013-204500-c31a`: an agent reported
+   * `fast` EXIT 0 on a tree, and the same tree on main went red in 3.6 seconds with 663 type errors).
+   */
+  skipped: string[];
 }
 
 export function plan(changed: string[], graph: Graph, tests: string[]): Plan {
@@ -611,8 +618,10 @@ export function plan(changed: string[], graph: Graph, tests: string[]): Plan {
   const all = impact(changed, graph, tests);
   const typesOnly = [...all.keys()].filter((t) => !run.has(t));
   const covered = reachable(graph, [...run.keys()]);
-  const check = [...new Set([...changed, ...typesOnly])].filter((f) => !covered.has(f)).sort();
-  return { run, all, check };
+  const wanted = [...new Set([...changed, ...typesOnly])].sort();
+  const check = wanted.filter((f) => !covered.has(f));
+  const skipped = wanted.filter((f) => covered.has(f));
+  return { run, all, check, skipped };
 }
 
 /**
@@ -632,7 +641,7 @@ async function main(): Promise<number> {
 
   // THE DISPATCH, in one place (`plan`), because the two buckets are the thing worth asserting: TO RUN is
   // the walk over VALUE edges, TO CHECK is everything else the change can break.
-  const { run, all, check: planned } = plan(changed, graph, tests);
+  const { run, all, check: planned, skipped } = plan(changed, graph, tests);
   // A CHANGED PATH THAT IS GONE IS NOT A FILE TO TYPE-CHECK (2026-10-11, hit twice in one afternoon).
   // `git status` and the diff against origin/main both report a DELETED path, and `plan` is right to keep
   // it: the graph has to walk it to find the tests that still name it (`resolveSpecifier` resolves a
@@ -659,6 +668,21 @@ async function main(): Promise<number> {
     console.log("  " + f + (via === f ? "   (changed itself)" : "   <- " + via));
   }
   const checked = new Set(toCheck);
+  // SAID OUT LOUD, beside the other "why this is not in the list" lines. The type check is skipped for a
+  // file the run above already reaches — a deliberate speed choice (see the header, and card
+  // `t20261010-012311-810c`) — but a choice the tool PRINTS is not the same thing as a silence, and the
+  // silence bought an agent a green run on a tree that was red on main (card `t20261013-204500-c31a`).
+  const skippedCheck = skipped.filter((f) => !goneSet.has(f));
+  if (skippedCheck.length > 0) {
+    console.log(
+      "  type check SKIPPED for " + skippedCheck.length +
+        " changed file(s) the tests above already LOAD: " + skippedCheck.join(", "),
+    );
+    console.log(
+      "     a green run here does NOT mean these type-check" +
+        " (card t20261013-204500-c31a); `deno task test` is the gate.",
+    );
+  }
   for (const f of changed) {
     if (checked.has(f)) console.log("  " + f + "   (changed itself: type-checked, not run)");
   }

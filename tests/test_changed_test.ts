@@ -344,3 +344,31 @@ Deno.test("deno.json reaches the live tests only from `test:live`, BY NAME", asy
     );
   }
 });
+
+Deno.test("the type check a run already covers is SKIPPED AND NAMED, not silently dropped", () => {
+  // CARD `t20261013-204500-c31a`, in one assertion. `loom/sessions.ts` is reached by the test the walk
+  // selects, so `plan` leaves it out of `check` -- that is the deliberate speed choice, and it stays.
+  // What the card is about is that nothing SAID so: the report looked the same whether the file had been
+  // checked or not. `skipped` is what lets it say so, and this pins that the set is real and disjoint.
+  const p = plan(["loom/sessions.ts"], GRAPH, TESTS);
+  assert(p.run.size > 0, "the case needs a file the walk reaches: this one selected nothing");
+  assertEquals(
+    p.check.includes("loom/sessions.ts"),
+    false,
+    "a covered file was type-checked anyway, so this case proves nothing about the skip",
+  );
+  assert(
+    p.skipped.includes("loom/sessions.ts"),
+    "loom/sessions.ts was skipped and NOT named, so the report cannot print it: " +
+      JSON.stringify(p.skipped),
+  );
+  // AND THE OTHER HALF, because a `skipped` that swallowed everything would pass the first two: a file
+  // no test reaches is still CHECKED, and is not reported as skipped.
+  const lonely = "tools/this_file_is_reached_by_nothing_at_all.ts";
+  const q = plan([lonely], GRAPH, TESTS);
+  assert(
+    q.check.includes(lonely),
+    "a file no test reaches was not type-checked: " + JSON.stringify(q.check),
+  );
+  assertEquals(q.skipped.includes(lonely), false, "a file no test reaches was reported as skipped");
+});
