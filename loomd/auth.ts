@@ -35,7 +35,7 @@
 import { type Device, DeviceRepo, labelFromUserAgent } from "./devices.ts";
 import { type NonceTable, SESSION_TTL_MS, type SessionTable } from "./sessions.ts";
 import { verifyDeviceSignature } from "./device_auth.ts";
-import { deviceSessionScript } from "./device_session_js.ts";
+import { INLINE } from "./page_assets.ts";
 import { THEME_CSS } from "./theme.ts";
 import { compressResponse } from "./compress.ts";
 import { ICON_LINKS } from "./brand_icon.ts";
@@ -414,13 +414,17 @@ export function safeNext(next: string | null | undefined): string {
 /**
  * THE DEVICE'S OWN HALF OF THE DOOR, ONCE, FOR BOTH PAGES THAT NEED IT (2026-10-06).
  *
- * A constant rather than a call at each use site: the string is built once per process, and the two pages
- * that carry it (this file's pairingPage, and PANEL_JS in web_panel_js.ts) must get the same bytes.
- * It sits HERE, below PAIRING_PREFIX, because the door's name is passed in: a const read above its own
- * declaration is a temporal dead zone, and reading the path back out of this file would be a cycle
- * (auth.ts -> device_session_js.ts -> auth.ts).
+ * A constant rather than a call at each use site, and ONE SOURCE (2026-10-15): these bytes are the build's
+ * output for `client/device.ts` (`loomd/page_assets.ts` `INLINE.device`, from `tools/page_build.ts`
+ * `inlineDevice`), and the panel imports that same module -- so the pairing page and the panel cannot
+ * drift about what a device signs, which is the whole reason this code has one copy.
+ *
+ * IT IS INLINE AND MUST BE: /pairing is answered before a session exists, and every file under /assets is
+ * behind the same door as the pages, so a `<script src>` here would be a 401 on the one page that opens
+ * the door. The door's own path is a build-time constant now (`LOOM_DOOR`, `tools/page_build.ts`), which
+ * is why this is a read rather than the call with an argument this used to be.
  */
-const DEVICE_SCRIPT = deviceSessionScript(PAIRING_PREFIX);
+const DEVICE_SCRIPT = INLINE.device;
 
 /**
  * The 401 body: the shortest true ANSWER, which is where the door is and the one thing to do at it.
@@ -660,8 +664,8 @@ placeholder="code" aria-label="pairing code" spellcheck="false">
 <noscript><p class="hint">Pairing needs JavaScript.</p></noscript>
 </main>
 <script type="module">
-// THE DEVICE'S OWN HALF OF THE DOOR IS NOT DECLARED HERE ANY MORE (2026-10-06): it is deviceSessionScript
-// in loomd/device_session_js.ts, interpolated into this page's own module script below - inline, exactly
+// THE DEVICE'S OWN HALF OF THE DOOR IS NOT DECLARED HERE (2026-10-06, moved 2026-10-15): it is
+// client/device.ts, built into the bytes interpolated into this page's own module script below - inline,
 // as every other byte of this page is, because a second thing under the door reachable without a session
 // is what the one-prefix rule forbids. THE PANEL RUNS THE SAME BYTES: its three-second poll meets the same
 // 401 when the session's Max-Age runs out, and it must answer that without leaving the page.
@@ -730,7 +734,7 @@ async function main() {
   digits.addEventListener("keydown", (event) => {
     if (event.key === "Enter") { event.preventDefault(); submit(); }
   });
-  // THE SIGN-IN IS ONE CALL, AND IT IS THE PANEL'S TOO (loomd/device_session_js.ts): read the stored key,
+  // THE SIGN-IN IS ONE CALL, AND IT IS THE PANEL'S TOO (client/device.ts): read the stored key,
   // take a nonce, sign it, exchange it for a session. It REPORTS what happened rather than moving a page,
   // which is exactly what lets the panel keep polling on the same answer; HERE the page moves, because
   // somebody opened the door on purpose and the landing is the thing they asked for.

@@ -30,7 +30,7 @@ export interface WebItem {
    * something went wrong with the run — a provider error, an interrupt, a quarantine, a compaction
    * failure — so only one of them is marked and stamped. A field rather than a fifth `kind` because the
    * lane, the colour and the socket protocol are already right: what the page adds is a marker and the
-   * time (`web_page_js.ts`).
+   * time (`client/conversation.ts`).
    */
   harness?: true;
   /** For a harness `notice`: when it arrived, wall-clock ms (`NoticeRecord.at`). */

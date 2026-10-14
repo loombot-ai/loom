@@ -74,6 +74,15 @@ export interface PageAssets {
    * a new library does not change the page.
    */
   libs: Record<string, LibAsset>;
+  /**
+   * SCRIPT TEXT A PAGE CARRIES INLINE, by name, and there is exactly one: `/pairing` is answered before a
+   * session exists and every file under /assets is behind the same door as the pages (the 401
+   * `tests/loomd_page_assets_test.ts` checks), so the door's own half -- `client/device.ts`, built by
+   * `tools/page_build.ts` `inlineDevice` -- is written INTO that document's module script by `auth.ts`.
+   *
+   * The only part of the client that is not a URL: everything else here is a file with a hashed name.
+   */
+  inline: Record<string, Asset>;
   pages: Record<PageKind, Skeleton>;
 }
 
@@ -92,6 +101,26 @@ const ASSETS = ARTIFACT as PageAssets;
  * here.
  */
 const LIBS: Record<string, LibAsset> = ASSETS.libs ?? {};
+
+/** The inline scripts, by name: `INLINE.device` is what `auth.ts` writes into /pairing's document. */
+export const INLINE: Record<string, string> = Object.fromEntries(
+  Object.entries(ASSETS.inline ?? {}).map(([name, a]) => [name, a.text]),
+);
+
+/**
+ * THE CLIENT MODULE EACH PAGE'S SCRIPT IS, under `client/`. One entry point per page, and the whole of
+ * what that page's script is made of is an import of it -- `tools/page_build.ts` bundles it and
+ * `loomd/page_script_names.ts` walks it.
+ *
+ * IT LIVES HERE rather than beside the bundler because two readers need it and one of them may not import
+ * esbuild (`tools/package.ts`: nothing under loom/_, loomd/ or relay/ may): the build and the gate read
+ * THIS list, so a page cannot be built from one module and checked over another.
+ */
+export const ENTRIES: Record<PageKind, string> = {
+  session: "client/pages/session.ts",
+  home: "client/pages/home.ts",
+  settings: "client/pages/settings.ts",
+};
 
 /** Where the files are served; the route in `routes.ts` and the URLs in the documents both come from here. */
 export const ASSET_PREFIX = "/assets/";
@@ -132,7 +161,7 @@ for (const [name, lib] of Object.entries(LIBS)) {
  * browser runs only after the document is parsed; a classic script with a src runs as soon as it arrives,
  * so one written first in the document has always run first, and `katex` is defined by the time the page's
  * script reads it. An import would be a request on the boot path instead, which is the failure
- * `web_parser_js.ts` exists to remove: one failed fetch and the page looks perfect and does nothing.
+ * inlining the parser exists to remove: one failed fetch and the page looks perfect and does nothing.
  *
  * TWO READERS, ONE LIST. `servedPage` writes the tags from it, and `loomd/page_script_names.ts` -- the gate
  * on the page scripts -- asks the same list what each page's script is preceded by, so a name the library
@@ -196,7 +225,7 @@ export function assetResponse(path: string): Response | null {
 
 /**
  * THE SCRIPT THAT TELLS A PERSON THE PAGE'S SCRIPT DID NOT ARRIVE. A page whose script failed to load is a
- * shell that looks finished and does nothing, which is the failure `web_parser_js.ts` inlined the parser to
+ * shell that looks finished and does nothing, which is the failure the parser is inlined into the page to
  * avoid; a separate file brings that request back, so the failure gets a sentence on the screen. It is
  * classic and inline so that it runs even when the file does not, and it names no colour of the theme
  * because the theme's own sheet may be the thing that failed.

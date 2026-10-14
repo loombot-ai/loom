@@ -26,7 +26,7 @@
  *
  * So: loomd declares the scheme honestly, once, here; every surface inherits both the declaration and the
  * variables from this string; and an app that links it CANNOT disagree with the panel, in either browser.
- * Do not add a toggle or a stored preference -- see the note on the drawer's state in web_panel_js.ts
+ * Do not add a toggle or a stored preference -- see the note on the drawer's state in client/panel.ts
  * (nothing about it is persisted, deliberately).
  */
 export const THEME_CSS =

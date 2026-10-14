@@ -1,28 +1,31 @@
-// The page's markdown DOM OUTPUT and code highlighter, as a fragment of the page script.
+// THE PAGE'S MARKDOWN DOM OUTPUT AND CODE HIGHLIGHTER, as a MODULE (2026-10-15; it was a fragment
+// interpolated into the page's script by `client/conversation.ts`).
 //
-// It parses nothing: `loom/markdown/parse.js` is the one parser (shared with the TUI and the file viewer).
-// The import line below is how this fragment names that dependency; `web_parser_js.ts` strips it at
-// assembly time and inlines that same file's source above this fragment, so the page fetches no parser at
-// all. What is here turns that parser's tree into DOM nodes, and highlights fenced code.
+// **IT PARSES NOTHING.** `../loom/markdown/parse.js` is the one parser -- the CLI, the file viewer and
+// this page all import the same file, so a markdown bug is still fixed in one place -- and the import
+// below is a REAL import now: the bundler inlines it, where `web_parser_js.ts` used to read that file,
+// strip its export keywords and paste it into a template literal. What is left here turns the parser's
+// tree into DOM nodes and highlights fenced code.
 //
-// **textContent only, never innerHTML. This renders MODEL OUTPUT.** That is the reason loom hand-writes a
-// renderer instead of using a markdown library, and the reason everything below builds nodes rather than
-// markup strings. The rule is repeated at `codeBlock` where it is easiest to break.
+// **textContent only, never innerHTML. This renders MODEL OUTPUT.** That is why loom hand-writes a
+// renderer instead of using a markdown library, and why everything below builds nodes rather than markup
+// strings. The rule is repeated at `codeBlock`, where it is easiest to break.
 //
-// **ONE DOOR, AND ONLY THE RENDERER'S PRODUCT WALKS IT. MODEL TEXT NEVER DOES.** Mathematics is the one
-// thing a textContent renderer cannot draw -- typesetting is a library's job -- so a math node carries the
-// LaTeX OUR PARSER delimited, `mathInto` below hands THAT STRING to KaTeX, and what reaches the DOM is
-// KATEX'S OWN OUTPUT: with `output: "mathml"` the browser renders it itself, and it arrives through
-// `DOMParser` -- an INERT document, no script run and no resource loaded -- and never through innerHTML.
-// The boundary is exactly the node the parser built; everything outside it still travels as text. KaTeX is
-// inlined ahead of this fragment by `web_katex_js.ts`, which says what it is and why a page carries it
-// rather than asking for it in a second request.
-//
-// A FRAGMENT, not a page: it is interpolated into the page script by `web_page_js.ts` and shares one
-// scope with it. One literal, last thing in the file, and inside it no backtick and no dollar-brace (BT
-// and NL below are how those characters are written) — so a stray one can only unterminate this file.
-export const MARKDOWN_JS = String
-  .raw`// ---- Code blocks and syntax highlighting -------------------------------------------------------
+// **ONE DOOR, AND ONLY THE RENDERER'S PRODUCT WALKS IT.** Mathematics is the one thing a textContent
+// renderer cannot draw -- typesetting is a library's job -- so a math node carries the LaTeX OUR PARSER
+// delimited, `mathInto` below hands THAT STRING to KaTeX, and what reaches the DOM is KATEX'S OWN OUTPUT:
+// with `output: "mathml"` the browser renders it itself, and it arrives through `DOMParser` -- an INERT
+// document, no script run and no resource loaded -- and never through innerHTML. The library is a FILE OF
+// ITS OWN that the document loads ahead of this script (`loomd/web_katex_js.ts`); `katex.ts` is where
+// that name is read, and the import below is what makes the dependency visible to the bundler and to
+// `loomd/page_script_names.ts`.
+// deno-lint-ignore-file no-var no-inner-declarations
+// (client/README.md: why these two are off here, and why every other rule is on.)
+import { parse } from "../loom/markdown/parse.js";
+import { katexLib } from "./katex.ts";
+import { base } from "./panel.ts";
+
+// ---- Code blocks and syntax highlighting -------------------------------------------------------
 //
 // NO REGEX, NO BACKTICKS, NO BACKSLASH ESCAPES anywhere below. This whole page is a Deno template
 // literal, so every one of those needs a second layer of escaping, and getting it wrong does not fail
@@ -33,22 +36,131 @@ export const MARKDOWN_JS = String
 // Characters that cannot be typed safely here are built with fromCharCode: 96 backtick, 10 newline,
 // 92 backslash.
 var BT = String.fromCharCode(96);
-var NL = String.fromCharCode(10);
+export var NL = String.fromCharCode(10);
 var BS = String.fromCharCode(92);
 
 var KEYWORDS = {
-  js: ["const","let","var","function","return","if","else","for","while","of","in","new","class","await",
-       "async","try","catch","finally","throw","typeof","instanceof","import","export","from","default",
-       "null","undefined","true","false","this","extends","super","yield","do","switch","case","break",
-       "continue","delete","void"],
-  ts: ["interface","type","enum","implements","readonly","public","private","protected","namespace","as",
-       "satisfies","declare","abstract","override","keyof","infer","is"],
-  py: ["def","class","return","if","elif","else","for","while","in","not","and","or","import","from","as",
-       "with","try","except","finally","raise","lambda","None","True","False","pass","break","continue",
-       "yield","global","nonlocal","assert","del","async","await"],
-  sh: ["if","then","else","elif","fi","for","while","do","done","case","esac","function","return","export",
-       "local","echo","cd","set","unset","source","exit"],
-  json: ["true","false","null"],
+  js: [
+    "const",
+    "let",
+    "var",
+    "function",
+    "return",
+    "if",
+    "else",
+    "for",
+    "while",
+    "of",
+    "in",
+    "new",
+    "class",
+    "await",
+    "async",
+    "try",
+    "catch",
+    "finally",
+    "throw",
+    "typeof",
+    "instanceof",
+    "import",
+    "export",
+    "from",
+    "default",
+    "null",
+    "undefined",
+    "true",
+    "false",
+    "this",
+    "extends",
+    "super",
+    "yield",
+    "do",
+    "switch",
+    "case",
+    "break",
+    "continue",
+    "delete",
+    "void",
+  ],
+  ts: [
+    "interface",
+    "type",
+    "enum",
+    "implements",
+    "readonly",
+    "public",
+    "private",
+    "protected",
+    "namespace",
+    "as",
+    "satisfies",
+    "declare",
+    "abstract",
+    "override",
+    "keyof",
+    "infer",
+    "is",
+  ],
+  py: [
+    "def",
+    "class",
+    "return",
+    "if",
+    "elif",
+    "else",
+    "for",
+    "while",
+    "in",
+    "not",
+    "and",
+    "or",
+    "import",
+    "from",
+    "as",
+    "with",
+    "try",
+    "except",
+    "finally",
+    "raise",
+    "lambda",
+    "None",
+    "True",
+    "False",
+    "pass",
+    "break",
+    "continue",
+    "yield",
+    "global",
+    "nonlocal",
+    "assert",
+    "del",
+    "async",
+    "await",
+  ],
+  sh: [
+    "if",
+    "then",
+    "else",
+    "elif",
+    "fi",
+    "for",
+    "while",
+    "do",
+    "done",
+    "case",
+    "esac",
+    "function",
+    "return",
+    "export",
+    "local",
+    "echo",
+    "cd",
+    "set",
+    "unset",
+    "source",
+    "exit",
+  ],
+  json: ["true", "false", "null"],
 };
 
 // One language name -> its keyword list and its comment style. Unknown languages still get strings and
@@ -74,7 +186,9 @@ function isWordChar(ch) {
   return (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || (ch >= "0" && ch <= "9") ||
     ch === "_" || ch === "$";
 }
-function isDigit(ch) { return ch >= "0" && ch <= "9"; }
+function isDigit(ch) {
+  return ch >= "0" && ch <= "9";
+}
 
 // code -> [{t: text, c: cssClass}]. A scanner, so precedence is explicit: comments and strings win over
 // keywords, which is the whole reason a naive keyword replace mangles code.
@@ -83,8 +197,16 @@ function tokenize(code, lang) {
   var out = [];
   var i = 0;
   var plain = "";
-  function flushPlain() { if (plain.length) { out.push({ t: plain, c: "" }); plain = ""; } }
-  function push(text, cls) { flushPlain(); out.push({ t: text, c: cls }); }
+  function flushPlain() {
+    if (plain.length) {
+      out.push({ t: plain, c: "" });
+      plain = "";
+    }
+  }
+  function push(text, cls) {
+    flushPlain();
+    out.push({ t: text, c: cls });
+  }
   while (i < code.length) {
     var ch = code.charAt(i);
     var two = code.substr(i, 2);
@@ -110,8 +232,14 @@ function tokenize(code, lang) {
       var j = i + 1;
       while (j < code.length) {
         var c2 = code.charAt(j);
-        if (c2 === BS) { j += 2; continue; }
-        if (c2 === ch) { j++; break; }
+        if (c2 === BS) {
+          j += 2;
+          continue;
+        }
+        if (c2 === ch) {
+          j++;
+          break;
+        }
         j++;
       }
       push(code.substring(i, j), "t-str");
@@ -121,8 +249,10 @@ function tokenize(code, lang) {
     // Numbers, only when they start a word — so the 2 in 'x2' stays part of the identifier.
     if (isDigit(ch) && (i === 0 || !isWordChar(code.charAt(i - 1)))) {
       var k = i;
-      while (k < code.length && (isDigit(code.charAt(k)) || code.charAt(k) === "." ||
-             code.charAt(k) === "x" || (code.charAt(k) >= "a" && code.charAt(k) <= "f"))) k++;
+      while (
+        k < code.length && (isDigit(code.charAt(k)) || code.charAt(k) === "." ||
+          code.charAt(k) === "x" || (code.charAt(k) >= "a" && code.charAt(k) <= "f"))
+      ) k++;
       push(code.substring(i, k), "t-num");
       i = k;
       continue;
@@ -175,7 +305,10 @@ function codeBlock(code, lang) {
   var toks = tokenize(code, lang);
   for (var n = 0; n < toks.length; n++) {
     var tk = toks[n];
-    if (!tk.c) { el.appendChild(document.createTextNode(tk.t)); continue; }
+    if (!tk.c) {
+      el.appendChild(document.createTextNode(tk.t));
+      continue;
+    }
     var sp2 = document.createElement("span");
     sp2.className = tk.c;
     sp2.textContent = tk.t;
@@ -206,14 +339,14 @@ function codeBlock(code, lang) {
 function mathInto(el, latex, display) {
   var html;
   try {
-    html = katex.renderToString(latex, {
+    html = katexLib.renderToString(latex, {
       displayMode: display,
       output: "mathml",
       throwOnError: false,
       maxSize: 10,
       trust: false,
     });
-  } catch (e) {
+  } catch {
     // TWO DIFFERENT FAILURES ARRIVE HERE, AND BOTH MEAN THE SAME THING: there is no typesetting to be had.
     //
     // THE LIBRARY IS NOT THERE AT ALL. katex is a name the inlined bundle declares (web_katex_js.ts), so
@@ -255,25 +388,36 @@ function mathEl(tag, latex, display) {
 //
 // THE PARSER'S SOURCE IS NOT WRITTEN HERE, and it must not be. loom/markdown/parse.js is a real module,
 // linted and type-checked, imported directly by the TUI (loom/cli/markdown.ts) and the file viewer
-// (loom/library/file-viewer/render.ts), so a markdown bug is still fixed in one file. The import line
-// below names it for this fragment; web_parser_js.ts strips that line and inlines the same file's
-// source above, so the page needs no request to have a parser. What is left here only turns a tree into
-// nodes.
+// (loom/library/file-viewer/render.ts), so a markdown bug is still fixed in one file. THE IMPORT LINE BELOW
+// IS THE WHOLE OF IT: the bundler carries that module's source in with this one, so the page needs no
+// request to have a parser and there is no second copy to keep in step. What is left here only turns a tree
+// into nodes.
 //
 // **textContent and createTextNode only.** Every string in the tree is model output; nothing below builds
 // markup from it. A link becomes an anchor only for http(s) — anything else (javascript:, data:, a relative
 // path) is drawn as its own source text, so the one injection a DOM renderer can still let through is shut.
-import { parse } from "/markdown/parse.js";
+import { parse } from "../loom/markdown/parse.js";
 
 // Inlines -> nodes. Adjacent text and soft breaks become ONE text node (a break is a newline, kept by the
 // page's pre-wrap), so a paragraph reads as the text it was rather than as fragments.
 function inlineInto(el, nodes) {
   var lit = "";
-  function flush() { if (lit) { el.appendChild(document.createTextNode(lit)); lit = ""; } }
+  function flush() {
+    if (lit) {
+      el.appendChild(document.createTextNode(lit));
+      lit = "";
+    }
+  }
   for (var i = 0; i < nodes.length; i++) {
     var n = nodes[i];
-    if (n.type === "text") { lit += n.text; continue; }
-    if (n.type === "softbreak") { lit += NL; continue; }
+    if (n.type === "text") {
+      lit += n.text;
+      continue;
+    }
+    if (n.type === "softbreak") {
+      lit += NL;
+      continue;
+    }
     // THE ONE PLACE MODEL OUTPUT LEAVES THIS LOOP AS MARKUP, and it leaves as the LIBRARY'S markup and not
     // as its own: n.text is the LaTeX the parser delimited, and mathEl is what hands it to KaTeX.
     //
@@ -302,13 +446,22 @@ function inlineInto(el, nodes) {
     // Otherwise an image is drawn as it was before the shared parser: "!" and then the link inside it (an
     // empty description matched no link, so it stays its source text).
     var bang = n.type === "image" ? "!" : "";
-    if (n.type === "image" && !n.children.length) { lit += "![](" + n.href + ")"; continue; }
+    if (n.type === "image" && !n.children.length) {
+      lit += "![](" + n.href + ")";
+      continue;
+    }
     if ((n.type === "link" || n.type === "image") && !/^https?:\/\//i.test(n.href)) {
       // Its own text node, as the old renderer drew it; a label with structure keeps that structure.
       lit += bang;
       flush();
-      if (n.children.every(function (k) { return k.type === "text"; })) {
-        lit = "[" + n.children.map(function (k) { return k.text; }).join("") + "](" + n.href + ")";
+      if (
+        n.children.every(function (k) {
+          return k.type === "text";
+        })
+      ) {
+        lit = "[" + n.children.map(function (k) {
+          return k.text;
+        }).join("") + "](" + n.href + ")";
         flush();
         continue;
       }
@@ -431,11 +584,11 @@ function altText(nodes) {
 var shownNow = {};
 
 // One markdown text -> the block nodes to append. shown is the item's snapshot map, absent for none.
-function textNodes(text, shown) {
+export function textNodes(text, shown) {
   shownNow = shown || {};
   var blocks = parse(text).children;
   var out = [];
   for (var i = 0; i < blocks.length; i++) out.push(blockEl(blocks[i]));
   shownNow = {};
   return out;
-}`;
+}

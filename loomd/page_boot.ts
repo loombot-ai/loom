@@ -1,16 +1,31 @@
-// THE PER-REQUEST PARTS OF A PAGE SCRIPT, and the one cut that depends on how loomd was started.
+// THE PER-REQUEST PARTS OF A PAGE SCRIPT: the two lines a document writes AHEAD of a page's file.
 //
-// Its own small module, apart from `web_panel_js.ts` where the script text is: loomd's server needs these
-// functions on every request, and importing them from the module that holds `PANEL_JS` would put the whole
-// authored script (and its comments) into the daemon, where only the minified file built from it
-// (`page_assets.ts`) is served.
+// Its own small module, apart from the client's code (`client/panel.ts`), for the reason it always had:
+// loomd's server needs these functions on every request, and importing the client's modules from here would
+// put the authored script -- and its prose -- into the daemon, where only what the build produced
+// (`loomd/page_assets.json`) is served.
+//
+// WHAT LEFT THIS FILE WITH THE MOVE (2026-10-15), and where each job went:
+//
+//   `withoutBootLines`  the boot lines used to be MARKER TEXT inside the assembled script, and this cut
+//                       them out before the minifier ran -- because a file that declared
+//                       `var PANEL_BOOT = null` would overwrite what the page had written. The client's
+//                       code does not declare them any more: `client/boot.ts` READS them, and a read cannot
+//                       overwrite anything. There is nothing left to cut, so the function and its two
+//                       markers are gone.
+//   `stripDevOnly`      the dev-only region used to be cut out of the text per request, and the daemon had
+//                       to hold both halves to do it. It is a BUILD-TIME constant now
+//                       (`LOOM_DEV_ONLY`, `tools/page_build.ts` `defines`): the release's bytes never
+//                       contain the region, so no server can hand it out, which is the property the cut
+//                       existed for.
+//
+// What is left is what a REQUEST decides -- the two values -- and the escaping that keeps the value from
+// ending the script element it is written into.
 
 /**
- * THE LINE THE FIRST PAINT IS WRITTEN INTO, spelled once here and once in the script (`web_panel_js.ts`).
- *
- * The script carries a default of `null` so that it is still valid JavaScript when nothing wrote the line:
- * the fake-DOM tests run it straight out of its module. A SERVED file does not carry it
- * (`withoutBootLines`): the page writes the real value ahead of the file (`panelBootLine`).
+ * THE LINE THE FIRST PAINT IS WRITTEN INTO, spelled once here and once in the client (`client/boot.ts`,
+ * which reads it). The two spellings are a contract, and `tests/loomd_page_assets_test.ts` serves a page
+ * and reads the line back out of it.
  */
 const PANEL_BOOT = "var PANEL_BOOT = null;";
 
@@ -47,9 +62,9 @@ function scriptSafeJson(value: unknown): string {
     .replaceAll("\u2029", "\\u2029");
 }
 /**
- * THE LINE THE MODEL STATE IS WRITTEN INTO, and the marker is the same trick PANEL_BOOT uses: a line inside
- * the script (not a second script tag, which `tests/web_test.ts` counts) whose default of `null` means the
- * page is still valid JavaScript when nothing replaced it.
+ * THE LINE THE MODEL STATE IS WRITTEN INTO, and the marker is the same trick PANEL_BOOT uses: a line the
+ * document carries ahead of the page's file (`tests/web_test.ts` counts script tags, so it is a line and
+ * not a second element), which `client/boot.ts` reads.
  */
 const PROVIDER_BOOT = "var PROVIDER_BOOT = null;";
 
@@ -70,81 +85,26 @@ const PROVIDER_BOOT = "var PROVIDER_BOOT = null;";
  *
  * THE ESCAPING IS THE SAME THREE CHARACTERS as the panel's, and for the same reason: a `baseUrl` or a
  * `keyEnv` is typed by a person, and `<` and the two line separators can end the script or the parse from
- * inside a JSON string. Throws when the marker is absent, rather than returning the page unchanged: a silent
- * no-op here is a page whose sheet never opens itself, with nothing on screen to say so.
+ * a JSON string.
  */
-export function embedProviderBoot(page: string, state: unknown): string {
-  if (!page.includes(PROVIDER_BOOT)) {
-    throw new Error(
-      "embedProviderBoot: this page has no provider boot line, so the empty state could not open itself",
-    );
-  }
-  return page.replace(PROVIDER_BOOT, () => providerBootLine(state));
-}
-
-/** The text of the model's boot line with its state in it, escaped the way the panel's is. */
 export function providerBootLine(state: unknown): string {
   return "var PROVIDER_BOOT = " + scriptSafeJson(state) + ";";
 }
 
 /**
- * A page script WITHOUT its two boot lines, for the build that minifies it into a served file.
+ * THE SAME LINE, PUT IN FRONT OF SCRIPT TEXT THAT CAME FROM SOMEWHERE ELSE, and it is for the RIGS.
  *
- * A served file is the same bytes for every request, so the per-request rows and model state cannot be in
- * it: they arrive in a small script of their own ahead of it (`loomd/page_assets.ts`), as global `var`s the
- * file reads. The `null` defaults stay in the source for the one case where nothing writes them - the
- * script run straight out of its module, as the fake-DOM tests do - and are dropped here, because a
- * `var X = null` in the file would overwrite what the page wrote before it. Throws when a marker is
- * absent: a file that kept one would paint an empty panel with nothing to say why.
+ * A page's document writes the line before the page's file, so a fake-DOM rig that runs the page's bytes
+ * without its document has to write it too -- and it has to go FIRST: `client/boot.ts` reads the name when
+ * the bundle's body runs, which is the top of the text it is handed.
+ *
+ * It used to REPLACE a marker line inside the string (`var PROVIDER_BOOT = null;`), which is what
+ * `withoutBootLines` did for the served file. There is no marker in the bytes any more, so prepending is
+ * the whole of it, and a rig cannot accidentally keep a stale value.
  */
-export function withoutBootLines(script: string): string {
-  for (const marker of [PANEL_BOOT, PROVIDER_BOOT]) {
-    const at = script.indexOf(marker);
-    if (at < 0) throw new Error("withoutBootLines: the script has no " + marker);
-    script = script.slice(0, at) + script.slice(at + marker.length);
-  }
-  return script;
+export function embedProviderBoot(script: string, state: unknown): string {
+  return providerBootLine(state) + "\n" + script;
 }
-/**
- * THE DEV-ONLY REGION, and the one thing that keeps a dev control out of a RELEASE.
- *
- * `PANEL_JS` is ONE string that both pages interpolate, so a control written in it is in the bytes every
- * release serves unless something takes it out. What takes it out is `stripDevOnly` below, called by
- * `loomd/routes.ts` on the page it is about to serve whenever this server has no `/close` route — so the
- * control exists exactly when the route does, and in prod neither exists at all (the route is a 404, not a
- * 403: a release's lifecycle belongs to whatever supervises it).
- *
- * MARKERS IN THE TEXT rather than a boolean carried from the server: the control below is a FUNCTION and
- * the line that adds it to the sheet, in two places, and a flag would have to reach both through something
- * this string does not have. A marker sits in each place and the cut is a property of the text.
- *
- * A HALF-CUT REGION IS A LOUD FAILURE, not a leak: an opened marker with no close throws here, so an edit
- * that loses half of one serves nothing rather than serving the control into a release.
- */
-const DEV_ONLY_OPEN = "/* loomd-dev-only */";
-const DEV_ONLY_CLOSE = "/* /loomd-dev-only */";
 
-/**
- * THE PAGE A SERVER WITH NO DEV ROUTES SERVES: `page` without every `DEV_ONLY_OPEN ... DEV_ONLY_CLOSE`
- * region. Idempotent — a page with no region in it is already the page a release serves.
- *
- * SURGERY ON THE SERVED BYTES, and that is the point: "not registered" has to be true of what the
- * browser RECEIVES, not only of what the server would answer. A control the page draws and the server
- * 404s is a button that cannot work, and the words are still in the bytes a release hands out.
- */
-export function stripDevOnly(page: string): string {
-  let kept = "";
-  let rest = page;
-  for (;;) {
-    const open = rest.indexOf(DEV_ONLY_OPEN);
-    if (open === -1) return kept + rest;
-    const close = rest.indexOf(DEV_ONLY_CLOSE, open);
-    if (close === -1) {
-      throw new Error(
-        "stripDevOnly: a dev-only region is opened and never closed, so this page cannot be cut at it",
-      );
-    }
-    kept += rest.slice(0, open);
-    rest = rest.slice(close + DEV_ONLY_CLOSE.length);
-  }
-}
+/** The marker texts, exported for the tests that read them back out of a served document. */
+export const BOOT_MARKERS = { panel: PANEL_BOOT, provider: PROVIDER_BOOT } as const;

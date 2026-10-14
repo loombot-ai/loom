@@ -82,7 +82,7 @@ export type ProviderProtocol = typeof PROVIDER_PROTOCOLS[number];
  *     a real protocol and a real provider, and it is not a model: nobody sits down to configure one.
  *
  * TWO RULES COME WITH THE SPLIT, and both belong to the page that draws the menu
- * (`loomd/web_panel_js.ts` `provProtocolNames`): an entry already saved in an EXCLUDED protocol still
+ * (`client/panel.ts` `provProtocolNames`): an entry already saved in an EXCLUDED protocol still
  * shows its own while it is being edited (a form that could not show what it is editing could not edit
  * it), and the WIZARD draws its menu from this list rather than from `PROVIDER_PROTOCOLS`, because the
  * two share one vocabulary.

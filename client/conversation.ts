@@ -1,18 +1,46 @@
-// The conversation page's script: the tab strip, the app panel, the socket, the render loop and the
-// composer. The markdown renderer is the one piece that is NOT here — it is web_markdown_js.ts,
-// interpolated below at exactly the point it used to occupy, because these two are ONE script sharing one
-// scope in the browser.
-//
-// A FRAGMENT of the page: web_page_html.ts interpolates it inside the page's single module script, after
-// PANEL_JS. A MODULE it stays, though nothing is imported any more (the parser is inlined into that same
-// script by web_parser_js.ts): strict mode, its own scope, and the module script web_test.ts requires.
-// One literal, last thing in the file, no backtick and no dollar-brace inside it beyond the one
-// interpolation named above — so a stray character can only unterminate this file, never another.
-import { MARKDOWN_JS } from "./web_markdown_js.ts";
-import { withoutImportLines } from "./web_parser_js.ts";
+// THE CONVERSATION PAGE'S SCRIPT: the tab strip, the app panel, the socket, the render loop and the
+// composer. Everything it needs from the panel, from the markdown renderer and from the vendored library
+// is an IMPORT at the top of this file now (2026-10-15, where it was one fragment interpolated after
+// `PANEL_JS` into the page's script, sharing one scope with it).
+// deno-lint-ignore-file no-var no-inner-declarations no-control-regex
+// (client/README.md: why these three are off here, and why every other rule is on.)
+import {
+  atBottom,
+  authedFetch,
+  autoGrow,
+  bar,
+  base,
+  drawPanel,
+  edited,
+  escLayer,
+  escTop,
+  HERE,
+  hiddenAtBottom,
+  hiddenY,
+  imeEnter,
+  inp,
+  keepFocus,
+  log,
+  logHideRemember,
+  onPhone,
+  panelCurrentSeen,
+  panelFirstPaint,
+  panelMenuFor,
+  panelRowsSeen,
+  readerHeight,
+  readerRestore,
+  readerScrollTo,
+  readerSettle,
+  refreshPanel,
+  saveDraft,
+  setDrawer,
+  setPanelTimer,
+  setPanelTurn,
+  syncBarSpace,
+} from "./panel.ts";
+import { NL, textNodes } from "./markdown.ts";
 
-export const PAGE_JS = String
-  .raw`// The SESSION this page IS, read off the URL rather than passed in: the server renders one PAGE for every
+// The SESSION this page IS, read off the URL rather than passed in: the server renders one PAGE for every
 // session, so the only thing that distinguishes this tab is its address.
 // HERE (the id this page is about, and "new" on the page with no session yet) is in PANEL_JS, because the
 // draft slot is keyed on it and BOTH pages key a draft. It used to be derived here as well.
@@ -220,7 +248,7 @@ async function refreshTabs() {
     if (res === null) return;
     var r = await res.json();
     if (r.ok) drawTabs(r.apps);
-  } catch (e) { /* a failed poll leaves the last good strip up, exactly as the panel does */ }
+  } catch { /* a failed poll leaves the last good strip up, exactly as the panel does */ }
 }
 // THE APP PANEL. One app at a time. A tab opens or switches to its app and does nothing else; #appclose, at
 // the top row's right end, is the one control that hides it (unified-panels (b); it only FOLDS -- the id
@@ -247,7 +275,7 @@ try {
   pendingApp = localStorage.getItem("loom.app." + HERE);
   var savedW = parseInt(localStorage.getItem("loom.appw"), 10);
   if (savedW > 0) document.body.style.setProperty("--appw", savedW + "px");
-} catch (e) { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
+} catch { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
 function appShowing() {
   return document.body.dataset.app === "on";
 }
@@ -298,7 +326,7 @@ function foldApp() {
   // as a viewer, and the agent is told someone is watching a panel nobody can see.
   try {
     localStorage.removeItem("loom.app." + HERE);
-  } catch (e) { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
+  } catch { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
 }
 function appUrl(id) {
   // Trailing slash on purpose -- /app/<id> is a 301 to /app/<id>/, and a redirect inside a frame is a
@@ -322,7 +350,7 @@ async function sayLeaving(id, why) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ why: why }),
     });
-  } catch (e) { /* a note nobody took is a reason nobody gets; the swap still has to happen */ }
+  } catch { /* a note nobody took is a reason nobody gets; the swap still has to happen */ }
 }
 // IS THE FRAME STILL WHERE THE PANEL PUT IT? The one thing this page can know about a document it cannot
 // hear from, and the question the selected tab now turns on: an app can navigate ITSELF -- a form submit
@@ -346,7 +374,7 @@ function frameIsHome(id) {
     // A location-less window is the same nothing: there is no document to have walked off. Both reads are
     // INSIDE the guard because either can be the one that throws.
     return !w.location || w.location.pathname === appUrl(id);
-  } catch (e) {
+  } catch {
     // CROSS-ORIGIN, WHICH IS ITSELF THE ANSWER.
     return false;
   }
@@ -391,7 +419,7 @@ async function openApp(id) {
   markTabs();
   try {
     localStorage.setItem("loom.app." + HERE, name);
-  } catch (e) { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
+  } catch { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
 }
 // REVEAL -- "put this in front of me". Both go through openApp, and they are kept apart because the one
 // thing a reveal must never do is close the app the human just asked for, and that is worth a name. An app
@@ -417,7 +445,7 @@ if (appGrip) {
     e.preventDefault();
     try {
       appGrip.setPointerCapture(e.pointerId);
-    } catch (err) { /* the pointer is already gone: the drag goes on uncaptured */ }
+    } catch { /* the pointer is already gone: the drag goes on uncaptured */ }
     var w = null;
     appGrip.onpointermove = (ev) => {
       // Clamped at BOTH ends, so a drag cannot leave either the app or the conversation too narrow to use
@@ -431,12 +459,14 @@ if (appGrip) {
       if (w) {
         try {
           localStorage.setItem("loom.appw", String(w));
-        } catch (err) { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
+        } catch {
+          /* no localStorage (private mode, quota, corrupt value): the page works without it */
+        }
       }
     };
   };
 }
-// keepFocus LIVES IN loomd/web_panel_js.ts, with the rest of the chrome, because the home page needs it too
+// keepFocus LIVES IN client/panel.ts, with the rest of the chrome, because the home page needs it too
 // and loads PANEL_JS alone. The controls below use it, which is the point decision 7 turns on: web.ts inlines
 // PANEL_JS and PAGE_JS into ONE module script, so a name either of them declares is visible to both.
 // (Nothing here runs on the home page -- this is PAGE_JS.)
@@ -485,7 +515,7 @@ if (appMenuBtn) {
 }
 // ESCAPE CLOSES IT and puts the caret back where it was — the composer keeps focus throughout (keepFocus),
 // so there is nothing to restore, only a menu to shut. **AND IT IS A LAYER ON THE ONE ESCAPE STACK**
-// (web_panel_js.ts, beside the drawer): escLayer and the single listener that reads it belong to PANEL_JS,
+// (client/panel.ts, beside the drawer): escLayer and the single listener that reads it belong to PANEL_JS,
 // which runs before this text in the same module script, so the stack is in place by this line. Rank 80 is
 // over the drawer (60) and under the rename dialog (100), which is exactly where this menu paints — it is at
 // the END of the body (see the markup note above) and the dialog is appended after it. The registration is
@@ -565,10 +595,10 @@ if (appOpen) appOpen.onclick = closeAppMenu;
 panelFirstPaint(HERE);
 refreshPanel(HERE);
 refreshTabs();
-panelTimer = setInterval(function () {
+setPanelTimer(setInterval(function () {
   refreshPanel(HERE);
   refreshTabs();
-}, 3000);
+}, 3000));
 // inp, log and bar are looked up in PANEL_JS, which both pages inline: one handle per element, and this page
 // (the only one with a renderer to feed) reads them from there.
 const status = document.getElementById("status");
@@ -577,7 +607,7 @@ const agentsEl = document.getElementById("agents");
 const agentCount = document.getElementById("agentcount");
 const agentCard = document.getElementById("agentcard");
 // Escape closes the card for a keyboard user, who opened it by focusing the count: blur is what closes it.
-// **NOT A LAYER ON THE STACK, AND GUARDED BY IT** (web_panel_js.ts): this takes no layer down — it gives up
+// **NOT A LAYER ON THE STACK, AND GUARDED BY IT** (client/panel.ts): this takes no layer down — it gives up
 // the caret, and the key is here at all only because the CARD is what the keyboard was on. So it asks the
 // stack first: with a layer open the press belongs to that layer, and one press still has one effect. (The
 // card itself paints under everything: it is drawn from #agents by SHELL_CSS, in the page, not over it.)
@@ -587,13 +617,6 @@ agentsEl.onkeydown = (e) => {
   agentsEl.blur();
 };
 let cardSig = "";
-// The socket sits beside the page: the page is /a/<id> and its socket /a/<id>/ws. Derived from the
-// location rather than templated in, so one PAGE serves every session at any mount.
-// No regex here: inside this template literal a backslash escape renders as a line COMMENT and eats the
-// next statement. That happened — the browser reported "Unexpected token const" two lines below the real
-// fault, exactly as the escaping skill predicts. endsWith/slice has nothing to escape.
-const p = location.pathname;
-const base = p.endsWith("/") ? p.slice(0, -1) : p;
 // SCHEME FOLLOWS THE PAGE. A ws:// socket opened from an https:// page is blocked as mixed content, so a
 // loomd behind TLS — a reverse proxy, tailscale serve, a Cloudflare tunnel, which is how you reach it from a
 // phone — would load the page and then never connect, reporting only "disconnected".
@@ -611,30 +634,29 @@ let ws = openSocket();
 status.textContent = "connecting…";
 // atBottom, and the scroll listener that keeps it current, are in PANEL_JS beside the bar whose height they
 // are about: the picker box grows into the same room, so the question is not the conversation own.
-${withoutImportLines(MARKDOWN_JS)}
 
 // ONE item, built from its payload and nothing else. Lifted out of the message handler unchanged so
 // that the only new thing below is WHEN it is called.
 function renderItem(it) {
   // CONTROL CHARACTERS AND ANSI SEQUENCES ARE NOT TEXT, and this is where they stop.
-//
-// A subprocess writes colour codes into its output (deno test is the everyday one, and any tool that
-// colours its own errors is another). A TERMINAL interprets them; a browser has no terminal to interpret them
-// with, so the page showed the raw ESC byte as a box glyph followed by its parameters -- reported by Xiaohu on
-// 2026-10-02 from a screenshot of a tool result, which is the only reason this is here and not "obvious".
-//
-// STRIPPED AT THE RENDERER, not at capture: the value the AGENT read is untouched (the transcript and the log
-// file still hold byte-for-byte what the command printed), and the surface that had nothing to show for it is
-// fixed. It is also the safer default -- in a real terminal a control sequence can move a cursor and rewrite a
-// line, which is a way to make output look like it never failed -- so nothing a process printed should reach a
-// renderer unfiltered.
-function stripControls(s) {
-  return String(s)
-    .replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "") // CSI: colour, and every cursor move
-    .replace(/\u001b.]/g, "") // OSC: window title and friends
-    .replace(/\u001b./g, "") // any other two-byte escape
-    .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ""); // the rest of C0, but NOT newline and tab
-}
+  //
+  // A subprocess writes colour codes into its output (deno test is the everyday one, and any tool that
+  // colours its own errors is another). A TERMINAL interprets them; a browser has no terminal to interpret them
+  // with, so the page showed the raw ESC byte as a box glyph followed by its parameters -- reported by Xiaohu on
+  // 2026-10-02 from a screenshot of a tool result, which is the only reason this is here and not "obvious".
+  //
+  // STRIPPED AT THE RENDERER, not at capture: the value the AGENT read is untouched (the transcript and the log
+  // file still hold byte-for-byte what the command printed), and the surface that had nothing to show for it is
+  // fixed. It is also the safer default -- in a real terminal a control sequence can move a cursor and rewrite a
+  // line, which is a way to make output look like it never failed -- so nothing a process printed should reach a
+  // renderer unfiltered.
+  function stripControls(s) {
+    return String(s)
+      .replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "") // CSI: colour, and every cursor move
+      .replace(/\u001b.]/g, "") // OSC: window title and friends
+      .replace(/\u001b./g, "") // any other two-byte escape
+      .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ""); // the rest of C0, but NOT newline and tab
+  }
   const div = document.createElement("div");
   div.className = "item " + it.kind;
   // A HARNESS notice gets its own class, so the CSS can mark it as loom speaking. The page's own greeting
@@ -648,7 +670,10 @@ function stripControls(s) {
   // AN IMAGE CANNOT CARRY THE TURN MARKER: '» ' and '···  ' are ':first-child::before' rules, and an <img> is
   // a replaced element, which draws no ::before. So an item that OPENS with a picture (a paste with no words)
   // gets an empty '.para' ahead of it for the marker to hang on. The agent lane has no marker to keep.
-  if ((it.kind === "you" || it.kind === "machine") && it.blocks.length && it.blocks[0].kind === "image") {
+  if (
+    (it.kind === "you" || it.kind === "machine") && it.blocks.length &&
+    it.blocks[0].kind === "image"
+  ) {
     const mark = document.createElement("div");
     mark.className = "para";
     inner.appendChild(mark);
@@ -1006,7 +1031,8 @@ function drawAgents(ag, st, stalled, model) {
   const n = ag.compaction ? ag.compaction.count : 0;
   agentCard.appendChild(cell(
     n
-      ? "compaction: " + rate(ag.compaction.cache) + " cache hit over " + n + (n === 1 ? " compaction" : " compactions")
+      ? "compaction: " + rate(ag.compaction.cache) + " cache hit over " + n +
+        (n === 1 ? " compaction" : " compactions")
       : "compaction: none yet",
     "compaction",
   ));
@@ -1095,12 +1121,16 @@ function remeasureComposer() {
   autoGrow();
   syncBarSpace();
   // requestAnimationFrame is missing from the DOM fake, which is why it is asked for rather than assumed.
-  if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => { autoGrow(); syncBarSpace(); });
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(() => {
+      autoGrow();
+      syncBarSpace();
+    });
+  }
 }
 
-
 // THE COMPOSER ITSELF IS NOT HERE ANY MORE (2026-10-06): the box, its growth, its draft and the IME rule
-// are in PANEL_JS (web_panel_js.ts), because BOTH pages inline that string and this one only ever reached
+// are in PANEL_JS (client/panel.ts), because BOTH pages inline that string and this one only ever reached
 // the conversation page. inp, log, bar, HERE, atBottom, autoGrow, saveDraft, edited, DRAFT and imeEnter are
 // declared there, above this text and in the same module scope. What stays here is what only a conversation
 // has -- the socket, the chips, the renderer, the app panel -- and the calls into those functions (onFrame,
@@ -1135,7 +1165,7 @@ function saveChips() {
   try {
     if (chips.length) localStorage.setItem(CHIPS, JSON.stringify(chips));
     else localStorage.removeItem(CHIPS);
-  } catch (e) { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
+  } catch { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
 }
 function drawChips() {
   if (!chipsEl) return;
@@ -1184,14 +1214,22 @@ function drawChips() {
 function attachOne(file) {
   var name = file.name || "the pasted image";
   if (chips.length + uploading >= maxImages) {
-    say(name + " was not attached: one message carries at most " + maxImages +
-      " attachments (--max-inline-imgs " + maxImages + ")");
+    say(
+      name + " was not attached: one message carries at most " + maxImages +
+        " attachments (--max-inline-imgs " + maxImages + ")",
+    );
     return;
   }
   uploading++;
   // The name travels percent-encoded: a header is bytes, and a filename with an accent would make fetch throw.
-  fetch(uploadUrl(), { method: "POST", body: file, headers: { "x-loom-name": encodeURIComponent(name) } })
-    .then(function (r) { return r.json(); })
+  fetch(uploadUrl(), {
+    method: "POST",
+    body: file,
+    headers: { "x-loom-name": encodeURIComponent(name) },
+  })
+    .then(function (r) {
+      return r.json();
+    })
     .then(function (r) {
       uploading--;
       if (!r.ok) return say(r.error);
@@ -1250,7 +1288,7 @@ try {
       return c && typeof c.id === "string" && typeof c.name === "string";
     });
   }
-} catch (e) { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
+} catch { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
 drawChips();
 function send() {
   const text = inp.value.trim();
@@ -1259,7 +1297,11 @@ function send() {
   if (!text && !chips.length) return;
   if (uploading) return say("still uploading a paste -- send again in a moment");
   const frame = { type: "send", text };
-  if (chips.length) frame.uploads = chips.map(function (c) { return c.id; });
+  if (chips.length) {
+    frame.uploads = chips.map(function (c) {
+      return c.id;
+    });
+  }
   // EVERY send, chips or none: a refusal restores THIS message's chips, and one set only by a send with
   // chips handed a refused words-only send the pictures of an earlier message that had already gone.
   lastSent = { text: text, chips: chips };
@@ -1301,7 +1343,7 @@ function killRange(from, to) {
   var undoable = false;
   try {
     undoable = document.execCommand("delete");
-  } catch (err) {
+  } catch {
     undoable = false;
   }
   if (!undoable) inp.setRangeText("", from, to, "end");
@@ -1331,7 +1373,11 @@ inp.onkeydown = (e) => {
   // now (imeEnter, PANEL_JS): both composer boxes need it, and a copy here is how this page came to
   // disagree with the picker page about what Enter means.
   if (imeEnter(e)) return;
-  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); return; }
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    send();
+    return;
+  }
   // Case-folded so Ctrl-Shift-W kills too (the key is "W" then); Cmd and Alt are left to the browser, so
   // Cmd-W still closes the tab on macOS.
   var k = typeof e.key === "string" ? e.key.toLowerCase() : "";
@@ -1339,12 +1385,15 @@ inp.onkeydown = (e) => {
   e.preventDefault();
   var v = inp.value, a = inp.selectionStart, b = inp.selectionEnd;
   // A SELECTION is what the user pointed at: kill exactly that and nothing around it.
-  if (a !== b) { killRange(a, b); return; }
+  if (a !== b) {
+    killRange(a, b);
+    return;
+  }
   var start = k === "w" ? wordStart(v, a) : lineStart(v, a);
   // Already at the start: do nothing at all, and in particular do not send.
   if (start < a) killRange(start, a);
 };
-// INTERRUPT lives in this session's ⋯ menu in the list (web_panel_js.ts turnStopButton) since
+// INTERRUPT lives in this session's ⋯ menu in the list (client/panel.ts turnStopButton) since
 // 2026-09-29, when the composer's stop button went to give the input its width. This page lends the panel
 // its socket for it: busy is the last frame's (cleared by onClose), and the interrupt goes by sendNow, so an
 // open socket or nothing. On a phone the drawer closes, so the turn you stopped is what you see; on a
@@ -1355,9 +1404,11 @@ function setTurnBusy(b) {
   turnBusy = b;
   // Redrawn only when this session's menu is OPEN: otherwise the item is not on screen, and the next open
   // draws it from turnBusy anyway.
-  if (panelMenuFor !== null && panelMenuFor === panelCurrentSeen) drawPanel(panelRowsSeen, panelCurrentSeen);
+  if (panelMenuFor !== null && panelMenuFor === panelCurrentSeen) {
+    drawPanel(panelRowsSeen, panelCurrentSeen);
+  }
 }
-panelTurn = {
+setPanelTurn({
   busy: function () {
     return turnBusy;
   },
@@ -1366,4 +1417,4 @@ panelTurn = {
     if (onPhone()) setDrawer(false);
     else inp.focus();
   },
-};`;
+});

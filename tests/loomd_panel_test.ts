@@ -5,7 +5,7 @@
 // DOM, which is the only way a unit test can say anything about a page — and the real browser check that
 // went with this change is recorded in the commit message, because Playwright is not part of the suite.
 import { assert, assertEquals, assertNotEquals, assertStringIncludes } from "@std/assert";
-import { PAGE, PANEL_CSS, PANEL_JS } from "../loomd/web.ts";
+import { PAGE, PANEL_CSS } from "../loomd/web.ts";
 import { homePage } from "../loomd/home_page.ts";
 import { parseLoomdArgv, serveRegistry, sessionOptionsFor } from "../loomd/serve.ts";
 import { Registry } from "../loomd/registry.ts";
@@ -13,7 +13,7 @@ import { join } from "@std/path";
 import { appendSession, readName } from "../loom/sessions.ts";
 import { existsSync } from "@std/fs";
 import { AUTH, sessionCookie } from "./authed.ts";
-import { servedScript } from "./page_script.ts";
+import { HOME_JS, PANEL_JS, servedScript, SESSION_JS } from "./page_script.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { clearProviderRegistry, writeConfig } from "../loom/providers/config.ts";
 
@@ -76,7 +76,7 @@ function fakeDom() {
     /** Attributes, because the collapse is one attribute on the panel and aria-expanded is another. */
     setAttribute: (k: string, v: string) => void;
     getAttribute: (k: string) => string | null;
-    /** On <body>: where the list's drawer and column state live (`web_panel_js.ts`), as in the real DOM. */
+    /** On <body>: where the list's drawer and column state live (`client/panel.ts`), as in the real DOM. */
     dataset: Record<string, string>;
     /**
      * What a browser would answer for this element's box, and ZERO unless a test sets it. Nothing here is
@@ -101,7 +101,7 @@ function fakeDom() {
     // copy every poll. A fake that cannot reproduce that could not have caught it.
     let own = "";
     // `href` IS AN ATTRIBUTE IN A REAL DOM: assigning the property sets the content attribute, and the
-    // panel's link walk reads that attribute back (`getAttribute("href")`, web_panel_js.ts) to tell "you chose
+    // panel's link walk reads that attribute back (`getAttribute("href")`, client/panel.ts) to tell "you chose
     // a workspace" from "you pressed the row's dots". A plain field would make the walk find nothing and the
     // drawer never close -- which is what the test below found.
     let hrefValue = "";
@@ -850,7 +850,9 @@ function runHome(
     });
   };
   const location = { pathname: "/", href: "" };
-  const script = HOME.match(/<script>([\s\S]*?)<\/script>/)![1];
+  // THE PAGE'S BYTES, from the bundler: the document carries an empty script element and a `src`
+  // (`loomd/page_assets.ts`), so there is nothing in `HOME` to run.
+  const script = HOME_JS;
   // ONE EVALUATION OF THE PAGE A BROWSER IS SERVED. The panel's chrome resolves addEventListener and
   // setTimeout from Deno's own globals, exactly as the tests above do; everything the picker itself
   // reaches for is handed in, including scrollTo -- which syncBarSpace calls, because the box grows into the
@@ -1013,7 +1015,7 @@ Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR and S
   // that keeps refusing it.
   //
   // **THIS IS THE CASE WHERE THERE IS NOTHING TO SIGN WITH** (2026-10-06). A 401 is no longer a logout: the
-  // panel renews the session with the device key this browser holds (loomd/device_session_js.ts) and stays
+  // panel renews the session with the device key this browser holds (client/device.ts) and stays
   // where it is. The door is what is left when that is impossible, and this browser holds no key at all -
   // the empty device store passed below is what makes that the case under test rather than a guess about
   // Deno's own indexedDB global. The device case and the refused case are the three tests at the end of
@@ -1250,19 +1252,26 @@ Deno.test("panel: PANEL_JS alone is a working list — ☰ works the drawer, and
   // scrim, the link walk, Esc -- has to live in the panel's script. This used to be the BANNER's test: the
   // banner was the home page's only way into the list, and this is the control that replaced it on BOTH pages.
   //
-  // WOULD BREAK: the chrome left behind in web_page_js.ts (nothing here would fire -- this runs PANEL_JS
+  // WOULD BREAK: the chrome left behind in client/conversation.ts (nothing here would fire -- this runs PANEL_JS
   // alone); a control that does not write body data-drawer (the CSS never uncovers the drawer); aria-expanded
   // or the label not following the state (drawn but not announced); the scrim, the link walk or Esc dropped,
   // which is a drawer you cannot get out of.
   //
   // AND IT REACHES FOR NOTHING ONLY THE CONVERSATION HAS: the app panel's frame, its tab strip and #where
   // are on one page only, and this string loads on three (both of the pages in this file, and /settings).
-  for (const id of ["app", "appframe", "tabs", "where", "appclose"]) {
+  // QUOTE-AGNOSTIC ON PURPOSE: the check is about the NAME being reached for, not about how it is spelled,
+  // and the old form (a double-quoted substring) passed for a while because the source happened to use
+  // single quotes at one place and double at another.
+  for (const id of ["app", "appframe", "tabs", "appclose"]) {
     assert(
-      !PANEL_JS.includes('"' + id + '"'),
+      !new RegExp("['\"]" + id + "['\"]").test(PANEL_JS),
       "PANEL_JS must not reach for #" + id + ", which only the conversation page has",
     );
   }
+  // `where` IS NOT IN THAT LIST, and it is not an oversight: the panel DRAWS that line (`drawPanelWhere`,
+  // the phone's 'session · name' row), so the panel names the element on every page and returns early where
+  // the markup has none. What makes loading the panel alone safe is therefore NOT that the name is absent --
+  // it is the run below, over a DOM with no #where in it at all.
   // THE BOX IS THE EXCEPTION, AND IT IS THE POINT (2026-10-06). #in and the bar it sits in are on BOTH pages
   // that have a composer, so the behaviour they need -- the growth, the draft, the IME rule -- used to be
   // written into PAGE_JS, which the picker page never loads: Xiaohu reported a box on / that did not grow
@@ -1279,8 +1288,11 @@ Deno.test("panel: PANEL_JS alone is a working list — ☰ works the drawer, and
   }
   // ONE IMPLEMENTATION: the composer appears once in the page the conversation is served, so a copy left
   // behind in PAGE_JS fails here rather than drifting quietly.
+  // OVER THE PAGE'S WHOLE SCRIPT, which is the bundled file now rather than the document's own text: the
+  // question is whether the conversation page ends up with ONE implementation, and it is the same one the
+  // picker page loads.
   assertEquals(
-    PAGE.split("function autoGrow(").length - 1,
+    SESSION_JS.split("function autoGrow(").length - 1,
     1,
     "one autoGrow in the whole page script",
   );
@@ -1645,7 +1657,7 @@ function control(getRow: () => ActEl, label: string) {
  * naming neither the row nor the reason.
  *
  * THE IDENTITY IS ON THE NODE: every control in a row carries `data-focus="<session id> …"`
- * (`web_panel_js.ts`), and the ⋯ trigger's is `"<id> dots"`. No redraw and no reordering can move that.
+ * (`client/panel.ts`), and the ⋯ trigger's is `"<id> dots"`. No redraw and no reordering can move that.
  *
  * It fails LOUD when no row carries the id: which id was asked for, and which ids the panel IS showing.
  */
@@ -1693,7 +1705,7 @@ function offeredInMenu(getRow: () => ActEl): string {
  * WAIT FOR THE EFFECT, NOT FOR THE CLOCK (2026-10-09).
  *
  * `onclick` CANNOT be awaited for the panel's round trip: the shipped handler calls `runPanelVerb(...)`
- * and drops its promise (`loomd/web_panel_js.ts:504`), so a press is followed by a fixed `setTimeout(…, 80)`
+ * and drops its promise (`client/panel.ts:504`), so a press is followed by a fixed `setTimeout(…, 80)`
  * and the verdict becomes a measurement of THIS MACHINE. MEASURED by putting that constant back to 0: this
  * test fails at `and the page whose agent it was returns to the picker` in 95ms, on an otherwise idle
  * machine — the same failure the card saw about one run in fifteen. Stopping an agent and deleting a
@@ -2019,7 +2031,7 @@ Deno.test("panel: stopping grays its own control, and goes back to the picker on
     assertEquals(mid.disabled, true, "and cannot be pressed again while it happens");
     await pending;
     // WAIT FOR THE EFFECT, NOT FOR THE CLOCK — the same rule as `until` above, and the second half of this
-    // card's red. `onclick` CANNOT be awaited: `web_panel_js.ts:504` calls `runPanelVerb(verb, w)` and DROPS
+    // card's red. `onclick` CANNOT be awaited: `client/panel.ts:504` calls `runPanelVerb(verb, w)` and DROPS
     // its promise, so the press returns at the handler's first `await` and the fixed 80ms that used to be
     // here measured THIS MACHINE. MEASURED 2026-10-09, whole-file runs eight at a time: press-to-message
     // 26/35/104ms (min/median/max of 48) — 80ms reds about three runs in sixty-four, at the assertion below.
@@ -2240,9 +2252,9 @@ Deno.test("panel: a session's NAME cannot close the script tag or break the pars
  * list for good); the drawer rules outside theirs (a desktop column disappears); #scrim shown at every width.
  */
 Deno.test("the parser's route is GONE, and the page carries its parser instead", async () => {
-  // The route existed for exactly ONE caller: the page's own module import. The parser is inlined into the
-  // page's script at assembly time now (loomd/web_parser_js.ts), so a request for /markdown/parse.js is a
-  // request the page no longer makes -- and a 200 here would be a parser nobody asked for. The record is
+  // The route existed for exactly ONE caller: the page's own module import. The parser is an import the
+  // BUILD inlines into the page's one script now (`client/markdown.ts` imports it, and
+  // `tools/page_build.ts` bundles it), so a request for /markdown/parse.js is a request the page no longer makes -- and a 200 here would be a parser nobody asked for. The record is
   // tracking:page-dies-silently-when-a-request-fails.
   const dir = await Deno.makeTempDir({ prefix: "loomd-mdroute-" });
   const reg = new Registry({
@@ -2264,9 +2276,17 @@ Deno.test("the parser's route is GONE, and the page carries its parser instead",
     assertEquals(res.status, 404, "the route went with the module it served");
     // THE PAGE IS THE OTHER HALF OF IT: the parser's own functions are in the page's script, and no import
     // statement is left anywhere in it. web_test.ts owns the byte-level version of this.
-    assertStringIncludes(PAGE, "function parseInline(");
-    assertStringIncludes(PAGE, "function plainText(");
-    assert(!PAGE.includes('from "/markdown/parse.js"'), "nothing imports the parser any more");
+    // THE PAGE IS THE OTHER HALF OF IT, and the page's parser is now IN its one bundled file: the
+    // assertions are over the session page's bytes (`tests/page_script.ts`), and `tests/web_test.ts` owns
+    // the same property stated over the SERVED script element.
+    // `parse` and the `parseInline` it calls: `plainText` is exported by the parser for the CLI's renderer
+    // and the file viewer, is called by NO page, and the bundler drops what nothing reaches.
+    assertStringIncludes(SESSION_JS, "function parseInline(");
+    assertStringIncludes(SESSION_JS, "function parse(");
+    assert(
+      !SESSION_JS.includes('from "/markdown/parse.js"'),
+      "nothing imports the parser any more",
+    );
   } finally {
     await srv.shutdown();
     await Deno.remove(dir, { recursive: true });
@@ -2606,7 +2626,7 @@ Deno.test("panel: Escape closes only the TOP layer — the drawer stays open und
   // shown. After: drawer "open", dialog still shown — and with the dialog gone, the same press closes the
   // drawer, which is where the person was standing.
   //
-  // THE RULE, and there is now ONE place that says it (escLayers, web_panel_js.ts): a press reaches the
+  // THE RULE, and there is now ONE place that says it (escLayers, client/panel.ts): a press reaches the
   // TOPMOST open layer and NOTHING BELOW IT. The dialog REFUSES the key — the edit it holds is stored
   // nowhere, so Save and Cancel are the two ways out — and a layer that refuses still TAKES the press,
   // because it is the top. Escaping that means the dialog passing the key down to the drawer, or a listener

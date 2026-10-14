@@ -31,7 +31,8 @@ import { existsSync } from "@std/fs";
 import { join } from "@std/path";
 import { until } from "./poll.ts";
 import { childEnv, killTree, scriptedProvider } from "./spawned.ts";
-import { PANEL_CSS, PANEL_JS } from "../loomd/web.ts";
+import { PANEL_CSS } from "../loomd/web.ts";
+import { PANEL_JS } from "./page_script.ts";
 
 /** The token every daemon here is started with, and the one the cookie is minted from. */
 

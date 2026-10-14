@@ -35,8 +35,15 @@ const ROOT = repoRoot();
 const WEB = "loomd/web.ts";
 /** Where those two types are DECLARED, and the file a type-only caller should name instead. */
 const ITEMS = "loomd/web_items.ts";
-/** The page's scripts and styles, whose graph a caller must not be dragged into to name a type. */
-const PAGE_MODULES = ["loomd/web_page_html.ts", "loomd/web_panel_js.ts", "loomd/web_panel_css.ts"];
+/**
+ * The page's documents and sheets, whose graph a caller must not be dragged into to name a type.
+ *
+ * THE SCRIPTS ARE NOT IN THIS LIST ANY MORE, and their absence is the change of 2026-10-15 rather than a
+ * loosening: the client's code is real modules under `client/`, so `loomd/web.ts` re-exports no page script
+ * at all -- there is no `PANEL_JS` here to be dragged into, and the barrel's remaining weight is the
+ * documents and the two sheets.
+ */
+const PAGE_MODULES = ["loomd/web_page_html.ts", "loomd/web_panel_css.ts", "loomd/web_shell_css.ts"];
 /** The exclusions `tools/test_changed.ts` walks with: deno.json's, plus git's own and a nested checkout. */
 const EXCLUDED = new Set([
   ...((JSON.parse(await Deno.readTextFile(join(ROOT, "deno.json"))) as { exclude?: string[] })
