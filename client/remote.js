@@ -355,7 +355,10 @@ function beat(held) {
   if (held.credential.deviceId === null || !needsRenewal(held.credential, Date.now())) return;
   if (held.renewing) return;
   held.renewing = true;
-  void renewCredential({ credential: held.credential, fetch: fetch }).then((renewed) => {
+  void renewCredential({
+    credential: held.credential,
+    fetch: (...args) => globalThis.fetch(...args),
+  }).then((renewed) => {
     held.renewing = false;
     if (!renewed.ok) {
       if (!renewed.failure.revoked) return; // unreachable: the lease in hand is used until it runs out
@@ -592,7 +595,15 @@ async function hold() {
   say("starting");
   const got = await remoteCredential({
     deviceId,
-    fetch: fetch,
+    // **`globalThis.fetch`, BOUND — NOT `fetch`, AND NOT AN ARROW THAT CALLS IT BARE.** The value below is
+    // handed to `opts.fetch` and INVOKED AS A METHOD OF ITS ARGUMENT (`opts.fetch(...)`), so the receiver
+    // becomes `opts`; WebKit refuses that outright. MEASURED IN REAL SAFARI 2026-10-14: the page came up
+    // `{"state":"no-credential","why":"the account could not be reached: Can only call Window.fetch on
+    // instances of Window"}`, i.e. the first-time flow — the one that mints the credential — could not run
+    // at all. A bare `(...args) => fetch(...args)` does NOT fix it: that calls it with a global-scope
+    // reference and `undefined` as the receiver, which WebKit refuses for the same reason. The receiver has
+    // to be the global object itself.
+    fetch: (...args) => globalThis.fetch(...args),
     store: storeFor(deviceId),
     search: location.search,
     now: Date.now(),
