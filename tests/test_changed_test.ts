@@ -331,9 +331,14 @@ Deno.test("deno.json reaches the live tests only from `test:live`, BY NAME", asy
   // `test` is untouched — no flag, because `--ignore` REPLACES the config's `exclude` (measured
   // 2026-10-13: it put `gym/harbor` back into the suite and two container-only fixtures started
   // failing type-check). The live files carry the exclusion themselves, in their names.
+  // THE COUNT IS A LITERAL BECAUSE THE OTHER FORM NEVER WORKED. Deno's task shell does not expand the
+  // `${VAR:-default}` spelling: `DENO_JOBS=${DENO_JOBS:-6}` set the variable to that literal STRING, Deno
+  // could not read it as a number, and the whole suite ran ONE FILE AT A TIME - measured 2026-10-15,
+  // `deno task check` 691 s against 226 s for the same test step invoked directly (six files: 103 s at the
+  // literal, 43 s at 6). This pins the literal, so the idiom cannot come back.
   assertEquals(
     cfg.tasks.test,
-    "deno task disk && DENO_JOBS=${DENO_JOBS:-6} deno test -A --parallel",
+    "deno task disk && DENO_JOBS=6 deno test -A --parallel",
   );
   assertStringIncludes(cfg.tasks["test:live"], "tests/live/anthropic.ts");
   assertStringIncludes(cfg.tasks["test:live"], "tests/live/openai.ts");

@@ -740,11 +740,17 @@ async function main(): Promise<number> {
   }
   if (toRun.length === 0) return 0;
   // THE RUNNER IS THE GATE'S OWN, not a second copy of it. `deno task test` is the ONE place the job
-  // count lives (`DENO_JOBS=${DENO_JOBS:-6}`, deno.json), so the inner loop and the pre-push gate run at
+  // count lives (`DENO_JOBS=6`, deno.json), so the inner loop and the pre-push gate run at
   // the same temperature. Spawning `deno test -A --parallel` here left DENO_JOBS unset, and Deno's
   // default is one job per core — 8 on this box — so the FAST lane ran hotter than the gate it is
   // meant to agree with (t20261006-065731-d2c9, t20261006-180255-535c). The SELECTION is what makes
   // this lane fast; its temperature was never meant to differ.
+  //
+  // AND THE TEMPERATURE WAS WRONG IN THE OTHER DIRECTION UNTIL 2026-10-15: the count was written
+  // `DENO_JOBS=${DENO_JOBS:-6}`, and Deno's task shell does NOT expand that spelling — it set the
+  // variable to that literal STRING, which Deno cannot read as a number, so BOTH this lane and the gate
+  // ran one file at a time. That is the 9m31s a 107-file selection cost the same night, and 691 s for
+  // `deno task check` against 226 s for the same test step invoked directly. The literal is the fix.
   //
   // NO `--` BEFORE THE FILES: `deno task test -- <file>` runs the WHOLE suite (measured 2026-10-09,
   // 2m33s and still going). `deno task test <file>` passes it through: 3 tests in 483ms.
