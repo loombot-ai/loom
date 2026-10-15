@@ -663,6 +663,13 @@ Deno.test("worker: an ordinary request is refused at the edge and never reaches 
   const page = await worker.fetch(new Request("https://" + HOST + "/d/" + ID + "/"), site);
   assertEquals(page.status, 200);
   assert((page.headers.get("content-type") ?? "").includes("text/html"));
+  // AND THE BARE FORM IS THE SAME DOCUMENT, which is the address the account links a phone to now
+  // (card t20261015-152157-drop): `/d/<id>` is the device's root, and the trailing slash is not a second
+  // shape but the same one spelled by whatever added it.
+  const bare = await worker.fetch(new Request("https://" + HOST + "/d/" + ID), site);
+  assertEquals(bare.status, 200, await bare.text());
+  assert((bare.headers.get("content-type") ?? "").includes("text/html"));
+  assertEquals(namespace.asked, [], "a page must not wake an object");
   assertEquals(namespace.asked, []);
   assertEquals(namespace.got, []);
 });
@@ -677,13 +684,14 @@ Deno.test("worker: the device id in the URL picks the object, and a URL with no 
 
   // THE ID IS IN THE PATH AND NOWHERE ELSE. A host that carries it names no device - `<id>.relay.loombot.dev`
   // has neither a DNS record nor a certificate - and the id rule refuses `%2e%2e` and a 64-byte segment
-  // here rather than at `idFromName`. A path that is not `/d/<id>/<something>` names nothing either.
+  // here rather than at `idFromName`. A path that names no device at all names nothing either. (`/d/<id>`
+  // with NO segment after it is NOT in this list any more: it is the client's own address, and the test
+  // above asserts the document it gets - card t20261015-152157-drop.)
   for (
     const url of [
       "https://" + ID + "." + HOST + "/device",
       "https://" + HOST + "/d/%2e%2e/device",
       "https://" + HOST + "/d/" + "a".repeat(64) + "/device",
-      "https://" + HOST + "/d/" + ID,
       "https://" + HOST + "/x/" + ID + "/device",
       "https://" + HOST + "/device",
     ]

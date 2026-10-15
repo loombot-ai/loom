@@ -32,8 +32,10 @@
 //      A phone that slept must not look like a phone that is working.
 //
 // AND NOT ONE INPUT FIELD, which is the design this file is now written against. A phone reaches a loomd by
-// opening `relay.loombot.dev/<device>`, being sent to its account if it holds no credential, and coming back
-// with a ticket - three steps and no typing. The box that used to be here took the laptop's relay line, and
+// opening a one-time link the account minted (three steps and no typing). THE ADDRESS CHANGED ON 2026-10-15
+// (loom-hq card t20261015-152157-drop): a phone's page is served from the account's own origin now, at
+// `/d/<device>`, by the relay's Worker - this shell is what `relay.loombot.dev/<device>` used to serve, and
+// nothing hands that address out any more. The box that used to be here took the laptop's relay line, and
 // that line holds the machine's DEVICE KEY: the one place a phone could be made to hold the machine's secret
 // was this markup. With the box gone there is nothing on this page to paste a key into and nothing here that
 // would read one if there were, which is why this is a deletion rather than a guard.

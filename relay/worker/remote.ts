@@ -2,7 +2,7 @@
 //
 // WHAT THIS FILE IS FOR. The remote client is the SAME client `loomd` serves, built from the same
 // sources (`tools/page_build.ts` `renderAssets(true)`) and committed beside this Worker as
-// `remote_assets.json`. It is served from `loombot.ai/d/<device>/...`, where the machine holding the data
+// `remote_assets.json`. It is served from `loombot.ai/d/<device>` - the ONE address a phone is linked to, the
 // is not the origin the browser is talking to -- so its requests (`/sessions`, `/close`, `/provider`, the
 // app URLs, its own hashed files) have to be carried to that machine. `assets/d/sw.js` is what carries
 // them, by asking a window that holds the tunnel (`relay/peer/sw.ts` is the precedent and this is the same
@@ -80,7 +80,7 @@ const TYPE = { js: "text/javascript; charset=utf-8", css: "text/css; charset=utf
 /** ONE REQUEST FOR THE EDGE'S CLIENT: which device, and the path below `/d/<id>`. */
 export interface ClientRoute {
   readonly id: string;
-  /** "/" for the document itself, "/assets/x.js" for a file, "/a/s1" for a page. Never a bare prefix. */
+  /** "/" for the document itself, "/assets/x.js" for a file, "/a/s1" for a page. Never empty. */
   readonly rest: string;
 }
 
@@ -91,18 +91,22 @@ export interface ClientRoute {
  * name a device -- `/d/sw.js`, `/d/`, `/d/%2e%2e/` -- is not treated as one here either: this file's own
  * worker and a URL with no id in it fall through to the relay's rules below, which is what keeps `/d/` a
  * 404 and keeps this file truthful about which device it is answering for.
+ *
+ * **ONE RULE, AND `/d/<id>` IS THE WHOLE OF IT** (2026-10-15, card t20261015-152157-drop). What follows the
+ * id is that device's - a document, a file, a conversation - and NOTHING following it is that device's own
+ * root, which is why the bare form is read as `/` here rather than refused. It used to be refused: the
+ * client had one address and it carried a trailing slash, and a phone was linked to the RELAY's host at the
+ * root path instead, which is the shape this change deletes. The account's Connect button now links to
+ * exactly `/d/<id>`, `client/remote.js` reads the id out of exactly that (its `deviceInPath`), and a person
+ * who types the address with a slash gets the same document.
  */
 export function clientRoute(pathname: string): ClientRoute | null {
   if (!pathname.startsWith(CLIENT_PREFIX)) return null;
   const below = pathname.slice(CLIENT_PREFIX.length);
   const cut = below.indexOf("/");
-  // `/d/<id>` NAMES NOTHING, and that is `routing.ts`'s own rule for a path with no device in it: the
-  // client has ONE address. Without this the picker answered both `/d/<id>` and `/d/<id>/`, and the
-  // relay's tests have always asserted the first is a 404 (measured: it was a 200 for one run).
-  if (cut === -1) return null;
-  const id = below.slice(0, cut).toLowerCase();
+  const id = (cut === -1 ? below : below.slice(0, cut)).toLowerCase();
   if (!isRoutingKey(id)) return null;
-  return { id, rest: below.slice(cut) };
+  return { id, rest: cut === -1 ? "/" : below.slice(cut) };
 }
 
 /**

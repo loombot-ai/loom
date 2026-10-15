@@ -2,8 +2,8 @@
 //
 // WHAT CHANGED, IN ONE PARAGRAPH. A phone used to be handed the machine's own line - its url, its DEVICE KEY
 // and the machine's lease - and it proved itself to the relay by deriving the same admission token the machine
-// derives. The account page now hands it something else: a ONE-TIME TICKET on a link
-// (`relay.loombot.dev/<device>?ticket=...`), which this module exchanges for a CLIENT lease that names the
+// derives. The account page hands it something else: a ONE-TIME TICKET on a link, which this module exchanges
+// for a CLIENT lease that names the
 // device, an expiry MINUTES away and this phone's own `clientId`. The device key is not in any of it, and the
 // phone never needs it: it dials with `clientLeaseProtocols(lease)` and pins the device BY ID (a hash of the
 // key, which is what `deviceId` is).
@@ -66,7 +66,16 @@ interface Answer {
   readonly message?: unknown;
 }
 
-/** The device id in the page's own path, or null: the link is `relay.loombot.dev/<device>?ticket=...`. */
+/**
+ * The device id in the page's own path, or null.
+ *
+ * THIS READS THE SHAPE OF AN ADDRESS NOTHING LINKS TO ANY MORE (2026-10-15, loom-hq card t20261015-152157-drop):
+ * the account mints `https://loombot.ai/d/<deviceId>?ticket=...`, one path rule, and a phone that opens it gets
+ * the REMOTE CLIENT's document from the relay's Worker - not this shell, which was served at
+ * `relay.loombot.dev/<device>` and is now reachable only by an address the account no longer hands out. The
+ * parser is left as it was rather than half-taught a second shape: this file serves the old page, and changing
+ * what the old page READS would only make it read a path it is never served at.
+ */
 export function deviceIdInPath(pathname: string): string | null {
   const parts = pathname.split("/").filter((part) => part !== "");
   if (parts.length !== 1) return null;

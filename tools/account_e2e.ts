@@ -132,7 +132,7 @@ try {
   console.log("=== 5. THE RENEWAL, into THIS STACK'S own lease file");
   writeConfig({
     providers: {},
-    relay: { url: "wss://relay.loombot.dev/device", deviceKey: DEVICE_KEY },
+    relay: { url: "wss://loombot.ai/d/" + id + "/device", deviceKey: DEVICE_KEY },
   }, { home: HOME });
   await writeAccount({ origin: ORIGIN, deviceId: session.deviceId, session: session.session }, {
     home: HOME,
