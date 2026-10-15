@@ -29,9 +29,16 @@ compatibility_date = "2026-04-07"
 # `https://loombot.ai/d/<deviceId>` by the dashboard route `/d/*`, which wrangler does not manage (see
 # `README.md`). A deploy from this file therefore does NOT need this route, and deleting it is a DNS/deploy
 # decision rather than a code one: the relay's own routing never reads the host (see `routing.ts`).
-routes = [
-  { pattern = "relay.loombot.dev", custom_domain = true },
-]
+# NO CUSTOM DOMAIN (2026-10-15). This Worker used to be served at `relay.loombot.dev` as well as through
+# the zone route below, so that a device had a host of its own to dial. Both ends now reach it by PATH on the
+# ACCOUNT'S OWN host - `wss://loombot.ai/d/<deviceId>/device` for a device and `https://loombot.ai/d/<deviceId>`
+# for the phone's page - which is what makes the page and the account SAME ORIGIN, so the renewal that page makes
+# every fifteen minutes carries the account's `SameSite=Lax` cookie instead of being refused as a cross-site POST
+# (card t20261015-152157-drop). The custom domain was unbound through the API on the same day, and its DNS record
+# went with it; leaving it here would re-add it on the next deploy.
+#
+# `/d/*` on loombot.ai is a ZONE route managed in the dashboard, not by this file.
+routes = []
 
 # ONE DEVICE, ONE OBJECT, AND THE ID IS THE DEVICE ID ITSELF. `idFromName(deviceId)` is the whole routing
 # table: no index, no registry, no D1 row naming a live connection, and nothing to keep in step with a
