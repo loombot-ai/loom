@@ -82,13 +82,19 @@ rate**, and it says so.
 
 One host, one shape. A device dials, and a peer (a phone, a browser) reaches the same id:
 
-    wss://relay.loombot.dev/d/<deviceId>/device     the device's own connection, and the only path this relay reads
-    wss://relay.loombot.dev/d/<deviceId>/<anything> a peer: the path is the peer's business, not the relay's
+    wss://loombot.ai/d/<deviceId>/device     the device's own connection, and the only path this relay reads
+    wss://loombot.ai/d/<deviceId>/<anything> a peer: the path is the peer's business, not the relay's
 
-The id is in the path and not in the host because of the certificate: Universal SSL covers `loombot.dev` and
-`*.loombot.dev`, one level, so `relay.loombot.dev` is served as it is while `<deviceId>.relay.loombot.dev` would
-need a wildcard certificate that is not there. `wrangler dev` serves the same `/d/<deviceId>/...` from
-`127.0.0.1`, and the host is never read, which is what makes the local rig evidence about the deployed relay.
+**BOTH ENDS ARE ON `loombot.ai` NOW** (2026-10-15, card t20261015-152157-drop), because the account's own zone
+is where a phone's page is served from (`/d/<deviceId>` is this Worker's route there) and a page on another
+origin cannot make an authenticated renewal: the account's cookie is `SameSite=Lax`, so a cross-site POST
+carries no cookie, and the page's fifteen-minute renewal was refused as "no session" until the link moved.
+`relay.loombot.dev` is still bound as a custom domain below and nothing points at it.
+
+The id is in the path and not in the host because a route is host + path: `<deviceId>.<zone>` would want a DNS
+record, a wildcard certificate and a route per device, while the path costs one route for every device there
+will ever be. `wrangler dev` serves the same `/d/<deviceId>/...` from `127.0.0.1`, and the host is never read,
+which is what makes the local rig evidence about the deployed relay.
 The relay sends a device no name: its address is the `relay.url` it was configured with.
 
 One device socket is resident; each browser has its own socket to the same object and its own session with
@@ -111,9 +117,11 @@ uses for the device: `{"peer":"join"|"leave","id"}` from the relay and `{"peer":
 
 1. `wrangler deploy` from this directory. The first deploy creates the `RelayDevice` class from the
    `[[migrations]]` entry; it is SQLite-backed because that is the only kind the free plan can create.
-2. Nothing to add by hand: `wrangler.toml` binds `relay.loombot.dev` as a custom domain, and Cloudflare writes the
-   DNS record and the certificate.
-3. Point a device at `wss://relay.loombot.dev/d/<deviceId>/device`, where `<deviceId>` is the 32 hex digits its key
+2. Nothing to add by hand for the domain this file binds: `wrangler.toml` binds `relay.loombot.dev` as a custom
+   domain, and Cloudflare writes the DNS record and the certificate. THE PHONE AND THE MACHINE DO NOT USE IT -
+   the address both of them dial is `loombot.ai/d/*`, a route in the ACCOUNT's zone, which is created in the
+   Cloudflare dashboard and which a deploy from this directory does not touch (card t20261015-152157-drop).
+3. Point a device at `wss://loombot.ai/d/<deviceId>/device`, where `<deviceId>` is the 32 hex digits its key
    makes (`deviceIdOfKey`; it is written into `~/.loom/config.json` as `relay.url`) and watch the Worker's log for `[relay] awake` and
    `[relay] device connected`.
 

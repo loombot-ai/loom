@@ -24,6 +24,11 @@ compatibility_date = "2026-04-07"
 # deploy of this file is the whole registration: no dashboard step, nothing to remember, and no way for
 # a fresh machine to deploy a Worker that no name reaches. Universal SSL covers *.loombot.dev, which
 # is why the hostname is one level down and not two.
+# THIS DOMAIN IS STILL BOUND AND NOTHING POINTS AT IT (2026-10-15, loom-hq card t20261015-152157-drop). Both
+# ends of a tunnel are on loombot.ai - `wss://loombot.ai/d/<deviceId>/device` - and a phone's page is served at
+# `https://loombot.ai/d/<deviceId>` by the dashboard route `/d/*`, which wrangler does not manage (see
+# `README.md`). A deploy from this file therefore does NOT need this route, and deleting it is a DNS/deploy
+# decision rather than a code one: the relay's own routing never reads the host (see `routing.ts`).
 routes = [
   { pattern = "relay.loombot.dev", custom_domain = true },
 ]

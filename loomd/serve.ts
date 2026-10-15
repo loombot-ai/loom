@@ -813,7 +813,8 @@ export async function main(argv: string[]): Promise<number> {
       // THE NAME A RELAYED REQUEST CARRIES, DECLARED FROM THE CONFIG.
       //
       // A request that comes through the relay is handed to the door above with the name the PHONE typed
-      // still on it - `relay.loombot.dev` - and `auth.ts` accepts a host it has been TOLD about. The device
+      // still on it - `loombot.ai` now that a phone's page is served from the account's own origin, which is
+      // also the name this machine dials - and `auth.ts` accepts a host it has been TOLD about. The device
       // id is in the PATH (`relay/worker/routing.ts`), so no request carries a host of its own and the relay
       // sends no name to learn. Declaring what a person will actually type, from the address this machine
       // dials, keeps the two in step by construction.
