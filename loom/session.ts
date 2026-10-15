@@ -1133,6 +1133,23 @@ export class Session {
   }
 
   /**
+   * ADOPT A NEW WINDOW WHEN THE MODEL UNDER THIS SESSION CHANGES (Xiaohu, 2026-10-15).
+   *
+   * The window lives beside the MODEL in the config entry, so it can change under a running session.
+   * loomd already hands the new `maxContext` to every worker at its next turn (`adoptModelAtNextTurn`),
+   * and until this method existed the session kept the number it was OPENED with - so the status row
+   * drew `ctx <used>/<old window>` while compaction ran inside the new one: two windows in one session,
+   * and neither renderer said so. Read here, by the same code that hands it down, so the two cannot
+   * disagree.
+   *
+   * WHAT THIS DOES NOT COVER: editing a model entry with no model switch at all. Nothing observes that,
+   * and a session keeps what it opened with - which is why a new session is still the answer there.
+   */
+  adoptContextLimit(maxContext: number): void {
+    this.opts.maxContext = maxContext;
+  }
+
+  /**
    * Every connected server's NAME, whoever owns it — for the status row (`main.ts`) and `loomd`'s
    * registry, neither of which knows about workers.
    *

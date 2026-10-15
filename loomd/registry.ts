@@ -902,6 +902,11 @@ export class Registry {
     const given = this.opts.sessionOptions({ id: sess.id, path: sess.path, model: sess.model });
     const root = sess.agent?.rollout?.root;
     if (root) this.handModelTo(root, given);
+    // AND THE SESSION OWN NUMBER FOLLOWS THE WORKERS. The state frame draws
+    // `ctx <used>/<Session.contextLimit>` (loomd/routes.ts), which is the window the session was
+    // OPENED with; the workers above were just told the new one. Without this line the header and the
+    // compaction side disagree for the rest of the session (Xiaohu, 2026-10-15).
+    sess.agent?.adoptContextLimit(given.maxContext);
     // THE RECORD (Xiaohu, 2026-10-11): one line in the conversation, and ONLY a record - a notice lives in
     // `notices.jsonl` beside the transcript and never in it, so the model never reads it (`loomd/notices.ts`).
     // It says WHICH boundary, because that is the whole difference between this and the settings page.

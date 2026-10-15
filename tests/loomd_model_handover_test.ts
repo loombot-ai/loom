@@ -1,6 +1,6 @@
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { dirname } from "@std/path";
-import { fixture } from "./fixtures/loomd_registry.ts";
+import { fixture, SWITCHED_MAX_CONTEXT } from "./fixtures/loomd_registry.ts";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -56,6 +56,17 @@ Deno.test("loomd: the choice reaches the running tree at its next turn, and the 
 
     // The window moving WITH the model is pinned one layer down, where a real number is visible:
     // `tests/subagent_provider_test.ts` asserts that a worker which adopted a model compacts at ITS window.
+    //
+    // AND THE SESSION NUMBER FOLLOWS THE WORKERS (Xiaohu, 2026-10-15). The state frame draws
+    // `ctx <used>/<Session.contextLimit>` from the window the session was OPENED with, so before
+    // `adoptContextLimit` the header and the compaction side disagreed for the rest of the session.
+    // The fixture gives any model-bearing session SWITCHED_MAX_CONTEXT, a number nothing else has, so
+    // this can only have come through the handover and not from the fixture default.
+    assertEquals(
+      agent.contextLimit,
+      SWITCHED_MAX_CONTEXT,
+      "the row and the workers read one window, not two",
+    );
 
     const dir = dirname(f.reg.conversationFile(f.reg.sessions.get(ws.id)!));
     const offenders: string[] = [];

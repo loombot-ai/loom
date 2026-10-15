@@ -48,6 +48,8 @@ export interface Fix {
  * the workdir from the WORKSPACE, because no caller will. And the index goes under the temp HOME, because
  * production is ~/.loom/loomd/sessions.json and no test may write a person panel.
  */
+export const SWITCHED_MAX_CONTEXT = 567_890;
+
 export async function fixture(steps?: unknown[]): Promise<Fix> {
   const root = await Deno.makeTempDir({ prefix: "loomd_disk_" });
   const home = join(root, "home");
@@ -62,7 +64,11 @@ export async function fixture(steps?: unknown[]): Promise<Fix> {
   // `start()` both ask through this one door with `{id, path, model}`. An arrow that ignored the argument
   // silently handed every session the machine default, which made a handover look like a no-op.
   const sessionOptions = (o?: { id: string; path: string; model?: string }) => ({
-    maxContext: DEFAULT_MAX_CONTEXT,
+    // A SESSION THAT NAMES A MODEL GETS A WINDOW NOTHING ELSE HAS (Xiaohu, 2026-10-15). The real
+    // resolution reads it off the model ENTRY, so a fixture that returned one number for every model
+    // could not tell "the session adopted the new window" from "nothing happened". This number is
+    // deliberately not DEFAULT_MAX_CONTEXT and appears nowhere else.
+    maxContext: o?.model ? SWITCHED_MAX_CONTEXT : DEFAULT_MAX_CONTEXT,
     workdir: join(root, "not-a-workspace"),
     provider: o?.model ?? `scripted:${script}`,
     task: "",
