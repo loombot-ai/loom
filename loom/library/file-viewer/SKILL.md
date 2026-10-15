@@ -34,14 +34,29 @@ automatically."
 
 In edit mode the header holds ONLY **Save** and **Cancel** — no hint line, no Close. Save's tooltip carries
 the Cmd/Ctrl-S fact. **Close** is in view mode only. The buttons are one group (`#actions`) that wraps as a
-unit at the right, and empty header spans take no room. The path is ONE line cut at the left (the full path
-is its tooltip); the type · size · lines facts never break inside a fact, and on a wide header not at all —
-when they cannot sit beside the path they drop to the row under it, with the buttons, rather than becoming a
-thin column (only a narrow header, under 32rem, breaks them, and only after a `·`). Measured in real Chrome
-on 2026-10-01 (`~/.loom/library/loomd-page-in-real-chrome/viewerhdr2_probe.js`) in every state — view,
-read-only, edit clean and dirty, short path and long — in the 420px panel, a 1000px panel, a top-level page
-at 1280 and at 390x844: the facts are one line everywhere but the 390px long-path edit header (broken once,
-after a `·`), and the header is 45-97px where the old one reached 411px for a long read-only path.
+unit at the right, and empty header spans take no room.
+
+**THE HEADER IS TWO ROWS, AND NEVER THREE** (Xiaohu, 2026-10-15, from a phone screenshot: the fact line
+and the buttons must not take a row each, and the buttons must never be pushed onto a row of their own).
+The path takes the first row ALONE — one line, cut at the LEFT, the full path in its tooltip (`#path` is
+`flex: 1 0 100%` since 2026-10-09) — and the grey `type · size · lines` facts and the buttons share the row
+under it, the buttons right-aligned at the header's edge. A fact never breaks inside itself: the line wraps
+after a `·`, and a header under 32rem is the only place it wraps at all. Nothing becomes a thin column —
+the floor in the WIDE rule is `min-width: auto`, so the group's min-content, which is the whole nowrap
+facts line, is what holds them on one line; the floor in the NARROW (`@container (max-width: 32rem)`) rule
+is `0`, so `#meta` shrinks to what the buttons leave and the facts wrap inside it instead of pushing
+`#actions` onto a row of its own.
+
+Measured in real Chrome 155 on 2026-10-15 with
+`~/.loom/library/loomd-page-in-real-chrome/viewer_header_rig.ts` — the rig that replaced the probes this
+file used to name. Four modes (view, read-only, edit clean, edit dirty) × a short path and a 98-character
+one × the 420px panel, a 1000px panel, a top-level page at 1280 and 390x844 — 32 cells, taken either side
+of the fix: **at most TWO rows in every one of them**. The header is 85.08px on a wide header, unchanged
+by the fix, which is the control, and 85.08-88.45px in the 420px panel and at 390x844, where it had been
+90.05-136.44px in three and four bands with the buttons on a row of their own. `#actions` is unchanged in
+width (144 / 92 / 190.67px for view / read-only / edit) and still ends at the header's right edge in every
+cell. The tables are `measure-before.json` and `measure-after.json` in that directory; the arithmetic is
+in the comment on the narrow rule in `page/index.html`.
 
 PDFs and images have no edit mode. Text that cannot be edited safely is still SHOWN, with the reason where
 Edit would be: over 2 MiB (shown truncated — saving the start would delete the rest), or not valid UTF-8
@@ -138,7 +153,8 @@ saved bytes are exactly what was typed. It follows the FILE, not the mode (`wrap
 Measured in Chrome at 1280×800 and 390×844: a 400-character markdown line wraps with `scrollWidth ==
 clientWidth`, a click mid-line and typing splices into it, Cmd-Z restores it exactly, and the saved file is
 byte-identical to the editor with the same newline count; the same line in a `.ts` stays one row and
-scrolls (`viewer_wrap_probe.js`).
+scrolls. That run's probe, `viewer_wrap_probe.js`, is GONE with the directory it lived in (see Proof),
+and `viewer_header_rig.ts` measures the HEADER, not soft wrap — these are still 2026-10-09's numbers.
 
 ## After you change a file the page is showing, SHOW IT AGAIN
 
@@ -374,5 +390,11 @@ no bundle, refusals, truncation, the palette), `tests/app_viewer_edit_test.ts` (
 including the pictures a document names and the two voices of a refusal; the server against a fake bridge —
 saves, conflicts, readonly, the notice, a `#fragment` click; the page's modes against a fake DOM — including
 the scroll a `goto_anchor` makes, and that only the page that asked moves),
-and a real-Chrome session: `~/.loom/library/loomd-page-in-real-chrome/viewer_probe.js` (and
-`viewer_wrap_probe.js` for the soft wrap).
+and a real-Chrome session: `~/.loom/library/loomd-page-in-real-chrome/viewer_header_rig.ts` — a loomd
+stand-in (it takes the registration, keeps the page bytes handed over, splices `appPageSnippet()` in and
+relays both sockets) with the REAL viewer server spawned against it and `show` driven over MCP on its
+stdio, and Chrome driven over CDP; it writes one JSON object per cell and a PNG each, and the header's
+32-cell before/after tables are kept beside it. **The `viewerhdr2_probe.js` and `viewer_probe.js` this
+file used to name are GONE** — the directory had been deleted by 2026-10-15 and both paths were dead. The
+rig's README carries the traps: a `beforeunload` dialog stalls `Page.navigate`, every CDP call needs a
+deadline, and a page that connects AFTER a `show` draws a different header (`by: "ready"`, no status line).
