@@ -123,7 +123,7 @@ Deno.test("mechanical latency: a loaded machine's warm-up passes, a click routed
  */
 const SCOPE = "/app-e2e-test";
 const APP = "tally";
-/** The SHIPPED library entry: its server is what the agent mounts, its example is what the agent copies. */
+/** The SYSTEM library entry: its server is what the agent mounts, its example is what the agent copies. */
 const LIB = fromFileUrl(new URL("../loom/library/building-a-loom-app/", import.meta.url));
 const APP_MCP = join(LIB, "app_mcp.ts");
 const EXAMPLE = join(LIB, "example");

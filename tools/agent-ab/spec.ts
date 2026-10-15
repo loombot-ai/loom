@@ -10,7 +10,7 @@ export interface Edit {
   replace: string;
 }
 
-/** An arm: a loom tree (a git rev, plus an optional patch/edits) and/or a change to its shipped library. */
+/** An arm: a loom tree (a git rev, plus an optional patch/edits) and/or a change to its system library. */
 export interface ArmSpec {
   name: string;
   /** A git rev of the repo the harness lives in; archived to a private tree. Absent = the harness's own checkout. */
@@ -19,7 +19,7 @@ export interface ArmSpec {
   patch?: string;
   /** Replacements applied to the tree. Needs `tree`. */
   edits?: Edit[];
-  /** The shipped library the arm runs with: `from` (default: `<tree>/loom/library`), then a patch/edits. */
+  /** The system library the arm runs with: `from` (default: `<tree>/loom/library`), then a patch/edits. */
   library?: { from?: string; patch?: string; edits?: Edit[] };
   /** The loom command; {tree} is the arm's tree. Default: deno run -A --config {tree}/deno.json {tree}/loom/main.ts */
   command?: string[];
@@ -49,8 +49,8 @@ export interface TaskSpec {
   task: string;
   /** library: the entry folder; code: the file path. */
   target?: string;
-  /** library: "shipped" (the arm's library) or "global" (the snapshot of ~/.loom/library). */
-  root?: "shipped" | "global";
+  /** library: "system" (the arm's library) or "global" (the snapshot of ~/.loom/library). */
+  root?: "system" | "global";
   /** code: line ranges an answer must cite. */
   ranges?: [number, number][];
   /** code: a line of the target whose text in a call's result means the agent REACHED it. */
@@ -148,7 +148,7 @@ export function parseSpec(raw: unknown, dir: string, tasksFromFile?: unknown): S
     if (t.kind === "library") {
       if (!t.target) bad.push(at + "library task needs target (an entry folder)");
       t.root ??= "global";
-      if (!["shipped", "global"].includes(t.root!)) bad.push(at + "root is shipped|global");
+      if (!["system", "global"].includes(t.root!)) bad.push(at + "root is system|global");
       if (!t.grade.all?.length) bad.push(at + "library task needs grade.all");
     }
     if (t.kind === "code") {

@@ -19,7 +19,7 @@ async function codeText(spec: Spec, t: TaskSpec) {
 }
 
 async function entryText(spec: Spec, out: string, t: TaskSpec) {
-  const d = t.root === "shipped"
+  const d = t.root === "system"
     ? join(out, "arms", spec.arms[0].name, "library", t.target!)
     : join(out, "snapshot", ".loom", "library", t.target!);
   let s = "";

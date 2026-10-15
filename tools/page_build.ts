@@ -27,7 +27,7 @@
 // identifier mangling -- which is what the names cost, and it is 1% rather than 14%.
 //
 // LIVES IN tools/, NOT loomd/, because esbuild is a BUILD_ONLY import (`tools/package.ts`): nothing under
-// `loom/`, `loomd/` or `relay/` may import it, and the shipped tree is asserted free of it.
+// `loom/`, `loomd/` or `relay/` may import it, and the system tree is asserted free of it.
 import * as esbuild from "esbuild";
 import { PAGE } from "../loomd/web_page_html.ts";
 import { homePage } from "../loomd/home_page.ts";

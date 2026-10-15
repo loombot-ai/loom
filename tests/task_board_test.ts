@@ -1,4 +1,4 @@
-// The SHIPPED task board (loom/library/task-board/tasks.ts), as a unit. tests/library_test.ts pins the
+// The SYSTEM task board (loom/library/task-board/tasks.ts), as a unit. tests/library_test.ts pins the
 // library's prompt section; this pins the ENTRY's behaviour, because the entry travels inside the
 // release artifact and is what a stranger gets.
 //
@@ -170,7 +170,7 @@ Deno.test("task board: create writes ONE file into open/, and the state is the F
       title: "Ship the task board!",
       why: WHY,
       acceptance: ["five verbs and no sixth", "two concurrent claims have exactly one winner"],
-      source: { who: "Xiaohu", words: "the board should live in the shipped library" },
+      source: { who: "Xiaohu", words: "the board should live in the system library" },
       links: ["loom/library/task-board/SKILL.md"],
     });
     assertEquals(rec.state, "open");
@@ -743,7 +743,7 @@ Deno.test("task board: a criterion holding an embedded '## ' line survives the r
 Deno.test("task board: an entry keeps its own marker, and a new record is fmt-clean", async () => {
   await withBoard(async (dir) => {
     const acceptance = [
-      "- **The shipped root stays READ-ONLY.** An agent must never write the tree it was shipped with.",
+      "- **The system root stays READ-ONLY.** An agent must never write the tree it was shipped with.",
       "## SEQUENCING comes FIRST\nand the line under it is the point",
       "1. **ONE LIBRARY**, as a document numbers it\n   with its own continuation",
       "a plain criterion",
@@ -1342,7 +1342,7 @@ Deno.test("task board: a record written before the field existed reads as EMPTY,
 // reaching THIS repo's `tasks.ts` through `LOOM_SRC` (the road the guards that repository already has take
 // to `loom/main.ts`), and failing loudly when it cannot find a checkout.
 //
-// NOTHING THE SHIPPED BOARD PROMISES IS LEFT UNGUARDED: every other test in this file builds the board it
+// NOTHING THE SYSTEM BOARD PROMISES IS LEFT UNGUARDED: every other test in this file builds the board it
 // asserts about, so what the format accepts, refuses and writes is pinned here, on trees a test owns.
 
 // ── what help PRINTS, and the field names it prints ─────────────────────────────────────────────────

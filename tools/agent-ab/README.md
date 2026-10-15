@@ -42,7 +42,7 @@ pass table, and the total.
 
 Every trial gets its own HOME holding a COPY of the setup-time snapshot of `~/.loom/library`, its own workdir
 (fixtures for a file task; a DETACHED worktree at the pinned commit for a code task, removed after, its diff kept
-as `work.diff`), its own copy of the arm's shipped library passed as `--library` (which IS the trial's user
+as `work.diff`), its own copy of the arm's system library passed as `--library` (which IS the trial's user
 library - writable, and the only one it has, so `--no-global-update` is gone and the isolation it bought
 survives as a replacement),
 `--task-ttl`, and a cleared environment: PATH, HOME, TMPDIR, DENO_DIR (the real cache) and the AWS keys. Folder
@@ -70,7 +70,7 @@ folder. `parseSpec` reports every problem at once.
 
 **Tasks** — `{id, kind, task, grade}` plus, by kind:
 
-- `library`: `target` (entry folder), `root` `shipped` (the arm's library) or `global` (the snapshot);
+- `library`: `target` (entry folder), `root` `system` (the arm's library) or `global` (the snapshot);
   `grade.all` regexes over the answer (case-insensitive, dot matches newline).
 - `code`: `target` (file path), `ranges` `[[a, b]]`, `anchor` (a line of the target: a call whose result
   shows it REACHED the target), `grade.all`.

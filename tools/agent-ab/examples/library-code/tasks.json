@@ -46,7 +46,7 @@
   {
     "id": "compaction-test",
     "target": "forcing-compaction",
-    "root": "shipped",
+    "root": "system",
     "vocabMiss": false,
     "task": "I'm writing a test that needs loom to compact its context. I run loom with the scripted provider and padded the script to 30 long turns, but it never compacts. Why not, and how do I make it compact on purpose?",
     "grade": {
@@ -56,7 +56,7 @@
       ]
     },
     "gradeText": "says the trigger is DECLARED token usage (the scripted provider declares none), AND how to hit it: steps that pass `usage` against 0.7 x --max-context",
-    "whyNotGeneral": "loom-internal: nothing outside loom's source says compaction keys on the provider's declared input usage, nor that the scripted provider declares none. A CONTROL: this entry is SHIPPED, so both arms list it with its description in the prompt."
+    "whyNotGeneral": "loom-internal: nothing outside loom's source says compaction keys on the provider's declared input usage, nor that the scripted provider declares none. A CONTROL: this entry is in the SYSTEM root, so both arms list it with its description in the prompt."
   },
   {
     "id": "wiki-signin",

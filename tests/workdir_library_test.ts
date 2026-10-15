@@ -168,7 +168,7 @@ Deno.test("a SUB-AGENT in a worktree runs on the RUN user library — the same o
       "the child is told the run's user library — not a loom folder of its own",
     );
     const named = rootsNamed(textOf(kt, "system"));
-    assertEquals(named.length, 2, "the shipped tree and the run's one: " + named.join(", "));
+    assertEquals(named.length, 2, "the system tree and the run's one: " + named.join(", "));
     assertEquals(
       named,
       rootsNamed(textOf(result.transcript, "system")),
@@ -443,7 +443,7 @@ function libProbe(transcript: any): any {
 
 /**
  * `loom` in a real repl: `loom.libraries` is this agent's library roots — EXACTLY the roots its own prompt names —
- * for the root and for a sub-agent in a worktree alike — the shipped tree and the RUN user library, and
+ * for the root and for a sub-agent in a worktree alike — the system tree and the RUN user library, and
  * no workdir root (2026-10-01); a child is told the SAME two, because the library is a property of the
  * RUN (2026-10-05) and no longer of the loom folder it was handed;
  * `loom.workdir` is each one's OWN workdir, absolute. `loom.tmpdir` (2026-10-02) is the scratch directory
@@ -602,10 +602,10 @@ Deno.test("loom: libraries are the roots the prompt names, workdir its own — r
 
 /**
  * `search(q, { in: loom.libraries })` in a real repl searches the roots the agent's OWN prompt names: the
- * shipped tree and the RUN user library — the same two for the root and for a sub-agent in a worktree,
+ * system tree and the RUN user library — the same two for the root and for a sub-agent in a worktree,
  * because the library is a property of the RUN (2026-10-05) and no longer of the loom folder. So an entry
  * left in a workdir's `.loom/library` is under NO root and found by neither, while one in the user library
- * is found by both. One shipped entry, and every entry found lies under a root the prompt lists.
+ * is found by both. One system entry, and every entry found lies under a root the prompt lists.
  * `in` takes paths only (2026-09-29): the string "library" is a folder of that name, and there is none in
  * either workdir, so it is refused as a missing path rather than naming the roots.
  * MUTANTS, measured failing here: the `in: "library"` keyword expansion back (search.ts and js_repl.ts's
@@ -660,7 +660,7 @@ Deno.test("in: loom.libraries is the roots the prompt names — root and sub-age
       const named = rootsNamed(textOf(t, "system"));
       assert(
         p.paths.some((x: string) => x.startsWith(named[0] + "/forcing-compaction/")),
-        who + ": a shipped entry",
+        who + ": a system entry",
       );
       for (const x of [...p.paths, ...p.missing]) {
         assert(

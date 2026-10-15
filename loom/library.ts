@@ -2,7 +2,7 @@
 //
 // The harness does almost nothing here. There are TWO roots, each an entry in its own right:
 //
-//   <shipped>/SKILL.md         loom's own, or ASD's CANDIDATE — addressed by path, never copied
+//   <system>/SKILL.md          loom's own, or ASD's CANDIDATE — addressed by path, never copied
 //   ~/.loom/library/SKILL.md   the user's, across every workdir. Starts EMPTY.
 //
 // **A THIRD DEFAULT ROOT — `<workdir>/.loom/library` — was deleted on 2026-10-01** (Xiaohu; the spec is
@@ -13,7 +13,7 @@
 // GITIGNORES `.loom/` entirely.
 //
 // **THE USER LIBRARY IS THE ONE WRITABLE ROOT, AND `--library` NAMES IT** (Xiaohu, 2026-10-05). There
-// are two roots and no third: the SHIPPED tree, which is read-only and is never what a flag points at,
+// are two roots and no third: the SYSTEM tree, which is read-only and is never what a flag points at,
 // and the USER library, which every run is told to write to and which is `~/.loom/library` unless
 // `--library PATH` says otherwise. Naming one REPLACES the default rather than stacking another root
 // beside it - ONE user library at a time - and that is what an isolated run is now made of:
@@ -51,7 +51,7 @@
 // **SKILLS AND MEMORY ARE ONE MECHANISM**, which is why the module and the tree are both called a LIBRARY:
 // a name that separates them says something untrue about what they are.
 //
-// **The shipped tree is READ WHERE IT LIES.** A copy under `~/.loom/library` would be a machine-global
+// **The system tree is READ WHERE IT LIES.** A copy under `~/.loom/library` would be a machine-global
 // mutable directory in the middle of a prompt-optimization loop. Two consequences, and the second is the
 // one that matters most:
 //
@@ -61,7 +61,7 @@
 //     could not evaluate two libraries at once on one machine at any level of care.
 //
 // Passing the path removes both: each rollout points at its own tree, nothing is shared, and editing
-// `loom/library/` takes effect on the next run. What it costs is that the shipped tree is only as
+// `loom/library/` takes effect on the next run. What it costs is that the system tree is only as
 // readable as the sandbox allows — so whoever spawns a repl must grant it (`readAlso` in `rollout.ts`),
 // or the prompt would name a root the agent cannot open, which is the one failure this file exists to
 // prevent.
@@ -81,7 +81,7 @@ import { join, resolve } from "@std/path";
 import { rootPath } from "./root.ts";
 
 const DIR = ".loom/library";
-/** A tree's own entry, pasted (shipped) or named (the other two). A tree explains itself as a SKILL. */
+/** A tree's own entry, pasted (the system tree) or named (the other two). A tree explains itself as a SKILL. */
 const ROOT = "SKILL.md";
 /**
  * The file names an entry may use, in the order tried.
@@ -102,7 +102,7 @@ const ENTRY_FILES = [ROOT, "MEMORY.md"] as const;
 const DEFAULT_USER_LIBRARY_NOTE = "~/.loom/library";
 
 /**
- * The shipped tree, as it lies in THIS build — the default for `--library`.
+ * The system tree, as it lies in THIS build — the default for `--library`.
  *
  * It lives under `loom/` so it travels with the code: `deno install` reads it in place and the Harbor
  * adapter uploads that directory, so a container needs no separate seeding step. Nothing copies it.
@@ -186,7 +186,7 @@ function frontMatter(body: string): { name?: string; description?: string } {
 /**
  * The skills DIRECTLY under `dir` — a folder IS a skill exactly when it holds a `SKILL.md`.
  *
- * The root itself is excluded by starting one level down: the shipped root is already pasted into the
+ * The root itself is excluded by starting one level down: the system root is already pasted into the
  * prompt, and what the agent needs from this is the CHILDREN it has not been told about.
  *
  * **Depth 1, deliberately — it used to walk the whole tree.** Listing every leaf made the section
@@ -235,17 +235,17 @@ export function listEntries(dir: string): EntryLine[] {
 }
 
 /**
- * The prompt section: the shipped root's text, then the library roots.
+ * The prompt section: the system root's text, then the library roots.
  *
  * **No `workdir` parameter for READING, and that is the tell that the memory paste is gone.** It took
  * one only to read `.loom/MEMORY.md`. A root a caller NAMED is named by a RELATIVE path when it is the
  * workdir's own `.loom/library` — a repl runs with `cwd=workdir`, so an absolute path would say nothing
  * extra — and by its absolute path otherwise.
  *
- * `shipped` defaults to this build's tree; a rollout evaluating a candidate library passes its own.
+ * `system` defaults to this build's tree; a rollout evaluating a candidate library passes its own.
  *
  * A NAMED root is named even when absent, because the sentence naming it is an instruction to CREATE it,
- * unlike the shipped one, where a missing tree means there is nothing to read. With no root named — the
+ * unlike the system one, where a missing tree means there is nothing to read. With no root named — the
  * default, and every human run — there is no workdir line at all: `~/.loom/library` is the library.
  *
  * Empty when there is nothing at all to say, so a workdir using none of this produces a
@@ -267,8 +267,8 @@ export function listEntries(dir: string): EntryLine[] {
  */
 
 /**
- * The shipped root's placeholders, replaced with this agent's library roots: {{ROOTS}} with all of them as a
- * JS array body — `"<shipped>", "<global>"`, plus the root a CALLER named — for the search instruction,
+ * The system root's placeholders, replaced with this agent's library roots: {{ROOTS}} with all of them as a
+ * JS array body — `"<system>", "<global>"`, plus the root a CALLER named — for the search instruction,
  * {{GLOBAL}} {{WORKDIR}} with one path each.
  * An absent root takes its placeholder AND the space before it, so the command never names an empty path.
  * The named root may be relative (`.loom/library`, when the caller asked for the workdir's own): the
@@ -276,7 +276,7 @@ export function listEntries(dir: string): EntryLine[] {
  */
 export function fillRoots(
   text: string,
-  shipped: string,
+  system: string,
   global: string | undefined,
   workdir: string | undefined,
 ): string {
@@ -285,10 +285,10 @@ export function fillRoots(
       ? t.replaceAll(" {{" + key + "}}", "").replaceAll("{{" + key + "}}", "")
       : t.replaceAll("{{" + key + "}}", v.replace(/\/+$/, ""));
   const clean = (v: string) => v.replace(/\/+$/, "");
-  const roots = [shipped, global, workdir].filter((v): v is string => v !== undefined)
+  const roots = [system, global, workdir].filter((v): v is string => v !== undefined)
     .map((v) => JSON.stringify(clean(v))).join(", ");
   return put(
-    put(put(text.replaceAll("{{ROOTS}}", roots), "SHIPPED", shipped), "GLOBAL", global),
+    put(put(text.replaceAll("{{ROOTS}}", roots), "SYSTEM", system), "GLOBAL", global),
     "WORKDIR",
     workdir,
   );
@@ -345,7 +345,7 @@ export function ensureUserLibrary(
 }
 
 /**
- * THIS agent's library roots - the ones its prompt names, in the prompt's order: the shipped tree (when
+ * THIS agent's library roots - the ones its prompt names, in the prompt's order: the system tree (when
  * it exists) and the user library (when there is one). The repl binds this as `loom.libraries`.
  *
  * TWO ROOTS, AND THE FLAG MOVES THE SECOND ONE. It used to be three, with `--library` opening a
@@ -353,15 +353,15 @@ export function ensureUserLibrary(
  * there is nothing left for a third root to mean. A sub-agent inherits its parent's, which is to say it
  * runs on the same two.
  */
-export function libraryRoots(shipped: string = BUILTIN_DIR, user?: string): string[] {
+export function libraryRoots(system: string = BUILTIN_DIR, user?: string): string[] {
   return [
-    ...(hasRoot(shipped) ? [shipped] : []),
+    ...(hasRoot(system) ? [system] : []),
     ...(user !== undefined ? [user] : []),
   ].map((r) => r.replace(/\/+$/, ""));
 }
 
 export function libraryContext(
-  shipped = BUILTIN_DIR,
+  system = BUILTIN_DIR,
   /**
    * THE USER LIBRARY, already resolved (`userLibrary`): `--library`'s path when one was named, else
    * `~/.loom/library`. `undefined` is no HOME and no flag, which is the one run that has no second root.
@@ -375,7 +375,7 @@ export function libraryContext(
   named = false,
 ): string {
   const roots: string[] = [];
-  // The shipped root is PRELOADED, not merely named — the one root that is, and the reason is
+  // The system root is PRELOADED, not merely named — the one root that is, and the reason is
   // attribution rather than convenience. Everything in it is true of every task, so an agent that has
   // to choose to read it either spends a turn or does not read it at all, and a reward then cannot be
   // told apart from "it never opened the file". Preloading removes that confound, which is what makes
@@ -387,12 +387,14 @@ export function libraryContext(
   // paths. It was a grep command (tools/libmeasure arm b2: the target entry read 30/30, and 9/9 on the
   // tasks worded with none of the entry's words, against 25/30 and 5/9 without it) and is now a search()
   // call over the same roots (tracking:search-verb-measurement: Haiku pass 36/60 -> 48/60). A root this
-  // agent does not have (no HOME and no --library, or no shipped tree) is left out rather than named
+  // agent does not have (no HOME and no --library, or no system tree) is left out rather than named
   // empty. `{{WORKDIR}}` has had nothing to fill since 2026-10-05: the flag moves the USER root now.
-  const preloaded = hasRoot(shipped) ? fillRoots(readRoot(shipped), shipped, user, undefined) : "";
-  if (hasRoot(shipped)) {
+  const preloaded = hasRoot(system) ? fillRoots(readRoot(system), system, user, undefined) : "";
+  if (hasRoot(system)) {
     roots.push(
-      `- \`${join(shipped, ROOT)}\` — ships with loom; its text is above and the entries \
+      `- \`${
+        join(system, ROOT)
+      }\` — THE SYSTEM LIBRARY: loom's own tree; its text is above and the entries \
 below come from here. Read-only.`,
     );
   }
@@ -410,10 +412,10 @@ below come from here. Read-only.`,
   // either, which is what an unbounded walk cost. A section whose length never grows and whose
   // contents are never read is free and useless; one that grows without bound is a bill that arrives
   // later.
-  // ONLY the shipped tree is listed, and the reason is that this string is built ONCE — in the
+  // ONLY the system tree is listed, and the reason is that this string is built ONCE — in the
   // `Rollout` constructor — and then serves as the system prompt for every turn of every worker.
   //
-  // The shipped tree is fixed for the run and read-only, so a snapshot of it stays true. The other two
+  // The system tree is fixed for the run and read-only, so a snapshot of it stays true. The other two
   // roots are WRITABLE, which makes listing them wrong twice over: a skill the agent writes mid-session
   // never appears (so it cannot see its own work, which is the one listing it can be sure is relevant),
   // and the section goes on asserting a set that has changed. A prompt that is confidently out of date
@@ -422,7 +424,7 @@ below come from here. Read-only.`,
   // So the dynamic roots are NAMED and read on demand — which is what the roots list above is for, and
   // what a root's own `SKILL.md` naming its children is for. Same split as depth-1: descriptions are
   // pushed only where they cannot go stale.
-  const skills = listEntries(shipped);
+  const skills = listEntries(system);
   const listing = skills.length
     ? `\n\n### The entries that ship with loom\n\nRead one with \`await read('<path>')\`; \`await search({ in: '<its folder>', depth: 1 })\` \
 lists the entries inside it, scanned when you ask. For entries under the other two roots, search that root.\n\n${
@@ -436,7 +438,7 @@ lists the entries inside it, scanned when you ask. For entries under the other t
   // reads as part of the prompt rather than as an appendix to a directory listing.
   if (preloaded) parts.push(preloaded);
   // Every root named here is named whether or not it exists yet, and what separates the two is SCOPE:
-  // the shipped tree is this build's and read-only, and the user library is this run's to write in -
+  // the system tree is this build's and read-only, and the user library is this run's to write in -
   // read in EVERY workdir when it is the personal default, and just here when `--library` named it.
   //
   // The personal one used to be listed only when it already held a `SKILL.md`, which is backwards: the
@@ -446,9 +448,9 @@ lists the entries inside it, scanned when you ask. For entries under the other t
   // correction, and right: reach (every workdir, or just one) is not writability, which is a separate
   // axis that a flag controls.
   //
-  // Naming a root that does not exist is safe here in a way it is not for the SHIPPED root: these two
+  // Naming a root that does not exist is safe here in a way it is not for the SYSTEM root: these two
   // say they start empty, so an absent file reads as "nothing kept yet" rather than as a broken path,
-  // and `Deno.mkdir` is what the root skill already tells the agent to use. The shipped root stays
+  // and `Deno.mkdir` is what the root skill already tells the agent to use. The system root stays
   // gated on `hasRoot`, because a missing tree there means a build with no skills at all.
   // Guarded on the DIRECTORY being resolvable, not on the file existing: with no `HOME` (and no
   // `USERPROFILE`) `globalDir()` is undefined, and naming `join("", ROOT)` would point the agent at a bare
@@ -457,19 +459,19 @@ lists the entries inside it, scanned when you ask. For entries under the other t
     roots.push(
       named
         ? `- \`${join(user, ROOT)}\` — THE USER LIBRARY this run was pointed at with \
---library: read and written for this run's work. The shipped tree above is read-only; this one is yours, \
+--library: read and written for this run's work. The system tree above is read-only; this one is yours, \
 and the machine's own ${DEFAULT_USER_LIBRARY_NOTE} is not read at all.`
         : `- \`${join(user, ROOT)}\` — read in EVERY workdir, for what holds wherever \
 you are working.`,
     );
   }
-  // Nothing to say is decided HERE, after the shipped and personal roots are known and before a NAMED
+  // Nothing to say is decided HERE, after the system and personal roots are known and before a NAMED
   // workdir root is added — because that root alone is not a section worth paying for. It names a path
   // the agent could construct, with no preloaded text and no personal root to reach.
   //
   // This guard used to read `!roots.length && !memory` and sit above, where `memory` was the verbatim
-  // paste. Deleting the paste made it fire before these two pushes, so a run with no shipped tree got
-  // no library section at all — caught by "an absent SHIPPED root is not named, but the two writable
+  // paste. Deleting the paste made it fire before these two pushes, so a run with no system tree got
+  // no library section at all — caught by "an absent SYSTEM root is not named, but the two writable
   // ones always are".
   if (!roots.length) return "";
   // WHERE TO WRITE, and it is ONE root: the user library, which every run is told to write to and

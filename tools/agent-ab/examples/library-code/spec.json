@@ -1,6 +1,6 @@
 {
   "name": "library-code: does the root library sentence still pull its weight?",
-  "description": "The 20 library + code tasks of the search-verb measurement (docs/tracking/findings/search-verb-measurement.md). Code tasks run in a detached worktree at the pinned commit, so their answers do not drift; library tasks target entries of ~/.loom/library (snapshotted at setup) and of the shipped root. Arm \"main\" is this checkout unchanged; arm \"no-sentence\" deletes the root SKILL.md sentence telling the agent to search the library first.",
+  "description": "The 20 library + code tasks of the search-verb measurement (docs/tracking/findings/search-verb-measurement.md). Code tasks run in a detached worktree at the pinned commit, so their answers do not drift; library tasks target entries of ~/.loom/library (snapshotted at setup) and of the system root. Arm \"main\" is this checkout unchanged; arm \"no-sentence\" deletes the root SKILL.md sentence telling the agent to search the library first.",
   "pin": "bda20d311e7c93e3926f8443a8f60f7a0b030f52",
   "tasks": "tasks.json",
   "arms": [

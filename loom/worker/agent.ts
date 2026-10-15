@@ -290,7 +290,7 @@ interface AgentWorkerInit extends WorkerInit {
    * Paths OUTSIDE the workdir the repl may write. The personal library root, when granted.
    *
    * Not merged into `readAlso`: everything named must be readable, but only the personal tree may be
-   * written, and one list for both would hand write access to the SHIPPED tree — which is the one
+   * written, and one list for both would hand write access to the SYSTEM tree — which is the one
    * thing a skill-discovery run must not be able to edit, since it would be rewriting the library
    * being measured.
    */

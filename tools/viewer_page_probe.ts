@@ -2,7 +2,7 @@
 /**
  * DOES A COMPILED ARTIFACT CARRY THE FILE VIEWER PAGE? - the check behind `--include loom/library`.
  *
- * WHY IT EXISTS. loom reads its shipped library, and the file viewer reads its page, off DISK at runtime,
+ * WHY IT EXISTS. loom reads its system library, and the file viewer reads its page, off DISK at runtime,
  * resolved from the URL of the module itself (`BUILTIN_DIR` in loom/library.ts; `PAGE_DIR` in
  * viewer_mcp.ts). Inside a compiled binary that URL resolves into the EMBEDDED filesystem, which contains
  * only what `--include` put there. So the release flags are not a preference: without the include, a

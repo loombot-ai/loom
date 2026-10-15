@@ -59,7 +59,7 @@ function pageToken(html: string, what: string): string {
 /** One fixed scope, because the session cookie's NAME carries a hash of it — `tests/authed.ts`. */
 const SCOPE = "/app-viewer-test";
 const APP = "viewer";
-/** The SHIPPED library entry: its server is what the agent mounts, and the subject of this file. */
+/** The SYSTEM library entry: its server is what the agent mounts, and the subject of this file. */
 const LIB = fromFileUrl(new URL("../loom/library/file-viewer/", import.meta.url));
 /** A FILE NAME LONGER THAN A TAB LABEL: loomd's cap is 64 characters (`apps.ts`, `MAX_APP_TITLE`),
  * and this is the task card that exposed it -- 2026-10-09 the viewer asked to register this name and the

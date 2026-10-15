@@ -651,7 +651,7 @@ export async function doctorCommand(argv: string[]): Promise<number> {
   const cwd = Deno.cwd();
   const user = globalDir();
   const roots: LibRoot[] = [
-    { kind: "shipped", dir: BUILTIN_DIR },
+    { kind: "system", dir: BUILTIN_DIR },
     ...(user ? [{ kind: "user" as const, dir: resolve(user) }] : []),
     { kind: "workdir", dir: resolve(join(cwd, ".loom", "library")) },
   ];

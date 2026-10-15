@@ -37,7 +37,7 @@ and it does not grow when you start a worker or load a module's tools.
   lists every worker started; `workers.<name>.status()` is what a child is doing now;
   `stopWorker(name)` kills and forgets. For a long command, `sh` in a repl is the answer
   — it keeps running if it outruns the wait, and its result arrives as a message.
-- **Skills in two roots** — the tree shipped with loom (read-only, overridable with `--library`) and
+- **Skills in two roots** — the system library that lives in `loom/library/` (read-only, overridable with `--library`) and
   `~/.loom/library`, read in every workdir and the ONE an entry is kept in. The per-workdir
   `<workdir>/.loom/library` is not read: a folder left in a checkout is reported at start,
   with the one-line copy that saves it. A caller can still NAME a root — a mount, a

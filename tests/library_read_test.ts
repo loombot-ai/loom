@@ -1,4 +1,4 @@
-// The library's LISTINGS: `listEntries` (the prompt's list of shipped entries) and the browse view an agent
+// The library's LISTINGS: `listEntries` (the prompt's list of system entries) and the browse view an agent
 // gets in a repl, `search({ in, depth: 1 })`, which replaced `readLib` on 2026-09-28 (tracking:search-verb).
 // readLib's own tests went with it; what they guarded that still matters — a DERIVED listing, both files of
 // one entry, a plain folder not being an entry — is asserted here against search, and in tests/search_test.ts.

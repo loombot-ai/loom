@@ -50,7 +50,7 @@
  *
  * VERIFICATION IS PART OF THE BUILD. Every host artifact is RUN before this exits 0: `--version` for
  * both, a real boot of loomd on a free port asked for `/` (which must answer its 401), and a read of the
- * SHIPPED LIBRARY out of the binary (its own `.loom/doctor/report.json`, written by `loom --doctor`).
+ * SYSTEM LIBRARY out of the binary (its own `.loom/doctor/report.json`, written by `loom --doctor`).
  * The CLI gets TWO MORE, both of which FAIL the build rather than being reported as a caveat: a whole
  * agent turn whose tool call is a repl exec, and `loom --doctor` twice - once on this machine and once
  * with a PATH that holds no `deno`, where it must exit NONZERO naming the requirement. A binary that
@@ -298,7 +298,7 @@ export function hostTarget(): string {
   return Deno.build.target;
 }
 
-/** The shipped library, which is why it is one of the files a bundle carries beside it. */
+/** The system library, which is why it is one of the files a bundle carries beside it. */
 export const LIBRARY = "loom/library";
 
 /**
@@ -314,7 +314,7 @@ export const CHILD_BUNDLE = "loom/repl/js_repl.js";
 /**
  * THE FILES A BUNDLE READS AT RUN TIME, by path from the root. Every lookup that is not an import goes
  * through `loom/root.ts`, so this list and the `rootPath`/`rootUrl` call sites are the same set seen
- * from two sides: the shipped library (`loom/library.ts`), the compactor's instruction
+ * from two sides: the system library (`loom/library.ts`), the compactor's instruction
  * (`loom/worker/compactor.ts`) and the repl child (`loom/repl/repl.ts`). loomd's pages are NOT read at run
  * time: their markup, script and style are in `loomd/page_assets.json`, which the bundle holds as a module. A file missing here is not an error at build time and not at
  * `--version`: it is the first turn that needs it, which is why `verifyLibrary`, `verifyRepl` and
@@ -753,9 +753,9 @@ async function verifyVersion(b: Built, version: string): Promise<string> {
   return "--version: " + r.out;
 }
 
-/** How many entries the SHIPPED library has ON DISK, by the rule library.ts uses: a folder holding a
+/** How many entries the SYSTEM library has ON DISK, by the rule library.ts uses: a folder holding a
  * SKILL.md or a MEMORY.md. Forty lines of walk, so a partial include is caught as well as a missing one. */
-async function shippedEntriesOnDisk(): Promise<number> {
+async function systemEntriesOnDisk(): Promise<number> {
   let n = 0;
   for await (const e of Deno.readDir(join(ROOT, LIBRARY))) {
     if (!e.isDirectory) continue;
@@ -770,7 +770,7 @@ async function shippedEntriesOnDisk(): Promise<number> {
 }
 
 /**
- * THE SHIPPED LIBRARY INSIDE THE ARTIFACT, counted against the checkout - asked of a compiled binary AND
+ * THE SYSTEM LIBRARY INSIDE THE ARTIFACT, counted against the checkout - asked of a compiled binary AND
  * of the launcher in the tarball, because both read a library BESIDE themselves and both can be built
  * without one.
  *
@@ -778,9 +778,9 @@ async function shippedEntriesOnDisk(): Promise<number> {
  * `loom --doctor` leaves `<workdir>/.loom/doctor/report.json` - the roots, and the entries in each - and
  * this check reads that. There is ONE artifact to ask, rather than a special case for a doctor binary.
  * It runs in an EMPTY temp workdir, so the only root whose count is compared
- * is the SHIPPED one, against the same tree on disk. The other two roots are the user library and
+ * is the SYSTEM one, against the same tree on disk. The other two roots are the user library and
  * `<cwd>/.loom/library`, and a number from either must not be able to keep the count above zero: the
- * derived shipped root is LISTED whether or not it exists (it is built from the module URL), so without
+ * derived system root is LISTED whether or not it exists (it is built from the module URL), so without
  * that a binary with NO library at all would pass.
  *
  * MEASURED 2026-09-30, which is why it is written this way: with the include, 12 entries against the
@@ -807,18 +807,18 @@ async function verifyLibrary(
     const report = JSON.parse(raw) as {
       roots?: { kind?: string; dir?: string; entries?: number }[];
     };
-    const shipped = (report.roots ?? []).find((root) => root.kind === "shipped");
-    const n = shipped?.entries ?? 0;
-    const want = await shippedEntriesOnDisk();
-    if (!shipped || n !== want) {
+    const system = (report.roots ?? []).find((root) => root.kind === "system");
+    const n = system?.entries ?? 0;
+    const want = await systemEntriesOnDisk();
+    if (!system || n !== want) {
       throw new Error(
-        label + " carries " + n + " shipped library entries, and the checkout has " + want +
-          " (shipped root " + (shipped ? shipped.dir : "(none listed)") +
+        label + " carries " + n + " system library entries, and the checkout has " + want +
+          " (system root " + (system ? system.dir : "(none listed)") +
           "). Everything it reads at run time has to sit beside it - in the compiled artifact by" +
           " --include, in a bundle by being tarred in (RUNTIME_FILES, packBundle).",
       );
     }
-    return "--doctor report.json: " + n + " shipped entries, all of them, from " + shipped.dir;
+    return "--doctor report.json: " + n + " system entries, all of them, from " + system.dir;
   } finally {
     await Deno.remove(empty, { recursive: true }).catch(() => {});
   }
@@ -1077,7 +1077,7 @@ type Options = {
  * both launchers are executable; the DENO_VERSION inside it is the tree's pin; the launcher runs the
  * bundle on the Deno it finds on PATH; `--version` is the version the file is NAMED for; `loom --doctor`
  * passes its RUNTIME row and writes the repl's evidence file (a real repl exec, one process, no model);
- * the shipped library the bundle sees is the checkout's own count; and with NO deno on PATH the launcher
+ * the system library the bundle sees is the checkout's own count; and with NO deno on PATH the launcher
  * refuses, ON STDERR, naming the version the bundle is pinned to - which is the one sentence a user with
  * no runtime must be handed.
  *
@@ -1374,7 +1374,7 @@ async function main(): Promise<number> {
     console.log(
       "  verify:   " +
         (opts.verify
-          ? "run every host artifact (--version, loomd booted and asked for /, the shipped library" +
+          ? "run every host artifact (--version, loomd booted and asked for /, the system library" +
             " read), and the bundle tarball unpacked and run through its own launcher"
           : "SKIPPED (--no-verify)"),
     );
@@ -1555,7 +1555,7 @@ async function main(): Promise<number> {
   console.log(
     "\npackaged and verified: " + built.length + " artifact(s) and " + packed.length +
       " bundle tarball(s), " + targets.join(", ") +
-      " - including a real repl exec from the CLI, a loomd boot, the shipped library read out of each," +
+      " - including a real repl exec from the CLI, a loomd boot, the system library read out of each," +
       " and the bundle unpacked and run through its own launcher.",
   );
   return 0;

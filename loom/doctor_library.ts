@@ -25,7 +25,7 @@ import { gitEnv } from "./gitenv.ts";
 
 /**
  * THE ROOTS THE REPORT KNOWS, IN THE VOCABULARY THERE IS NOW ONE OF: `library.ts` says the library is TWO
- * trees - the SHIPPED one, read-only and never what a flag points at, and the USER library, which is
+ * trees - the SYSTEM one, read-only and never what a flag points at, and the USER library, which is
  * `~/.loom/library` unless `--library PATH` names another. `workdir` is the third thing this report still
  * audits (`<cwd>/.loom/library`, the repo-scoped root loom stopped reading on 2026-10-01).
  *
@@ -33,7 +33,7 @@ import { gitEnv } from "./gitenv.ts";
  * is what a person reads in `--json` - it has to be the word the flag uses, or the report describes the one
  * user library with the name that was just taken away from it.
  */
-type RootKind = "shipped" | "user" | "workdir";
+type RootKind = "system" | "user" | "workdir";
 
 /** A library root and which of the three it is. */
 export interface LibRoot {
@@ -674,7 +674,7 @@ function similarPairs(entries: Entry[]): Pair[] {
   return out.sort((x, y) => y.score - x.score);
 }
 
-const RANK: Record<RootKind, number> = { workdir: 0, shipped: 1, user: 2 };
+const RANK: Record<RootKind, number> = { workdir: 0, system: 1, user: 2 };
 
 export function checkDuplicates(entries: Entry[], threshold = NEAR_DUP_THRESHOLD): Group {
   const items: Item[] = [];
@@ -688,8 +688,8 @@ export function checkDuplicates(entries: Entry[], threshold = NEAR_DUP_THRESHOLD
     const winner = [...es].sort((x, y) => RANK[x.root.kind] - RANK[y.root.kind])[0];
     const why = winner.root.kind === "workdir"
       ? "in this workdir the workdir entry wins — it shadows the user-library one silently, and nothing says so"
-      : winner.root.kind === "shipped"
-      ? "the shipped entry wins — it is the one listed in every prompt; the copy in the user library is found only by browsing"
+      : winner.root.kind === "system"
+      ? "the system entry wins — it is the one listed in every prompt; the copy in the user library is found only by browsing"
       : "two copies in one root";
     items.push({
       path: es.map((e) => e.dir).join("  <->  "),
@@ -977,7 +977,7 @@ const BINARY = /\.(png|jpe?g|gif|webp|pdf|tgz|gz|zip|ico|woff2?|ttf|mp4|wasm|sql
 export interface RefCtx {
   home?: string;
   workdir: string;
-  shipped: string;
+  system: string;
   user?: string;
   workdirRoot: string;
 }
@@ -992,7 +992,7 @@ function mentionRoot(
   const lib = dot ? join(".loom", "library") : join("loom", "library");
   let base: string | undefined;
   if (prefix === undefined || prefix.startsWith("<")) {
-    return dot ? ctx.workdirRoot : ctx.shipped;
+    return dot ? ctx.workdirRoot : ctx.system;
   } else if (prefix === "~" || prefix === "$HOME" || prefix.startsWith("${")) {
     base = ctx.home;
   } else if (prefix.startsWith("/")) {
@@ -1073,6 +1073,6 @@ export async function referenceFiles(
       else if (e.isFile) out.push({ path: p, show: p });
     }
   };
-  for (const r of roots) if (r.kind !== "shipped") walk(r.dir);
+  for (const r of roots) if (r.kind !== "system") walk(r.dir);
   return out;
 }

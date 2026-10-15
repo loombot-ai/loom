@@ -70,7 +70,7 @@ export interface RolloutOptions {
   task: string;
   system?: string;
   /**
-   * The SHIPPED skill tree, read where it lies. Defaults to this build's `loom/library/`.
+   * The SYSTEM skill tree, read where it lies. Defaults to this build's `loom/library/`.
    *
    * A path rather than a copy because this is the knob prompt optimization turns: a rollout evaluating
    * a candidate library points at its own directory, so N candidates run at once with nothing shared.
@@ -543,7 +543,7 @@ export class Rollout {
     // First, before anything that could want it: the scratch dir itself. See the field.
     this.#tmpDir = opts.tmpDir ?? makeRunTmpDir();
     // THE LIBRARY SECTION, built once: two roots, both properties of the RUN rather than of a workdir -
-    // the shipped tree and the user library (`#library` explains why it stopped being per-worker).
+    // the system tree and the user library (`#library` explains why it stopped being per-worker).
     this.#context = this.#library().context;
     this.#maxProcesses = opts.maxProcesses ?? DEFAULT_MAX_PROCESSES;
     this.#providers.set(this.#rootSpec, Promise.resolve(opts.provider));
@@ -657,7 +657,7 @@ export class Rollout {
       this.#lib = {
         context: libraryContext(BUILTIN_DIR, this.#userLib, this.#userLibNamed),
         // The one folder the prompt names outside the workdir, both spellings (macOS `/var` is
-        // `/private/var`). Nothing above it: the shipped tree is granted below from its own value.
+        // `/private/var`). Nothing above it: the system tree is granted below from its own value.
         grant: this.#userLib === undefined
           ? []
           : [...new Set([this.#userLib, realOr(this.#userLib)])],
@@ -1019,13 +1019,13 @@ export class Rollout {
       // How this worker's servers get counted and closed. See `WorkerInit.mcp`.
       mcp: this.bridge.mcp,
       // Every root the prompt NAMES has to be readable, or the agent sees a path it cannot open —
-      // the one failure `libraryContext` is written to prevent. The shipped, personal and NAMED roots
-      // all lie outside the workdir, and the shipped one may be anywhere (a candidate tree under ASD),
+      // the one failure `libraryContext` is written to prevent. The system, personal and NAMED roots
+      // all lie outside the workdir, and the system one may be anywhere (a candidate tree under ASD),
       // which is exactly why it is granted from the same value the prompt was built from.
       library: lib.roots,
       readAlso: [
         join(this.opts.workdir, ".loom"),
-        // THE SHIPPED TREE, read where it lies and never moved by a flag: it is the read-only half, and
+        // THE SYSTEM TREE, read where it lies and never moved by a flag: it is the read-only half, and
         // granting it from this same value is what keeps the prompt's path and the sandbox's grant equal.
         BUILTIN_DIR,
         // THE USER LIBRARY, both spellings - the one writable root, and the one the prompt tells the
@@ -1266,7 +1266,7 @@ export class Rollout {
       mcp: this.bridge.mcp,
       // Every root the prompt NAMES has to be readable, or the agent sees a path it cannot open —
       // the one failure `libraryContext` is written to prevent. Both roots lie outside the workdir, and
-      // the shipped one may be anywhere (a candidate tree under ASD), which is exactly why it is granted
+      // the system one may be anywhere (a candidate tree under ASD), which is exactly why it is granted
       // from the same value the prompt was built from.
       library: this.#library().roots,
       readAlso: [

@@ -546,7 +546,7 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   verb. **There is no verbatim memory section**: `.loom/MEMORY.md` used to be pasted into every prompt
   on the grounds that "always relevant" distinguished it from a skill. It does not — a memory is
   chosen by reading a description, exactly like a skill — and pasting made the one unbounded thing in
-  the prompt the thing nobody could see growing. There are **two roots**, and the shipped one is
+  the prompt the thing nobody could see growing. There are **two roots**, and the system one is
   **read where it lies, never copied**: `BUILTIN_DIR`
   (`loom/library/`), overridden by **`--library DIR`** so a rollout can be handed a candidate library.
   `~/.loom/library` is the **user's**, across their workdirs, and it is the ONE library an entry is
@@ -562,7 +562,7 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   log folder; the root's is `<workdir>/.loom`, never searched for), named by absolute path when it is
   not the workdir's own and granted read and write. A root a caller NAMED is NAMED whether or not it
   exists yet, because a root the agent cannot see is one it cannot start using — and so is the personal
-  root, which is named the same way; only the shipped root is gated on `hasRoot`, since a missing tree
+  root, which is named the same way; only the system root is gated on `hasRoot`, since a missing tree
   there means a build with no entries rather than a library not begun. **THE LAYOUT IS THE AGENT'S
   CALL, NOT A RULE** (Xiaohu, 2026-10-01): no code enforces a folder per project and nothing
   enumerates one, so the personal root is a tree the AGENT organizes — a folder per project when that
@@ -596,7 +596,7 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   against it into one field read by the prompt and both write grants, `main.ts` seeds the flag from
   it, and `tests/global_update_test.ts` runs one probe through BOTH doors asserting they produce the
   same grant and the same prompt. The
-  shipped tree is never writable, so a discovery run cannot edit the library under evaluation; that
+  system tree is never writable, so a discovery run cannot edit the library under evaluation; that
   is why `writeAlso` is a separate list from `readAlso` rather than the same one. It was a copy
   until 2026-09-13: `installGlobal()` wrote `~/.loom/library` from `loom/library/` at install time,
   and that had to go for two reasons. A forgotten `deno task install` meant a run read the PREVIOUS
@@ -607,7 +607,7 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   `installGlobal`, `copyDirSync` and the staleness trap. What it costs: every root the prompt names
   must also be in `readAlso` (`rollout.ts`), or the agent reads a path it was granted no access to —
   `hasRoot` keeps `libraryContext` from naming an absent root, and `tests/rollout_e2e_agent_test.ts`'s
-  SHIPPED-entry case fails if the grant is dropped. **No index is generated, no front matter parsed,
+  SYSTEM-entry case fails if the grant is dropped. **No index is generated, no front matter parsed,
   no name clash detected**: the prompt carries the two root paths, and the agent reads a root and
   follows it to whichever child it names. So the section's length does not depend on how many entries
   exist, and adding one needs no harness change. A skill is a folder with a `SKILL.md` and whatever
@@ -634,7 +634,7 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   `repl_run` is a no-op (measured: 3035ms vs 3036ms, and it is rare). Schema text is cache-neutral
   against prompt text: the `cachePoint` sits after `system`, and the cached prefix is ordered tools
   → system → messages, so both live in the same cached block.
-- **The shipped root is PRELOADED; the prompt is therefore two halves with a rule for each.** The
+- **The system root is PRELOADED; the prompt is therefore two halves with a rule for each.** The
   always-on instructions live in `loom/library/SKILL.md` and are pasted into every prompt, front
   matter stripped; `buildSystem` keeps only what a static file **cannot** be trusted with. The line
   is capability-dependence and fatality: verb existence and the capability wordings stay generated
@@ -654,9 +654,9 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   root's one claim that needs backing to something real. **Asserting on prompt prose needs `flat()`**: the
   text is now wrapped Markdown, so a sentence contains newlines and a plain `includes` of it fails on text
   that says exactly that.
-- **ONLY the shipped tree is listed; the two writable roots are NAMED.** `libraryContext` runs
+- **ONLY the system tree is listed; the two writable roots are NAMED.** `libraryContext` runs
   once, in the `Rollout` constructor, and its string is the system prompt for every turn of every
-  worker. The shipped tree is fixed for the run and read-only, so a snapshot of it stays true. The
+  worker. The system tree is fixed for the run and read-only, so a snapshot of it stays true. The
   personal and workdir roots are writable, which makes a snapshot wrong twice: an entry the agent
   writes mid-session never appears in its own listing — the one listing it can be sure is relevant —
   and the section goes on asserting a set that has changed. **A prompt confidently out of date is
@@ -664,7 +664,7 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   root's own `SKILL.md` naming its children is what keeps them reachable rather than merely
   unlisted. Same principle as the depth-1 cap: descriptions are pushed only where they cannot go
   stale. Listing them was tried and Xiaohu rejected it twice; `tests/library_test.ts` now pins it.
-- **Every SHIPPED entry is LISTED in the prompt, and that reverses two earlier designs.** The root's
+- **Every SYSTEM entry is LISTED in the prompt, and that reverses two earlier designs.** The root's
   hand-written `## Here` duplicated each child's description with nothing keeping the copies in
   step. A lister loaded as a tool (`skills.list()`) fixed the duplication and was then **never called**
   — measured zero times across four GAIA trials and a local repro, while an entry written for the
@@ -683,8 +683,8 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   is the directive's job and the listing's remaining job is telling near-identical names apart,
   which is why descriptions stay and the subtree goes. `tests/library_test.ts` pins both halves: that
   top-level skills still each earn a line, and that a nested one is NOT listed.
-- **What may be SHIPPED in `loom/library/` is bounded by a bar: true of any repository, in any
-  workdir.** Shipped means every prompt pays a line for it and that it reaches an agent being
+- **What may be an entry in `loom/library/` is bounded by a bar: true of any repository, in any
+  workdir.** Being in the system library means every prompt pays a line for it and that it reaches an agent being
   benchmarked, so guidance which is only correct inside a benchmark stays out — that belongs in this
   repo's own `.loom/library/`, which nothing uploads. "Changelogs and formatting are not scored" is
   the example that makes the line concrete: true of SWE-bench, and actively wrong advice for real

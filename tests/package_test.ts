@@ -171,7 +171,7 @@ Deno.test("package: a missing or malformed version stops the build", () => {
 });
 
 Deno.test("package: the release carries every file the bundles read at run time", async () => {
-  // The trap this exists for: a bundle finds its shipped library, compactor instruction and
+  // The trap this exists for: a bundle finds its system library, compactor instruction and
   // repl child through loom/root.ts, beside the bundle. A file that is not embedded is not an error at
   // build time and not at `--version` - the artifact runs with an empty library.
   assertEquals(
@@ -529,7 +529,7 @@ Deno.test("package: the bundle launcher runs the pinned Deno and refuses every o
 });
 
 /**
- * THE TARBALL'S SHAPE, which is what "shipped" means for a bundle: ONE file, named for the version and
+ * THE TARBALL'S SHAPE, which is what "system" means for a bundle: ONE file, named for the version and
  * the target it is filed under, holding the whole stage under ONE top directory, with the launchers still
  * executable and the pinned Deno version inside.
  *

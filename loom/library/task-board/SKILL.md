@@ -298,7 +298,7 @@ write but a document load — is measured in `page/app.js`.
 
 ## This tree is read-only
 
-The shipped library is read where it lies, and this module never writes beside itself: the records go
+The system library is read where it lies, and this module never writes beside itself: the records go
 where the caller names. To change the module, copy this folder into your personal library — by default
 under your home directory at the `.loom` library path, or wherever a `--library` flag points — and edit
-that copy; the shipped tree itself is replaced when loom is updated.
+that copy; the system tree itself is replaced when loom is updated.
