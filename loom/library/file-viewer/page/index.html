@@ -319,12 +319,13 @@
     }
     /* MARKDOWN: prose, in a proportional font, with code blocks still monospace.
 
-       46rem IS A MEASURE, NOT A LAYOUT. The cap is what keeps a line readable on a wide panel, and it is
-       CENTERED in the column: a LEFT-ALIGNED cap is a left margin with the whole right half left empty,
-       which is what the panel looked like on a desktop (reported 2026-09-30). On a phone the cap goes
-       altogether -- 46rem is wider than the screen, so it was never doing anything there, and the panel's
-       own padding was all that stood between the prose and the edge. Same 720px line loomd draws for
-       "this is a phone" (loomd/web.ts).
+       THE CAP IS A MEASURE, NOT A LAYOUT: it keeps a line readable on a wide panel, and it is CENTERED in
+       the column -- a LEFT-ALIGNED cap is a left margin with the whole right half left empty, which is
+       what the panel looked like on a desktop (reported 2026-09-30). On a phone the cap goes altogether,
+       because 900px is wider than the screen and was never doing anything there; the panel's own padding
+       was all that stood between the prose and the edge. Same 720px line loomd draws for "this is a
+       phone" (loomd/web.ts). It reads 900px because that is the shell's lane, not a column of this
+       page's own -- see the note on `.md` below.
 
        THE READING BODY IS var(--fs-body): THE SAME TIER AS THE SHELL'S OWN CONVERSATION TEXT (2026-10-09,
        card t20261009-222533-ac85). This rule used to name a size of its own -- 15px -- and it was the one
