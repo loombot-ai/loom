@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.2 — 2026-10-15
+
+- **A compaction now takes the notices of the turns it summarized away with it.** The page opened on the
+  compaction banner and then every provider error of the week above it: a notice older than the whole
+  remaining transcript is drawn FIRST, which is right while the turns it describes are still on screen and
+  wrong after a compaction, where they are inside the summary. Same argument as a cleared conversation,
+  which already takes its notices with it. The compaction message carries its own `at` from here on — the
+  stamp its sibling `quarantine` message always had — and an undated compaction deliberately takes nothing
+  away, because the only dates near it belong to messages after it and hiding the provider error raised
+  between them is the one case the notices file exists for.
+
+- **A credential and a lease PER STACK, and `ACCOUNT_ORIGIN` decides which one.** A dev sign-in used to
+  overwrite the prod credential (one slot, `~/.loom/account.json`) and a dev renewal overwrote the prod
+  lease. Both live per origin now (`~/.loom/accounts/<scheme>-<host>[-<port>].json` and `.lease.json`, 0600),
+  each checked against the origin it names on every read, and the active stack is read from the environment
+  — once per server, default `https://loombot.ai` — rather than inferred from a file. The `--origin` flag
+  is gone from `loomd/account.ts`; the CLI reads the same value. Legacy slots are read-only and adopted
+  only for the origin they name.
+
 ## 0.2.0 — 2026-10-11
 
 - **The transcript's dimmed lines dim with a colour now, so the top row covers them again.** Scroll the
