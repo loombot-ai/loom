@@ -150,7 +150,17 @@ Deno.test("what is still open is counted once, and a running command is not coun
       "e1",
       { waitMs: 50, wake: () => false },
     );
-    assertEquals(served.resources, ["http"]);
+    // NOT `assertEquals(served.resources, ["http"])`: the count is of what THIS repl left open, but the
+    // assertion was of the WHOLE list, and `deno test --parallel` decides per run which files share a
+    // process (`tests/env_isolation_test.ts` says so in as many words) - so a neighbour that leaked a
+    // listener made this fail about one run in four (measured 2026-10-15: 2194 passed, this one failed,
+    // alone and paired it passes). What the test MEANS is that its own listener is reported once.
+    assert(served.resources?.includes("http"), "the listener this repl opened was not reported");
+    assertEquals(
+      served.resources?.filter((r) => r === "http").length,
+      1,
+      "the same listener counted twice",
+    );
     assertEquals(served.background, undefined);
     const quiet = await repl.run(`return 1 + 1;`, "e2", { waitMs: 50, wake: () => false });
     assertEquals(quiet.resources, undefined, "the same listener is not news twice");
