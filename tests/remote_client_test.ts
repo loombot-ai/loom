@@ -28,10 +28,12 @@ Deno.test("remote: the device is the segment after /d/, and a path that could no
   // THE RELAY'S OWN RULE, READ ONCE (`routing.ts` `isRoutingKey`), so a path that cannot name a device
   // cannot name a CLIENT either: this is what keeps `/d/sw.js` (the worker's own script) and `/d/` (no id)
   // out of the client's answers -- `/d/` stays a 404, and the script is served by index.ts.
+  // `/d/<id>` IS THE ADDRESS (card t20261015-152157-drop): it is what the account's Connect button links to
+  // and what `client/remote.js` reads the device out of, and it is the device's ROOT - the same place as
+  // `/d/<id>/`, because a trailing slash is what a relative URL or a typed address adds and not a second
+  // shape. Both are asserted here so that neither can drift.
+  assertEquals(clientRoute("/d/" + ID), { id: ID, rest: "/" });
   assertEquals(clientRoute("/d/" + ID + "/"), { id: ID, rest: "/" });
-  // THE SLASH IS REQUIRED: one page, one address. `/d/<id>` falls through to the relay's own rules,
-  // which is the 404 `relay_worker_test.ts` asserts.
-  assertEquals(clientRoute("/d/" + ID), null);
   assertEquals(clientRoute("/d/" + ID + "/a/s1"), { id: ID, rest: "/a/s1" });
   assertEquals(clientRoute("/d/" + ID + "/assets/x.js"), { id: ID, rest: "/assets/x.js" });
   assertEquals(

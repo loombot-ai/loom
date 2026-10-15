@@ -88,7 +88,7 @@ async function phoneLease(ms: number): Promise<string> {
 }
 const RELAY_URL = "ws://127.0.0.1:" + RELAY_PORT + "/d/" + ID;
 // The host a relayed request carries is the relay's, and loomd declares it from its own `relay.url`
-// (`loomd/serve.ts`): here that is the local rig's address, where the deployed one is relay.loombot.dev.
+// (`loomd/serve.ts`): here that is the local rig's address, where the deployed one is loombot.ai.
 const NAME = "127.0.0.1:" + RELAY_PORT;
 
 function base64url(bytes: Uint8Array): string {

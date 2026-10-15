@@ -17,15 +17,19 @@
 // reaches no decision here, and neither the Worker nor the object looks at it. A relay that read more could
 // be ASKED to do more, and the object's whole cost argument rests on it staying a pipe.
 //
-// ONE SHAPE, AND THE DEVICE ID IS IN THE PATH: `wss://relay.loombot.dev/d/<deviceId>/device` for the
-// device and `.../d/<deviceId>/<anything>` for a peer. The host is NOT a place the id can live, and the
-// reason is the certificate: Universal SSL covers `loombot.dev` and `*.loombot.dev`, one level, and
-// `relay.loombot.dev` is a custom domain that is already that one level. A name per device
-// (`<deviceId>.relay.loombot.dev`) would be two levels down and would need a wildcard certificate for
-// `*.relay.loombot.dev` that is not there, nor a DNS record. So there is one host, every device is reached
-// through it, and the same shape is what `wrangler dev` serves from `127.0.0.1` - which is what makes the
-// local rig evidence about the deployed thing. The host is never read for routing: it is whatever the
-// request arrived on.
+// ONE SHAPE, AND THE DEVICE ID IS IN THE PATH: `wss://loombot.ai/d/<deviceId>/device` for the device and
+// `.../d/<deviceId>/<anything>` for a peer.
+//
+// THE HOST IS ONE AND SINCE 2026-10-15 IT IS THE ACCOUNT'S OWN (card t20261015-152157-drop): a phone's page is
+// served from `loombot.ai/d/<deviceId>` by this same Worker, so the renewal that page makes every fifteen
+// minutes is a same-origin POST carrying the account's session cookie. `relay.loombot.dev` is no longer a
+// surface anything points at; it stays bound in `wrangler.toml` as this Worker's custom domain.
+//
+// AND THE ID IS NOT SOMETHING A HOST COULD HOLD, whichever host: a Worker route is host + path, so a name per
+// device would want a DNS record, a wildcard certificate and a route of its own - while the path costs one
+// route for every device there will ever be. So there is one host, every device is reached through it, and the
+// same shape is what `wrangler dev` serves from `127.0.0.1` - which is what makes the local rig evidence about
+// the deployed thing. The host is never read for routing: it is whatever the request arrived on.
 //
 // WHAT IS NOT HERE: an id carried by the host. Reading one would make this file answer for a name that no
 // DNS record or certificate serves.
