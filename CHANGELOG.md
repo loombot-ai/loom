@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.2.3 — 2026-10-15
+
+- **A bundle you can run without the 80 MB binary, on a DENO WE PIN.** `LOOM_FLAVOR=bundle` asks the
+  installer for a `.tar.gz` holding the same two programs as JavaScript bundles, the files they read at
+  run time, a launcher and `DENO_VERSION` (2.9.7) instead of a compiled artifact: 1.9 MB against 84 MB
+  on the same machine. The launcher refuses any other Deno BY NAME, and the build refuses to run on one.
+  The compiled door stays the default and is untouched; macOS bundles are attached here, and CI now
+  builds one per target so the next release carries all four.
+
+- **Bold next to CJK punctuation works.** `这是**"下一次发版"**的坑` arrived with the asterisks literal:
+  CommonMark needs whitespace or punctuation OUTSIDE a delimiter run whose inside is punctuation, and an
+  ideograph is a letter, so Chinese prose - which writes no spaces - could never open or close there.
+  GitHub own renderer renders it literal too (measured), so this is a deliberate divergence, written down
+  where `emFlank` lives, with both halves pinned by tests: the Chinese cases that now work and the
+  English ones that must not move.
+
+- **A session window that follows the model it was handed.** The status row draws
+  `ctx <used>/<Session.contextLimit>`, and a session kept the window it was OPENED with even after
+  `setModel` handed every worker the new one - two windows in one session, and no renderer said so.
+  `Session.adoptContextLimit` is called by the same code that hands the number down.
+
+- **`release:r2` retries an upload, and prefers the wrangler that is installed.** Publishing v0.2.2
+  failed three times on the large artifacts with the wrangler that `npx` resolves, while the installed
+  one uploaded the same bytes (sometimes on the third try for the 109 MB file). Ten files in the bucket
+  and one missing reads as a published release.
+
 ## 0.2.2 — 2026-10-15
 
 - **A compaction now takes the notices of the turns it summarized away with it.** The page opened on the
