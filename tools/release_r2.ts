@@ -175,15 +175,12 @@ async function putObject(bucketPath: string, file: string, attempts = 5): Promis
   let last = "";
   for (let i = 1; i <= attempts; i++) {
     for (const [command] of commands) {
-      const argvs = [[command, "r2", "object", "put", bucketPath, "--file", file, "--remote"]];
-      for (const argv of argvs) {
-        try {
-          await must(argv);
-          return;
-        } catch (e) {
-          last = String(e).slice(0, 200);
-        }
-      }
+      const argv = [command, "r2", "object", "put", bucketPath, "--file", file, "--remote"];
+      // NOT `must`: it prints FAILED and calls Deno.exit, so a retry loop around it can never run
+      // (measured 2026-10-15 - the first version of this function retried a call that exits).
+      const r = await run(argv);
+      if (r.code === 0) return;
+      last = (r.err || r.out || "").trim().slice(0, 200);
     }
     console.log(
       "    retry " + i + " of " + attempts + ": " + last.replace(/\s+/g, " ").slice(0, 120),
