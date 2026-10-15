@@ -12,16 +12,17 @@
 // WHAT IT PROVES, with real requests over a real socket, because `wrangler dev` runs the real runtime and
 // the loomd below is the real daemon:
 //
-//   1. THE PAGE. `GET /d/<id>/` answers the remote client's document out of `remote_assets.json` -- 200,
+//   1. THE PAGE. `GET /` (and `/a/<id>`, `/settings`) answers the remote client's document out of
+//      `remote_assets.json` -- 200, and so do
 //      text/html -- built from the artifact's own sketch, with its hashed files named UNDER THAT DEVICE
-//      (`/d/<id>/assets/...`) and NO unfilled sketch hole in it.
+//      (`/__loom/...`) and NO unfilled sketch hole in it.
 //   2. ITS FILES. The URL the document itself names is fetched, answers 200, is immutable, and the hash in
 //      that URL is the hash OF THE BYTES THAT CAME BACK -- which is the promise a hashed URL makes.
-//      `/d/<id>/a/<sid>` answers the CONVERSATION's sketch and `/d/<id>/settings` the model page's, so a
+//      `/a/<sid>` answers the CONVERSATION's sketch and `/settings` the model page's, so a
 //      person's address keeps the shape it has on their own machine.
 //   3. THE REFUSALS THE RELAY STILL OWES: `/d/` is a 404, and a phone's request below a device with no
 //      service worker to carry it is a 426 and not a page.
-//   4. THE WORKER. `/d/sw.js` is served by this Worker out of its assets, is JavaScript, and carries
+//   4. THE WORKER. `/__loom/sw.js` is served by this Worker out of the asset file `SW_ASSET` names, is JavaScript, and carries
 //      `service-worker-allowed: /` -- without which the browser REFUSES a scope-`/` registration, which is
 //      the whole reason the client's root-absolute paths can be carried at all.
 //   5. THE TUNNEL, which is the point of the whole thing: the SHIPPED worker script's own bytes (fetched
@@ -219,7 +220,7 @@ const targets: string[] = [];
 const passthrough: string[] = [];
 const held: { tunnel: PeerHttp | null; client: PeerClient | null } = { tunnel: null, client: null };
 
-/** The tab the worker thinks is asking, and where it is: `/d/<id>/` is the remote client's own address. */
+/** The tab the worker thinks is asking, and where it is: the client's own root, which names no device. */
 const clientOfRig = "rig-tab";
 let windowUrl = "";
 let windowOpen = true;
@@ -349,7 +350,7 @@ try {
       2,
     ) + "\n",
   );
-  windowUrl = BASE + "/d/" + ID + "/";
+  windowUrl = BASE + "/";
 
   line("relay : wrangler dev on " + BASE + " (device " + ID + ")");
   spawn(
@@ -416,7 +417,7 @@ try {
   );
 
   // ---- 2. THE PAGE, AND THE FILES IT NAMES ---------------------------------------------------------
-  const home = await fetch(BASE + "/d/" + ID + "/");
+  const home = await fetch(BASE + "/");
   const homeBody = await home.text();
   check(
     "the remote client's document is served at /d/<id>/",
@@ -426,8 +427,8 @@ try {
   );
   check(
     "and its files are named under the SAME device (or they would reach another Worker on this origin)",
-    homeBody.includes("/d/" + ID + "/assets/shell.") &&
-      homeBody.includes("/d/" + ID + "/assets/home."),
+    homeBody.includes("/__loom/shell.") &&
+      homeBody.includes("/__loom/home."),
     "device-prefixed asset URLs=" + (homeBody.match(/\/d\/[0-9a-f]+\/assets\//g) ?? []).length,
   );
   check(
@@ -464,15 +465,15 @@ try {
       "status=" + file.status + " hash=" + hex + " url-says=" + want + " bytes=" + bytes.length,
     );
   }
-  const session = await fetch(BASE + "/d/" + ID + "/a/s1");
+  const session = await fetch(BASE + "/a/s1");
   const sessionBody = await session.text();
   check(
-    "/d/<id>/a/<sid> is the CONVERSATION's document",
+    "/a/<sid> at the client host's ROOT is the CONVERSATION's document",
     session.status === 200 && sessionBody.includes("/assets/session."),
     "status=" + session.status + " names-the-session-script=" +
       sessionBody.includes("/assets/session."),
   );
-  const settings = await fetch(BASE + "/d/" + ID + "/settings");
+  const settings = await fetch(BASE + "/settings");
   const settingsBody = await settings.text();
   check(
     "and /d/<id>/settings is the model page's",
@@ -481,7 +482,7 @@ try {
       settingsBody.includes("/assets/settings."),
   );
   // ---- 3. THE WORKER SCRIPT, AND THE SCOPE IT ASKS FOR --------------------------------------------
-  const sw = await fetch(BASE + "/d/sw.js");
+  const sw = await fetch(BASE + "/__loom/sw.js");
   const swBody = await sw.text();
   const onDisk = await Deno.readTextFile(new URL("./assets/d/sw.js", import.meta.url));
   check(
@@ -611,7 +612,7 @@ try {
       other.responded === true && passthrough.includes(BASE + "/theme.css"),
       "handed to fetch=" + JSON.stringify(passthrough),
     );
-    windowUrl = BASE + "/d/" + ID + "/";
+    windowUrl = BASE + "/";
 
     windowOpen = false;
     const orphan = await push(fetchEvent, BASE + "/d/" + ID + "/version");

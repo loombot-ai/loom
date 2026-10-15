@@ -55,7 +55,7 @@ import {
 } from "./fixtures/relay_worker_fakes.ts";
 
 // The relay's one host: every device is reached through it, with its id in the path.
-const HOST = "relay.loombot.dev";
+const HOST = "relay.loombot.ai";
 const DEVICE_KEY = new Uint8Array(32).fill(7);
 import { signClientLease, signLease } from "../relay/lease_issue.ts";
 
@@ -685,7 +685,7 @@ Deno.test("worker: the device id in the URL picks the object, and a URL with no 
   assertEquals(namespace.asked, [ID]);
   assertEquals(namespace.got, [ID]);
 
-  // THE ID IS IN THE PATH AND NOWHERE ELSE. A host that carries it names no device - `<id>.relay.loombot.dev`
+  // THE ID IS IN THE PATH AND NOWHERE ELSE. A host that carries it names no device - `<id>.relay.loombot.ai`
   // has neither a DNS record nor a certificate - and the id rule refuses `%2e%2e` and a 64-byte segment
   // here rather than at `idFromName`. A path that names no device at all names nothing either -- UNLESS it
   // is one of the client's OWN, which the test above asserts: the client's documents are the ROOT paths

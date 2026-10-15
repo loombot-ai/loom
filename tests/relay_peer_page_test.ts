@@ -837,7 +837,7 @@ Deno.test("page: the shim carries same-origin requests down the tunnel and leave
     assertEquals(answer.status, 200);
     assertStringIncludes(await answer.text(), "fake loomd");
     // THE MARKER IS THIS PAGE'S OWN ORIGIN (`location.origin`), because the page IS served by the relay:
-    // in the rig that is the fake host, and on the phone it is `relay.loombot.dev`, which is the name loomd
+    // in the rig that is the fake host, and on the phone it is `relay.loombot.ai`, which is the name loomd
     // was told about out of its own `relay.url` (`loomd/serve.ts`, `publicHosts`).
     assertEquals(origins[0], "https://phone.example");
     // ANOTHER ORIGIN IS NOT OURS: it goes to the real fetch and nowhere near the tunnel.
