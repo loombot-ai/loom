@@ -99,10 +99,42 @@ echo "  this is MINUTES, not seconds - it is the same command CI will run."
 echo "  streaming below; nothing is captured or summarised."
 echo ""
 
-# Streamed, not captured: stdout and stderr go straight to your terminal. stdin
-# here is git's ref list (drained above), so deno gets /dev/null rather than a
-# pipe it might block on.
-if deno task check </dev/null; then
+# STREAMED AND ALSO KEPT, since 2026-10-15 (Xiaohu authorised this one change to
+# this hook): the suite segfaults about one run in four on this machine, and a
+# SIGSEGV takes the summary line with it - the gate goes red with 0 failed and no
+# way to tell which test was in flight. Keeping the stream in a file costs one
+# temp file and is what lets the block below name the suspects on exit 139. It is
+# a DIAGNOSTIC, not a bypass: nothing is retried, nothing is excused, and the exit
+# code below is deno's own (hence the follower rather than a pipe - a pipeline
+# would report tee's status). stdout and stderr still reach your terminal as they
+# arrive; they are a few milliseconds behind the file.
+# stdin here is git's ref list (drained above), so deno gets /dev/null rather than
+# a pipe it might block on.
+check_log=$(mktemp "${TMPDIR:-/tmp}/loom-pre-push.XXXXXX")
+deno task check </dev/null >"$check_log" 2>&1 &
+check_pid=$!
+tail -n +1 -f "$check_log" &
+check_tail=$!
+wait "$check_pid"; check_rc=$?
+kill "$check_tail" 2>/dev/null
+wait "$check_tail" 2>/dev/null
+
+if [ "$check_rc" -eq 139 ]; then
+  echo ""
+  echo "loom pre-push: the check died with SIGSEGV (exit 139), which is a KNOWN bug of this"
+  echo "  machine's deno, not a test failure: the runner died with it, so there is no summary"
+  echo "  and no failing test to look at. Which files never finished, and therefore which were"
+  echo "  in flight when it died:"
+  started=$(sed -e "s/\x1b\[[0-9;]*[A-Za-z]//g" "$check_log" | sed -n "s|^\(\./[^ ]*_test\.ts\) =>.*|\1|p" | sort -u)
+  all=$(find tests gym -name "*_test.ts" 2>/dev/null | sed "s|^|./|" | sort)
+  printf "%s\n" "$started" > "$check_log.finished"
+  printf "%s\n" "$all" > "$check_log.all"
+  comm -23 "$check_log.all" "$check_log.finished" | sed "s/^/    never finished: /"
+  echo "  (a file absent from BOTH lists was never started; the ones above were running.)"
+  echo "  full log kept at: $check_log"
+fi
+
+if [ "$check_rc" -eq 0 ]; then
   echo ""
   echo "loom pre-push: ok - deno task check passed on refs/heads/main; push to '$remote' allowed."
   exit 0
