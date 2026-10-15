@@ -1,43 +1,62 @@
 // THE EDGE'S OWN HALF OF THE REMOTE CLIENT (`docs/client-split-step2.md`, 2d).
 //
-// WHAT THIS FILE IS FOR. The remote client is the SAME client `loomd` serves, built from the same
-// sources (`tools/page_build.ts` `renderAssets(true)`) and committed beside this Worker as
-// `remote_assets.json`. It is served from `loombot.ai/d/<device>` - the ONE address a phone is linked to, the
-// is not the origin the browser is talking to -- so its requests (`/sessions`, `/close`, `/provider`, the
-// app URLs, its own hashed files) have to be carried to that machine. `assets/d/sw.js` is what carries
-// them, by asking a window that holds the tunnel (`relay/peer/sw.ts` is the precedent and this is the same
-// wire; the worker does not own a tunnel of its own).
+// THIS FILE SERVES THE PHONE'S PAGE, AND SINCE 2026-10-15 THE PAGE IS THE ROOT OF A HOST OF ITS OWN.
+//
+// WHY A HOST AND NOT A REWRITE. The client used to be served at `loombot.ai/d/<deviceId>`, and the ROOT of
+// that origin is the ACCOUNT's. loomd's own UI writes ROOT-ABSOLUTE paths deliberately -- a panel row is a
+// real `<a href="/a/<id>">` so that cmd-click, middle-click and bookmarking work (`loomd/page_boot.ts`) --
+// so clicking one left the relay's `/d/*` zone route, was answered by the account's Worker, and landed on the
+// marketing page. That is not fixable by rewriting links: `/settings`, `/sessions` and every app-frame URL
+// are loomd's own, written all over the client. The fix is a host whose ROOT is the client's.
+//
+// SO: `relay.loombot.ai` serves the client at `/`, `/a/<session>` and `/settings` -- the same three places
+// loomd serves a page, at the same paths, with no address rewritten anywhere. The account stays on
+// `loombot.ai`. The two hosts are SAME-SITE (one registrable domain), which is what lets the page's
+// credentialed renewal reach the account at all: the cookie is `SameSite=Lax`.
+//
+// AND THE DEVICE IS NO LONGER IN THE PAGE'S ADDRESS. It does not have to be: the page takes it from its own
+// CREDENTIAL (`relay/peer/credential.ts` reads it out of the account's answer, which is what
+// `pinnedDeviceId` pins the machine by), and the service worker that carries its requests learns it from the
+// WINDOW THAT HOLDS THE TUNNEL. `/d/<deviceId>/...` is still the routing key and still the tunnel's own shape
+// (`routing.ts`); what left the address is the landing page's copy of it.
 //
 // WHAT THIS FILE DOES: THE THREE THINGS THAT ARE THE EDGE'S, and nothing else.
 //
-//   1. THE DOCUMENT at `/d/<id>/...` -- the artifact's sketch of the page the path names (home, session,
-//      settings), with its hashed files named under the SAME device (`/d/<id>/assets/...`) so every URL in
-//      it lands on this Worker. That is not cosmetic: `/assets/...` is outside `/d/`
-//      (`wrangler.toml` `run_worker_first`), and on the real deployment `loombot.ai/*` is the ACCOUNT
-//      Worker -- a root-absolute asset URL would reach a Worker that has never heard of this client.
-//   2. THE FILES at `/d/<id>/assets/<name>.<hash>.<ext>`, byte for byte out of the artifact and with the
-//      cache policy the hash in the URL promises (`immutable`).
-//   3. THE SERVICE WORKER at `/d/sw.js`, out of the Worker's own assets directory, never rewritten here
-//      (`index.ts` serves it, because `run_worker_first` sends `/d/*` to the Worker).
+//   1. THE DOCUMENTS at `/`, `/a/<id>` and `/settings`: the artifact's sketch for the page that path names
+//      (home, session, settings), with its hashed files named under `/__loom/` so every URL in it lands on
+//      this Worker. NOT ONE URL IN A DOCUMENT CARRIES A DEVICE, which is what lets one document answer for
+//      every machine a person looks at.
+//   2. THE FILES at `/__loom/<name>.<hash>.<ext>`, byte for byte out of the artifact and with the cache
+//      policy the hash in the URL promises (`immutable`).
+//   3. THE SERVICE WORKER at `/__loom/sw.js`, out of the Worker's own assets directory. `SW_ASSET` is the
+//      FILE it is read from, and it is deliberately not the same string as `SW_PATH`.
 //
 // WHAT IT DELIBERATELY DOES NOT DO: carry a request down a tunnel. Not one line of that lives here. The
-// browser's service worker is the only thing that can put itself in front of a page's fetches, and a
-// Worker at the edge cannot answer a request the browser never sent it.
+// browser's service worker is the only thing that can put itself in front of a page's fetches, and a Worker
+// at the edge cannot answer a request the browser never sent it.
 //
 // THE DERIVATION IS THE POINT. A relay that built a second client would be a second client to keep in
 // step; this serves the bytes the artifact carries, and `tests/relay_remote_assets_test.ts` is what pins
 // the artifact to the sources it came from.
 import REMOTE from "./remote_assets.json" with { type: "json" };
-import { isRoutingKey } from "./routing.ts";
 
-/** Where the remote client lives: the ONE prefix, and the one bit of a path this file reads. */
-export const CLIENT_PREFIX = "/d/";
+/** THE CLIENT'S OWN NAMESPACE, and the only paths this file answers: its files, and its worker. */
+export const FILE_PREFIX = "/__loom/";
 
-/** The service worker's own address, registered by the client at scope `/` (`client/remote.js`). */
-export const SW_PATH = "/d/sw.js";
+/** THE SERVICE WORKER'S ADDRESS, which the page registers at scope `/` (`_headers` widens it). */
+export const SW_PATH = "/__loom/sw.js";
 
-/** The client's files, below the device that named them: `/d/<id>/assets/<name>.<hash>.<ext>`. */
-export const FILE_PREFIX = "/assets/";
+/**
+ * THE FILE SERVED AT `SW_PATH`, and the two are NOT the same string on purpose.
+ *
+ * `/__loom/sw.js` already holds the SUPERSEDED phone shell's worker: `relay/peer/build.ts` writes it to
+ * `relay/worker/assets/__loom/sw.js` and `deno.json` excludes it by that name. A request for one URL cannot
+ * be answered out of another file's bytes, so this Worker fetches the client's own script by the path it was
+ * built to -- unchanged since the client shipped at `/d/sw.js`, never served to a browser any more
+ * (`run_worker_first` sends every path to the Worker, and `routeOf` has no answer for `sw.js`), and read
+ * here through `env.ASSETS` rather than through the URL it happens to sit at.
+ */
+export const SW_ASSET = "/d/sw.js";
 
 /** The three documents the artifact carries a sketch of. */
 export type ClientPage = "home" | "session" | "settings";
@@ -77,97 +96,22 @@ const ASSETS = REMOTE as unknown as ClientArtifact;
 /** What a file is served as, by extension. */
 const TYPE = { js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8" } as const;
 
-/** ONE REQUEST FOR THE EDGE'S CLIENT: which device, and the path below `/d/<id>`. */
-export interface ClientRoute {
-  readonly id: string;
-  /** "/" for the document itself, "/assets/x.js" for a file, "/a/s1" for a page. Never empty. */
-  readonly rest: string;
+/** One of the client's files, ready to answer with. */
+interface ClientFile {
+  readonly type: string;
+  readonly text: string;
 }
 
 /**
- * THE DEVICE AND THE PATH BELOW IT, or null when this path is not the remote client's.
- *
- * THE SEGMENT AFTER `/d/` IS READ WITH `routing.ts`'s OWN RULE (`isRoutingKey`), so a path that could not
- * name a device -- `/d/sw.js`, `/d/`, `/d/%2e%2e/` -- is not treated as one here either: this file's own
- * worker and a URL with no id in it fall through to the relay's rules below, which is what keeps `/d/` a
- * 404 and keeps this file truthful about which device it is answering for.
- *
- * **ONE RULE, AND `/d/<id>` IS THE WHOLE OF IT** (2026-10-15, card t20261015-152157-drop). What follows the
- * id is that device's - a document, a file, a conversation - and NOTHING following it is that device's own
- * root, which is why the bare form is read as `/` here rather than refused. It used to be refused: the
- * client had one address and it carried a trailing slash, and a phone was linked to the RELAY's host at the
- * root path instead, which is the shape this change deletes. The account's Connect button now links to
- * exactly `/d/<id>`, `client/remote.js` reads the id out of exactly that (its `deviceInPath`), and a person
- * who types the address with a slash gets the same document.
+ * EVERY FILE THIS ARTIFACT HAS, by ITS OWN PATH, built once: a lookup is a Map hit rather than a scan of
+ * 700 KB of JSON on every request. Both script variants are here, exactly as loomd serves them, so a page
+ * that asks for a hash this build does not have is a 404 and not "the current file".
  */
-export function clientRoute(pathname: string): ClientRoute | null {
-  if (!pathname.startsWith(CLIENT_PREFIX)) return null;
-  const below = pathname.slice(CLIENT_PREFIX.length);
-  const cut = below.indexOf("/");
-  const id = (cut === -1 ? below : below.slice(0, cut)).toLowerCase();
-  if (!isRoutingKey(id)) return null;
-  return { id, rest: cut === -1 ? "/" : below.slice(cut) };
-}
+const FILES = new Map<string, ClientFile>();
 
-/**
- * WHICH DOCUMENT A PATH BELOW A DEVICE IS, by the shape `loomd/routes.ts` serves: `/a/...` is a
- * conversation, `/settings...` is the model page, anything else is the picker. The edge serves the same
- * three at the same places, one device prefix down, so a person's address keeps the shape it has on their
- * own machine -- which is the reason the client's own URLs need no rewriting.
- */
-export function clientPageOf(rest: string): ClientPage {
-  if (rest === "/a" || rest.startsWith("/a/")) return "session";
-  if (rest === "/settings" || rest.startsWith("/settings/")) return "settings";
-  return "home";
-}
-
-/**
- * IS THIS PATH ONE OF THE CLIENT'S OWN DOCUMENTS? `/`, `/a/...` and `/settings...` -- the three places
- * `loomd/routes.ts` serves a page -- and NOTHING else below a device.
- *
- * THE NARROWNESS IS THE POINT, and a test is what found it: `/d/<id>/sessions` is an ordinary request the
- * SERVICE WORKER carries to the machine, and a Worker that answered every path below a device with the
- * picker would hand a person's own poll a 200 full of somebody else's markup instead of the 426 that says
- * this relay moves WebSockets (and instead of the tunnel, when the worker is there to carry it).
- */
-export function isClientDocument(rest: string): boolean {
-  if (rest === "/" || rest === "/index.html") return true;
-  if (rest === "/settings" || rest.startsWith("/settings/")) return true;
-  // A CONVERSATION IS `/a/<id>` AND NOTHING FURTHER: `/a/<id>/rename`, `/a/<id>/model` and `/a/<id>/ws`
-  // are the machine's own routes, and `/a/<id>/app/<app>/` is a FRAME's page -- loomd serves that one out
-  // of the APP's own files, and this artifact has never held an app's markup. So the edge answers the
-  // three documents a person navigates to, and a frame's navigation is carried like any other request.
-  if (!rest.startsWith("/a/")) return false;
-  const below = rest.slice("/a/".length);
-  return below !== "" && !below.includes("/");
-}
-
-/**
- * IS THIS ONE OF THE CLIENT'S OWN FILES? `/d/<id>/assets/...`, and nothing else below a device.
- *
- * The service worker asks the same question before it carries anything (`assets/d/sw.js`, from the same
- * two prefixes): a file this Worker can answer must never go down a tunnel, and a path this Worker cannot
- * answer must never be answered here.
- */
-export function isClientFile(rest: string): boolean {
-  return rest.startsWith(FILE_PREFIX) && rest.length > FILE_PREFIX.length;
-}
-
-/** The URL of one of the client's files, under the device whose client is being served. */
-export function clientFileUrl(id: string, name: string, asset: Asset, ext: "js" | "css"): string {
-  return CLIENT_PREFIX + id + FILE_PREFIX + name + "." + asset.hash + "." + ext;
-}
-
-/**
- * EVERY FILE THIS ARTIFACT HAS, by its path below `/d/<id>`, built once: a lookup is a Map hit rather
- * than a scan of 700 KB of JSON on every request. Both script variants are here, exactly as loomd serves
- * them -- the hash is in the URL, so the URL is what decides which one is asked for, and a URL naming no
- * hash this build has is a 404 and not "the current file".
- */
-const FILES = new Map<string, { readonly type: string; readonly text: string }>();
 function register(name: string, asset: Asset, ext: "js" | "css"): void {
   if (asset === undefined) return;
-  FILES.set(FILE_PREFIX + name + "." + asset.hash + "." + ext, {
+  FILES.set(clientFileUrl(name, asset, ext), {
     type: TYPE[ext],
     text: asset.text,
   });
@@ -178,6 +122,50 @@ for (const kind of CLIENT_PAGES) {
   register(kind, ASSETS.scripts?.[kind]?.release, "js");
 }
 for (const [name, lib] of Object.entries(ASSETS.libs ?? {})) register(name, lib.asset, "js");
+
+/** THE URL OF ONE OF THE CLIENT'S FILES. NO DEVICE: the document that names it has none. */
+export function clientFileUrl(name: string, asset: Asset, ext: "js" | "css"): string {
+  return FILE_PREFIX + name + "." + asset.hash + "." + ext;
+}
+
+/** IS THIS ONE OF THE CLIENT'S OWN FILES? `/__loom/...`, and nothing else. */
+export function isClientFile(pathname: string): boolean {
+  return pathname.startsWith(FILE_PREFIX) && pathname.length > FILE_PREFIX.length;
+}
+
+/**
+ * WHICH DOCUMENT A PATH IS, by the shape `loomd/routes.ts` serves: `/a/...` is a conversation,
+ * `/settings...` is the model page, anything else is the picker. The edge serves the same three at the same
+ * places, so a person's address keeps the shape it has on their own machine -- which is the reason the
+ * client's own URLs need no rewriting.
+ */
+export function clientPageOf(pathname: string): ClientPage {
+  if (pathname === "/a" || pathname.startsWith("/a/")) return "session";
+  if (pathname === "/settings" || pathname.startsWith("/settings/")) return "settings";
+  return "home";
+}
+
+/**
+ * IS THIS PATH ONE OF THE CLIENT'S OWN DOCUMENTS? `/`, `/a/<id>` and `/settings...` -- the three places
+ * `loomd/routes.ts` serves a page -- and NOTHING else.
+ *
+ * THE NARROWNESS IS THE POINT, and a test is what found it: `/sessions` is an ordinary request the SERVICE
+ * WORKER carries to the machine, and a Worker that answered every path with the picker would hand a person's
+ * own poll a 200 full of somebody else's markup instead of the tunnel. The same narrowness, spelled the same
+ * way, is in the worker (`assets/d/sw.js` `isClientDocument`): a path one of them answers must never be
+ * carried by the other.
+ */
+export function isClientDocument(pathname: string): boolean {
+  if (pathname === "/" || pathname === "/index.html") return true;
+  if (pathname === "/settings" || pathname.startsWith("/settings/")) return true;
+  // A CONVERSATION IS `/a/<id>` AND NOTHING FURTHER: `/a/<id>/rename`, `/a/<id>/model` and `/a/<id>/ws`
+  // are the machine's own routes, and `/a/<id>/app/<app>/` is a FRAME's page -- loomd serves that one out
+  // of the APP's own files, and this artifact has never held an app's markup. So the edge answers the
+  // three documents a person navigates to, and a frame's navigation is carried like any other request.
+  if (!pathname.startsWith("/a/")) return false;
+  const below = pathname.slice("/a/".length);
+  return below !== "" && !below.includes("/");
+}
 
 /**
  * THE FILES A PAGE LOADS BEFORE ITS OWN SCRIPT, by page. `loomd/page_assets.ts` `BEFORE`, stated here
@@ -240,23 +228,23 @@ export const SLOT_MARKERS: readonly string[] = ["\u0000workdir\u0000", "\u0000ac
 const UNKNOWN = { workdir: "", account: "" };
 
 /**
- * THE DOCUMENT: the artifact's sketch for this path, its files named under this device, its holes filled
- * from `UNKNOWN`. Rendered rather than stored, because a document is not a file: one sketch answers for
- * every device, and the device is in its URLs.
+ * THE DOCUMENT: the artifact's sketch for this path, its files named under `/__loom/`, its holes filled
+ * from `UNKNOWN`. Rendered rather than stored, because a document is not a file: the artifact is the same
+ * for every machine, and the page learns which machine it is about from its own credential.
  */
-export function clientDocument(id: string, kind: ClientPage): string | null {
+export function clientDocument(kind: ClientPage): string | null {
   const skeleton = ASSETS.pages?.[kind];
   const script = ASSETS.scripts?.[kind]?.release;
   if (skeleton === undefined || script === undefined) return null;
-  const link = '<link rel="stylesheet" href="' + clientFileUrl(id, "shell", ASSETS.css, "css") +
+  const link = '<link rel="stylesheet" href="' + clientFileUrl("shell", ASSETS.css, "css") +
     '">';
-  const src = ' src="' + clientFileUrl(id, kind, script, "js") +
+  const src = ' src="' + clientFileUrl(kind, script, "js") +
     '" onerror="loomScriptFailed(this)"';
   const before = BEFORE[kind].map((name) => {
     const lib = ASSETS.libs?.[name];
     return lib === undefined
       ? ""
-      : '<script src="' + clientFileUrl(id, name, lib.asset, "js") + '"></script>';
+      : '<script src="' + clientFileUrl(name, lib.asset, "js") + '"></script>';
   }).join("");
   const between = skeleton.between
     .replace(SLOT_MARKERS[0], () => UNKNOWN.workdir)
@@ -275,12 +263,12 @@ export function clientDocument(id: string, kind: ClientPage): string | null {
 }
 
 /**
- * THE ANSWER FOR A PATH THAT IS THE EDGE'S, or null when it is not (and therefore may be a phone's, on
- * its way down a tunnel -- `index.ts` decides that part).
+ * THE ANSWER FOR A PATH THAT IS THE EDGE'S, or null when it is not (and therefore may be the tunnel's, on
+ * the way to a machine -- `index.ts` decides that part).
  */
-export function clientAnswer(route: ClientRoute): Response | null {
-  if (isClientFile(route.rest)) {
-    const file = FILES.get(route.rest);
+export function clientAnswer(pathname: string): Response | null {
+  if (isClientFile(pathname)) {
+    const file = FILES.get(pathname);
     if (file === undefined) return null;
     return new Response(file.text, {
       headers: {
@@ -290,8 +278,8 @@ export function clientAnswer(route: ClientRoute): Response | null {
       },
     });
   }
-  if (!isClientDocument(route.rest)) return null;
-  const page = clientDocument(route.id, clientPageOf(route.rest));
+  if (!isClientDocument(pathname)) return null;
+  const page = clientDocument(clientPageOf(pathname));
   if (page === null) return null;
   return new Response(page, {
     headers: {

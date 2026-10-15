@@ -10,16 +10,19 @@
 // program with one difference, and the difference is a file: what a browser loads next is fixed once, here,
 // without touching a single loomd.
 //
-// A CLIENT SERVED BY THE EDGE (`relay/worker/remote.ts`) IS AT `/d/<device>/...` ON A HOST THAT IS NOT THE
-// MACHINE HOLDING THE DATA. Two facts follow, and this file is both of them:
+// A CLIENT SERVED BY THE EDGE (`relay/worker/remote.ts`) IS AT THE ROOT OF A HOST OF ITS OWN -- `/` is the
+// picker, `/a/<id>` a conversation, `/settings` the model page, its files and its worker under `/__loom/` --
+// AND THE MACHINE HOLDING THE DATA IS NOT THAT HOST. Two facts follow, and this file is both of them:
 //
 //   1. THE WORKER. A service worker is the only thing a browser lets an origin put in front of its own
-//      fetches, so one at the edge (`/d/sw.js`, registered at scope `/` because this client's paths are
-//      ROOT-ABSOLUTE as well as device-prefixed) is what carries a request to the machine. It HOLDS
-//      NOTHING: a worker is killed when it is idle, so every request starts by asking the windows which of
-//      them holds the tunnel to THIS device (`{t:"hold?", device, wire}`).
-//   2. THE TUNNEL. This page is that window. `relay/peer/main.ts` is the same thing on a phone at
-//      relay.loombot.dev, and the three pieces under it are REUSED VERBATIM rather than re-derived:
+//      fetches, so one at the edge (`/__loom/sw.js`, registered at scope `/` because this client's paths are
+//      ROOT-ABSOLUTE) is what carries a request to the machine. It HOLDS NOTHING: a worker is killed when it
+//      is idle, so every request starts by asking the windows which of them holds a tunnel, and the holder
+//      answers with THE DEVICE IT HOLDS -- the page's address no longer names one (`{t:"hold?", device,
+//      wire}`, `device` being null when the worker has to ask).
+//   2. THE TUNNEL. This page is that window. `relay/peer/main.ts` is the SUPERSEDED shell's version of the
+//      same thing (a frame around loomd's page, at the relay's root before this client existed), and the
+//      three pieces under it are REUSED VERBATIM rather than re-derived:
 //      `relay/peer.ts` (the link), `relay/peer_http.ts` (one stream, one HTTP exchange) and
 //      `relay/peer/credential.ts` (where the credential lives). What is NOT here is the phone's shell:
 //      no frame and no hand-off navigation (the edge serves this client's own documents, so the page the
@@ -28,16 +31,18 @@
 // THE WIRE IS `relay/worker/assets/d/sw.js`'s, message for message:
 //
 //   page   -> worker   {t:"wire?"} with a port        the worker answers {t:"wire", wire}
-//   worker -> every window {t:"hold?", device, wire} with one port each; a window holding a tunnel to
-//                                                     THAT device and speaking THAT wire answers
-//                                                     {t:"yes"}, and every other window says nothing
+//   worker -> every window {t:"hold?", device, wire} with one port each; a window holding a tunnel and
+//                                                     speaking THAT wire answers {t:"yes", device} -- its
+//                                                     own device, which is how the worker learns it when
+//                                                     `device` is null -- and every other window says nothing
 //   worker -> that window {t:"req", method, target, headers, body, dest}
 //   window -> worker   {t:"head", status, headers}, then {t:"data", buf}..., then {t:"end"} or
 //                      {t:"error", why}
 //   worker -> window   {t:"cancel"}                   the reader gave up
 //
 // `target` IS ALREADY THE MACHINE'S OWN PATH: the worker strips `/d/<device>` before it hands a request
-// over, because loomd has no handling of that prefix at all (measured; see the worker's own top).
+// over, because loomd has no handling of that prefix at all (measured; see the worker's own top). A
+// ROOT-ABSOLUTE path is already loomd's own and is passed through as it is.
 //
 // `wire?` IS ASKED BEFORE ANY OF IT IS TRUSTED. A browser keeps a worker for weeks, so the one in control
 // may be OLDER than this page; an old worker's `hold?` carries no `wire` and finds no holder, which is a
@@ -68,11 +73,14 @@ import {
   writeCredential,
 } from "../relay/peer/credential.ts";
 
-/** THE REMOTE CLIENT'S PREFIX, read off the page's own address (`remote.ts` `clientRoute`'s shape). */
+/** THE TUNNEL'S PREFIX: `/d/<device>/...`, the shape `relay/worker/routing.ts` reads one bit of. */
 const CLIENT_PREFIX = "/d/";
 
-/** The worker the edge serves, and the scope it is registered at (see the top of this file). */
-const SW_PATH = "/d/sw.js";
+/**
+ * The worker the edge serves -- at `/__loom/sw.js`, out of the file `relay/worker/remote.ts` `SW_ASSET` names
+ * -- and the scope it is registered at (see the top of this file).
+ */
+const SW_PATH = "/__loom/sw.js";
 
 /** THE WIRE THIS PAGE SPEAKS, and it is `relay/worker/assets/d/sw.js`'s `WIRE`: the two have to agree. */
 const WIRE = 1;
@@ -151,7 +159,12 @@ function say(state, why) {
 
 // --- the two addresses this file reads -----------------------------------------------------------------
 
-/** THE DEVICE THIS PAGE IS ABOUT: `/d/<device>/...`, and null for any other address. */
+/**
+ * THE DEVICE IN A DEVICE-SCOPED ADDRESS, or null. THE FALLBACK AND NOT THE WAY IN: a phone is landed at the
+ * ROOT of this host now, so the device comes from the CREDENTIAL (`relay/peer/credential.ts`) and is
+ * remembered for the next visit (`lastDevice`). What still answers here is the device-scoped address a rig
+ * and the older `/d/<device>/...` form use.
+ */
 export function deviceInPath(pathname) {
   if (pathname.indexOf(CLIENT_PREFIX) !== 0) return null;
   const below = pathname.slice(CLIENT_PREFIX.length);
@@ -179,13 +192,47 @@ export function tunnelUrl(origin, deviceId) {
  * phone: a credential must be readable SYNCHRONOUSLY at boot, and it is replaced wholesale every few minutes.
  */
 function storeFor(deviceId) {
-  let real = null;
+  return deviceStore(realStore(), deviceId);
+}
+
+/** `localStorage`, or null for a browser that will not give it up (a locked-down one throws on the READ). */
+function realStore() {
   try {
-    real = globalThis.localStorage;
+    return globalThis.localStorage;
   } catch {
-    real = null; // a locked-down browser throws on the read itself, not on the set
+    return null;
   }
-  return deviceStore(real, deviceId);
+}
+
+/**
+ * WHICH DEVICE THIS BROWSER WAS LAST LET IN TO, and why it has to be written down.
+ *
+ * THE ADDRESS DOES NOT NAME A DEVICE ANY MORE. A phone's page is the ROOT of `relay.loombot.ai` now, so a
+ * returning browser that opens `/` has a CREDENTIAL and no address to read the device out of. The credential
+ * store is keyed BY DEVICE (`storeFor`), which is what lets one browser hold credentials for several
+ * machines -- and is exactly why the device cannot be recovered from it by guessing. This is the pointer.
+ */
+const LAST_DEVICE_KEY = CREDENTIAL_KEY + ":last";
+
+/** The device this browser was last let in to, or null. Junk is null, as everywhere on this page. */
+export function lastDevice() {
+  const real = realStore();
+  try {
+    const said = real === null ? null : real.getItem(LAST_DEVICE_KEY);
+    return said !== null && DEVICE_ID.test(said) ? said : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Remember it, for the next visit that arrives with no address to read. A refusal to store is not an error. */
+export function rememberDevice(deviceId) {
+  const real = realStore();
+  try {
+    if (real !== null) real.setItem(LAST_DEVICE_KEY, deviceId);
+  } catch {
+    // nothing can be remembered with a storage that refuses writes
+  }
 }
 
 /**
@@ -228,19 +275,25 @@ export function deviceStore(real, deviceId) {
  * an account, so it is the half a test drives (`tests/remote_holder_test.ts`).
  */
 /**
- * WHERE THE ACCOUNT IS: this page's own origin. `relay/peer/credential.ts` has taken `opts.accountOrigin`
- * all along -- what was missing is a caller that SUPPLIES it, so every call below was pinned to the
- * production host by the default.
+ * WHERE THE ACCOUNT IS, AND IT IS NOT THIS PAGE'S OWN ORIGIN ANY MORE.
  *
- * READ LAZILY AND DEFENSIVELY, because this module is also driven from Deno
- * (`tests/remote_holder_test.ts`), where there is no `location` at all; there the constant stays the
- * fallback, which is also what a page served from somewhere else should keep asking.
+ * The page is served by the relay's Worker at `relay.loombot.ai` and the account is `loombot.ai`: two hosts,
+ * ONE registrable domain. That is what makes the credentialed renewal work -- `SameSite=Lax` asks for
+ * SAME-SITE, not same-origin -- and it is why the account's session cookie is NOT widened with `Domain=`
+ * (`apps/loom-account/src/http.ts`). The account's pages answer the exchange and the renewal CROSS-ORIGIN,
+ * for exactly one origin, which is the CORS allowance in that same file.
+ *
+ * READ DEFENSIVELY, because this module is also driven from Deno (`tests/remote_holder_test.ts`), where
+ * there is no global object to read at all; the constant is the answer there and everywhere else unless a
+ * rig says otherwise -- `globalThis.loomAccountOrigin` is that seam, and it is how a rig points the client
+ * at a stand-in account on another loopback port.
  */
 function accountAt() {
   try {
-    if (typeof location !== "undefined" && location.origin) return location.origin;
+    const said = globalThis.loomAccountOrigin;
+    if (typeof said === "string" && said !== "") return said;
   } catch {
-    // No location of its own: the constant is the only answer left.
+    // No global object here: the constant is the only answer left.
   }
   return ACCOUNT_ORIGIN;
 }
@@ -651,14 +704,17 @@ async function answerWindows(held, deviceId) {
     const data = event.data;
     const port = event.ports === undefined ? undefined : event.ports[0];
     if (data === null || data === undefined || data.t !== "hold?" || port === undefined) return;
-    // ONE ORIGIN SERVES EVERY DEVICE, and a window is asked only for its own: a request for another
-    // device, or in a dialect this page does not speak, is not answered.
-    if (data.device !== deviceId || data.wire !== WIRE) return;
+    // ONE ORIGIN SERVES EVERY DEVICE, and a window is asked only for its own -- BUT THE WORKER MAY NOT KNOW
+    // WHICH ONE THAT IS. The page's address no longer names a device, so a `hold?` carrying `device: null`
+    // is the worker asking ANY holder, and THIS window answers with the device its own tunnel is for
+    // (`sw.js` `findHolder`). A request that DOES name a device, and names another, is not this page's.
+    if (data.wire !== WIRE) return;
+    if (data.device !== null && data.device !== deviceId) return;
     port.onmessage = (next) => {
       const req = next.data;
       if (req !== null && req !== undefined && req.t === "req") void answer(held, req, port);
     };
-    port.postMessage({ t: "yes" });
+    port.postMessage({ t: "yes", device: deviceId });
   });
   const registration = await container.register(SW_PATH, { scope: "/" });
   await container.ready;
@@ -686,11 +742,15 @@ async function answerWindows(held, deviceId) {
 
 /** THE WHOLE OF IT: which device, a credential for it, a tunnel, and the worker that asks this page. */
 async function hold() {
-  const deviceId = deviceInPath(location.pathname);
+  // THE DEVICE COMES FROM THE CREDENTIAL, AND THE ADDRESS IS ONLY THE FALLBACK IT ALWAYS WAS. A phone is
+  // landed at the ROOT of this host (`relay.loombot.ai/?ticket=...`), so there is no device in the address
+  // to read: `deviceInPath` still answers for the device-scoped form a rig uses, and `lastDevice` is what a
+  // RETURNING browser has -- the pointer the last successful claim wrote.
+  const deviceId = deviceInPath(location.pathname) ?? lastDevice();
   if (deviceId === null) {
-    // The client's own files and the account's pages are on this origin too, and this runs on them: a page
-    // that does not name a device has no tunnel to hold, which is why it says so and stops.
-    say("not-a-device", "this page does not name a device in its address");
+    // NOTHING HERE NAMES A MACHINE, and there is nowhere on this page to type one: the honest answer is the
+    // account, which is where a machine is chosen.
+    say("no-credential", NO_TICKET);
     return;
   }
   face.deviceId = deviceId;
@@ -720,6 +780,10 @@ async function hold() {
     say("no-credential", got.why);
     return;
   }
+  // AND THE DEVICE IS REMEMBERED, FROM THE ANSWER AND NOT FROM THE ADDRESS: `credentialFrom` takes it out of
+  // the account's own answer, which is the device the ticket was minted for.
+  rememberDevice(got.credential.deviceId);
+  face.deviceId = got.credential.deviceId;
   say("holding");
   // TWO HOLES IN THE PAGE THE EDGE SERVED, and they are the only ones: the directory a session may read
   // and write, and the line saying whether this machine is signed in. The edge serves THE SAME ARTIFACT
@@ -733,7 +797,7 @@ async function hold() {
   // define, no second copy of the markup, and a local page can never be overwritten by a remote answer.
   const held = holder(got.credential);
   try {
-    await answerWindows(held, deviceId);
+    await answerWindows(held, got.credential.deviceId);
   } catch (err) {
     // WITHOUT A WORKER NOTHING ON THIS PAGE CAN BE CARRIED, so the link is not worth holding (`main.ts`).
     say("no-worker", NO_WORKER + " (" + describe(err) + ")");

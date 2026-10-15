@@ -140,8 +140,8 @@ Deno.test("the socket is this origin's own peer path for that device, ws or wss 
     "ws://127.0.0.1:8831/d/" + DEVICE + "/panel",
   );
   assertEquals(
-    tunnelUrl("https://loombot.ai", DEVICE),
-    "wss://loombot.ai/d/" + DEVICE + "/panel",
+    tunnelUrl("https://relay.loombot.ai", DEVICE),
+    "wss://relay.loombot.ai/d/" + DEVICE + "/panel",
     "the page is served over https on the deployment, so its socket is wss",
   );
 });

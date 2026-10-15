@@ -32,7 +32,7 @@ import {
   handshake,
 } from "./fixtures/relay_worker_fakes.ts";
 
-const HOST = "relay.loombot.dev";
+const HOST = "relay.loombot.ai";
 const DEVICE_KEY = new Uint8Array(32).fill(7);
 // The clients under test offer the admission token their key makes. The object does not check it - the
 // Worker does, before the object is woken - so nothing here depends on it being accepted; what is

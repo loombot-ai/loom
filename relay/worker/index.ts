@@ -23,7 +23,7 @@
 // is not dialled in is still a valid name with an object behind it; the object is what says "no device
 // here" (503), since the edge cannot know it without asking.
 import { admits } from "../admission.ts";
-import { clientAnswer, clientRoute, SW_PATH } from "./remote.ts";
+import { clientAnswer, SW_ASSET, SW_PATH } from "./remote.ts";
 import { isDevicePath, isUpgrade, routeOf } from "./routing.ts";
 import { clientLeaseOffered, leaseOffered, verifyClientLease, verifyLease } from "../lease.ts";
 import { note, refusal } from "./say.ts";
@@ -54,7 +54,7 @@ async function serviceWorker(request: Request, env: RelayEnv): Promise<Response>
     note("refused NO_ASSETS");
     return refusal(503, "this relay cannot serve its worker script: no assets binding");
   }
-  const answer = await env.ASSETS.fetch(request);
+  const answer = await env.ASSETS.fetch(new Request(new URL(SW_ASSET, request.url)));
   const type = answer.headers.get("content-type") ?? "";
   if (answer.status !== 200 || !type.includes("javascript")) {
     note("refused NOT_AN_ASSET");
@@ -74,11 +74,8 @@ export default {
     // here wakes an object -- that is the whole split: a request for the client costs this Worker a
     // string out of its own bundle, and the tunnel is a browser's business (`assets/d/sw.js`).
     if (url.pathname === SW_PATH) return await serviceWorker(request, env);
-    const client = clientRoute(url.pathname);
-    if (client !== null) {
-      const answer = clientAnswer(client);
-      if (answer !== null) return answer;
-    }
+    const answer = clientAnswer(url.pathname);
+    if (answer !== null) return answer;
     const route = routeOf(url);
     if (route === null) {
       note("refused NOT_A_DEVICE_URL");

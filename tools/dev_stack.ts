@@ -1187,7 +1187,7 @@ export async function startStack(
         options.verbose,
       );
       children.push(relay);
-      say("relay: " + await waitForAnswer(relay, "/d/sw.js", options.readyTimeoutMs));
+      say("relay: " + await waitForAnswer(relay, "/__loom/sw.js", options.readyTimeoutMs));
     }
 
     const accountUpstream = new URL("http://127.0.0.1:" + accountPort);

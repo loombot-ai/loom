@@ -82,14 +82,28 @@ rate**, and it says so.
 
 One host, one shape. A device dials, and a peer (a phone, a browser) reaches the same id:
 
-    wss://loombot.ai/d/<deviceId>/device     the device's own connection, and the only path this relay reads
-    wss://loombot.ai/d/<deviceId>/<anything> a peer: the path is the peer's business, not the relay's
+    https://relay.loombot.ai/                the phone's PAGE, at the root of its own host
+    https://relay.loombot.ai/a/<session>      ...and the same three documents loomd serves, at the same paths
+    https://relay.loombot.ai/__loom/...       the client's own files, and its service worker at /__loom/sw.js
+    wss://relay.loombot.ai/d/<deviceId>/device     the device's own connection, and the only path this relay reads
+    wss://relay.loombot.ai/d/<deviceId>/<anything> a peer: the path is the peer's business, not the relay's
 
-**BOTH ENDS ARE ON `loombot.ai` NOW** (2026-10-15, card t20261015-152157-drop), because the account's own zone
-is where a phone's page is served from (`/d/<deviceId>` is this Worker's route there) and a page on another
-origin cannot make an authenticated renewal: the account's cookie is `SameSite=Lax`, so a cross-site POST
-carries no cookie, and the page's fifteen-minute renewal was refused as "no session" until the link moved.
-`relay.loombot.dev` is still bound as a custom domain below and nothing points at it.
+**THE PAGE IS AT THE ROOT OF THE RELAY'S OWN HOST, AND THE TUNNEL IS ON THE SAME ONE** (2026-10-15, second
+move; card t20261015-152157-drop). `relay.loombot.ai` is a SUBDOMAIN of the account's domain, and both halves
+of that matter:
+
+- THE ROOT IS THE CLIENT'S, so loomd's own root-absolute paths work -- a panel row is a real
+  `<a href="/a/<id>">` (`loomd/page_boot.ts`), and on the first move's host (`loombot.ai/d/<deviceId>`, whose
+  root belongs to the ACCOUNT) clicking one left this Worker and landed on the marketing page;
+- THE TWO HOSTS ARE SAME-SITE, so the page's fifteen-minute renewal is a request from `relay.loombot.ai` to
+  `loombot.ai` that the account's `SameSite=Lax` cookie RIDES ON. The cookie is NOT widened with `Domain=`:
+  host-only for `loombot.ai` is enough, and the page's account calls are answered by ONE CORS origin
+  (`apps/loom-account/src/http.ts`, which also says why this Worker does not proxy them instead).
+
+The device id is still the routing key and still in the path -- `/d/<deviceId>/...` is the tunnel and every
+request a service worker carries. What left the address is the LANDING PAGE's copy of it: the device comes out
+of the credential the exchange signs.
+`relay.loombot.dev` appears nowhere: it is unbound, it answers 530, and nothing points at it.
 
 The id is in the path and not in the host because a route is host + path: `<deviceId>.<zone>` would want a DNS
 record, a wildcard certificate and a route per device, while the path costs one route for every device there
@@ -117,11 +131,13 @@ uses for the device: `{"peer":"join"|"leave","id"}` from the relay and `{"peer":
 
 1. `wrangler deploy` from this directory. The first deploy creates the `RelayDevice` class from the
    `[[migrations]]` entry; it is SQLite-backed because that is the only kind the free plan can create.
-2. Nothing to add by hand for the domain this file binds: `wrangler.toml` binds `relay.loombot.dev` as a custom
-   domain, and Cloudflare writes the DNS record and the certificate. THE PHONE AND THE MACHINE DO NOT USE IT -
-   the address both of them dial is `loombot.ai/d/*`, a route in the ACCOUNT's zone, which is created in the
-   Cloudflare dashboard and which a deploy from this directory does not touch (card t20261015-152157-drop).
-3. Point a device at `wss://loombot.ai/d/<deviceId>/device`, where `<deviceId>` is the 32 hex digits its key
+2. Nothing to add by hand for the domain this file binds: `wrangler.toml` binds `relay.loombot.ai` as a custom
+   domain, and Cloudflare writes the DNS record and the certificate. THE PHONE AND THE MACHINE BOTH USE IT -
+   the page, its files and the tunnel are one host, and no dashboard route is needed anywhere
+   (card t20261015-152157-drop). THE OLD `loombot.ai/d/*` ZONE ROUTE IS REMOVED WITH THIS MOVE: nothing mints
+   that address any more (`clients.ts` `phoneLink`), and what its removal breaks is a stale link or a bookmark
+   of `/d/<id>?ticket=...`, which is a 404 rather than a page.
+3. Point a device at `wss://relay.loombot.ai/d/<deviceId>/device`, where `<deviceId>` is the 32 hex digits its key
    makes (`deviceIdOfKey`; it is written into `~/.loom/config.json` as `relay.url`) and watch the Worker's log for `[relay] awake` and
    `[relay] device connected`.
 

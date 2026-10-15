@@ -55,7 +55,7 @@ import {
 } from "./fixtures/relay_worker_fakes.ts";
 
 // The relay's one host: every device is reached through it, with its id in the path.
-const HOST = "relay.loombot.dev";
+const HOST = "relay.loombot.ai";
 const DEVICE_KEY = new Uint8Array(32).fill(7);
 import { signClientLease, signLease } from "../relay/lease_issue.ts";
 
@@ -650,25 +650,28 @@ const OFFER = { "sec-websocket-protocol": OFFERED };
 Deno.test("worker: an ordinary request is refused at the edge and never reaches an object", async () => {
   const namespace = new FakeNamespace({ fetch: () => new Response("stub") });
   const site = siteOf(namespace);
-  // A PATH BELOW A DEVICE THAT IS NOT ONE OF THE CLIENT'S OWN DOCUMENTS is the relay's own door, and a
-  // non-upgrade there is the 426 it has always been: `/d/<id>/` is the CLIENT's home page now, and the
-  // three paths the edge answers below a device are `remote.ts`'s `isClientDocument`.
-  const plain = await worker.fetch(
-    new Request("https://" + HOST + "/d/" + ID + "/panel"),
-    site,
-  );
-  assertEquals(plain.status, 426);
-  // AND THE CLIENT'S OWN DOCUMENT IS THE EDGE'S, out of its own bundle: answering it costs no object
-  // either, and that is the whole point of the split -- a page is a string the Worker already holds.
-  const page = await worker.fetch(new Request("https://" + HOST + "/d/" + ID + "/"), site);
-  assertEquals(page.status, 200);
-  assert((page.headers.get("content-type") ?? "").includes("text/html"));
-  // AND THE BARE FORM IS THE SAME DOCUMENT, which is the address the account links a phone to now
-  // (card t20261015-152157-drop): `/d/<id>` is the device's root, and the trailing slash is not a second
-  // shape but the same one spelled by whatever added it.
-  const bare = await worker.fetch(new Request("https://" + HOST + "/d/" + ID), site);
-  assertEquals(bare.status, 200, await bare.text());
-  assert((bare.headers.get("content-type") ?? "").includes("text/html"));
+  // EVERY PATH BELOW A DEVICE IS THE TUNNEL'S AND NOTHING ELSE (card t20261015-152157-drop, second move):
+  // the client's documents moved to the ROOT of a host of their own, so a non-upgrade at `/d/<id>/...` is
+  // the 426 it has always been, however the path is spelled.
+  for (const path of ["/d/" + ID + "/panel", "/d/" + ID + "/", "/d/" + ID + "/a/s1"]) {
+    const plain = await worker.fetch(new Request("https://" + HOST + path), site);
+    assertEquals(plain.status, 426, path + " is the tunnel's, so a non-upgrade there is a 426");
+  }
+  // THE BARE FORM NAMES A DEVICE AND NO PATH BELOW IT, which is not a shape the router reads
+  // (`routing.ts` `routeOf` wants a fourth segment): a 404, and no longer the client's address either.
+  assertEquals((await worker.fetch(new Request("https://" + HOST + "/d/" + ID), site)).status, 404);
+  // AND THE CLIENT'S OWN DOCUMENT IS THE EDGE'S, out of its own bundle, AT THE ROOT: answering it costs no
+  // object either, and that is the whole point of the split -- a page is a string the Worker already holds.
+  // THE ROOT IS THE PAGE, which is the whole reason for the host: a session row is a real
+  // `<a href="/a/<id>">`, and on a host whose root belonged to the ACCOUNT it left for the marketing page.
+  for (const path of ["/", "/a/s1", "/settings"]) {
+    const page = await worker.fetch(new Request("https://" + HOST + path), site);
+    assertEquals(page.status, 200, path + ": " + await page.text());
+    assert(
+      (page.headers.get("content-type") ?? "").includes("text/html"),
+      path + " is one of the client's documents",
+    );
+  }
   assertEquals(namespace.asked, [], "a page must not wake an object");
   assertEquals(namespace.asked, []);
   assertEquals(namespace.got, []);
@@ -682,11 +685,11 @@ Deno.test("worker: the device id in the URL picks the object, and a URL with no 
   assertEquals(namespace.asked, [ID]);
   assertEquals(namespace.got, [ID]);
 
-  // THE ID IS IN THE PATH AND NOWHERE ELSE. A host that carries it names no device - `<id>.relay.loombot.dev`
+  // THE ID IS IN THE PATH AND NOWHERE ELSE. A host that carries it names no device - `<id>.relay.loombot.ai`
   // has neither a DNS record nor a certificate - and the id rule refuses `%2e%2e` and a 64-byte segment
-  // here rather than at `idFromName`. A path that names no device at all names nothing either. (`/d/<id>`
-  // with NO segment after it is NOT in this list any more: it is the client's own address, and the test
-  // above asserts the document it gets - card t20261015-152157-drop.)
+  // here rather than at `idFromName`. A path that names no device at all names nothing either -- UNLESS it
+  // is one of the client's OWN, which the test above asserts: the client's documents are the ROOT paths
+  // now (`/`, `/a/<id>`, `/settings`), and nothing below `/d/` is a document any more.
   for (
     const url of [
       "https://" + ID + "." + HOST + "/device",
@@ -945,8 +948,12 @@ Deno.test("worker: admission is checked after the URL and the upgrade, so those 
   const site = siteOf(namespace);
   // No token and not an upgrade is a 426, not a 403: the relay says what is wrong with the request first.
   assertEquals((await worker.fetch(new Request(deviceUrl()), site)).status, 426);
-  // No token and no device in the URL is a 404.
-  assertEquals((await worker.fetch(handshake("https://nobody.example/"), site)).status, 404);
+  // No token, and a path that is neither the client's nor a device's, is a 404. (`/` ITSELF IS NOT: it is
+  // the client's own picker on this host, which is the address a phone is linked to.)
+  assertEquals(
+    (await worker.fetch(handshake("https://nobody.example/sessions"), site)).status,
+    404,
+  );
   assertEquals(namespace.asked, []);
 });
 

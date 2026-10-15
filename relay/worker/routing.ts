@@ -17,13 +17,20 @@
 // reaches no decision here, and neither the Worker nor the object looks at it. A relay that read more could
 // be ASKED to do more, and the object's whole cost argument rests on it staying a pipe.
 //
-// ONE SHAPE, AND THE DEVICE ID IS IN THE PATH: `wss://loombot.ai/d/<deviceId>/device` for the device and
+// ONE SHAPE, AND THE DEVICE ID IS IN THE PATH: `wss://relay.loombot.ai/d/<deviceId>/device` for the device and
 // `.../d/<deviceId>/<anything>` for a peer.
 //
-// THE HOST IS ONE AND SINCE 2026-10-15 IT IS THE ACCOUNT'S OWN (card t20261015-152157-drop): a phone's page is
-// served from `loombot.ai/d/<deviceId>` by this same Worker, so the renewal that page makes every fifteen
-// minutes is a same-origin POST carrying the account's session cookie. `relay.loombot.dev` is no longer a
-// surface anything points at; it stays bound in `wrangler.toml` as this Worker's custom domain.
+// IT IS THE TUNNEL'S SHAPE AND NOT THE PAGE'S. The client is served at the ROOT of that host (`/`, `/a/<id>`,
+// `/settings`, its files under `/__loom/`) and names no device at all -- the device is in its CREDENTIAL
+// (`relay/peer/credential.ts`), which is what `pinnedDeviceId` pins the machine by. So `/d/<deviceId>/...` is
+// the tunnel (the device's own socket, and a phone's) and every request a service worker carries: one path
+// rule, and it is the routing key at every layer.
+//
+// THE HOST IS ONE, AND SINCE 2026-10-15 IT IS THE RELAY'S OWN, ONE LEVEL BELOW THE ACCOUNT'S (card
+// t20261015-152157-drop). A phone's page and a device both reach this Worker on it, and the account keeps
+// `loombot.ai` to itself: the two hosts share a registrable domain, so the page's credentialed renewal is
+// SAME-SITE and the account's `SameSite=Lax` cookie rides on it without being widened by `Domain=`.
+// `relay.loombot.dev` bound nothing before and binds nothing now (it is gone from `wrangler.toml`).
 //
 // AND THE ID IS NOT SOMETHING A HOST COULD HOLD, whichever host: a Worker route is host + path, so a name per
 // device would want a DNS record, a wildcard certificate and a route of its own - while the path costs one
@@ -50,10 +57,10 @@ export const ID_PREFIX = "d";
 const DEVICE_ID = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /**
- * IS THIS A ROUTING KEY AT ALL, the floor under an id. Exported because the EDGE'S CLIENT PATHS
- * (`remote.ts`) are read by the same rule: `/d/<id>/...` names the remote client of one device, and a
- * segment that could not name a device must not be read as one there either. One rule, two readers, so
- * a loosening of it cannot mean two different things in the same request.
+ * IS THIS A ROUTING KEY AT ALL, the floor under an id. Exported because the ONE OTHER READER of the shape
+ * (`assets/d/sw.js`, the client's service worker) reads it by the same rule: `/d/<id>/...` names one
+ * device's tunnel, and a segment that could not name a device must not be read as one there either. One
+ * rule, two readers, so a loosening of it cannot mean two different things in the same request.
  */
 export function isRoutingKey(name: string): boolean {
   return DEVICE_ID.test(name);
@@ -64,9 +71,9 @@ export interface Route {
   /** The device this request is for. The routing key, and not a secret. */
   readonly id: string;
   /**
-   * The request's path BELOW the relay's own prefix - `/panel`, `/v1/chat`, `/` - and the relay reads
-   * exactly one bit of it (is this `/device`?) and nothing else. The prefix is `/d/<id>` and this is what
-   * follows it.
+   * The request's path BELOW the relay's own prefix - `/panel`, `/v1/chat`, `/upload/...` - and the relay
+   * reads exactly one bit of it (is this `/device`?) and nothing else. The prefix is `/d/<id>` and this is
+   * what follows it.
    */
   readonly path: string;
 }
