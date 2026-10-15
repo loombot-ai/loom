@@ -52,7 +52,9 @@ import {
 } from "./editor.ts";
 import { type Entry, notice, refresh, setBusy, snapshot, subscribe } from "./store.ts";
 import { formatStatus, systemStatus } from "./status.ts";
-import { dim, paint, spaced } from "./mod.ts";
+// FROM ./paint.ts, NOT ./mod.ts: `mod.ts` re-exports `chat` from THIS file, so importing it here is a
+// cycle. Harmless under the source loader; the compiled binary HUNG on it (2026-10-15).
+import { dim, paint, spaced } from "./paint.ts";
 import { requests, split } from "./transcript.ts";
 import type { SessionInfo } from "../sessions.ts";
 
