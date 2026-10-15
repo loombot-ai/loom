@@ -797,9 +797,12 @@ Deno.test("the page uses the CLI's turn markers and bands the user's turn", () =
     "dark and light both need the band colour",
   );
   // FULL WIDTH means the log is no longer the centred column — the item is, via .inner.
-  assertStringIncludes(PAGE, ".inner { max-width:900px");
+  // `.inner` is the centred lane and `#log` is not — asserted WITHOUT the number, because the lane is one
+  // value now (`--lane` in loomd/theme.ts, 2026-10-15). Pinning 900px here made this test a second place
+  // that had to change when the lane moved, which is the duplication `--lane` was introduced to remove.
+  assertStringIncludes(PAGE, ".inner { max-width:");
   assert(
-    !/#log \{[^}]*max-width:900px/.test(PAGE),
+    !/#log \{[^}]*max-width:/.test(PAGE),
     "the log must be full width, or a band stops at the column edge",
   );
   // The marker sits on the first CHILD: prose is a block now, so on the wrapper it landed on its own line.

@@ -88,6 +88,7 @@ export const THEME_CSS =
 /* LIGHT. Not a second stylesheet: the same variables, so any rule added later themes itself. */
 @media (prefers-color-scheme: light) {
   :root {
+    --lane: 900px; // the same name the dark default defines: the lane is not a colour
     /* THE THREE SIZES ARE NOT A COLOUR and do not change with the scheme -- they are repeated here because
        tests/app_viewer_test.ts holds every published name to appearing in BOTH blocks, the rule that stops a
        colour being defined in one scheme only, and an exemption for sizes is exactly where a colour would

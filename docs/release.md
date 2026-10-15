@@ -148,5 +148,16 @@ binary for a platform.
 - **Any platform other than `x86_64-apple-darwin`**: the tarball is built and RUN on this one only. Its
   payload is not platform-specific, and `install.sh`'s bundle door was exercised end to end on macOS against
   a local HTTP fixture; the Linux rows of the matrix are built by CI and nobody here has run them.
+- **The INTERACTIVE path of a compiled binary.** `tools/package.ts` verifies `--version`, `--doctor`, a real
+  repl exec and a `loomd` boot on every artifact it builds — and every one of those is a path that never
+  loads the TUI. A source run and a compiled run can therefore disagree about `loom` alone in a terminal,
+  and nothing here would say so. Measured 2026-10-15, after a cycle in the value-import graph
+  (`cli/tui.tsx` -> `cli/mod.ts` -> `cli/tui.tsx`) shipped in 0.2.0 through 0.2.4: the source run printed
+  the welcome and the frame, and the compiled binary printed **85 bytes** and hung forever at module
+  instantiation — no session was created, no output at all, while `--doctor`, task mode and `loomd` stayed
+  fine. Breaking the cycle took the same binary to **395 bytes** with the frame. What a check would cost:
+  an interactive run needs a pty (`script -q /dev/null <bin>`), so it is a small harness rather than a
+  flag. `tests/import_cycle_test.ts` now fails on a VALUE-import cycle anywhere under `loom/`, which is the
+  cheap half of it and the half that would have caught this one.
 - **GitHub Actions itself**: the workflow change (reading the pin from the file) parses as YAML and its
   `env` context is standard, but it was not run — the first tagged release after this change is the test.
