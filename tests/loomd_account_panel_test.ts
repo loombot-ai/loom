@@ -1,7 +1,14 @@
 /**
- * THE PANEL'S TWO ACCOUNT VERBS, over HTTP, against a real `serveRegistry` on a real port: **Sign in** (a 303
+ * THE PANEL'S TWO ACCOUNT VERBS, over HTTP, against a real `serveRegistry` on a real port: **Bind** (a 303
  * to the account service's own page with the six digits PREFILLED, and an approval taken up behind that
- * answer) and **Sign out** (best effort at the account, the session gone, the lease gone, the relay stopped).
+ * answer), and **Unbind** (the account told with the machine's own device session, then the credential, the
+ * lease and the link gone). Both halves of one claim: the line on the page says what the machine IS.
+ *
+ * **UNBIND IS NOT BEST EFFORT, AND THAT IS PINNED HERE** (2026-10-15). Forgetting a credential is a local
+ * act; unbinding is an ACCOUNT act, and a button that said "unbound" while the account still listed this
+ * machine would be a control quietly doing less than it says - so a refusal is REPORTED and nothing changes.
+ * `Sign out` is not on this line at all: the lease is PER USER, so signing out of one workspace would end
+ * every workspace of that person. That act lives on the account's own page.
  *
  * THE ACCOUNT SERVICE IS A STAND-IN ON LOOPBACK, and it has to be. The real one is another origin no test may
  * dial, and the half that matters here is what loomd SENDS and what it does with the answer - which is a
@@ -9,7 +16,7 @@
  * loomd against a staging account would use, and `serveRegistry` reads it ONCE, as the server starts.
  *
  * THE RELAY IS A COUNTER, NOT A LINK. `RelayBox` is the seam `routes.ts` holds (2026-10-12), so what this
- * file watches is that Sign in called `start` and Sign out called `stop`; whether a machine MAY dial on a
+ * file watches is that Bind called `start` and Unbind called `stop`; whether a machine MAY dial on a
  * lease is `relay.ts` and `tests/loomd_relay_test.ts`.
  *
  * THE APPROVAL IS THE BACKGROUND HALF, so every wait here is a poll with a ceiling (`until`), never a sleep -
@@ -33,6 +40,8 @@ const KEY = b64urlEncode(new Uint8Array(32).fill(7));
 const RELAY_URL = "wss://relay.test/device";
 /** THE OTHER STACK, on the same machine: a credential for it must never be this server's business. */
 const PROD = "https://loombot.ai";
+/** THE ACCOUNT THE STAND-IN SAYS THIS MACHINE IS BOUND TO: the shape the service mints, `u_` and 16 hex. */
+const ACCOUNT = "u_2effbade1a2b3c4d";
 
 /** The stand-in account service: what it was asked, in order, and what it answered. */
 interface AccountSvc {
@@ -51,11 +60,23 @@ interface AccountSvc {
 
 /**
  * A STAND-IN ACCOUNT SERVICE. `approveAfter` polls is what lets a test watch loomd ANSWER before anybody
- * approved anything, and its revocation route answers exactly WHAT THE REAL SERVICE ANSWERS TODAY: that
- * handler reads the ACCOUNT's cookie (`account` `flow.ts` `revokeMachine`), and a device session is not one.
+ * approved anything, and its two answers are the two the REAL service gives, MEASURED AGAINST THE DEPLOYED
+ * ONE ON 2026-10-15: `POST /device/token` names the account beside the token, and `POST /devices/<id>/revoke`
+ * takes A MACHINE'S OWN DEVICE SESSION - which may revoke exactly the device it is for (`account` `flow.ts`
+ * `revokeMachine`). `refused` is the other answer the service really gives: a credential it no longer
+ * accepts.
  */
 function accountService(
-  o: { deviceId: string; intervalSeconds?: number; approveAfter?: number },
+  o: {
+    deviceId: string;
+    intervalSeconds?: number;
+    approveAfter?: number;
+    /** The account `POST /device/token` names for this session. */
+    account?: string;
+    /** What its one revocation switch answers: 200 as the deployed service does, or the 401 it gives a
+     * credential it will not accept. */
+    revoke?: "ok" | "refused";
+  },
 ): AccountSvc {
   const svc: AccountSvc = {
     base: "",
@@ -82,13 +103,28 @@ function accountService(
       svc.polls++;
       return svc.polls < (o.approveAfter ?? 1)
         ? Response.json({ error: "authorization_pending" }, { status: 400 })
-        : Response.json({ device_token: "sealed-session", device_id: o.deviceId });
+        : Response.json({
+          device_token: "sealed-session",
+          device_id: o.deviceId,
+          // THE ACCOUNT, BESIDE THE TOKEN: the account service answers this today, and it is the only moment
+          // in a machine's life when the account is handed to it - what the panel says afterwards is read
+          // off the credential this writes.
+          account: o.account ?? ACCOUNT,
+        });
     }
     if (path === "/devices/" + o.deviceId + "/revoke") {
-      return Response.json(
-        { error: "no_session", message: "revoking a machine needs the account's own session" },
-        { status: 401 },
-      );
+      if ((o.revoke ?? "ok") === "refused") {
+        return Response.json(
+          {
+            error: "no_session",
+            message:
+              "revoking a machine needs the account's own session, or that machine's own device " +
+              "session",
+          },
+          { status: 401 },
+        );
+      }
+      return Response.json({ device_id: o.deviceId, revoked: true });
     }
     return new Response("not found", { status: 404 });
   });
@@ -122,7 +158,13 @@ interface Panel {
  * machine's config, and the second is `ACCOUNT_ORIGIN`, read once as the server starts.
  */
 async function withPanel(
-  o: { intervalSeconds?: number; approveAfter?: number; relaySection?: boolean },
+  o: {
+    intervalSeconds?: number;
+    approveAfter?: number;
+    relaySection?: boolean;
+    account?: string;
+    revoke?: "ok" | "refused";
+  },
   body: (p: Panel, svc: AccountSvc, deviceId: string) => Promise<void>,
 ): Promise<void> {
   const root = await Deno.makeTempDir({ prefix: "loomd_account_panel_" });
@@ -208,28 +250,33 @@ async function withPanel(
   }
 }
 
-Deno.test("panel: signed out, the page says sign in to enable remote access and offers that one form", async () => {
+Deno.test("panel: unbound, the page says bind to enable remote access and offers that one form", async () => {
   await withPanel({}, async (p, svc) => {
     const page = await p.get("/");
-    assertStringIncludes(page, "sign in to enable remote access");
-    assertStringIncludes(page, 'action="/account/signin"');
-    assertStringIncludes(page, ">Sign in<");
+    assertStringIncludes(page, "bind to enable remote access");
+    assertStringIncludes(page, 'action="/account/bind"');
+    assertStringIncludes(page, ">Bind to loom<");
     assert(
-      !page.includes("/account/signout"),
-      "a machine with no account offers no Sign out: there is nothing to sign out of",
+      !page.includes("/account/unbind"),
+      "a machine with no account offers no Unbind: there is no binding to let go of",
     );
     assert(
-      !page.includes("signed in as device"),
-      "and it does not claim a session it does not have",
+      !page.includes("/account/signout"),
+      "and no Sign out: the lease is per user, so signing out of one workspace would end every one of " +
+        "them - that act lives on the account's own page",
+    );
+    assert(
+      !page.includes('id="acctline">bound to loom'),
+      "and it does not claim a binding it does not have",
     );
     assertEquals(p.box.started, 0, "nothing has dialled");
     assertEquals(svc.calls, [], "and the account service has not been asked anything");
   });
 });
 
-Deno.test("panel: Sign in answers 303 with the six digits prefilled, before anybody approves them", async () => {
+Deno.test("panel: Bind answers 303 with the six digits prefilled, before anybody approves them", async () => {
   await withPanel({ intervalSeconds: 1, approveAfter: 2 }, async (p, svc, deviceId) => {
-    const res = await p.post("/account/signin");
+    const res = await p.post("/account/bind");
     assertEquals(res.status, 303, "a form POST is answered by a navigation");
     assertEquals(
       res.location,
@@ -268,6 +315,11 @@ Deno.test("panel: Sign in answers 303 with the six digits prefilled, before anyb
     assertEquals(account?.session, "sealed-session");
     assertEquals(account?.origin, svc.base, "the origin the panel is what a renewal is aimed at");
     assertEquals(account?.deviceId, deviceId);
+    assertEquals(
+      account?.account,
+      ACCOUNT,
+      "the account the service named came with the session and is kept with it",
+    );
     await until(
       "the relay to be started by the sign-in",
       () => p.box.started === 1,
@@ -275,20 +327,33 @@ Deno.test("panel: Sign in answers 303 with the six digits prefilled, before anyb
       { timeoutMs: 15_000 },
     );
     const page = await p.get("/");
-    // THE ID IS IN A `code` ELEMENT, so the sentence and the id are asserted apart - what the page OFFERS
-    // is the pair, and neither half is on a signed-out page.
-    assertStringIncludes(page, "signed in as device");
-    assertStringIncludes(page, deviceId);
+    // **THE ACCOUNT IS IN A `code` ELEMENT, AND THE DEVICE ID IS NOT ON THIS LINE ANY MORE** (2026-10-15):
+    // what this line is about is which ACCOUNT this machine is bound to, not which id the relay derived from
+    // a key. That id is still on the account's own machine list, which is where it belongs.
+    assertStringIncludes(page, "bound to loom: ");
+    assertStringIncludes(page, '<code class="inline">' + ACCOUNT + "</code>");
     assertStringIncludes(page, "remote access is on");
-    assertStringIncludes(page, 'action="/account/signout"');
+    assertStringIncludes(page, 'action="/account/unbind"');
     assert(
-      !page.includes('action="/account/signin"'),
-      "a signed-in machine offers Sign out, not Sign in",
+      !page.includes('action="/account/bind"'),
+      "a bound machine offers Unbind, not Bind",
     );
+    assert(
+      !page.includes("/account/signout"),
+      "and no Sign out: the lease is per user, so that act is the account page's",
+    );
+    {
+      const at = page.indexOf('id="acctline"');
+      const line = page.slice(at, page.indexOf("</p>", at));
+      assert(
+        at > 0 && !line.includes(deviceId),
+        "the line names the ACCOUNT and not the raw device id: " + line,
+      );
+    }
 
     // A SECOND PRESS IS A 303 AND NOTHING ELSE: a second code would be a second device row for one machine,
     // and the list a phone reads would then say this machine is attached twice.
-    const again = await p.post("/account/signin");
+    const again = await p.post("/account/bind");
     assertEquals(again.status, 303);
     assertEquals(again.location, "/");
     assertEquals(
@@ -299,32 +364,32 @@ Deno.test("panel: Sign in answers 303 with the six digits prefilled, before anyb
   });
 });
 
-Deno.test("panel: Sign out revokes best effort, forgets the session, drops the lease and stops the relay", async () => {
+Deno.test("panel: Unbind tells the account with the machine's own session, forgets the pair and stops the relay", async () => {
   await withPanel({ intervalSeconds: 1 }, async (p, svc, deviceId) => {
-    // A PROD STACK ON THE SAME MACHINE, planted before this server even offers its Sign in: the panel's
-    // account is the stack the ENVIRONMENT names (`ACCOUNT_ORIGIN` is the stand-in service here), so a prod
-    // credential is not a session on this server - and nothing below may touch either of these two files.
+    // A PROD STACK ON THE SAME MACHINE, planted before this server even offers its Bind: the panel's account
+    // is the stack the ENVIRONMENT names (`ACCOUNT_ORIGIN` is the stand-in service here), so a prod
+    // credential is not a binding on this server - and nothing below may touch either of these two files.
     await writeAccount(
       { origin: PROD, deviceId, session: "prod-session" },
       { home: p.home, origin: PROD },
     );
     await writeLease("loom-lease.v1.prod.x", { home: p.home, origin: PROD });
 
-    // SIGNED IN FIRST, through the flow above, so this test starts where a person would be.
-    await p.post("/account/signin");
+    // BOUND FIRST, through the flow above, so this test starts where a person would be.
+    await p.post("/account/bind");
     await until(
-      "the machine to be signed in",
+      "the machine to be bound",
       async () => (await readAccount({ home: p.home, origin: svc.base })) !== null,
       null,
       { timeoutMs: 15_000 },
     );
     await until("the relay to be on", () => p.box.started === 1, null, { timeoutMs: 15_000 });
-    // A LEASE ON FILE, as a signed-in machine has (the renewal that puts one there is `renewLeaseOnFile`'s
-    // subject, not this test's): what is asked here is whether Sign out takes it away again. It is THIS
+    // A LEASE ON FILE, as a bound machine has (the renewal that puts one there is `renewLeaseOnFile`'s
+    // subject, not this test's): what is asked here is whether Unbind takes it away again. It is THIS
     // STACK'S OWN FILE (`~/.loom/accounts/<stack>.lease.json`), which is where a lease lives now.
     const leaseKey = await newLeaseKey();
     const lease = await signLease(leaseKey.jwk, {
-      account: "acct-A",
+      account: ACCOUNT,
       deviceId,
       exp: Date.now() + 3_600_000,
     });
@@ -335,33 +400,20 @@ Deno.test("panel: Sign out revokes best effort, forgets the session, drops the l
       "the lease is on file to begin with",
     );
 
-    // WHAT LOOMD SAYS ABOUT THE REFUSAL IS PART OF THE CLAIM, so the log is read here rather than inferred.
-    const said: string[] = [];
-    const realError = console.error;
-    console.error = (...args: unknown[]) => said.push(args.map((a) => String(a)).join(" "));
-    let res: Pressed;
-    try {
-      res = await p.post("/account/signout");
-    } finally {
-      console.error = realError;
-    }
-    assertEquals(res!.status, 303);
-    assertEquals(res!.location, "/", "the person lands on the panel");
+    const res = await p.post("/account/unbind");
+    assertEquals(res.status, 303, "the account took it, so this is a navigation");
+    assertEquals(res.location, "/", "the person lands on the panel");
 
-    // 1 THE ACCOUNT WAS TOLD, in the one form this machine has: its own device session as a bearer token.
+    // 1 THE ACCOUNT WAS TOLD, IN THE ONE FORM THIS MACHINE HAS: ITS OWN DEVICE SESSION as a bearer token.
+    // That is the act under test - the service lets a device session revoke exactly the device it is for.
     const at = svc.calls.indexOf("POST /devices/" + deviceId + "/revoke");
     assert(at >= 0, "the account was not told: " + JSON.stringify(svc.calls));
     assertEquals(svc.auth[at], "Bearer sealed-session");
-    assert(
-      said.some((line) => line.includes("no_session")),
-      "the service's own words reach loomd's log - it answers a device session with 401 no_session - and the " +
-        "machine signs out anyway: " + JSON.stringify(said),
-    );
 
-    // 2 THE SESSION IS GONE.
+    // 2 THE CREDENTIAL IS GONE.
     assertEquals(await readAccount({ home: p.home, origin: svc.base }), null);
 
-    // 3 AND THE LEASE WITH IT. A lease outlives the session it came from, so a machine that signed out would
+    // 3 AND THE LEASE WITH IT. A lease outlives the session it came from, so a machine that unbound would
     // otherwise be reachable on it for up to a day. What goes is THIS STACK'S pair: the relay section's url
     // and deviceKey stay, because they are this machine's and not the account's, and the prod stack planted
     // above is still exactly what it was.
@@ -376,7 +428,7 @@ Deno.test("panel: Sign out revokes best effort, forgets the session, drops the l
     assertEquals(
       (await readAccount({ home: p.home, origin: PROD }))?.session,
       "prod-session",
-      "a sign-out on THIS stack must not unbind the prod one",
+      "an unbind on THIS stack must not unbind the prod one",
     );
     assertEquals(await readLease({ home: p.home, origin: PROD }), "loom-lease.v1.prod.x");
 
@@ -384,22 +436,100 @@ Deno.test("panel: Sign out revokes best effort, forgets the session, drops the l
     assertEquals(p.box.stopped, 1);
     assertEquals(p.box.on, false);
     const page = await p.get("/");
-    assertStringIncludes(page, "sign in to enable remote access");
+    assertStringIncludes(page, "bind to enable remote access");
     assert(
-      !page.includes("signed in as device"),
-      "the panel does not claim the session it just dropped",
+      !page.includes("bound to loom"),
+      "the panel does not claim the binding it just dropped",
     );
+  });
+});
+
+Deno.test("panel: a refused Unbind changes nothing here, and the line still says bound", async () => {
+  await withPanel({ intervalSeconds: 1, revoke: "refused" }, async (p, svc, deviceId) => {
+    await p.post("/account/bind");
+    await until(
+      "the machine to be bound",
+      async () => (await readAccount({ home: p.home, origin: svc.base })) !== null,
+      null,
+      { timeoutMs: 15_000 },
+    );
+    await until("the relay to be on", () => p.box.started === 1, null, { timeoutMs: 15_000 });
+    const leaseKey = await newLeaseKey();
+    const lease = await signLease(leaseKey.jwk, {
+      account: ACCOUNT,
+      deviceId,
+      exp: Date.now() + 3_600_000,
+    });
+    await writeLease(lease, { home: p.home, origin: svc.base });
+
+    const res = await p.post("/account/unbind");
+    // **A 409 AND NOT A 303**, which is the whole decision: the account refused, so this machine is still
+    // bound and must not navigate to a page that says it is not. The account's own words are the answer.
+    assertEquals(res.status, 409);
+    assertStringIncludes(res.contentType ?? "", "text/plain");
+    assertStringIncludes(res.body, "no_session");
+    assertStringIncludes(res.body, "still bound");
+
+    // NOT ONE THING HERE CHANGED.
+    assertEquals((await readAccount({ home: p.home, origin: svc.base }))?.account, ACCOUNT);
+    assertEquals(await readLease({ home: p.home, origin: svc.base }), lease);
+    assertEquals(p.box.stopped, 0, "the link keeps running: this machine is still bound");
+    assertEquals(p.box.on, true);
+    const page = await p.get("/");
+    assertStringIncludes(page, "bound to loom: ");
+    assertStringIncludes(page, ACCOUNT);
+  });
+});
+
+Deno.test("panel: a credential from before the account was kept names it from the lease", async () => {
+  await withPanel({}, async (p, svc, deviceId) => {
+    // A CREDENTIAL WRITTEN BY AN OLDER LOOMD: no `account` field, because there was none to write. The name
+    // is not invented and it is not asked for over the network - it is read off the lease this machine dials
+    // with, which the account itself signed.
+    await writeAccount(
+      { origin: svc.base, deviceId, session: "sealed-session" },
+      { home: p.home, origin: svc.base },
+    );
+    const leaseKey = await newLeaseKey();
+    await writeLease(
+      await signLease(leaseKey.jwk, { account: ACCOUNT, deviceId, exp: Date.now() + 3_600_000 }),
+      { home: p.home, origin: svc.base },
+    );
+    const page = await p.get("/");
+    assertStringIncludes(page, "bound to loom: ");
+    assertStringIncludes(page, ACCOUNT);
+    assertStringIncludes(page, 'action="/account/unbind"');
+  });
+});
+
+Deno.test("panel: bound with nothing to name the account, the line names none rather than inventing one", async () => {
+  await withPanel({}, async (p, svc, deviceId) => {
+    // BOUND AND NOT ENTITLED, or bound and never renewed: a credential with no lease beside it. There is no
+    // account to read anywhere on this machine, and the honest line says exactly that.
+    await writeAccount(
+      { origin: svc.base, deviceId, session: "sealed-session" },
+      { home: p.home, origin: svc.base },
+    );
+    const page = await p.get("/");
+    assertStringIncludes(page, "bound to loom \u00b7 remote access is off");
+    const at = page.indexOf('id="acctline"');
+    const line = page.slice(at, page.indexOf("</p>", at));
+    assert(
+      at > 0 && !line.includes("<code"),
+      "no name is rendered, because none is known: " + line,
+    );
+    assertStringIncludes(page, 'action="/account/unbind"');
   });
 });
 
 Deno.test("panel: a machine with no device key is refused in a sentence, and nothing is asked of the account", async () => {
   await withPanel({ relaySection: false }, async (p, svc) => {
-    const res = await p.post("/account/signin");
+    const res = await p.post("/account/bind");
     assertEquals(res.status, 409);
     assertStringIncludes(res.body, "no relay section");
     assertStringIncludes(res.body, "config.json");
     assertStringIncludes(res.contentType ?? "", "text/plain");
-    assertEquals(svc.calls, [], "no code was minted for a machine that has no key to sign in with");
+    assertEquals(svc.calls, [], "no code was minted for a machine that has no key to bind with");
     assertEquals(p.box.started, 0);
   });
 });
@@ -414,11 +544,11 @@ Deno.test("panel: the panel follows ACCOUNT_ORIGIN, not whatever credential the 
     );
     await writeLease("loom-lease.v1.prod.x", { home: p.home, origin: PROD });
     const page = await p.get("/");
-    assertStringIncludes(page, "sign in to enable remote access");
-    assertStringIncludes(page, 'action="/account/signin"');
+    assertStringIncludes(page, "bind to enable remote access");
+    assertStringIncludes(page, 'action="/account/bind"');
     assert(
-      !page.includes("signed in as device"),
-      "a prod credential is not a session on the dev stack: the page says sign in",
+      !page.includes("bound to loom"),
+      "a prod credential is not a binding on the dev stack: the page says bind",
     );
     // AND THE PROD STACK IS EXACTLY WHAT IT WAS.
     assertEquals((await readAccount({ home: p.home, origin: PROD }))?.session, "prod-session");

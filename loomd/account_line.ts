@@ -1,7 +1,17 @@
-// THE ACCOUNT, AS THE PANEL STATES IT: one line under the grant sentence saying whether this machine is
-// signed in and whether remote access is on, with the one control that changes it. THE CONTROL IS A FORM,
+// THE ACCOUNT, AS THE PANEL STATES IT: one line in the sidebar saying whether this machine is BOUND to an
+// account and whether remote access is on, with the one control that changes it. THE CONTROL IS A FORM,
 // POSTED, and nothing here fetches: a press is answered by a 303, so the home page needs no script of its own
-// to sign in or out -- the shape the account service's own pages already use.
+// to bind or unbind -- the shape the account service's own pages already use.
+//
+// **BIND, NOT "SIGN IN"** (Xiaohu, 2026-10-15). The button posts to `/account/bind` and its job IS "ask for a
+// device code and add this machine to the account", so Bind is the truthful word: signing IN happens in a
+// browser, on the account's own page, and what happens from here is a machine being added to an account.
+//
+// **AND SIGN OUT IS NOT ON THIS LINE ANY MORE**, for the reason the same conversation settled: THE SESSION IS
+// PER USER. The lease the account signs is for the ACCOUNT, so a sign-out from one workspace would end every
+// workspace of that person - an account-level act, and it already lives on the account's page ("Sign out" /
+// "Sign out of every browser"). What is left here is the fact that IS per workspace: this machine's binding,
+// which Unbind removes.
 //
 // ITS OWN SMALL MODULE, for the reason `page_boot.ts` is one: BOTH SIDES need it, and they may not be the
 // same module. The BUILD writes the hole into the sketch (`tools/page_build.ts` through `home_page.ts`) and
@@ -18,8 +28,16 @@ export interface AccountView {
    * names (`~/.loom/accounts/<stack>.json`) reads back as one (`loomd/account.ts`).
    */
   readonly signedIn: boolean;
-  /** The 32-hex id the relay derives from this machine's key, when there is one to name. */
-  readonly deviceId?: string;
+  /**
+   * **WHICH ACCOUNT THIS MACHINE IS BOUND TO**, as the account service itself names it -- the `account` field
+   * of the device-flow token answer (`POST /device/token`), which is the same id the service signs into every
+   * lease it issues (`relay/lease.ts`).
+   *
+   * ABSENT MEANS NO NAME IS KNOWN, which is not the same as no account: a credential written before this
+   * field existed names nobody until the machine is bound again, and the line says "bound to loom" rather
+   * than inventing an id to fill the gap.
+   */
+  readonly account?: string | undefined;
   /** Whether the relay is dialing right now -- the other half of "remote access" (`loomd/serve.ts`'s box). */
   readonly relayOn: boolean;
 }
@@ -39,36 +57,41 @@ export const ACCOUNT_SLOT = "\u0000account\u0000";
  * why a STRING is accepted at all: a parameter that could only be a view could not say "this is not known
  * yet", and the sketch would have to carry an invented account.
  *
- * THE SENTENCE IS THE RELAY'S OWN, in the panel's voice. With no usable lease the relay logs that it "will
- * refuse it until one is issued" (`relay.ts` `startRelay`); the half of that a person can act on is the act
- * itself -- "sign in to enable remote access" -- and it is the same words whether the lease is absent,
- * expired, or another machine's.
+ * UNSIGNED: the relay's own sentence, twice removed. With no usable lease the relay logs that it "will refuse
+ * it until one is issued" (`relay.ts` `startRelay`); the half of that a person can act on is the act itself --
+ * "bind to enable remote access" -- and it is the same words whether the lease is absent, expired, or another
+ * machine's.
  */
 export function accountBlock(view: AccountView | string): string {
   if (typeof view === "string") return view;
   if (!view.signedIn) {
     return [
-      '<p class="provnote" id="acctline">sign in to enable remote access</p>',
-      '<form method="post" action="/account/signin"><button class="btn" type="submit">Sign in</button></form>',
+      '<p class="provnote" id="acctline">bind to enable remote access</p>',
+      '<form method="post" action="/account/bind"><button class="btn" type="submit">Bind to loom</button></form>',
     ].join("\n");
   }
-  // SIGNED IN, AND THE RELAY SAID OUT LOUD AS WELL: a machine can hold a session and have no link (no usable
-  // lease, or a relay that refused the dial), and a panel that said only "signed in" would be a promise about
+  // BOUND, AND THE RELAY SAID OUT LOUD AS WELL: a machine can hold a binding and have no link (no usable
+  // lease, or a relay that refused the dial), and a panel that said only "bound" would be a promise about
   // remote access that nothing keeps.
   return [
-    '<p class="provnote" id="acctline">signed in as device <code class="inline">' +
-    asDeviceId(view.deviceId ?? "") + "</code> \u00b7 remote access is " +
-    (view.relayOn ? "on" : "off") +
+    '<p class="provnote" id="acctline">bound to loom' +
+    (view.account === undefined || view.account === "" ? "" : ": " + asAccount(view.account)) +
+    " \u00b7 remote access is " + (view.relayOn ? "on" : "off") +
     "</p>",
-    '<form method="post" action="/account/signout"><button class="btn" type="submit">Sign out</button></form>',
+    '<form method="post" action="/account/unbind"><button class="btn" type="submit">Unbind</button></form>',
   ].join("\n");
 }
 
 /**
- * A DEVICE ID AS MARKUP. It is a value out of a FILE, and a file is text somebody else can write, so it is
- * filtered to the alphabet an id is -- 32 lowercase hex (`relay/admission.ts` derives it) -- rather than
- * escaped: a value that is not an id is not rendered as one.
+ * AN ACCOUNT AS MARKUP. It is a value out of a FILE, and out of a statement the account service signed -- so it
+ * is FILTERED to the alphabet an account has rather than escaped: a value that is not an account is not
+ * rendered as one. (The device id this line used to print was filtered the same way, by the `asDeviceId` this
+ * replaces.) THE ALPHABET COVERS BOTH SHAPES THIS VALUE CAN TAKE: the
+ * `u_`-and-hex id the service mints today (`account` `db.ts` `newUserId`) and the address it may name an
+ * account by later. Not one character of markup survives the filter, and the cap is there because a lease is
+ * a statement somebody else signs and nothing promises how long its fields are.
  */
-function asDeviceId(id: string): string {
-  return id.replace(/[^0-9a-f]/g, "");
+function asAccount(account: string): string {
+  return '<code class="inline">' + account.replace(/[^A-Za-z0-9._@+-]/g, "").slice(0, 64) +
+    "</code>";
 }

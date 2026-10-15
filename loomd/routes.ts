@@ -67,11 +67,12 @@ import { relayConfigOf } from "./relay.ts"; // THE DEVICE PANEL'S ROUTES (loomd/
 // back. Mounted from here for the same reason the model's are - this file is where the guard is, and a route
 // about THIS MACHINE rather than about one session belongs after it.
 import { devicesApi } from "./devices_api.ts";
-// THE ACCOUNT'S OWN TWO ROUTES -- Sign in and Sign out -- and the account-service calls they make. The
+// THE ACCOUNT'S OWN TWO ROUTES -- Bind and Unbind -- and the account-service calls they make. The
 // machine's side of that service is `account.ts` (the split halves, the session file, the lease); this file
 // is the SURFACE a browser presses, and it is where the cookie guard already is. `AccountView` is the one
 // module the page markup and the daemon share without dragging the authored scripts along (`account_line.ts`).
 import {
+  accountOnLease,
   accountOrigin,
   type DeviceCode,
   forgetAccount,
@@ -701,17 +702,25 @@ export function serveRegistry(
    */
   const accountView = async (): Promise<AccountView> => {
     // THE ACTIVE STACK'S CREDENTIAL AND NOBODY ELSE'S: a prod credential on a machine running the dev
-    // stack reads back as null here, so the panel says "sign in" - which is true, for this stack.
+    // stack reads back as null here, so the panel says "bind" - which is true, for this stack.
     const account = await readAccount({ home: found, origin: accountsAt });
+    // **WHO THIS MACHINE IS BOUND TO** (2026-10-15). The credential names its account only when a loomd that
+    // knew to keep one wrote it, so a file from before that borrows the name from the LEASE this machine
+    // renews - the statement the account service signed, which carries the account it was issued to
+    // (`accountOnLease`). Both are the same id out of the same service, and the fallback is there so that a
+    // machine bound yesterday does not have to be bound again today to say who it belongs to.
+    const bound = account === null
+      ? null
+      : account.account ?? await accountOnLease({ home: found, origin: accountsAt });
     return {
       signedIn: account !== null,
-      ...(account === null ? {} : { deviceId: account.deviceId }),
+      ...(bound === null ? {} : { account: bound }),
       relayOn: relay.isOn(),
     };
   };
 
   /**
-   * **THE HALF OF A SIGN-IN THAT OUTLIVES THE REQUEST.** `POST /account/signin` hands the browser to the
+   * **THE HALF OF A BIND THAT OUTLIVES THE REQUEST.** `POST /account/bind` hands the browser to the
    * account service and ANSWERS; this runs behind that answer, waiting for somebody to approve the six
    * digits - up to ten minutes of waiting, which is why the request cannot do it (`pollDeviceToken`).
    *
@@ -733,11 +742,23 @@ export function serveRegistry(
         deviceId: o.code.deviceId,
         intervalMs: o.code.intervalMs,
       });
-      await writeAccount({ origin: o.origin, deviceId: got.deviceId, session: got.session }, {
+      await writeAccount({
+        origin: o.origin,
+        deviceId: got.deviceId,
+        // **THE ACCOUNT COMES FROM THE SERVICE'S OWN ANSWER** (`POST /device/token` carries it beside the
+        // session), and it is kept here because THIS is the one moment in the machine's life when the account
+        // is handed to it: everything the panel says afterwards - "bound to loom: <account>" - is read off
+        // this file, with no call and no browser.
+        account: got.account,
+        session: got.session,
+      }, {
         home: found,
         origin: o.origin,
       });
-      console.error("[loomd] account: signed in as device " + got.deviceId);
+      console.error(
+        "[loomd] account: bound device " + got.deviceId +
+          (got.account === undefined ? "" : " to " + got.account),
+      );
       await relay.start();
     } catch (e) {
       console.error("[loomd] account: " + (e instanceof Error ? e.message : String(e)));
@@ -1415,15 +1436,16 @@ export function serveRegistry(
       if (answered) return compressResponse(req, answered);
     }
 
-    // **THE ACCOUNT: this machine signs in, and unbinds again** (Xiaohu, 2026-10-12). TWO FORM POSTS, and
+    // **THE ACCOUNT: this machine binds, and unbinds again** (Xiaohu, 2026-10-12; the words are his, 2026-10-15). TWO FORM POSTS, and
     // both of them END IN A 303, because the browser that pressed a button is NAVIGATING rather than
     // fetching - which is why neither verb needs a line of JavaScript in the panel.
     //
     // BEHIND THE GUARD, with the model's routes and the devices' and for the same reason: whoever presses
-    // Sign in already holds a session on THIS loomd - a pairing code is how it was obtained
-    // (docs/remote-access.md 7.4d) - and a sign-in offered to a caller with no session would bind this
-    // machine to an account on a stranger's behalf. Sign out is the same argument backwards.
-    if (path === "/account/signin" && req.method === "POST") {
+    // Bind already holds a session on THIS loomd - a pairing code is how it was obtained
+    // (docs/remote-access.md 7.4d) - and a bind offered to a caller with no session would add this machine to
+    // an account on a stranger's behalf. Unbind is the same argument backwards, and it is why THAT one is
+    // guarded too: the act that makes an account let go of a machine is not one to hand a stranger either.
+    if (path === "/account/bind" && req.method === "POST") {
       // ALREADY SIGNED IN IS A 303 AND NOTHING ELSE. Asking for a second code would redeem it into a SECOND
       // device row for one machine, and the list a phone reads would then say this machine is attached twice.
       if (await readAccount({ home: found, origin: accountsAt }) !== null) return seeOther("/");
@@ -1433,7 +1455,7 @@ export function serveRegistry(
         // a JSON refusal here would be a page of punctuation with no way forward in it.
         return new Response(
           "loomd has no relay section in its config (~/.loom/config.json), so there is no device key to " +
-            "sign in with. Add one (url and deviceKey), then press Sign in again.",
+            "bind with. Add one (url and deviceKey), then press Bind again.",
           { status: 409, headers: { "content-type": "text/plain; charset=utf-8" } },
         );
       }
@@ -1442,7 +1464,7 @@ export function serveRegistry(
         code = await requestDeviceCode({ origin: accountsAt, name: Deno.hostname(), deviceKey });
       } catch (e) {
         return new Response(
-          "the account service would not start a sign-in: " +
+          "the account service would not start a bind: " +
             (e instanceof Error ? e.message : String(e)),
           { status: 502, headers: { "content-type": "text/plain; charset=utf-8" } },
         );
@@ -1451,7 +1473,7 @@ export function serveRegistry(
       // prints - and never the six digits or the polling secret. loomd's stderr IS its log, and a code in a
       // log is a code somebody else can type.
       console.error(
-        "[loomd] account: a sign-in for device " + code.deviceId +
+        "[loomd] account: a bind for device " + code.deviceId +
           " is waiting for somebody to approve it in a browser",
       );
       // AND THE WAITING IS NOT THIS REQUEST'S: up to ten minutes of it, which a browser must not be made to
@@ -1462,33 +1484,46 @@ export function serveRegistry(
       return seeOther(code.verificationUri + "?user_code=" + encodeURIComponent(code.userCode));
     }
 
-    if (path === "/account/signout" && req.method === "POST") {
+    if (path === "/account/unbind" && req.method === "POST") {
+      // ① THE ACCOUNT IS TOLD FIRST, AND THIS TIME ITS ANSWER IS THE ANSWER. `POST /devices/<id>/revoke` is
+      // the one revocation switch the service has, and it takes a MACHINE'S OWN device session as well as the
+      // account's cookie (`account` `flow.ts` `revokeMachine`): a device session may revoke exactly the
+      // device it is for and nothing else, which is precisely "unbind this machine". Read in that service's
+      // source, and measured against the deployed one, on 2026-10-15.
+      //
+      // UNBIND IS NOT BEST EFFORT, AND THAT IS WHERE IT PARTS COMPANY WITH THE SIGN-OUT IT REPLACES.
+      // Forgetting a credential is a LOCAL act, and it is right to do it with the account service down.
+      // Unbinding is an ACCOUNT act: a button that said "unbound" while the account still listed this machine
+      // would be the one thing this panel must not do - a control that quietly does less than it says. So a
+      // refusal is REPORTED, in the account's own words, and not one thing here changes: the credential stays,
+      // the link keeps running, and the line goes on saying "bound to loom: <account>", which is still true.
       const account = await readAccount({ home: found, origin: accountsAt });
       if (account !== null) {
-        // ① THE ACCOUNT IS TOLD FIRST, and only BEST EFFORT. After this the session is gone and there is
-        // nothing left to ask with, so a service that is down - or that refuses a machine's own session,
-        // which is what `POST /devices/<id>/revoke` does today (since 2026-10-12, and the client route followed on
-        // `flow.ts` `revokeMachine`) - must not leave a person signed in on a machine they told to sign out.
-        // Either answer goes in the log, because "the phone's list still shows this machine" is a question
-        // somebody will ask, and this line is the answer.
         const told = await revokeSelf({ account });
-        console.error(
-          "[loomd] account: " + ("reason" in told ? told.reason : "revoked at the account") +
-            " -- signing this machine out anyway",
-        );
-        // ② THE SESSION GOES, AND ③ THE LEASE WITH IT. A lease outlives the session it came from: the next
-        // start would find no account to renew with, and `startRelay` would dial on a lease still valid for up
-        // to a day - a machine that signed out, and is still reachable (2026-10-12, the reason this step is
-        // here at all). BOTH ARE THE ACTIVE STACK'S OWN FILES (`~/.loom/accounts/<stack>.json` and the
-        // `.lease.json` beside it), so what goes is this stack's pair and never another's: a dev sign-out
-        // leaves a prod credential and a prod lease exactly as it found them. The legacy single slot goes
-        // too, but only when its own file names THIS origin (`account.ts` `retireLegacySlot`).
-        await forgetAccount({ home: found, origin: accountsAt });
-        console.error("[loomd] account: this machine is signed out");
+        if ("reason" in told) {
+          return new Response(
+            told.reason +
+              " -- so this machine is still bound to that account. Unbind needs the account to answer: press " +
+              "Unbind again when it is reachable, or remove this machine from the machine list on your account " +
+              "page (" + accountsAt +
+              "), where the account's own session does the same revocation.",
+            { status: 409, headers: { "content-type": "text/plain; charset=utf-8" } },
+          );
+        }
+        console.error("[loomd] account: unbound at the account");
       }
-      // ④ THE LINK STOPS - OUTSIDE the `if`, because a link with no session behind it is exactly what
-      // signing out must not leave running - and ⑤ the person lands where the answer is: `/`, which now
-      // renders signed out (the words come from `accountBlock`, off the same session file and this same box).
+      // ② THE CREDENTIAL GOES, AND ③ THE LEASE WITH IT. A lease outlives the session it came from: the next
+      // start would find no account to renew with, and `startRelay` would dial on a lease still valid for up
+      // to a day - a machine that unbound, and is still reachable (2026-10-12, the reason this step is here at
+      // all). BOTH ARE THE ACTIVE STACK'S OWN FILES (`~/.loom/accounts/<stack>.json` and the `.lease.json`
+      // beside it), so what goes is this stack's pair and never another's: a dev unbind leaves a prod
+      // credential and a prod lease exactly as it found them. The legacy single slot goes too, but only when
+      // its own file names THIS origin (`account.ts` `retireLegacySlot`).
+      await forgetAccount({ home: found, origin: accountsAt });
+      console.error("[loomd] account: this machine is unbound, and its credential is gone");
+      // ④ THE LINK STOPS - OUTSIDE the `if`, because a link with no session behind it is exactly what an
+      // unbind must not leave running - and ⑤ the person lands where the answer is: `/`, which now renders
+      // unbound (the words come from `accountBlock`, off the same session file and this same box).
       relay.stop();
       return seeOther("/");
     }
