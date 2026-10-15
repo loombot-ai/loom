@@ -115,7 +115,7 @@
  * A RESTART of the same app is a new server's first registration, so it asks again — and it is shown
  * again, on a page that watched the first life too. loomd dropped the old registration with the old
  * server and counts from zero; the page forgets its high-water mark for an app that left the strip or
- * whose count went down (`drawTabs` in `loomd/web_page_js.ts`), so the new life's 1 is an event.
+ * whose count went down (`drawTabs` in `client/conversation.js`), so the new life's 1 is an event.
  *
  * ## The tool surface is THREE tools, and that is a ceiling
  *

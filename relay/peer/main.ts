@@ -1017,7 +1017,7 @@ function dial(door: Door): void {
   //
   // **A PAGE IS ONLY EVER REPLACED BY SOMETHING THAT ASKED TO REPLACE IT.** The other half of that guard is
   // the one a phone found on 2026-10-09: an address that moved while `showing` was NOT null did not move
-  // because of the reader -- a page labels itself (`web_panel_js.ts` takes a `?panelmsg=` back out of the
+  // because of the reader -- a page labels itself (`client/panel.js` takes a `?panelmsg=` back out of the
   // address once it has shown it) -- and obeying the address then would take the reader off the page they are
   // reading, once per tick for as long as the two disagree. Nothing on screen changes when the address moves
   // under a page that is already the page: the address bar is this page's own LABEL, and the shell follows it

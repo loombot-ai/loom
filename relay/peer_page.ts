@@ -11,7 +11,7 @@
 // parse a type annotation - so `relay/peer/build.ts` bundles it into `peer/page.js` with `deno bundle`,
 // which is a step a PERSON runs and which `tests/relay_peer_page_test.ts` re-runs and byte-compares so a
 // stale bundle can never ship. This module reads that file at import time, the way
-// `loomd/web_parser_js.ts` reads the markdown parser, so the bytes served are the bytes on disk.
+// `client/markdown.js` imports the markdown parser, so the bytes served are the bytes on disk.
 //
 // WHAT IS NOT INLINED HERE: the service worker (`peer/sw.ts`, served as `/__loom/sw.js`). The page written into
 // this document loads scripts, modules, styles and frames by URL, the browser asks the relay's origin for them, and
@@ -52,7 +52,7 @@ p { margin: 0.5rem 0; }
    page's own scrollY, innerHeight and scrollTo mean what they mean when loomd serves it directly, so the
    reader's place is read and written in the document the reader is actually in. A frame as tall as its
    CONTENT instead (the structure before this one) makes the SHELL's window the one that scrolls, and the
-   page's own readings are then readings of a document with nothing to scroll. See web_panel_js.ts,
+   page's own readings are then readings of a document with nothing to scroll. See client/panel.js,
    readerParent, which tells the two apart. */
 #loom-frame { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg); }
 </style>

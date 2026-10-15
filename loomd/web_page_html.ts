@@ -10,10 +10,16 @@ import { SHELL_CSS } from "./web_shell_css.ts";
 import { ACCOUNT_SLOT, accountBlock } from "./account_line.ts";
 import { ICON_LINKS, menuMark } from "./brand_icon.ts";
 // KATEX IS NOT IN THIS DOCUMENT, and that is the change of 2026-10-14. It used to be interpolated into the
-// script below, as a FILE read by `web_katex_js.ts`, and 262 KB of a 340,957-byte script is 262 KB a phone
-// downloaded again whenever a line of the page changed. It is a file of its own now, built into the
-// artifact and written into the document AHEAD of this script by `page_assets.ts` (its `BEFORE`, which says
-// why the order is load-bearing). The math branch in PAGE_JS reads the global that file defines.
+// script below, as a FILE read by `web_katex_js.ts`: the library and the page's own code rode in ONE URL
+// that a phone fetched again whenever a line of the page changed. It is a file of its own now, built into
+// the artifact and written into the document AHEAD of this script by `page_assets.ts` (its `BEFORE`, which
+// says why the order is load-bearing). The math branch in PAGE_JS reads the global that file defines.
+//
+// THE SIZE OF WHAT MOVED, re-measured 2026-10-15 from `loomd/page_assets.json`: `libs.katex.asset.text` is
+// 273,596 characters and `scripts.session.release.text` is 81,625 — the library is more than three times
+// the page's own code, and it is no longer in the URL that code changes. The move itself, from the same
+// artifact (`scripts.session.release.text`): 341,056 bytes at `ddda062^` with the library in it, 80,584 at
+// `ddda062`, which is the commit that took it out.
 
 /** The page as authored. No framework: a second renderer should not need a toolchain to write one. */
 /**

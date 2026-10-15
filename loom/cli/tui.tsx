@@ -125,7 +125,7 @@ export type PagerMode = {
  * therefore: **the live region emits no full-width row.** Measured, borderless, 8 resize steps
  * 140→70: one prompt row, no residue. With the border, one stacked box per step.
  */
-/** Under each queued turn: the same words loomd's page uses (`loomd/web_page_js.ts`). */
+/** Under each queued turn: the same words loomd's page uses (`client/conversation.js`). */
 const QUEUED_NOTE = "  queued — read at the agent's next turn";
 
 /**

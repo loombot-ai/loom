@@ -7,7 +7,7 @@
 //
 // SKIPPED unless `LOOM_LIVE_OPENAI` is set, in the same `MODEL@URL` shape `--provider` takes:
 //
-//   LOOM_LIVE_OPENAI=qwen38@http://localhost:8000/v1 deno test -A tests/openai_live_test.ts
+//   LOOM_LIVE_OPENAI=qwen38@http://localhost:8000/v1 deno test -A tests/live/openai.ts
 //   LOOM_LIVE_OPENAI=gpt-4o-mini@https://api.openai.com/v1 OPENAI_API_KEY=sk-… deno test -A …
 //
 // It exists so the answer costs 30 seconds against the NEXT endpoint that comes up rather than a

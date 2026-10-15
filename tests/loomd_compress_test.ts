@@ -177,7 +177,7 @@ Deno.test("compress: a real loomd encodes its documents, its files and its own d
     assertEquals(plain.headers.get("content-encoding"), null);
     assertEquals(plain.headers.get("vary"), null);
 
-    // THE FILE THE DOCUMENT NAMES, which is the one body in loomd worth 340,967 bytes: the hash in the URL
+    // THE FILE THE DOCUMENT NAMES, which is 81,625 characters today: the hash in the URL
     // is a hash of the bytes (page_assets.ts), so the artifact says what the answer must be - the only
     // witness here that does not come from the server under test.
     // The document names two files under /assets/: the sheet in a <link>, and the script this test follows.

@@ -64,7 +64,7 @@ type Wire = Record<string, any>;
  *
  * The old note said the terser form was "believed safer on small servers", unmeasured. Measured
  * 2026-09-14 against vLLM serving Qwen3.8-27B's real chat template
- * (`tests/openai_live_test.ts`): **both alternatives are accepted, 200 each.** So the terser forms are
+ * (`tests/live/openai.ts`): **both alternatives are accepted, 200 each.** So the terser forms are
  * not load-bearing there — which makes this a free choice rather than a constraint, and two things
  * break the tie toward what is already here. A plain string is the CANONICAL form, so it is the one
  * every OpenAI-compatible server has to handle, while the parts array is the one only some do; and it
