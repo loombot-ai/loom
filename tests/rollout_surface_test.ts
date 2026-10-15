@@ -4152,7 +4152,7 @@ Deno.test("prod mode reaches a SUB-AGENT and the compactor, not just the root", 
 /**
  * PROD MODE: the environment decides, and a COMPILED artifact defaults ON.
  *
- * Xiaohu 2026-10-02 (`docs/release.md` "WHAT A RELEASE DISCLOSES"): the `--prod` FLAG is deleted, so there
+ * Xiaohu 2026-10-02 (Xiaohu, 2026-10-02, board): the `--prod` FLAG is deleted, so there
  * is no precedence between a flag and the environment to pin any more. The two rules left are the
  * EXTRACTION (only the exact string `"1"`) and the DEFAULT (a source run that sets nothing is unchanged; a
  * release is prod without being asked). `--no-prod` used to be how a host exporting `LOOM_PROD=1` was

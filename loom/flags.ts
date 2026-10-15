@@ -55,7 +55,7 @@ export function parseFlags(argv: string[]) {
     ],
     // Repeatable, so `--add-dir a --add-dir b` collects rather than the last one winning.
     collect: ["add-dir"],
-    // `prod` LEFT this list and `negatable` 2026-10-02 (Xiaohu, docs/release.md): prod mode is
+    // `prod` LEFT this list and `negatable` 2026-10-02 (Xiaohu): prod mode is
     // environment-plus-default now, so there is no flag to declare, negate or help-list. `--prod` and
     // `--no-prod` are unknown options like any other gone flag, which is this CLI's standing answer to a
     // name that is gone.

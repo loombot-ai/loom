@@ -5,7 +5,7 @@
  * WHAT IT IS FOR. `deno task install` writes two ~165-byte sh launchers into ~/.deno/bin, each of which
  * runs `deno run --allow-all --config ... <checkout>/main.ts`: that needs the DENO RUNTIME and THIS
  * CHECKOUT on disk, forever. This task turns the same two entry points into standalone executables, so an
- * artifact needs neither. The launcher path stays, for development: docs/release.md says which is which
+ * artifact needs neither. The launcher path stays, for development: `deno task package` is what a release ships
  * and why.
  *
  * HOW. Each entry point is `deno bundle`d (minified, one JavaScript file with every module and every npm
@@ -42,7 +42,7 @@
  *
  * THE KNOBS ARE MEASURED, NOT ASSUMED. `--measure` compiles each variant of one entry point and prints
  * its size AND its start time; REJECTED below names the flags that are not worth their cost, each with a
- * reason. The numbers are in docs/release.md.
+ * reason. The numbers are what `deno task package --measure` prints, on this machine.
  *
  * USAGE
  *     deno task package                       the host target, release options, verified
@@ -245,7 +245,7 @@ export const DEVTOOLS_EXTERNAL: readonly string[] = ["--external", DEVTOOLS];
  * WHAT A RELEASE COMPILE PASSES, on top of `PERMISSIONS`: one `--include` per file the bundle reads at
  * run time (`RUNTIME_FILES`). A compiled binary's embedded filesystem holds the entry and what is
  * included, and `loom/root.ts` resolves those paths beside the bundle, so a file that is not
- * listed is simply not there. Each flag's size is in the table in docs/release.md.
+ * listed is simply not there. Each flag's size is in the table `deno task package --measure` prints.
  */
 export const RELEASE_FLAGS: readonly string[] = RUNTIME_FILES.flatMap((f) => ["--include", f]);
 
@@ -279,7 +279,7 @@ export const REJECTED: readonly { flag: string; why: string }[] = [
   {
     flag: "--no-code-cache",
     why:
-      "measured in docs/release.md: identical bytes with and without it for a bundled entry, and no" +
+      "measured 2026-10-15 (`deno task package --measure`): identical bytes with and without it for a bundled entry, and no" +
       " faster start (slower in both runs, within what load explains), so it is not on the release line.",
   },
 ];

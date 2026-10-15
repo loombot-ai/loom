@@ -525,7 +525,7 @@ Deno.test("loomd --help: TLS goes IN FRONT of the port, and the warning says wha
   );
 });
 Deno.test("loomd: LOOM_PROD in loomd's OWN environment reaches every agent, and --prod is a typo", () => {
-  // prod mode is ENVIRONMENT-ONLY since 2026-10-02 (Xiaohu, `docs/release.md`), and loomd is exactly
+  // prod mode is ENVIRONMENT-ONLY since 2026-10-02 (Xiaohu), and loomd is exactly
   // where that matters: `agentOptions` runs in LOOMD's process, so the variable is resolved ONCE, here,
   // and then travels as a session option (`prod`), inherited by every sub-agent. Nothing is passed on the
   // command line for it - there is no flag to pass.

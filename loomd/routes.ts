@@ -1467,7 +1467,7 @@ export function serveRegistry(
       if (account !== null) {
         // ① THE ACCOUNT IS TOLD FIRST, and only BEST EFFORT. After this the session is gone and there is
         // nothing left to ask with, so a service that is down - or that refuses a machine's own session,
-        // which is what `POST /devices/<id>/revoke` does today: it reads the ACCOUNT's cookie (`account`
+        // which is what `POST /devices/<id>/revoke` does today (since 2026-10-12, and the client route followed on
         // `flow.ts` `revokeMachine`) - must not leave a person signed in on a machine they told to sign out.
         // Either answer goes in the log, because "the phone's list still shows this machine" is a question
         // somebody will ask, and this line is the answer.

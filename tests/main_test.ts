@@ -387,7 +387,7 @@ Deno.test("flags: --no-cache and --cache LEFT the CLI — the prompt cache is al
 });
 
 Deno.test("flags: --prod and --no-prod LEFT the CLI — prod mode is the environment now", async () => {
-  // Deleted 2026-10-02 (Xiaohu, `docs/release.md` "WHAT A RELEASE DISCLOSES"): `LOOM_PROD=1` turns prod mode
+  // Deleted 2026-10-02 (Xiaohu, 2026-10-02, board): `LOOM_PROD=1` turns prod mode
   // on and `LOOM_PROD=0` turns it off — including on a compiled artifact, which is otherwise prod by DEFAULT
   // — so a deployment sets a VARIABLE and there is no flag left to declare, negate or help-list. Same removal
   // shape as `--no-cache` above, plus the SUBPROCESS half: what proves a flag is gone is a command that used
