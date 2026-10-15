@@ -895,12 +895,17 @@ Deno.test("web: the app panel is a sandboxed frame that splits the session, and 
   );
   assertStringIncludes(
     PAGE,
-    'body[data-app="on"] #bar { right:var(--appw, 420px) }',
+    'body[data-app="on"] #bar { right:var(--appw-eff) }',
     "the send box clears it",
   );
   assertStringIncludes(
     PAGE,
-    'body[data-app="on"] #log { padding-right:calc(var(--appw, 420px) + 16px) }',
+    // AND IT IS CLAMPED. The panel kept the px width it was given when the window shrank and covered the
+    // whole thing, with #log's matching reservation crushing the chat to one character per line; reopening
+    // the app re-applied the same stored width (Xiaohu, 2026-10-15). The clamp is what makes every path --
+    // a resize, an open, a restored session -- hold, which no resize handler can promise.
+    "body { --appw-eff: min(var(--appw), 75vw) }",
+    'body[data-app="on"] #log { padding-right:calc(var(--appw-eff) + 16px) }',
   );
   // THE PHONE CASE, which is a different layout and not a smaller one: the app takes the whole width and the
   // conversation folds away behind it, so #log and #bar are hidden rather than squeezed.

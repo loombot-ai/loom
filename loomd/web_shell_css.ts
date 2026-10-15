@@ -492,16 +492,27 @@ body[data-app="on"] #appclose, body[data-app="on"] #appopen { display:flex }
 
    --appw is the split, in px and not a percentage, because #log has to reserve exactly the same width and
    a percentage padding on #log resolves against #log OWN width -- two different numbers that would drift
-   apart. Set on <body> by the grip, so one custom property moves all three rules together. */
-#app { display:none; position:fixed; top:var(--tabsh, 0px); right:0; bottom:0; width:var(--appw, 420px);
+   apart. Set on <body> by the grip, so one custom property moves all three rules together.
+
+   AND IT IS CLAMPED, in CSS, which is the whole point (2026-10-15, Xiaohu: shrinking the window from a large
+   screen to a small one made the conversation vanish -- the panel kept the px width it was given, covered the
+   window, and #log's matching reservation crushed the chat to one character per line; closing and reopening
+   the app did nothing, because the stored width was simply applied again). --appw stays what the person
+   chose, so going back to a wide screen restores it; --appw-eff is what the layout may spend, and it can
+   never take more than 75% of the viewport. A resize handler would have to run on every path that restores
+   state -- opening the app, restoring a session, a window drag -- and would still be wrong for one of them.
+   This cannot be forgotten by a caller. Below 720px the split is dropped entirely by the phone query below. */
+body { --appw: 420px }
+body { --appw-eff: min(var(--appw), 75vw) }
+#app { display:none; position:fixed; top:var(--tabsh, 0px); right:0; bottom:0; width:var(--appw-eff);
   background:var(--bg); border-left:1px solid var(--line); flex-direction:column }
 body[data-app="on"] #app { display:flex }
 #appframe { flex:1 1 auto; width:100%; border:0; background:var(--bg) }
 /* THE GRIP is the divider you drag. 8px and sitting half outside the panel, because a 1px border cannot be
    hit with a mouse and certainly not with a finger. */
 #appgrip { position:absolute; left:-4px; top:0; bottom:0; width:8px; cursor:col-resize }
-body[data-app="on"] #log { padding-right:calc(var(--appw, 420px) + 16px) }
-body[data-app="on"] #bar { right:var(--appw, 420px) }
+body[data-app="on"] #log { padding-right:calc(var(--appw-eff) + 16px) }
+body[data-app="on"] #bar { right:var(--appw-eff) }
 @media (max-width: 720px) {
   /* A PHONE CANNOT SPLIT -- 420px beside a conversation leaves neither side readable -- so the app takes
      the whole width and the conversation FOLDS AWAY behind it. #bar goes too: a send box under a
