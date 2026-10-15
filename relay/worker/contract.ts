@@ -111,7 +111,7 @@ const PHONE_PAGE = [
 
 /**
  * THE SCRIPTS THE EDGE HANDS A BROWSER, which are held to the phone page's one rule for the phone page's
- * one reason: `assets/d/sw.js` is the REMOTE CLIENT's service worker, served at `/d/sw.js` to every device
+ * one reason: `assets/d/sw.js` is the REMOTE CLIENT's service worker, served at `/__loom/sw.js` to every device
  * on this origin, and a device key or the token derived from one arriving in it would put the MACHINE's
  * secret in a browser -- there, in front of every other tab's requests.
  */

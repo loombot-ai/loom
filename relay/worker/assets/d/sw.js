@@ -1,19 +1,25 @@
 // THE SERVICE WORKER: what makes the remote client's requests reach the machine they are about.
 //
-// THE CLIENT IS SERVED BY THE EDGE (`relay/worker/remote.ts`) AT `/d/<device>/...`, and the machine
-// holding the data is not that origin. Its paths are of two kinds and BOTH must be carried:
+// THE CLIENT IS SERVED BY THE EDGE (`relay/worker/remote.ts`) AT THE ROOT OF ITS OWN HOST -- `/` is the
+// picker, `/a/<id>` a conversation, `/settings` the model page, `/__loom/...` its files -- and the machine
+// holding the data is not that host. Its paths are of two kinds and BOTH must be carried:
 //
-//   - derived from the page's own address (`base = location.pathname`) -- `/d/<device>/upload/...`,
-//     `/d/<device>/shown/...`, an app frame under `/d/<device>/a/<id>/app/<app>/` -- so the device is IN
-//     the URL; and
-//   - ROOT-ABSOLUTE -- `/sessions`, `/provider`, `/close`, `/devices`, `/a/<id>/rename` -- so the device
-//     is NOT in the URL, and the browser's own service worker had to have scope `/` to see them at all
-//     (`client/remote.js` registers it there; the edge sends `Service-Worker-Allowed: /` with this file).
+//   - THE TUNNEL'S OWN, below a device: `/d/<device>/upload/...`, `/d/<device>/shown/...`, an app frame
+//     under `/d/<device>/a/<id>/app/<app>/`. The device is IN the URL and this worker reads it there.
+//   - ROOT-ABSOLUTE -- `/sessions`, `/provider`, `/close`, `/devices`, `/a/<id>/rename`, and an app frame
+//     at `/a/<id>/app/<app>/` -- so the device is NOT in the URL, and the browser's own service worker had
+//     to have scope `/` to see them at all (`client/remote.js` registers it there; the edge sends
+//     `Service-Worker-Allowed: /` with this file). THE ROOT IS THE CLIENT'S TO CARRY ONLY BECAUSE THE HOST
+//     IS THE CLIENT'S: on `loombot.ai` those paths belonged to the ACCOUNT, and a session row -- a real
+//     `<a href="/a/<id>">` -- was answered by the account's Worker instead of by the machine behind this
+//     tunnel. That is the bug the host exists to end.
 //
-// FOR THE SECOND KIND THE DEVICE COMES FROM THE WINDOW THAT ASKED: `event.clientId` ->
-// `clients.get(...)` -> that client's own URL, which is `/d/<device>/...`. A request from a page that is
-// NOT the remote client's (the account page, the marketing page) resolves to no device and is handed to
-// the network untouched, exactly as it was before this worker existed.
+// FOR THE SECOND KIND THE DEVICE COMES FROM THE WINDOW THAT HOLDS THE TUNNEL. THE PAGE'S ADDRESS NO LONGER
+// NAMES IT (`relay/peer/credential.ts` takes it from the credential, and `pinnedDeviceId` pins the machine
+// by it), so this worker asks every window for a holder and the one that holds one answers with ITS device.
+// A window that names a device in its own URL (the first kind above) is still asked for that one. A request
+// from a page that is NOT the client's (the account page, a bookmark, a worker with no client) resolves to
+// no holder and is handed to the network untouched, exactly as it was before this worker existed.
 //
 // IT HOLDS NOTHING. The tunnel -- keys, link, cookie jar, timers -- lives in a WINDOW, because a worker is
 // killed when it is idle (measured for the phone's worker: gone within 90 seconds of its last window
@@ -45,9 +51,11 @@
 (() => {
   "use strict";
 
-  /** The remote client's prefix, and the two paths around it: the worker's own and the client's files. */
+  /** THE TUNNEL'S PREFIX: the machine's own paths below a device, and the only paths read by SHAPE. */
   const PREFIX = "/d/";
-  const FILE_PREFIX = "/assets/";
+
+  /** THE EDGE'S OWN NAMESPACE, never carried: the client's files, and this worker's own script. */
+  const EDGE_PREFIX = "/__loom/";
 
   /** The wire this file speaks, stamped on every `hold?` so a stale worker finds no holder (see below). */
   const WIRE = 1;
@@ -83,8 +91,8 @@
 
   /**
    * THE DEVICE AND THE PATH BELOW IT, or null. The same rule the Worker reads before it answers
-   * (`relay/worker/remote.ts`): a segment that could not name a device is not one, so THIS file's own
-   * script and a URL with no id in it are never read as a device here.
+   * (`relay/worker/routing.ts` `isRoutingKey`): a segment that could not name a device is not one, so a
+   * URL with no id in it is never read as a device here.
    */
   function routeOf(pathname) {
     if (pathname.indexOf(PREFIX) !== 0) return null;
@@ -95,14 +103,20 @@
     return { id: id, rest: cut === -1 ? "/" : below.slice(cut) };
   }
 
-  /** A file of the client's own, which the EDGE serves: never carried, whoever asks for it. */
-  function isClientFile(rest) {
-    return rest.indexOf(FILE_PREFIX) === 0 && rest.length > FILE_PREFIX.length;
-  }
-
-  /** A page the browser is NAVIGATING to: the edge serves the client's own documents (see the listener). */
-  function isDocument(request) {
-    return request.mode === "navigate" && request.destination === "document";
+  /**
+   * THE CLIENT'S OWN DOCUMENTS, WHICH THE EDGE SERVES AND THIS WORKER MUST NOT CARRY.
+   *
+   * `/`, `/a/<id>` (one segment, and nothing further) and `/settings...`: the three places `loomd/routes.ts`
+   * serves a page, spelled the same way `relay/worker/remote.ts` `isClientDocument` spells them. That
+   * narrowness is load-bearing on BOTH sides of the wire: a path the edge answers must never be carried, and
+   * `/sessions`, `/provider` and `/a/<id>/rename` must never be answered by the edge.
+   */
+  function isClientDocument(pathname) {
+    if (pathname === "/" || pathname === "/index.html") return true;
+    if (pathname === "/settings" || pathname.indexOf("/settings/") === 0) return true;
+    if (pathname.indexOf("/a/") !== 0) return false;
+    const below = pathname.slice("/a/".length);
+    return below !== "" && below.indexOf("/") === -1;
   }
 
   /**
@@ -127,32 +141,38 @@
     const request = event.request;
     const url = new URL(request.url);
     if (url.origin !== scope.location.origin) return;
+    // THE EDGE'S OWN NAMESPACE: the client's hashed files, and this worker's own script. Nothing under it
+    // is ever the machine's.
+    if (url.pathname.indexOf(EDGE_PREFIX) === 0) return;
     const route = routeOf(url.pathname);
     if (route !== null) {
-      // THE EDGE'S OWN, and it answers them itself: this worker's script, the client's hashed files, and
-      // the client's own documents -- a top-level navigation under `/d/<id>/` is the EDGE's page (the
-      // session page, the picker, the settings page), never loomd's. Everything else below a device -- a
-      // frame's navigation, a fetch, an image, a stylesheet -- is the machine's.
-      if (route.rest === "/" || isClientFile(route.rest) || isDocument(request)) return;
+      // `/d/<device>/...` IS THE TUNNEL'S: every request below a device belongs to the machine, and this
+      // worker carries all of it.
       event.respondWith(carried(event, route.id, route.rest + url.search));
       return;
     }
-    if (isDocument(request)) return;
+    // THE CLIENT'S OWN DOCUMENTS, WHICH THE EDGE ANSWERS: a navigation to `/`, `/a/<id>` or `/settings`
+    // goes to the network and is answered out of the artifact (see isClientDocument above).
+    if (isClientDocument(url.pathname)) return;
     // THE ACCOUNT'S OWN, to the NETWORK and nobody else's business (see isAccountPath above).
     if (isAccountPath(url.pathname)) return;
     event.respondWith(carriedForClient(event, url));
   });
 
   /**
-   * THE DEVICE FROM THE WINDOW THAT ASKED. A page of the remote client is at `/d/<device>/...`, so the
-   * client that made this request names the machine -- and a request from any other page of this origin
-   * (the account page, a bookmark, a worker with no client) is handed to the network untouched.
+   * THE DEVICE FROM THE WINDOW THAT HOLDS THE TUNNEL, AND NO LONGER FROM ITS ADDRESS.
+   *
+   * A window that still names a device in its own URL (the `/d/<device>/...` forms) is asked for that one;
+   * any other window of the client is asked for ANY device and answers with its own. A request from a page
+   * that is not the client's (the account page, a bookmark, a worker with no client) finds no holder and is
+   * handed to the network untouched.
    */
   async function carriedForClient(event, url) {
     const client = await clientOf(event.clientId);
     const own = client === null ? null : routeOf(new URL(client.url).pathname);
-    if (own === null) return fetch(event.request);
-    return await carried(event, own.id, url.pathname + url.search);
+    const holder = await findHolder(own === null ? null : own.id);
+    if (holder === null) return noHolder(url.pathname + url.search);
+    return answered(holder.port, await ask(event.request, url.pathname + url.search));
   }
 
   /** The window a request came from, or null: `clients.get` is not everywhere, and neither is `clientId`. */
@@ -170,7 +190,13 @@
    * A device whose holder does not answer is a 503 WITH A SENTENCE -- the one failure a person can act on.
    */
   async function carried(event, device, target) {
-    const request = event.request;
+    const holder = await findHolder(device);
+    if (holder === null) return noHolder(target);
+    return answered(holder.port, await ask(event.request, target));
+  }
+
+  /** THE ONE MESSAGE A REQUEST BECOMES: the machine's own path, and the head and body it asked with. */
+  async function ask(request, target) {
     const headers = {};
     for (const name of FORWARDED) {
       const value = request.headers.get(name);
@@ -179,25 +205,32 @@
     const body = request.method === "GET" || request.method === "HEAD"
       ? null
       : await request.arrayBuffer();
-    const port = await findHolder(device);
-    if (port === null) {
-      return new Response(
-        "No open tab of this site holds the tunnel to this machine, so " + target +
-          " cannot be asked.",
-        { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } },
-      );
-    }
-    return answered(port, {
+    return {
       t: "req",
       method: request.method,
       target: target,
       headers: headers,
       body: body,
       dest: request.destination,
-    });
+    };
   }
 
-  /** The port of the first window that holds THIS DEVICE on THIS WIRE, or null when none says so in time. */
+  /** ONE FAILURE, ONE SENTENCE -- the only one a person can act on. */
+  function noHolder(target) {
+    return new Response(
+      "No open tab of this site holds the tunnel to this machine, so " + target +
+        " cannot be asked.",
+      { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } },
+    );
+  }
+
+  /**
+   * THE HOLDER OF A TUNNEL ON THIS WIRE, WITH THE DEVICE IT HOLDS -- or null when none says so in time.
+   *
+   * `device` MAY BE NULL, and that is the new case: the page's address no longer names one, so this worker
+   * asks EVERY window and the holder answers with its own (`client/remote.js`). When `device` IS named (a
+   * request below `/d/<id>/`), a window holding any OTHER device is not the one that was asked.
+   */
   async function findHolder(device) {
     const windows = await scope.clients.matchAll({ type: "window", includeUncontrolled: true });
     return await new Promise((resolve) => {
@@ -207,7 +240,7 @@
         if (done) return;
         done = true;
         clearTimeout(timer);
-        for (const port of ports) if (port !== winner) port.close();
+        for (const port of ports) if (winner === null || port !== winner.port) port.close();
         resolve(winner);
       };
       const timer = setTimeout(() => finish(null), HOLD_MS);
@@ -219,7 +252,10 @@
         const channel = new MessageChannel();
         ports.push(channel.port1);
         channel.port1.onmessage = (message) => {
-          if (message.data && message.data.t === "yes") finish(channel.port1);
+          const said = (message.data || {}).t === "yes" ? message.data : null;
+          if (said === null) return;
+          if (device !== null && said.device !== device) return;
+          finish({ port: channel.port1, device: said.device });
         };
         window.postMessage({ t: "hold?", device: device, wire: WIRE }, [channel.port2]);
       }

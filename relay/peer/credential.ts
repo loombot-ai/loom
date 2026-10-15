@@ -67,14 +67,19 @@ interface Answer {
 }
 
 /**
- * The device id in the page's own path, or null.
+ * The device id in a path that IS one, or null. THE FALLBACK, AND NOT HOW A PHONE FINDS ITS DEVICE.
  *
- * THIS READS THE SHAPE OF AN ADDRESS NOTHING LINKS TO ANY MORE (2026-10-15, loom-hq card t20261015-152157-drop):
- * the account mints `https://loombot.ai/d/<deviceId>?ticket=...`, one path rule, and a phone that opens it gets
- * the REMOTE CLIENT's document from the relay's Worker - not this shell, which was served at
- * `relay.loombot.dev/<device>` and is now reachable only by an address the account no longer hands out. The
- * parser is left as it was rather than half-taught a second shape: this file serves the old page, and changing
- * what the old page READS would only make it read a path it is never served at.
+ * WHERE THE DEVICE ACTUALLY COMES FROM: the account's answer. `claimTicket` returns the credential the account
+ * signed, `credentialFrom` takes `deviceId` out of that body, and `pinnedDeviceId` is what pins the machine
+ * that greets the page -- so NOTHING ABOUT THE PAGE'S OWN ADDRESS HAS TO NAME IT, which is what let a phone's
+ * page move to the ROOT of its own host, where there is no segment to read at all
+ * (`https://relay.loombot.ai/?ticket=...`).
+ *
+ * THE LIVE CLIENT DOES NOT USE THIS. `client/remote.js` reads the device-scoped shape `/d/<device>/...` with
+ * its own parser (`deviceInPath`) and treats that as a fallback too: what it really has is the credential,
+ * plus the device it remembers from the last claim (`lastDevice`). This one answers the SUPERSEDED shell's old
+ * landing form (`/<device>`, `relay/peer/main.ts`) and is kept so the parser and its test go on saying what
+ * that address meant; reading a shape nothing is served at is not worth teaching a second rule.
  */
 export function deviceIdInPath(pathname: string): string | null {
   const parts = pathname.split("/").filter((part) => part !== "");

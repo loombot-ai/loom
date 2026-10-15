@@ -3,11 +3,12 @@
 /__loom/*
   Service-Worker-Allowed: /
 
-# THE REMOTE CLIENT'S OWN WORKER, at `/d/sw.js`, and the same header for the same reason: its scope has to
-# be the ORIGIN, because the client's paths are root-absolute (`/sessions`, `/provider` - `client/remote.js`)
-# and a worker registered under `/d/` could never see them. `index.ts` sets both this and `no-cache` on the
-# response itself, because `run_worker_first` sends `/d/*` to the Worker before the asset layer sees it; the
-# rule is here so that the file is complete if it is ever served directly.
-/d/sw.js
+# THE REMOTE CLIENT'S OWN WORKER, SERVED AT `/__loom/sw.js` OUT OF `assets/d/sw.js` (`remote.ts` `SW_ASSET`),
+# and the same header for the same reason: its scope has to be the ORIGIN, because the client's paths are
+# root-absolute (`/a/<id>`, `/sessions`, `/provider` - `client/remote.js`). `index.ts` sets both this and
+# `no-cache` on the response itself, because `run_worker_first` sends every path to the Worker before the
+# asset layer sees it; this rule is here so the file is complete if it is ever served directly. IT IS KEYED
+# TO THE URL THE CLIENT REGISTERS, NOT TO THE FILE'S OWN PATH -- the two differ on purpose (see `remote.ts`).
+/__loom/sw.js
   Service-Worker-Allowed: /
   Cache-Control: no-cache
