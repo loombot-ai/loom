@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.2.4 — 2026-10-15
+
+- **The file viewer's header is at most two rows.** A long path pushed the grey facts and the buttons onto
+  rows of their own, so the header grew with the path: measured in Chrome 155 at 390x844, 136.44px became
+  88.45px (four bands to two), and all eight long-path cells now hold two rows. The cause was
+  `#meta { min-width: min(100%, 26ch) }` inside `@container (max-width: 32rem)`; `min-width: 0` lets the
+  facts wrap under the path instead of pushing the buttons down. The wide-header control is untouched
+  (85.08px before and after) and `#actions` is the same width (144/92/190.67), so no click target shrank.
+
+- **Comments that had drifted are true again - and one of them was a test.** Seventeen files of citations,
+  prose and byte counts were corrected against the tree: names of tests that had been renamed, modules cited
+  in the present tense after they were deleted, and two figures replaced by ones git can reproduce
+  (`341,056` at `ddda062^` against `80,584` at `ddda062`, the commit that took KaTeX out). The test fix is
+  `tests/repl_background_test.ts`: it demanded a sentence that `agent.ts` only builds when the resource count
+  was actually taken, while the assertion four lines above explicitly allows the count to be absent - two
+  assertions that contradicted each other, which is what made the pre-push gate red twice. It now asserts per
+  branch, keeps the strong case unchanged, and passes 8/8 five times.
+
+- **loomd's panel says which account it is bound to, and can leave it: `Bind to loom`,
+  `bound to loom: <account>`, `Unbind`.** `Sign out` left that line, because the lease is per USER - signing
+  out from one workspace would affect every workspace of that user - so it belongs to the account page, which
+  already has it. The account is read from the credential (the service already answered it and loomd was
+  discarding it), or from the lease for a credential written by an older loomd, and it is FILTERED rather than
+  escaped, like the device id beside it. `Unbind` is deliberately not best effort: forgetting a credential is
+  local, but unbinding is an account act, so a refusal is the account's own 409 and nothing changes.
+
 ## 0.2.3 — 2026-10-15
 
 - **A bundle you can run without the 80 MB binary, on a DENO WE PIN.** `LOOM_FLAVOR=bundle` asks the

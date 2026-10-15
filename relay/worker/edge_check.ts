@@ -711,19 +711,19 @@ function report(): void {
     '  home      /           \\u0000account\\u0000     alone inside <div id="account">; accountBlock(view), which is',
   );
   line(
-    '                                            -> signed out: <p class="provnote" id="acctline">sign in to enable remote access</p>',
+    '                                            -> signed out: <p class="provnote" id="acctline">bind to enable remote access</p>',
   );
   line(
-    '                                               plus <form method="post" action="/account/signin">',
+    '                                               plus <form method="post" action="/account/bind">',
   );
   line(
-    '                                            -> signed in: <p class="provnote" id="acctline">signed in as device',
+    '                                            -> bound:    <p class="provnote" id="acctline">bound to loom: ',
   );
   line(
-    '                                               <code class="inline"><id></code> \\u00b7 remote access is on|off</p>',
+    '                                               <code class="inline"><account></code> \\u00b7 remote access is on|off</p>',
   );
   line(
-    '                                               plus <form method="post" action="/account/signout">',
+    '                                               plus <form method="post" action="/account/unbind">',
   );
   line("  session   /a/<id>     neither             --");
   line("  settings  /settings   neither             --");

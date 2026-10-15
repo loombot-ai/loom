@@ -23,7 +23,7 @@
  */
 import { deviceIdOfKey } from "../relay/admission.ts";
 import { CAPABILITIES, PROTOCOL } from "./version.ts";
-import { usableLease } from "../relay/lease.ts";
+import { parseLease, usableLease } from "../relay/lease.ts";
 import { b64urlDecode } from "./b64.ts";
 import { readConfig, writeConfig } from "../loom/providers/config.ts";
 import { join } from "@std/path";
@@ -50,6 +50,18 @@ export interface AccountFile {
   readonly deviceId: string;
   /** The sealed device session. A credential: this file is 0600 and is never printed. */
   readonly session: string;
+  /**
+   * **THE ACCOUNT THIS MACHINE IS BOUND TO** (2026-10-15), as the account service itself named it: the
+   * `account` field of the device-flow token answer, which is the id the service signs into every lease it
+   * issues. It is kept here because THE PANEL HAS TO SAY WHO THIS MACHINE IS BOUND TO and nothing else on the
+   * machine knows: this file is the only thing a sign-in writes, and the lease is absent on a machine that is
+   * bound and simply not entitled.
+   *
+   * OPTIONAL, AND DELIBERATELY. A credential written by an older loomd has no such field, and what a file
+   * like that means is "nobody is named", never a guess: the panel borrows the name from the lease for that
+   * one case (`accountOnLease`) and says "bound to loom" without one when even that is silent.
+   */
+  readonly account?: string | undefined;
 }
 
 export interface AccountDeps {
@@ -141,7 +153,14 @@ async function readAccountFile(path: string | null): Promise<AccountFile | null>
     ) {
       return null;
     }
-    return { origin: o.origin.replace(/\/+$/, ""), deviceId: o.deviceId, session: o.session };
+    // THE ACCOUNT IS CARRIED ONLY WHEN THERE IS ONE TO CARRY: absent or empty leaves the field OFF the
+    // object, so "no name" is one state and not two (`account_line.ts` renders that state honestly).
+    return {
+      origin: o.origin.replace(/\/+$/, ""),
+      deviceId: o.deviceId,
+      session: o.session,
+      ...(typeof o.account === "string" && o.account !== "" ? { account: o.account } : {}),
+    };
   } catch {
     return null;
   }
@@ -324,6 +343,27 @@ export async function forgetAccount(deps: AccountDeps): Promise<void> {
   await retireLegacySlot(deps);
 }
 
+/**
+ * **WHICH ACCOUNT THIS MACHINE DIALS AS**, for the one caller that has to put a name to a binding: the panel
+ * (`loomd/routes.ts` `accountView`). Every lease carries the account it was issued to (`relay/lease.ts`,
+ * signed by the service over `device.user_id`), so a machine that has renewed at least once can say who it
+ * belongs to WITHOUT asking anybody - which is what makes this readable while the relay is off, unrouted, or
+ * the machine is not entitled.
+ *
+ * IT IS READ WITHOUT A SIGNATURE CHECK, the same bargain `usableLease` makes a few functions below: the
+ * signature is the RELAY's business, and what a client decides offline is that the statement is about this
+ * device. loomd holds no lease public key (the relay does), so a forged lease could put a wrong NAME on the
+ * panel and nothing else - which is why what comes back is filtered to an account's alphabet before it is
+ * rendered (`account_line.ts` `asAccount`).
+ *
+ * AN EXPIRED LEASE STILL NAMES AN ACCOUNT, so this deliberately does NOT ask whether the lease is any good:
+ * the binding outlives the entitlement, and the line itself says which of the two is off ("remote access is
+ * on|off"). Null is one answer for every way of having no name: no lease, junk, a payload without an account.
+ */
+export async function accountOnLease(deps: AccountDeps): Promise<string | null> {
+  return parseLease(await readLease(deps))?.fields.account ?? null;
+}
+
 interface CodeResponse {
   readonly device_code?: string;
   readonly user_code?: string;
@@ -346,7 +386,7 @@ export async function deviceFlow(opts: {
   readonly fetch?: typeof fetch;
   readonly sleep?: (ms: number) => Promise<void>;
   readonly attempts?: number;
-}): Promise<{ session: string; deviceId: string }> {
+}): Promise<DeviceLogin> {
   const code = await requestDeviceCode({
     origin: opts.origin,
     name: opts.name,
@@ -364,6 +404,20 @@ export async function deviceFlow(opts: {
     sleep: opts.sleep,
     attempts: opts.attempts,
   });
+}
+
+/**
+ * WHAT A FINISHED DEVICE FLOW HANDS BACK: the sealed session, the id the machine claimed, and **THE ACCOUNT
+ * THE SERVICE SAYS THE SESSION IS FOR**. The account is in the answer already (`POST /device/token` carries
+ * it beside the token), and it is carried out of these two functions rather than dropped because the moment a
+ * machine learns who it belongs to is the moment it is bound - and there is nowhere else it can learn it from
+ * without asking again: the credential is offline, and `GET /devices` wants a browser's session, which a
+ * machine does not have. `account` is absent only if a service does not say.
+ */
+export interface DeviceLogin {
+  readonly session: string;
+  readonly deviceId: string;
+  readonly account?: string | undefined;
 }
 
 export interface DeviceCode {
@@ -424,7 +478,7 @@ export async function pollDeviceToken(opts: {
   readonly fetch?: typeof fetch;
   readonly sleep?: (ms: number) => Promise<void>;
   readonly attempts?: number;
-}): Promise<{ session: string; deviceId: string }> {
+}): Promise<DeviceLogin> {
   const doFetch = opts.fetch ?? fetch;
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const tries = opts.attempts ?? 120;
@@ -438,11 +492,18 @@ export async function pollDeviceToken(opts: {
     const body = (await poll.json()) as {
       device_token?: string;
       device_id?: string;
+      account?: string;
       error?: string;
       message?: string;
     };
     if (poll.ok && typeof body.device_token === "string") {
-      return { session: body.device_token, deviceId: body.device_id ?? opts.deviceId };
+      return {
+        session: body.device_token,
+        deviceId: body.device_id ?? opts.deviceId,
+        ...(typeof body.account === "string" && body.account !== ""
+          ? { account: body.account }
+          : {}),
+      };
     }
     if (body.error === "authorization_pending") continue;
     throw new Error("the account service refused this login: " + (body.error ?? poll.status));
@@ -605,7 +666,12 @@ if (import.meta.main) {
       deviceKey: config.relay.deviceKey,
       show: (line) => console.log(line),
     });
-    await writeAccount({ origin, deviceId: got.deviceId, session: got.session }, { home, origin });
+    await writeAccount({
+      origin,
+      deviceId: got.deviceId,
+      account: got.account,
+      session: got.session,
+    }, { home, origin });
     console.log("  this machine is now known as " + got.deviceId + " to " + origin);
     console.log("  " + (await renewLeaseOnFile({ home, origin })));
   } else if (sub === "renew") {

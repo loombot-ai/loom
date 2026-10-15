@@ -208,8 +208,8 @@ export const SLOT_MARKERS: readonly string[] = ["\u0000workdir\u0000", "\u0000ac
  * its values are facts about the MACHINE. `loomd/page_assets.ts` `servedPage` writes them: the DIRECTORY a
  * session is granted (the `\u0000workdir\u0000` marker, inside `<code class="inline">` in the grant line,
  * filled from the registry's workdir) and the ACCOUNT LINE (the `\u0000account\u0000` marker, alone inside
- * `<div id="account">`, filled by `accountBlock(view)` -- "sign in to enable remote access" plus its POST
- * form when signed out, "signed in as device <id> - remote access is on|off" plus the sign-out form when
+ * `<div id="account">`, filled by `accountBlock(view)` -- "bind to enable remote access" plus its POST
+ * form when signed out, "bound to loom: <account> - remote access is on|off" plus the unbind form when
  * signed in). The session and settings sketches carry neither hole.
  *
  * THE EDGE KNOWS NEITHER FACT, and these empty strings are the honest placeholder rather than an answer:

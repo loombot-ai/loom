@@ -31,7 +31,7 @@ export const PROTOCOL = 1;
  * loomds with identical powers advertise different JSON, and the diff would be noise.
  */
 export const CAPABILITIES: readonly string[] = [
-  // This machine can be signed in (bound to an account) and signed out (`/account/signin|signout`, the panel).
+  // This machine can be signed in (bound to an account) and signed out (`/account/bind|unbind`, the panel).
   "account.bind",
   // An embedded app can be reached and its own assets served (`/app/*`, `client/pages/*.js`).
   "apps.embedded",
