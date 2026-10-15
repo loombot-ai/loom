@@ -175,3 +175,42 @@ Which checkout that is: `--account <dir>`, then `LOOM_ACCOUNT_DIR`, then `apps/l
 then the sibling layouts (`../loom-hq/apps/loom-account`, `../loombot-ai/loom-hq/apps/loom-account`, …), then
 `~/Workspace/…`. The first one with a `wrangler.toml` and a `src/index.ts` wins, and the failure message lists
 every place that was tried.
+
+## Which stack am I on
+
+**The environment decides, and it is ONE variable: `ACCOUNT_ORIGIN`.** A `loomd` reads it once, as it starts
+(`loomd/account.ts` `accountOrigin`), default `https://loombot.ai` — so a machine is pointed at this stack
+by that variable and by nothing else:
+
+    ACCOUNT_ORIGIN=http://localhost:8080 loomd     # this stack's account, through the router
+    loomd                                          # the deployed account, https://loombot.ai
+
+There is **no `--origin` flag anywhere any more** (it was `loomd/account.ts` `login`'s, and it is gone): a
+flag and a variable would be two answers to one question, and the answer has to be the one the running
+server and its boot both read. The stack prints the line to run above the logs.
+
+**The credentials are separate, one file per origin**, in `~/.loom/accounts/` (mode 0600, named for the
+origin it belongs to, with that origin recorded inside):
+
+    ~/.loom/accounts/https-loombot.ai.json             the prod session
+    ~/.loom/accounts/https-loombot.ai.lease.json       the prod lease
+    ~/.loom/accounts/http-localhost-8080.json          the dev session, beside them
+    ~/.loom/accounts/http-localhost-8080.lease.json    the dev lease
+
+A loomd reads only the pair for the origin the environment names, so **signing in to this stack writes the
+dev pair and touches nothing else**: your prod credential and your prod lease are byte-identical afterwards,
+which is what `tests/loomd_account_test.ts` asserts — over every byte under `~/.loom`, not over the two
+files a test remembered to name. Signing out is the same in reverse: it clears the active stack's pair and
+leaves the relay section's `url` and `deviceKey` alone, because those are this machine's and not the
+account's.
+
+A `~/.loom/account.json` from before this change (and a `lease` in `config.json`'s relay section, which was
+the other single slot) is still read — but only for the origin its own file names, and never for another
+stack: a dev run neither reads it nor deletes it. It is retired the first time that same stack signs in or
+signs out. A machine with no account at all still dials on a lease pasted into the config, which is the
+hand-issued beta flow `relay/lease_issue.ts` describes.
+
+The same variable is what this stack **exports to its own account Worker** (`writeAccountConfig` above
+writes `ACCOUNT_ORIGIN = <this origin>` into the generated `wrangler.toml`), so the account's own idea of
+its origin and the machine's agree — that is what makes `verification_uri` and the `/account` link on this
+stack point at `localhost:<port>` rather than at loombot.ai.

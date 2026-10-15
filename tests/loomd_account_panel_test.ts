@@ -20,7 +20,7 @@ import { join } from "@std/path";
 import { Registry } from "../loomd/registry.ts";
 import { serveRegistry } from "../loomd/serve.ts";
 import { type RelayBox } from "../loomd/routes.ts";
-import { machineId, readAccount } from "../loomd/account.ts";
+import { machineId, readAccount, readLease, writeAccount, writeLease } from "../loomd/account.ts";
 import { readConfig, writeConfig } from "../loom/providers/config.ts";
 import { b64urlEncode } from "../loomd/b64.ts";
 import { newLeaseKey, signLease } from "../relay/lease_issue.ts";
@@ -31,6 +31,8 @@ import { until } from "./poll.ts";
 /** A device key, so the machine has an id the relay would agree with. */
 const KEY = b64urlEncode(new Uint8Array(32).fill(7));
 const RELAY_URL = "wss://relay.test/device";
+/** THE OTHER STACK, on the same machine: a credential for it must never be this server's business. */
+const PROD = "https://loombot.ai";
 
 /** The stand-in account service: what it was asked, in order, and what it answered. */
 interface AccountSvc {
@@ -258,11 +260,11 @@ Deno.test("panel: Sign in answers 303 with the six digits prefilled, before anyb
     // written, the relay is started, and the NEXT document says so.
     await until(
       "the machine to be signed in",
-      async () => (await readAccount({ home: p.home })) !== null,
+      async () => (await readAccount({ home: p.home, origin: svc.base })) !== null,
       () => "the panel still says: " + JSON.stringify(svc.calls),
       { timeoutMs: 15_000 },
     );
-    const account = await readAccount({ home: p.home });
+    const account = await readAccount({ home: p.home, origin: svc.base });
     assertEquals(account?.session, "sealed-session");
     assertEquals(account?.origin, svc.base, "the origin the panel is what a renewal is aimed at");
     assertEquals(account?.deviceId, deviceId);
@@ -299,29 +301,36 @@ Deno.test("panel: Sign in answers 303 with the six digits prefilled, before anyb
 
 Deno.test("panel: Sign out revokes best effort, forgets the session, drops the lease and stops the relay", async () => {
   await withPanel({ intervalSeconds: 1 }, async (p, svc, deviceId) => {
+    // A PROD STACK ON THE SAME MACHINE, planted before this server even offers its Sign in: the panel's
+    // account is the stack the ENVIRONMENT names (`ACCOUNT_ORIGIN` is the stand-in service here), so a prod
+    // credential is not a session on this server - and nothing below may touch either of these two files.
+    await writeAccount(
+      { origin: PROD, deviceId, session: "prod-session" },
+      { home: p.home, origin: PROD },
+    );
+    await writeLease("loom-lease.v1.prod.x", { home: p.home, origin: PROD });
+
     // SIGNED IN FIRST, through the flow above, so this test starts where a person would be.
     await p.post("/account/signin");
     await until(
       "the machine to be signed in",
-      async () => (await readAccount({ home: p.home })) !== null,
+      async () => (await readAccount({ home: p.home, origin: svc.base })) !== null,
       null,
       { timeoutMs: 15_000 },
     );
     await until("the relay to be on", () => p.box.started === 1, null, { timeoutMs: 15_000 });
-    // A LEASE ON FILE, as a signed-in machine has (the renewal that puts one there is `renewIntoConfig`'s
-    // subject, not this test's): what is asked here is whether Sign out takes it away again.
+    // A LEASE ON FILE, as a signed-in machine has (the renewal that puts one there is `renewLeaseOnFile`'s
+    // subject, not this test's): what is asked here is whether Sign out takes it away again. It is THIS
+    // STACK'S OWN FILE (`~/.loom/accounts/<stack>.lease.json`), which is where a lease lives now.
     const leaseKey = await newLeaseKey();
     const lease = await signLease(leaseKey.jwk, {
       account: "acct-A",
       deviceId,
       exp: Date.now() + 3_600_000,
     });
-    writeConfig(
-      { ...readConfig({ home: p.home }), relay: { url: RELAY_URL, deviceKey: KEY, lease } },
-      { home: p.home },
-    );
+    await writeLease(lease, { home: p.home, origin: svc.base });
     assertEquals(
-      readConfig({ home: p.home }).relay?.lease,
+      await readLease({ home: p.home, origin: svc.base }),
       lease,
       "the lease is on file to begin with",
     );
@@ -350,22 +359,26 @@ Deno.test("panel: Sign out revokes best effort, forgets the session, drops the l
     );
 
     // 2 THE SESSION IS GONE.
-    assertEquals(await readAccount({ home: p.home }), null);
+    assertEquals(await readAccount({ home: p.home, origin: svc.base }), null);
 
-    // 3 AND THE LEASE WITH IT, with the rest of the section untouched: a lease outlives the session it came
-    // from, so a machine that signed out would otherwise be reachable on it for up to a day.
+    // 3 AND THE LEASE WITH IT. A lease outlives the session it came from, so a machine that signed out would
+    // otherwise be reachable on it for up to a day. What goes is THIS STACK'S pair: the relay section's url
+    // and deviceKey stay, because they are this machine's and not the account's, and the prod stack planted
+    // above is still exactly what it was.
+    assertEquals(await readLease({ home: p.home, origin: svc.base }), null);
     const section = readConfig({ home: p.home }).relay;
-    assertEquals(
-      section?.lease,
-      undefined,
-      "the lease is what the next start would have dialled on",
-    );
     assertEquals(
       section?.deviceKey,
       KEY,
       "the device key stays: it is this machine's, not the account's",
     );
     assertEquals(section?.url, RELAY_URL);
+    assertEquals(
+      (await readAccount({ home: p.home, origin: PROD }))?.session,
+      "prod-session",
+      "a sign-out on THIS stack must not unbind the prod one",
+    );
+    assertEquals(await readLease({ home: p.home, origin: PROD }), "loom-lease.v1.prod.x");
 
     // 4 THE LINK STOPPED, 5 and the panel says so.
     assertEquals(p.box.stopped, 1);
@@ -388,5 +401,27 @@ Deno.test("panel: a machine with no device key is refused in a sentence, and not
     assertStringIncludes(res.contentType ?? "", "text/plain");
     assertEquals(svc.calls, [], "no code was minted for a machine that has no key to sign in with");
     assertEquals(p.box.started, 0);
+  });
+});
+
+Deno.test("panel: the panel follows ACCOUNT_ORIGIN, not whatever credential the machine holds", async () => {
+  await withPanel({}, async (p) => {
+    // A PROD CREDENTIAL AND A PROD LEASE, on the same HOME as this server - which is a DEV server, because
+    // ACCOUNT_ORIGIN is the stand-in account service.
+    await writeAccount(
+      { origin: PROD, deviceId: "a".repeat(32), session: "prod-session" },
+      { home: p.home, origin: PROD },
+    );
+    await writeLease("loom-lease.v1.prod.x", { home: p.home, origin: PROD });
+    const page = await p.get("/");
+    assertStringIncludes(page, "sign in to enable remote access");
+    assertStringIncludes(page, 'action="/account/signin"');
+    assert(
+      !page.includes("signed in as device"),
+      "a prod credential is not a session on the dev stack: the page says sign in",
+    );
+    // AND THE PROD STACK IS EXACTLY WHAT IT WAS.
+    assertEquals((await readAccount({ home: p.home, origin: PROD }))?.session, "prod-session");
+    assertEquals(await readLease({ home: p.home, origin: PROD }), "loom-lease.v1.prod.x");
   });
 });

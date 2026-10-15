@@ -13,7 +13,10 @@
 // would say something untrue until that script ran, and this line is about the one thing a person came here to
 // read. So what is served is what is so.
 export interface AccountView {
-  /** This machine holds an account: `~/.loom/account.json` reads back as one (`loomd/account.ts`). */
+  /**
+   * This machine holds an account FOR THE ACTIVE STACK: the file named for the origin the environment
+   * names (`~/.loom/accounts/<stack>.json`) reads back as one (`loomd/account.ts`).
+   */
   readonly signedIn: boolean;
   /** The 32-hex id the relay derives from this machine's key, when there is one to name. */
   readonly deviceId?: string;

@@ -74,7 +74,7 @@ import {
 // (`routes.ts`), and this file is what owns the link behind it.
 import { type RelayBox, serveRegistry } from "./routes.ts";
 import { relayConfigOf, type RelayHandle, startRelay } from "./relay.ts";
-import { renewIntoConfig } from "./account.ts";
+import { accountOrigin, readLease, renewLeaseOnFile } from "./account.ts";
 import { VERSION } from "../loom/version.ts";
 
 // The surface is unchanged: every name serve.ts exported before the split it still exports.
@@ -606,6 +606,12 @@ export async function main(argv: string[]): Promise<number> {
   // to guess (`"."`, `"/"`) — so a loomd started from a launchd plist or a stripped environment decided
   // what agents may read and write from a directory nobody named. Refused after the usage checks, so a
   // typo is still reported as a typo, and before anything is spawned or bound.
+  // WHICH ACCOUNT THIS MACHINE TALKS TO, READ ONCE PER SERVER AND PASSED ON EVERYWHERE IT IS NEEDED:
+  // `ACCOUNT_ORIGIN`, default https://loombot.ai (`account.ts` `accountOrigin`). It is read HERE, before
+  // anything is spawned or bound, so the relay this process dials and the routes it serves cannot disagree
+  // about which stack the machine is on - and it is passed to `serveRegistry` rather than read again there,
+  // which is the argument `prod` is resolved once by (`agent.prod`).
+  const accountAt = accountOrigin();
   const home = homeDir();
   if (home === undefined) {
     console.error(
@@ -788,13 +794,14 @@ export async function main(argv: string[]): Promise<number> {
    */
   async function startRelayLink(): Promise<void> {
     try {
-      // THE LEASE IS RENEWED BEFORE ANYTHING READS THE CONFIG, because the renewal WRITES TO IT and the
-      // dialer below reads that same field.
+      // THE LEASE IS RENEWED BEFORE ANYTHING READS A LEASE, because the dialer below reads what the renewal
+      // writes - and what it writes is THIS STACK'S OWN FILE (`~/.loom/accounts/<stack>.lease.json`), never
+      // the config: a renewal on the dev stack must not touch the prod lease.
       try {
-        const renewed = await renewIntoConfig({ home });
+        const renewed = await renewLeaseOnFile({ home, origin: accountAt });
         if (
           renewed !== "no account on this machine" &&
-          renewed !== "no relay section to put a lease in"
+          renewed !== "no relay section on this machine"
         ) {
           console.error("[loomd] account: " + renewed);
         }
@@ -812,14 +819,16 @@ export async function main(argv: string[]): Promise<number> {
       // dials, keeps the two in step by construction.
       const relayHost = new URL(relayConfig.url).host;
       if (!publicHosts.includes(relayHost)) publicHosts.push(relayHost);
-      // THE LEASE COMES FROM THE CONFIG'S OWN SECTION - the one a phone copies - so that handing a phone
-      // its copy needs no second mechanism. Whether this machine MAY dial on it is decided in ONE place,
+      // THE LEASE COMES FROM THE ACTIVE STACK'S OWN FILE (`account.ts` `readLease`), which is what makes a
+      // dev loomd dial on the dev lease and a prod loomd on prod's. The single slot in the config's relay
+      // section is a LEGACY fallback in that reader, honored only while it can belong to the stack this
+      // machine is on. Whether this machine MAY dial on the lease it gets is decided in ONE place,
       // `startRelay`, beside its check on the id the url names: absence, expiry and another device's lease
       // are one answer there, and a refusal to dial is a null carrying the sentence that explains it.
       relay = await startRelay({
         config: relayConfig,
         port,
-        lease: relayConfig.lease ?? null,
+        lease: await readLease({ home, origin: accountAt }),
         // THE FACTS A RELAYED REQUEST IS IDENTIFIED BY, handed to the ONE writer of them.
         stamp: { name: VIA_RELAY_HEADER, value: tunnelMark },
         log: (line) => console.error("[loomd] relay: " + line),
@@ -867,6 +876,9 @@ export async function main(argv: string[]): Promise<number> {
       hostname: host,
       prod: agent.prod === true,
       close: shutdown,
+      // THE SAME ORIGIN THE RELAY ABOVE DIALS WITH, read once at the top of this function: the panel's
+      // account view, a sign-in and a sign-out are all about the stack this machine is on.
+      accountAt,
       // NO `provider`, AND NOW NO SUCH OPTION AT ALL (Xiaohu, 2026-10-05): it was "the model the COMMAND
       // LINE forced", loomd's command line has no --provider to force one with (`ELSEWHERE`), and the panel is
       // the one place a model is chosen. So the option itself is gone from `serveRegistry` (`routes.ts`),
