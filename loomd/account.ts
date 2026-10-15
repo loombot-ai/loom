@@ -1,17 +1,23 @@
 /**
  * THE MACHINE'S SIDE OF THE ACCOUNT: log in once with a device flow, then renew the relay lease for as long
- * as this machine is entitled - and put it where the phone and loomd both already read it.
+ * as this machine is entitled.
  *
- * THREE THINGS THIS FILE IS CAREFUL ABOUT.
+ * FOUR THINGS THIS FILE IS CAREFUL ABOUT.
  *
  * 1. THE DEVICE ID IS COMPUTED FROM THE DEVICE KEY, HERE, BY THE RELAY'S OWN FUNCTION (`deviceIdOfKey`). The
  *    account service never sees the key - holding the thing that admits a machine is not a power it should
  *    have - so the machine tells it which id it is, and the only way for that to be right is for both ends to
  *    run the same derivation. There is one implementation and this is a call to it.
- * 2. THE SESSION IS A CREDENTIAL AND LIVES IN ITS OWN FILE (`~/.loom/account.json`, mode 0600), NEVER in the
- *    relay section of the config: that section is what a phone copies, and a phone must never be handed the
- *    account session that could register or revoke machines.
- * 3. NO SUBSCRIPTION AND NO SESSION ARE BOTH NORMAL STATES, not errors. A machine with no account file renews
+ * 2. ONE CREDENTIAL PER STACK, AND ONE LEASE PER STACK (2026-10-15). The session is 0600 in
+ *    `~/.loom/accounts/<stack>.json`, named for the origin it belongs to, and the lease is the file beside it
+ *    - so a sign-in and a renewal on the dev stack write the dev files AND NOTHING ELSE. One slot for both
+ *    stacks was the defect: a dev sign-in overwrote the prod credential and a dev renewal overwrote the prod
+ *    lease, and a machine that went back to prod went back to a session somebody else's login had replaced.
+ * 3. THE ACTIVE STACK IS THE ENVIRONMENT (`ACCOUNT_ORIGIN`, default https://loombot.ai, read once per
+ *    server), NEVER A FILE. `origin` is REQUIRED in `AccountDeps`, so no caller can reach a credential
+ *    without naming the stack it is on, and a file whose own `origin` field names another stack reads back as
+ *    null. Nothing here decides a stack from what it finds on disk.
+ * 4. NO SUBSCRIPTION AND NO SESSION ARE BOTH NORMAL STATES, not errors. A machine with no account file renews
  *    nothing and dials exactly as it did before; a machine whose account says it is not entitled keeps the
  *    lease it had until it expires, because the relay is the thing that decides, from a signature.
  */
@@ -22,6 +28,21 @@ import { b64urlDecode } from "./b64.ts";
 import { readConfig, writeConfig } from "../loom/providers/config.ts";
 import { join } from "@std/path";
 
+/** Where this machine signs in unless the environment names another account service. */
+export const DEFAULT_ACCOUNT_ORIGIN = "https://loombot.ai";
+
+/**
+ * THE ACCOUNT SERVICE'S ORIGIN FOR THIS PROCESS, with no trailing slash so a path can be appended to it, and
+ * with `ACCOUNT_ORIGIN` - ONE variable - the only thing that decides it. This was `loomd/routes.ts`'s private
+ * reading until 2026-10-15; it lives beside the storage that turns on it, because the CLI, the panel and
+ * loomd's own boot all have to agree and a second spelling of the rule is a second answer.
+ *
+ * THE CALLER READS IT ONCE PER SERVER: `loomd/serve.ts` reads it as its server starts and passes the same
+ * value to the routes (`accountAt`), so two readings cannot disagree - the rule `prod` is passed by.
+ */
+export function accountOrigin(): string {
+  return (Deno.env.get("ACCOUNT_ORIGIN") ?? DEFAULT_ACCOUNT_ORIGIN).replace(/\/+$/, "");
+}
 export interface AccountFile {
   /** Where this machine logs in: the account service's own origin, no trailing slash. */
   readonly origin: string;
@@ -33,6 +54,12 @@ export interface AccountFile {
 
 export interface AccountDeps {
   readonly home?: string | undefined;
+  /**
+   * THE ACTIVE STACK: `accountOrigin()` - `ACCOUNT_ORIGIN`, default https://loombot.ai - RESOLVED BY THE
+   * CALLER, because it is read once per server and two readings are two answers the day they disagree.
+   * REQUIRED on purpose: a caller that does not say which stack it is on cannot reach a credential at all.
+   */
+  readonly origin: string;
   readonly fetch?: typeof fetch;
   /** Now, in ms. Injectable so a test can decide whether a lease on file is fresh. */
   readonly now?: number;
@@ -43,12 +70,62 @@ export async function machineId(deviceKey: string): Promise<string> {
   return await deviceIdOfKey(b64urlDecode(deviceKey));
 }
 
-export function accountPath(home: string | undefined): string | null {
+/**
+ * THE LEGACY SINGLE SLOT, `~/.loom/account.json`: one file for whichever stack signed in last, which is the
+ * defect per-stack files replace. It is still READ - for the stack its own `origin` field names and for no
+ * other one - and it is otherwise left exactly where it is: a prod credential has to survive a dev run
+ * byte-identical.
+ */
+export function legacyAccountPath(home: string | undefined): string | null {
   return home === undefined ? null : join(home, ".loom", "account.json");
 }
 
-export async function readAccount(deps: AccountDeps = {}): Promise<AccountFile | null> {
-  const path = accountPath(deps.home);
+/**
+ * THE NAME ONE STACK'S FILES CARRY, derived from its origin, so a filename names the stack a person is on:
+ * `https://loombot.ai` -> `https-loombot.ai`, `http://127.0.0.1:8123` -> `http-127.0.0.1-8123`. THE SCHEME IS
+ * PART OF IT, because two origins that differ only there are two stacks. What GUARDS a file is the `origin`
+ * field it records - checked on every read below - and the name is for a person reading the directory.
+ */
+export function stackName(origin: string): string {
+  let name = origin;
+  try {
+    const url = new URL(origin);
+    name = url.protocol.replace(/:$/, "") + "-" + url.hostname +
+      (url.port === "" ? "" : "-" + url.port);
+  } catch {
+    // Not a URL at all: the string itself is all there is to name it by, and it is sanitised below.
+  }
+  const safe = name.toLowerCase().replace(/[^a-z0-9.-]+/g, "-").replace(/^[.-]+|[.-]+$/g, "");
+  return safe === "" ? "account" : safe;
+}
+
+/** THE DIRECTORY ONE STACK'S FILES LIVE IN: `~/.loom/accounts`, 0700 like the rest of `~/.loom`. */
+function accountsDir(home: string): string {
+  return join(home, ".loom", "accounts");
+}
+
+/** THIS STACK'S CREDENTIAL: `~/.loom/accounts/<stack>.json`, mode 0600. */
+export function accountPath(home: string | undefined, origin: string): string | null {
+  return home === undefined ? null : join(accountsDir(home), stackName(origin) + ".json");
+}
+
+/** THIS STACK'S LEASE: `~/.loom/accounts/<stack>.lease.json`, mode 0600. */
+export function leasePath(home: string | undefined, origin: string): string | null {
+  return home === undefined ? null : join(accountsDir(home), stackName(origin) + ".lease.json");
+}
+
+/** Whether anything is at this path. A GARBLED file is PRESENT, and must not read as an absent one. */
+async function exists(path: string): Promise<boolean> {
+  try {
+    await Deno.stat(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** One file of a credential, or null for absent, unreadable, garbled - and for half-written. */
+async function readAccountFile(path: string | null): Promise<AccountFile | null> {
   if (path === null) return null;
   let text: string;
   try {
@@ -70,29 +147,181 @@ export async function readAccount(deps: AccountDeps = {}): Promise<AccountFile |
   }
 }
 
-export async function writeAccount(file: AccountFile, deps: AccountDeps = {}): Promise<void> {
-  const path = accountPath(deps.home);
-  if (path === null) {
-    throw new Error("no HOME is set, so there is nowhere to keep the account session");
+/**
+ * THE CREDENTIAL FOR THE ACTIVE STACK, AND ONLY FOR IT.
+ *
+ * A file that exists and is not this stack's - or is not a credential at all - reads back as null rather than
+ * falling through to something older: a torn or garbled file is PRESENT, and "present but wrong" is a
+ * different answer from "absent". The legacy slot is the one fallback, and it is taken only when its own
+ * origin is the active one.
+ */
+export async function readAccount(deps: AccountDeps): Promise<AccountFile | null> {
+  const path = accountPath(deps.home, deps.origin);
+  if (path !== null && await exists(path)) {
+    const own = await readAccountFile(path);
+    return own !== null && own.origin === deps.origin ? own : null;
   }
-  await Deno.mkdir(join(deps.home as string, ".loom"), { recursive: true });
-  await Deno.writeTextFile(path, JSON.stringify(file, null, 2) + "\n", { mode: 0o600 });
+  const legacy = await readAccountFile(legacyAccountPath(deps.home));
+  return legacy !== null && legacy.origin === deps.origin ? legacy : null;
+}
+
+/** Whether the legacy slot is THIS stack's: the one thing that can say so is the origin its own file records. */
+async function legacySlotIsMine(deps: AccountDeps): Promise<boolean> {
+  const file = await readAccountFile(legacyAccountPath(deps.home));
+  return file !== null && file.origin === deps.origin;
 }
 
 /**
- * UNBIND THIS MACHINE: the session file goes. ABSENT IS A STATE (`readAccount` above), so a second sign-out,
- * or a file somebody already deleted, is not a failure - there is nothing to undo. What it does NOT do is
- * touch the relay section of the config: a lease on file outlives the session it came from, and dropping it
- * is the caller's step, because the caller is what knows whether the relay is still meant to run.
+ * **THE ONE-WAY DOOR OUT OF THE LEGACY SLOT, AND IT IS ON THE WRITE PATHS ONLY.** Once a sign-in for this
+ * stack has landed, or this stack has signed out, the old single file has nothing left to say: it goes, and so
+ * does the lease in the relay section of the config - a renewal wrote that one from THIS file's session, so it
+ * is this stack's too, and this stack's lease now lives beside its credential.
+ *
+ * A READ NEVER DOES THIS. Reading is what a dev run does to a prod machine, and a prod credential that a dev
+ * run deleted would be the very failure per-stack storage exists to prevent.
  */
-export async function forgetAccount(deps: AccountDeps = {}): Promise<void> {
-  const path = accountPath(deps.home);
-  if (path === null) return;
-  try {
-    await Deno.remove(path);
-  } catch {
-    // No file is the state this call exists to reach.
+async function retireLegacySlot(deps: AccountDeps): Promise<void> {
+  if (!await legacySlotIsMine(deps)) return;
+  const legacy = legacyAccountPath(deps.home);
+  if (legacy !== null) await Deno.remove(legacy).catch(() => {});
+  const config = readConfig({ home: deps.home });
+  const section = config.relay;
+  if (section !== undefined && section.lease !== undefined) {
+    writeConfig({ ...config, relay: { url: section.url, deviceKey: section.deviceKey } }, {
+      home: deps.home,
+    });
   }
+}
+
+/**
+ * KEEP THIS STACK'S CREDENTIAL, 0600, IN ITS OWN FILE. The active stack and the file's own origin must be the
+ * same one: a sign-in started for one account may not land in another's file, and that mismatch is the only
+ * way a caller can get this wrong, so it is refused rather than quietly written elsewhere.
+ */
+export async function writeAccount(file: AccountFile, deps: AccountDeps): Promise<void> {
+  const origin = file.origin.replace(/\/+$/, "");
+  if (origin !== deps.origin) {
+    throw new Error(
+      "a credential for " + origin + " is not this stack's (" + deps.origin +
+        "): a credential is kept in the file named for the origin it belongs to",
+    );
+  }
+  const path = accountPath(deps.home, origin);
+  if (path === null) {
+    throw new Error("no HOME is set, so there is nowhere to keep the account session");
+  }
+  await Deno.mkdir(accountsDir(deps.home as string), { recursive: true });
+  await Deno.writeTextFile(path, JSON.stringify({ ...file, origin }, null, 2) + "\n", {
+    mode: 0o600,
+  });
+  await retireLegacySlot(deps);
+}
+
+/** One file of a lease, or null for absent, unreadable, garbled, or ANOTHER stack's. */
+async function readLeaseFile(path: string | null, origin: string): Promise<string | null> {
+  if (path === null) return null;
+  let text: string;
+  try {
+    text = await Deno.readTextFile(path);
+  } catch {
+    return null;
+  }
+  try {
+    const o = JSON.parse(text) as { origin?: unknown; lease?: unknown };
+    if (typeof o.origin !== "string" || typeof o.lease !== "string") return null;
+    return o.origin.replace(/\/+$/, "") === origin ? o.lease : null;
+  } catch {
+    return null;
+  }
+}
+
+/** THIS STACK'S LEASE GOES ON FILE, 0600, BESIDE ITS CREDENTIAL. */
+export async function writeLease(lease: string, deps: AccountDeps): Promise<void> {
+  const path = leasePath(deps.home, deps.origin);
+  if (path === null) throw new Error("no HOME is set, so there is nowhere to keep a lease");
+  await Deno.mkdir(accountsDir(deps.home as string), { recursive: true });
+  await Deno.writeTextFile(
+    path,
+    JSON.stringify({ origin: deps.origin, lease }, null, 2) + "\n",
+    { mode: 0o600 },
+  );
+}
+
+/**
+ * WHETHER ANOTHER STACK HAS A CREDENTIAL HERE, which is what tells a machine signed into an account from one
+ * that has never signed in. A by-hand machine - a lease pasted into the config, no account - has no credential
+ * for anybody, so its one lease is honored; the moment a credential for a DIFFERENT origin is on file, this
+ * machine is a signed-in one and the config's single slot is another stack's, which is the reading that stops a
+ * dev loomd dialing on the lease prod left there.
+ */
+async function credentialForAnotherOrigin(
+  home: string | undefined,
+  origin: string,
+): Promise<boolean> {
+  if (home === undefined) return false;
+  try {
+    for await (const entry of Deno.readDir(accountsDir(home))) {
+      if (!entry.isFile || !entry.name.endsWith(".json") || entry.name.endsWith(".lease.json")) {
+        continue;
+      }
+      const file = await readAccountFile(join(accountsDir(home), entry.name));
+      if (file !== null && file.origin !== origin) return true;
+    }
+  } catch {
+    // No directory: no credential for anybody, which is the answer.
+  }
+  return false;
+}
+
+/**
+ * THE LEASE THIS MACHINE DIALS ON, FOR THE ACTIVE STACK. Two places, in this order:
+ *
+ * 1. `~/.loom/accounts/<stack>.lease.json` - this stack's own file, and what a renewal writes.
+ * 2. THE LEGACY SLOT, `config.relay.lease`, honored ONLY while it can be this stack's:
+ *    - a legacy `~/.loom/account.json` that names this origin, which is the state a machine is in between the
+ *      upgrade and its next sign-in (the pair migrated together, and this half is read-only), or
+ *    - a machine with NO credential for ANY OTHER origin, where a person issued a lease by hand
+ *      (`relay/lease_issue.ts`) and pasted it into the config. That machine has one lease and no second stack
+ *      to share it with.
+ *
+ * A machine holding a credential for ANOTHER origin gets null here, which is the case this storage exists for:
+ * a dev loomd on a machine whose prod session sits in the legacy slot must not dial on prod's lease.
+ *
+ * IT IS NEVER WRITTEN FROM HERE. A renewal writes the stack's own file, so the legacy slot is read-only - and
+ * that is why a dev renewal leaves a prod lease byte-identical.
+ */
+export async function readLease(deps: AccountDeps): Promise<string | null> {
+  const own = await readLeaseFile(leasePath(deps.home, deps.origin), deps.origin);
+  if (own !== null) return own;
+  const legacy = readConfig({ home: deps.home }).relay?.lease;
+  if (legacy === undefined) return null;
+  const credential = await readAccountFile(legacyAccountPath(deps.home));
+  if (credential !== null) return credential.origin === deps.origin ? legacy : null;
+  return await credentialForAnotherOrigin(deps.home, deps.origin) ? null : legacy;
+}
+
+/**
+ * UNBIND THIS MACHINE. THIS STACK'S CREDENTIAL GOES, AND THIS STACK'S LEASE WITH IT - and nothing else: a
+ * sign-out on the dev stack must leave a prod credential and a prod lease exactly as it found them. ABSENT IS A
+ * STATE, so a second sign-out, or a file somebody already deleted, is not a failure.
+ *
+ * The legacy slot is `retireLegacySlot`'s business, and it goes only when it names THIS origin: a lease left in
+ * the config for another stack is that stack's, and not this call's to delete.
+ */
+export async function forgetAccount(deps: AccountDeps): Promise<void> {
+  const path = accountPath(deps.home, deps.origin);
+  if (path !== null) {
+    await Deno.remove(path).catch(() => {
+      // No file is the state this call exists to reach.
+    });
+  }
+  const lease = leasePath(deps.home, deps.origin);
+  if (lease !== null) {
+    await Deno.remove(lease).catch(() => {
+      // And the same for the lease.
+    });
+  }
+  await retireLegacySlot(deps);
 }
 
 interface CodeResponse {
@@ -308,34 +537,41 @@ export async function revokeSelf(opts: {
 }
 
 /**
- * RENEW AND PUT IT WHERE EVERYTHING ALREADY READS IT. The relay section of the config is the single source -
- * the phone copies that section and loomd dials from it - so a fresh lease needs no second mechanism. The
- * rest of the section is carried through untouched, and `writeConfig` re-parses what it writes, so a config
- * that could not be read back is never left on disk.
+ * RENEW AND PUT IT WHERE THIS STACK READS IT. The lease is this machine's FOR ONE STACK, and it goes to
+ * `~/.loom/accounts/<stack>.lease.json` - `deps.origin`, the environment's answer - so a renewal aimed at the
+ * dev account writes the dev file and cannot touch the prod one.
+ *
+ * NOTHING HERE WRITES `~/.loom/config.json`. A renewal is not a config edit, and on a stack that did not ask
+ * for it a renewal that edited the config would be the sharing this storage exists to prevent: the relay
+ * section is read for its url and deviceKey and left exactly as it is.
  */
-export async function renewIntoConfig(deps: AccountDeps = {}): Promise<string> {
+export async function renewLeaseOnFile(deps: AccountDeps): Promise<string> {
   const account = await readAccount(deps);
   if (account === null) return "no account on this machine";
   const config = readConfig({ home: deps.home });
-  if (config.relay === undefined) return "no relay section to put a lease in";
-  const fresh = usableLease(config.relay.lease ?? null, account.deviceId, deps.now ?? Date.now());
+  if (config.relay === undefined) return "no relay section on this machine";
+  const fresh = usableLease(await readLease(deps), account.deviceId, deps.now ?? Date.now());
   if (fresh !== null) return "the lease on file is still usable";
   const got = await renewLease({ account, fetch: deps.fetch });
   if ("reason" in got) return got.reason;
-  const next = { ...config, relay: { ...config.relay, lease: got.lease } };
-  writeConfig(next, { home: deps.home });
+  await writeLease(got.lease, deps);
   return "renewed";
 }
 
 /**
  * THE COMMAND A PERSON RUNS, because a machine has to log in ONCE before any of the above does anything:
  *
- *     deno run -A loomd/account.ts login --origin https://account.loombot.dev
+ *     ACCOUNT_ORIGIN=https://loombot.ai deno run -A loomd/account.ts login
  *     deno run -A loomd/account.ts renew      # one renewal, for a cron or for seeing why not
  *
- * The six digits are printed only on a terminal (`pairBanner`'s rule, for the same reason: a code that
- * reaches a log is a code somebody else can use). The device key comes from the relay section of the config,
- * because that is where this machine already keeps it, and the id it claims is derived from it here.
+ * THERE IS NO --origin FLAG ANY MORE (2026-10-15). WHICH STACK THIS MACHINE IS ON IS THE ENVIRONMENT:
+ * `ACCOUNT_ORIGIN`, the same variable loomd reads, default https://loombot.ai. A flag here was a SECOND answer
+ * to a question that must have exactly one - a machine signed into dev by flag and then started as prod would
+ * hold a dev credential on a prod server, which is what reading the origin from one place prevents.
+ *
+ * The six digits are printed only on a terminal (`pairBanner`'s rule, for the same reason: a code that reaches
+ * a log is a code somebody else can use). The device key comes from the relay section of the config, because
+ * that is where this machine already keeps it, and the id it claims is derived from it here.
  */
 if (import.meta.main) {
   const [, sub, ...rest] = Deno.args;
@@ -344,11 +580,13 @@ if (import.meta.main) {
     return i < 0 ? undefined : rest[i + 1];
   };
   const home = Deno.env.get("HOME") ?? undefined;
-  const usage =
-    "usage: login --origin <account origin> [--name <how you will know this machine>] | renew";
+  // THE ONE READING, for every verb below: `login` writes this stack's credential and `renew` renews this
+  // stack's lease, and neither takes an origin from anywhere else.
+  const origin = accountOrigin();
+  const usage = "usage: login [--name <how you will know this machine>] | renew" +
+    "\n  which account this machine talks to is ACCOUNT_ORIGIN (default " + DEFAULT_ACCOUNT_ORIGIN +
+    ")";
   if (sub === "login") {
-    const origin = flag("origin");
-    if (origin === undefined) throw new Error(usage);
     if (!Deno.stdout.isTerminal()) {
       throw new Error(
         "the six digits are shown on a terminal and nowhere else: run this where you can read it",
@@ -362,20 +600,16 @@ if (import.meta.main) {
     }
     const name = flag("name") ?? Deno.hostname();
     const got = await deviceFlow({
-      origin: origin.replace(/\/+$/, ""),
+      origin,
       name,
       deviceKey: config.relay.deviceKey,
       show: (line) => console.log(line),
     });
-    await writeAccount({
-      origin: origin.replace(/\/+$/, ""),
-      deviceId: got.deviceId,
-      session: got.session,
-    }, { home });
+    await writeAccount({ origin, deviceId: got.deviceId, session: got.session }, { home, origin });
     console.log("  this machine is now known as " + got.deviceId + " to " + origin);
-    console.log("  " + (await renewIntoConfig({ home })));
+    console.log("  " + (await renewLeaseOnFile({ home, origin })));
   } else if (sub === "renew") {
-    console.log(await renewIntoConfig({ home }));
+    console.log(await renewLeaseOnFile({ home, origin }));
   } else {
     throw new Error(usage);
   }

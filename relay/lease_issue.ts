@@ -19,6 +19,11 @@
 //
 // That section is what a phone copies (and what loomd reads), so putting the lease there is the whole of
 // "the phone gets its own copy" - no second file, no second mechanism.
+//
+// A MACHINE THAT HAS SIGNED INTO AN ACCOUNT DOES NOT READ THAT FIELD (2026-10-15): a lease is kept PER
+// STACK in `~/.loom/accounts/<stack>.lease.json` (`loomd/account.ts`), one file per origin, and the config's
+// `lease` is honored only for the stack it can belong to. This hand-run form is for a machine with no
+// account at all; sign-in and renewal are the path for every other machine.
 
 import {
   CLIENT_PREFIX,

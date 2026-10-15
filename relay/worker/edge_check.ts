@@ -732,7 +732,7 @@ function report(): void {
     "  LOOMD HOLDS BOTH STRINGS WHEN IT ANSWERS -- the workdir is its registry's own, the account view is",
   );
   line(
-    "  built from ~/.loom/account.json plus its relay box -- AND NEITHER IS ON A ROUTE THE EDGE COULD",
+    "  built from the active stack's credential file plus its relay box -- NEITHER ON A ROUTE THE EDGE",
   );
   line(
     "  READ: /version answers protocol + capabilities, /sessions answers session rows, and the account",

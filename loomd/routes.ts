@@ -58,11 +58,12 @@ import { NonceTable, SessionTable } from "./sessions.ts";
 // started with - the two facts its rules turn on.
 import { providerApi } from "./provider_api.ts";
 // THE RELAY SECTION'S OWN READER (`relay.ts` `relayConfigOf`), so this file does not spell the shape of that
-// section a second time; and the config's writer, for the one thing Sign out must take back out of it (the
-// lease). `writeConfig` re-parses what it writes, so a section this file got wrong is never left on disk.
-import { relayConfigOf } from "./relay.ts";
-import { readConfig, writeConfig } from "../loom/providers/config.ts";
-// THE DEVICE PANEL'S ROUTES (loomd/devices_api.ts): what has paired with this machine, and how to take one
+// section a second time.
+//
+// NO CONFIG WRITER HERE ANY MORE (2026-10-15). Sign out used to take the lease back OUT of the relay section,
+// which was the one slot both stacks shared; the lease is `account.ts`'s per-stack file now, and `forgetAccount`
+// is what takes it away. This file writes no config at all.
+import { relayConfigOf } from "./relay.ts"; // THE DEVICE PANEL'S ROUTES (loomd/devices_api.ts): what has paired with this machine, and how to take one
 // back. Mounted from here for the same reason the model's are - this file is where the guard is, and a route
 // about THIS MACHINE rather than about one session belongs after it.
 import { devicesApi } from "./devices_api.ts";
@@ -71,6 +72,7 @@ import { devicesApi } from "./devices_api.ts";
 // is the SURFACE a browser presses, and it is where the cookie guard already is. `AccountView` is the one
 // module the page markup and the daemon share without dragging the authored scripts along (`account_line.ts`).
 import {
+  accountOrigin,
   type DeviceCode,
   forgetAccount,
   pollDeviceToken,
@@ -507,21 +509,10 @@ function seeOther(location: string): Response {
   return new Response(null, { status: 303, headers: { location } });
 }
 
-/** Where this machine signs in, unless the environment names another account service. */
-const ACCOUNT_ORIGIN = "https://loombot.ai";
-
-/**
- * THE ACCOUNT SERVICE'S ORIGIN, with no trailing slash so a path can be appended to it (`account.ts`
- * `readAccount` trims one the same way, so the origin this dials and the one on file agree).
- *
- * `ACCOUNT_ORIGIN` is read ONCE PER SERVER, where every other per-server fact is read (`HOME`, the cookie
- * name, the device tables): two readings of it could disagree, and a machine does not move accounts while
- * loomd runs. A rig that keeps its account service on loopback sets it before the server starts.
- */
-function accountOrigin(): string {
-  return (Deno.env.get("ACCOUNT_ORIGIN") ?? ACCOUNT_ORIGIN).replace(/\/+$/, "");
-}
-
+// WHICH ACCOUNT THIS MACHINE TALKS TO IS `accountOrigin()` (`loomd/account.ts`), and this server reads it
+// ONCE, below: `ACCOUNT_ORIGIN`, default https://loombot.ai. The reader moved there on 2026-10-15 because
+// the storage that turns on it - one credential file and one lease PER STACK - is that file's, and a second
+// spelling of the rule is a second answer the day the two disagree (the argument `opts.prod` is passed by).
 export function serveRegistry(
   registry: Registry,
   port: number,
@@ -531,6 +522,13 @@ export function serveRegistry(
     /** Names beyond loopback this server answers to (`--public-host`). Empty: loopback names alone. */
     publicHosts?: readonly string[];
     home?: HomeArg;
+    /**
+     * THE ACCOUNT SERVICE'S ORIGIN, resolved ONCE by whoever starts this server - `loomd/serve.ts` reads
+     * ACCOUNT_ORIGIN and hands the SAME value to the relay it dials with. Omitted, this server reads the
+     * environment once for itself, which is what a test calling `serveRegistry` directly does. Either way
+     * it is read once per server and never per request.
+     */
+    accountAt?: string;
     /**
      * Whether this is a RELEASE. `resolveProd` (`loom/flags.ts`) resolved it ONCE, at the door that parsed
      * argv, and it is passed here rather than read from the environment a second time — two readings of
@@ -614,8 +612,10 @@ export function serveRegistry(
    * looking at when it comes back must state the link that exists now.
    */
   const relay = opts.relay ?? NO_RELAY;
-  /** Where this machine signs in, read once for this server (`accountOrigin`). */
-  const accountsAt = accountOrigin();
+  // WHERE THIS MACHINE SIGNS IN, read ONCE for this server: the value its caller already resolved
+  // (`opts.accountAt`, which `loomd/serve.ts` read for the relay too), or the environment here for a caller
+  // that passed none. ONE value for the guard, the panel, the sign-in and the sign-out.
+  const accountsAt = opts.accountAt ?? accountOrigin();
   // HOME — not the picker's root any more (the SCOPE is), but still what a typed `~` means. Read ONCE per
   // server, not per request, and a caller may pass it (`opts.home`): a loomd does not change HOME while it
   // runs, and a per-request read let any other code in the process that moved HOME change the answer
@@ -700,7 +700,9 @@ export function serveRegistry(
    * very tab), and a remembered value is how the panel comes to say something that stopped being true.
    */
   const accountView = async (): Promise<AccountView> => {
-    const account = await readAccount({ home: found });
+    // THE ACTIVE STACK'S CREDENTIAL AND NOBODY ELSE'S: a prod credential on a machine running the dev
+    // stack reads back as null here, so the panel says "sign in" - which is true, for this stack.
+    const account = await readAccount({ home: found, origin: accountsAt });
     return {
       signedIn: account !== null,
       ...(account === null ? {} : { deviceId: account.deviceId }),
@@ -714,8 +716,9 @@ export function serveRegistry(
    * digits - up to ten minutes of waiting, which is why the request cannot do it (`pollDeviceToken`).
    *
    * WHAT IT DOES WHEN THE APPROVAL LANDS, in this order: the session is written where a credential belongs
-   * (`~/.loom/account.json`, 0600), and then the relay is started through THE SAME CALL BOOT MAKES (`start`
-   * on the box) - so the lease is renewed from the account this machine now has, and there is one policy
+   * (`~/.loom/accounts/<stack>.json`, 0600, the file named for the account service the environment names),
+   * and then the relay is started through THE SAME CALL BOOT MAKES (`start` on the box) - so the lease is
+   * renewed from the account this machine now has, and there is one policy
    * about when a machine dials rather than two.
    *
    * NOBODY IS HOLDING A RESPONSE, so ITS FAILURES ARE ITS OWN: a code nobody approved, a service that went
@@ -732,6 +735,7 @@ export function serveRegistry(
       });
       await writeAccount({ origin: o.origin, deviceId: got.deviceId, session: got.session }, {
         home: found,
+        origin: o.origin,
       });
       console.error("[loomd] account: signed in as device " + got.deviceId);
       await relay.start();
@@ -1422,7 +1426,7 @@ export function serveRegistry(
     if (path === "/account/signin" && req.method === "POST") {
       // ALREADY SIGNED IN IS A 303 AND NOTHING ELSE. Asking for a second code would redeem it into a SECOND
       // device row for one machine, and the list a phone reads would then say this machine is attached twice.
-      if (await readAccount({ home: found }) !== null) return seeOther("/");
+      if (await readAccount({ home: found, origin: accountsAt }) !== null) return seeOther("/");
       const deviceKey = relayConfigOf({ home: found })?.deviceKey;
       if (deviceKey === undefined) {
         // A SENTENCE, because a BROWSER is looking at it: `text/plain` is what a person reads in a tab, and
@@ -1459,7 +1463,7 @@ export function serveRegistry(
     }
 
     if (path === "/account/signout" && req.method === "POST") {
-      const account = await readAccount({ home: found });
+      const account = await readAccount({ home: found, origin: accountsAt });
       if (account !== null) {
         // ① THE ACCOUNT IS TOLD FIRST, and only BEST EFFORT. After this the session is gone and there is
         // nothing left to ask with, so a service that is down - or that refuses a machine's own session,
@@ -1472,21 +1476,14 @@ export function serveRegistry(
           "[loomd] account: " + ("reason" in told ? told.reason : "revoked at the account") +
             " -- signing this machine out anyway",
         );
-        // ② THE SESSION GOES.
-        await forgetAccount({ home: found });
-        // ③ AND THE LEASE WITH IT. A lease outlives the session it came from: the next start would find no
-        // account to renew with, and `startRelay` would dial on a lease still valid for up to a day - a
-        // machine that signed out, and is still reachable (2026-10-12, the reason this step is here at all).
-        // The section is exactly url, deviceKey and lease (`loom/providers/config.ts` `parseRelay`), so
-        // writing the two that stay is the whole of dropping the third.
-        const config = readConfig({ home: found });
-        const section = config.relay;
-        if (section !== undefined && section.lease !== undefined) {
-          writeConfig(
-            { ...config, relay: { url: section.url, deviceKey: section.deviceKey } },
-            { home: found },
-          );
-        }
+        // ② THE SESSION GOES, AND ③ THE LEASE WITH IT. A lease outlives the session it came from: the next
+        // start would find no account to renew with, and `startRelay` would dial on a lease still valid for up
+        // to a day - a machine that signed out, and is still reachable (2026-10-12, the reason this step is
+        // here at all). BOTH ARE THE ACTIVE STACK'S OWN FILES (`~/.loom/accounts/<stack>.json` and the
+        // `.lease.json` beside it), so what goes is this stack's pair and never another's: a dev sign-out
+        // leaves a prod credential and a prod lease exactly as it found them. The legacy single slot goes
+        // too, but only when its own file names THIS origin (`account.ts` `retireLegacySlot`).
+        await forgetAccount({ home: found, origin: accountsAt });
         console.error("[loomd] account: this machine is signed out");
       }
       // ④ THE LINK STOPS - OUTSIDE the `if`, because a link with no session behind it is exactly what

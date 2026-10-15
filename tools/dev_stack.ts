@@ -1301,6 +1301,15 @@ async function describe(
     );
   }
   say("");
+  say("  which account a loomd on this machine talks to is ONE variable -- ACCOUNT_ORIGIN:");
+  say("    ACCOUNT_ORIGIN=" + stack.origin + " loomd");
+  say(
+    "  a credential and a lease are kept PER origin (~/.loom/accounts/), so signing in here cannot",
+  );
+  say(
+    "  overwrite the pair your prod loomd holds: see 'which stack am I on' in tools/DEV_STACK.md.",
+  );
+  say("");
   say("  logs: " + STATE + "/logs/   (account.log, relay.log)");
 }
 

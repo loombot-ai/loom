@@ -20,8 +20,8 @@ import { b64urlDecode, b64urlEncode } from "../loomd/b64.ts";
 import { deviceIdOfKey } from "../relay/admission.ts";
 import { newLeaseKey } from "../relay/lease_issue.ts";
 import { verifyLease } from "../relay/lease.ts";
-import { readConfig, writeConfig } from "../loom/providers/config.ts";
-import { deviceFlow, renewIntoConfig, writeAccount } from "../loomd/account.ts";
+import { writeConfig } from "../loom/providers/config.ts";
+import { deviceFlow, readLease, renewLeaseOnFile, writeAccount } from "../loomd/account.ts";
 
 const HOME = await Deno.makeTempDir({ prefix: "account-e2e-" });
 const PORT = 8800 + Math.floor(Math.random() * 90);
@@ -129,17 +129,18 @@ try {
     throw new Error("the id loomd claims is not the one the relay derives");
   }
   console.log("  the machine holds a session and claims id " + id);
-  console.log("=== 5. THE RENEWAL, into the config section a phone copies");
+  console.log("=== 5. THE RENEWAL, into THIS STACK'S own lease file");
   writeConfig({
     providers: {},
     relay: { url: "wss://relay.loombot.dev/device", deviceKey: DEVICE_KEY },
   }, { home: HOME });
   await writeAccount({ origin: ORIGIN, deviceId: session.deviceId, session: session.session }, {
     home: HOME,
+    origin: ORIGIN,
   });
-  console.log("  renewIntoConfig -> " + (await renewIntoConfig({ home: HOME })));
-  const lease = readConfig({ home: HOME }).relay?.lease;
-  if (lease === undefined) throw new Error("no lease landed in the config");
+  console.log("  renewLeaseOnFile -> " + (await renewLeaseOnFile({ home: HOME, origin: ORIGIN })));
+  const lease = await readLease({ home: HOME, origin: ORIGIN });
+  if (lease === null) throw new Error("no lease landed in this stack's own file");
   console.log("  " + lease.slice(0, 96) + "…");
   console.log("=== 6. THE RELAY'S OWN VERIFIER, on a lease it never issued");
   const verified = await verifyLease(key.publicKeyB64, lease, id, Date.now());
