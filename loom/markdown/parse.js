@@ -137,6 +137,26 @@ const emWs = (ch) => ch === "" || /\s/.test(ch);
 /** A parked code span or link flanks as the punctuation (backtick, bracket) it replaced. */
 /** @param {string} ch */
 const emPunct = (ch) => ch === MARK || EM_PUNCT.test(ch);
+/**
+ * THE SCRIPTS THAT DO NOT PUT SPACES BETWEEN WORDS, WHICH IS THE WHOLE REASON THIS EXISTS.
+ *
+ * MEASURED 2026-10-15, both here and against GitHub own renderer (`gh api -X POST /markdown`, mode
+ * gfm), on the case Xiaohu reported: 这是**"下一次发版"**的坑 rendered with the asterisks LITERAL in
+ * CommonMark, in GFM, and (before this) here. The inner side of each `**` is a quotation mark, so the
+ * outer side has to be whitespace or punctuation for the run to be a delimiter at all - and an
+ * ideograph is a LETTER (`\p{Lo}`), not punctuation, so Chinese prose never qualified. Chinese puts no
+ * spaces between words, so **"..."**, **（...）** and **「...」** are the natural way to write and were read
+ * as literal asterisks. Where the language does not write the boundary, the script stands in for it.
+ *
+ * ONLY the two flanking tests use this: `_` intraword rule below still asks `emPunct`, so nothing
+ * about underscores, code spans, links or arithmetic changes.
+ */
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+/** @param {string} ch */
+const emCjk = (ch) => ch !== "" && CJK.test(ch);
+/** A character that flanks like a boundary: punctuation, a symbol, or a script that writes no spaces. */
+/** @param {string} ch */
+const emFlank = (ch) => emPunct(ch) || emCjk(ch);
 
 /**
  * The delimiter-run algorithm ("process emphasis"): every run of `*` or `_` (and exactly two `~`) is a
@@ -181,8 +201,8 @@ function emphasis(text) {
     }
     const before = i > 0 ? text[i - 1] : "";
     const after = text[k] ?? "";
-    const lf = !emWs(after) && (!emPunct(after) || emWs(before) || emPunct(before));
-    const rf = !emWs(before) && (!emPunct(before) || emWs(after) || emPunct(after));
+    const lf = !emWs(after) && (!emFlank(after) || emWs(before) || emFlank(before));
+    const rf = !emWs(before) && (!emFlank(before) || emWs(after) || emFlank(after));
     /** @type {Delim} */
     const d = {
       t: "delim",

@@ -715,3 +715,39 @@ Deno.test("web markdown: a formula works in a heading, a list item, a quote and 
   assertEquals(byTag(byTag(node, "blockquote")[0], "math").length, 1);
   assertEquals(byTag(byTag(node, "tr")[0], "math").length, 1, "the header row's cell");
 });
+
+/**
+ * THE ONE PLACE THIS PARSER DIVERGES FROM CommonMark AND GFM ON PURPOSE, and why.
+ *
+ * Xiaohu reported it on 2026-10-15 with a screenshot: `这是**"下一次发版"**的坑` came out with the
+ * asterisks literal. It is not a Chinese-quote problem - the same ASCII quotes bold fine in an English
+ * sentence, because there the delimiter run's OUTER side is a space. CommonMark wants whitespace or
+ * punctuation outside a run whose inner side is punctuation, and an ideograph is a LETTER (`\p{Lo}`), so
+ * Chinese prose - which writes no spaces between words - could never open or close there. MEASURED the
+ * same day: GitHub's own renderer (`gh api -X POST /markdown`, mode gfm) renders the reported line
+ * LITERAL too, so this is a divergence ON PURPOSE and not us catching up. The scripts that write no
+ * spaces now flank like punctuation; `emFlank` in loom/markdown/parse.js is the whole of it.
+ */
+Deno.test("web markdown: bold beside CJK punctuation works, because Chinese writes no spaces", () => {
+  // The reported line, then the two neighbours a person actually writes. Each is one bold node whose
+  // text is the inside, so the assertion is the shape and not the pixels.
+  for (
+    const src of [
+      '这是**"下一次发版"**的坑',
+      '这是 **"下一次发版"**的坑',
+      "这是**「下一次发版」**的坑",
+    ]
+  ) {
+    const strong = byTag(renderMd(src), "strong");
+    assertEquals(strong.length, 1, src);
+    assertStringIncludes(textOf(strong[0]), "下一次发版");
+  }
+  // THE HALF THAT MUST NOT MOVE: English already writes those spaces, and the rule that made the
+  // reported line literal is the rule that makes this one work.
+  assertEquals(byTag(renderMd('This is **"the next release"** to ship'), "strong").length, 1);
+  // AND THE OTHER HALF: no punctuation inside means the delimiter was never in question.
+  assertEquals(byTag(renderMd("这是**下一次发版**的坑"), "strong").length, 1);
+  // A LITERAL STAR PAIR STILL STAYS LITERAL where it should: an ideograph is not a licence to bold
+  // everything. `a * b * c` is arithmetic in CommonMark and stays arithmetic in Chinese.
+  assertEquals(byTag(renderMd("三 * 五 * 二"), "em").length, 0);
+});
