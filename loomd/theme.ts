@@ -33,6 +33,11 @@ export const THEME_CSS =
   `/* loomd's palette -- one source of truth, loomd/theme.ts. Served at /theme.css for apps to link. */
 :root {
   color-scheme: dark light;
+  /* THE CONTENT LANE: one number, spent by .inner, #row, #chips, #composermsg/#startmsg and #statusrow in
+     web_shell_css.ts. It used to be written out at every one of those, which is a set that has to move
+     together and nothing made it. The file viewer is its own DOCUMENT in the app frame and inherits no
+     custom property from here, so it spends the same number with a comment naming this one (2026-10-15). */
+  --lane: 900px;
   --bg: #11131a;
   --fg: #dde;
   --panel: #181b24;

@@ -125,12 +125,12 @@ body { margin:0; font-size:var(--fs-body); line-height:1.5; font-family:ui-monos
 /* FULL-BLEED items, centred content. The log used to BE the 900px column, which meant a background on a
    turn stopped at the column edge; Xiaohu asked for the user's turn to be banded across the window. So the
    log is full width, '.item' is the band, and '.inner' is the column every item shares with the input row
-   below it (which has its own max-width:900px, hence the same number here). */
+   below it -- and both read the one --lane in theme.ts, so they cannot drift apart. */
 /* sp-keep: the 96px is the room a fixed input bar occupies at the bottom of the log, not a rhythm - #home
    below reserves the same number for the same reason. */
 #log { padding:var(--sp-4) 0 96px; margin:0 }
 .item { margin:0; padding:var(--sp-2) 0; white-space:pre-wrap; overflow-wrap:anywhere }
-.inner { max-width:900px; margin:0 auto; padding:0 var(--sp-4) }
+.inner { max-width:var(--lane); margin:0 auto; padding:0 var(--sp-4) }
 /* The CLI's convention exactly ('cli/mod.ts'): '» ' for you, NOTHING for loom — an unprefixed reply is the
    common case and a label on every one of them is noise. The band and the marker are BOTH kept for the
    reason recorded there: a background alone inherits the theme's foreground, and the marker survives a
@@ -182,8 +182,8 @@ img { max-width:100%; border:1px solid var(--img-line); border-radius:4px; displ
 .machine img.thumb { max-width:160px; max-height:120px; cursor:zoom-in }
 .machine img.thumb.open { max-width:100%; max-height:none; cursor:zoom-out }
 #bar { position:fixed; bottom:0; left:0; right:0; background:var(--panel); border-top:1px solid var(--line); padding:var(--sp-3) }
-#row { max-width:900px; margin:0 auto; display:flex; gap:var(--sp-2); align-items:flex-end }
-#chips { max-width:900px; margin:0 auto var(--sp-2); display:flex; flex-wrap:wrap; gap:var(--sp-2) }
+#row { max-width:var(--lane); margin:0 auto; display:flex; gap:var(--sp-2); align-items:flex-end }
+#chips { max-width:var(--lane); margin:0 auto var(--sp-2); display:flex; flex-wrap:wrap; gap:var(--sp-2) }
 #chips[hidden], #composermsg[hidden], #startmsg[hidden] { display:none }
 .chip { display:inline-flex; align-items:center; gap:var(--sp-2); border:1px solid var(--line); border-radius:6px;
   padding:var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-1); background:var(--bg); font-size:var(--fs-meta); color:var(--dim2); max-width:220px }
@@ -195,7 +195,7 @@ img { max-width:100%; border:1px solid var(--img-line); border-radius:4px; displ
 .chipx { background:none; border:0; color:var(--dim2); cursor:pointer; font-size:var(--fs-ui); padding:0 var(--sp-1) }
 /* #startmsg is the same line on the home page: the reason a start was refused, printed above the box that
    refused it, in the words and the place a session's own refusal uses. */
-#composermsg, #startmsg { max-width:900px; margin:0 auto var(--sp-2); font-size:var(--fs-meta); color:var(--busy) }
+#composermsg, #startmsg { max-width:var(--lane); margin:0 auto var(--sp-2); font-size:var(--fs-meta); color:var(--busy) }
 /* A TEXTAREA, not an input: a long message must wrap rather than scroll sideways, which is unreadable and
    hides the start of what you typed. 'resize:none' because the height is driven by content (see autoGrow);
    'max-height' stops a pasted essay from covering the conversation, and it scrolls past that. */
@@ -291,7 +291,7 @@ button:disabled { opacity:.45; cursor:default }
    phone does not have, so the textarea was squeezed by a element that is usually empty. Reserving nothing is
    the point: ':empty' collapses it entirely, so a resting session gives the full width to the input and the
    line appears only when there is something to say. */
-#statusrow { max-width:900px; margin:0 auto var(--sp-2); color:var(--dim2); font-size:var(--fs-meta); line-height:1.4;
+#statusrow { max-width:var(--lane); margin:0 auto var(--sp-2); color:var(--dim2); font-size:var(--fs-meta); line-height:1.4;
   display:flex; gap:var(--sp-1); align-items:baseline }
 /* hidden has to be restated: an author display:flex outranks the user agent's [hidden] rule. And the row
    collapses when ALL THREE parts have nothing to say, so a resting session still gives the prompt its height. */
