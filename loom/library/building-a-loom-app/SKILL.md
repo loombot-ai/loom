@@ -246,7 +246,7 @@ see it; `--no-reveal` at start is how a sub-agent keeps an app it runs for itsel
 opened AFTER the start does not pop the app open (only the app that browser last had open is restored), and
 a RESTART of the same app is a new first registration, so it opens again on a page that watched the first
 life: loomd counts the new life from zero, and the page forgets an app's reveal mark when the app leaves the
-strip or its count goes down (`drawTabs` in `loomd/web_page_js.ts`). On a phone the app covers the conversation,
+strip or its count goes down (`drawTabs` in `client/conversation.js`). On a phone the app covers the conversation,
 so the composer is hidden while it is open; the draft is kept. The mechanism is loomd's per-registration
 reveal count (`RegisterOptions.reveal` in `channel.ts`); `app_mcp.ts` is only deciding when to set it.
 
@@ -335,7 +335,7 @@ sometimes guess differently from the panel around it: on 2026-09-24 the file vie
 light loomd, because Firefox tells a framed document that its preferred scheme is its EMBEDDER'S used
 scheme (Chromium tells it nothing of the kind, which is why only one browser showed the bug). The link
 inherits both the variables and the `color-scheme` declaration, so there is nothing left to disagree about.
-There is no theme toggle in loomd and an app must not invent one — see `foldApp` and `#appclose` in `loomd/web_page_js.ts`.
+There is no theme toggle in loomd and an app must not invent one — see `foldApp` and `#appclose` in `client/conversation.js`.
 
 ## The page contract: your socket, your token, and what you must not touch
 

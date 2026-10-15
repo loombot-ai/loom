@@ -1,9 +1,13 @@
 // GZIP, AT THE ONE PLACE A TEXT RESPONSE LEAVES THE PROCESS.
 //
 // WHY. Every text response loomd sends is written into a Response by hand, and until this file existed not one
-// of them was encoded on the way out: a session page's script is 78,879 bytes of minified JavaScript today
-// (340,967 where the maths renderer is built in), the shell sheet is 24,509, and a phone on a tunnel pays for
-// every byte of it.
+// of them was encoded on the way out: a session page's script is 81,625 characters of minified JavaScript
+// today, plus 273,596 more for the maths renderer, which is a file of its own since 2026-10-14; the shell
+// sheet is 24,627, and a phone on a tunnel pays for every byte of it.
+//
+// (Those three are `.length` in `loomd/page_assets.json` -- `scripts.session.release.text`,
+// `libs.katex.asset.text`, `css.text` -- re-measured 2026-10-15. The dated table below is the 2026-10-13
+// measurement, and its plain column is what those files were then.)
 //
 // MEASURED (2026-10-13: a real loomd on loopback, curl's own '%{size_download}' for the BODY bytes on the
 // wire, a request with 'Accept-Encoding: gzip' against the same URL asked for plainly):

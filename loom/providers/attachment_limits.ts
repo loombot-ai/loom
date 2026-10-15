@@ -77,7 +77,7 @@ export const BEDROCK_LIMITS: AttachmentLimits = {
  * MEASURED live 2026-10-02 (a key was on the machine): these limits are NOT enforced by any of the models
  * tried, so nothing is refused here for a size reason - and the direct API ACCEPTED a 1x1 PNG that Bedrock's
  * Converse refused. Any minimum-size refusal is therefore Bedrock's own, and it belongs in `BEDROCK_LIMITS`
- * rather than as a floor here. The case that measured it was deleted from `tests/anthropic_live_test.ts`,
+ * rather than as a floor here. The case that measured it was deleted from `tests/live/anthropic.ts`,
  * as its own comment instructed; `tests/anthropic_test.ts` pins the LOCATING half of a rejection (a block
  * index, from a fabricated error) without a live call.
  */

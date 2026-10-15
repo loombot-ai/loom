@@ -2035,8 +2035,9 @@ export function serveRegistry(
     // year (`page_assets.ts`). Before the page routes and after the guard, like everything else that is not
     // the way in. A URL this build does not have is a 404 and never another file's bytes.
     if (req.method === "GET" && path.startsWith(ASSET_PREFIX)) {
-      // THE PAGE'S SCRIPT AND STYLE, which are the largest things loomd sends - 78,879 bytes of session script
-      // and 340,967 once the maths renderer is in it. A file is cached for a year under a URL that carries a
+      // THE PAGE'S SCRIPT AND STYLE, which are the largest things loomd sends - 81,625 characters of
+      // session script, and 273,596 more for the maths renderer, a file of its own since 2026-10-14.
+      // A file is cached for a year under a URL that carries a
       // hash of its bytes, so this is paid once per browser, and the 'vary' that comes with it is what stops a
       // cache handing the encoded copy to a client that cannot read it ('compress.ts').
       return compressResponse(

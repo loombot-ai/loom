@@ -3,8 +3,9 @@
 #
 #     sh loomd/vendor/build.sh
 #
-# The output is not a page file: it is INLINED into the session page's script by web_katex_js.ts, so a
-# build here is only half the job — run `deno task pages:build` afterwards, which is what turns the
+# The output is not a page file: `web_katex_js.ts` wraps it into a script of ITS OWN (2026-10-14 — it was
+# INLINED into the session page's script before that, so every page edit made a phone re-download it), so
+# a build here is only half the job — run `deno task pages:build` afterwards, which is what turns the
 # bytes into the artifact loomd serves.
 #
 # To BUMP: edit the exact version in package.json (no range: the pin IS the version), run

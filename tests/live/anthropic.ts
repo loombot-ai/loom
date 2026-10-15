@@ -4,7 +4,7 @@
 // SKIPPED unless ANTHROPIC_API_KEY is set (each test is then reported `ignored`, and a line on stderr says
 // why). With a key:
 //
-//   ANTHROPIC_API_KEY=sk-ant-… deno test -A tests/anthropic_live_test.ts < /dev/null
+//   ANTHROPIC_API_KEY=sk-ant-… deno test -A tests/live/anthropic.ts < /dev/null
 //
 // Optional: LOOM_LIVE_ANTHROPIC_MODEL (default claude-haiku-4-5, the cheap one), LOOM_LIVE_ANTHROPIC_OPUS
 // (default claude-opus-5 — the model Bedrock sends adaptive thinking to, for the signature round trip),
