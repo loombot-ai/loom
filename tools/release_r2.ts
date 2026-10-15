@@ -163,21 +163,41 @@ console.log(
   names.length + " file(s), each verified against SHA256SUMS; " + names.length + " to publish",
 );
 
+// ONE OBJECT, RETRIED, WITH THE WRANGLER THAT IS ALREADY INSTALLED.
+//
+// MEASURED 2026-10-15, publishing v0.2.2: `npx wrangler r2 object put` failed on the large artifacts on
+// EVERY attempt of three full runs (fetch failed, deep in the transfer), while the wrangler already on this
+// machine uploaded the same bytes - sometimes on the second or third try for the 109 MB one. So: prefer the
+// installed binary over npx, and retry, because one silent failure here used to mean a release that is
+// published on GitHub and NOT on the bucket install.sh reads.
+async function putObject(bucketPath: string, file: string, attempts = 5): Promise<void> {
+  const commands = [["wrangler"], ["npx", "wrangler"]];
+  let last = "";
+  for (let i = 1; i <= attempts; i++) {
+    for (const [command] of commands) {
+      const argvs = [[command, "r2", "object", "put", bucketPath, "--file", file, "--remote"]];
+      for (const argv of argvs) {
+        try {
+          await must(argv);
+          return;
+        } catch (e) {
+          last = String(e).slice(0, 200);
+        }
+      }
+    }
+    console.log(
+      "    retry " + i + " of " + attempts + ": " + last.replace(/\s+/g, " ").slice(0, 120),
+    );
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  throw new Error("could not put " + bucketPath + " after " + attempts + " attempts: " + last);
+}
+
 // ---- 3. upload: artifacts and SHA256SUMS, then the pointer LAST -----------------------------------------
 if (!args.check) {
   for (const name of names) {
     console.log("  put " + args.version + "/" + name);
-    await must([
-      "npx",
-      "wrangler",
-      "r2",
-      "object",
-      "put",
-      args.bucket + "/" + args.version + "/" + name,
-      "--file",
-      staging + "/" + name,
-      "--remote",
-    ]);
+    await putObject(args.bucket + "/" + args.version + "/" + name, staging + "/" + name);
   }
   const pointer = staging + "/.current";
   await Deno.writeTextFile(pointer, args.version + "\n");
