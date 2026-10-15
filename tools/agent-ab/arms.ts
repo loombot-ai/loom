@@ -1,6 +1,7 @@
 // Building an experiment's arms, and the before/after hashes that prove no trial touched a real library.
 import { dirname, fromFileUrl, join } from "@std/path";
 import type { ArmSpec, Edit, Spec } from "./spec.ts";
+import { gitEnv } from "../../loom/gitenv.ts";
 
 export const HERE = dirname(fromFileUrl(import.meta.url));
 /** The checkout the harness itself lives in: the default tree, and the git repo trees and pins come from. */
@@ -75,14 +76,26 @@ export async function applyEdits(dir: string, edits: Edit[]) {
   }
 }
 
-/** Apply a unified diff (-p1) to dir, which need not be a git repo. */
+/**
+ * Apply a unified diff (-p1) to dir, which need not be a git repo.
+ *
+ * THE ENVIRONMENT IS COMPOSED, NOT INHERITED. A git hook exports GIT_DIR into every child — `deno task
+ * check` inherits one from tools/hooks/pre-push — and GIT_DIR BEATS `cwd`, so `git apply` resolved the
+ * patch against the HOOK's repository and failed with "loom/verbs.ts: No such file or directory" on a
+ * tree that has it. See loom/gitenv.ts.
+ */
 export async function applyPatch(dir: string, patch: string) {
-  await must(["git", "apply", "-p1", "--whitespace=nowarn", patch], { cwd: dir });
+  await must(["git", "apply", "-p1", "--whitespace=nowarn", patch], {
+    cwd: dir,
+    clearEnv: true,
+    env: gitEnv(),
+  });
 }
 
 /** `git archive <rev>` of the harness's repo, unpacked into dest. */
 export async function archiveTree(rev: string, dest: string, repo = REPO) {
   await Deno.mkdir(dest, { recursive: true });
+  // The same rule as applyPatch's: the DIRECTORY decides, so nothing a hook exported may reach this child.
   const r = await run([
     "sh",
     "-c",
@@ -91,7 +104,7 @@ export async function archiveTree(rev: string, dest: string, repo = REPO) {
     repo,
     rev,
     dest,
-  ]);
+  ], { clearEnv: true, env: gitEnv() });
   if (r.code) throw new Error("git archive " + rev + ": " + r.stderr.trim());
 }
 

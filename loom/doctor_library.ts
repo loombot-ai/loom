@@ -21,6 +21,7 @@
 import { dirname, join, relative } from "@std/path";
 
 import { frontMatter } from "./front_matter.ts";
+import { gitEnv } from "./gitenv.ts";
 
 /**
  * THE ROOTS THE REPORT KNOWS, IN THE VOCABULARY THERE IS NOW ONE OF: `library.ts` says the library is TWO
@@ -190,6 +191,11 @@ async function git(cwd: string, args: string[]): Promise<{ ok: boolean; out: str
   try {
     const r = await new Deno.Command("git", {
       args: ["-C", cwd, ...args],
+      // The DIRECTORY decides which repository this reads, never the environment: a git hook exports
+      // GIT_DIR, `deno task check` runs under tools/hooks/pre-push, and that variable beats `-C`, so the
+      // staleness check read the WRONG history. See loom/gitenv.ts.
+      clearEnv: true,
+      env: gitEnv(),
       stdout: "piped",
       stderr: "null",
       stdin: "null",

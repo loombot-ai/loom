@@ -45,6 +45,7 @@ import { descendants, killAll } from "./proctree.ts";
 import { dirname, isAbsolute, join, resolve } from "@std/path";
 import { BUILTIN_DIR, ensureUserLibrary, globalDir } from "./library.ts";
 import { type LibRoot, loadEntries } from "./doctor_library.ts";
+import { gitEnv } from "./gitenv.ts";
 // TYPE-ONLY: what the RUNTIME row answers, and the one sentence that says what it is (./runtime_check.ts).
 // The CALL is a dynamic import, so the startup sweep - the other thing that loads this file - pulls in none
 // of the repl machinery - the same reason `main.ts` reads its own flag that way.
@@ -381,6 +382,10 @@ async function ownRoots(workdir: string): Promise<string[]> {
   try {
     const out = await new Deno.Command("git", {
       args: ["-C", workdir, "rev-parse", "--git-common-dir"],
+      // `-C workdir` must win over an inherited GIT_DIR, which a git hook exports and which would answer
+      // for the hook's repository instead of the workdir's. See loom/gitenv.ts.
+      clearEnv: true,
+      env: gitEnv(),
       stdin: "null",
       stdout: "piped",
       stderr: "null",

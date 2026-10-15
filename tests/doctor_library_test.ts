@@ -14,6 +14,7 @@ import {
   loadEntries,
   referenceFiles,
 } from "../loom/doctor_library.ts";
+import { citedFileRepo, gitIn } from "./fixtures/git_fixture.ts";
 import { childEnv } from "./spawned.ts";
 
 /**
@@ -48,51 +49,8 @@ function entry(
   write(join(root, name, file), "---\n" + head + "\n---\n\n" + body + "\n");
 }
 
-async function git(cwd: string, args: string[], date?: string) {
-  const env: Record<string, string> = {
-    GIT_CONFIG_GLOBAL: "/dev/null",
-    GIT_CONFIG_SYSTEM: "/dev/null",
-  };
-  if (date) Object.assign(env, { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date });
-  const r = await new Deno.Command("git", {
-    args: [
-      "-C",
-      cwd,
-      "-c",
-      "user.name=t",
-      "-c",
-      "user.email=t@t",
-      "-c",
-      "commit.gpgsign=false",
-      ...args,
-    ],
-    env,
-    stdout: "null",
-    stderr: "piped",
-  }).output();
-  if (!r.success) {
-    throw new Error("git " + args.join(" ") + ": " + new TextDecoder().decode(r.stderr));
-  }
-}
-
-/** A repo with src/a.ts (changed 2026-03-01), src/b.ts (never changed) and src/gone.ts (deleted). */
-async function repo(): Promise<string> {
-  const dir = tmp();
-  await git(dir, ["init", "-q"]);
-  write(join(dir, "src/a.ts"), "one\n");
-  write(join(dir, "src/b.ts"), "b\n");
-  write(join(dir, "src/gone.ts"), "g\n");
-  await git(dir, ["add", "-A"], "2026-01-01T10:00:00");
-  await git(dir, ["commit", "-qm", "first"], "2026-01-01T10:00:00");
-  write(join(dir, "src/a.ts"), "two\n");
-  await git(dir, ["commit", "-qam", "change a"], "2026-03-01T10:00:00");
-  await git(dir, ["rm", "-q", "src/gone.ts"], "2026-03-02T10:00:00");
-  await git(dir, ["commit", "-qm", "drop gone"], "2026-03-02T10:00:00");
-  return dir;
-}
-
 Deno.test("stale memories: a cited file changed after as_of is reported with its commit; one changed before is not", async () => {
-  const top = await repo();
+  const top = await citedFileRepo();
   const lib = join(top, ".loom", "library");
   const outside = tmp(); // not a git repo
   entry(
@@ -231,11 +189,11 @@ Deno.test("duplicates: a name in two roots says which wins; a similar pair is fl
 });
 
 Deno.test("wrong root: a user-library entry citing one repo densely is flagged with that repo; a general one is not", async () => {
-  const top = await repo();
+  const top = await citedFileRepo();
   write(join(top, "src/c.ts"), "c\n");
   write(join(top, "docs/guide.md"), "g\n");
-  await git(top, ["add", "-A"]);
-  await git(top, ["commit", "-qm", "more"]);
+  await gitIn(top, ["add", "-A"]);
+  await gitIn(top, ["commit", "-qm", "more"]);
   const g = tmp();
   entry(
     g,
@@ -302,7 +260,7 @@ Deno.test("not read lately: counts a mention in ANY tool call (read, sh cat), no
 });
 
 Deno.test("broken references: every unresolved library mention is listed with where it is; resolved ones are not", async () => {
-  const top = await repo();
+  const top = await citedFileRepo();
   const home = tmp();
   // THE FIXTURE'S OWN NAMES KEEP THE OLD WORD ON PURPOSE: `in-global` is the NAME OF AN ENTRY under
   // `~/.loom/library`, and a fixture is data - renaming it would only move the same letters about. The
@@ -330,8 +288,8 @@ Deno.test("broken references: every unresolved library mention is listed with wh
     join(top, "tests/t.ts"),
     'new URL("../loom/library/in-shipped/", import.meta.url); "../loom/library/no-such"',
   );
-  await git(top, ["add", "-A"]);
-  await git(top, ["commit", "-qm", "refs"]);
+  await gitIn(top, ["add", "-A"]);
+  await gitIn(top, ["commit", "-qm", "refs"]);
   const roots: LibRoot[] = [
     { kind: "shipped", dir: shipped },
     { kind: "user", dir: userLib },
@@ -384,7 +342,7 @@ Deno.test("citedPaths: code paths and bare code files, not URLs, ratios, placeho
 Deno.test("loom --doctor: the roots, and the workdir root is <cwd>/.loom/library", async () => {
   // A human run's loom folder is the cwd's, and the doctor reports what that run would be told. From
   // <repo>/.loom/worktrees/<name> that is the worktree's own (empty) root, not the repo's.
-  const top = await repo();
+  const top = await citedFileRepo();
   const home = tmp();
   entry(join(top, ".loom", "library"), "proj", { name: "proj", description: "d" }, "x");
   const wt = join(top, ".loom", "worktrees", "wt");

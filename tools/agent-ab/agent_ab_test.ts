@@ -5,7 +5,8 @@
 import { assert, assertEquals, assertMatch, assertRejects, assertThrows } from "@std/assert";
 import { join } from "@std/path";
 import { analyzeTrial, summarize } from "./analyze.ts";
-import { applyEdits, armDiff, buildArm, REPO, run, treeHash, verify } from "./arms.ts";
+import { applyEdits, armDiff, buildArm, REPO, treeHash, verify } from "./arms.ts";
+import { gitIn } from "../../tests/fixtures/git_fixture.ts";
 import { fixturesFail } from "./check.ts";
 import { checkFile, gradeAnswer, gradeFiles, writeFixtures } from "./grade.ts";
 import { cell, MEASURES } from "./measures.ts";
@@ -169,9 +170,11 @@ async function gitRepo() {
     GIT_COMMITTER_NAME: "t",
     GIT_COMMITTER_EMAIL: "t@t",
   };
+  // gitIn, not a bare spawn: this fixture must not be reachable from the real repository when the gate runs
+  // under a git hook, which exports GIT_DIR into every child and beats `-C`.
+  // See tests/fixtures/git_fixture.ts and loom/gitenv.ts.
   for (const c of [["init", "-q"], ["add", "."], ["commit", "-qm", "x"]]) {
-    const r = await run(["git", "-C", d, ...c], { env });
-    assertEquals(r.code, 0, r.stderr);
+    await gitIn(d, c, { env });
   }
   return d;
 }
