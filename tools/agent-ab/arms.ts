@@ -112,7 +112,7 @@ export interface BuiltArm {
   name: string;
   /** The tree loom runs from. */
   tree: string;
-  /** The shipped library template (copied per trial). */
+  /** The system library template (copied per trial). */
   library: string;
   command: string[];
   env: Record<string, string>;

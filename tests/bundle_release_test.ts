@@ -81,14 +81,14 @@ Deno.test("bundles: the staged loom finds its library and runs a repl; loomd boo
     const report = JSON.parse(
       await Deno.readTextFile(join(work, ".loom", "doctor", "report.json")),
     ) as { roots: { kind: string; dir: string; entries: number }[] };
-    const shipped = report.roots.find((r) => r.kind === "shipped");
-    assert(shipped, "no shipped root in the report");
+    const system = report.roots.find((r) => r.kind === "system");
+    assert(system, "no system root in the report");
     assertEquals(
-      (await Deno.realPath(shipped.dir)) + "/",
+      (await Deno.realPath(system.dir)) + "/",
       (await Deno.realPath(join(staged.dir, "loom/library"))) + "/",
       "the bundle reads a library that is not the one staged beside it",
     );
-    assert(shipped.entries > 0, "the staged library has no entries as the bundle sees it");
+    assert(system.entries > 0, "the staged library has no entries as the bundle sees it");
 
     // A whole agent turn through the bundled child: the child file is the one under the root, copied out.
     const script = join(work, "script.json");

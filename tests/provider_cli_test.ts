@@ -380,7 +380,7 @@ Deno.test("cli: --help shows the ENTRY form, the two overrides, and neither reti
   assertEquals(text.includes("--global-update"), false, "--help still lists the retired flag");
   // ...and the OLD `--library` text went with the semantics: the flag moves the USER library now.
   assertEquals(
-    text.includes("the SHIPPED library to read"),
+    text.includes("the SYSTEM library to read"),
     false,
     "--help still describes the old role",
   );

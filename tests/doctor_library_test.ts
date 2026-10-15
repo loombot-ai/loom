@@ -128,7 +128,7 @@ Deno.test("dates: missing, malformed, future and implausibly old as_of are repor
   );
   entry(lib, "fine", { name: "fine", description: "d", as_of: "2026-09-20" }, "x", "MEMORY.md");
   // A day ahead is how a UTC date looks from a machine behind it — flagged until 2026-10-02, when this
-  // shipped library spent an evening reporting three correct entries as "in the future".
+  // system library spent an evening reporting three correct entries as "in the future".
   const ahead = (() => {
     const d = new Date(NOW + 86_400_000);
     const p = (n: number) => String(n).padStart(2, "0");
@@ -267,7 +267,7 @@ Deno.test("broken references: every unresolved library mention is listed with wh
   // REPORT's vocabulary is what changed (`--json`'s `roots[].kind` is `user`, and so is `RefCtx`).
   const userLib = join(home, ".loom", "library");
   const wroot = join(top, ".loom", "library");
-  const shipped = join(top, "loom", "library");
+  const system = join(top, "loom", "library");
   entry(
     userLib,
     "in-global",
@@ -275,30 +275,30 @@ Deno.test("broken references: every unresolved library mention is listed with wh
     "see ~/.loom/library/not-in-global too",
   );
   entry(wroot, "in-workdir", { name: "in-workdir", description: "d" }, "x");
-  entry(shipped, "in-shipped", { name: "in-shipped", description: "d" }, "x");
+  entry(system, "in-system", { name: "in-system", description: "d" }, "x");
   write(
     join(top, "docs/notes.md"),
     [
-      "ok: `.loom/library/in-workdir`, `~/.loom/library/in-global/SKILL.md`, `loom/library/in-shipped`",
+      "ok: `.loom/library/in-workdir`, `~/.loom/library/in-global/SKILL.md`, `loom/library/in-system`",
       "ok: `" + home + "/.loom/library/in-global`",
       "bad: `.loom/library/pdf` and `$HOME/.loom/library/gone-global`",
     ].join("\n"),
   );
   write(
     join(top, "tests/t.ts"),
-    'new URL("../loom/library/in-shipped/", import.meta.url); "../loom/library/no-such"',
+    'new URL("../loom/library/in-system/", import.meta.url); "../loom/library/no-such"',
   );
   await gitIn(top, ["add", "-A"]);
   await gitIn(top, ["commit", "-qm", "refs"]);
   const roots: LibRoot[] = [
-    { kind: "shipped", dir: shipped },
+    { kind: "system", dir: system },
     { kind: "user", dir: userLib },
     { kind: "workdir", dir: wroot },
   ];
   const g = checkBrokenRefs(await referenceFiles(top, roots), {
     home,
     workdir: top,
-    shipped,
+    system,
     user: userLib,
     workdirRoot: wroot,
   });
@@ -308,7 +308,7 @@ Deno.test("broken references: every unresolved library mention is listed with wh
     [
       join(userLib, "gone-global"),
       join(userLib, "not-in-global"),
-      join(shipped, "no-such"),
+      join(system, "no-such"),
       join(wroot, "pdf"),
     ].sort(),
   );
@@ -376,8 +376,8 @@ Deno.test("loom --doctor: the roots, and the workdir root is <cwd>/.loom/library
   // root. The literals below are the SHAPE OF THE ANSWER, which is what the rename is about.
   assertEquals(
     j.roots.map((r) => r.kind),
-    ["shipped", "user", "workdir"],
-    "the roots are the shipped tree, the USER library and the workdir root",
+    ["system", "user", "workdir"],
+    "the roots are the system tree, the USER library and the workdir root",
   );
   assertEquals(j.roots.some((r) => r.kind === "global"), false, "and nothing says global any more");
   assertEquals(
@@ -385,7 +385,7 @@ Deno.test("loom --doctor: the roots, and the workdir root is <cwd>/.loom/library
     await Deno.realPath(join(home, ".loom", "library")),
     "the userLibrary field names the root the flags call 'the user library'",
   );
-  // PER-ROOT COUNTS, not one total (2026-10-05): the packaging gate reads the SHIPPED root's number, and
+  // PER-ROOT COUNTS, not one total (2026-10-05): the packaging gate reads the SYSTEM root's number, and
   // a total that mixed three roots would let a binary with NO library of its own pass on somebody's
   // personal entries. The workdir root here is empty, which is what makes that visible.
   assertEquals(j.roots.find((r) => r.kind === "workdir")?.entries, 0);

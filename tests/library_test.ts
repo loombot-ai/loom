@@ -1,7 +1,7 @@
 // Skills and memory: what a workdir teaches an agent. Pure — the prompt section, with no rollout
 // and no model.
 //
-// There is no index to test and, since the shipped tree stopped being copied, no seeding either. What
+// There is no index to test and, since the system tree stopped being copied, no seeding either. What
 // is left to pin: the roots that EXIST get named and the ones that do not are left out, the section
 // does not grow with the number of skills, a candidate tree can be pointed at, and a workdir using
 // none of this pays nothing.
@@ -27,7 +27,7 @@ import type { HomeArg } from "../loom/home.ts";
  */
 let testHome: HomeArg = undefined;
 /**
- * The two roots these calls name (2026-10-05): the shipped tree, and THE USER LIBRARY - `undefined` for
+ * The two roots these calls name (2026-10-05): the system tree, and THE USER LIBRARY - `undefined` for
  * the second means "resolve the personal default under this file's home", which is what production
  * passes when nobody typed `--library`. `named` is whether a caller named it, and it is the only thing
  * that changes the prompt's claim about REACH.
@@ -35,9 +35,9 @@ let testHome: HomeArg = undefined;
 // The user root is RESOLVED BY THE CALLER, exactly as `Rollout` does it: `--library`'s path when one
 // was named, else the personal default under this file's home. An explicit `user` always wins, so a
 // test can name one; the `named` flag only says which of the two sentences the prompt should use.
-const contextFor = (shipped?: string, user?: string, named = false) =>
-  libraryContext(shipped, user ?? (named ? undefined : personalDir()), named);
-const rootsFor = (shipped?: string, user?: string) => libraryRoots(shipped, user ?? personalDir());
+const contextFor = (system?: string, user?: string, named = false) =>
+  libraryContext(system, user ?? (named ? undefined : personalDir()), named);
+const rootsFor = (system?: string, user?: string) => libraryRoots(system, user ?? personalDir());
 /** The personal default under the test's home, exactly as a run that passed no `--library` resolves it. */
 const personalDir = () => userLibrary(undefined, testHome);
 
@@ -86,7 +86,7 @@ Deno.test("skills: the prompt names the roots AND lists every skill with its pat
   // reading it, which makes "should I look?" a question with no good answer.
   withHome((home) => {
     const ctx = contextFor();
-    assertStringIncludes(ctx, join(BUILTIN_DIR, "SKILL.md"), "the shipped root, by absolute path");
+    assertStringIncludes(ctx, join(BUILTIN_DIR, "SKILL.md"), "the system root, by absolute path");
     assertStringIncludes(
       ctx,
       join(home, ".loom", "library", "SKILL.md"),
@@ -112,7 +112,7 @@ Deno.test("skills: the section grows with TOP-LEVEL skills, which is the price o
   // that older comment now exists and is depth 1 — see the nesting test below — so this pins the half
   // that must still grow: every skill at the top level earns its line.
   withHome(() => {
-    // Built in the SHIPPED tree, because that is the only one listed — see the writable-roots test.
+    // Built in the SYSTEM tree, because that is the only one listed — see the writable-roots test.
     const root = { "SKILL.md": "---\nname: skills\ndescription: root\n---\n" };
     const many: Record<string, string> = { ...root };
     for (let i = 0; i < 20; i++) {
@@ -129,7 +129,7 @@ Deno.test("skills: the section grows with TOP-LEVEL skills, which is the price o
 });
 
 Deno.test("skills: a CANDIDATE tree can be pointed at, and is the one named", () => {
-  // The knob prompt optimization turns. The shipped tree is read where it lies, so evaluating a
+  // The knob prompt optimization turns. The system tree is read where it lies, so evaluating a
   // candidate library is passing a different path — no copy, nothing machine-global, and therefore two
   // rollouts can carry different libraries at the same time. That last part is what the old
   // install-time copy made impossible, since it wrote one shared directory.
@@ -139,7 +139,7 @@ Deno.test("skills: a CANDIDATE tree can be pointed at, and is the one named", ()
     assertStringIncludes(ctx, join(candidate, "SKILL.md"), "the candidate root is named");
     assert(
       !ctx.includes(join(BUILTIN_DIR, "SKILL.md")),
-      "and the build's own tree is NOT — one shipped root, whichever was asked for",
+      "and the build's own tree is NOT — one system root, whichever was asked for",
     );
 
     // Two candidates in the same process do not interfere: the path is an argument, not global state.
@@ -149,8 +149,8 @@ Deno.test("skills: a CANDIDATE tree can be pointed at, and is the one named", ()
   });
 });
 
-Deno.test("skills: an absent SHIPPED root is not named, but the personal one always is", () => {
-  // The asymmetry, and the rule is what the root is FOR. A missing shipped tree means there is nothing
+Deno.test("skills: an absent SYSTEM root is not named, but the personal one always is", () => {
+  // The asymmetry, and the rule is what the root is FOR. A missing system tree means there is nothing
   // to read and naming it costs a turn to discover — the surface told must equal the surface had
   // (AGENTS.md). A missing personal tree means there is nothing YET, and the line naming it is the
   // instruction to create it, so it appears with no directory behind it.
@@ -158,15 +158,15 @@ Deno.test("skills: an absent SHIPPED root is not named, but the personal one alw
   // It is now the ONLY root named that way, because the per-workdir root stopped being a default
   // (2026-10-01): a run that names no root is told about the two it has and nothing else.
   //
-  // The personal root used to be gated on `hasRoot` like the shipped one, which was backwards: the
+  // The personal root used to be gated on `hasRoot` like the system one, which was backwards: the
   // agent could not learn the root existed until something was already in it, so the one fact needed
   // to START a personal library was withheld until it had one.
   withHome(() => {
     assertEquals(hasRoot(globalDir(testHome)), false, "a throwaway HOME has no personal tree");
-    // No shipped tree, and nothing pasted — the section survives on the two writable roots alone,
+    // No system tree, and nothing pasted — the section survives on the two writable roots alone,
     // which are named whether or not they exist.
     const ctx = contextFor(tree({}));
-    assert(!ctx.includes("— mine, shipped with loom"), `no shipped root named: ${ctx}`);
+    assert(!ctx.includes("THE SYSTEM LIBRARY"), `no system root named: ${ctx}`);
     assertStringIncludes(ctx, "read in EVERY workdir", "the personal root is named anyway");
     assert(
       !ctx.includes("read only in THIS workdir"),
@@ -197,7 +197,7 @@ Deno.test("skills: a NAMED user library REPLACES the personal one, and the promp
 });
 
 Deno.test("skills: the user library is named even when it does not exist yet", () => {
-  // Naming a root that does not exist is safe here in a way it is not for the SHIPPED tree: an absent
+  // Naming a root that does not exist is safe here in a way it is not for the SYSTEM tree: an absent
   // library reads as "nothing kept yet" rather than as a broken path, and the sentence naming it is an
   // instruction to create it - which is also why `ensureUserLibrary` makes the directory.
   withHome(() => {
@@ -224,19 +224,19 @@ Deno.test("library: a folder is an entry exactly when it holds SKILL.md or MEMOR
 });
 
 Deno.test("skills: no HOME means no personal root, and the run still works", () => {
-  // Silent by design: an absent HOME must not stop a run, and the shipped tree does not depend on it
+  // Silent by design: an absent HOME must not stop a run, and the system tree does not depend on it
   // any more — which it did when the tree was a copy under `~/.loom`.
   withNoHome(() => {
     assertEquals(globalDir(testHome), undefined);
     assertEquals(hasRoot(globalDir(testHome)), false, "no HOME, no personal root, no throw");
     const ctx = contextFor();
-    assertStringIncludes(ctx, join(BUILTIN_DIR, "SKILL.md"), "the shipped tree still works");
+    assertStringIncludes(ctx, join(BUILTIN_DIR, "SKILL.md"), "the system tree still works");
     assert(!ctx.includes(".loom/library/SKILL.md\n- "), "and no personal root is named");
   });
 });
 
 Deno.test("library: nothing to say means nothing said", () => {
-  // No shipped tree and no HOME: nothing to name, so the section is empty and the prompt is
+  // No system tree and no HOME: nothing to name, so the section is empty and the prompt is
   // byte-identical to one from before any of this existed.
   withNoHome(() => {
     assertEquals(contextFor(tree({})), "");
@@ -256,13 +256,13 @@ Deno.test("memory: an entry, NOT a verbatim paste — and MEMORY.md makes a fold
 
   // What DOES reach the prompt is a memory ENTRY, listed exactly like a skill: same discovery, same
   // line, same `read` verb. The file name is the only thing that says which kind it is.
-  const shipped = tree({
+  const system = tree({
     "SKILL.md": "---\nname: root\ndescription: the root\n---\nbody",
     "endpoint/MEMORY.md":
       "---\nname: endpoint\ndescription: where the vLLM moved to\n---\nit moved",
     "how-to/SKILL.md": "---\nname: how-to\ndescription: how to do the thing\n---\nsteps",
   });
-  const ctx = contextFor(shipped);
+  const ctx = contextFor(system);
   assertStringIncludes(
     ctx,
     "**endpoint** — where the vLLM moved to",
@@ -270,13 +270,13 @@ Deno.test("memory: an entry, NOT a verbatim paste — and MEMORY.md makes a fold
   );
   assertStringIncludes(
     ctx,
-    join(shipped, "endpoint", "MEMORY.md"),
+    join(system, "endpoint", "MEMORY.md"),
     "and its path is the MEMORY.md",
   );
   assertStringIncludes(ctx, "**how-to** — how to do the thing", "beside the SKILL.md entries");
 });
 
-Deno.test("skills: the shipped tree that ships is a real tree, ROOT included", () => {
+Deno.test("skills: the system tree that ships is a real tree, ROOT included", () => {
   // `BUILTIN_DIR` is now read directly rather than copied, so the thing that used to be checked after
   // an install is checked here: the root file exists and names its children, and those children are
   // where it says they are. A root pointing at a missing child would be a broken library.
@@ -340,7 +340,7 @@ Deno.test("library: a human run's section is pinned — the personal default, an
   // - and the personal one is not read at all. `workdir` appears in neither: a workdir root stopped
   // being something a caller could open on 2026-10-01, and the flag moves the USER root now.
   withHome((home) => {
-    const shipped = tree({
+    const system = tree({
       "SKILL.md": "---\nname: root\ndescription: r\n---\nROOT TEXT\n",
       "a/SKILL.md": "---\nname: a\ndescription: when a\n---\nA\n",
     });
@@ -361,7 +361,7 @@ Deno.test("library: a human run's section is pinned — the personal default, an
         "",
         entry,
         "",
-        "- \u0060<SHIPPED>/SKILL.md\u0060 — ships with loom; its text is above and the entries below come from here. Read-only.",
+        "- \u0060<SYSTEM>/SKILL.md\u0060 — THE SYSTEM LIBRARY: loom's own tree; its text is above and the entries below come from here. Read-only.",
         userLine,
         "",
         keep(destinations),
@@ -371,20 +371,20 @@ Deno.test("library: a human run's section is pinned — the personal default, an
         "Read one with \u0060await read('<path>')\u0060; \u0060await search({ in: '<its folder>', depth: 1 })\u0060 lists the entries inside it, scanned when you ask. For entries under the other two roots, search that root.",
         "",
         "- **a** — when a",
-        "  \u0060<SHIPPED>/a/SKILL.md\u0060",
-      ].join("\n").replaceAll("<HOME>", home).replaceAll("<SHIPPED>", shipped);
+        "  \u0060<SYSTEM>/a/SKILL.md\u0060",
+      ].join("\n").replaceAll("<HOME>", home).replaceAll("<SYSTEM>", system);
     const personalLine = "- \u0060" + personal +
       "/SKILL.md\u0060 — read in EVERY workdir, for what holds wherever you are working.";
     assertEquals(
-      contextFor(shipped),
+      contextFor(system),
       section(personalLine, "\u0060" + personal + "\u0060 for every workdir"),
     );
     const named = join(home, "elsewhere", "lib");
     assertEquals(
-      contextFor(shipped, named, true),
+      contextFor(system, named, true),
       section(
         "- \u0060" + join(named, "SKILL.md") +
-          "\u0060 — THE USER LIBRARY this run was pointed at with --library: read and written for this run's work. The shipped tree above is read-only; this one is yours, and the machine's own ~/.loom/library is not read at all.",
+          "\u0060 — THE USER LIBRARY this run was pointed at with --library: read and written for this run's work. The system tree above is read-only; this one is yours, and the machine's own ~/.loom/library is not read at all.",
         "\u0060" + named + "\u0060 for this run",
       ),
     );
@@ -417,7 +417,7 @@ Deno.test("library: the root's instruction is arm LS's sentence — in: loom.lib
     l.startsWith("Before your first substantive action, search")
   );
   assert(line, "the instruction is in the prompt");
-  assert(!/\{\{(ROOTS|SHIPPED|GLOBAL|WORKDIR)\}\}/.test(ctx), "no placeholder survives");
+  assert(!/\{\{(ROOTS|SYSTEM|GLOBAL|WORKDIR)\}\}/.test(ctx), "no placeholder survives");
   assert(!ctx.includes("grep -rils"), "the grep command is gone");
   assertEquals(line, ARM_LS);
   assert(!ctx.includes("readLib"), "readLib is not named");
@@ -430,10 +430,10 @@ function rootsNamed(ctx: string): string[] {
 }
 
 // loom.libraries (the repl's value) and the prompt come from ONE function, so they name the same roots in
-// every layout: NOTHING named (the DEFAULT since 2026-10-01 — the shipped tree and the personal root, and
+// every layout: NOTHING named (the DEFAULT since 2026-10-01 — the system tree and the personal root, and
 // nothing else), a root a CALLER named (relative when it is the workdir's own, absolute otherwise), no
 // HOME, and a NAMED root that IS the personal one (which is named once). MUTANT: libraryRoots keeping an
-// unnamed workdir root, or dropping the shipped one -> red.
+// unnamed workdir root, or dropping the system one -> red.
 Deno.test("library: libraryRoots equals the roots the prompt names, in every layout", () => {
   withHome(() => {
     // The two layouts (2026-10-05): nothing named, and a library named. `workdir` is not an argument any
@@ -446,20 +446,20 @@ Deno.test("library: libraryRoots equals the roots the prompt names, in every lay
       );
     }
     assertEquals(rootsFor(undefined, "/w/lib"), [BUILTIN_DIR.replace(/\/+$/, ""), "/w/lib"]);
-    assertEquals(rootsFor(undefined, undefined).length, 2, "shipped and the personal default");
+    assertEquals(rootsFor(undefined, undefined).length, 2, "system and the personal default");
   });
   withNoHome(() => {
     assertEquals(
       rootsFor(undefined, undefined).length,
       1,
-      "no HOME and nothing named: shipped alone",
+      "no HOME and nothing named: system alone",
     );
     assertEquals(rootsFor(undefined, undefined), rootsNamed(contextFor(undefined, undefined)));
   });
 });
 
 Deno.test("library: fillRoots leaves out a root the agent does not have, rather than naming an empty path", () => {
-  const text = "in: [{{ROOTS}}] / {{SHIPPED}} {{GLOBAL}} {{WORKDIR}}";
+  const text = "in: [{{ROOTS}}] / {{SYSTEM}} {{GLOBAL}} {{WORKDIR}}";
   assertEquals(
     fillRoots(text, "/s/", undefined, ".loom/library"),
     'in: ["/s", ".loom/library"] / /s .loom/library',

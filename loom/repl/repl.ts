@@ -526,7 +526,7 @@ export class Repl {
       // `writeAlso` is the library roots a run may WRITE: the personal root — the ONE library since
       // 2026-10-01 — plus any root a caller NAMED. It is separate from `readAlso` because the two
       // lists genuinely differ: every named root must be READABLE and only some may be written, and
-      // folding them together would have granted write to the shipped tree — which a discovery run
+      // folding them together would have granted write to the system tree — which a discovery run
       // must never be able to edit.
       `--allow-write=${
         grantList("--allow-write", [

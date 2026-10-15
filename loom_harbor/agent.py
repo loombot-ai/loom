@@ -246,7 +246,7 @@ class LoomAgent(BaseInstalledAgent):
         await environment.upload_file(REPO_ROOT / "deno.json", LOOM_CONFIG)
         await environment.upload_file(REPO_ROOT / "deno.lock", LOOM_LOCK)
         # No skill-tree copy. This used to `cp -r` the uploaded tree to $HOME/.loom/library, mirroring
-        # what `deno task install` did on a dev machine. loom now READS the shipped tree where it lies,
+        # what `deno task install` did on a dev machine. loom now READS the system tree where it lies,
         # so uploading `loom/` above IS the whole installation — `run()` passes `--library` and the
         # harness grants itself read access to that path. One less step, and one less way for the trial
         # to score a tree other than the one uploaded.

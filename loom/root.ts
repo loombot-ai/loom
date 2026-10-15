@@ -2,7 +2,7 @@ import { fromFileUrl } from "@std/path";
 
 // THE ONE ROOT every runtime FILE lookup derives from.
 //
-// Some of what loom reads is not a module the graph imports: the shipped library, the repl child's
+// Some of what loom reads is not a module the graph imports: the system library, the repl child's
 // source, the markdown parser's text (inlined into the pages), the compactor's instruction, the phone
 // page's bundle. A path relative to the looking module's OWN URL is right only while that module sits
 // where it does in the checkout. A bundle puts every module in ONE file, where all of those URLs are the

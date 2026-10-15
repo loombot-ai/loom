@@ -28,7 +28,7 @@ discovery, and only the transcript distinguishes them.
 
 **"Is naming the roots enough?" — answered on 2026-09-13, and the answer is no.** These four tasks
 all scored 1.0 with roots-only, which turns out to be because their instructions _say_ the answer is
-in a skill. On a task that does not say so (a GAIA question whose obstacle a shipped skill
+in a skill. On a task that does not say so (a GAIA question whose obstacle a system skill
 described), the agent never opened the tree at all: zero reads across four trials and a local repro,
 and it failed the task with the relevant skill unread in its own prompt. So these four measure "can
 it follow a pointer", not "will it look". The prompt now **lists** every skill with its description

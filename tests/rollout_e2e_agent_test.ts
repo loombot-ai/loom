@@ -845,16 +845,16 @@ Deno.test("e2e: Deno.makeTempFile() works in a repl, and lands outside the workd
   }
 });
 
-Deno.test("e2e: the agent can open a SHIPPED skill, which lives outside the workdir", async () => {
-  // A named root is a lie if the body cannot be read. The shipped tree is read WHERE IT LIES — under
+Deno.test("e2e: the agent can open a SYSTEM skill, which lives outside the workdir", async () => {
+  // A named root is a lie if the body cannot be read. The system tree is read WHERE IT LIES — under
   // the installation, not in the workdir — so the repl needs that directory granted, or the agent
   // sees the path in its prompt and gets NotCapable when it opens it. This is the test that fails if
   // `readAlso` forgets `libraryDir`.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-shipped-e2e-" });
+  const workdir = await Deno.makeTempDir({ prefix: "loom-system-e2e-" });
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "read the shipped skill",
+    task: "read the system skill",
     provider: new ScriptedProvider([
       {
         tool: "repl_run",

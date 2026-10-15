@@ -1041,10 +1041,10 @@ Deno.test("prompt: every skill is LISTED, with a path, and the root promises no 
   assert(!ctx.includes("readLib"), "and no removed verb is named anywhere in the library section");
   assertStringIncludes(ctx, "await search({ in: '<its folder>', depth: 1 })");
 
-  // Every shipped skill is named, described, and reachable at the path given.
-  const shipped = [...Deno.readDirSync(BUILTIN_DIR)].filter((e) => e.isDirectory);
-  assert(shipped.length > 0, "the build ships skills to list");
-  for (const e of shipped) {
+  // Every system skill is named, described, and reachable at the path given.
+  const system = [...Deno.readDirSync(BUILTIN_DIR)].filter((e) => e.isDirectory);
+  assert(system.length > 0, "the build ships skills to list");
+  for (const e of system) {
     // **Either file makes a folder an entry**, which is the library's own contract: a SKILL.md is how to
     // do something, a MEMORY.md is something learned. This loop asserted SKILL.md only, so the first
     // shipped MEMORY.md broke a test about LISTING with a NotFound from `statSync` — a failure that named
@@ -1066,7 +1066,7 @@ Deno.test("prompt: every skill is LISTED, with a path, and the root promises no 
     assertStringIncludes(ctx, `**${e.name}**`);
   }
   // A description is the whole basis for choosing, so an empty one is a broken skill.
-  assert(!ctx.includes("(no description)"), "every shipped skill needs front-matter description");
+  assert(!ctx.includes("(no description)"), "every system skill needs front-matter description");
 });
 
 Deno.test("prompt: every NATIVE tool argument is one a handler actually reads", async () => {

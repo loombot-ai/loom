@@ -4,7 +4,7 @@
 // - code HIT: the answer names the target file with a line in range (grade.ts); REACHED: the first call whose
 //   arguments or result name the target file AND whose result shows the anchor line's text.
 // - calls to target: tool calls up to and including the first that reached it.
-// - OTHER entries: distinct entry folders (arm's shipped root + global snapshot) named by any call, target excluded.
+// - OTHER entries: distinct entry folders (arm's system root + global snapshot) named by any call, target excluded.
 // - file tasks: pass = the file checks (grade.ts); clobbered = a read()-numbered line no fixture held.
 // deno-lint-ignore-file no-explicit-any
 import { join } from "@std/path";
@@ -154,11 +154,11 @@ export async function analyzeTrial(spec: Spec, out: string, dir: string) {
     [hit, hitPre, pass, passPre] = [g.named, g.namedPre, g.pass, g.passPre];
   } else {
     const snap = join(out, "snapshot", ".loom", "library");
-    const shipped = join(out, "arms", res.arm, "library");
-    const all = [...new Set([...await entries(shipped), ...await entries(snap)])];
+    const system = join(out, "arms", res.arm, "library");
+    const all = [...new Set([...await entries(system), ...await entries(snap)])];
     first = calls.findIndex((c) => named(c.args, task.target!));
     others = all.filter((n) => n !== task.target && calls.some((c) => named(c.args, n)));
-    const targetDir = join(task.root === "shipped" ? shipped : snap, task.target!);
+    const targetDir = join(task.root === "system" ? system : snap, task.target!);
     let h1 = "";
     for (const f of ["SKILL.md", "MEMORY.md"]) {
       const txt = await Deno.readTextFile(join(targetDir, f)).catch(() => "");

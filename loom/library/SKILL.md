@@ -1,6 +1,6 @@
 ---
 name: library
-description: General guidance that holds for every task — always loaded, and the root of the shipped library
+description: General guidance that holds for every task — always loaded, and the root of the system library
 ---
 
 # General guidance

@@ -56,7 +56,7 @@ function pageToken(html: string, what: string): string {
 /** One fixed scope, because the cookie NAME carries a hash of it — see `tests/authed.ts`. */
 const SCOPE = "/app-register-test";
 const APP = "tally";
-/** The SHIPPED library server: what an agent mounts, and the file this change is about. */
+/** The SYSTEM library server: what an agent mounts, and the file this change is about. */
 const APP_MCP = fromFileUrl(
   new URL("../loom/library/building-a-loom-app/app_mcp.ts", import.meta.url),
 );
