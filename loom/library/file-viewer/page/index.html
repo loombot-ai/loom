@@ -109,13 +109,22 @@
       white-space: nowrap;
     }
     /* A NARROW header may break the facts, after a separator only (app.js factsOf), so they share a row
-       with the buttons; 26ch holds "Markdown · 256 KiB ·" and still fits Edit + Close at 390px. */
+       with the buttons -- and NO MIN-WIDTH FLOOR, because a floor is what leaves that row unable to fit
+       them. Measured 2026-10-15 in real Chrome at 390x844 (the header's content box is 366px): a 26ch
+       floor is 219.146px at this page's 14px Menlo, and the flex line-breaker charges the WHOLE ROW for
+       it -- floor + buttons + the 12px gap. That is 219.146 + 144 + 12 = 375.15 in view (over 366) and
+       219.146 + 190.67 + 12 = 421.82 in edit (over 366), so #actions was pushed onto a row of ITS OWN:
+       three header rows, 113.16px against 85.08px, and the status line under the facts made it four at
+       136.44px. readonly (buttons 92px, 323.15) still fitted, which is why calibrating the floor on Edit
+       + Close alone made it look right. #meta is flex: 1 1 0, so with no floor it takes what the row has
+       left (366 - 12 - 190.67 = 163.33px in the edit cell) and the facts wrap inside it. The floor on a
+       WIDE header is the rule above, min-width left at auto, and it is untouched. */
     @container (max-width: 32rem) {
       #facts {
         white-space: normal;
       }
       #meta {
-        min-width: min(100%, 26ch);
+        min-width: 0;
       }
     }
     #ver {

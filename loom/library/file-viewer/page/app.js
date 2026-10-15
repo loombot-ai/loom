@@ -242,8 +242,13 @@ async function draw(d) {
   el("path").textContent = d.display;
   el("path").title = d.path;
   hideBar();
-  // WHO PUT IT THERE: an agent `show`, or a CLICK ON A LINK in the file that was on show (by: link).
-  say(d.by === "agent" ? "shown by the agent" : d.by === "link" ? "opened from a link" : "");
+  // WHO PUT IT THERE, and only for a CLICK ON A LINK in the file that was on show (by: link): the human's
+  // own navigation, which has just replaced the file under them. An agent `show` says NOTHING -- the file
+  // is the whole message, and the sentence was a row of the header (Xiaohu, 2026-10-15, phone screenshot:
+  // "为什么有个 shown by the agent？删掉"; measured the same day, it took the 390x844 header from
+  // 113.16px to 136.44px). `say("")` leaves the span empty, and `#meta > span:empty { display: none }`
+  // (index.html) is what keeps an empty span from taking a row.
+  say(d.by === "link" ? "opened from a link" : "");
   // TRUNCATION IS SAID OUT LOUD: the server wrote the sentence, and the page prints it verbatim.
   notice.textContent = d.truncated ? "truncated: " + d.truncated.note : "";
   notice.classList[d.truncated ? "add" : "remove"]("on");

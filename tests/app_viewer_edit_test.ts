@@ -1644,10 +1644,13 @@ Deno.test("viewer page: edit mode shows only Save and Cancel — no hint line, C
   }
   const p = await runPage();
   await p.push("show", TS);
+  // AN AGENT SHOW SAYS NOTHING IN THE HEADER (Xiaohu, 2026-10-15: "为什么有个 shown by the agent？删掉").
+  // The status span belongs to the link click, the refusals and the save notice; a file arriving is the
+  // whole message. `#meta > span:empty { display: none }` is what keeps the empty span off the row.
   assertEquals(
     p.el("status").textContent,
-    "shown by the agent",
-    "control: the status line is written",
+    "",
+    "an agent show writes no status line",
   );
   await p.click("edit");
   assertEquals(
@@ -1723,15 +1726,22 @@ Deno.test("viewer page: the path is one line cut at the left, and the meta group
   assertStringIncludes(ruleBody("#facts"), "white-space: nowrap;");
   assertStringIncludes(ruleBody("#meta > span:empty"), "display: none;");
 
-  // ONLY A NARROW HEADER breaks the facts, so a phone keeps facts and buttons on one row under the path; the
-  // group's floor there is 26ch, so it is still never a column of single words. A container query, because
-  // the panel is a slice of the window: the header is the container.
+  // ONLY A NARROW HEADER breaks the facts, so a phone keeps facts and buttons on one row under the path --
+  // AND THAT ROW CARRIES NO FLOOR (measured 2026-10-15, real Chrome, 390x844, content box 366px). The 26ch
+  // floor it used to carry is 219.146px, and the flex line-breaker charges the whole row for floor +
+  // buttons + the 12px gap: 219.146 + 144 + 12 = 375.15 in view, 219.146 + 190.67 + 12 = 421.82 in edit,
+  // both over the 366px row, so #actions was pushed onto a row of its OWN (113.16px of header against
+  // 85.08px). A container query, because the panel is a slice of the window: the header is the container.
   assertStringIncludes(ruleBody("header"), "container-type: inline-size;");
   const narrowAt = page.indexOf("@container (max-width: 32rem) {");
   assert(narrowAt > 0, "no narrow-header container rule");
   const narrow = page.slice(narrowAt, page.indexOf("\n    }\n", narrowAt));
   assertStringIncludes(narrow, "white-space: normal;");
-  assertStringIncludes(narrow, "min-width: min(100%, 26ch);");
+  assertStringIncludes(narrow, "min-width: 0;");
+  assert(
+    !narrow.includes("min(100%, 26ch)"),
+    "a floor here costs the row its buttons: " + narrow,
+  );
 
   // A DIRTY PATH LEAVES ROOM FOR THE DOT: measured, a long path at max-width:100% put the unsaved marker on
   // a row of its own above it (102px header against 74).
