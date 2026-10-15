@@ -18,22 +18,41 @@
  *
  * It builds both artifacts into a temp dir, asserts `SHA256SUMS` against the bytes on disk, and
  * requires the tool to have RUN them (its own verification), which is the claim a release rests on.
+ *
+ * THE PIN AND THE BUNDLE ARE CHECKED HERE TOO. Two more things ship the same two programs, and neither
+ * can be left to a reader: the .tar.gz a user with Deno installs (a bundle, a launcher and the pinned
+ * runtime, in one file), and the pin itself, which the build and the shipped launcher refuse anything but.
+ * What can be asked cheaply is asked here - the pin is declared once and read by every consumer, the
+ * launcher's refusal is RUN against stub runtimes, and the tarball's shape is built from a synthetic stage.
+ * Unpacking the REAL tarball and running loom through its own launcher is `tools/package.ts`'s job.
  */
 import { assert, assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import {
+  ANY_DENO_ENV,
   artifactName,
+  BIN_DIR,
   CHILD_BUNDLE,
+  DENO_PIN_FILE,
+  denoPin,
+  denoVersionRefusal,
   dropDevtools,
   ENTRIES,
   hostTarget,
   installedEntryPoints,
+  LAUNCHER,
+  LAUNCHER_NAMES,
+  PACK_DIR,
+  packBundle,
+  parseDenoPin,
   REJECTED,
   RELEASE_FLAGS,
   RELEASE_TARGETS,
   RUNTIME_FILES,
   sha256Hex,
   sha256Line,
+  tarballName,
+  tarballRoot,
   TARGETS,
   versionFrom,
 } from "../tools/package.ts";
@@ -265,7 +284,17 @@ Deno.test({
       assertEquals(r.code, 0, "the packaging task failed:\n" + text.slice(-4000));
       const version = versionFrom(denoJson);
       const lines = (await Deno.readTextFile(join(out, "SHA256SUMS"))).trim().split("\n");
-      assertEquals(lines.length, ENTRIES.length, "SHA256SUMS does not name every artifact");
+      // ONE LINE PER COMPILED ARTIFACT AND ONE PER BUNDLE TARBALL: everything a reader can download,
+      // the tarball included, because the tarball is what a bundle user verifies.
+      assertEquals(
+        lines.length,
+        ENTRIES.length + 1,
+        "SHA256SUMS does not name every artifact and the bundle tarball",
+      );
+      assert(
+        lines.some((l) => l.endsWith(tarballName(version, hostTarget()))),
+        "SHA256SUMS has no line for " + tarballName(version, hostTarget()),
+      );
       for (const line of lines) {
         const [hex, file] = line.split("  ");
         assertEquals(hex.length, 64, line);
@@ -287,4 +316,324 @@ Deno.test({
       await Deno.remove(out, { recursive: true }).catch(() => {});
     }
   },
+});
+/**
+ * THE PINNED DENO VERSION, which is what a bundle is: JavaScript plus a runtime WE choose.
+ *
+ * It is declared ONCE, in DENO_VERSION at the repo root, because four consumers in three languages read
+ * it - this task, the launcher inside every bundle (POSIX sh), install.sh (POSIX sh) and the release
+ * workflow (YAML) - and none of them may restate it. A second copy is a release built by one runtime and
+ * refused by another, which is the failure this whole path is exposed to.
+ */
+Deno.test("package: the pinned Deno version is declared once, and the refusal names it", async () => {
+  const text = await Deno.readTextFile(join(ROOT, DENO_PIN_FILE));
+  const pin = denoPin();
+  assert(/^\d+\.\d+\.\d+$/.test(pin), DENO_PIN_FILE + " is not a plain X.Y.Z version: " + pin);
+  // ONE line, plus the newline: the launcher, install.sh and `head -n 1` all read the first line.
+  assertEquals(text.split("\n").length, 2, DENO_PIN_FILE + " is not one line:\n" + text);
+  assertEquals(text.trim(), pin);
+  // A file that is not a version is a refusal with a sentence, not a string compared against nothing.
+  assertThrows(() => parseDenoPin("", "nowhere"), Error, "does not hold a Deno version");
+  assertThrows(
+    () => parseDenoPin("deno 2.9.7\n", "nowhere"),
+    Error,
+    "does not hold a Deno version",
+  );
+  assertThrows(
+    () => parseDenoPin("v" + pin + "\n", "nowhere"),
+    Error,
+    "does not hold a Deno version",
+  );
+  assertEquals(
+    parseDenoPin("  " + pin + "  \n\n", "nowhere"),
+    pin,
+    "a padded line is still the pin",
+  );
+  // THE REFUSAL: the version, and the two ways to get it, both of which were run before being written
+  // down (deno upgrade --version 2.9.6 was accepted by this machine's deno; deno.land/install.sh takes
+  // the version as its positional argument).
+  const refusal = denoVersionRefusal("9.9.9", pin);
+  assert(refusal !== null, "a different runtime is not refused");
+  assertStringIncludes(refusal as string, pin);
+  assertStringIncludes(refusal as string, "deno upgrade --version " + pin);
+  assertStringIncludes(refusal as string, ANY_DENO_ENV);
+  assertEquals(denoVersionRefusal(pin, pin), null, "the pin itself is refused");
+});
+
+/**
+ * NOBODY RESTATES THE PIN. The workflow used to carry `deno-version: v2.9.7` - a second declaration, in
+ * the one file that decides what the released binaries EMBED - and install.sh cannot read deno.json at
+ * all, so it reads the version out of the verified tarball instead. What is checked here is the shape of
+ * that: they READ it, and neither carries the number.
+ */
+Deno.test("package: the workflow and install.sh read the pin instead of naming a version", async () => {
+  const pin = denoPin();
+  const workflow = await Deno.readTextFile(join(ROOT, ".github/workflows/release.yml"));
+  assertStringIncludes(
+    workflow,
+    DENO_PIN_FILE,
+    "the release workflow does not read " + DENO_PIN_FILE,
+  );
+  assertEquals(
+    /deno-version:\s*v?\d/.test(workflow),
+    false,
+    "the release workflow hardcodes a Deno version again. The artifacts embed the runtime that built" +
+      " them, so that number belongs in " + DENO_PIN_FILE + " only.",
+  );
+  const installer = await Deno.readTextFile(join(ROOT, "install.sh"));
+  assertStringIncludes(
+    installer,
+    DENO_PIN_FILE,
+    "install.sh does not read DENO_VERSION out of the tarball",
+  );
+  assertEquals(
+    installer.includes(pin),
+    false,
+    "install.sh carries " + pin +
+      " as a literal: it has to read it out of the file it verified, or the" +
+      " next pin bump is a hunt through the tree.",
+  );
+  // The launcher is the third reader, and it reads the file BESIDE ITSELF (there is nothing to import in
+  // a bundle). Its behaviour is the test below; this only says the file it reads is DENO_VERSION.
+  assertStringIncludes(await Deno.readTextFile(join(ROOT, LAUNCHER)), DENO_PIN_FILE);
+});
+
+/**
+ * THE LAUNCHER: the only place a bundle's runtime is decided, tested by RUNNING it against stub runtimes.
+ *
+ * A stub `deno` is not a compromise here, it is the only way to ask the question: what this code does is
+ * read a version out of a file and compare it, and the answers have to be the same on a machine whose
+ * Deno IS the pin and on one whose Deno is anything else. The stub prints the version it claims and then
+ * the argv it was handed, so the exec line is asserted exactly - and the stub is a shell script, so this
+ * needs no bundling, no compile and no network (a few milliseconds).
+ */
+Deno.test("package: the bundle launcher runs the pinned Deno and refuses every other one", async () => {
+  const pin = denoPin();
+  const dir = await Deno.makeTempDir({ prefix: "loom-launcher-" });
+  const shellPath = "/usr/bin:/bin"; // head, tr, dirname, readlink, pwd, command - nothing else is used.
+  try {
+    // A bundle root shaped exactly like the tarball's: DENO_VERSION, <name>.js and bin/<name>.
+    const bundle = join(dir, "bundle");
+    const LOOM = join(bundle, BIN_DIR, "loom");
+    const LOOMD = join(bundle, BIN_DIR, "loomd");
+    await Deno.mkdir(join(bundle, BIN_DIR), { recursive: true });
+    await Deno.writeTextFile(join(bundle, DENO_PIN_FILE), pin + "\n");
+    const launcher = await Deno.readTextFile(join(ROOT, LAUNCHER));
+    for (const name of LAUNCHER_NAMES) {
+      // The program prints its own name and its argv, so a run that should not happen is visible.
+      await Deno.writeTextFile(join(bundle, name + ".js"), "console.log('RAN " + name + "');\n");
+      await Deno.writeTextFile(join(bundle, BIN_DIR, name), launcher);
+      await Deno.chmod(join(bundle, BIN_DIR, name), 0o755);
+    }
+    // Three stub runtimes: the pin, something older, something newer.
+    const stub = (version: string) =>
+      "#!/bin/sh\n" +
+      'if [ "$1" = "--version" ]; then\n  echo "deno ' + version + " (stable, release, " +
+      hostTarget() + ')"\n  exit 0\nfi\n' +
+      'echo "STUB-DENO $*"\n';
+    for (const [runtime, version] of [["ok", pin], ["old", "0.0.1"], ["new", "99.0.0"]] as const) {
+      await Deno.mkdir(join(dir, runtime), { recursive: true });
+      await Deno.writeTextFile(join(dir, runtime, "deno"), stub(version));
+      await Deno.chmod(join(dir, runtime, "deno"), 0o755);
+    }
+    const bare = join(dir, "bare");
+    await Deno.mkdir(bare, { recursive: true });
+
+    const launch = async (
+      bin: string,
+      args: string[],
+      path: string,
+      env: Record<string, string> = {},
+    ) => {
+      const r = await new Deno.Command(bin, {
+        args,
+        env: { PATH: path, ...env },
+        stdout: "piped",
+        stderr: "piped",
+      }).output();
+      const dec = new TextDecoder();
+      return {
+        code: r.code,
+        out: dec.decode(r.stdout).trim(),
+        err: dec.decode(r.stderr).trim(),
+      };
+    };
+
+    // 1. THE PIN, AND THE EXACT COMMAND LINE. `--allow-all` is the same grant the checkout launcher
+    // passes and the compiled artifact bakes in; `--no-config` is what stops a deno.json discovered in
+    // the user's current directory (and a lockfile in it) from deciding anything about a bundle that
+    // imports nothing; the root is the bundle's own directory, found from the launcher's path.
+    const ok = await launch(LOOM, ["one", "two"], join(dir, "ok") + ":" + shellPath);
+    assertEquals(ok.code, 0, ok.err);
+    assertEquals(
+      ok.out,
+      "STUB-DENO run --allow-all --no-config " + join(bundle, "loom.js") + " one two",
+    );
+    // The same file, invoked as loomd, runs loomd: the program comes from the NAME.
+    const asLoomd = await launch(LOOMD, [], join(dir, "ok") + ":" + shellPath);
+    assertEquals(asLoomd.out, "STUB-DENO run --allow-all --no-config " + join(bundle, "loomd.js"));
+
+    // 2. ANY OTHER VERSION IS REFUSED, and the sentence names the version, the one that was found, and
+    // both ways to get the right one. Nothing runs: no program output at all.
+    for (const [runtime, version] of [["old", "0.0.1"], ["new", "99.0.0"]] as const) {
+      const bad = await launch(LOOM, ["--version"], join(dir, runtime) + ":" + shellPath);
+      assert(bad.code !== 0, "a " + version + " Deno ran the bundle");
+      assertStringIncludes(bad.err, pin);
+      assertStringIncludes(bad.err, version);
+      assertStringIncludes(bad.err, "deno upgrade --version " + pin);
+      assertStringIncludes(bad.err, "sh -s v" + pin);
+      assertStringIncludes(bad.err, "LOOM_DENO=");
+      assertEquals(bad.out, "", "the program ran anyway: " + bad.out);
+    }
+
+    // 3. NO RUNTIME AT ALL: the refusal is on stderr, names the pin, and is the first thing a user with
+    // no Deno ever sees of a bundle.
+    const none = await launch(LOOM, [], bare + ":" + shellPath);
+    assert(none.code !== 0, "a bundle ran with no deno on PATH");
+    assertStringIncludes(none.err, pin);
+    assertStringIncludes(none.err, "https://deno.land/install.sh");
+    assertEquals(none.out, "");
+
+    // 4. LOOM_DENO NAMES THE INTERPRETER, and the version check still applies to what it names: it is a
+    // way to say WHICH deno, not a way to skip the check.
+    const named = await launch(LOOM, [], bare + ":" + shellPath, {
+      LOOM_DENO: join(dir, "ok", "deno"),
+    });
+    assertEquals(named.code, 0, named.err);
+    assertStringIncludes(named.out, "STUB-DENO run --allow-all --no-config");
+    const namedBad = await launch(LOOM, [], bare + ":" + shellPath, {
+      LOOM_DENO: join(dir, "old", "deno"),
+    });
+    assert(namedBad.code !== 0);
+    assertStringIncludes(namedBad.err, pin);
+
+    // 5. A SYMLINK INTO A PATH DIRECTORY: the link is not where the bundle is, so the launcher resolves
+    // the chain before it decides the root.
+    const elsewhere = join(dir, "elsewhere", "bin");
+    await Deno.mkdir(elsewhere, { recursive: true });
+    await Deno.symlink(join(bundle, BIN_DIR, "loom"), join(elsewhere, "loom"));
+    const linked = await launch(join(elsewhere, "loom"), [], join(dir, "ok") + ":" + shellPath);
+    assertEquals(linked.code, 0, linked.err);
+    assertEquals(linked.out, "STUB-DENO run --allow-all --no-config " + join(bundle, "loom.js"));
+
+    // 6. AN INCOMPLETE BUNDLE SAYS SO, and says which file is missing: a directory that lost its
+    // DENO_VERSION cannot be checked, so it must not be run either.
+    await Deno.remove(join(bundle, DENO_PIN_FILE));
+    const incomplete = await launch(LOOM, [], join(dir, "ok") + ":" + shellPath);
+    assert(incomplete.code !== 0);
+    assertStringIncludes(incomplete.err, DENO_PIN_FILE);
+    assertEquals(incomplete.out, "");
+  } finally {
+    await Deno.remove(dir, { recursive: true }).catch(() => {});
+  }
+});
+
+/**
+ * THE TARBALL'S SHAPE, which is what "shipped" means for a bundle: ONE file, named for the version and
+ * the target it is filed under, holding the whole stage under ONE top directory, with the launchers still
+ * executable and the pinned Deno version inside.
+ *
+ * It is built from a SYNTHETIC stage - six small files - rather than from `stageBundles`: bundling the
+ * real programs takes a minute and is not the question here (tests/bundle_release_test.ts runs the real
+ * stage; `deno task package` unpacks and RUNS the real tarball). What is checked here is the file itself.
+ */
+Deno.test("package: packBundle ships the stage inside one tar.gz, and leaves nothing behind", async () => {
+  const pin = denoPin();
+  const version = "1.2.3";
+  const target = "aarch64-apple-darwin";
+  const top = tarballRoot(version, target);
+  const out = await Deno.makeTempDir({ prefix: "loom-pack-" });
+  const tar = async (args: string[]) => {
+    const r = await new Deno.Command("tar", { args, stdout: "piped", stderr: "piped" }).output();
+    const dec = new TextDecoder();
+    return { code: r.code, out: dec.decode(r.stdout), err: dec.decode(r.stderr) };
+  };
+  try {
+    const staged = join(out, "stage");
+    const members = [
+      "loom.js",
+      "loomd.js",
+      DENO_PIN_FILE,
+      "loom/library/entry/SKILL.md",
+      BIN_DIR + "/loom",
+      BIN_DIR + "/loomd",
+    ];
+    await Deno.mkdir(join(staged, "loom", "library", "entry"), { recursive: true });
+    await Deno.mkdir(join(staged, BIN_DIR), { recursive: true });
+    await Deno.writeTextFile(join(staged, "loom.js"), "// loom\n");
+    await Deno.writeTextFile(join(staged, "loomd.js"), "// loomd\n");
+    await Deno.writeTextFile(join(staged, DENO_PIN_FILE), pin + "\n");
+    await Deno.writeTextFile(join(staged, "loom", "library", "entry", "SKILL.md"), "# skill\n");
+    const launcher = await Deno.readTextFile(join(ROOT, LAUNCHER));
+    for (const name of LAUNCHER_NAMES) {
+      await Deno.writeTextFile(join(staged, BIN_DIR, name), launcher);
+      await Deno.chmod(join(staged, BIN_DIR, name), 0o755);
+    }
+
+    const packed = await packBundle({
+      staged: { dir: staged, bundles: {}, ms: 0 },
+      out,
+      version,
+      target,
+    });
+    assertEquals(packed.file, tarballName(version, target));
+    assertEquals(packed.file, "loom-bundle-1.2.3-aarch64-apple-darwin.tar.gz");
+    assertEquals(packed.target, target);
+    assertEquals(packed.path, join(out, packed.file));
+    assert(packed.bytes > 0, "the tarball is empty");
+    // The "unpacked" size the log prints beside the compressed one, checked against the fixture.
+    let want = 0;
+    for (const m of members) want += (await Deno.stat(join(staged, m))).size;
+    assertEquals(packed.unpacked, want);
+
+    // MEMBERS: the six files, and every one of them UNDER THE TOP DIRECTORY, so unpacking a release
+    // cannot spill into the directory somebody happens to be standing in.
+    const listed = await tar(["-tzf", packed.path]);
+    assertEquals(listed.code, 0, listed.err);
+    const got = listed.out.trim().split("\n");
+    assertEquals(
+      got.filter((m) => !m.endsWith("/")).map((m) => m.slice(top.length + 1)).sort(),
+      [...members].sort(),
+      "the tarball's files are not the stage's",
+    );
+    for (const member of got) {
+      assertEquals(member.startsWith(top + "/"), true, member + " is outside " + top);
+      assertEquals(
+        member.includes("/._"),
+        false,
+        member + ": resource-fork junk is in a release file",
+      );
+    }
+
+    // THE MODE SURVIVES THE TRIP: a launcher that is not executable is a bundle nobody can run.
+    const unpacked = join(out, "unpacked");
+    await Deno.mkdir(unpacked);
+    const x = await tar(["-xzf", packed.path, "-C", unpacked]);
+    assertEquals(x.code, 0, x.err);
+    for (const name of LAUNCHER_NAMES) {
+      const file = join(unpacked, top, BIN_DIR, name);
+      assertEquals(((await Deno.stat(file)).mode ?? 0) & 0o111, 0o111, file + " is not executable");
+      assertEquals(
+        await Deno.readTextFile(file),
+        launcher,
+        file + " is not the launcher from the tree",
+      );
+    }
+    assertEquals(await Deno.readTextFile(join(unpacked, top, DENO_PIN_FILE)), pin + "\n");
+
+    // AND THE COPY IS GONE: the stage is copied under the tarball's top name before tarring, and a build
+    // that left that copy behind would put a second full stage in dist/ on every run.
+    assertEquals(
+      await Deno.stat(join(out, PACK_DIR)).then(() => true).catch(() => false),
+      false,
+      PACK_DIR + " was left in " + out,
+    );
+    assertEquals(
+      await Deno.stat(staged).then(() => true).catch(() => false),
+      true,
+      "packBundle moved the stage instead of copying it",
+    );
+  } finally {
+    await Deno.remove(out, { recursive: true }).catch(() => {});
+  }
 });

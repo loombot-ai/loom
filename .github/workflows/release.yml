@@ -37,11 +37,16 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      # PINNED, not `deno-version: v2.x`: a compiled binary embeds the runtime it was built with, so the
-      # release should be built by the compiler the tree was developed against (2.9.7 on the author's machine).
+      # THE PIN IS READ, NOT RESTATED. A compiled binary embeds the runtime that built it and a bundle
+      # refuses to run on anything but the pin, so WHICH DENO is a property of the artifacts this job
+      # produces - and it is declared ONCE, in DENO_VERSION at the repo root, which the launcher inside
+      # the tarball also reads and refuses on. The literal that used to sit here (v2.9.7) was a second
+      # place for the same fact; this step is what makes the file the only one.
+      - name: the pinned Deno version, from DENO_VERSION
+        run: echo "DENO_VERSION=$(cat DENO_VERSION)" >> "$GITHUB_ENV"
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: v2.9.7
+          deno-version: v${{ env.DENO_VERSION }}
       # THE TAG IS THE VERSION, and this is the only place the two can disagree. deno.json declares it, the
       # binary prints what it embedded, and the artifact's name comes from it — so a tag that says v0.2.0 over
       # a deno.json at 0.1.0 would ship a file called 0.2.0 whose --version says 0.1.0. Fail instead.
