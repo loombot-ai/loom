@@ -337,7 +337,16 @@
        and 390x844, before and after:
        ~/.loom/library/measuring-an-app-pages-layout-in-chrome. */
     .md {
-      max-width: 46rem;
+      /* THE SHELL'S LANE, NOT A NUMBER OF THIS PAGE'S OWN (2026-10-15, Xiaohu: the viewer reads
+         narrower than the conversation beside it). loomd/web_shell_css.ts spends `max-width:900px`
+         on its content lane (.inner, #row, #chips, #composermsg, #statusrow) and this page spent
+         `46rem` -- about 736px -- which is the ONE place here that named a width of its own, exactly
+         the shape the `--fs-body` note below records for the font size. The shell's number is the
+         right one, so it is spent here too. A CSS variable cannot carry it across: this page is its
+         own document in the app frame, and a frame inherits no custom properties from its parent --
+         which is why the number is written out and this comment points at where it comes from. The
+         @media below still lets a phone use the whole width. */
+      max-width: 900px;
       margin: 0 auto;
       font-family: system-ui, -apple-system, sans-serif;
       line-height: 1.6;
