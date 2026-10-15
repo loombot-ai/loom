@@ -219,7 +219,19 @@ export const SLOT_MARKERS: readonly string[] = ["\u0000workdir\u0000", "\u0000ac
  * HOLDS both strings when it answers and could say either over the tunnel, but neither is on a route the
  * edge can read today (`edge_check.ts` writes both facts out, with the routes that carry them).
  *
- * ONE LINE TO CHANGE when that decision is made, and it is deliberately one line.
+ * WHAT WAS DECIDED, 2026-10-15 (Xiaohu): NOTHING GOES IN THESE TWO HOLES, and the client page offers no
+ * account line and no unbind. Three reasons, and they are why the alternative is worse rather than merely
+ * unbuilt: (1) a phone has neither credential that would authorise an unbind - the account session or THAT
+ * MACHINE'S OWN device session (`apps/loom-account/src/flow.ts` `revokeMachine`); its own credential is a CLIENT
+ * one, and the page says so - "THE DEVICE KEY IS NOT IN IT"; (2) giving a client the power to revoke its
+ * MACHINE would let one phone cut off every other phone of that machine, to gain something it already has (the
+ * account page can kick a client, and closing the page is the phone leaving); (3) the edge does not know the
+ * fact, so a button would be an action offered on a premise this Worker cannot check. The machine unbinds
+ * itself, from its own panel, which is where that authority belongs.
+ *
+ * IF THAT IS EVER REVERSED, the reversible half is ONE LINE and it is still one line: a READ-ONLY line saying
+ * `bound to loom: <account>` needs a route the edge can read, which does not exist today (loomd holds both
+ * facts; neither is on a route the edge can fetch). Adding an ACTION would need a new authority, not a line.
  */
 const UNKNOWN = { workdir: "", account: "" };
 
