@@ -1,7 +1,7 @@
 {
   "what": "a frozen snapshot of the loombot home page (a loom app) as a deployable static site",
   "generated_by": "landing/build.ts  (deno run -A landing/build.ts)",
-  "generated_at": "2026-10-14T23:31:39.909Z",
+  "generated_at": "2026-10-15T01:22:11.730Z",
   "do_not_edit": "dist/ is generated. Edit the app, then re-run the script. Content belongs to the app's agent.",
   "app_dir": "~/Workspace/loombot-ai/loom-hq/apps/loombot-homepage",
   "app_page_url_shape": "https://<host>/a/<ws>/app/loombot-homepage@homepage/",
@@ -10,8 +10,8 @@
     "inserted_line": null,
     "pages": [],
     "note": "the app names an apple-touch-icon on every page of its own, so this snapshot inserted nothing: every page in dist is byte-identical to the app's",
-    "app_index_sha256": "d9ce28c1b6d481715a1e036f5587c9ddc5e2e3b22e9cc2e373da8adc47a21a57",
-    "dist_index_sha256": "d9ce28c1b6d481715a1e036f5587c9ddc5e2e3b22e9cc2e373da8adc47a21a57"
+    "app_index_sha256": "a504c167fc5a8a64ca133f39c1450c7d1611b603697b9d8fe354210d0ac7be61",
+    "dist_index_sha256": "a504c167fc5a8a64ca133f39c1450c7d1611b603697b9d8fe354210d0ac7be61"
   },
   "icons": {
     "mark": "icons/loombot.svg",
@@ -75,12 +75,12 @@
     {
       "path": "index.html",
       "bytes": 18533,
-      "sha256": "d9ce28c1b6d481715a1e036f5587c9ddc5e2e3b22e9cc2e373da8adc47a21a57"
+      "sha256": "a504c167fc5a8a64ca133f39c1450c7d1611b603697b9d8fe354210d0ac7be61"
     },
     {
       "path": "page.css",
-      "bytes": 16976,
-      "sha256": "265bede900f303022974eef6d71e319eb0d6eec7af7feaf0223209b729456e15"
+      "bytes": 23638,
+      "sha256": "eedb71850a2c458c7265c0aeb9e2c43caa066d1905785e7010705f5f0b5c9044"
     },
     {
       "path": "theme.css",
@@ -89,8 +89,8 @@
     },
     {
       "path": "zh.html",
-      "bytes": 6728,
-      "sha256": "dcce2e92c47ab76d095453f20da1cba8d2f6f5ae401e923c56c961330803cbe9"
+      "bytes": 6892,
+      "sha256": "068aea6df79e3f317102966c3e49d2b46ae9f57b0c09f149413830ebbf74aac4"
     }
   ]
 }
