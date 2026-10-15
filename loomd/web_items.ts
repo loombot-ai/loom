@@ -226,12 +226,38 @@ function withNotices(
   let n = 0;
   // The newest stamp seen so far, through item k: non-decreasing, whatever an unstamped message says.
   let t = 0;
+  /**
+   * NOTICES OLDER THAN THIS ARE NOT DRAWN.
+   *
+   * A COMPACTION PUTS TURNS OUT OF THE TRANSCRIPT, and a notice describing one of them now refers to
+   * something no page can show - the same reason `clearNotices` takes a cleared conversation notices
+   * away with it (`notices.ts`). So the floor rises to the compaction own time, and it rises rather
+   * than being set, because a conversation can be compacted more than once and the newest compaction is
+   * the one whose floor matters.
+   *
+   * ONLY A STAMPED COMPACTION RAISES IT, and an unstamped one is left alone on purpose. A transcript
+   * written before 2026-10-14 carries a compaction message with no `at` (`loom/compact.ts`), and the only
+   * dates near it belong to messages AFTER it: using one would hide every notice raised between the
+   * compaction and the next landed message - and the notice raised there is a provider error on the very
+   * next request, which is the one case this whole file exists for (Xiaohu, 2026-09-25). An undated
+   * compaction therefore leaves the page as it was, until the next one.
+   */
+  let floor = 0;
   for (let k = 0; k < items.length; k++) {
     for (const m of sources[k]) if (typeof m.at === "number" && m.at > t) t = m.at;
-    while (n < notices.length && notices[n].at < t) out.push(noticeItem(notices[n++]));
+    for (const m of sources[k]) {
+      if (m.about?.kind === "compaction" && typeof m.at === "number" && m.at > floor) floor = m.at;
+    }
+    while (n < notices.length && notices[n].at < t) {
+      if (notices[n].at >= floor) out.push(noticeItem(notices[n]));
+      n++;
+    }
     out.push(items[k]);
   }
-  while (n < notices.length) out.push(noticeItem(notices[n++]));
+  while (n < notices.length) {
+    if (notices[n].at >= floor) out.push(noticeItem(notices[n]));
+    n++;
+  }
   return out;
 }
 

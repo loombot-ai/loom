@@ -177,6 +177,11 @@ export function summaryMessage(text: string, archivePath: string, cut: number): 
     // Who wrote it, as a field: the text's `[loom]` is for the model (`../provenance.ts`).
     from: "loom",
     about: { kind: "compaction" },
+    // WHEN, because the page has to place this among the messages and the notices (`loomd/web_items.ts`) -
+    // and because that moment is the floor under which a notice describes a turn nobody can see any more.
+    // Its sibling `quarantine` message has carried this stamp all along (`worker/agent.ts`); this one did
+    // not, so the page had no date for the compaction at all.
+    at: Date.now(),
     content: [{
       type: "text",
       text: `[loom] The first ${cut - 1} messages of this conversation were compacted to keep it ` +

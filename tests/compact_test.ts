@@ -570,6 +570,10 @@ Deno.test("summaryMessage: says where the full text is, and is [loom]-prefixed",
   // The pointer is what makes this compaction rather than forgetting.
   assertStringIncludes(text, "/w/.loom/compacted-w-1-1.jsonl");
   assertStringIncludes(text, "did stuff");
+  // AND WHEN, because two readers need that moment: the page places this message among the others and the
+  // notices by time, and it uses that time as the floor under the notices it may still draw
+  // (`loomd/web_items.ts`). Its sibling `quarantine` message has carried this stamp all along.
+  assert(typeof m.at === "number" && m.at > 0, "the compaction carries the moment it happened");
 });
 
 Deno.test("summaryCap: the cap quoted to the compactor is the cap the splice applies", () => {

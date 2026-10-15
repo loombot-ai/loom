@@ -328,6 +328,63 @@ Deno.test("notices: a notice is drawn where it ARRIVED, by TIME, and the `[loom]
   assertEquals(old.map((i) => i.kind), ["machine", "notice", "you", "agent", "you", "agent"]);
 });
 
+Deno.test("notices: a compaction buries the notices of the turns it summarized away", () => {
+  // THE PILE XIAOHU REPORTED on 2026-10-14: after a compaction the page opened on the banner and then every
+  // provider error of the week above it (they are older than the whole remaining transcript, so the
+  // placement rule above deliberately draws them FIRST). Those turns are inside the summary now, so a
+  // notice describing one refers to something the page cannot show - the same reason a CLEAR takes the
+  // notices with it (`notices.ts` `clearNotices`).
+  const messages = [
+    { role: "system", content: "PROMPT" },
+    {
+      role: "user",
+      from: "loom",
+      about: { kind: "compaction" },
+      // THE STAMP IS THE WHOLE MECHANISM: it is the moment everything before this was summarized away.
+      at: 800,
+      content: "[loom] The first 440 messages...",
+    },
+    { role: "user", from: "human", content: "one", at: 900 },
+    { role: "assistant", from: "agent", content: "first answer", at: 1000 },
+  ];
+  const items = projectRich(messages, [
+    { at: 500, text: "[loom] provider error: 400 Only text and image_url are supported." },
+    { at: 1000, text: "[loom] interrupted by you before that turn finished." },
+  ]);
+  assertEquals(items.map((i) => i.kind), ["machine", "you", "agent", "notice"]);
+  assertEquals(harnessNotices(items).length, 1, JSON.stringify(items));
+  assertStringIncludes(textOf(harnessNotices(items)[0]), "interrupted by you");
+  // A notice raised in the SAME millisecond as the compaction is kept: it may describe the turn that had
+  // just finished, which is the case this file exists for. MUTANTS: draw the notices below the floor
+  // (`withNotices` `notices[n].at >= floor`) - the 500 one is back at the top and this test reds; flip that
+  // condition to `> floor` - a notice stamped in the compaction own millisecond disappears instead.
+});
+
+Deno.test("notices: a compaction with no date of its own buries nothing, on purpose", () => {
+  // THE LIMITATION, PINNED SO IT CANNOT BE QUIETLY "FIXED". Every compaction written before 2026-10-14
+  // carries no `at`, and the only dates near it belong to messages AFTER it. Taking a floor from one of
+  // those would hide any notice raised between the compaction and the next landed message - and that
+  // notice is a provider error on the very next request, the stall the whole notices file was built for.
+  // So an undated compaction leaves the page as it was; the next one has a date.
+  const messages = [
+    { role: "system", content: "PROMPT" },
+    {
+      role: "user",
+      from: "loom",
+      about: { kind: "compaction" },
+      content: "[loom] The first 440 messages...",
+    },
+    { role: "user", from: "human", content: "one", at: 900 },
+  ];
+  const items = projectRich(messages, [{
+    at: 500,
+    text: "[loom] provider error: Connection error.",
+  }]);
+  assertEquals(harnessNotices(items).length, 1, "an undated compaction hides nothing");
+  // MUTANT: derive the floor from the next stamped message instead of leaving it alone - this test reds,
+  // and the notice it hides would be the one explaining why the agent is not answering.
+});
+
 Deno.test("notices: a torn last line costs that line only, and a clear takes the record with it", async () => {
   // The file is appended to by a live process, so a kill mid-write leaves a torn LAST line — and this is
   // read from the push loop, where a throw ends loomd and every workspace's agents with it
