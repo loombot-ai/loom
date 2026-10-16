@@ -110,6 +110,19 @@ echo ""
 # arrive; they are a few milliseconds behind the file.
 # stdin here is git's ref list (drained above), so deno gets /dev/null rather than
 # a pipe it might block on.
+# A RUN THAT DID NOT FINISH IS NOT A FAILED RUN, and the difference is the whole reason this
+# section has a loop in it. deno 2.9.7 - the newest release - dies with SIGSEGV on this suite
+# about one run in four (`KERN_INVALID_ADDRESS at 0x8`, no symbols, a different thread each time,
+# memory not exhausted). When it dies, the runner dies with it: there is NO SUMMARY, so which
+# tests would have failed is UNKNOWN rather than known. Refusing on that is the gate claiming a
+# verdict it does not have (owner, 2026-10-16: "门不应该是随机的，如果门是随机的，那这个门就是错的").
+#
+# SO: exit 139 buys exactly ONE more run, and nothing else does. A real failure (any other
+# non-zero) refuses IMMEDIATELY and is never retried. If the second run also fails to finish, the
+# push is refused as "the gate could not run" - which is true, and is not "a test failed", which
+# would be a lie. The crash is reported either way; nothing about it is hidden.
+attempt=1
+while : ; do
 check_log=$(mktemp "${TMPDIR:-/tmp}/loom-pre-push.XXXXXX")
 deno task check </dev/null >"$check_log" 2>&1 &
 check_pid=$!
@@ -118,6 +131,15 @@ check_tail=$!
 wait "$check_pid"; check_rc=$?
 kill "$check_tail" 2>/dev/null
 wait "$check_tail" 2>/dev/null
+if [ "$check_rc" -eq 139 ] && [ "$attempt" -eq 1 ]; then
+  echo ""
+  echo "loom pre-push: the check died with SIGSEGV (exit 139) - a runner crash, so this run"
+  echo "  produced NO verdict. Running it ONCE more; a real failure would have refused already."
+  attempt=2
+  continue
+fi
+break
+done
 
 if [ "$check_rc" -eq 139 ]; then
   echo ""
@@ -141,7 +163,17 @@ if [ "$check_rc" -eq 0 ]; then
 fi
 
 echo ""
-echo "loom pre-push: push REFUSED - deno task check failed on refs/heads/main (output above)."
+if [ "$check_rc" -eq 139 ]; then
+  # TWICE, so the runner really cannot run it rather than merely having died once. This is NOT a
+  # test failure and the gate must not say that it is: say what is true, and point at the log.
+  echo "loom pre-push: push REFUSED - THE GATE COULD NOT RUN. deno died with SIGSEGV twice."
+  echo "  This is not a failing test: no test reported a verdict, twice. The crash is a known bug"
+  echo "  of this machine's deno 2.9.7 and it is NOT something this hook can fix by retrying."
+  echo "  full log kept at: $check_log"
+else
+  echo "loom pre-push: push REFUSED - deno task check failed on refs/heads/main (output above)."
+  echo "  A real failure is never retried by this hook."
+fi
 echo "  fix what it reported, then push again. This hook rewrote nothing."
 echo "  bypass it deliberately, once, with:   git push --no-verify"
 exit 1
