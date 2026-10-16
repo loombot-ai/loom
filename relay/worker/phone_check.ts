@@ -97,7 +97,7 @@
 import { deviceIdOfKey } from "../admission.ts";
 import { newLeaseKey } from "../lease_issue.ts";
 import { verifyClientLease, verifyLease } from "../lease.ts";
-import { deviceFlow } from "../../loomd/account.ts";
+import { deviceFlow, writeAccount } from "../../loomd/account.ts";
 import { accountCandidates } from "../../tools/dev_stack.ts";
 
 const HERE = new URL(".", import.meta.url).pathname;
@@ -818,6 +818,27 @@ try {
     ) + "\n",
   );
 
+  // **AND THE CREDENTIAL THAT MAKES IT A *BOUND* MACHINE** (2026-10-16). Without this line the rig was
+  // testing a page no bound machine ever serves: loomd answered the SIGNED-OUT branch of the account line,
+  // whose only form is `/account/bind`, so the check below - "a phone is not offered an Unbind button" -
+  // passed WITHOUT EXERCISING ANYTHING. What makes it real is that this is the state the OWNER was looking
+  // at on his phone, and the state the defect lived in.
+  //
+  // IT IS WHAT `deviceFlow` JUST HANDED BACK, written where loomd reads a credential
+  // (`~/.loom/accounts/<stack>.json`, `loomd/account.ts`): the sealed session, the id the relay derives
+  // from this machine's key, and the account the service named beside it - the value the panel renders as
+  // "bound to loom: u_...". The stack is the ACCOUNT SERVICE'S OWN ORIGIN, and BOTH sides are told so:
+  // loomd gets `ACCOUNT_ORIGIN` below, because the service this rig runs is a loopback port and NOT
+  // production's. Write it only on one side and loomd reads another stack's slot, which is the
+  // signed-out page again with a bound-looking file on disk.
+  await writeAccount(
+    { origin: ACCOUNT, deviceId: login.deviceId, session: login.session, account: login.account },
+    { home: HOME, origin: ACCOUNT },
+  );
+  console.log(
+    "bind  : HOME holds this machine's credential (bound to " + String(login.account) + ")",
+  );
+
   // 9. THE MACHINE, dialing that relay.
   console.log("loomd : deno run -A loomd/main.ts --port " + LOOMD_PORT + " (HOME=" + HOME + ")");
   spawn(
@@ -827,6 +848,10 @@ try {
     REPO,
     {
       HOME,
+      // THE STACK THIS LOOMD IS ON, which is the ACCOUNT SERVICE'S OWN ORIGIN here and not the default
+      // (`loomd/account.ts` `accountOrigin`, read once as the server starts). Without it the credential
+      // above is a file for a stack this loomd is not on and the page is signed out again.
+      ACCOUNT_ORIGIN: ACCOUNT,
       NO_COLOR: "1",
     },
   );
@@ -1225,6 +1250,8 @@ try {
       " return {" +
       ' iframes: d.querySelectorAll("iframe").length,' +
       ' hasLoomdMarkup: d.body.innerHTML.indexOf("acctline") >= 0,' +
+      ' acctline: (function(){ var a = d.getElementById("acctline");' +
+      ' return a ? (a.textContent || "").slice(0, 80) : null; })(),' +
       ' unbind: d.body.innerHTML.indexOf("/account/unbind") >= 0,' +
       ' bind: d.body.innerHTML.indexOf("/account/bind") >= 0,' +
       ' statuses: Array.prototype.map.call(d.querySelectorAll("[id*=status],[class*=status]"), function(e){ return e.id + "=" + (e.textContent || "").slice(0, 40); }),' +
@@ -1236,10 +1263,27 @@ try {
     "loomd's own markup IS in the shell's document (so its controls are the ones a phone sees)",
     JSON.stringify(framed),
   );
+  // **AND THE PAGE THIS INSPECTS IS A BOUND ONE, WHICH IS THE WHOLE POINT** (2026-10-16). The two checks
+  // above and below are about the account line, and until this line existed the rig never wrote an account
+  // credential at all: loomd answered the SIGNED-OUT branch, whose only form is `/account/bind`, so "no
+  // Unbind" was true of a page that has no Unbind in it either way. WHAT IS ASSERTED BELOW IS THE PAGE THE
+  // OWNER WAS LOOKING AT - a machine bound to the account, remote access on - and the slot the phone
+  // writes into `#account` is the one the defect was in.
+  expect(
+    typeof framed.acctline === "string" && framed.acctline.indexOf("bound to loom") === 0,
+    "the page in the shell is a BOUND machine's page (its account line says so), not the signed-out one",
+    JSON.stringify(framed.acctline),
+  );
   expect(
     framed.unbind !== true,
-    "a PHONE is not offered an Unbind button",
+    "ON THAT BOUND PAGE a PHONE is not offered an Unbind button (loomd/'s /slots used to answer the " +
+      "MACHINE's slot, which carries the form: a phone holds no credential that could post it)",
     "the framed page carries /account/unbind: " + JSON.stringify(framed),
+  );
+  expect(
+    framed.bind !== true,
+    "and no Bind form either, for the same reason: binding a machine is a person standing AT it",
+    "the framed page carries /account/bind: " + JSON.stringify(framed),
   );
   pass("the frame's status line", JSON.stringify(framed.status));
 

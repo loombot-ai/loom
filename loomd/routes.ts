@@ -1176,7 +1176,23 @@ export function serveRegistry(
     // refusal exists because a directory path is the machine's business, and this route is only reachable by
     // someone whose business it already is.
     if (path === "/slots" && req.method === "GET") {
-      return Response.json(pageSlots({ workdir: scope, account: await accountView() }));
+      // **AND WHETHER THE REQUEST CAME DOWN THE RELAY LINK**, because that is what its caller IS: the
+      // edge carries this process's own mark on every request it forwards (`relay/door.ts` `TunnelStamp`),
+      // so one request can tell a phone from a browser sitting at this machine - which nothing else in it
+      // can, this caller having no cookie and never holding one. `servedPage` hands `pageSlots` the same
+      // two values for the document a browser HERE gets, and this route is how the phone's copy of that
+      // document - built at the edge with `#account` served EMPTY, then filled from here by the client
+      // (`client/remote.js` `fillPageSlots`) - is meant to say the same thing. Omit it and the answer is
+      // THE MACHINE'S: an Unbind form, on a page whose reader holds neither credential that could post
+      // it. MEASURED 2026-10-16: `/slots` answered BYTE-IDENTICAL markup with and without the mark on the
+      // wire, both carrying `action="/account/unbind"`, while `/` correctly did not.
+      return Response.json(
+        pageSlots({
+          workdir: scope,
+          account: await accountView(),
+          onRelay: viaRelay(req, relay.tunnelMark),
+        }),
+      );
     }
 
     if (path === "/instance" && req.method === "GET") {
