@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.2.5 — 2026-10-15
+
+- **A compiled `loom` could not start at all: it printed NOTHING in a terminal and hung forever.** The cause
+  was a cycle in the VALUE-import graph — `loom/cli/tui.tsx` imported `dim`/`paint`/`spaced` from
+  `./mod.ts`, which re-exports `chat` from `./tui.tsx`. A source run is unharmed (the Deno loader resolves
+  it, which is why nobody saw this), and the release pipeline resolves it differently: the binary stopped at
+  that module's instantiation, wrote not one byte, and created no session — while `--doctor`, task mode and
+  `loomd` stayed fine, which is what made it hard to read. Measured by building the release locally and
+  giving the binary a pty: **85 bytes of output before, 395 after** (the source run emits 397, and both print
+  the welcome and draw the frame). The fix moves the item-look functions into a leaf, `loom/cli/paint.ts`,
+  and `mod.ts` re-exports them, so no caller moved.
+
+- **`tests/import_cycle_test.ts`: the value-import graph of `loom/` must stay acyclic.** The cheap half of
+  the bug above, and the half that would have caught it. Type-only imports do not count — they are erased
+  before a module graph exists, and with them included this repo has two cycles that cannot hang anything.
+  Verified both ways: restoring the cycle fails with the path (`cli/tui.tsx -> cli/mod.ts -> cli/tui.tsx`).
+
+- **The app panel cannot take more than 75% of the viewport.** Shrinking the window from a large screen to a
+  small one left the conversation crushed to one character per line while the panel kept the pixel width it
+  had been given, and reopening the app simply re-applied that stored width. `--appw` still holds what the
+  person chose; `--appw-eff` is `min(var(--appw), 75vw)`, spent by `#app`, `#log` and `#bar` alike. A resize
+  handler would have to run on every path that restores state — a drag, an open, a restored session — and
+  would still miss one; a clamp in the sheet cannot be forgotten by a caller.
+
+- **One content lane: `--lane` in `loomd/theme.ts`, instead of `900px` written out nine times.** The same
+  value now drives `.inner`, `#row`, `#chips`, `#composermsg`/`#startmsg` and `#statusrow`, and it is
+  defined in BOTH colour schemes (`app_viewer_test.ts` holds every published name to appearing in each).
+  The file viewer, which is its own document in the app frame and cannot read the variable, spends the same
+  number with a comment naming it — its reading column was 46rem (≈736px) against the shell's 900px.
+
+- **"The shipped library" is now "the system library".** It is the tree loom itself owns, as against the
+  user library (`~/.loom/library`) and the workdir library; "shipped" names a distribution event, and the
+  same tree exists in a checkout where nothing was shipped. 202 occurrences replaced across 39 files; the
+  167 that remain are ordinary English about artifacts (and the value of a shipped default). Public shapes
+  that changed: `loom --doctor`'s `report.json` root kind is `"system"`, and agent-ab's task spec takes
+  `root: "system" | "global"`.
+
+- **`docs/release.md` names a fourth blind spot: the interactive path of a compiled binary.** `package`
+  verifies `--version`, `--doctor`, a real repl exec and a `loomd` boot on every artifact — and none of those
+  loads the TUI, which is how the cycle above shipped through 0.2.0 to 0.2.4 — measured on the 0.2.0 binary as well.
+
 ## 0.2.4 — 2026-10-15
 
 - **The file viewer's header is at most two rows.** A long path pushed the grey facts and the buttons onto
