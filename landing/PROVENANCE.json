@@ -1,7 +1,7 @@
 {
   "what": "a frozen snapshot of the loombot home page (a loom app) as a deployable static site",
   "generated_by": "landing/build.ts  (deno run -A landing/build.ts)",
-  "generated_at": "2026-10-16T04:02:12.507Z",
+  "generated_at": "2026-10-16T04:29:12.715Z",
   "do_not_edit": "dist/ is generated. Edit the app, then re-run the script. Content belongs to the app's agent.",
   "app_dir": "~/Workspace/loombot-ai/loom-hq/apps/loombot-homepage",
   "app_page_url_shape": "https://<host>/a/<ws>/app/loombot-homepage@homepage/",
@@ -10,8 +10,8 @@
     "inserted_line": null,
     "pages": [],
     "note": "the app names an apple-touch-icon on every page of its own, so this snapshot inserted nothing: every page in dist is byte-identical to the app's",
-    "app_index_sha256": "3e865edb33d78535a83f7554aec256a74e75b0a080d167b6fb6467743ed4b763",
-    "dist_index_sha256": "3e865edb33d78535a83f7554aec256a74e75b0a080d167b6fb6467743ed4b763"
+    "app_index_sha256": "e1b9797ddcac15817927519bf100f8951954f73b90aaff3ae32ee828f8b3a242",
+    "dist_index_sha256": "e1b9797ddcac15817927519bf100f8951954f73b90aaff3ae32ee828f8b3a242"
   },
   "icons": {
     "mark": "icons/loombot.svg",
@@ -71,24 +71,14 @@
       "sha256": "ce621f564e55335a5394c567015c82a5b6323394e2f60eb6732a2eac9bd90386"
     },
     {
-      "path": "icons/loombot-on-dark.svg",
-      "bytes": 397,
-      "sha256": "3bc8cb969ce5a020cc12407af918aabb2e9b8451713f104d4e00f8f4de6feba9"
-    },
-    {
-      "path": "icons/loombot-on-light.svg",
-      "bytes": 397,
-      "sha256": "4cdff9b3eb657e2437ad69c5c8fe1511df11b5a5f03897c568570c5f23f789af"
-    },
-    {
       "path": "icons/loombot.svg",
       "bytes": 1765,
       "sha256": "1c342ebefbe1b4cae284661f0dfd296e2a36cb92e9580d8e654c916aa88ed595"
     },
     {
       "path": "index.html",
-      "bytes": 18723,
-      "sha256": "3e865edb33d78535a83f7554aec256a74e75b0a080d167b6fb6467743ed4b763"
+      "bytes": 20127,
+      "sha256": "e1b9797ddcac15817927519bf100f8951954f73b90aaff3ae32ee828f8b3a242"
     },
     {
       "path": "page.css",
@@ -102,8 +92,8 @@
     },
     {
       "path": "zh.html",
-      "bytes": 7082,
-      "sha256": "31e116817c5b82b5d2363892fc5aa2eff5c7c762d713460bcfe623cd11ecaac2"
+      "bytes": 8486,
+      "sha256": "61f60b70aa2370085422030abf52de4a584cc38c2a3f0c65af1b02ac07f2355d"
     }
   ]
 }

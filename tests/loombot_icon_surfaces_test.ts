@@ -47,10 +47,6 @@ const DIST = new URL("../landing/dist/", import.meta.url);
  * announces itself. */
 const INK = "#141414";
 const MARK = "icons/loombot.svg";
-/** The two FIXED-INK variants the app derives from the mark, for a light and a dark tab strip. They are
- * files the deploy must carry too: an account page lives at /account and asks for them by absolute
- * path, which is a request the origin answers - and the origin is this snapshot. */
-const VARIANTS = ["icons/loombot-on-light.svg", "icons/loombot-on-dark.svg"];
 const FAVICON_SIZES = [16, 32];
 const APPLE_TOUCH_SIZE = 180;
 
@@ -287,7 +283,7 @@ Deno.test(
     // refused to freeze the deploy until the app's own copy was regenerated too.
     const appDir = new URL("file://" + APP + "/");
     await holdToOneMark("the app", appDir);
-    for (const name of ["favicon.ico", "apple-touch-icon.png", MARK, ...VARIANTS]) {
+    for (const name of ["favicon.ico", "apple-touch-icon.png", MARK]) {
       const mine = await Deno.readFile(new URL(name, DIST));
       const theirs = await Deno.readFile(new URL(name, appDir));
       assertEquals(
@@ -328,26 +324,27 @@ Deno.test("every page in the deploy tells the browser the same thing, plain icon
       MARK,
       page + " names " + plain[0].href + " as its plain icon, not " + MARK,
     );
-    // THE RULE THAT NEEDS SAYING: a scheme-scoped icon is an EXTRA, never instead. A page that declared
-    // only the dark variant would have NO icon on a light strip.
+    // MEASURED IN SAFARI, 2026-10-16, dark strip: ONE plain rel=icon draws the SVG; the `media` pair
+    // makes Safari discard the whole set and draw the APPLE-TOUCH RASTER, the white square; a DECLARED
+    // apple-touch-icon is preferred for the TAB too. So: exactly one plain link, no `media`, and no
+    // apple-touch declaration. Chrome is not the evidence - it honours `media` and never showed it.
+    assertEquals(
+      links.length,
+      1,
+      page + " declares " + links.length + " <link rel=icon> links, and the measurement wants one",
+    );
     assertEquals(
       links[0].media,
       "",
       page +
-        " puts a scheme-scoped icon FIRST: the plain one is what a browser that honours none of " +
-        "the media queries uses",
+        " scopes its icon with media=: Safari discards the set and falls back to the apple-touch " +
+        "raster, which is the white square",
     );
-    assertEquals(
-      links.filter((l) => l.media !== "").map((l) => l.media).sort(),
-      ["(prefers-color-scheme: dark)", "(prefers-color-scheme: light)"],
-      page + " must name one fixed-ink icon per scheme",
+    assert(
+      !/<link[^>]*apple-touch-icon/.test(html),
+      page +
+        " DECLARES an apple-touch-icon, which Safari then draws in the TAB as well as on the home screen",
     );
-    // AND THE FILES ARE IN THE DEPLOY: the account page asks for these by absolute path and the origin
-    // is this snapshot, so a variant missing from dist is a tab with no icon on one scheme.
-    for (const { href } of links) {
-      const there = await Deno.stat(new URL(href, DIST)).then(() => true, () => false);
-      assert(there, page + " names " + href + ", which the deploy does not carry");
-    }
   }
 });
 
@@ -376,5 +373,5 @@ Deno.test("no superseded raster is left in the deploy", async () => {
   }
   const icons: string[] = [];
   for await (const entry of Deno.readDir(new URL("icons/", DIST))) icons.push(entry.name);
-  assertEquals(icons.sort(), [MARK, ...VARIANTS].map((p) => p.slice("icons/".length)).sort());
+  assertEquals(icons.sort(), [MARK].map((p) => p.slice("icons/".length)).sort());
 });

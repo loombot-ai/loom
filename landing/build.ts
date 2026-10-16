@@ -213,29 +213,33 @@ function iconRef(html: string): string {
   return m[1];
 }
 
-/** dist/index.html = the app's own bytes with ONE line inserted, and that line returned so the audit
- * can prove the insertion by taking exactly it back out again.
+/** THE PAGE IS COPIED, NOT EDITED - AND A PAGE THAT DECLARES AN APPLE-TOUCH-ICON IS REFUSED.
  *
- * WHY THIS SCRIPT EDITS THE PAGE AT ALL. Everything else in dist is a verbatim copy, and the audit
- * still asserts that. This link cannot be one: it is the one thing the DEPLOYED page needs that the
- * app page does not, because the app ships no icon files of its own for that path. If the app ever
- * names an apple-touch-icon itself, this inserts nothing and the snapshot goes back to being
- * byte-identical to the app -- which is why the insertion is keyed on the app's own bytes rather
- * than on a flag. */
-function withAppleTouchIcon(html: string): { html: string; inserted: string } {
-  if (html.includes('rel="apple-touch-icon"')) return { html, inserted: "" };
-  const anchor = html.match(/^[ \t]*<link[^>]*rel="icon"[^>]*>[ \t]*$/m);
-  if (!anchor) {
+ * THIS USED TO INSERT `<link rel="apple-touch-icon" href="/apple-touch-icon.png" />` INTO ANY PAGE
+ * THAT NAMED NONE. It no longer does, and the reason is a MEASUREMENT, not a preference (Safari,
+ * dark strip, three otherwise identical fixture pages, 2026-10-16):
+ *   * the `media` pair on rel=icon -> Safari does not support it, discards the set, and draws the
+ *     apple-touch raster instead - the opaque white tile;
+ *   * a DECLARED apple-touch-icon -> Safari prefers it for the TAB as well as for the home screen, so
+ *     the line this build used to add was handing Safari the very tile the change exists to remove;
+ *   * ONE plain rel=icon -> Safari draws the SVG, in the ink the file answers for the scheme.
+ * /apple-touch-icon.png is still written to the ROOT of the deploy (step 3), which is the path iOS
+ * reads by convention; what is gone is the DECLARATION in the page.
+ *
+ * `inserted` is therefore always "": the audit still takes it back out of every page in dist, so if a
+ * page is ever edited again the proof that it was edited by exactly that much is already in place. */
+function withAppleTouchIcon(html: string, page: string): { html: string; inserted: string } {
+  if (html.includes('rel="apple-touch-icon"')) {
     throw new Error(
-      'the page\'s <link rel="icon"> is not on a line of its own, so the apple-touch-icon link ' +
-        "cannot be put beside it: tell build.ts where this page wants that line",
+      page +
+        " DECLARES an apple-touch-icon. Safari then draws that file in the TAB as well as on the " +
+        "home screen, and it is the opaque white tile - measured in Safari on 2026-10-16. Remove the " +
+        "declaration: " + APPLE_TOUCH_ICON +
+        " is at the ROOT of the deploy, the path iOS reads by " +
+        "convention, and the declaration only buys a white square in the tab bar.",
     );
   }
-  const end = html.indexOf(anchor[0]) + anchor[0].length;
-  const eol = html.slice(end, end + 2) === "\r\n" ? "\r\n" : "\n";
-  const indent = (anchor[0].match(/^[ \t]*/) ?? [""])[0];
-  const inserted = eol + indent + APPLE_TOUCH_LINK;
-  return { html: html.slice(0, end) + inserted + html.slice(end), inserted };
+  return { html, inserted: "" };
 }
 
 /** The page Chrome is asked to draw: the SVG inline at exactly `size` px on `tile` - a colour, or
@@ -608,7 +612,7 @@ async function main() {
     // THE ONE EDIT THIS SNAPSHOT MAKES TO A PAGE, and the only byte in dist that is not a copy: the
     // apple-touch-icon link the DEPLOYED page needs where the app's own page names none. The line is
     // kept, so the audit can take exactly it back out and get the app's bytes again.
-    const edited = withAppleTouchIcon(new TextDecoder().decode(raw));
+    const edited = withAppleTouchIcon(new TextDecoder().decode(raw), p);
     pages.set(p, enc.encode(edited.html));
     inserts.set(p, edited.inserted);
   }
@@ -719,21 +723,6 @@ async function main() {
   const out = new Map<string, Uint8Array>(assets);
   for (const [name, bytes] of pages) out.set(name, bytes);
   out.set("theme.css", enc.encode(themeCss));
-  // THE TWO FIXED-INK VARIANTS ARE DERIVED HERE, NOT COPIED (owner, 2026-10-16). They live in the app as
-  // FILES - a page can only name a file - but they are a TRANSFORMATION of the one mark, so this build
-  // performs the transformation instead of shipping whatever happens to sit beside it. That is the
-  // difference between "the deploy carries the mark" and "the deploy carries the mark, provided somebody
-  // remembered to re-run a script": a stale variant cannot be deployed, because the bytes written here
-  // were computed from the mark a moment ago. The module is the APP'S OWN, so the transformation has ONE
-  // definition and there is no second drawing of the art anywhere.
-  const derive = await import(new URL("icons/derive.ts", "file://" + args.app + "/").href) as {
-    readonly VARIANTS: readonly { readonly path: string; readonly ink: string }[];
-    readonly variant: (mark: string, ink: string) => string;
-  };
-  const markText = new TextDecoder().decode(mark);
-  for (const { path, ink } of derive.VARIANTS) {
-    out.set(path, enc.encode(derive.variant(markText, ink)));
-  }
   // The two icons, AT THE ROOT of the deploy: the paths a crawler and iOS ask for by name. They are
   // GENERATED here rather than copied out of the app -- one raster of the mark the pages name, and a
   // container hand-built around the sizes a tab asks for -- so a page that names an
@@ -888,28 +877,6 @@ async function main() {
         "the app's own " + name +
           " is not the raster of the mark this build drew: run this script " +
           "and copy its " + name + " back into the app, so the app and the deploy serve ONE icon",
-      );
-    }
-  }
-  // AND THE VARIANT FILES THE APP SHIPS ARE THE SAME BYTES AS THIS BUILD'S DERIVATION. A copy that has
-  // drifted from the mark is a tab drawing yesterday's logo on ONE scheme only, which is the hardest kind
-  // of stale to notice: the other scheme looks right. `deno run -A icons/derive.ts` in the app is the fix,
-  // and apps/loombot-homepage/tests/icons_test.ts holds the same rule from that side.
-  for (const { path } of derive.VARIANTS) {
-    const mine = out.get(path);
-    const theirs = await Deno.readFile(args.app + "/" + path).catch(() => null);
-    if (theirs === null) {
-      problems.push(
-        "the app has no " + path + ", and its pages name it: run `deno run -A icons/derive.ts`",
-      );
-      continue;
-    }
-    if (
-      mine === undefined || theirs.length !== mine.length || theirs.some((b, i) => b !== mine[i])
-    ) {
-      problems.push(
-        "the app's " + path + " is not what icons/derive.ts produces from " + markRef + ": run " +
-          "`deno run -A icons/derive.ts` in the app and commit both variants",
       );
     }
   }
