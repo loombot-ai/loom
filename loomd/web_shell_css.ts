@@ -649,7 +649,13 @@ main h2 { font-size:var(--fs-ui); letter-spacing:.06em; text-transform:uppercase
     border-right:1px solid var(--line); border-bottom:0; padding:var(--sp-3) var(--sp-3) }
   #panel h2 { display:block }
   body[data-drawer="open"] #panel { display:block }
-  #scrim { position:fixed; top:var(--tabsh, 0px); left:0; right:0; bottom:0; background:var(--bg); opacity:.7 }
+  /* IT HIDES WHAT THE DRAWER COVERS, AND IT USED TO DIM IT AT 70% -- measured 2026-10-15 at 390x844, a real
+     browser, and it is Xiaohu's screenshot: the drawer is 300px of a 390px screen, so the page behind it was
+     legible in the 90px beside it, CUT MID-WORD at the drawer's own edge ('ling', 'e all', 'te', 'the'), which
+     reads as a rendering fault rather than as a list over a page. An opaque fill is the one-line answer and it
+     cannot be forgotten by a later page section, which is why it is here and not a rule per column. The scrim
+     still TAKES THE PRESS that closes the drawer (client/panel.js, its own listener). */
+  #scrim { position:fixed; top:var(--tabsh, 0px); left:0; right:0; bottom:0; background:var(--bg) }
   body[data-drawer="open"] #scrim { display:block }
   /* THE CARD FITS A PHONE, and this is a reported bug (2026-09-30): its row cells were nowrap, so a long
      status -- the longest one is a stalled row's, which carries the reason it was parked -- made the grid

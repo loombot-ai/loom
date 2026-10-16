@@ -15,7 +15,7 @@
 // deno-lint-ignore-file no-var no-inner-declarations
 // (client/README.md: why these two are off here, and why every other rule is on.)
 import { loomDevice } from "./device.js";
-import { startRemote } from "./remote.js";
+import { startRemote, whenCarried } from "./remote.js";
 import { panelBoot, providerBoot } from "./boot.js";
 
 /** A line in the panel saying what just happened — an archive path, or why a verb did not work. */
@@ -2511,7 +2511,19 @@ async function provVerify() {
  * seconds, and the one thing that does change it is a save on THIS page, which redraws from its own answer.
  */
 function provLoad() {
-  if (!providerBoot) return;
+  if (!providerBoot) {
+    // **A PAGE WITH NO EMBEDDED STATE IS A PAGE THE MACHINE DID NOT SERVE, AND IT NEEDS ONE REQUEST.**
+    // `PROVIDER_BOOT` is written into the document by LOOMD (`loomd/page_boot.ts` -> `page_assets.ts`
+    // `servedPage`); the edge serves the same sketch with that hole EMPTY, because it cannot ask the machine
+    // -- the tunnel lives in the window (`relay/worker/remote.ts`). So on a phone the control said 'add
+    // model' on a machine that HAS a model, and nothing ever asked (`Xiaohu, 2026-10-15`; the same look the
+    // missing tunnel gave). The one request that fixes it is the machine's own `GET /provider` -- and it can
+    // only be made once this page is CARRIED, because before the worker controls it a root-absolute
+    // /provider is the RELAY's 404. `whenCarried` is that moment, and it is a no-op on this build's own
+    // pages, which always carry the line.
+    whenCarried(provRefresh);
+    return;
+  }
   drawProvider(providerBoot);
   // **THE FIRST RUN IS A NAVIGATION AND NOT A DIALOG**: an answer with no saved entry AND nothing resolving
   // is a machine that cannot start a session, so the page SENDS the person to /settings rather than opening

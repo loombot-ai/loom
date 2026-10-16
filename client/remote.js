@@ -236,6 +236,40 @@ export function rememberDevice(deviceId) {
 }
 
 /**
+ * WHICH MACHINE THIS PAGE IS ABOUT, from the three places that can say, IN THE ORDER A PAGE MEETS THEM:
+ * the address (the device-scoped form a rig and an old bookmark use), the pointer this browser wrote down
+ * when its last claim worked (`lastDevice`), and last A TICKET IN THE ADDRESS.
+ *
+ * **A TICKET NAMES A MACHINE WITHOUT NAMING IT, AND THAT IS THE WHOLE OF THIS FUNCTION.** It was minted FOR
+ * one (`apps/loom-account/src/clients.ts` `useDevice`), the account is the only party that knows which one,
+ * and what the browser is handed is `relay.loombot.ai/?ticket=...` -- the account's own `phoneLink`, whose
+ * comment says it in as many words: 'the device is not in the address ... the page takes it out of the
+ * credential the exchange signs'. So a ticket gives this page not an id but THE RIGHT TO ASK, and
+ * `known:false` is how that is said: there is no device to read a credential under YET (`deviceStore` names
+ * the item by device), and the exchange is what fills it in -- `credentialFrom` reads the device out of the
+ * account's own answer.
+ *
+ * MEASURED 2026-10-15 IN A REAL BROWSER, and it is why this function exists at all: `hold` read the address
+ * and the pointer only, and STOPPED when both were empty -- BEFORE the ticket was looked at. A browser that
+ * has never been to this host has neither, so **the one link the account hands a phone could not be claimed
+ * by any browser**: the page answered `no-credential`, registered no service worker, and every request it
+ * made went to the network instead of down a tunnel -- `/sessions` answered 404 by the relay, which is what
+ * that looks like (a path that is the MACHINE's is the relay's own 404 when nothing carries it), an empty
+ * panel, and 'add model' on the model control, forever. The two halves of the design disagreed about who
+ * names the machine, and the client was the half that was wrong.
+ *
+ * null IS 'NOTHING HERE NAMES A MACHINE': no address, no pointer and no ticket is a page with no way to ask
+ * anyone anything, and `NO_TICKET` is what it is told.
+ */
+export function deviceForPage(page) {
+  const named = deviceInPath(page.pathname);
+  if (named !== null) return { deviceId: named, known: true };
+  if (page.remembered !== null) return { deviceId: page.remembered, known: true };
+  if (page.ticket === null) return null;
+  return { deviceId: null, known: false };
+}
+
+/**
  * THAT STORE, as a value: `real` is `localStorage` in a browser and a `Map` in a test
  * (`tests/remote_holder_test.ts`), which is the same seam `relay/peer/credential.ts` is written across.
  * `null` for a browser that will not keep anything: the credential in hand still works for this page's
@@ -311,6 +345,12 @@ export async function remoteCredential(opts) {
     if (claimed.ok) return keep(store, claimed.credential, true);
     // A TICKET THAT DID NOT WORK IS STILL SPENT, and the address it came in on is not where it may stay:
     // `hold` takes it out of the bar either way, and what is left is the credential (if any) below.
+    //
+    // AND WHEN THE TICKET WAS THE ONLY THING NAMING A MACHINE, THERE IS NOTHING BELOW: a credential is kept
+    // under a device's own key and this page has no device, and `/devices/<id>/use` is a question about a
+    // machine this page cannot name. So the account's own sentence is the answer -- the one thing a person
+    // holding a phone can act on (`ticket_spent` says press the button again).
+    if (deviceId === null) return { ok: false, why: claimed.failure.why };
   }
   const held = store === null ? null : readCredential(store);
   if (held !== null && held.deviceId === deviceId && !isExpired(held, now)) {
@@ -345,6 +385,11 @@ export async function remoteCredential(opts) {
  * which is the form every other call to it takes (`loomd/account.ts` `renewLease`, `revokeSelf`).
  */
 async function ticketFromAccount(opts, spentTicket) {
+  // A PAGE THAT CANNOT NAME A MACHINE HAS NOTHING TO ASK ABOUT: `/devices/<id>/use` exists for a device this
+  // page already knows, and a URL built around no id (`/devices/null/use`) is a request nobody should make.
+  if (opts.deviceId === null || opts.deviceId === undefined || opts.deviceId === "") {
+    return { ok: false, why: NO_TICKET };
+  }
   let answer;
   try {
     // THE CREDENTIAL THIS BROWSER ALREADY HOLDS IS SENT ALONG, and that is the whole of how a RE-pairing
@@ -599,6 +644,48 @@ async function exchange(held, sent, target) {
   throw new PeerTunnelError("the tunnel could not carry " + target, true);
 }
 
+// --- WHAT HAS TO WAIT FOR THE TUNNEL ------------------------------------------------------------------
+
+/** Whether the worker has this page in hand: the one fact `whenCarried` is about. */
+let faceCarried = false;
+/** The modules waiting for it, in the order they asked. */
+const carriedHooks = [];
+
+/**
+ * ONE CALLBACK, RUN WHEN THIS PAGE IS CARRIED BY ITS OWN WORKER -- or at once, if it already is.
+ *
+ * **A PAGE THE EDGE SERVED HAS HOLES THE MACHINE'S OWN DOCUMENTS DO NOT.** loomd fills them when IT serves
+ * the page (`page_assets.ts` `servedPage`, the `PROVIDER_BOOT` line and the account line), and the edge
+ * serves the SAME sketch with those holes EMPTY, because it cannot ask the machine about them -- the tunnel
+ * lives in this window (`remote.ts` says so at its own top). So the page has to ask, and the ask is a
+ * ROOT-ABSOLUTE path that belongs to the machine: before the worker controls this page it is the RELAY's 404
+ * (`relay/worker/wrangler.toml` names `/sessions` on a first visit as exactly that), and after it is loomd's
+ * own answer. A module that needs one therefore REGISTERS HERE rather than guessing at the timing.
+ *
+ * It is a hook and not a call from here because the drawing is the module's: the model control is drawn by
+ * `client/panel.js` (`drawProvider`), and this file is the one that knows WHEN.
+ */
+export function whenCarried(fn) {
+  if (faceCarried) {
+    fn();
+    return;
+  }
+  carriedHooks.push(fn);
+}
+/** The page is carried: from here a root-absolute request is the machine's. Runs each hook once. */
+function carriedNow() {
+  if (faceCarried) return;
+  faceCarried = true;
+  for (const fn of carriedHooks.splice(0)) {
+    try {
+      fn();
+    } catch (err) {
+      // A HOOK THAT THROWS MUST NOT TAKE THE PAGE WITH IT: the tunnel is up and everything else still works.
+      console.info("loom remote: a carried hook failed - " + describe(err));
+    }
+  }
+}
+
 /** WHAT A REQUEST CARRIES, plus the two headers only the tunnel can supply: this origin, and the jar. */
 function asked(held, sent) {
   const headers = { ...sent.headers, origin: location.origin };
@@ -720,6 +807,9 @@ async function answerWindows(held, deviceId) {
   await container.ready;
   if (await controlledByWire(container, registration)) {
     say("holding");
+    // AND THE PAGE IS CARRIED FROM HERE (`whenCarried`): this is the one place where being carried is a
+    // fact rather than a hope, which is why the hooks run from here and not from `say`.
+    carriedNow();
     // **HERE, AND NOT IN `say`, AND NOT BESIDE ONE `say("holding")` -- both were tried and both were wrong.**
     // The page is CARRIED BY THE WORKER only once the worker controls it, and a `fetch` before that goes to
     // the network: measured in Chrome 2026-10-14, `fetch("/slots")` answered the EDGE'S OWN HTML and
@@ -744,19 +834,28 @@ async function answerWindows(held, deviceId) {
 async function hold() {
   // THE DEVICE COMES FROM THE CREDENTIAL, AND THE ADDRESS IS ONLY THE FALLBACK IT ALWAYS WAS. A phone is
   // landed at the ROOT of this host (`relay.loombot.ai/?ticket=...`), so there is no device in the address
-  // to read: `deviceInPath` still answers for the device-scoped form a rig uses, and `lastDevice` is what a
-  // RETURNING browser has -- the pointer the last successful claim wrote.
-  const deviceId = deviceInPath(location.pathname) ?? lastDevice();
-  if (deviceId === null) {
+  // to read: `deviceInPath` still answers for the device-scoped form a rig uses, `lastDevice` is what a
+  // RETURNING browser has -- the pointer the last successful claim wrote -- and A TICKET IS WHAT A FIRST
+  // VISIT HAS. `deviceForPage` is that whole decision, and it is exported so a test can hold it: the line
+  // that used to stand here asked the address and the pointer and stopped, which made the account's own
+  // phone link unclaimable (`deviceForPage` has the measurement).
+  const page = deviceForPage({
+    pathname: location.pathname,
+    ticket: ticketFromSearch(location.search),
+    remembered: lastDevice(),
+  });
+  if (page === null) {
     // NOTHING HERE NAMES A MACHINE, and there is nowhere on this page to type one: the honest answer is the
     // account, which is where a machine is chosen.
     say("no-credential", NO_TICKET);
     return;
   }
-  face.deviceId = deviceId;
+  // A DEVICE THAT ONLY A TICKET NAMES IS NOT KNOWN YET, so nothing here pretends it is: the page says so
+  // about itself, and the device it turns out to be is written in below, from the account's own answer.
+  face.deviceId = page.known ? page.deviceId : null;
   say("starting");
   const got = await remoteCredential({
-    deviceId,
+    deviceId: page.deviceId,
     // **`globalThis.fetch`, BOUND — NOT `fetch`, AND NOT AN ARROW THAT CALLS IT BARE.** The value below is
     // handed to `opts.fetch` and INVOKED AS A METHOD OF ITS ARGUMENT (`opts.fetch(...)`), so the receiver
     // becomes `opts`; WebKit refuses that outright. MEASURED IN REAL SAFARI 2026-10-14: the page came up
@@ -767,7 +866,11 @@ async function hold() {
     // to be the global object itself.
     fetch: (...args) => globalThis.fetch(...args),
     accountOrigin: accountAt(),
-    store: storeFor(deviceId),
+    // A DEVICE THAT ONLY A TICKET NAMES HAS NO KEY FOR A CREDENTIAL TO BE KEPT UNDER: `deviceStore` names the
+    // item by device, and a provisional one would be an item nothing can find again -- the next visit reads
+    // `storeFor(lastDevice())`. So there is no store yet, and the credential is kept under the device THE
+    // ANSWER NAMES, below.
+    store: page.known ? storeFor(page.deviceId) : null,
     search: location.search,
     now: Date.now(),
   });
@@ -779,6 +882,18 @@ async function hold() {
   if (!got.ok) {
     say("no-credential", got.why);
     return;
+  }
+  // KEPT UNDER THE DEVICE THE ANSWER NAMED, which is the key the NEXT VISIT reads: `lastDevice()` gives that
+  // id back and `storeFor(id)` is where this line puts the lease. A PHONE THAT HAD ONLY A TICKET IS THIS
+  // LINE'S WHOLE CASE, and without it the phone would hold a credential it cannot find again -- the ticket
+  // leaves the address (`history.replaceState` above), so a reload would be a page with no ticket, no key
+  // and no credential: this same bug, one visit later. Skipping a store that cannot be written is `keep`'s
+  // own behaviour (`keep` above), and `WILL_NOT_STORE` is the sentence for it.
+  if (!page.known) {
+    const keepable = storeFor(got.credential.deviceId);
+    if (keepable !== null && !writeCredential(keepable, got.credential)) {
+      say("unkeepable", WILL_NOT_STORE);
+    }
   }
   // AND THE DEVICE IS REMEMBERED, FROM THE ANSWER AND NOT FROM THE ADDRESS: `credentialFrom` takes it out of
   // the account's own answer, which is the device the ticket was minted for.

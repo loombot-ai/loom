@@ -15,8 +15,21 @@
 // the same reason `relay/peer/dev_check.ts` measures the phone's half with a real relay and a real loomd.
 import { assert, assertEquals } from "@std/assert";
 import { renderNoble } from "../relay/peer/build.ts";
-import { deviceInPath, deviceStore, remoteCredential, tunnelUrl } from "../client/remote.js";
-import { type Credential, CREDENTIAL_KEY } from "../relay/peer/credential.ts";
+import {
+  deviceForPage,
+  deviceInPath,
+  deviceStore,
+  lastDevice,
+  rememberDevice,
+  remoteCredential,
+  tunnelUrl,
+} from "../client/remote.js";
+import {
+  type Credential,
+  CREDENTIAL_KEY,
+  ticketFromSearch,
+  writeCredential,
+} from "../relay/peer/credential.ts";
 import { signClientLease } from "../relay/lease_issue.ts";
 
 /**
@@ -108,10 +121,22 @@ function account(answers: Record<string, { status?: number; body?: unknown }>) {
 }
 
 /** What an account that grants this browser a credential answers, leases and all. */
-async function granted(over: { clientId?: string; exp?: number } = {}) {
+async function granted(over: { clientId?: string; exp?: number; deviceId?: string } = {}) {
   const clientId = over.clientId ?? "cl_granted";
   const exp = over.exp ?? NOW + 5 * MINUTE;
-  return { body: { lease: await lease({ clientId, exp }), clientId, exp } };
+  // **THE DEVICE IS OPTIONAL HERE AND IT IS NOT OPTIONAL IN THE ACCOUNT** (`answerWithLease` answers
+  // `{lease, deviceId, clientId, exp}`): a page that only has a ticket has no device of its own, so the
+  // answer is the ONLY place one can come from -- and a test that left it out exercises the refusal instead.
+  // The default stays out on purpose: the tests below that DO pass a device read it off the answer, and the
+  // ones that predate this ask `remoteCredential` for a device they already know.
+  return {
+    body: {
+      lease: await lease({ clientId, exp }),
+      clientId,
+      exp,
+      ...(over.deviceId === undefined ? {} : { deviceId: over.deviceId }),
+    },
+  };
 }
 
 Deno.test("the page knows which device it is about, and only where a device is named", () => {
@@ -326,6 +351,188 @@ Deno.test("a browser that keeps nothing still works for this page's life", async
   assertEquals(got.ok, true, got.ok ? "" : got.why);
   if (!got.ok) return;
   assertEquals(got.credential.clientId, "cl_nostore");
+});
+
+/**
+ * THE BROWSER’S OWN STORE, WHICH THIS PROCESS ALREADY HAS ONE OF: Deno has a working `localStorage`, so a
+ * test that did not replace it would read and write the MACHINE’s, and a pointer one test wrote would be
+ * found by the next (`tests/relay_peer_page_test.ts` replaces it for the same reason). `lastDevice` and
+ * `rememberDevice` reach it through `globalThis`, which is the seam a browser is not.
+ */
+function browserStore(seed?: { key: string; value: string }) {
+  const store = local(seed);
+  const saved = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { value: store, configurable: true });
+  return {
+    store,
+    restore: () => {
+      if (saved === undefined) Reflect.deleteProperty(globalThis, "localStorage");
+      else Object.defineProperty(globalThis, "localStorage", saved);
+    },
+  };
+}
+
+Deno.test("a page is about the device its ADDRESS, its POINTER or its TICKET names -- IN THAT ORDER", () => {
+  // THE ADDRESS, which is what a rig and an old bookmark have.
+  assertEquals(
+    deviceForPage({ pathname: "/d/" + DEVICE + "/a/s1", ticket: null, remembered: null }),
+    { deviceId: DEVICE, known: true },
+  );
+  // THE POINTER, which is all a RETURNING browser has: the client is served at the ROOT of its own host, so
+  // the device left the address and `lastDevice` is what the last successful claim wrote down.
+  assertEquals(
+    deviceForPage({ pathname: "/", ticket: null, remembered: OTHER }),
+    { deviceId: OTHER, known: true },
+  );
+  // **AND THE TICKET, WHICH NAMES ONE WITHOUT NAMING IT -- THE CASE THAT WAS BROKEN.** It is the only thing a
+  // browser that has never been to this host is handed (`apps/loom-account/src/clients.ts` `phoneLink`), so
+  // `known: false` is not a nicety: it is the difference between a first visit that can be claimed and one
+  // that can never be (the account is the only party that knows which device it was minted for).
+  assertEquals(
+    deviceForPage({ pathname: "/", ticket: "tkt_first", remembered: null }),
+    { deviceId: null, known: false },
+    "a ticket gives the page the RIGHT TO ASK, not an id",
+  );
+  // THE ORDER MATTERS, so that a ticket left in a history entry cannot move a browser off the machine it is
+  // already on: the address wins, then the pointer, and only then the ticket.
+  assertEquals(
+    deviceForPage({ pathname: "/d/" + DEVICE, ticket: "tkt_other", remembered: OTHER }),
+    { deviceId: DEVICE, known: true },
+  );
+  assertEquals(
+    deviceForPage({ pathname: "/", ticket: "tkt_other", remembered: OTHER }),
+    { deviceId: OTHER, known: true },
+  );
+  // NOTHING AT ALL IS NOT A DEVICE: no address, no pointer, no ticket is a page with nobody to ask.
+  assertEquals(deviceForPage({ pathname: "/", ticket: null, remembered: null }), null);
+  assertEquals(deviceForPage({ pathname: "/settings", ticket: null, remembered: null }), null);
+});
+
+Deno.test("THE FIRST VISIT: a ticket at the root is claimed, and the visit AFTER it is held by the pointer", async () => {
+  const browser = browserStore();
+  try {
+    // NO ADDRESS AND NO POINTER: a browser that has never been here, which is every phone the first time.
+    const first = deviceForPage({
+      pathname: "/",
+      ticket: ticketFromSearch("?ticket=tkt_first"),
+      remembered: lastDevice(),
+    });
+    assertEquals(first, { deviceId: null, known: false });
+    if (first === null) return;
+    // THE CLAIM, with the store `hold` passes for a device it does not know yet: `null`, because an item
+    // named by no device is one nothing can ever find again (`deviceStore` names the item by device).
+    const rig = account({
+      "/client/ticket": await granted({
+        clientId: "cl_first",
+        exp: NOW + 10 * MINUTE,
+        deviceId: DEVICE,
+      }),
+    });
+    const claimed = await ask({
+      deviceId: first.deviceId,
+      fetch: rig.fetch as unknown as typeof fetch,
+      store: null,
+      search: "?ticket=tkt_first",
+      now: NOW,
+    });
+    assertEquals(claimed.ok, true, claimed.ok ? "" : claimed.why);
+    if (!claimed.ok) return;
+    assertEquals(
+      claimed.credential.deviceId,
+      DEVICE,
+      "the device comes out of the ACCOUNT’S answer: it is the only party that knows which one the ticket named",
+    );
+    // AND THIS IS THE LINE `hold` RUNS WITH IT (client/remote.js): kept under THAT device’s key, and
+    // remembered, so the next visit has something to read before it has anything to ask.
+    assertEquals(writeCredential(deviceStore(browser.store, DEVICE)!, claimed.credential), true);
+    rememberDevice(claimed.credential.deviceId);
+    assertEquals(lastDevice(), DEVICE, "the pointer is what the next visit has");
+    // THE VISIT AFTER IT: no ticket in the address (it is spent and `history.replaceState` took it off the
+    // bar) and no device in the path -- the pointer and the credential it names are the whole of it. A fix
+    // that claimed the ticket but kept it under no device would die HERE, which is the point of this test.
+    const second = deviceForPage({ pathname: "/", ticket: null, remembered: lastDevice() });
+    assertEquals(second, { deviceId: DEVICE, known: true });
+    const held = await ask({
+      deviceId: second!.deviceId,
+      fetch: rig.fetch as unknown as typeof fetch,
+      store: deviceStore(browser.store, second!.deviceId),
+      search: "",
+      now: NOW,
+    });
+    assertEquals(held.ok, true, held.ok ? "" : held.why);
+    if (!held.ok) return;
+    assertEquals(
+      held.credential.clientId,
+      "cl_first",
+      "the credential this browser kept is what it holds",
+    );
+    assertEquals(rig.seen.length, 1, "and the second visit asks the account NOTHING");
+  } finally {
+    browser.restore();
+  }
+});
+
+Deno.test("a page that cannot name a machine asks NOBODY: no id is invented and no request is made", async () => {
+  // THIS IS THE LINE THAT WAS MISSING. Without it the page went on to `/devices/<id>/use` with no id in it --
+  // a request about a machine the page cannot name, answered (at best) with a 404 the page then had to
+  // explain. The rig has NO answers, so a request is an error rather than a quiet pass.
+  const rig = account({});
+  const got = await ask({
+    deviceId: null,
+    fetch: rig.fetch as unknown as typeof fetch,
+    store: null,
+    search: "",
+    now: NOW,
+  });
+  assertEquals(got.ok, false);
+  assertEquals(rig.seen, [], "nothing was asked");
+});
+
+Deno.test("a ticket that does not work, on a page that has nothing else, is the ACCOUNT’S sentence -- once", async () => {
+  const rig = account({
+    "/client/ticket": {
+      status: 403,
+      body: { error: "ticket_spent", message: "that ticket has already been used" },
+    },
+  });
+  const got = await ask({
+    deviceId: null,
+    fetch: rig.fetch as unknown as typeof fetch,
+    store: null,
+    search: "?ticket=" + "tkt_gone",
+    now: NOW,
+  });
+  assertEquals(got.ok, false);
+  if (got.ok) return;
+  assertEquals(
+    got.why,
+    "that ticket has already been used",
+    "the account’s own words are the one thing a person holding a phone can act on",
+  );
+  assertEquals(
+    rig.seen.length,
+    1,
+    "and there is no second call to make about a machine with no id",
+  );
+});
+
+Deno.test("an answer that names no device is REFUSED, rather than a credential for a guessed device", async () => {
+  // THE CONTRACT BETWEEN THE TWO REPOSITORIES, pinned here because the first-visit path rests on it: the
+  // account owns the ticket, so the account is what says which machine it was for (`answerWithLease` answers
+  // `{lease, deviceId, clientId, exp}`). An answer without one cannot become a credential -- there is no
+  // device to pin the tunnel to (`pinnedDeviceId`) and no key to keep it under.
+  const rig = account({ "/client/ticket": await granted({ clientId: "cl_nameless" }) });
+  const got = await ask({
+    deviceId: null,
+    fetch: rig.fetch as unknown as typeof fetch,
+    store: null,
+    search: "?ticket=tkt_nameless",
+    now: NOW,
+  });
+  assertEquals(got.ok, false);
+  if (got.ok) return;
+  assertEquals(got.why, "the account answered without a credential");
+  assertEquals(rig.seen.length, 1);
 });
 
 Deno.test("the flattened crypto the client's build aliases is the bytes its sources make", async () => {

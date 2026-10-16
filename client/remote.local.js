@@ -18,3 +18,14 @@
  * every request this page makes is its own origin's, and loomd answers it directly (`loomd/serve.ts`).
  */
 export function startRemote() {}
+
+/**
+ * THE SAME NAME AS THE REMOTE CLIENT'S, and it has to exist: the build CHOOSES this file in `remote.js`'s
+ * place (`tools/page_build.ts` `localRemote`), so a name one build exports and the other does not is a
+ * bundle that fails at load -- and `client/panel.js` calls this one on every build (`provLoad`).
+ *
+ * NOTHING IS DELAYED HERE: the holes `whenCarried` waits for are the EDGE's, and this page's document was
+ * served by loomd, which filled them (`loomd/page_assets.ts` `servedPage`). A hook that ran here would ask
+ * the machine for an answer it has already given.
+ */
+export function whenCarried() {}
