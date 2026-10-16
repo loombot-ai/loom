@@ -1,7 +1,7 @@
 {
   "what": "a frozen snapshot of the loombot home page (a loom app) as a deployable static site",
   "generated_by": "landing/build.ts  (deno run -A landing/build.ts)",
-  "generated_at": "2026-10-15T01:22:11.730Z",
+  "generated_at": "2026-10-16T03:27:48.257Z",
   "do_not_edit": "dist/ is generated. Edit the app, then re-run the script. Content belongs to the app's agent.",
   "app_dir": "~/Workspace/loombot-ai/loom-hq/apps/loombot-homepage",
   "app_page_url_shape": "https://<host>/a/<ws>/app/loombot-homepage@homepage/",
@@ -16,9 +16,9 @@
   "icons": {
     "mark": "icons/loombot.svg",
     "ink": "#141414 (the SVG strokes currentColor; this is the colour its own style falls back to)",
-    "tile": "#ffffff (opaque: iOS composites a transparent apple-touch-icon onto black)",
+    "tile": "none: the raster is transparent, so the mark is drawn on whatever is behind it, and ONE ICON EVERYWHERE is the rule (2026-10-15) - a tile is what made the tab a white square",
     "root": "both files sit at the ROOT of the deploy, which is where /favicon.ico and /apple-touch-icon.png are asked for",
-    "engine": "Google Chrome 155.0.8059.40",
+    "engine": "Google Chrome 155.0.8059.80",
     "files": [
       {
         "path": "apple-touch-icon.png",
@@ -33,11 +33,11 @@
     ]
   },
   "theme": {
-    "source": "http://127.0.0.1:7777/theme.css",
-    "sha256": "a8a86340e2978e8bfa96e3c128d60c6067655254ce293d2973f304710db247a7",
-    "bytes": 7492,
-    "repo_theme_sha256": "a8a86340e2978e8bfa96e3c128d60c6067655254ce293d2973f304710db247a7",
-    "note": "live daemon and loomd/theme.ts agree byte for byte"
+    "source": "file:///Users/xxie/Workspace/loom-worktrees/icons-one-mark/loomd/theme.ts",
+    "sha256": "8b3e899bd7297c4fdfc5036f0864c93022bb14c0a058aed14d8b870aea386eb9",
+    "bytes": 8020,
+    "repo_theme_sha256": "8b3e899bd7297c4fdfc5036f0864c93022bb14c0a058aed14d8b870aea386eb9",
+    "note": "--offline: took the theme from this repo without asking the daemon"
   },
   "skipped_refs": [
     "#get-started",
@@ -59,13 +59,13 @@
     },
     {
       "path": "apple-touch-icon.png",
-      "bytes": 3462,
-      "sha256": "935c2ac25b9b03ac82d3b0d3c95432ab94cd8a8225d6199cb03a52b9d716792f"
+      "bytes": 3722,
+      "sha256": "70aeb8f1bfcdb5ba17e681569029b1db5b10298fc6dd021a22233e7d300c8025"
     },
     {
       "path": "favicon.ico",
-      "bytes": 1045,
-      "sha256": "09ef89f2578e42a857d5aabdb24b77ddf36ce1e11f9aa03073d3d0b0a1922cd7"
+      "bytes": 1089,
+      "sha256": "ce621f564e55335a5394c567015c82a5b6323394e2f60eb6732a2eac9bd90386"
     },
     {
       "path": "icons/loombot.svg",
@@ -79,13 +79,13 @@
     },
     {
       "path": "page.css",
-      "bytes": 23638,
-      "sha256": "eedb71850a2c458c7265c0aeb9e2c43caa066d1905785e7010705f5f0b5c9044"
+      "bytes": 27706,
+      "sha256": "2a43913fa7fc40c19db5acd0603731aeb83170f462954ed499172a51161230d6"
     },
     {
       "path": "theme.css",
-      "bytes": 7492,
-      "sha256": "a8a86340e2978e8bfa96e3c128d60c6067655254ce293d2973f304710db247a7"
+      "bytes": 8020,
+      "sha256": "8b3e899bd7297c4fdfc5036f0864c93022bb14c0a058aed14d8b870aea386eb9"
     },
     {
       "path": "zh.html",

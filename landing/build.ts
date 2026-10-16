@@ -33,8 +33,9 @@
  * for it (25280 bytes of text/html, measured 2026-10-10), so both guesses used to come back as a
  * WEB PAGE and the icon quietly did not exist. The mark is the app's OWN icons/loombot.svg -- the
  * file the page names in <link rel=icon> -- rasterized here by real headless Chrome; this script
- * never draws a second copy of it. The only two things it chooses (the ink, and the tile behind it)
- * are written into PROVENANCE.json so a reader can disagree with them on the facts.
+ * never draws a second copy of it. The one thing it chooses (the INK) is written into
+ * PROVENANCE.json so a reader can disagree with it on the facts; the TILE is nothing, and that is not
+ * a preference somebody could argue with -- a raster with a background is a white square in a tab.
  *
  * A PAGE THAT NAMES NO APPLE-TOUCH-ICON GETS ONE LINE ADDED. That page in dist is then the app's
  * own bytes with the link inserted and nothing else: every other byte in dist is still a verbatim
@@ -51,6 +52,8 @@
  *
  * EXIT CODES  0 = dist is exactly what the app renders; 1 = audit failed or drift found (--check)
  */
+
+import { icoFrames, opaqueRing, pngHeader, pngPixels } from "./png.ts";
 
 const HERE = new URL(".", import.meta.url);
 
@@ -69,8 +72,8 @@ function shortHome(p: string): string {
 const THEME_URL_DEFAULT = "http://127.0.0.1:7777/theme.css"; // loomd answers this above its cookie gate
 
 // ---- the two root icons -------------------------------------------------------------------------
-// WHAT THEY ARE. The mark is the app's own icons/loombot.svg, rasterized. The only things chosen
-// here are the INK and the TILE behind it, and both are recorded in PROVENANCE.json.
+// WHAT THEY ARE. The mark is the app's own icons/loombot.svg, rasterized. The one thing chosen here
+// is the INK, and it is recorded in PROVENANCE.json. THERE IS NO TILE.
 //
 // THE INK. The SVG strokes `currentColor`, which means nothing in a PNG, so the raster has to name
 // a colour. #141414 is the value the icon's own style attribute falls back to
@@ -78,12 +81,16 @@ const THEME_URL_DEFAULT = "http://127.0.0.1:7777/theme.css"; // loomd answers th
 // is baked as drawn rather than restyled. A raster that finds no `currentColor` FAILS instead of
 // recording an ink it did not use.
 //
-// THE TILE IS OPAQUE WHITE, and that is the one choice worth arguing about: iOS composites a
-// TRANSPARENT apple-touch-icon onto BLACK, and a dark mark on black is the broken look this whole
-// change exists to remove. White is also the colour the page paints when nothing supplies a
-// background (`background: var(--bg, Canvas)`), so the tile is the page's own ground.
+// THERE IS NO TILE, AND THAT IS THE CHANGE OF 2026-10-15. These two files used to be painted
+// #ffffff, on the argument that iOS composites a TRANSPARENT apple-touch-icon onto black and a dark
+// mark on black is unreadable. What the argument missed is that the tile is not private to iOS: the
+// same bytes are what a browser falls back to when a page names NO icon, so the tab showed THE MARK
+// ON A WHITE SQUARE beside a tab that showed it on nothing (Xiaohu's screenshot, 2026-10-15; and
+// apps/loom-account/src/views.ts had already written the same diagnosis into its own head). ONE ICON,
+// EVERYWHERE, WITH NO BACKGROUND is the rule; a mark is drawn on whatever is behind it. The cost is
+// accepted with eyes open and named in PROVENANCE.json: iOS composites a transparent
+// apple-touch-icon onto black. tests/loombot_icon_surfaces_test.ts is what holds this.
 const ICON_INK = "#141414";
-const ICON_TILE = "#ffffff";
 
 // The two paths, at the ROOT of the deploy. Their NAMES are not ours to pick: they are what the
 // browser and the crawler ask for, which is why they are literals here and root-absolute in the
@@ -196,7 +203,7 @@ function withAppleTouchIcon(html: string): { html: string; inserted: string } {
   return { html: html.slice(0, end) + inserted + html.slice(end), inserted };
 }
 
-/** The page Chrome is asked to draw: the SVG inline at exactly `size` px on the opaque tile, and
+/** The page Chrome is asked to draw: the SVG inline at exactly `size` px on NOTHING, and
  * nothing else -- no script, no font, no stylesheet, nothing to fetch. Inline rather than an <img>
  * so what gets drawn is exactly the app's own bytes, with no origin and no second copy to keep. */
 function iconPage(svg: string, size: number): string {
@@ -205,9 +212,8 @@ function iconPage(svg: string, size: number): string {
   return [
     '<!DOCTYPE html><html><head><meta charset="utf-8"><title>loombot icon ' + size + "</title>",
     "<style>html,body{margin:0;padding:0;width:" + size + "px;height:" + size +
-    "px;overflow:hidden;",
-    "background:" + ICON_TILE + "}svg{display:block;width:" + size + "px;height:" + size +
-    "px}</style>",
+    "px;overflow:hidden;background:transparent}",
+    "svg{display:block;width:" + size + "px;height:" + size + "px}</style>",
     "</head><body>" + sized + "</body></html>",
   ].join("");
 }
@@ -256,30 +262,11 @@ function icoContainer(frames: { size: number; png: Uint8Array }[]): Uint8Array {
   return out;
 }
 
-/** Read an ICO container back: what the audit checks the WRITTEN file for, rather than trusting the
- * writer. Throws on anything that is not an icon resource. */
-function icoFrames(bytes: Uint8Array): { size: number; bytes: number }[] {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (bytes.length < 6 || view.getUint16(0, true) !== 0 || view.getUint16(2, true) !== 1) {
-    throw new Error("not an ICO container");
-  }
-  const out: { size: number; bytes: number }[] = [];
-  const count = view.getUint16(4, true);
-  for (let i = 0; i < count; i++) {
-    const p = 6 + 16 * i;
-    if (bytes.length < p + 16) throw new Error("ICO entry " + i + " runs past the end of the file");
-    out.push({ size: bytes[p] === 0 ? 256 : bytes[p], bytes: view.getUint32(p + 8, true) });
-  }
-  return out;
-}
+/* icoFrames lives in ./png.ts, and reads the FRAMES BACK rather than trusting the writer - the same
+ * rule the audit applies to everything else in dist. */
 
-/** A PNG's pixel size and colour type out of its IHDR. Colour type 2 is RGB with NO alpha channel,
- * which is what keeps the apple-touch-icon opaque on the home screen. */
-function pngHeader(bytes: Uint8Array): { size: string; colorType: number } {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (bytes.length < 26 || view.getUint32(0) !== 0x89504e47) throw new Error("not a PNG");
-  return { size: view.getUint32(16) + "x" + view.getUint32(20), colorType: bytes[25] };
-}
+/* pngHeader lives in ./png.ts, with the decoder the two ring checks below need: a header says the
+ * file HAS an alpha channel, and only the pixels say whether any of them is used. */
 
 async function exists(p: string): Promise<boolean> {
   try {
@@ -422,6 +409,10 @@ async function rasterize(svg: string, sizes: number[]): Promise<Map<number, Uint
     };
     await cdp("Page.enable");
     await cdp("Runtime.enable");
+    // THE PAGE HAS NOTHING BEHIND IT, and Chrome paints white unless it is told not to. Without this
+    // the capture comes back RGBA with every alpha byte at 255 - a white square that HAS an alpha
+    // channel, which is the shape of failure a colour-type check on its own cannot see.
+    await cdp("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
     const pngs = new Map<number, Uint8Array>();
     for (const size of sizes) {
       // THE VIEWPORT IS THE ICON: an emulated viewport of exactly size x size at scale 1, so the
@@ -456,13 +447,22 @@ async function rasterize(svg: string, sizes: number[]): Promise<Map<number, Uint
       if (head.size !== size + "x" + size) {
         throw new Error("Chrome drew a " + head.size + " PNG for a " + size + "px icon");
       }
-      // NO ALPHA CHANNEL. An apple-touch-icon with transparency is composited onto BLACK by iOS,
-      // which is the broken look this change exists to remove. If a future Chrome starts writing
-      // RGBA for an opaque page, this says so HERE instead of on somebody's home screen.
-      if (head.colorType !== 2) {
+      // TRANSPARENT, MEASURED RATHER THAN ASSUMED, and BOTH halves of it: the colour type says the
+      // file has an alpha channel, and the RING says the pixels use it. A fully opaque RGBA white
+      // square passes the first and fails the second, which is why both are here.
+      if (head.colorType !== 6) {
         throw new Error(
-          "the " + size + "px raster is PNG colour type " + head.colorType + ", not 2 (RGB, no " +
-            "alpha): check that the tile is still painted, and relax this check only if it is",
+          "the " + size + "px raster is PNG colour type " + head.colorType +
+            ", not 6 (RGBA): the " +
+            "mark has to be drawable on any background, and a raster with no alpha channel cannot be",
+        );
+      }
+      const ring = opaqueRing(await pngPixels(png));
+      if (ring !== 0) {
+        throw new Error(
+          "the " + size + "px raster has " + ring +
+            " opaque pixels on its outer ring, so it has a " +
+            "background: a transparent page needs Emulation.setDefaultBackgroundColorOverride",
         );
       }
       pngs.set(size, png);
@@ -719,6 +719,15 @@ async function main() {
     const got = frames.map((f) => f.size + "x" + f.size).join(" ");
     const wanted = FAVICON_SIZES.map((s) => s + "x" + s).join(" ");
     if (got !== wanted) problems.push("dist/" + FAVICON + " holds " + got + ", not " + wanted);
+    for (const frame of frames) {
+      const ring = opaqueRing(await pngPixels(frame.png));
+      if (ring !== 0) {
+        problems.push(
+          "dist/" + FAVICON + " frame " + frame.size + "x" + frame.size + " has " + ring +
+            " opaque pixels on its outer ring: the frame is sitting on a background",
+        );
+      }
+    }
   } catch (e) {
     problems.push(
       "dist/" + FAVICON + " is not an ICO container: " +
@@ -731,16 +740,56 @@ async function main() {
     if (head.size !== wanted) {
       problems.push("dist/" + APPLE_TOUCH_ICON + " is " + head.size + ", not " + wanted);
     }
-    if (head.colorType !== 2) {
+    if (head.colorType !== 6) {
       problems.push(
-        "dist/" + APPLE_TOUCH_ICON + " has an alpha channel (PNG colour type " + head.colorType +
-          "): iOS composites it onto black",
+        "dist/" + APPLE_TOUCH_ICON + " is PNG colour type " + head.colorType +
+          ", not 6 (RGBA): it cannot have a transparent background",
       );
+    } else {
+      const ring = opaqueRing(
+        await pngPixels(await Deno.readFile(args.out + "/" + APPLE_TOUCH_ICON)),
+      );
+      if (ring !== 0) {
+        problems.push(
+          "dist/" + APPLE_TOUCH_ICON + " has " + ring + " opaque pixels on its outer ring: it " +
+            "is sitting on a background, which is the white square this file must not have",
+        );
+      }
     }
   } catch (e) {
     problems.push(
       "dist/" + APPLE_TOUCH_ICON + " is not a PNG: " + (e instanceof Error ? e.message : String(e)),
     );
+  }
+  // THE APP'S OWN COPY OF EACH IS THE SAME BYTES, OR THIS SAYS SO. The mark is ONE file and these
+  // two paths are the two places a browser asks for it without being told: a tab falling back to
+  // /favicon.ico, and iOS reading /apple-touch-icon.png. When the APP is the root of what is served
+  // (loomd serving the app directory) those are the app's own two files, so a pair that has drifted
+  // from the raster of the page's own mark is ONE mark served as two different icons - the defect
+  // (Xiaohu, 2026-10-15) this check exists to make impossible. The app owns the bytes; this only
+  // refuses to freeze a deploy that disagrees with them.
+  for (const name of [FAVICON, APPLE_TOUCH_ICON]) {
+    const mine = out.get(name);
+    if (mine === undefined) {
+      problems.push("this build produced no " + name + " to compare the app's against");
+      continue;
+    }
+    if (!(await exists(args.app + "/" + name))) {
+      problems.push(
+        "the app has no " + name + ", so the app's own pages and the deploy would serve one mark " +
+          "as two icons: keep " + shortHome(args.app + "/" + name) +
+          " beside the SVG it is the raster of",
+      );
+      continue;
+    }
+    const theirs = await Deno.readFile(args.app + "/" + name);
+    if (theirs.length !== mine.length || theirs.some((b, i) => b !== mine[i])) {
+      problems.push(
+        "the app's own " + name +
+          " is not the raster of the mark this build drew: run this script " +
+          "and copy its " + name + " back into the app, so the app and the deploy serve ONE icon",
+      );
+    }
   }
   // every reference a FROZEN page makes must resolve inside the deploy, or be an anchor/full URL
   for (const name of pages.keys()) {
@@ -799,7 +848,8 @@ async function main() {
       mark: markRef,
       ink: ICON_INK +
         " (the SVG strokes currentColor; this is the colour its own style falls back to)",
-      tile: ICON_TILE + " (opaque: iOS composites a transparent apple-touch-icon onto black)",
+      tile: "none: the raster is transparent, so the mark is drawn on whatever is behind it, and " +
+        "ONE ICON EVERYWHERE is the rule (2026-10-15) - a tile is what made the tab a white square",
       root:
         "both files sit at the ROOT of the deploy, which is where /favicon.ico and /apple-touch-icon.png are asked for",
       engine,
@@ -854,7 +904,7 @@ async function main() {
   );
   console.log(
     "icons: " + markRef + " rasterized by " + engine + " at " +
-      [...FAVICON_SIZES, APPLE_TOUCH_SIZE].join("/") + "px, ink " + ICON_INK + " on " + ICON_TILE,
+      [...FAVICON_SIZES, APPLE_TOUCH_SIZE].join("/") + "px, ink " + ICON_INK + ", no tile",
   );
   const hostedOn = [...rootRefs].filter((rel) => HOST_ROUTES.has(rel)).sort();
   if (hostedOn.length) {
