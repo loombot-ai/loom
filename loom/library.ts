@@ -80,7 +80,6 @@ import { frontMatter as readFrontMatter } from "./front_matter.ts";
 import { join, resolve } from "@std/path";
 import { systemPath } from "./system_library.ts";
 
-const DIR = ".loom/library";
 /** A tree's own entry, pasted (the system tree) or named (the other two). A tree explains itself as a SKILL. */
 const ROOT = "SKILL.md";
 /**
@@ -516,34 +515,4 @@ has accreted facts about the world it runs in — and then both are listed and b
 ${how}${listing}`,
   );
   return parts.join("\n\n");
-}
-
-/**
- * WHAT A WORKDIR LOST, SAID ONCE AT START — a `<workdir>/.loom/library` that nothing reads any more.
- *
- * The workdir root stopped being a default on 2026-10-01, and the failure mode of that is SILENT
- * KNOWLEDGE LOSS, the thing this project keeps refusing. So a start says it, where start-time messages
- * already go (`loom/main.ts` `startNotes`: stderr before the UI exists, the run's log after that, and
- * `loomd`'s stderr, which IS its log). NEVER fatal, and never a scan of the tree: one `readDirSync`.
- *
- * A `.loom/library` holding anything is either entries an agent wrote that this run will not read, or a
- * folder somebody just made — and only the first is worth a line, so an empty one stays quiet.
- *
- * `undefined` when there is nothing to say, which is the common case and the one that must stay silent.
- * With no HOME there is no personal root to copy INTO, so the line the CLI already prints about HOME is
- * the one to read, and this stays quiet rather than naming a destination that does not exist.
- */
-export function libraryMigrationNotice(workdir: string, home?: HomeArg): string | undefined {
-  const personal = globalDir(home);
-  if (personal === undefined) return undefined;
-  const dir = join(resolve(workdir), DIR);
-  let entries: Deno.DirEntry[];
-  try {
-    entries = [...Deno.readDirSync(dir)];
-  } catch {
-    return undefined; // no such folder: nothing was lost here
-  }
-  if (!entries.length) return undefined; // an empty folder is not knowledge
-  return `[loom] ${dir} is NOT read any more — the library is ${personal} in every workdir now. ` +
-    `Keep what is in it: mkdir -p ${personal} && cp -R ${dir}/. ${personal}/`;
 }

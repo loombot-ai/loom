@@ -567,9 +567,9 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   CALL, NOT A RULE** (Xiaohu, 2026-10-01): no code enforces a folder per project and nothing
   enumerates one, so the personal root is a tree the AGENT organizes — a folder per project when that
   helps, the top level when an entry holds wherever it works, and the `description` is what a later
-  run chooses by. A `.loom/library` left over from before 2026-10-01 stops being read, so a start SAYS
-  SO and names the one-line copy (`libraryMigrationNotice` in `library.ts`) — knowledge lost in
-  silence is the failure this project keeps refusing. **A root a caller names is about SCOPE, not
+  run chooses by. A `.loom/library` from before 2026-10-01 is not read — the personal root is the
+  library in every workdir. Nothing says so at start-up any more (Xiaohu, 2026-10-15): the notice was
+  a migration aid, and the migration is over. **A root a caller names is about SCOPE, not
   writability** — it is read in the workdirs that were told about it, versus everywhere. **Neither of
   the writable trees is tracked** — `<workdir>/.loom/library` was committed until
   2026-09-15, on the argument that an entry is source and wants history; Xiaohu's call was that a

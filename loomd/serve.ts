@@ -33,7 +33,6 @@
 // source and asserts that no loom flag is spelled in it. Move the parser and that assertion still passes
 // while guarding a file with no parser in it, so the split stops where the test's evidence stops.
 import { type HomeArg, homeDir } from "../loom/home.ts";
-import { libraryMigrationNotice } from "../loom/library.ts";
 import { parseArgs } from "@std/cli/parse-args";
 import { join } from "@std/path";
 import { sweepStaleRunDirsAtStart } from "../loom/tmpdir.ts";
@@ -684,14 +683,6 @@ export async function main(argv: string[]): Promise<number> {
     );
     return 2;
   }
-  // A LIBRARY THIS SCOPE LOST, SAID ONCE (2026-10-01). `.loom/library` stopped being read when the
-  // per-workdir root stopped being a default, and knowledge lost in silence is the failure mode this
-  // project keeps refusing — so the folder loomd serves says so, on stderr, which is loomd's log. One
-  // line, never fatal. It is the SCOPE's own folder: a directory a session works in, deeper in the tree, is
-  // not noticed here, which is the limit of saying it before any session exists.
-  const lost = libraryMigrationNotice(scope, homeDir());
-  if (lost) console.error(lost);
-
   // **THE SESSION LIST IS GLOBAL, AND THAT IS A MOVE** (2026-10-01). It was `<scope>/.loom/loomd/`,
   // because a workspace list was a fact about one folder. A session list is a fact about this PERSON: one
   // loomd serves one machine and has to be able to list a session it is not in, and two loomds — one

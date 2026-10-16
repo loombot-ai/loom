@@ -27,7 +27,7 @@ import {
 import type { ChatMessage } from "./providers/types.ts";
 // The library owns the default because the PROMPT sentence is built there; the USAGE text below reads the
 // same constant, and `flags.ts` seeds the flag from it, so no door can default differently.
-import { ensureUserLibrary, libraryMigrationNotice, userLibrary } from "./library.ts";
+import { ensureUserLibrary, userLibrary } from "./library.ts";
 import { homeDir } from "./home.ts";
 import { AGENT_LOG, rootAgentDir } from "./layout.ts";
 import { join } from "@std/path";
@@ -533,13 +533,6 @@ async function main(): Promise<number> {
   // quiet in the CLI (below).
   const notes = startNotes();
   const startNote = notes.note;
-
-  // A LIBRARY THIS WORKDIR LOST, SAID ONCE (2026-10-01). `.loom/library` stopped being read when the
-  // per-workdir root stopped being a default, and the failure mode of that is knowledge lost in
-  // silence — the thing this project keeps refusing. Through `startNote` like every other start-time
-  // line: stderr while nothing is drawn, the run's log once there is a run. A NOTE, never a refusal.
-  const lost = libraryMigrationNotice(workdir, homeDir());
-  if (lost) startNote(lost);
 
   // THE ONE SWEEP THAT HAPPENS WITHOUT BEING ASKED, and it is here rather than in a daemon or a cron for
   // the reason `bugs/merged/leaked-slack-mcp-trees.md` gives: SIGKILL runs no handler, so the only place
