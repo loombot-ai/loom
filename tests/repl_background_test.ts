@@ -145,32 +145,66 @@ Deno.test("a dropped command in a PROMOTED exec still delivers its value", async
 // once rather than a sentence stapled to every later exec in the repl.
 Deno.test("what is still open is counted once, and a running command is not counted as a resource", async () => {
   await driven(async (repl, _said) => {
+    // THE BASELINE IS THIS TEST'S OWN. `resources` is a DIFF against the previous report
+    // (`js_repl.ts` `openResources`), and the child seeds that previous report at startup — but the
+    // harness sends the first exec as soon as the channel opens, so the FIRST exec of a repl can be
+    // handled BEFORE the seed, and then that exec IS the baseline: `settleWork` omits the field, and the
+    // listener it opened becomes the reference rather than news. MEASURED 2026-10-15, eight repls
+    // started at once: 4 of 40 first execs arrived first (the child logged `EXEC-BEFORE-SEED`, and
+    // `served.resources` came back absent while the child's own table named the listener) — which under
+    // `deno test --parallel` is the "about one run in four" this file kept seeing. An exec that opens
+    // nothing settles that, whichever way the child's startup went, so every assertion below is this
+    // repl's own delta.
+    const warm = await repl.run(`return "warm";`, "e0", { waitMs: 50, wake: () => false });
+    assertEquals(
+      (warm.resources ?? []).filter((r) => r === "http"),
+      [],
+      "the listener does not exist yet, so the exec that takes the baseline cannot name it: " +
+        JSON.stringify(warm),
+    );
     const served = await repl.run(
       `Deno.serve({ port: 0 }, () => new Response("x")); await new Promise((r) => setTimeout(r, 300)); return "up";`,
       "e1",
       { waitMs: 50, wake: () => false },
     );
-    // NOT `assertEquals(served.resources, ["http"])`: the count is of what THIS repl left open, but the
-    // assertion was of the WHOLE list, and `deno test --parallel` decides per run which files share a
-    // process (`tests/env_isolation_test.ts` says so in as many words) - so a neighbour that leaked a
-    // listener made this fail about one run in four (measured 2026-10-15: 2194 passed, this one failed,
-    // alone and paired it passes). What the test MEANS is that its own listener is reported once.
+    // NOT `assertEquals(served.resources, ["http"])`, and not an assertion about what ELSE the list
+    // holds either: this field is the DIFF this repl caused, so the claim is about what THIS repl did —
+    // the listener it opened is named, and named once. The earlier reading of this flake ("a parallel
+    // neighbour leaked a listener into a global list") does not survive the field's implementation:
+    // measured 2026-10-15, the failing runs had the field ABSENT while the child's own table named the
+    // listener — the missing baseline above, not a neighbour. The neighbour IS real for anything that
+    // asserts a process-wide list (`tests/env_isolation_test.ts` says so in as many words); this field
+    // is not one.
     assert(served.resources?.includes("http"), "the listener this repl opened was not reported");
     assertEquals(
       served.resources?.filter((r) => r === "http").length,
       1,
       "the same listener counted twice",
     );
-    assertEquals(served.background, undefined);
+    assertEquals(
+      served.background,
+      undefined,
+      "and the exec that opened it named no command of its own",
+    );
     const quiet = await repl.run(`return 1 + 1;`, "e2", { waitMs: 50, wake: () => false });
-    assertEquals(quiet.resources, undefined, "the same listener is not news twice");
+    assertEquals(
+      quiet.resources,
+      undefined,
+      "the second exec reports nothing NEW — the same listener is not news twice: " +
+        JSON.stringify(quiet.resources),
+    );
     // And the command that IS running is excluded by rid, so the two reports never contradict.
     const busy = await repl.run(`sh("sleep 1"); return "started";`, "e3", {
       waitMs: 50,
       wake: () => false,
     });
     assertEquals(busy.background, ["sleep 1"]);
-    assertEquals(busy.resources, undefined);
+    assertEquals(
+      busy.resources,
+      undefined,
+      "a running command is not a resource — its process and its two pipes are excluded by rid — and\n" +
+        "nothing else is NEW either: " + JSON.stringify(busy.resources),
+    );
   });
 });
 

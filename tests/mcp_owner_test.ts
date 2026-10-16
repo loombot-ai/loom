@@ -16,6 +16,7 @@
 // next — one shared `ScriptedProvider` cannot be raced.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { until } from "./poll.ts";
+import { metas } from "./rollout_fixtures.ts";
 import { fromFileUrl, join } from "@std/path";
 import { Session } from "../loom/session.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
@@ -358,6 +359,9 @@ Deno.test("mcp: a server SURVIVES repl_stop — the owner is the agent, not the 
 Deno.test("mcp: mounting spends the mounting agent's process budget", async () => {
   await withRig([
     { final: "idle" },
+    // THE BASELINE FOR THE CHARGE, taken before anything is mounted: an exec that starts this agent's
+    // own repl and nothing else, so the budget claim below is a DELTA rather than an absolute.
+    js('return "baseline";'),
     js(
       'const first = await startWorker.mcp("first", "deno", ["run", "-A", ' +
         JSON.stringify(WHO) + ', "1"]);\n' +
@@ -380,6 +384,20 @@ Deno.test("mcp: mounting spends the mounting agent's process budget", async () =
     await r.said("idle");
     const kid = await r.spawn("capkid", "mount what you need", { procBudget: 2 });
     await r.said("KID: at cap", kid);
+    // THE EXEC'S VALUE CAN ARRIVE AFTER THE TURN THAT STARTED IT, and that is the documented contract:
+    // `repl_run` promotes an exec that outruns its wait window (5s by default), and a promoted exec's
+    // value is delivered as a `[loom] repl:` message of its own (`js_repl.ts` `deliver`; `agent.ts`'s
+    // promotion branch). MEASURED 2026-10-15 with this rig's window forced to 800ms: the failure was
+    // exactly here — "the first mount must work" against a transcript that held only the promoted tool
+    // result, while the meta beside it already said `procs_free: 0`. Mounting two real MCP servers is
+    // the kind of exec that outruns 5s on a loaded box, so the read is EARLY rather than the property
+    // being broken. Wait for the delivery — bounded, and `tests/poll.ts` is the suite's one waiting
+    // primitive — instead of reading a transcript at a moment nothing promises.
+    await until(
+      "the child's mount exec to deliver its value",
+      () => r.saw(kid).includes('"both":'),
+      () => r.tail(kid),
+    );
     const saw = r.saw(kid);
     assertStringIncludes(saw, '"mine":"1"', "the first mount must work: " + r.tail(kid));
     assertStringIncludes(
@@ -392,10 +410,28 @@ Deno.test("mcp: mounting spends the mounting agent's process budget", async () =
       "repl_stop",
       "and the refusal must name something the agent can actually free",
     );
-    assertStringIncludes(
-      saw,
-      '"procs_free":0',
-      "the CHARGE itself, not just the refusal: a repl plus a server is 2 of 2",
+    // THE CHARGE ITSELF — as a DELTA, not an absolute. `procs_free` is this agent's OWN number
+    // (`worker.ts` `procSpent`: its live repls + its servers + its live children's reservations), so
+    // what a mount has to be shown to do is move it DOWN BY ONE — not to reach the exact `0`, which
+    // also asserts what the fixture started the child with. The baseline is the child's own first exec
+    // (`{ final: "idle" }` then `return "baseline"` above): this agent's repl, and nothing else.
+    const seq = metas(kid.transcript);
+    const before = seq[0]?.procs_free;
+    assertEquals(
+      typeof before,
+      "number",
+      "the baseline exec must report this agent's budget: " + JSON.stringify(seq),
+    );
+    // ...and the number AFTER the mount is read LIVE, from the same agent, rather than from the mount
+    // exec's own meta: a PROMOTED tool result carries a MID-EXEC snapshot (`agent.ts` builds the meta
+    // when the wait window closes, and with `replMaxWaitMs: 2` the mount had not yet taken its slot when
+    // that snapshot was taken - measured 2026-10-15). The value above has arrived, so the exec is over,
+    // and what is left on the agent is exactly what the mount spent.
+    assertEquals(
+      kid.procFree,
+      before - 1,
+      "mounting spends exactly ONE slot of this agent's budget: baseline " + before + " -> " +
+        kid.procFree + ", and the metas in order are " + JSON.stringify(seq),
     );
     assertEquals(
       r.session.mountedServers.includes("second"),
