@@ -38,7 +38,7 @@ const OUT = join(HERE, "page.js");
  * scope is widened to `/` by the `Service-Worker-Allowed` header in `relay/worker/assets/_headers`.
  */
 export const WORKER_ENTRY = join(HERE, "sw.ts");
-export const WORKER_OUT = join(HERE, "..", "worker", "assets", "__loom", "sw.js");
+export const WORKER_OUT = join(HERE, "..", "worker", "assets", "d", "sw.js");
 
 /**
  * THE TUNNEL'S CRYPTO, FLATTENED FOR THE CLIENT'S OWN BROWSER BUILD.

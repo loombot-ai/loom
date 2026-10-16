@@ -56,7 +56,15 @@ interface ExtendableLike {
   waitUntil(work: Promise<unknown>): void;
 }
 
-const scope = globalThis as unknown as WorkerScope;
+// `self`, NOT `globalThis`, AND THE DIFFERENCE IS MEASURED: `edge_check.ts` runs these bytes through
+// `new Function("self", "fetch", swBody)` and supplies ITS OWN scope object under the name `self` --
+// exactly as `main.ts` does for the page's own shims ('the tests run these very bytes through
+// `new Function`'). Binding to `globalThis` reached the REAL global instead, so this file registered
+// `install`, `activate` and `fetch` where nothing was listening and reached none of the injected ones:
+// `EDGE: the served script installs the listeners a worker needs - install=false activate=false fetch=false`.
+// Rebuilt as `d/sw.js` it failed the same check while the hand-written file, which said `const scope =
+// self`, passed it. In a real worker the two names are the same object, so this is the faithful one.
+const scope = self as unknown as WorkerScope;
 
 // WHICH BUILD, in both directions. A page and a worker from different builds speak different dialects of the
 // wire below, and the worker outlives the page that registered it, so each side checks the other: the worker

@@ -438,7 +438,13 @@ try {
       homeBody.includes("\\u0000"),
   );
 
-  const named = [...homeBody.matchAll(/(?:src|href)="(\/d\/[^"]+\.(?:js|css))"/g)].map((m) => m[1]);
+  // THE DOCUMENT NAMES ITS FILES UNDER `/__loom/`, NOT UNDER THE DEVICE. Measured 2026-10-16: the sketch
+  // the edge serves names `/__loom/shell.<hash>.css` and `/__loom/home.<hash>.js`, and the check right
+  // above this one already asserts exactly that -- while this line went looking for `/d/<id>/assets/`, so
+  // it found nothing and had been failing on a document that was correct.
+  const named = [...homeBody.matchAll(/(?:src|href)="(\/__loom\/[^"]+\.(?:js|css))"/g)].map((m) =>
+    m[1]
+  );
   check("the document names at least the two files it needs", named.length >= 2, named.join(" "));
   // AND THE ELEMENT IT LOADS THEM WITH IS CLOSED. Every check around this one reads a `src` out of the
   // document, and a tag that never closes still HAS one: the browser then FETCHES the script and NEVER RUNS
@@ -469,7 +475,7 @@ try {
   const sessionBody = await session.text();
   check(
     "/a/<sid> at the client host's ROOT is the CONVERSATION's document",
-    session.status === 200 && sessionBody.includes("/assets/session."),
+    session.status === 200 && sessionBody.includes("/__loom/session."),
     "status=" + session.status + " names-the-session-script=" +
       sessionBody.includes("/assets/session."),
   );
@@ -477,7 +483,7 @@ try {
   const settingsBody = await settings.text();
   check(
     "and /d/<id>/settings is the model page's",
-    settings.status === 200 && settingsBody.includes("/assets/settings."),
+    settings.status === 200 && settingsBody.includes("/__loom/settings."),
     "status=" + settings.status + " names-the-settings-script=" +
       settingsBody.includes("/assets/settings."),
   );

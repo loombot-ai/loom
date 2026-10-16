@@ -1,10 +1,10 @@
-/* loom-relay-page-bundle build=e5daff75e0e072ee - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
+/* loom-relay-page-bundle build=5dee21cd73902c2d - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
 (() => {
   // relay/peer/build_id.ts
-  var WORKER_BUILD = "e5daff75e0e072ee";
+  var WORKER_BUILD = "5dee21cd73902c2d";
 
   // relay/peer/sw.ts
-  var scope = globalThis;
+  var scope = self;
   scope.addEventListener("message", (event) => {
     const port = event.ports[0];
     if (event.data?.t === "build?" && port !== void 0) {
