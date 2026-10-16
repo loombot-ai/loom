@@ -51,6 +51,7 @@ import {
   needsRenewal,
   readCredential,
   renewCredential,
+  TAB_KEY,
   ticketFromSearch,
   writeCredential,
 } from "./credential.ts";
@@ -507,6 +508,8 @@ const WORKER_URL = "/__loom/sw.js";
 
 /** How long a visit waits for the RIGHT worker to control this page before it says it cannot. */
 const CONTROL_MS = 8000;
+/** Past this with no traffic through the tunnel, the page says so instead of showing a status forever. */
+const READY_DEADLINE_MS = 20000;
 
 /** How long a worker has to say which build it is. One that never does is one from before builds were named. */
 const BUILD_ANSWER_MS = 2000;
@@ -982,6 +985,29 @@ function dial(door: Door): void {
     inertTries: 0,
     inertGaveUp: false,
   };
+  // ---- A LINK THAT NEVER BECOMES READY IS NOT "CONNECTING" ------------------------------------------
+  // MEASURED 2026-10-16, from the owner's screenshots and reproduced in `phone_check`: the socket opens
+  // (the relay logs `panel 101 Switching Protocols`), the phase sits at `handshaking`, and NOTHING EVER
+  // TRAVELS THROUGH THE TUNNEL - so `status.phase` never reaches `ready` and `statusLine` never gets past
+  // its handshaking sentence. The page then looks alive and does nothing, which is the worst of both.
+  //
+  // WHY THE TUNNEL CAN BE OPEN AND USELESS: the page's own root-path requests are what travel it, and if
+  // the tab's requests are answered by the NETWORK instead (a service worker that has not taken control of
+  // this window yet - `sw.ts` reaches the tunnel only for windows it holds), the relay answers them itself
+  // (`refused NOT_A_DEVICE_URL`, a bare 404) and the shell never hears about it. From the shell's side
+  // nothing failed, so nothing is said. Silence is the bug.
+  //
+  // SO: past READY_DEADLINE_MS with no traffic, SAY SO and offer the way out - the account page, which is
+  // the only place a phone is authorized. This is a REPORT, not a retry: the link is left exactly as it is.
+  setTimeout(() => {
+    if (held.unavailable !== null) return;
+    const status = held.client?.status();
+    if (status === undefined || status.phase === "ready" || status.phase === "stopped") return;
+    held.unavailable =
+      "This tab never reached your computer: the tunnel is open but nothing has travelled through it. " +
+      "Reload the page; if it stays like this, open a fresh link from your account page.";
+    draw(held);
+  }, READY_DEADLINE_MS);
   const tunnel = new PeerHttp({
     open: (claim?: (stream: OpenedStream) => void) => held.client?.openStream(claim) ?? null,
     onLost: (why, count) => {
@@ -1169,10 +1195,44 @@ function pageFetch(): typeof fetch {
  * A KICK IS NOT RETRIED, and an unreachable account is: the first says the credential is worthless, so it is
  * cleared; the second may be a phone with no signal, and the statement in hand still works until it expires.
  */
+/**
+ * WHICH DEVICE THIS TAB IS ABOUT, in the order that makes two tabs independent: what this TAB already chose
+ * (`sessionStorage`, which no other tab shares), then the device in the ADDRESS (so a link is resumable and a
+ * reload keeps its machine), then nothing - and the caller falls back to the pointer inside `readCredential`.
+ *
+ * THIS IS THE FIX FOR TWO TABS ON TWO MACHINES, measured 2026-10-16: the credential used to live under ONE
+ * key, so opening a second machine in a second tab OVERWROTE the first one's and the first tab silently became
+ * the second machine on its next reload (`credential.ts` says what the keys are now).
+ */
+function thisTabDevice(): string | null {
+  try {
+    const held = sessionStorage.getItem(TAB_KEY);
+    if (held !== null && held !== "") return held;
+  } catch {
+    // a locked-down window has no sessionStorage; the address is then the only per-tab answer
+  }
+  return deviceIdInPath(location.pathname);
+}
+
+/** Put this tab's device where a reload and a shared link can both find it. `null` leaves the address alone. */
+function stampTabDevice(deviceId: string): void {
+  try {
+    sessionStorage.setItem(TAB_KEY, deviceId);
+  } catch {
+    // no sessionStorage: the address below still carries it
+  }
+  if (deviceIdInPath(location.pathname) === deviceId) return;
+  try {
+    history.replaceState(null, "", "/" + deviceId);
+  } catch {
+    // a history that refuses is not a reason to fail the link
+  }
+}
+
 async function heldCredential(): Promise<Credential | null> {
   const store = phoneStore();
   if (store === null) return null;
-  let credential = readCredential(store);
+  let credential = readCredential(store, thisTabDevice() ?? undefined);
   if (credential === null) return null;
   if (isExpired(credential, Date.now())) {
     clearCredential(store);
@@ -1220,14 +1280,14 @@ export async function boot(): Promise<void> {
     if (store === null || !writeCredential(store, claimed.credential)) say(WILL_NOT_STORE, true);
     // AND THE TICKET LEAVES THE ADDRESS BAR: it is spent, and a spent secret on screen is still a secret on
     // screen - the next person to look at this phone would see it.
-    history.replaceState(null, "", location.pathname);
+    stampTabDevice(claimed.credential.deviceId);
     startWithCredential(claimed.credential);
     return;
   }
   // 2. A CREDENTIAL THIS PHONE ALREADY HOLDS.
   const credential = await heldCredential();
   if (credential !== null) {
-    history.replaceState(null, "", location.pathname);
+    stampTabDevice(credential.deviceId);
     startWithCredential(credential);
     return;
   }

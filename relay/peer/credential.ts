@@ -27,8 +27,28 @@
  */
 export const ACCOUNT_ORIGIN = "https://loombot.ai";
 
-/** The key one credential is kept under. One phone, one relay, one credential at a time. */
+/**
+ * THE KEYS. ONE CREDENTIAL PER DEVICE, plus a pointer to the last one claimed.
+ *
+ * IT USED TO BE ONE KEY FOR EVERYTHING, and the comment here said so: "One phone, one relay, one credential
+ * at a time." That is true of one PHONE and false of one BROWSER: two tabs on the same origin share
+ * `localStorage`, so the second machine a person opened OVERWROTE the first one - and the first tab, on its
+ * next reload, silently became the second machine. The device is now part of the key (`:<deviceId>`), the
+ * plain key is only ever READ (so a phone that already holds one keeps working), and which device a TAB is
+ * looking at belongs in `sessionStorage`, because that is the storage a tab owns by itself.
+ */
 export const CREDENTIAL_KEY = "loom-relay-credential";
+
+/** Where one device's credential lives. */
+export function credentialKeyFor(deviceId: string): string {
+  return CREDENTIAL_KEY + ":" + deviceId;
+}
+
+/** The device the last claim was for - the pointer a page with no device in its address follows. */
+export const LAST_KEY = CREDENTIAL_KEY + ":last";
+
+/** Which device THIS TAB is looking at, in the one storage a tab owns alone. */
+export const TAB_KEY = CREDENTIAL_KEY + ":tab";
 
 /**
  * HOW LONG BEFORE ITS EXPIRY A CREDENTIAL IS RENEWED. The lease is minutes long, so this is a fraction of it:
@@ -98,10 +118,56 @@ export function ticketFromSearch(search: string): string | null {
  * an older page, or something another script on this origin wrote is not a reason to throw at boot. A lease that
  * is already past its expiry is still returned - `isExpired` is the question, and the caller knows the clock.
  */
-export function readCredential(store: CredentialStore): Credential | null {
+/**
+ * A CREDENTIAL FOR ONE DEVICE, or the last one claimed when no device is named. `deviceId` is what a tab
+ * gets out of its own address (`/<deviceId>`) or out of `sessionStorage` - and passing it is what keeps two
+ * tabs on two machines from reading each other's.
+ */
+export function readCredential(store: CredentialStore, deviceId?: string): Credential | null {
+  // THE ORDER: the device asked for, then the pointer, then the PLAIN key - which is where a phone that
+  // held a credential before this change still has it. Nothing is migrated on read; the next write lands
+  // under the device-scoped key and the plain one is simply never consulted again.
+  const asked = deviceId !== undefined && deviceId !== "" ? deviceId : null;
+  if (asked !== null) {
+    // A DEVICE NAMED IS A DEVICE ANSWERED, and NOTHING ELSE. Falling back to the pointer here would hand a
+    // tab the credential of a DIFFERENT machine - which is the very thing this change exists to stop, and it
+    // is what `relay_peer_credential_test.ts` caught: after forgetting machine A, asking for A came back with
+    // B. The legacy plain key is not a fallback for a named device either: it belongs to whatever machine the
+    // phone had before this file kept more than one, and guessing that it is THIS one is the bug.
+    const mine = readOne(store, credentialKeyFor(asked));
+    if (mine !== null) return mine;
+    // THE LEGACY KEY IS A CANDIDATE, NOT A DEFAULT: it is read only to ask whether the machine it names IS
+    // the one being asked for. A phone that paired before this file kept more than one keeps working, and a
+    // tab asking for a machine nobody holds still gets nothing rather than somebody else's credential.
+    const legacy = readOne(store, CREDENTIAL_KEY);
+    return legacy !== null && legacy.deviceId === asked ? legacy : null;
+  }
+  // THE POINTER NAMES A DEVICE; IT IS NOT A CREDENTIAL. (It was tried as one first, and a bare id is not
+  // JSON - which is how `relay_peer_credential_test.ts` caught this: `readCredential` came back null with a
+  // credential sitting in the store.)
+  const pointed = readPointer(store);
+  if (pointed !== null && pointed !== asked) {
+    const theirs = readOne(store, credentialKeyFor(pointed));
+    if (theirs !== null) return theirs;
+  }
+  return readOne(store, CREDENTIAL_KEY);
+}
+
+/** The device the last claim was for, or null. A bare id, never a credential. */
+export function readPointer(store: CredentialStore): string | null {
   let text: string | null = null;
   try {
-    text = store.getItem(CREDENTIAL_KEY);
+    text = store.getItem(LAST_KEY);
+  } catch {
+    return null;
+  }
+  return text === null || text.trim() === "" ? null : text;
+}
+
+function readOne(store: CredentialStore, key: string): Credential | null {
+  let text: string | null = null;
+  try {
+    text = store.getItem(key);
   } catch {
     return null;
   }
@@ -123,9 +189,12 @@ export function readCredential(store: CredentialStore): Credential | null {
 
 /** Keep it, or say why not. A browser that refuses to store (a private window has its own rules) is a refusal
  * the page can show rather than a crash: the phone still works for as long as this tab lives. */
+/** Keep it, or say why not. Written under ITS DEVICE, and made the pointer target, so one browser can hold
+ * several machines at once and still have an answer for an address that names none. */
 export function writeCredential(store: CredentialStore, credential: Credential): boolean {
   try {
-    store.setItem(CREDENTIAL_KEY, JSON.stringify(credential));
+    store.setItem(credentialKeyFor(credential.deviceId), JSON.stringify(credential));
+    store.setItem(LAST_KEY, credential.deviceId);
     return true;
   } catch {
     return false;
@@ -133,10 +202,20 @@ export function writeCredential(store: CredentialStore, credential: Credential):
 }
 
 /** Forget it: what a page does when the account says the phone was kicked. */
-export function clearCredential(store: CredentialStore): void {
+/** Forget ONE device's credential, or (with no argument) the pointer as well. Never the other devices'. */
+export function clearCredential(store: CredentialStore, deviceId?: string): void {
+  const drop = (key: string): void => {
+    try {
+      if (typeof store.removeItem === "function") store.removeItem(key);
+      else store.setItem(key, "");
+    } catch {
+      // a storage that cannot be written cannot hold anything to forget
+    }
+  };
   try {
-    if (typeof store.removeItem === "function") store.removeItem(CREDENTIAL_KEY);
-    else store.setItem(CREDENTIAL_KEY, "");
+    drop(deviceId !== undefined && deviceId !== "" ? credentialKeyFor(deviceId) : CREDENTIAL_KEY);
+    if (deviceId !== undefined && deviceId !== "") return;
+    drop(LAST_KEY);
   } catch {
     // a storage that cannot be written cannot hold anything to forget
   }

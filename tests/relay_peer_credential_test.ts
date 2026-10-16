@@ -18,6 +18,7 @@ import {
   isExpired,
   needsRenewal,
   readCredential,
+  readPointer,
   renewCredential,
   ticketFromSearch,
   writeCredential,
@@ -180,4 +181,49 @@ Deno.test("credential: a kicked phone is TOLD so, and the refusal is not somethi
   });
   assert(!unreachable.ok);
   assertEquals(unreachable.failure.revoked, false);
+});
+
+Deno.test("credential: TWO MACHINES IN ONE BROWSER, and neither one overwrites the other", () => {
+  // THE DEFECT THIS PINS (measured 2026-10-16, on the owner's own laptop): the credential lived under ONE
+  // key. Two tabs on two machines shared it, so the second machine a person opened REPLACED the first one's
+  // credential - and the first tab, on its next reload, silently became the second machine. The owner's words:
+  // "device 有几个 ID … relay tab 怎么不串台". A device is part of the KEY now; the pointer is an id, not a
+  // credential; and which device a TAB is about is `sessionStorage`, whose whole point is that no other tab
+  // shares it.
+  const kept = store();
+  const one = { ...CREDENTIAL, deviceId: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" };
+  const two = { ...CREDENTIAL, deviceId: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" };
+  assertEquals(writeCredential(kept, one), true);
+  assertEquals(writeCredential(kept, two), true);
+  // BOTH ARE STILL THERE, EACH UNDER ITS OWN DEVICE - which is the whole of the fix.
+  assertEquals(
+    readCredential(kept, one.deviceId),
+    one,
+    "the first machine's credential survived the second",
+  );
+  assertEquals(readCredential(kept, two.deviceId), two);
+  // AND THE POINTER IS AN ID, NOT A CREDENTIAL: reading with no device names the last one claimed.
+  assertEquals(readPointer(kept), two.deviceId);
+  assertEquals(readCredential(kept), two, "no device named means the last one claimed");
+  // FORGETTING ONE LEAVES THE OTHER, and does not move the pointer onto a device it never named.
+  clearCredential(kept, one.deviceId);
+  assertEquals(readCredential(kept, one.deviceId), null);
+  assertEquals(readCredential(kept, two.deviceId), two, "forgetting one machine forgot the other");
+  clearCredential(kept);
+  assertEquals(readCredential(kept), null);
+  assertEquals(readPointer(kept), null);
+});
+
+Deno.test("credential: a phone that held one under the OLD key keeps working", () => {
+  // THE MIGRATION, and it is READ-ONLY on purpose: the plain key is where every phone that paired before
+  // 2026-10-16 keeps its credential, and nothing rewrites it. The next write lands under the device-scoped
+  // key, and after that the plain one is never consulted again.
+  const kept = store();
+  kept.map.set(CREDENTIAL_KEY, JSON.stringify(CREDENTIAL));
+  assertEquals(
+    readCredential(kept),
+    CREDENTIAL,
+    "an already-paired phone was logged out by the change",
+  );
+  assertEquals(readCredential(kept, CREDENTIAL.deviceId), CREDENTIAL);
 });

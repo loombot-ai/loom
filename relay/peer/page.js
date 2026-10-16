@@ -1,4 +1,4 @@
-/* loom-relay-page-bundle build=b87fa477e6203fbe - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
+/* loom-relay-page-bundle build=3fd26e683b8d1599 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
 (() => {
   // relay/protocol.ts
   var PROTOCOL_VERSION = 1;
@@ -2065,6 +2065,11 @@
   // relay/peer/credential.ts
   var ACCOUNT_ORIGIN = "https://loombot.ai";
   var CREDENTIAL_KEY = "loom-relay-credential";
+  function credentialKeyFor(deviceId) {
+    return CREDENTIAL_KEY + ":" + deviceId;
+  }
+  var LAST_KEY = CREDENTIAL_KEY + ":last";
+  var TAB_KEY = CREDENTIAL_KEY + ":tab";
   var RENEW_BEFORE_MS = 2 * 60 * 1e3;
   function deviceIdInPath(pathname) {
     const parts = pathname.split("/").filter((part) => part !== "");
@@ -2075,10 +2080,34 @@
     const value = new URLSearchParams(search).get("ticket");
     return value === null || value.trim() === "" ? null : value.trim();
   }
-  function readCredential(store) {
+  function readCredential(store, deviceId) {
+    const asked = deviceId !== void 0 && deviceId !== "" ? deviceId : null;
+    if (asked !== null) {
+      const mine = readOne(store, credentialKeyFor(asked));
+      if (mine !== null) return mine;
+      const legacy = readOne(store, CREDENTIAL_KEY);
+      return legacy !== null && legacy.deviceId === asked ? legacy : null;
+    }
+    const pointed = readPointer(store);
+    if (pointed !== null && pointed !== asked) {
+      const theirs = readOne(store, credentialKeyFor(pointed));
+      if (theirs !== null) return theirs;
+    }
+    return readOne(store, CREDENTIAL_KEY);
+  }
+  function readPointer(store) {
     let text = null;
     try {
-      text = store.getItem(CREDENTIAL_KEY);
+      text = store.getItem(LAST_KEY);
+    } catch {
+      return null;
+    }
+    return text === null || text.trim() === "" ? null : text;
+  }
+  function readOne(store, key) {
+    let text = null;
+    try {
+      text = store.getItem(key);
     } catch {
       return null;
     }
@@ -2104,16 +2133,25 @@
   }
   function writeCredential(store, credential) {
     try {
-      store.setItem(CREDENTIAL_KEY, JSON.stringify(credential));
+      store.setItem(credentialKeyFor(credential.deviceId), JSON.stringify(credential));
+      store.setItem(LAST_KEY, credential.deviceId);
       return true;
     } catch {
       return false;
     }
   }
-  function clearCredential(store) {
+  function clearCredential(store, deviceId) {
+    const drop = (key) => {
+      try {
+        if (typeof store.removeItem === "function") store.removeItem(key);
+        else store.setItem(key, "");
+      } catch {
+      }
+    };
     try {
-      if (typeof store.removeItem === "function") store.removeItem(CREDENTIAL_KEY);
-      else store.setItem(CREDENTIAL_KEY, "");
+      drop(deviceId !== void 0 && deviceId !== "" ? credentialKeyFor(deviceId) : CREDENTIAL_KEY);
+      if (deviceId !== void 0 && deviceId !== "") return;
+      drop(LAST_KEY);
     } catch {
     }
   }
@@ -3658,7 +3696,7 @@
   };
 
   // relay/peer/build_id.ts
-  var WORKER_BUILD = "b87fa477e6203fbe";
+  var WORKER_BUILD = "3fd26e683b8d1599";
 
   // relay/peer/main.ts
   var TICK_MS = 1e3;
@@ -3871,6 +3909,7 @@
   }
   var WORKER_URL = "/__loom/sw.js";
   var CONTROL_MS = 8e3;
+  var READY_DEADLINE_MS = 2e4;
   var BUILD_ANSWER_MS = 2e3;
   var NO_WORKER = "This browser cannot run the service worker the phone client needs to load pages through the tunnel, so loomd's own page may show but its apps will not. A private window, Lockdown Mode, an address that is not https or a browser without service workers is the usual reason.";
   var STALE_WORKER = "A newer version of this page was installed and this tab is still running the old one. Reload the page.";
@@ -4138,6 +4177,13 @@
       inertTries: 0,
       inertGaveUp: false
     };
+    setTimeout(() => {
+      if (held.unavailable !== null) return;
+      const status = held.client?.status();
+      if (status === void 0 || status.phase === "ready" || status.phase === "stopped") return;
+      held.unavailable = "This tab never reached your computer: the tunnel is open but nothing has travelled through it. Reload the page; if it stays like this, open a fresh link from your account page.";
+      draw(held);
+    }, READY_DEADLINE_MS);
     const tunnel = new PeerHttp({
       open: (claim) => held.client?.openStream(claim) ?? null,
       onLost: (why, count) => {
@@ -4242,10 +4288,29 @@
   function pageFetch() {
     return (...args) => fetch(...args);
   }
+  function thisTabDevice() {
+    try {
+      const held = sessionStorage.getItem(TAB_KEY);
+      if (held !== null && held !== "") return held;
+    } catch {
+    }
+    return deviceIdInPath(location.pathname);
+  }
+  function stampTabDevice(deviceId) {
+    try {
+      sessionStorage.setItem(TAB_KEY, deviceId);
+    } catch {
+    }
+    if (deviceIdInPath(location.pathname) === deviceId) return;
+    try {
+      history.replaceState(null, "", "/" + deviceId);
+    } catch {
+    }
+  }
   async function heldCredential() {
     const store = phoneStore();
     if (store === null) return null;
-    let credential = readCredential(store);
+    let credential = readCredential(store, thisTabDevice() ?? void 0);
     if (credential === null) return null;
     if (isExpired(credential, Date.now())) {
       clearCredential(store);
@@ -4284,13 +4349,13 @@
       }
       const store = phoneStore();
       if (store === null || !writeCredential(store, claimed.credential)) say(WILL_NOT_STORE, true);
-      history.replaceState(null, "", location.pathname);
+      stampTabDevice(claimed.credential.deviceId);
       startWithCredential(claimed.credential);
       return;
     }
     const credential = await heldCredential();
     if (credential !== null) {
-      history.replaceState(null, "", location.pathname);
+      stampTabDevice(credential.deviceId);
       startWithCredential(credential);
       return;
     }
