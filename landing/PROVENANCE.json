@@ -1,7 +1,7 @@
 {
   "what": "a frozen snapshot of the loombot home page (a loom app) as a deployable static site",
   "generated_by": "landing/build.ts  (deno run -A landing/build.ts)",
-  "generated_at": "2026-10-16T03:27:48.257Z",
+  "generated_at": "2026-10-16T04:02:12.507Z",
   "do_not_edit": "dist/ is generated. Edit the app, then re-run the script. Content belongs to the app's agent.",
   "app_dir": "~/Workspace/loombot-ai/loom-hq/apps/loombot-homepage",
   "app_page_url_shape": "https://<host>/a/<ws>/app/loombot-homepage@homepage/",
@@ -10,13 +10,16 @@
     "inserted_line": null,
     "pages": [],
     "note": "the app names an apple-touch-icon on every page of its own, so this snapshot inserted nothing: every page in dist is byte-identical to the app's",
-    "app_index_sha256": "a504c167fc5a8a64ca133f39c1450c7d1611b603697b9d8fe354210d0ac7be61",
-    "dist_index_sha256": "a504c167fc5a8a64ca133f39c1450c7d1611b603697b9d8fe354210d0ac7be61"
+    "app_index_sha256": "3e865edb33d78535a83f7554aec256a74e75b0a080d167b6fb6467743ed4b763",
+    "dist_index_sha256": "3e865edb33d78535a83f7554aec256a74e75b0a080d167b6fb6467743ed4b763"
   },
   "icons": {
     "mark": "icons/loombot.svg",
     "ink": "#141414 (the SVG strokes currentColor; this is the colour its own style falls back to)",
-    "tile": "none: the raster is transparent, so the mark is drawn on whatever is behind it, and ONE ICON EVERYWHERE is the rule (2026-10-15) - a tile is what made the tab a white square",
+    "tile": {
+      "favicon": "favicon.ico: NONE - a browser falls back to this path when a page names no icon, and a tile on these bytes is the white square in a tab bar (Xiaohu, 2026-10-15). outer ring == 0, asserted at build time",
+      "apple_touch": "apple-touch-icon.png: #ffffff - iOS does not honour this file's transparency; it composites the icon onto a ground of its own. The mark is dark ink, so the ground has to be light, and white is also the ground the page paints when nothing supplies one (`background: var(--bg, Canvas)`)"
+    },
     "root": "both files sit at the ROOT of the deploy, which is where /favicon.ico and /apple-touch-icon.png are asked for",
     "engine": "Google Chrome 155.0.8059.80",
     "files": [
@@ -59,13 +62,23 @@
     },
     {
       "path": "apple-touch-icon.png",
-      "bytes": 3722,
-      "sha256": "70aeb8f1bfcdb5ba17e681569029b1db5b10298fc6dd021a22233e7d300c8025"
+      "bytes": 3462,
+      "sha256": "935c2ac25b9b03ac82d3b0d3c95432ab94cd8a8225d6199cb03a52b9d716792f"
     },
     {
       "path": "favicon.ico",
       "bytes": 1089,
       "sha256": "ce621f564e55335a5394c567015c82a5b6323394e2f60eb6732a2eac9bd90386"
+    },
+    {
+      "path": "icons/loombot-on-dark.svg",
+      "bytes": 397,
+      "sha256": "3bc8cb969ce5a020cc12407af918aabb2e9b8451713f104d4e00f8f4de6feba9"
+    },
+    {
+      "path": "icons/loombot-on-light.svg",
+      "bytes": 397,
+      "sha256": "4cdff9b3eb657e2437ad69c5c8fe1511df11b5a5f03897c568570c5f23f789af"
     },
     {
       "path": "icons/loombot.svg",
@@ -74,8 +87,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 18533,
-      "sha256": "a504c167fc5a8a64ca133f39c1450c7d1611b603697b9d8fe354210d0ac7be61"
+      "bytes": 18723,
+      "sha256": "3e865edb33d78535a83f7554aec256a74e75b0a080d167b6fb6467743ed4b763"
     },
     {
       "path": "page.css",
@@ -89,8 +102,8 @@
     },
     {
       "path": "zh.html",
-      "bytes": 6892,
-      "sha256": "068aea6df79e3f317102966c3e49d2b46ae9f57b0c09f149413830ebbf74aac4"
+      "bytes": 7082,
+      "sha256": "31e116817c5b82b5d2363892fc5aa2eff5c7c762d713460bcfe623cd11ecaac2"
     }
   ]
 }

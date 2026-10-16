@@ -262,3 +262,46 @@ export function icoFrames(bytes: Uint8Array): { size: number; png: Uint8Array }[
   }
   return out;
 }
+
+/** How many pixels the outer ring of a `width` x `height` raster has. It is the target `opaqueRing`
+ * must REACH for a tiled raster, and the count it must be ZERO below for a transparent one - the same
+ * measurement read two ways, one per output rule. */
+export function ringPixels(width: number, height: number): number {
+  return 2 * width + 2 * height - 4;
+}
+
+/** The pixels whose alpha is below `limit`. For a TILED raster this must be 0 at 255 - the point of a
+ * tile is that nothing behind the mark shows through - and it is the check a colour type cannot make:
+ * a fully opaque RGBA square has an alpha channel and uses none of it. */
+export function pixelsBelowAlpha(pixels: PngPixels, limit: number): number {
+  let below = 0;
+  for (let i = 3; i < pixels.rgba.length; i += 4) if (pixels.rgba[i] < limit) below += 1;
+  return below;
+}
+
+/** The `#rrggbb` of one pixel, alpha ignored: how a TILE is read back out of a raster. */
+export function pixelAt(pixels: PngPixels, x: number, y: number): string {
+  const i = (y * pixels.width + x) * 4;
+  return hexOf((pixels.rgba[i] << 16) | (pixels.rgba[i + 1] << 8) | pixels.rgba[i + 2]);
+}
+
+/** THE MARK IN A RASTER, as a boolean mask: every pixel that is NOT the ground it was drawn on. The
+ * ground is `"#rrggbb"` for a tiled raster (the apple-touch-icon) and `null` for a transparent one
+ * (the favicon frames, where the ground is nothing at all). ONE definition of "the mark" for both
+ * rules, so a check about the DRAWING does not have to know which rule a file follows - which is what
+ * lets the same test hold the tiled icon and the transparent frames to being the same drawing. */
+export function markMask(pixels: PngPixels, ground: string | null): Uint8Array {
+  const want = ground === null ? null : ground.toLowerCase();
+  const mask = new Uint8Array(pixels.width * pixels.height);
+  for (let i = 0, p = 0; i < pixels.rgba.length; i += 4, p += 1) {
+    if (pixels.rgba[i + 3] === 0) continue;
+    if (
+      want !== null &&
+      hexOf((pixels.rgba[i] << 16) | (pixels.rgba[i + 1] << 8) | pixels.rgba[i + 2]) === want
+    ) {
+      continue;
+    }
+    mask[p] = 1;
+  }
+  return mask;
+}

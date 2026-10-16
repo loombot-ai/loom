@@ -53,7 +53,15 @@
  * EXIT CODES  0 = dist is exactly what the app renders; 1 = audit failed or drift found (--check)
  */
 
-import { icoFrames, opaqueRing, pngHeader, pngPixels } from "./png.ts";
+import {
+  icoFrames,
+  opaqueRing,
+  pixelAt,
+  pixelsBelowAlpha,
+  pngHeader,
+  pngPixels,
+  ringPixels,
+} from "./png.ts";
 
 const HERE = new URL(".", import.meta.url);
 
@@ -100,6 +108,27 @@ const APPLE_TOUCH_SIZE = 180;
 const APPLE_TOUCH_LINK = '<link rel="apple-touch-icon" href="/' + APPLE_TOUCH_ICON + '" />';
 const FAVICON = "favicon.ico";
 const FAVICON_SIZES = [16, 32]; // the two a tab or a crawler asks for; both are PNG frames in the ICO
+
+// ---- THE TILE, AND WHICH OUTPUT IT IS ALLOWED TO REACH (owner, 2026-10-16) ----------------------
+//
+// WHY IT EXISTS AT ALL. An apple-touch-icon is NOT a favicon. iOS does not honour its transparency: it
+// composites the icon onto a ground of its own, so a transparent one does not read as a choice, it reads
+// as a mistake - and the home screen is the one surface where the mark is alone, with nothing to sit on.
+//
+// WHY IT MUST NOT REACH THE OTHER TWO. /favicon.ico is what a browser falls back to when a page names no
+// icon, and it is served to every icon-less page on the origin. A tile on THOSE bytes is the white square
+// in a tab bar that this change exists to end (Xiaohu, 2026-10-15) - so the tile is not "the same choice,"
+// "for consistency": on the favicon it is the bug itself. Two outputs, two rules, and the audit holds each
+// one to its own: `ring == 0` for the favicon frames, `ring == ringPixels(...)` and nothing see-through for
+// the apple-touch-icon. A raster that satisfies the WRONG rule fails by name.
+//
+// WHAT COLOUR, AND WHY WHITE. iOS does not tint an app icon and does not answer `prefers-color-scheme`
+// with one: the tile is the ground the mark is DRAWN ON, on a home screen that may be light or dark and
+// that the icon cannot see. The mark is dark ink (#141414), so a dark ground would make it disappear on a
+// dark wallpaper - which is the failure a tile exists to prevent. White is also the ground the page itself
+// paints when nothing supplies one (`background: var(--bg, Canvas)`), and it is what the withdrawn
+// apple-touch-icon used. The DELETED tile was wrong for where it was, not for what it was.
+const ICON_TILE = "#ffffff";
 
 // The browser that draws the rasters. Overridable: the default below is one platform's path.
 const CHROME = Deno.env.get("CHROME") ??
@@ -168,11 +197,17 @@ function assetRefs(html: string): { files: string[]; root: string[]; skipped: st
  * out of the page rather than written down here, so a page that changes its mark is followed -- and
  * a page that names none fails the build instead of shipping icons of something else. */
 function iconRef(html: string): string {
-  const m = html.match(/<link[^>]*rel="icon"[^>]*href="([^"]+)"/);
+  // THE PLAIN ONE, AND IT SKIPS THE SCHEME-SCOPED PAIR (owner, 2026-10-16). Those two are DERIVED from
+  // this mark and carry a FIXED ink; rasterizing one of them would bake that ink into /favicon.ico,
+  // which is what a browser falls back to under BOTH schemes - so the one output that has to stay
+  // ink-neutral would be the one that lost its choice. A page that declares only the pair has no plain
+  // icon, and this refuses by name rather than rasterizing a variant nobody asked for.
+  const m = html.match(/<link[^>]*rel="icon"(?![^>]*media=)[^>]*href="([^"]+)"/);
   if (!m) {
     throw new Error(
-      'the page names no <link rel="icon">, so there is no mark to rasterize into /' + FAVICON +
-        " and /" + APPLE_TOUCH_ICON,
+      'the page names no PLAIN <link rel="icon"> (a scheme-scoped one is not enough - a page that ' +
+        "declares only a dark icon has NO icon on a light strip), so there is no mark to rasterize " +
+        "into /" + FAVICON + " and /" + APPLE_TOUCH_ICON,
     );
   }
   return m[1];
@@ -203,16 +238,18 @@ function withAppleTouchIcon(html: string): { html: string; inserted: string } {
   return { html: html.slice(0, end) + inserted + html.slice(end), inserted };
 }
 
-/** The page Chrome is asked to draw: the SVG inline at exactly `size` px on NOTHING, and
- * nothing else -- no script, no font, no stylesheet, nothing to fetch. Inline rather than an <img>
- * so what gets drawn is exactly the app's own bytes, with no origin and no second copy to keep. */
-function iconPage(svg: string, size: number): string {
+/** The page Chrome is asked to draw: the SVG inline at exactly `size` px on `tile` - a colour, or
+ * NOTHING at all when it is null - and nothing else: no script, no font, no stylesheet, nothing to
+ * fetch. Inline rather than an <img> so what gets drawn is exactly the app's own bytes, with no origin
+ * and no second copy to keep. THE GROUND IS THE ONE PARAMETER THIS FUNCTION HAS because that is the one
+ * thing the two outputs disagree about; see ICON_TILE for which gets what and why. */
+function iconPage(svg: string, size: number, tile: string | null): string {
   const sized = svg.replace('width="128"', 'width="' + size + '"')
     .replace('height="128"', 'height="' + size + '"');
   return [
     '<!DOCTYPE html><html><head><meta charset="utf-8"><title>loombot icon ' + size + "</title>",
     "<style>html,body{margin:0;padding:0;width:" + size + "px;height:" + size +
-    "px;overflow:hidden;background:transparent}",
+    "px;overflow:hidden;background:" + (tile === null ? "transparent" : tile) + "}",
     "svg{display:block;width:" + size + "px;height:" + size + "px}</style>",
     "</head><body>" + sized + "</body></html>",
   ].join("");
@@ -326,9 +363,12 @@ async function liveTheme(themeUrl: string): Promise<string | null> {
  * the engine's version is recorded there: a different Chrome is the one thing that could move these
  * bytes, and `--check` is what would then say so.
  */
-async function rasterize(svg: string, sizes: number[]): Promise<Map<number, Uint8Array>> {
+async function rasterize(
+  svg: string,
+  requests: readonly { readonly size: number; readonly tile: string | null }[],
+): Promise<Map<number, Uint8Array>> {
   const mark = inked(svg);
-  const widest = Math.max(...sizes);
+  const widest = Math.max(...requests.map((r) => r.size));
   let stopServer: (() => Promise<void>) | undefined;
   let port = 0;
   const listening = new Promise<void>((resolve) => {
@@ -344,10 +384,11 @@ async function rasterize(svg: string, sizes: number[]): Promise<Map<number, Uint
       (req) => {
         const url = new URL(req.url);
         const size = Number(url.searchParams.get("size"));
-        if (url.pathname !== "/" || !sizes.includes(size)) {
+        const want = requests.find((r) => r.size === size);
+        if (url.pathname !== "/" || want === undefined) {
           return new Response("not here", { status: 404 });
         }
-        return new Response(iconPage(mark, size), {
+        return new Response(iconPage(mark, size, want.tile), {
           headers: { "content-type": "text/html; charset=utf-8" },
         });
       },
@@ -414,7 +455,7 @@ async function rasterize(svg: string, sizes: number[]): Promise<Map<number, Uint
     // channel, which is the shape of failure a colour-type check on its own cannot see.
     await cdp("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
     const pngs = new Map<number, Uint8Array>();
-    for (const size of sizes) {
+    for (const { size, tile } of requests) {
       // THE VIEWPORT IS THE ICON: an emulated viewport of exactly size x size at scale 1, so the
       // PNG that comes back already has the size the file has to be. Nothing is cropped afterwards.
       await cdp("Emulation.setDeviceMetricsOverride", {
@@ -447,23 +488,52 @@ async function rasterize(svg: string, sizes: number[]): Promise<Map<number, Uint
       if (head.size !== size + "x" + size) {
         throw new Error("Chrome drew a " + head.size + " PNG for a " + size + "px icon");
       }
-      // TRANSPARENT, MEASURED RATHER THAN ASSUMED, and BOTH halves of it: the colour type says the
-      // file has an alpha channel, and the RING says the pixels use it. A fully opaque RGBA white
-      // square passes the first and fails the second, which is why both are here.
-      if (head.colorType !== 6) {
-        throw new Error(
-          "the " + size + "px raster is PNG colour type " + head.colorType +
-            ", not 6 (RGBA): the " +
-            "mark has to be drawable on any background, and a raster with no alpha channel cannot be",
-        );
-      }
-      const ring = opaqueRing(await pngPixels(png));
-      if (ring !== 0) {
-        throw new Error(
-          "the " + size + "px raster has " + ring +
-            " opaque pixels on its outer ring, so it has a " +
-            "background: a transparent page needs Emulation.setDefaultBackgroundColorOverride",
-        );
+      // TWO OUTPUTS, TWO RULES, AND EACH FAILS BY NAME. That is the whole of the owner's decision of
+      // 2026-10-16: the favicon frames may NOT have a background, and the apple-touch-icon must have
+      // NOTHING ELSE. The same measurement decides both - the outer ring - read in opposite directions.
+      const pixels = await pngPixels(png);
+      if (tile === null) {
+        if (head.colorType !== 6) {
+          throw new Error(
+            "the " + size + "px raster is PNG colour type " + head.colorType + ", not 6 (RGBA): /" +
+              FAVICON + " is the fallback every icon-less page gets, and a raster with no alpha " +
+              "channel cannot be background-less",
+          );
+        }
+        const ring = opaqueRing(pixels);
+        if (ring !== 0) {
+          throw new Error(
+            "RULE 1 - THE FAVICON: the " + size + "px frame has " + ring +
+              " opaque pixels on its " +
+              "outer ring, so it is sitting on a background. A tile on /" + FAVICON +
+              " is the white " +
+              "square in a tab bar; the tile belongs on /" + APPLE_TOUCH_ICON +
+              " and nowhere else. " +
+              "A transparent page needs Emulation.setDefaultBackgroundColorOverride",
+          );
+        }
+      } else {
+        const seeThrough = pixelsBelowAlpha(pixels, 255);
+        if (seeThrough !== 0) {
+          throw new Error(
+            "the " + size + "px apple-touch-icon has " + seeThrough +
+              " pixels that are not fully " +
+              "opaque: iOS does not honour this file's transparency, so nothing may show through it",
+          );
+        }
+        const ring = opaqueRing(pixels);
+        if (ring !== ringPixels(size, size)) {
+          throw new Error(
+            "RULE 2 - THE APPLE-TOUCH-ICON: " + ring + " of " + ringPixels(size, size) + " ring " +
+              "pixels are painted, so the tile (" + tile + ") does not cover the whole square",
+          );
+        }
+        if (pixelAt(pixels, 0, 0) !== tile.toLowerCase()) {
+          throw new Error(
+            "the " + size + "px apple-touch-icon's top-left pixel is " + pixelAt(pixels, 0, 0) +
+              " and not the tile " + tile,
+          );
+        }
       }
       pngs.set(size, png);
     }
@@ -634,9 +704,10 @@ async function main() {
     );
   }
   const engine = await chromeVersion();
+  // TWO OUTPUTS, TWO RULES: the favicon frames on NOTHING, the apple-touch-icon on the tile.
   const rasters = await rasterize(new TextDecoder().decode(mark), [
-    ...FAVICON_SIZES,
-    APPLE_TOUCH_SIZE,
+    ...FAVICON_SIZES.map((size) => ({ size, tile: null })),
+    { size: APPLE_TOUCH_SIZE, tile: ICON_TILE },
   ]);
   const want = (size: number): Uint8Array => {
     const png = rasters.get(size);
@@ -648,6 +719,21 @@ async function main() {
   const out = new Map<string, Uint8Array>(assets);
   for (const [name, bytes] of pages) out.set(name, bytes);
   out.set("theme.css", enc.encode(themeCss));
+  // THE TWO FIXED-INK VARIANTS ARE DERIVED HERE, NOT COPIED (owner, 2026-10-16). They live in the app as
+  // FILES - a page can only name a file - but they are a TRANSFORMATION of the one mark, so this build
+  // performs the transformation instead of shipping whatever happens to sit beside it. That is the
+  // difference between "the deploy carries the mark" and "the deploy carries the mark, provided somebody
+  // remembered to re-run a script": a stale variant cannot be deployed, because the bytes written here
+  // were computed from the mark a moment ago. The module is the APP'S OWN, so the transformation has ONE
+  // definition and there is no second drawing of the art anywhere.
+  const derive = await import(new URL("icons/derive.ts", "file://" + args.app + "/").href) as {
+    readonly VARIANTS: readonly { readonly path: string; readonly ink: string }[];
+    readonly variant: (mark: string, ink: string) => string;
+  };
+  const markText = new TextDecoder().decode(mark);
+  for (const { path, ink } of derive.VARIANTS) {
+    out.set(path, enc.encode(derive.variant(markText, ink)));
+  }
   // The two icons, AT THE ROOT of the deploy: the paths a crawler and iOS ask for by name. They are
   // GENERATED here rather than copied out of the app -- one raster of the mark the pages name, and a
   // container hand-built around the sizes a tab asks for -- so a page that names an
@@ -720,11 +806,20 @@ async function main() {
     const wanted = FAVICON_SIZES.map((s) => s + "x" + s).join(" ");
     if (got !== wanted) problems.push("dist/" + FAVICON + " holds " + got + ", not " + wanted);
     for (const frame of frames) {
+      const head = pngHeader(frame.png);
+      if (head.colorType !== 6) {
+        problems.push(
+          "dist/" + FAVICON + " frame " + frame.size + " is PNG colour type " + head.colorType +
+            ", not 6 (RGBA): this is the fallback for every icon-less page and must have no background",
+        );
+      }
       const ring = opaqueRing(await pngPixels(frame.png));
       if (ring !== 0) {
         problems.push(
-          "dist/" + FAVICON + " frame " + frame.size + "x" + frame.size + " has " + ring +
-            " opaque pixels on its outer ring: the frame is sitting on a background",
+          "RULE 1 - THE FAVICON: dist/" + FAVICON + " frame " + frame.size + "x" + frame.size +
+            " has " + ring +
+            " opaque pixels on its outer ring, so it is sitting on a background. " +
+            "The tile belongs on " + APPLE_TOUCH_ICON + " and nowhere else",
         );
       }
     }
@@ -740,21 +835,26 @@ async function main() {
     if (head.size !== wanted) {
       problems.push("dist/" + APPLE_TOUCH_ICON + " is " + head.size + ", not " + wanted);
     }
-    if (head.colorType !== 6) {
+    const pixels = await pngPixels(await Deno.readFile(args.out + "/" + APPLE_TOUCH_ICON));
+    const seeThrough = pixelsBelowAlpha(pixels, 255);
+    if (seeThrough !== 0) {
       problems.push(
-        "dist/" + APPLE_TOUCH_ICON + " is PNG colour type " + head.colorType +
-          ", not 6 (RGBA): it cannot have a transparent background",
+        "RULE 2 - THE APPLE-TOUCH-ICON: dist/" + APPLE_TOUCH_ICON + " has " + seeThrough +
+          " pixels that are not fully opaque, and iOS does not honour this file's transparency",
       );
-    } else {
-      const ring = opaqueRing(
-        await pngPixels(await Deno.readFile(args.out + "/" + APPLE_TOUCH_ICON)),
+    }
+    const painted = opaqueRing(pixels);
+    const ring = ringPixels(APPLE_TOUCH_SIZE, APPLE_TOUCH_SIZE);
+    if (painted !== ring) {
+      problems.push(
+        "RULE 2 - THE APPLE-TOUCH-ICON: dist/" + APPLE_TOUCH_ICON + " paints " + painted + " of " +
+          ring + " ring pixels, so the tile (" + ICON_TILE + ") does not cover the whole square",
       );
-      if (ring !== 0) {
-        problems.push(
-          "dist/" + APPLE_TOUCH_ICON + " has " + ring + " opaque pixels on its outer ring: it " +
-            "is sitting on a background, which is the white square this file must not have",
-        );
-      }
+    } else if (pixelAt(pixels, 0, 0) !== ICON_TILE) {
+      problems.push(
+        "RULE 2 - THE APPLE-TOUCH-ICON: its top-left pixel is " + pixelAt(pixels, 0, 0) +
+          ", not the tile " + ICON_TILE,
+      );
     }
   } catch (e) {
     problems.push(
@@ -788,6 +888,28 @@ async function main() {
         "the app's own " + name +
           " is not the raster of the mark this build drew: run this script " +
           "and copy its " + name + " back into the app, so the app and the deploy serve ONE icon",
+      );
+    }
+  }
+  // AND THE VARIANT FILES THE APP SHIPS ARE THE SAME BYTES AS THIS BUILD'S DERIVATION. A copy that has
+  // drifted from the mark is a tab drawing yesterday's logo on ONE scheme only, which is the hardest kind
+  // of stale to notice: the other scheme looks right. `deno run -A icons/derive.ts` in the app is the fix,
+  // and apps/loombot-homepage/tests/icons_test.ts holds the same rule from that side.
+  for (const { path } of derive.VARIANTS) {
+    const mine = out.get(path);
+    const theirs = await Deno.readFile(args.app + "/" + path).catch(() => null);
+    if (theirs === null) {
+      problems.push(
+        "the app has no " + path + ", and its pages name it: run `deno run -A icons/derive.ts`",
+      );
+      continue;
+    }
+    if (
+      mine === undefined || theirs.length !== mine.length || theirs.some((b, i) => b !== mine[i])
+    ) {
+      problems.push(
+        "the app's " + path + " is not what icons/derive.ts produces from " + markRef + ": run " +
+          "`deno run -A icons/derive.ts` in the app and commit both variants",
       );
     }
   }
@@ -848,8 +970,18 @@ async function main() {
       mark: markRef,
       ink: ICON_INK +
         " (the SVG strokes currentColor; this is the colour its own style falls back to)",
-      tile: "none: the raster is transparent, so the mark is drawn on whatever is behind it, and " +
-        "ONE ICON EVERYWHERE is the rule (2026-10-15) - a tile is what made the tab a white square",
+      // TWO OUTPUTS, TWO RULES (owner, 2026-10-16), recorded one by one because the whole defect was a
+      // rule that applied to both: the tile was RIGHT for the home screen and WRONG for the tab.
+      tile: {
+        favicon: FAVICON +
+          ": NONE - a browser falls back to this path when a page names no icon, and a " +
+          "tile on these bytes is the white square in a tab bar (Xiaohu, 2026-10-15). outer ring == 0, " +
+          "asserted at build time",
+        apple_touch: APPLE_TOUCH_ICON + ": " + ICON_TILE + " - iOS does not honour this file's " +
+          "transparency; it composites the icon onto a ground of its own. The mark is dark ink, so the " +
+          "ground has to be light, and white is also the ground the page paints when nothing supplies " +
+          "one (`background: var(--bg, Canvas)`)",
+      },
       root:
         "both files sit at the ROOT of the deploy, which is where /favicon.ico and /apple-touch-icon.png are asked for",
       engine,
@@ -904,7 +1036,8 @@ async function main() {
   );
   console.log(
     "icons: " + markRef + " rasterized by " + engine + " at " +
-      [...FAVICON_SIZES, APPLE_TOUCH_SIZE].join("/") + "px, ink " + ICON_INK + ", no tile",
+      [...FAVICON_SIZES, APPLE_TOUCH_SIZE].join("/") + "px, ink " + ICON_INK + " - /" + FAVICON +
+      " with NO tile, /" + APPLE_TOUCH_ICON + " on " + ICON_TILE,
   );
   const hostedOn = [...rootRefs].filter((rel) => HOST_ROUTES.has(rel)).sort();
   if (hostedOn.length) {

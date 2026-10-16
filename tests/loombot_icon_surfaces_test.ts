@@ -1,26 +1,42 @@
-// ONE MARK, THREE SURFACES, THE SAME BYTES - and the gate that keeps it that way.
+// ONE MARK, THREE SURFACES, THE SAME BYTES - AND TWO OUTPUT RULES THAT ARE NOT THE SAME RULE.
 //
 // WHY THIS EXISTS AT ALL. On 2026-10-15 Xiaohu sent a screenshot of ONE tab bar with the loombot mark
-// on a WHITE SQUARE in one tab and on nothing in the next. The SVG was never at fault: it is a pure
-// stroke drawing (`fill="none"`), so a box cannot come from it. The box came from the RASTERS, and
-// the raster in this repository is `landing/build.ts`'s: it painted `ICON_TILE = "#ffffff"` behind the
-// mark at 16, 32 and 180px, and its own audit REQUIRED the result to have no alpha channel - so the
-// deployed `/favicon.ico`, which is what a browser falls back to when a page names no icon, was a
-// white square, and `views.ts` on the account side had already written that diagnosis into its head.
+// on a WHITE SQUARE in one tab and on nothing in the next. The SVG was never at fault (a pure stroke
+// drawing, fill=none); the RASTERS were, and the raster in this repository is landing/build.ts's: it
+// painted ICON_TILE = "#ffffff" behind the mark at 16, 32 and 180px, and its own audit REQUIRED the
+// result to have no alpha channel. So /favicon.ico - the path a browser falls back to when a page names
+// no icon - was a white square.
+//
+// AND THEN HE SETTLED THE OTHER HALF (2026-10-16): an apple-touch-icon is NOT a favicon. iOS does not
+// honour its transparency, so THE TILE BELONGS BACK ON THAT ONE FILE and on nothing else. Two outputs,
+// two rules, and this file holds each to its own:
+//
+//  RULE 1 - /favicon.ico: NO BACKGROUND. Outer ring == 0 opaque pixels, and it has an alpha channel.
+//  RULE 2 - /apple-touch-icon.png: NOTHING ELSE. Every pixel opaque, the ring IS the tile, the tile is
+//           UNIFORM, and it is LIGHT - because the mark is dark ink and iOS neither tints an app icon
+//           nor answers prefers-color-scheme with one.
 //
 // WHY IT IS A TEST AND NOT A PARAGRAPH. The same change had been raised before and not done, in
-// Xiaohu's words. A test is the only form of "done" that survives the next run: `landing/build.ts` is
-// edited by anybody, its output is what Cloudflare Pages serves, and nothing else in this repository
-// looks at the pixels. `tests/brand_icon_test.ts` holds the DRAWING (viewBox, paths, stroke widths)
-// and this file holds everything else: the alpha channel, the ring, the ink, the shape at each size,
-// and the fact that the app's copies and the deploy's copies are the same bytes.
+// Xiaohu's words. landing/build.ts is edited by anybody and its output is what Cloudflare Pages serves,
+// and nothing else in this repository looks at the pixels. tests/brand_icon_test.ts holds the DRAWING
+// (viewBox, paths, stroke widths); this holds everything else: the two grounds, the ink, the shape at
+// each size, and the fact that the app's copies and the deploy's copies are the same bytes.
 //
 // THE APP'S DIRECTORY IS FOUND THE WAY build.ts FINDS IT - under HOME, overridable - because this
-// repository is published and a clone of it has no `loom-hq` beside it. The one test that needs the
-// app is IGNORED, loudly, when that directory is not there; the tests over `landing/dist` always run.
+// repository is published and a clone of it has no loom-hq beside it. The one test that needs the app is
+// IGNORED, loudly, when that directory is not there; the tests over landing/dist always run.
 import { assert, assertEquals } from "@std/assert";
-import { icoFrames, opaqueInk, opaqueRing, pngHeader, pngPixels } from "../landing/png.ts";
 import { faviconSvg } from "../loomd/brand_icon.ts";
+import {
+  icoFrames,
+  markMask,
+  opaqueRing,
+  pixelAt,
+  pixelsBelowAlpha,
+  pngHeader,
+  pngPixels,
+  ringPixels,
+} from "../landing/png.ts";
 
 const HOME = Deno.env.get("HOME") ?? "";
 const APP = Deno.env.get("LOOMBOT_HOMEPAGE_APP") ??
@@ -31,6 +47,11 @@ const DIST = new URL("../landing/dist/", import.meta.url);
  * announces itself. */
 const INK = "#141414";
 const MARK = "icons/loombot.svg";
+/** The two FIXED-INK variants the app derives from the mark, for a light and a dark tab strip. They are
+ * files the deploy must carry too: an account page lives at /account and asks for them by absolute
+ * path, which is a request the origin answers - and the origin is this snapshot. */
+const VARIANTS = ["icons/loombot-on-light.svg", "icons/loombot-on-dark.svg"];
+const FAVICON_SIZES = [16, 32];
 const APPLE_TOUCH_SIZE = 180;
 
 const appPresent = (() => {
@@ -49,10 +70,12 @@ interface Raster {
   readonly size: number;
   readonly png: Uint8Array;
   readonly px: Awaited<ReturnType<typeof pngPixels>>;
+  /** RULE 1's ground is nothing at all; RULE 2's is its tile. */
+  readonly ground: string | null;
 }
 
-/** Every raster a browser can be shown for this mark out of one directory: the two ICO frames and the
- * apple-touch-icon, read from the bytes on disk. */
+/** Every raster a browser can be shown for this mark out of one directory: the two ICO frames, which
+ * must have NO background, and the apple-touch-icon, which must have nothing else. */
 async function rastersIn(dir: URL): Promise<Raster[]> {
   const out: Raster[] = [];
   for (const frame of icoFrames(await Deno.readFile(new URL("favicon.ico", dir)))) {
@@ -61,61 +84,193 @@ async function rastersIn(dir: URL): Promise<Raster[]> {
       size: frame.size,
       png: frame.png,
       px: await pngPixels(frame.png),
+      ground: null,
     });
   }
   const touch = await Deno.readFile(new URL("apple-touch-icon.png", dir));
+  const px = await pngPixels(touch);
   out.push({
     name: "apple-touch-icon.png",
     size: APPLE_TOUCH_SIZE,
     png: touch,
-    px: await pngPixels(touch),
+    px,
+    // READ OUT OF THE FILE rather than written down here: what the tile IS is build.ts's decision, and
+    // what this checks is that it is uniform, opaque, light, and covers the square.
+    ground: pixelAt(px, 0, 0),
   });
   return out;
 }
 
-/** The claims this file makes about one directory's worth of rasters, so the app's and the deploy's
- * are held to the SAME ones rather than to two descriptions that could drift apart. */
+/** The mark at `size` x `size`, from a mask at the raster's own resolution: a boolean mask, so the two
+ * GROUNDS do not have to agree for the shapes to be comparable. */
+function resample(mask: Uint8Array, width: number, height: number, size: number): Uint8Array {
+  const out = new Uint8Array(size * size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const x0 = Math.floor((x * width) / size);
+      const x1 = Math.max(x0 + 1, Math.floor(((x + 1) * width) / size));
+      const y0 = Math.floor((y * height) / size);
+      const y1 = Math.max(y0 + 1, Math.floor(((y + 1) * height) / size));
+      let on = 0;
+      let n = 0;
+      for (let sy = y0; sy < y1 && sy < height; sy++) {
+        for (let sx = x0; sx < x1 && sx < width; sx++) {
+          on += mask[sy * width + sx];
+          n += 1;
+        }
+      }
+      out[y * size + x] = n > 0 && on * 2 >= n ? 1 : 0;
+    }
+  }
+  return out;
+}
+
+function iou(a: Uint8Array, b: Uint8Array): number {
+  let both = 0;
+  let either = 0;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] === 1 || b[i] === 1) either += 1;
+    if (a[i] === 1 && b[i] === 1) both += 1;
+  }
+  return either === 0 ? 0 : both / either;
+}
+
+/** How light a `#rrggbb` is, 0 to 1. The TILE has to be light: the mark is dark ink, and on a dark
+ * ground it would be invisible - which is the failure a tile exists to prevent. */
+function luminance(hex: string): number {
+  const n = Number.parseInt(hex.slice(1), 16);
+  const r = (n >> 16) & 0xff;
+  const g = (n >> 8) & 0xff;
+  const b = n & 0xff;
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+}
+
+/** The colour most of the MARK is drawn in: the mode among the pixels that are not the ground. The
+ * rasters this gate replaced measured #11131a, which is how a second, hand-made copy of the art
+ * announces itself - the ink is the tell. */
+function dominant(px: Raster["px"], ground: string | null): string {
+  const mask = markMask(px, ground);
+  const tally = new Map<string, number>();
+  for (let p = 0; p < mask.length; p += 1) {
+    if (mask[p] !== 1) continue;
+    const key = pixelAt(px, p % px.width, Math.floor(p / px.width));
+    tally.set(key, (tally.get(key) ?? 0) + 1);
+  }
+  let best = "none";
+  let count = 0;
+  for (const [key, n] of tally) {
+    if (n > count) {
+      best = key;
+      count = n;
+    }
+  }
+  return best;
+}
+
+/** The claims this file makes about one directory's worth of rasters, so the app's and the deploy's are
+ * held to the SAME ones rather than to two descriptions that could drift apart. */
 async function holdToOneMark(where: string, dir: URL): Promise<void> {
   const rasters = await rastersIn(dir);
   assertEquals(
     rasters.map((r) => [r.name, r.size]),
-    [["favicon.ico frame 16x16", 16], ["favicon.ico frame 32x32", 32], [
-      "apple-touch-icon.png",
-      180,
-    ]],
+    [
+      ...FAVICON_SIZES.map((s) => ["favicon.ico frame " + s + "x" + s, s]),
+      ["apple-touch-icon.png", APPLE_TOUCH_SIZE],
+    ],
     where + " does not ship the three rasters a tab, a crawler and iOS each ask for",
   );
   for (const raster of rasters) {
     const head = pngHeader(raster.png);
     assertEquals(head.size, raster.size + "x" + raster.size, where + " " + raster.name);
-    assertEquals(
-      head.colorType,
-      6,
-      where + " " + raster.name + " is PNG colour type " + head.colorType +
-        " (not 6, RGBA): a raster with no alpha channel cannot be transparent, and the white square " +
-        "is what that looks like in a tab",
-    );
-    const ring = opaqueRing(raster.px);
-    assertEquals(
-      ring,
-      0,
-      where + " " + raster.name + " has " + ring + " opaque pixels on its outer ring, so it is " +
-        "sitting on a background: the mark is drawn on whatever is behind it, and a tile is what the " +
-        "2026-10-15 screenshot caught",
-    );
-    const ink = opaqueInk(raster.px);
-    assertEquals(ink.colour, INK, where + " " + raster.name + " is drawn in " + ink.colour);
-    const opaque = raster.px.rgba.filter((_, i) => i % 4 === 3).filter((a) => a !== 0).length;
-    const coverage = opaque / (raster.size * raster.size);
+    const mask = markMask(raster.px, raster.ground);
+    const drawn = mask.reduce((n, v) => n + v, 0);
+    const share = drawn / (raster.size * raster.size);
     assert(
-      coverage > 0.05 && coverage < 0.45,
-      where + " " + raster.name + " covers " + coverage.toFixed(3) +
+      share > 0.05 && share < 0.45,
+      where + " " + raster.name + " draws " + share.toFixed(3) +
         " of its box: a mark is not a filled square",
+    );
+    if (raster.ground === null) {
+      // RULE 1 - THE FAVICON. This is the fallback every icon-less page gets, under both schemes and
+      // in every browser that will not take an SVG favicon, so a ground here is the white square.
+      assertEquals(
+        head.colorType,
+        6,
+        where + " " + raster.name + " is PNG colour type " + head.colorType + " (not 6, RGBA)",
+      );
+      const ring = opaqueRing(raster.px);
+      assertEquals(
+        ring,
+        0,
+        where + " " + raster.name + " has " + ring + " opaque pixels on its outer ring, so it is " +
+          "sitting on a background - RULE 1: /favicon.ico MUST HAVE NO BACKGROUND",
+      );
+      assertEquals(
+        dominant(raster.px, null),
+        INK,
+        where + " " + raster.name + " is drawn in " + dominant(raster.px, null) +
+          ", not the mark's own " + INK,
+      );
+    } else {
+      // RULE 2 - THE APPLE-TOUCH-ICON, and the tile is the point of it.
+      const seeThrough = pixelsBelowAlpha(raster.px, 255);
+      assertEquals(
+        seeThrough,
+        0,
+        where + " " + raster.name + " has " + seeThrough +
+          " pixels that are not fully opaque: iOS " +
+          "does not honour this file's transparency, so nothing may show through it",
+      );
+      const painted = opaqueRing(raster.px);
+      const ring = ringPixels(raster.size, raster.size);
+      assertEquals(
+        painted,
+        ring,
+        where + " " + raster.name + " paints " + painted + " of " + ring +
+          " ring pixels, so the tile (" +
+          raster.ground + ") does not cover the whole square",
+      );
+      const corners = [[0, 0], [raster.size - 1, 0], [0, raster.size - 1], [
+        raster.size - 1,
+        raster.size - 1,
+      ]];
+      for (const [x, y] of corners) {
+        assertEquals(
+          pixelAt(raster.px, x, y),
+          raster.ground,
+          where + " " + raster.name + " is " + pixelAt(raster.px, x, y) + " at " + x + "," + y +
+            " and not the tile: the tile has to be ONE colour",
+        );
+      }
+      assert(
+        luminance(raster.ground) > 0.5,
+        where + " " + raster.name + " is tiled in " + raster.ground +
+          ", which is DARK: the mark is dark " +
+          "ink, iOS does not tint an app icon, and on a dark wallpaper the mark would disappear",
+      );
+    }
+  }
+  // AND IT IS ONE DRAWING. The three rasters are the same mark at three sizes on two grounds, compared
+  // through a mask that does not care which ground it is - the defect this catches scores the mark's own
+  // coverage, about 0.19, because a filled square agrees with a mark on almost nothing.
+  const at32 = resample(
+    markMask(rasters[1].px, rasters[1].ground),
+    rasters[1].size,
+    rasters[1].size,
+    32,
+  );
+  for (const raster of rasters) {
+    const scaled = resample(markMask(raster.px, raster.ground), raster.size, raster.size, 32);
+    const agreement = iou(at32, scaled);
+    assert(
+      agreement > 0.7,
+      where + " " + raster.name + " agrees with the 32px favicon frame on only " +
+        agreement.toFixed(3) + " of its pixels: two surfaces are drawing two different marks",
     );
   }
 }
 
-Deno.test("the deploy's two root icons are the mark, on nothing", async () => {
+Deno.test("the deploy's rasters follow BOTH rules, and draw the one mark", async () => {
   await holdToOneMark("landing/dist", DIST);
 });
 
@@ -127,11 +282,12 @@ Deno.test(
   { ignore: !appPresent },
   async () => {
     // BYTE FOR BYTE, and not "the same shape": these two directories are two pipelines for one mark,
-    // and the way they drift is that one of them is regenerated and the other is not. The app's own
-    // pages name /apple-touch-icon.png, so a pair that disagrees is one mark served as two icons.
+    // and the way they drift is that one of them is regenerated and the other is not. That is not
+    // hypothetical - on 2026-10-16 the tile moved to the apple-touch-icon alone and this check is what
+    // refused to freeze the deploy until the app's own copy was regenerated too.
     const appDir = new URL("file://" + APP + "/");
     await holdToOneMark("the app", appDir);
-    for (const name of ["favicon.ico", "apple-touch-icon.png", MARK]) {
+    for (const name of ["favicon.ico", "apple-touch-icon.png", MARK, ...VARIANTS]) {
       const mine = await Deno.readFile(new URL(name, DIST));
       const theirs = await Deno.readFile(new URL(name, appDir));
       assertEquals(
@@ -149,7 +305,7 @@ Deno.test(
   },
 );
 
-Deno.test("every page in the deploy names the one mark, and only it", async () => {
+Deno.test("every page in the deploy tells the browser the same thing, plain icon first", async () => {
   const pages: string[] = [];
   for await (const entry of Deno.readDir(DIST)) {
     if (entry.name.endsWith(".html")) pages.push(entry.name);
@@ -157,30 +313,42 @@ Deno.test("every page in the deploy names the one mark, and only it", async () =
   assert(pages.length > 0, "no page in landing/dist: this test would pass on nothing");
   for (const page of pages) {
     const html = await Deno.readTextFile(new URL(page, DIST));
-    const named = [...html.matchAll(/<link[^>]*rel="icon"[^>]*>/g)].map((m) => m[0]);
-    assertEquals(named.length, 1, page + " declares " + named.length + " <link rel=icon>, not one");
-    assert(named[0].includes('href="' + MARK + '"'), page + " names " + named[0] + ", not " + MARK);
+    const links = [...html.matchAll(/<link[^>]*rel="icon"[^>]*>/g)].map((m) => ({
+      href: (m[0].match(/href="([^"]+)"/) ?? ["", ""])[1],
+      media: (m[0].match(/media="([^"]*)"/) ?? ["", ""])[1],
+    }));
+    const plain = links.filter((l) => l.media === "");
+    assertEquals(
+      plain.length,
+      1,
+      page + " declares " + plain.length + " plain <link rel=icon>, not one",
+    );
+    assertEquals(
+      plain[0].href,
+      MARK,
+      page + " names " + plain[0].href + " as its plain icon, not " + MARK,
+    );
+    // THE RULE THAT NEEDS SAYING: a scheme-scoped icon is an EXTRA, never instead. A page that declared
+    // only the dark variant would have NO icon on a light strip.
+    assertEquals(
+      links[0].media,
+      "",
+      page +
+        " puts a scheme-scoped icon FIRST: the plain one is what a browser that honours none of " +
+        "the media queries uses",
+    );
+    assertEquals(
+      links.filter((l) => l.media !== "").map((l) => l.media).sort(),
+      ["(prefers-color-scheme: dark)", "(prefers-color-scheme: light)"],
+      page + " must name one fixed-ink icon per scheme",
+    );
+    // AND THE FILES ARE IN THE DEPLOY: the account page asks for these by absolute path and the origin
+    // is this snapshot, so a variant missing from dist is a tab with no icon on one scheme.
+    for (const { href } of links) {
+      const there = await Deno.stat(new URL(href, DIST)).then(() => true, () => false);
+      assert(there, page + " names " + href + ", which the deploy does not carry");
+    }
   }
-});
-
-Deno.test("the build cannot paint a background behind the mark", async () => {
-  // THE ONE LINE THIS WHOLE FILE EXISTS FOR. `ICON_TILE = "#ffffff"` was in landing/build.ts, and the
-  // only thing that could have caught it before the screenshot was a test that read the pixels. This
-  // is the cheap half, kept because it fails at the SOURCE - before a raster is even drawn - with the
-  // name of the constant that must not come back.
-  const build = await Deno.readTextFile(new URL("../landing/build.ts", import.meta.url));
-  assert(
-    !build.includes("ICON_TILE"),
-    "landing/build.ts has an ICON_TILE again: a tile behind the mark is the white square",
-  );
-  assert(
-    build.includes("background:transparent"),
-    "landing/build.ts no longer paints the icon page transparent",
-  );
-  assert(
-    build.includes("Emulation.setDefaultBackgroundColorOverride"),
-    "landing/build.ts lost the CDP call that makes Chrome capture a transparent page",
-  );
 });
 
 Deno.test("loomd's own tab icon is the same drawing, with nothing behind it", () => {
@@ -208,5 +376,5 @@ Deno.test("no superseded raster is left in the deploy", async () => {
   }
   const icons: string[] = [];
   for await (const entry of Deno.readDir(new URL("icons/", DIST))) icons.push(entry.name);
-  assertEquals(icons.sort(), [MARK.slice("icons/".length)]);
+  assertEquals(icons.sort(), [MARK, ...VARIANTS].map((p) => p.slice("icons/".length)).sort());
 });
