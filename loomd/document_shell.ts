@@ -1,0 +1,51 @@
+/**
+ * ONE HEAD, FOUR PAGES. `home_page.ts`, `settings_page.ts`, `web_page_html.ts` and `auth.ts` each build
+ * a whole document, and until now each built its own head: three of them as byte-identical copies and
+ * the fourth (`auth.ts`) as a near copy that had drifted twice - no `lang`, no `interactive-widget`.
+ *
+ * `brand_icon.ts` already says what this is for, at the constant that names the icon:
+ *   "there are FOUR heads ... a page that forgot them would still WORK ... so the miss would be
+ *    INVISIBLE rather than loud ... There is no head CONSTRUCTOR to hang it on."
+ * This is that constructor. It exists so a change to the head (a `color-scheme`, a new meta, the icon)
+ * is ONE edit, and so a page cannot have a viewport tag the others do not.
+ *
+ * WHAT IT IS NOT: it does not reach `apps/loom-account`, which is a separate service in a separate
+ * repository and declares its own icons. On 2026-10-16 that page declared an `apple-touch-icon` while
+ * these did too, and the two sets disagreed about WHICH file the tab should use. No constructor here can
+ * cross a repository boundary; what crosses it is a test on each side.
+ *
+ * NOT A LEAF OF `brand_icon.ts`: it imports the icon links from there and nothing imports IT, so the
+ * value-import graph stays acyclic (`tests/import_cycle_test.ts` is the check).
+ */
+import { ICON_LINKS } from "./brand_icon.ts";
+
+/**
+ * The document every loomd page is: one doctype, one html element with a language, one head carrying the
+ * charset, the title, the icon links and the viewport, then the page's own stylesheet and its body.
+ *
+ * `lang` IS HERE, AND IT WAS NOT ON ONE OF THEM. `auth.ts` wrote `<html lang="en">` and the other three
+ * wrote `<html>`. English is what every one of these pages is written in, so the attribute is right and
+ * its absence was the defect. `tests/document_shell_test.ts` asserts the four agree.
+ *
+ * `interactive-widget=resizes-content` IS HERE FOR THE SAME REASON: `auth.ts` was the page without it,
+ * so the pairing page was the one page whose input bar the phone keyboard could push off the screen.
+ * The comment that used to explain it lived in `web_page_html.ts`; it belongs on the one tag now, and it
+ * is repeated below because this file is where a reader meets the tag.
+ */
+/**
+ * THE HEAD, ON ITS OWN. A page that can hand its whole body over uses `documentShell`; a page whose
+ * body is a large template that already exists (`auth.ts`, the pairing door) uses this and keeps its
+ * own `<style>` where it is. Either way there is ONE head, and it is the one below.
+ */
+export const head = (title: string): string =>
+  `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>${title}</title>
+${ICON_LINKS}
+<!-- Without this a phone lays the page out at ~980 CSS pixels and then zooms out: the fixed input bar and
+     the panel become unreadable. interactive-widget keeps the log visible when the keyboard comes up
+     instead of the bar being pushed under it. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">`;
+
+export const documentShell = (o: { title: string; css: string; body: string }): string =>
+  head(o.title) +
+  `<style>\n${o.css}</style></head><body>\n${o.body}</body></html>`;

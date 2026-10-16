@@ -16,18 +16,12 @@
 // literal, and a stray backtick ends the string and makes everything after it unparseable - and because this
 // form belongs to a page of its own rather than to markup two other pages also carry.
 import { panelHtml, SHELL_CSS } from "./web.ts";
-import { ICON_LINKS, menuMark } from "./brand_icon.ts";
+import { menuMark } from "./brand_icon.ts";
+import { documentShell } from "./document_shell.ts";
 
 /** One head, one body - the same head `home_page.ts` writes, so a viewport tag cannot exist on one page
  *  and not another. */
-const shell = (title: string, body: string) =>
-  `<!doctype html>
-<html><head><meta charset="utf-8"><title>${title}</title>
-${ICON_LINKS}
-<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
-<style>
-${SHELL_CSS}</style></head><body>
-${body}</body></html>`;
+const shell = (title: string, body: string) => documentShell({ title, css: SHELL_CSS, body });
 
 /**
  * THE SETTINGS PAGE: the model, the machine's own control under it, and the sidebar beside it like every

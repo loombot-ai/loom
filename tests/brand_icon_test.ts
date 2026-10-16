@@ -150,14 +150,23 @@ Deno.test("the encoding is the cheaper of the two, and this is what keeps it tha
   );
   assert(
     ICON_LINKS.length < 650,
-    "and both head lines together stay under 650: " + ICON_LINKS.length,
+    "and the head line stays under 650: " + ICON_LINKS.length,
   );
   assertEquals(link.length, 532, "the number the report gives: a <link> of 532 bytes");
 });
 
-Deno.test("the home-screen icon is the landing page's file, and loomd keeps no PNG pipeline of its own", async () => {
-  assertStringIncludes(ICON_LINKS, 'rel="apple-touch-icon"');
-  assertStringIncludes(ICON_LINKS, APPLE_TOUCH_URL);
+Deno.test("the home-screen icon is the landing page's file, loomd declares no apple-touch-icon, and there is no PNG pipeline", async () => {
+  // THE APPLE-TOUCH LINE WAS REMOVED FROM ICON_LINKS ON 2026-10-16, and this is the measurement that did it:
+  // Safari prefers a DECLARED apple-touch-icon for the TAB as well as the home screen, so declaring one made
+  // every loomd page wear that raster instead of the SVG the icon file answers the scheme with. iOS reads
+  // /apple-touch-icon.png at the root BY CONVENTION, so iOS is unaffected. Xiaohu's two-tab screenshot
+  // (2026-10-16) shows BOTH tabs as the tile - which is what a declaration buys.
+  assert(
+    !ICON_LINKS.includes('rel="apple-touch-icon"'),
+    "loomd must not declare an apple-touch-icon: Safari then draws that raster in the tab too",
+  );
+  // The URL constant stays: the landing page still deploys that file, and iOS still reads it by convention.
+  // What must NOT happen is loomd DECLARING it - asserted just above.
   assertEquals(
     APPLE_TOUCH_URL,
     "https://loombot.ai/apple-touch-icon.png",
@@ -178,7 +187,7 @@ Deno.test("the home-screen icon is the landing page's file, and loomd keeps no P
   }
 });
 
-Deno.test("the four heads carry the same two lines, and they carry them from one place", async () => {
+Deno.test("the four heads carry the same icon line, and they carry it from one place", async () => {
   // Four heads, three of them built in their own file and the door's in auth.ts. A page that forgot the icon
   // would still WORK - the browser asks for /favicon.ico by itself and loomd answers its 204 - so the miss
   // would be invisible, which is what this test is for.
@@ -190,11 +199,26 @@ Deno.test("the four heads carry the same two lines, and they carry them from one
   };
   for (const [path, what] of Object.entries(heads)) {
     const src = await read(path);
-    const count = src.split("${ICON_LINKS}").length - 1;
-    assertEquals(count, 1, what + " names the icon lines exactly once");
-    const iconAt = src.indexOf("${ICON_LINKS}");
-    assert(src.indexOf("</head>") > iconAt, what + " interpolates them into its HEAD");
-    assert(iconAt < src.indexOf("<body"), what + " and not into its body");
+    // ONE HEAD, ONE PLACE, AND A TEST THAT SAYS SO. Until 2026-10-16 each of these four built its own head,
+    // three of them as byte-identical copies and the door's as one that had drifted (no `lang`, no
+    // `interactive-widget`). They now BUILD it through `document_shell.ts`, so what is asserted here changed
+    // with them: the page must NOT name the icon itself and must NOT carry a charset of its own - both of
+    // those would mean it had grown a head back. `tests/document_shell_test.ts` is the other half of this:
+    // it searches the whole of loomd/ for a stray <meta charset. Two tests, one rule.
+    assert(
+      src.includes("documentShell(") || src.includes("head("),
+      what + " no longer builds its head through document_shell.ts",
+    );
+    assertEquals(
+      src.includes("${ICON_LINKS}"),
+      false,
+      what + " names the icon lines itself again: the head is document_shell.ts's to write",
+    );
+    assertEquals(
+      src.includes("<meta charset"),
+      false,
+      what + " writes a head of its own again",
+    );
   }
 });
 

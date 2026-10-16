@@ -16,7 +16,8 @@
 // directory is: a page source is a template literal, and a stray backtick or interpolation ends the string
 // and makes everything after it unparseable. The big literal is the LAST thing in the file.
 import { panelHtml, SHELL_CSS } from "./web.ts";
-import { ICON_LINKS, menuMark, navMark } from "./brand_icon.ts";
+import { menuMark, navMark } from "./brand_icon.ts";
+import { documentShell } from "./document_shell.ts";
 // THE ACCOUNT LINE: what this machine is signed in as, and the one control that changes it. Its own small
 // module because the DAEMON fills the same hole in on every request (`page_assets.ts`), and that module may
 // not import this one -- the authored PANEL_JS above would come with it.
@@ -30,14 +31,7 @@ import { ICON_LINKS, menuMark, navMark } from "./brand_icon.ts";
  * One head, one body: with no directory to choose there is one page, and the head lives in one place so a
  * viewport tag cannot exist on one page only.
  */
-const shell = (title: string, body: string) =>
-  `<!doctype html>
-<html><head><meta charset="utf-8"><title>${title}</title>
-${ICON_LINKS}
-<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
-<style>
-${SHELL_CSS}</style></head><body>
-${body}</body></html>`;
+const shell = (title: string, body: string) => documentShell({ title, css: SHELL_CSS, body });
 
 /**
  * The page you get with NO session chosen: `/`, which is the welcome AND the place a session starts.

@@ -8,7 +8,8 @@
 // `loomd/page_assets.ts` turns into a `<script src>`. web.ts re-exports what this file defines.
 import { SHELL_CSS } from "./web_shell_css.ts";
 import { ACCOUNT_SLOT, accountBlock } from "./account_line.ts";
-import { ICON_LINKS, menuMark } from "./brand_icon.ts";
+import { menuMark } from "./brand_icon.ts";
+import { documentShell } from "./document_shell.ts";
 // KATEX IS NOT IN THIS DOCUMENT, and that is the change of 2026-10-14. It used to be interpolated into the
 // script below, as a FILE read by `web_katex_js.ts`: the library and the page's own code rode in ONE URL
 // that a phone fetched again whenever a line of the page changed. It is a file of its own now, built into
@@ -112,17 +113,11 @@ ${accountBlock(ACCOUNT_SLOT)}
 ${openLink}</div></div>`;
 };
 
-export const PAGE = String.raw`<!doctype html>
-<html><head><meta charset="utf-8"><title>loom</title>
-${ICON_LINKS}
-<!-- Without this a phone lays the page out at ~980 CSS pixels and then zooms out: the fixed input bar and the
-     panel become unreadable, which is the whole difference between "works on a phone" and "renders on a
-     phone". interactive-widget keeps the log visible when the keyboard comes up instead of the bar being
-     pushed under it. -->
-<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
-<style>
-${SHELL_CSS}</style></head><body>
-<!-- THE TOP ROW: the list control, the brand, where you are (phone only), and ONE control for the apps. Each control is
+export const PAGE = documentShell({
+  title: "loom",
+  css: SHELL_CSS,
+  body: String
+    .raw`<!-- THE TOP ROW: the list control, the brand, where you are (phone only), and ONE control for the apps. Each control is
      a real button or a real link, labelled for the mouse (title) and for a screen reader (aria-label); the
      page script keeps both in step with the state. -->
 <div id="top">
@@ -251,4 +246,5 @@ ${panelHtml('<a class="open" href="/">new session…</a>')}
      and loomd/page_assets.ts replaces this element with a script src that keeps these attributes.
      tools/page_build.ts REFUSES a document that has a script of its own, so this can only ever be the
      empty one: the panel, the composer and this page's own lines are that module's business. -->
-<script type="module"></script></body></html>`;
+<script type="module"></script></body></html>`,
+});
