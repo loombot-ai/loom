@@ -41,6 +41,9 @@ import {
 import { NO_MODEL_YET } from "../loomd/provider_api.ts";
 import { PANEL_CSS } from "../loomd/web.ts";
 import { PANEL_JS } from "./page_script.ts";
+// THE LOCAL OPENAI-COMPATIBLE ENDPOINT this file verifies an UNSAVED entry against, and the suite's own way of
+// saying 'no request of ours may reach the real service' (tests/bedrock_no_real_aws_test.ts).
+import { fakeOpenAI } from "./fixtures/fake_rejecting_providers.ts";
 import { embedProviderBoot } from "../loomd/page_boot.ts";
 import { AUTH, sessionCookie } from "./authed.ts";
 import { until } from "./poll.ts";
@@ -721,6 +724,8 @@ function runPanel(
   provProtocol(): string | null;
   provName(): string | null;
   provSave(): Promise<void>;
+  /** The verify press on its own: what the button in the form calls. */
+  provVerify(): Promise<void>;
 } {
   // A PAGE WITH ITS STATE ALREADY IN IT, when the caller hands one in: that is byte for byte what the server
   // serves (embedProviderBoot), and it is the only way to test what runs AT LOAD - which is where a machine
@@ -737,7 +742,7 @@ function runPanel(
     js +
       "; return { drawProvider: drawProvider, provState: function () { return provState; }, " +
       "provProtocol: function () { return provProtocol; }, provName: function () { return provName; }, " +
-      "provSave: provSave };",
+      "provSave: provSave, provVerify: provVerify };",
   ) as (
     doc: unknown,
     w: number,
@@ -751,6 +756,7 @@ function runPanel(
     provProtocol(): string | null;
     provName(): string | null;
     provSave(): Promise<void>;
+    provVerify(): Promise<void>;
   };
   // THE CONFIRMATION CAN BE ANSWERED BY THE TEST, because two of this page's controls ask before they act
   // and 'a refused dialog does nothing' is a fact worth asserting rather than assuming. Anything that does not
@@ -2960,4 +2966,376 @@ Deno.test("session model: a spec that cannot resolve comes back as the resolver 
     assertEquals(wrote, false, "a refused choice writes no file at all");
     assertEquals(c.reg.model(id), "big:" + big, "and the session is still on what it was on");
   });
+});
+
+// =====================================================================================================
+// VERIFY IS ABOUT THE FORM, NOT ABOUT THE DEFAULT MODEL (Xiaohu, 2026-10-16).
+//
+// "verify 按钮是有问题的，它 verified 不是当前 edit 的模型，是默认模型。可是它放在那里让人以为是 verify 当前
+// edit 的 config" - the button sits inside the model form, and it reported on whatever the machine ran on. The
+// three cases the form can be in are the three below, and every one of them is a call that named the WRONG
+// entry before this changed: a SAVED entry being edited, a SAVED entry whose edit nobody has saved, and an
+// entry no save has ever written.
+// =====================================================================================================
+
+Deno.test("provider api: VERIFY checks the entry the FORM is showing, not the model that happens to run", async () => {
+  const a = await script("verify-form-a.json", [{ final: "A-ONE" }]);
+  const b = await script("verify-form-b.json", [{ final: "B-ONE" }]);
+  const cScript = await script("verify-form-c.json", [{ final: "C-ONE" }]);
+  await withServer(async (c) => {
+    writeConfig({
+      default: "one",
+      providers: {
+        one: { protocol: "scripted", model: a },
+        two: { protocol: "scripted", model: b },
+      },
+    }, { home: c.home });
+    const file = configPath(c.home)!;
+    const before = await Deno.readTextFile(file);
+
+    // (1) A SAVED ENTRY. The machine runs 'one'; the form is open on 'two'.
+    const saved = await c.req("/provider/verify", { name: "two", protocol: "scripted", model: b });
+    assertEquals(
+      (saved.json as { spec?: string }).spec,
+      "two:" + b,
+      "the spec names the entry the form shows",
+    );
+    assertEquals(
+      (saved.json as { said?: string }).said,
+      "B-ONE",
+      "and THAT entry's model answered",
+    );
+    assertEquals((saved.json as { status?: string }).status, "verified");
+
+    // (2) A SAVED ENTRY WITH AN UNSAVED EDIT. The file holds b, the form shows c, and the FORM WINS: verifying
+    // the stored copy under a form that says something else would be the same lie in a new place.
+    const edited = await c.req("/provider/verify", {
+      name: "two",
+      protocol: "scripted",
+      model: cScript,
+    });
+    assertEquals(
+      (edited.json as { said?: string }).said,
+      "C-ONE",
+      "what the form shows is what was called",
+    );
+    assertEquals((edited.json as { spec?: string }).spec, "two:" + cScript);
+    assertEquals(
+      readConfig({ home: c.home }).providers.two.model,
+      b,
+      "and the stored entry did not move",
+    );
+
+    // (3) AN ENTRY THAT IS NOT SAVED AT ALL: its fields exist nowhere but in the form.
+    const fresh = await c.req("/provider/verify", {
+      name: "three",
+      protocol: "scripted",
+      model: cScript,
+    });
+    assertEquals((fresh.json as { said?: string }).said, "C-ONE");
+    assertEquals(
+      (fresh.json as { spec?: string }).spec,
+      "three:" + cScript,
+      "the name box names the spec",
+    );
+
+    // (4) AN EMPTY NAME BOX IS NOT A REFUSAL - 'check these fields before I name it' is a real thing to do -
+    // and the protocol is then what a spec can begin with.
+    const anon = await c.req("/provider/verify", { protocol: "scripted", model: cScript });
+    assertEquals((anon.json as { spec?: string }).spec, "scripted:" + cScript);
+    assertEquals((anon.json as { said?: string }).said, "C-ONE");
+
+    // NOT ONE OF THOSE PRESSES WROTE ANYTHING: a check is not a save, and a draft is not a config.
+    assertEquals(await Deno.readTextFile(file), before, "verify wrote to the config file");
+    assertEquals(Object.keys(readConfig({ home: c.home }).providers).sort(), ["one", "two"]);
+    assertEquals(readConfig({ home: c.home }).default, "one", "and the default is where it was");
+
+    // (5) THE DOOR THAT WAS ALREADY OPEN: no form means 'what would a new session run on'. An EMPTY OBJECT is
+    // not a form either, so a caller that sends one is answered the way it was before this changed.
+    const nothing = await c.req("/provider/verify", {});
+    assertEquals((nothing.json as { said?: string }).said, "A-ONE");
+    assertEquals((nothing.json as { spec?: string }).spec, "one:" + a);
+
+    // (6) A FORM THAT SHOWS NO MODEL IS REFUSED RATHER THAN GUESSED AT, in the save's own words: verifying an
+    // entry with no model as something else would be exactly the mistake this round is about.
+    const noModel = await c.req("/provider/verify", {
+      name: "two",
+      protocol: "scripted",
+      model: "",
+    });
+    assertEquals(noModel.status, 400);
+    assertEquals((noModel.json as { status?: string }).status, "unverified");
+    assertStringIncludes(String((noModel.json as { reason?: string }).reason), "model is required");
+  });
+});
+
+Deno.test("provider api: a bedrock entry in the form is answered by the CHAIN CHECK, with no model call", async () => {
+  // BEDROCK HAS NOTHING TO TYPE (DECIDED 5): what 'does this work' means for it is whether the AWS chain
+  // resolves, and that is not a model call. The default here is a SCRIPTED entry, so a verify that reached a
+  // provider would come back with that script's words and no chain lines at all - which is what it did when
+  // the route ignored the form.
+  const a = await script("verify-bedrock-a.json", [{ final: "A-ONE" }]);
+  await withServer(async (c) => {
+    writeConfig({
+      default: "one",
+      providers: { one: { protocol: "scripted", model: a } },
+    }, { home: c.home });
+    const got = await c.req("/provider/verify", {
+      name: "aws",
+      protocol: "bedrock",
+      model: "us.anthropic.claude-haiku-4-5",
+    });
+    const body = got.json as { spec?: string; said?: string; lines?: string[] };
+    assertEquals(
+      body.spec,
+      "aws:us.anthropic.claude-haiku-4-5",
+      "the form's entry is what was checked",
+    );
+    assertEquals(body.said, undefined, "a bedrock verify never carries a model's words");
+    assert(
+      Array.isArray(body.lines) && body.lines.length > 0 && body.lines[0].includes("region"),
+      "the chain check is what answers: " + JSON.stringify(body.lines),
+    );
+    // WHETHER it resolves is this machine's business; that it is the CHAIN that answered is the route's, and
+    // the answer carries the diagnostics either way (the line is 'chain resolves' or 'chain does NOT
+    // resolve: ...').
+    assert(
+      body.lines!.join(" ").includes("chain"),
+      "the chain check says what it found: " + JSON.stringify(body.lines),
+    );
+  });
+});
+
+Deno.test("provider api: verify on an entry that is NOT SAVED calls the FORM's endpoint and writes nothing", async () => {
+  // THE SECOND DECISION OF THE FIX: an entry no save has written has no endpoint and no key variable anywhere
+  // but the form, so the form's are what the call is built from. TWO SERVERS, so 'which one was called' is a
+  // fact and not an inference: the endpoint the MACHINE runs on must stay silent while the form's answers.
+  const runningOn = fakeOpenAI(() => undefined);
+  const inTheForm = fakeOpenAI(() => undefined);
+  try {
+    await withServer(async (c) => {
+      writeConfig({
+        default: "one",
+        providers: { one: { protocol: "openai", model: "model-one", baseUrl: runningOn.url } },
+      }, { home: c.home });
+      const before = await Deno.readTextFile(configPath(c.home)!);
+
+      const got = await c.req("/provider/verify", {
+        name: "two",
+        protocol: "openai",
+        model: "model-two",
+        baseUrl: inTheForm.url,
+        keyEnv: "VERIFY_FORM_KEY",
+      });
+      assertEquals(inTheForm.bodies.length, 1, "the form's own endpoint is what answered");
+      assertEquals(
+        runningOn.bodies.length,
+        0,
+        "and the endpoint the machine runs on was never called",
+      );
+      assertEquals(inTheForm.bodies[0].model, "model-two", "with the model the form shows");
+      assertEquals((got.json as { status?: string }).status, "verified");
+      assertEquals(
+        (got.json as { spec?: string }).spec,
+        "two:model-two@" + inTheForm.url,
+        "and the answer says which model and endpoint were used",
+      );
+      // NOTHING WAS WRITTEN: no entry, and not one byte of the file.
+      assertEquals(await Deno.readTextFile(configPath(c.home)!), before, "verify wrote the config");
+      assertEquals(readConfig({ home: c.home }).providers.two, undefined, "and saved no entry");
+      assertEquals(readConfig({ home: c.home }).default, "one", "and moved no default");
+    });
+  } finally {
+    await runningOn.close();
+    await inTheForm.close();
+  }
+});
+
+Deno.test("provider api: verify keeps the KEY rules — a missing key refuses, and a failure is scrubbed", async () => {
+  // THE TWO THINGS THE VERIFY OWED BEFORE THIS CHANGE AND STILL OWES. (a) An entry that cannot authenticate
+  // is refused BEFORE a turn, in the adapter's own words - the person is told what is missing rather than
+  // being handed a provider's 401. (b) A failure message that repeats the key is SCRUBBED, because it goes
+  // onto a web page; a body echoing the Authorization header is a real thing a provider does, so the server
+  // below IS that provider.
+  const keyVar = "VERIFY_ECHO_KEY";
+  const savedKey = Deno.env.get(keyVar);
+  const anthropicKey = Deno.env.get("ANTHROPIC_API_KEY");
+  const echo = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen: () => {} }, (req) => {
+    const authorization = req.headers.get("authorization") ?? "";
+    return Promise.resolve(
+      new Response(
+        JSON.stringify({
+          error: {
+            message: "that key is not valid: " + authorization,
+            type: "invalid_request_error",
+            param: null,
+            code: null,
+          },
+        }),
+        { status: 401, headers: { "content-type": "application/json" } },
+      ),
+    );
+  });
+  try {
+    Deno.env.set(keyVar, SECRET);
+    const echoUrl = "http://127.0.0.1:" + (echo.addr as Deno.NetAddr).port + "/v1";
+    await withServer(async (c) => {
+      // (a) NO KEY ANYWHERE AND NO PROXY ENDPOINT. Asked only where it can be asked: on a machine that HAS
+      // ANTHROPIC_API_KEY in this process the provider would be built against the real service, and a test
+      // may not make that call to prove a sentence - so there the same entry gets a DEAD LOOPBACK endpoint,
+      // and what is asserted either way is the half that always holds: it is not 'verified', it says why, and
+      // no key is in the answer.
+      const missing = await c.req("/provider/verify", {
+        name: "two",
+        protocol: "anthropic",
+        model: "claude-x",
+        ...(anthropicKey === undefined ? {} : { baseUrl: "http://127.0.0.1:1" }),
+      });
+      assertEquals(
+        (missing.json as { status?: string }).status,
+        "unverified",
+        "a form with no key in reach is never 'verified'",
+      );
+      const why = String((missing.json as { reason?: string }).reason);
+      assert(why.length > 0, "and the refusal says why: " + missing.body);
+      if (anthropicKey === undefined) {
+        assertStringIncludes(why, "ANTHROPIC_API_KEY is not set", "in the adapter's own words");
+      }
+      assert(!why.includes(SECRET), "and nothing in it is a key: " + why);
+
+      // (b) THE PROVIDER THAT ECHOES THE KEY BACK. The entry's keyEnv names the variable holding the secret,
+      // so the value really does travel - and the sentence that comes back may not carry it.
+      const scrubbed = await c.req("/provider/verify", {
+        name: "two",
+        protocol: "openai",
+        model: "m",
+        baseUrl: echoUrl,
+        keyEnv: keyVar,
+      });
+      assertEquals((scrubbed.json as { status?: string }).status, "unverified");
+      const echoed = String((scrubbed.json as { reason?: string }).reason);
+      assertStringIncludes(echoed, "[redacted]", "the key was not taken out of the answer");
+      assert(!echoed.includes(SECRET), "the key travelled into the answer: " + echoed);
+    });
+  } finally {
+    await echo.shutdown();
+    if (savedKey === undefined) Deno.env.delete(keyVar);
+    else Deno.env.set(keyVar, savedKey);
+  }
+});
+
+Deno.test("panel + api: the verify button reports WHAT THE FORM SHOWS, and names the model it checked", async () => {
+  // THE BUTTON ITSELF, driven the way a person drives it: 'edit' a row, press verify, read the line. The
+  // label is half the fix - a result attributed to the wrong entry is what went wrong, and the answer now
+  // carries the spec so the page can say whose it is.
+  const a = await script("verify-btn-a.json", [{ final: "A-ONE" }]);
+  const b = await script("verify-btn-b.json", [{ final: "B-ONE" }]);
+  const cScript = await script("verify-btn-c.json", [{ final: "C-ONE" }]);
+  const inTheForm = fakeOpenAI(() => undefined);
+  try {
+    await withServer(async (c) => {
+      writeConfig({
+        default: "one",
+        providers: {
+          one: { protocol: "scripted", model: a },
+          two: { protocol: "scripted", model: b },
+        },
+      }, { home: c.home });
+      // THE WIRE IS THE BROWSER'S OWN SHAPE, method included. `c.req` can only say 'a payload' or 'no
+      // payload', and it answers the second with a GET - while 'did this press carry a body at all' is
+      // exactly what changed here, so the rig may not quietly repair it (it did: an earlier version of this
+      // test failed against the old code for the rig's reason instead of the product's).
+      const cookie = await sessionCookie(c.home);
+      const wire = (url: string, init?: { method?: string; body?: string }) =>
+        fetch("http://" + c.base + url, {
+          method: init?.method ?? "GET",
+          headers: {
+            cookie,
+            accept: "application/json",
+            ...(init?.body === undefined ? {} : { "content-type": "application/json" }),
+          },
+          body: init?.body,
+        }).then(async (res) => {
+          let json: unknown = null;
+          try {
+            json = await res.json();
+          } catch {
+            /* a page, or a refusal that is not JSON: the page reads status and reason only */
+          }
+          return {
+            ok: res.ok,
+            status: res.status,
+            json: () => Promise.resolve(json),
+          };
+        });
+      const rig = providerDom();
+      const panel = runPanel(rig, wire);
+      panel.drawProvider((await c.req("/provider")).json);
+      const verifyButton = rig.byId.get("provverify")!;
+      assert(verifyButton.onclick !== undefined, "the button carries no handler at all");
+
+      // (1) 'edit' ON THE ROW THAT IS NOT THE ONE RUNNING, and then the BUTTON ITSELF (not the function
+      // behind it - this is the press, with the form open on 'two').
+      findButton(rig.byId.get("provlist")!.children[1], "edit")!.onclick!();
+      assertEquals(
+        rig.byId.get("provname")!.value,
+        "two",
+        "the form is addressed to the row's own entry",
+      );
+      verifyButton.onclick!();
+      await until(
+        "the answer to be drawn",
+        () => rig.byId.get("provmsg")!.textContent.indexOf("B-ONE") !== -1,
+        () => rig.byId.get("provmsg")!.textContent,
+        { timeoutMs: 5000 },
+      );
+      const saidLine = rig.byId.get("provmsg")!.textContent;
+      assertStringIncludes(
+        saidLine,
+        "two:" + b,
+        "the line names the entry and the model that answered",
+      );
+      assert(
+        saidLine.indexOf("A-ONE") === -1,
+        "the RUNNING model answered a form that was open on another entry: " + saidLine,
+      );
+
+      // (2) THE SAME FORM, EDITED AND NOT SAVED: the draft is what is checked, and the file is not what
+      // answers it.
+      typeInto(rig, "provmodel", cScript);
+      await panel.provVerify();
+      const editedLine = rig.byId.get("provmsg")!.textContent;
+      assertStringIncludes(editedLine, "C-ONE", "the model the form shows is what answered");
+      assertStringIncludes(editedLine, "two:" + cScript, "and it is named");
+      assertEquals(
+        readConfig({ home: c.home }).providers.two.model,
+        b,
+        "the stored entry did not move",
+      );
+
+      // (3) AN ENTRY THAT IS NOT SAVED YET, pointed at an endpoint of its own: the fields on screen ARE the
+      // call, and the config on disk is untouched by the press.
+      rig.byId.get("provadd")!.onclick!();
+      rig.byId.get("provprotocols")!.children.find((k) => k.textContent === "openai")!.onclick!();
+      typeInto(rig, "provurl", inTheForm.url);
+      typeInto(rig, "provmodel", "model-from-the-form");
+      const before = await Deno.readTextFile(configPath(c.home)!);
+      await panel.provVerify();
+      assertEquals(inTheForm.bodies.length, 1, "the form's own endpoint is what answered");
+      assertEquals(inTheForm.bodies[0].model, "model-from-the-form", "with the model on screen");
+      assertStringIncludes(
+        rig.byId.get("provmsg")!.textContent,
+        "model-from-the-form",
+        "named in the line",
+      );
+      assertEquals(await Deno.readTextFile(configPath(c.home)!), before, "verify wrote the config");
+      assertEquals(
+        Object.keys(readConfig({ home: c.home }).providers).sort(),
+        ["one", "two"],
+        "and saved no entry",
+      );
+    });
+  } finally {
+    await inTheForm.close();
+  }
 });

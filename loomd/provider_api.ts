@@ -74,7 +74,7 @@ import {
   specString,
   writeConfig,
 } from "../loom/providers/config.ts";
-import { makeProvider } from "../loom/providers/factory.ts";
+import { makeProviderFrom } from "../loom/providers/factory.ts";
 // THE ENDPOINT AND THE KEY VARIABLE OF EACH PROTOCOL COME THROUGH `config.ts` (`PROTOCOL_INFO`), which
 // takes both from the adapter that runs the session: the form states them as PLACEHOLDERS and never writes
 // them into an entry, so the ONE thing a second copy here could do is make the page and a terminal answer
@@ -214,10 +214,14 @@ interface VerifyResult {
 interface ProviderApiOpts {
   home: HomeArg;
   /**
-   * The live call behind 'verified'. A TEST SEAM and nothing else: omitted, it is the real `makeProvider`
-   * plus one generate, which is what the product does.
+   * The live call behind 'verified'. A TEST SEAM and nothing else: omitted, it is the real
+   * `makeProviderFrom` plus one generate, which is what the product does.
+   *
+   * IT TAKES THE ENTRY AND NOT ONLY THE SPEC, because the thing being verified may be an entry that is not
+   * in the file at all: a form's draft has no name for the registry to look up (`factory.ts`
+   * `makeProviderFrom`).
    */
-  verify?: (spec: string) => Promise<VerifyResult>;
+  verify?: (spec: string, entry: ProviderEntry) => Promise<VerifyResult>;
 }
 
 /** The route handler, plus the one projection the served page embeds as its first paint. */
@@ -338,6 +342,68 @@ function entryOf(spec: string, config: LoomConfig): ProviderEntry | undefined {
   return config.providers[specName(spec)];
 }
 
+/**
+ * WHAT A VERIFY PRESS IS ABOUT, READ OFF THE FORM RATHER THAN OFF THE FILE.
+ *
+ * THREE RULES, and each is a decision rather than a convenience:
+ *
+ *   1. THE ENTRY THE FORM IS ADDRESSED TO IS THE ONE VERIFIED. `name` is the name box, which is what a save
+ *      addresses too — so pressing verify on a row's own 'edit' checks THAT row, and a machine whose default
+ *      is some other model is not what answers.
+ *   2. WHAT THE FORM SHOWS WINS OVER WHAT IS STORED. The body's fields are laid over the stored entry, so an
+ *      edit nobody has saved is verified AS EDITED (verifying the stored copy under a form that says
+ *      something else is the same lie in a new place) — while a field the form does not show, bedrock's
+ *      `region` and `profile` for instance, which the page only reads back, survives from the entry.
+ *   3. AN ENTRY THAT IS NOT SAVED IS STILL VERIFIED, from the form alone: its endpoint and the variable its
+ *      key lives in exist nowhere else yet. NOTHING IS WRITTEN — the entry is built here, in memory, and this
+ *      is the one function in this module a route may call with no write behind it.
+ *
+ * THE FIELDS ARE THE SAVE'S, READ THE SAVE'S WAY: a field the body does not mention KEEPS what the entry had,
+ * and one it sends EMPTY clears it (`text` answers undefined for ''). The two NUMBERS are deliberately not
+ * read: they change nothing about whether a request is answered (the verify call carries its own cap), and a
+ * bad number is the SAVE's refusal to make rather than this one's.
+ */
+function formEntry(
+  body: Record<string, unknown>,
+  config: LoomConfig,
+): { ok: true; spec: string; entry: ProviderEntry } | { ok: false; reason: string } {
+  const typed = text(body.name);
+  const stored = typed ? config.providers[typed] : undefined;
+  const protocol = text(body.protocol) ?? stored?.protocol;
+  if (!protocol) {
+    return { ok: false, reason: "protocol is required: one of " + PROVIDER_PROTOCOLS.join(", ") };
+  }
+  if (!(PROVIDER_PROTOCOLS as readonly string[]).includes(protocol)) {
+    return {
+      ok: false,
+      reason: JSON.stringify(protocol) + " is not a provider protocol - one of " +
+        PROVIDER_PROTOCOLS.join(", "),
+    };
+  }
+  const entry: ProviderEntry = stored ? { ...stored } : { protocol: protocol as ProviderProtocol };
+  entry.protocol = protocol as ProviderProtocol;
+  for (const field of ["baseUrl", "keyEnv"] as const) {
+    if (!(field in body)) continue;
+    const value = text(body[field]);
+    if (value === undefined) delete entry[field];
+    else entry[field] = value;
+  }
+  const model = "model" in body ? text(body.model) : entry.model;
+  if (!model) {
+    return {
+      ok: false,
+      reason:
+        "model is required: the name the provider is called with (for scripted:, the path to its " +
+        "script)",
+    };
+  }
+  entry.model = model;
+  // THE NAME THE SPEC CARRIES, and an EMPTY name box is not a refusal: 'check these fields before I name it'
+  // is a real thing to do, and a spec has to begin with something. The protocol is what a session with no
+  // entry spells it as, and it is the only honest name available here.
+  return { ok: true, spec: callSpec(typed ?? protocol, entry), entry };
+}
+
 /** The adapter a spec resolves to: the entry's `protocol`, or the protocol the name IS. */
 function protocolOf(spec: string, config: LoomConfig): ProviderProtocol | undefined {
   const stored = entryOf(spec, config);
@@ -367,9 +433,16 @@ function redact(text: string | undefined, secret: string | undefined): string | 
  * a bonus to show. Nothing here inspects them for a magic string - a provider is not asked to prove itself,
  * it is asked to answer.
  */
-async function liveCall(spec: string): Promise<VerifyResult> {
+async function liveCall(spec: string, entry: ProviderEntry): Promise<VerifyResult> {
   try {
-    const provider = await makeProvider(spec, VERIFY_OUTPUT_TOKENS);
+    // **THE ENTRY AND NOT THE REGISTRY**: `makeProvider` looks the name up in the process-wide config, which
+    // is the file as loomd last loaded it — and what a verify press is about may be a form showing something
+    // the file does not say, or an entry the file does not hold yet.
+    const provider = await makeProviderFrom(
+      { ...entry, name: specName(spec) },
+      spec,
+      VERIFY_OUTPUT_TOKENS,
+    );
     const turn = await provider.generate([{ role: "user", content: "ping" }], [], {
       signal: AbortSignal.timeout(VERIFY_MS),
     });
@@ -415,7 +488,7 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
       const ok = line.includes("chain resolves");
       r = { ok, lines: [line], reason: ok ? undefined : line };
     } else {
-      r = await verifyOne(spec);
+      r = await verifyOne(spec, entry);
     }
     return { ...r, reason: redact(r.reason, secret), said: redact(r.said, secret) };
   }
@@ -620,19 +693,46 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
   // -------------------------------------------------------------------------------------------------
   // POST /provider/verify - the call both writes end with, on its own
   // -------------------------------------------------------------------------------------------------
-  async function verifyRoute(): Promise<Response> {
+  /**
+   * **THE BUTTON SITS INSIDE THE FORM, SO THE FORM IS WHAT IT VERIFIES** (Xiaohu, 2026-10-16).
+   *
+   * It used to take the running model and nothing else: `running(config)` is the file's default, so a form
+   * open on entry B answered about entry A — and the page drew the answer without saying whose it was, which
+   * made the result look like it was about the entry on screen. The placement was a promise this route could
+   * not keep.
+   *
+   * WHERE THE SUBJECT COMES FROM, when the request carries one: the page sends the fields it is SHOWING, and
+   * `formEntry` above says what that means for a saved entry, an unsaved edit, and an entry no save has ever
+   * written. THIS ROUTE WRITES NOTHING either way — it is the one route here that answers about a config
+   * rather than changing one, so pressing verify cannot save, and a draft is not a write.
+   *
+   * NO BODY IS THE DOOR THAT WAS ALREADY OPEN — 'what would a new session run on' — kept for the callers that
+   * used it. An empty object is not a form and takes the same door.
+   */
+  async function verifyRoute(req: Request): Promise<Response> {
     const picked = read();
     if ("error" in picked) return bad(picked.error);
-    const now = running(picked.config);
-    if (!now.ok) {
-      return Response.json(
-        { ok: false, status: "unverified", reason: now.message, state: state() },
-        { status: 400 },
-      );
+    const config = picked.config;
+    const raw = await jsonBody(req);
+    const form = raw && Object.keys(raw).length ? raw : null;
+    /** A REFUSAL: nothing was called, so there is no `spec` to attribute an answer to — only the reason. */
+    const refused = (reason: string) =>
+      Response.json({ ok: false, status: "unverified", reason, state: state() }, { status: 400 });
+
+    let spec: string;
+    let entry: ProviderEntry;
+    if (form) {
+      const asked = formEntry(form, config);
+      if (!asked.ok) return refused(asked.reason);
+      spec = asked.spec;
+      entry = asked.entry;
+    } else {
+      const now = running(config);
+      if (!now.ok) return refused(now.message);
+      spec = now.spec;
+      entry = entryOf(spec, config) ??
+        { protocol: protocolOf(spec, config) ?? "scripted" } as ProviderEntry;
     }
-    const spec = now.spec;
-    const entry = entryOf(spec, picked.config) ??
-      { protocol: protocolOf(spec, picked.config) ?? "scripted" } as ProviderEntry;
     const v = await answer(spec, entry);
     return Response.json({
       ok: v.ok,
@@ -640,6 +740,8 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
       reason: v.reason,
       said: v.said,
       lines: v.lines,
+      // **WHICH MODEL ANSWERED IS PART OF THE ANSWER**: the page draws this beside the word, so a result
+      // cannot be read as being about an entry it was not about.
       spec,
       state: state(),
     });
@@ -768,7 +870,7 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
     if (p === "/provider/key" && req.method === "POST") return await writeKey(req);
     if (p === "/provider/default" && req.method === "POST") return await setDefault(req);
     if (p === "/provider/delete" && req.method === "POST") return await remove(req);
-    if (p === "/provider/verify" && req.method === "POST") return await verifyRoute();
+    if (p === "/provider/verify" && req.method === "POST") return await verifyRoute(req);
     if (
       p === "/provider" || p === "/provider/key" || p === "/provider/delete" ||
       p === "/provider/default" || p === "/provider/verify"
