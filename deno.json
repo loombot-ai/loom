@@ -61,6 +61,7 @@
       "loom/library/file-viewer/page/codemirror.js",
       "relay/peer/page.js",
       "relay/peer/noble.js",
+      "relay/worker/assets/d/sw.js",
       "relay/worker/assets/__loom/sw.js",
       "relay/worker/assets/index.html",
       "loomd/page_assets.json",
@@ -70,6 +71,7 @@
   },
   "lint": {
     "exclude": [
+      "relay/worker/assets/d/sw.js",
       "loom/library/file-viewer/page/codemirror.js",
       "relay/peer/page.js",
       "relay/peer/noble.js",

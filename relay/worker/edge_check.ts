@@ -570,7 +570,7 @@ try {
       "mode=" + probe.mode + " destination=" + probe.destination,
     );
 
-    const version = await push(fetchEvent, BASE + "/d/" + ID + "/version");
+    const version = await push(fetchEvent, BASE + "/version");
     const versionBody = version.response === null ? "" : await version.response.text();
     let contract: { protocol?: unknown; capabilities?: unknown } = {};
     try {
@@ -601,7 +601,7 @@ try {
       JSON.stringify(targets),
     );
 
-    const page = await push(fetchEvent, BASE + "/d/" + ID + "/a/s1", {
+    const page = await push(fetchEvent, BASE + "/a/s1", {
       mode: "navigate",
       destination: "document",
     });
@@ -627,7 +627,7 @@ try {
     windowUrl = BASE + "/";
 
     windowOpen = false;
-    const orphan = await push(fetchEvent, BASE + "/d/" + ID + "/version");
+    const orphan = await push(fetchEvent, BASE + "/version");
     const orphanBody = orphan.response === null ? "" : await orphan.response.text();
     check(
       "a device with no window holding its tunnel is a 503 WITH A SENTENCE",
@@ -671,7 +671,7 @@ try {
     line(
       "KEPT RUNNING: relay " + BASE + ", loomd " + LOOMD_PORT + ", HOME " + HOME + ", device " + ID,
     );
-    line("  the client's own page: " + BASE + "/d/" + ID + "/");
+    line("  the client's own page: " + BASE + "/");
     line(
       "  the credential a browser needs (no account here; it expires in " +
         Math.round(LEASE_MS / 60_000) + " minutes): " + credential,

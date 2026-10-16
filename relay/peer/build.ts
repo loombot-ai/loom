@@ -41,6 +41,16 @@ export const WORKER_ENTRY = join(HERE, "sw.ts");
 export const WORKER_OUT = join(HERE, "..", "worker", "assets", "d", "sw.js");
 
 /**
+ * THE SUPERSEDED SHELL'S COPY OF THE SAME BUNDLE, refreshed so the tree has no stale artifact in it.
+ *
+ * NOTHING REACHES IT (`run_worker_first = true` in `wrangler.toml` sends every path to the Worker first,
+ * `remote.ts` `SW_ASSET` reads this bundle out of `assets/d/sw.js`), and `wrangler.toml` says why it is
+ * still here: removing the old shell's files is a separate step. It is written because a build output that
+ * only SOMETIMES gets rebuilt is the one thing a reader cannot tell from a current one.
+ */
+export const LEGACY_WORKER_OUT = join(HERE, "..", "worker", "assets", "__loom", "sw.js");
+
+/**
  * THE TUNNEL'S CRYPTO, FLATTENED FOR THE CLIENT'S OWN BROWSER BUILD.
  *
  * `peer_crypto.ts` imports three BARE specifiers, and the two builds that reach it resolve them in
@@ -159,10 +169,12 @@ if (import.meta.main) {
     const noble = await renderNoble(scratch);
     await Deno.writeTextFile(OUT, built.page);
     await Deno.writeTextFile(WORKER_OUT, built.worker);
+    await Deno.writeTextFile(LEGACY_WORKER_OUT, built.worker);
     await Deno.writeTextFile(NOBLE_OUT, noble);
     console.log("relay/peer/page.js: " + built.page.length + " bytes, build " + built.id);
     console.log(
-      "relay/worker/assets/__loom/sw.js: " + built.worker.length + " bytes, build " + built.id,
+      "relay/worker/assets/d/sw.js: " + built.worker.length + " bytes, build " + built.id +
+        " (the script served at /__loom/sw.js; the same bytes in assets/__loom/sw.js)",
     );
     console.log("relay/peer/noble.js: " + noble.length + " bytes (the client build's crypto)");
   } finally {

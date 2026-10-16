@@ -1,19 +1,23 @@
-/* loom-relay-page-bundle build=5dee21cd73902c2d - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
+/* loom-relay-page-bundle build=d15b5322345bc472 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
 (() => {
   // relay/peer/build_id.ts
-  var WORKER_BUILD = "5dee21cd73902c2d";
+  var WORKER_BUILD = "d15b5322345bc472";
 
   // relay/peer/sw.ts
   var scope = self;
   scope.addEventListener("message", (event) => {
     const port = event.ports[0];
-    if (event.data?.t === "build?" && port !== void 0) {
-      port.postMessage({
-        t: "build",
-        id: WORKER_BUILD
-      });
-    }
+    if (port === void 0) return;
+    if (event.data?.t === "build?") port.postMessage({
+      t: "build",
+      id: WORKER_BUILD
+    });
+    if (event.data?.t === "wire?") port.postMessage({
+      t: "wire",
+      wire: WIRE
+    });
   });
+  var WIRE = 1;
   var HOLD_MS = 1500;
   var HEAD_MS = 45e3;
   var FORWARDED = [
@@ -23,6 +27,19 @@
     "if-none-match",
     "if-modified-since"
   ];
+  function deviceInPath(pathname) {
+    if (!pathname.startsWith("/d/")) return null;
+    const rest = pathname.slice(3);
+    const cut = rest.indexOf("/");
+    const id = cut === -1 ? rest : rest.slice(0, cut);
+    return id === "" ? null : id;
+  }
+  function pathBelowDevice(pathname) {
+    const device = deviceInPath(pathname);
+    if (device === null) return pathname;
+    const rest = pathname.slice(3 + device.length);
+    return rest === "" ? "/" : rest;
+  }
   function isRelayPath(pathname) {
     return pathname === "/" || pathname === "/index.html" || pathname.startsWith("/__loom/") || pathname.startsWith("/d/");
   }
@@ -32,6 +49,7 @@
     if (url.pathname === "/" || url.pathname === "/index.html") {
       return !(request.mode === "navigate" && request.destination === "document");
     }
+    if (deviceInPath(url.pathname) !== null) return true;
     if (isRelayPath(url.pathname)) return false;
     return !(request.mode === "navigate" && request.destination === "document");
   }
@@ -42,7 +60,7 @@
     if (!goesToTunnel(request, scope.location.origin)) return;
     event.respondWith(viaTunnel(event));
   });
-  async function findHolder() {
+  async function findHolder(device) {
     const windows = await scope.clients.matchAll({
       type: "window",
       includeUncontrolled: true
@@ -64,7 +82,9 @@
         };
         window.postMessage({
           t: "hold?",
-          build: WORKER_BUILD
+          build: WORKER_BUILD,
+          wire: WIRE,
+          device
         }, [
           channel.port2
         ]);
@@ -82,7 +102,8 @@
     const body = request.method === "GET" || request.method === "HEAD" ? null : await request.arrayBuffer();
     const destination = request.destination;
     const framed = destination === "iframe" || destination === "frame";
-    const port = await findHolder();
+    const device = deviceInPath(url.pathname);
+    const port = await findHolder(device);
     if (port === null) {
       return new Response("No open tab of this site holds the tunnel to your computer, so " + url.pathname + " cannot be loaded.", {
         status: 503,
@@ -94,7 +115,7 @@
     return answered(port, {
       t: "req",
       method: request.method,
-      target: url.pathname + url.search,
+      target: pathBelowDevice(url.pathname) + url.search,
       headers,
       body,
       dest: destination

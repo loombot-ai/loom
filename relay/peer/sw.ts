@@ -16,8 +16,9 @@
 // transferred ArrayBuffers):
 //
 //   page -> worker          {t:"build?"}  with a port: the worker answers {t:"build", id} - which build it is
-//   worker -> every window  {t:"hold?", build}  with one port each; a window of the SAME build that holds a
-//                           tunnel answers {t:"yes"}, and every other window says nothing
+//   page -> worker          {t:"wire?"}   with a port: the worker answers {t:"wire", wire} - which wire it speaks
+//   worker -> every window  {t:"hold?", build, wire, device}  with one port each; a window that holds a tunnel
+//                           AND speaks this worker's wire answers {t:"yes"}, and every other window says nothing
 //   worker -> that window   {t:"req", method, target, headers, body, dest}   on the port of the first "yes"
 //   window -> worker        {t:"head", status, headers}, then {t:"data", buf}..., then {t:"end"} or {t:"error", why}
 //   worker -> window        {t:"cancel"}   the reader gave up (EventSource.close, a navigation away)
@@ -73,10 +74,30 @@ const scope = self as unknown as WorkerScope;
 // handing a new shell a frame it cannot read.
 scope.addEventListener("message", (event) => {
   const port = event.ports[0];
-  if (event.data?.t === "build?" && port !== undefined) {
-    port.postMessage({ t: "build", id: WORKER_BUILD });
-  }
+  if (port === undefined) return;
+  // TWO KINDS OF PAGE, ONE WORKER: the superseded shell asks build? (it must not hand its page to a worker
+  // of another build), the live remote client asks wire? (it must not hand its requests to a worker that
+  // speaks another dialect -- see WIRE). One script is served to both, so both questions are answered.
+  if (event.data?.t === "build?") port.postMessage({ t: "build", id: WORKER_BUILD });
+  if (event.data?.t === "wire?") port.postMessage({ t: "wire", wire: WIRE });
 });
+
+/**
+ * WHICH WIRE THIS WORKER SPEAKS, and it is the number client/remote.js has as its own WIRE: ONE served
+ * script, TWO kinds of holder, asking two different questions.
+ *
+ * MEASURED 2026-10-16, and it is why every carried request was a 503. The script served at /__loom/sw.js
+ * became the BUILT one (relay/peer/build.ts writes assets/d/sw.js), whose hold? carries a BUILD id -- while
+ * the page a phone actually loads (client/remote.js, the remote client relay/worker/remote.ts serves) asks
+ * wire? and answers only a hold? whose wire is 1. Neither side heard the other, findHolder found no holder,
+ * and /sessions, /slots and every other carried path was a 503: the panel never listed a session, the
+ * account line was never written into the page, and a conversation's socket said connecting... forever.
+ *
+ * THE BUILD HANDSHAKE IS NOT REPLACED, because the SUPERSEDED shell (relay/peer/main.ts) is a different
+ * bundle from a different build and cannot share a build id with this page: it needs its own question. The
+ * wire is this worker's answer to the other one, and neither holder is answered with the other's dialect.
+ */
+const WIRE = 1;
 
 /** How long the windows have to say one of them holds a tunnel before the page is told none does. */
 const HOLD_MS = 1500;
@@ -100,6 +121,32 @@ const FORWARDED = ["accept", "content-type", "range", "if-none-match", "if-modif
  * loomd serves AND the address the shell itself is written at, and only the request's destination can say which
  * one is being asked for.
  */
+/**
+ * THE DEVICE A PATH BELOW `/d/` NAMES, or null when the path is not one: `/d/<device>`, `/d/<device>/upload/x`.
+ * The same shape `client/remote.js` reads its own address with (`deviceInPath`), and the one routing key the
+ * relay, the tunnel and loomd's own markup all agree on.
+ */
+export function deviceInPath(pathname: string): string | null {
+  if (!pathname.startsWith("/d/")) return null;
+  const rest = pathname.slice(3);
+  const cut = rest.indexOf("/");
+  const id = cut === -1 ? rest : rest.slice(0, cut);
+  return id === "" ? null : id;
+}
+
+/**
+ * WHAT THE MACHINE CALLS THE SAME ADDRESS: loomd has NO handling of `/d/<device>` at all (measured - not one
+ * mention of the prefix in `loomd/`), so the prefix this worker read the device out of is taken off before the
+ * request crosses the tunnel. `/` is what a path that IS the device becomes, because that address names no
+ * page of its own.
+ */
+export function pathBelowDevice(pathname: string): string {
+  const device = deviceInPath(pathname);
+  if (device === null) return pathname;
+  const rest = pathname.slice(3 + device.length);
+  return rest === "" ? "/" : rest;
+}
+
 export function isRelayPath(pathname: string): boolean {
   return pathname === "/" || pathname === "/index.html" || pathname.startsWith("/__loom/") ||
     pathname.startsWith("/d/");
@@ -126,6 +173,14 @@ export function goesToTunnel(
   if (url.pathname === "/" || url.pathname === "/index.html") {
     return !(request.mode === "navigate" && request.destination === "document");
   }
+  // EVERYTHING BELOW A DEVICE IS THE TUNNEL'S, THOUGH `isRelayPath` LISTS `/d/` AS THE RELAY'S. That listing
+  // is right about the paths it was written for - the relay's own device and panel SOCKETS live under this
+  // prefix, and a WebSocket upgrade never reaches a worker at all - and wrong about these: `/d/<device>/upload/...`,
+  // `/d/<device>/shown/...` and an app frame at `/d/<device>/a/<id>/app/<app>/` are loomd's own addresses for a
+  // page that still names the device, and the machine behind the tunnel is their only reader. Measured
+  // 2026-10-16 (`browser_check.ts`): with the built worker served, a fetch of `/d/<id>/path` from the page left
+  // the worker, reached the edge and came back the relay's own 426 - the phone could not load them at all.
+  if (deviceInPath(url.pathname) !== null) return true;
   if (isRelayPath(url.pathname)) return false;
   return !(request.mode === "navigate" && request.destination === "document");
 }
@@ -139,7 +194,7 @@ scope.addEventListener("fetch", (event) => {
 });
 
 /** The port of the first window that holds a tunnel, or null when none says so in time. */
-async function findHolder(): Promise<MessagePort | null> {
+async function findHolder(device: string | null): Promise<MessagePort | null> {
   const windows = await scope.clients.matchAll({ type: "window", includeUncontrolled: true });
   return await new Promise((resolve) => {
     const ports: MessagePort[] = [];
@@ -156,7 +211,13 @@ async function findHolder(): Promise<MessagePort | null> {
       channel.port1.onmessage = (message: MessageEvent) => {
         if ((message.data as { t?: string }).t === "yes") finish(channel.port1);
       };
-      window.postMessage({ t: "hold?", build: WORKER_BUILD }, [channel.port2]);
+      // wire AND device ARE FOR THE REMOTE CLIENT (client/remote.js answerWindows): it answers only a
+      // hold? that speaks the wire it speaks, and it answers with the device its own tunnel is for when the
+      // worker does not name one. Without both fields the phone's page finds no holder at all.
+      window.postMessage(
+        { t: "hold?", build: WORKER_BUILD, wire: WIRE, device },
+        [channel.port2],
+      );
     }
   });
 }
@@ -174,7 +235,10 @@ async function viaTunnel(event: FetchEventLike): Promise<Response> {
     : await request.arrayBuffer();
   const destination: string = request.destination;
   const framed = destination === "iframe" || destination === "frame";
-  const port = await findHolder();
+  // THE DEVICE IS IN THE PATH BELOW `/d/`, and the holder is asked FOR THAT ONE: a window holding another
+  // device is not the one that was asked (client/remote.js answers its own, or any when none is named).
+  const device = deviceInPath(url.pathname);
+  const port = await findHolder(device);
   if (port === null) {
     return new Response(
       "No open tab of this site holds the tunnel to your computer, so " + url.pathname +
@@ -188,7 +252,7 @@ async function viaTunnel(event: FetchEventLike): Promise<Response> {
   return answered(port, {
     t: "req",
     method: request.method,
-    target: url.pathname + url.search,
+    target: pathBelowDevice(url.pathname) + url.search,
     headers,
     body,
     dest: destination,

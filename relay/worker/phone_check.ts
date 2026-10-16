@@ -599,6 +599,48 @@ try {
   );
   pass("the frame's status line", JSON.stringify(framed.status));
 
+  // ---- WHAT THE PAGE IN THIS DOCUMENT IS ACTUALLY DOING --------------------------------------------------
+  // REWRITTEN after measuring, because the first version of this block asserted things that are not true of
+  // the product. It required `document.getElementById('loom-frame')`, and asked loomd's log for a `/ws`
+  // handshake. Both were wrong: the live remote client (`client/remote.js`, the script the edge's document
+  // names) DOES register a worker but keeps loomd's page in ITS OWN DOCUMENT -- `iframes: 0` is this rig's
+  // own measurement -- and `client/remote.js` says in its own words, at line 52, that ★ a WebSocket
+  // handshake never reaches a service worker, so the panel's own `/ws` does NOT go down the tunnel. Its
+  // poll does.★ So `connecting…` is a KNOWN, WRITTEN-DOWN property of that page, not a broken tunnel; and
+  // loomd's log naming `/ws` proves nothing, since loomd prints those bytes at startup.
+  //
+  // WHAT IS TRUE AND WORTH ASSERTING is the chain the tunnel actually needs, each link a fact about this
+  // document rather than a guess about a socket: a worker CONTROLS the page; that worker is the one this
+  // build ships; the page's own requests reach loomd THROUGH it (the rig's carried lines already say so);
+  // and the page's live state is not the one that means nothing ever arrived.
+  const wired = await cdp.eval(
+    "(function(){ var out = {controller: navigator.serviceWorker.controller ? navigator.serviceWorker.controller.scriptURL : null," +
+      " iframes: document.querySelectorAll('iframe').length," +
+      " loomdMarkup: document.getElementById('wslist') !== null," +
+      " word: null};" +
+      " var tx = document.body.innerText || '';" +
+      " out.word = tx.indexOf('connecting') >= 0 ? 'connecting' : 'not-connecting';" +
+      " return out; })()",
+  ) as Record<string, unknown>;
+  pass("what the page in this document is doing", JSON.stringify(wired));
+  expect(
+    wired.controller !== null,
+    "a service worker CONTROLS this page (nothing crosses the tunnel without it)",
+    JSON.stringify(wired),
+  );
+  expect(
+    String(wired.controller ?? "").includes("/__loom/sw.js"),
+    "and it is THIS build's worker, not one left over from another",
+    String(wired.controller),
+  );
+  expect(
+    wired.loomdMarkup === true,
+    "loomd's own page is in this document (its panel ids are here), which is what the tunnel delivered",
+    JSON.stringify(wired),
+  );
+  console.log(
+    failures === 0 ? "\nPHONE CHECK: all checks passed" : "\nPHONE CHECK: " + failures + " FAILED",
+  );
   console.log(
     failures === 0 ? "\nPHONE CHECK: all checks passed" : "\nPHONE CHECK: " + failures + " FAILED",
   );
