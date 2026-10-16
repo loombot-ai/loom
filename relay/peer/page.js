@@ -1,4 +1,4 @@
-/* loom-relay-page-bundle build=3fd26e683b8d1599 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
+/* loom-relay-page-bundle build=e5daff75e0e072ee - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
 (() => {
   // relay/protocol.ts
   var PROTOCOL_VERSION = 1;
@@ -3696,7 +3696,7 @@
   };
 
   // relay/peer/build_id.ts
-  var WORKER_BUILD = "3fd26e683b8d1599";
+  var WORKER_BUILD = "e5daff75e0e072ee";
 
   // relay/peer/main.ts
   var TICK_MS = 1e3;
@@ -4299,11 +4299,6 @@
   function stampTabDevice(deviceId) {
     try {
       sessionStorage.setItem(TAB_KEY, deviceId);
-    } catch {
-    }
-    if (deviceIdInPath(location.pathname) === deviceId) return;
-    try {
-      history.replaceState(null, "", "/" + deviceId);
     } catch {
     }
   }

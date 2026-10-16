@@ -1,7 +1,7 @@
-/* loom-relay-page-bundle build=3fd26e683b8d1599 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
+/* loom-relay-page-bundle build=e5daff75e0e072ee - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
 (() => {
   // relay/peer/build_id.ts
-  var WORKER_BUILD = "3fd26e683b8d1599";
+  var WORKER_BUILD = "e5daff75e0e072ee";
 
   // relay/peer/sw.ts
   var scope = globalThis;

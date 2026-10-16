@@ -1214,18 +1214,20 @@ function thisTabDevice(): string | null {
   return deviceIdInPath(location.pathname);
 }
 
-/** Put this tab's device where a reload and a shared link can both find it. `null` leaves the address alone. */
+/**
+ * Remember WHICH DEVICE THIS TAB IS, in the one storage no other tab shares.
+ *
+ * IT DOES NOT TOUCH THE ADDRESS, and that is a rule this file already had: `tests/relay_peer_page_test.ts`
+ * pins it - "an address the shell did not move is a label, not a load" - because the address belongs to the
+ * PAGE inside the frame, and a shell that rewrites it sends the frame somewhere the person did not ask for.
+ * The first draft of this fix stamped `/<deviceId>` here and that test went red, correctly. `sessionStorage`
+ * is the whole per-tab mechanism; the address is only ever READ (`thisTabDevice`, `deviceIdInPath`).
+ */
 function stampTabDevice(deviceId: string): void {
   try {
     sessionStorage.setItem(TAB_KEY, deviceId);
   } catch {
-    // no sessionStorage: the address below still carries it
-  }
-  if (deviceIdInPath(location.pathname) === deviceId) return;
-  try {
-    history.replaceState(null, "", "/" + deviceId);
-  } catch {
-    // a history that refuses is not a reason to fail the link
+    // a locked-down window has no sessionStorage; the pointer inside readCredential is then the only answer
   }
 }
 
