@@ -91,3 +91,27 @@ Deno.test("account line: the build's hole stays a hole, and no state is chosen b
     );
   }
 });
+
+Deno.test("account line: a PHONE is told the fact and offered no control", () => {
+  // THE DEFECT THIS PINS (owner's screenshot, 2026-10-16): a phone on relay.loombot.ai showed an
+  // `Unbind` button. It is LOOMD's account line the phone is reading (the relay's own shell has no such
+  // string), and this line drew the form for every signed-in request without asking who was reading. A phone
+  // holds neither credential that could authorise an unbind, so the button was an action offered on a premise
+  // nobody can check. The FACT stays - it is how a person sees that remote access is on.
+  const bound = { signedIn: true, account: "a_user", relayOn: true } as const;
+  const theirs = accountBlock(bound, true);
+  assert(
+    !theirs.includes("/account/unbind"),
+    "a phone is offered an Unbind form: nothing it can send would authorise one",
+  );
+  assert(
+    theirs.includes("remote access is on"),
+    "and the sentence went with it: the fact is the phone's business",
+  );
+  // THE MACHINE STILL GETS THE CONTROL, which is the other half: this must not remove it from the panel.
+  const mine = accountBlock(bound, false);
+  assert(mine.includes("/account/unbind"), "the machine lost its own unbind control");
+  // AND A SIGNED-OUT PHONE IS NOT OFFERED A BIND EITHER, for the same reason.
+  const out = accountBlock({ signedIn: false, relayOn: false }, true);
+  assert(!out.includes("/account/bind"), "a phone is offered a Bind form");
+});

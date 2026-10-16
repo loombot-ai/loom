@@ -62,9 +62,22 @@ export const ACCOUNT_SLOT = "\u0000account\u0000";
  * "bind to enable remote access" -- and it is the same words whether the lease is absent, expired, or another
  * machine's.
  */
-export function accountBlock(view: AccountView | string): string {
+/**
+ * THE ACCOUNT LINE, AND WHETHER THE MACHINE'S OWN CONTROLS BELONG ON IT.
+ *
+ * `onRelay` IS TRUE WHEN THIS REQUEST CAME DOWN THIS MACHINE'S RELAY LINK, which makes the reader a PHONE -
+ * and a phone must not be shown the Bind/Unbind form. `relay/worker/remote.ts` already argues why, in the
+ * words it was written in: a phone holds neither credential that could authorise an unbind (the account
+ * session, or this machine's own key), so the button would be "an action offered on a premise this Worker
+ * cannot check". Measured 2026-10-16: the owner's phone showed Unbind, because this line drew it for every
+ * signed-in request without asking who was reading. The machine unbinds; a phone closes the page.
+ */
+export function accountBlock(view: AccountView | string, onRelay = false): string {
   if (typeof view === "string") return view;
   if (!view.signedIn) {
+    // A PHONE IS NOT OFFERED A BIND EITHER: the same reason as the unbind below - a phone holds no
+    // credential that could authorise it, and the account page is where a person binds a machine.
+    if (onRelay) return '<p class="provnote" id="acctline">bind to enable remote access</p>';
     return [
       '<p class="provnote" id="acctline">bind to enable remote access</p>',
       '<form method="post" action="/account/bind"><button class="btn" type="submit">Bind to loom</button></form>',
@@ -73,6 +86,14 @@ export function accountBlock(view: AccountView | string): string {
   // BOUND, AND THE RELAY SAID OUT LOUD AS WELL: a machine can hold a binding and have no link (no usable
   // lease, or a relay that refused the dial), and a panel that said only "bound" would be a promise about
   // remote access that nothing keeps.
+  // A PHONE GETS THE FACT AND NOT THE CONTROL. The sentence stays - it is how a person sees that remote
+  // access is on - and the form does not, because nothing a phone can send would authorise it.
+  if (onRelay) {
+    return '<p class="provnote" id="acctline">bound to loom' +
+      (view.account === undefined || view.account === "" ? "" : ": " + asAccount(view.account)) +
+      " \u00b7 remote access is " + (view.relayOn ? "on" : "off") +
+      "</p>";
+  }
   return [
     '<p class="provnote" id="acctline">bound to loom' +
     (view.account === undefined || view.account === "" ? "" : ": " + asAccount(view.account)) +

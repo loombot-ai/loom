@@ -2113,6 +2113,10 @@ export function serveRegistry(
         // (`account_line.ts` `accountBlock`). Read here rather than remembered at boot, so a sign-in or a
         // sign-out shows up in the next document a browser is served.
         account: await accountView(),
+        // AND WHETHER THIS REQUEST CAME DOWN THE RELAY LINK, which is what makes the reader a PHONE.
+        // It reaches `accountBlock`, and it is the one thing that keeps Bind/Unbind off a phone's copy of
+        // this panel: a phone holds no credential that could authorise either (`account_line.ts`).
+        onRelay: viaRelay(req, relay.tunnelMark),
         // THE MODEL'S FIRST PAINT, embedded beside the panel's: the settings sheet opens ITSELF when
         // nothing is configured, because the empty state has to be visible without hunting - including on a
         // page whose script has not run yet. ONE projection (`provider.state()`), the same one GET /provider

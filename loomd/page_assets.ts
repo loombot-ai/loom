@@ -256,6 +256,12 @@ export interface ServeOptions {
    * the state `homePage` renders for a one-argument call too - the two cannot disagree.
    */
   account?: AccountView;
+  /**
+   * TRUE WHEN THIS REQUEST CAME DOWN THE MACHINE'S RELAY LINK (`auth.ts` `viaRelay`), which is what makes
+   * the reader a PHONE. It does one thing: it keeps the Bind/Unbind form off the account line, because a
+   * phone holds no credential that could authorise one (`account_line.ts` argues it at length).
+   */
+  onRelay?: boolean;
 }
 
 /**
@@ -280,11 +286,14 @@ export interface ServeOptions {
  * no `WORKDIR_SLOT`. A caller substitutes each value only where its own copy of the artifact HAS the hole, and
  * `between` below is where this side decides that.
  */
-export function pageSlots(o: { workdir?: string; account?: AccountView }): {
+export function pageSlots(o: { workdir?: string; account?: AccountView; onRelay?: boolean }): {
   workdir: string | null;
   account: string;
 } {
-  return { workdir: o.workdir ?? null, account: accountBlock(o.account ?? SIGNED_OUT) };
+  return {
+    workdir: o.workdir ?? null,
+    account: accountBlock(o.account ?? SIGNED_OUT, o.onRelay === true),
+  };
 }
 
 export function servedPage(o: ServeOptions): string {

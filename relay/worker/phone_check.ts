@@ -567,6 +567,38 @@ try {
   );
   pass("the screenshot a person can look at", SHOT);
 
+  // ---- WHAT THE PAGE INSIDE THE FRAME SAYS - the half the earlier checks never asked about ---------------
+  // MEASURED 2026-10-16, from the owner's phone: the relay shell was healthy (green dot, sessions listed)
+  // while the FRAME's own status line read "connecting…" forever, and its account line offered an `Unbind`
+  // button. Both are LOOMD's page - the relay's own shell has neither string - so the tunnel carries the
+  // page's REQUESTS and not, it seemed, its LIVE CHANNEL. This asks the frame directly, because guessing
+  // about a socket from the outside is how a green rig misses a broken page.
+  // NO IFRAME: measured 2026-10-16 by looking - the shell writes loomd's page INTO ITS OWN DOCUMENT,
+  // so loomd's markup and the shell's live side by side and the ids below are loomd's own.
+  const framed = await cdp.eval(
+    "(function(){ var d = document;" +
+      ' var s = d.getElementById("panelstatus") || d.getElementById("panel-status") || null;' +
+      " return {" +
+      ' iframes: d.querySelectorAll("iframe").length,' +
+      ' hasLoomdMarkup: d.body.innerHTML.indexOf("acctline") >= 0,' +
+      ' unbind: d.body.innerHTML.indexOf("/account/unbind") >= 0,' +
+      ' bind: d.body.innerHTML.indexOf("/account/bind") >= 0,' +
+      ' statuses: Array.prototype.map.call(d.querySelectorAll("[id*=status],[class*=status]"), function(e){ return e.id + "=" + (e.textContent || "").slice(0, 40); }),' +
+      ' say: (function(){ var p = d.getElementById("panelbody"); return p ? "has panelbody" : "no panelbody"; })() }; })()',
+  ) as Record<string, unknown>;
+  pass("what the page in the shell says", JSON.stringify(framed));
+  expect(
+    framed.hasLoomdMarkup === true,
+    "loomd's own markup IS in the shell's document (so its controls are the ones a phone sees)",
+    JSON.stringify(framed),
+  );
+  expect(
+    framed.unbind !== true,
+    "a PHONE is not offered an Unbind button",
+    "the framed page carries /account/unbind: " + JSON.stringify(framed),
+  );
+  pass("the frame's status line", JSON.stringify(framed.status));
+
   console.log(
     failures === 0 ? "\nPHONE CHECK: all checks passed" : "\nPHONE CHECK: " + failures + " FAILED",
   );
