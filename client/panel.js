@@ -2489,17 +2489,35 @@ async function provSave() {
   );
 }
 /** THE VERIFY BUTTON: the same minimal live call a save ends with, on its own - and for bedrock, the chain
- *  check, which is what 'does this work' means for the one protocol with nothing to type. */
+ *  check, which is what 'does this work' means for the one protocol with nothing to type.
+ *
+ *  **IT VERIFIES WHAT THE FORM SHOWS, WHICH IS WHAT ITS PLACEMENT PROMISES** (Xiaohu, 2026-10-16: the button
+ *  reported on the DEFAULT model while sitting in a form open on some other entry). The fields travel exactly
+ *  as a save sends them, because a save is what the form is FOR: a draft nobody has saved is checked as typed,
+ *  an edit is checked as edited, and a row's 'edit' checks THAT row. The server overlays them on the entry the
+ *  name box addresses, and writes nothing - a check is not a save, and the config on disk is untouched by it.
+ */
 async function provVerify() {
   provNote("provmsg", "verifying…", false);
-  var got = await provPost("/provider/verify", null);
+  var got = await provPost("/provider/verify", {
+    name: provValue("provname"),
+    protocol: provProtocol,
+    model: provValue("provmodel"),
+    baseUrl: provValue("provurl"),
+    keyEnv: provValue("provenv"),
+  });
   if (!got) return;
-  var lines = got.lines && got.lines.length ? " (" + got.lines.join(" ") + ")" : "";
+  var lines = got.lines && got.lines.length ? " — " + got.lines.join(" ") : "";
+  // **WHICH MODEL ANSWERED IS PART OF THE ANSWER.** The spec the server verified is drawn beside the word,
+  // because a result attributed to the wrong entry is exactly what went wrong here: the label is what lets a
+  // person read what was checked instead of what they assumed, and it comes from the server rather than from
+  // these boxes, so it says what was called and not what was typed.
+  var which = got.spec ? " (" + got.spec + ")" : "";
   provNote(
     "provmsg",
     got.status === "verified"
-      ? "verified" + (got.said ? " — the model answered: " + got.said : lines)
-      : "not verified: " + (got.reason || "no answer") + lines,
+      ? "verified" + which + (got.said ? " — the model answered: " + got.said : lines)
+      : "not verified" + which + ": " + (got.reason || "no answer") + lines,
     got.status !== "verified",
   );
   if (got.state) drawProvider(got.state);

@@ -64,6 +64,28 @@ export async function makeProvider(
 }
 
 /**
+ * THE SAME PROVIDER `makeProvider` BUILDS FOR A CONFIGURED NAME, FROM AN ENTRY THAT NEED NOT BE IN THE FILE.
+ *
+ * The lookup above is the whole difference between the two: `registryEntry` reads the PROCESS-WIDE registry
+ * (`config.ts` `loadConfig`), which holds what the config file said when this process last loaded it — so a
+ * name the file does not hold yet, or an edit somebody has typed and not saved, has no entry to find and the
+ * spec falls through to the prefix dispatch, where an entry's name is not a protocol and the answer is a
+ * refusal.
+ *
+ * `loomd`'s verify is the caller that needs the other half: what it checks is the entry the FORM is showing,
+ * and that entry is handed over here instead of looked up. Everything after the lookup is the same code and
+ * the same refusals, so the key, the endpoint and the AWS target of a form-built entry resolve exactly as a
+ * saved one's do.
+ */
+export async function makeProviderFrom(
+  entry: ProviderEntry & { name: string },
+  spec: string,
+  maxTokens?: number,
+): Promise<Provider> {
+  return await fromEntry(entry, spec, maxTokens);
+}
+
+/**
  * THE REGISTRY PATH, beside the prefix dispatch rather than inside it: a spec whose prefix is a NAME in
  * `~/.loom/config.json` is resolved from that entry, and everything else falls through to `inner` exactly as
  * before.
