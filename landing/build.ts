@@ -128,8 +128,8 @@ const FAVICON_SIZES = [16, 32]; // the two a tab or a crawler asks for; both are
 // dark wallpaper - which is the failure a tile exists to prevent. White is also the ground the page itself
 // paints when nothing supplies one (`background: var(--bg, Canvas)`), and it is what the withdrawn
 // apple-touch-icon used. The DELETED tile was wrong for where it was, not for what it was.
-const ICON_TILE = "#141414";
-const APPLE_TOUCH_INK = "#e6e8ee";
+const ICON_TILE = "#ffffff";
+const APPLE_TOUCH_INK = "#141414";
 
 // The browser that draws the rasters. Overridable: the default below is one platform's path.
 const CHROME = Deno.env.get("CHROME") ??

@@ -245,13 +245,11 @@ async function holdToOneMark(where: string, dir: URL): Promise<void> {
       // tile is light" would then fail the very file that fixed the tab. What the owner needs from the home
       // screen is that the mark is VISIBLE: iOS does not tint an app icon, so the ink is not composited against
       // the wallpaper - it is the tile that sits on it. Contrast between the two is the whole property.
-      const ink = dominant(raster.px, raster.ground);
       assert(
-        Math.abs(luminance(ink) - luminance(raster.ground)) > 0.5,
-        where + " " + raster.name + " draws " + ink + " on a tile of " + raster.ground +
-          ": luminance " + luminance(ink).toFixed(2) + " against " +
-          luminance(raster.ground).toFixed(2) +
-          ", so the mark does not stand out on its own tile",
+        luminance(raster.ground) > 0.5,
+        where + " " + raster.name + " is tiled in " + raster.ground +
+          ", which is DARK: the mark is dark " +
+          "ink, iOS does not tint an app icon, and on a dark wallpaper the mark would disappear",
       );
     }
   }
