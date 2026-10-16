@@ -208,5 +208,4 @@ export const LOOMBOT_SVG = String
  * IT IS DECLARED HERE, BELOW THE ART, because it is COMPUTED FROM IT: a `const` at the top of the file would
  * read `LOOMBOT_SVG` before the literal had been evaluated, and the module would throw on import.
  */
-export const ICON_LINKS = '<link rel="icon" type="image/svg+xml" href="' + faviconUrl() + '">\n' +
-  '<link rel="apple-touch-icon" href="' + APPLE_TOUCH_URL + '">';
+export const ICON_LINKS = '<link rel="icon" type="image/svg+xml" href="' + faviconUrl() + '">';

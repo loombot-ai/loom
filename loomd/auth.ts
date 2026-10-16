@@ -38,7 +38,7 @@ import { verifyDeviceSignature } from "./device_auth.ts";
 import { INLINE } from "./page_assets.ts";
 import { THEME_CSS } from "./theme.ts";
 import { compressResponse } from "./compress.ts";
-import { ICON_LINKS } from "./brand_icon.ts";
+import { head } from "./document_shell.ts";
 
 /**
  * The address to print at startup: a URL a person can click, with NO token in it.
@@ -601,10 +601,7 @@ function pairingPage(next: string): string {
   // to the empty string, and `JSON.stringify` is what makes it one quoted value in the script below. A page
   // that read `next` from its own URL instead would be validating it with a `startsWith("/")` — which
   // `//evil.com` passes.
-  return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>loomd — pair this device</title>
-${ICON_LINKS}
-<meta name="viewport" content="width=device-width, initial-scale=1">
+  return head("loomd — pair this device") + `
 <style>
 ${THEME_CSS}
 /* THIS SHEET IS loomd's THIRD PAGE SHEET, AND IT IS NOT THE SHELL'S (2026-10-09). web_test.ts's spacing
