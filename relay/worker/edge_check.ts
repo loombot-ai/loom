@@ -62,14 +62,16 @@ import { PeerHttp } from "../peer_http.ts";
 import { browserAead, browserDeviceIdOfKey, browserKeyFromTranscript } from "../peer_crypto.ts";
 import { CAPABILITIES, PROTOCOL } from "../../loomd/version.ts";
 
-/** The wire `assets/d/sw.js` stamps on its `hold?`, read from the file so the two cannot drift silently. */
-const WIRE = Number(
-  /const WIRE = (\d+);/.exec(
-    await Deno.readTextFile(
-      new URL("./assets/d/sw.js", import.meta.url),
-    ),
-  )?.[1] ?? NaN,
-);
+/**
+ * THE BUILD THE SERVED SCRIPT IS, read from the file so the two cannot drift silently -- and the PROTOCOL
+ * CHANGED UNDER THIS CHECK, which is why it used to read a number. Measured 2026-10-16: `d/sw.js` was the
+ * hand-written worker, whose `hold?` carried `wire: <number>`; the built worker speaks a BUILD handshake
+ * instead. This check had been asking the new worker in the old dialect, so it never got a holder and every
+ * tunnel check below it failed -- while the file it pins was correct.
+ */
+const BUILD = /WORKER_BUILD = "([0-9a-f]+)"/.exec(
+  await Deno.readTextFile(new URL("./assets/d/sw.js", import.meta.url)),
+)?.[1] ?? "";
 
 const RELAY_PORT = flagNumber("--port", 8789);
 const LOOMD_PORT = flagNumber("--loomd-port", 7911);
@@ -260,16 +262,20 @@ const windowClient = {
   get url() {
     return windowUrl;
   },
-  postMessage(message: { t?: string; device?: string; wire?: number }, transfer: MessagePort[]) {
+  postMessage(message: { t?: string; device?: string; build?: string }, transfer: MessagePort[]) {
     const port = transfer[0];
     // THE SAME REFUSAL A REAL PAGE MAKES (`relay/peer/main.ts`): a `hold?` for ANOTHER device, or one in a
     // dialect this window does not speak, is not answered at all -- so the worker finds no holder and says
     // so, rather than handing a request to something that cannot read it. One origin serves every device
     // now, which is why `device` is on the wire at all.
-    if (
-      message?.t !== "hold?" || message.device !== ID || message.wire !== WIRE ||
-      held.tunnel === null
-    ) {
+    // THE WORKER ASKS WHICH BUILD IT IS TALKING TO, and this window answers only its own -- the page's own
+    // rule (`relay/peer/main.ts` `buildOf`), reproduced because the two halves must agree about the dialect
+    // or the tunnel silently finds no holder.
+    if (message?.t === "build?") {
+      transfer[0].postMessage({ t: "build", id: BUILD });
+      return;
+    }
+    if (message?.t !== "hold?" || message.build !== BUILD || held.tunnel === null) {
       port.close();
       return;
     }
