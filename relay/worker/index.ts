@@ -23,7 +23,7 @@
 // is not dialled in is still a valid name with an object behind it; the object is what says "no device
 // here" (503), since the edge cannot know it without asking.
 import { admits } from "../admission.ts";
-import { clientAnswer, SW_ASSET, SW_PATH } from "./remote.ts";
+import { clientAnswer, isClientDocument, SW_ASSET, SW_PATH } from "./remote.ts";
 import { isDevicePath, isUpgrade, routeOf } from "./routing.ts";
 import { clientLeaseOffered, leaseOffered, verifyClientLease, verifyLease } from "../lease.ts";
 import { note, refusal } from "./say.ts";
@@ -66,6 +66,35 @@ async function serviceWorker(request: Request, env: RelayEnv): Promise<Response>
   return new Response(answer.body, { status: 200, headers });
 }
 
+const SHELL_ASSET = "/index.html";
+
+/**
+ * IS THE BROWSER LOADING THIS AS A WINDOW, rather than as the shell's own frame or a subresource?
+ *
+ * `Sec-Fetch-Dest` is the one honest answer, and it is the header this whole split rests on: `document`
+ * for a top-level navigation, `iframe` for a frame, empty or `empty` for a `fetch()`. A client that sends
+ * neither (an old browser, or a rig driving fetch by hand) is treated as NOT top-level, so the sketch --
+ * the answer that has always been served -- is what an unknown caller keeps getting.
+ */
+export function isTopLevelDocument(request: Request): boolean {
+  const dest = request.headers.get("sec-fetch-dest");
+  const mode = request.headers.get("sec-fetch-mode");
+  return dest === "document" && (mode === null || mode === "navigate");
+}
+
+/** THE SHELL, out of the Worker's own assets -- the same directory `/d/sw.js` is read from. */
+async function shellDocument(request: Request, env: RelayEnv): Promise<Response> {
+  if (env.ASSETS === undefined) {
+    note("refused NO_ASSETS");
+    return refusal(503, "this relay has no shell to send");
+  }
+  const answer = await env.ASSETS.fetch(new Request(new URL(SHELL_ASSET, request.url)));
+  const headers = new Headers(answer.headers);
+  headers.set("cache-control", "no-cache");
+  headers.set("x-content-type-options", "nosniff");
+  return new Response(answer.body, { status: answer.status, headers });
+}
+
 export default {
   async fetch(request: Request, env: RelayEnv): Promise<Response> {
     const url = new URL(request.url);
@@ -74,6 +103,23 @@ export default {
     // here wakes an object -- that is the whole split: a request for the client costs this Worker a
     // string out of its own bundle, and the tunnel is a browser's business (`assets/d/sw.js`).
     if (url.pathname === SW_PATH) return await serviceWorker(request, env);
+    // A TOP-LEVEL DOCUMENT NAVIGATION IS THE SHELL'S (`relay/peer_page.ts` `phonePage`), NOT LOOMD'S
+    // SKETCH. Measured on the live Worker 2026-10-16, and it is the whole of the owner's phone saying
+    // `connecting…` forever: `/` was answered with LOOMD's page sketch, whose script opens a WebSocket
+    // to LOOMD's own `/ws`; the shell that knows how to carry that socket (`sw.ts` injects
+    // `/__loom/frame.js` into a FRAME, and `frame.js` replaces the page's WebSocket with one that goes
+    // down the tunnel) was never sent, so no service worker was ever registered (measured:
+    // `navigator.serviceWorker.controller === null`), so the socket was dialled straight at the edge --
+    // and a WebSocket upgrade cannot reach a Worker.
+    //
+    // THE BROWSER TELLS THE TWO APART, which is what makes this possible at all: a top-level document
+    // navigation arrives with `Sec-Fetch-Dest: document`, and the shell's own frame asking for the same
+    // URL arrives with `Sec-Fetch-Dest: iframe`. So the shell is served where a window is the reader, and
+    // LOOMD's sketch keeps being served where the shell's frame is -- exactly the split `sw.ts`
+    // `goesToTunnel` already assumes.
+    if (isTopLevelDocument(request) && isClientDocument(url.pathname)) {
+      return await shellDocument(request, env);
+    }
     const answer = clientAnswer(url.pathname);
     if (answer !== null) return answer;
     const route = routeOf(url);
