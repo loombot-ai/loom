@@ -128,7 +128,8 @@ const FAVICON_SIZES = [16, 32]; // the two a tab or a crawler asks for; both are
 // dark wallpaper - which is the failure a tile exists to prevent. White is also the ground the page itself
 // paints when nothing supplies one (`background: var(--bg, Canvas)`), and it is what the withdrawn
 // apple-touch-icon used. The DELETED tile was wrong for where it was, not for what it was.
-const ICON_TILE = "#ffffff";
+const ICON_TILE = "#141414";
+const APPLE_TOUCH_INK = "#e6e8ee";
 
 // The browser that draws the rasters. Overridable: the default below is one platform's path.
 const CHROME = Deno.env.get("CHROME") ??
@@ -261,16 +262,16 @@ function iconPage(svg: string, size: number, tile: string | null): string {
 
 /** The page's SVG with the ink BAKED IN: `currentColor` and the fallback variable both become
  * ICON_INK, so the raster never depends on a CSS variable reaching an SVG inside a PNG. */
-function inked(svg: string): string {
+function inked(svg: string, ink: string): string {
   if (!svg.includes("currentColor")) {
     throw new Error(
       "the page's icon no longer draws with currentColor, so this build cannot say what ink it " +
         "baked into the PNG: give ICON_INK the icon's real colour, or draw the icon literally",
     );
   }
-  return svg.replace(/currentColor/g, ICON_INK).replace(
+  return svg.replace(/currentColor/g, ink).replace(
     /var\(--loombot-icon-fg,\s*#141414\)/,
-    ICON_INK,
+    ink,
   );
 }
 
@@ -369,9 +370,10 @@ async function liveTheme(themeUrl: string): Promise<string | null> {
  */
 async function rasterize(
   svg: string,
+  ink: string,
   requests: readonly { readonly size: number; readonly tile: string | null }[],
 ): Promise<Map<number, Uint8Array>> {
-  const mark = inked(svg);
+  const mark = inked(svg, ink);
   const widest = Math.max(...requests.map((r) => r.size));
   let stopServer: (() => Promise<void>) | undefined;
   let port = 0;
@@ -709,10 +711,16 @@ async function main() {
   }
   const engine = await chromeVersion();
   // TWO OUTPUTS, TWO RULES: the favicon frames on NOTHING, the apple-touch-icon on the tile.
-  const rasters = await rasterize(new TextDecoder().decode(mark), [
-    ...FAVICON_SIZES.map((size) => ({ size, tile: null })),
-    { size: APPLE_TOUCH_SIZE, tile: ICON_TILE },
-  ]);
+  const faviconRasters = await rasterize(
+    new TextDecoder().decode(mark),
+    ICON_INK,
+    FAVICON_SIZES.map((size) => ({ size, tile: null })),
+  );
+  const rasters = await rasterize(new TextDecoder().decode(mark), APPLE_TOUCH_INK, [{
+    size: APPLE_TOUCH_SIZE,
+    tile: ICON_TILE,
+  }]);
+  for (const [k, v] of faviconRasters) rasters.set(k, v);
   const want = (size: number): Uint8Array => {
     const png = rasters.get(size);
     if (!png) throw new Error("no " + size + "px raster came back from " + CHROME);

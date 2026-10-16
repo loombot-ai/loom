@@ -238,11 +238,20 @@ async function holdToOneMark(where: string, dir: URL): Promise<void> {
             " and not the tile: the tile has to be ONE colour",
         );
       }
+      // THE TILE AND THE MARK MUST CONTRAST - that is the rule, and until 2026-10-16 this line spelled it
+      // as "the tile must be LIGHT", because the mark was always dark ink. That stopped being true the same
+      // day: the macOS tab was the white square (Safari prefers a declared apple-touch-icon for the TAB as
+      // well as the home screen), so the tile went dark and the mark on it went light. A rule that says "the
+      // tile is light" would then fail the very file that fixed the tab. What the owner needs from the home
+      // screen is that the mark is VISIBLE: iOS does not tint an app icon, so the ink is not composited against
+      // the wallpaper - it is the tile that sits on it. Contrast between the two is the whole property.
+      const ink = dominant(raster.px, raster.ground);
       assert(
-        luminance(raster.ground) > 0.5,
-        where + " " + raster.name + " is tiled in " + raster.ground +
-          ", which is DARK: the mark is dark " +
-          "ink, iOS does not tint an app icon, and on a dark wallpaper the mark would disappear",
+        Math.abs(luminance(ink) - luminance(raster.ground)) > 0.5,
+        where + " " + raster.name + " draws " + ink + " on a tile of " + raster.ground +
+          ": luminance " + luminance(ink).toFixed(2) + " against " +
+          luminance(raster.ground).toFixed(2) +
+          ", so the mark does not stand out on its own tile",
       );
     }
   }
