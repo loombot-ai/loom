@@ -21,9 +21,14 @@ import { fromFileUrl } from "@std/path";
 // both. The test is the file's NAME, not a probe of the disk: a probe would let a stray `loom/` directory
 // next to a bundle change which tree a binary reads.
 //
-// Deliberately NOT here: the two MCP servers under `loom/library/`. They are programs an agent starts
-// with `deno run`, each copyable as a unit with its page files beside it, so they find those by their
-// own URL and import nothing from the harness.
+// THE PROGRAMS UNDER `loom/library/` ARE NOT A SPECIAL CASE, and this comment used to say they were. It
+// claimed the MCP servers an agent starts with `deno run` "import nothing from the harness", each
+// "copyable as a unit with its page files beside it". False by two hops, and unmeasured for as long as it
+// said so: `file-viewer/render.ts` imports `../../markdown/parse.js` and `building-a-loom-app/app_mcp.ts`
+// imports `../../proctree.ts`. A program that runs as a CHILD process resolves those against the path it
+// is on, in a checkout or a bundle - which is why every test passed from the checkout - so what it needs
+// is for the files to be THERE, which is `RUNTIME_FILES` in `tools/package.ts` and, under a compiled
+// artifact, `./system_library.ts` writing the tree where a child can read it.
 
 /** Is this running as a bundle (one file, in the root) rather than from the checkout's sources? */
 export const BUNDLED: boolean = !import.meta.url.endsWith("/loom/root.ts");

@@ -78,7 +78,7 @@
 import { type HomeArg, homeOf } from "./home.ts";
 import { frontMatter as readFrontMatter } from "./front_matter.ts";
 import { join, resolve } from "@std/path";
-import { rootPath } from "./root.ts";
+import { systemPath } from "./system_library.ts";
 
 const DIR = ".loom/library";
 /** A tree's own entry, pasted (the system tree) or named (the other two). A tree explains itself as a SKILL. */
@@ -106,8 +106,17 @@ const DEFAULT_USER_LIBRARY_NOTE = "~/.loom/library";
  *
  * It lives under `loom/` so it travels with the code: `deno install` reads it in place and the Harbor
  * adapter uploads that directory, so a container needs no separate seeding step. Nothing copies it.
+ *
+ * **EXCEPT WHEN IT IS EMBEDDED, AND THEN IT IS COPIED** (`./system_library.ts`). A compiled artifact
+ * embeds the tree at its absolute BUILD path, where only the artifact's own Deno can read it - fine for
+ * this harness, fatal for the PROGRAMS in the tree, which an agent starts as a child `deno run`: the file
+ * viewer, the task board and the app server all died with `Module not found` on brew and on the 0.2.4
+ * release, and the path this constant handed the prompt was a directory on the build machine. So a
+ * compiled loom writes the tree out under its state root and THIS is the copy: a real path, read by the
+ * repl child's `read`, by `search`, and by every server the agent launches from it. Off a compiled
+ * artifact there is nothing to do and this is exactly the path it has always been, as before.
  */
-export const BUILTIN_DIR = rootPath("loom/library/");
+export const BUILTIN_DIR = systemPath("loom/library/");
 
 /**
  * The personal root: every workdir on this machine sees it, and it is the ONE library an entry is kept
