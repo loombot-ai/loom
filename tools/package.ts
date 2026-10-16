@@ -315,7 +315,10 @@ export const CHILD_BUNDLE = "loom/repl/js_repl.js";
  * THE FILES A BUNDLE READS AT RUN TIME, by path from the root. Every lookup that is not an import goes
  * through `loom/root.ts`, so this list and the `rootPath`/`rootUrl` call sites are the same set seen
  * from two sides: the system library (`loom/library.ts`), the compactor's instruction
- * (`loom/worker/compactor.ts`) and the repl child (`loom/repl/repl.ts`). loomd's pages are NOT read at run
+ * (`loom/worker/compactor.ts`) and the repl child (`loom/repl/repl.ts`). **AND THE LIBRARY'S OWN
+ * PROGRAMS** - the MCP servers an agent launches as a child `deno run` - whose imports cross OUT of
+ * `loom/library/` and into the harness, which is how `loom/markdown/parse.js` and `loom/proctree.ts` came
+ * to be missing from every door at once. loomd's pages are NOT read at run
  * time: their markup, script and style are in `loomd/page_assets.json`, which the bundle holds as a module. A file missing here is not an error at build time and not at
  * `--version`: it is the first turn that needs it, which is why `verifyLibrary`, `verifyRepl` and
  * `verifyReplCheck` run the artifact. `relay/peer_page.ts` reads one more file through the root and is
@@ -326,6 +329,21 @@ export const CHILD_BUNDLE = "loom/repl/js_repl.js";
  */
 export const RUNTIME_FILES: readonly string[] = [
   LIBRARY,
+  // WHAT THE PROGRAMS INSIDE THE LIBRARY IMPORT, and they are listed here because a COMPILED artifact
+  // embeds only what is listed. The library's own files arrive with LIBRARY; these two are harness files
+  // their module graphs reach OUT to, and being outside the list they were in no door at all - measured
+  // 2026-10-15: an unpacked 0.2.4 tarball answered `Module not found ".../loom/markdown/parse.js"` from
+  // viewer_mcp.ts (through file-viewer/render.ts) and `".../loom/proctree.ts"` from board_mcp.ts (through
+  // building-a-loom-app/app_mcp.ts). The assumption in root.ts that the servers "import nothing from the
+  // harness" had been false for two hops, and nothing checked. `tests/system_programs_test.ts` now walks
+  // their real value-import graph instead of trusting this list to be remembered.
+  //
+  // NOT here, and it is the one that looks like it should be: `loom/shutdown.ts`, which `loom/proctree.ts`
+  // reaches through an `import type`. A type-only edge is erased before the module graph exists, so no
+  // runtime needs the file - measured, all three servers reach their own startup with these two staged and
+  // no shutdown.ts beside them.
+  "loom/markdown/parse.js",
+  "loom/proctree.ts",
   "loom/worker/compactor.md",
   CHILD_BUNDLE,
 ];
@@ -790,7 +808,7 @@ async function verifyLibrary(
   bin: string,
   label: string,
   env?: Record<string, string>,
-): Promise<string> {
+): Promise<{ note: string; root: string }> {
   const empty = await Deno.makeTempDir({ prefix: "loom-package-roots-" });
   try {
     const r = await run(bin, ["--doctor"], empty, env);
@@ -818,10 +836,111 @@ async function verifyLibrary(
           " --include, in a bundle by being tarred in (RUNTIME_FILES, packBundle).",
       );
     }
-    return "--doctor report.json: " + n + " system entries, all of them, from " + system.dir;
+    if (!system.dir) {
+      throw new Error(
+        label + " --doctor listed a system root with no dir: " + JSON.stringify(system) +
+          ". The path is the thing the next check runs the shipped programs from.",
+      );
+    }
+    return {
+      note: "--doctor report.json: " + n + " system entries, all of them, from " + system.dir,
+      // WHERE THE PROGRAMS ACTUALLY LIVE for this door, handed on so `verifySystemPrograms` runs them from
+      // the path a user's agent is handed rather than from a guess.
+      root: system.dir,
+    };
   } finally {
     await Deno.remove(empty, { recursive: true }).catch(() => {});
   }
+}
+
+/**
+ * THE PROGRAMS THE SYSTEM LIBRARY HOLDS, RUN FROM WHAT THIS BUILD CARRIES.
+ *
+ * The gap this closes, measured 2026-10-15. `loom/library` holds MCP SERVERS an agent starts as a CHILD
+ * `deno run` - the file viewer, the task board, the app server - and their module graphs reach OUT of
+ * `loom/library/`: `file-viewer/render.ts` imports `../../markdown/parse.js`, `building-a-loom-app/
+ * app_mcp.ts` imports `../../proctree.ts`. Neither file was carried by ANY door, and `verifyLibrary` was
+ * perfectly satisfied: the count it compares comes from the harness reading its own EMBEDDED filesystem,
+ * which is exactly the access a child process does not have. So a release passed every check and a user's
+ * first `startWorker.mcp("viewer", ...)` died with `Module not found ".../loom/markdown/parse.js"`, with
+ * nothing on the machine to say why.
+ *
+ * WHAT IS ASSERTED IS THE OUTCOME, NOT A LIST OF FILES: every `*_mcp.ts` under `root` is run, with the
+ * arguments a child is run with, and each must reach the refusal it prints when it has no bridge
+ * (`LOOM_BRIDGE_URL`). That sentence is only reachable once the WHOLE module graph has resolved, so a file
+ * missing from the build fails here - and it fails for a file nobody thought to list, which is the half a
+ * list cannot do. `root` is the path the harness hands the agent (the doctor's own answer for a binary, the
+ * unpacked tree for a bundle), so the layout verified is the layout a user gets.
+ *
+ * A separate, smaller question is asked of a compiled artifact by `loom/system_library.ts`: a binary's
+ * files are inside its own embedded filesystem, so it writes the tree out and the path the agent is handed
+ * is that copy. This check reads the path the binary itself names, which is how the two meet.
+ */
+async function verifySystemPrograms(root: string, label: string): Promise<string> {
+  const programs = await mcpPrograms(root);
+  if (!programs.length) {
+    throw new Error(
+      label + " carries no `*_mcp.ts` under " + root +
+        ": the shipped apps are the reason anyone opens the library, and a build that carries none of " +
+        "them should fail here rather than on a user's first request.",
+    );
+  }
+  const work = await Deno.makeTempDir({ prefix: "loom-package-program-" });
+  try {
+    for (const program of programs) {
+      const file = join(root, program);
+      // THE DENO RUNNING THIS BUILD, not a PATH lookup: the question is whether the files are there and
+      // resolve, and a check that also depended on where a developer's `deno` is installed would fail for
+      // a reason that is not this one. The launcher's own PATH rule is `verifyTarball`'s business.
+      const r = await new Deno.Command(Deno.execPath(), {
+        args: ["run", "-A", file],
+        cwd: work,
+        stdin: "null",
+        stdout: "piped",
+        stderr: "piped",
+      }).output();
+      const said = new TextDecoder().decode(r.stdout) + new TextDecoder().decode(r.stderr);
+      // An unresolved import is reported as the import error before any of the program's own code runs, so
+      // it is checked for by name rather than inferred from a non-zero exit - these programs EXIT non-zero
+      // on purpose (2, having printed why).
+      const missing = said.match(/Module not found "[^"]+"|Cannot find module "[^"]+"/);
+      if (missing) {
+        throw new Error(
+          label + " cannot start " + program + " from " + root + ": " + missing[0] +
+            "\n  A module a shipped program imports is not in the build. It is either missing from " +
+            "RUNTIME_FILES (so no door carries it) or outside the tree a compiled artifact writes out " +
+            "(loom/system_library.ts).\n  " + said.trim().split("\n")[0].slice(0, 300),
+        );
+      }
+      if (!said.includes("LOOM_BRIDGE_URL")) {
+        throw new Error(
+          label + " started " + program + " from " + root +
+            " and it never reached its own startup\n" +
+            "(exit " + r.code + "): " + JSON.stringify(said.trim().slice(0, 400)),
+        );
+      }
+    }
+  } finally {
+    await Deno.remove(work, { recursive: true }).catch(() => {});
+  }
+  return "ran " + programs.length + " shipped program(s) from " + root + ": " + programs.join(", ");
+}
+
+/**
+ * The `*_mcp.ts` files under a system library ROOT, relative and sorted - the programs, found rather than
+ * listed, so a fourth one is checked the day it lands.
+ */
+async function mcpPrograms(root: string): Promise<string[]> {
+  const found: string[] = [];
+  for await (const entry of Deno.readDir(root)) {
+    if (!entry.isDirectory) continue;
+    for await (const file of Deno.readDir(join(root, entry.name))) {
+      if (file.isFile && file.name.endsWith("_mcp.ts")) {
+        found.push(entry.name + "/" + file.name);
+      }
+    }
+  }
+  return found.sort();
 }
 
 /**
@@ -1138,7 +1257,11 @@ async function verifyTarball(p: Packed, version: string, pin: string): Promise<s
 
     // 2. the library it reads, and a repl that really runs: --doctor's RUNTIME row is one exec through
     // the same Repl the agent drives, and it leaves the evidence file for THIS process to check.
-    notes.push(await verifyLibrary(bin, p.file, { PATH: path }));
+    const lib = await verifyLibrary(bin, p.file, { PATH: path });
+    notes.push(lib.note);
+    // AND THE PROGRAMS, which is the check a bundle door needed and never had: `RUNTIME_FILES` is the
+    // stage's own list, so a file it forgot is simply absent here, and reading the list back cannot see it.
+    notes.push(await verifySystemPrograms(lib.root, p.file));
     const doctor = await run(bin, ["--doctor"], work, { PATH: path });
     const ran = join(work, ".loom", "doctor", "repl-ran.txt");
     if (doctor.code !== 0 || !doctor.out.includes("RUNTIME") || !doctor.out.includes("YES")) {
@@ -1500,7 +1623,13 @@ async function main(): Promise<number> {
       // ONLY `loom` CAN BE ASKED WHAT LIBRARY IT CARRIES, and every artifact carries the same include.
       // The question was `loom-doctor --library --json` while the doctor was an artifact of its own; the
       // same facts are the report.json `loom --doctor` writes now (2026-10-05).
-      if (b.entry.name === "loom") notes.push(await verifyLibrary(b.path, b.file));
+      if (b.entry.name === "loom") {
+        const lib = await verifyLibrary(b.path, b.file);
+        notes.push(lib.note);
+        // THE PROGRAMS, from the path this artifact itself hands an agent - which for a compiled loom is
+        // the tree it wrote out, and not the embed it was built from.
+        notes.push(await verifySystemPrograms(lib.root, b.file));
+      }
       // The REPL, twice over, and only on `loom`: all three share the spawn path, so a third run of
       // the same thing on another artifact would prove nothing. BOTH now FAIL the build rather than
       // being reported as a limitation - a compiled loom whose repl does not run is not a release, and
