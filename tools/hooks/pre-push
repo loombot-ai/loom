@@ -117,16 +117,6 @@ echo ""
 # tests would have failed is UNKNOWN rather than known. Refusing on that is the gate claiming a
 # verdict it does not have (owner, 2026-10-16: "门不应该是随机的，如果门是随机的，那这个门就是错的").
 #
-# WHY IT IS STILL RETRIED AT ALL, AND WHY THE PARALLELISM WAS LOWERED (2026-10-16): the crash is a
-# property of the RUNNER, not of the suite, so the honest fix is to stop provoking it - the owner ruled
-# "if deno has a bug, fix the gate to avoid deno's bug". Measured on one commit, 2209 tests each run:
-#   DENO_JOBS=6  6m08s, 3m44s   (it is the setting that has been crashing ~1 run in 4)
-#   DENO_JOBS=2  6m00s, 5m56s   <- the setting below: the SAME wall clock, one third the parallelism
-#   DENO_JOBS=1  11m20s          (idle cores, twice the wall clock: rejected)
-# Four runs cannot prove a flake is gone, and this comment does not claim they do. It claims the gate no
-# longer chooses the setting known to crash at no cost in time, and that the retry below stays as the
-# backstop it always was.
-#
 # SO: exit 139 buys exactly ONE more run, and nothing else does. A real failure (any other
 # non-zero) refuses IMMEDIATELY and is never retried. If the second run also fails to finish, the
 # push is refused as "the gate could not run" - which is true, and is not "a test failed", which

@@ -10,7 +10,7 @@
   "tasks": {
     "check": "deno fmt --check && deno lint && deno check relay/peer/main.ts && deno task test",
     "disk": "deno run -A tools/disk_gate.ts",
-    "test": "deno task disk && DENO_JOBS=2 deno test -A --parallel",
+    "test": "deno task disk && DENO_JOBS=6 deno test -A --parallel",
     "test:live": "deno test -A tests/live/anthropic.ts tests/live/openai.ts",
     "fast": "deno fmt --check && deno lint && deno check relay/peer/main.ts && deno task test:changed",
     "test:changed": "deno run -A tools/test_changed.ts",

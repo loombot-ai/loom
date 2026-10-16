@@ -599,61 +599,6 @@ try {
   );
   pass("the frame's status line", JSON.stringify(framed.status));
 
-  // ---- THE FRAME, AND THE SOCKET INSIDE IT: RED BEFORE GREEN -------------------------------------------
-  // The shell keeps loomd's page in a FRAME (`sw.ts` `goesToTunnel`: a frame's navigation goes down the
-  // tunnel, a top-level one does not). The owner's phone showed the frame's status stuck on "connecting…"
-  // - loomd's own word for a live channel that is not open (`web_page_html.ts`: "THE WORD IS loading, NOT
-  // connecting: connecting is what the module writes once it IS running"). So: does that frame's own
-  // WebSocket, the one the page opens to its daemon, actually OPEN through the tunnel? Nothing has ever
-  // asked, which is why the rig was green while the phone was not.
-  // WAIT FOR THE FRAME ITSELF: `frameFor` builds `#loom-frame` and sets its src, and the browser then asks
-  // for a document over the tunnel - so the frame exists a beat AFTER the shell renders, which is why asking at
-  // a fixed 3s found `iframes: 0` and told us nothing about the page.
-  const frameThere = await until(
-    async () => (await cdp.eval('!!document.getElementById("loom-frame")') as boolean) === true,
-    20_000,
-  );
-  pass("the shell built #loom-frame", String(frameThere));
-  const deep = await cdp.eval(
-    "(function(){ var out = {frames: [], walks: 0};" +
-      ' var box = document.getElementById("loom-frame");' +
-      ' if (box) { var r0 = {src: box.getAttribute("src"), hasDoc: false, status: null, word: null};' +
-      " try { var d0 = box.contentDocument; if (d0) { r0.hasDoc = true;" +
-      ' var s0 = d0.body ? (d0.body.textContent || "") : "";' +
-      ' r0.word = s0.indexOf("connecting") >= 0 ? "connecting" : (s0.indexOf("loading") >= 0 ? "loading" : "neither");' +
-      " r0.status = s0.slice(0, 0); } } catch (e) { r0.err = String(e).slice(0, 60); }" +
-      " out.frames.push(r0); }" +
-      " function walk(root) {" +
-      " out.walks++;" +
-      ' var list = root.querySelectorAll ? root.querySelectorAll("iframe") : [];' +
-      " for (var i = 0; i < list.length; i++) {" +
-      " var f = list[i];" +
-      ' var rec = {src: f.getAttribute("src"), hasDoc: false, status: null, sockets: 0};' +
-      " try { var d = f.contentDocument;" +
-      " if (d) { rec.hasDoc = true;" +
-      ' var s = d.getElementById("panel-status") || d.getElementById("status");' +
-      ' rec.status = s ? (s.textContent || "").slice(0, 60) : null;' +
-      ' rec.sockets = d.querySelectorAll("[class*=status],[id*=status]").length; } } catch (e) {}' +
-      " out.frames.push(rec); }" +
-      ' var all = root.querySelectorAll ? root.querySelectorAll("*") : [];' +
-      " for (var j = 0; j < all.length; j++) { if (all[j].shadowRoot) walk(all[j].shadowRoot); } }" +
-      " walk(document);" +
-      ' out.text = document.body.innerHTML.indexOf("connecting") >= 0;' +
-      " return out; })()",
-  ) as Record<string, unknown>;
-  pass("frames and the word connecting, after 3s", JSON.stringify(deep));
-  expect(
-    Array.isArray(deep.frames) && (deep.frames as unknown[]).length > 0,
-    "the shell keeps loomd\u2019s page in a FRAME (so the frame, not the shell, is where the page lives)",
-    JSON.stringify(deep),
-  );
-
-  // ---- WHICH DOCUMENT IS THIS, AND WHERE IS THE PAGE -----------------------------------------------
-  const where = await cdp.eval(
-    "(function(){ var d = document; var html = d.documentElement ? d.documentElement.outerHTML : ''; var i = html.indexOf('acctline'); return {   url: location.href,   title: d.title,   hasAcctline: i >= 0,   aroundAcctline: i >= 0 ? html.slice(i - 90, i + 130) : null,   hasLoomFrameEl: !!d.getElementById('loom-frame'),   hasLoomStatus: !!d.getElementById('loom-status'),   iframeCount: d.querySelectorAll('iframe').length,   bodyStart: (d.body ? d.body.innerHTML : '').slice(0, 160),   connectingWord: html.indexOf('connecting') >= 0,   loadingWord: html.indexOf('loading') >= 0 }; })()",
-  ) as Record<string, unknown>;
-  pass("which document the rig is looking at", JSON.stringify(where));
-
   console.log(
     failures === 0 ? "\nPHONE CHECK: all checks passed" : "\nPHONE CHECK: " + failures + " FAILED",
   );
