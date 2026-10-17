@@ -342,8 +342,8 @@ function granted(path: string): boolean {
   }
 }
 
-function shownPath(p: string): string {
-  const r = relative(Deno.cwd(), p);
+function shownPath(p: string, cwd: string): string {
+  const r = relative(cwd, p);
   return r && !r.startsWith("..") && !isAbsolute(r) ? r.split(SEPARATOR).join("/") : p;
 }
 
@@ -456,8 +456,18 @@ function isOptions(q: unknown): q is SearchOpts {
 /**
  * `search` with its clock injected (the time budget is tested with a clock that ticks per check). `in` is
  * paths only: every string in it is a path, "library" included — the library roots are `loom.libraries`.
+ *
+ * `cwd` is what `in` resolves against and what result paths are reported relative to — an ARGUMENT
+ * whose default is the process cwd, not a read of the process global inside the verb. The cwd is
+ * PROCESS-wide, so the only other way to aim the verb at a directory is `Deno.chdir`, which moves it for
+ * everything else in the process; `deno test --parallel` is ONE process with one isolate per FILE, so a
+ * test file that chdir'd made every sibling file's paths belong to its temp dir (audit 2026-10-17:
+ * tests/spawned.ts:57, tests/disk_gate_test.ts:19, tests/rollout_surface_test.ts:4198). A THUNK and not
+ * a string because `js_repl.ts` builds this verb once at module load and the repl lets a caller
+ * `Deno.chdir` afterwards: read per call, the default is the cwd at the moment of the search, which is
+ * exactly what production did before this argument existed.
  */
-export function makeSearch(now: () => number = Date.now) {
+export function makeSearch(now: () => number = Date.now, cwd: () => string = Deno.cwd) {
   return async function search(
     query?: Query | SearchOpts,
     opts: SearchOpts = {},
@@ -513,6 +523,9 @@ export function makeSearch(now: () => number = Date.now) {
     const budget = opts.budgetMs ?? DEFAULTS.budgetMs;
     const deadline = now() + budget;
     const over = () => now() > deadline;
+    // Read ONCE per call: every path in this search resolves against one directory, even if something
+    // chdirs mid-walk. The default is the process cwd, so production is unchanged.
+    const dir = cwd();
 
     const given = opts.in === undefined ? ["."] : Array.isArray(opts.in) ? opts.in : [opts.in];
     if (!given.length) {
@@ -527,7 +540,7 @@ export function makeSearch(now: () => number = Date.now) {
       }
       let real: string;
       try {
-        real = await Deno.realPath(resolve(Deno.cwd(), i));
+        real = await Deno.realPath(resolve(dir, i));
       } catch (e) {
         // Resolving needs read access too, so a path outside the grants fails HERE, not at the check below.
         if (e instanceof Deno.errors.NotCapable || e instanceof Deno.errors.PermissionDenied) {
@@ -554,7 +567,7 @@ export function makeSearch(now: () => number = Date.now) {
       // `/var/...`); the real path was what got checked, and the walk follows no link below the root.
       if (!reals.has(real)) {
         reals.add(real);
-        roots.push(resolve(Deno.cwd(), i));
+        roots.push(resolve(dir, i));
       }
     }
     if (!roots.length) {
@@ -595,12 +608,12 @@ export function makeSearch(now: () => number = Date.now) {
       plain.sort();
       stop.searched = entries.length;
       res.total.files = plain.length;
-      res.files = plain.slice(0, maxFiles).map((p) => ({ path: shownPath(p) }));
+      res.files = plain.slice(0, maxFiles).map((p) => ({ path: shownPath(p, dir) }));
       res.shown.files = res.files.length;
       res.truncated = plain.length > maxFiles;
       if (entries.length) {
         const cap = lim.entries ?? DEFAULTS.listFiles;
-        res.entries = entries.slice(0, cap).map((e) => ({ ...e, path: shownPath(e.path) }));
+        res.entries = entries.slice(0, cap).map((e) => ({ ...e, path: shownPath(e.path, dir) }));
         res.total.entries = entries.length;
         res.shown.entries = res.entries.length;
         if (entries.length > cap) res.truncated = true;
@@ -705,7 +718,11 @@ export function makeSearch(now: () => number = Date.now) {
               .map((l, k) => `${Math.max(1, h.line - ctx) + k}: ${l}`).join("\n")
             : trimLine(f.lines[h.line - 1], m),
         }));
-        res.files.push({ path: shownPath(f.path), ...(d ? { defines: true as const } : {}), hits });
+        res.files.push({
+          path: shownPath(f.path, dir),
+          ...(d ? { defines: true as const } : {}),
+          hits,
+        });
         res.shown.hits += hits.length;
         if (f.hits.length > hits.length) res.truncated = true;
       }
@@ -720,7 +737,7 @@ export function makeSearch(now: () => number = Date.now) {
         res.entries = top.map(({ doc, score }) => ({
           name: doc.name,
           description: doc.description,
-          path: shownPath(doc.path),
+          path: shownPath(doc.path, dir),
           score: Math.round(score * 100) / 100,
         }));
         res.total.entries = ranked.length;

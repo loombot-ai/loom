@@ -6,7 +6,7 @@
 //   deno test -A tests/search_test.ts < /dev/null
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
-import { grepHint, makeSearch, search } from "../loom/search.ts";
+import { grepHint, makeSearch } from "../loom/search.ts";
 
 async function fixture(): Promise<string> {
   const d = await Deno.realPath(await Deno.makeTempDir({ prefix: "searchfx-" }));
@@ -56,19 +56,21 @@ async function fixture(): Promise<string> {
   return d;
 }
 
-const inDir = async <T>(d: string, f: () => Promise<T>) => {
-  const old = Deno.cwd();
-  Deno.chdir(d);
-  try {
-    return await f();
-  } finally {
-    Deno.chdir(old);
-  }
-};
+/**
+ * Run `f` against the temp dir `d`. The directory is HANDED TO THE VERB — `makeSearch`'s second argument —
+ * rather than installed by moving the process cwd: that cwd is process-wide, and `deno test --parallel` is
+ * ONE process with one isolate per FILE, so while a chdir window was open every sibling file's `Deno.cwd()`
+ * was THIS file's temp dir — which is deleted when the test ends. Measured before the change: a probe file
+ * running beside this one saw 14 foreign cwds, every one of them a searchfx-/searchlist-/searchbudget- dir.
+ */
+const inDir = <T>(
+  d: string,
+  f: (search: ReturnType<typeof makeSearch>) => Promise<T>,
+): Promise<T> => f(makeSearch(Date.now, () => d));
 
 Deno.test("literal: smart-case, line numbers, totals; skips .git, .loom/sessions, .gitignore, binary, >1 MB", async () => {
   const d = await fixture();
-  const r = await inDir(d, () => search("cachePositions"));
+  const r = await inDir(d, (search) => search("cachePositions"));
   // Case-SENSITIVE (it has a capital): the comment's "CachePositions" is not a hit.
   assertEquals(r.total, { matches: 3, files: 2 });
   assertEquals(r.files.map((f) => f.path).sort(), ["src/cache.ts", "src/points.ts"]);
@@ -77,14 +79,14 @@ Deno.test("literal: smart-case, line numbers, totals; skips .git, .loom/sessions
     line: 1,
     text: "export function cachePositions(count: number): number[] {",
   }]);
-  const ci = await inDir(d, () => search("cachepositions"));
+  const ci = await inDir(d, (search) => search("cachepositions"));
   assertEquals(ci.total.matches, 4);
   assertEquals(r.stopped, undefined);
 });
 
 Deno.test("definition ranking: the file that DEFINES the name comes first and is marked", async () => {
   const d = await fixture();
-  const r = await inDir(d, () => search("cachePositions"));
+  const r = await inDir(d, (search) => search("cachePositions"));
   assertEquals(r.files[0].path, "src/points.ts");
   assertEquals(r.files[0].defines, true);
   assertEquals(r.files[1].defines, undefined);
@@ -93,7 +95,7 @@ Deno.test("definition ranking: the file that DEFINES the name comes first and is
 
 Deno.test("word array: files holding more of the (rarer) words rank first", async () => {
   const d = await fixture();
-  const r = await inDir(d, () => search(["retry", "overloaded", "529"], { files: "src/**" }));
+  const r = await inDir(d, (search) => search(["retry", "overloaded", "529"], { files: "src/**" }));
   assertEquals(r.files[0].path, "src/retry.ts");
   assertEquals(r.files[1].path, "src/other.ts");
   assert(r.files[0].hits![0].line <= 2);
@@ -101,16 +103,16 @@ Deno.test("word array: files holding more of the (rarer) words rank first", asyn
 
 Deno.test("RegExp: a pattern, with its own flags", async () => {
   const d = await fixture();
-  const r = await inDir(d, () => search(/retry-?after/i));
+  const r = await inDir(d, (search) => search(/retry-?after/i));
   assertEquals(r.total, { matches: 1, files: 1 });
   assertEquals(r.files[0].hits, [{ line: 3, text: "const retryAfter = 1;" }]);
-  const g = await inDir(d, () => search(/status\s*===\s*529/g)); // a /g flag does not make .test stateful
+  const g = await inDir(d, (search) => search(/status\s*===\s*529/g)); // a /g flag does not make .test stateful
   assertEquals(g.total.matches, 1);
 });
 
 Deno.test("files glob with no query LISTS files; **/ also matches the top level", async () => {
   const d = await fixture();
-  const r = await inDir(d, () => search(undefined, { files: "**/*_test.ts" }));
+  const r = await inDir(d, (search) => search(undefined, { files: "**/*_test.ts" }));
   assertEquals(r.files.map((f) => f.path), ["src/x_test.ts", "x_test.ts"]);
   assertEquals(r.total.files, 2);
   assertEquals(r.files[0].hits, undefined);
@@ -118,13 +120,13 @@ Deno.test("files glob with no query LISTS files; **/ also matches the top level"
 
 Deno.test("totals and truncation: the result always says what it left out", async () => {
   const d = await fixture();
-  const r = await inDir(d, () => search("retry", { limit: { files: 1, hits: 2 } }));
+  const r = await inDir(d, (search) => search("retry", { limit: { files: 1, hits: 2 } }));
   assertEquals(r.total.files, 2);
   assertEquals(r.shown, { files: 1, hits: 2 });
   assertEquals(r.truncated, true);
-  const all = await inDir(d, () => search(/retryAfter/));
+  const all = await inDir(d, (search) => search(/retryAfter/));
   assertEquals(all.truncated, false);
-  const ctx = await inDir(d, () => search(/retryAfter/, { context: 1 }));
+  const ctx = await inDir(d, (search) => search(/retryAfter/, { context: 1 }));
   assertEquals(
     ctx.files[0].hits![0].text,
     "2: if (status === 529) retry();\n3: const retryAfter = 1;",
@@ -134,7 +136,10 @@ Deno.test("totals and truncation: the result always says what it left out", asyn
 Deno.test("entries: a SKILL.md/MEMORY.md WITH front matter is an entry wherever it lives, ranked, not listed as lines", async () => {
   const d = await fixture();
   // A library root, by PATH.
-  const r = await inDir(d, () => search(["stall", "stream", "silent"], { in: ".loom/library" }));
+  const r = await inDir(
+    d,
+    (search) => search(["stall", "stream", "silent"], { in: ".loom/library" }),
+  );
   assertEquals(r.entries!.map((e) => e.name), ["stream-silences", "pdf-plugins"]);
   assertEquals(r.entries![0].path, ".loom/library/stream-silences/MEMORY.md");
   assertEquals(r.entries![0].description, "A Bedrock stream that goes silent mid-turn");
@@ -142,7 +147,7 @@ Deno.test("entries: a SKILL.md/MEMORY.md WITH front matter is an entry wherever 
   assertEquals(r.files, [], "an entry file is ranked as an entry, not repeated as lines");
   // The whole workdir (the default): the stray entry under docs/ is an entry too, and the SKILL.md with NO
   // front matter is an ordinary file, found by line.
-  const all = await inDir(d, () => search(["stream"]));
+  const all = await inDir(d, (search) => search(["stream"]));
   assertEquals(all.entries!.map((e) => e.name).sort(), [
     "pdf-plugins",
     "stray-entry",
@@ -156,10 +161,10 @@ Deno.test("entries: a SKILL.md/MEMORY.md WITH front matter is an entry wherever 
     join(other, "e", "SKILL.md"),
     "---\nname: e\ndescription: gpu host\n---\n",
   );
-  const abs = await inDir(d, () => search(["gpu"], { in: [other, ".loom/library"] }));
+  const abs = await inDir(d, (search) => search(["gpu"], { in: [other, ".loom/library"] }));
   assertEquals(abs.entries!.map((e) => e.path), [join(other, "e", "SKILL.md")]);
   // No entry files among the searched paths: no `entries` key at all.
-  const code = await inDir(d, () => search("retry", { in: "src" }));
+  const code = await inDir(d, (search) => search("retry", { in: "src" }));
   assertEquals(code.entries, undefined);
 });
 
@@ -178,7 +183,7 @@ Deno.test('in takes PATHS only: an array of roots gives their entries; "library"
     "---\nname: gpu-host\ndescription: which host has the GPU\n---\n",
   );
   const gone = join(libB, "not-yet"); // a root the prompt names that has no folder yet
-  await inDir(d, async () => {
+  await inDir(d, async (search) => {
     // What `in: loom.libraries` is: an array of root paths — entries found, a root not there yet reported.
     const roots = await search(["gpu", "host"], { in: [libA, gone, libB] });
     assertEquals(roots.entries!.map((e) => e.path), [join(libA, "gpu-host", "SKILL.md")]);
@@ -212,7 +217,7 @@ Deno.test('in takes PATHS only: an array of roots gives their entries; "library"
 
 Deno.test("in takes PATHS: any other word is a path too, and the refusal says in takes paths", async () => {
   const d = await fixture();
-  await inDir(d, async () => {
+  await inDir(d, async (search) => {
     for (const w of ["LIBRARY", "Library", "libraries", "workdir", "library/"]) {
       await assertRejects(() => search("x", { in: w }), Error, "in takes PATHS", w);
       await assertRejects(() => search("x", { in: [w] }), Error, "in takes PATHS", w);
@@ -236,7 +241,7 @@ Deno.test("time budget: the walk and the match STREAM, so a stopped search retur
     }
   }
   let t = 0;
-  const ticking = makeSearch(() => t++);
+  const ticking = makeSearch(() => t++, () => d);
   const r = await inDir(d, () => ticking("needle", { budgetMs: 40 }));
   assert(r.stopped, "the budget must run out");
   assertStringIncludes(r.stopped!, "what was found so far is here");
@@ -244,10 +249,10 @@ Deno.test("time budget: the walk and the match STREAM, so a stopped search retur
   assert(r.total.files < 300, "and it did stop");
   assertEquals(r.truncated, true);
   // Real time too: an already-passed budget stops, and says so.
-  const now = await inDir(d, () => search("needle", { budgetMs: -1 }));
+  const now = await inDir(d, (search) => search("needle", { budgetMs: -1 }));
   assert(now.stopped?.startsWith("time budget"));
   // And a generous budget finds everything, with no `stopped`.
-  const full = await inDir(d, () => search("needle"));
+  const full = await inDir(d, (search) => search("needle"));
   assertEquals(full.total.files, 300);
   assertEquals(full.stopped, undefined);
 });
@@ -255,7 +260,7 @@ Deno.test("time budget: the walk and the match STREAM, so a stopped search retur
 Deno.test("grep habit: a string that looks like grep syntax and matches nothing comes back with a hint", async () => {
   const d = await fixture();
   // Measured: "makeRunTmpDir|makeRunDir", "RUN_NAME|run.*<ts>", "T\\d\\dZ" — each a literal matching nothing.
-  const alt = await inDir(d, () => search("retryAfter|overloaded"));
+  const alt = await inDir(d, (search) => search("retryAfter|overloaded"));
   assertEquals(alt.total.matches, 0);
   assertStringIncludes(alt.hint!, "LITERAL");
   assertStringIncludes(alt.hint!, "RegExp");
@@ -265,23 +270,23 @@ Deno.test("grep habit: a string that looks like grep syntax and matches nothing 
     "a bare a|b is offered as the word array it means",
   );
   for (const q of ["retry\\|529", "retry.*after", "T\\d\\dZ"]) {
-    const r = await inDir(d, () => search(q));
+    const r = await inDir(d, (search) => search(q));
     assert(r.hint, q + " must get a hint");
   }
   // No hint when the literal DID match, or when nothing in it looks like a pattern.
-  const hit = await inDir(d, () => search("retry();"));
+  const hit = await inDir(d, (search) => search("retry();"));
   assertEquals(hit.hint, undefined);
-  const miss = await inDir(d, () => search("nothing-like-this"));
+  const miss = await inDir(d, (search) => search("nothing-like-this"));
   assertEquals(miss.total.matches, 0);
   assertEquals(miss.hint, undefined);
   // Nor for a RegExp or a word array, which ARE what the hint recommends.
-  assertEquals((await inDir(d, () => search(/zz|yy/))).hint, undefined);
+  assertEquals((await inDir(d, (search) => search(/zz|yy/))).hint, undefined);
   assertEquals(grepHint("plain words"), undefined);
 });
 
 Deno.test("refuses: unknown options, bad queries, a missing path, a bad depth, a query after an options object", async () => {
   const d = await fixture();
-  await inDir(d, async () => {
+  await inDir(d, async (search) => {
     // deno-lint-ignore no-explicit-any
     await assertRejects(() => search("x", { path: "src" } as any), Error, 'has no "path" option');
     // deno-lint-ignore no-explicit-any
@@ -369,7 +374,7 @@ async function libTree(): Promise<string> {
 
 Deno.test("listing: an options object ALONE lists — entries by front matter in path order, other files as paths", async () => {
   const d = await libTree();
-  const all = await inDir(d, () => search({}));
+  const all = await inDir(d, (search) => search({}));
   assertEquals(
     all.entries,
     [
@@ -383,39 +388,42 @@ Deno.test("listing: an options object ALONE lists — entries by front matter in
   assertEquals(all.files.map((f) => f.path), ["a/tool.ts", "plain/notes.md"]);
   assertEquals(all.total, { matches: 0, files: 2, entries: 4 });
   // No arguments at all is the same listing of the workdir.
-  assertEquals((await inDir(d, () => search())).entries!.length, 4);
+  assertEquals((await inDir(d, (search) => search())).entries!.length, 4);
   // The files glob narrows what is listed — entries included.
-  const ts = await inDir(d, () => search({ files: "**/*.ts" }));
+  const ts = await inDir(d, (search) => search({ files: "**/*.ts" }));
   assertEquals(ts.files.map((f) => f.path), ["a/tool.ts"]);
   assertEquals(ts.entries, undefined);
   // The old shape still lists: no query, options second.
-  assertEquals((await inDir(d, () => search(undefined, { files: "**/*.ts" }))).total.files, 1);
+  assertEquals(
+    (await inDir(d, (search) => search(undefined, { files: "**/*.ts" }))).total.files,
+    1,
+  );
 });
 
 Deno.test("depth: 0 = the root's own files, 1 = its immediate subfolders too, default all — in both modes", async () => {
   const d = await libTree();
   const names = (r: { entries?: { path: string }[] }) => (r.entries ?? []).map((e) => e.path);
-  assertEquals(names(await inDir(d, () => search({ depth: 0 }))), ["SKILL.md"]);
-  assertEquals(names(await inDir(d, () => search({ depth: 1 }))), [
+  assertEquals(names(await inDir(d, (search) => search({ depth: 0 }))), ["SKILL.md"]);
+  assertEquals(names(await inDir(d, (search) => search({ depth: 1 }))), [
     "SKILL.md",
     "a/MEMORY.md",
     "a/SKILL.md",
   ]);
-  assertEquals((await inDir(d, () => search({ depth: 1 }))).files.map((f) => f.path), [
+  assertEquals((await inDir(d, (search) => search({ depth: 1 }))).files.map((f) => f.path), [
     "a/tool.ts",
     "plain/notes.md",
   ]);
   // The view readLib appended: an entry and the entries directly under it.
-  const view = await inDir(d, () => search({ in: "a", depth: 1 }));
+  const view = await inDir(d, (search) => search({ in: "a", depth: 1 }));
   assertEquals(names(view), ["a/MEMORY.md", "a/SKILL.md", "a/b/SKILL.md"]);
   assertEquals(view.files.map((f) => f.path), ["a/tool.ts"]);
   // A query honours depth too.
-  const q0 = await inDir(d, () => search(["nested"], { depth: 1 }));
+  const q0 = await inDir(d, (search) => search(["nested"], { depth: 1 }));
   assertEquals(q0.entries, undefined, "a/b is two levels down");
-  const q2 = await inDir(d, () => search(["nested"], { depth: 2 }));
+  const q2 = await inDir(d, (search) => search(["nested"], { depth: 2 }));
   assertEquals(names(q2), ["a/b/SKILL.md"]);
   assertEquals(
-    names(await inDir(d, () => search(["nested"]))),
+    names(await inDir(d, (search) => search(["nested"]))),
     ["a/b/SKILL.md"],
     "default: unlimited",
   );
@@ -423,8 +431,8 @@ Deno.test("depth: 0 = the root's own files, 1 = its immediate subfolders too, de
 
 Deno.test("a missing `in` path is reported, not fatal, while another exists — the prompt names roots that may not exist yet", async () => {
   const d = await libTree();
-  const r = await inDir(d, () => search(["nested"], { in: ["a", ".loom/library"] }));
+  const r = await inDir(d, (search) => search(["nested"], { in: ["a", ".loom/library"] }));
   assertEquals(r.missing, [".loom/library"]);
   assertEquals(r.entries!.map((e) => e.name), ["b"]);
-  assertEquals((await inDir(d, () => search(["nested"], { in: "a" }))).missing, undefined);
+  assertEquals((await inDir(d, (search) => search(["nested"], { in: "a" }))).missing, undefined);
 });
