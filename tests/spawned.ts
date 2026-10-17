@@ -222,7 +222,24 @@ export async function unusedSleepSeconds(
 export function childEnv(env: Record<string, string>): Record<string, string> {
   // Caller last: a test ABOUT the cache may set DENO_DIR itself, and then it means it — and a test whose
   // child must see its own fake endpoint says so here rather than inheriting one from whoever ran first.
-  return { DENO_DIR: RUNNER_DENO_DIR, AWS_ENDPOINT_URL_BEDROCK_RUNTIME: AWS_WALL, ...env };
+  return {
+    DENO_DIR: RUNNER_DENO_DIR,
+    AWS_ENDPOINT_URL_BEDROCK_RUNTIME: AWS_WALL,
+    // THE TWO KNOBS A SIBLING FILE'S TEST MOVES, each pinned to the spelling that means "no override".
+    // `deno test --parallel` is ONE process with one isolate per FILE, so `Deno.env.set` in one file IS
+    // the environment of every other — and a child takes a COPY at spawn, so it keeps a window long
+    // after it closed. That is the same argument the endpoint above is named for.
+    //   - ""  is OFF for `LOOM_PROD` (`resolveProd`, loom/flags.ts: only `"1"` enables it). It is the
+    //     pin `tests/loomd_close_test.ts:98` already spells for its own children.
+    //   - ""  is the SHIPPED 5s grace for `LOOM_QUIT_GRACE_MS` (`quitGraceMs()` reads "" as unset), so
+    //     this pins the default without spelling the number a second time.
+    // MEASURED 2026-10-17, before these two lines: with a neighbour file holding `LOOM_PROD=1` and
+    // `LOOM_QUIT_GRACE_MS=250`, a child spawned through THIS function printed both of them. After:
+    // neither. A test that wants a real value still gets one — the caller's keys win, above.
+    LOOM_PROD: "",
+    LOOM_QUIT_GRACE_MS: "",
+    ...env,
+  };
 }
 
 /**
