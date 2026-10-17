@@ -12,15 +12,27 @@
 // worker (the socket is the push channel and the page's calls are same-origin), no stylesheet and no module
 // the browser has to go and get.
 //
+// AND THE PALETTE, THE TYPE STACK AND THE MEASURE COME FROM `ui/tokens.ts`, as TEXT, INTERPOLATED INTO THE
+// STYLE BLOCK BELOW. That is the one import this module has, and it is the shape the sharing has to take:
+// the tokens are a value the build inlines, never a file the document links - a page that fetches its own
+// stylesheet is the same failure as a page that fetches its own script, and this one would still LOOK right
+// with the palette missing.
+//
 // WHY THIS MODULE IS NOT A SCRIPT OF ITS OWN, unlike `relay/peer/shell.ts`. That file exists because
 // `peer_page.ts` reads a committed bundle and imports the build for its marker, so the writer had to sit
-// outside the cycle. This module imports NOTHING - the bundle and the banner come in as arguments - and the
-// family is written by ONE command, which is the property worth keeping: an artifact that only sometimes
-// gets rebuilt is the one thing a reader cannot tell from a current one.
+// outside the cycle. This module imports the TOKENS and nothing else - `ui/tokens.ts` is a module with no
+// imports of its own - while the bundle and the banner come in as arguments, and the family is written by
+// ONE command, which is the property worth keeping: an artifact that only sometimes gets rebuilt is the one
+// thing a reader cannot tell from a current one.
 //
 // THE BANNER GOES AFTER THE DOCTYPE, never before it: the service worker's own shim is placed by the same
 // rule and a test in `tests/relay_subresources_test.ts` pins it (`withFrameShim`). A comment before the
 // doctype would also be a document a browser may parse in quirks mode.
+
+// THE ONE IMPORT THIS MODULE HAS: the tokens, as TEXT (`ui/tokens.ts`, a module that imports nothing). What
+// this document inlines is decided here because THIS writer owns the document; the values and the light set
+// are decided in `ui/`, where loomd's own sheet will read them from too when it adopts them.
+import { MEASURE_PX, TOKENS_CSS, TYPE_STACK } from "../../ui/mod.ts";
 
 /** The document, with one hole where the banner goes and one where the client's bundle goes. */
 const SHELL = `<!doctype html>
@@ -31,33 +43,15 @@ const SHELL = `<!doctype html>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>loom</title>
     <style>
-    :root {
-      color-scheme: dark light;
-      --bg: #11131a;
-      --fg: #dde;
-      --line: #2a2f3a;
-      --dim: #778;
-      --you: #8bd;
-      --warn: #b95;
-    }
-    @media (prefers-color-scheme: light) {
-      :root {
-        --bg: #fbfbfd;
-        --fg: #1a1d24;
-        --line: #d4d7e0;
-        --dim: #6b7180;
-        --you: #1c5fa8;
-        --warn: #8a5a00;
-      }
-    }
+${TOKENS_CSS}
     body {
       margin: 0;
       background: var(--bg);
       color: var(--fg);
-      font: 16px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+      font: 16px/1.5 ${TYPE_STACK};
     }
     main {
-      max-width: 900px;
+      max-width: ${MEASURE_PX}px;
       margin: 0 auto;
       padding: 16px 16px 96px;
     }

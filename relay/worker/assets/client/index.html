@@ -1,30 +1,30 @@
 <!doctype html>
-<!-- loom-relay-page-bundle build=73e2c663820a08dc - built by `deno run -A relay/peer/build.ts`; do not edit by hand -->
+<!-- loom-relay-page-bundle build=2ecffd65ba82c7b1 - built by `deno run -A relay/peer/build.ts`; do not edit by hand -->
 <html lang="en">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>loom</title>
     <style>
-    :root {
-      color-scheme: dark light;
-      --bg: #11131a;
-      --fg: #dde;
-      --line: #2a2f3a;
-      --dim: #778;
-      --you: #8bd;
-      --warn: #b95;
-    }
-    @media (prefers-color-scheme: light) {
-      :root {
-        --bg: #fbfbfd;
-        --fg: #1a1d24;
-        --line: #d4d7e0;
-        --dim: #6b7180;
-        --you: #1c5fa8;
-        --warn: #8a5a00;
-      }
-    }
+:root {
+  color-scheme: dark light;
+  --bg: #11131a;
+  --fg: #dde;
+  --line: #2a2f3a;
+  --dim: #778;
+  --you: #8bd;
+  --warn: #b95;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #fbfbfd;
+    --fg: #1a1d24;
+    --line: #d4d7e0;
+    --dim: #6b7180;
+    --you: #1c5fa8;
+    --warn: #8a5a00;
+  }
+}
     body {
       margin: 0;
       background: var(--bg);
@@ -131,7 +131,7 @@
       <p id="error" hidden></p>
     </main>
     <script>
-/* loom-relay-page-bundle build=73e2c663820a08dc - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
+/* loom-relay-page-bundle build=2ecffd65ba82c7b1 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
 (() => {
   // relay/protocol.ts
   var PROTOCOL_VERSION = 1;
@@ -3789,6 +3789,31 @@
     }
   };
 
+  // ui/render.ts
+  function sessionRow(doc, session) {
+    const row = doc.createElement("li");
+    row.textContent = session.title || session.id || "";
+    if (session.status) {
+      const meta = doc.createElement("span");
+      meta.className = "status";
+      meta.textContent = session.status;
+      row.appendChild(meta);
+    }
+    return row;
+  }
+  function drawSessions(doc, list, sessions) {
+    list.textContent = "";
+    const rows = Array.isArray(sessions) ? sessions : [];
+    for (const session of rows) list.appendChild(sessionRow(doc, session));
+    return rows.length;
+  }
+  function modelLine(provider) {
+    if (provider === null || provider === void 0) return null;
+    if (provider.configured !== true) return "no model is configured on this machine yet.";
+    const spec = provider.running === null || provider.running === void 0 ? "" : provider.running.spec;
+    return "new sessions use " + (spec || provider.label || "an unnamed model");
+  }
+
   // relay/peer/client_page.ts
   var TICK_MS = 1e3;
   var SESSIONS = "/sessions";
@@ -3892,36 +3917,11 @@
     const owed = entitlement();
     say("lease", owed === "live" ? "" : leaseSentence(owed));
     show("lease", owed !== "live");
-    drawProvider(state.provider);
-    drawSessions(state.sessions);
-    allow();
-  }
-  function drawProvider(provider) {
-    if (provider === null || provider === void 0) return;
-    if (provider.configured !== true) {
-      say("provider", "no model is configured on this machine yet.");
-      return;
-    }
-    const spec = provider.running === null || provider.running === void 0 ? "" : provider.running.spec;
-    say("provider", "new sessions use " + (spec || provider.label || "an unnamed model"));
-  }
-  function drawSessions(sessions) {
+    const model = modelLine(state.provider);
+    if (model !== null) say("provider", model);
     const list = at("sessions");
-    if (list === null) return;
-    list.textContent = "";
-    const rows = Array.isArray(sessions) ? sessions : [];
-    for (const session of rows) {
-      const row = document.createElement("li");
-      row.textContent = session.title || session.id;
-      if (session.status) {
-        const meta = document.createElement("span");
-        meta.className = "status";
-        meta.textContent = session.status;
-        row.appendChild(meta);
-      }
-      list.appendChild(row);
-    }
-    show("empty", rows.length === 0);
+    if (list !== null) show("empty", drawSessions(document, list, state.sessions) === 0);
+    allow();
   }
   function read(path) {
     const held = client;

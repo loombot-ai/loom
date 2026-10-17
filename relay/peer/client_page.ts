@@ -34,6 +34,10 @@ import { type TunnelWebSocket, tunnelWebSocket } from "../peer_ws.ts";
 import { CLIENT_PREFIX, LEASE_VERSION } from "../lease.ts";
 import { CLIENT_SOCKET_PATH } from "../worker/routing.ts";
 import type { LoomDocument, LoomElement, LoomLocation, LoomStorage } from "./dom.ts";
+// WHAT BOTH SURFACES DRAW, AND THE TOKENS THEY DRAW IT WITH, from the one directory neither surface owns
+// (`ui/mod.ts`). This page is the FIRST caller: it used to hold these three renders and the shell used to
+// hold the palette, which is two places a session row and a colour could come to disagree.
+import { drawSessions, modelLine, type ModelState, type Session } from "../../ui/mod.ts";
 
 declare const document: LoomDocument;
 declare const location: LoomLocation;
@@ -64,24 +68,12 @@ function eventsUrl(): string {
   return location.origin.replace(/^http/, "ws") + CLIENT_SOCKET_PATH;
 }
 
-/** One row of `GET /sessions`, cut to the fields this page draws. */
-interface SessionRow {
-  readonly id?: string;
-  readonly title?: string;
-  readonly status?: string;
-}
-
-/** `GET /provider`, cut the same way. */
-interface ProviderRow {
-  readonly configured?: boolean;
-  readonly label?: string | null;
-  readonly running?: { readonly spec?: string } | null;
-}
-
 /** THE SNAPSHOT, AND IT IS THE ONLY THING ANYTHING IS DRAWN FROM. */
 interface State {
-  sessions: readonly SessionRow[];
-  provider: ProviderRow | null;
+  // WHAT A SESSION IS, AND WHAT A MODEL IS, are `ui/render.ts`'s two shapes: the ones loomd's own page
+  // draws, declared ONCE so the two surfaces cannot come to disagree about them.
+  sessions: readonly Session[];
+  provider: ModelState | null;
 }
 
 let state: State = { sessions: [], provider: null };
@@ -241,40 +233,14 @@ function draw(): void {
   const owed = entitlement();
   say("lease", owed === "live" ? "" : leaseSentence(owed));
   show("lease", owed !== "live");
-  drawProvider(state.provider);
-  drawSessions(state.sessions);
-  allow();
-}
-
-function drawProvider(provider: ProviderRow | null): void {
-  if (provider === null || provider === undefined) return;
-  if (provider.configured !== true) {
-    say("provider", "no model is configured on this machine yet.");
-    return;
-  }
-  const spec = provider.running === null || provider.running === undefined
-    ? ""
-    : provider.running.spec;
-  say("provider", "new sessions use " + (spec || provider.label || "an unnamed model"));
-}
-
-function drawSessions(sessions: readonly SessionRow[]): void {
+  // THE THREE RENDERS ARE `ui/render.ts`'S, AND WHAT IS LEFT HERE IS THIS PAGE'S OWN BUSINESS: WHERE a
+  // sentence goes, and that the empty line is an element with an id in THIS document. The list answers with
+  // the number of rows it drew, which is the whole of what a caller needs to decide about that line.
+  const model = modelLine(state.provider);
+  if (model !== null) say("provider", model);
   const list = at("sessions");
-  if (list === null) return;
-  list.textContent = "";
-  const rows = Array.isArray(sessions) ? sessions : [];
-  for (const session of rows) {
-    const row = document.createElement("li");
-    row.textContent = session.title || session.id;
-    if (session.status) {
-      const meta = document.createElement("span");
-      meta.className = "status";
-      meta.textContent = session.status;
-      row.appendChild(meta);
-    }
-    list.appendChild(row);
-  }
-  show("empty", rows.length === 0);
+  if (list !== null) show("empty", drawSessions(document, list, state.sessions) === 0);
+  allow();
 }
 
 // --- the snapshot -----------------------------------------------------------------------------------
@@ -304,8 +270,8 @@ function read(path: string): Promise<unknown> {
 function snapshot(): Promise<void> {
   return Promise.all([read(SESSIONS), read(PROVIDER)]).then((answers) => {
     state = {
-      sessions: Array.isArray(answers[0]) ? answers[0] as SessionRow[] : [],
-      provider: (answers[1] ?? null) as ProviderRow | null,
+      sessions: Array.isArray(answers[0]) ? answers[0] as Session[] : [],
+      provider: (answers[1] ?? null) as ModelState | null,
     };
     clearError();
     draw();
