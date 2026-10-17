@@ -16,6 +16,16 @@
 //     inner session is established with the pinned key, an HTTP exchange is opened as a stream and LOOMD'S OWN
 //     SERVER answers it - through `relay/worker`'s routing, the relay's pin, `loomd/relay.ts`'s door, and
 //     `loopbackDoor`'s handback into loomd's own port. Every link in that sentence is a real process.
+//   - PROVEN TOO, and it is what the raw dials at the end are for: the relay's EDGE admits a SOCKET path on a
+//     live client lease and refuses the same path on one that has run out. That is the SECOND READING of a
+//     client lease's sentence - "it may open a socket on this device" beside "it may relay from this device"
+//     (Phase 1 of `docs/pairing-account-binding-and-the-client-channel.md`). What it does NOT prove is loomd's
+//     end of that socket: the socket does not exist there yet, and Phase 3 owes it an admission of its own.
+//     The same arms, in the fast suite and with every failure mode, are in `tests/relay_worker_test.ts`.
+//   - PROVEN WITH THEM, and it is the ruling being obeyed rather than a reading: a path BELOW the device that
+//     is OUTSIDE the class a lease covers (`/stop`) is refused with a LIVE lease. A lease's two entitlements
+//     are `relay/worker/routing.ts` `isClientPath` - the panel tunnel and a session's socket - and anything
+//     else below a device is refused (403 here; the same-response-bytes half is asserted in the fast suite).
 //   - NOT PROVEN, and no claim is made: THE BROWSER. This drives the client from Deno, so `document`, the
 //     fetch shim and the hand-off are covered by `tests/relay_peer_page_test.ts` with a fake DOM instead. A
 //     real phone is the only thing that closes that gap, and `--keep` exists so somebody can point one at it.
@@ -348,6 +358,46 @@ try {
     );
     const fresh = await dial("/d/" + ID + "/panel", clientLeaseProtocols(await phoneLease(60_000)));
     check("and a phone holding a live credential still gets in", fresh === 101, "status=" + fresh);
+    // THE SECOND READING, DIALED AT A REAL WORKER, and it is the same two arms in the same order: a lease
+    // whose sentence also means "it may open a socket on this device" (Phase 1 of
+    // docs/pairing-account-binding-and-the-client-channel.md), dialled at a SOCKET path with the lease that
+    // ran out and then with a live one. NOTHING ABOUT THE EDGE'S CHECK CHANGED to receive it - it reads a
+    // credential and not a path - which is exactly why the dials are here rather than left to a reading:
+    // `tests/relay_worker_test.ts` pins the decision in the fast suite, and this is the same decision taken
+    // by real workerd over a real socket.
+    //
+    // WHAT A 101 HERE DOES NOT SAY: `/a/<session>/ws` is the shape loomd answers a session's socket at
+    // (`loomd/routes.ts:1989`), and the socket this design wants does not exist at loomd's end yet (Phase 3
+    // owes it an admission of its own). This dial is the RELAY'S edge answer and says nothing about that
+    // door: it proves the relay let the connection through, not that loomd would answer it.
+    const socketShut = await dial("/d/" + ID + "/a/session1/ws", clientLeaseProtocols(staleLease));
+    check(
+      "a SOCKET path on a lease that has run out is REFUSED, exactly as the panel path is",
+      socketShut === 403,
+      "status=" + socketShut,
+    );
+    const socketFresh = await dial(
+      "/d/" + ID + "/a/session1/ws",
+      clientLeaseProtocols(await phoneLease(60_000)),
+    );
+    check(
+      "and a SOCKET path on a live client lease is ADMITTED - one statement, a second entitlement",
+      socketFresh === 101,
+      "status=" + socketFresh,
+    );
+    // THE OTHER HALF OF THE SAME RULING, and the reason it exists: a path BELOW the device that is OUTSIDE the
+    // class is refused EVEN WITH A LIVE LEASE. `/stop` is the shape that made the owner narrow it. What this
+    // proves that the in-process arms cannot is that the refusal is the RUNTIME'S answer, from the real
+    // Worker, before anything reaches a Durable Object.
+    const stopped = await dial(
+      "/d/" + ID + "/stop",
+      clientLeaseProtocols(await phoneLease(60_000)),
+    );
+    check(
+      "a LOOMD path OUTSIDE the class is REFUSED with a live lease - /stop is not the client's to dial",
+      stopped === 403,
+      "status=" + stopped,
+    );
     const machine = await dial(
       "/d/" + ID + "/device",
       admissionProtocols(await admissionToken(KEY_BYTES), MACHINE_LEASE),

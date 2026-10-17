@@ -24,7 +24,7 @@
 // here" (503), since the edge cannot know it without asking.
 import { admits } from "../admission.ts";
 import { clientAnswer, SW_ASSET, SW_PATH } from "./remote.ts";
-import { isDevicePath, isUpgrade, routeOf } from "./routing.ts";
+import { isClientPath, isDevicePath, isUpgrade, routeOf } from "./routing.ts";
 import { clientLeaseOffered, leaseOffered, verifyClientLease, verifyLease } from "../lease.ts";
 import { note, refusal } from "./say.ts";
 import type { RelayEnv } from "./workerd.ts";
@@ -133,9 +133,34 @@ export default {
       }
       return env.RELAY_DEVICE.get(env.RELAY_DEVICE.idFromName(route.id)).fetch(request);
     }
-    // EVERY OTHER PATH IS A PHONE'S, and ONE check admits it: a client lease, signed for THIS device, that
-    // has not run out. There is no admission token to look for and no device key to derive one from - the
-    // phone never had to hold it - and the sentence below is the only thing a refused phone is told.
+    // EVERY OTHER PATH IS THE TUNNEL'S, AND ONLY THE CLIENT'S OWN PATHS ARE ANSWERED AT ALL. A client lease
+    // admits a caller, and `isClientPath` says which paths there are to admit: the tunnel a client holds down
+    // `/panel`, and a session's own socket. There is no admission token to look for and no device key to
+    // derive one from - neither holds it - and ONE sentence is all a refused caller is ever told, whether the
+    // path was outside the class or the lease was no good.
+    //
+    // THE CLASS IS THE OWNER'S NARROWING (2026-10-17), and it exists because the second reading was MEASURED
+    // to be WIDER than the decision: this edge read a credential and no path, so a lease whose sentence means
+    // a socket on this device was admitting EVERY path below a device, and a remote lease could put `/stop`
+    // on the machine. What a client actually dials here is two shapes, so the class is those two and nothing
+    // else; `relay/worker/routing.ts` says why each shape is exact rather than approximate.
+    //
+    // THE PATH IS CHECKED FIRST AND THE REFUSAL IS THE SAME BYTES, deliberately: a prober must not be able to
+    // ask which half was wrong, an out-of-class path costs no signature check, and nothing is woken either
+    // way. It is an entitlement boundary and not a second router - no path is handed anywhere new, and what
+    // the caller below reaches is the same object the panel tunnel reaches.
+    if (!isClientPath(route.path)) {
+      note("refused NOT_ENTITLED");
+      return refusal(403, "this phone has no client lease for this device");
+    }
+    // THE CREDENTIAL LINE BELOW ANSWERS ONLY THE CREDENTIAL, never how many: a socket takes one of the SAME
+    // eight browser slots a phone's tunnel takes (`relay/worker/object.ts` `browserArrives`), which is the
+    // owner's decision of the same date rather than an oversight.
+    //
+    // TWO THINGS PIN IT AND NEITHER IS A COMMENT. `tests/relay_worker_test.ts` dials the panel, a socket and
+    // a path OUTSIDE the class with the SAME seven credentials: admitted for the first two on a live lease,
+    // refused for every credential on the third. `relay/peer/dev_check.ts` dials the same three against real
+    // workerd - the panel and the socket 101 on a live lease, `/stop` 403 even with one.
     //
     // A REVOKED PHONE IS REFUSED BY EXPIRY AND NOT BY A LOOKUP: the account stops renewing the `clientId`,
     // so the lease in the phone's hand runs out - minutes later - and this line is what it meets.

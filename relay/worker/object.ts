@@ -192,6 +192,12 @@ export class RelayDevice {
   }
 
   private browserArrives(): Response {
+    // EVERY CONNECTION THAT IS NOT THE DEVICE IS A BROWSER, AND A CLIENT'S SOCKET IS ONE OF THEM ON PURPOSE
+    // (owner, 2026-10-17): it takes one of the SAME eight places a phone's own panel tunnel takes, rather
+    // than an allowance of its own. MEASURED on this object, not assumed: eight dials are admitted and the
+    // ninth is this refusal, and one panel beside seven sockets fills the device too - so a client that
+    // opens sockets is spending the same thing a phone on a tunnel is. It is a limit and not an oversight,
+    // and the number is `MAX_PEERS_PER_DEVICE` in `relay/protocol.ts`, where changing it is an argument.
     if (this.browsers().length >= MAX_PEERS_PER_DEVICE) {
       note("refused TOO_MANY_PEERS");
       return refusal(503, "this device already serves as many browsers as it can");
