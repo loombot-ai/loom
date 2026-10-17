@@ -5,6 +5,7 @@ import { Repl } from "../loom/repl/repl.ts";
 // doctor RE-EXPORTS it, so this also holds the re-export that `tests/spawned.ts` depends on.
 import { recordSpawn, snapshot, spawnsDir, sweepDeadRuns } from "../loom/doctor.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
+import { unusedSleepSeconds } from "./spawned.ts";
 
 /** Is this pid alive? `Deno.kill(pid, "SIGCONT")` throws NotFound when it is not. */
 function alive(pid: number): boolean {
@@ -139,7 +140,12 @@ Deno.test("a command the repls sh spawns is recorded, with a marker and a live p
   // to live in.
   if (dir === undefined) return;
   const workdir = await Deno.makeTempDir({ prefix: "loom-spawnrec-" });
-  const secs = 37000 + Math.floor(Math.random() * 9000);
+  // A DURATION NOTHING ON THIS MACHINE IS SLEEPING FOR (`tests/spawned.ts` `unusedSleepSeconds`, the check the
+  // two sibling files already use): this marker goes into a MACHINE-WIDE scan, and `sleep` takes no second
+  // argument on macOS, so the seconds are the only place an identity can go — while
+  // `tests/rollout_batch_shell_test.ts` asserts ZERO machine-wide matches for its own `sleep <n>`. A draw with
+  // no check is a marker another file's test can see, and one a later sweep cannot tell from an orphan.
+  const secs = await unusedSleepSeconds(37_000, 9_000);
   const marker = "sleep " + secs;
   const repl = new Repl({
     name: "recorded",
@@ -213,7 +219,8 @@ Deno.test("sweepDeadRuns reclaims a recorded spawn that argv cannot prove", asyn
   // A workdir that never existed and never will: existence proves nothing, and the record names this path.
   const workdir = "/tmp/loom-spawnsweep-wd-" + Math.random().toString(16).slice(2, 10);
   const stateDir = await Deno.makeTempDir({ prefix: "loom-spawnsweep-state-" });
-  const secs = 37000 + Math.floor(Math.random() * 9000);
+  // CHECKED, for the reason the record test above gives: `sleep N` is what a MACHINE-WIDE scan matches.
+  const secs = await unusedSleepSeconds(37_000, 9_000);
   const command = "sleep " + secs + "; :";
   let recorded = 0, control = 0;
   try {
