@@ -198,3 +198,25 @@ Xiaohu: _「loom 和 loom-hq fmt 的格式应该要统一，不要用不同的�
 **而这一节顺带证明了第七节的第一步是对的**：改目录名之后，`loom-hq` 的 `apps/loom-account` 有**五个文件**指向
 `/Users/xxie/Workspace/loombot/relay/lease.ts`（**绝对路径**），于是它的类型检查红了。而那正是第②步要解决的：
 **那是 `loom-hq` 依赖 `loom` 的第一个真实消费者**，而绝对路径是错的形式，tag 才是对的。
+
+## 九、第 ⑤ 步的形状，验过之后（2026-10-17）
+
+**`loom-hq` 真的可以【从 `loom` 导 入 ⇒ 而【不 是【复 制**。量过两 个 形 式，都 通:
+
+`git+https://github.com/xiao-hu/loom@v0.2.6/relay/protocol.ts` —— `deno check` 过 了。
+而 `imports` 里 一 个 相 对 路 径 也 通（`"loom-wire/": "../../../../loom/relay/"`，四 层，从
+`apps/loom-client/` 到 `Workspace/`）。
+
+⇒ **生 产 用 那 个 tag，本 地 开 发 用 那 个 相 对 路 径，而 区 别 是 `deno.json` 里 的 一 行。** 两份 源 码 才 是 错 的。
+
+**而 那 个 探 针 顺 便 说 出 一 件 事**：从 `v0.2.6` 导 入 `CLIENT_SOCKET_PATH` 失 败，因 为 那 个 常 量 是 今 晚 才
+加 的（它 从 `relay/worker/routing.ts` 搬 到 了 `relay/protocol.ts`）。**所 以 第 ⑤ 步 的 完 整 版 需 要 一 个 新 的
+tag，而 那 要 推** —— 那 是 Xiaohu 的 事（他 的 规 则 是 只 在 要 求 时 推）。在 那 之 前，`apps/loom-client` 用 本 地 的
+相 对 路 径 就 能 建 起 来 而 验 得 了，而 换 成 tag 是 一 行。
+
+**而 那 个 单 元 是 12 个 文 件**（`client/platform.tunnel.js` 的 闭 包）: `relay/{admission,clock,http,lease,peer,
+peer_crypto,peer_http,protocol,stream}.ts`、`relay/peer/{client,credential}.ts`。它 里 面 **没 有 `relay/worker/`
+、没 有 `loomd/`、没 有 `client/`** —— 那 是 它 可 以 搬 的 证 据，而 它 就 是 `wire/`。
+
+而 `relay/peer/` 的 另 一 半（`main.ts`、`shell.ts`、`build.ts`、`dom.ts`、`dev_check.ts`）**不 搬**: 那 是
+`relay/peer_page.ts` 服 务 的 页，是「在 浏 览 器 里 看 一 个 session」，不 是「一 个 客 户 端 看 一 台 机 器」。
