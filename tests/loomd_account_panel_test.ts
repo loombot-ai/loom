@@ -13,7 +13,9 @@
  * THE ACCOUNT SERVICE IS A STAND-IN ON LOOPBACK, and it has to be. The real one is another origin no test may
  * dial, and the half that matters here is what loomd SENDS and what it does with the answer - which is a
  * request log this file decides. It is pointed at by `ACCOUNT_ORIGIN`, the same variable a person running
- * loomd against a staging account would use, and `serveRegistry` reads it ONCE, as the server starts.
+ * loomd against a staging account would use; THIS FILE hands that origin to `serveRegistry` (`accountAt`)
+ * instead of setting the variable, because the environment is process-wide and every file of a run shares
+ * it (2026-10-17).
  *
  * THE RELAY IS A COUNTER, NOT A LINK. `RelayBox` is the seam `routes.ts` holds (2026-10-12), so what this
  * file watches is that Bind called `start` and Unbind called `stop`; whether a machine MAY dial on a
@@ -155,7 +157,8 @@ interface Panel {
 /**
  * A SERVER WITH A CONFIG WORTH SIGNING IN TO (`relaySection`), because the TWO THINGS SIGN IN NEEDS are a
  * device key to claim an id with and an account service to ask: the first is the relay section of this
- * machine's config, and the second is `ACCOUNT_ORIGIN`, read once as the server starts.
+ * machine's config, and the second is this stand-in's origin, HANDED to the server (`accountAt`) as it starts
+ * — the same value `ACCOUNT_ORIGIN` names for a person running loomd against a staging account.
  */
 async function withPanel(
   o: {
@@ -205,17 +208,20 @@ async function withPanel(
     // not this test's subject, and an empty value matches nothing.
     tunnelMark: "",
   };
-  // THE ORIGIN IS READ AS THE SERVER STARTS, so it is set for exactly that moment and put back after it: left
-  // set, the NEXT test's server would point at a service this one has already shut down.
-  const before = Deno.env.get("ACCOUNT_ORIGIN");
-  Deno.env.set("ACCOUNT_ORIGIN", svc.base);
-  let server: Deno.HttpServer;
-  try {
-    server = serveRegistry(reg, 0, { ...AUTH, scope: home, hostname: "127.0.0.1", home, relay });
-  } finally {
-    if (before === undefined) Deno.env.delete("ACCOUNT_ORIGIN");
-    else Deno.env.set("ACCOUNT_ORIGIN", before);
-  }
+  // THE ORIGIN IS HANDED TO THE SERVER, not set on the process (2026-10-17). `serveRegistry` takes `accountAt`
+  // for exactly this: the account service's origin, "resolved ONCE by whoever starts this server" — the same
+  // seam `home` and `scope` already use. ACCOUNT_ORIGIN is process-wide, and `deno test --parallel` runs every
+  // test FILE in ONE process (an isolate per file, ONE environment for all of them), so setting it here also
+  // set it for whichever sibling booted a server inside this window — and `tests/loomd_slots_relay_test.ts`
+  // writes the same variable for its own stack, which decides WHICH CREDENTIAL FILE is read.
+  const server = serveRegistry(reg, 0, {
+    ...AUTH,
+    scope: home,
+    hostname: "127.0.0.1",
+    home,
+    relay,
+    accountAt: svc.base,
+  });
   const base = "http://127.0.0.1:" + (server.addr as Deno.NetAddr).port;
   const cookie = await sessionCookie(home);
   try {

@@ -37,7 +37,9 @@ const KEY = b64urlEncode(new Uint8Array(32).fill(11));
 const BOUND_TO = "u_2effbade1a2b3c4d";
 /**
  * THE STACK THIS RUN IS ON, which decides WHICH CREDENTIAL FILE is read: `loomd/account.ts` names the file
- * for the origin it belongs to, and the server resolves that origin once, at boot, from `ACCOUNT_ORIGIN`.
+ * for the origin it belongs to, and the server resolves that origin once, at boot — from `ACCOUNT_ORIGIN` in
+ * production, and from `accountAt` here (2026-10-17), because the variable is process-wide and this suite
+ * shares one environment between every one of its files.
  * NOBODY DIALS IT - reading a credential is a file read - so a name that resolves nowhere is the right one.
  */
 const ORIGIN = "https://account.test";
@@ -88,26 +90,21 @@ Deno.test("slots: a request down the tunnel is answered for a PHONE, and the sam
       mode: "interactive",
     }),
   });
-  // THE STACK IS READ AS THE SERVER STARTS, so it is set for exactly that moment and put back after it: left
-  // set, the NEXT test's server would be looking for another stack's credential (`loomd_account_panel_test.ts`
-  // sets the same variable the same way).
-  const before = Deno.env.get("ACCOUNT_ORIGIN");
-  Deno.env.set("ACCOUNT_ORIGIN", ORIGIN);
-  let server: Deno.HttpServer;
-  try {
-    server = serveRegistry(reg, 0, {
-      ...AUTH,
-      scope: home,
-      hostname: "127.0.0.1",
-      home,
-      // THE MACHINE IS RELAYED, and the mark is this process's own: exactly what `serve.ts` mints and hands
-      // to both the link and the routes. `isOn` says the link is up, so the bound page says so too.
-      relay: { isOn: () => true, start: () => Promise.resolve(), stop: () => {}, tunnelMark: MARK },
-    });
-  } finally {
-    if (before === undefined) Deno.env.delete("ACCOUNT_ORIGIN");
-    else Deno.env.set("ACCOUNT_ORIGIN", before);
-  }
+  // THE STACK IS HANDED TO THE SERVER, not set on the process (2026-10-17): `serveRegistry` takes `accountAt`
+  // for it — the origin it resolves at boot, "resolved ONCE by whoever starts this server" — which is the seam
+  // `home` and `scope` already use. It is a parameter rather than a `Deno.env.set` because this suite runs
+  // every FILE in ONE process (`deno test --parallel`: an isolate per file, ONE environment), so a sibling's
+  // origin was what this server booted on, and the credential written below then read back as null.
+  const server = serveRegistry(reg, 0, {
+    ...AUTH,
+    scope: home,
+    hostname: "127.0.0.1",
+    home,
+    accountAt: ORIGIN,
+    // THE MACHINE IS RELAYED, and the mark is this process's own: exactly what `serve.ts` mints and hands
+    // to both the link and the routes. `isOn` says the link is up, so the bound page says so too.
+    relay: { isOn: () => true, start: () => Promise.resolve(), stop: () => {}, tunnelMark: MARK },
+  });
   const port = (server.addr as Deno.NetAddr).port;
   const cookie = await sessionCookie(home);
   const ask = asker(
