@@ -360,7 +360,10 @@ Deno.test("page: the STAND-IN IS THE CLIENT'S INVENTORY: four paths and nothing 
     await post("/close", {});
     assertEquals(rig.machine.closed, true);
     // AND NOTHING ELSE, because a stand-in fatter than the inventory is a second place the vocabulary is
-    // decided.
+    // decided. THIS LIST IS THE CLIENT'S INVENTORY AND NOT LOOMD'S ROUTE TABLE, which is why `/provider/key`
+    // is still in it although the route itself was DELETED on 2026-10-17 (`loomd/provider_api.ts`: it had no
+    // caller anywhere). What is asserted here is that the page never asks for it - the path that no longer
+    // exists is the strongest case of that, not a stale entry.
     for (const path of ["/devices", "/slots", "/provider/key", "/a/s-1/stop", "/a/s-1/model"]) {
       assertEquals(
         (await rig.machine.fetch(path)).status,
