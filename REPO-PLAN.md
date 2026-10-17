@@ -123,11 +123,16 @@ tag。这正是你在 `docs/client-split.md` 里拍的那句「远程客户端 =
 `false`，于是它是被构建器删掉的，而不是画出来又藏起来。而 `drawDevices`、`devRevoke`、`devRevokeAll` 三个名字
 留在块外 —— 那不是猜的，是那个假 DOM 的测试伸手要的（`return { drawDevices, devRevoke, devRevokeAll }`）。
 
-**还没做完的，逐条，带它该落在哪：**
+**还没做完的，逐条，带它该落在哪**（②③④ 三条是 2026-10-17 夜里的状态，① 已经做完）：
 
-**一、那六个红的测试。** 它们都在假 DOM 里跑真实页面，而指向的是平台的接线：401 那条路（「the 401 is answered by
-signing back in and repeating the request」）、寻址、设备被拒绝时的说法。**落在 `loom`**，因为那是本地那条路。
-这是第一件该收尾的事：一个红着的门会让后面每一步都不可信。
+**一、那六个红的测试 —— 做完了（2026-10-17 夜里）。** 它们都在假 DOM 里跑真实页面，而指向的是平台的接线，
+**而根因是一行**：`client/platform.js` 的 `whenCarried` 跑了它的回调，而被它替换掉的 `remote.local.js` 什么都不做。
+`panel.js` 的 `provLoad` 在一个没有内嵌 provider 状态的页面上调 `whenCarried(provRefresh)`，所以那个钩子会问
+`GET /provider` —— 而那正是 2026-10-15 的那个缺陷（「the control said add model on a machine that HAS a model, and
+nothing ever asked」）。把它改成空动作，**五个修好了**；第六个是产物过期，重建即好。现在那一组 52 个全绿。
+
+**而它的教训要留着**：我一开始假设那六个是同一个原因，那是错的 —— 它们是三组不同的失败，而其中一个是我自己的
+包装改变了行为。让它们唯一的，是它们都看见页面对服务器问了什么。
 
 **二、契约。** 能力名而不是版本号；客户端声明 `MIN_PROTOCOL`；`loomd` 的 `GET /version` 报告协议和能力；
 **太旧连绑定都不许**（你拍的）；拒绝的话要是一句人能照着做的事。
