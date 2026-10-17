@@ -7,7 +7,7 @@
  */
 import { BUILTIN_DIR } from "../loom/library.ts";
 import { dispatch } from "../loom/cli/commands.ts";
-import { join } from "@std/path";
+import { fromFileUrl, join } from "@std/path";
 import type { Provider } from "../loom/providers/types.ts";
 import { DEFAULT_MAX_CONTEXT, DEFAULT_RUN_MODE, Rollout } from "../loom/worker/rollout.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
@@ -4195,7 +4195,13 @@ Deno.test("mode: a Rollout with no mode is a TASK run, and both consequences fol
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "probe",
-    workdir: Deno.cwd(),
+    // The CHECKOUT this file belongs to, spelled from its own URL — never the process cwd. That cwd is
+    // shared by every test FILE (`deno test --parallel` is ONE process with one isolate per file), so a
+    // sibling that moved it — or moved it and DELETED the directory, which is what a temp dir is —
+    // decided this Rollout's workdir. MEASURED 2026-10-17, before this line: with a neighbour holding a
+    // deleted cwd, reading the cwd right here threw NotFound and this test died with it.
+    // `tests/fixtures/tui_suspend_pty.ts` spells its own root the same way.
+    workdir: fromFileUrl(new URL("..", import.meta.url)),
     provider: new ScriptedProvider([{ final: "ok" }]),
   });
   const root = rollout.start();
