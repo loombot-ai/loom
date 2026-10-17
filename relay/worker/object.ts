@@ -92,7 +92,7 @@ import {
   tagMessage,
   untagMessage,
 } from "../protocol.ts";
-import { isDevicePath, isUpgrade, routeOf } from "./routing.ts";
+import { CLIENT_SOCKET_PATH, isDevicePath, isUpgrade, routeOf } from "./routing.ts";
 import { note, refusal } from "./say.ts";
 import type { RelayEnv, RelaySocket, Runtime, SocketHost } from "./workerd.ts";
 import { workerd } from "./workerd.ts";
@@ -153,6 +153,17 @@ export class RelayDevice {
     const url = new URL(request.url);
     const route = routeOf(url);
     if (route === null) {
+      // THE CLIENT'S OWN SOCKET NAMES NO DEVICE, and that is its shape rather than a missing segment: the edge
+      // derived the device from the lease and `idFromName` has already picked THIS object
+      // (`relay/worker/index.ts` `clientSocket`), so there is no id in the path for the router to confirm and
+      // the path itself is the confirmation - one exact string, the only one the edge admits this way.
+      //
+      // AND EVERYTHING ELSE ABOUT IT IS A PANEL TUNNEL: it is a browser arriving, it takes one of the same
+      // eight places (`browserArrives`), and the device is told a browser joined exactly as it is for a phone.
+      if (url.pathname === CLIENT_SOCKET_PATH) {
+        if (!isUpgrade(request.headers)) return refusal(426, "this relay moves WebSockets only");
+        return this.browserArrives();
+      }
       return refusal(404, "this relay routes by device id and this URL names none");
     }
     if (!isUpgrade(request.headers)) return refusal(426, "this relay moves WebSockets only");

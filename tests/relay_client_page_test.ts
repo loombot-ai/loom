@@ -32,6 +32,7 @@ import {
 } from "./fixtures/relay_client_fakes.ts";
 import { RELAY_SUBPROTOCOL } from "../relay/protocol.ts";
 import { CLIENT_PREFIX } from "../relay/lease.ts";
+import { CLIENT_SOCKET_PATH } from "../relay/worker/routing.ts";
 
 Deno.test("the page is ONE file, under the relay's own assets, with no worker and no second request", async () => {
   // WHERE IT LIVES IS NOT A PREFERENCE: the relay serves its own files out of the directory
@@ -55,14 +56,20 @@ Deno.test("the page is ONE file, under the relay's own assets, with no worker an
   }
 });
 
-Deno.test("the page's copies of the wire's own strings are the modules' own", async () => {
-  // THE PAGE IS SERVED AS BYTES AND CAN IMPORT NOTHING, so the two strings its handshake needs are copies.
-  // This is what stops a copy drifting away from the file that owns it - and it fails the moment either
-  // module moves a prefix.
+Deno.test("the page's copies of the relay's own names are the relay's own", async () => {
+  // THE PAGE IS SERVED AS BYTES AND CAN IMPORT NOTHING, so the three names it needs are copies: the two its
+  // handshake is spelled with, and THE ADDRESS IT DIALS. This is what stops a copy drifting away from the
+  // file that owns it - and it fails the moment either module moves a prefix, or the edge renames the socket
+  // (`relay/worker/routing.ts` `CLIENT_SOCKET_PATH`: the path `relay/worker/index.ts` admits on a lease and
+  // the object accepts as a browser).
   const script = scriptOf(await clientPageHtml());
   const literal = (name: string) => new RegExp("const " + name + ' = "([^"]*)"').exec(script)?.[1];
   assertEquals(literal("WIRE_PROTOCOL"), RELAY_SUBPROTOCOL);
   assertEquals(literal("LEASE_PREFIX"), CLIENT_PREFIX);
+  assertEquals(literal("SOCKET_PATH"), CLIENT_SOCKET_PATH);
+  // AND IT IS A PATH RATHER THAN AN ADDRESS: dialling at its own origin is the whole of what same-origin means
+  // here, and a page that spelled a host would be dialling somebody else's relay.
+  assert(literal("SOCKET_PATH")?.startsWith("/") === true);
 });
 
 Deno.test("ONE SNAPSHOT ON LOAD: the two reads the page draws, and the snapshot is what it draws", async () => {

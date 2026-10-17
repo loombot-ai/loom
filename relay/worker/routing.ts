@@ -125,8 +125,36 @@ export const PANEL_PATH = "/panel";
 const SESSION_SOCKET = /^\/a\/[^/]+\/ws$/;
 
 /**
+ * THE CLIENT'S OWN SOCKET, and it is the ONE SOCKET the design has: "one socket plus a snapshot" (loom-hq
+ * `pairing-account-binding-and-the-client-channel.md`, Phase 2). The client's own page dials it - the page the
+ * relay serves at its own name (`relay/worker/assets/client/`) - so the handshake is same-origin with the
+ * document that opens it, which is the fact 1.6 rests on and Phase 3 measured opening.
+ *
+ * WHY THIS SHAPE, because both halves of it are decisions rather than spellings:
+ *
+ *   - ROOT-ABSOLUTE, UNDER THE CLIENT'S OWN NAME. This is neither a device's path nor loomd's: `/d/<id>/...`
+ *     is the tunnel's, `/a/<id>/...` is one session's or one app's, `/__loom/...` is the artifact's files, and
+ *     `/sessions`, `/provider` and `/close` are loomd's own routes. This is the client's channel at the
+ *     relay's name, and nothing else is under it.
+ *   - NO DEVICE IN IT, which is the half that surprises. The page's own address carries no device either
+ *     (`relay/worker/remote.ts`: the page takes it from its CREDENTIAL, never from its URL), so a path shaped
+ *     `/d/<id>/...` could only be assembled from the lease anyway. THE LEASE NAMES THE DEVICE, and the
+ *     signature is what makes that name a fact - so this path names nothing and the credential names
+ *     everything. `relay/worker/index.ts` `clientSocket` is the one branch that DERIVES a device instead of
+ *     reading one out of the path.
+ *   - EXACT, like the two above: `/client/ws/`, `/client/ws/x` and `/client` are all outside it.
+ *
+ * IT IS NOT THE APP CHANNEL'S SOCKET, which is the distinction this design is most likely to lose: an app's
+ * socket (`/a/<session>/app/<name>/ws`) lives and dies with ONE DISPLAY OF ONE APP, so a client that is not
+ * looking at that app has no socket to receive anything on - and the requirement is that the client should
+ * know whether or not it is looking at that app. Nor is it a session's own socket (`SESSION_SOCKET` below),
+ * which is one page's view of one session.
+ */
+export const CLIENT_SOCKET_PATH = "/client/ws";
+
+/**
  * IS THIS A PATH A CLIENT LEASE PAYS FOR? The class the owner narrowed the second reading to, and the ONE
- * place it is written down: a client's tunnel, and a session's socket. It is read at the edge BEFORE the
+ * place it is written down: a client's tunnel, a session's socket, and the client's own socket. It is read at the edge BEFORE the
  * credential (`relay/worker/index.ts`), and a path outside it is refused there with the SAME bytes an
  * unentitled caller gets - so this is an entitlement boundary and not a second router, and nothing below a
  * device that a person's machine answers (`/stop`, `/v1/chat`, `/upload/...`) is reachable on a lease.
@@ -137,7 +165,7 @@ const SESSION_SOCKET = /^\/a\/[^/]+\/ws$/;
  * be in the class is a decision somebody has to make here.
  */
 export function isClientPath(path: string): boolean {
-  return path === PANEL_PATH || SESSION_SOCKET.test(path);
+  return path === PANEL_PATH || path === CLIENT_SOCKET_PATH || SESSION_SOCKET.test(path);
 }
 
 /** A WebSocket handshake, or a request this relay has no answer for. The last fact it reads. */

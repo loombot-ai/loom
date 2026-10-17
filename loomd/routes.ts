@@ -1416,6 +1416,14 @@ export function serveRegistry(
     // **`POST /close` — THE DEV-ONLY CLOSE**, and the first route after the guard: everything above it is
     // the way in, and this is the way out.
     //
+    // **AND IT IS THE CLIENT'S FOURTH PATH, WHICH IS A DECISION RATHER THAN AN OVERSIGHT** (relay rewrite,
+    // Phase 2, 2026-10-17): the route KEEPS the meaning it has here — the machine's loomd goes away — because
+    // a path that cannot name a session cannot be about one, and what put it in the client's inventory is the
+    // close button the OLD page already has (`client/panel.js`: `POST /close`, no body). The client's own page
+    // draws no control for it at all (Phase 1b: the list, the model, and opening a session, and nothing more),
+    // and this paragraph exists so the next reader stops re-deriving the route's meaning from a prose summary
+    // that calls the same path "closing a session".
+    //
     // IT IS A CLOSE AND NOT A RESTART. Nothing inside loomd restarts anything; what brings it back is
     // OUTSIDE it — a shell loop, launchd, systemd (`docs/runner.md` carries the one-liner) — which is what
     // makes this the simple version: no re-exec, no supervisor detection, and no bind-retry against a

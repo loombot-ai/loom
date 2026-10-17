@@ -24,10 +24,24 @@
 // here" (503), since the edge cannot know it without asking.
 import { admits } from "../admission.ts";
 import { clientAnswer, SW_ASSET, SW_PATH } from "./remote.ts";
-import { isClientPath, isDevicePath, isUpgrade, routeOf } from "./routing.ts";
-import { clientLeaseOffered, leaseOffered, verifyClientLease, verifyLease } from "../lease.ts";
+import { CLIENT_SOCKET_PATH, isClientPath, isDevicePath, isUpgrade, routeOf } from "./routing.ts";
+import {
+  clientLeaseOffered,
+  leaseOffered,
+  parseClientLease,
+  verifyClientLease,
+  verifyLease,
+} from "../lease.ts";
 import { note, refusal } from "./say.ts";
 import type { RelayEnv } from "./workerd.ts";
+
+/**
+ * ONE SENTENCE FOR EVERY REFUSAL ON A CLIENT'S PATH, and there are three of them: the tunnel a phone holds
+ * (`/d/<id>/panel`), a session's own socket, and the client's own socket. A prober must not be able to ask
+ * which half was wrong - whether the path was outside the class or the lease was no good - so the bytes are
+ * the same on all three and the body quotes nothing the caller sent (`say.ts`).
+ */
+const NO_CLIENT_LEASE = "this phone has no client lease for this device";
 
 // The class the `[[durable_objects.bindings]]` migration names. A Worker that does not export it fails to
 // deploy rather than failing at the first connection.
@@ -67,6 +81,67 @@ async function serviceWorker(request: Request, env: RelayEnv): Promise<Response>
 }
 
 /**
+ * THE CLIENT'S OWN SOCKET: THE ONE PATH AT THIS EDGE THAT DERIVES A DEVICE INSTEAD OF READING ONE OUT OF THE
+ * URL, and the shape is why (`routing.ts` `CLIENT_SOCKET_PATH`: the page's address carries no device either,
+ * and the lease names the machine).
+ *
+ * THE ORDER IS THE ONE EVERY OTHER PATH TAKES: the upgrade, and then the credential. A non-upgrade is the 426
+ * it is below a device, and every way of having no lease is one 403 with the same bytes and no signature
+ * check - so this branch cannot be asked whether the path, the length or the signature was the problem.
+ *
+ * `verifyClientLease` IS ASKED ABOUT THE ID THE LEASE ITSELF NAMES, and that is not a loophole: the device id
+ * is INSIDE the signed payload, so the signature is what makes it a fact, and the comparison the function
+ * makes everywhere else (lease id against the id in the path) has nothing here to compare - there is no id in
+ * the path.
+ *
+ * AND NO SECOND COPY OF THE ID RULE IS WRITTEN HERE, which is a decision rather than an omission: a device id
+ * reaches `idFromName` below only if `parseClientLease` accepted it, and that reader already refuses anything
+ * that is not `/^[0-9a-f]{32}$/` (`relay/lease.ts` `commonFields`). A second check would be the kind of
+ * safeguard that reads well and can never fire - the mutation that removed it left every test green, which is
+ * how it was found instead of argued about.
+ *
+ * AND THE ACTIONS, WHICH HAVE NO ADMISSION HERE AT ALL. The four paths the client's inventory names
+ * (`/sessions`, `/provider`, `/a/<id>/rename`, `/close` - five method entries over four paths) never arrive
+ * at this edge as URLs, which is why `isClientPath` has no member for them: a non-upgrade at the relay's own
+ * name is a 426 unless it is one of the client's documents or its worker script, and a Worker cannot carry
+ * one into the tunnel either - this object is a frame mux and the frames are sealed end to end between the
+ * browser and the device. So the client makes each call the way `relay/peer_http.ts` already does: ONE STREAM
+ * over this socket, a request head, a body and an answer (`relay/http.ts`). THE LEASE IS THEREFORE PRESENTED
+ * ONCE, ON THIS HANDSHAKE, and the actions inherit it instead of carrying a second copy of it that could
+ * drift.
+ *
+ * WHAT ADMITS AN ACTION AT THE FAR END IS THE MACHINE'S OWN DOOR, and not a cookie: `relay/door.ts` stamps
+ * every request it hands back over loopback (`TunnelStamp`, from a secret `loomd/serve.ts` mints once per
+ * process), and `loomd/routes.ts:1372` is the one line that reads it - a request is admitted when it is
+ * paired OR when it carries the mark. `loomd/auth.ts` states the argument, in its own comment on `viaRelay`:
+ * "IT IS A SECOND WAY IN AND IT IS MEANT TO BE. The relay's edge has already refused every browser that held
+ * no account-signed client lease for this device." The client holds no loomd cookie and does not need one.
+ */
+async function clientSocket(request: Request, env: RelayEnv): Promise<Response> {
+  if (!isUpgrade(request.headers)) {
+    note("refused NOT_AN_UPGRADE");
+    return refusal(426, "this relay moves WebSockets only");
+  }
+  const wire = clientLeaseOffered(request.headers.get("sec-websocket-protocol"));
+  const named = parseClientLease(wire);
+  if (named === null) {
+    note("refused NOT_ENTITLED");
+    return refusal(403, NO_CLIENT_LEASE);
+  }
+  const held = await verifyClientLease(
+    env.LEASE_PUBLIC_KEY,
+    wire,
+    named.fields.deviceId,
+    Date.now(),
+  );
+  if (held === null) {
+    note("refused NOT_ENTITLED");
+    return refusal(403, NO_CLIENT_LEASE);
+  }
+  return env.RELAY_DEVICE.get(env.RELAY_DEVICE.idFromName(held.deviceId)).fetch(request);
+}
+
+/**
  * IS THE BROWSER LOADING THIS AS A WINDOW, rather than as the shell's own frame or a subresource?
  *
  * `Sec-Fetch-Dest` is the one honest answer, and it is the header this whole split rests on: `document`
@@ -88,6 +163,10 @@ export default {
     // here wakes an object -- that is the whole split: a request for the client costs this Worker a
     // string out of its own bundle, and the tunnel is a browser's business (`assets/d/sw.js`).
     if (url.pathname === SW_PATH) return await serviceWorker(request, env);
+    // AND THE CLIENT'S OWN SOCKET, which is the edge's second kind of client path and the only one whose
+    // device is not in the URL at all. It costs no object either when the lease is no good, which is why it
+    // is answered up here rather than below `routeOf`.
+    if (url.pathname === CLIENT_SOCKET_PATH) return await clientSocket(request, env);
     // A TOP-LEVEL NAVIGATION IS THE PHONE'S OWN PAGE, AND THAT PAGE IS THE CLIENT'S DOCUMENT (measured
     // 2026-10-16, and it is the last of the three things this rig found). `clientAnswer` renders the
     // artifact's sketch for `/`, `/a/<id>` and `/settings`, and the page that sketch loads (`client/remote.js`,
@@ -151,7 +230,7 @@ export default {
     // the caller below reaches is the same object the panel tunnel reaches.
     if (!isClientPath(route.path)) {
       note("refused NOT_ENTITLED");
-      return refusal(403, "this phone has no client lease for this device");
+      return refusal(403, NO_CLIENT_LEASE);
     }
     // THE CREDENTIAL LINE BELOW ANSWERS ONLY THE CREDENTIAL, never how many: a socket takes one of the SAME
     // eight browser slots a phone's tunnel takes (`relay/worker/object.ts` `browserArrives`), which is the
@@ -173,7 +252,7 @@ export default {
       )
     ) {
       note("refused NOT_ENTITLED");
-      return refusal(403, "this phone has no client lease for this device");
+      return refusal(403, NO_CLIENT_LEASE);
     }
     return env.RELAY_DEVICE.get(env.RELAY_DEVICE.idFromName(route.id)).fetch(request);
   },

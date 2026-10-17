@@ -40,6 +40,7 @@ import {
 import type { SessionHandler } from "../relay/stream.ts";
 import { RELAY_PING, RELAY_PONG, RelayDevice } from "../relay/worker/object.ts";
 import worker from "../relay/worker/index.ts";
+import { CLIENT_SOCKET_PATH } from "../relay/worker/routing.ts";
 import type { RelayEnv } from "../relay/worker/workerd.ts";
 import { countingBytes, FakeTransport, RecordingAead } from "./fixtures/relay_fakes.ts";
 import {
@@ -484,6 +485,29 @@ Deno.test("worker: a second device replaces the first with 1000, and the held br
   assertEquals(binariesOf(redialled.end).length, 1);
 });
 
+Deno.test("worker: the client's socket arrives as a browser, on one of the same eight places", () => {
+  const r = rig();
+  // A DEVICE HAS TO BE THERE for a browser to be introduced to, exactly as for a phone's tunnel.
+  const device = r.device();
+  const client = r.connect("https://" + HOST + CLIENT_SOCKET_PATH, {
+    "sec-websocket-protocol": CLIENT_OFFERED,
+  });
+  assertEquals(client.res.status, 101);
+  // THE DEVICE IS TOLD A BROWSER JOINED, the same `join` a phone's panel tunnel produces - and there is no
+  // difference to have: this path named no device at all, and the edge had already picked this object.
+  assertEquals(controlsOf(device.end).filter((c) => c.peer === "join").length, 1);
+  // AND IT SPENDS ONE OF THE SAME EIGHT PLACES (owner, 2026-10-17; the measurement is in `object.ts`
+  // `browserArrives`): fill the device with the client's own sockets and the ninth is the ninth's 503.
+  for (let n = 1; n < MAX_PEERS_PER_DEVICE; n++) {
+    r.connect("https://" + HOST + CLIENT_SOCKET_PATH, { "sec-websocket-protocol": CLIENT_OFFERED });
+  }
+  assertEquals(
+    r.ask("https://" + HOST + CLIENT_SOCKET_PATH, { "sec-websocket-protocol": CLIENT_OFFERED })
+      .status,
+    503,
+  );
+});
+
 Deno.test("worker: the ninth browser is refused with 503 and a place frees when one leaves", () => {
   const r = rig();
   r.device();
@@ -823,6 +847,117 @@ Deno.test("worker: the DEVICE'S door is unchanged - its own key, its own lease",
  * device that is outside it is refused with the SAME bytes and no signature check. This matrix used to admit
  * `/v1/chat` with a live lease; that is the reading the owner narrowed, and the case below is now a refusal.
  */
+/**
+ * THE CLIENT'S OWN SOCKET: the ONE path at this edge that DERIVES a device instead of reading one out of the
+ * URL (`relay/worker/index.ts` `clientSocket`).
+ *
+ * The design's client is a page served from the relay's own name, and it dials its socket at that same name
+ * (`routing.ts` `CLIENT_SOCKET_PATH`), so the URL carries no id for the edge to route by. The signed lease is
+ * what names the machine, and the signature is what makes that name a fact rather than a claim.
+ *
+ * EVERYTHING THE OTHER CLIENT PATHS PIN IS PINNED HERE TOO, with one case replaced: a lease for ANOTHER device
+ * is not a case here, because there is no id in the URL for it to disagree with. What takes its place is a
+ * lease naming something this relay does not route by - the id arrives in a payload rather than as a URL
+ * segment, so the rule `routeOf` applies to a segment has to be applied by hand.
+ */
+Deno.test("worker: the client's socket names no device, so the LEASE names one - and only a lease does", async () => {
+  const url = "https://" + HOST + CLIENT_SOCKET_PATH;
+  // THE UPGRADE COMES FIRST, as it does on every path: a plain GET here learns exactly what a plain GET at
+  // the panel learns, and no object is woken for either.
+  const plain = new FakeNamespace({ fetch: () => new Response("stub") });
+  assertEquals((await worker.fetch(new Request(url), siteOf(plain))).status, 426);
+  assertEquals(plain.asked, []);
+  assertEquals(plain.got, []);
+  // A LIVE CLIENT LEASE ON A URL THAT NAMES NO MACHINE: admitted, and the object it picks is the one the LEASE
+  // named - which is the whole of what this path does differently.
+  const welcome = new FakeNamespace({ fetch: () => new Response("stub") });
+  assertEquals(
+    (await worker.fetch(
+      handshake(url, { "sec-websocket-protocol": CLIENT_OFFERED }),
+      siteOf(welcome),
+    ))
+      .status,
+    200,
+  );
+  assertEquals(welcome.asked, [ID]);
+  assertEquals(welcome.got, [ID]);
+  // AND A HOLDER OF BOTH LEASES IS NOT CONFUSED BY ITS OWN MACHINE LEASE: each path reads only its own prefix
+  // (`relay/lease.ts` `offeredValue`), so a list may carry both and only the client's matters here.
+  const both = new FakeNamespace({ fetch: () => new Response("stub") });
+  assertEquals(
+    (await worker.fetch(
+      handshake(url, {
+        "sec-websocket-protocol": RELAY_SUBPROTOCOL + ", " + HOLDER_LEASE + ", " + CLIENT_LEASE,
+      }),
+      siteOf(both),
+    )).status,
+    200,
+  );
+  assertEquals(both.asked, [ID]);
+  // EVERY WAY OF HAVING NO LEASE IS ONE ANSWER, and the reference is the SAME refusal on the panel path: the
+  // bytes are the property, because a prober must not be able to ask which path or which half was wrong.
+  const other = await crypto.subtle.generateKey("Ed25519", true, [
+    "sign",
+    "verify",
+  ]) as CryptoKeyPair;
+  const foreignKey = await crypto.subtle.exportKey("jwk", other.privateKey);
+  const forged = await signClientLease(foreignKey, {
+    account: "test",
+    deviceId: ID,
+    exp: Date.now() + 86_400_000,
+    clientId: "cl-forged",
+  });
+  const expired = await signClientLease(LEASE_JWK, {
+    account: "test",
+    deviceId: ID,
+    exp: Date.now() - 1,
+    clientId: "cl-expired",
+  });
+  const notAnId = await signClientLease(LEASE_JWK, {
+    account: "test",
+    deviceId: "not-a-device-id",
+    exp: Date.now() + 86_400_000,
+    clientId: "cl-odd",
+  });
+  const cases: { what: string; header: string | null }[] = [
+    { what: "no header at all", header: null },
+    { what: "the wire and no credential", header: RELAY_SUBPROTOCOL },
+    {
+      what: "a MACHINE lease under the other prefix",
+      header: RELAY_SUBPROTOCOL + ", " + HOLDER_LEASE,
+    },
+    { what: "a client lease nobody signed", header: RELAY_SUBPROTOCOL + ", " + forged },
+    { what: "a client lease that has run out", header: RELAY_SUBPROTOCOL + ", " + expired },
+    {
+      // REFUSED BY THE READER RATHER THAN BY THIS BRANCH (`relay/lease.ts` `commonFields`: a device id is
+      // `/^[0-9a-f]{32}$/` before anything can route by it), which is why this edge has no second copy of that
+      // rule. The case is here because this is the id that reaches `idFromName`, and what may reach it is a
+      // property of this door.
+      what: "a signed lease naming something that is not a device id",
+      header: RELAY_SUBPROTOCOL + ", " + notAnId,
+    },
+  ];
+  const reference = await (await worker.fetch(
+    handshake(peerUrl(), {}),
+    siteOf(new FakeNamespace({ fetch: () => new Response("stub") })),
+  )).text();
+  for (const one of cases) {
+    const namespace = new FakeNamespace({ fetch: () => new Response("stub") });
+    const asked = handshake(
+      url,
+      one.header === null ? {} : { "sec-websocket-protocol": one.header },
+    );
+    const res = await worker.fetch(asked, siteOf(namespace));
+    assertEquals(res.status, 403, one.what);
+    assertEquals(
+      await res.text(),
+      reference,
+      one.what + ": the refusal must be the panel's own bytes",
+    );
+    assertEquals(namespace.asked, [], one.what + ": a refusal must wake nothing");
+  }
+});
+
 Deno.test("worker: every other path wants a CLIENT lease, and a device key is not one", async () => {
   const namespace = new FakeNamespace({ fetch: () => new Response("stub") });
   const site = siteOf(namespace);
