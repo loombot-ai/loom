@@ -11,7 +11,7 @@
 // disk, exit codes, and what a resume reads. Nothing here greps the source for a string.
 import { assert, assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { walk } from "@std/fs";
-import { join } from "@std/path";
+import { fromFileUrl, join } from "@std/path";
 import { until } from "./poll.ts";
 import { contentText } from "../loom/content.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
@@ -19,6 +19,18 @@ import { appendSession, loadSession, writeSession } from "../loom/sessions.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
 
 const CONVO = "conversation.jsonl";
+
+/**
+ * The checkout this file lives in — from THIS FILE's url, and never from `Deno.cwd()`.
+ *
+ * `Deno.cwd()` is a PROCESS global, and `deno test --parallel` runs every file of the suite in ONE
+ * process (one isolate per file), so a neighbouring file's `Deno.chdir()` moves what this one reads —
+ * and two files really do chdir (`tests/search_test.ts`, `tests/loomd_loom_args_test.ts`). Measured
+ * 2026-10-17: a neighbour holding a foreign cwd for 8 seconds made the child below exit 1 with `Module
+ * not found file://…/loom/main.ts`, because the path had been joined onto the NEIGHBOUR's temp
+ * directory. A path spelled from `import.meta.url` cannot be moved by anything.
+ */
+const REPO = fromFileUrl(new URL("../", import.meta.url));
 
 /**
  * A `Deno.writeTextFileSync` THAT IS A FULL DISK, for the paths a caller names.
@@ -340,7 +352,7 @@ Deno.test("loom: a full disk during a run does not exit the process", async () =
       "-A",
       "--preload",
       preload,
-      join(Deno.cwd(), "loom", "main.ts"),
+      join(REPO, "loom", "main.ts"),
       "do the thing",
       "--provider",
       "scripted:" + script,

@@ -18,7 +18,7 @@
 import { assert, assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { Session } from "../loom/session.ts";
-import { join } from "@std/path";
+import { fromFileUrl, join } from "@std/path";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { ContentRefusal } from "../loom/providers/rejection.ts";
 import { DRAIN_GRACE_MS } from "../loom/worker/shell.ts";
@@ -39,6 +39,17 @@ import type { AssistantTurn, ChatMessage, GenerateOptions } from "../loom/provid
 import { TEST_LIMITS, testProvider, ttlFloor } from "./rollout_fixtures.ts";
 import { fileUnder, happensWithin, until } from "./poll.ts";
 import { quitGraceMs } from "../loom/session.ts";
+
+/**
+ * The checkout this file lives in — from THIS FILE's url, and never from `Deno.cwd()`.
+ *
+ * Three children below are modules in this checkout, and `Deno.cwd()` is a PROCESS global: `deno test
+ * --parallel` runs every file of the suite in ONE process, so a neighbouring file's `Deno.chdir()`
+ * moves it (`tests/search_test.ts` and `tests/loomd_loom_args_test.ts` both chdir). Measured
+ * 2026-10-17 in `tests/session_save_durable_test.ts`, the same bug: the child dies `Module not found
+ * file://…/loom/main.ts` against the neighbour's temporary directory.
+ */
+const REPO = fromFileUrl(new URL("../", import.meta.url));
 
 /** A provider that never answers — the wedge, without needing a real endpoint. */
 class WedgedProvider {
@@ -787,7 +798,7 @@ Deno.test("SIGINT flushes the transcript and then actually kills loom", async ()
     args: [
       "run",
       "-A",
-      join(Deno.cwd(), "loom", "main.ts"),
+      join(REPO, "loom", "main.ts"),
       // THE TASK AS ARGV, AND STDIN CLOSED — the same shape as the SIGKILL test below, for the reason
       // written there: with no task argument `resolveTask` reads stdin to EOF, so a piped-and-held
       // stdin means the run NEVER STARTS. This test used to do exactly that (write "go\n" and hold the
@@ -1114,7 +1125,7 @@ Deno.test({
       args: [
         "run",
         "-A",
-        join(Deno.cwd(), "loom", "main.ts"),
+        join(REPO, "loom", "main.ts"),
         // A TASK as argv, not on stdin: with no task argument `resolveTask` reads stdin to EOF, so a
         // piped-and-held stdin means the run never starts at all. That is what made this test look like
         // a persistence failure when persistence was working.
@@ -1597,7 +1608,7 @@ Deno.test("a harness that closes a repl exits promptly WITHOUT Deno.exit", async
   // and tight against the 15 s it replaces.
   const dir = await Deno.makeTempDir({ prefix: "loom-linger-" });
   const child = new Deno.Command(Deno.execPath(), {
-    args: ["run", "-A", join(Deno.cwd(), "tests", "fixtures", "repl_close_linger.ts"), dir],
+    args: ["run", "-A", join(REPO, "tests", "fixtures", "repl_close_linger.ts"), dir],
     stdin: "null",
     stdout: "piped",
     stderr: "piped",
