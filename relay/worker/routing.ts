@@ -164,6 +164,21 @@ export const CLIENT_SOCKET_PATH = "/client/ws";
  * future `/a/<x>/<y>` loomd grows. Two literal shapes cannot quietly grow a member, and a path that should
  * be in the class is a decision somebody has to make here.
  */
+/**
+ * WHICH MEMBER GOES WITH WHICH PATH, written where the class is rather than in a report, because the
+ * design's sentence about this class is about the FUTURE: 'the lease's path class then has ONE shape' once
+ * the page that dials two of these is retired (Phase 5). Today:
+ *
+ *   `/panel`     the tunnel the OLD page dials (`client/remote.js` `tunnelUrl`, `/d/<id>/panel`) - it rides
+ *                WITH the page it serves.
+ *   `/a/<id>/ws` one session's own socket, opened by that same page's panel (`client/conversation.js`) - it
+ *                rides with it too.
+ *   `/client/ws` the NEW page's ONE socket (`relay/peer/client_page.ts`) - the survivor, and the only member
+ *                a client lease is still meant to buy once the old path is gone.
+ *
+ * `tests/relay_migration_test.ts` holds all three, so a retirement that leaves this class half-emptied is a
+ * failing test rather than a quiet one.
+ */
 export function isClientPath(path: string): boolean {
   return path === PANEL_PATH || path === CLIENT_SOCKET_PATH || SESSION_SOCKET.test(path);
 }
