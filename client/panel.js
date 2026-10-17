@@ -14,7 +14,9 @@
 // them would overwrite what the page wrote. `boot.ts` is where they are read.
 // deno-lint-ignore-file no-var no-inner-declarations
 // (client/README.md: why these two are off here, and why every other rule is on.)
-import { loomDevice } from "./device.js";
+// THE DOOR'S IMPORT MOVED TO `platform.js` (2026-10-17): `renewSession` and `leaveForDoor` are the platform's
+// now (which session can be got back from is different in each home), so this file no longer names
+// `loomDevice` at all - and an import nobody uses is a name the bundler has to resolve for nothing.
 import * as platform from "./platform.js";
 import { startRemote, whenCarried } from "./platform.js";
 import { panelBoot, providerBoot } from "./boot.js";
