@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.2.6 — 2026-10-17
+
+- **The relay serves ONE page again, and it is the client's own.** The old path is retired: 7,378 lines gone
+  (`client/remote.js`'s remote half, the artifact it carried, the service worker and its registration, the
+  `/slots` route, the second copy of the worker, the esbuild crypto seam). What replaces it is one built
+  document at `/client/`, one socket at `/client/ws`, and a page that fetches nothing.
+
+- **A person can now actually get to it.** The account's Connect button has always answered with a link to
+  the relay's root and a one-time ticket, and the root was a 404: the link opened nothing. The root is now a
+  307 to `/client/`, the page spends the ticket with the account, and the lease it gets back is what the tab
+  keeps. Measured end to end by `relay/worker/credential_check.ts` - a real browser, a real relay, a real
+  account, a real loomd, 42 checks.
+
+- **The client lease loses `clientId`.** A field required by the format and read by nothing that decides
+  anything. A lease that still carries it is refused AT THE READER, so an un-updated account is refused
+  loudly rather than accepted quietly; the account's own one-line change ships with this.
+
+- **`DEFAULT_MAX_PROCESSES` 64 -> 32**, and `DENO_V8_FLAGS=--no-concurrent-recompilation` on the test task.
+  The first is the agents' own quota, lowered because a quota nobody spends is unspent attention; the second
+  is because the `EXIT=139` that kept killing suite runs is upstream (`deno_core` drops a realm's op contexts
+  before `Isolate::Dispose` joins V8's concurrent-optimization jobs), and the flag takes it to zero.
+
+- **One module both pages compile in** (`ui/`, 186 lines importing nothing): the tokens and the three renders
+  the client page and loomd's own panel actually share. A component takes WHAT A SESSION IS and never takes
+  WHERE IT CAME FROM - which is checkable, and is what makes it a library rather than a second client.
+
+- **`loomd`'s own page LIVES**, and the design now says so. Eight of the fourteen routes once listed as
+  'dying with the old page' are its chrome, and it does not die.
+
+- And a pass over twenty-seven stale comments and dead code that four read-only audits found: a live refusal
+  message telling users to pass a flag that was removed in October, a gate that could never fire, four
+  comments about an insertion that stopped happening, and `AGENTS.md` telling every agent there was no
+  pre-commit hook while one sat installed in the same clone.
+
 ## 0.2.5 — 2026-10-15
 
 - **A compiled `loom` could not start at all: it printed NOTHING in a terminal and hung forever.** The cause
