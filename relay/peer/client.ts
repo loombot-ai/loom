@@ -1,0 +1,162 @@
+// THE CLIENT'S OWN SESSION, OVER THE RELAY'S OWN WIRE. This is the transport the client page runs on, and it
+// is the phone's own machinery with the client's credential and the client's paths - not a second protocol.
+//
+// WHY IT IS THE SAME WIRE. The relay moves bytes it cannot read (the frames are sealed between the browser
+// and the device), so there is exactly one way for a page at the relay's name to reach the machine behind it:
+// hold a peer session and open streams on it. `relay/peer/main.ts` - the phone's page - does that through a
+// service worker it registers, and the client does it directly, because the client's page IS the window
+// (there is no inner document to carry).
+//
+// WHAT IS DIFFERENT, and it is only two things:
+//
+//   1. THE ADDRESS. The phone dials `/d/<deviceId>/panel`, because a phone is handed a device id and the
+//      tunnel's path names it. The client dials `/client/ws` at the relay's own name (imported, not copied:
+//      `relay/worker/routing.ts` is where that path is defined, and the edge admits it there) - and the
+//      DEVICE IS NOT IN IT. The lease names the machine, and the handshake below is what makes that name a
+//      fact rather than a claim.
+//   2. THE PATHS IT ASKS FOR. A client's calls are LOOMD's OWN (`/sessions`, `/provider`), never a `/d/<id>`
+//      path: the tunnel's prefix is the RELAY's, and loomd answers rooted at itself. That is the whole
+//      reason the session below is a stream rather than a fetch.
+//
+// WHAT ADMITS IT: the lease, offered on the handshake (`clientLeaseProtocols`) and compared at the relay's
+// edge. Nothing here verifies it - a page cannot check an Ed25519 signature - and nothing here needs to: the
+// edge does, and the handshake is where a client the account has stopped renewing meets its refusal.
+import { clientLeaseProtocols } from "../admission.ts";
+import { parseClientLease } from "../lease.ts";
+import {
+  PeerClient,
+  peerSessions,
+  type PeerStatus,
+  type PeerTransport,
+  webSocketTransport,
+} from "../peer.ts";
+import { PeerHttp, toResponse, type TunnelResponse } from "../peer_http.ts";
+import { browserAead, browserDeviceIdOfKey, browserKeyFromTranscript } from "../peer_crypto.ts";
+import { CLIENT_SOCKET_PATH } from "../worker/routing.ts";
+
+/** Where the client dials, given the origin it was served from: its OWN name, so the handshake is same-origin. */
+export function clientSocketUrl(origin: string): string {
+  return origin.replace(/\/$/, "") + CLIENT_SOCKET_PATH;
+}
+
+/**
+ * THE TWO FACTS THE CLIENT READS OUT OF ITS LEASE: which machine it is for, and when it stops being good.
+ *
+ * READ AND NOT VERIFIED, and the difference matters: `parseClientLease` is the relay's own reader, but the
+ * signature it carries is checked by the EDGE before any socket opens (`relay/worker/index.ts`
+ * `clientSocket`). What these two facts decide here is which device the handshake expects and what the
+ * screen says about the entitlement - never whether the relay will take the client.
+ */
+export function leaseFacts(lease: string): { deviceId: string; exp: number } | null {
+  const parsed = parseClientLease(lease);
+  if (parsed === null) return null;
+  return { deviceId: parsed.fields.deviceId, exp: parsed.fields.exp };
+}
+
+export interface ClientOptions {
+  /** The lease the client holds. The only credential it has, and the only one it presents. */
+  readonly lease: string;
+  /** The origin the page was served from - the relay's own name. */
+  readonly origin: string;
+  /** The socket. A browser's `WebSocket` by default; a test hands its own pipe. */
+  readonly transport?: PeerTransport;
+  readonly now?: () => number;
+  readonly random?: () => number;
+  readonly log?: (line: string) => void;
+  readonly heartbeatMs?: number;
+  readonly idleTimeoutMs?: number;
+}
+
+/**
+ * ONE SESSION, ONE TUNNEL, AND THE CALLS ARE STREAMS.
+ *
+ * `PeerHttp` is the client's half of the HTTP-over-a-stream grammar (`relay/http.ts`, shared with the door
+ * that answers it): one stream is ONE exchange - a request head, a body, a response head, and this end's
+ * close. `call` is therefore an ordinary-looking request with an ordinary-looking answer, and the page above
+ * it does not have to know that a WebSocket is under it.
+ */
+export class LoomClient {
+  private readonly peer: PeerClient;
+  private readonly tunnel: PeerHttp;
+  private readonly onStatus: ((status: PeerStatus) => void) | undefined;
+  private readonly write: (line: string) => void;
+
+  constructor(opts: ClientOptions & { onStatus?: (status: PeerStatus) => void }) {
+    const facts = leaseFacts(opts.lease);
+    if (facts === null) {
+      // A LEASE THAT IS NOT ONE IS NOT A WEAKER CREDENTIAL, IT IS THE WRONG ONE, and there is no session to
+      // start: `parseClientLease` is the same reader the relay uses, so this is the relay's own answer.
+      throw new Error("this browser holds no client lease: expected a `loom-client.` statement");
+    }
+    this.onStatus = opts.onStatus;
+    this.write = opts.log ?? (() => {});
+    this.tunnel = new PeerHttp({
+      open: (claim) => this.peer.openStream(claim),
+      onLost: (why) => {
+        this.write("link lost: " + why);
+      },
+    });
+    this.peer = new PeerClient({
+      url: clientSocketUrl(opts.origin),
+      transport: opts.transport ?? webSocketTransport(),
+      protocols: clientLeaseProtocols(opts.lease),
+      session: peerSessions({
+        aead: browserAead(),
+        deriveKey: browserKeyFromTranscript,
+        // THE MACHINE THE LEASE NAMES, and the id derived from the key the DEVICE presents in its hello: the
+        // two must agree, which is what makes "which machine is this" a fact rather than an assertion.
+        pinnedDeviceId: facts.deviceId,
+        deviceIdOf: browserDeviceIdOfKey,
+      }),
+      handler: this.tunnel,
+      onLinkLost: (why) => this.tunnel.lost(why),
+      log: (line) => this.write(line),
+      now: opts.now,
+      random: opts.random,
+      heartbeatMs: opts.heartbeatMs ?? 30_000,
+      idleTimeoutMs: opts.idleTimeoutMs ?? 75_000,
+    });
+  }
+
+  connect(): void {
+    this.peer.connect();
+  }
+
+  /** The caller owns the clock, exactly as the phone's page owns it: one tick per second is the contract. */
+  tick(): void {
+    this.peer.tick();
+    this.onStatus?.(this.peer.status());
+  }
+
+  get ready(): boolean {
+    return this.peer.ready;
+  }
+
+  status(): PeerStatus {
+    return this.peer.status();
+  }
+
+  stop(): void {
+    this.peer.stop();
+  }
+
+  /**
+   * ONE CALL, ONE ANSWER, and the path is LOOMD's (`/sessions`, `/provider`, `/a/<id>/rename`, `/close`) -
+   * never a path below `/d/<id>`, which is the tunnel's shape and not a route the machine has.
+   */
+  async call(method: string, target: string, body?: unknown): Promise<TunnelResponse> {
+    const headers: Record<string, string> = { accept: "application/json" };
+    let sent: Uint8Array | null = null;
+    if (body !== undefined) {
+      headers["content-type"] = "application/json";
+      sent = new TextEncoder().encode(JSON.stringify(body));
+    }
+    return await this.tunnel.request({ method, target, headers, body: sent });
+  }
+
+  /** The same call, read as JSON - what the page's snapshot and its one action both want. */
+  async json(method: string, target: string, body?: unknown): Promise<unknown> {
+    const answer = await this.call(method, target, body);
+    return await toResponse(answer).json();
+  }
+}
