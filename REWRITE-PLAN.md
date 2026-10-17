@@ -1,0 +1,159 @@
+# The relay rewrite, phase by phase
+
+This file is the work log for the rewrite described in
+`loom-hq/docs/pairing-account-binding-and-the-client-channel.md`. The document is the DESIGN; this is what
+happened when it was carried out. One row per phase: what was done, how it was verified, and what is left.
+
+Started 2026-10-17 from `4eab061` (loom `main`, pushed, 2233 tests green).
+
+## Phases
+
+| Phase | What                                               | State                                                          | Verified by                                                                                                                                              |
+| ----- | -------------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | the lease covers a NAMED CLASS of paths            | **DONE** (`43c409e`, `89c23e7`, `7f736b3`, merged `8d53340`)   | `dev_check` 31/31, `edge_check` 26/26                                                                                                                    |
+| 0     | two small holes                                    | **DONE -- no work needed**                                     | both verified at `4eab061`                                                                                                                               |
+| 1b    | the page itself, replacing the served one          | **DONE** -- first cut `a3b7f6d`, and BUILT since the page swap | verified by me: 11 green on the BUILT bytes; the hand-written asset back -> 12 red; `fast` EXIT=0; no `setInterval` anywhere                             |
+| 2     | the actions and events vocabulary                  | **DONE** (`c490cfa`, `7b1ad2a`, `7c76499`, `d7adcca`)          | verified by me: `fast` 496 EXIT=0; build id `c0cbbf447106c35a` in all three artifacts; editing a RENDERED string with no rebuild -> 17 passed / 1 failed |
+| 3     | where the client dials from                        | **DONE** -- same origin, ONE admission                         | measured: every socket layer refuses a cross-site Origin before any credential (`dd74f12`)                                                               |
+| 4     | retire the service worker                          | **DONE, as the smaller job** (`d0919c5`)                       | verified by me: 15 green; the build's second copy back on disk -> 14 passed / 1 failed; fmt clean                                                        |
+| 5     | migrate with both paths alive, and the retirements | **IN FLIGHT**                                                  |                                                                                                                                                          |
+
+## What counts as done in this file
+
+A phase is DONE when its behaviour is covered by a test that fails without it, and `deno task fast` is
+green on the phase's own tree. The gate (`deno task check`) runs ONCE, at push, by the owner's ruling --
+not after every phase, and not twice.
+
+Every claim in this file is a measurement or a file:line, not a summary of one. Where something was read
+rather than run, it says READ.
+
+## Questions the phase raised, and their answers
+
+Recorded because each one was a real gap in the design, found while implementing it -- not a bug.
+
+1. **The socket's path.** No sentence named it. `CLIENT_SOCKET_PATH = "/client/ws"` in `routing.ts`, argued
+   there: root-absolute under the client's own name, no device in it (the lease names the machine, and the
+   signature makes that name a fact), exact like its two neighbours, and not the app channel's socket.
+2. **Where an ordinary action's authority comes from.** `viaRelay` -- loomd admits a relayed client with no
+   cookie because the edge already refused every browser with no account-signed lease. It is spent at ONE
+   line (`routes.ts:1372`), and the four paths never reach the edge as URLs, so the entitlement is presented
+   once, on the handshake. Principle 1 in code.
+3. **Where the lease's currency lives.** Not in `/sessions` -- the page holds the entitlement, and 'whether
+   it is still believed in' is answered by expiry (local) and revocation (met at the next handshake). No
+   lookup, no third field. §1.6 forced this shape, and it is the first time that constraint did.
+4. **How the page HEARS the two events.** The vocabulary was named without a word about how a page holding one
+   sealed peer session receives it. The page opens loomd's own `/client/ws` THROUGH that session
+   (`peer_ws.ts`, one upgrade exchange), so the path is one path at two layers and there is no second dial.
+5. **When the load's snapshot happens.** 1.6 says one snapshot on load; a snapshot is two streams down the
+   tunnel, so it cannot precede the tunnel. The snapshot therefore belongs to THE LINK COMING UP (the
+   session's `ready`), which is one on the load and one on every reconnect - the same rule, hung on the one
+   event that can carry it.
+6. **The clock, which this page did not have.** The transport is driven by its caller ("one tick per second is
+   the contract", `client.ts`), so the built page holds exactly ONE timer and it is a chained `setTimeout`,
+   never an interval. What the old rig proved as "no timer is pending" is proved here as "no interval is ever
+   armed, and the one timer asks the far end NOTHING" - ten minutes of ticks, not one request.
+7. **Two spellings of one origin.** The session dials `location.origin` (`https://...`), which a browser's
+   WebSocket constructor converts to `ws`/`wss` itself - so that URL is the page's own address and not a
+   second name for it. The nudge channel cannot do that: `peer_ws.ts`'s socket refuses anything but
+   `ws:`/`wss:`, so the page converts in `eventsUrl()` and only there.
+8. **`/close`.** The route means what it means here -- the machine's loomd goes away -- and it is in the
+   inventory because the old page's close button posts it with no body. Recorded at the route so nobody
+   re-derives it from a prose summary.
+
+## The page swap (the fifth commit on this branch)
+
+WHAT MOVED. `relay/peer/client_page.ts` is the page's whole program: the DOM half that was the inline script
+of `relay/worker/assets/client/index.html`, now RUNNING ON THE TRANSPORT (`LoomClient` - the dial, the lease
+on the handshake, the pin, the streams) instead of beside it. `relay/peer/client_shell.ts` is the document:
+the markup, the style, and the bundle INLINED, which is the phone's shape (`peer_page.ts` + `shell.ts`).
+`relay/peer/build.ts` bundles it as the family's THIRD entry and writes
+`relay/worker/assets/client/index.html` - the same path, which now holds BUILT bytes rather than the
+hand-written asset that used to be there. `shell.ts` is still the writer of the phone's document, and was
+re-run with the rest: THE BUILD ID MOVED (`c0cbbf447106c35a`), and every artifact that carries it moved with
+it - `page.js`, `assets/d/sw.js` and its `assets/__loom/sw.js` copy, `assets/index.html`, and the client's
+page. `tests/relay_subresources_test.ts` compares all three by BYTE against a fresh build.
+
+WHAT ARRIVED WITH IT, because the swap is where Phase 2's vocabulary lands in the page: THE TWO EVENTS.
+loomd's `/client/ws` is opened THROUGH the peer session (`peer_ws.ts`, one upgrade exchange on the tunnel),
+so one path is served at two layers, and a page that receives nothing is LATE rather than wrong.
+
+THE RIG IS BUILT BYTES + FAKE DOM + A REAL FAR END now (`tests/relay_client_page_test.ts` and
+`tests/fixtures/relay_client_fakes.ts`): the shipped document's own script, a real `deviceSessions()` session
+behind `Pipe`, the machine's own door (`loopbackDoor` + `StreamDoor`, stamp included), and a stand-in loomd
+answering loomd's own paths with a real `Deno.upgradeWebSocket` for the client's socket. The mock relay and
+its fake fetch are gone.
+
+TWO THINGS WERE DELETED RATHER THAN CARRIED, and both for the same reason - the swap removes the class of drift
+it relocates:
+
+- THE COMMENT ABOUT THE SOCKET'S PATH BEING PROVISIONAL, with the copy of the string it described. Phase 2
+  named the path; the page IMPORTS it now (`routing.ts` `CLIENT_SOCKET_PATH`), and a comment describing a
+  provisional string that is no longer provisional is the kind this repository calls worse than none.
+- THE GUARD TEST (`tests/relay_client_page_test.ts`, "the page's copies of the relay's own names are the
+  relay's own"). It existed because the page could import nothing and held three copies; those are imports
+  now, so there is ONE thing rather than two that could disagree - and a guard asserting that two imports
+  agree with themselves is noise.
+
+MEASURED, six undo-to-red mutations, each under `deno test --no-check` so a mutation that merely fails to
+compile cannot look like a caught assertion (the two test files, 18 tests):
+
+| mutation                                   | result                     |
+| ------------------------------------------ | -------------------------- |
+| the page polls (the tick takes a snapshot) | 4 red (the no-poll claims) |
+| an event draws what it carries             | 1 red (exactly that test)  |
+| no snapshot on reconnect                   | 2 red                      |
+| the nudge channel is never opened          | 9 red                      |
+| the source moves and NOTHING rebuilds it   | 1 red (the byte-compare)   |
+| the hand-written page comes back           | 12 red                     |
+
+And one more fact a reader should not have to test: `deno check relay/peer/client_page.ts` was ADDED to the
+`check`/`fast` tasks, because the page's program is now a module that nothing else imports - until that line,
+a type error in it would have shipped. It caught one immediately (`LoomElement.value` was readonly and the
+page clears the box), which is why `dom.ts` now widens two properties for the client's page: `value`
+writable and `disabled` present.
+
+## Where it stands, for the morning
+
+Landed on main and pushed overnight (22 commits, a9101d0..4eab061): the flake work, the repository-wide
+format, loom-hq's pre-commit hook, and the V8 flag. The gate ran ONCE, at push:
+2233 passed, 0 failed, 6 ignored, 7m34s.
+
+On relay-rewrite, committed and NOT pushed -- five commits:
+
+a3b7f6d the page: one snapshot on load, one on reconnect, no interval anywhere
+c490cfa the socket's path named, loomd's route, the vocabulary, the authority written down
+7b1ad2a the entitlement is the credential; loomd's session socket; both rigs extended and RUN
+7c76499 the transport: one peer session over the client's own path, one action as a stream
+the page swap: the page is its sources, built, and it runs on that transport
+
+Verified by me, not taken from an agent's report: the page test is 11 green and 10 of 11 red with the
+page deleted; fast EXIT=0 at each step (438, 443, 446, 496); both rigs RUN (32/32, 27/27); the transport's
+three tests green against a real deviceSessions() far end; clientLeaseProtocols imported from
+admission.ts and CLIENT_SOCKET_PATH from one definition in routing.ts.
+
+DONE since this file was last written: THE PAGE SWAP (above) - the DOM half moved onto the transport, the
+third entry in the build, the artifact pinned to the family's build id, and the rig running the built bytes.
+Its own numbers: the shipped page 11 green with a real far end; the hand-written page back -> 12 red; the
+source edited without a rebuild -> 1 red; fast 496, EXIT=0; fmt/lint clean, and `deno check` on the page's
+own module added to the gate.
+
+NOT done, and each is one step:
+
+1. Phase 4: retire the service worker. One item still UNMEASURED.
+2. Phase 5: migrate with both paths alive, then the three cleanups that ride with it.
+
+Eight design gaps found by implementing, each answered: the socket's path, where an action's authority
+comes from, where the lease's currency lives, what /close means, and - from the page swap - how the page
+hears the two events, when the load's snapshot happens, which clock the page holds, and the two spellings of
+one origin. None was a bug; each was a sentence the design had not written.
+
+## Phase 4's two findings, which are about the DESIGN and not the code
+
+1. **The phase order is unsatisfiable as written.** Phase 4 retires the worker; Phase 5 removes the only
+   client that still needs it. So Phase 4's deletion is blocked by Phase 5 -- and the outcome the design
+   itself allows is the one taken: 'delete whatever still needs it, then delete the worker'. What still
+   needs it is `client/`, which is Phase 5's, so the worker retires WITH that page.
+2. **One design sentence is already stale.** It says the served `assets/d/sw.js` 'is a different file
+   from the one the build writes'. `build.ts` was writing BOTH copies with the same bytes, so the
+   'different file' had already collapsed in the writing direction; what remained was a duplicate, and
+   Phase 4 collapsed it the rest of the way. The design should say one file.
