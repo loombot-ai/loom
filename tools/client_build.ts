@@ -21,8 +21,17 @@ import { ACCOUNT_SLOT, accountBlock } from "../shared/account_line.ts";
 import { homePage } from "../loomd/home_page.ts";
 import { settingsPage } from "../loomd/settings_page.ts";
 
-/** The one entry, and it is the LOCAL one: the build, not the page, decides where it runs. */
-const ENTRY = "client/panel.js";
+/**
+ * THE ONE ENTRY, AND IT IS THE LOCAL ONE: the build, not the page, decides where it runs.
+ *
+ * RESOLVED FROM THIS FILE AND NOT FROM THE CALLER'S CWD (2026-10-17): a relative `client/panel.js` means
+ * whatever the process happens to be standing in, and the second caller for this build stands somewhere
+ * else (`loom-hq/apps/loom-client`). esbuild takes an absolute path, so this is one.
+ */
+const ENTRY = join(dirname(fromFileUrl(import.meta.url)), "..", "client", "panel.js");
+
+/** The import map that declares this tree's dependencies, named from this file. */
+const CONFIG = join(dirname(fromFileUrl(import.meta.url)), "..", "deno.json");
 
 /** What the remote home cannot do, as BUILD-TIME constants so esbuild folds the branches out. */
 const REMOTE_CAPS: Record<string, string> = {
@@ -72,7 +81,14 @@ export interface RemoteClient {
 export async function remoteClient(scratch?: string): Promise<RemoteClient> {
   const where = scratch ?? await Deno.makeTempDir({ prefix: "loom-edge-client-" });
   const noble = join(where, "noble.js");
-  await denoBundle(["bundle", "--quiet", "--no-check", NOBLE_ENTRY, "-o", noble], noble);
+  // `--config` IS EXPLICIT BECAUSE THE CALLER'S CWD IS NOT OURS (2026-10-17): `deno bundle` resolves the
+  // import map from the working directory, so this failed the moment the build had a second caller standing
+  // somewhere else (`loom-hq/apps/loom-client`) - "Import @noble/ciphers/chacha.js not a dependency". The
+  // config that declares those two packages is the one beside THIS file, so it is named from here.
+  await denoBundle(
+    ["bundle", "--quiet", "--no-check", "--config", CONFIG, NOBLE_ENTRY, "-o", noble],
+    noble,
+  );
   const nobleAlias: Record<string, string> = {};
   for (const spec of NOBLE_SPECIFIERS) nobleAlias[spec] = noble;
   const script = await clientBundle({
@@ -105,8 +121,21 @@ export async function remoteClient(scratch?: string): Promise<RemoteClient> {
   // machine's owner - a client reading it is not that person, and the design has a blank there.
   const edgeView = { signedIn: false, relayOn: true } as const;
   const filled = PAGE.replace(ACCOUNT_SLOT, () => accountBlock(edgeView, true));
+  // THE SCRIPT GOES BACK INTO THE DOCUMENT, WHICH IS THE ONE THING THIS BUILD DOES DIFFERENTLY - and it was
+  // NOT happening (found 2026-10-17 by measuring the built file, not by reading this code): `splitDocument`
+  // was called only to take the style, so the document shipped with its seam EMPTY and the 88,870-byte
+  // script existed in memory and nowhere else. The addresses first answer was a blank page that fetched
+  // nothing - which is what a reader calls "it does not work", and it is exactly the failure the third
+  // client was retired for.
+  //
+  // WHY INLINE AND NOT A FILE: the edge's asset layer holds ONE file (see `relay/worker/remote.ts`), so a
+  // document that names a script of its own would 404 on the very request that makes it work. The local
+  // build does the opposite on purpose - `skeleton` + a script asset, because loomd serves a directory.
+  const parts = splitDocument(filled);
+  const session = parts.head + "<style>" + parts.style + "</style>" + parts.between +
+    parts.open + script + "</script>" + parts.tail;
   const documents: Record<string, string> = {
-    session: filled,
+    session,
     home: homePage("/w"),
     settings: settingsPage(),
   };
@@ -115,9 +144,22 @@ export async function remoteClient(scratch?: string): Promise<RemoteClient> {
     const parts = splitDocument(doc);
     if (css === null) css = parts.style;
     else if (css !== parts.style) throw new Error(kind + " has a style of its own");
-    if (parts.script.trim() !== "") {
+    // THE EDGE'S RULE IS THE OPPOSITE OF THE LOCAL ONE, and it is enforced here rather than inherited: this
+    // host's asset layer holds ONE file, so the session document MUST carry its script inline - the local
+    // build's "a document carries no script of its own" is exactly wrong on this side. The check that was
+    // here was the local rule, and it was never the reason anything passed: the document shipped with an
+    // EMPTY seam and this loop agreed with it (the blank page at /client/, 2026-10-17).
+    if (kind === "session") {
+      if (parts.script.trim() === "") {
+        throw new Error(
+          kind +
+            ": the edge's document carries no script - it must carry its bundle inline, since this " +
+            "host's asset layer serves one file and a src= would 404 on itself",
+        );
+      }
+    } else if (parts.script.trim() !== "") {
       throw new Error(
-        kind + ": the document carries a script of its own; a page's code is a module",
+        kind + ": only the session document carries a script; " + kind + " is markup",
       );
     }
   }
