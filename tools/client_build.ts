@@ -17,6 +17,7 @@ import { clientBundle, splitDocument } from "./page_build.ts";
 import { denoBundle } from "../relay/peer/build.ts";
 import { dirname, fromFileUrl, join } from "@std/path";
 import { PAGE } from "../shared/web_page_html.ts";
+import { ACCOUNT_SLOT, accountBlock } from "../shared/account_line.ts";
 import { homePage } from "../loomd/home_page.ts";
 import { settingsPage } from "../loomd/settings_page.ts";
 
@@ -83,8 +84,29 @@ export async function remoteClient(scratch?: string): Promise<RemoteClient> {
   if (/^[\t ]*(?:import|export)\b/m.test(script)) {
     throw new Error(ENTRY + ": the remote script carries an import or export statement");
   }
+  // THE ACCOUNT LINE IS THE ONE HOLE A DOCUMENT HAS, AND THIS BUILD FILLS IT AS THE EDGE (`ACCOUNT_SLOT`,
+  // `shared/account_line.ts`). `onRelay: true` is the existing parameter for exactly this: a client that
+  // came down the tunnel is not a machine sitting at loomd, so it is never shown Bind or Unbind - the
+  // machine unbinds, a client closes the page (`accountBlock` argues it where the bytes are built).
+  //
+  // THE DESIGN'S 本地裁掉账户 UI, read precisely: the local build gates the DEVICE LIST out with
+  // `LOOM_CAPS_DEVICES` (310 lines that are not in this build's bytes at all), and the account LINE is
+  // mark-up rather than script - so the half that belongs to the document is decided here, once, by
+  // passing the parameter that already existed.
+  //
+  // THE VIEW IS A VIEW AND NOT THE SLOT. `accountBlock(view)` returns the slot UNCHANGED when it is handed a
+  // string - that is how a document keeps a hole for the server to fill - so replacing with `ACCOUNT_SLOT`
+  // is an identity and leaves the hole in the edge's document (measured: it did, the first attempt).
+  //
+  // `signedIn: false, relayOn: true` IS NOT A STUB, it is what is true here: a byte of this document is
+  // only ever served to a client that reached the tunnel, so the link IS up; and the account this line
+  // would name is the MACHINE'S, which this page is not. WHAT IS STILL OPEN, and is Xiaohu's to say: the
+  // words. `signedIn: false` makes it say "bind to enable remote access", which is a sentence for the
+  // machine's owner - a client reading it is not that person, and the design has a blank there.
+  const edgeView = { signedIn: false, relayOn: true } as const;
+  const filled = PAGE.replace(ACCOUNT_SLOT, () => accountBlock(edgeView, true));
   const documents: Record<string, string> = {
-    session: PAGE,
+    session: filled,
     home: homePage("/w"),
     settings: settingsPage(),
   };

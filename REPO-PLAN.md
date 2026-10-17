@@ -140,10 +140,18 @@ nothing ever asked」）。把它改成空动作，**五个修好了**；第六�
 **读的那一半落在 `loom`，写的那一半（账号页那一步的拒绝）落在 `loom-hq/apps/loom-account`。**
 这是这次唯一一件真正跨两个仓库的新功能，所以它的形状要在动手前定下来。
 
-**三、账户那半的文档。** 今晚发现的：`ACCOUNT_SLOT` 在 `panel.js` 里一个都没有 —— 那一行是 **loomd 在服务端填的**
-（`shared/web_page_html.ts`）。所以「本地裁掉账户 UI」在脚本那半已经做了（那 310 行），而**文档那半还没做**：
-远程那份的文档不该有那个槽。**落在 `loom`（`shared/web_page_html.ts` 要能按能力生成两份文档），
-而用哪一份由 `loom-hq` 的构建决定。**
+**三、账户那半的文档 —— 做完了，而它比想的简单（2026-10-17 夜里）。** `ACCOUNT_SLOT` 在 `panel.js` 里一个都没有：
+那一行是 **loomd 在服务端填的**（`shared/web_page_html.ts`），而填它的是 `accountBlock(view, onRelay)` —— **那个
+`onRelay` 参数本来就存在**，注释里写着 2026-10-16 那次测量（主人的手机上出现了 Unbind）。所以「远程的账户行不带本地
+操作」不需要新的能力名：给它一个真实的 view 和一个 `true`。
+
+**而我的第一次实现是一个恒等**，要说出来：我写 `PAGE.replace(ACCOUNT_SLOT, () => accountBlock(ACCOUNT_SLOT, true))`，
+而 `accountBlock` 收到字符串时**直接返回它**（那是它留槽的方式），所以替换什么都没换，槽还在文档里。它没有报错。
+真实的是 `accountBlock({ signedIn: false, relayOn: true }, true)`；量过之后：槽没了、没有 Bind 表单、那一行是
+「bind to enable remote access」。
+
+**而它留下一个空白，那是你的话**：「bind to enable remote access」是**对机器的主人**说的，而远程那个页面的读者不是
+那个人。它该说什么，不在设计里，也不该由我编。
 
 **四、退役那个第三个客户端。** 我 2026-10-16 写的那个页面（`relay/peer/client_page.ts` 589 行 +
 `client_shell.ts` 193 行 + `ui/` 186 行）是错的东西：它不是「同一份源码的远程构建」。
