@@ -34,6 +34,11 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { RELAY_SUBPROTOCOL } from "../relay/protocol.ts";
 import { clientSocketUrl } from "../relay/peer/client.ts";
+// THE ACCOUNT, BY ITS OWN ADDRESS AND ITS OWN ANSWER SHAPE: the exchange is a call to THIS origin, and what
+// the page keeps is `lease` (`relay/peer/credential.ts` `ACCOUNT_ORIGIN`, `claimTicket`).
+import { ACCOUNT_ORIGIN } from "../relay/peer/credential.ts";
+// THE MACHINE THIS RIG'S FAR END IS, so the account's answer names the device the lease is pinned to.
+import { ADMISSION } from "./fixtures/relay_peer_fakes.ts";
 import { CLIENT_SOCKET_PATH } from "../relay/worker/routing.ts";
 import {
   bootPage,
@@ -373,5 +378,126 @@ Deno.test("page: the STAND-IN IS THE CLIENT'S INVENTORY: four paths and nothing 
     }
   } finally {
     await rig.close();
+  }
+});
+
+Deno.test("page: THE ACCOUNT'S TICKET IS THE WAY IN, and the tab holds the lease the account signed", async () => {
+  // THE ONE LINK A PHONE FOLLOWS, measured on the page's own bytes. The account's page has the press - 'use
+  // on this device' - and its answer is a NAVIGATION to `RELAY_ORIGIN + "/?ticket=" + ticket`
+  // (`apps/loom-account/src/clients.ts` `phoneLink`). The page that lands there has NOTHING: no lease, no
+  // device in its address, no cookie that would help. What it has is the ticket, and this is what it does
+  // with it: ONE cross-origin call to the account, the lease the account answered kept under the ONE key
+  // this page reads, and the link dialled with it.
+  const lease = liveLease();
+  const asked: string[] = [];
+  const ANSWER = {
+    lease,
+    deviceId: ADMISSION.id,
+    clientId: "cl_the_account_minted",
+    exp: Date.now() + 15 * 60 * 1000,
+  };
+  const rig = await bootPage({
+    lease: null,
+    search: "?ticket=one-time-ticket",
+    fetch: (input, init) => {
+      asked.push(String(init?.method) + " " + String(input) + " " + String(init?.body));
+      return Promise.resolve(Response.json(ANSWER));
+    },
+  });
+  try {
+    // 1. THE CALL, and it is the account's own path with the ticket in the body - the shape
+    // `relay/peer/credential.ts` `claimTicket` posts and the account's `POST /client/ticket` answers.
+    assertEquals(asked, [
+      "POST " + ACCOUNT_ORIGIN + "/client/ticket " + '{"ticket":"one-time-ticket"}',
+    ]);
+    // AND THE PAGE ASKED THE ACCOUNT NOTHING ELSE: the ticket is the whole of the way in, and a page that
+    // reached the account for anything more would be a second door nobody designed.
+    assertEquals(rig.accountCalls(), ["POST " + ACCOUNT_ORIGIN + "/client/ticket"]);
+    // 2. WHAT THE TAB HOLDS: the lease the account signed, under the key the page reads - and NOT the
+    // ticket, which is a live secret for minutes and is spent by the exchange that just read it.
+    assertEquals(rig.storage.get("loom.client.lease"), lease);
+    assertEquals(
+      [...rig.storage.values()].filter((value) => value.includes("one-time-ticket")),
+      [],
+      "the page kept the ticket it had just spent",
+    );
+    // 3. AND THE LINK IS DIALLED WITH IT: the one path the edge admits, and the credential offered on the
+    // handshake under the subprotocol it travels on (`relay/admission.ts` `clientLeaseProtocols`) - which is
+    // what makes 'the page holds a lease' a claim about a connection rather than about storage.
+    await settle();
+    assertEquals(rig.pipe.dials[0], clientSocketUrl(PAGE_ORIGIN));
+    assertEquals(
+      rig.pipe.protocols[0].some((offered) => offered.includes(lease)),
+      true,
+      "the dial offered " + JSON.stringify(rig.pipe.protocols[0]),
+    );
+    // 4. AND THE SNAPSHOT ARRIVES, which is what a claimed ticket buys: the same ONE round of the two reads
+    // a page holding its own lease takes, and the machine's own answer on the screen.
+    await rig.everySecond();
+    assertEquals(rig.asked(), ["GET /sessions", "GET /provider"]);
+    assertEquals(rig.sockets.length, 1, "the page dialled something other than its one socket");
+    assertStringIncludes(rig.node("link").textContent, "connected to the relay");
+    // AND NOTHING IS SAID ABOUT THE LEASE, because this one is live: the banner states a case, and a live
+    // credential is not one.
+    assertEquals(rig.node("lease").hidden, true);
+  } finally {
+    await rig.close();
+  }
+});
+
+Deno.test("page: a ticket is claimed when the tab NEEDS one, and ignored when it holds a live lease", async () => {
+  // THE RULE BETWEEN A TICKET AND A LEASE, and both halves of it are a person's case. A tab that holds a
+  // LIVE lease and finds a ticket in its address is a reload - or a restored tab - of the page that ticket
+  // already opened: the ticket is spent, so exchanging it again would show the account's own 'already used'
+  // refusal for a page that works. THE DAILY RE-CONNECT IS THE OTHER HALF and it is why the rule is not
+  // 'ignore tickets': there the tab's lease has RUN OUT, and a fresh ticket is the one thing that gets it
+  // back - the case the account's own button exists for.
+  const lease = liveLease();
+  const held = await bootPage({ search: "?ticket=a-spent-one", lease });
+  try {
+    assertEquals(held.accountCalls(), [], "a tab holding a live lease exchanged its ticket again");
+    await settle();
+    assertEquals(held.pipe.dials[0], clientSocketUrl(PAGE_ORIGIN));
+    assertEquals(
+      held.pipe.protocols[0].some((offered) => offered.includes(lease)),
+      true,
+      "the dial did not offer the lease the tab already held",
+    );
+  } finally {
+    await held.close();
+  }
+  // AND A LEASE THAT HAS RUN OUT IS NOT A LEASE: the same tab the next morning, with a fresh ticket on the
+  // account's link, claims it - and what it then holds is the NEW lease the account just signed.
+  const fresh = liveLease();
+  const asked: string[] = [];
+  const expired = await bootPage({
+    search: "?ticket=a-fresh-one",
+    lease: spentLease(),
+    fetch: (input, init) => {
+      asked.push(String(init?.method) + " " + String(input));
+      return Promise.resolve(
+        Response.json({
+          lease: fresh,
+          deviceId: ADMISSION.id,
+          clientId: "cl_the_account_minted",
+          exp: Date.now() + 15 * 60 * 1000,
+        }),
+      );
+    },
+  });
+  try {
+    assertEquals(asked, ["POST " + ACCOUNT_ORIGIN + "/client/ticket"]);
+    assertEquals(expired.storage.get("loom.client.lease"), fresh);
+  } finally {
+    await expired.close();
+  }
+  // AND A PAGE WITH NO TICKET IN ITS ADDRESS ASKS THE ACCOUNT NOTHING, which is the control that makes the
+  // exchange above this page's doing rather than the rig's.
+  const bare = await bootPage({ lease: null });
+  try {
+    assertEquals(bare.accountCalls(), []);
+    assertEquals(bare.pipe.dials.length, 0);
+  } finally {
+    await bare.close();
   }
 });

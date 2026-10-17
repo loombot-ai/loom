@@ -21,10 +21,13 @@
 //     spelled here. The old page could import nothing, so it copied them and a test guarded the copies; both
 //     are gone, because there is now ONE thing rather than two that could disagree.
 //
-// WHAT THIS FILE IS THE ONLY PLACE FOR: the browser's own ideas. `document`, `location` and `sessionStorage`
-// are read as FREE VARIABLES, which is what lets a rig shadow every one of them as a `new Function`
-// parameter and run THESE BYTES with a fake document and a real far end
-// (`tests/relay_client_page_test.ts`, the phone's own rig shape). `WebSocket` is deliberately NOT among them:
+// WHAT THIS FILE IS THE ONLY PLACE FOR: the browser's own ideas. `document`, `location`, `sessionStorage`
+// and `fetch` are read as FREE VARIABLES, which is what lets a rig shadow every one of them as a `new
+// Function` parameter and run THESE BYTES with a fake document, a scripted account and a real far end
+// (`tests/relay_client_page_test.ts`, the phone's own rig shape). `fetch` is the ONE call this page makes
+// outside its own tunnel - the ticket exchange at the account - and it is a free name for the same reason
+// the other three are: `relay/peer/credential.ts` takes the browser in as an argument, and this is where it
+// comes from. `WebSocket` is deliberately NOT among them:
 // this page never spells one. `LoomClient` dials with `webSocketTransport()`, and whether that free name is a
 // browser's socket or a rig's fake is decided by whoever runs these bytes.
 import { LoomClient } from "./client.ts";
@@ -38,10 +41,20 @@ import type { LoomDocument, LoomElement, LoomLocation, LoomStorage } from "./dom
 // (`ui/mod.ts`). This page is the FIRST caller: it used to hold these three renders and the shell used to
 // hold the palette, which is two places a session row and a colour could come to disagree.
 import { drawSessions, modelLine, type ModelState, type Session } from "../../ui/mod.ts";
+// AND THE WAY IN: the account's one-time ticket becomes this tab's lease, and the code that does it is the
+// PHONE'S OWN (`relay/peer/credential.ts`) - so the path it posts to, the body it sends and the refusals it
+// understands cannot come to disagree with the one service that answers them.
+import { claimTicket, ticketFromSearch } from "./credential.ts";
 
 declare const document: LoomDocument;
 declare const location: LoomLocation;
 declare const sessionStorage: LoomStorage;
+/**
+ * THE ACCOUNT CALL, AND ITS SHAPE IS THE ONE CROSS-ORIGIN REQUEST THIS PAGE MAKES: `claimTicket` posts a
+ * JSON body to the account and reads a JSON answer. `typeof globalThis.fetch` rather than `typeof fetch`
+ * because the bare name is THIS declaration, and the type comes from the runtime the page is handed.
+ */
+declare const fetch: typeof globalThis.fetch;
 
 /** How often the link is driven. A second is the granularity of both the heartbeat and the retry. */
 export const TICK_MS = 1000;
@@ -449,6 +462,83 @@ function tick(): void {
  * (the screen IS the snapshot) and no handshake worth opening, so the page says which of the two it is
  * missing - and the sentence comes from the SAME place the banner does, so the two cannot come to disagree.
  */
+/**
+ * THE BROWSER'S OWN `fetch`, AS SOMETHING THIS PAGE CAN HAND OVER. `claimTicket` calls what it is given
+ * POSITIONALLY (it takes the browser in as an argument, `relay/peer/credential.ts`), so `this` inside that
+ * call is the options object - and the DOM's `fetch` must be called with the window as its receiver, or
+ * Chrome answers `TypeError: Failed to execute 'fetch' on 'Window': Illegal invocation` and NOTHING leaves
+ * the page. MEASURED in a real browser: `relay/worker/credential_check.ts` drove the whole flow to the
+ * ticket, and the page then said 'the account could not be reached' about a fetch it never made. One arrow,
+ * and the global is called bare - the same wrapper the old page kept for the same reason
+ * (`relay/peer/main.ts` `pageFetch`).
+ */
+function pageFetch(): typeof fetch {
+  return (...args: Parameters<typeof fetch>) => fetch(...args);
+}
+
+// --- the way in: the account's one-time ticket, and the lease it buys --------------------------------
+
+/**
+ * WHERE A CREDENTIAL COMES FROM, AND IT IS NOT THIS PAGE'S TO MINT. The account's own page has the one
+ * press a person makes - 'use on this device' - and its answer is a NAVIGATION: it mints a client and a
+ * one-time ticket and sends the browser to the link the ACCOUNT owns, `RELAY_ORIGIN + "/?ticket=" +
+ * ticket` (`apps/loom-account/src/clients.ts` `phoneLink`, and the design's inventory says the ticket's
+ * address is exactly that). This page is what lands there, and THE TICKET IS SPENT HERE:
+ * `POST /client/ticket` at the account answers with the `loom-client.` lease the account signed, and that
+ * string is what this tab keeps (`LEASE_KEY`, `sessionStorage`, because a lease belongs to the tab that
+ * holds it - Phase 1b).
+ *
+ * THE EXCHANGE IS NOT RE-IMPLEMENTED HERE. `relay/peer/credential.ts` is the phone's own module for it -
+ * `ticketFromSearch` reads the address, `claimTicket` makes the ONE cross-origin call - so this page and
+ * the account cannot come to disagree about the path, the body or the refusals. AND THE TICKET IS NOT
+ * KEPT: the exchange spends it, and the lease is what the next visit reads.
+ *
+ * A TICKET IS IGNORED WHILE THIS TAB HOLDS A LIVE LEASE. A ticket and a live lease together mean a reload -
+ * or a restored tab - of the page the SAME ticket already opened, and re-exchanging a spent ticket would
+ * show a person a refusal for a page that works. The rule is deliberately NOT 'a ticket always wins' and
+ * not 'a ticket never wins' either: the daily re-Connect is a tab whose lease has run out, and there the
+ * ticket IS claimed - which is the case a rule that ignored tickets entirely would break, and the case the
+ * account's own button exists for.
+ *
+ * THE SPENT TICKET STAYS IN THE ADDRESS BAR, and that is a boundary rather than an oversight: this page's
+ * document contract (`dom.ts`) has no `history`, and widening it for a cosmetic win would put a second
+ * browser API behind the fake a rig hands in. What stays in the URL is a secret that has been spent, and
+ * the account refuses it a second time.
+ */
+async function claim(ticket: string): Promise<void> {
+  say("link", "the account sent this browser a ticket, and this page is claiming it...");
+  draw();
+  const claimed = await claimTicket({ ticket, deviceId: null, fetch: pageFetch() });
+  if (!claimed.ok) {
+    // THE ACCOUNT'S OWN SENTENCE: a spent ticket, an expired one, a machine that is gone and a network that
+    // did not answer are four different sentences there, and the person's one action is the same.
+    say("link", claimed.failure.why);
+    draw();
+    return;
+  }
+  try {
+    sessionStorage.setItem(LEASE_KEY, claimed.credential.lease);
+  } catch {
+    // A BROWSER THAT REFUSES STORAGE (a private window, a locked-down setting) cannot hold a lease at all,
+    // and saying so is the honest answer: there is nothing here to present.
+    say("link", "this browser will not keep the client lease, so nothing here can present one.");
+    draw();
+    return;
+  }
+  begin();
+}
+
+/**
+ * THE PAGE. One snapshot on load, one on every reconnect, and the one action.
+ *
+ * A CLIENT WITH NOTHING TO PRESENT DOES NOT PRETEND, and it does not dial either: there is nothing to draw
+ * (the screen IS the snapshot) and no handshake worth opening, so the page says which of the two it is
+ * missing - and the sentence comes from the SAME place the banner does, so the two cannot come to disagree.
+ *
+ * THE TICKET IS READ FIRST, because it is the only thing that turns a browser with nothing into a client:
+ * the address is the account's own link, and a page that only read its own storage would answer 'pair it
+ * again' to the one link the account hands out.
+ */
 export function boot(): void {
   const form = at("new");
   if (form) {
@@ -457,6 +547,23 @@ export function boot(): void {
       void start();
     });
   }
+  const ticket = ticketFromSearch(location.search);
+  if (ticket !== null && !live()) {
+    void claim(ticket);
+    return;
+  }
+  begin();
+}
+
+/**
+ * THE LINK, WHICH IS EVERYTHING THAT HAPPENS AFTER A CREDENTIAL EXISTS - the claim above runs into it, and
+ * so does a page that already held one.
+ */
+function begin(): void {
+  // THE SENTENCE THE MARKUP ALREADY CARRIES, said again because a claim has just replaced it: what happens
+  // to this line next is the transport's to say, and a page that has just claimed a ticket must not sit on
+  // 'claiming...' while it is connected.
+  say("link", "connecting...");
   if (!live()) {
     say("link", "no client lease this relay would take");
     draw();

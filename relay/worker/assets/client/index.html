@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- loom-relay-page-bundle build=2ecffd65ba82c7b1 - built by `deno run -A relay/peer/build.ts`; do not edit by hand -->
+<!-- loom-relay-page-bundle build=ece4d305c11f98a2 - built by `deno run -A relay/peer/build.ts`; do not edit by hand -->
 <html lang="en">
   <head>
     <meta charset="utf-8">
@@ -131,7 +131,7 @@
       <p id="error" hidden></p>
     </main>
     <script>
-/* loom-relay-page-bundle build=2ecffd65ba82c7b1 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
+/* loom-relay-page-bundle build=ece4d305c11f98a2 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
 (() => {
   // relay/protocol.ts
   var PROTOCOL_VERSION = 1;
@@ -1108,13 +1108,13 @@
      * device's can. That is why the peer is allowed to open streams through THIS class rather than through a
      * second copy of the emit path: there is one place that knows how a frame becomes a message.
      */
-    open(claim) {
+    open(claim2) {
       const stream = this.link.open();
       const sender = {
         id: stream.id,
         ...this.senderFor(stream)
       };
-      claim?.(sender);
+      claim2?.(sender);
       this.emit(stream, "open");
       return sender;
     }
@@ -1380,9 +1380,9 @@
      * `claim` is passed straight through to the seam, and the tunnel uses it to register an exchange BEFORE the
      * question is on the wire (see `RelayStreams.open`).
      */
-    openStream(claim) {
+    openStream(claim2) {
       if (!this.ready) return null;
-      return this.streams?.open(claim) ?? null;
+      return this.streams?.open(claim2) ?? null;
     }
     /**
      * THE NEXT HANDSHAKEN LINK. Resolves at once when there is one, and otherwise when the next arrives -
@@ -3135,7 +3135,7 @@
       this.write = opts.log ?? (() => {
       });
       this.tunnel = new PeerHttp({
-        open: (claim) => this.peer.openStream(claim),
+        open: (claim2) => this.peer.openStream(claim2),
         onLost: (why) => {
           this.write("link lost: " + why);
         }
@@ -3814,6 +3814,102 @@
     return "new sessions use " + (spec || provider.label || "an unnamed model");
   }
 
+  // relay/peer/credential.ts
+  var ACCOUNT_ORIGIN = "https://loombot.ai";
+  var CREDENTIAL_KEY = "loom-relay-credential";
+  var LAST_KEY = CREDENTIAL_KEY + ":last";
+  var TAB_KEY = CREDENTIAL_KEY + ":tab";
+  var RENEW_BEFORE_MS = 2 * 60 * 1e3;
+  function ticketFromSearch(search) {
+    const value = new URLSearchParams(search).get("ticket");
+    return value === null || value.trim() === "" ? null : value.trim();
+  }
+  function failureFrom(status, body) {
+    const said = typeof body.message === "string" ? body.message : "";
+    if (status === 401) {
+      return {
+        why: said === "" ? "the account does not know this browser: sign in there once" : said,
+        revoked: false
+      };
+    }
+    if (status === 403) {
+      return {
+        why: said === "" ? "the account refused this phone" : said,
+        revoked: true
+      };
+    }
+    return {
+      why: said === "" ? "the account answered " + status : said,
+      revoked: false
+    };
+  }
+  function credentialFrom(body, deviceIdFallback) {
+    if (typeof body.lease !== "string" || !body.lease.startsWith("loom-client.")) return null;
+    if (typeof body.exp !== "number" || !Number.isFinite(body.exp)) return null;
+    if (typeof body.clientId !== "string" || body.clientId === "") return null;
+    const deviceId = typeof body.deviceId === "string" && body.deviceId !== "" ? body.deviceId : deviceIdFallback;
+    if (deviceId === "") return null;
+    return {
+      deviceId,
+      clientId: body.clientId,
+      lease: body.lease,
+      exp: body.exp
+    };
+  }
+  async function claimTicket(opts) {
+    const origin = opts.accountOrigin ?? ACCOUNT_ORIGIN;
+    let answer;
+    try {
+      answer = await opts.fetch(origin + "/client/ticket", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          ticket: opts.ticket
+        })
+      });
+    } catch (err) {
+      return {
+        ok: false,
+        failure: {
+          why: "the account could not be reached: " + describe2(err),
+          revoked: false
+        }
+      };
+    }
+    const body = await readAnswer(answer);
+    if (!answer.ok) return {
+      ok: false,
+      failure: failureFrom(answer.status, body)
+    };
+    const credential = credentialFrom(body, opts.deviceId ?? "");
+    if (credential === null) {
+      return {
+        ok: false,
+        failure: {
+          why: "the account answered without a credential",
+          revoked: false
+        }
+      };
+    }
+    return {
+      ok: true,
+      credential
+    };
+  }
+  async function readAnswer(answer) {
+    try {
+      const parsed = await answer.json();
+      return parsed !== null && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  function describe2(err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+
   // relay/peer/client_page.ts
   var TICK_MS = 1e3;
   var SESSIONS = "/sessions";
@@ -4049,6 +4145,31 @@
     if (client !== null && client.ready && events === null) openEvents();
     setTimeout(tick, TICK_MS);
   }
+  function pageFetch() {
+    return (...args) => fetch(...args);
+  }
+  async function claim(ticket) {
+    say("link", "the account sent this browser a ticket, and this page is claiming it...");
+    draw();
+    const claimed = await claimTicket({
+      ticket,
+      deviceId: null,
+      fetch: pageFetch()
+    });
+    if (!claimed.ok) {
+      say("link", claimed.failure.why);
+      draw();
+      return;
+    }
+    try {
+      sessionStorage.setItem(LEASE_KEY, claimed.credential.lease);
+    } catch {
+      say("link", "this browser will not keep the client lease, so nothing here can present one.");
+      draw();
+      return;
+    }
+    begin();
+  }
   function boot() {
     const form = at("new");
     if (form) {
@@ -4057,6 +4178,15 @@
         void start();
       });
     }
+    const ticket = ticketFromSearch(location.search);
+    if (ticket !== null && !live()) {
+      void claim(ticket);
+      return;
+    }
+    begin();
+  }
+  function begin() {
+    say("link", "connecting...");
     if (!live()) {
       say("link", "no client lease this relay would take");
       draw();

@@ -71,11 +71,24 @@ Deno.test("migration: the relay serves NO old page, and the four addresses it se
   // out of `remote_assets.json`, and the service worker out of the asset file `SW_ASSET` named. What answers
   // now is the relay's URL rule -- this relay routes by device id, and none of these names one -- so the
   // answer is the SAME 404 a made-up path gets, and it is not a document.
-  for (const path of ["/", "/a/" + ID, "/settings", "/__loom/sw.js", "/__loom/home.abc.js"]) {
+  for (const path of ["/a/" + ID, "/settings", "/__loom/sw.js", "/__loom/home.abc.js"]) {
     const response = await answer(path);
     assertEquals(response.status, 404, path + " is answered again");
     assertStringIncludes(await response.text(), "this relay routes by device id", path);
   }
+  // AND THE ONE ADDRESS THE ACCOUNT HANDS OUT IS THE WAY IN RATHER THAN A 404: `apps/loom-account/src/
+  // clients.ts` `phoneLink` is `RELAY_ORIGIN + "/?ticket=" + ticket`, so a person's one link lands on this
+  // host's ROOT. It is a redirect to the document's own address with the query string kept - the ticket is
+  // the page's business (`relay/peer/client_page.ts` `boot`) and never the relay's to read - and it costs no
+  // asset read, which is why it works in an environment whose binding holds one file.
+  const wayIn = await answer("/?ticket=one");
+  assertEquals(
+    wayIn.status,
+    307,
+    "the account's own link is not the way in: " + await wayIn.text(),
+  );
+  assertEquals(wayIn.headers.get("location"), "https://relay.loombot.ai/client/?ticket=one");
+  assertEquals(asked, [], "the way in read a file: " + asked.join(", "));
   // AND NOTHING WOKE A DEVICE, which is what a request for a page must cost: the four refusals above are one
   // hash and a 404, and the only file this edge reads is the one its own route names.
   assertEquals(asked, [], "a request for the old page read an asset: " + asked.join(", "));

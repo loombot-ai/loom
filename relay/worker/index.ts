@@ -98,6 +98,29 @@ async function clientPage(request: Request, env: RelayEnv): Promise<Response> {
 }
 
 /**
+ * THE ROOT OF THIS HOST IS THE WAY IN, AND IT IS NOT A DOCUMENT.
+ *
+ * THE ADDRESS IS THE ACCOUNT'S OWN. `apps/loom-account/src/clients.ts` `phoneLink` is
+ * `RELAY_ORIGIN + "/?ticket=" + ticket`: a person presses 'use on this device' on the account, the
+ * account mints a client and a one-time ticket, and the browser is sent to the ROOT of this host with that
+ * ticket on it. That is the one link a phone ever follows, and until this line existed it met the URL rule
+ * below - 'this relay routes by device id and this URL names none' - so the front door of the whole client
+ * channel was a 404. `tests/relay_migration_test.ts` is where that fact was asserted.
+ *
+ * WHY A REDIRECT AND NOT THE PAGE'S BYTES AT TWO ADDRESSES. The document has ONE address, `/client/`, and
+ * `tests/relay_migration_test.ts` asserts where the built file is served from; serving the same bytes at a
+ * second path would be a second place for a stale copy to hide, which is the failure the family's byte
+ * comparison exists to catch. An address that is a WAY IN is not a second document, and after the redirect
+ * the browser holds the page's own address - a reload, a bookmark and a history entry all name the page.
+ *
+ * THE QUERY STRING IS CARRIED, because it IS the credential's delivery: `?ticket=` is what the page reads
+ * (`relay/peer/client_page.ts` `boot`) and spending it at the account is what puts a lease in the tab.
+ * Nothing here reads it, and that is the relay's own rule about what it is allowed to see.
+ */
+function rootIsTheWayIn(url: URL): Response {
+  return Response.redirect(new URL(CLIENT_PAGE_PATH + url.search, url).toString(), 307);
+}
+/**
  * THE CLIENT'S OWN SOCKET: THE ONE PATH AT THIS EDGE THAT DERIVES A DEVICE INSTEAD OF READING ONE OUT OF THE
  * URL, and the shape is why (`routing.ts` `CLIENT_SOCKET_PATH`: the page's address carries no device either,
  * and the lease names the machine).
@@ -180,6 +203,9 @@ export default {
     // and it is PUBLIC -- the document a browser fetches before it holds a lease, the same bytes for every
     // visitor, so there is no admission to add to it (`clientPage` above says why the path is a directory).
     if (url.pathname === CLIENT_PAGE_PATH) return await clientPage(request, env);
+    // AND THE ROOT, WHICH IS WHERE THE ACCOUNT'S OWN LINK LANDS (`phoneLink`: `RELAY_ORIGIN + "/?ticket="
+    // + ticket). It is a way IN and not a second document - `rootIsTheWayIn` below says why.
+    if (url.pathname === "/") return rootIsTheWayIn(url);
     // AND THE CLIENT'S OWN SOCKET, which is the edge's other kind of client path and the only one whose
     // device is not in the URL at all. It costs no object either when the lease is no good, which is why it
     // is answered up here rather than below `routeOf`.

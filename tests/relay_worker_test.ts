@@ -682,17 +682,29 @@ Deno.test("worker: an ordinary request is refused at the edge and never reaches 
   // THE BARE FORM NAMES A DEVICE AND NO PATH BELOW IT, which is not a shape the router reads
   // (`routing.ts` `routeOf` wants a fourth segment): a 404, and no longer the client's address either.
   assertEquals((await worker.fetch(new Request("https://" + HOST + "/d/" + ID), site)).status, 404);
-  // AND THE ARTIFACT'S THREE DOCUMENTS ARE NOT THE EDGE'S ANY MORE, NOR IS THE WORKER THEY NEEDED. `/`,
-  // `/a/<id>` and `/settings` were `clientAnswer` rendering `remote_assets.json` until the OLD PATH WAS
-  // RETIRED (2026-10-17): the page they carried held a tunnel and registered the service worker this edge
-  // served, so the page and the worker were one retirement. What answers these paths now is the URL rule at
-  // the end of this test -- this relay routes by device id, and none of them names a device -- and the page
-  // that replaced them is at `/client/`, which reads the asset binding this fake environment does not have
+  // AND THE ARTIFACT'S DOCUMENTS ARE NOT THE EDGE'S ANY MORE, NOR IS THE WORKER THEY NEEDED. `/a/<id>` and
+  // `/settings` were `clientAnswer` rendering `remote_assets.json` until the OLD PATH WAS RETIRED
+  // (2026-10-17): the page they carried held a tunnel and registered the service worker this edge served, so
+  // the page and the worker were one retirement. What answers these paths now is the URL rule at the end of
+  // this test -- this relay routes by device id, and none of them names a device -- and the page that
+  // replaced them is at `/client/`, which reads the asset binding this fake environment does not have
   // (`tests/relay_migration_test.ts` drives that route with a binding that answers one file).
-  for (const path of ["/", "/a/s1", "/settings", "/__loom/sw.js"]) {
+  for (const path of ["/a/s1", "/settings", "/__loom/sw.js"]) {
     const gone = await worker.fetch(new Request("https://" + HOST + path), site);
     assertEquals(gone.status, 404, path + ": " + await gone.text());
   }
+  // AND THE ROOT IS NOT ONE OF THOSE ANY MORE, because it is the address the ACCOUNT hands out:
+  // `apps/loom-account/src/clients.ts` `phoneLink` is `RELAY_ORIGIN + "/?ticket=" + ticket`, so THE ONE
+  // LINK A PERSON FOLLOWS lands here. It is a WAY IN and not a document - a redirect to `/client/` with the
+  // query string kept - and that it reads NO FILE is the point: this environment has no asset layer at all,
+  // so the way in is answerable where the page's bytes are not.
+  const wayIn = await worker.fetch(new Request("https://" + HOST + "/?ticket=one"), site);
+  assertEquals(
+    wayIn.status,
+    307,
+    "the account's own link is not the way in: " + await wayIn.text(),
+  );
+  assertEquals(wayIn.headers.get("location"), "https://" + HOST + "/client/?ticket=one");
   assertEquals(namespace.asked, [], "a page must not wake an object");
   assertEquals(namespace.asked, []);
   assertEquals(namespace.got, []);

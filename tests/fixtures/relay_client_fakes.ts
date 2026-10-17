@@ -511,6 +511,16 @@ export interface BootOptions {
   /** What the browser holds. The default is a client's lease, which is what a paired tab holds. */
   lease?: string | null;
   html?: string;
+  /** THE ADDRESS THE PAGE WAS OPENED AT: what `?ticket=` is read out of, and out of nothing else. */
+  search?: string;
+  /**
+   * WHAT THIS PAGE'S `fetch` IS. The account is ANOTHER ORIGIN and the ticket exchange is the ONE call
+   * this page makes outside its own tunnel, so a test hands the browser in and hears what was asked - the
+   * module that makes the call (`relay/peer/credential.ts` `claimTicket`) takes it as an argument for
+   * exactly that reason. NOTHING IS INVENTED WHEN IT IS LEFT OUT: the default records the call and refuses,
+   * so a page reaching the network in a test that handed it no network is a failure with the url in it.
+   */
+  fetch?: typeof fetch;
 }
 
 export interface PageRig {
@@ -521,6 +531,8 @@ export interface PageRig {
   readonly pipe: Pipe;
   /** The sockets the page dialled, in order. */
   readonly sockets: FakeSocket[];
+  /** THE CALLS THIS PAGE MADE OUTSIDE ITS OWN TUNNEL, as sentences: `POST https://loombot.ai/...`. */
+  accountCalls(): string[];
   /** The node a test reads a sentence off. */
   node(id: string): FakeNode;
   /** The requests the MACHINE answered, in order, as sentences: `GET /sessions` and so on. */
@@ -564,11 +576,15 @@ export async function bootPage(options: BootOptions = {}): Promise<PageRig> {
   const pipe = new Pipe();
   const machine = startStandIn();
   const sockets: FakeSocket[] = [];
+  // THE ADDRESS THE PAGE WAS OPENED AT, ticket and all: `location.search` is the ONE place a ticket comes
+  // from (`relay/peer/credential.ts` `ticketFromSearch`), so a test that leaves it empty is testing a page
+  // nobody linked to.
+  const search = options.search ?? "";
   const location: LoomLocation = {
-    href: PAGE_ORIGIN + "/",
+    href: PAGE_ORIGIN + "/" + search,
     origin: PAGE_ORIGIN,
     pathname: "/",
-    search: "",
+    search,
   };
   const sessionStorage: LoomStorage = {
     getItem: (key: string) => storage.get(key) ?? null,
@@ -597,10 +613,25 @@ export async function bootPage(options: BootOptions = {}): Promise<PageRig> {
     new StreamDoor({
       door: loopbackDoor(machine.port, { stamp: { name: VIA_RELAY_HEADER, value: STAMP } }),
     });
+  // AND THE PAGE'S OWN `fetch`: the test's, or a refusal that says what was asked. It is a FREE name in the
+  // page's source (`relay/peer/client_page.ts`), so this is where it comes from - the same trick the three
+  // DOM names above are handed by.
+  const calls: string[] = [];
+  const handed = options.fetch;
+  const pageFetch: typeof fetch = (input, init) => {
+    calls.push((init?.method ?? "GET") + " " + String(input));
+    if (handed === undefined) {
+      return Promise.reject(
+        new Error("this page reached the network, and no test handed it one: " + String(input)),
+      );
+    }
+    return handed(input, init);
+  };
   const run = new Function(
     "document",
     "location",
     "sessionStorage",
+    "fetch",
     "WebSocket",
     "setTimeout",
     "clearTimeout",
@@ -612,6 +643,7 @@ export async function bootPage(options: BootOptions = {}): Promise<PageRig> {
     document,
     location,
     sessionStorage,
+    pageFetch,
     Injected,
     timers.setTimeout,
     timers.clearTimeout,
@@ -632,6 +664,9 @@ export async function bootPage(options: BootOptions = {}): Promise<PageRig> {
     },
     asked(): string[] {
       return machine.seen.map((request) => request.method + " " + request.path);
+    },
+    accountCalls(): string[] {
+      return [...calls];
     },
     connected(): boolean {
       return machine.clients > 0;
