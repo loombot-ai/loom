@@ -1,7 +1,29 @@
-/* loom-relay-page-bundle build=d15b5322345bc472 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
+/* loom-relay-page-bundle build=cfd60d111f5fcea1 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
 (() => {
   // relay/peer/build_id.ts
-  var WORKER_BUILD = "d15b5322345bc472";
+  var WORKER_BUILD = "cfd60d111f5fcea1";
+
+  // relay/protocol.ts
+  var MAX_PAYLOAD_BYTES = 1 << 20;
+  var EMPTY = new Uint8Array(0);
+
+  // relay/admission.ts
+  var ADMISSION_INFO = new TextEncoder().encode("loom relay admission v1");
+
+  // relay/device_url.ts
+  function deviceInPath(pathname) {
+    if (!pathname.startsWith("/d/")) return null;
+    const rest = pathname.slice(3);
+    const cut = rest.indexOf("/");
+    const id = cut === -1 ? rest : rest.slice(0, cut);
+    return id === "" ? null : id;
+  }
+  function pathBelowDevice(pathname) {
+    const device = deviceInPath(pathname);
+    if (device === null) return pathname;
+    const rest = pathname.slice(3 + device.length);
+    return rest === "" ? "/" : rest;
+  }
 
   // relay/peer/sw.ts
   var scope = self;
@@ -27,19 +49,6 @@
     "if-none-match",
     "if-modified-since"
   ];
-  function deviceInPath(pathname) {
-    if (!pathname.startsWith("/d/")) return null;
-    const rest = pathname.slice(3);
-    const cut = rest.indexOf("/");
-    const id = cut === -1 ? rest : rest.slice(0, cut);
-    return id === "" ? null : id;
-  }
-  function pathBelowDevice(pathname) {
-    const device = deviceInPath(pathname);
-    if (device === null) return pathname;
-    const rest = pathname.slice(3 + device.length);
-    return rest === "" ? "/" : rest;
-  }
   function isRelayPath(pathname) {
     return pathname === "/" || pathname === "/index.html" || pathname.startsWith("/__loom/") || pathname.startsWith("/d/");
   }

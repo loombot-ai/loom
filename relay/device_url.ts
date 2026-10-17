@@ -11,6 +11,35 @@
 // no guessing an id out of the host.
 import { deviceIdOfKey } from "./admission.ts";
 
+/**
+ * THE DEVICE A PATH BELOW `/d/` NAMES, or null when the path is not one: `/d/<device>`, `/d/<device>/upload/x`.
+ * The same shape `client/remote.js` reads its own address with (`deviceInPath`), and the one routing key the
+ * relay, the tunnel and loomd's own markup all agree on. It lives here, beside the other reader of the path
+ * form, because BOTH ends of the tunnel need it: the service worker uses it to take the prefix off a FETCH
+ * before the request crosses, and the socket shim needs the same thing for a socket (a socket never passes
+ * through the service worker, so the fetch side stripping it is not enough).
+ */
+export function deviceInPath(pathname: string): string | null {
+  if (!pathname.startsWith("/d/")) return null;
+  const rest = pathname.slice(3);
+  const cut = rest.indexOf("/");
+  const id = cut === -1 ? rest : rest.slice(0, cut);
+  return id === "" ? null : id;
+}
+
+/**
+ * WHAT THE MACHINE CALLS THE SAME ADDRESS: loomd has NO handling of `/d/<device>` at all (measured - not one
+ * mention of the prefix in `loomd/`), so the prefix read out of the address is taken off before the request
+ * crosses the tunnel. `/` is what a path that IS the device becomes, because that address names no page of
+ * its own. A path that names no device is returned unchanged, so this is safe to apply to any address.
+ */
+export function pathBelowDevice(pathname: string): string {
+  const device = deviceInPath(pathname);
+  if (device === null) return pathname;
+  const rest = pathname.slice(3 + device.length);
+  return rest === "" ? "/" : rest;
+}
+
 /** The id the URL's path names (lowercased, as the relay reads it), or null when it names none. */
 export function deviceIdInUrl(url: string): string | null {
   let parts: string[];

@@ -251,6 +251,22 @@ Deno.test("ws: the handshake is one upgrade request carrying the key, the cookie
   assertEquals(ws.url, "wss://relay.example/a/x/ws?token=1");
 });
 
+Deno.test("ws: a device-scoped URL crosses the tunnel WITHOUT the prefix, exactly as a fetch does", async () => {
+  // loomd has NO handling of `/d/<device>` (measured: not one mention of the prefix in loomd/), so the
+  // service worker takes it off before a FETCH crosses the tunnel (`pathBelowDevice`). A socket does not
+  // pass through the service worker at all, so nothing takes it off and the request arrives at loomd
+  // carrying a prefix it does not know. Same URL, same page, two answers - which is the asymmetry.
+  const r = rig();
+  const ws = new r.Socket("wss://relay.example/d/dev1/a/x/ws?token=1");
+  assertEquals(ws.readyState, ws.CONNECTING);
+  await until("the request", () => r.requests.length === 1);
+  assertEquals(
+    r.requests[0].target,
+    "/a/x/ws?token=1",
+    "a device-scoped socket must reach loomd in the same shape a device-scoped fetch does",
+  );
+});
+
 Deno.test("ws: no cookie and no protocols leave those headers out", async () => {
   const r = rig();
   new r.Socket("ws://h/ws");

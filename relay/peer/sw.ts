@@ -28,6 +28,11 @@
 // one at a time would cost a timeout per request for every non-shell window that happens to come first.
 
 import { WORKER_BUILD } from "./build_id.ts";
+import { deviceInPath, pathBelowDevice } from "../device_url.ts";
+
+// The path form of a relay address is read in ONE place (`relay/device_url.ts`), because the socket side needs
+// the same reading the fetch side does. Re-exported here so every existing caller of this module keeps working.
+export { deviceInPath, pathBelowDevice };
 
 /** The parts of the worker's global scope this file uses; the DOM and worker typings cannot be loaded together. */
 interface WindowClient {
@@ -121,31 +126,7 @@ const FORWARDED = ["accept", "content-type", "range", "if-none-match", "if-modif
  * loomd serves AND the address the shell itself is written at, and only the request's destination can say which
  * one is being asked for.
  */
-/**
- * THE DEVICE A PATH BELOW `/d/` NAMES, or null when the path is not one: `/d/<device>`, `/d/<device>/upload/x`.
- * The same shape `client/remote.js` reads its own address with (`deviceInPath`), and the one routing key the
- * relay, the tunnel and loomd's own markup all agree on.
- */
-export function deviceInPath(pathname: string): string | null {
-  if (!pathname.startsWith("/d/")) return null;
-  const rest = pathname.slice(3);
-  const cut = rest.indexOf("/");
-  const id = cut === -1 ? rest : rest.slice(0, cut);
-  return id === "" ? null : id;
-}
-
-/**
- * WHAT THE MACHINE CALLS THE SAME ADDRESS: loomd has NO handling of `/d/<device>` at all (measured - not one
- * mention of the prefix in `loomd/`), so the prefix this worker read the device out of is taken off before the
- * request crosses the tunnel. `/` is what a path that IS the device becomes, because that address names no
- * page of its own.
- */
-export function pathBelowDevice(pathname: string): string {
-  const device = deviceInPath(pathname);
-  if (device === null) return pathname;
-  const rest = pathname.slice(3 + device.length);
-  return rest === "" ? "/" : rest;
-}
+// `deviceInPath` and `pathBelowDevice` now live in `relay/device_url.ts` and are re-exported above.
 
 export function isRelayPath(pathname: string): boolean {
   return pathname === "/" || pathname === "/index.html" || pathname.startsWith("/__loom/") ||

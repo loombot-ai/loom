@@ -1,4 +1,4 @@
-/* loom-relay-page-bundle build=d15b5322345bc472 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
+/* loom-relay-page-bundle build=cfd60d111f5fcea1 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
 (() => {
   // relay/protocol.ts
   var PROTOCOL_VERSION = 1;
@@ -3138,6 +3138,21 @@
     });
   }
 
+  // relay/device_url.ts
+  function deviceInPath(pathname) {
+    if (!pathname.startsWith("/d/")) return null;
+    const rest = pathname.slice(3);
+    const cut = rest.indexOf("/");
+    const id = cut === -1 ? rest : rest.slice(0, cut);
+    return id === "" ? null : id;
+  }
+  function pathBelowDevice(pathname) {
+    const device = deviceInPath(pathname);
+    if (device === null) return pathname;
+    const rest = pathname.slice(3 + device.length);
+    return rest === "" ? "/" : rest;
+  }
+
   // relay/peer_ws.ts
   var MAX_MESSAGE_BYTES = 16 << 20;
   var GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
@@ -3394,7 +3409,7 @@
       if (new Set(asked).size !== asked.length) {
         throw domError("duplicate subprotocols", "SyntaxError");
       }
-      void this.connect(parsed.pathname + parsed.search, asked);
+      void this.connect(pathBelowDevice(parsed.pathname) + parsed.search, asked);
     }
     get readyState() {
       return this.state;
@@ -3696,7 +3711,7 @@
   };
 
   // relay/peer/build_id.ts
-  var WORKER_BUILD = "d15b5322345bc472";
+  var WORKER_BUILD = "cfd60d111f5fcea1";
 
   // relay/peer/main.ts
   var TICK_MS = 1e3;

@@ -25,6 +25,7 @@
 // sending a Blob (it is read asynchronously, which would reorder messages), a minimal-length check on
 // received payload lengths, and `bufferedAmount` accounting (a send is handed to the tunnel at once, so 0).
 import type { TunnelRequest, TunnelResponse } from "./peer_http.ts";
+import { pathBelowDevice } from "./device_url.ts";
 
 /** The largest message this end will assemble. A phone page has no business holding more from one frame. */
 export const MAX_MESSAGE_BYTES = 16 << 20;
@@ -383,7 +384,12 @@ class Socket implements TunnelWebSocket {
     if (new Set(asked).size !== asked.length) {
       throw domError("duplicate subprotocols", "SyntaxError");
     }
-    void this.connect(parsed.pathname + parsed.search, asked);
+    // THE PREFIX IS TAKEN OFF HERE, at the one point every socket passes through (a page's socket and a
+    // frame's socket both come through this class), because a SOCKET NEVER PASSES THROUGH THE SERVICE
+    // WORKER - and that is where `pathBelowDevice` takes `/d/<device>/` off a fetch. loomd has no handling
+    // of the prefix at all, so a device-scoped socket reached it as `/d/<id>/a/<session>/app/<name>/ws` and
+    // 404ed while the SAME address as a fetch worked. A path naming no device is returned unchanged.
+    void this.connect(pathBelowDevice(parsed.pathname) + parsed.search, asked);
   }
 
   get readyState(): number {
