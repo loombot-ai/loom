@@ -22,6 +22,34 @@ import { descendants, descendantsIn, killAll } from "../loom/proctree.ts";
 import { type ProviderEntry, writeConfig } from "../loom/providers/config.ts";
 import { forgetSpawn, recordSpawn } from "../loom/doctor.ts";
 import { AWS_WALL } from "./fixtures/fake_rejecting_providers.ts";
+import { takeEnvWindow } from "./fixtures/env_window.ts";
+
+/**
+ * The ONE FILE every isolate of a run writes, and the lock that makes the write atomic across them.
+ *
+ * `recordSpawn` is a READ-MODIFY-WRITE of `~/.loom/state/spawns/<Deno.pid>.pids` — a file named for the
+ * PROCESS, which every isolate of `deno test --parallel` shares — and `forgetSpawn` reads and rewrites that
+ * same file, removing it outright when only the header is left. Both are synchronous, and that is NOT
+ * enough: the isolates of a parallel run are not one event loop, so one file's read can sit between
+ * another's read and its write.
+ *
+ * MEASURED 2026-10-17, two probe files spawning 40 children each through `withSpawned`: the file held 71
+ * of the 80 records, so nine processes had no record a later sweep could ever reclaim — silently, because
+ * nothing asserts on that file. `forgetSpawn` has the worse direction: reading a file a sibling has just
+ * extended, then removing it, destroys records for children that are STILL RUNNING.
+ *
+ * The exclusion is `takeEnvWindow` — one directory, created atomically, named for the process and the
+ * resource — the same lock the AWS and provider-key windows use, and in the FILE SYSTEM for the same
+ * reason: module state is per-isolate, so a lock in a module excludes nothing.
+ */
+async function withSpawnRecordLock<T>(fn: () => T): Promise<T> {
+  const release = await takeEnvWindow("spawns-pids", "withSpawned");
+  try {
+    return fn();
+  } finally {
+    release();
+  }
+}
 
 /** Collect the tree, kill it deepest-first, reap the child, and drop it from the pidfile. */
 export async function killTree(child: Deno.ChildProcess): Promise<void> {
@@ -34,7 +62,7 @@ export async function killTree(child: Deno.ChildProcess): Promise<void> {
   try {
     await child.status; // reaped, or Deno fails the test for a child still running
   } catch { /* already reaped */ }
-  forgetSpawn(child.pid);
+  await withSpawnRecordLock(() => forgetSpawn(child.pid));
 }
 
 /**
@@ -53,10 +81,12 @@ export async function withSpawned<T>(
   // that has since closed, and a child outliving it would keep pointing there. A caller's own keys win.
   const child = new Deno.Command(command, { ...options, env: childEnv(options.env ?? {}) }).spawn();
   // The marker is what `ps` will show, so a REUSED pid cannot be mistaken for this one.
-  recordSpawn(child.pid, {
-    workdir: String(options.cwd ?? Deno.cwd()),
-    marker: [command, ...(options.args ?? [])].join(" ").slice(0, 80),
-  });
+  await withSpawnRecordLock(() =>
+    recordSpawn(child.pid, {
+      workdir: String(options.cwd ?? Deno.cwd()),
+      marker: [command, ...(options.args ?? [])].join(" ").slice(0, 80),
+    })
+  );
   try {
     return await body(child);
   } finally {
