@@ -9,8 +9,8 @@
  * that work instead of after it.
  *
  * WHAT THE MOCK IS A MOCK OF: the CLIENT'S WHOLE INVENTORY, which is four paths and one socket (Phase 2) -
- * `GET /sessions` (the snapshot's list, and the entitlement beside it), `POST /sessions` (the one action
- * the page has), `GET`+`POST /provider`, the rename below `/a/<id>`, and `POST /close`. THE FOURTEEN THAT
+ * `GET /sessions` (the snapshot's list), `POST /sessions` (the one action the page has), `GET`+`POST
+ * /provider`, the rename below `/a/<id>`, and `POST /close`. THE FOURTEEN THAT
  * RIDE WITH THE OLD PAGE ARE NOT HERE, and a test says so: this mock refuses everything else, so a route
  * creeping back into the client is a red test rather than a surprise in Phase 5.
  *
@@ -70,8 +70,6 @@ export interface MockRelay {
   readonly sockets: MockSocket[];
   readonly sessions: MockSession[];
   readonly provider: MockProvider;
-  /** What the account believes: `revoked` is an account that stopped renewing (Phase 1). */
-  lease: "live" | "revoked";
   /** `POST /close` landed. */
   closed: boolean;
   readonly WebSocket: new (url: string, protocols?: string[]) => MockSocket;
@@ -79,8 +77,6 @@ export interface MockRelay {
   /** HOLD THE ANSWERS, so a test can have an event arrive while a snapshot is in flight. */
   hold(): void;
   release(): void;
-  /** The account revokes this client and sends NOTHING: the page has to learn it from a snapshot. */
-  revoke(): void;
   /** A session opened somewhere else - the fact a later snapshot is asking about. */
   addSession(title: string): MockSession;
   socketAt(index: number): MockSocket;
@@ -106,7 +102,7 @@ function titleOf(text: string): string {
  * of the design's claims can only be tested with time in the middle of it: an event that arrives WHILE a
  * snapshot is in flight must not start a second one.
  */
-export function mockRelay(options: { lease?: "live" | "revoked" } = {}): MockRelay {
+export function mockRelay(): MockRelay {
   const requests: ClientRequest[] = [];
   const sockets: MockSocket[] = [];
   const sessions: MockSession[] = [];
@@ -124,7 +120,6 @@ export function mockRelay(options: { lease?: "live" | "revoked" } = {}): MockRel
       running: { spec: "anthropic:claude-a" },
       label: "claude-a",
     },
-    lease: options.lease ?? "live",
     closed: false,
     WebSocket: class implements MockSocket {
       readonly url: string;
@@ -176,9 +171,6 @@ export function mockRelay(options: { lease?: "live" | "revoked" } = {}): MockRel
       held = [];
       for (const give of waiting) give();
     },
-    revoke(): void {
-      relay.lease = "revoked";
-    },
     addSession(title: string): MockSession {
       const session: MockSession = {
         id: "s-" + (sessions.length + 1),
@@ -216,10 +208,11 @@ function route(relay: MockRelay, method: string, path: string, body: unknown): R
     return (body as Record<string, unknown>)[name];
   };
   if (method === "GET" && path === "/sessions") {
-    return Response.json({
-      lease: { clientId: "client-one", state: relay.lease },
-      sessions: relay.sessions,
-    });
+    // THE LIST AND NOTHING ELSE. A lease beside it was this mock's first shape, and it was wrong: the
+    // entitlement is the credential the CLIENT holds, answered by its own expiry and by the relay's refusal
+    // at the next handshake. `tests/relay_client_page_test.ts` says so from the page's side, and the page
+    // carries the whole argument where it reads it.
+    return Response.json(relay.sessions);
   }
   if (method === "POST" && path === "/sessions") {
     const text = field("text");
@@ -415,11 +408,53 @@ export function fakeTimers(): FakeTimers {
   };
 }
 
+/**
+ * A CLIENT LEASE AS THE WIRE CARRIES ONE: `loom-client.v1.<base64url payload>.<signature>`
+ * (`relay/lease.ts` `splitWire`).
+ *
+ * THE SIGNATURE IS JUNK AND THAT IS FINE: the page READS a lease and never verifies one - the relay's edge
+ * does that, before any socket opens - so what the page needs from a fixture is a payload whose `exp` says
+ * what the test wants it to say. The two copies of the wire's own words are asserted against `relay/lease.ts`
+ * rather than trusted.
+ */
+export function clientLease(
+  options: { exp: number; clientId?: string; deviceId?: string },
+): string {
+  const payload = {
+    v: LEASE_VERSION,
+    account: "acct-fixture",
+    deviceId: options.deviceId ?? "0".repeat(32),
+    exp: options.exp,
+    clientId: options.clientId ?? "cl-fixture",
+  };
+  const signature = new Uint8Array(64).fill(7);
+  return CLIENT_PREFIX + LEASE_VERSION + "." +
+    base64url(new TextEncoder().encode(JSON.stringify(payload))) + "." + base64url(signature);
+}
+
+/** A lease good for fifteen minutes, which is the renewal the account makes when it still believes in one. */
+export function liveLease(clientId?: string): string {
+  return clientLease({ exp: Date.now() + 15 * 60 * 1000, clientId: clientId });
+}
+
+/** The same lease, an instant after the account stopped renewing it. */
+export function spentLease(clientId?: string): string {
+  return clientLease({ exp: Date.now() - 1000, clientId: clientId });
+}
+
+function base64url(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
 // ---------------------------------------------------------------------------------------------------
 // THE PAGE, RUN AS THE BROWSER RUNS IT
 // ---------------------------------------------------------------------------------------------------
 
 /** The page, where the relay's own asset layer looks for it (`relay/worker/wrangler.toml`, `[assets]`). */
+import { CLIENT_PREFIX, LEASE_VERSION } from "../../relay/lease.ts";
+
 export const CLIENT_PAGE = new URL("../../relay/worker/assets/client/index.html", import.meta.url);
 
 export async function clientPageHtml(): Promise<string> {
@@ -471,7 +506,7 @@ export async function bootPage(options: BootOptions = {}): Promise<PageRig> {
   const document = fakeDocument();
   const timers = fakeTimers();
   const storage = new Map<string, string>();
-  const lease = options.lease === undefined ? "loom-client.signed-for-one-tab" : options.lease;
+  const lease = options.lease === undefined ? liveLease("one-tab") : options.lease;
   if (lease !== null) storage.set("loom.client.lease", lease);
   const sessionStorage = {
     getItem: (key: string) => storage.get(key) ?? null,

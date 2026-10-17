@@ -59,6 +59,7 @@
 // IT KILLS WHAT IT STARTED, BY PID, AFTER READING `ps` - including Workerd, which wrangler starts as a
 // grandchild. `pkill -f` on a shared machine is how somebody else's process dies.
 import { clientLeaseProtocols, deviceIdOfKey } from "../admission.ts";
+import { CLIENT_SOCKET_PATH } from "./routing.ts";
 import { newLeaseKey, signClientLease, signLease } from "../lease_issue.ts";
 import { PeerClient, peerSessions, webSocketTransport } from "../peer.ts";
 import { PeerHttp } from "../peer_http.ts";
@@ -546,6 +547,38 @@ try {
     ready,
     "phase=" + client.status().phase + " why=" + String(client.status().why),
   );
+
+  // AND THE CLIENT'S OWN SOCKET, THE CLASS'S THIRD MEMBER: the same lease, dialled at a path that NAMES NO
+  // DEVICE (`routing.ts` `CLIENT_SOCKET_PATH`). It is a peer session like the tunnel's - the wire does not
+  // change, which is the whole point of a class rather than a second protocol - so what this proves is the
+  // EDGE's half: a lease is the admission, the MACHINE comes out of the lease, and the object joins it as one
+  // more browser. A handler with nothing in it on purpose: two clients writing into one `PeerHttp` would
+  // leave the checks below describing neither of them.
+  const quiet = { opened() {}, data() {}, closed() {}, reset() {}, cancelAll() {} };
+  const ownSocket = new PeerClient({
+    url: RELAY_URL + CLIENT_SOCKET_PATH,
+    transport: webSocketTransport(),
+    protocols: clientLeaseProtocols(CLIENT_LEASE),
+    session: peerSessions({
+      aead: browserAead(),
+      deriveKey: browserKeyFromTranscript,
+      pinnedDeviceId: ID,
+      deviceIdOf: browserDeviceIdOfKey,
+    }),
+    handler: quiet,
+    onLinkLost: () => {},
+    heartbeatMs: 5_000,
+    idleTimeoutMs: 30_000,
+  });
+  const ownTicker = setInterval(() => ownSocket.tick(), 1_000);
+  ownSocket.connect();
+  const ownReady = await until(() => ownSocket.ready, 30_000);
+  check(
+    "the client's OWN socket (a path naming no device) admits the lease and joins the same device",
+    ownReady,
+    "phase=" + ownSocket.status().phase + " why=" + String(ownSocket.status().why),
+  );
+  clearInterval(ownTicker);
 
   // THE SHIPPED BYTES, FETCHED FROM THE EDGE AND RUN UNDER AN INJECTED SCOPE. `self` and `fetch` are the
   // only two names supplied: everything else -- MessageChannel, Response, ReadableStream, setTimeout -- is

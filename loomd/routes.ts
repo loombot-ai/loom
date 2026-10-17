@@ -514,6 +514,34 @@ function seeOther(location: string): Response {
 // ONCE, below: `ACCOUNT_ORIGIN`, default https://loombot.ai. The reader moved there on 2026-10-15 because
 // the storage that turns on it - one credential file and one lease PER STACK - is that file's, and a second
 // spelling of the rule is a second answer the day the two disagree (the argument `opts.prod` is passed by).
+/**
+ * THE CLIENT'S OWN SOCKET: ONE PATH AT TWO LAYERS, AND A TEST PINS THE TWO TOGETHER.
+ *
+ * The client dials it at the RELAY's name, where the edge admits it on a client lease
+ * (`relay/worker/routing.ts` `CLIENT_SOCKET_PATH`), and this is the path the client asks LOOMD for once it is
+ * inside the tunnel. A relay that admitted one path and a machine that answered another would be a 404 in a
+ * place nobody looks, so `tests/loomd_client_socket_test.ts` asserts the two constants are the same string.
+ */
+export const CLIENT_WS = "/client/ws";
+
+/**
+ * THE WORDS THIS SOCKET SAYS, and the whole vocabulary is these two.
+ *
+ * AN EVENT CARRIES NOTHING BUT ITS NAME, which is 1.6's constraint made mechanical: every event's consequence
+ * must be readable from a full snapshot, so an event may only be a NUDGE — "something changed, look" — and
+ * never a fact. The test for a third word is to DELETE it: if a client that never received it would be WRONG
+ * rather than LATE, then what it carried belongs in the snapshot and not in an event.
+ *
+ * AND THAT IS WHY THERE IS NO `lease` EVENT, which is the case the rule bites on. A credential revoked while
+ * the client is closed cannot be announced to a socket nobody holds, and no snapshot answers it either: the
+ * entitlement is the lease the client itself holds, answered by its own expiry and by the relay's refusal at
+ * the next handshake. An event saying "revoked" would be exactly the event that cannot be lost, and this
+ * design refuses that (§1.6's worked example).
+ */
+export const CLIENT_EVENT_SESSIONS = "sessions";
+/** The config changed — `GET /provider` is the snapshot that answers it. */
+export const CLIENT_EVENT_PROVIDER = "provider";
+
 export function serveRegistry(
   registry: Registry,
   port: number,
@@ -789,6 +817,36 @@ export function serveRegistry(
    * would let the later one miss the state it never received.
    */
   const sent = new Map<WebSocket, string>();
+
+  /**
+   * THE CLIENT'S SOCKETS, and the same "a check and not a send" rule as the panel's loop above: what is
+   * pushed is the CHANGE, and an event is only ever a nudge (`CLIENT_EVENT_SESSIONS` and its comment).
+   *
+   * ONE PROJECTION, COMPARED PER SOCKET, for the reason `sent` gives: two clients connect at different
+   * moments, and a shared "last sent" would let the later one miss a change it never received.
+   */
+  const clients = new Set<WebSocket>();
+  const clientSent = new Map<WebSocket, { sessions: string; model: string }>();
+  const clientProjection = () => ({
+    sessions: JSON.stringify(registry.list()),
+    model: JSON.stringify(provider.state()),
+  });
+  const pushClients = () => {
+    // A MACHINE NOBODY IS HOLDING A SOCKET TO COMPUTES NOTHING, and that line is the cost argument: this runs
+    // on the same 250ms tick as the panel's push, and `registry.list()` reads the disk.
+    if (clients.size === 0) return;
+    const now = clientProjection();
+    for (const socket of clients) {
+      if (socket.readyState !== WebSocket.OPEN) continue;
+      const was = clientSent.get(socket) ?? now;
+      if (was.sessions !== now.sessions) {
+        socket.send(JSON.stringify({ event: CLIENT_EVENT_SESSIONS }));
+      }
+      if (was.model !== now.model) socket.send(JSON.stringify({ event: CLIENT_EVENT_PROVIDER }));
+      clientSent.set(socket, now);
+    }
+  };
+
   const push = () => {
     for (const [ws, id] of sockets) {
       if (ws.readyState !== WebSocket.OPEN) continue;
@@ -874,7 +932,10 @@ export function serveRegistry(
   // STOPPED WITH THE SERVER. It was never cleared, so a server that had shut down kept a timer projecting
   // for sockets that could no longer exist — and kept the PROCESS alive: measured, a script that served and
   // then awaited `shutdown()` never exited on its own.
-  const pushTimer = setInterval(push, 250);
+  const pushTimer = setInterval(() => {
+    push();
+    pushClients();
+  }, 250);
 
   /**
    * WHETHER THIS ID IS A SESSION AT ALL — the only thing an app route needs from the filesystem side,
@@ -1356,6 +1417,61 @@ export function serveRegistry(
         why: "no parameter",
       });
       return unauthorized();
+    }
+
+    // THE CLIENT'S OWN SOCKET, and it is the design's Door 3: the session-LEVEL socket a remote client
+    // opens, not an app's (`/a/<id>/app/<name>/ws` belongs to ONE DISPLAY OF ONE APP, and a client that is
+    // not looking at that app has no such socket at all) and not a session's (`/a/<id>/ws` is one page's
+    // view of one conversation). The shape borrowed from the app channel is the SHAPE OF ADMISSION — a branch
+    // of its own, above the guard, comparing a credential that is not this server's cookie — and it is the app
+    // channel's nowhere else.
+    //
+    // ITS OWN ADMISSION, AND IT IS THE ONE THIS SERVER CAN MAKE. The client's LEASE was compared at the
+    // RELAY's edge before anything came down this machine's link (`relay/worker/index.ts` `clientSocket`),
+    // and the fact that it was is the door's mark, which only that door can write (`auth.ts` `viaRelay`,
+    // `relay/door.ts` `TunnelStamp`). THIS SERVER CANNOT COMPARE A LEASE ITSELF and does not pretend to: the
+    // key that verifies one is the relay's own deploy secret, not a file here. So the credential that opens
+    // this socket is "a lease, compared at the relay" — and a caller that did not come down the link does not
+    // have it. That is the end of the list, and it is also the whole content of the refusal.
+    //
+    // WHAT IT SAYS, AND THE ONE RULE THE WORDS ARE CHOSEN BY (`CLIENT_EVENT_SESSIONS` carries the argument):
+    // two events, each one a nudge whose consequence is readable from the snapshot beside it.
+    //
+    //   {"event":"sessions"}   the list moved — one opened, closed, was renamed, or a row's status changed.
+    //                          The snapshot is `GET /sessions`.
+    //   {"event":"provider"}   the model configuration changed. The snapshot is `GET /provider`.
+    //
+    // AND NOTHING ELSE, IN EITHER DIRECTION. Down: no event carries state, for the reason above. Up: this
+    // socket takes no message at all — a client's ACTIONS are requests with an answer, carried as streams
+    // (`relay/http.ts`), so a frame arriving here is ignored rather than parsed, and the day one is not
+    // ignored is the day this socket became a second router.
+    if (path === CLIENT_WS) {
+      // ADMISSION BEFORE THE UPGRADE, deliberately: a plain GET of a socket's path must not be a way to ask
+      // whether the socket is here instead of whether you may open it.
+      if (!viaRelay(req, relay.tunnelMark)) {
+        return new Response(
+          "401 unauthorized\n\nThe client's socket is opened by a client, and a client is admitted by the " +
+            "lease the relay compares before a request comes down this machine's link.\n",
+          { status: 401, headers: { "content-type": "text/plain; charset=utf-8" } },
+        );
+      }
+      if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") {
+        return new Response("this path is the client's socket", { status: 426 });
+      }
+      const { socket, response } = Deno.upgradeWebSocket(req);
+      socket.onopen = () => {
+        clients.add(socket);
+        // THE STATE IT IS ABOUT TO READ ITSELF, recorded as already sent: the client takes its own snapshot
+        // when its socket opens, so the first thing it hears is a CHANGE and never an echo of the state it
+        // just fetched.
+        clientSent.set(socket, clientProjection());
+      };
+      socket.onclose = () => {
+        clients.delete(socket);
+        clientSent.delete(socket);
+      };
+      socket.onmessage = () => {};
+      return response;
     }
 
     // **THE SECOND DOOR, AND IT IS LOOMD'S OWN** (`auth.ts` `viaRelay`). A request that came down this

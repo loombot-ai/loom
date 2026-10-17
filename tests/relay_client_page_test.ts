@@ -25,13 +25,16 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import {
   bootPage,
   CLIENT_PAGE,
+  clientLease,
   clientPageHtml,
+  liveLease,
   mockRelay,
   scriptOf,
   settle,
+  spentLease,
 } from "./fixtures/relay_client_fakes.ts";
 import { RELAY_SUBPROTOCOL } from "../relay/protocol.ts";
-import { CLIENT_PREFIX } from "../relay/lease.ts";
+import { CLIENT_PREFIX, LEASE_VERSION } from "../relay/lease.ts";
 import { CLIENT_SOCKET_PATH } from "../relay/worker/routing.ts";
 
 Deno.test("the page is ONE file, under the relay's own assets, with no worker and no second request", async () => {
@@ -66,6 +69,7 @@ Deno.test("the page's copies of the relay's own names are the relay's own", asyn
   const literal = (name: string) => new RegExp("const " + name + ' = "([^"]*)"').exec(script)?.[1];
   assertEquals(literal("WIRE_PROTOCOL"), RELAY_SUBPROTOCOL);
   assertEquals(literal("LEASE_PREFIX"), CLIENT_PREFIX);
+  assertEquals(literal("LEASE_VERSION"), LEASE_VERSION);
   assertEquals(literal("SOCKET_PATH"), CLIENT_SOCKET_PATH);
   // AND IT IS A PATH RATHER THAN AN ADDRESS: dialling at its own origin is the whole of what same-origin means
   // here, and a page that spelled a host would be dialling somebody else's relay.
@@ -202,8 +206,8 @@ Deno.test("THE ONE ACTION IS POST /sessions, and the row it makes arrives from t
   assert(page.relay.sessions.length === 1);
 });
 
-Deno.test("1.6's WORKED EXAMPLE: a lease revoked while the page was closed is learned from the snapshot", async () => {
-  const page = await bootPage();
+Deno.test("1.6's WORKED EXAMPLE: a lease that ran out while the page was closed takes the action away", async () => {
+  const page = await bootPage({ lease: liveLease("one-tab") });
   page.socket(0).open();
   await settle();
   assertEquals(
@@ -212,9 +216,11 @@ Deno.test("1.6's WORKED EXAMPLE: a lease revoked while the page was closed is le
     "a live lease means the one action is available",
   );
   page.socket(0).drop();
-  // THE ACCOUNT REVOKES THIS CLIENT AND SENDS NOTHING - there is no socket to send it to, which is the
-  // design's own reason for making the snapshot the authority.
-  page.relay.revoke();
+  // THE ACCOUNT REVOKES THIS CLIENT AND SENDS NOTHING - and what that becomes for a page is a lease whose
+  // `exp` has passed, because the account renews what it still believes in and simply stops renewing what it
+  // has revoked. THERE IS NO MESSAGE AND NO LOOKUP: the next reconnect finds it in the credential the page is
+  // already holding.
+  page.storage.set("loom.client.lease", spentLease("one-tab"));
   page.timers.advance(60 * 1000);
   page.socket(1).open();
   await settle();
@@ -223,15 +229,40 @@ Deno.test("1.6's WORKED EXAMPLE: a lease revoked while the page was closed is le
     [],
     "an event arrived after all: this test is about its absence",
   );
-  assertStringIncludes(page.node("lease").textContent, "revoked");
+  assertStringIncludes(page.node("lease").textContent, "run out");
   assertEquals(page.node("lease").hidden, false);
-  assertEquals(page.node("start").disabled, true, "a revoked lease must not leave the action open");
+  assertEquals(
+    page.node("start").disabled,
+    true,
+    "a lease that is over must not leave the action open",
+  );
+  // AND THE SNAPSHOT WAS TAKEN ALL THE SAME: the page is entitled to ask, and what it draws is what it has.
+  assertEquals(page.asked().length, 4);
+});
+
+Deno.test("THE ENTITLEMENT IS THE CREDENTIAL, NOT A FIELD: the same snapshots, two different answers", async () => {
+  // THIS IS THE SHAPE 1.6 FORCED, AND THIS TEST IS WHY IT CANNOT QUIETLY COME BACK: not one answer from the
+  // relay changes between the two halves, and the page's verdict does.
+  const page = await bootPage({ lease: liveLease("one-tab") });
+  page.socket(0).open();
+  await settle();
+  assertEquals(page.node("lease").hidden, true);
+  assertEquals(page.node("start").disabled, false);
+  // THE CREDENTIAL GOES, THE STATE DOES NOT.
+  page.storage.set("loom.client.lease", spentLease("one-tab"));
+  page.relay.addSession("something happened");
+  page.socket(0).tell({ event: "sessions" });
+  await settle();
+  assertEquals(page.node("sessions").children.length, 1, "the snapshot was taken and drawn");
+  assertEquals(page.node("lease").hidden, false, "and the entitlement came from the credential");
+  assertEquals(page.node("start").disabled, true);
 });
 
 Deno.test("THE LEASE RIDES THE HANDSHAKE, and a browser holding the wrong thing dials nothing", async () => {
-  const page = await bootPage({ lease: "loom-client.signed-for-one-tab" });
+  const held = clientLease({ exp: Date.now() + 15 * 60 * 1000, clientId: "one-tab" });
+  const page = await bootPage({ lease: held });
   assertEquals(page.socket(0).url, "/client/ws");
-  assertEquals(page.socket(0).protocols, [RELAY_SUBPROTOCOL, "loom-client.signed-for-one-tab"]);
+  assertEquals(page.socket(0).protocols, [RELAY_SUBPROTOCOL, held]);
   // A PHONE'S CREDENTIAL IS NOT A CLIENT'S LEASE (Phase 3's split), and a page that picked one up must not
   // offer it: §5 names this as the sign that a page reached for the old credential rather than its own.
   const wrong = await bootPage({ lease: "loom-credential-from-the-old-page" });
@@ -256,7 +287,10 @@ Deno.test("THE MOCK IS THE CLIENT'S INVENTORY: four paths and nothing else", asy
     });
   // POST /sessions makes a session, and GET /sessions is where a later round finds it.
   assertEquals((await (await post("/sessions", { text: "one" })).json()).ok, true);
-  assertEquals((await get("/sessions")).sessions.length, 1);
+  // THE LIST ITSELF, and no lease beside it: the entitlement is the credential, never a field.
+  const list = await get("/sessions");
+  assertEquals(Array.isArray(list), true);
+  assertEquals(list.length, 1);
   // POST /a/<id>/rename renames it - empty clears the name back to the session's own.
   assertEquals((await (await post("/a/s-1/rename", { name: "renamed" })).json()).name, "renamed");
   assertEquals((await (await post("/a/s-1/rename", { name: "" })).json()).name, "one");

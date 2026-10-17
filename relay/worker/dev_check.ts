@@ -127,6 +127,8 @@ async function clientProtocols(
 }
 const SECRET_PAYLOAD = "SECRET-frame-payload";
 const SECRET_KEY = "SECRET-device-key";
+import { CLIENT_SOCKET_PATH } from "./routing.ts";
+
 const HERE = new URL(".", import.meta.url);
 
 interface Result {
@@ -347,6 +349,23 @@ try {
   ) {
     refusals.push({ door, what, got: await rawHandshake(id, path, header) });
   }
+  // AND THE CLASS'S THIRD MEMBER, which is the only path here that names no device at all: the client's own
+  // socket (`routing.ts` `CLIENT_SOCKET_PATH`), dialled at the RELAY's name. ITS REFUSALS GO INTO THE SAME
+  // LIST, because the check below is that this door has ONE body too - a second sentence here would be a
+  // prober's way to tell this path from the panel.
+  for (
+    const [what, header] of [
+      ["no header", null],
+      ["the wire and no credential", RELAY_SUBPROTOCOL],
+      ["a MACHINE lease under its own prefix", RELAY_SUBPROTOCOL + ", " + MAIN_LEASE],
+    ] as const
+  ) {
+    refusals.push({
+      door: "client",
+      what: what + ", on the client's OWN socket",
+      got: await rootHandshake(CLIENT_SOCKET_PATH, header),
+    });
+  }
   const wrong = refusals.filter((r) => r.got.status !== 403);
   check(
     "every refusal is a 403, on BOTH doors, whatever was wrong with the credential or the path",
@@ -399,12 +418,31 @@ try {
     rawHandshake(STRANGER.id, "/device", STRANGER.protocols.join(", ")),
     rawHandshake(STRANGER.id, "/panel", (await clientProtocols(STRANGER.id)).join(", ")),
     rawHandshake(STRANGER.id, "/a/session1/ws", (await clientProtocols(STRANGER.id)).join(", ")),
+    rootHandshake(CLIENT_SOCKET_PATH, (await clientProtocols(STRANGER.id)).join(", ")),
   ]);
   check(
-    "each door opens on its OWN credential - and a session's socket is a path a client lease opens",
+    "each door opens on its OWN credential - a session's socket AND the client's own socket are paths a " +
+      "client lease opens",
     admitted.every((h) => h.status === 101 && h.protocol === RELAY_SUBPROTOCOL),
     admitted.map((h) => h.status + " " + JSON.stringify(h.protocol)).join(", "),
   );
+  // AND THE CLASS'S THIRD MEMBER, NAMED IN THIS RIG'S OWN OUTPUT: a rig nobody can read is a rig nobody
+  // runs, and the two checks above fold this path into their counts. THE CLIENT'S OWN SOCKET is the one path
+  // at this edge that names NO DEVICE (`routing.ts` `CLIENT_SOCKET_PATH`): the lease is what names the machine
+  // there, so there is nothing else to check it against - and a lease is the only thing that opens it.
+  const ownWithout = await rootHandshake(CLIENT_SOCKET_PATH, null);
+  const ownWith = await rootHandshake(
+    CLIENT_SOCKET_PATH,
+    (await clientProtocols(STRANGER.id)).join(", "),
+  );
+  check(
+    "the client's OWN socket (a path naming no device): a live lease opens it, the client door's 403 is all " +
+      "its absence gets",
+    ownWithout.status === 403 && ownWith.status === 101 && ownWith.protocol === RELAY_SUBPROTOCOL,
+    "no lease -> " + ownWithout.status + "; a live lease -> " + ownWith.status + " " +
+      JSON.stringify(ownWith.protocol),
+  );
+
   // 2. The device dials in on a real socket. It must offer the wire as well as its token, and the 101
   //    must echo the wire and only the wire.
   const oldDevice = await rawHandshake(
@@ -829,9 +867,23 @@ interface Raw {
  * closed after the answer, so a 101 leaves nothing resident beyond the object's own close handling.
  */
 async function rawHandshake(id: string, path: string, protocols: string | null): Promise<Raw> {
+  return await handshakeAt("/d/" + id + path, protocols);
+}
+
+/**
+ * THE SAME HANDSHAKE AT THE RELAY'S OWN NAME, for the one path in a client's class that names NO DEVICE:
+ * the client's own socket (`routing.ts` `CLIENT_SOCKET_PATH`). There is no `/d/<id>` to spell there - the
+ * LEASE names the machine - so the target is the path itself.
+ */
+async function rootHandshake(path: string, protocols: string | null): Promise<Raw> {
+  return await handshakeAt(path, protocols);
+}
+
+/** One raw handshake, at whatever target the caller spells: the wire is the same at both names. */
+async function handshakeAt(target: string, protocols: string | null): Promise<Raw> {
   const conn = await Deno.connect({ hostname: "127.0.0.1", port: PORT });
   const lines = [
-    "GET /d/" + id + path + " HTTP/1.1",
+    "GET " + target + " HTTP/1.1",
     "Host: 127.0.0.1:" + PORT,
     "Upgrade: websocket",
     "Connection: Upgrade",

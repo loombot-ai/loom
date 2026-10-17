@@ -177,6 +177,7 @@
       // drift away from its original.
       const WIRE_PROTOCOL = "loom-relay.2";
       const LEASE_PREFIX = "loom-client.";
+      const LEASE_VERSION = "v1";
 
       // WHERE THE LEASE IS KEPT, and WHERE THE PAGE IS GIVEN ONE IS NOT THIS PHASE'S DECISION (the
       // account mints it; §5 Phase 3 is where the client comes by one). `sessionStorage` because a lease
@@ -223,8 +224,92 @@
         }
       }
 
+      /**
+       * WHAT THE LEASE SAYS ABOUT ITSELF: the instant it stops being good, or 0 when this page cannot read
+       * one. IT IS READ AND NOT VERIFIED - a page cannot check an Ed25519 signature and does not try. What
+       * verifies a lease is the relay's edge, before any socket opens, so this number decides only what the
+       * SCREEN says; it never decides whether the relay will take the client.
+       *
+       * The wire is `<prefix><version>.<base64url payload>.<signature>` (`relay/lease.ts` `splitWire`), and
+       * the one field read is `exp`.
+       */
+      function leaseUntil(held) {
+        try {
+          const parts = held.slice(LEASE_PREFIX.length).split(".");
+          if (parts.length !== 3 || parts[0] !== LEASE_VERSION) return 0;
+          const digits = /"\s*exp\s*"\s*:\s*(\d+)/.exec(asciiOf(decodeBase64url(parts[1])));
+          return digits === null ? 0 : Number(digits[1]);
+        } catch {
+          return 0;
+        }
+      }
+
+      function decodeBase64url(encoded) {
+        const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        const bytes = [];
+        let bits = 0;
+        let buffer = 0;
+        for (let i = 0; i < encoded.length; i++) {
+          const value = alphabet.indexOf(encoded.charAt(i));
+          if (value < 0) continue;
+          buffer = (buffer << 6) | value;
+          bits += 6;
+          if (bits >= 8) {
+            bits -= 8;
+            bytes.push((buffer >> bits) & 0xff);
+          }
+        }
+        return bytes;
+      }
+
+      function asciiOf(bytes) {
+        let text = "";
+        for (const byte of bytes) text += String.fromCharCode(byte);
+        return text;
+      }
+
+      /**
+       * THE ENTITLEMENT, AND IT IS THE CREDENTIAL THE PAGE HOLDS RATHER THAN A FIELD IN ANY ANSWER.
+       *
+       * 1.6 asks the state a client takes on reconnect to answer "the entitlement it holds, and whether it
+       * is still the entitlement the account believes in". The first half is a fact this page HAS. The second
+       * is a QUESTION, answered in exactly two ways and neither is a lookup:
+       *
+       *   - EXPIRY, locally. The account renews a lease it still believes in (every fifteen minutes) and
+       *     stops renewing one it has revoked, so a lease whose `exp` has passed IS the revocation as this
+       *     page can see it. The relay says the same from its side: "a revoked phone is refused by EXPIRY and
+       *     not by a lookup" (`relay/worker/index.ts`).
+       *   - THE HANDSHAKE, where the relay refuses it. AND A PAGE CANNOT READ THAT REFUSAL: a browser tells
+       *     script nothing about a refused WebSocket handshake - no status, no reason - so a refusal and an
+       *     unreachable relay look identical from here, and the link sentence says only what it knows. It is
+       *     therefore the LOCAL half that the banner and the button speak to.
+       *
+       * SO NO SNAPSHOT CARRIES IT AND NO EVENT ANNOUNCES IT, which is the constraint biting rather than an
+       * omission: an event saying "revoked" could be lost while this page was closed, and no snapshot could
+       * then correct it - the definition of an event that cannot be lost. `GET /sessions` answers sessions.
+       */
+      function entitlement() {
+        const held = leaseHeld();
+        if (held === "") return "none";
+        const until = leaseUntil(held);
+        if (until === 0) return "unreadable";
+        return until > Date.now() ? "live" : "expired";
+      }
+
       function live() {
-        return state !== null && state.lease !== null && state.lease.state === "live";
+        return entitlement() === "live";
+      }
+
+      function leaseSentence(state) {
+        if (state === "none") {
+          return "This browser holds no client lease for this relay: the account has to pair it again.";
+        }
+        if (state === "expired") {
+          return "This client's lease has run out, so the account is no longer renewing it: nothing here " +
+            "can open a session until it pairs this browser again.";
+        }
+        return "This browser's credential is not a client lease this page can read, so nothing here will " +
+          "present it.";
       }
 
       // THE ONE ACTION IS ALLOWED WHEN THE LEASE IS LIVE AND NOTHING ELSE IS IN FLIGHT - and it is
@@ -247,14 +332,9 @@
       }
 
       function draw() {
-        const held = state.lease === null ? { state: "unknown" } : state.lease;
-        const leaseLive = held.state === "live";
-        say(
-          "#lease",
-          leaseLive ? "" : "This client's lease is " + held.state +
-            ": nothing here can open a session until the account pairs it again.",
-        );
-        show("#lease", !leaseLive);
+        const owed = entitlement();
+        say("#lease", owed === "live" ? "" : leaseSentence(owed));
+        show("#lease", owed !== "live");
         drawProvider(state.provider);
         drawSessions(state.sessions);
         allow();
@@ -298,15 +378,15 @@
         });
       }
 
-      // ONE ROUND OF THE TWO READS, and the round IS the snapshot: the page asks for the two things it
-      // draws and for nothing else. `/sessions` carries the lease beside the list because 1.6's state
-      // has to answer what this client may still do and not only which sessions exist.
+      // ONE ROUND OF THE TWO READS, and the round IS the snapshot: the page asks for the two things it draws
+      // and for nothing else. `/sessions` answers SESSIONS - a bare list, which is the shape the route has
+      // today and the shape the OLD page polls while both clients are alive (Phase 5) - and the entitlement
+      // is deliberately not a field in it: it is the credential this page holds (`entitlement` above), which
+      // is what 1.6's constraint forced when this shape was first written down.
       function snapshot() {
         return Promise.all([read(SESSIONS), read(PROVIDER)]).then((answers) => {
-          const sessions = answers[0] || {};
           state = {
-            lease: sessions.lease === undefined ? null : sessions.lease,
-            sessions: sessions.sessions === undefined ? [] : sessions.sessions,
+            sessions: Array.isArray(answers[0]) ? answers[0] : [],
             provider: answers[1],
           };
           clearError();
@@ -419,13 +499,14 @@
             start();
           });
         }
-        if (leaseHeld() === "") {
-          // A CLIENT WITH NO LEASE DOES NOT PRETEND: there is nothing to draw (the screen IS the
-          // snapshot) and nothing to dial, so the page says which of the two it is missing instead of
-          // opening a handshake the relay would refuse (`relay/lease.ts`, `loom-client.`).
-          say("#link", "no client lease in this browser");
-          fail(new Error("This browser holds no client lease for this relay: pair it again."));
-          allow();
+        if (!live()) {
+          // A CLIENT WITH NOTHING TO PRESENT DOES NOT PRETEND, and it does not dial either: there is nothing
+          // to draw (the screen IS the snapshot) and no handshake worth opening, so the page says which of
+          // the two it is missing - and the sentence comes from the SAME place the banner does, so the two
+          // cannot come to disagree.
+          state = { sessions: [], provider: null };
+          say("#link", "no client lease this relay would take");
+          draw();
           return;
         }
         dial();
