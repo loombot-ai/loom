@@ -23,6 +23,7 @@
  */
 import xtermModule from "@xterm/headless";
 import { fromFileUrl, join } from "@std/path";
+import { childEnv } from "../spawned.ts";
 
 /** The patch of xterm's API this file touches: writing in, and reading the screen back out. */
 type Emulator = {
@@ -245,7 +246,14 @@ export class Pty {
     const child = new Deno.Command(SCRIPT, {
       args: ["-q", join(opts.cwd, TYPESCRIPT), "/bin/sh", "-c", line],
       cwd: opts.cwd,
-      env: { ...Deno.env.toObject(), ...opts.env },
+      // The process environment, then THE PINNED SET (`spawned.ts` `childEnv`) so a sibling file's env
+      // window cannot reach this child, then the caller's own keys last — the same order and the same
+      // reason as every other spawned child. `toObject()` is what makes the first half dangerous: it
+      // copies whichever window a neighbour has open, so a pty child could run on a shortened quit
+      // bound (or another file's provider key) and draw a screen its own file never set up. MEASURED
+      // 2026-10-17, before this line: with a neighbour holding `LOOM_PROD=1` and
+      // `LOOM_QUIT_GRACE_MS=250`, a pty child started from here saw PROD=1.
+      env: { ...Deno.env.toObject(), ...childEnv({}), ...opts.env },
       stdin: "piped",
       stdout: "piped",
       stderr: "piped",
