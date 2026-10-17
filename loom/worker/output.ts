@@ -45,7 +45,7 @@ function chunked(line: string, max: number): string[] {
  * the full value, so a large payload delivered ~8,243 bytes at the 4 KiB setting; fixing that without
  * moving the default would have HALVED what every existing caller actually received, which is a
  * behaviour change dressed as a bug fix. 8 KiB keeps the delivered budget where it has been all along
- * (~2,000 tokens) and makes the flag honest at the same time.
+ * (~2,000 tokens) and makes the cap honest at the same time.
  */
 const DEFAULT_MAX_INLINE_BYTES = 8 * 1024;
 export const DEFAULT_MAX_INLINE_IMAGES = 4;
@@ -224,13 +224,13 @@ export class OutputBuffer {
 
   #cap: number;
   /**
-   * The cap SPLIT across the two ends, because `--max-inline-bytes` is a promise about how much
+   * The cap SPLIT across the two ends, because the cap is a promise about how much
    * context one payload can cost and head+tail must therefore fit inside it TOGETHER.
    *
-   * They were each capped at the full `#cap`, so the flag named half of what it delivered: at the 4096
+   * They were each capped at the full `#cap`, so the setting named half of what it delivered: at the 4096
    * default a large payload returned 8,243 bytes. Not a rounding error — a caller sizing a context
-   * budget from the flag was wrong by 2x, and `tui.tsx` still documents "capped at maxInlineBytes = 4
-   * KiB" as though one number bounded the result.
+   * budget from the setting was wrong by 2x. `tui.tsx` documents the same 8 KiB today (`maxInlineBytes`,
+   * the number `DEFAULT_MAX_INLINE_BYTES` above sets), because the two moved together.
    *
    * Head takes the larger share: it holds the start of the value, which is where a JSON object says
    * what it is, and where a stack trace names the error. The tail exists because the OUTCOME is
@@ -243,7 +243,7 @@ export class OutputBuffer {
   constructor(readonly logs?: LogSink, cap?: number, maxImages?: number) {
     this.#cap = cap ?? DEFAULT_MAX_INLINE_BYTES;
     // The MARKER is charged to the budget too, so the delivered payload is <= cap including the notice
-    // — otherwise the honest fix would still overshoot the number the flag names, by the length of the
+    // — otherwise the honest fix would still overshoot the number the cap names, by the length of the
     // sentence announcing it.
     const reserve = Math.min(96, Math.floor(this.#cap / 4));
     this.#tailCap = Math.max(1, Math.floor((this.#cap - reserve) * 0.4));

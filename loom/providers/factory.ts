@@ -197,7 +197,8 @@ async function fromEntry(
 async function awsTarget(entry: ProviderEntry, specUrl?: string): Promise<AwsTarget> {
   const aws: AwsTarget = {};
   if (entry.region) aws.region = entry.region;
-  // The spec's URL first: it is the more specific of the two - `--api-base` for this run beats the file.
+  // The spec's URL first: it is the more specific of the two - the `@URL` a ONE-OFF spec carries for this
+  // run beats the file, and there is no flag for it any more (`--api-base` was removed 2026-10-05).
   const endpoint = specUrl || entry.baseUrl;
   if (endpoint) aws.endpoint = endpoint;
   if (entry.profile) {

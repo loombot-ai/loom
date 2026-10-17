@@ -722,7 +722,7 @@ async function main(): Promise<number> {
       // reaches here is the exit that cannot be declined — stdin closing on a pipe, or a session
       // switch — where the UI is genuinely gone by this line and `end()` still has to wait for the
       // turn rather than throw its work away. The stall that made it minutes long is bounded
-      // (`QUIT_GRACE_MS` in `session.ts`), and Ctrl-C still abandons the turn outright.
+      // (`quitGraceMs()` in `session.ts`, 5s by default), and Ctrl-C still abandons the turn outright.
       // `end()` waits for the root to settle, so it must not be called on a turn the user
       // ABANDONED (a second Ctrl-D): a root parked on a wedged sub-agent never settles, and waiting
       // is the hang they just pressed a key to escape. `close()` in the `finally` stops the tree.

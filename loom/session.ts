@@ -847,7 +847,7 @@ export class Session {
       // `Rollout.refreshCatalogue`, which is what makes a post-open mount reachable at all.
       this.rollout.refreshCatalogue();
       // The SPECS, in the order the server listed them. `.map((t) => t.name)` stood here, and the repl
-      // could then only report names — see `mountReport` in `js_repl.ts` for what that cost.
+      // could then only report names — see `startReport` in `js_repl.ts` for what that cost.
       return this.rollout.bridge.catalogue(key).filter((t) => t.server === name);
     } catch (e) {
       // A SERVER THAT NEVER MOUNTED HOLDS NO CREDENTIAL. The child may have been spawned before the
@@ -1268,10 +1268,15 @@ export class Session {
       // and ONE retry, which is the arithmetic that produced that number, plus a background summariser at
       // half of it.
       //
-      // `await root.done` cannot resolve until the turn loop's provider call finishes, and the only thing
-      // that ends a wedged call is still that deadline — 180s since 2026-09-17, retried TWICE since
-      // 2026-09-22 (`TURN_RETRIES`). So the worst case is three whole-call deadlines, 3 x 180s = 9
-      // minutes, with a compaction summariser bounded at half the deadline (90s) able to sit beside it.
+      // `await root.done` cannot resolve until the turn loop's provider call finishes, and there is no
+      // TOTAL-TIME bound left that ends a wedged call: streaming deleted it (2026-09-25), so what bounds an
+      // attempt is per-stream — `FIRST_EVENT_MS` (120s) to the first event and `SILENCE_MS` (30s) between
+      // events after it — and a call that keeps talking is bounded by neither. A retried attempt
+      // (`TURN_RETRIES` = 2) that never produces an event is therefore 3 x 120s = 6 minutes at worst, where
+      // the old arithmetic was 3 x 180s = 9. The compaction summariser beside it is not half of anything
+      // either: its clock is its own 180s (`COMPACTION_TTL_MS`, `agent.ts`, which says why it stopped being
+      // derived from the turn deadline).
+      //
       // The wedge actually observed is far cheaper: one that never reaches the wire is caught by
       // `PREWIRE_MS` in 10s, so all three attempts of it cost ~30s. Shorter than twelve minutes and still
       // nothing anyone waits through for a quit. Reproduced minimally: a prompt then EOF with a call in

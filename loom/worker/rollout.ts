@@ -1094,10 +1094,11 @@ export class Rollout {
     }
     // A sub-agent defaults to DEFAULT_SUB_BUDGET — an absolute number, not a share of the
     // parent's. A share would make a sub-agent's capability depend on where it sits in the
-    // tree: the same task delegated one level deeper would silently get less. 2 is the
-    // smallest budget that is not a leaf (1 for its own repl, 1 spare), so a sub-agent can
-    // run code but cannot sub-delegate without being given more — which makes deep chains,
-    // costing a full agent loop per level, an explicit request rather than a default.
+    // tree: the same task delegated one level deeper would silently get less. 3 (since
+    // 2026-09-22, its own comment above): one slot for its own repl, one for an app channel a
+    // brief told it to mount, one spare to sub-delegate. At 2 the honest description of a child
+    // that mounts anything was "a server and code and nothing else, ever" — and deep chains,
+    // costing a full agent loop per level, stay an explicit request rather than a default.
     const opts = (req.opts ?? {}) as Record<string, unknown>;
     // A shell worker is a leaf and costs 1; only a sub-agent needs room to run code and delegate.
     // An explicit `procBudget` still wins for either, so a caller can say what it means.

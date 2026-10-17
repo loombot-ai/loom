@@ -173,7 +173,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
  * Zero-valued parts are dropped: a resting session holds no sub-agents and saying so three times
  * is the kind of chrome you stop reading. Repls and the process budget show as soon as anything is
  * held, because they are the two numbers a spawn or an exec can fail on, and context shows once it
- * is nonzero. A repl is created lazily by the exec that first names one, so "0 repls · procs 0/24"
+ * is nonzero. A repl is created lazily by the exec that first names one, so "0 repls · procs 0/32"
  * is the true state of every conversation before its first exec and worth nothing.
  *
  * NOT truncated, and no longer takes a width. Truncating to `width - 1` was meant to stop the row

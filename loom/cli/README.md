@@ -387,7 +387,7 @@ when these counts change. **No timer** — an interval would repaint the live re
 and for nothing most of the time.
 
 A session holding nothing gets **no row**. A repl is created by the exec that first names one, so "0
-repls · procs 0/24" is the honest state of every conversation before its first exec, and a row whose
+repls · procs 0/32" is the honest state of every conversation before its first exec, and a row whose
 only content is its own presence is the chrome this was not meant to become.
 
 `/jobs` marks a worker's own lines `·` and its children `└─`, because indentation alone cannot say

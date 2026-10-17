@@ -924,8 +924,7 @@ function oneOffNoModelMessage(name: string, path?: string): string {
     "loom: --provider " + name + ":" + " names a PROTOCOL, and a protocol has no model of its own.",
     "  Give the model in the spec:  --provider " + name + ":MODEL_ID" +
     (name === "openai" ? "@URL" : ""),
-    "  Or as a flag:                --provider " + name + " --model MODEL_ID" +
-    (name === "openai" ? " --api-base URL" : ""),
+    "  Or as a flag:                --provider " + name + " --model MODEL_ID",
     "  ('loom providers' reports what this machine would run" +
     (path ? " from " + path : "") + ".)",
   ].join("\n");
