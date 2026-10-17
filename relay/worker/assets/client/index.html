@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>loom</title>
+    <style>
+    :root {
+      color-scheme: dark light;
+      --bg: #11131a;
+      --fg: #dde;
+      --line: #2a2f3a;
+      --dim: #778;
+      --you: #8bd;
+      --warn: #b95;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #fbfbfd;
+        --fg: #1a1d24;
+        --line: #d4d7e0;
+        --dim: #6b7180;
+        --you: #1c5fa8;
+        --warn: #8a5a00;
+      }
+    }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font: 16px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    main {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 16px 16px 96px;
+    }
+    h1 {
+      font-size: 16px;
+      font-weight: normal;
+      margin: 0 0 4px;
+    }
+    h2 {
+      font-size: 14px;
+      font-weight: normal;
+      color: var(--dim);
+      margin: 24px 0 8px;
+    }
+    p {
+      margin: 0 0 8px;
+    }
+    #link,
+    #provider,
+    #empty {
+      color: var(--dim);
+      font-size: 14px;
+    }
+    #lease {
+      color: var(--warn);
+      border: 1px solid var(--warn);
+      border-radius: 6px;
+      padding: 8px 12px;
+    }
+    ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    li {
+      border-bottom: 1px solid var(--line);
+      padding: 8px 0;
+    }
+    li .status {
+      color: var(--dim);
+      font-size: 12px;
+      margin-left: 8px;
+    }
+    form {
+      display: flex;
+      gap: 8px;
+      margin-top: 16px;
+    }
+    input {
+      flex: 1;
+      font: inherit;
+      font-size: 14px;
+      padding: 6px 8px;
+      background: var(--bg);
+      color: var(--fg);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+    }
+    button {
+      font: inherit;
+      font-size: 14px;
+      padding: 6px 12px;
+      background: var(--bg);
+      color: var(--you);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    #error {
+      color: var(--warn);
+      font-size: 14px;
+      margin-top: 8px;
+    }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>loom</h1>
+      <p id="link">connecting...</p>
+      <p id="lease" hidden></p>
+
+      <h2>model</h2>
+      <p id="provider"></p>
+
+      <h2>sessions</h2>
+      <p id="empty" hidden>no sessions yet</p>
+      <ul id="sessions"></ul>
+      <form id="new">
+        <input id="text" type="text" placeholder="what should it do?" autocomplete="off">
+        <button id="start" type="submit">start a session</button>
+      </form>
+      <p id="error" hidden></p>
+    </main>
+    <script>
+    // THE CLIENT, AND IT IS A PAGE OF LOOMBOT'S OWN.
+    // Design: loom-hq docs/pairing-account-binding-and-the-client-channel.md, 1.6 and Phase 1b.
+    //
+    // ONE SNAPSHOT ON LOAD, AND ONE ON EVERY RECONNECT. The socket is the push channel, so nothing here
+    // runs on a clock: there is no poll, no interval, no cursor and no sequence number. When the socket
+    // drops the page reconnects, asks for the state, and is correct again - an event that was missed
+    // costs a late refresh and never a wrong screen.
+    //
+    // EVERY RENDER IS FROM THE SNAPSHOT. An event says only LOOK; nothing it carries is ever drawn. That
+    // is 1.6's constraint - every event's consequence must be readable from a full snapshot - and it is
+    // why a lease REVOKED WHILE THIS PAGE WAS CLOSED is learned from the next snapshot (the banner
+    // below) rather than from an event nobody was there to receive.
+    //
+    // THE FOUR PATHS AND ONE SOCKET, and the page calls three of the four: GET /sessions and GET
+    // /provider ARE the snapshot, and POST /sessions is the one action it has. POST /provider,
+    // POST /a/<id>/rename and POST /close are in the client's inventory and are NOT drawn here: this
+    // page shows the list, the model, and opening a session, and nothing more (Phase 1b). The subjects
+    // that need the others are the panel's, and they die with the page this one replaces.
+    //
+    // NO SERVICE WORKER. This document is the client's own, so its calls are same-origin calls and the
+    // browser can make them itself (Phase 3, measured). Nothing stands between the page and the relay.
+    //
+    // THE DOM THIS PAGE USES, and it is this short on purpose: document.querySelector,
+    // document.createElement, textContent, hidden, value, disabled, addEventListener, appendChild and
+    // preventDefault. The rig that drives these bytes (tests/fixtures/relay_client_fakes.ts) implements
+    // exactly this list, so a page that reaches for more is caught by the test rather than by a browser
+    // this project cannot run.
+    (function () {
+      "use strict";
+
+      // THE ADDRESSES. The two reads and the one write are the design's own paths, root-absolute,
+      // because this page's origin is the relay's (`relay/worker/remote.ts` serves it there).
+      const SESSIONS = "/sessions";
+      const PROVIDER = "/provider";
+
+      // THE SOCKET'S PATH IS PROVISIONAL, AND THIS IS THE ONE STRING THAT IS. Phase 2 names the
+      // session-level socket and Phase 3 has settled the ORIGIN - this page's own, measured, which is
+      // why the path below carries no host and no device. When Phase 2 names it, this line changes and
+      // nothing else does.
+      const SOCKET_PATH = "/client/ws";
+
+      // THE TWO STRINGS THE WIRE NEEDS, and they are COPIES on purpose: this file is served as bytes and
+      // can import nothing. `tests/relay_client_page_test.ts` asserts both against the modules that own
+      // them (`relay/protocol.ts` RELAY_SUBPROTOCOL, `relay/lease.ts` CLIENT_PREFIX), so a copy cannot
+      // drift away from its original.
+      const WIRE_PROTOCOL = "loom-relay.2";
+      const LEASE_PREFIX = "loom-client.";
+
+      // WHERE THE LEASE IS KEPT, and WHERE THE PAGE IS GIVEN ONE IS NOT THIS PHASE'S DECISION (the
+      // account mints it; §5 Phase 3 is where the client comes by one). `sessionStorage` because a lease
+      // belongs to the tab that holds it, the same storage `relay/peer/credential.ts` keeps a phone's
+      // credential in - and NOT localStorage, because a client that is not open is not a client.
+      const LEASE_KEY = "loom.client.lease";
+
+      // THE ONLY TIMER THIS PAGE MAY HOLD, and it is a reconnect's delay and not a poll: it is set when
+      // a socket closes, it is cleared by the dial it leads to, and nothing renews it while the page is
+      // connected.
+      const RETRY_BASE_MS = 500;
+      const RETRY_MAX_MS = 15000;
+
+      // THE SNAPSHOT, AND IT IS THE ONLY THING ANYTHING IS DRAWN FROM.
+      let state = null;
+      let socket = null;
+      let connections = 0;
+      let tries = 0;
+      let retry = null;
+      let inflight = null;
+      let missed = false;
+      let working = false;
+
+      const at = (selector) => document.querySelector(selector);
+      const say = (selector, sentence) => {
+        const node = at(selector);
+        if (node) node.textContent = sentence;
+      };
+      const show = (selector, on) => {
+        const node = at(selector);
+        if (node) node.hidden = !on;
+      };
+
+      // THE LEASE THE PAGE HOLDS, AND IT HAS TO BE A CLIENT'S. Empty is a real answer - this browser has
+      // not been paired - and so is a string that is not one of ours: a phone's credential or a ticket is
+      // not a WEAKER lease, it is the wrong credential. Phase 5 names this case: a page that reaches for
+      // the old credential instead of its own is not missing a route, and the refusal belongs here.
+      function leaseHeld() {
+        try {
+          const held = sessionStorage.getItem(LEASE_KEY) || "";
+          return held.indexOf(LEASE_PREFIX) === 0 ? held : "";
+        } catch {
+          return "";
+        }
+      }
+
+      function live() {
+        return state !== null && state.lease !== null && state.lease.state === "live";
+      }
+
+      // THE ONE ACTION IS ALLOWED WHEN THE LEASE IS LIVE AND NOTHING ELSE IS IN FLIGHT - and it is
+      // driven by the SNAPSHOT, so a lease the account revoked while this page was closed takes the
+      // button away without a single event having arrived.
+      function allow() {
+        const button = at("#start");
+        if (button) button.disabled = working || !live();
+      }
+
+      function fail(error) {
+        const box = at("#error");
+        say("#error", error instanceof Error ? error.message : String(error));
+        if (box) box.hidden = false;
+      }
+
+      function clearError() {
+        say("#error", "");
+        show("#error", false);
+      }
+
+      function draw() {
+        const held = state.lease === null ? { state: "unknown" } : state.lease;
+        const leaseLive = held.state === "live";
+        say(
+          "#lease",
+          leaseLive ? "" : "This client's lease is " + held.state +
+            ": nothing here can open a session until the account pairs it again.",
+        );
+        show("#lease", !leaseLive);
+        drawProvider(state.provider);
+        drawSessions(state.sessions);
+        allow();
+      }
+
+      function drawProvider(provider) {
+        if (provider === null || provider === undefined) return;
+        if (provider.configured !== true) {
+          say("#provider", "no model is configured on this machine yet.");
+          return;
+        }
+        const spec = provider.running === null || provider.running === undefined
+          ? ""
+          : provider.running.spec;
+        say("#provider", "new sessions use " + (spec || provider.label || "an unnamed model"));
+      }
+
+      function drawSessions(sessions) {
+        const list = at("#sessions");
+        if (list === null) return;
+        list.textContent = "";
+        const rows = Array.isArray(sessions) ? sessions : [];
+        for (const session of rows) {
+          const row = document.createElement("li");
+          row.textContent = session.title || session.id;
+          if (session.status) {
+            const meta = document.createElement("span");
+            meta.className = "status";
+            meta.textContent = session.status;
+            row.appendChild(meta);
+          }
+          list.appendChild(row);
+        }
+        show("#empty", rows.length === 0);
+      }
+
+      function read(path) {
+        return fetch(path, { headers: { accept: "application/json" } }).then((res) => {
+          if (!res.ok) throw new Error(path + " answered " + res.status);
+          return res.json();
+        });
+      }
+
+      // ONE ROUND OF THE TWO READS, and the round IS the snapshot: the page asks for the two things it
+      // draws and for nothing else. `/sessions` carries the lease beside the list because 1.6's state
+      // has to answer what this client may still do and not only which sessions exist.
+      function snapshot() {
+        return Promise.all([read(SESSIONS), read(PROVIDER)]).then((answers) => {
+          const sessions = answers[0] || {};
+          state = {
+            lease: sessions.lease === undefined ? null : sessions.lease,
+            sessions: sessions.sessions === undefined ? [] : sessions.sessions,
+            provider: answers[1],
+          };
+          clearError();
+          draw();
+        });
+      }
+
+      // AN EVENT SAYS LOOK. A burst of them is ONE look: an event that arrives while a snapshot is in
+      // flight sets a flag rather than starting a second round, and the flag is spent on exactly one
+      // more round when the first lands.
+      function refresh() {
+        if (inflight !== null) {
+          missed = true;
+          return inflight;
+        }
+        inflight = snapshot().catch(fail).then(() => {
+          inflight = null;
+          if (missed) {
+            missed = false;
+            return refresh();
+          }
+        });
+        return inflight;
+      }
+
+      function start() {
+        const box = at("#text");
+        const what = box ? box.value.trim() : "";
+        if (!what) return;
+        working = true;
+        allow();
+        fetch(SESSIONS, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ text: what }),
+        }).then((res) =>
+          res.json().then((body) => {
+            if (!res.ok) {
+              throw new Error(body && body.reason ? body.reason : SESSIONS + " answered " + res.status);
+            }
+          })
+        ).then(() => {
+          if (box) box.value = "";
+          clearError();
+          // THE SESSION THE ANSWER NAMED IS NOT DRAWN FROM THE ANSWER. A fresh snapshot is what puts it
+          // on the screen, which is the same rule every other render obeys.
+          return refresh();
+        }).catch(fail).then(() => {
+          working = false;
+          allow();
+        });
+      }
+
+      // WHAT AN EVENT IS ALLOWED TO SAY: its name, and nothing else. Everything else in the frame is
+      // ignored on purpose - a fact that reached the screen from an event would be a fact the next
+      // snapshot could not correct.
+      function eventName(data) {
+        try {
+          const event = JSON.parse(data);
+          return typeof event.event === "string" ? event.event : "something";
+        } catch {
+          return "something";
+        }
+      }
+
+      function retryLater() {
+        if (retry !== null) return;
+        const delay = Math.min(RETRY_BASE_MS * Math.pow(2, tries), RETRY_MAX_MS);
+        tries += 1;
+        retry = setTimeout(dial, delay);
+      }
+
+      function dial() {
+        retry = null;
+        const held = leaseHeld();
+        const protocols = held === "" ? [WIRE_PROTOCOL] : [WIRE_PROTOCOL, held];
+        let opened;
+        try {
+          opened = new WebSocket(SOCKET_PATH, protocols);
+        } catch {
+          return retryLater();
+        }
+        socket = opened;
+        opened.onopen = () => {
+          tries = 0;
+          say("#link", "connected to the relay");
+          connections += 1;
+          // THE FIRST CONNECTION IS THE LOAD, whose snapshot boot() has already taken. Every one after
+          // it is a RECONNECT, and a reconnect takes ONE.
+          if (connections > 1) refresh();
+        };
+        opened.onmessage = (message) => {
+          say("#link", "connected to the relay - " + eventName(message && message.data));
+          refresh();
+        };
+        opened.onclose = () => {
+          if (socket !== opened) return;
+          socket = null;
+          say("#link", "the relay went away - reconnecting...");
+          retryLater();
+        };
+        opened.onerror = () => {};
+      }
+
+      function boot() {
+        const form = at("#new");
+        if (form) {
+          form.addEventListener("submit", (event) => {
+            event.preventDefault();
+            start();
+          });
+        }
+        if (leaseHeld() === "") {
+          // A CLIENT WITH NO LEASE DOES NOT PRETEND: there is nothing to draw (the screen IS the
+          // snapshot) and nothing to dial, so the page says which of the two it is missing instead of
+          // opening a handshake the relay would refuse (`relay/lease.ts`, `loom-client.`).
+          say("#link", "no client lease in this browser");
+          fail(new Error("This browser holds no client lease for this relay: pair it again."));
+          allow();
+          return;
+        }
+        dial();
+        refresh();
+      }
+
+      boot();
+    })();
+    </script>
+  </body>
+</html>
