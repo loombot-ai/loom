@@ -6,18 +6,82 @@
  * requests to the worker - is in the document's measurements and was taken in Safari.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { goesToTunnel, isRelayPath, withFrameShim } from "../relay/peer/sw.ts";
+import { FRAME_SHIM, goesToTunnel, isRelayPath, withFrameShim } from "../relay/peer/sw.ts";
 import { WORKER_BUILD } from "../relay/peer/build_id.ts";
 import { type Build, CLIENT_PAGE_OUT, renderBuild, WORKER_OUT } from "../relay/peer/build.ts";
-import { SW_ASSET, SW_PATH } from "../relay/worker/remote.ts";
+import { clientAnswer, isClientFile, SW_ASSET, SW_PATH } from "../relay/worker/remote.ts";
 import { PAGE_BUNDLE } from "../relay/peer_page.ts";
 import { phonePage } from "../relay/peer_page.ts";
 import { loopbackDoor } from "../relay/door.ts";
+Deno.test("worker: the frame shim is INLINE in the SERVED bytes, and the URL it used to name has no answer", async () => {
+  // THE TWO HALVES OF THE MEASUREMENT THAT DECIDED THIS (Phase 5, 2026-10-17), and either one alone reads as
+  // done. IT USED TO BE `<script src="/__loom/frame.js">`, written by `sw.ts` into every frame's document,
+  // and that URL was answered by NOBODY: the edge's file map holds the ARTIFACT's hashed names (`remote.ts`
+  // `FILES`), so `isClientFile` said yes while `clientAnswer` returned null; `isRelayPath` keeps `/__loom/`
+  // off the tunnel, and `routeOf` finds no device in that path - so the edge answers 404 NOT_A_DEVICE_URL and
+  // the frame's document carried a script that never ran.
+  //
+  // (1) WHAT A BROWSER IS HANDED: every file in the worker's own asset directory (the served worker, and the
+  // client's page) carries the INLINE shim and no `src=` URL. Prose may keep the history - `sw.ts` and
+  // `relay_edge_document_test.ts` both say what it was - but no served byte may name it.
+  const assets = new URL("../relay/worker/assets/", import.meta.url);
+  const seen: string[] = [];
+  const walk = async (dir: URL, prefix: string): Promise<void> => {
+    for await (const entry of Deno.readDir(dir)) {
+      const url = new URL(entry.name + (entry.isDirectory ? "/" : ""), dir);
+      if (entry.isDirectory) {
+        await walk(url, prefix + entry.name + "/");
+        continue;
+      }
+      const text = await Deno.readTextFile(url);
+      seen.push(prefix + entry.name);
+      assert(
+        !text.includes('src="/__loom/frame.js"'),
+        prefix + entry.name + " still points at the dead shim URL",
+      );
+    }
+  };
+  await walk(assets, "");
+  assert(
+    seen.includes("d/sw.js"),
+    "the served worker is not where this test looks: " + seen.join(", "),
+  );
+  assert(
+    seen.includes("client/index.html"),
+    "the client's page is not where this test looks: " + seen.join(", "),
+  );
+  assertEquals(
+    await Deno.readTextFile(WORKER_OUT).then((t) =>
+      t.includes("<script>") && !t.includes('src="/__loom/')
+    ),
+    true,
+    "the served worker no longer splices an inline shim",
+  );
+  // (2) AND THE EDGE COULD NOT HAVE ANSWERED IT ANYWAY - the trap, kept as an assertion so nobody re-derives
+  // it from the fact that a file of that name once existed on disk.
+  assertEquals(clientAnswer("/__loom/frame.js"), null, "the edge has an answer for the dead URL");
+  assertEquals(isClientFile("/__loom/frame.js"), true, "and it IS in the client's namespace");
+  // (3) THE FILE THAT WAS THE SECOND COPY OF THESE BYTES IS GONE, and the reason it was a second copy is
+  // the whole argument: only `sw.ts` ever named it.
+  let gone = false;
+  try {
+    await Deno.stat(new URL("../relay/worker/assets/__loom/frame.js", import.meta.url));
+  } catch {
+    gone = true;
+  }
+  assert(
+    gone,
+    "relay/worker/assets/__loom/frame.js is back: the shim is INLINE in relay/peer/sw.ts",
+  );
+});
 
 const own = "https://relay.example";
 
 Deno.test("worker: the relay's own names stay the relay's, and everything else is loomd's", () => {
-  for (const path of ["/", "/index.html", "/__loom/sw.js", "/__loom/frame.js", "/d/abc/panel"]) {
+  // NO `/__loom/frame.js` IN THIS LIST ANY MORE, and its absence is the point: the shim is INLINE now
+  // (`sw.ts` `FRAME_SHIM`), so that URL is a name nothing in the tree writes. What the list is here for is
+  // the PREFIX - `/__loom/` is the relay's own namespace - so the third entry carries that fact.
+  for (const path of ["/", "/index.html", "/__loom/sw.js", "/__loom/anything.js", "/d/abc/panel"]) {
     assertEquals(isRelayPath(path), true, path);
   }
   for (
@@ -44,9 +108,26 @@ Deno.test("worker: a top-level navigation is the shell's, a frame's navigation a
   assertEquals(ask("/index.html", "navigate", "iframe"), true, "and by its other name");
 });
 
-Deno.test("worker: the frame shim goes after <head>, else after the doctype, never before it", () => {
+Deno.test("worker: the frame shim is INLINE, and goes after <head>, else after the doctype, never before it", () => {
   const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
-  const shim = '<script src="/__loom/frame.js"></script>';
+  const shim = FRAME_SHIM;
+  // THE SHIM IS THE SCRIPT, NOT A TAG THAT POINTS AT ONE (2026-10-17, and the measurement is what decided
+  // it): the URL it used to name -- `/__loom/frame.js` -- is answered by NOBODY. The edge's file map holds
+  // the artifact's HASHED names (`remote.ts` `FILES`), so `clientAnswer` returns null for it while
+  // `isClientFile` says yes; `/__loom/` is kept off the tunnel by `isRelayPath`, and `routeOf` finds no
+  // device in the path -- so the edge answers 404 `NOT_A_DEVICE_URL` and the frame's document carried a
+  // script that never ran. Two assertions hold the fix: the bytes are inline HERE, and no source in this
+  // repo names that URL any more (below).
+  assert(
+    shim.startsWith("<script>") && shim.endsWith("</script>"),
+    "the shim is not an inline script",
+  );
+  assertStringIncludes(
+    shim,
+    "loomTunnelWebSocket",
+    "the shim does not reach for the tunnel's class",
+  );
+  assert(!shim.includes("src="), "the shim points at a URL again: " + shim.slice(0, 40));
   const enc = new TextEncoder();
   assertEquals(
     text(withFrameShim(enc.encode("<!doctype html><html><head><title>x</title>"))),

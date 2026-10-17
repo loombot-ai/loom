@@ -1,7 +1,7 @@
-/* loom-relay-page-bundle build=c0cbbf447106c35a - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
+/* loom-relay-page-bundle build=a485993a129c774c - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
 (() => {
   // relay/peer/build_id.ts
-  var WORKER_BUILD = "c0cbbf447106c35a";
+  var WORKER_BUILD = "a485993a129c774c";
 
   // relay/protocol.ts
   var MAX_PAYLOAD_BYTES = 1 << 20;
@@ -201,7 +201,19 @@
       port.postMessage(ask);
     });
   }
-  var FRAME_SHIM = '<script src="/__loom/frame.js"><\/script>';
+  var FRAME_SHIM_BODY = [
+    "(() => {",
+    "  const tunnel = globalThis.parent?.loomTunnelWebSocket;",
+    "  if (typeof tunnel !== 'function') return;",
+    "  const framed = function (url, protocols) {",
+    "    return new tunnel(new URL(String(url), location.href).href, protocols);",
+    "  };",
+    "  for (const name of ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED']) framed[name] = tunnel[name];",
+    "  globalThis.WebSocket = framed;",
+    "  globalThis.loomTunnelWebSocket = framed;",
+    "})();"
+  ].join("\n");
+  var FRAME_SHIM = "<script>" + FRAME_SHIM_BODY + "<\/script>";
   function withFrameShim(first) {
     const text = new TextDecoder("latin1").decode(first);
     const at = /<head[^>]*>/i.exec(text) ?? /<!doctype[^>]*>/i.exec(text);

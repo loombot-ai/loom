@@ -312,8 +312,51 @@ function answered(port: MessagePort, ask: unknown, framed: boolean): Promise<Res
   });
 }
 
-/** The tag that installs the tunnel's WebSocket in a frame, and where it goes: after <head>, never before the doctype. */
-const FRAME_SHIM = '<script src="/__loom/frame.js"></script>';
+/**
+ * THE SHIM'S OWN BYTES, classic rather than a module, because it has to run before the page's own scripts -
+ * a module is deferred, and a page that opens a socket in its first task would win the race.
+ *
+ * WHAT IT DOES. A frame's scripts, styles and fetches reach loomd through the worker with nothing done
+ * here, but a WebSocket is the one thing a worker cannot answer: the browser owns the handshake and the
+ * relay's origin has no device behind it. The window that holds the tunnel keeps a WebSocket class of its
+ * own (`loomTunnelWebSocket`, `main.ts`), and a same-origin frame can simply use it. The URL is resolved
+ * against THIS frame's address, because the class would otherwise resolve a relative one against its
+ * owner's.
+ */
+const FRAME_SHIM_BODY = [
+  "(() => {",
+  "  const tunnel = globalThis.parent?.loomTunnelWebSocket;",
+  "  if (typeof tunnel !== 'function') return;",
+  "  const framed = function (url, protocols) {",
+  "    return new tunnel(new URL(String(url), location.href).href, protocols);",
+  "  };",
+  "  for (const name of ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED']) framed[name] = tunnel[name];",
+  "  globalThis.WebSocket = framed;",
+  "  globalThis.loomTunnelWebSocket = framed;",
+  "})();",
+].join("\n");
+
+/**
+ * THE TAG THAT INSTALLS THAT SHIM IN A FRAME'S DOCUMENT, **INLINE**, and where it goes: after `<head>`,
+ * never before the doctype.
+ *
+ * IT WAS `<script src="/__loom/frame.js">` UNTIL PHASE 5 (2026-10-17), AND THAT URL HAD NO ANSWER
+ * ANYWHERE - which Phase 4 found and this phase measured. The asset existed
+ * (`relay/worker/assets/__loom/frame.js`), but the edge's file map holds the ARTIFACT's hashed names
+ * (`remote.ts` `FILES`: `/__loom/<name>.<hash>.js`), so `isClientFile("/__loom/frame.js")` was true and
+ * `clientAnswer` returned null - the same null a name this build never wrote gets. The request then took
+ * the path every non-client path takes: `isRelayPath` keeps `/__loom/` off the tunnel (so it was never
+ * carried to a machine), `routeOf` finds no device in it, and the edge answers 404 "this relay routes by
+ * device id and this URL names none". A frame's document therefore carried a script that never ran, and a
+ * frame's own WebSocket was the browser's - dialled at an origin with no device behind it.
+ *
+ * WHY INLINE RATHER THAN A FILE THE EDGE ANSWERS. These bytes are spliced into the document HERE, so they
+ * need no URL, no fetch and no hash: a page with nothing to fetch has nothing to intercept, and the tag
+ * is in the first chunk either way, which is the property that matters. It also leaves ONE home for these
+ * bytes - the deleted asset was a second copy of a script only this file names, which is the shape
+ * `landing/build.ts`'s own argument calls 'a thing with no home is a thing that will drift'.
+ */
+export const FRAME_SHIM = "<script>" + FRAME_SHIM_BODY + "</script>";
 
 /**
  * PUT THE SHIM IN THE FIRST CHUNK OF A FRAME'S DOCUMENT. After `<head>` when there is one, else after the doctype,

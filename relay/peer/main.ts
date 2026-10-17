@@ -495,9 +495,9 @@ function installSocketShim(held: Tunnel, real: typeof WebSocket): void {
     Object.defineProperty(choose, name, { value, enumerable: true });
   }
   globals()["WebSocket"] = choose;
-  // A FRAME'S DOCUMENT is served by the service worker with `/__loom/frame.js` at the top (`sw.ts`), and that
-  // script hands the frame THIS class: the frame is same-origin, its own network stack cannot dial the device,
-  // and the tunnel is held here.
+  // A FRAME'S DOCUMENT is served by the service worker with that shim INLINE at the top (`sw.ts`,
+  // `FRAME_SHIM`), and those bytes hand the frame THIS class: the frame is same-origin, its own network stack
+  // cannot dial the device, and the tunnel is held here.
   globals()["loomTunnelWebSocket"] = choose;
 }
 
@@ -776,7 +776,7 @@ async function answerWorker(held: Tunnel, req: WorkerRequest, port: MessagePort)
  * THE FRAME THE PAGE LIVES IN, created the first time this shell shows a page.
  *
  * An `<iframe>` OF THE SHELL'S OWN DOCUMENT, and not a second window: same-origin, so the address it landed
- * on is readable (`frameWhere`), so `frame.js` hands the document in it the tunnel's own WebSocket class,
+ * on is readable (`frameWhere`), so the worker's inline shim hands the document in it the tunnel's class,
  * and so every request it makes is answered by this same shell (`answerWorker`).
  *
  * A SWITCH IS A NAVIGATION OF THIS ELEMENT, and that is the whole design. A navigation makes a new document
