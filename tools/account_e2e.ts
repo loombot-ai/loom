@@ -1,6 +1,8 @@
 /**
  * THE HAND-RUN RIG FOR THE ACCOUNT JOIN - not in the gate, like `relay/worker/dev_check.ts`, because it starts
- * a real `wrangler dev` and waits for a port.
+ * a real `wrangler dev` and waits for a port. The app it starts is the LIVE one, `loom-hq/apps/loom-account`:
+ * the standalone `loombot-ai/account` checkout was this app's first home and is superseded (it has no
+ * `clients.ts`, and its own README says nothing was ever deployed from it).
  *
  * WHAT IT PROVES that no unit test can: loomd's own client (`loomd/account.ts`) talking to the REAL account
  * service in workerd, over the shapes the service actually serves - the code it mints, the poll that answers
@@ -27,7 +29,7 @@ const HOME = await Deno.makeTempDir({ prefix: "account-e2e-" });
 const PORT = 8800 + Math.floor(Math.random() * 90);
 const ORIGIN = "http://127.0.0.1:" + PORT;
 const accountRepo = Deno.args[Deno.args.indexOf("--account") + 1] ??
-  "/Users/xxie/Workspace/loombot-ai/account";
+  "/Users/xxie/Workspace/loombot-ai/loom-hq/apps/loom-account";
 const wrangler = Deno.env.get("WRANGLER") ?? "/Users/xxie/.npm-global/bin/wrangler";
 const DEVICE_KEY = b64urlEncode(new Uint8Array(32).fill(0x3c));
 
