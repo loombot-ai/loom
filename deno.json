@@ -8,11 +8,11 @@
     "dist"
   ],
   "tasks": {
-    "check": "deno fmt --check && deno lint && deno check relay/peer/main.ts && deno check relay/peer/client_page.ts && deno task test",
+    "check": "deno fmt --check && deno lint && deno check relay/peer/main.ts && deno check relay/peer/client_page.ts && deno check ui/mod.ts && deno task test",
     "disk": "deno run -A tools/disk_gate.ts",
     "test": "deno task disk && DENO_JOBS=2 DENO_V8_FLAGS=--no-concurrent-recompilation deno test -A --parallel",
     "test:live": "deno test -A tests/live/anthropic.ts tests/live/openai.ts",
-    "fast": "deno fmt --check && deno lint && deno check relay/peer/main.ts && deno check relay/peer/client_page.ts && deno task test:changed",
+    "fast": "deno fmt --check && deno lint && deno check relay/peer/main.ts && deno check relay/peer/client_page.ts && deno check ui/mod.ts && deno task test:changed",
     "test:changed": "deno run -A tools/test_changed.ts",
     "loom": "deno run -A loom/main.ts",
     "loomd": "deno run -A loomd/main.ts",
