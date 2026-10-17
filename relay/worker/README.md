@@ -70,8 +70,14 @@ when the object hibernates: they are circuit breakers, not a ledger.
 | who is connected is `getWebSockets()` | no routing table anywhere, and nothing durable but a browser's id on its socket                                         | contract rule `no-routing-table`, a host whose `storage` throws, and a test that wakes a second object over the same sockets                         |
 | the frame path adds no messages       | every WebSocket message is a billed request; the relay adds only a 4-byte browser tag, and only towards the device      | a counted in-process test, and the rig's 200 in / 200 out                                                                                            |
 
-`tests/relay_worker_contract_test.ts` also feeds the checker twelve BROKEN COPIES of these files, so a rule that
-had quietly stopped matching fails rather than passing green.
+`tests/relay_worker_contract_test.ts` also feeds the checker twenty-three BROKEN COPIES of these files, so a rule
+that had quietly stopped matching fails rather than passing green.
+
+**AND A BROKEN COPY CAN GO DEAD, which is the same failure one step further out.** Each case is a
+`String.replace` on the file it breaks, so a REFORMAT of that file can leave a replacement matching nothing -
+and a case that mutates nothing asserts nothing (`NOT RED`). One had: the names `index.ts` reads out of
+`../lease.ts` were split one per line, and the case had been silently dead behind an earlier failure. The
+anchor is now a shape that cannot drift (`import {`).
 
 ## What `wrangler dev` cannot prove
 

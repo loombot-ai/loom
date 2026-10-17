@@ -8,9 +8,26 @@
 // and the test asserts it holds - and asserts it BITES by feeding it a broken copy of the same files.
 //
 // THE FIFTH THING is not a property of the object but of the edge: the admission check must run BEFORE the
-// call that wakes an object, or a stranger costs what a customer costs. Nothing in a behaviour test notices a
-// check that moved one line down (the stranger is still refused, after an object was woken for them), so the
-// order is a source rule here and the behavioural half - the object was never asked for - is in the tests.
+// call that wakes an object, or a stranger costs what a customer costs. A test that reads only the STATUS
+// cannot see a check that moved one line down (the stranger is still refused, after an object was woken for
+// them) - but the WAKE is observable, so the order is measured as behaviour TOO: the arm at the end of
+// `tests/relay_worker_contract_test.ts` drives every refusal on the doors this rule names past a namespace
+// that records what it was asked, `tests/relay_worker_test.ts` carries the full matrices over the same
+// record, and `relay/worker/dev_check.ts` counts the object's own awake lines against a real workerd. None
+// of the three can cover a path NOBODY DRIVES YET, which is how this edge grows - the client's own socket
+// arrived that way - so the order is also THIS source rule, and WHERE it reads is the whole of what went
+// wrong with it.
+//
+// WHAT THE ORDER RULE READ, AND WHAT IT READS NOW. It compared POSITIONS IN THE FILE, which was only ever
+// a proxy for the thing it is for: the moment Phase 3 added a second handler above the fetch handler
+// (`clientSocket`) the file's first `.get(` moved into it, and the rule reported that an object is asked
+// for before admits( is called about a door whose check was already in FRONT of the work - two false
+// findings, and a third from counting the wakes of two handlers as if they were one path. Positions in a
+// file are a fact about the file's LAYOUT. What is read now is the order WITHIN THE HANDLER THAT REACHES
+// THE WAKE: the region is the declaration a wake is reached from, EVERY handler is read (so a door no test
+// has been taught yet is read the day it lands), and an unrelated branch written above it cannot change the
+// answer. What this still cannot see is a wake in one branch being credited to a check written in a SIBLING
+// branch of the same handler: the one-wake count below narrows that, and the behavioural arms decide it.
 //
 // WHAT IS SCANNED. Every `.ts` beside this file and `wrangler.toml`, read from disk, COMMENTS STRIPPED. The
 // stripping is not tidiness: a rule of the form "this file must not contain X" would otherwise fire on the
@@ -119,6 +136,68 @@ interface Rule {
   /** Why the rule exists, in one sentence - the thing a reviewer would otherwise have to recall. */
   readonly why: string;
   readonly run: (files: Files) => Finding[];
+}
+
+/** WHAT WAKES AN OBJECT, named precisely: this is the call the whole order rule is about. */
+const WAKE = "env.RELAY_DEVICE.get(";
+
+/**
+ * EVERY CREDENTIAL CHECK THE EDGE MAKES, with the sentence a check MISSING ANYWHERE is reported with: a
+ * check nobody wrote is not an order problem, so it is read once for the whole edge rather than per handler.
+ */
+const CREDENTIAL: readonly (readonly [string, string])[] = [
+  ["admits(", "no admits( call: nothing asks whether this handshake holds the device's key"],
+  ["verifyLease(", "no verifyLease( call: entitlement is not checked at the edge at all"],
+  [
+    "verifyClientLease(",
+    "no verifyClientLease( call: a phone's credential is not checked at the edge at all",
+  ],
+];
+
+/** One piece of the edge: the declaration a request is served by, and the span of code it is. */
+interface Handler {
+  readonly name: string;
+  readonly from: number;
+  readonly to: number;
+}
+
+/**
+ * THE EDGE, SPLIT AT ITS HANDLERS, WHICH IS THE THING THIS RULE HAS TO REASON ABOUT.
+ *
+ * A rule about the ORDER of two calls is only honest when the two calls are in the same piece of code, and
+ * the whole file is not that piece: `clientSocket` is a door of its own, with its own check and its own
+ * wake, and where its lines sit relative to the fetch handler is a fact about the file's LAYOUT rather than
+ * about the decision a request meets. So the region is the declaration a wake is reached from, and every
+ * rule below reads positions WITHIN one of these.
+ *
+ * A region ends at the next declaration, so a function nested inside a handler is a region of its own: a
+ * check in the outer handler does not count for a wake inside the inner one, which is the strict direction -
+ * the function that reaches an object is where its caller's credential should have been decided.
+ */
+function handlersIn(code: string): Handler[] {
+  const starts: { at: number; name: string }[] = [];
+  for (const match of code.matchAll(/(?:async function (\w+)|async (fetch)\()/g)) {
+    // The declaration name, or `fetch` for the method - the one declaration whose name is a member.
+    starts.push({ at: match.index ?? 0, name: match[1] ?? "fetch" });
+  }
+  return starts.map((start, at) => ({
+    name: start.name,
+    from: start.at,
+    to: at + 1 < starts.length ? starts[at + 1].at : code.length,
+  }));
+}
+
+/** Every position a needle is written at inside one region, in the order the file writes them. */
+function positionsOf(code: string, needle: string, from: number, to: number): number[] {
+  const out: number[] = [];
+  for (
+    let at = code.indexOf(needle, from);
+    at !== -1 && at < to;
+    at = code.indexOf(needle, at + needle.length)
+  ) {
+    out.push(at);
+  }
+  return out;
 }
 
 const RULES: readonly Rule[] = [
@@ -328,72 +407,65 @@ const RULES: readonly Rule[] = [
       "was woken for it",
     run: (files) => {
       const code = files.code("index.ts");
-      const check = code.indexOf("admits(");
-      // THE WAKE, NAMED PRECISELY. This used to look for any `.get(` and it held only by luck: the FIRST
-      // `.get(` in this file is `request.headers.get(...)` inside the admission call, so the moment another
-      // check moved in front of that read the rule reported a wake that had not happened. Measured, not
-      // guessed - the false positive is what named the needle.
-      const wake = code.indexOf("env.RELAY_DEVICE.get(");
-      // ENTITLEMENT IS THE SAME SHAPE OF RULE, so it is checked in the same place: a lease that fails here
-      // costs one signature check, and an object that was woken for it would cost what a customer costs.
-      const entitled = code.indexOf("verifyLease(");
       const out: Finding[] = [];
-      if (check === -1) {
-        out.push({
-          file: "index.ts",
-          rule: "admission-before-object",
-          detail: "no admits( call: nothing asks whether this handshake holds the device's key",
-        });
-      } else if (wake !== -1 && wake < check) {
-        out.push({
-          file: "index.ts",
-          rule: "admission-before-object",
-          detail: "an object is asked for (.get() before admits( is called",
-        });
+      const handlers = handlersIn(code);
+      // A CHECK THAT IS NOT WRITTEN AT ALL is not an order problem, so it is read once for the whole edge.
+      for (const [call, missing] of CREDENTIAL) {
+        if (code.indexOf(call) === -1) {
+          out.push({ file: "index.ts", rule: "admission-before-object", detail: missing });
+        }
       }
-      if (entitled === -1) {
-        out.push({
-          file: "index.ts",
-          rule: "admission-before-object",
-          detail: "no verifyLease( call: entitlement is not checked at the edge at all",
-        });
-      } else if (wake !== -1 && wake < entitled) {
-        out.push({
-          file: "index.ts",
-          rule: "admission-before-object",
-          detail: "an object is asked for (.get() before verifyLease( is called",
-        });
+      // ONE WAKE, ONE HANDLER. Every handler is read, so a door that landed after this rule was written is
+      // measured the day it lands - `clientSocket` is one, and the file-position rule this replaces could
+      // not see its check and its wake as a pair at all.
+      for (const handler of handlers) {
+        const wakes = positionsOf(code, WAKE, handler.from, handler.to);
+        if (wakes.length === 0) continue;
+        const checks = CREDENTIAL
+          .flatMap(([call]) => positionsOf(code, call, handler.from, handler.to))
+          .sort((a, b) => a - b);
+        for (const wake of wakes) {
+          if (checks.some((check) => check < wake)) continue;
+          out.push({
+            file: "index.ts",
+            rule: "admission-before-object",
+            detail: "an object is asked for (.get() inside " + handler.name +
+              ", and no credential check is written before it in that handler",
+          });
+        }
       }
-      // THE PHONE'S DOOR IS THE SAME SHAPE OF RULE, and it is a SEPARATE credential: a client lease is
-      // verified here, at the edge, before anything is woken - and a phone that could reach an object without
-      // one would be the device-key model this design replaced.
-      const phone = code.indexOf("verifyClientLease(");
-      // HOW MANY WAKES COME BEFORE THE PHONE'S CHECK, and it must be exactly ONE: the device's own return,
-      // on the branch above, which only a caller that proved it holds the device key reaches. A second one
-      // there is an object woken for a phone that has proved nothing.
-      let wakesBeforePhone = 0;
-      for (
-        let at = code.indexOf("env.RELAY_DEVICE.get(");
-        at !== -1 && at < phone;
-        at = code.indexOf("env.RELAY_DEVICE.get(", at + 1)
-      ) {
-        wakesBeforePhone += 1;
+      // THE DEVICE'S OWN HANDLER CARRIES THE CLIENT'S CHECK TOO, and exactly ONE wake may come before it:
+      // the device's own return, on the branch above, which only a caller that proved it holds the device
+      // key reaches. A second one there is an object woken for a phone that has proved nothing - and this
+      // count is the one place the rule reads a SHAPE rather than one pair of positions.
+      const device = handlers.find((handler) =>
+        positionsOf(code, "admits(", handler.from, handler.to).length > 0
+      );
+      if (device !== undefined) {
+        const clientCheck = positionsOf(code, "verifyClientLease(", device.from, device.to);
+        const deviceWakes = positionsOf(code, WAKE, device.from, device.to);
+        if (clientCheck.length === 0) {
+          out.push({
+            file: "index.ts",
+            rule: "admission-before-object",
+            detail: "no verifyClientLease( in " + device.name +
+              ", the handler that reaches the device's own wake: nothing checks a phone's credential on " +
+              "the path that reaches the tunnel",
+          });
+        } else {
+          const before = deviceWakes.filter((wake) => wake < clientCheck[0]).length;
+          if (before !== 1) {
+            out.push({
+              file: "index.ts",
+              rule: "admission-before-object",
+              detail: "an object is asked for (.get() " + before +
+                " times before a phone's credential is checked, and only the device's own branch may do " +
+                "that once",
+            });
+          }
+        }
       }
-      if (phone === -1) {
-        out.push({
-          file: "index.ts",
-          rule: "admission-before-object",
-          detail:
-            "no verifyClientLease( call: a phone's credential is not checked at the edge at all",
-        });
-      } else if (wakesBeforePhone !== 1) {
-        out.push({
-          file: "index.ts",
-          rule: "admission-before-object",
-          detail: "an object is asked for (.get() " + wakesBeforePhone +
-            " times before a phone's credential is checked, and only the device's own branch may do that once",
-        });
-      }
+      // AND THE OBJECT NEVER DECIDES ADMISSION - a fact about another file, read exactly as it always was.
       if (files.count("object.ts", "admits(") > 0) {
         out.push({
           file: "object.ts",
