@@ -16,6 +16,7 @@
 // that it can go stale, so `tests/relay_peer_page_test.ts` re-runs this bundler and byte-compares the result:
 // a module edited without rebuilding is a FAILING TEST, not a page that quietly keeps the old client.
 import { dirname, fromFileUrl, join } from "@std/path";
+import { clientPage } from "./client_shell.ts";
 
 /** The file the bundle is written to, relative to the repo root - and the name `peer_page.ts` reads it by. */
 export const BUNDLE_PATH = "relay/peer/page.js";
@@ -62,6 +63,24 @@ export const LEGACY_WORKER_OUT = join(HERE, "..", "worker", "assets", "__loom", 
  */
 export const NOBLE_ENTRY = join(HERE, "noble.ts");
 export const NOBLE_OUT = join(HERE, "noble.js");
+
+/**
+ * THE CLIENT'S PAGE IS THE FAMILY'S THIRD DOCUMENT, and it is built the way the phone's is: a bundle the
+ * browser could not have made for itself, INLINED into one document with nothing to fetch.
+ *
+ * WHY IT IS A BUNDLE AT ALL, when the phone's reason was TypeScript. The client's page is the DOM half of
+ * `relay/peer/client_page.ts` and it imports the real thing: `LoomClient` (the transport - the dial, the
+ * lease on the handshake, the pin, the streams), `peer_ws.ts` (the browser's WebSocket over a tunnel
+ * stream) and the lease's own two strings. A browser can parse none of that and cannot resolve a bare
+ * specifier, and a COPY of any part of it is exactly the drift this swap exists to delete.
+ *
+ * THE OUTPUT IS THE DOCUMENT AND NOT THE BUNDLE. `relay/worker/assets/client/index.html` is what the
+ * asset layer serves at the relay's root (`wrangler.toml` `[assets] directory`, read back through
+ * `env.ASSETS`), so there is no `client.js` beside it and nothing else to keep in step: a bundle file
+ * that nothing reads is a second artifact that can go stale while every test stays green.
+ */
+export const CLIENT_ENTRY = join(HERE, "client_page.ts");
+export const CLIENT_PAGE_OUT = join(HERE, "..", "worker", "assets", "client", "index.html");
 
 /** The bundling itself, as a value so the build script AND its freshness test do exactly the same thing. */
 export function bundleArgs(output: string, entry: string): string[] {
@@ -127,39 +146,67 @@ export interface Build {
   readonly page: string;
   /** The service worker, ready to be served as `/__loom/sw.js`. */
   readonly worker: string;
-  /** What both carry, and what the shell compares against the worker's answer. */
+  /** THE CLIENT'S PAGE, markup, style and bundle as one document, ready to be served at the relay's root. */
+  readonly client: string;
+  /** What all three carry, and what the shell compares against the worker's answer. */
   readonly id: string;
 }
 
 /**
- * BUILD THE SHELL AND THE WORKER TOGETHER and return the bytes they would ship - marker line and all.
+ * BUILD THE WHOLE FAMILY TOGETHER and return the bytes each artifact would ship - marker lines and all.
+ *
+ * THREE BUNDLES AND THE DOCUMENT ONE OF THEM LIVES IN, and the client's page is the third bundle:
+ *
+ *   `relay/peer/page.js`            the phone's client (`main.ts`)  -> read by `peer_page.ts`
+ *   `relay/worker/assets/d/sw.js`   the service worker (`sw.ts`)    -> fetched as `/__loom/sw.js`
+ *   `relay/peer/client_page.ts`     the client's page               -> INLINED into the document below
+ *   `relay/worker/assets/client/index.html`  the client's document  -> served at the relay's root
  *
  * `scratch` is where the bundler writes, so the freshness test can build into a temporary directory and
  * COMPARE rather than build into the tree: a test that rewrites the file it is checking cannot fail, and would
  * leave the working copy dirty on every run.
  *
- * THE ID IS A HASH OF BOTH BUNDLES AS THEY ARE BEFORE IT EXISTS, so editing either file - a wire change in the
- * shell with the worker untouched is the case that matters - gives a new id, which makes the browser fetch a
- * new worker, which the shell then insists on. Hashing only the worker would let a shell change that the worker
- * must agree with ship under an id that says nothing happened.
+ * THE ID IS A HASH OF ALL THREE BUNDLES AS THEY ARE BEFORE IT EXISTS, and the two readers of it are named in
+ * the same breath: the browser sees it in the phone's shell and in the worker, which compare each other
+ * (a worker of another build answers every request 503), and `tests/relay_subresources_test.ts` requires
+ * EVERY artifact - the client's page included - to carry the one id. Editing any source therefore moves the
+ * id, and an artifact left behind carries the old one, which is a red test rather than a stale page.
  */
 export async function renderBuild(scratch: string): Promise<Build> {
   const worker = await bundle(join(scratch, "sw.js"), WORKER_ENTRY);
   const page = await bundle(join(scratch, "page.js"), ENTRY);
+  const client = await bundle(join(scratch, "client.js"), CLIENT_ENTRY);
   const digest = await crypto.subtle.digest(
     "SHA-256",
-    new TextEncoder().encode(worker + "\n" + page),
+    new TextEncoder().encode(worker + "\n" + page + "\n" + client),
   );
   const id = [...new Uint8Array(digest).slice(0, 8)].map((b) => b.toString(16).padStart(2, "0"))
     .join("");
   const stamp = (code: string): string => banner(id) + code.replaceAll(PLACEHOLDER, id);
-  return { page: stamp(page), worker: stamp(worker), id };
+  return {
+    page: stamp(page),
+    worker: stamp(worker),
+    // THE DOCUMENT IS MADE FROM THE STAMPED BUNDLE, so the id is in the bytes it inlines: a page whose
+    // script and whose document disagreed about the build would be a page nobody could date.
+    client: clientPage(stamp(client), shellBanner(id)),
+    id,
+  };
 }
 
 /** The first line of the file: the marker the page checks, the build id, and the command that made it. */
 export function banner(id: string): string {
   return "/* " + BUNDLE_MARKER + " build=" + id +
     " - built by `deno run -A relay/peer/build.ts`; do not edit by hand */\n";
+}
+
+/**
+ * The same three facts for a document, which has no place for a JS comment: AFTER the doctype, because a
+ * comment before it is a document a browser may parse in quirks mode (`withFrameShim` places the worker's
+ * shim by the same rule and `tests/relay_subresources_test.ts` pins it).
+ */
+export function shellBanner(id: string): string {
+  return "<!-- " + BUNDLE_MARKER + " build=" + id +
+    " - built by `deno run -A relay/peer/build.ts`; do not edit by hand -->";
 }
 
 if (import.meta.main) {
@@ -171,10 +218,16 @@ if (import.meta.main) {
     await Deno.writeTextFile(WORKER_OUT, built.worker);
     await Deno.writeTextFile(LEGACY_WORKER_OUT, built.worker);
     await Deno.writeTextFile(NOBLE_OUT, noble);
+    await Deno.writeTextFile(CLIENT_PAGE_OUT, built.client);
     console.log("relay/peer/page.js: " + built.page.length + " bytes, build " + built.id);
     console.log(
       "relay/worker/assets/d/sw.js: " + built.worker.length + " bytes, build " + built.id +
         " (the script served at /__loom/sw.js; the same bytes in assets/__loom/sw.js)",
+    );
+    console.log(
+      "relay/worker/assets/client/index.html: " + built.client.length + " bytes, build " +
+        built.id +
+        " (the client's page: markup, style and its bundle as one document)",
     );
     console.log("relay/peer/noble.js: " + noble.length + " bytes (the client build's crypto)");
   } finally {

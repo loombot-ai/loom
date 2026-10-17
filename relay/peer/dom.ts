@@ -21,8 +21,16 @@ export interface LoomElement {
   className: string;
   textContent: string;
   hidden: boolean;
-  /** A form field's text, which is the one value this page reads. */
-  readonly value?: string;
+  /**
+   * A form field's text. The phone READS one; the client's page reads one and CLEARS it - a box that keeps what
+   * was just sent is a box that invites sending it twice - so it is writable.
+   */
+  value?: string;
+  /**
+   * A button's own state. The client's page has ONE action and the screen says whether it is allowed - by the
+   * credential this browser holds and by nothing the relay said - so the button is part of what it draws.
+   */
+  disabled?: boolean;
   /** An anchor's own target attribute, so `_blank` can be left to the browser. */
   readonly target?: string;
   /**

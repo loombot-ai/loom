@@ -1,4 +1,4 @@
-/* loom-relay-page-bundle build=cfd60d111f5fcea1 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
+/* loom-relay-page-bundle build=c0cbbf447106c35a - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
 (() => {
   // relay/protocol.ts
   var PROTOCOL_VERSION = 1;
@@ -3711,7 +3711,7 @@
   };
 
   // relay/peer/build_id.ts
-  var WORKER_BUILD = "cfd60d111f5fcea1";
+  var WORKER_BUILD = "c0cbbf447106c35a";
 
   // relay/peer/main.ts
   var TICK_MS = 1e3;

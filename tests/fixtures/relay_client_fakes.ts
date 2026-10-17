@@ -1,29 +1,51 @@
 /**
- * THE MOCK RELAY, AND THE FAKE BROWSER AROUND IT, for the client page at
- * `relay/worker/assets/client/index.html` (Phase 1b of the relay rewrite; the design is loom-hq
- * `docs/pairing-account-binding-and-the-client-channel.md`, 1.6 and Phases 1b, 2 and 3).
+ * THE CLIENT'S PAGE, RUN AS A BROWSER RUNS IT: THE SHIPPED BYTES, a fake document, and a REAL FAR END.
  *
- * WHY A MOCK AT ALL, and it is the phase's own reason rather than a shortcut: the page's first cut has to
- * prove its SHAPE - one snapshot on load, one on every reconnect, no poll, every render drawn from the
- * snapshot - and Phase 2 is where the real vocabulary lands. A mock of the four paths lets this run beside
- * that work instead of after it.
+ * WHY THIS SHAPE, and the model is the phone's rig (`tests/relay_peer_page_test.ts`): the thing worth testing
+ * is not "does boot() call start()" but WHAT A BROWSER SEES - which sentence is on the screen, whether a page
+ * holding the wrong credential dials at all, whether a fact carried by an event can reach the screen, and
+ * whether a reconnect takes exactly one snapshot. After the page swap the bytes that run are the BUILT
+ * document (`relay/worker/assets/client/index.html`, made by `relay/peer/build.ts`), not a hand-written file
+ * that resembles them, and what they talk to is the machine's own machinery.
  *
- * WHAT THE MOCK IS A MOCK OF: the CLIENT'S WHOLE INVENTORY, which is four paths and one socket (Phase 2) -
- * `GET /sessions` (the snapshot's list), `POST /sessions` (the one action the page has), `GET`+`POST
- * /provider`, the rename below `/a/<id>`, and `POST /close`. THE FOURTEEN THAT
- * RIDE WITH THE OLD PAGE ARE NOT HERE, and a test says so: this mock refuses everything else, so a route
- * creeping back into the client is a red test rather than a surprise in Phase 5.
+ * WHAT IS REAL HERE:
  *
- * WHAT THE MOCK IS NOT: a server. It stores its state in memory, it signs and verifies nothing, and its
- * answers carry the FIELDS THE PAGE DRAWS rather than today's whole projections. Where a shape is a choice
- * it says so at the line that makes it.
+ *   - THE PAGE'S OWN BYTES. `clientPageHtml()` reads the shipped document and `scriptOf` takes its one inline
+ *     script out - which is the client's bundle, the same bytes the relay serves.
+ *   - THE WIRE. The fake `WebSocket` is a {@link Pipe} into a REAL `deviceSessions()` session
+ *     (`DeviceEnd`), so the handshake, the sealed frames, the counters, the nonce discipline and the stream
+ *     grammar are the protocol's own. Only the socket and the document are made up.
+ *   - THE MACHINE'S OWN DOOR: `loopbackDoor` + `StreamDoor`, exactly as `loomd/relay.ts` wires it, stamp
+ *     included - so a request this page makes arrives at a route carrying the one header loomd's guard reads.
+ *   - LOOMD'S OWN SOCKET. The stand-in answers `/client/ws` with a REAL `Deno.upgradeWebSocket`, because the
+ *     events are pushed by the machine and the tunnel really carries that upgrade.
+ *
+ * WHAT IS NOT REAL: loomd itself, exactly as `tests/relay_client_transport_test.ts` stands one in. What the
+ * assertions turn on is not that loomd's routes work (`tests/loomd_*` is where that is) but that a page
+ * making them arrives at the machine's own paths, with no `/d/<id>` anywhere, and that the two events do
+ * what the vocabulary says: they say LOOK, and nothing they carry is ever drawn.
  */
+import { loopbackDoor, StreamDoor } from "../../relay/door.ts";
+import { CLIENT_PREFIX, LEASE_VERSION } from "../../relay/lease.ts";
+import type { LoomElement, LoomEvent, LoomLocation, LoomStorage } from "../../relay/peer/dom.ts";
+import { CLIENT_WS } from "../../loomd/routes.ts";
+import { VIA_RELAY_HEADER } from "../../loomd/auth.ts";
+import { ADMISSION, DeviceEnd, Pipe } from "./relay_peer_fakes.ts";
+import { countingBytes } from "./relay_fakes.ts";
 
-/** One request the page made, in the order it made it. */
-export interface ClientRequest {
-  method: string;
-  path: string;
-  body: unknown;
+/** The relay's own name, which is also where the client's page is served from. */
+export const PAGE_ORIGIN = "https://relay.test";
+
+/** This process's own value, as `loomd/serve.ts` mints one and hands it to the door. */
+export const STAMP = "boot-secret";
+
+/** One request, as the machine saw it. */
+export interface Seen {
+  readonly method: string;
+  readonly path: string;
+  /** What arrived in the door's own header: the fact that this request came down a relay link. */
+  readonly stamp: string;
+  readonly body: string;
 }
 
 /** A row of `GET /sessions`, carrying the fields the client's screen names (`loomd/registry.ts`). */
@@ -47,226 +69,187 @@ export interface MockProvider {
   label: string | null;
 }
 
-/** The browser's own `WebSocket`, as far as the page uses one. */
-export interface MockSocket {
-  readonly url: string;
-  readonly protocols: string[];
-  readyState: number;
-  readonly sent: string[];
-  onopen: (() => void) | null;
-  onmessage: ((message: { data: string }) => void) | null;
-  onclose: (() => void) | null;
-  onerror: (() => void) | null;
-  /** The far end accepts: `onopen` fires, as the browser fires it. */
-  open(): void;
-  /** The far end pushes an event: ONE frame, whatever the frame says. */
-  tell(event: unknown): void;
-  /** The connection goes away, which is what a reconnect is a response to. */
-  drop(): void;
-}
-
-export interface MockRelay {
-  readonly requests: ClientRequest[];
-  readonly sockets: MockSocket[];
+/**
+ * THE MACHINE, STANDING IN FOR LOOMD: the client's whole inventory (four paths and one socket), and a state a
+ * test can move underneath the page.
+ *
+ * `hold()`/`release()` are the only part that is not a plain in-memory server, and they exist because one of
+ * the design's claims can only be tested with time in the middle of it: an event that arrives WHILE a
+ * snapshot is in flight must not start a second one.
+ */
+export interface StandIn {
+  readonly port: number;
+  readonly seen: Seen[];
   readonly sessions: MockSession[];
   readonly provider: MockProvider;
+  /** The client sockets the machine is holding right now: the page is connected exactly when this is non-zero. */
+  readonly clients: number;
+  /**
+   * EVERY client socket the machine has ever accepted, in order: the count that says "the page connected
+   * AGAIN" without racing the close of the one before it.
+   */
+  readonly accepted: number;
   /** `POST /close` landed. */
   closed: boolean;
-  readonly WebSocket: new (url: string, protocols?: string[]) => MockSocket;
-  fetch(input: string, init?: RequestInitLike): Promise<Response>;
-  /** HOLD THE ANSWERS, so a test can have an event arrive while a snapshot is in flight. */
+  fetch(path: string, init?: RequestInit): Promise<Response>;
   hold(): void;
   release(): void;
-  /** A session opened somewhere else - the fact a later snapshot is asking about. */
+  /** A session opened somewhere else, and the nudge said so - the fact a later snapshot is asking about. */
   addSession(title: string): MockSession;
-  socketAt(index: number): MockSocket;
+  /** ONE EVENT, as loomd says one: the name, and whatever a test insists on putting beside it. */
+  tell(event: unknown): void;
+  close(): Promise<void>;
 }
 
-/** The three fields of `RequestInit` the page is allowed to send, so a page that sends more is a red test. */
-export interface RequestInitLike {
-  method?: string;
-  headers?: Record<string, string>;
-  body?: string;
-}
-
-/** A title, spelled the way the page would see one: the first request, clamped. */
+/** A title, spelled the way the machine would spell one: the first line, clamped. */
 function titleOf(text: string): string {
   const one = text.trim().split("\n")[0];
   return one.length > 40 ? one.slice(0, 40) : one;
 }
 
 /**
- * THE MOCK: four paths, one socket, and a state a test can move underneath the page.
- *
- * `hold()`/`release()` are the only part that is not a plain in-memory server, and they exist because one
- * of the design's claims can only be tested with time in the middle of it: an event that arrives WHILE a
- * snapshot is in flight must not start a second one.
+ * START THE MACHINE. It stores its state in memory, it signs and verifies nothing, and its answers carry the
+ * fields the page draws rather than today's whole projections - where a shape is a choice it says so.
  */
-export function mockRelay(): MockRelay {
-  const requests: ClientRequest[] = [];
-  const sockets: MockSocket[] = [];
+export function startStandIn(): StandIn {
+  const seen: Seen[] = [];
   const sessions: MockSession[] = [];
-  let held: Array<() => void> = [];
-  let holding = false;
+  const provider: MockProvider = {
+    ok: true,
+    protocols: ["anthropic", "openai"],
+    configured: true,
+    running: { spec: "openai:gpt-x" },
+    label: null,
+  };
+  const clients = new Set<WebSocket>();
+  let accepted = 0;
+  let closed = false;
+  let gate: { promise: Promise<void>; open: () => void } | null = null;
 
-  const relay: MockRelay = {
-    requests,
-    sockets,
-    sessions,
-    provider: {
-      ok: true,
-      protocols: ["anthropic", "openai"],
-      configured: true,
-      running: { spec: "anthropic:claude-a" },
-      label: "claude-a",
-    },
-    closed: false,
-    WebSocket: class implements MockSocket {
-      readonly url: string;
-      readonly protocols: string[];
-      readyState = 0;
-      readonly sent: string[] = [];
-      onopen: (() => void) | null = null;
-      onmessage: ((message: { data: string }) => void) | null = null;
-      onclose: (() => void) | null = null;
-      onerror: (() => void) | null = null;
+  const tell = (event: unknown): void => {
+    for (const socket of clients) socket.send(JSON.stringify(event));
+  };
 
-      constructor(url: string, protocols?: string[]) {
-        this.url = url;
-        this.protocols = protocols ?? [];
-        sockets.push(this);
+  const addSession = (title: string): MockSession => {
+    const at = Date.now();
+    const row: MockSession = {
+      id: "s-" + (sessions.length + 1),
+      title: titleOf(title) || "untitled",
+      last: title,
+      path: "/tmp/" + (sessions.length + 1),
+      created: at,
+      at,
+      status: "idle",
+      running: false,
+    };
+    sessions.push(row);
+    return row;
+  };
+
+  const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
+    const url = new URL(req.url);
+    const path = url.pathname;
+    const stamp = req.headers.get(VIA_RELAY_HEADER) ?? "";
+    // THE CLIENT'S OWN SOCKET, and the two admissions loomd makes on it before the upgrade: the door's mark
+    // (this machine cannot compare a lease, so "a lease, compared at the relay" is what opens it) and the
+    // handshake itself. A plain GET of the path must not be a way to ask whether the socket is here.
+    if (path === CLIENT_WS) {
+      if (stamp !== STAMP) return new Response("401 unauthorized", { status: 401 });
+      if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") {
+        return new Response("this path is the client's socket", { status: 426 });
       }
-
-      open(): void {
-        this.readyState = 1;
-        this.onopen?.();
-      }
-
-      tell(event: unknown): void {
-        this.onmessage?.({ data: JSON.stringify(event) });
-      }
-
-      drop(): void {
-        this.readyState = 3;
-        this.onclose?.();
-      }
-    },
-    fetch: (input: string, init?: RequestInitLike): Promise<Response> => {
-      const method = (init?.method ?? "GET").toUpperCase();
-      const body: unknown = init?.body === undefined ? undefined : JSON.parse(init.body);
-      requests.push({ method, path: input, body });
-      const answer = () => route(relay, method, input, body);
-      if (!holding) return Promise.resolve(answer());
-      // A GATED ANSWER: the request has been made and the page is waiting on it.
-      return new Promise<Response>((resolve) => {
-        held.push(() => resolve(answer()));
-      });
-    },
-    hold(): void {
-      holding = true;
-    },
-    release(): void {
-      holding = false;
-      const waiting = held;
-      held = [];
-      for (const give of waiting) give();
-    },
-    addSession(title: string): MockSession {
-      const session: MockSession = {
-        id: "s-" + (sessions.length + 1),
-        title: titleOf(title),
-        last: title,
-        path: "/one/workdir",
-        created: 1_700_000_000_000 + sessions.length,
-        at: 1_700_000_000_000 + sessions.length,
-        status: "idle",
-        running: true,
+      const { socket, response } = Deno.upgradeWebSocket(req);
+      socket.onopen = () => {
+        clients.add(socket);
+        accepted++;
       };
-      sessions.unshift(session);
-      return session;
-    },
-    socketAt(index: number): MockSocket {
-      const socket = sockets[index];
-      if (socket === undefined) throw new Error("no socket was dialled at index " + index);
-      return socket;
-    },
-  };
-  return relay;
-}
+      socket.onclose = () => clients.delete(socket);
+      socket.onmessage = () => {};
+      return response;
+    }
+    const body = await req.text();
+    seen.push({ method: req.method, path, stamp, body });
+    if (gate !== null) await gate.promise;
+    // GET /sessions: THE LIST ITSELF, and no lease beside it - the entitlement is the credential the page
+    // holds and never a field here (1.6's shape, `client_page.ts` `entitlement`).
+    if (req.method === "GET" && path === "/sessions") return Response.json(sessions);
+    if (req.method === "POST" && path === "/sessions") {
+      const asked = JSON.parse(body === "" ? "{}" : body) as { text?: string };
+      const row = addSession(asked.text ?? "");
+      return Response.json({ ok: true, id: row.id, name: row.title });
+    }
+    if (req.method === "GET" && path === "/provider") return Response.json(provider);
+    if (req.method === "POST" && path === "/provider") {
+      const asked = JSON.parse(body === "" ? "{}" : body) as { spec?: string };
+      provider.running = { spec: asked.spec ?? "" };
+      tell({ event: "provider" });
+      return Response.json({ ok: true });
+    }
+    const rename = /^\/a\/([^/]+)\/rename$/.exec(path);
+    if (req.method === "POST" && rename !== null) {
+      const session = sessions.find((row) => row.id === rename[1]);
+      if (session === undefined) return Response.json({ ok: false }, { status: 404 });
+      const asked = JSON.parse(body === "" ? "{}" : body) as { name?: string };
+      session.title = asked.name === "" || asked.name === undefined
+        ? titleOf(session.last)
+        : asked.name;
+      return Response.json({ ok: true, name: session.title, from: "user" });
+    }
+    if (req.method === "POST" && path === "/close") {
+      // WHAT `/close` IS TODAY: loomd's dev-only close, posted with no body (`client/panel.js`), so it is the
+      // MACHINE that goes away and not a session. The path cannot name one, so the route's own meaning is
+      // what the stand-in carries - which is why the client's page draws no control for it.
+      closed = true;
+      return Response.json({ ok: true });
+    }
+    return Response.json(
+      { ok: false, reason: "the client's inventory has no " + req.method + " " + path },
+      { status: 404 },
+    );
+  });
 
-/**
- * THE ROUTE TABLE, which IS the inventory: four paths and nothing else.
- *
- * The shapes are today's (`loomd/routes.ts`, `loomd/provider_api.ts`) as far as the page reads them, with
- * one addition the design asks for: `GET /sessions` answers the LEASE beside the list, because 1.6's
- * snapshot has to answer what this client may still do and not only which sessions exist. Where that field
- * rides once Phase 2 writes the vocabulary is Phase 2's to name.
- */
-function route(relay: MockRelay, method: string, path: string, body: unknown): Response {
-  const field = (name: string): unknown => {
-    if (body === null || typeof body !== "object") return undefined;
-    return (body as Record<string, unknown>)[name];
+  const port = (server.addr as Deno.NetAddr).port;
+  return {
+    port,
+    seen,
+    sessions,
+    provider,
+    get clients() {
+      return clients.size;
+    },
+    get accepted() {
+      return accepted;
+    },
+    get closed() {
+      return closed;
+    },
+    set closed(value: boolean) {
+      closed = value;
+    },
+    fetch: (path, init) => fetch("http://127.0.0.1:" + port + path, init),
+    hold: () => {
+      if (gate !== null) return;
+      let open: () => void = () => {};
+      const promise = new Promise<void>((resolve) => (open = resolve));
+      gate = { promise, open };
+    },
+    release: () => {
+      const held = gate;
+      gate = null;
+      held?.open();
+    },
+    addSession,
+    tell,
+    // A TEST THAT FAILED WHILE THE MACHINE WAS HELD MUST STILL SHUT DOWN: `shutdown` waits for the requests in
+    // flight, and the held one is waiting on a gate nobody will open if the assertion that opened the test
+    // already threw. Releasing first is what turns a red test into a red test rather than a hung suite.
+    close: () => {
+      const held = gate;
+      gate = null;
+      held?.open();
+      return server.shutdown();
+    },
   };
-  if (method === "GET" && path === "/sessions") {
-    // THE LIST AND NOTHING ELSE. A lease beside it was this mock's first shape, and it was wrong: the
-    // entitlement is the credential the CLIENT holds, answered by its own expiry and by the relay's refusal
-    // at the next handshake. `tests/relay_client_page_test.ts` says so from the page's side, and the page
-    // carries the whole argument where it reads it.
-    return Response.json(relay.sessions);
-  }
-  if (method === "POST" && path === "/sessions") {
-    const text = field("text");
-    if (typeof text !== "string" || !text.trim()) {
-      return Response.json(
-        { ok: false, reason: "a session starts with a request - type something and send it" },
-        { status: 400 },
-      );
-    }
-    const session = relay.addSession(text);
-    // THE ID AND NOTHING ELSE: the row appears from the NEXT SNAPSHOT rather than from this answer.
-    return Response.json({ ok: true, id: session.id, name: session.title });
-  }
-  if (method === "GET" && path === "/provider") return Response.json(relay.provider);
-  if (method === "POST" && path === "/provider") {
-    // TODAY'S ROUTE TAKES A WHOLE ENTRY (`loomd/provider_api.ts`: protocol, model, name, keyEnv...). The
-    // mock carries the ONE field the page draws, so the test is about the page rather than about a form.
-    const spec = field("spec");
-    if (typeof spec !== "string" || !spec.trim()) {
-      return Response.json({ ok: false, reason: "expected JSON {spec}" }, { status: 400 });
-    }
-    relay.provider.running = { spec };
-    relay.provider.configured = true;
-    relay.provider.label = spec.split(":")[1] ?? spec;
-    return Response.json({ ok: true, state: relay.provider });
-  }
-  const rename = /^\/a\/([^/]+)\/rename$/.exec(path);
-  if (rename !== null && method === "POST") {
-    const id = decodeURIComponent(rename[1]);
-    const name = field("name");
-    if (typeof name !== "string") {
-      return Response.json(
-        { ok: false, reason: "expected JSON {name} - a string, empty to clear the name" },
-        { status: 400 },
-      );
-    }
-    const session = relay.sessions.find((row) => row.id === id);
-    if (session === undefined) {
-      return Response.json({ ok: false, reason: "no such session: " + id }, { status: 404 });
-    }
-    session.title = name === "" ? titleOf(session.last) : name;
-    return Response.json({ ok: true, name: session.title, from: "user" });
-  }
-  if (method === "POST" && path === "/close") {
-    // WHAT `/close` IS TODAY: loomd's dev-only close, posted with no body (`client/panel.js`), so it is
-    // the MACHINE that goes away and not a session. Phase 2's prose calls the same path "closing a
-    // session"; the path cannot name one, so the route's own meaning is what the mock carries.
-    relay.closed = true;
-    return Response.json({ ok: true });
-  }
-  return Response.json(
-    { ok: false, reason: "the client's inventory has no " + method + " " + path },
-    { status: 404 },
-  );
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -277,11 +260,11 @@ function route(relay: MockRelay, method: string, path: string, body: unknown): R
  * ONE NODE, with the DOM the page is allowed to use and nothing else: `textContent`, `hidden`, `value`,
  * `disabled`, `className`, `appendChild`, `addEventListener`, and a form's `preventDefault` on an event.
  *
- * `textContent` behaves as the DOM's does and not as a string field: setting it REPLACES the children with
- * one text node, and reading it is the concatenation of the children. That is what makes reading a row
- * honest - a title with a status appended reads as both.
+ * `textContent` behaves as the DOM's does and not as a string field: setting it REPLACES the children with one
+ * text node, and reading it is the concatenation of the children. That is what makes reading a row honest - a
+ * title with a status appended reads as both.
  */
-export class FakeNode {
+export class FakeNode implements LoomElement {
   readonly id: string;
   className = "";
   hidden = false;
@@ -309,19 +292,27 @@ export class FakeNode {
     this.children.push(leaf);
   }
 
-  appendChild(child: FakeNode): void {
-    this.children.push(child);
+  appendChild(child: LoomElement): void {
+    this.children.push(child as FakeNode);
   }
 
-  addEventListener(type: string, listener: (event: unknown) => void): void {
+  addEventListener(type: string, listener: (event: LoomEvent) => void): void {
     const list = this.listeners.get(type) ?? [];
-    list.push(listener);
+    list.push(listener as (event: unknown) => void);
     this.listeners.set(type, list);
   }
 
   /** What the browser does when a person submits the form. */
   fire(type: string, event: unknown = { preventDefault() {} }): void {
     for (const listener of this.listeners.get(type) ?? []) listener(event);
+  }
+
+  focus(): void {}
+  getAttribute(): string | null {
+    return null;
+  }
+  closest(): LoomElement | null {
+    return null;
   }
 }
 
@@ -340,7 +331,7 @@ export const CLIENT_PAGE_IDS = [
 
 export interface FakeDocument {
   readonly byId: Map<string, FakeNode>;
-  querySelector(selector: string): FakeNode | null;
+  getElementById(id: string): FakeNode | null;
   createElement(tag: string): FakeNode;
 }
 
@@ -349,18 +340,14 @@ export function fakeDocument(ids: readonly string[] = CLIENT_PAGE_IDS): FakeDocu
   for (const id of ids) byId.set(id, new FakeNode(id));
   return {
     byId,
-    querySelector(selector: string): FakeNode | null {
-      return byId.get(selector.replace(/^#/, "")) ?? null;
-    },
-    createElement(_tag: string): FakeNode {
-      return new FakeNode("");
-    },
+    getElementById: (id: string) => byId.get(id) ?? null,
+    createElement: (_tag: string) => new FakeNode(""),
   };
 }
 
 export interface FakeTimers {
   readonly intervals: Array<{ ms: number; fn: () => void }>;
-  /** How many one-shot timers are waiting: a poll between ticks is one of these. */
+  /** How many one-shot timers are waiting: the tick, and nothing else while a page is connected. */
   pending(): number;
   setTimeout(fn: () => void, ms?: number): number;
   clearTimeout(id: number): void;
@@ -388,8 +375,8 @@ export function fakeTimers(): FakeTimers {
       if (at !== -1) due.splice(at, 1);
     },
     setInterval(fn: () => void, ms = 0): number {
-      // RECORDED AND NOT ARMED. A page that sets one has already failed the design's "no poll" test, and a
-      // rig that quietly ran it would be hiding the thing under test.
+      // RECORDED AND NOT ARMED. A page that sets one has already failed the design's "no poll" test, and a rig
+      // that quietly ran it would be hiding the thing under test.
       intervals.push({ ms, fn });
       return nextId++;
     },
@@ -409,13 +396,14 @@ export function fakeTimers(): FakeTimers {
 }
 
 /**
- * A CLIENT LEASE AS THE WIRE CARRIES ONE: `loom-client.v1.<base64url payload>.<signature>`
- * (`relay/lease.ts` `splitWire`).
+ * A CLIENT LEASE AS THE WIRE CARRIES ONE: `loom-client.v1.<base64url payload>.<signature>` (`relay/lease.ts`
+ * `splitWire`).
  *
  * THE SIGNATURE IS JUNK AND THAT IS FINE: the page READS a lease and never verifies one - the relay's edge
- * does that, before any socket opens - so what the page needs from a fixture is a payload whose `exp` says
- * what the test wants it to say. The two copies of the wire's own words are asserted against `relay/lease.ts`
- * rather than trusted.
+ * does that, before any socket opens - so what a fixture has to get right is the payload. Two fields are
+ * load-bearing here and neither is decoration: `deviceId` is the MACHINE, signed for the id the rig's own key
+ * makes (`DeviceEnd` presents that key in its hello) because the handshake PINS the two together
+ * (`client.ts` `pinnedDeviceId` + `browserDeviceIdOfKey`), and `exp` is what the page's entitlement reads.
  */
 export function clientLease(
   options: { exp: number; clientId?: string; deviceId?: string },
@@ -423,7 +411,7 @@ export function clientLease(
   const payload = {
     v: LEASE_VERSION,
     account: "acct-fixture",
-    deviceId: options.deviceId ?? "0".repeat(32),
+    deviceId: options.deviceId ?? ADMISSION.id,
     exp: options.exp,
     clientId: options.clientId ?? "cl-fixture",
   };
@@ -453,8 +441,6 @@ function base64url(bytes: Uint8Array): string {
 // ---------------------------------------------------------------------------------------------------
 
 /** The page, where the relay's own asset layer looks for it (`relay/worker/wrangler.toml`, `[assets]`). */
-import { CLIENT_PREFIX, LEASE_VERSION } from "../../relay/lease.ts";
-
 export const CLIENT_PAGE = new URL("../../relay/worker/assets/client/index.html", import.meta.url);
 
 export async function clientPageHtml(): Promise<string> {
@@ -475,6 +461,49 @@ export function scriptOf(html: string): string {
   return found[1];
 }
 
+/**
+ * THE BROWSER'S SOCKET, as the page uses one: the transport dials it and every message goes into the Pipe.
+ *
+ * THE PAGE NEVER SPELLS `WebSocket` ITSELF - `LoomClient` dials with `webSocketTransport()`, which does - so
+ * this class is injected under that name and the transport's own dial runs unchanged. It is the same shape the
+ * phone's rig injects (tests/relay_peer_page_test.ts), for the same reason.
+ */
+export class FakeSocket {
+  binaryType = "blob";
+  onopen: (() => void) | null = null;
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  onclose: ((event: { code: number; reason: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  readonly sent: unknown[] = [];
+  private conn: { send: (data: never) => void; close: () => void } | null = null;
+
+  constructor(
+    readonly url: string,
+    readonly protocols: string[],
+    private readonly pipe: Pipe,
+  ) {
+    pipe.dial(url, protocols, {
+      open: (conn) => {
+        this.conn = conn as never;
+        this.onopen?.();
+      },
+      message: (data) => this.onmessage?.({ data }),
+      // A browser always hands `onclose` a CloseEvent, so the fake does too - one without it would pass for
+      // code that reads `event.code` only because nothing here ever read it.
+      closed: (code, reason) => this.onclose?.({ code: code ?? 1006, reason: reason ?? "" }),
+    });
+  }
+
+  send(data: unknown): void {
+    this.sent.push(data);
+    if (this.conn !== null) (this.conn.send as (d: unknown) => void)(data);
+  }
+
+  close(): void {
+    this.conn?.close();
+  }
+}
+
 export interface BootOptions {
   /** What the browser holds. The default is a client's lease, which is what a paired tab holds. */
   lease?: string | null;
@@ -483,98 +512,144 @@ export interface BootOptions {
 
 export interface PageRig {
   readonly document: FakeDocument;
-  readonly relay: MockRelay;
+  readonly machine: StandIn;
   readonly timers: FakeTimers;
   readonly storage: Map<string, string>;
+  readonly pipe: Pipe;
+  /** The sockets the page dialled, in order. */
+  readonly sockets: FakeSocket[];
   /** The node a test reads a sentence off. */
   node(id: string): FakeNode;
-  /** The `n`th socket the page dialled. */
-  socket(index?: number): MockSocket;
-  /** The requests the relay has answered, as sentences: `GET /sessions` and so on. */
+  /** The requests the MACHINE answered, in order, as sentences: `GET /sessions` and so on. */
   asked(): string[];
+  /** The page is connected: the machine's own socket answered and the page accepted it. */
+  connected(): boolean;
+  /** ONE SECOND OF THE PAGE'S OWN CLOCK, and everything it set in motion. */
+  everySecond(): Promise<void>;
+  /**
+   * LET THE PAGE'S SECOND RUN UNTIL `what` IS TRUE. The page's own clock is fake and the TRANSPORT's is not
+   * (a session's backoff is `Date.now()`, as it is in a browser), so a reconnect is waited for in REAL time
+   * while the page's ticks are driven by hand. This is what puts "one snapshot per reconnect" in reach.
+   */
+  until(what: () => boolean, ms?: number): Promise<boolean>;
+  close(): Promise<void>;
 }
 
 /**
- * BOOT THE PAGE: its own bytes, a fake document, a fake socket and a fake clock. The script is run through
- * `new Function` with the globals it may see INJECTED as parameters - the trick
- * `tests/relay_peer_page_test.ts` plays on the phone's page - so nothing global is touched and two tests
- * cannot leak into each other.
+ * LET THE PAGE'S OWN PROMISES LAND. A real tick rather than a count of microtasks, because the bodies of these
+ * answers are real `Response`s over a real socket into a real `Deno.serve`: their timing is not ours to assume.
+ */
+export async function settle(turns = 3): Promise<void> {
+  for (let i = 0; i < turns; i++) {
+    for (let j = 0; j < 4; j++) await Promise.resolve();
+    await new Promise((resolve) => globalThis.setTimeout(resolve, 1));
+  }
+}
+
+/**
+ * BOOT THE PAGE: the SHIPPED document's own bytes, a fake document, and a real machine behind a real session.
+ * The globals the page may see are injected as parameters of `new Function` - the trick the phone's rig plays -
+ * so nothing on this process's own globalThis is touched and two tests cannot leak into each other.
  */
 export async function bootPage(options: BootOptions = {}): Promise<PageRig> {
   const html = options.html ?? await clientPageHtml();
-  const relay = mockRelay();
   const document = fakeDocument();
   const timers = fakeTimers();
   const storage = new Map<string, string>();
   const lease = options.lease === undefined ? liveLease("one-tab") : options.lease;
   if (lease !== null) storage.set("loom.client.lease", lease);
-  const sessionStorage = {
+  const pipe = new Pipe();
+  const machine = startStandIn();
+  const sockets: FakeSocket[] = [];
+  const location: LoomLocation = {
+    href: PAGE_ORIGIN + "/",
+    origin: PAGE_ORIGIN,
+    pathname: "/",
+    search: "",
+  };
+  const sessionStorage: LoomStorage = {
     getItem: (key: string) => storage.get(key) ?? null,
     setItem: (key: string, value: string) => {
       storage.set(key, value);
     },
   };
+  class Injected extends FakeSocket {
+    constructor(url: string, protocols: string | string[] = []) {
+      super(url, [protocols].flat(), pipe);
+      sockets.push(this);
+      // THE RELAY ANSWERS EVERY DIAL AND THE MACHINE IS BEHIND IT: the socket opens, and the device side of
+      // the link sends its hello. A microtask rather than the same turn, because `dial` is a call the
+      // transport is in the middle of when this runs - a browser's socket never opens before its constructor
+      // returned - and it is also what makes a RECONNECT work: the transport re-dials on its own backoff, and
+      // a link is ready for it each time. ONE RNG STREAM FOR THE MACHINE, shared by every connection: a device
+      // that reused a handshake nonce on its second dial would be a device this end rightly refuses.
+      queueMicrotask(() => {
+        pipe.open();
+        new DeviceEnd(pipe, door(), deviceRandom).attach();
+      });
+    }
+  }
+  const deviceRandom = countingBytes();
+  const door = () =>
+    new StreamDoor({
+      door: loopbackDoor(machine.port, { stamp: { name: VIA_RELAY_HEADER, value: STAMP } }),
+    });
   const run = new Function(
     "document",
+    "location",
     "sessionStorage",
     "WebSocket",
-    "fetch",
     "setTimeout",
     "clearTimeout",
     "setInterval",
     "clearInterval",
     scriptOf(html),
-  ) as (
-    document: FakeDocument,
-    sessionStorage: {
-      getItem(key: string): string | null;
-      setItem(key: string, value: string): void;
-    },
-    WebSocket: MockRelay["WebSocket"],
-    fetch: MockRelay["fetch"],
-    setTimeout: (fn: () => void, ms?: number) => number,
-    clearTimeout: (id: number) => void,
-    setInterval: (fn: () => void, ms?: number) => number,
-    clearInterval: (id: number) => void,
-  ) => void;
+  ) as (...args: unknown[]) => void;
   run(
     document,
+    location,
     sessionStorage,
-    relay.WebSocket,
-    relay.fetch,
+    Injected,
     timers.setTimeout,
     timers.clearTimeout,
     timers.setInterval,
     timers.clearInterval,
   );
-  // THE PAGE'S OWN FIRST SNAPSHOT IS IN FLIGHT, so the rig waits for it before handing the page back: a
-  // test that then counts requests is counting what the LOAD did rather than what a race did.
-  await settle();
-  return {
+  const rig: PageRig = {
     document,
-    relay,
+    machine,
     timers,
     storage,
+    pipe,
+    sockets,
     node(id: string): FakeNode {
       const found = document.byId.get(id);
       if (found === undefined) throw new Error("the page has no node " + id);
       return found;
     },
-    socket(index = 0): MockSocket {
-      return relay.socketAt(index);
-    },
     asked(): string[] {
-      return relay.requests.map((request) => request.method + " " + request.path);
+      return machine.seen.map((request) => request.method + " " + request.path);
+    },
+    connected(): boolean {
+      return machine.clients > 0;
+    },
+    async everySecond(): Promise<void> {
+      timers.advance(1000);
+      await settle();
+    },
+    async until(what: () => boolean, ms = 5_000): Promise<boolean> {
+      const deadline = Date.now() + ms;
+      while (Date.now() < deadline) {
+        if (what()) return true;
+        timers.advance(1000);
+        await new Promise((resolve) => globalThis.setTimeout(resolve, 2));
+      }
+      return what();
+    },
+    close(): Promise<void> {
+      return machine.close();
     },
   };
-}
-
-/**
- * LET THE PAGE'S OWN PROMISES LAND. A real tick rather than a count of microtasks, because the bodies of
- * these answers are real `Response`s: their `json()` is Deno's, and its own timing is not ours to assume.
- */
-export async function settle(turns = 3): Promise<void> {
-  for (let i = 0; i < turns; i++) {
-    await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
-  }
+  await settle();
+  return rig;
 }

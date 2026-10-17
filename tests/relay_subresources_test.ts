@@ -1,14 +1,14 @@
 /**
  * THE PARTS OF THE SERVICE-WORKER DESIGN THAT NEED NO BROWSER (docs/relay-subresources.md): which requests the
- * worker answers, what it puts at the top of a frame's document, that the shipped worker and shell are the bytes
- * their sources make, that a browser without service workers is told so, and that the device hands a redirect to
- * the phone instead of following it. What only a browser can say - that Safari really sends every one of these
+ * worker answers, what it puts at the top of a frame's document, that the shipped worker, the phone's shell AND
+ * the client's own page are the bytes their sources make and carry the family's one build id, that a browser
+ * without service workers is told so, and that the device hands a redirect to the phone instead of following it. What only a browser can say - that Safari really sends every one of these
  * requests to the worker - is in the document's measurements and was taken in Safari.
  */
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { goesToTunnel, isRelayPath, withFrameShim } from "../relay/peer/sw.ts";
 import { WORKER_BUILD } from "../relay/peer/build_id.ts";
-import { renderBuild, WORKER_OUT } from "../relay/peer/build.ts";
+import { type Build, CLIENT_PAGE_OUT, renderBuild, WORKER_OUT } from "../relay/peer/build.ts";
 import { PAGE_BUNDLE } from "../relay/peer_page.ts";
 import { phonePage } from "../relay/peer_page.ts";
 import { loopbackDoor } from "../relay/door.ts";
@@ -61,31 +61,48 @@ Deno.test("worker: the frame shim goes after <head>, else after the doctype, nev
   assertEquals([...withFrameShim(cut).slice(-2)], [0xe4, 0xb8]);
 });
 
-Deno.test("worker: the shipped worker and shell are the bytes their sources make, and carry ONE build id", async () => {
+Deno.test("worker: the shipped worker, the phone's page and the client's are the bytes their sources make, and carry ONE build id", async () => {
+  // THE FAMILY IS THREE ARTIFACTS AND ONE ID, and the client's page is the third (the page swap, 2026-10-17):
+  // a bundle and a document made from it, built by the same command as the other two, carrying the same number.
+  // EVERY artifact is compared BYTE FOR BYTE, because a committed artifact can go stale and a build id that
+  // moved in two places and not the third is the one failure a reader cannot see.
   const scratch = await Deno.makeTempDir({ prefix: "loom-sw-" });
+  let built: Build;
   try {
-    const built = await renderBuild(scratch);
-    const shipped = await Deno.readTextFile(WORKER_OUT);
-    assertEquals(
-      shipped,
-      built.worker,
-      "relay/worker/assets/__loom/sw.js is stale: run deno run -A relay/peer/build.ts",
-    );
-    assertEquals(
-      PAGE_BUNDLE,
-      built.page,
-      "relay/peer/page.js is stale: run deno run -A relay/peer/build.ts",
-    );
-    for (const [name, text] of [["sw.js", shipped], ["page.js", PAGE_BUNDLE]]) {
-      assertStringIncludes(text, built.id, name + " carries the build id");
-      assertEquals(
-        text.includes("__LOOM_WORKER_BUILD__"),
-        false,
-        name + " still holds the placeholder",
-      );
-    }
+    built = await renderBuild(scratch);
   } finally {
     await Deno.remove(scratch, { recursive: true });
+  }
+  const shipped = await Deno.readTextFile(WORKER_OUT);
+  assertEquals(
+    shipped,
+    built.worker,
+    "relay/worker/assets/__loom/sw.js is stale: run deno run -A relay/peer/build.ts",
+  );
+  assertEquals(
+    PAGE_BUNDLE,
+    built.page,
+    "relay/peer/page.js is stale: run deno run -A relay/peer/build.ts",
+  );
+  const client = await Deno.readTextFile(CLIENT_PAGE_OUT);
+  assertEquals(
+    client,
+    built.client,
+    "relay/worker/assets/client/index.html is stale: run deno run -A relay/peer/build.ts",
+  );
+  for (
+    const [name, text] of [
+      ["sw.js", shipped],
+      ["page.js", PAGE_BUNDLE],
+      ["the client's page", client],
+    ]
+  ) {
+    assertStringIncludes(text, built.id, name + " carries the build id");
+    assertEquals(
+      text.includes("__LOOM_WORKER_BUILD__"),
+      false,
+      name + " still holds the placeholder",
+    );
   }
   const shell = await Deno.readTextFile(
     new URL("../relay/worker/assets/index.html", import.meta.url),

@@ -30,7 +30,7 @@ import {
   type PeerTransport,
   webSocketTransport,
 } from "../peer.ts";
-import { PeerHttp, toResponse, type TunnelResponse } from "../peer_http.ts";
+import { PeerHttp, toResponse, type TunnelRequest, type TunnelResponse } from "../peer_http.ts";
 import { browserAead, browserDeviceIdOfKey, browserKeyFromTranscript } from "../peer_crypto.ts";
 import { CLIENT_SOCKET_PATH } from "../worker/routing.ts";
 
@@ -138,6 +138,19 @@ export class LoomClient {
 
   stop(): void {
     this.peer.stop();
+  }
+
+  /**
+   * ONE EXCHANGE AS THE CALLER SPELLS IT, for the one caller that owns its own request: the client's page
+   * opens LOOMD's event socket THROUGH this session. A browser WebSocket cannot be pointed at a relay stream,
+   * so `peer_ws.ts` turns one into ONE UPGRADE EXCHANGE on this tunnel - the handshake, the masking and the
+   * framing are the phone's own code - and what it needs back is exactly this: the tunnel, as it is.
+   *
+   * THE LEASE IS NOT PRESENTED AGAIN. It was presented on the session's handshake and the session is what
+   * carries this; a stream is admitted by the socket it is already open on.
+   */
+  request(req: TunnelRequest): Promise<TunnelResponse> {
+    return this.tunnel.request(req);
   }
 
   /**
