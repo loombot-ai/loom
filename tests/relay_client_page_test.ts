@@ -55,6 +55,28 @@ import {
 } from "./fixtures/relay_client_fakes.ts";
 
 /**
+ * THE LOAD'S SNAPSHOT, DRAWN - what an assertion about the screen has to wait for, and what `asked` cannot say.
+ *
+ * `online` establishes that the two reads LEFT (the machine's `seen`), and a test that reads a screen is
+ * making a claim about what the PAGE drew. Between those two lies a round trip through a sealed stream over a
+ * real socket, so an assertion that reads the screen exactly where the requests left is RACING that round trip:
+ * it loses in a cold isolate (measured: this file, the entitlement test alone, red five runs out of five, at
+ * the assertion about the banner) and it loses again under `fast`, where two jobs make the same round trip
+ * slower. THIS IS 1.6'S WORKED EXAMPLE, ONE ROUND EARLIER: that test already states the rule for the
+ * reconnect's round - the wait is the fix, the assertion is the honesty - and this is the load's round.
+ *
+ * THE WITNESS IS THE MODEL LINE, and it is the snapshot's own: `state.provider` is null until a round lands,
+ * `draw` writes nothing for a null model (`ui/render.ts` `modelLine` returns null), and a ticket claim's own
+ * draws all happen before any round - so a model line on the screen is a render only a snapshot can have made.
+ */
+async function drawn(rig: PageRig): Promise<void> {
+  assert(
+    await rig.until(() => rig.node("provider").textContent !== "", 2_000),
+    "the load never drew its snapshot",
+  );
+}
+
+/**
  * THE PAGE UP AND CONNECTED: one second of its own clock, and the link is read. Nothing on this page happens
  * before a tick - the transport is driven by the caller, exactly as the phone's page drives it - so every test
  * that wants a screen starts here.
@@ -63,6 +85,9 @@ async function online(rig: PageRig): Promise<PageRig> {
   await rig.everySecond();
   assert(await rig.until(() => rig.connected()), "the page never reached the machine");
   assert(await rig.until(() => rig.asked().length >= 2), "the page never took its snapshot");
+  // AND THE SNAPSHOT IS ON THE SCREEN BEFORE ANY TEST READS ONE: the two asserts above are about the requests
+  // that left, and `drawn` is the other half of what a helper promising a screen has to establish.
+  await drawn(rig);
   return rig;
 }
 
@@ -437,6 +462,10 @@ Deno.test("page: THE ACCOUNT'S TICKET IS THE WAY IN, and the tab holds the lease
     assertEquals(rig.asked(), ["GET /sessions", "GET /provider"]);
     assertEquals(rig.sockets.length, 1, "the page dialled something other than its one socket");
     assertStringIncludes(rig.node("link").textContent, "connected to the relay");
+    // THE LINK SENTENCE IS NOT THE ROUND: `watch` says it BEFORE the snapshot is even asked for, and the
+    // draws of the claim itself are already behind us. So the screen is waited for here too (`drawn`), or
+    // the line below is a claim about how fast the round trip was rather than about the lease just signed.
+    await drawn(rig);
     // AND NOTHING IS SAID ABOUT THE LEASE, because this one is live: the banner states a case, and a live
     // credential is not one.
     assertEquals(rig.node("lease").hidden, true);
