@@ -28,11 +28,10 @@
 // ONE SHAPE, AND THE DEVICE ID IS IN THE PATH: `wss://relay.loombot.ai/d/<deviceId>/device` for the device and
 // `.../d/<deviceId>/<anything>` for a peer.
 //
-// IT IS THE TUNNEL'S SHAPE AND NOT THE PAGE'S. The client is served at the ROOT of that host (`/`, `/a/<id>`,
-// `/settings`, its files under `/__loom/`) and names no device at all -- the device is in its CREDENTIAL
+// IT IS THE TUNNEL'S SHAPE AND NOT THE PAGE'S. The client is served at ONE address of that host, `/client/`
+// (`remote.ts` `CLIENT_PAGE_PATH`), and names no device at all -- the device is in its CREDENTIAL
 // (`relay/peer/credential.ts`), which is what `pinnedDeviceId` pins the machine by. So `/d/<deviceId>/...` is
-// the tunnel (the device's own socket, and a phone's) and every request a service worker carries: one path
-// rule, and it is the routing key at every layer.
+// the tunnel (the device's own socket, and a phone's), and it is the routing key at every layer.
 //
 // THE HOST IS ONE, AND SINCE 2026-10-15 IT IS THE RELAY'S OWN, ONE LEVEL BELOW THE ACCOUNT'S (card
 // t20261015-152157-drop). A phone's page and a device both reach this Worker on it, and the account keeps
@@ -65,10 +64,10 @@ export const ID_PREFIX = "d";
 const DEVICE_ID = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /**
- * IS THIS A ROUTING KEY AT ALL, the floor under an id. Exported because the ONE OTHER READER of the shape
- * TIED TO THE SAME READING: the client's own page at `/client/` names no device either (`remote.ts`
- * device's tunnel, and a segment that could not name a device must not be read as one there either. One
- * rule, two readers, so a loosening of it cannot mean two different things in the same request.
+ * IS THIS A ROUTING KEY AT ALL, the floor under an id: the rule `routeOf` applies to the segment it reads,
+ * and the reason a segment that could not name a device is refused rather than guessed at. There WAS a
+ * second reader of the same rule -- the remote client's own service worker, which went with the page it
+ * served (2026-10-17) -- so a loosening of it cannot mean two different things in the same request.
  */
 export function isRoutingKey(name: string): boolean {
   return DEVICE_ID.test(name);
@@ -80,8 +79,9 @@ export interface Route {
   readonly id: string;
   /**
    * The request's path BELOW the relay's own prefix - `/panel`, `/v1/chat`, `/upload/...` - and the relay
-   * reads exactly one bit of it (is this `/device`?) and nothing else. The prefix is `/d/<id>` and this is
-   * what follows it.
+   * reads TWO bits of it and nothing else: is this `/device` (`isDevicePath`), and is it one of the shapes a
+   * CLIENT's own connection has (`isClientPath`, which is what a client lease buys). The prefix is `/d/<id>`
+   * and this is what follows it.
    */
   readonly path: string;
 }
@@ -166,15 +166,17 @@ export const CLIENT_SOCKET_PATH = "/client/ws";
  */
 /**
  * WHICH MEMBER GOES WITH WHICH PATH, written where the class is rather than in a report, because the
- * design's sentence about this class is about the FUTURE: 'the lease's path class then has ONE shape' once
- * the page that dials two of these is retired (Phase 5). Today:
+ * design's sentence about this class is about the FUTURE: 'the lease's path class then has ONE shape'. The
+ * page that dialled two of these was RETIRED on 2026-10-17 and the class was NOT narrowed with it: it is an
+ * entitlement boundary, and narrowing it is its own change with its own measurement. What the members are,
+ * two of them with no dialer left:
  *
- *   `/panel`     the tunnel the OLD page dials (`client/remote.js` `tunnelUrl`, `/d/<id>/panel`) - it rides
- *                WITH the page it serves.
- *   `/a/<id>/ws` one session's own socket, opened by that same page's panel (`client/conversation.js`) - it
- *                rides with it too.
+ *   `/panel`     the tunnel the OLD page dialled (`client/remote.js` `tunnelUrl`, `/d/<id>/panel`) - NO DIALER
+ *                LEFT, and its 403 is refused in the same bytes as the survivor's.
+ *   `/a/<id>/ws` one session's own socket, opened by that page's panel (`client/conversation.js`) - the page is
+ *                gone, but the code that dials it at loomd's own door SURVIVES there.
  *   `/client/ws` the NEW page's ONE socket (`relay/peer/client_page.ts`) - the survivor, and the only member
- *                a client lease is still meant to buy once the old path is gone.
+ *                a client lease is still meant to buy now that the old path is gone.
  *
  * `tests/relay_migration_test.ts` holds all three, so a retirement that leaves this class half-emptied is a
  * failing test rather than a quiet one.

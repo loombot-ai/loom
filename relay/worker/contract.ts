@@ -65,7 +65,7 @@ export interface ContractOptions {
  * The files this contract covers: the whole Worker, the three files outside it that wrangler bundles into it
  * - the admission rule, the wire's constants and the lease format, because they are built from a directory
  * with no node_modules and so are held to the same imports as the Worker itself - and THE PHONE'S OWN PAGE,
- * which this Worker serves and which carries one rule of its own (see `PHONE_PAGE`).
+ * which this Worker once served and which carries one rule of its own (see `PHONE_PAGE`).
  */
 const FILES = [
   "../admission.ts",
@@ -80,9 +80,11 @@ const FILES = [
   "workerd.ts",
   "routing.ts",
   "say.ts",
-  // THE EDGE'S OWN CLIENT HALF, which this Worker serves: the documents, the files, and the path rule
-  // that decides which of them a request is. It is a file wrangler bundles, so it is held to the same
-  // rules as the rest of the deployed code.
+  // WHAT IS LEFT OF THE EDGE'S OWN CLIENT HALF, and it is TWO STRINGS: the URL of the one document this
+  // Worker serves and the file it reads it from (`CLIENT_PAGE_PATH`, `CLIENT_PAGE_ASSET`). The documents,
+  // the file map and the service worker that went with them were retired on 2026-10-17 -- `remote.ts`'s own
+  // header is the record. It is a file wrangler bundles, so it is held to the same rules as the rest of the
+  // deployed code.
   "remote.ts",
   "contract.ts",
   "dev_check.ts",
@@ -104,9 +106,12 @@ const DEPLOYED = [
 ] as const;
 
 /**
- * THE PHONE'S OWN PAGE, which this Worker once served and no path reaches any more:
- * else, the client inlined into it is the bundle `relay/peer/build.ts` makes from `main.ts`, and the worker
- * script beside it is `sw.ts`.
+ * THE PHONE'S OWN PAGE, which this Worker once served and no path reaches any more. Its document is
+ * `relay/worker/assets/index.html`, which `relay/peer/shell.ts` writes as `phonePage()` and nothing else;
+ * the client inlined into it is the bundle `relay/peer/build.ts` makes from `main.ts`. The worker script
+ * that used to sit beside it (`sw.ts`, and the served `assets/d/sw.js`) went with the registration nobody
+ * makes any more (2026-10-17), which is why the one rule below is about the SOURCES in this list and not
+ * about what a browser is handed.
  *
  * THE BUNDLE IS NOT SCANNED, and that is not an omission. `relay/peer/page.js` is these four files PLUS the wire
  * - `protocol.ts` and `peer.ts` name the device key on purpose, because it is the field a device's hello

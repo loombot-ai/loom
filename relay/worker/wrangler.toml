@@ -28,8 +28,6 @@ compatibility_date = "2026-04-07"
 # 2026-10-17 it is served at ONE address on it: `/client/` is the page (`index.ts` `clientPage`), and the
 # relay's root serves nothing -- `/`, `/a/<id>` and `/settings` were the ARTIFACT's three documents until the
 # old path was retired, and they are the relay's own 404 now. A device dials the tunnel on the same host.
-# served at the ROOT of `relay.loombot.ai` -- `/` is the picker, `/a/<id>` a conversation, `/settings` the
-# model page, `/__loom/...` its files and its worker -- and a device dials the tunnel on the same host.
 #
 # WHY THE FIRST MOVE FAILED, BECAUSE IT IS THE REASON THIS IS A SUBDOMAIN AND NOT A PATH. On
 # `loombot.ai/d/<deviceId>` the page and the account were same-origin and the renewal worked, but the ROOT of
@@ -77,10 +75,9 @@ class_name = "RelayDevice"
 # than swallowed by a page. `run_worker_first` below is what keeps the two apart.
 [assets]
 directory = "./assets"
-# THE NAME IS NOT DECORATION: `run_worker_first` below sends every path to the Worker, and the Worker serves
-# the remote client's service worker out of this directory -- which it can only do through a BINDING.
+# THE NAME IS NOT DECORATION: `run_worker_first` below sends every path to the Worker, and the one document
+# the Worker answers with is read out of this directory -- which it can only do through a BINDING.
 # Without this line `wrangler` serves the directory and injects nothing, so `env.ASSETS` is undefined and
-# WITHOUT this line `wrangler` serves the directory and injects nothing, so `env.ASSETS` is undefined and
 # `/client/` is a 503 (MEASURED: `relay/worker/new_page_check.ts`, 2026-10-17: the relay's own refusal).
 binding = "ASSETS"
 # THE WORKER ANSWERS EVERY REQUEST ON THIS HOST, AND THAT IS THE WHOLE SHAPE NOW. `run_worker_first = true`
@@ -89,25 +86,18 @@ binding = "ASSETS"
 # is left holding ONE thing, and the Worker reads it through `env.ASSETS`: the client's own document
 # (`CLIENT_PAGE_ASSET`, the file `relay/peer/build.ts` writes) -- which is a ROUTE and not the file's own
 # path, and THIS LINE is why the file's path is not a URL: the Worker never lets a request past it (2026-10-17).
-# is not a convenience: `/` and `/a/<id>` are the CLIENT's documents and `/__loom/...` its files, so a path
-# that reached the ASSET layer first would be answered by a file on disk rather than by `remote.ts`. The
-# asset layer is left holding TWO things, and the Worker reads both through `env.ASSETS`: the client's own
-# worker script (`remote.ts` `SW_ASSET`) and the client's own document at `/client/` (`CLIENT_PAGE_ASSET`,
-# the file `relay/peer/build.ts` writes) - which is a ROUTE and not the file's own path, and THIS LINE is
-# why the file's path is not a URL: the Worker never lets a request past it (2026-10-17).
 #
 # `not_found_handling = "none"` FOR THE SAME REASON. A single-page fallback would answer a path the Worker
-# did not recognise (`/sessions` on a first visit, before the service worker controls the page) with an HTML
-# page, and the honest answer is a 404: that path is the MACHINE's, and the client's own worker is the only
-# thing that can carry it -- which it does once it is registered.
+# did not recognise with an HTML page, and the honest answer is a 404: this relay serves ONE document, at
+# `/client/`, and a path outside it is the tunnel's or nobody's. `/sessions` used to arrive on a client's
+# behalf -- a service worker this edge registered carried it -- and the page that did that and the worker are
+# ONE retirement (2026-10-17, `tests/relay_migration_test.ts`), so nothing carries it here now.
 #
 # WHAT THE SUPERSEDED SHELL'S FILES DO HERE: `assets/index.html` is the old phone shell's build output
 # (`relay/peer/shell.ts`, `relay/peer_page.ts`). Nothing reaches it any more -- no route serves it -- and
 # removing it is a separate step, because its build would put it straight back. It registers a worker URL
 # (`/__loom/sw.js`) that no longer exists, which is one more way of saying the same thing.
-# shell's build output (`relay/peer/shell.ts`, `relay/peer/build.ts`). Nothing reaches them any more --
-# `/__loom/sw.js` is served from `SW_ASSET`, and no request gets past the Worker to the asset layer -- and
-# removing them is a separate step, because their build would put them straight back.
+
 not_found_handling = "none"
 run_worker_first = true
 
