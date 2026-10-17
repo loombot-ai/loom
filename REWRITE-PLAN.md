@@ -8,15 +8,15 @@ Started 2026-10-17 from `4eab061` (loom `main`, pushed, 2233 tests green).
 
 ## Phases
 
-| Phase | What                                               | State                                                               | Verified by                                                                                                                                                                              |
-| ----- | -------------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | the lease covers a NAMED CLASS of paths            | **DONE** (`43c409e`, `89c23e7`, `7f736b3`, merged `8d53340`)        | `dev_check` 31/31, `edge_check` 26/26                                                                                                                                                    |
-| 0     | two small holes                                    | **DONE -- no work needed**                                          | both verified at `4eab061`                                                                                                                                                               |
-| 1b    | the page itself, replacing the served one          | **DONE** -- first cut `a3b7f6d`, and BUILT since the page swap      | verified by me: 11 green on the BUILT bytes; the hand-written asset back -> 12 red; `fast` EXIT=0; no `setInterval` anywhere                                                             |
-| 2     | the actions and events vocabulary                  | **DONE** (`c490cfa`, `7b1ad2a`, `7c76499`, `d7adcca`)               | verified by me: `fast` 496 EXIT=0; build id `c0cbbf447106c35a` in all three artifacts; editing a RENDERED string with no rebuild -> 17 passed / 1 failed                                 |
-| 3     | where the client dials from                        | **DONE** -- same origin, ONE admission                              | measured: every socket layer refuses a cross-site Origin before any credential (`dd74f12`)                                                                                               |
-| 4     | retire the service worker                          | **DONE, as the smaller job** (`d0919c5`)                            | verified by me: 15 green; the build's second copy back on disk -> 14 passed / 1 failed; fmt clean                                                                                        |
-| 5     | migrate with both paths alive, and the retirements | **MID-WAY -- the seam is a test** (`tests/relay_migration_test.ts`) | 4 green (2 of them red with `/panel` out of the lease's class); `POST /provider/key` -> 404, red-first `400 != 404`; the frame shim inline, red-first 7 passed / 2 failed; `fast` EXIT=0 |
+| Phase | What                                               | State                                                               | Verified by                                                                                                                                                                                                                                            |
+| ----- | -------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1     | the lease covers a NAMED CLASS of paths            | **DONE** (`43c409e`, `89c23e7`, `7f736b3`, merged `8d53340`)        | `dev_check` 31/31, `edge_check` 26/26                                                                                                                                                                                                                  |
+| 0     | two small holes                                    | **DONE -- no work needed**                                          | both verified at `4eab061`                                                                                                                                                                                                                             |
+| 1b    | the page itself, replacing the served one          | **DONE** -- first cut `a3b7f6d`, and BUILT since the page swap      | verified by me: 11 green on the BUILT bytes; the hand-written asset back -> 12 red; `fast` EXIT=0; no `setInterval` anywhere                                                                                                                           |
+| 2     | the actions and events vocabulary                  | **DONE** (`c490cfa`, `7b1ad2a`, `7c76499`, `d7adcca`)               | verified by me: `fast` 496 EXIT=0; build id `c0cbbf447106c35a` in all three artifacts; editing a RENDERED string with no rebuild -> 17 passed / 1 failed                                                                                               |
+| 3     | where the client dials from                        | **DONE** -- same origin, ONE admission                              | measured: every socket layer refuses a cross-site Origin before any credential (`dd74f12`)                                                                                                                                                             |
+| 4     | retire the service worker                          | **DONE, as the smaller job** (`d0919c5`)                            | verified by me: 15 green; the build's second copy back on disk -> 14 passed / 1 failed; fmt clean                                                                                                                                                      |
+| 5     | migrate with both paths alive, and the retirements | **MID-WAY -- the seam is a test** (`tests/relay_migration_test.ts`) | 4 green (2 red with `/panel` out of the class); `POST /provider/key` -> 404, red-first `400 != 404`; the frame shim inline, red-first 7 passed / 2 failed; `edge_check` 27/27 and `phone_check` all passed AFTER the worker changed; `fast` 510 EXIT=0 |
 
 ## What counts as done in this file
 
@@ -139,6 +139,30 @@ path is NOT removable yet**, and it says what would have to change.
    without it, so the page and the worker are ONE retirement - exactly what Phase 4 ruled, now asserted
    rather than remembered (`relay_migration_test.ts`, and the old documents' own scripts are read for
    `no-worker`).
+
+#### AND BOTH RIGS WERE RE-RUN IN THIS SITTING, after the worker's bytes changed
+
+The phase's own rule is that the two rigs aimed at the OLD path keep running - so they were run, not
+remembered, and they were run AFTER `sw.ts` changed and the artifacts were rebuilt
+(`a485993a129c774c`), because that is the change that could have broken the path they pin:
+
+- `deno run -A relay/worker/edge_check.ts` — **all 27 checks passed** (8 seconds): the edge serves the
+  client's documents and their hashed files; the WORKER it serves is this repository's file byte for byte
+  (`bytes=7634`) with `service-worker-allowed: /`; the phone's own `PeerClient` + `PeerHttp` handshakes a
+  REAL loomd and `/version` + `/sessions` come back through a REAL tunnel; and - the new path's half -
+  `the client's OWN socket (a path naming no device) admits the lease and joins the same device`.
+- `deno run -A relay/worker/phone_check.ts` — **all checks passed** (18 seconds): a real relay under
+  `wrangler dev` serving the committed artifact, the REAL account service signing a lease, a REAL loomd on
+  the other end and REAL HEADLESS CHROME at 390x844. The page holds its credential, registers THIS build's
+  worker, carriers `/sessions` and `/provider` down the tunnel, survives a reload, renews its lease with the
+  account (`900s left`), and the drawer opens over the scrim. The screenshot a person can look at is the
+  rig's own `phone.png` in this run's temp directory.
+
+**What that does and does not settle.** It settles that the OLD path still works after this phase's change,
+which is what 'both paths alive' has to mean. It does NOT settle the NEW path's real-person evidence: the
+browser in this rig loads `/` (the old page). The harness a new-page version needs is now proven to run on
+this machine - relay, account, loomd and Chrome - and pointing it at `/client/index.html` is the next
+measurement, not a new rig from nothing.
 
 ### The four retirements
 
