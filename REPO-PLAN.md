@@ -220,3 +220,66 @@ peer_crypto,peer_http,protocol,stream}.ts`、`relay/peer/{client,credential}.ts`
 
 而 `relay/peer/` 的 另 一 半（`main.ts`、`shell.ts`、`build.ts`、`dom.ts`、`dev_check.ts`）**不 搬**: 那 是
 `relay/peer_page.ts` 服 务 的 页，是「在 浏 览 器 里 看 一 个 session」，不 是「一 个 客 户 端 看 一 台 机 器」。
+
+## 十、边界是一条可以算的线，而它不是「像不像后台」（2026-10-17 夜里量的）
+
+### 那个接口叫得出名字了：16 个文件
+
+前面几节说「`loom` 里只有形状」，而没说过那个形状是什么。今天算出来了，判据是硬的：**一个文件的闭包
+从不离开 `relay/`。** 满足的是 16 个 —— `protocol`、`admission`、`lease`、`clock`、`crypto`、`stream`、
+`http`、`client`、`device`、`device_url`、`door`、`peer`、`peer_crypto`、`peer_http`、`peer_ws`、`lease_issue`。
+唯一漏出去的是 `peer_page.ts`（它导入 `../loom/root.ts`），而它漏得对：它是那个 relay 自己的页，不是那个格式。
+
+**这 16 个就是那个接口。** 它的消费者有四类而它们在两个仓库里：`loomd` 7 个文件（这台机器的那一半 ——
+`RelayClient`、`StreamDoor`、`loopbackDoor`、`parseLease`）、`relay/worker` 10 个（边缘）、`relay/peer` 10 个
+（那个 relay 的页，`loom` 的）、`client` 2 个（那个 UI 的平台）。
+
+**顺带纠正一条我自己写错的**：那个 Worker 只导入这 16 个里的三个（`protocol`、`admission`、`lease`），零个外部依赖 ——
+所以「可整块搬」对，但「`loomd` 不需要 relay」不对：`loomd/relay.ts` 是一个整文件，它自己就是那个 relay 的一个客户端，
+它去注册、它保持隧道。relay 有两边 —— 边缘在 `loom-hq`，这台机器的那半在 `loom`，而两边共用那 16 个。
+
+### 第二层依赖的第二个形式：一条生成的前缀，不是一份拷贝
+
+边缘的文件必须用**相对**导入，理由不是风格而是经验，写在 `contract.ts` 里：wrangler 的打包器解析模块图，
+而**一个裸 specifier 对没有注册表的运行时是解析不了的**」。`deno.json` 的 `imports` 是 Deno 的解析器，esbuild 不认它。
+那条规则接受 `.` 和 `/`，只拒绝裸的。
+
+**我先做的是拷贝 + 防漂**：把 `protocol`、`admission`、`lease` 拷进那个 app，加一个 `--check` 抓漂移。
+**而它被一次测量推翻了**：`npx wrangler deploy --dry-run` 在**拷贝移走**之后照样打包一条指进另一个仓库的相对路径（24.34 KiB，
+和拷贝那版一样）。一份线上格式的拷贝是最不该漂的东西，而一条相对路径不会漂 —— 因为只有一个文件。
+
+**所以现在的形状是** `wire_source.ts`：一个生成的文件，里面三条 re-export 指向 `loom` 的真文件，而那个前缀从
+`deno.json` 的 `loom/` 映射推出来（`wire_sync.ts` 写它，`--check` 进那个 app 的门）。发布时改映射那一行指向一个 tag，
+再生成一次。**一行、一个地方、进门的检查。**
+
+### 边缘搬走之后，谁在哪
+
+`loom-hq/apps/loom-relay/`：七个源、`assets/`、`wrangler.toml`、`README.md`、**两个 rig**、8 个测试、3 个 fixture。
+`loom` 那边：那 16 个、这台机器的那半、UI —— **而 `wrangler.toml` 没有了**，那是「后台部署的东西」里最直白的一件。
+
+**`contract.ts` 的 `FILES` 名单是「哪些文件会部署」，而 rig 不在里面** —— 一个 rig 不部署，而那条相对导入规则的理由
+（wrangler 要打包）对不部署的东西不成立。这是今天最后一处要收的。
+
+**两个词要在文档里定义，因为我们混过**：一个 **rig** 是驱动真东西的架子（真浏览器 + 真 relay + 真 loomd，或一个真 workerd），
+手动跑、不在门里 —— 它是「这件事我真的试过了」的证据。而那个 **contract**（`relay/worker/contract.ts`）是边缘的源码检查器，
+它断言的四个性质（hibernation、auto-response、没有路由表、compat date）和一个次序（admission 在唤醒对象之前）。
+它和第二节那个「契约」不是一件东西 —— 那个是 `MIN_PROTOCOL` 加 `/version` 握手，是 `loomd` 和账号服务之间的协议。
+
+### 清了才算干净的三处
+
+一、**`landing/` 整个搬去 `loom-hq`**：它是 loombot.ai 首页的构建器，而 `build.ts` 里 `DEFAULT_APP` 指着
+`loom-hq/apps/loombot-homepage`。私有部署的 app 住在开源仓库里。
+
+二、**`tools/dev_stack.ts` 和 `tests/dev_stack_test.ts` 搬去 `loom-hq`**（不是用环境变量驱动）。它自述是
+「the whole product surface, on one origin」：它启动 relay 的 `wrangler dev`、账号的 `wrangler dev` 和首页的 `landing/dist`。
+它是**那个部署面的本地版**，所以它属于那个部署所在的仓库 —— 而这样 `loom` 里就没有一个地方知道 `loom-hq` 这个名字。
+
+三、**测试里的生产域名**：`relay.loombot.ai` 出现在 `relay_mux_test.ts` 和 `loomd_client_socket_test.ts`，那是一个 fixture 需要
+一个主机名，改成 `relay.example.com`。而 `loomd_account_panel_test.ts` 里的 `https://loombot.ai` 要逐个看 —— 如果那个测试
+是关于那个生产源的，它留下而**写出来**；如果它只是需要一「个」源，它跟着改。
+
+### 还有一类东西设计里没有位置：内容是 `loom` 的、而家是边缘的产物
+
+今天出现两个。客户端的文档（`assets/client/index.html`：app 从 `loom` 的 `panel.js` 建，写在边缘）和**手机的壳**
+（`assets/index.html`：`loom` 的页，边缘的资产，150,136 字节）。规则该是：**构建者住在资产旁边，内容来自 `loom`。**
+所以 `loom-hq/apps/loom-relay/build.ts` 从 `loom` 导入那个页而写出字节，而 `loom` 那边留一个能单独建它出来看的东西。
