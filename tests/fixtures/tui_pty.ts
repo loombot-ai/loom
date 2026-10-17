@@ -62,6 +62,15 @@ const SCRIPT = "/usr/bin/script";
 const TYPESCRIPT = "typescript";
 const TTY_FILE = "tty";
 
+/**
+ * How long `close()` waits for the pty's own session to exit, and how long a SIGKILLed survivor
+ * gets before the wait gives up and fails. See `#waitForSession`: the wait is the fix for the
+ * removal race, so the number only has to be larger than an honest shutdown on a loaded machine
+ * (MEASURED 2026-10-17: 28 ms idle, 47 ms with eight busy loops, 809 ms with a padded workdir).
+ */
+const EXIT_GRACE_MS = 15_000;
+const KILL_GRACE_MS = 2_000;
+
 /** The repo this fixture lives in — loom runs from here, never from the caller's cwd. */
 const root = fromFileUrl(new URL("../../", import.meta.url));
 
@@ -466,10 +475,24 @@ export class Pty {
   /**
    * End the session: the caller has typed whatever its shell needs, and closing `script`'s stdin
    * closes the pty, which hangs up the session `script` led. The kill is the belt to that brace.
+   *
+   * AND IT WAITS FOR THAT SESSION BEFORE IT RETURNS — the half this was missing, and the whole of
+   * the teardown race (2026-10-17). `script`'s exit is NOT the child's exit, and the caller's next
+   * statement is `Deno.remove(dir, { recursive: true })`, so a child still winding down is a child
+   * that writes into the tree while it is being removed — which `rm -r` reports as exactly one
+   * thing: "Directory not empty (os error 66)". MEASURED with this file's own drive: the child
+   * answered `ps` as `Rs+` AFTER `close()` had returned, for 28 ms on an idle machine, 47 ms with
+   * eight busy loops and 809 ms with a padded workdir. And every write its shutdown makes is a
+   * CREATE — a `.uuid.tmp` written and renamed (`writeSession` in `loom/sessions.ts`,
+   * `TraceFile.save`, `atomicWrite` and `sharedPrompt` in `loom/traces.ts`) — so one of them landing
+   * between a directory's `readdir` and its `rmdir` is the whole failure. That window is why it is
+   * load-sensitive: it is the walk that has to be slow, and a machine in a test run is.
    */
   async close() {
     if (this.#closed) return;
     this.#closed = true;
+    // BEFORE the kill, while the device is unmistakably this pty's — see `#sessionPids`.
+    const session = await this.#sessionPids();
     try {
       await this.#stdin.close();
     } catch {
@@ -497,6 +520,125 @@ export class Pty {
     }
     await this.#child.status.catch(() => {});
     await this.#reading;
+    await this.#waitForSession(session);
+  }
+
+  /**
+   * THE PIDS THIS PTY LEADS, taken while the device is beyond doubt ours.
+   *
+   * Killing `script` is what hangs the session up, but the session is not `script`: in this file
+   * loom is the session LEADER, and in `tui_suspend_pty.ts` bash is, with loom as one of its JOBS.
+   * A pid the launcher recorded would name the wrong process in one of those two callers — and in
+   * the suspend case it is the JOB that writes into the workdir. The DEVICE is the handle both
+   * arrangements share: every process the pty leads keeps it as its controlling terminal (measured:
+   * `ps -o tty` still says `ttys004` for a child whose master has already closed), so scanning it
+   * names exactly the processes that can write into the tree — the child itself, and anything the
+   * child started that inherited the terminal, a repl child included.
+   *
+   * TAKEN BEFORE THE KILL, because a pts number is recycled the moment it is free: once this pty is
+   * gone a sibling test can be handed `ttys004`, and a scan then would wait for THAT test's loom. A
+   * pid list cannot be, and the escalation below re-checks the device before it kills anything.
+   */
+  async #sessionPids(): Promise<number[]> {
+    const device = this.#tty.replace("/dev/", "");
+    const out = await new Deno.Command("ps", {
+      args: ["-A", "-o", "pid=,tty="],
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    if (!out.success) {
+      throw new Error(
+        "`ps -A` failed (" + new TextDecoder().decode(out.stderr).trim() +
+          "), so the teardown cannot tell whether this pty's session has exited — and removing " +
+          "the workdir without knowing is the race this waits for",
+      );
+    }
+    const pids: number[] = [];
+    for (const line of new TextDecoder().decode(out.stdout).split("\n")) {
+      const [pid, tty] = line.trim().split(/\s+/);
+      const n = Number(pid);
+      if (n > 0 && tty === device) pids.push(n);
+    }
+    return pids;
+  }
+
+  /**
+   * The pids in `pids` that can still WRITE. A zombie cannot — it has exited and holds nothing —
+   * and waiting for one is waiting for its parent to reap it, which stopped being this fixture's
+   * business the moment `script` died (its child is reparented, and reaped promptly).
+   */
+  async #writers(pids: number[]): Promise<number[]> {
+    if (pids.length === 0) return [];
+    const out = await new Deno.Command("ps", {
+      args: ["-p", pids.join(","), "-o", "pid=,stat="],
+      stdout: "piped",
+      stderr: "null",
+    }).output();
+    const alive: number[] = [];
+    for (const line of new TextDecoder().decode(out.stdout).split("\n")) {
+      const [pid, stat] = line.trim().split(/\s+/);
+      const n = Number(pid);
+      if (n > 0 && stat && !stat.startsWith("Z")) alive.push(n);
+    }
+    return alive;
+  }
+
+  /**
+   * WAIT FOR THE CHILD'S OWN EXIT, so the caller removes a tree nobody is writing to.
+   *
+   * A RETRY OF THE REMOVAL IS NOT THIS FIX. A retry makes the flake go away and keeps the defect:
+   * it cannot tell "the child was dead and something else raced the walk" from "the child was
+   * merely slow and the teardown never waited for it", and it is the second — so the wait is the
+   * fix and a survivor is SAID rather than raced. Past the grace the survivors still on this pty are
+   * SIGKILLed (only those, so a recycled pid is never shot), and one that is still there after that
+   * is a real leak that fails the test loudly instead of quietly breaking the removal underneath it.
+   *
+   * SIGCONT AT HALF THE GRACE, for the one caller that stops its child on purpose: the suspend test
+   * sends Ctrl-Z, and a process stopped by SIGTSTP does not act on the SIGHUP it has already been
+   * sent — SIGCONT is what lets it finish exiting. It is not a retry of anything: the wait runs to
+   * the same deadline either way.
+   */
+  async #waitForSession(pids: number[]) {
+    const deadline = Date.now() + EXIT_GRACE_MS;
+    let left = await this.#writers(pids);
+    let nudged = false;
+    while (left.length > 0 && Date.now() < deadline) {
+      if (!nudged && Date.now() >= deadline - EXIT_GRACE_MS / 2) {
+        nudged = true;
+        for (const pid of left) {
+          try {
+            Deno.kill(pid, "SIGCONT");
+          } catch { /* gone between the poll and the signal */ }
+        }
+      }
+      await sleep(20);
+      left = await this.#writers(left);
+    }
+    if (left.length === 0) return;
+    const onPty = await this.#sessionPids();
+    for (const pid of left) {
+      if (!onPty.includes(pid)) continue; // not this pty's any more: never kill a recycled pid
+      try {
+        Deno.kill(pid, "SIGKILL");
+      } catch { /* gone */ }
+    }
+    const killed = Date.now() + KILL_GRACE_MS;
+    while (left.length > 0 && Date.now() < killed) {
+      await sleep(20);
+      left = await this.#writers(left);
+    }
+    if (left.length === 0) return;
+    const out = await new Deno.Command("ps", {
+      args: ["-p", left.join(","), "-o", "pid=,tty=,stat=,command="],
+      stdout: "piped",
+      stderr: "null",
+    }).output();
+    throw new Error(
+      "the pty's session is still alive " + EXIT_GRACE_MS +
+        "ms after `close()`, and not even SIGKILL ends it: " +
+        new TextDecoder().decode(out.stdout).trim().replaceAll("\n", " | ") +
+        " — it can still write into the workdir, so nothing may remove that workdir now",
+    );
   }
 }
 
