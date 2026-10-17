@@ -3,6 +3,7 @@
 import { completionSseResponse } from "./fixtures/fake_streams.ts";
 import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { makeProvider, splitOpenAiSpec } from "../loom/providers/factory.ts";
+import { withEnvWindow } from "./fixtures/env_window.ts";
 
 Deno.test("factory: openai:MODEL@URL splits into the two halves", () => {
   assertEquals(splitOpenAiSpec("qwen38@http://localhost:8000/v1"), {
@@ -111,30 +112,36 @@ Deno.test("factory: each provider gets its key from the environment through the 
       },
     );
   });
-  const vars = ["OPENAI_API_KEY", "ANTHROPIC_API_KEY"];
-  const saved = new Map(vars.map((k) => [k, Deno.env.get(k)]));
   const base = `http://127.0.0.1:${server.addr.port}`;
   try {
-    Deno.env.set("OPENAI_API_KEY", "sk-openai-env");
-    Deno.env.set("ANTHROPIC_API_KEY", "sk-anthropic-env");
-    const hi = [{ role: "user" as const, content: "hi" }];
-    await (await makeProvider(`openai:m@${base}/v1`)).generate(hi, []);
-    await (await makeProvider(`anthropic:claude-test@${base}`)).generate(hi, []).catch(() => {});
-    await new OpenAIProvider("m", base + "/v1", undefined).generate(hi, []);
-    const openai = seen.filter((r) => r.path.endsWith("/chat/completions"));
-    const anthropic = seen.filter((r) => !r.path.endsWith("/chat/completions"));
-    assertEquals(openai[0].auth, "Bearer sk-openai-env", "the OpenAI key, through the factory");
-    assertEquals(anthropic[0]?.xKey, "sk-anthropic-env", "the Anthropic key, through the factory");
-    assertEquals(
-      openai[1].auth,
-      "Bearer no-key-configured",
-      "a direct construction reads no environment",
-    );
+    // SERIALISED ACROSS THE RUN'S ISOLATES (`withEnvWindow`, 2026-10-17). `deno test --parallel` gives each
+    // test FILE its own ISOLATE and the ENVIRONMENT is the OS's, so a sibling's `Deno.env.set` of one of
+    // these names is what THIS process holds until that sibling restores it — and the assertions below are
+    // about the value that reached the WIRE, so a collision fails naming credentials. Two files that each
+    // save and restore in a `finally` are not synchronisation: two windows are not a lock. The window saves
+    // whatever the process had and puts it back (a value, or nothing).
+    await withEnvWindow(["OPENAI_API_KEY", "ANTHROPIC_API_KEY"], async () => {
+      Deno.env.set("OPENAI_API_KEY", "sk-openai-env");
+      Deno.env.set("ANTHROPIC_API_KEY", "sk-anthropic-env");
+      const hi = [{ role: "user" as const, content: "hi" }];
+      await (await makeProvider(`openai:m@${base}/v1`)).generate(hi, []);
+      await (await makeProvider(`anthropic:claude-test@${base}`)).generate(hi, []).catch(() => {});
+      await new OpenAIProvider("m", base + "/v1", undefined).generate(hi, []);
+      const openai = seen.filter((r) => r.path.endsWith("/chat/completions"));
+      const anthropic = seen.filter((r) => !r.path.endsWith("/chat/completions"));
+      assertEquals(openai[0].auth, "Bearer sk-openai-env", "the OpenAI key, through the factory");
+      assertEquals(
+        anthropic[0]?.xKey,
+        "sk-anthropic-env",
+        "the Anthropic key, through the factory",
+      );
+      assertEquals(
+        openai[1].auth,
+        "Bearer no-key-configured",
+        "a direct construction reads no environment",
+      );
+    });
   } finally {
-    for (const k of vars) {
-      const v = saved.get(k);
-      v === undefined ? Deno.env.delete(k) : Deno.env.set(k, v);
-    }
     await server.shutdown();
   }
 });

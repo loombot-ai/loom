@@ -15,6 +15,7 @@ import {
 } from "../loom/providers/keyvars.ts";
 import { clearProviderRegistry, parseConfig, registerProviders } from "../loom/providers/config.ts";
 import { inheritableEnv } from "../loom/repl/proc.ts";
+import { withEnvWindow } from "./fixtures/env_window.ts";
 
 /** Every `export const …KEY_VAR… = "NAME"` under `loom/providers/`, read out of the SOURCES: the point is to
  *  catch an adapter nobody told this test about. */
@@ -49,33 +50,31 @@ Deno.test("THE PROPERTY: the rule drops every KEY_VAR an adapter in this directo
   }
 });
 
-Deno.test("inheritableEnv drops every shape of key the rule names, and is a list rather than a wipe", () => {
+Deno.test("inheritableEnv drops every shape of key the rule names, and is a list rather than a wipe", async () => {
   // SET THEM HERE, so this is a statement about the rule rather than about what this machine exports. The
   // four shapes that matter: a vendor key a list could have known (the pattern), a vendor key NO list ever
   // knew (the pattern again - the case the list could not cover), a name of loom's own that is not
   // key-shaped (the prefix), and one a config entry named (the registered set).
+  //
+  // AND SET THEM INSIDE THE WINDOW (`withEnvWindow`, 2026-10-17), which is what makes that sentence true:
+  // `deno test --parallel` gives each test FILE its own ISOLATE and the ENVIRONMENT is the OS's, so a sibling
+  // that had one of these exported for its own two milliseconds used to decide whether this file wrote it at
+  // all. The window puts the process's own values back when it closes (a value, or nothing), so overwriting
+  // them here is not a hazard to a sibling: the two files are serialised rather than racing.
   const names = [
     "ANTHROPIC_API_KEY",
     "SILICONFLOW_API_KEY",
     "SOME_VENDOR_WE_NEVER_ENUMERATED" + API_KEY_SUFFIX,
     LOOM_NAMESPACE + "BRIDGE_TOKEN",
   ];
-  const added: string[] = [];
-  for (const name of names) {
-    if (!Deno.env.get(name)) {
-      Deno.env.set(name, "not-a-real-key");
-      added.push(name);
-    }
-  }
-  try {
+  await withEnvWindow(names, () => {
+    for (const name of names) Deno.env.set(name, "not-a-real-key");
     const env = inheritableEnv();
     for (const name of names) {
       assert(!(name in env), name + " would reach a process the agent starts");
     }
     assert("PATH" in env, "the scrub took the environment with it");
-  } finally {
-    for (const name of added) Deno.env.delete(name);
-  }
+  });
 });
 
 Deno.test("every adapter variable the config falls back to is scrubbed", () => {

@@ -14,6 +14,7 @@
  */
 
 import { converseFrame, sseFrame } from "./fake_streams.ts";
+import { takeEnvWindow } from "./env_window.ts";
 
 // deno-lint-ignore no-explicit-any -- decoded JSON request bodies.
 type Json = any;
@@ -243,91 +244,13 @@ export function fakeConverse(
  *
  * The cost is that these five files' AWS tests no longer overlap each other. They overlapped badly
  * anyway: serialised is FASTER than the retry storms racing produced.
+ *
+ * **THE IMPLEMENTATION IS `tests/fixtures/env_window.ts`** (2026-10-17): the same ONE DIRECTORY, created
+ * atomically and named for the PROCESS, that this file measured on 2026-10-09 — lifted there because a
+ * second variable family needed the same exclusion and two implementations would drift. The resource name
+ * is `aws`, so the lock is still `$TMPDIR/loom-aws-window-<pid>`; the chain below is still this file's own.
  */
 let awsEnvWindow: Promise<unknown> = Promise.resolve();
-
-/**
- * The window lock: ONE DIRECTORY, created atomically, named for the PROCESS.
- *
- * `Deno.mkdirSync` either creates it or throws `AlreadyExists`, with no moment in between, so exactly one
- * isolate wins — and every isolate of the run resolves this same path, because `TMPDIR` belongs to the OS
- * and not to the isolate.
- */
-const LOCK_ROOT = (Deno.env.get("TMPDIR") ?? "/tmp").replace(/\/+$/, "");
-const LOCK_DIR = LOCK_ROOT + "/loom-aws-window-" + Deno.pid;
-const LOCK_OWNER = LOCK_DIR + "/owner";
-
-/** How often a HELD window says it is alive, and how long silence may last before the lock is abandoned. */
-const BEAT_MS = 5_000;
-const STALE_MS = 60_000;
-
-/** A waiter sleeps this long between tries. A window is one test body (seconds); this is not a spin. */
-const POLL_MS = 10;
-
-/** This isolate's claim on the lock it took, so a release can tell its own from a successor's. */
-const LOCK_TOKEN = crypto.randomUUID();
-
-function ageOfLock(): number | undefined {
-  for (const p of [LOCK_OWNER, LOCK_DIR]) {
-    try {
-      const mtime = Deno.statSync(p).mtime;
-      if (mtime) return Date.now() - mtime.getTime();
-    } catch { /* not written yet, or gone */ }
-  }
-  return undefined;
-}
-
-/**
- * Take the window, waiting for whoever holds it. Returns the release.
- *
- * A holder that DIED mid-test (a cancelled module, a killed worker) is the one way this could hang, and the
- * heartbeat is what makes silence mean dead: a live window rewrites the timestamp every `BEAT_MS` however
- * long it runs, so `STALE_MS` of silence is the ABSENCE of a holder and not a slow one. Breaking it is a
- * RENAME — atomic, so exactly one waiter wins, and the name it takes becomes its own; a live-but-starved
- * owner that releases later cannot remove the new holder's lock, because release checks the token.
- */
-async function takeWindow(): Promise<() => void> {
-  try {
-    Deno.mkdirSync(LOCK_ROOT, { recursive: true });
-  } catch { /* the parent exists in every case that matters: the mkdir below is the lock */ }
-  for (;;) {
-    try {
-      Deno.mkdirSync(LOCK_DIR);
-      break;
-    } catch (e) {
-      if (!(e instanceof Deno.errors.AlreadyExists)) throw e;
-      const age = ageOfLock();
-      if (age !== undefined && age > STALE_MS) {
-        const aside = LOCK_DIR + ".abandoned-" + Date.now();
-        try {
-          Deno.renameSync(LOCK_DIR, aside);
-        } catch { /* another waiter broke it first, which is the same outcome */ }
-        console.warn(
-          "withFakeAws: a window lock was " + Math.round(age / 1000) + "s silent (" + aside +
-            ") — its holder died without releasing it; taking it",
-        );
-        continue;
-      }
-      await new Promise((r) => setTimeout(r, POLL_MS));
-    }
-  }
-  try {
-    Deno.writeTextFileSync(LOCK_OWNER, LOCK_TOKEN);
-  } catch { /* exclusion is the DIRECTORY; the token is only how a release knows its own */ }
-  const beat = setInterval(() => {
-    try {
-      Deno.writeTextFileSync(LOCK_OWNER, LOCK_TOKEN);
-    } catch { /* broken under us; release() will find out */ }
-  }, BEAT_MS);
-  return () => {
-    clearInterval(beat);
-    try {
-      if (Deno.readTextFileSync(LOCK_OWNER) === LOCK_TOKEN) {
-        Deno.removeSync(LOCK_DIR, { recursive: true });
-      }
-    } catch { /* already broken, or not ours: nothing to release */ }
-  };
-}
 
 /**
  * Every AWS variable a test in this repo has ever needed to control, so the window CLEARS all of them.
@@ -422,7 +345,7 @@ async function withFakeAwsNow<T>(
   extra: Record<string, string | undefined>,
 ): Promise<T> {
   // The lock FIRST: from here until `release()` no other isolate of this process swaps the AWS env.
-  const release = await takeWindow();
+  const release = await takeEnvWindow("aws", "withFakeAws");
   // The union of the defaults and whatever `extra` names, so a variable the caller introduces is restored
   // too — an override that leaked out of its own window would be the bug this helper exists to prevent.
   const keys = [...new Set([...AWS_KEYS, ...Object.keys(extra)])];

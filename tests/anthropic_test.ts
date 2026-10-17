@@ -29,6 +29,7 @@ import { assembleConverse, toConverse } from "../loom/providers/bedrock.ts";
 import { ANTHROPIC_LIMITS } from "../loom/providers/attachment_limits.ts";
 import { cachePositions, cacheTtls, lastAssistantIndex } from "../loom/providers/cache_points.ts";
 import { makeProvider, splitAnthropicSpec } from "../loom/providers/factory.ts";
+import { withEnvWindow } from "./fixtures/env_window.ts";
 import { type Culprit, ProviderRejection } from "../loom/providers/rejection.ts";
 import { RETRY_AFTER_MAX_MS, retryAfterMs } from "../loom/providers/retry.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
@@ -814,8 +815,11 @@ Deno.test("auth: a 401 names ANTHROPIC_API_KEY and is not retried", async () => 
 });
 
 Deno.test("factory: anthropic:MODEL needs ANTHROPIC_API_KEY before any request; @URL (a proxy) does not; the key is sent", async () => {
-  const saved = Deno.env.get("ANTHROPIC_API_KEY");
-  try {
+  // SERIALISED ACROSS THE RUN'S ISOLATES (`withEnvWindow`, 2026-10-17). This window DELETES ANTHROPIC_API_KEY
+  // and later sets it, while `tests/factory_test.ts` asserts on the WIRE that the key IT set is the one the
+  // request carried and `tests/provider_keys_test.ts` writes the same name. Saving and restoring is not
+  // synchronisation: a window over a variable other files read is exactly what needs the lock.
+  await withEnvWindow(["ANTHROPIC_API_KEY"], async () => {
     Deno.env.delete("ANTHROPIC_API_KEY");
     const e = await assertRejects(() => makeProvider("anthropic:claude-opus-4-1"), UsageError);
     assertStringIncludes(e.message, "ANTHROPIC_API_KEY is not set");
@@ -830,10 +834,7 @@ Deno.test("factory: anthropic:MODEL needs ANTHROPIC_API_KEY before any request; 
     const p = await makeProvider("anthropic:claude-opus-4-1") as AnthropicProvider;
     assertEquals(p.url, "https://api.anthropic.com/v1/messages");
     assertEquals(p.model, "claude-opus-4-1");
-  } finally {
-    if (saved === undefined) Deno.env.delete("ANTHROPIC_API_KEY");
-    else Deno.env.set("ANTHROPIC_API_KEY", saved);
-  }
+  });
   assertEquals(splitAnthropicSpec("m"), { model: "m", baseUrl: "" });
   assertEquals(splitAnthropicSpec("m@https://u:p@h/x"), { model: "m", baseUrl: "https://u:p@h/x" });
   assertEquals(
