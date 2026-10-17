@@ -32,7 +32,7 @@ import {
 } from "../peer.ts";
 import { PeerHttp, toResponse, type TunnelRequest, type TunnelResponse } from "../peer_http.ts";
 import { browserAead, browserDeviceIdOfKey, browserKeyFromTranscript } from "../peer_crypto.ts";
-import { CLIENT_SOCKET_PATH } from "../worker/routing.ts";
+import { CLIENT_SOCKET_PATH } from "../protocol.ts";
 
 /** Where the client dials, given the origin it was served from: its OWN name, so the handshake is same-origin. */
 export function clientSocketUrl(origin: string): string {

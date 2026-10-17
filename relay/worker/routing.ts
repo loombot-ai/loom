@@ -150,7 +150,14 @@ const SESSION_SOCKET = /^\/a\/[^/]+\/ws$/;
  * know whether or not it is looking at that app. Nor is it a session's own socket (`SESSION_SOCKET` below),
  * which is one page's view of one session.
  */
-export const CLIENT_SOCKET_PATH = "/client/ws";
+// MOVED TO `relay/protocol.ts` (2026-10-17): a CLIENT's transport needs this address, and a client may not
+// import the edge Worker's routing. Re-exported here so every name that already says `routing.ts` keeps working.
+// MOVED TO `relay/protocol.ts` (2026-10-17): a CLIENT's transport needs this address, and a client may not
+// import the edge Worker's routing. IMPORTED and re-exported - the function below uses it as a local name,
+// and an `export {} from` alone is a re-export that binds nothing here (which is how this broke the
+// Worker's type check the first time).
+import { CLIENT_SOCKET_PATH } from "../protocol.ts";
+export { CLIENT_SOCKET_PATH };
 
 /**
  * IS THIS A PATH A CLIENT LEASE PAYS FOR? The class the owner narrowed the second reading to, and the ONE
