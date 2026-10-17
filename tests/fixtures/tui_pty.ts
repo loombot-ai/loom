@@ -31,6 +31,8 @@ type Emulator = {
     active: {
       type: string;
       getLine(y: number): { translateToString(trimRight?: boolean): string } | undefined;
+      /** Where the SCREEN starts in that buffer: `getLine(0)` is its OLDEST scrollback line. */
+      viewportY: number;
     };
   };
 };
@@ -315,12 +317,24 @@ export class Pty {
     return out;
   }
 
-  /** The rows the screen holds — trailing blanks off, exactly as pyte's `display` was read. */
+  /**
+   * The rows the SCREEN holds — trailing blanks off, exactly as pyte's `display` was read.
+   *
+   * `getLine` indexes the whole buffer from its OLDEST line, scrollback included: the screen is the
+   * window that starts at `viewportY`, and pyte's `display`, which this replaces, WAS the visible
+   * screen. Reading from 0 reports a window `viewportY` lines too OLD as soon as anything scrolls,
+   * and a tall redraw at the bottom of the screen scrolls all by itself — which is what `fg` with a
+   * multi-line draft does, so the rows the caller is looking for were pushed below the last row.
+   */
   async rows(): Promise<string[]> {
     await this.#settle();
     const buffer = this.#term.buffer.active;
+    // `baseY` is the same number here: a headless terminal's viewport sits at the bottom.
+    const top = buffer.viewportY;
     const out: string[] = [];
-    for (let y = 0; y < this.#rows; y++) out.push(buffer.getLine(y)?.translateToString(true) ?? "");
+    for (let y = 0; y < this.#rows; y++) {
+      out.push(buffer.getLine(top + y)?.translateToString(true) ?? "");
+    }
     return out;
   }
 
