@@ -1,7 +1,7 @@
 {
   "what": "a frozen snapshot of the loombot home page (a loom app) as a deployable static site",
   "generated_by": "landing/build.ts  (deno run -A landing/build.ts)",
-  "generated_at": "2026-10-16T05:55:05.965Z",
+  "generated_at": "2026-10-17T06:43:48.546Z",
   "do_not_edit": "dist/ is generated. Edit the app, then re-run the script. Content belongs to the app's agent.",
   "app_dir": "~/Workspace/loombot-ai/loom-hq/apps/loombot-homepage",
   "app_page_url_shape": "https://<host>/a/<ws>/app/loombot-homepage@homepage/",
@@ -10,8 +10,8 @@
     "inserted_line": null,
     "pages": [],
     "note": "the app names an apple-touch-icon on every page of its own, so this snapshot inserted nothing: every page in dist is byte-identical to the app's",
-    "app_index_sha256": "75a4f6064cc9a66f48aff22cdcf8ac361ac981775177343cf4d68aaa001317c0",
-    "dist_index_sha256": "75a4f6064cc9a66f48aff22cdcf8ac361ac981775177343cf4d68aaa001317c0"
+    "app_index_sha256": "45676fec3e2a01754a1f16d7c016724b137c4e33dd0166c51761df589f49d1e9",
+    "dist_index_sha256": "45676fec3e2a01754a1f16d7c016724b137c4e33dd0166c51761df589f49d1e9"
   },
   "icons": {
     "mark": "icons/loombot.svg",
@@ -37,10 +37,10 @@
   },
   "theme": {
     "source": "http://127.0.0.1:7777/theme.css",
-    "sha256": "a8a86340e2978e8bfa96e3c128d60c6067655254ce293d2973f304710db247a7",
-    "bytes": 7492,
+    "sha256": "8b3e899bd7297c4fdfc5036f0864c93022bb14c0a058aed14d8b870aea386eb9",
+    "bytes": 8020,
     "repo_theme_sha256": "8b3e899bd7297c4fdfc5036f0864c93022bb14c0a058aed14d8b870aea386eb9",
-    "note": "WARNING: the running daemon's /theme.css DIFFERS from this checkout's loomd/theme.ts"
+    "note": "live daemon and loomd/theme.ts agree byte for byte"
   },
   "skipped_refs": [
     "#get-started",
@@ -57,8 +57,8 @@
   "files": [
     {
       "path": "app.js",
-      "bytes": 3953,
-      "sha256": "b019320bb2ddf67a76fc595861b812e0b56390c2c87fc9cb05848566265b78b8"
+      "bytes": 4221,
+      "sha256": "42a1bf278cf4d371ab6be8707efe2879e932787637f10de18bff1df109147014"
     },
     {
       "path": "apple-touch-icon.png",
@@ -72,13 +72,13 @@
     },
     {
       "path": "icons/loombot.svg",
-      "bytes": 1765,
-      "sha256": "1c342ebefbe1b4cae284661f0dfd296e2a36cb92e9580d8e654c916aa88ed595"
+      "bytes": 1795,
+      "sha256": "241e8d24fdc8853d6286c571b86676c216bfe58104bc04074c0a48fa90ef12bb"
     },
     {
       "path": "index.html",
-      "bytes": 19860,
-      "sha256": "75a4f6064cc9a66f48aff22cdcf8ac361ac981775177343cf4d68aaa001317c0"
+      "bytes": 19890,
+      "sha256": "45676fec3e2a01754a1f16d7c016724b137c4e33dd0166c51761df589f49d1e9"
     },
     {
       "path": "page.css",
@@ -87,13 +87,13 @@
     },
     {
       "path": "theme.css",
-      "bytes": 7492,
-      "sha256": "a8a86340e2978e8bfa96e3c128d60c6067655254ce293d2973f304710db247a7"
+      "bytes": 8020,
+      "sha256": "8b3e899bd7297c4fdfc5036f0864c93022bb14c0a058aed14d8b870aea386eb9"
     },
     {
       "path": "zh.html",
-      "bytes": 8273,
-      "sha256": "e820c77b4d2ac588a9d98ab02273e34dc6e9d33d0ca7ce1652dab0e1d5638d42"
+      "bytes": 8345,
+      "sha256": "14d2417bc3d720fa227777027f928617632aa361f65bf21eeb56c1f554751765"
     }
   ]
 }

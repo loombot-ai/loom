@@ -380,10 +380,13 @@ export function resolveLoomDir(loomDir: unknown, parent: string, granted: string
  * The help text used to restate each as a literal, which is a second source of truth for a number a
  * reader will trust — and nothing checked the two agreed. `main.ts` interpolates these instead.
  */
-export const DEFAULT_MAX_PROCESSES = 64; // 24 until 2026-10-09, Xiaohu's call: the number is the AGENTS'
-// OWN quota rather than this host's capacity (the long note at `procBudget` below), so what it decides is
-// how much concurrency an agent may CHOOSE. 24 was reached the first day three sub-agents and their repls
-// ran together — the budget, not the machine, was what refused the next one.
+export const DEFAULT_MAX_PROCESSES = 32; // 24 until 2026-10-09, 64 until 2026-10-17, Xiaohu's calls: the
+// number is the AGENTS' OWN quota rather than this host's capacity (the long note at `procBudget` below), so
+// what it decides is how much concurrency an agent may CHOOSE. 24 was reached the first day three sub-agents
+// and their repls ran together — the budget, not the machine, was what refused the next one. And 64 came
+// back down to 32 on 2026-10-17 for the opposite reason: so many slots let an agent leave twenty sub-agents
+// IDLE rather than stop them, because nothing forced the choice. A quota large enough that nobody spends it
+// is not generous, it is unspent attention — and `idle` is not `done`: a finished worker still holds a slot.
 /**
  * The two products loom is, under ONE pair of names.
  *
