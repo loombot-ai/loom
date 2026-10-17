@@ -13,16 +13,28 @@
  * passes, on THIS machine, with no fixture.
  */
 import { assert, assertEquals } from "@std/assert";
+import { fromFileUrl } from "@std/path";
 import { checkDisk, DEFAULT_MIN_FREE_MB, freeMb, minFreeMb } from "../tools/disk_gate.ts";
 
+/**
+ * A real directory on THIS volume, spelled from this file's own URL rather than read from the process.
+ *
+ * The process cwd is shared by every test FILE (`deno test --parallel` is ONE process with one isolate
+ * per file), so a sibling that moved it decided which volume these tests measured — and once it DELETED
+ * the directory it moved into, reading the cwd itself threw. MEASURED 2026-10-17, before this: with a
+ * neighbour holding a deleted cwd, four of the five tests in this file failed, one of them inside the
+ * read. // `Deno.cwd()`
+ */
+const HERE = fromFileUrl(new URL(".", import.meta.url));
+
 Deno.test("freeMb reads THIS filesystem, from the path it is handed", async () => {
-  const mb = await freeMb(Deno.cwd());
-  assert(mb > 0, "df -kP said " + mb + " MiB free at " + Deno.cwd());
+  const mb = await freeMb(HERE);
+  assert(mb > 0, "df -kP said " + mb + " MiB free at " + HERE);
   assert(mb < 1 << 28, "df -kP said " + mb + " MiB, which is 256 GiB: that is not a reading");
 });
 
 Deno.test("a threshold the disk cannot meet is REFUSED, in ONE line, naming the DISK", async () => {
-  const verdict = await checkDisk([Deno.cwd()], 1 << 30); // 1 TiB: no volume on a laptop has that.
+  const verdict = await checkDisk([HERE], 1 << 30); // 1 TiB: no volume on a laptop has that.
   assertEquals(verdict.ok, false);
   assertEquals(
     verdict.line.split("\n").length,
@@ -46,7 +58,7 @@ Deno.test("a threshold the disk cannot meet is REFUSED, in ONE line, naming the 
 });
 
 Deno.test("a threshold it can meet passes, in the same one-line shape", async () => {
-  const verdict = await checkDisk([Deno.cwd()], 1);
+  const verdict = await checkDisk([HERE], 1);
   assertEquals(verdict.ok, true);
   assert(verdict.line.startsWith("disk: "), verdict.line);
   assert(verdict.line.endsWith("ok"), verdict.line);
@@ -56,7 +68,7 @@ Deno.test("a threshold it can meet passes, in the same one-line shape", async ()
 Deno.test("the worst volume decides: one full volume is enough to refuse", async () => {
   // Both paths here are real and on the same volume, so the verdict is the real one; what is asserted is
   // that a LIST is judged by its worst member rather than its first.
-  const verdict = await checkDisk([Deno.cwd(), "/"], 1 << 30);
+  const verdict = await checkDisk([HERE, "/"], 1 << 30);
   assertEquals(verdict.ok, false);
   assert(/free at (\S+)/.test(verdict.line), verdict.line);
 });
