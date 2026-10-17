@@ -83,17 +83,17 @@ const MACHINE_LEASE = await signLease(LEASE_KEY.jwk, {
 });
 /**
  * THE PHONE'S OWN CREDENTIAL, and the whole point of this rig: signed by the SAME key under `loom-client.`,
- * naming one device and this one phone - and the phone holds NO device key at all. It is deliberately SHORT
- * (seconds, so the rig does not wait minutes for the part of the design that is about expiry) because a phone
- * renews itself: "kick this phone" is the account not renewing it, and the statement in its hand running out.
+ * and the phone holds NO device key at all. THE STATEMENT NO LONGER NAMES THE PHONE: `clientId` was deleted
+ * from the format (2026-10-17) because nothing on the relay read it, so what a phone is ENTITLED to and what
+ * has to be REVOKED are both the expiry - the account stops renewing and the lease in the phone's hand runs
+ * out. It is deliberately SHORT (seconds, so the rig does not wait minutes for that part of the design)
+ * because a phone renews itself.
  */
-const CLIENT_ID = "cl_rig_" + ID.slice(0, 8);
 async function phoneLease(ms: number): Promise<string> {
   return await signClientLease(LEASE_KEY.jwk, {
     account: "rig",
     deviceId: ID,
     exp: Date.now() + ms,
-    clientId: CLIENT_ID,
   });
 }
 const RELAY_URL = "ws://127.0.0.1:" + RELAY_PORT + "/d/" + ID;
@@ -433,7 +433,7 @@ try {
     line(
       "  the phone's way in is the account page's \"Use on this device\" button: this rig has no account,",
     );
-    line("  so the credential it would hand over is the one this run signed (" + CLIENT_ID + ").");
+    line("  so the credential it would hand over is the one this run signed.");
     line("  and the page's origin for the door: http://" + NAME);
     line("  kill by pid when done: " + [...started].join(" "));
   } else {

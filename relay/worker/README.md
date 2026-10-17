@@ -52,7 +52,7 @@ Seven decisions, all made before an object exists, and each cheap and silent abo
 5. **A handshake on one of the client's paths wants ITS OWN credential, a client lease, and a 403 is ONE
    answer** - missing, mis-signed, for another device, expired, and a path outside the class are the same
    body (`this phone has no client lease for this device`). A revoked phone is refused by EXPIRY and not by a
-   lookup: the account stops renewing the `clientId`, so the lease in its hand runs out.
+   lookup: the account stops renewing the phone, so the lease in its hand runs out.
 6. **The routing lookup:** `idFromName(deviceId)` is the whole routing table.
 7. **The handshake is handed to the object**, which echoes only `loom-relay.2`. The token is never sent back.
 

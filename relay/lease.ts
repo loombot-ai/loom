@@ -11,6 +11,10 @@
 //   wire    = loom-lease.v1.<base64url(payload bytes)>.<base64url(64-byte signature)>
 //   payload = {"v":"v1","account":"...","deviceId":"<32 hex>","exp":<ms since epoch>}
 //
+// THE PHONE'S LEASE IS THESE SAME BYTES UNDER ANOTHER PREFIX (`loom-client.`): one statement, two
+// entitlements. It carried a fourth field, `clientId`, until 2026-10-17 - `ClientLease` below records what
+// that field was, why nothing read it, and the one-release transition that takes it away.
+//
 // THE DELIVERED BYTES ARE THE SIGNED BYTES. The signature is over the payload EXACTLY as it travels, so there is
 // no canonicalisation rule to get wrong and no second way to write the same statement. `leasePayload` below is
 // the writer both sides share; ITS FIELD ORDER IS PART OF THE FORMAT (the pinned vector in `tests/relay_lease_test.ts`
@@ -51,17 +55,21 @@ export interface Lease {
   exp: number;
 }
 /**
- * WHAT A PHONE'S LEASE SAYS: the account, the device and the expiry a machine's lease says, plus the id the
- * ACCOUNT made up for this one phone. `clientId` exists for exactly one act - revoking this phone and leaving
- * the machine alone - and it is the account that remembers the revocation: the relay stays a verifier with no
- * registry, so a lease whose `clientId` was revoked is simply never renewed.
+ * WHAT A PHONE'S LEASE SAYS: THE SAME THREE FACTS AS A MACHINE'S, AND NOW NOTHING ELSE.
+ *
+ * `clientId` WAS THE FOURTH FIELD, AND IT IS GONE (2026-10-17). It was the ACCOUNT'S own name for one phone
+ * - minted when that phone was paired, shown in the account's device list, named by its kick route - and the
+ * account still keeps it there. What it never had was a READER THAT DECIDED ANYTHING: the relay checks the
+ * signature, the device and the expiry, and no line of the edge ever looked at the id, so the signed copy was
+ * a second home for a name with no second use. The owner's ruling: the default is to delete, because a field
+ * nobody reads is complexity with a cost and no benefit.
+ *
+ * THE TRANSITION IS ONE RELEASE WIDE, AND IT IS A REFUSAL RATHER THAN A TOLERANCE. `parseClientLease` below
+ * refuses a payload that still carries `clientId`, so an account that has not been updated is a phone that
+ * cannot dial rather than a field kept forever. A lease is MINUTES long (the account's `CLIENT_LEASE_MS`), so
+ * what the window costs is ONE LEASE: the account's writer ships in the same release and no phone outlives it.
  */
-export interface ClientLease {
-  account: string;
-  deviceId: string;
-  exp: number;
-  clientId: string;
-}
+export type ClientLease = Lease;
 
 /** THE WRITER BOTH SIDES SHARE. Field order is the format - see the banner. */
 export function leasePayload(lease: Lease): Uint8Array<ArrayBuffer> {
@@ -70,20 +78,6 @@ export function leasePayload(lease: Lease): Uint8Array<ArrayBuffer> {
     account: lease.account,
     deviceId: lease.deviceId,
     exp: lease.exp,
-  }));
-}
-/**
- * THE WRITER FOR A PHONE'S LEASE. The same rule as above and the same version: the field order here is part
- * of the format too (a pinned vector in `tests/relay_lease_test.ts` holds it), and `clientId` is LAST because
- * the four shared semantics come first and the one extra field is appended rather than woven in.
- */
-export function clientPayload(lease: ClientLease): Uint8Array<ArrayBuffer> {
-  return new TextEncoder().encode(JSON.stringify({
-    v: LEASE_VERSION,
-    account: lease.account,
-    deviceId: lease.deviceId,
-    exp: lease.exp,
-    clientId: lease.clientId,
   }));
 }
 
@@ -165,20 +159,21 @@ export function parseLease(wire: string | null | undefined):
 }
 
 /**
- * A PHONE'S LEASE as it arrived, or null. `clientId` must be there and must not be empty: it is what the
- * account revokes and what its device list shows a phone by, so a client lease without one is a phone nobody
- * could turn off - refused HERE, at the reader, rather than trusted to the issuer.
+ * A PHONE'S LEASE as it arrived, or null. THE PREFIX IS THE ONLY DIFFERENCE from a machine's lease now, and
+ * the second way to be null is the TRANSITION: a payload that still carries `clientId` is refused HERE, at the
+ * reader, for one release (`ClientLease` above says what the field was and how long the window is). The
+ * refusal lives at the reader rather than being left to the issuer because the issuer is the ACCOUNT, in
+ * another repository: this is the only half of the transition the relay itself can hold.
  */
 export function parseClientLease(wire: string | null | undefined):
   | { payload: Uint8Array<ArrayBuffer>; signature: Uint8Array<ArrayBuffer>; fields: ClientLease }
   | null {
   const split = splitWire(wire, CLIENT_PREFIX);
   if (!split) return null;
-  const common = commonFields(split.fields);
-  if (!common) return null;
-  const clientId = split.fields.clientId;
-  if (typeof clientId !== "string" || clientId.length === 0) return null;
-  return { payload: split.payload, signature: split.signature, fields: { ...common, clientId } };
+  const fields = commonFields(split.fields);
+  if (!fields) return null;
+  if (split.fields.clientId !== undefined) return null;
+  return { payload: split.payload, signature: split.signature, fields };
 }
 /** One imported key per distinct value, so a connection does not pay an import every time. */
 const keys = new Map<string, Promise<CryptoKey | null>>();

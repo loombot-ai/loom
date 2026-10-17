@@ -114,14 +114,13 @@ const MAIN_LEASE = MAIN.protocols[MAIN.protocols.length - 1];
  */
 async function clientProtocols(
   deviceId: string,
-  opts: { exp?: number; clientId?: string } = {},
+  opts: { exp?: number } = {},
 ): Promise<string[]> {
   return clientLeaseProtocols(
     await signClientLease(LEASE_KEY.jwk, {
       account: "rig",
       deviceId,
       exp: opts.exp ?? Date.now() + 3_600_000,
-      clientId: opts.clientId ?? "cl_rig_" + deviceId.slice(0, 8),
     }),
   );
 }
@@ -248,7 +247,6 @@ try {
     account: "rig",
     deviceId: ID,
     exp: Date.now() + 3_600_000,
-    clientId: "cl_rig_forged",
   });
   const refusals: { door: string; what: string; got: Raw }[] = [];
   for (
@@ -295,7 +293,7 @@ try {
         "a client lease that has RUN OUT",
         ID,
         "/panel",
-        (await clientProtocols(ID, { exp: Date.now() - 1000, clientId: "cl_rig_expired" })).join(
+        (await clientProtocols(ID, { exp: Date.now() - 1000 })).join(
           ", ",
         ),
       ],
@@ -311,7 +309,7 @@ try {
         "a client lease for ANOTHER DEVICE",
         ID,
         "/panel",
-        (await clientProtocols(OTHER.id, { clientId: "cl_rig_elsewhere" })).join(", "),
+        (await clientProtocols(OTHER.id, {})).join(", "),
       ],
       [
         "client",
@@ -637,7 +635,7 @@ try {
   const ninth = await rawHandshake(
     crowded,
     "/panel",
-    (await clientProtocols(crowded, { clientId: "cl_rig_ninth" })).join(", "),
+    (await clientProtocols(crowded, {})).join(", "),
   );
   check(
     "the ninth browser is refused (503), and the device is undisturbed",

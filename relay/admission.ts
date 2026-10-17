@@ -111,13 +111,13 @@ export function admissionProtocols(token: string, lease?: string | null): string
  * THE CLIENT'S DOOR: the wire and ITS OWN client lease, and no token at all - because a client does not hold
  * the device key, which is the whole point of the split. The relay reads the `loom-client.` prefix on every
  * path but `/device` (`relay/worker/index.ts`), so this list is what admits a client and what entitles it, in
- * one statement that names a device, an expiry and the client itself.
+ * one statement that names a device and an expiry.
  *
  * TWO ENTITLEMENTS, ONE STATEMENT, and this is the file where the owner's decision is written down: the
  * sentence a client lease carries means BOTH an account may relay from this device until this instant - the
  * tunnel a client holds down `/panel`, one of the device's eight browser slots - AND it may open a socket on
  * this device - a session's own socket. THE COUNT OF CREDENTIALS DOES NOT MOVE: one signature, one expiry,
- * one `clientId`, and ONE check, `verifyClientLease`, for every path a client has. Both readings are that
+ * one statement, and ONE check, `verifyClientLease`, for every path a client has. Both readings are that
  * same decision, and what makes them true is not a sentence but the arms: `tests/relay_worker_test.ts` dials
  * the panel, a socket and a path OUTSIDE the class with the same seven credentials, and `relay/peer/dev_check.ts`
  * dials the same three on a raw handshake against real workerd.

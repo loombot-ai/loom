@@ -62,7 +62,6 @@ const CLIENT_LEASE_FOR_THE_FIXTURE = await signClientLease(LEASE_JWK, {
   account: "test",
   deviceId: FIXTURE_ID,
   exp: Date.now() + 86_400_000,
-  clientId: "cl_mux_fixture",
 });
 
 interface Ends {

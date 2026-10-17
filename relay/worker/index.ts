@@ -297,8 +297,9 @@ export default {
     // refused for every credential on the third. `relay/peer/dev_check.ts` dials the same three against real
     // workerd - the panel and the socket 101 on a live lease, `/stop` 403 even with one.
     //
-    // A REVOKED PHONE IS REFUSED BY EXPIRY AND NOT BY A LOOKUP: the account stops renewing the `clientId`,
-    // so the lease in the phone's hand runs out - minutes later - and this line is what it meets.
+    // A REVOKED PHONE IS REFUSED BY EXPIRY AND NOT BY A LOOKUP: the account stops renewing THIS PHONE, so
+    // the lease in its hand runs out - minutes later - and this line is what it meets. NOTHING HERE NAMES
+    // WHICH PHONE IT IS, and nothing needs to: `clientId` was deleted from the format (2026-10-17).
     if (
       !await verifyClientLease(
         env.LEASE_PUBLIC_KEY,

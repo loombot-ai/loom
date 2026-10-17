@@ -4,7 +4,9 @@
 // and the machine's lease - and it proved itself to the relay by deriving the same admission token the machine
 // derives. The account page hands it something else: a ONE-TIME TICKET on a link, which this module exchanges
 // for a CLIENT lease that names the
-// device, an expiry MINUTES away and this phone's own `clientId`. The device key is not in any of it, and the
+// device and an expiry MINUTES away, plus this phone's own `clientId` - which the ACCOUNT keeps as the name of
+// this phone and the signed lease no longer carries (it was deleted from the format, 2026-10-17). The device
+// key is not in any of it, and the
 // phone never needs it: it dials with `clientLeaseProtocols(lease)` and pins the device BY ID (a hash of the
 // key, which is what `deviceId` is).
 //

@@ -73,7 +73,6 @@ async function leaseFor(): Promise<string> {
     account: "rig",
     deviceId: ADMISSION.id,
     exp: Date.now() + 3_600_000,
-    clientId: "cl_rig_client",
   });
 }
 

@@ -244,7 +244,7 @@ Deno.test("page: THE ONE ACTION IS POST /sessions, and the row it makes arrives 
 });
 
 Deno.test("page: 1.6's WORKED EXAMPLE: a lease that ran out while the page was closed takes the action away", async () => {
-  const rig = await bootPage({ lease: liveLease("one-tab") });
+  const rig = await bootPage({ lease: liveLease() });
   try {
     await online(rig);
     assertEquals(
@@ -257,7 +257,7 @@ Deno.test("page: 1.6's WORKED EXAMPLE: a lease that ran out while the page was c
     // `exp` has passed, because the account renews what it still believes in and simply stops renewing what it
     // has revoked. THERE IS NO MESSAGE AND NO LOOKUP: the next reconnect finds it in the credential the page is
     // already holding.
-    rig.storage.set("loom.client.lease", spentLease("one-tab"));
+    rig.storage.set("loom.client.lease", spentLease());
     assert(await rig.until(() => rig.machine.accepted >= 2), "the page never reconnected");
     assert(await rig.until(() => rig.asked().length >= 4), "the reconnect took no snapshot");
     // THE SCREEN IS THE SNAPSHOT DRAWN, so the banner appears when the reconnect's round lands rather than when
@@ -280,13 +280,13 @@ Deno.test("page: 1.6's WORKED EXAMPLE: a lease that ran out while the page was c
 Deno.test("page: THE ENTITLEMENT IS THE CREDENTIAL, NOT A FIELD: the same snapshots, two different answers", async () => {
   // THIS IS THE SHAPE 1.6 FORCED, AND THIS TEST IS WHY IT CANNOT QUIETLY COME BACK: not one answer from the
   // machine changes between the two halves, and the page's verdict does.
-  const rig = await bootPage({ lease: liveLease("one-tab") });
+  const rig = await bootPage({ lease: liveLease() });
   try {
     await online(rig);
     assertEquals(rig.node("lease").hidden, true);
     assertEquals(rig.node("start").disabled, false);
     // THE CREDENTIAL GOES, THE STATE DOES NOT.
-    rig.storage.set("loom.client.lease", spentLease("one-tab"));
+    rig.storage.set("loom.client.lease", spentLease());
     rig.machine.addSession("something happened");
     rig.machine.tell({ event: "sessions" });
     assert(await rig.until(() => rig.node("sessions").children.length === 1, 2_000));
@@ -298,7 +298,7 @@ Deno.test("page: THE ENTITLEMENT IS THE CREDENTIAL, NOT A FIELD: the same snapsh
 });
 
 Deno.test("page: THE LEASE RIDES THE HANDSHAKE, and a browser holding the wrong thing dials nothing", async () => {
-  const held = clientLease({ exp: Date.now() + 15 * 60 * 1000, clientId: "one-tab" });
+  const held = clientLease({ exp: Date.now() + 15 * 60 * 1000 });
   const rig = await bootPage({ lease: held });
   try {
     await online(rig);

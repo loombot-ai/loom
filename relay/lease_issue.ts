@@ -28,7 +28,6 @@
 import {
   CLIENT_PREFIX,
   type ClientLease,
-  clientPayload,
   type Lease,
   LEASE_PREFIX,
   LEASE_VERSION,
@@ -61,13 +60,14 @@ export async function signLease(privateJwk: JsonWebKey, lease: Lease): Promise<s
 }
 
 /**
- * SIGN ONE PHONE'S STATEMENT. The same key, the same primitive and the same three-part shape as above - only
- * the prefix and the payload writer differ, so a deployment cannot end up with two signing rules that drift
- * apart. The account calls this one for the lease a phone is handed; a revoked phone is simply not renewed.
+ * SIGN ONE PHONE'S STATEMENT. The same key, the same primitive, the same three-part shape and NOW THE SAME
+ * PAYLOAD WRITER as above - only the prefix differs, so a deployment cannot end up with two signing rules
+ * that drift apart. The account calls this one for the lease a phone is handed; a revoked phone is simply
+ * not renewed.
  */
 export async function signClientLease(privateJwk: JsonWebKey, lease: ClientLease): Promise<string> {
   const key = await crypto.subtle.importKey("jwk", privateJwk, "Ed25519", false, ["sign"]);
-  const payload = clientPayload(lease);
+  const payload = leasePayload(lease);
   const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", key, payload));
   return CLIENT_PREFIX + LEASE_VERSION + "." + b64url(payload) + "." + b64url(signature);
 }

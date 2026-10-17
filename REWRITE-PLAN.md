@@ -374,3 +374,37 @@ tunnel re-dialled mid-measurement (the page ended on 'the relay went away - reco
 own log gained a second `device connected`), so the two NO POLL checks caught a reconnect that is a fact
 about the tunnel and not about the door -- this route cannot be reached in that run's configuration at all
 (`run_worker_first = false`, so the asset layer answers `/client/`). Repeated immediately: 67 checks, 1 FAILED.
+
+## The real-person measurement of the new path, and what it found
+
+`relay/worker/new_page_check.ts` (new, untracked at the time of writing): real headless Chrome at 390x844
+over the committed relay under `wrangler dev`, the real account service, a real loomd. **67 checks.**
+
+What was OBSERVED, not expected:
+
+- With NOTHING in `sessionStorage`: the banner names what is missing, the action is disabled, and **0
+  WebSockets are created** -- the page does not dial at all.
+- With a credential the account did not sign: the page dials and the relay refuses (two `refused NOT_ENTITLED`
+  in the relay's log), while the page still says 'connecting...' -- **a refused handshake tells script
+  nothing** (no status, no reason). That is a real property of the platform, and the page's banner can only
+  speak to its local half.
+- With the credential: ONE socket, 101, the lease offered on the handshake. **No request for `/sessions` or
+  `/provider` exists anywhere in the browser's network log** -- the two reads are streams over that one
+  socket.
+- The one action: loomd's store holds one session, and the DOM row's second cell reads `thinking` -- **a
+  field only the list endpoint carries**, so the row came from the snapshot and not from the POST's answer.
+- 9 s on a settled page: **0 requests, 0 sockets, 0 frames sent**, while the page's own clock ticked 9 times.
+  `setInterval` was never called in any of the four documents.
+- **Negative control, in the browser's words: `controller === null`, `getRegistrations()` is `[]`,
+  `register` never called.** So the UNMEASURED item of Phase 4 is answered _nothing_, with a witness.
+
+**And the finding: the page had no front door.** `run_worker_first = true` sends every path to the Worker,
+and the Worker reaches the asset layer for exactly ONE asset -- so the built document was on disk and
+nothing served it. Two places in the tree said otherwise (a test's assertion and three comments), which is
+why nobody looked. Fixed in `391437a`: `/client/` is the route, the file name stays a 404 BY DESIGN (an
+asset layer canonicalises a directory's index to the directory), and the test now drives the real Worker,
+sends no credential, and asserts the bytes equal the build's output.
+
+**The account's own lease is still refused by this tree, and the rig's ONE remaining FAIL is that.** It is
+expected while the `clientId` transition is unshipped in the account's repository; the rig says so and falls
+back to the tree's own writer with the same key pair rather than pretending.

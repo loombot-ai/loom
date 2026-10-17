@@ -1,7 +1,7 @@
-/* loom-relay-page-bundle build=a485993a129c774c - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
+/* loom-relay-page-bundle build=7536489d66420d30 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
 (() => {
   // relay/peer/build_id.ts
-  var WORKER_BUILD = "a485993a129c774c";
+  var WORKER_BUILD = "7536489d66420d30";
 
   // relay/protocol.ts
   var MAX_PAYLOAD_BYTES = 1 << 20;

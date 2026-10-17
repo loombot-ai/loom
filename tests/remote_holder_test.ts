@@ -63,13 +63,12 @@ const KEY = await crypto.subtle.generateKey({ name: "Ed25519" }, true, [
 const JWK = await crypto.subtle.exportKey("jwk", KEY.privateKey);
 
 async function lease(
-  over: { deviceId?: string; clientId?: string; exp?: number } = {},
+  over: { deviceId?: string; exp?: number } = {},
 ): Promise<string> {
   return await signClientLease(JWK, {
     account: "rig",
     deviceId: over.deviceId ?? DEVICE,
     exp: over.exp ?? NOW + 10 * MINUTE,
-    clientId: over.clientId ?? "cl_test",
   });
 }
 
@@ -131,7 +130,7 @@ async function granted(over: { clientId?: string; exp?: number; deviceId?: strin
   // ones that predate this ask `remoteCredential` for a device they already know.
   return {
     body: {
-      lease: await lease({ clientId, exp }),
+      lease: await lease({ exp }),
       clientId,
       exp,
       ...(over.deviceId === undefined ? {} : { deviceId: over.deviceId }),

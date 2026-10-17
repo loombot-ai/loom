@@ -404,16 +404,19 @@ export function fakeTimers(): FakeTimers {
  * load-bearing here and neither is decoration: `deviceId` is the MACHINE, signed for the id the rig's own key
  * makes (`DeviceEnd` presents that key in its hello) because the handshake PINS the two together
  * (`client.ts` `pinnedDeviceId` + `browserDeviceIdOfKey`), and `exp` is what the page's entitlement reads.
+ *
+ * AND NOTHING ELSE IS IN IT: `clientId` was the third field the account signed until 2026-10-17 and it was
+ * deleted, so a fixture that put it back would be a lease the reader REFUSES (`relay/lease.ts`
+ * `parseClientLease`) rather than a fuller one.
  */
 export function clientLease(
-  options: { exp: number; clientId?: string; deviceId?: string },
+  options: { exp: number; deviceId?: string },
 ): string {
   const payload = {
     v: LEASE_VERSION,
     account: "acct-fixture",
     deviceId: options.deviceId ?? ADMISSION.id,
     exp: options.exp,
-    clientId: options.clientId ?? "cl-fixture",
   };
   const signature = new Uint8Array(64).fill(7);
   return CLIENT_PREFIX + LEASE_VERSION + "." +
@@ -421,13 +424,13 @@ export function clientLease(
 }
 
 /** A lease good for fifteen minutes, which is the renewal the account makes when it still believes in one. */
-export function liveLease(clientId?: string): string {
-  return clientLease({ exp: Date.now() + 15 * 60 * 1000, clientId: clientId });
+export function liveLease(): string {
+  return clientLease({ exp: Date.now() + 15 * 60 * 1000 });
 }
 
 /** The same lease, an instant after the account stopped renewing it. */
-export function spentLease(clientId?: string): string {
-  return clientLease({ exp: Date.now() - 1000, clientId: clientId });
+export function spentLease(): string {
+  return clientLease({ exp: Date.now() - 1000 });
 }
 
 function base64url(bytes: Uint8Array): string {
@@ -556,7 +559,7 @@ export async function bootPage(options: BootOptions = {}): Promise<PageRig> {
   const document = fakeDocument();
   const timers = fakeTimers();
   const storage = new Map<string, string>();
-  const lease = options.lease === undefined ? liveLease("one-tab") : options.lease;
+  const lease = options.lease === undefined ? liveLease() : options.lease;
   if (lease !== null) storage.set("loom.client.lease", lease);
   const pipe = new Pipe();
   const machine = startStandIn();

@@ -83,14 +83,12 @@ const HOLDER_LEASE = await signLease(LEASE_JWK, {
 });
 const OFFERED = HOLDER.offered + ", " + HOLDER_LEASE;
 
-// THE PHONE'S OWN CREDENTIAL, signed by the same key under the other prefix: `clientId` is what the account
-// revokes and what its device list shows a phone by.
-const CLIENT_ID = "cl-0000000000000001";
+// THE PHONE'S OWN CREDENTIAL, signed by the same key under the other prefix - THE SAME BYTES a machine's
+// lease is (`tests/relay_lease_test.ts` pins that), with only the prefix saying which door it opens.
 const CLIENT_LEASE = await signClientLease(LEASE_JWK, {
   account: "test",
   deviceId: ID,
   exp: Date.now() + 86_400_000,
-  clientId: CLIENT_ID,
 });
 const CLIENT_OFFERED = RELAY_SUBPROTOCOL + ", " + CLIENT_LEASE;
 
@@ -821,7 +819,7 @@ Deno.test("worker: the DEVICE'S door is unchanged - its own key, its own lease",
         "not-a-token",
         "loom-admit",
         RELAY_SUBPROTOCOL,
-        CLIENT_ID,
+        CLIENT_LEASE.slice(0, 40),
       ]
     ) {
       assert(!body.includes(echoed), one.what + ": the refusal quoted " + echoed + ": " + body);
@@ -905,19 +903,16 @@ Deno.test("worker: the client's socket names no device, so the LEASE names one -
     account: "test",
     deviceId: ID,
     exp: Date.now() + 86_400_000,
-    clientId: "cl-forged",
   });
   const expired = await signClientLease(LEASE_JWK, {
     account: "test",
     deviceId: ID,
     exp: Date.now() - 1,
-    clientId: "cl-expired",
   });
   const notAnId = await signClientLease(LEASE_JWK, {
     account: "test",
     deviceId: "not-a-device-id",
     exp: Date.now() + 86_400_000,
-    clientId: "cl-odd",
   });
   const cases: { what: string; header: string | null }[] = [
     { what: "no header at all", header: null },
@@ -970,19 +965,16 @@ Deno.test("worker: every other path wants a CLIENT lease, and a device key is no
     account: "test",
     deviceId: ID,
     exp: Date.now() + 86_400_000,
-    clientId: "cl-forged",
   });
   const expired = await signClientLease(LEASE_JWK, {
     account: "test",
     deviceId: ID,
     exp: Date.now() - 1,
-    clientId: "cl-expired",
   });
   const elsewhere = await signClientLease(LEASE_JWK, {
     account: "test",
     deviceId: STRANGER.id,
     exp: Date.now() + 86_400_000,
-    clientId: "cl-elsewhere",
   });
   const cases: { what: string; url: string; header: string | null; admitted: boolean }[] = [
     { what: "no header at all", url: peerUrl(), header: null, admitted: false },
@@ -1072,8 +1064,6 @@ Deno.test("worker: every other path wants a CLIENT lease, and a device key is no
         ID,
         STRANGER.id,
         HOLDER.token,
-        CLIENT_ID,
-        "cl-forged",
         CLIENT_LEASE.slice(0, 40),
       ]
     ) {
@@ -1088,7 +1078,7 @@ Deno.test("worker: every other path wants a CLIENT lease, and a device key is no
 /**
  * THE SECOND READING: A LEASE WHOSE SENTENCE ALSO MEANS "MAY OPEN A SOCKET ON THIS DEVICE".
  *
- * The owner decided there is NO NEW CREDENTIAL - one signature, one expiry, one `clientId`, one statement,
+ * The owner decided there is NO NEW CREDENTIAL - one signature, one expiry, one statement,
  * two entitlements - so nothing about the edge's check changed to receive the second reading. That is
  * exactly why it needs a test of its own: nothing about the check CHANGED to receive the second reading, so
  * what admits a socket is a rule rather than a coincidence only when a test says so. The design said as much
@@ -1138,19 +1128,16 @@ Deno.test(
       account: "test",
       deviceId: ID,
       exp: Date.now() + 86_400_000,
-      clientId: "cl-socket-forged",
     });
     const expired = await signClientLease(LEASE_JWK, {
       account: "test",
       deviceId: ID,
       exp: Date.now() - 1,
-      clientId: "cl-socket-expired",
     });
     const elsewhere = await signClientLease(LEASE_JWK, {
       account: "test",
       deviceId: STRANGER.id,
       exp: Date.now() + 86_400_000,
-      clientId: "cl-socket-elsewhere",
     });
 
     /** The edge's whole answer to one path and one credential: its status, and whether it woke an object. */

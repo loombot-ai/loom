@@ -490,7 +490,6 @@ Deno.test({
               await signClientLease(signing, {
                 account: "devstacktest",
                 deviceId,
-                clientId: "devstacktest-phone",
                 exp: Date.now() + 600_000,
               }),
             ),

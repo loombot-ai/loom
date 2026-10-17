@@ -1032,9 +1032,11 @@ try {
   const claimedLease = claimed !== null && typeof claimed.lease === "string"
     ? await verifyClientLease(LEASE_KEY.publicKeyB64, claimed.lease, ID, Date.now())
     : null;
+  // THE ID IS ON THE CREDENTIAL AND NOT IN THE LEASE, which is the format's ruling of 2026-10-17: the account
+  // still names this phone by `clientId` in the answer, and the signed statement no longer carries it.
   expect(
-    claimedLease !== null && claimedLease.clientId === CLIENT_ID,
-    "the lease the page holds is ONE THE ACCOUNT SIGNED, and the relay's verifier accepts it",
+    claimed !== null && claimed.clientId === CLIENT_ID && claimedLease !== null,
+    "the credential names THE PHONE THE ACCOUNT MINTED, and the lease it carries is ONE THE ACCOUNT SIGNED",
     JSON.stringify(claimedLease),
   );
   expect(
@@ -1186,7 +1188,8 @@ try {
       ? await verifyClientLease(LEASE_KEY.publicKeyB64, renewedCredential.lease, ID, Date.now())
       : null;
   expect(
-    renewed && renewedLease !== null && renewedLease.clientId === CLIENT_ID,
+    renewed && renewedCredential !== null && renewedCredential.clientId === CLIENT_ID &&
+      renewedLease !== null,
     "the page holds a DIFFERENT lease the ACCOUNT signed, for the same phone the account minted",
     JSON.stringify(renewedLease),
   );

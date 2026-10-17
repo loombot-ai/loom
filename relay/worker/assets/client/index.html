@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- loom-relay-page-bundle build=a485993a129c774c - built by `deno run -A relay/peer/build.ts`; do not edit by hand -->
+<!-- loom-relay-page-bundle build=7536489d66420d30 - built by `deno run -A relay/peer/build.ts`; do not edit by hand -->
 <html lang="en">
   <head>
     <meta charset="utf-8">
@@ -131,7 +131,7 @@
       <p id="error" hidden></p>
     </main>
     <script>
-/* loom-relay-page-bundle build=a485993a129c774c - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
+/* loom-relay-page-bundle build=7536489d66420d30 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
 (() => {
   // relay/protocol.ts
   var PROTOCOL_VERSION = 1;
@@ -1037,17 +1037,13 @@
   function parseClientLease(wire) {
     const split2 = splitWire(wire, CLIENT_PREFIX);
     if (!split2) return null;
-    const common = commonFields(split2.fields);
-    if (!common) return null;
-    const clientId = split2.fields.clientId;
-    if (typeof clientId !== "string" || clientId.length === 0) return null;
+    const fields = commonFields(split2.fields);
+    if (!fields) return null;
+    if (split2.fields.clientId !== void 0) return null;
     return {
       payload: split2.payload,
       signature: split2.signature,
-      fields: {
-        ...common,
-        clientId
-      }
+      fields
     };
   }
 

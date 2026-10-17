@@ -130,7 +130,6 @@ const CLIENT_LEASE = await signClientLease(LEASE_KEY.jwk, {
   account: "rig",
   deviceId: ID,
   exp: LEASE_EXP,
-  clientId: LEASE_ID,
 });
 const RELAY_URL = "ws://127.0.0.1:" + RELAY_PORT + "/d/" + ID;
 
