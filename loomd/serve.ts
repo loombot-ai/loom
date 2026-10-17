@@ -262,8 +262,13 @@ function flagName(word: string): string | undefined {
  * loomd's, BY NAME, checked against the RAW words -- so the refusal quotes the flag exactly as it was typed
  * and catches a spelling this file never declared. Only then are loomd's own flags parsed. Nothing reaches
  * `parseArgs` before those two passes, which is what keeps "unknown option" from ever being the answer.
+ *
+ * AND THE DIRECTORY A RELATIVE PATH RESOLVES AGAINST IS AN ARGUMENT (`cwd`), not a `Deno.cwd()` read
+ * inside. `Deno.cwd()` is a PROCESS global and `deno test --parallel` runs every file in ONE process,
+ * so a test could only pin what `--add-dir pkg` means by moving a global its neighbours also read.
+ * Production passes nothing.
  */
-export function parseLoomdArgv(argv: string[]): LoomdParse {
+export function parseLoomdArgv(argv: string[], cwd: string = Deno.cwd()): LoomdParse {
   if (argv.includes("--")) return { kind: "error", message: SEPARATOR_GONE };
   for (const word of argv) {
     const refused = ELSEWHERE[flagName(word) ?? ""];
@@ -341,8 +346,9 @@ export function parseLoomdArgv(argv: string[]): LoomdParse {
   // cap loom calls impossible cannot be one loomd accepts.
   const badValue = checkFlagValues(loomArgs, "loomd");
   if (badValue) return { kind: "error", message: badValue };
-  const agent = agentOptions(loomArgs);
-  // **--add-dir IS RESOLVED AT LOOMD'S PARSE TIME, against loomd's cwd** -- by `agentOptions`, the same
+  const agent = agentOptions(loomArgs, undefined, cwd);
+  // **--add-dir IS RESOLVED AT LOOMD'S PARSE TIME, against the cwd this parse was handed**
+  // (`Deno.cwd()` in production) -- by `agentOptions`, the same
   // mapping `loom` uses, for the reason it gives (`loom/flags.ts`): a relative path would be read against
   // the harness's cwd and granted against the repl's, and those differ. Through loomd the gap is wider
   // still, because loomd's cwd is wherever it was started while every session has a directory of its own --
@@ -363,7 +369,7 @@ export function parseLoomdArgv(argv: string[]): LoomdParse {
       return {
         kind: "error",
         message: `loomd: --add-dir ${asAsked[i]} is not a directory` +
-          (asAsked[i] === dir ? "" : ` (resolved to ${dir} against ${Deno.cwd()})`) +
+          (asAsked[i] === dir ? "" : ` (resolved to ${dir} against ${cwd})`) +
           ".\n  It would grant READ AND WRITE to every agent in every session, so a path that is not there" +
           "\n  is refused rather than granted to nothing.",
       };

@@ -268,6 +268,15 @@ export function agentOptions(
    * they did before, so nothing that did not pass an entry changes behaviour.
    */
   entry?: { maxContext?: number; maxTokens?: number },
+  /**
+   * WHAT A RELATIVE PATH IN THESE FLAGS RESOLVES AGAINST — an argument rather than a `Deno.cwd()`
+   * read inside, so a caller that HAS the directory can hand it over instead of moving a process
+   * global. PRODUCTION PASSES NOTHING, so this is `Deno.cwd()` exactly as before; `loomd`'s parser
+   * passes one because `Deno.cwd()` is shared by every file of a `deno test --parallel` run (they
+   * share ONE process), which left a test no way to say what a relative `--add-dir` means except by
+   * chdir'ing its neighbours.
+   */
+  cwd: string = Deno.cwd(),
 ): AgentFlags {
   return {
     // Whatever was asked for, or nothing: the door that requires a model says so in its own words.
@@ -279,10 +288,10 @@ export function agentOptions(
     // being read beside it. Resolved here so the prompt, the repl's `loom.libraries` and the write grant
     // all carry the same absolute path: a relative one would be read against the harness's cwd and
     // granted against the repl's, which differ.
-    libraryDir: args.library ? resolve(args.library) : undefined,
+    libraryDir: args.library ? resolve(cwd, args.library) : undefined,
     // Resolved HERE for the same reason `--library` is: a relative path would be read against the
     // harness's cwd and granted against the repl's, and those differ.
-    addDirs: (args["add-dir"] ?? []).map((d) => resolve(d)),
+    addDirs: (args["add-dir"] ?? []).map((d) => resolve(cwd, d)),
     maxProcesses: num(args["max-processes"]),
     // No step budget anywhere. `--max-steps` went first, because it could only ever bound the ROOT's
     // own turns and so named a tree-wide limit it did not have; the per-child `maxSteps` option went

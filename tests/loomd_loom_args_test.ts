@@ -27,8 +27,8 @@ import { childEnv, scriptedProvider } from "./spawned.ts";
 const LOOMD = new URL("../loomd/main.ts", import.meta.url).pathname;
 
 /** The parse that must have SUCCEEDED, failing with whatever the parser said instead. */
-function ok(argv: string[]) {
-  const p = parseLoomdArgv(argv);
+function ok(argv: string[], cwd?: string) {
+  const p = parseLoomdArgv(argv, cwd);
   if (p.kind !== "ok") {
     throw new Error(
       `expected a parse, got ${p.kind}: ${p.kind === "error" ? p.message : "(usage)"}`,
@@ -38,8 +38,8 @@ function ok(argv: string[]) {
 }
 
 /** The message a REFUSAL carries, failing if the argv was accepted. */
-function refused(argv: string[]): string {
-  const p = parseLoomdArgv(argv);
+function refused(argv: string[], cwd?: string): string {
+  const p = parseLoomdArgv(argv, cwd);
   if (p.kind !== "error") throw new Error(`expected a refusal, got ${p.kind}`);
   return p.message;
 }
@@ -66,8 +66,6 @@ Deno.test("loomd: the grants and capabilities it takes reach every agent", async
   // one thing typed at `loom` and another typed at `loomd`.
   const root = await Deno.makeTempDir({ prefix: "loomd-args-grant-" });
   await Deno.mkdir(join(root, "pkg"));
-  const was = Deno.cwd();
-  Deno.chdir(root);
   try {
     const args = ok([
       "--add-dir",
@@ -79,7 +77,7 @@ Deno.test("loomd: the grants and capabilities it takes reach every agent", async
       "--max-tokens",
       "999",
       "--no-repl-sh",
-    ]);
+    ], root);
     assertEquals(args.agent.maxProcesses, 5, "the budget an agent tree runs inside");
     assertEquals(args.agent.maxInlineImages, 3, "the limit on images pasted into a turn");
     assertEquals(args.agent.maxTokens, 999, "one turn's cap");
@@ -118,7 +116,6 @@ Deno.test("loomd: the grants and capabilities it takes reach every agent", async
     );
     assertEquals(opts.workdir, "", "and leaves the workdir to the scope the process started in");
   } finally {
-    Deno.chdir(was);
     await Deno.remove(root, { recursive: true }).catch(() => {});
   }
 });
@@ -229,17 +226,14 @@ Deno.test("loomd --add-dir: a path that is not there is refused, not granted to 
   // read and write a path it cannot open, and whoever typed it believes the grant worked.
   const root = await Deno.makeTempDir({ prefix: "loomd-args-adddir-" });
   await Deno.writeTextFile(join(root, "file.txt"), "not a package");
-  const was = Deno.cwd();
-  Deno.chdir(root);
   try {
-    const gone = refused(["--add-dir", "pkgg"]);
+    const gone = refused(["--add-dir", "pkgg"], root);
     assertStringIncludes(gone, "pkgg", "the refusal quotes what was typed");
     assertStringIncludes(gone, "resolved to", "and shows what the relative path became");
     assertStringIncludes(gone, "READ AND WRITE", "and says what was being granted");
     // A FILE is not a package either: what this grants is a directory.
-    assertStringIncludes(refused(["--add-dir", "file.txt"]), "is not a directory");
+    assertStringIncludes(refused(["--add-dir", "file.txt"], root), "is not a directory");
   } finally {
-    Deno.chdir(was);
     await Deno.remove(root, { recursive: true }).catch(() => {});
   }
 });
