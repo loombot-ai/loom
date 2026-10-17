@@ -205,7 +205,17 @@ function specifiers(text: string): string[] {
  * closes on. Nothing else is touched -- not a byte of the code, and not an export.
  */
 function withoutImports(text: string): string {
-  return text.replace(/^import\b[\s\S]*?["'][^"']*["'];?[ \t]*$/gm, "");
+  // A NAMESPACE IMPORT BINDS A NAME OF ITS OWN, AND IT IS LOCAL, so removing the statement leaves a free name
+  // that is nobody's export (2026-10-17: `import * as platform from "./platform.js"` in `client/panel.js`, and
+  // five uses of `platform` reported as undefined). Its members come from the module and this gate cannot see
+  // through the object - what it checks is that a name HAS a declaration, not that a member is right - so the
+  // binding is declared here and the statement goes. The WALK is unaffected: `pageModules` reads the raw
+  // text, so the module it names is still in the page's list.
+  const namespaced = text.replace(
+    /^import\s+\*\s+as\s+([A-Za-z_$][\w$]*)\s+from\s+["'][^"']+["'];?[ \t]*$/gm,
+    "var $1 = {};",
+  );
+  return namespaced.replace(/^import\b[\s\S]*?["'][^"']*["'];?[ \t]*$/gm, "");
 }
 
 /** A repo path, from the file an import is written in and the specifier it names. */
@@ -237,6 +247,10 @@ const BUILT_WITH = [
   // The two builds now disagree about a FILE (`tools/page_build.ts` `localRemote`), the define is gone,
   // and the same safety applies to the three below: a name that is NOT one of the bundler's defines is
   // still reported, which `tests/page_script_names_test.ts` proves with a mutation.
+  // THE CAPABILITY FLAGS THE TRIM USES (2026-10-17): `client/panel.js` gates the device UI on these, and
+  // `tools/client_build.ts` `REMOTE_CAPS` sets them to false for the edge build, so the local one has to
+  // declare them too or every use here is an undefined name.
+  "var LOOM_CAPS_DEVICES = true;",
   "var LOOM_DEVICE_PREFIX = null;",
   "var LOOM_DOOR = null;",
 ].join("\n");

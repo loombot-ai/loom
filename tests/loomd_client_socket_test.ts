@@ -28,7 +28,7 @@ import { Registry } from "../loomd/registry.ts";
 import { serveRegistry } from "../loomd/serve.ts";
 import { CLIENT_EVENT_PROVIDER, CLIENT_EVENT_SESSIONS, CLIENT_WS } from "../loomd/routes.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
-import { CLIENT_SOCKET_PATH } from "../relay/worker/routing.ts";
+import { CLIENT_SOCKET_PATH } from "../relay/protocol.ts";
 import { AUTH } from "./authed.ts";
 
 /** This process's own value, as `serve.ts` mints one: it is called a mark and it is a secret. */
