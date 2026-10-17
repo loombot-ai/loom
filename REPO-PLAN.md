@@ -78,8 +78,21 @@ tag。这正是你在 `docs/client-split.md` 里拍的那句「远程客户端 =
 
 第三步，`relay/` 改名为 `wire/`，并把共用的格式留在 `loom`。
 
-第四步，仓库改名 `loombot` → `loom`，同时把 `loom/` 目录改成 `harness/`。这是唯一一步会碰所有人的克隆的，
-所以放最后，并且要一条的话我们可以先不做。
+第四步，仓库改名 —— **做完了，2026-10-17，而且 Xiaohu 把它提到了最前面**：`xiao-hu/loombot` 已经是
+`xiao-hu/loom`。`gh repo rename` 一行，两个工作树的 remote 跟着改成了新名，而 **GitHub 仍然把旧名重定向到新名**
+（量过：`gh repo view xiao-hu/loombot` 答 `xiao-hu/loom`），所以所有已经克隆的人不会断。
+
+**而那个名字本来就是它的**：2026-10-09 的两张卡（`loom-hq/board/done/t20261009-210701-bbc5-git-71.md`、
+`board/open/t20261009-223835-3292-org-repo.md`）记着当时 `git remote -v` 就是 `https://github.com/xiao-hu/loom.git`，
+1716 个提交。也就是说这次是**改回去**，而 `loombot` 才是中间那一段。理由也清楚：`loombot` 是公司的名字
+（后台在 `loombot-ai/`），而本地这个要开源 ⇒ 它不该和公司同名。
+
+**而它在 GitHub 上仍然是 PRIVATE。** 那是另一件事，而且还没有拍：那两张卡都写着开源和许可（MIT/Apache/AGPL 对
+「loomd 跑 `--allow-all`」的差别）要 Xiaohu 定，而定之前不改可见性。改名和开源不是同一件事，所以这里不把它们
+说成一件。
+
+而 `loom/` 目录改成 `harness/` **还没有做** —— 它和改名不同：改名是 GitHub 上一个仓库的元数据，而这个目录名是树
+里的一条路径，会碰每一个引用它的地方。它跟着第五、六节那些搬动一起做更便宜。
 
 ## 六、我没做而要说出来的
 
