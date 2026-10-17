@@ -8,15 +8,15 @@ Started 2026-10-17 from `4eab061` (loom `main`, pushed, 2233 tests green).
 
 ## Phases
 
-| Phase | What                                               | State                                                          | Verified by                                                                                                                                              |
-| ----- | -------------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | the lease covers a NAMED CLASS of paths            | **DONE** (`43c409e`, `89c23e7`, `7f736b3`, merged `8d53340`)   | `dev_check` 31/31, `edge_check` 26/26                                                                                                                    |
-| 0     | two small holes                                    | **DONE -- no work needed**                                     | both verified at `4eab061`                                                                                                                               |
-| 1b    | the page itself, replacing the served one          | **DONE** -- first cut `a3b7f6d`, and BUILT since the page swap | verified by me: 11 green on the BUILT bytes; the hand-written asset back -> 12 red; `fast` EXIT=0; no `setInterval` anywhere                             |
-| 2     | the actions and events vocabulary                  | **DONE** (`c490cfa`, `7b1ad2a`, `7c76499`, `d7adcca`)          | verified by me: `fast` 496 EXIT=0; build id `c0cbbf447106c35a` in all three artifacts; editing a RENDERED string with no rebuild -> 17 passed / 1 failed |
-| 3     | where the client dials from                        | **DONE** -- same origin, ONE admission                         | measured: every socket layer refuses a cross-site Origin before any credential (`dd74f12`)                                                               |
-| 4     | retire the service worker                          | **DONE, as the smaller job** (`d0919c5`)                       | verified by me: 15 green; the build's second copy back on disk -> 14 passed / 1 failed; fmt clean                                                        |
-| 5     | migrate with both paths alive, and the retirements | **IN FLIGHT**                                                  |                                                                                                                                                          |
+| Phase | What                                               | State                                                               | Verified by                                                                                                                                                                              |
+| ----- | -------------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | the lease covers a NAMED CLASS of paths            | **DONE** (`43c409e`, `89c23e7`, `7f736b3`, merged `8d53340`)        | `dev_check` 31/31, `edge_check` 26/26                                                                                                                                                    |
+| 0     | two small holes                                    | **DONE -- no work needed**                                          | both verified at `4eab061`                                                                                                                                                               |
+| 1b    | the page itself, replacing the served one          | **DONE** -- first cut `a3b7f6d`, and BUILT since the page swap      | verified by me: 11 green on the BUILT bytes; the hand-written asset back -> 12 red; `fast` EXIT=0; no `setInterval` anywhere                                                             |
+| 2     | the actions and events vocabulary                  | **DONE** (`c490cfa`, `7b1ad2a`, `7c76499`, `d7adcca`)               | verified by me: `fast` 496 EXIT=0; build id `c0cbbf447106c35a` in all three artifacts; editing a RENDERED string with no rebuild -> 17 passed / 1 failed                                 |
+| 3     | where the client dials from                        | **DONE** -- same origin, ONE admission                              | measured: every socket layer refuses a cross-site Origin before any credential (`dd74f12`)                                                                                               |
+| 4     | retire the service worker                          | **DONE, as the smaller job** (`d0919c5`)                            | verified by me: 15 green; the build's second copy back on disk -> 14 passed / 1 failed; fmt clean                                                                                        |
+| 5     | migrate with both paths alive, and the retirements | **MID-WAY -- the seam is a test** (`tests/relay_migration_test.ts`) | 4 green (2 of them red with `/panel` out of the lease's class); `POST /provider/key` -> 404, red-first `400 != 404`; the frame shim inline, red-first 7 passed / 2 failed; `fast` EXIT=0 |
 
 ## What counts as done in this file
 
@@ -112,6 +112,141 @@ a type error in it would have shipped. It caught one immediately (`LoomElement.v
 page clears the box), which is why `dom.ts` now widens two properties for the client's page: `value`
 writable and `disabled` present.
 
+## Phase 5 — the migration, its state, and the four retirements
+
+**THE PHASE IS 'BOTH PATHS ALIVE', SO THE FIRST THING IT OWES IS WHAT BOTH OF THEM ARE.** They are not two
+revisions of one page: they are two page families on the relay's own origin, and this is the state.
+
+|                    | the OLD path                                                                                                                 | the NEW path                                                                                                              |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| what a person sees | the edge's three documents (`/`, `/a/<id>`, `/settings`), rendered from the artifact's sketch                                | `relay/worker/assets/client/index.html`: ONE built document, markup + style + bundle inline                               |
+| how it is served   | out of the artifact's hashed files under `/__loom/`, by `remote.ts` `clientAnswer`                                           | out of the worker's OWN asset directory (`wrangler.toml` `[assets]`), so the file's path IS its URL: `/client/index.html` |
+| its data calls     | the service worker at `SW_PATH`, registered at scope `/` by the page itself, which refuses to start without it (`no-worker`) | its ONE socket, `CLIENT_SOCKET_PATH` = `/client/ws`, same-origin, opened THROUGH its own peer session                     |
+| what pins it       | `relay/worker/edge_check.ts` and `relay/worker/phone_check.ts`, both still aimed at it on purpose                            | `tests/relay_client_page_test.ts`: the BUILT bytes, a fake DOM, and a REAL `deviceSessions()` far end                     |
+
+`tests/relay_migration_test.ts` is that table as four tests, and the fourth is the honest one: **the old
+path is NOT removable yet**, and it says what would have to change.
+
+1. **A REAL PERSON'S SESSION THROUGH THE NEW PAGE.** No rig does it: the page rig drives the BUILT bytes
+   with a fake DOM against a real far end, and the phone rig drives the OLD page with a real browser against
+   a real relay. A fake DOM is not a person. The missing measurement has Phase 4's shape - a browser, the
+   edge, a lease and a machine - with the NEW page as the front door, and it needs a deployed relay and a
+   paired machine, which is why it is not a `deno task` away.
+2. **THE VOCABULARY.** The new client's inventory is four paths and one socket; the page it replaces dials
+   far more (the triage below). 'The old path can go' is therefore also a statement about what the new page
+   cannot do yet.
+3. **NOTHING LEFT NAMING IT.** `client/remote.js` registers `SW_PATH` at scope `/` and refuses to start
+   without it, so the page and the worker are ONE retirement - exactly what Phase 4 ruled, now asserted
+   rather than remembered (`relay_migration_test.ts`, and the old documents' own scripts are read for
+   `no-worker`).
+
+### The four retirements
+
+#### 1. `/theme.css` -> `/dist/theme.css` — NOT LANDED, and the design's three edits are the reason
+
+**The design counts three edits. There are about twenty, in two repositories, and one of them belongs to
+another agent.** That is a measurement, not a preference:
+
+- **The href is not the script's to write.** The design's second edit is 'the href that script writes into
+  the page it freezes'. It no longer exists: `landing/build.ts` stopped inserting any line into the frozen
+  page in `9eb9043`, `withAppleTouchIcon` returns `inserted: ""`, and the audit asserts the dist page is
+  the app's bytes byte for byte. The href is the APP's (`loom-hq/apps/loombot-homepage/index.html:176`, and
+  the same line in `zh.html`), and that page's content belongs to the homepage agent (`landing/README.md`).
+  So the move is not local: it is a two-repo change plus a Pages redeploy, and `build.ts` is fail-closed in
+  the meantime - a page naming a root-absolute ref the deploy does not provide throws before anything is
+  written.
+- **The daemon's route is the app-facing half of the same URL.** `/theme.css` is not only a file in the
+  deploy: it is loomd's published way for an app page to look like loomd (`loomd/theme.ts`, and the
+  `building-a-loom-app` skill tells app authors to link it). In THIS tree four pages link it
+  (`loom/library/{task-board,file-viewer,building-a-loom-app/example,example-ttt}/page/index.html`) and
+  eight test files assert it (`app_icon_test.ts:71`, `app_input_size_test.ts:72`,
+  `app_reading_size_test.ts:64`, `app_viewer_edit_test.ts:313`, `app_viewer_test.ts:1002/1017/1025`,
+  `loomd_compress_test.ts:205`, `loomd_pair_code_test.ts:570`, `hidden_attribute_pages_test.ts:162`,
+  `web_test.ts:1492`); in loom-hq the app's page AND its rig (`apps/loombot-homepage/tools/shot.ts:24`,
+  which fetches the daemon's `/theme.css`) link it.
+- **The fetcher moves with the route**, which the design did get right: `landing/build.ts:80`
+  (`THEME_URL_DEFAULT`) is the build-time consumer that makes the daemon route live, so it is one rename
+  across two surfaces and not a deletion.
+
+**Recorded, not worked around: the move needs the app's href edit in the same act, and that edit is the
+homepage app agent's.** One line in each of two files in `loom-hq` plus its rig, then: this repo's four
+pages, the daemon route, `landing/build.ts`'s fetcher and written path, ~8 test files, a regenerated
+`landing/PROVENANCE.json` and a redeploy. **The second half of the design's item 1 IS done**: `/favicon.ico`
+stays at the root and the rule with its exception is written where the icons are declared
+(`landing/build.ts`: a GUESSED path is a protocol endpoint; a LINKED file moves with the page).
+
+#### 2. `POST /provider/key` — DELETED
+
+The ruling, and the tree agreed with it: nothing called it. Before the change the only mentions were
+`loomd/routes.ts:1573`'s allow-list, `loomd/provider_api.ts`'s own header, handler, dispatch line, 405 list
+and one comment - and `tests/relay_client_page_test.ts:364`, which lists it among the paths the NEW client
+must never call.
+
+Deleted: the allow-list clause, the header's route list (six -> five) with the reason written into it, the
+handler and its doc comment, the dispatch line, the 405 list, and the two comments that described it as the
+one door that takes key material. **The test that fails without it**: `tests/loomd_provider_page_test.ts`,
+'the route that named a key variable is GONE, and its siblings are not' - `POST /provider/key` is a 404 and
+`GET /provider/key` is a 404 too (NOT the 405 a path the module still knows answers), while `GET
+/provider/delete` is still that 405 and `/provider` is still a 200. Measured red-first: the two files back
+from `HEAD` -> `400 != 404`, FAILED at the first assertion.
+
+#### 3. `/panel` — it rides with the page, and the class has THREE members today
+
+The design says `/panel` retires with the old path and 'the lease's path class then has ONE shape'. The
+SECOND half is true only after BOTH of the old page's dials go, and that is what is now written where the
+class is (`relay/worker/routing.ts` `isClientPath`) and asserted in `tests/relay_migration_test.ts`:
+`/panel` is the tunnel `client/remote.js` `tunnelUrl` dials, `/a/<id>/ws` is a session's socket
+`client/conversation.js` opens, and `/client/ws` is the new page's one socket - the survivor. Two of three
+ride with the page; the third is the phase's own path.
+
+#### 4. `relay/worker/assets/__loom/frame.js` — the URL had no answer, so the shim is INLINE
+
+**The measurement first.** `sw.ts`'s `withFrameShim` splices a tag into the FIRST CHUNK of every frame's
+HTML document (a live path: `sw.ts:282-292`). It wrote `<script src="/__loom/frame.js">`. For that URL:
+`isClientFile` is true (`remote.ts:137`) and `clientAnswer` returns null (`remote.ts:274`) because the edge's
+file map holds the ARTIFACT's hashed names only (`remote.ts:115-129`); `isRelayPath` keeps `/__loom/` off the
+tunnel (`sw.ts:132`), and `routeOf` finds no device in the path, so the edge answers
+`404 this relay routes by device id and this URL names none` (`index.ts:183-187`). A frame's document
+therefore carried a script that never ran, and a frame's own WebSocket stayed the browser's - dialled at the
+relay's origin, where no device is behind it (the defect `relay_edge_document_test.ts:9` records one layer
+up).
+
+**So the answer is not deletion in the worker's name**: the shim's job is real (a worker cannot answer a
+WebSocket handshake), and the bytes were being spliced into the document anyway. `FRAME_SHIM` is now the
+script ITSELF, inline (`sw.ts`, `FRAME_SHIM_BODY`), the asset file is deleted with it, and both artifacts
+were rebuilt (build `a485993a129c774c`). **The tests that fail without it**, in
+`tests/relay_subresources_test.ts`: the served bytes name no `src="/__loom/frame.js"`, the shim is an inline
+script that reaches for `loomTunnelWebSocket`, the URL is answered by nobody (`clientAnswer` null while
+`isClientFile` is true) and the asset is gone. Red-first: the `src=` tag and the asset put back and the
+build re-run -> 7 passed / 2 failed.
+
+### The fourteen that ride with the old page: the triage, with the consumer named
+
+The question the owner set is not 'does anything call it' but **who consumes this, and AT WHAT TIME**, and
+every answer below is `file:line` in the tree. **Verdict for all of them: they stay, and for one reason -
+the page that calls them is the page this phase is keeping alive.**
+
+| the route (from the design's list)                          | who consumes it, at what time                                                                                                                        | verdict     |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| `GET /a/<id>/apps` (the app strip)                          | `client/conversation.js:245` - the old page's session view, live now; plus the app rigs (`app_register_test.ts`)                                     | STAYS       |
+| `POST /a/<id>/stop`, `POST /a/<id>/delete`                  | `client/panel.js:238` - one line builds `/a/<id>/<verb>` for both, from the row menu that is the only way a person stops a turn or deletes a session | STAYS       |
+| `POST /a/<id>/model` (the row's model)                      | `client/panel.js:723`                                                                                                                                | STAYS       |
+| `POST /provider/default`                                    | `client/panel.js:1987` (the settings dialog/rows)                                                                                                    | STAYS       |
+| `POST /provider/delete`                                     | `client/panel.js:2031`, `:2456`                                                                                                                      | STAYS       |
+| `POST /provider/verify`                                     | `client/panel.js:2502` and ten tests in `loomd_provider_page_test.ts`                                                                                | STAYS       |
+| `POST /provider/key`                                        | nobody - see the retirement above                                                                                                                    | **DELETED** |
+| `GET /devices`, `POST /devices/revoke`, `-all`              | `client/panel.js:3002`, `:2939`, `:2967` - the settings page's device list                                                                           | STAYS       |
+| `POST /a/<id>/app/<name>/leaving`                           | `client/conversation.js:350` - the courtesy a frame sends as its page goes                                                                           | STAYS       |
+| the no-upgrade `GET /a/<id>/ws` probe                       | `client/conversation.js:1069` - how the page asks whether a session's socket exists                                                                  | STAYS       |
+| the pairing pair (`/pairing/challenge`, `/pairing/session`) | `client/device.js:100-101`, which the door page (`/pairing`) carries INLINE - the 15-minute cookie's way back                                        | STAYS       |
+
+**AND ONE THING THE DESIGN'S FRAMING MISSES, which is why the triage is worth doing at all.** These routes
+are not the REMOTE page's: `client/` is the ONE page loomd serves, and the edge serves the same bytes. Eight
+of the fourteen are `client/panel.js`'s, and `panel.js` is the chrome a browser AT the machine loads from
+loomd itself - the door §3 C says does not change ('Nothing about it changes in this design'). So 'they die
+with the page they serve' holds only if LOOMD'S OWN PAGE goes too, which no phase in this document retires.
+Until somebody decides that, the honest sentence is the one above: they outlive the migration.
+
 ## Where it stands, for the morning
 
 Landed on main and pushed overnight (22 commits, a9101d0..4eab061): the flake work, the repository-wide
@@ -139,8 +274,11 @@ own module added to the gate.
 
 NOT done, and each is one step:
 
-1. Phase 4: retire the service worker. One item still UNMEASURED.
-2. Phase 5: migrate with both paths alive, then the three cleanups that ride with it.
+1. THE `/theme.css` MOVE (item 1 of Phase 5's retirements). It is not a three-edit job: the href is the
+   APP's, in another repo, and that is measured in Phase 5's own section above.
+2. THE REAL-PERSON MEASUREMENT of the new path (Phase 5's question A): a browser, the edge, a lease and a
+   machine, with the NEW page as the front door. Until that exists the old path stays - and that IS the
+   seam, not a delay.
 
 Eight design gaps found by implementing, each answered: the socket's path, where an action's authority
 comes from, where the lease's currency lives, what /close means, and - from the page swap - how the page

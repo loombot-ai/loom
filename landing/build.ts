@@ -103,6 +103,15 @@ const ICON_INK = "#141414";
 // The two paths, at the ROOT of the deploy. Their NAMES are not ours to pick: they are what the
 // browser and the crawler ask for, which is why they are literals here and root-absolute in the
 // page's link.
+//
+// ONE RULE, AND THIS IS ITS ONE WRITTEN EXCEPTION (owner, 2026-10-17). A file the PAGE LINKS has no business
+// at the root of an origin: it belongs beside the page's own files, and theme.css is the one that moves (to
+// /dist/theme.css - Phase 5 of the rewrite plan measures what that move costs, and it is not three edits). A
+// path the browser GUESSES is not a link and cannot be moved at all: /favicon.ico is what a tab with no
+// declared icon asks for on its own, and /apple-touch-icon.png is a convention iOS reads - both are PROTOCOL
+// ENDPOINTS rather than references, so both stay at the root. loomd's own answer to /favicon.ico is the same
+// judgement one layer down (`loomd/routes.ts`: a 204, not a file, above the cookie guard, because a browser
+// that guessed must not be answered with a page).
 const APPLE_TOUCH_ICON = "apple-touch-icon.png";
 const APPLE_TOUCH_SIZE = 180;
 const APPLE_TOUCH_LINK = '<link rel="apple-touch-icon" href="/' + APPLE_TOUCH_ICON + '" />';
