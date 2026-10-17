@@ -133,9 +133,30 @@ export default {
       }
       return env.RELAY_DEVICE.get(env.RELAY_DEVICE.idFromName(route.id)).fetch(request);
     }
-    // EVERY OTHER PATH IS A PHONE'S, and ONE check admits it: a client lease, signed for THIS device, that
-    // has not run out. There is no admission token to look for and no device key to derive one from - the
-    // phone never had to hold it - and the sentence below is the only thing a refused phone is told.
+    // EVERY OTHER PATH IS THE TUNNEL'S - A PHONE'S TUNNEL OR A CLIENT'S SOCKET - and ONE check admits both:
+    // a client lease, signed for THIS device, that has not run out. There is no admission token to look for
+    // and no device key to derive one from - neither holds it - and the sentence below is the only thing a
+    // refused caller is told.
+    //
+    // THE SECOND READING IS THE OWNER'S DECISION, AND IT IS INTENDED HERE RATHER THAN INHERITED FROM WHAT A
+    // PATH IS NOT. A lease's sentence says two things at once (`relay/admission.ts` `clientLeaseProtocols`):
+    // "an account may relay from this device until this instant" AND "it may open a socket on this device".
+    // So what this line admits is a phone's tunnel down `/panel` AND a client's socket path - the shape loomd
+    // answers at `/a/<id>/ws`, dialled through here as `/d/<id>/a/<session>/ws`. What that socket meets at
+    // LOOMD is a different door and a decision this one does not make: §5 Phase 3 of the design says the
+    // socket needs an admission of its own at loomd's end, and none of this line's yes is that.
+    //
+    // TWO THINGS PIN IT AND NEITHER IS A COMMENT. `tests/relay_worker_test.ts` dials a socket path beside the
+    // panel one: ADMITTED on a live lease, and REFUSED on the same path for every credential that must not
+    // admit a socket (none, run out, forged, another device's, the machine's). `relay/peer/dev_check.ts`
+    // dials the same socket path on a raw handshake against real workerd, once with a live lease and once
+    // with the lease that has run out.
+    //
+    // AND IT IS DELIBERATELY NOT ASKED WHAT A SOCKET PATH IS: this check reads a credential and not a path, so
+    // it admits every path below a device that is not `/device` - `/v1/chat` and `/upload/...` with a socket -
+    // and it counts nothing. What keeps the second reading from becoming a wider one is that a decision about
+    // paths and counts has not been made, not that this line refuses anything it should not: one lease may
+    // open as many sockets as the object's eight browser slots allow, beside the phone's own tunnel.
     //
     // A REVOKED PHONE IS REFUSED BY EXPIRY AND NOT BY A LOOKUP: the account stops renewing the `clientId`,
     // so the lease in the phone's hand runs out - minutes later - and this line is what it meets.
