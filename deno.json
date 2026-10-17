@@ -16,8 +16,6 @@
     "test:changed": "deno run -A tools/test_changed.ts",
     "loom": "deno run -A loom/main.ts",
     "loomd": "deno run -A loomd/main.ts",
-    "devstack": "deno run -A tools/dev_stack.ts",
-    "devstack:test": "LOOM_DEV_STACK=1 deno test -A tests/dev_stack_test.ts",
     "pages:build": "deno run -A tools/page_build.ts",
     "install": "NPM_CONFIG_REGISTRY=https://registry.npmjs.org deno install -g -f -A -c deno.json -n loom loom/main.ts && cp deno.lock .npmrc \"$HOME/.deno/bin/.loom/\" && deno run -A loom/install.ts && deno install -g -f -A -c deno.json -n loomd loomd/main.ts && echo 'installed: loom, loomd (config + lock in ~/.deno/bin/.loom)'",
     "hooks:install": {
@@ -60,8 +58,6 @@
     "exclude": [
       "loom/library/file-viewer/page/codemirror.js",
       "relay/peer/page.js",
-      "relay/worker/assets/index.html",
-      "relay/worker/assets/client/index.html",
       "loomd/page_assets.json",
       "loomd/vendor/katex.min.js"
     ]
