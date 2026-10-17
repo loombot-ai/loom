@@ -1558,11 +1558,12 @@ export function serveRegistry(
       return Response.json({ closing: true });
     }
 
-    // **THE MODEL: read, write, key, clear, delete, verify** - six paths, all of them about THIS MACHINE rather
-    // than about one session, and all of them behind the guard above (a key is not something an
-    // unauthenticated caller gets to write, and the state names paths and a variable NAME). Everything they
-    // enforce lives in `provider_api.ts`: the key is write-only, saving ends in a live call, and a delete
-    // takes the file's default with it when the default named what went.
+    // **THE MODEL: read, write, point the default, delete, verify** - five paths, all of them about THIS
+    // MACHINE rather than about one session, and all of them behind the guard above (saving a model is not
+    // something an unauthenticated caller gets to do, and the state names paths and a variable NAME).
+    // Everything they enforce lives in `provider_api.ts`: a save ends in a live call, and a delete takes the
+    // file's default with it when the default named what went. The sixth - `POST /provider/key` - was deleted
+    // on 2026-10-17: it had no caller anywhere in the tree (see `provider_api.ts`'s header).
     //
     // THE LIST IS SPELLED OUT, so A NEW ROUTE THERE IS DEAD UNTIL IT IS NAMED HERE - measured 2026-10-05, when
     // `/provider/delete` answered 404 from this file while `provider_api.ts` was serving it happily.
@@ -1570,7 +1571,7 @@ export function serveRegistry(
     // HERE, and not in a page's own route: the panel is ONE caller of them, and a second surface (a CLI, an
     // app) can be another, which is what "page-agnostic so the surface can move later" bought.
     if (
-      path === "/provider" || path === "/provider/key" || path === "/provider/delete" ||
+      path === "/provider" || path === "/provider/delete" ||
       path === "/provider/default" || path === "/provider/verify"
     ) {
       const answered = await provider(req, url);

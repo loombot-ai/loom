@@ -3348,3 +3348,39 @@ Deno.test("panel + api: the verify button reports WHAT THE FORM SHOWS, and names
     await inTheForm.close();
   }
 });
+Deno.test("provider api: the route that named a key variable is GONE, and its siblings are not", async () => {
+  await withServer(async (c) => {
+    // THE OWNER'S RULING OF 2026-10-17, kept as a test because this is the kind of deletion that creeps
+    // back: `POST /provider/key` named the environment variable a key lives in, and NOTHING in the tree
+    // called it - its only mentions were this list's own absence, `routes.ts`'s allow-list and its handler.
+    // The rule the ruling rests on: a route with no caller today is deleted and added back when a caller
+    // exists, because 'a route that nothing calls is not a seam, it is a surface with nobody looking at it'.
+    const posted = await c.req("/provider/key", { name: "one", keyEnv: "SOME_API_KEY" });
+    assertEquals(
+      posted.status,
+      404,
+      "the route is not part of the surface any more: " + posted.body,
+    );
+    // AND NOT BY METHOD, which is the difference between deleting a route and changing one. A path the
+    // module still knows answers a wrong method with its own 405; a deleted path has no method at all, so
+    // the deletion cannot be undone by somebody sending the verb it used to take.
+    assertEquals(
+      (await c.req("/provider/key")).status,
+      404,
+      "not a 405: the path left the surface",
+    );
+    assertEquals(
+      (await c.req("/provider/delete")).status,
+      405,
+      "a sibling that STAYED answers a wrong method, which is what makes the 404 above mean something",
+    );
+    // AND THE REST STILL ANSWER, because the allow-list in `routes.ts` is spelled out and a deletion in it
+    // is how a route dies silently (the failure that file's own comment records happening once already).
+    assertEquals((await c.req("/provider")).status, 200);
+    assertEquals(
+      (await c.req("/provider/verify", {})).status,
+      400,
+      "still reachable, refusing its own way",
+    );
+  });
+});

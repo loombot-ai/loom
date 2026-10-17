@@ -1,4 +1,4 @@
-// THE MACHINE'S MODEL, OVER HTTP: six routes, no page, and the rules `tracking:provider-management`
+// THE MACHINE'S MODEL, OVER HTTP: five routes, no page, and the rules `tracking:provider-management`
 // DECIDED - which are rules about the KEY rather than conveniences of this module.
 //
 // WHY A MODULE OF ITS OWN. `routes.ts` is loomd's dispatch: one long chain of ifs that knows the panel, the
@@ -8,16 +8,21 @@
 // a session or a workdir. It is mounted from `routes.ts` AFTER the cookie guard, like every other route that
 // is about THIS MACHINE rather than about one session.
 //
-// THE SIX ROUTES, and 'page-agnostic, so the surface can move later' is why they are shaped around the
+// THE FIVE ROUTES, and 'page-agnostic, so the surface can move later' is why they are shaped around the
 // machine rather than around a form:
 //
 //   GET  /provider         the state: the protocols, the services, the resolved spec, and the key as
 //                          SET / NOT SET with the variable's name and where it resolved from
 //   POST /provider         write the config: an entry, and the default spec it makes
 //   POST /provider/default POINT the default at an entry that is already saved, and answer AT ONCE
-//   POST /provider/key     name the environment variable a key lives in
 //   POST /provider/delete  remove an entry, and the default with it when the default names it
 //   POST /provider/verify  the minimal live call, on demand
+//
+// **AND A SIXTH ROUTE WAS DELETED ON 2026-10-17** - `POST /provider/key`, which named the environment
+// variable a key lives in. Nothing in the tree called it: its only mentions were this list, `routes.ts`'s
+// allow-list and its own handler here, and the reader it was written for is the client page the relay
+// rewrite builds. The owner's ruling for a route with no caller today: delete it, and add it back when a
+// caller exists - 'a route that nothing calls is not a seam, it is a surface with nobody looking at it'.
 //
 // TWO OF THEM DELIBERATELY END IN NO LIVE CALL: /provider/delete and /provider/default. Removing an entry
 // changes nothing to verify, and POINTING the default at an entry is a pointer write - the entry is untouched,
@@ -608,8 +613,9 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
     // remembers what it was last saved with (a memory, not a decision: the SPEC is still what runs).
     entry.model = model;
     // **THE KEY IS NOT WRITTEN THROUGH THIS DOOR, AND AN EXISTING ONE SURVIVES IT** (it came in with
-    // `existing` above): there is exactly ONE route that accepts key material (/provider/key) - so there is
-    // exactly one place to audit.
+    // `existing` above). Nothing here writes key material and there is no route that would: `POST
+    // /provider/key` was deleted on 2026-10-17 (see the header), so a save writes a NAME and a spec and
+    // there is nowhere in loomd a key VALUE could arrive.
     config.providers[name] = entry;
     // **THE DEFAULT MOVES ONLY WHEN THIS SAVE IS MAKING AN ENTRY THE RUNNING ONE** (Xiaohu, 2026-10-05):
     // `setDefault: false` is how the page says 'this is an EDIT of an entry that already
@@ -632,65 +638,6 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
     return saved(check, file, await answer(check, entryOf(check, config) ?? entry));
   }
 
-  // -------------------------------------------------------------------------------------------------
-  // POST /provider/key - NAME the variable that holds the key
-  // -------------------------------------------------------------------------------------------------
-  /**
-   * **THIS ROUTE LOST ITS MATERIAL HALF ON 2026-10-05** (Xiaohu's ruling: a key VALUE is not stored in the
-   * config). What is left writes the entry's `keyEnv` - the one field a key is configured with - and it
-   * deliberately accepts no `key` at all: there is no longer a door anywhere in loomd that writes a secret to
-   * disk. The route itself stays, because "tell this machine where its key is" is its subject and a caller
-   * may want to say that about one entry without re-sending the entry. The FORM does not use it: its single
-   * key box travels with the endpoint in the same save.
-   */
-  async function writeKey(req: Request): Promise<Response> {
-    const body = await jsonBody(req);
-    if (!body) return bad("expected a JSON object: { name?, keyEnv }");
-    const varName = text(body.keyEnv);
-    if (!varName) {
-      return bad("send the NAME of the environment variable that holds the key");
-    }
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(varName)) {
-      return bad(
-        JSON.stringify(varName) +
-          " is not a variable NAME - it is the name of one, e.g. SILICONFLOW_API_KEY in caps",
-      );
-    }
-    // NO BIND-KEYED GATE HERE ANY MORE, and nothing here would need one: it used to refuse key MATERIAL off
-    // loopback, and with `--host` gone the branch could not fire. What this route takes is a NAME, which
-    // crosses as text, and the value never leaves loomd's environment - so what decides who may configure a
-    // key here is the DEVICE (step 2 of docs/remote-access.md), not an address.
-    const picked = read();
-    if ("error" in picked) return bad(picked.error);
-    const config = picked.config;
-    const name = text(body.name) ?? state().entry?.name;
-    if (!name) return bad("no provider to key: save a provider first, or name one with { name }");
-    const existing = config.providers[name];
-    if (!existing) {
-      return bad(
-        "no provider named " + JSON.stringify(name) + " in " +
-          (configPath(o.home) ?? "~/.loom/config.json") +
-          " — save the provider first, then its key",
-      );
-    }
-    const entry: ProviderEntry = { ...existing };
-    entry.keyEnv = varName;
-    config.providers[name] = entry;
-    let file: string;
-    try {
-      file = writeConfig(config, { home: o.home });
-    } catch (e) {
-      return bad(msgOf(e));
-    }
-    // THE NAME THIS WROTE IS NOW A VARIABLE THE AGENT MUST NOT INHERIT (`keyvars.ts`): keyEnv is data a page
-    // writes, so no static list knows it, and this is the call that folds it into the scrub list.
-    loadConfig({ home: o.home });
-    const now = running(config);
-    const spec = now.ok ? now.spec : null;
-    return saved(spec, file, await answer(spec, spec ? entryOf(spec, config) ?? entry : null));
-  }
-
-  // -------------------------------------------------------------------------------------------------
   // POST /provider/verify - the call both writes end with, on its own
   // -------------------------------------------------------------------------------------------------
   /**
@@ -867,12 +814,11 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
     const p = url.pathname;
     if (p === "/provider" && req.method === "GET") return Response.json(state());
     if (p === "/provider" && req.method === "POST") return await save(req);
-    if (p === "/provider/key" && req.method === "POST") return await writeKey(req);
     if (p === "/provider/default" && req.method === "POST") return await setDefault(req);
     if (p === "/provider/delete" && req.method === "POST") return await remove(req);
     if (p === "/provider/verify" && req.method === "POST") return await verifyRoute(req);
     if (
-      p === "/provider" || p === "/provider/key" || p === "/provider/delete" ||
+      p === "/provider" || p === "/provider/delete" ||
       p === "/provider/default" || p === "/provider/verify"
     ) {
       return Response.json({ ok: false, reason: req.method + " is not a method of " + p }, {
