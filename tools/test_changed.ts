@@ -740,7 +740,11 @@ async function main(): Promise<number> {
   }
   if (toRun.length === 0) return 0;
   // THE RUNNER IS THE GATE'S OWN, not a second copy of it. `deno task test` is the ONE place the job
-  // count lives (`DENO_JOBS=6`, deno.json), so the inner loop and the pre-push gate run at
+  // count lives (`DENO_JOBS=2` since 2026-10-17, deno.json), so the inner loop and the pre-push gate run at
+  // the same temperature. 2 rather than 6: this box has 8 LOGICAL but 4 PHYSICAL cores, and at 6 two
+  // suites at once -- an agent's and a push hook's -- made the two load-sensitive tests
+  // (`session_save_durable_test.ts:320`, `tui_suspend_pty_test.ts:46`) fail for reasons that had nothing
+  // to do with any change. One runner at a time is still the rule; 2 is what makes an accident survivable.
   // the same temperature. Spawning `deno test -A --parallel` here left DENO_JOBS unset, and Deno's
   // default is one job per core — 8 on this box — so the FAST lane ran hotter than the gate it is
   // meant to agree with (t20261006-065731-d2c9, t20261006-180255-535c). The SELECTION is what makes

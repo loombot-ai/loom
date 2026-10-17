@@ -338,7 +338,7 @@ Deno.test("deno.json reaches the live tests only from `test:live`, BY NAME", asy
   // literal, 43 s at 6). This pins the literal, so the idiom cannot come back.
   assertEquals(
     cfg.tasks.test,
-    "deno task disk && DENO_JOBS=6 deno test -A --parallel",
+    "deno task disk && DENO_JOBS=2 deno test -A --parallel",
   );
   assertStringIncludes(cfg.tasks["test:live"], "tests/live/anthropic.ts");
   assertStringIncludes(cfg.tasks["test:live"], "tests/live/openai.ts");
