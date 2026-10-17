@@ -13,9 +13,9 @@
 // the loomd below is the real daemon:
 //
 //   1. THE PAGE. `GET /` (and `/a/<id>`, `/settings`) answers the remote client's document out of
-//      `remote_assets.json` -- 200, and so do
-//      text/html -- built from the artifact's own sketch, with its hashed files named UNDER THAT DEVICE
-//      (`/__loom/...`) and NO unfilled sketch hole in it.
+//      `remote_assets.json` -- 200 text/html -- built from the artifact's own sketch, with its hashed files
+//      named under the RELAY's own prefix (`/__loom/...`, which names no device, because the client's URLs
+//      do not) and NO unfilled sketch hole in it.
 //   2. ITS FILES. The URL the document itself names is fetched, answers 200, is immutable, and the hash in
 //      that URL is the hash OF THE BYTES THAT CAME BACK -- which is the promise a hashed URL makes.
 //      `/a/<sid>` answers the CONVERSATION's sketch and `/settings` the model page's, so a
@@ -34,11 +34,13 @@
 //      The `/version` body is asserted against `loomd/version.ts` itself -- protocol and the seven
 //      capability names -- which is the canary: a made-up answer cannot pass it, and a path that still
 //      carried the `/d/<id>` prefix would 404, because loomd has no handling of that prefix at all.
-//   6. WHAT THE WORKER DOES NOT CARRY: a top-level navigation to one of the client's own documents and a
-//      request for one of its own files are NOT answered by the worker (the edge's Worker answers those),
-//      and a request from a page that is not the remote client's is handed to the network untouched.
-//      A device with no window holding its tunnel is a 503 WITH A SENTENCE, which is the one failure a
-//      person can act on.
+//   6. WHAT THE WORKER DOES NOT CARRY, and each of these is asserted from the TUNNEL's side - the counter
+//      of what the holder was asked for does not move - because carrying is the only thing this worker can
+//      do to a request: a top-level navigation to one of the client's own documents, a request for one of
+//      its own files, and a request to ANOTHER ORIGIN (which replaced "a request from a page that is not the
+//      remote client's" - see the note at that check: the rule that read the asking tab's URL died with the
+//      client's move to the root). A device with no window holding its tunnel is a 503 WITH A SENTENCE,
+//      which is the one failure a person can act on.
 //
 // WHAT IT CANNOT PROVE, said here rather than implied:
 //
@@ -46,8 +48,9 @@
 //     fetch event are an injected scope around the script's own bytes, and the WINDOW that holds the
 //     tunnel is this rig's own `MessagePort` responder instead of a page. What that leaves unproven is
 //     exactly the browser's half: that a real service worker is installed at scope `/` (told by the
-//     header this rig DOES check), that `event.clientId` is the tab the request came from, and that a
-//     real page's window answers `hold?`. A phone is the only thing that closes that.
+//     header this rig DOES check), and that a real page's window answers `hold?`. (`event.clientId` is on
+//     the fabricated event because a browser's event carries one - nothing in the worker reads it any more.)
+//     A phone is the only thing that closes that.
 //   - THE ROUTE. `loombot.ai/d/*` (DNS + a Worker route) is a step somebody does in the Cloudflare
 //     dashboard, and the account Worker's side of the same origin is not this repository. Nothing here
 //     dials `loombot.ai`.
@@ -218,13 +221,19 @@ interface WorkerRequest {
 
 /** The paths the holder was asked for, in order: the evidence that the `/d/<id>` prefix was stripped. */
 const targets: string[] = [];
-/** What the worker script handed to the NETWORK instead of carrying (a page that is not the client's). */
-const passthrough: string[] = [];
+// WHAT THE WORKER HANDED TO THE NETWORK ITSELF USED TO BE WATCHED HERE, in a `passthrough` array filled by an
+// injected `fetch`. The ONLY thing that ever filled it was the deleted rule (`carriedForClient` called
+// `fetch(event.request)` for a request from a page that named no device) - and the served worker contains no
+// `fetch(` call at all today (checked: `grep -n 'fetch(' relay/worker/assets/d/sw.js`). An array that can
+// never be non-empty is not an assertion, so the name below is the runtime's own fetch and nothing watches it.
 const held: { tunnel: PeerHttp | null; client: PeerClient | null } = { tunnel: null, client: null };
 
-/** The tab the worker thinks is asking, and where it is: the client's own root, which names no device. */
+/** The tab the worker thinks is asking. ITS ADDRESS IS NOT MODELLED, and that is the finding: */
+// the worker reads NO window's URL - `goesToTunnel` decides on the request's URL and destination - and the
+// rule that did read one (`carriedForClient`, which took the DEVICE from the asking tab) died with the
+// client's move to the root of this host, where no tab names a device. A window that has no `url` at all is
+// therefore the faithful fake, and a rig that gave it one would be modelling a rule nobody holds.
 const clientOfRig = "rig-tab";
-let windowUrl = "";
 let windowOpen = true;
 
 async function answerOverTunnel(
@@ -259,9 +268,6 @@ async function answerOverTunnel(
  * the transferred port is where the worker's `req` arrives and where `head`/`data`/`end` go back.
  */
 const windowClient = {
-  get url() {
-    return windowUrl;
-  },
   postMessage(message: { t?: string; device?: string; build?: string }, transfer: MessagePort[]) {
     const port = transfer[0];
     // THE SAME REFUSAL A REAL PAGE MAKES (`relay/peer/main.ts`): a `hold?` for ANOTHER device, or one in a
@@ -356,7 +362,6 @@ try {
       2,
     ) + "\n",
   );
-  windowUrl = BASE + "/";
 
   line("relay : wrangler dev on " + BASE + " (device " + ID + ")");
   spawn(
@@ -426,16 +431,17 @@ try {
   const home = await fetch(BASE + "/");
   const homeBody = await home.text();
   check(
-    "the remote client's document is served at /d/<id>/",
+    "the remote client's document is served at the ROOT of the relay's own host",
     home.status === 200 && (home.headers.get("content-type") ?? "").includes("text/html"),
     "status=" + home.status + " type=" + home.headers.get("content-type") + " bytes=" +
       homeBody.length,
   );
   check(
-    "and its files are named under the SAME device (or they would reach another Worker on this origin)",
+    "and its files are named under the RELAY's own prefix, `/__loom/`, and not under a device",
     homeBody.includes("/__loom/shell.") &&
       homeBody.includes("/__loom/home."),
-    "device-prefixed asset URLs=" + (homeBody.match(/\/d\/[0-9a-f]+\/assets\//g) ?? []).length,
+    "relay-prefixed asset URLs=" +
+      (homeBody.match(/\/__loom\/[^"]+\.(?:js|css)/g) ?? []).join(" "),
   );
   check(
     "and no unfilled sketch hole reaches the page",
@@ -482,16 +488,16 @@ try {
   check(
     "/a/<sid> at the client host's ROOT is the CONVERSATION's document",
     session.status === 200 && sessionBody.includes("/__loom/session."),
-    "status=" + session.status + " names-the-session-script=" +
-      sessionBody.includes("/assets/session."),
+    "status=" + session.status + " names=" +
+      (sessionBody.match(/\/__loom\/session\.[^"]*/) ?? ["(none)"])[0],
   );
   const settings = await fetch(BASE + "/settings");
   const settingsBody = await settings.text();
   check(
-    "and /d/<id>/settings is the model page's",
+    "and /settings at the ROOT is the model page's",
     settings.status === 200 && settingsBody.includes("/__loom/settings."),
-    "status=" + settings.status + " names-the-settings-script=" +
-      settingsBody.includes("/assets/settings."),
+    "status=" + settings.status + " names=" +
+      (settingsBody.match(/\/__loom\/settings\.[^"]*/) ?? ["(none)"])[0],
   );
   // ---- 3. THE WORKER SCRIPT, AND THE SCOPE IT ASKS FOR --------------------------------------------
   const sw = await fetch(BASE + "/__loom/sw.js");
@@ -545,13 +551,7 @@ try {
   // only two names supplied: everything else -- MessageChannel, Response, ReadableStream, setTimeout -- is
   // the runtime's, exactly as it is in a browser's worker.
   const handlers = new Map<string, (event: never) => void>();
-  new Function("self", "fetch", swBody)(
-    swScope(handlers),
-    (request: Request) => {
-      passthrough.push(request.url);
-      return fetch(request);
-    },
-  );
+  new Function("self", "fetch", swBody)(swScope(handlers), fetch);
   const fetchEvent = handlers.get("fetch") as ((event: SwEvent) => void) | undefined;
   check(
     "the served script installs the listeners a worker needs",
@@ -561,6 +561,16 @@ try {
   );
 
   if (typeof fetchEvent === "function" && ready) {
+    /**
+     * Push one request through the worker and report whether the TUNNEL saw it. That counter - not whether
+     * the worker answered - is what "carried" means: the worker's only power over a request is to hand it to
+     * a window's tunnel, so a request it does not carry must leave the counter where it was.
+     */
+    const through = async (url: string, shape?: { mode?: string; destination?: string }) => {
+      const before = targets.length;
+      const answer = await push(fetchEvent, url, shape);
+      return { ...answer, tunnelSaw: targets.length - before };
+    };
     const probe = new Request(BASE + "/x");
     Object.defineProperty(probe, "mode", { value: "navigate" });
     Object.defineProperty(probe, "destination", { value: "document" });
@@ -601,30 +611,34 @@ try {
       JSON.stringify(targets),
     );
 
-    const page = await push(fetchEvent, BASE + "/a/s1", {
+    const page = await through(BASE + "/a/s1", {
       mode: "navigate",
       destination: "document",
     });
     check(
-      "a top-level navigation to the client's own page is NOT carried (the edge serves it)",
-      page.responded === false,
-      "responded=" + page.responded,
+      "a top-level navigation to the client's own page is NOT carried, and the TUNNEL never saw it",
+      page.responded === false && page.tunnelSaw === 0,
+      "responded=" + page.responded + " tunnel-saw=" + page.tunnelSaw +
+        " (the edge answers it, above)",
     );
-    const file = await push(fetchEvent, BASE + named[0]);
+    const file = await through(BASE + named[0]);
     check(
-      "and neither is a file of the client's own (the edge serves those too)",
-      file.responded === false,
-      "responded=" + file.responded + " url=" + named[0],
+      "and neither is a file of the client's own, from the tunnel's side",
+      file.responded === false && file.tunnelSaw === 0,
+      "responded=" + file.responded + " tunnel-saw=" + file.tunnelSaw + " url=" + named[0],
     );
 
-    windowUrl = BASE + "/account";
-    const other = await push(fetchEvent, BASE + "/theme.css");
+    // WHAT REPLACED "a request from a page that is NOT the remote client's": the worker does not read the
+    // ASKING PAGE at all any more - the rule behind that check turned on the TAB'S URL naming a device
+    // (`carriedForClient`: `/d/<device>/...`), and the client moved to the ROOT of this host on 2026-10-15,
+    // where no tab names one. The decision is `goesToTunnel(request, origin)` now, and its FIRST line is the
+    // origin: a request to somebody else is not this worker's business, and the browser fetches it normally.
+    const foreign = await through("https://example.com/theme.css");
     check(
-      "a request from a page that is NOT the remote client's goes to the network untouched",
-      other.responded === true && passthrough.includes(BASE + "/theme.css"),
-      "handed to fetch=" + JSON.stringify(passthrough),
+      "a request to ANOTHER ORIGIN is not carried, and the worker does not touch it",
+      foreign.responded === false && foreign.tunnelSaw === 0,
+      "responded=" + foreign.responded + " tunnel-saw=" + foreign.tunnelSaw,
     );
-    windowUrl = BASE + "/";
 
     windowOpen = false;
     const orphan = await push(fetchEvent, BASE + "/version");
