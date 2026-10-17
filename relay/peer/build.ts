@@ -71,10 +71,19 @@ export const NOBLE_OUT = join(HERE, "noble.js");
  * stream) and the lease's own two strings. A browser can parse none of that and cannot resolve a bare
  * specifier, and a COPY of any part of it is exactly the drift this swap exists to delete.
  *
- * THE OUTPUT IS THE DOCUMENT AND NOT THE BUNDLE. `relay/worker/assets/client/index.html` is what the
- * asset layer serves at the relay's root (`wrangler.toml` `[assets] directory`, read back through
- * `env.ASSETS`), so there is no `client.js` beside it and nothing else to keep in step: a bundle file
- * that nothing reads is a second artifact that can go stale while every test stays green.
+ * THE OUTPUT IS THE DOCUMENT AND NOT THE BUNDLE. `relay/worker/assets/client/index.html` is the file the
+ * WORKER serves at `/client/`, by reading it out of its own asset directory through `env.ASSETS`
+ * (`relay/worker/index.ts` `clientPage`, `remote.ts` `CLIENT_PAGE_ASSET`), so there is no `client.js`
+ * beside it and nothing else to keep in step: a bundle file that nothing reads is a second artifact that
+ * can go stale while every test stays green.
+ *
+ * AND THE FILE'S OWN PATH IS NOT ITS URL, which is what the sentence above used to claim with 'the asset
+ * layer serves at the relay's root'. `wrangler.toml` sets `run_worker_first = true`, so the Worker answers
+ * EVERY path and the asset layer is reached only through `env.ASSETS`: without a route the built document
+ * is the relay's own 404 at every address (MEASURED in a real browser, `relay/worker/new_page_check.ts`).
+ * The route is `/client/`, the DIRECTORY an asset layer canonicalises an index file to - so
+ * `/client/index.html` is a 307 there, and the URL the old comment named was not the one a browser gets
+ * either.
  */
 export const CLIENT_ENTRY = join(HERE, "client_page.ts");
 export const CLIENT_PAGE_OUT = join(HERE, "..", "worker", "assets", "client", "index.html");
@@ -143,7 +152,7 @@ export interface Build {
   readonly page: string;
   /** The service worker, ready to be served as `/__loom/sw.js`. */
   readonly worker: string;
-  /** THE CLIENT'S PAGE, markup, style and bundle as one document, ready to be served at the relay's root. */
+  /** THE CLIENT'S PAGE, markup, style and bundle as one document, ready to be served at `/client/`. */
   readonly client: string;
   /** What all three carry, and what the shell compares against the worker's answer. */
   readonly id: string;
@@ -157,7 +166,7 @@ export interface Build {
  *   `relay/peer/page.js`            the phone's client (`main.ts`)  -> read by `peer_page.ts`
  *   `relay/worker/assets/d/sw.js`   the service worker (`sw.ts`)    -> fetched as `/__loom/sw.js`
  *   `relay/peer/client_page.ts`     the client's page               -> INLINED into the document below
- *   `relay/worker/assets/client/index.html`  the client's document  -> served at the relay's root
+ *   `relay/worker/assets/client/index.html`  the client's document  -> served at /client/ by the Worker
  *
  * `scratch` is where the bundler writes, so the freshness test can build into a temporary directory and
  * COMPARE rather than build into the tree: a test that rewrites the file it is checking cannot fail, and would

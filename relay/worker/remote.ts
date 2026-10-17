@@ -20,7 +20,7 @@
 // WINDOW THAT HOLDS THE TUNNEL. `/d/<deviceId>/...` is still the routing key and still the tunnel's own shape
 // (`routing.ts`); what left the address is the landing page's copy of it.
 //
-// WHAT THIS FILE DOES: THE THREE THINGS THAT ARE THE EDGE'S, and nothing else.
+// WHAT THIS FILE DOES: THE FOUR THINGS THAT ARE THE EDGE'S, and nothing else.
 //
 //   1. THE DOCUMENTS at `/`, `/a/<id>` and `/settings`: the artifact's sketch for the page that path names
 //      (home, session, settings), with its hashed files named under `/__loom/` so every URL in it lands on
@@ -30,6 +30,11 @@
 //      policy the hash in the URL promises (`immutable`).
 //   3. THE SERVICE WORKER at `/__loom/sw.js`, out of the Worker's own assets directory. `SW_ASSET` is the
 //      FILE it is read from, and it is deliberately not the same string as `SW_PATH`.
+//   4. THE CLIENT'S OWN DOCUMENT at `/client/`, out of the SAME asset directory and through the same
+//      binding, and it is not the artifact's: it is ONE built file (`relay/peer/build.ts`
+//      `CLIENT_PAGE_OUT`) that replaces the three documents above. `CLIENT_PAGE_PATH` is the URL a browser
+//      has for it and `CLIENT_PAGE_ASSET` is the FILE the Worker reads it from -- two strings again, and
+//      this time they differ by a directory rather than by a namespace.
 //
 // WHAT IT DELIBERATELY DOES NOT DO: carry a request down a tunnel. Not one line of that lives here. The
 // browser's service worker is the only thing that can put itself in front of a page's fetches, and a Worker
@@ -62,6 +67,26 @@ export const SW_PATH = "/__loom/sw.js";
  * URL, the header and this indirection all stay until that page goes.
  */
 export const SW_ASSET = "/d/sw.js";
+
+/**
+ * THE CLIENT'S OWN DOCUMENT, WHICH THIS EDGE NOW SERVES AT A ROUTE OF ITS OWN (`index.ts` `clientPage`).
+ * THE TWO STRINGS ARE NOT THE SAME STRING, exactly as `SW_PATH`/`SW_ASSET` above are not, and here the
+ * difference is the whole reason the route exists.
+ *
+ * `CLIENT_PAGE_PATH` IS THE URL, AND IT IS A DIRECTORY. An asset layer canonicalises an index file to its
+ * directory, so the address a browser has for `assets/client/index.html` is `/client/`, and the file's own
+ * path is a 307 to it where an asset layer answers at all (MEASURED: `relay/worker/new_page_check.ts`,
+ * which asks both spellings of the committed artifact under `wrangler dev`). A second route for the file
+ * name would be a second door to one document, answering an address no person types.
+ *
+ * `CLIENT_PAGE_ASSET` IS THE FILE, spelled the way the asset layer holds it under `wrangler.toml`'s
+ * `[assets] directory`, and it is the file `relay/peer/build.ts` writes on disk (`CLIENT_PAGE_OUT`). The
+ * Worker cannot be handed the file itself: `run_worker_first` sends every path here first, so the bytes
+ * are read through `env.ASSETS` -- the second of the two assets this edge reads, the first being the
+ * worker script above.
+ */
+export const CLIENT_PAGE_PATH = "/client/";
+export const CLIENT_PAGE_ASSET = "/client/index.html";
 
 /** The three documents the artifact carries a sketch of. */
 export type ClientPage = "home" | "session" | "settings";

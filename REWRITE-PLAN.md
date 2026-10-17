@@ -117,12 +117,12 @@ writable and `disabled` present.
 **THE PHASE IS 'BOTH PATHS ALIVE', SO THE FIRST THING IT OWES IS WHAT BOTH OF THEM ARE.** They are not two
 revisions of one page: they are two page families on the relay's own origin, and this is the state.
 
-|                    | the OLD path                                                                                                                 | the NEW path                                                                                                              |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| what a person sees | the edge's three documents (`/`, `/a/<id>`, `/settings`), rendered from the artifact's sketch                                | `relay/worker/assets/client/index.html`: ONE built document, markup + style + bundle inline                               |
-| how it is served   | out of the artifact's hashed files under `/__loom/`, by `remote.ts` `clientAnswer`                                           | out of the worker's OWN asset directory (`wrangler.toml` `[assets]`), so the file's path IS its URL: `/client/index.html` |
-| its data calls     | the service worker at `SW_PATH`, registered at scope `/` by the page itself, which refuses to start without it (`no-worker`) | its ONE socket, `CLIENT_SOCKET_PATH` = `/client/ws`, same-origin, opened THROUGH its own peer session                     |
-| what pins it       | `relay/worker/edge_check.ts` and `relay/worker/phone_check.ts`, both still aimed at it on purpose                            | `tests/relay_client_page_test.ts`: the BUILT bytes, a fake DOM, and a REAL `deviceSessions()` far end                     |
+|                    | the OLD path                                                                                                                 | the NEW path                                                                                                    |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| what a person sees | the edge's three documents (`/`, `/a/<id>`, `/settings`), rendered from the artifact's sketch                                | `relay/worker/assets/client/index.html`: ONE built document, markup + style + bundle inline                     |
+| how it is served   | out of the artifact's hashed files under `/__loom/`, by `remote.ts` `clientAnswer`                                           | out of the worker's OWN asset directory, through `env.ASSETS`, by a ROUTE: `/client/` (`index.ts` `clientPage`) |
+| its data calls     | the service worker at `SW_PATH`, registered at scope `/` by the page itself, which refuses to start without it (`no-worker`) | its ONE socket, `CLIENT_SOCKET_PATH` = `/client/ws`, same-origin, opened THROUGH its own peer session           |
+| what pins it       | `relay/worker/edge_check.ts` and `relay/worker/phone_check.ts`, both still aimed at it on purpose                            | `tests/relay_client_page_test.ts`: the BUILT bytes, a fake DOM, and a REAL `deviceSessions()` far end           |
 
 `tests/relay_migration_test.ts` is that table as four tests, and the fourth is the honest one: **the old
 path is NOT removable yet**, and it says what would have to change.
@@ -300,9 +300,10 @@ NOT done, and each is one step:
 
 1. THE `/theme.css` MOVE (item 1 of Phase 5's retirements). It is not a three-edit job: the href is the
    APP's, in another repo, and that is measured in Phase 5's own section above.
-2. THE REAL-PERSON MEASUREMENT of the new path (Phase 5's question A): a browser, the edge, a lease and a
-   machine, with the NEW page as the front door. Until that exists the old path stays - and that IS the
-   seam, not a delay.
+2. THE REAL-PERSON MEASUREMENT of the new path (Phase 5's question A) - **MEASURED 2026-10-17**, by a
+   fourth rig: see 'The new page's front door' at the end of this file. It is what found the door missing,
+   and the door is a route now. The old path still stays: what the rig could not establish (a browser
+   being GIVEN a credential, and production's addressing) is recorded in that section too.
 
 Eight design gaps found by implementing, each answered: the socket's path, where an action's authority
 comes from, where the lease's currency lives, what /close means, and - from the page swap - how the page
@@ -319,3 +320,57 @@ one origin. None was a bug; each was a sentence the design had not written.
    from the one the build writes'. `build.ts` was writing BOTH copies with the same bytes, so the
    'different file' had already collapsed in the writing direction; what remained was a duplicate, and
    Phase 4 collapsed it the rest of the way. The design should say one file.
+
+## The new page's front door: it was missing, and a route serves it now (2026-10-17)
+
+**THE FINDING, MEASURED IN A REAL BROWSER.** `relay/worker/new_page_check.ts` (a FOURTH rig, untracked at
+the time of writing) drives headless Chrome at 390x844 against the committed artifact under `wrangler dev`,
+the REAL account service and a REAL loomd. Its own numbers: **67 checks, 1 FAILED, EXIT=1** -- the one FAIL
+being the account's client lease refused while the `clientId` transition is unshipped in `loom-hq` (the rig
+prints the fallback it uses instead, so nothing about the page's measurement is pretended). **And the door
+was missing.** `wrangler.toml` sets `run_worker_first = true`, so the Worker answers EVERY path and the asset
+layer is reached only through `env.ASSETS` -- which `index.ts` used for exactly ONE file (the worker script,
+`SW_ASSET`). So the built document was on disk, in the asset directory, and nothing served it:
+`GET /client/index.html` was the relay's own 404, 'this relay routes by device id and this URL names none'.
+
+**TWO PLACES SAID OTHERWISE, AND BOTH ARE CORRECTED RATHER THAN LEFT READING AS TRUE.**
+`tests/relay_migration_test.ts` asserted 'this file is `/client/index.html` at the relay's name and no route
+has to be added for it' -- asserted, never measured -- and `relay/peer/build.ts` said the document is 'served
+at the relay's root' (three places). Under a configuration where the asset layer answers the PUBLIC path,
+`/client/index.html` is a 307 to `/client/`, so even the URL those sentences named was not the one a browser
+gets.
+
+**WHAT SERVES IT NOW.** `index.ts` `clientPage` -- the same binding, the same indirection, no new mechanism:
+`env.ASSETS.fetch(CLIENT_PAGE_ASSET)`, the answer passed through with `no-cache` -- at the DIRECTORY's URL,
+`/client/` (`remote.ts` `CLIENT_PAGE_PATH`), which is the address a browser has for an asset layer's index
+file. The route's own comment says why the directory and not the file name, and says the page is PUBLIC: it
+is the document a browser fetches BEFORE it holds a lease, and it is the same bytes for every visitor, so no
+admission check belongs on it. The file name stays outside the door, on purpose -- a second route would be a
+second door to one document, and `new_page_check.ts` 2a measures both spellings.
+
+**MEASURED ON THE TREE'S OWN CONFIGURATION, UNFLIPPED** (`wrangler dev`, `relay/worker/wrangler.toml`
+untouched by the measurement): `GET /client/` -> **200** `text/html; charset=utf-8`, `cache-control:
+no-cache`, **136590 bytes BYTE-IDENTICAL to `relay/worker/assets/client/index.html`**; `GET
+/client/index.html` -> 404; `GET /client/ws` -> 426 (the socket's path, not a document); `GET /nope` -> 404.
+So the flip the rig performs is no longer what makes the page reachable: the tree's own configuration serves
+it, and the rig's second run still flips that line only because the rig derives its own config itself.
+
+**THE TEST THAT FAILS WITHOUT IT.** `tests/relay_migration_test.ts` now drives the real Worker with a binding
+that answers ONE file and asserts THE BYTES THE BUILD WROTE come back at `/client/` -- RED FIRST, and the red
+is the finding with bytes: `asked == []` plus 'the route did not read the document the build writes', because
+the request had fallen through to `routeOf` and the relay's own 404 (`refused NOT_A_DEVICE_URL` in the test's
+own log). It also pins the two decisions a later hand could undo: this path is the directory and nothing else,
+and `isClientPath('/client/')` is false -- a document bought by nobody must not be inside what a lease buys.
+AFTER the change: `deno run -A relay/worker/new_page_check.ts` -> **67 checks, 1 FAILED**, the same single
+FAIL and nothing else.
+
+**AND ONE THING THE RIG STILL SAYS THAT IS NO LONGER TRUE, LEFT ALONE ON PURPOSE.** Its header and its 2a
+note ('in the committed configuration the new page is unreachable at its own URL -- no document, no route,
+nothing to load') describe the state this commit changes. What 2a ASSERTS is still true and still green --
+`/client/index.html` is the relay's own 404, because the door is the directory -- so the rig passes
+unmodified; its prose is the rig's to correct, and a rig adjusted to fit the implementation measures nothing.
+One intermediate attempt reported **3 FAILED** instead of 1, and it is worth knowing why: a REAL loomd's
+tunnel re-dialled mid-measurement (the page ended on 'the relay went away - reconnecting...', and the relay's
+own log gained a second `device connected`), so the two NO POLL checks caught a reconnect that is a fact
+about the tunnel and not about the door -- this route cannot be reached in that run's configuration at all
+(`run_worker_first = false`, so the asset layer answers `/client/`). Repeated immediately: 67 checks, 1 FAILED.

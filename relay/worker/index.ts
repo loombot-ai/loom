@@ -23,7 +23,7 @@
 // is not dialled in is still a valid name with an object behind it; the object is what says "no device
 // here" (503), since the edge cannot know it without asking.
 import { admits } from "../admission.ts";
-import { clientAnswer, SW_ASSET, SW_PATH } from "./remote.ts";
+import { CLIENT_PAGE_ASSET, CLIENT_PAGE_PATH, clientAnswer, SW_ASSET, SW_PATH } from "./remote.ts";
 import { CLIENT_SOCKET_PATH, isClientPath, isDevicePath, isUpgrade, routeOf } from "./routing.ts";
 import {
   clientLeaseOffered,
@@ -47,7 +47,8 @@ const NO_CLIENT_LEASE = "this phone has no client lease for this device";
 // deploy rather than failing at the first connection.
 export { RelayDevice } from "./object.ts";
 
-// THE SERVICE WORKER, OUT OF THE WORKER'S OWN ASSETS DIRECTORY.
+// THE SERVICE WORKER, OUT OF THE WORKER'S OWN ASSETS DIRECTORY -- one of the TWO files this edge reads
+// through that binding, the other being the client's own document (`clientPage` below).
 //
 // `/d/*` reaches the Worker before the asset layer does (`wrangler.toml` `run_worker_first`), so the one
 // file the edge serves that is neither a document nor a client file is fetched from `env.ASSETS` here.
@@ -77,6 +78,56 @@ async function serviceWorker(request: Request, env: RelayEnv): Promise<Response>
   const headers = new Headers(answer.headers);
   headers.set("service-worker-allowed", "/");
   headers.set("cache-control", "no-cache");
+  return new Response(answer.body, { status: 200, headers });
+}
+
+/**
+ * THE CLIENT'S OWN DOCUMENT, OUT OF THE SAME ASSET DIRECTORY AND THROUGH THE SAME BINDING AS THE WORKER
+ * SCRIPT ABOVE -- and it is a ROUTE because with `run_worker_first` nothing else can be one.
+ *
+ * WHY THE PATH IS THE DIRECTORY (`/client/`, `remote.ts` `CLIENT_PAGE_PATH`) AND NOT THE FILE NAME.
+ * The built document is `relay/worker/assets/client/index.html` (`relay/peer/build.ts` `CLIENT_PAGE_OUT`),
+ * and the address a browser has for it is the DIRECTORY: an asset layer canonicalises a directory's index
+ * file to that directory, so `/client/index.html` is a 307 to `/client/` wherever an asset layer answers at
+ * all (MEASURED: `relay/worker/new_page_check.ts`). A second route for the file name would be a second
+ * door to one document, at an address no person types -- and the rig asks this edge for BOTH spellings, so
+ * the two answers are measured rather than assumed: `/client/` is the page, `/client/index.html` is not a
+ * route and stays the relay's own 404.
+ *
+ * AND THE BINDING ANSWERS THE FILE RATHER THAN THE DIRECTORY, which is why the fetch below names the file:
+ * MEASURED on this tree's own configuration under `wrangler dev` (`run_worker_first = true`, unchanged),
+ * `GET /client/` comes back 200 text/html, no-cache, 136590 bytes BYTE-IDENTICAL to
+ * `relay/worker/assets/client/index.html`; `GET /client/index.html` is 404; `GET /client/ws` is still 426
+ * (the socket's path, not a document); `GET /nope` is 404.
+ *
+ * THE PAGE IS PUBLIC, AND THAT IS WHAT IT IS FOR RATHER THAN A POLICY. This is the document a browser
+ * fetches BEFORE it holds anything -- before a lease, before a ticket, before it has ever spoken to the
+ * account -- and it is the same bytes for every visitor, so there is no admission to check and no
+ * entitlement to consult. An admission check added here would refuse the one request the page exists to
+ * answer: a visitor who has nothing yet. `routing.ts` `isClientPath` has no member for this path on
+ * purpose -- that class is what a client LEASE buys, and this document is bought by nobody.
+ *
+ * AND IT DOES NOT REPLACE THE ARTIFACT'S THREE. What a window at `/`, `/a/<id>` and `/settings` gets is
+ * still `clientAnswer` below, which is the old path; `tests/relay_migration_test.ts` pins both halves
+ * while both are alive, and this one by driving the Worker with a binding that answers ONE file.
+ */
+async function clientPage(request: Request, env: RelayEnv): Promise<Response> {
+  if (env.ASSETS === undefined) {
+    note("refused NO_ASSETS");
+    return refusal(503, "this relay cannot serve its own page: no assets binding");
+  }
+  const answer = await env.ASSETS.fetch(new Request(new URL(CLIENT_PAGE_ASSET, request.url)));
+  const type = answer.headers.get("content-type") ?? "";
+  if (answer.status !== 200 || !type.includes("html")) {
+    note("refused NOT_AN_ASSET");
+    return refusal(503, "this relay has no page at that address");
+  }
+  const headers = new Headers(answer.headers);
+  // A DOCUMENT IS NEVER IMMUTABLE, the same rule `clientAnswer` gives the edge's other three: this one
+  // inlines the current build's bundle, so a browser must revalidate it rather than keep yesterday's page,
+  // whose socket path and markup may have moved with it.
+  headers.set("cache-control", "no-cache");
+  headers.set("x-content-type-options", "nosniff");
   return new Response(answer.body, { status: 200, headers });
 }
 
@@ -163,7 +214,12 @@ export default {
     // here wakes an object -- that is the whole split: a request for the client costs this Worker a
     // string out of its own bundle, and the tunnel is a browser's business (`assets/d/sw.js`).
     if (url.pathname === SW_PATH) return await serviceWorker(request, env);
-    // AND THE CLIENT'S OWN SOCKET, which is the edge's second kind of client path and the only one whose
+    // AND THE CLIENT'S OWN DOCUMENT, at the DIRECTORY's URL, and it is up here for the same reasons the
+    // two branches around it are: it costs this Worker a file out of its own bundle and wakes no object,
+    // and it is PUBLIC -- the document a browser fetches before it holds a lease, the same bytes for every
+    // visitor, so there is no admission to add to it (`clientPage` above says why the path is a directory).
+    if (url.pathname === CLIENT_PAGE_PATH) return await clientPage(request, env);
+    // AND THE CLIENT'S OWN SOCKET, which is the edge's other kind of client path and the only one whose
     // device is not in the URL at all. It costs no object either when the lease is no good, which is why it
     // is answered up here rather than below `routeOf`.
     if (url.pathname === CLIENT_SOCKET_PATH) return await clientSocket(request, env);

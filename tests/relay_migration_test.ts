@@ -21,7 +21,15 @@
  * the built bytes, a fake DOM and a REAL `deviceSessions()` far end.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { clientAnswer, FILE_PREFIX, SW_PATH } from "../relay/worker/remote.ts";
+import {
+  CLIENT_PAGE_ASSET,
+  CLIENT_PAGE_PATH,
+  clientAnswer,
+  FILE_PREFIX,
+  SW_PATH,
+} from "../relay/worker/remote.ts";
+import worker from "../relay/worker/index.ts";
+import type { RelayEnv } from "../relay/worker/workerd.ts";
 import { CLIENT_SOCKET_PATH, isClientPath, PANEL_PATH } from "../relay/worker/routing.ts";
 import { CLIENT_PAGE_OUT } from "../relay/peer/build.ts";
 
@@ -59,12 +67,67 @@ Deno.test("migration: the OLD path is loomd's page served by the edge, and it is
 
 Deno.test("migration: the NEW path is ONE built document with one socket, and it fetches nothing", async () => {
   const page = await Deno.readTextFile(CLIENT_PAGE_OUT);
-  // WHERE IT IS SERVED FROM is the file's own path: the worker's asset directory IS the origin
-  // (`wrangler.toml`: `[assets] directory = "./assets"`, `binding = "ASSETS"`), so this file is
-  // `/client/index.html` at the relay's name and no route has to be added for it.
+  // WHERE IT IS SERVED FROM IS A ROUTE, AND NOT THE FILE'S OWN PATH. The worker's asset directory IS the
+  // origin (`wrangler.toml`: `[assets] directory = "./assets"`, `binding = "ASSETS"`), so the built file
+  // has an address on paper -- but `run_worker_first = true` sends EVERY path to the Worker and the asset
+  // layer is reached only through `env.ASSETS`, so a file's path is a URL only when a route hands it out.
+  // For this one the route is the DIRECTORY, `/client/`: an asset layer canonicalises a directory's index
+  // file to that directory, so `/client/index.html` is a 307 to `/client/` where the asset layer answers at
+  // all, and no route here. MEASURED before the route existed, in a real browser against the committed
+  // artifact: the built document was the Worker's own 404 at every address
+  // (`relay/worker/new_page_check.ts`). The sentence this replaced -- 'no route has to be added for it' --
+  // asserted a convenience nobody had measured, which is why nobody looked.
   assert(
     CLIENT_PAGE_OUT.endsWith("relay/worker/assets/client/index.html"),
     "the new page moved out of the asset directory: " + CLIENT_PAGE_OUT,
+  );
+  // THE ROUTE, ASKED OF THE WORKER ITSELF AND WITH NOTHING OFFERED: no lease, no cookie, no header that
+  // could be a credential. That is the request a browser makes before it holds anything, and the document
+  // it gets is the same bytes for every visitor. The binding below is a fake that answers ONE file - the
+  // one the route is supposed to read - so the indirection is pinned as well as the answer, and the object
+  // it would wake answers 500 loudly if the route ever fell through to it.
+  const asked: string[] = [];
+  const bytes = await Deno.readFile(CLIENT_PAGE_OUT);
+  const env = {
+    RELAY_DEVICE: {
+      idFromName: (name: string) => name,
+      get: () => ({
+        fetch: () => Promise.resolve(new Response("the document woke an object", { status: 500 })),
+      }),
+    },
+    ASSETS: {
+      fetch(request: Request): Promise<Response> {
+        const path = new URL(request.url).pathname;
+        asked.push(path);
+        return Promise.resolve(
+          path === CLIENT_PAGE_ASSET
+            ? new Response(bytes, { headers: { "content-type": "text/html; charset=utf-8" } })
+            : new Response("no such file here", { status: 404 }),
+        );
+      },
+    },
+  } satisfies RelayEnv;
+  const answer = await worker.fetch(
+    new Request("https://relay.loombot.ai" + CLIENT_PAGE_PATH),
+    env,
+  );
+  assertEquals(asked, [CLIENT_PAGE_ASSET], "the route did not read the document the build writes");
+  assertEquals(
+    answer.status,
+    200,
+    "the client's own document is not served at " + CLIENT_PAGE_PATH,
+  );
+  assertEquals(await answer.text(), page, "what came back is not the bytes the build wrote");
+  assertEquals(answer.headers.get("content-type"), "text/html; charset=utf-8");
+  // A DOCUMENT IS NEVER IMMUTABLE: this one inlines the current build's bundle, so a browser must
+  // revalidate it rather than keep yesterday's page - the same rule the edge's other documents carry.
+  assertEquals(answer.headers.get("cache-control"), "no-cache");
+  // AND IT IS OUTSIDE THE LEASE'S CLASS, which is the other half of 'public': `isClientPath` is what a
+  // client LEASE buys (`relay/worker/routing.ts`), and a document bought by nobody is not a member of it.
+  assertEquals(
+    isClientPath(CLIENT_PAGE_PATH),
+    false,
+    "the client's document joined the lease's class: a browser that holds nothing is its caller",
   );
   // NOTHING TO FETCH, which is the page's design and not a size claim: no `/__loom/` file (so nothing for a
   // worker to intercept) and no worker registration at all.

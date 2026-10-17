@@ -82,8 +82,10 @@ binding = "ASSETS"
 # THE WORKER ANSWERS EVERY REQUEST ON THIS HOST, AND THAT IS THE WHOLE SHAPE NOW. `run_worker_first = true`
 # is not a convenience: `/` and `/a/<id>` are the CLIENT's documents and `/__loom/...` its files, so a path
 # that reached the ASSET layer first would be answered by a file on disk rather than by `remote.ts`. The
-# asset layer is left holding exactly one thing, which the Worker reads through `env.ASSETS`: the client's
-# own worker script (`remote.ts` `SW_ASSET`).
+# asset layer is left holding TWO things, and the Worker reads both through `env.ASSETS`: the client's own
+# worker script (`remote.ts` `SW_ASSET`) and the client's own document at `/client/` (`CLIENT_PAGE_ASSET`,
+# the file `relay/peer/build.ts` writes) - which is a ROUTE and not the file's own path, and THIS LINE is
+# why the file's path is not a URL: the Worker never lets a request past it (2026-10-17).
 #
 # `not_found_handling = "none"` FOR THE SAME REASON. A single-page fallback would answer a path the Worker
 # did not recognise (`/sessions` on a first visit, before the service worker controls the page) with an HTML
