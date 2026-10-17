@@ -9,15 +9,20 @@
 // source contract). This rig is the door a person walks through before a deploy, and the numbers it prints
 // are the record of having walked through it.
 //
-// WHAT IT PROVES, because `wrangler dev` runs the REAL runtime: a stranger's 403 on both roles over a raw
-// socket (one body, nothing quoted, no object woken, counted from the worker's own log), the 429 past the
-// join limit and the 1008 past the message limit on the real clock, the handshake and the subprotocol echo,
-// the auto-response answering `ping` WITHOUT the object's handler seeing it
-// (the browser receives nothing, and the check FAILS if the pong does not come back), the tag put on
-// device-bound bytes and taken off the way back, two browsers at once, a browser held until the device
-// arrives, the replacement and device-gone closes, and the 503/426 refusals. Every id is a real one, made
-// from a key made for the run the way a device makes it. It also scans its own capture of wrangler's output,
-// so a secret reaching the log is a failed check rather than something a person has to notice.
+// WHAT IT PROVES, because `wrangler dev` runs the REAL runtime: the edge's own documents at the ROOT of its
+// host, with a 426 and a 404 beside them; THE TWO DOORS over raw sockets - the device's key and its machine
+// lease on `/device`, a CLIENT lease on the class (`/panel` and a session's socket) - each door with ONE
+// refusal sentence that quotes nothing sent, and every refusal asserted BY STATUS instead of by "it refused"
+// (a boolean cannot tell 403 from 426 from 503, and one check here used to pass on exactly that); a LIVE
+// lease REFUSED on a path outside the class (`/stop`), which is the narrowing; the 429 past the join limit and
+// the 1008 past the message limit on the real clock; the handshake and the subprotocol echo; the auto-response
+// answering `ping` WITHOUT the object's handler seeing it (the browser receives nothing, and the check FAILS if
+// the pong does not come back); the tag put on device-bound bytes and taken off the way back; two browsers at
+// once - the SECOND DIALLED AT A SESSION SOCKET, which the object counts as one of its eight browser slots -
+// a browser held until the device arrives; the replacement and device-gone closes; and the 503/426 refusals.
+// Every id is a real one, made from a key made for the run the way a device makes it, and every client
+// credential is a lease this run SIGNED, the way the account signs one. It also scans its own capture of
+// wrangler's output, so a secret reaching the log is a failed check rather than something a person notices.
 //
 // WHAT IT CANNOT PROVE, and the brief asks for this to be said rather than implied: HIBERNATION AND WAKE-UP.
 // A locally emulated object does not go away and come back the way a deployed one does, so the two facts the
@@ -28,8 +33,13 @@
 //
 // IT KILLS WHAT IT STARTED, BY PID, AND READS `ps` FIRST - including the workerd child, because `pkill -f`
 // on a shared machine is how somebody else's process dies.
-import { admissionProtocols, admissionToken, deviceIdOfKey } from "../admission.ts";
-import { newLeaseKey, signLease } from "../lease_issue.ts";
+import {
+  admissionProtocols,
+  admissionToken,
+  clientLeaseProtocols,
+  deviceIdOfKey,
+} from "../admission.ts";
+import { newLeaseKey, signClientLease, signLease } from "../lease_issue.ts";
 import {
   DEVICE_GONE_CLOSE,
   MAX_JOINS_PER_MINUTE,
@@ -54,9 +64,11 @@ interface Holder {
 // only its public half - which is also why no key is ever committed to the repository.
 const LEASE_KEY = await newLeaseKey();
 
-// THREE STATES, ONE REFUSAL EACH, and they are built at the checks below: no lease at all, one that has run
-// out, and one issued to another device. The last matters most - a lease NAMES a device, so a stolen lease is
-// useless on another device's path.
+// TWO KINDS OF LEASE, AND THREE STATES EACH, built at the checks below: none at all, one that has run out, and
+// one issued to ANOTHER DEVICE - a MACHINE lease for the device's own door and a CLIENT lease for the class.
+// The last matters most on both doors: a lease NAMES a device, so a stolen one is useless elsewhere. The
+// client door has a FOURTH state the device's does not - a live lease on a path OUTSIDE the class - and that
+// one is the narrowing (owner, 2026-10-17).
 
 /**
  * A device key made for this run. `entitled` decides whether this holder is a DEVICE with a subscription -
@@ -93,6 +105,26 @@ const ID = MAIN.id;
 
 /** What a device with a subscription offers: its admission protocols, and a lease it was issued. */
 const MAIN_LEASE = MAIN.protocols[MAIN.protocols.length - 1];
+
+/**
+ * WHAT A CLIENT OFFERS, and the split's whole point: a lease the ACCOUNT signed for a device, under its own
+ * prefix, and NO device key at all - a phone or a client never holds the thing that makes the id.
+ * `clientLeaseProtocols` is the same function the page uses, so this rig dials the class of paths a real
+ * client dials, with a real credential, rather than a stand-in that happens to be admitted.
+ */
+async function clientProtocols(
+  deviceId: string,
+  opts: { exp?: number; clientId?: string } = {},
+): Promise<string[]> {
+  return clientLeaseProtocols(
+    await signClientLease(LEASE_KEY.jwk, {
+      account: "rig",
+      deviceId,
+      exp: opts.exp ?? Date.now() + 3_600_000,
+      clientId: opts.clientId ?? "cl_rig_" + deviceId.slice(0, 8),
+    }),
+  );
+}
 const SECRET_PAYLOAD = "SECRET-frame-payload";
 const SECRET_KEY = "SECRET-device-key";
 const HERE = new URL(".", import.meta.url);
@@ -142,6 +174,16 @@ const wsOn = (id: string, path: string) => "ws://127.0.0.1:" + PORT + "/d/" + id
 const ws = (path: string) => wsOn(ID, path);
 const awakeCount = () =>
   output.join("").split("\n").filter((line) => line.includes("[relay] awake")).length;
+/**
+ * THE WAKE COUNT, AFTER THE LOG HAS HAD A MOMENT. The lines arrive asynchronously through TWO pipes (stdout
+ * and stderr, pumped separately into one array), so a count read the instant a refusal returns can be missing
+ * lines the Worker has already written - which is a false red, and one of these checks went red exactly that
+ * way on a loaded machine (2026-10-17). Every comparison of an awake count settles first.
+ */
+async function awakeSettled(): Promise<number> {
+  await sleep(500);
+  return awakeCount();
+}
 
 try {
   const ready = await until(async () => {
@@ -154,25 +196,38 @@ try {
   }, 60_000);
   if (!ready) throw new Error("wrangler dev never came up");
 
-  // 1. THE EDGE'S OWN CLIENT, AND ONE REFUSAL BESIDE IT -- neither wakes an object.
+  // 1. THE EDGE'S OWN CLIENT, AND THE REFUSALS BESIDE IT -- none of them wakes an object.
   //
-  // `/d/<id>/` IS THE REMOTE CLIENT'S DOCUMENT NOW (`remote.ts`, and `edge_check.ts` is the rig that walks
-  // it): the edge serves the page a browser is navigating to, and a device that gets ONE request for a
-  // string costs no Durable Object at all. What is refused here is every OTHER path below a device that is
-  // not an upgrade: that is a phone's request, and without a service worker carrying it, it is not one.
+  // THE CLIENT'S DOCUMENTS ARE AT THE ROOT OF THE RELAY'S OWN HOST (`remote.ts` `isClientDocument`: `/`,
+  // `/a/<id>` and `/settings...`, and NOTHING else), because the client's URLs name no device at all - the
+  // device is in its CREDENTIAL (`relay/peer/credential.ts` pins one by id), not in the path. So
+  // `/d/<deviceId>/` is NOT a document either: it is the TUNNEL's prefix, and an ordinary request there is a
+  // peer's request with no upgrade, which is a 426.
+  const home = await fetch(base + "/");
+  const session = await fetch(base + "/a/s1");
+  check(
+    "the client's own documents are at the ROOT, and cost no object: `/` and `/a/<id>` are the sketch",
+    home.status === 200 && (home.headers.get("content-type") ?? "").includes("text/html") &&
+      session.status === 200 && (session.headers.get("content-type") ?? "").includes("text/html"),
+    "GET / -> " + home.status + " " + (home.headers.get("content-type") ?? "") + "; GET /a/s1 -> " +
+      session.status + " " + (session.headers.get("content-type") ?? ""),
+  );
+  const belowDevice = await fetch(base + "/d/" + ID + "/");
   const plain = await fetch(base + "/d/" + ID + "/panel");
+  // AND THE DEVICE-SCOPED MOUNT IS NOT A PAGE EITHER, which is the same fact at the path a person would have
+  // had before the second move (2026-10-15, card t20261015-152157-drop): `/settings` is the client's, at the
+  // ROOT, and `/d/<deviceId>/settings` names a device - so it is a peer's request with no upgrade, like every
+  // other path below that prefix. Named here because it is the one an earlier version of this rig, and still
+  // `edge_check.ts`, asserted as the model page.
+  const legacySettings = await fetch(base + "/d/" + ID + "/settings");
   check(
-    "an ordinary HTTP request below a device is refused (426)",
-    plain.status === 426,
-    "GET /d/<id>/panel -> " + plain.status,
+    "an ordinary HTTP request below a device is refused (426) - that prefix is the TUNNEL's, not a document's",
+    belowDevice.status === 426 && plain.status === 426 && legacySettings.status === 426,
+    "GET /d/<id>/ -> " + belowDevice.status + "; GET /d/<id>/panel -> " + plain.status +
+      "; GET /d/<id>/settings -> " + legacySettings.status,
   );
-  const client = await fetch(base + "/d/" + ID + "/");
-  check(
-    "and the client's own document is served there (200, HTML)",
-    client.status === 200 && (client.headers.get("content-type") ?? "").includes("text/html"),
-    "GET /d/<id>/ -> " + client.status + " " + (client.headers.get("content-type") ?? ""),
-  );
-  // `/d/` and not `/`: the phone shell is served at every other path, so only the tunnel prefix reaches the Worker.
+  // AND THAT REFUSAL IS NOT THE DOCUMENT SHUFFLED ALONG: `/d/` names nothing `routeOf` accepts, so it is a 404
+  // rather than a page.
   const nowhere = await fetch(base + "/d/");
   check(
     "a URL naming no device is refused (404)",
@@ -180,87 +235,187 @@ try {
     "status=" + nowhere.status,
   );
 
-  // 1b. ADMISSION, over real sockets, BEFORE anything has woken an object. A stranger knows every id in
-  //     this run and holds no key. Every refusal is the same 403 whatever was wrong, quotes nothing the
-  //     client sent, and wakes no object: the count of `[relay] awake` lines does not move.
+  // 1b. THE TWO DOORS, OVER REAL SOCKETS, BEFORE ANYTHING HAS WOKEN AN OBJECT. Each door has ONE credential
+  //     and ONE refusal sentence, both refusals are cheap and silent (a 403, nothing the client sent quoted,
+  //     and the count of `[relay] awake` lines does not move), and A DEVICE KEY IS NOT A CREDENTIAL ON THE
+  //     CLIENT'S DOOR - which is what the split did, and the first thing this rig had to be taught.
   const awake = awakeCount();
   const forgedProtocol = RELAY_SUBPROTOCOL + ", loom-admit." + "A".repeat(43);
-  const refusals: { what: string; got: Raw }[] = [];
+  const forgedKey = await newLeaseKey();
+  const forgedLease = await signClientLease(forgedKey.jwk, {
+    account: "rig",
+    deviceId: ID,
+    exp: Date.now() + 3_600_000,
+    clientId: "cl_rig_forged",
+  });
+  const refusals: { door: string; what: string; got: Raw }[] = [];
   for (
-    const [what, id, path, header] of [
-      ["no header, as a device", ID, "/device", null],
-      ["no header, as a browser", ID, "/panel", null],
-      ["the wire and no token, as a device", ID, "/device", RELAY_SUBPROTOCOL],
-      ["a token that is not one, as a browser", ID, "/panel", RELAY_SUBPROTOCOL + ", loom-admit.x"],
-      ["a forged token, as a device", ID, "/device", forgedProtocol],
-      ["a stranger's own token, as a device", ID, "/device", STRANGER.protocols.join(", ")],
-      ["a stranger's own token, as a browser", ID, "/panel", STRANGER.protocols.join(", ")],
+    const [door, what, id, path, header] of [
+      // THE DEVICE'S DOOR: `/device`, and the device's own key is the only credential it wants.
+      ["device", "no header", ID, "/device", null],
+      ["device", "the wire and no token", ID, "/device", RELAY_SUBPROTOCOL],
+      ["device", "a token that is not one", ID, "/device", forgedProtocol],
+      ["device", "a stranger's own token", ID, "/device", STRANGER.protocols.join(", ")],
       [
+        "device",
         "two tokens, one of them right",
         ID,
         "/device",
-        MAIN.protocols.join(", ") +
-        ", loom-admit." + STRANGER.token,
+        MAIN.protocols.join(", ") + ", loom-admit." + STRANGER.token,
       ],
       [
-        "the right token on another device's id, as a device",
+        "device",
+        "the right token on another device's id",
         STRANGER.id,
         "/device",
         MAIN.protocols.join(", "),
       ],
+      // THE CLIENT'S DOOR: the panel and a session's socket - the CLASS `routing.ts` `isClientPath` names -
+      // and nothing else below a device. No token is even looked for here; the credential is a client lease.
+      ["client", "no header", ID, "/panel", null],
+      ["client", "the wire and no credential", ID, "/panel", RELAY_SUBPROTOCOL],
       [
-        "the right token on another device's id, as a browser",
-        STRANGER.id,
+        "client",
+        "A DEVICE'S OWN TOKEN: the credential the split took off this door",
+        ID,
         "/panel",
         MAIN.protocols.join(", "),
       ],
+      [
+        "client",
+        "the MACHINE's lease under its own prefix",
+        ID,
+        "/panel",
+        RELAY_SUBPROTOCOL + ", " + MAIN_LEASE,
+      ],
+      [
+        "client",
+        "a client lease that has RUN OUT",
+        ID,
+        "/panel",
+        (await clientProtocols(ID, { exp: Date.now() - 1000, clientId: "cl_rig_expired" })).join(
+          ", ",
+        ),
+      ],
+      [
+        "client",
+        "a client lease NOBODY SIGNED",
+        ID,
+        "/panel",
+        RELAY_SUBPROTOCOL + ", " + forgedLease,
+      ],
+      [
+        "client",
+        "a client lease for ANOTHER DEVICE",
+        ID,
+        "/panel",
+        (await clientProtocols(OTHER.id, { clientId: "cl_rig_elsewhere" })).join(", "),
+      ],
+      [
+        "client",
+        "a LIVE client lease on ANOTHER device's id",
+        STRANGER.id,
+        "/panel",
+        (await clientProtocols(ID)).join(", "),
+      ],
+      // AND THE CLASS'S OWN EDGE, WHICH IS THE NARROWING (owner, 2026-10-17): a LIVE lease on a path below
+      // the device that is OUTSIDE the class is refused like a bad credential - `/stop` is the shape that
+      // made the narrowing necessary, and it is refused with the door's own sentence so a prober cannot
+      // tell a wrong path from a bad lease.
+      [
+        "client",
+        "a LIVE client lease on /stop, outside the class",
+        ID,
+        "/stop",
+        (await clientProtocols(ID)).join(", "),
+      ],
+      [
+        "client",
+        "a LIVE client lease on /v1/chat, outside the class",
+        ID,
+        "/v1/chat",
+        (await clientProtocols(ID)).join(", "),
+      ],
+      [
+        "client",
+        "a LIVE client lease on the socket shape with a trailing segment",
+        ID,
+        "/a/s1/ws/extra",
+        (await clientProtocols(ID)).join(", "),
+      ],
     ] as const
   ) {
-    refusals.push({ what, got: await rawHandshake(id, path, header) });
+    refusals.push({ door, what, got: await rawHandshake(id, path, header) });
   }
   const wrong = refusals.filter((r) => r.got.status !== 403);
   check(
-    "a stranger is refused 403 on both roles, whatever was wrong with the token",
+    "every refusal is a 403, on BOTH doors, whatever was wrong with the credential or the path",
     wrong.length === 0,
     refusals.length + " refusals" +
       (wrong.length > 0 ? "; not 403: " + wrong.map((r) => r.what + "=" + r.got.status) : ""),
   );
-  const bodies = new Set(refusals.map((r) => r.got.body));
+  // ONE BODY PER DOOR, AND TWO DOORS. The sentences differ ON PURPOSE (`index.ts` says why: a caller that
+  // reached the device's door has already proved it holds that key, so that door may say more) - and the
+  // CLASS'S refusal is the client door's sentence, byte for byte, so asking whether a path is the client's is
+  // not a question a stranger can put. NOTHING SENT IS QUOTED BACK on either door: not the id, not a token,
+  // not a lease, not the subprotocol header.
+  const bodiesOf = (door: string) =>
+    new Set(refusals.filter((r) => r.door === door).map((r) => r.got.body));
+  const deviceBodies = bodiesOf("device");
+  const clientBodies = bodiesOf("client");
   const echoed = refusals.filter((r) =>
-    [ID, STRANGER.id, MAIN.token, STRANGER.token, "loom-admit", RELAY_SUBPROTOCOL].some((secret) =>
-      r.got.body.includes(secret) || r.got.head.includes(secret)
-    )
+    [
+      ID,
+      STRANGER.id,
+      OTHER.id,
+      MAIN.token,
+      STRANGER.token,
+      "loom-admit",
+      "loom-client",
+      RELAY_SUBPROTOCOL,
+    ]
+      .some((secret) => r.got.body.includes(secret) || r.got.head.includes(secret))
   );
   check(
-    "every refusal is the same body, and it quotes neither the id nor the header",
-    bodies.size === 1 && echoed.length === 0 &&
-      [...bodies][0].includes("holders of the device's key"),
-    bodies.size + " distinct body(ies); " + echoed.length + " echoed; body=" +
-      JSON.stringify([...bodies][0]),
+    "each door has ONE body, they differ on purpose, and neither quotes what was sent",
+    deviceBodies.size === 1 && clientBodies.size === 1 && echoed.length === 0 &&
+      [...deviceBodies][0].includes("holders of the device's key") &&
+      [...clientBodies][0].includes("no client lease for this device"),
+    "device bodies=" + deviceBodies.size + " (" + JSON.stringify([...deviceBodies][0]) +
+      "), client bodies=" +
+      clientBodies.size + " (" + JSON.stringify([...clientBodies][0]) + "), echoed=" +
+      echoed.length,
   );
-  await sleep(500);
+  const awakeAfter = await awakeSettled();
   check(
     "refusing a stranger woke no object",
-    awakeCount() === awake,
-    "[relay] awake lines before=" + awake + " after=" + awakeCount(),
+    awakeAfter === awake,
+    "[relay] awake lines before=" + awake + " after=" + awakeAfter,
   );
-  const holders = await Promise.all([
+  // AND EACH DOOR OPENS ON ITS OWN CREDENTIAL, WHICH IS THE WHOLE ARGUMENT: the device's token and lease get
+  // a 101 at `/device`, a client lease gets one at the panel AND at a session's socket, and every 101 echoes
+  // the wire and ONLY the wire - the credential is never sent back.
+  const admitted = await Promise.all([
     rawHandshake(STRANGER.id, "/device", STRANGER.protocols.join(", ")),
-    rawHandshake(STRANGER.id, "/panel", STRANGER.protocols.join(", ")),
+    rawHandshake(STRANGER.id, "/panel", (await clientProtocols(STRANGER.id)).join(", ")),
+    rawHandshake(STRANGER.id, "/a/session1/ws", (await clientProtocols(STRANGER.id)).join(", ")),
   ]);
   check(
-    "the same handshakes with a holder's own token get a 101 on both roles, echoing only the wire",
-    holders.every((h) => h.status === 101 && h.protocol === RELAY_SUBPROTOCOL),
-    holders.map((h) => h.status + " " + JSON.stringify(h.protocol)).join(", "),
+    "each door opens on its OWN credential - and a session's socket is a path a client lease opens",
+    admitted.every((h) => h.status === 101 && h.protocol === RELAY_SUBPROTOCOL),
+    admitted.map((h) => h.status + " " + JSON.stringify(h.protocol)).join(", "),
   );
-
   // 2. The device dials in on a real socket. It must offer the wire as well as its token, and the 101
   //    must echo the wire and only the wire.
-  const oldDevice = await openFails(ws("/device"), ["loom-admit." + MAIN.token, MAIN_LEASE]);
+  const oldDevice = await rawHandshake(
+    ID,
+    "/device",
+    "loom-admit." + MAIN.token + ", " + MAIN_LEASE,
+  );
   check(
-    "a holder that offers its token but not the wire is refused (426)",
-    oldDevice,
-    "handshake refused=" + oldDevice,
+    "a device that offers a token and a lease but not the WIRE is refused (426)",
+    oldDevice.status === 426,
+    "status=" + oldDevice.status,
   );
   const device = await open(ws("/device?key=" + SECRET_KEY), MAIN.protocols);
   check(
@@ -269,8 +424,10 @@ try {
     "protocol=" + JSON.stringify(device.protocol),
   );
 
-  // 3. A browser attaches. The device is told, on the text channel, which id the relay gave it.
-  const peer = await open(ws("/panel"), MAIN.protocols);
+  // 3. A CLIENT attaches with its own lease - no device key anywhere in this browser - and the device is told,
+  //    on the text channel, which id the relay gave it.
+  // A CLIENT, not a device: its own lease, no device key, on the panel - which is IN the class.
+  const peer = await open(ws("/panel"), await clientProtocols(ID));
   const joins = await waitFrom(() => device.text(), 0, 1, 10_000);
   const peerId = joinedId(joins[0]);
   check(
@@ -348,13 +505,15 @@ try {
   );
 
   // 9. A SECOND BROWSER, at the same time. Its own id; traffic does not cross; the device is not closed.
-  const peer2 = await open(ws("/second"), MAIN.protocols);
+  // AT A SESSION'S SOCKET, which is the class's second shape and a connection the OBJECT counts as a browser
+  // (`object.ts` `browserArrives`): one of the device's eight slots, beside the panel rather than instead of it.
+  const peer2 = await open(ws("/a/session2/ws"), await clientProtocols(ID));
   const joins2 = await waitFrom(() => device.text(), deviceTexts + 1, 1, 10_000);
   const peer2Id = joinedId(
     joins2.find((t) => joinedId(t) !== null && joinedId(t) !== peerId) ?? "",
   );
   check(
-    "a second browser gets its own id",
+    "a second browser dialled at a SESSION SOCKET gets its own id - a socket is a browser to the object",
     peer2Id !== null && peer2Id !== peerId,
     "ids " + peerId + " and " + peer2Id,
   );
@@ -384,7 +543,7 @@ try {
   // 11. A BROWSER BEFORE THE DEVICE IS HELD, AND INTRODUCED WHEN THE DEVICE COMES. A second device id is
   //     also a second OBJECT, so this doubles as the check that routing really is one object per name.
   const other = OTHER.id;
-  const early = await open(wsOn(other, "/panel"), OTHER.protocols);
+  const early = await open(wsOn(other, "/panel"), await clientProtocols(other));
   await sleep(300);
   const deviceB = await open(wsOn(other, "/device"), OTHER.protocols);
   const toldB = await waitFrom(() => deviceB.text(), 0, 1, 10_000);
@@ -406,7 +565,7 @@ try {
   // 13. THE DEVICE LEAVING closes every browser with 4002, and a browser that redials at once is held.
   second.close();
   await sleep(400);
-  const redial = await open(wsOn(other, "/panel"), OTHER.protocols);
+  const redial = await open(wsOn(other, "/panel"), await clientProtocols(other));
   await sleep(300);
   check(
     "with no device a browser is accepted and held, not refused",
@@ -433,10 +592,20 @@ try {
   const crowded = CROWDED.id;
   const full = await open(wsOn(crowded, "/device"), CROWDED.protocols);
   for (let n = 0; n < MAX_PEERS_PER_DEVICE; n++) {
-    crowd.push(await open(wsOn(crowded, "/panel"), CROWDED.protocols));
+    crowd.push(await open(wsOn(crowded, "/panel"), await clientProtocols(crowded)));
   }
-  const ninth = await openFails(wsOn(crowded, "/panel"), CROWDED.protocols);
-  check("the ninth browser is refused (503)", ninth && full.closed === null, "refused=" + ninth);
+  // A LIVE CLIENT LEASE, so the refusal the ninth gets is the OBJECT'S 503 and not a 403 from the edge: a
+  // device token here would be refused earlier and this check would pass while asserting nothing.
+  const ninth = await rawHandshake(
+    crowded,
+    "/panel",
+    (await clientProtocols(crowded, { clientId: "cl_rig_ninth" })).join(", "),
+  );
+  check(
+    "the ninth browser is refused (503), and the device is undisturbed",
+    ninth.status === 503 && full.closed === null,
+    "status=" + ninth.status + " body=" + JSON.stringify(ninth.body),
+  );
   for (const socket of [full, ...crowd]) socket.close();
 
   // 15. THE TWO BREAKERS, against the real clock. Joins: each browser leaves again before the next arrives, so
@@ -445,15 +614,18 @@ try {
   const resident = await open(wsOn(busy, "/device"), BREAKER.protocols);
   let joined = 0;
   const leavesSeen = () => resident.text().filter((t) => t.includes('"leave"')).length;
+  // ONE LEASE, REUSED: a page renews every fifteen minutes, so the same statement arriving 120 times in a
+  // minute is what the breaker is really up against.
+  const breakerLease = (await clientProtocols(busy)).join(", ");
   for (; joined < MAX_JOINS_PER_MINUTE; joined++) {
-    const visitor = await open(wsOn(busy, "/panel"), BREAKER.protocols);
+    const visitor = await open(wsOn(busy, "/panel"), breakerLease.split(", "));
     const before = leavesSeen();
     visitor.close();
     // The device being told it left is how the relay shows the slot is free; the close handshake is the
     // client's own and is not waited for.
     await until(() => Promise.resolve(leavesSeen() > before), 5_000);
   }
-  const over = await rawHandshake(busy, "/panel", BREAKER.protocols.join(", "));
+  const over = await rawHandshake(busy, "/panel", breakerLease);
   check(
     "the browser after " + MAX_JOINS_PER_MINUTE + " joins in a minute is refused (429)",
     over.status === 429 && resident.closed === null,
@@ -463,11 +635,13 @@ try {
   //     because the join limit above has used this one up.
   const fast = FLOODER;
   const fastDevice = await open(wsOn(fast.id, "/device"), fast.protocols);
-  const flooder = await open(wsOn(fast.id, "/panel"), fast.protocols);
+  const flooder = await open(wsOn(fast.id, "/panel"), await clientProtocols(fast.id));
   const burst = new Uint8Array(8);
-  // Four times the limit, because the count is per whole second and a burst can straddle two of them;
-  // what the relay can be shown is a rate above the limit, which the local socket sustains.
-  for (let n = 0; n < 4 * MAX_PEER_MESSAGES_PER_SECOND; n++) flooder.send(burst);
+  // EIGHT TIMES THE LIMIT, AND THE MULTIPLIER IS THE MARGIN: the count is per whole second and a burst
+  // straddles two of them, so what has to hold is a RATE above the limit - and on a loaded machine the local
+  // socket can deliver under it for a whole second (measured: this check went red at 4x while another suite
+  // was running, with the flooder still open and the device undisturbed). The assertion is unchanged.
+  for (let n = 0; n < 8 * MAX_PEER_MESSAGES_PER_SECOND; n++) flooder.send(burst);
   await until(() => Promise.resolve(flooder.closed !== null), 10_000);
   check(
     "a browser sending more than " + MAX_PEER_MESSAGES_PER_SECOND +
@@ -477,33 +651,37 @@ try {
   );
   for (const socket of [resident, fastDevice]) socket.close();
 
-  // 15b. ENTITLEMENT, the behavioural half of the contract rule `admission-before-object`: three ways to
-  //      have no usable lease, one 403 each, and NO OBJECT WOKEN FOR ANY OF THEM - counted the same way the
-  //      admission refusals above are counted, from our own `[relay] awake` lines.
-  const awakeBeforeLeases = awakeCount();
-  const bare = [RELAY_SUBPROTOCOL, "loom-admit." + MAIN.token];
-  const noLeaseAtAll = await openFails(ws("/device"), bare);
-  const ranOut = await openFails(ws("/device"), [
-    ...bare,
-    await signLease(LEASE_KEY.jwk, {
-      account: "rig",
-      deviceId: ID,
-      exp: Date.now() - 1000,
-    }),
+  // 15b. THE DEVICE DOOR'S ENTITLEMENT, the behavioural half of the contract rule `admission-before-object`:
+  //      three ways to have no usable MACHINE lease, one 403 each, and NO OBJECT WOKEN FOR ANY OF THEM -
+  //      counted the same way the refusals above are counted, from our own `[relay] awake` lines. THE CLIENT
+  //      DOOR'S STATES ARE THE SAME SHAPE and are in 1b - none, run out, another device's, a live lease on a
+  //      path outside the class - over that same count, because entitlement is the edge's decision on both.
+  const awakeBeforeLeases = await awakeSettled();
+  const bare = RELAY_SUBPROTOCOL + ", loom-admit." + MAIN.token;
+  const leaseStates = await Promise.all([
+    rawHandshake(ID, "/device", bare),
+    rawHandshake(
+      ID,
+      "/device",
+      bare + ", " +
+        await signLease(LEASE_KEY.jwk, { account: "rig", deviceId: ID, exp: Date.now() - 1000 }),
+    ),
+    rawHandshake(
+      ID,
+      "/device",
+      bare + ", " +
+        await signLease(LEASE_KEY.jwk, {
+          account: "rig",
+          deviceId: OTHER.id,
+          exp: Date.now() + 3_600_000,
+        }),
+    ),
   ]);
-  const otherDeviceLease = await openFails(ws("/device"), [
-    ...bare,
-    await signLease(LEASE_KEY.jwk, {
-      account: "rig",
-      deviceId: OTHER.id,
-      exp: Date.now() + 3_600_000,
-    }),
-  ]);
-  const awakeAfterLeases = awakeCount();
+  const awakeAfterLeases = await awakeSettled();
   check(
-    "a device with no lease, one that ran out, and one issued to another device are all refused (403)",
-    noLeaseAtAll && ranOut && otherDeviceLease,
-    "no lease=" + noLeaseAtAll + " expired=" + ranOut + " another device=" + otherDeviceLease,
+    "a device with NO lease, one that RAN OUT, and one issued to ANOTHER device are each refused (403)",
+    leaseStates.every((h) => h.status === 403),
+    leaseStates.map((h) => h.status).join(", "),
   );
   check(
     "NO REFUSAL WOKE THE OBJECT: the lease is checked before the call that would",
@@ -525,16 +703,31 @@ try {
       ]),
     ].some((secret) => line.includes(secret))
   );
-  // TWO FIXED LINES NOW, because there are two reasons a refusal can happen at the edge - no token whose
-  // hash is the device in the path (admission), and no lease for that device (entitlement) - and a refusal
-  // is still exactly one of them. The count is what the admission section above asserts, unchanged.
-  const noted = ours.filter((line) =>
-    line.includes("NOT_ADMITTED") || line.includes("NOT_ENTITLED")
-  ).length;
+  // THE VOCABULARY IS THE RULE, and it is a closed one: every refusal is logged as ONE fixed word and with
+  // nothing appended, because the log is a shipped surface (`say.ts` says so). Three reasons now share two
+  // words - no token whose hash is the device in the path (NOT_ADMITTED), no usable lease (NOT_ENTITLED), and
+  // a path OUTSIDE THE CLASS (NOT_ENTITLED too, on purpose: a prober must not be able to tell a wrong path
+  // from a bad lease) - so what is asserted is the VOCABULARY and not a count of each word.
+  const VOCABULARY = new Set([
+    "refused NOT_ADMITTED",
+    "refused NOT_ENTITLED",
+    "refused NOT_A_DEVICE_URL",
+    "refused NOT_AN_UPGRADE",
+    "refused OLD_DEVICE",
+    "refused TOO_MANY_PEERS",
+    "refused TOO_MANY_JOINS",
+    "refused NO_ASSETS",
+    "refused NOT_AN_ASSET",
+  ]);
+  const said = ours.map((line) => line.slice(line.indexOf("[relay] ") + "[relay] ".length).trim());
+  const refusalLines = said.filter((line) => line.startsWith("refused "));
+  const outsideVocabulary = refusalLines.filter((line) => !VOCABULARY.has(line));
   check(
-    "the worker logged each refusal as a fixed line",
-    noted >= refusals.length,
-    noted + " fixed refusal line(s) for " + refusals.length + " refusals",
+    "every refusal is logged as ONE fixed word, from the vocabulary and with nothing appended",
+    outsideVocabulary.length === 0 && refusalLines.length >= refusals.length,
+    refusalLines.length + " refusal line(s), " + outsideVocabulary.length +
+      " outside the vocabulary" +
+      (outsideVocabulary[0] ? ": " + JSON.stringify(outsideVocabulary[0]) : ""),
   );
   check(
     "no worker log line carries a device id, a token, the key or a payload byte",
@@ -686,17 +879,6 @@ async function rawHandshake(id: string, path: string, protocols: string | null):
     body,
     protocol: /sec-websocket-protocol:\s*([^\r\n]*)/i.exec(head)?.[1]?.trim() ?? "",
   };
-}
-
-/** A handshake that MUST NOT complete - a refusal the WebSocket API reports as an error. */
-async function openFails(url: string, protocols: string[] = []): Promise<boolean> {
-  try {
-    const socket = await open(url, protocols);
-    socket.close();
-    return false;
-  } catch {
-    return true;
-  }
 }
 
 /**
