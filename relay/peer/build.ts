@@ -33,23 +33,20 @@ const ENTRY = join(HERE, "main.ts");
 const OUT = join(HERE, "page.js");
 
 /**
- * THE SERVICE WORKER IS A SECOND BUNDLE, and it is written where the relay's assets are served from: the
- * browser fetches it by URL and nothing reads it at import time. `/__loom/` is the relay's own namespace
- * (every other path on this origin is loomd's and goes down the tunnel), so the worker lives there and its
- * scope is widened to `/` by the `Service-Worker-Allowed` header in `relay/worker/assets/_headers`.
+ * THE SERVICE WORKER IS A SECOND BUNDLE, and the file it is written to is where the edge READS it from:
+ * the browser fetches it by URL and nothing reads the file at import time (`remote.ts` `SW_ASSET` fetches
+ * it through `env.ASSETS`), so the URL is the client's business and the path is the build's.
+ *
+ * ONE FILE, TWO STRINGS, AND THAT IS THE WHOLE OF IT. The URL (`/__loom/sw.js`, `remote.ts` `SW_PATH`) is
+ * the client's own namespace -- every other path on this origin is loomd's and goes down the tunnel -- and
+ * its scope is widened to `/` by the `Service-Worker-Allowed` header the edge sets on the response. The
+ * FILE is here, beside the other relay assets, and there is exactly ONE of it: the byte-identical
+ * `assets/__loom/sw.js` copy this build used to write was retired in Phase 4 -- nothing read it, because
+ * the edge has answered `SW_PATH` out of this file since the page swap -- and
+ * `tests/relay_subresources_test.ts` is what keeps it from coming back.
  */
 export const WORKER_ENTRY = join(HERE, "sw.ts");
 export const WORKER_OUT = join(HERE, "..", "worker", "assets", "d", "sw.js");
-
-/**
- * THE SUPERSEDED SHELL'S COPY OF THE SAME BUNDLE, refreshed so the tree has no stale artifact in it.
- *
- * NOTHING REACHES IT (`run_worker_first = true` in `wrangler.toml` sends every path to the Worker first,
- * `remote.ts` `SW_ASSET` reads this bundle out of `assets/d/sw.js`), and `wrangler.toml` says why it is
- * still here: removing the old shell's files is a separate step. It is written because a build output that
- * only SOMETIMES gets rebuilt is the one thing a reader cannot tell from a current one.
- */
-export const LEGACY_WORKER_OUT = join(HERE, "..", "worker", "assets", "__loom", "sw.js");
 
 /**
  * THE TUNNEL'S CRYPTO, FLATTENED FOR THE CLIENT'S OWN BROWSER BUILD.
@@ -216,13 +213,12 @@ if (import.meta.main) {
     const noble = await renderNoble(scratch);
     await Deno.writeTextFile(OUT, built.page);
     await Deno.writeTextFile(WORKER_OUT, built.worker);
-    await Deno.writeTextFile(LEGACY_WORKER_OUT, built.worker);
     await Deno.writeTextFile(NOBLE_OUT, noble);
     await Deno.writeTextFile(CLIENT_PAGE_OUT, built.client);
     console.log("relay/peer/page.js: " + built.page.length + " bytes, build " + built.id);
     console.log(
       "relay/worker/assets/d/sw.js: " + built.worker.length + " bytes, build " + built.id +
-        " (the script served at /__loom/sw.js; the same bytes in assets/__loom/sw.js)",
+        " (the ONE worker file: served at /__loom/sw.js)",
     );
     console.log(
       "relay/worker/assets/client/index.html: " + built.client.length + " bytes, build " +

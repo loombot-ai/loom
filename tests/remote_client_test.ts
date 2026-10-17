@@ -38,10 +38,11 @@ Deno.test("remote: the client's own namespace is /__loom/, and the tunnel's /d/ 
     false,
     "a path below a device is the tunnel's, and never a file of the edge's any more",
   );
-  // THE FILE THE WORKER IS READ FROM IS NOT THE URL IT IS SERVED AT, on purpose: /__loom/sw.js holds the
-  // SUPERSEDED phone shell's worker on disk (relay/peer/build.ts WORKER_OUT), so serving THAT under the
-  // client's own name would be the wrong script. The trap is asserted here rather than found later.
-  assertEquals(SW_ASSET, "/d/sw.js");
+  // THE FILE THE WORKER IS READ FROM IS NOT THE URL IT IS SERVED AT, on purpose: SW_PATH is the URL the
+  // client registers and SW_ASSET is the file the edge reads it out of, so the two strings differ while
+  // the script is one. Since Phase 4 there is no file at the URL's own path either -- the copy that sat
+  // there was read by nothing -- so a reader who "fixes" the difference by pointing SW_ASSET at SW_PATH
+  // gets a 503 rather than a different script. The trap is asserted here rather than found later.  assertEquals(SW_ASSET, "/d/sw.js");
   assert(
     (SW_ASSET as string) !== SW_PATH,
     "the public path and the file on disk must not be the same string",

@@ -5,10 +5,11 @@
  * without service workers is told so, and that the device hands a redirect to the phone instead of following it. What only a browser can say - that Safari really sends every one of these
  * requests to the worker - is in the document's measurements and was taken in Safari.
  */
-import { assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { goesToTunnel, isRelayPath, withFrameShim } from "../relay/peer/sw.ts";
 import { WORKER_BUILD } from "../relay/peer/build_id.ts";
 import { type Build, CLIENT_PAGE_OUT, renderBuild, WORKER_OUT } from "../relay/peer/build.ts";
+import { SW_ASSET, SW_PATH } from "../relay/worker/remote.ts";
 import { PAGE_BUNDLE } from "../relay/peer_page.ts";
 import { phonePage } from "../relay/peer_page.ts";
 import { loopbackDoor } from "../relay/door.ts";
@@ -77,7 +78,7 @@ Deno.test("worker: the shipped worker, the phone's page and the client's are the
   assertEquals(
     shipped,
     built.worker,
-    "relay/worker/assets/__loom/sw.js is stale: run deno run -A relay/peer/build.ts",
+    "relay/worker/assets/d/sw.js is stale: run deno run -A relay/peer/build.ts",
   );
   assertEquals(
     PAGE_BUNDLE,
@@ -152,3 +153,41 @@ Deno.test("door: a redirect from loomd reaches the phone as a redirect", async (
   assertEquals(answer.head.status, 301);
   assertEquals(answer.head.headers["location"], "/app/x/");
 });
+
+Deno.test("worker: the edge reads ONE built worker, and holds no second copy of it", async () => {
+  // PHASE 4'S RULING, WHERE THE FILES ARE. The worker is NOT retired: the page this edge serves TODAY
+  // cannot hold its tunnel without it -- `client/remote.js` tells a browser with no `serviceWorker`
+  // `no-worker` and holds nothing, and `tests/relay_remote_assets_test.ts` pins the registration into the
+  // artifact's bytes -- so what goes is the SECOND COPY. `SW_PATH` is the URL the client registers and
+  // `SW_ASSET` is the file the edge reads; since the page swap the edge has answered the one out of the
+  // other, which left a byte-identical file at the URL's own path that nothing read. A build output that
+  // nothing reads is the one thing a reader cannot tell from a current one.
+  // A TRAILING SLASH ON PURPOSE: without it the last segment is a FILE and every URL below resolves beside
+  // the directory rather than in it (measured: SW_ASSET resolved to `relay/worker/d/sw.js`).
+  const assets = new URL("../relay/worker/assets/", import.meta.url);
+  const served = await Deno.readTextFile(new URL("." + SW_ASSET, assets));
+  assertEquals(
+    served === await Deno.readTextFile(WORKER_OUT),
+    true,
+    "the edge reads " + SW_ASSET + " and the build writes " + WORKER_OUT + ": they are one file",
+  );
+  assert(
+    !served.includes(WORKER_BUILD),
+    "and it is a BUILT worker, not the source: WORKER_BUILD is the placeholder the stamp replaces",
+  );
+  assertEquals(
+    await statOrNull(new URL("." + SW_PATH, assets)),
+    null,
+    "there is a file at SW_PATH (" + SW_PATH +
+      "): the worker is served from SW_ASSET, and the URL is",
+  );
+});
+
+/** A file's stat, or null when there is no file: what "no copy here" has to be ASKED, not guessed. */
+async function statOrNull(path: URL): Promise<Deno.FileInfo | null> {
+  try {
+    return await Deno.stat(path);
+  } catch {
+    return null;
+  }
+}

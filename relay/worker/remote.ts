@@ -47,14 +47,19 @@ export const FILE_PREFIX = "/__loom/";
 export const SW_PATH = "/__loom/sw.js";
 
 /**
- * THE FILE SERVED AT `SW_PATH`, and the two are NOT the same string on purpose.
+ * THE FILE SERVED AT `SW_PATH`, and the two are NOT the same string on purpose: the URL is the CLIENT's
+ * (`/__loom/sw.js`, the path `client/remote.js` registers at scope `/`) and the file is the BUILD's
+ * output (`relay/peer/build.ts` `WORKER_OUT`), unchanged since the client shipped at `/d/sw.js` and never
+ * served to a browser at that address any more (`run_worker_first` sends every path to the Worker, and
+ * `routeOf` has no answer for `sw.js`). A request for one URL cannot be answered out of another file's
+ * bytes, so the Worker fetches the script by the path it was built to, here, through `env.ASSETS`.
  *
- * `/__loom/sw.js` already holds the SUPERSEDED phone shell's worker: `relay/peer/build.ts` writes it to
- * `relay/worker/assets/__loom/sw.js` and `deno.json` excludes it by that name. A request for one URL cannot
- * be answered out of another file's bytes, so this Worker fetches the client's own script by the path it was
- * built to -- unchanged since the client shipped at `/d/sw.js`, never served to a browser any more
- * (`run_worker_first` sends every path to the Worker, and `routeOf` has no answer for `sw.js`), and read
- * here through `env.ASSETS` rather than through the URL it happens to sit at.
+ * AND THERE IS ONE COPY OF IT. A byte-identical `assets/__loom/sw.js` used to sit at this URL's own path --
+ * written by the build and read by nothing, because the edge answers `SW_PATH` out of this file -- and it
+ * was retired in Phase 4. THE WORKER ITSELF IS NOT RETIRED: the page this edge serves today cannot hold
+ * its tunnel without it (`client/remote.js` refuses to start with no registration, and
+ * `tests/relay_remote_assets_test.ts` pins the registration into the artifact's bytes), so the file, the
+ * URL, the header and this indirection all stay until that page goes.
  */
 export const SW_ASSET = "/d/sw.js";
 
