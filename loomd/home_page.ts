@@ -16,8 +16,8 @@
 // directory is: a page source is a template literal, and a stray backtick or interpolation ends the string
 // and makes everything after it unparseable. The big literal is the LAST thing in the file.
 import { panelHtml, SHELL_CSS } from "./web.ts";
-import { menuMark, navMark } from "./brand_icon.ts";
-import { documentShell } from "./document_shell.ts";
+import { menuMark, navMark } from "../shared/brand_icon.ts";
+import { documentShell } from "../shared/document_shell.ts";
 // THE ACCOUNT LINE: what this machine is signed in as, and the one control that changes it. Its own small
 // module because the DAEMON fills the same hole in on every request (`page_assets.ts`), and that module may
 // not import this one -- the authored PANEL_JS above would come with it.

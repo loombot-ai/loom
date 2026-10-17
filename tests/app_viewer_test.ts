@@ -34,7 +34,7 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { Registry } from "../loomd/registry.ts";
-import { THEME_CSS, THEME_VARS } from "../loomd/theme.ts";
+import { THEME_CSS, THEME_VARS } from "../shared/theme.ts";
 import { serveRegistry } from "../loomd/serve.ts";
 import { PAGE } from "../loomd/web.ts";
 import type { Session } from "../loom/session.ts";

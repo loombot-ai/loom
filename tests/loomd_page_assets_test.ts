@@ -3,7 +3,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { ARTIFACT_PATH, renderAssets, renderJson, splitDocument } from "../tools/page_build.ts";
 import { ASSET_PREFIX, assetResponse, type PageAssets, servedPage } from "../loomd/page_assets.ts";
-import { PAGE } from "../loomd/web_page_html.ts";
+import { PAGE } from "../shared/web_page_html.ts";
 import { KATEX_JS, KATEX_PATH } from "../loomd/web_katex_js.ts";
 import { homePage } from "../loomd/home_page.ts";
 import { settingsPage } from "../loomd/settings_page.ts";

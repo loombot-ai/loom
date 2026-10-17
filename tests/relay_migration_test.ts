@@ -164,20 +164,34 @@ Deno.test("migration: what the old path was is GONE from the tree, and the survi
     }
     assertEquals(there, null, path + " is back: " + why);
   }
-  // AND THE SURVIVOR, with the line that proves it is used: `client/panel.js` is loomd's own page's chrome
-  // (`client/` is the ONE page loomd serves at its own door), and it imports the remote half by NAME. The
-  // half that is left is `client/remote.local.js` -- the no-op that used to be the LOCAL BUILD'S SUBSTITUTE
-  // for `client/remote.js` (`tools/page_build.ts`), which is now the only half there is. This is the one
-  // place where the design's own deletion list was read rather than trusted: it names this file as something
-  // the design lets you delete, and a browser at the machine loads it through the page that calls it.
+  // AND THE SURVIVOR: the seam MOVED and did not go away (`client/remote.local.js` was deleted 2026-10-17).
+  //
+  // What used to be a substitution between two FILES (`remote.js` for `remote.local.js`, chosen by
+  // `tools/page_build.ts`) is now a substitution between two PLATFORMS, and the choice belongs to the build
+  // (`tools/client_build.ts` for the edge, the default for loomd). `panel.js` names ONE file and the build
+  // decides what it means: `docs/client-split.md` §14, one source and two builds.
+  //
+  // SO THIS GUARD NAMES THE NEW SEAM, and it asserts the property the old one asserted: the page imports the
+  // platform by a NAME the build can substitute, and BOTH implementations really have the names the page
+  // calls. A half that quietly stopped exporting one of them is the failure this catches.
   const panel = await Deno.readTextFile(new URL("../client/panel.js", import.meta.url));
-  assertStringIncludes(panel, 'from "./remote.local.js"', "panel.js imports a half that is gone");
-  const local = await Deno.readTextFile(new URL("../client/remote.local.js", import.meta.url));
-  assertStringIncludes(local, "export function startRemote", "the local half lost its one export");
   assertStringIncludes(
-    local,
-    "export function whenCarried",
-    "the local half lost panel.js's other name",
+    panel,
+    'from "./platform.js"',
+    "panel.js imports a platform that is not there",
+  );
+  const local = await Deno.readTextFile(new URL("../client/platform.js", import.meta.url));
+  const edge = await Deno.readTextFile(new URL("../client/platform.tunnel.js", import.meta.url));
+  for (const name of ["startRemote", "whenCarried", "send", "renew", "doorUrl", "capabilities"]) {
+    assertStringIncludes(local, name, "the local platform lost " + name + ", which panel.js calls");
+    assertStringIncludes(edge, name, "the edge platform lost " + name + ", which panel.js calls");
+  }
+  // AND THE CONSTRAINT, as bytes rather than as a promise: the file that reaches the relay is NOT reachable
+  // from the local platform. Measured 2026-10-14: with the branch merely defined away, `@noble` and the
+  // transport still came to 62,297 bytes in the local artifact (81,503 -> 143,800 on the session page).
+  assert(
+    !/from "\.\.\/relay\//.test(local),
+    "client/platform.js imports the relay: a define cannot cut an import, and the local build carries it",
   );
 });
 

@@ -24,7 +24,7 @@
 // WHAT THIS FILE IS THE ONLY PLACE FOR: the browser's own ideas. `document`, `location`, `sessionStorage`
 // and `fetch` are read as FREE VARIABLES, which is what lets a rig shadow every one of them as a `new
 // Function` parameter and run THESE BYTES with a fake document, a scripted account and a real far end
-// (`tests/relay_client_page_test.ts`, the phone's own rig shape). `fetch` is the ONE call this page makes
+// (`tests/relay_client_page_test.ts`, the client's own rig shape). `fetch` is the ONE call this page makes
 // outside its own tunnel - the ticket exchange at the account - and it is a free name for the same reason
 // the other three are: `relay/peer/credential.ts` takes the browser in as an argument, and this is where it
 // comes from. `WebSocket` is deliberately NOT among them:
@@ -42,7 +42,7 @@ import type { LoomDocument, LoomElement, LoomLocation, LoomStorage } from "./dom
 // hold the palette, which is two places a session row and a colour could come to disagree.
 import { drawSessions, modelLine, type ModelState, type Session } from "../../ui/mod.ts";
 // AND THE WAY IN: the account's one-time ticket becomes this tab's lease, and the code that does it is the
-// PHONE'S OWN (`relay/peer/credential.ts`) - so the path it posts to, the body it sends and the refusals it
+// CLIENT'S OWN (`relay/peer/credential.ts`) - so the path it posts to, the body it sends and the refusals it
 // understands cannot come to disagree with the one service that answers them.
 import { claimTicket, ticketFromSearch } from "./credential.ts";
 
@@ -118,7 +118,7 @@ function show(id: string, on: boolean): void {
 
 /**
  * THE LEASE THIS PAGE HOLDS, AND IT HAS TO BE A CLIENT'S. Empty is a real answer - this browser has not been
- * paired - and so is a string that is not one of ours: a phone's credential or a ticket is not a WEAKER
+ * paired - and so is a string that is not one of ours: a client's credential or a ticket is not a WEAKER
  * lease, it is the wrong credential. Phase 5 names that case: a page that reaches for the old credential
  * instead of its own is not missing a route, and the refusal belongs here.
  */
@@ -362,7 +362,7 @@ function eventName(data: unknown): string {
  * the relay's name for the sealed peer session above, and ASKS LOOMD FOR IT inside the tunnel for this one.
  *
  * IT IS A TUNNEL SOCKET, not a second dial: `peer_ws.ts` owns the browser's WebSocket over one exchange on
- * the transport (`TunnelWsDeps.request`), so the handshake, the masking and the framing are the phone's own
+ * the transport (`TunnelWsDeps.request`), so the handshake, the masking and the framing are the client's own
  * code and there is no second protocol here. A socket that will not open is not fatal: nothing this page
  * draws comes from an event, so a page whose channel is down is LATE rather than WRONG, and the tick below
  * tries again.
@@ -488,7 +488,7 @@ function pageFetch(): typeof fetch {
  * string is what this tab keeps (`LEASE_KEY`, `sessionStorage`, because a lease belongs to the tab that
  * holds it - Phase 1b).
  *
- * THE EXCHANGE IS NOT RE-IMPLEMENTED HERE. `relay/peer/credential.ts` is the phone's own module for it -
+ * THE EXCHANGE IS NOT RE-IMPLEMENTED HERE. `relay/peer/credential.ts` is the client's own module for it -
  * `ticketFromSearch` reads the address, `claimTicket` makes the ONE cross-origin call - so this page and
  * the account cannot come to disagree about the path, the body or the refusals. AND THE TICKET IS NOT
  * KEPT: the exchange spends it, and the lease is what the next visit reads.

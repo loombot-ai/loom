@@ -15,7 +15,8 @@
 // deno-lint-ignore-file no-var no-inner-declarations
 // (client/README.md: why these two are off here, and why every other rule is on.)
 import { loomDevice } from "./device.js";
-import { startRemote, whenCarried } from "./remote.local.js";
+import * as platform from "./platform.js";
+import { startRemote, whenCarried } from "./platform.js";
 import { panelBoot, providerBoot } from "./boot.js";
 
 /** A line in the panel saying what just happened — an archive path, or why a verb did not work. */
@@ -1323,21 +1324,10 @@ export function drawPanel(rows, currentId) {
  * ONE RENEWAL AT A TIME. The poll and a verb can meet a 401 in the same second, and two sign-ins would
  * mint two sessions for one device.
  */
-var sessionRenewal = null;
+// THE RENEWAL IS THE PLATFORM'S (`platform.js` `renew`): where a session can be got back from is
+// different in each home, and the in-flight promise belongs with it rather than here.
 function renewSession() {
-  if (sessionRenewal !== null) return sessionRenewal;
-  var running = loomDevice.signIn(location.pathname + location.search).then(
-    function (back) {
-      sessionRenewal = null;
-      return back;
-    },
-    function (e) {
-      sessionRenewal = null;
-      return { ok: false, why: String((e && e.message) || e) };
-    },
-  );
-  sessionRenewal = running;
-  return running;
+  return platform.renew();
 }
 /**
  * THE ONE PLACE THIS PAGE LEAVES, and the only thing that ever sends it there: nothing here can get the
@@ -1345,8 +1335,11 @@ function renewSession() {
  * rather than at the home page. The server validates it as a local path; this only has to send it.
  */
 function leaveForDoor() {
+  // STOPPING THE POLL IS THIS PAGE'S BUSINESS; THE ADDRESS IS THE PLATFORM'S.
   if (panelTimer) clearInterval(panelTimer);
-  location.href = loomDevice.DOOR + "?next=" +
+  var door = platform.doorUrl();
+  if (door === null) return;
+  location.href = door + "?next=" +
     encodeURIComponent(location.pathname + location.search);
 }
 /**
@@ -1360,14 +1353,14 @@ function leaveForDoor() {
  * door refusing the session it has just planted, which is nothing this page can fix.
  */
 export async function authedFetch(url, init) {
-  var res = await fetch(url, init);
+  var res = await platform.send(url, init);
   if (res.status !== 401) return res;
   var back = await renewSession();
   if (!back.ok) {
     leaveForDoor();
     return null;
   }
-  var again = await fetch(url, init);
+  var again = await platform.send(url, init);
   if (again.status === 401) {
     leaveForDoor();
     return null;
@@ -1386,7 +1379,7 @@ export async function refreshPanel(currentId) {
   if (panelModelFor !== null) return;
   // A RENEWAL IS ALREADY IN FLIGHT, so this tick has nothing to ask: the tick that found the session gone
   // is the one waiting for the answer, and a fetch here would only queue another 401 behind it.
-  if (sessionRenewal !== null) return;
+  if (platform.renewing()) return;
   try {
     var res = await authedFetch("/sessions");
     if (res === null) return;
@@ -2710,315 +2703,342 @@ if (provVerifyButton) {
 if (LOOM_DEV_ONLY) daemonBind();
 provLoad();
 
-/* ==================================================================================================
- * THE DEVICES, AND TAKING ONE BACK (docs/remote-access.md 7.6; built 2026-10-06).
- *
- * ONE PLACE, AND IT IS A PLACE: /settings/devices is the same document as /settings - a third address,
- * exactly the way /settings/models is the model section's - so the list can be linked to, reloaded and
- * reached by Back. THE PAGE'S OWN TWO PARAGRAPHS ARE IN THE SERVED BYTES rather than written here
- * (settings_page.ts), which is the point of them: a person whose script never runs still reads what revoking
- * does and does not do, and this script only ever adds the list and the buttons.
- *
- * THE THREE ROUTES IT TALKS TO are page-agnostic (loomd/devices_api.ts): GET /devices once at load, and the
- * two writes. EVERY ANSWER TO A WRITE CARRIES THE NEW LIST, so nothing here guesses what is left - it draws
- * the state the server has just built, and that is the same projection the load gets.
- *
- * NOT A POLL, and not embedded either. The list changes when somebody acts ON THIS PAGE, and every act
- * redraws from its own answer; a phone pairing in another tab is a reason to reload, not a reason to ask
- * loomd for the same table forty times a minute. (The model's state IS embedded because a machine with
- * nothing configured has to open a form on first paint without waiting; an empty device list is a sentence,
- * so there is no such state to win here.)
- *
- * IT NEVER DECIDES WHETHER A DEVICE IS STILL ACCEPTED. Every row carries 'live', answered by the same
- * function the GUARD answers with (devices.ts isLive), and the button is drawn from that - a page that
- * re-derived it from a timestamp would be a second answer to the one question this section exists to settle.
- *
- * NOTHING HERE SETS data-focus, and the reason is the panel's own focus trick failing rather than being
- * skipped: the control a keyboard user just pressed is the one a revoke REMOVES, so there is nothing to hand
- * focus back to, and the only other redraw happens at load with nothing focused.
- * ==================================================================================================
- */
-// THE LAST ANSWER, so anything that has to redraw has one to draw from.
-// WRITTEN AND NEVER READ, and it was never read before either: the last devices answer, kept so a redraw
-// has one. Left where it is rather than deleted in a change that is not about it.
-// deno-lint-ignore no-unused-vars
-var devState = null;
-/** THE ROW'S OWN SENTENCE: when it was paired, when it was last heard from - or when it was taken away - and
- *  where its last request came from. ABSOLUTE for the two moments that identify a device (began's own reason:
- *  a relative phrase reads as recency, so two devices would look equally new) and RELATIVE for 'last used',
- *  which is a recency question. An address is EVIDENCE and never an identity: behind a tunnel the peer
- *  address is loopback (devices.ts says so on the field), and the tooltip says it on the row. */
-function devWords(d) {
-  var parts = ["paired " + began(d.createdAt)];
-  parts.push(
-    d.live
-      ? (d.lastSeenAt ? "last used " + since(d.lastSeenAt) : "never used yet")
-      : "revoked " + began(d.revokedAt) + " - no longer accepted",
-  );
-  parts.push(d.lastIp ? "seen from " + d.lastIp : "no address recorded");
-  return parts.join(" · ");
-}
-/**
- * ONE ROW: the label, the sentence above it, and - ONLY while this machine still accepts the device - the one
- * verb that changes it.
- *
- * THE ROW THAT IS ASKING IS MARKED TWICE, a brighter border and the words 'this device', for the reason the
- * running model row is marked twice: 'which one is making this request' is 7.6's own question, and it is
- * also the row whose revocation is a LOGOUT, which is precisely what a person has to be able to see before
- * pressing.
- */
-function devRow(d) {
-  var row = document.createElement("div");
-  // A REVOKED ROW IS MARKED BY ITS OWN CLASS, which is what makes it look like the record it is - a muted
-  // name and a dashed border (.devrow.gone, PANEL_CSS) - rather than like a live row that happens to be
-  // missing a button.
-  // The border and the absent button say the same thing twice, which is what makes it readable without
-  // colour. Caught in the first phone screenshot at 390x844, where the revoked row was styled as a live one.
-  row.className = "devrow" + (d.live ? "" : " gone") + (d.current ? " here" : "");
-  var main = document.createElement("div");
-  main.className = "devrowmain";
-  var head = document.createElement("div");
-  head.className = "devrowhead";
-  var name = document.createElement("span");
-  name.className = "devrowname";
-  name.textContent = d.label || "unnamed device";
-  head.appendChild(name);
-  if (d.current) {
-    var you = document.createElement("span");
-    you.className = "devrowyou";
-    you.textContent = "this device";
-    head.appendChild(you);
-  }
-  main.appendChild(head);
-  var meta = document.createElement("div");
-  meta.className = "devrowmeta";
-  meta.textContent = devWords(d);
-  meta.title =
-    "The address is where the last request came from. Behind a tunnel that address is the tunnel, not the phone: it is evidence, and never an identity.";
-  main.appendChild(meta);
-  row.appendChild(main);
-  // A REVOKED ROW CARRIES NO BUTTON, and that is not a disabled control being hidden - there is nothing left
-  // to revoke, and the row says 'no longer accepted' in words above. A disabled button here would be a
-  // control whose only story is that it used to do something.
-  if (!d.live) return row;
-  var acts = document.createElement("div");
-  acts.className = "devrowacts";
-  var b = document.createElement("button");
-  b.type = "button";
-  b.className = "btn devrowdel";
-  b.textContent = "revoke";
-  b.title = d.current
-    ? "Revoke this device - it is the one you are using, so this page is logged out with it. The terminal loomd is running in prints a fresh code."
-    : "Revoke this device: it stops being accepted at once, with no restart.";
-  b.onmousedown = function (e) {
-    // THE CARET STAYS WHERE IT WAS, as every control in this file does (keepFocus): nothing in this section
-    // is typed into, so this is only the page's one grammar for a control rather than a need.
-    e.preventDefault();
-  };
-  b.onclick = function () {
-    void devRevoke(d);
-  };
-  acts.appendChild(b);
-  row.appendChild(acts);
-  return row;
-}
-/**
- * ONE DRAW, from the load's answer or from any write's own new state - the whole list, rebuilt, exactly as
- * the panel's session list is: the answer IS the list, so a redraw that reused old rows would be a second
- * account of what the server said.
- */
-function drawDevices(state) {
-  if (!state) return;
-  devState = state;
-  var list = document.getElementById("devlist");
-  if (!list) return;
-  list.textContent = "";
-  var rows = state.devices || [];
-  for (var i = 0; i < rows.length; i++) list.appendChild(devRow(rows[i]));
-  // THE EMPTY STATE SAYS WHERE THE FIRST DEVICE COMES FROM rather than only that there are none: this page
-  // is where somebody lands to find out how pairing works, and the code is printed by loomd's own terminal
-  // (there is no route that shows one - pair_code.ts).
-  provNote(
-    "devempty",
-    rows.length
-      ? ""
-      : "No device has ever paired with this machine. The first one pairs with the six-digit code loomd prints in the terminal it is running in.",
-    false,
-  );
-  // AND 'revoke all' IS A CONTROL FOR A NUMBER: with nothing live to take back it is disabled rather than
-  // absent, because its absence would be a different claim (that this machine has no such verb).
-  var all = document.getElementById("devrevokeall");
-  if (all) all.disabled = !state.live;
-}
-/** A refusal, in this section's own line: the server's reason, or the status. */
-function devFailed(got, what) {
-  provNote(
-    "devmsg",
-    what + " did not work: " + (got && got.reason ? got.reason : "the server refused it"),
-    true,
-  );
-}
-/**
- * **THE CONFIRMATION FOR ONE DEVICE**, and it carries both halves of the truth on purpose.
- *
- * A person who revokes a lost phone has to know three things before the press: that it is immediate, that
- * anything that phone is holding ends with it, and - if it is the device in their hand - that THIS page is
- * about to be logged out. And then the half that matters most afterwards: what a revocation is NOT. It is a
- * KEY that is taken away, not reachability, because the relay half does not exist yet; the phone can pair
- * again with a code from the terminal. A confirmation that only said 'are you sure' would leave somebody
- * believing they had switched off access to a MACHINE.
- */
-function devWarningOne(d) {
-  return "Revoke " + (d.label || "this device") + "?\n\n" +
-    "This machine stops accepting it the moment you press this - no restart - and any session it is holding " +
-    "ends with it." +
-    (d.current
-      ? " INCLUDING THIS ONE: it is the device you are using, so this page is logged out and its session is " +
-        "over. Pair again with a fresh code from the terminal loomd is running in."
-      : " Getting it back means pairing again, with a fresh code from the terminal loomd is running in.") +
-    "\n\n" +
-    "What it does NOT do: it takes nothing back. It does not change what that phone can already reach over " +
-    "the network - the relay half of remote access is not built yet. This revokes a KEY, not access to a " +
-    "machine.";
-}
-/**
- * **AND THE CONFIRMATION FOR ALL OF THEM**, which is the irreversible one: no undo, every device, and the
- * device in your hand among them. It names the one way back in, because a person who has just thrown away
- * every device they own needs to know they are not locked out - loomd prints a code on its own terminal, and
- * that is the whole of the recovery story (docs/remote-access.md 7.6).
- */
-function devWarningAll() {
-  return "Revoke EVERY device?\n\n" +
-    "Every device this machine accepts stops being accepted the moment you press this, with no restart - " +
-    "and THAT INCLUDES THE ONE YOU ARE READING THIS ON, so this page is logged out and its session ends " +
-    "with the rest.\n\n" +
-    "THERE IS NO UNDO. Getting back in means pairing again, with a fresh six-digit code printed by the " +
-    "terminal loomd is running in - so if you cannot reach that terminal, do not press this.\n\n" +
-    "What it does NOT do: it takes nothing back. It does not change what any of those devices can already " +
-    "reach over the network - the relay half of remote access is not built yet. This revokes KEYS, not " +
-    "machines.";
-}
-/**
- * POST, read as JSON, and never a credential in a URL: the same shape as the model section's provPost, and
- * SEPARATE FROM IT for exactly one reason - WHERE A REFUSAL IS SHOWN. That helper writes its failures into
- * #provmsg, which is a line inside the model form, and a revocation reported in the middle of the model's
- * fields is a message on the wrong half of the page. Everything else about the two is identical on purpose:
- * authedFetch first (a 401 IS a lost session, and it is answered by renewing the session and repeating the
- * request -- reading that body as JSON would turn 'log in again' into 'the server refused'), then the
- * parsed object or null, and null when the page is already on its way to the door.
- */
-async function devPost(path, body) {
-  var res;
-  try {
-    res = await authedFetch(
-      path,
-      body === null ? { method: "POST" } : {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      },
+// THE DEVICE LIST'S THREE NAMES, DECLARED OUT HERE AND ASSIGNED INSIDE THE BRANCH BELOW.
+//
+// They are the page's INTERFACE to this section, and the interface was not guessed: the fake-DOM rig that
+// drives this page (`tests/loomd_devices_panel_test.ts`) reaches for exactly these three
+// (`return { drawDevices, devRevoke, devRevokeAll }`), so a name that moves without them moves out of the
+// page's contract. Everything else in the section is internal and captured by closure.
+//
+// WHY NOT `function` DECLARATIONS INSIDE THE BRANCH: a block's function declarations are scoped to the
+// block, so the rig would see `drawDevices is not defined` and the design's pruning would break the page.
+// WHY NOT `export function`: a page's script is a flat module with no export statement left after the build
+// (`tools/page_build.ts` stops on one), and the rig reads these names off a function body.
+var drawDevices = null;
+var devRevoke = null;
+var devRevokeAll = null;
+if (LOOM_CAPS_DEVICES) {
+  // THE DEVICE LIST AND TAKING ONE BACK ARE THE LOCAL BUILD'S, AND THIS IS HOW THEY ARE ABSENT FROM THE
+  // OTHER ONE: a BUILD-TIME constant, so the bundler DELETES the branch and these lines are not in the
+  // edge's bytes at all - not merely undrawn. `docs/client-split.md` §13-14 asks for 更小更快, and bytes
+  // are the point; §14 states the split: 本地那份裁掉账户 UI，本地面板只管本机. A client at loombot.ai is
+  // not this machine, so it has no device list to manage and nothing to revoke.
+  //
+  // WHY A BLOCK AND NOT A RUNTIME FLAG: an `export const capabilities = {...}` would only stop the list
+  // being DRAWN while all of it still shipped. The names these functions use are declared in here
+  // (measured: devLoad, devPost, devRevoke, devRevokeAll appear nowhere else in this file) and there is no
+  // `export` between here and `devLoad();`, which is what makes a block safe; `keepFocus` and `authedFetch`
+  // are declared outside and used all over the page, so they stay outside.
+  /* ==================================================================================================
+   * THE DEVICES, AND TAKING ONE BACK (docs/remote-access.md 7.6; built 2026-10-06).
+   *
+   * ONE PLACE, AND IT IS A PLACE: /settings/devices is the same document as /settings - a third address,
+   * exactly the way /settings/models is the model section's - so the list can be linked to, reloaded and
+   * reached by Back. THE PAGE'S OWN TWO PARAGRAPHS ARE IN THE SERVED BYTES rather than written here
+   * (settings_page.ts), which is the point of them: a person whose script never runs still reads what revoking
+   * does and does not do, and this script only ever adds the list and the buttons.
+   *
+   * THE THREE ROUTES IT TALKS TO are page-agnostic (loomd/devices_api.ts): GET /devices once at load, and the
+   * two writes. EVERY ANSWER TO A WRITE CARRIES THE NEW LIST, so nothing here guesses what is left - it draws
+   * the state the server has just built, and that is the same projection the load gets.
+   *
+   * NOT A POLL, and not embedded either. The list changes when somebody acts ON THIS PAGE, and every act
+   * redraws from its own answer; a phone pairing in another tab is a reason to reload, not a reason to ask
+   * loomd for the same table forty times a minute. (The model's state IS embedded because a machine with
+   * nothing configured has to open a form on first paint without waiting; an empty device list is a sentence,
+   * so there is no such state to win here.)
+   *
+   * IT NEVER DECIDES WHETHER A DEVICE IS STILL ACCEPTED. Every row carries 'live', answered by the same
+   * function the GUARD answers with (devices.ts isLive), and the button is drawn from that - a page that
+   * re-derived it from a timestamp would be a second answer to the one question this section exists to settle.
+   *
+   * NOTHING HERE SETS data-focus, and the reason is the panel's own focus trick failing rather than being
+   * skipped: the control a keyboard user just pressed is the one a revoke REMOVES, so there is nothing to hand
+   * focus back to, and the only other redraw happens at load with nothing focused.
+   * ==================================================================================================
+   */
+  // THE LAST ANSWER, so anything that has to redraw has one to draw from.
+  // WRITTEN AND NEVER READ, and it was never read before either: the last devices answer, kept so a redraw
+  // has one. Left where it is rather than deleted in a change that is not about it.
+  // deno-lint-ignore no-unused-vars
+  var devState = null;
+  /** THE ROW'S OWN SENTENCE: when it was paired, when it was last heard from - or when it was taken away - and
+   *  where its last request came from. ABSOLUTE for the two moments that identify a device (began's own reason:
+   *  a relative phrase reads as recency, so two devices would look equally new) and RELATIVE for 'last used',
+   *  which is a recency question. An address is EVIDENCE and never an identity: behind a tunnel the peer
+   *  address is loopback (devices.ts says so on the field), and the tooltip says it on the row. */
+  function devWords(d) {
+    var parts = ["paired " + began(d.createdAt)];
+    parts.push(
+      d.live
+        ? (d.lastSeenAt ? "last used " + since(d.lastSeenAt) : "never used yet")
+        : "revoked " + began(d.revokedAt) + " - no longer accepted",
     );
-  } catch {
-    provNote("devmsg", "loomd did not answer", true);
-    return null;
+    parts.push(d.lastIp ? "seen from " + d.lastIp : "no address recorded");
+    return parts.join(" · ");
   }
-  // THE PAGE IS LEAVING FOR THE DOOR: authedFetch answered null, so there is nothing to read and
-  // nothing to draw -- the navigation it started replaces this page in a moment.
-  if (res === null) return null;
-  var got = {};
-  try {
-    got = await res.json();
-  } catch {
-    got = {};
+  /**
+   * ONE ROW: the label, the sentence above it, and - ONLY while this machine still accepts the device - the one
+   * verb that changes it.
+   *
+   * THE ROW THAT IS ASKING IS MARKED TWICE, a brighter border and the words 'this device', for the reason the
+   * running model row is marked twice: 'which one is making this request' is 7.6's own question, and it is
+   * also the row whose revocation is a LOGOUT, which is precisely what a person has to be able to see before
+   * pressing.
+   */
+  function devRow(d) {
+    var row = document.createElement("div");
+    // A REVOKED ROW IS MARKED BY ITS OWN CLASS, which is what makes it look like the record it is - a muted
+    // name and a dashed border (.devrow.gone, PANEL_CSS) - rather than like a live row that happens to be
+    // missing a button.
+    // The border and the absent button say the same thing twice, which is what makes it readable without
+    // colour. Caught in the first phone screenshot at 390x844, where the revoked row was styled as a live one.
+    row.className = "devrow" + (d.live ? "" : " gone") + (d.current ? " here" : "");
+    var main = document.createElement("div");
+    main.className = "devrowmain";
+    var head = document.createElement("div");
+    head.className = "devrowhead";
+    var name = document.createElement("span");
+    name.className = "devrowname";
+    name.textContent = d.label || "unnamed device";
+    head.appendChild(name);
+    if (d.current) {
+      var you = document.createElement("span");
+      you.className = "devrowyou";
+      you.textContent = "this device";
+      head.appendChild(you);
+    }
+    main.appendChild(head);
+    var meta = document.createElement("div");
+    meta.className = "devrowmeta";
+    meta.textContent = devWords(d);
+    meta.title =
+      "The address is where the last request came from. Behind a tunnel that address is the tunnel, not the phone: it is evidence, and never an identity.";
+    main.appendChild(meta);
+    row.appendChild(main);
+    // A REVOKED ROW CARRIES NO BUTTON, and that is not a disabled control being hidden - there is nothing left
+    // to revoke, and the row says 'no longer accepted' in words above. A disabled button here would be a
+    // control whose only story is that it used to do something.
+    if (!d.live) return row;
+    var acts = document.createElement("div");
+    acts.className = "devrowacts";
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn devrowdel";
+    b.textContent = "revoke";
+    b.title = d.current
+      ? "Revoke this device - it is the one you are using, so this page is logged out with it. The terminal loomd is running in prints a fresh code."
+      : "Revoke this device: it stops being accepted at once, with no restart.";
+    b.onmousedown = function (e) {
+      // THE CARET STAYS WHERE IT WAS, as every control in this file does (keepFocus): nothing in this section
+      // is typed into, so this is only the page's one grammar for a control rather than a need.
+      e.preventDefault();
+    };
+    b.onclick = function () {
+      void devRevoke(d);
+    };
+    acts.appendChild(b);
+    row.appendChild(acts);
+    return row;
   }
-  return got;
-}
-/** ONE ROW'S REVOKE: asked, sent, and the answer draws the list that is left. */
-async function devRevoke(d) {
-  if (!confirm(devWarningOne(d))) return;
-  provNote("devmsg", "revoking " + (d.label || "the device") + "…", false);
-  var got = await devPost("/devices/revoke", { id: d.id });
-  if (!got) return;
-  if (!got.ok) {
-    // THE LIST IS REDRAWN FROM THE SERVER'S OWN ANSWER EVEN WHEN THE REFUSAL IS THE POINT: 'no live device
-    // with that id' means another tab (or another person) got there first, and this page's rows are then
-    // stale - the refusal is exactly the moment to stop believing them.
-    if (got.state) drawDevices(got.state);
-    devFailed(got, "the revoke");
-    return;
-  }
-  if (got.state) drawDevices(got.state);
-  // ONE LINE, PLUS THE WAY BACK WHERE THERE IS ONE (Xiaohu, 2026-10-06: the side panel is not the log). 'It
-  // is refused from now on' was the warning over again -- devWarningOne says the machine stops accepting it
-  // before the press -- and the ROW goes on saying it afterwards (devWords: 'revoked <when> - no longer
-  // accepted'). What is left for a notice is what changed, and the one thing a person needs when the device
-  // they just revoked was the one in their hand: this page is logged out, and the terminal is where a code
-  // comes from.
-  provNote(
-    "devmsg",
-    "Revoked " + (d.label || "that device") +
-      (got.you ? " — this session is over; pair again with a fresh code from the terminal." : ""),
-    false,
-  );
-}
-/** THE WHOLE LIST, IN ONE PRESS, INCLUDING THE DEVICE PRESSING IT. */
-async function devRevokeAll() {
-  if (!confirm(devWarningAll())) return;
-  provNote("devmsg", "revoking every device…", false);
-  var got = await devPost("/devices/revoke-all", null);
-  if (!got) return;
-  if (!got.ok) {
-    devFailed(got, "revoking every device");
-    return;
-  }
-  if (got.state) drawDevices(got.state);
-  var n = got.revoked || 0;
-  // THE SAME SHAPE, and the way back is always owed here: 'all' includes the device reading this, so n > 0
-  // always ends this session. devWarningAll says the whole recovery story BEFORE the press; this is the one
-  // sentence for the person looking at a page that is about to be logged out.
-  provNote(
-    "devmsg",
-    n
-      ? "Revoked every device (" + n +
-        "). This session is over — pair again with a fresh code from the terminal."
-      : "Nothing was live to revoke.",
-    false,
-  );
-}
-/**
- * **AT LOAD, AND ONLY WHERE THERE IS SOMETHING TO FILL**: a page with no #devlist is not the settings page,
- * and this returns without touching the network. That guard is what keeps PANEL_JS loadable - fetch-free -
- * on the home page and on every conversation page, which is a contract two tests hold it to.
- */
-function devLoad() {
-  if (!document.getElementById("devlist")) return;
-  devRefresh();
-}
-/**
- * ASK ONCE, and say so when the ask fails. A failure is NOT drawn as an empty list: 'this machine has never
- * paired with anything' and 'loomd did not answer' are different facts, and the first one is the version a
- * person would act on.
- */
-function devRefresh() {
-  authedFetch("/devices").then(function (res) {
-    // null means the page is on its way to the door, or a renewal it could not complete -- in both cases
-    // there is nothing left to read and the navigation replaces this page in a moment.
-    if (res === null) return null;
-    return res.json();
-  }).then(function (state) {
-    if (state) drawDevices(state);
-  }).catch(function () {
-    provNote("devmsg", "loomd did not answer - reload the page to ask again", true);
-  });
-}
-var devRevokeAllButton = document.getElementById("devrevokeall");
-keepFocus(devRevokeAllButton);
-if (devRevokeAllButton) {
-  devRevokeAllButton.onclick = function () {
-    void devRevokeAll();
+  /**
+   * ONE DRAW, from the load's answer or from any write's own new state - the whole list, rebuilt, exactly as
+   * the panel's session list is: the answer IS the list, so a redraw that reused old rows would be a second
+   * account of what the server said.
+   */
+  drawDevices = function (state) {
+    if (!state) return;
+    devState = state;
+    var list = document.getElementById("devlist");
+    if (!list) return;
+    list.textContent = "";
+    var rows = state.devices || [];
+    for (var i = 0; i < rows.length; i++) list.appendChild(devRow(rows[i]));
+    // THE EMPTY STATE SAYS WHERE THE FIRST DEVICE COMES FROM rather than only that there are none: this page
+    // is where somebody lands to find out how pairing works, and the code is printed by loomd's own terminal
+    // (there is no route that shows one - pair_code.ts).
+    provNote(
+      "devempty",
+      rows.length
+        ? ""
+        : "No device has ever paired with this machine. The first one pairs with the six-digit code loomd prints in the terminal it is running in.",
+      false,
+    );
+    // AND 'revoke all' IS A CONTROL FOR A NUMBER: with nothing live to take back it is disabled rather than
+    // absent, because its absence would be a different claim (that this machine has no such verb).
+    var all = document.getElementById("devrevokeall");
+    if (all) all.disabled = !state.live;
   };
+  /** A refusal, in this section's own line: the server's reason, or the status. */
+  function devFailed(got, what) {
+    provNote(
+      "devmsg",
+      what + " did not work: " + (got && got.reason ? got.reason : "the server refused it"),
+      true,
+    );
+  }
+  /**
+   * **THE CONFIRMATION FOR ONE DEVICE**, and it carries both halves of the truth on purpose.
+   *
+   * A person who revokes a lost phone has to know three things before the press: that it is immediate, that
+   * anything that phone is holding ends with it, and - if it is the device in their hand - that THIS page is
+   * about to be logged out. And then the half that matters most afterwards: what a revocation is NOT. It is a
+   * KEY that is taken away, not reachability, because the relay half does not exist yet; the phone can pair
+   * again with a code from the terminal. A confirmation that only said 'are you sure' would leave somebody
+   * believing they had switched off access to a MACHINE.
+   */
+  function devWarningOne(d) {
+    return "Revoke " + (d.label || "this device") + "?\n\n" +
+      "This machine stops accepting it the moment you press this - no restart - and any session it is holding " +
+      "ends with it." +
+      (d.current
+        ? " INCLUDING THIS ONE: it is the device you are using, so this page is logged out and its session is " +
+          "over. Pair again with a fresh code from the terminal loomd is running in."
+        : " Getting it back means pairing again, with a fresh code from the terminal loomd is running in.") +
+      "\n\n" +
+      "What it does NOT do: it takes nothing back. It does not change what that phone can already reach over " +
+      "the network - the relay half of remote access is not built yet. This revokes a KEY, not access to a " +
+      "machine.";
+  }
+  /**
+   * **AND THE CONFIRMATION FOR ALL OF THEM**, which is the irreversible one: no undo, every device, and the
+   * device in your hand among them. It names the one way back in, because a person who has just thrown away
+   * every device they own needs to know they are not locked out - loomd prints a code on its own terminal, and
+   * that is the whole of the recovery story (docs/remote-access.md 7.6).
+   */
+  function devWarningAll() {
+    return "Revoke EVERY device?\n\n" +
+      "Every device this machine accepts stops being accepted the moment you press this, with no restart - " +
+      "and THAT INCLUDES THE ONE YOU ARE READING THIS ON, so this page is logged out and its session ends " +
+      "with the rest.\n\n" +
+      "THERE IS NO UNDO. Getting back in means pairing again, with a fresh six-digit code printed by the " +
+      "terminal loomd is running in - so if you cannot reach that terminal, do not press this.\n\n" +
+      "What it does NOT do: it takes nothing back. It does not change what any of those devices can already " +
+      "reach over the network - the relay half of remote access is not built yet. This revokes KEYS, not " +
+      "machines.";
+  }
+  /**
+   * POST, read as JSON, and never a credential in a URL: the same shape as the model section's provPost, and
+   * SEPARATE FROM IT for exactly one reason - WHERE A REFUSAL IS SHOWN. That helper writes its failures into
+   * #provmsg, which is a line inside the model form, and a revocation reported in the middle of the model's
+   * fields is a message on the wrong half of the page. Everything else about the two is identical on purpose:
+   * authedFetch first (a 401 IS a lost session, and it is answered by renewing the session and repeating the
+   * request -- reading that body as JSON would turn 'log in again' into 'the server refused'), then the
+   * parsed object or null, and null when the page is already on its way to the door.
+   */
+  async function devPost(path, body) {
+    var res;
+    try {
+      res = await authedFetch(
+        path,
+        body === null ? { method: "POST" } : {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        },
+      );
+    } catch {
+      provNote("devmsg", "loomd did not answer", true);
+      return null;
+    }
+    // THE PAGE IS LEAVING FOR THE DOOR: authedFetch answered null, so there is nothing to read and
+    // nothing to draw -- the navigation it started replaces this page in a moment.
+    if (res === null) return null;
+    var got = {};
+    try {
+      got = await res.json();
+    } catch {
+      got = {};
+    }
+    return got;
+  }
+  /** ONE ROW'S REVOKE: asked, sent, and the answer draws the list that is left. */
+  devRevoke = async function (d) {
+    if (!confirm(devWarningOne(d))) return;
+    provNote("devmsg", "revoking " + (d.label || "the device") + "…", false);
+    var got = await devPost("/devices/revoke", { id: d.id });
+    if (!got) return;
+    if (!got.ok) {
+      // THE LIST IS REDRAWN FROM THE SERVER'S OWN ANSWER EVEN WHEN THE REFUSAL IS THE POINT: 'no live device
+      // with that id' means another tab (or another person) got there first, and this page's rows are then
+      // stale - the refusal is exactly the moment to stop believing them.
+      if (got.state) drawDevices(got.state);
+      devFailed(got, "the revoke");
+      return;
+    }
+    if (got.state) drawDevices(got.state);
+    // ONE LINE, PLUS THE WAY BACK WHERE THERE IS ONE (Xiaohu, 2026-10-06: the side panel is not the log). 'It
+    // is refused from now on' was the warning over again -- devWarningOne says the machine stops accepting it
+    // before the press -- and the ROW goes on saying it afterwards (devWords: 'revoked <when> - no longer
+    // accepted'). What is left for a notice is what changed, and the one thing a person needs when the device
+    // they just revoked was the one in their hand: this page is logged out, and the terminal is where a code
+    // comes from.
+    provNote(
+      "devmsg",
+      "Revoked " + (d.label || "that device") +
+        (got.you ? " — this session is over; pair again with a fresh code from the terminal." : ""),
+      false,
+    );
+  };
+  /** THE WHOLE LIST, IN ONE PRESS, INCLUDING THE DEVICE PRESSING IT. */
+  devRevokeAll = async function () {
+    if (!confirm(devWarningAll())) return;
+    provNote("devmsg", "revoking every device…", false);
+    var got = await devPost("/devices/revoke-all", null);
+    if (!got) return;
+    if (!got.ok) {
+      devFailed(got, "revoking every device");
+      return;
+    }
+    if (got.state) drawDevices(got.state);
+    var n = got.revoked || 0;
+    // THE SAME SHAPE, and the way back is always owed here: 'all' includes the device reading this, so n > 0
+    // always ends this session. devWarningAll says the whole recovery story BEFORE the press; this is the one
+    // sentence for the person looking at a page that is about to be logged out.
+    provNote(
+      "devmsg",
+      n
+        ? "Revoked every device (" + n +
+          "). This session is over — pair again with a fresh code from the terminal."
+        : "Nothing was live to revoke.",
+      false,
+    );
+  };
+  /**
+   * **AT LOAD, AND ONLY WHERE THERE IS SOMETHING TO FILL**: a page with no #devlist is not the settings page,
+   * and this returns without touching the network. That guard is what keeps PANEL_JS loadable - fetch-free -
+   * on the home page and on every conversation page, which is a contract two tests hold it to.
+   */
+  function devLoad() {
+    if (!document.getElementById("devlist")) return;
+    devRefresh();
+  }
+  /**
+   * ASK ONCE, and say so when the ask fails. A failure is NOT drawn as an empty list: 'this machine has never
+   * paired with anything' and 'loomd did not answer' are different facts, and the first one is the version a
+   * person would act on.
+   */
+  function devRefresh() {
+    authedFetch("/devices").then(function (res) {
+      // null means the page is on its way to the door, or a renewal it could not complete -- in both cases
+      // there is nothing left to read and the navigation replaces this page in a moment.
+      if (res === null) return null;
+      return res.json();
+    }).then(function (state) {
+      if (state) drawDevices(state);
+    }).catch(function () {
+      provNote("devmsg", "loomd did not answer - reload the page to ask again", true);
+    });
+  }
+  var devRevokeAllButton = document.getElementById("devrevokeall");
+  keepFocus(devRevokeAllButton);
+  if (devRevokeAllButton) {
+    devRevokeAllButton.onclick = function () {
+      void devRevokeAll();
+    };
+  }
+  devLoad();
 }
-devLoad();
 
 /**
  * THE CHROME EVERY PAGE NEEDS -- and this is what makes PANEL_JS a whole LIST rather than half of one. The

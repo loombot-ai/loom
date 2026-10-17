@@ -8,8 +8,8 @@
 // NOT free, and measured (69.7 KB, 23.9 KB gzipped, taken 2026-10-05): / now serves this sheet where its
 // own was 13.5 KB / 5.4 KB. That is paid per navigation, in exchange for one place where a theme or a
 // breakpoint is decided.
-import { THEME_CSS } from "./theme.ts";
-import { PANEL_CSS } from "./web_panel_css.ts";
+import { THEME_CSS } from "../shared/theme.ts";
+import { PANEL_CSS } from "../shared/web_panel_css.ts";
 
 /**
  * THE ONE SHEET: the theme, the workspace panel, the chrome and each page's own rules, in one string that

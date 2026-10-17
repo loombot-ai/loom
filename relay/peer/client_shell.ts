@@ -1,10 +1,10 @@
 // THE CLIENT'S PAGE AS A DOCUMENT: the markup, the style, and the client's bundle INLINED into it.
 //
-// WHY ONE FILE WITH NOTHING TO FETCH. The same reason the phone's page is one file (`relay/peer_page.ts`):
+// WHY ONE FILE WITH NOTHING TO FETCH. The same reason the client's page is one file (`relay/peer_page.ts`):
 // a page that fetches its own script is a page that can arrive broken, and this repository already paid for
 // that once (tracking:page-dies-silently-when-a-request-fails - a restored iOS tab fetched the module and the
 // module never came, so the markup looked perfect and the page said nothing). The client's page is on a
-// phone's screen just as often, and it holds a credential: a document with one inline script cannot die of a
+// client's screen just as often, and it holds a credential: a document with one inline script cannot die of a
 // missing file, and it makes no request the relay has to answer.
 //
 // WHAT IS INLINE HERE AND WHAT IS NOT. The whole client - the DOM half, the transport, the tunnel socket -
@@ -161,7 +161,7 @@ ${TOKENS_CSS}
  *
  * A BUNDLE THAT HOLDS A SCRIPT TAG CANNOT GO IN A SCRIPT TAG, and it is refused here rather than shipped:
  * the closing tag inside the bundle would end the inline script early and the rest of the client would
- * arrive as markup. `peer_page.ts` refuses the same way for the phone's page.
+ * arrive as markup. `peer_page.ts` refuses the same way for the client's page.
  */
 export function clientPage(bundle: string, banner: string): string {
   if (bundle.includes("</" + "script")) {

@@ -43,7 +43,11 @@ const ITEMS = "loomd/web_items.ts";
  * at all -- there is no `PANEL_JS` here to be dragged into, and the barrel's remaining weight is the
  * documents and the two sheets.
  */
-const PAGE_MODULES = ["loomd/web_page_html.ts", "loomd/web_panel_css.ts", "loomd/web_shell_css.ts"];
+const PAGE_MODULES = [
+  "shared/web_page_html.ts",
+  "shared/web_panel_css.ts",
+  "shared/web_shell_css.ts",
+];
 /** The exclusions `tools/test_changed.ts` walks with: deno.json's, plus git's own and a nested checkout. */
 const EXCLUDED = new Set([
   ...((JSON.parse(await Deno.readTextFile(join(ROOT, "deno.json"))) as { exclude?: string[] })

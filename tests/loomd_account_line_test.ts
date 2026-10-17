@@ -12,7 +12,12 @@
  * that said only "bound" would be a promise about remote access that nothing keeps.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { ACCOUNT_SLOT, accountBlock, type AccountView, SIGNED_OUT } from "../loomd/account_line.ts";
+import {
+  ACCOUNT_SLOT,
+  accountBlock,
+  type AccountView,
+  SIGNED_OUT,
+} from "../shared/account_line.ts";
 
 /** The account the service mints today: `u_` and 16 hex (`account` `db.ts` `newUserId`). */
 const ACCOUNT = "u_2effbade1a2b3c4d";

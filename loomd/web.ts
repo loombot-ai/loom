@@ -61,8 +61,8 @@
 // Card 6057 is the split; until it lands, this note and that test are the whole of the defence.
 
 // The surface is unchanged: every name web.ts exported before the split it still exports.
-export { PANEL_CSS } from "./web_panel_css.ts";
-export { SHELL_CSS } from "./web_shell_css.ts";
-export { PAGE, panelHtml } from "./web_page_html.ts";
+export { PANEL_CSS } from "../shared/web_panel_css.ts";
+export { SHELL_CSS } from "../shared/web_shell_css.ts";
+export { PAGE, panelHtml } from "../shared/web_page_html.ts";
 export { projectRich, welcomeItem } from "./web_items.ts";
 export type { WebBlock, WebItem } from "./web_items.ts";

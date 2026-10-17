@@ -36,9 +36,9 @@ import { type Device, DeviceRepo, labelFromUserAgent } from "./devices.ts";
 import { type NonceTable, SESSION_TTL_MS, type SessionTable } from "./sessions.ts";
 import { verifyDeviceSignature } from "./device_auth.ts";
 import { INLINE } from "./page_assets.ts";
-import { THEME_CSS } from "./theme.ts";
+import { THEME_CSS } from "../shared/theme.ts";
 import { compressResponse } from "./compress.ts";
-import { head } from "./document_shell.ts";
+import { head } from "../shared/document_shell.ts";
 
 /**
  * The address to print at startup: a URL a person can click, with NO token in it.

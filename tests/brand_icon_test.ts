@@ -12,7 +12,7 @@ import {
   LOOMBOT_SVG,
   menuMark,
   navMark,
-} from "../loomd/brand_icon.ts";
+} from "../shared/brand_icon.ts";
 
 /** The parts of the drawing that are the drawing: change one and it is a different mark. */
 const SHAPE = [
@@ -192,7 +192,7 @@ Deno.test("the four heads carry the same icon line, and they carry it from one p
   // would still WORK - the browser asks for /favicon.ico by itself and loomd answers its 204 - so the miss
   // would be invisible, which is what this test is for.
   const heads = {
-    "loomd/web_page_html.ts": "the session page",
+    "shared/web_page_html.ts": "the session page",
     "loomd/home_page.ts": "the home page",
     "loomd/settings_page.ts": "the settings page",
     "loomd/auth.ts": "the door's pairing page",
@@ -243,7 +243,7 @@ Deno.test("the list control wears the mark instead of the ☰, and the button st
   // FOUR ATTRIBUTES ARE THE CONTROL'S WHOLE EXPLANATION NOW, one prop at a time because each does a different
   // job: the mouse, the screen reader, what it operates, and its state. The page script keeps the label and
   // the expanded state in step (drawMenu, client/panel.js); none of the four may be dropped in markup.
-  const pages = ["loomd/web_page_html.ts", "loomd/home_page.ts", "loomd/settings_page.ts"];
+  const pages = ["shared/web_page_html.ts", "loomd/home_page.ts", "loomd/settings_page.ts"];
   for (const path of pages) {
     const src = await read(path);
     const at = src.indexOf('<button id="menu"');
@@ -264,7 +264,7 @@ Deno.test("the list control wears the mark instead of the ☰, and the button st
 });
 
 Deno.test("the brand is the product's name again, and it is the same span on all three pages", async () => {
-  for (const path of ["loomd/web_page_html.ts", "loomd/home_page.ts", "loomd/settings_page.ts"]) {
+  for (const path of ["shared/web_page_html.ts", "loomd/home_page.ts", "loomd/settings_page.ts"]) {
     assertStringIncludes(
       await read(path),
       '<span id="brand">loom</span>',
@@ -273,7 +273,7 @@ Deno.test("the brand is the product's name again, and it is the same span on all
   }
 });
 Deno.test("the mark is sized by the shell, not by the art", async () => {
-  const css = await read("loomd/web_shell_css.ts");
+  const css = await read("shared/web_shell_css.ts");
   assertStringIncludes(css, "#menu svg", "the rule that sizes the mark in the control");
   assertStringIncludes(
     css,

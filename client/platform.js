@@ -1,0 +1,96 @@
+// THE PLATFORM A CLIENT PAGE RUNS ON - AND THIS IS THE LOCAL ONE.
+//
+// There has always been exactly one client page, and the design gave it a second home (`docs/client-split.md`,
+// 2026-10-13): the same source, served by loomd in one build and by the edge in another. What used to carry
+// that second identity was `client/remote.js` - a whole remote half substituted for `client/remote.local.js`,
+// two files that had to agree about an interface nobody had written down. This is that interface, written
+// down, and it is small because a MEASUREMENT says it is: the only things a page does that differ between
+// its two homes are (1) where a request goes and (2) what happens when the server says the session is over.
+// `location`, `localStorage`, `sessionStorage` and the DOM are the browser's, and are the same in both.
+//
+// THE BUILD CHOOSES THE IMPLEMENTATION, by choosing an ENTRY (the design's own words: one module, two
+// builds). `tools/page_build.ts` bundles the local one; the edge's build passes esbuild's `alias` so that
+// `./platform.js` resolves to `./platform.tunnel.js`. NOTHING in `panel.js` asks which one it is - and that
+// is the whole point: two pages that ask are two pages that drift.
+import { loomDevice } from "./device.js";
+
+/**
+ * ONE REQUEST. The raw transport, with no policy: `authedFetch` in `panel.js` owns the 401 rule, and it is
+ * the one place a page's requests leave through.
+ */
+export function send(url, init) {
+  return fetch(url, init);
+}
+
+/**
+ * WHAT CAN GET A SESSION BACK WHEN THE SERVER SAYS IT IS OVER. On this build there is an answer: loomd's
+ * door signs the device in again with the key in IndexedDB, and the page carries on without a reload - the
+ * thing a person reported as "the page refreshed itself" when it was done by leaving instead
+ * (`device.js` has the argument). The remote build has no such key, so there it answers not-ok and the call
+ * sites say what happened.
+ *
+ * The in-flight promise is held HERE rather than in the page, because that is where the state belongs: two
+ * callers that both meet a 401 must share one renewal, not start two.
+ */
+let renewing_ = null;
+/**
+ * IS A RENEWAL ALREADY IN FLIGHT? The poll asks this before every tick, so two 401s share one renewal
+ * instead of queueing behind each other (`panel.js` `refreshPanel`). The state is here because the
+ * promise is here; a page that kept it too would be a second copy that can disagree.
+ */
+export function renewing() {
+  return renewing_ !== null;
+}
+
+export function renew() {
+  if (renewing_ !== null) return renewing_;
+  const running = loomDevice.signIn(location.pathname + location.search).then(
+    (back) => {
+      renewing_ = null;
+      return back;
+    },
+    (e) => {
+      renewing_ = null;
+      return { ok: false, why: String((e && e.message) || e) };
+    },
+  );
+  renewing_ = running;
+  return running;
+}
+
+/**
+ * WHERE A PAGE GOES WHEN NOTHING CAN GET THE SESSION BACK, or null when this home has nowhere to go.
+ * The page adds `?next=` and stops its own timers: what to do on the way out is the page's business, and
+ * only the address is the platform's.
+ */
+export function doorUrl() {
+  return loomDevice.DOOR;
+}
+
+/**
+ * WHICH PARTS OF THE PAGE THIS HOME CAN USE - by NAME, not by a version: a name does not drift, and the
+ * design says so. This home shows the account line and the device list because it HAS them; it has no
+ * pairing panel, so a remote-only control is off here.
+ */
+export const capabilities = { account: true, devices: true, pairing: false };
+
+/**
+ * NOTHING TO START HERE. The remote half used to connect a tunnel and hold a worker; a page loomd serves is
+ * already at its server. `panel.js` calls this once, at the bottom of the file - one line, and the line that
+ * tells the two builds apart.
+ */
+export function startRemote() {}
+
+/**
+ * NOTHING IS DELAYED HERE, AND NOTHING RUNS: the holes `whenCarried` waited for were the EDGE's, and loomd
+ * fills its own document as it serves it (`loomd/page_assets.ts` `servedPage`).
+ *
+ * **THE HOOK MUST NOT FIRE, and that is not a placeholder** - it is the behaviour that was there before this
+ * file existed, and the reason is in `panel.js` `provLoad`: on a page with no embedded provider state it
+ * calls `whenCarried(provRefresh)`, so a hook that RAN would ask `GET /provider` on a machine that has
+ * already answered - the exact defect of 2026-10-15 ("the control said add model on a machine that HAS a
+ * model, and nothing ever asked"). Measured 2026-10-17: I first wrote `fn()` here, and six tests caught it
+ * by naming the extra `/provider` request. The function stays because the PAGE calls it; it does nothing
+ * because this home has nothing to wait for.
+ */
+export function whenCarried() {}

@@ -17,7 +17,7 @@
  * NOT A LEAF OF `brand_icon.ts`: it imports the icon links from there and nothing imports IT, so the
  * value-import graph stays acyclic (`tests/import_cycle_test.ts` is the check).
  */
-import { ICON_LINKS } from "./brand_icon.ts";
+import { ICON_LINKS } from "../shared/brand_icon.ts";
 
 /**
  * The document every loomd page is: one doctype, one html element with a language, one head carrying the

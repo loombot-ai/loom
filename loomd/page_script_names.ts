@@ -51,7 +51,7 @@
 //
 NaN;
 
-import { PAGE } from "./web_page_html.ts";
+import { PAGE } from "../shared/web_page_html.ts";
 import { homePage } from "./home_page.ts";
 import { settingsPage } from "./settings_page.ts";
 import { pairingRoute } from "./auth.ts";

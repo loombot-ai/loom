@@ -12,7 +12,7 @@
  * its own `<meta name="viewport"` would pass an output-only test and fail this one.
  */
 import { assert, assertEquals } from "@std/assert";
-import { head } from "../loomd/document_shell.ts";
+import { head } from "../shared/document_shell.ts";
 import { homePage } from "../loomd/home_page.ts";
 
 const HEAD_OF = (t: string) => head(t);

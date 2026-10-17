@@ -16,7 +16,7 @@ import { type HomeArg, homeOf } from "../loom/home.ts";
 import { Registry } from "./registry.ts";
 import { agentStats } from "./agent_stats.ts";
 import { ASSET_PREFIX, assetResponse, type PageKind, servedPage } from "./page_assets.ts";
-import { themeResponse } from "./theme.ts";
+import { themeResponse } from "../shared/theme.ts";
 import { CAPABILITIES, PROTOCOL } from "./version.ts";
 // ONE PLACE THAT ENCODES A TEXT RESPONSE, whatever route produced it ('compress.ts').
 import { compressResponse } from "./compress.ts";
@@ -76,7 +76,7 @@ import {
   revokeSelf,
   writeAccount,
 } from "./account.ts";
-import type { AccountView } from "./account_line.ts";
+import type { AccountView } from "../shared/account_line.ts";
 import {
   appLeaving,
   appPeers,

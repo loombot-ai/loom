@@ -16,7 +16,7 @@
  * descendant, a pseudo-class, an attribute) is not seen; a size in em/% is resolved against the page's
  * base only, and against nothing at all it FAILS rather than guesses.
  */
-import { THEME_CSS } from "../loomd/theme.ts";
+import { THEME_CSS } from "../shared/theme.ts";
 import { rulesIn } from "./css_rules.ts";
 
 /** The root font size an `em`/`rem` is resolved against: neither page sets html or :root, which is asserted. */

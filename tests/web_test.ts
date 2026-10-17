@@ -6,9 +6,9 @@
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { PAGE, projectRich, welcomeItem } from "../loomd/web.ts";
 import { settingsPage } from "../loomd/settings_page.ts";
-import { SHELL_CSS } from "../loomd/web_shell_css.ts";
-import { PANEL_CSS } from "../loomd/web_panel_css.ts";
-import { THEME_CSS, THEME_VARS } from "../loomd/theme.ts";
+import { SHELL_CSS } from "../shared/web_shell_css.ts";
+import { PANEL_CSS } from "../shared/web_panel_css.ts";
+import { THEME_CSS, THEME_VARS } from "../shared/theme.ts";
 import { HOME_SRC, PAGE_SCRIPT, SESSION_JS, SESSION_SRC, withoutImports } from "./page_script.ts";
 // THE REAL BUILDER, for the one test that proves a broken import is a BUILD failure rather than a page
 // that half-works: the same function `tools/page_build.ts` writes the artifact with.

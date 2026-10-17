@@ -26,7 +26,7 @@
 // repository is published and a clone of it has no loom-hq beside it. The one test that needs the app is
 // IGNORED, loudly, when that directory is not there; the tests over landing/dist always run.
 import { assert, assertEquals } from "@std/assert";
-import { faviconSvg } from "../loomd/brand_icon.ts";
+import { faviconSvg } from "../shared/brand_icon.ts";
 import {
   icoFrames,
   markMask,

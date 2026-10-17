@@ -28,7 +28,12 @@ import { panelBootLine, providerBootLine } from "./page_boot.ts";
 // THE ACCOUNT LINE, the one piece of MARKUP a request writes into a document (`ACCOUNT_SLOT`), and it comes
 // from its own small module for exactly the reason the line above comes from `page_boot.ts`: whatever is
 // imported here is in the daemon, and the pages' authored scripts are not.
-import { ACCOUNT_SLOT, accountBlock, type AccountView, SIGNED_OUT } from "./account_line.ts";
+import {
+  ACCOUNT_SLOT,
+  accountBlock,
+  type AccountView,
+  SIGNED_OUT,
+} from "../shared/account_line.ts";
 
 /** The three documents that carry a script of their own. The connect page (`auth.ts`) is not one of them. */
 export type PageKind = "session" | "home" | "settings";

@@ -69,7 +69,7 @@
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { rulesIn } from "./css_rules.ts";
-import { THEME_CSS } from "../loomd/theme.ts";
+import { THEME_CSS } from "../shared/theme.ts";
 import { SHELL_CSS } from "../loomd/web.ts";
 import { PAGE_BUNDLE, phonePage } from "../relay/peer_page.ts";
 

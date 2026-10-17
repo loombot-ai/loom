@@ -6,10 +6,10 @@
 // web.ts on 2026-09-30. WHAT THIS FILE NO LONGER HOLDS (2026-10-15) is the page's SCRIPT: the client's code
 // is real modules under client/, and this document carries an empty `<script>` element that
 // `loomd/page_assets.ts` turns into a `<script src>`. web.ts re-exports what this file defines.
-import { SHELL_CSS } from "./web_shell_css.ts";
-import { ACCOUNT_SLOT, accountBlock } from "./account_line.ts";
-import { menuMark } from "./brand_icon.ts";
-import { documentShell } from "./document_shell.ts";
+import { SHELL_CSS } from "../shared/web_shell_css.ts";
+import { ACCOUNT_SLOT, accountBlock } from "../shared/account_line.ts";
+import { menuMark } from "../shared/brand_icon.ts";
+import { documentShell } from "../shared/document_shell.ts";
 // KATEX IS NOT IN THIS DOCUMENT, and that is the change of 2026-10-14. It used to be interpolated into the
 // script below, as a FILE read by `web_katex_js.ts`: the library and the page's own code rode in ONE URL
 // that a phone fetched again whenever a line of the page changed. It is a file of its own now, built into

@@ -19,7 +19,7 @@
  * this file are what keeps a third copy from being written.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { THEME_CSS } from "../loomd/theme.ts";
+import { THEME_CSS } from "../shared/theme.ts";
 import { rulesIn } from "./css_rules.ts";
 
 const PAGES = {

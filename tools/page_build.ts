@@ -29,7 +29,8 @@
 // LIVES IN tools/, NOT loomd/, because esbuild is a BUILD_ONLY import (`tools/package.ts`): nothing under
 // `loom/`, `loomd/` or `relay/` may import it, and the system tree is asserted free of it.
 import * as esbuild from "esbuild";
-import { PAGE } from "../loomd/web_page_html.ts";
+import { dirname, resolve } from "@std/path";
+import { PAGE } from "../shared/web_page_html.ts";
 import { homePage } from "../loomd/home_page.ts";
 import { settingsPage } from "../loomd/settings_page.ts";
 import {
@@ -164,6 +165,37 @@ function defines(devOnly: boolean): Record<string, string> {
     LOOM_DEV_ONLY: devOnly ? "true" : "false",
     LOOM_DEVICE_PREFIX: JSON.stringify(DEVICE_SIG_PREFIX),
     LOOM_DOOR: JSON.stringify(PAIRING_PREFIX),
+    // THE LOCAL BUILD'S CAPABILITIES, and they are what the page gates code on. A machine may bind itself
+    // and may revoke a device, so the account line and the device list are here; it has no pairing panel.
+    LOOM_CAPS_ACCOUNT: "true",
+    LOOM_CAPS_DEVICES: "true",
+    LOOM_CAPS_PAIRING: "false",
+  };
+}
+
+/**
+ * A SPECIFIER SUBSTITUTION, AS AN esbuild PLUGIN.
+ *
+ * `onResolve` answers an import with a path of this build's choosing. The map's keys are the specifier as it
+ * is WRITTEN in the source (`./platform.js`) and the values are resolved against the importing file, so one
+ * entry fixes every importer at once - which is the property that makes "one source, two builds" work without
+ * the page knowing which build it is in.
+ *
+ * `filter` is any specifier and the map decides: a specifier not in the map is returned to esbuild untouched.
+ */
+function substitute(map: Record<string, string>): esbuild.Plugin {
+  return {
+    name: "substitute",
+    setup(build) {
+      build.onResolve({ filter: /^\.\// }, (args) => {
+        const to = map[args.path];
+        if (to === undefined) return null;
+        // `args.importer` IS AN ABSOLUTE PATH and not a URL, which is how this failed the first time
+        // ("Invalid URL"). `resolve` against the importing file's directory is what a relative
+        // specifier means, and esbuild takes an absolute path back.
+        return { path: resolve(dirname(args.importer), to) };
+      });
+    },
   };
 }
 
@@ -171,6 +203,35 @@ function defines(devOnly: boolean): Record<string, string> {
 export interface BundleOptions {
   /** The entry point, from the repo root. Defaults to the session page's. */
   entry?: string;
+  /**
+   * WHAT A RELATIVE SPECIFIER MEANS TO THIS BUILD: resolved to this other path, wherever it is imported
+   * from, and only in this build.
+   *
+   * The client is ONE source and TWO builds (`docs/client-split.md`): `panel.js` imports `./platform.js`
+   * and never asks which home it is in. loomd's build leaves it alone and gets the local platform; the
+   * edge's build points it at `./platform.tunnel.js`, which is the only file that may reach the relay.
+   * THIS is the mechanism - not a substitution pass, which is what the retired remote half needed.
+   *
+   * IT IS A PLUGIN AND NOT esbuild's `alias`, WHICH I FIRST REACHED FOR AND WHICH DOES NOT WORK HERE:
+   * `alias` refuses a relative name ("Invalid alias name: \"./platform.js\"") because it is for PACKAGE
+   * names. `onResolve` runs before resolution and can answer with any path, which is what a relative
+   * substitution needs. Measured by running it, 2026-10-17, after this comment said `alias`.
+   */
+  alias?: Record<string, string>;
+  /**
+   * SPECIFIERS THAT ARE PACKAGE NAMES, substituted with esbuild's own `alias` - which refuses a RELATIVE
+   * name ("Invalid alias name: \"./platform.js\"") and is exactly right for a bare one.
+   *
+   * `@noble/...` arrives here because `deno.json` declares it as JSR and esbuild reads no import map;
+   * the caller bundles the real thing with `deno bundle` first and hands esbuild that file.
+   */
+  packages?: Record<string, string>;
+  /**
+   * EXTRA `define` NAMES FOR THIS BUILD. The capability names a page gates code on (`LOOM_CAPS_*`) are
+   * BUILD-TIME CONSTANTS so esbuild can fold the branch out - the design says "更小更快", and a runtime
+   * object would only stop it being drawn while the bytes still shipped.
+   */
+  defines?: Record<string, string>;
   /** True for the file a server with the dev-only routes serves. False (the default) for a release. */
   devOnly?: boolean;
   /**
@@ -199,7 +260,9 @@ export async function clientBundle(o: BundleOptions = {}): Promise<string> {
     format: "esm",
     write: false,
     minify: false,
-    define: defines(o.devOnly ?? false),
+    define: { ...defines(o.devOnly ?? false), ...(o.defines ?? {}) },
+    ...(o.packages ? { alias: o.packages } : {}),
+    plugins: o.alias ? [substitute(o.alias)] : [],
     charset: "utf8",
     legalComments: "none",
     logLevel: "warning",
@@ -334,4 +397,13 @@ if (import.meta.main) {
     "loomd/page_assets.json: css " + assets.css.text.length + ", js (release/dev) " +
       sizes.join(", ") + ", libs " + libs.join(", ") + ", inline " + inline.join(", "),
   );
+  // AND IT WRITES THE FILE, WHICH IT DID NOT UNTIL 2026-10-17.
+  //
+  // This is the artifact loomd SERVES, and the test that guards it says `loomd/page_assets.json is stale:
+  // run `deno run -A tools/page_build.ts`` when it is. That instruction was WRONG: this block only printed,
+  // so the file had been hand-written since it was last in step - git history has commits called 'page assets:
+  // rebuilt after the merge' with nothing in the tree that could rebuild it. A refusal that names a command
+  // which cannot do what it says is worse than no refusal: it costs the person who believes it a round of
+  // 'I ran it and nothing changed', and then a hand-edit of a 700 KB machine-generated file.
+  await Deno.writeTextFile(ARTIFACT_PATH, renderJson(assets));
 }

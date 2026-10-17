@@ -158,3 +158,22 @@ signing back in and repeating the request」）、寻址、设备被拒绝时的
 
 **顺序**：一（收尾，`loom`）⇒ 三（文档那半，`loom`）⇒ 四（退役，两个仓库都碰）⇒ 二（契约，跨两个仓库，
 要先定形状）⇒ 五、六（边缘，`loom-hq`）。
+
+## 八、格式：一个宽度，两个仓库（2026-10-17）
+
+Xiaohu: _「loom 和 loom-hq fmt 的格式应该要统一，不要用不同的格式」_。量出来的时候是**三个**宽度：
+`loom` 是 100，`loom-hq` 的根是默认的 80（它没写 `lineWidth`），而 `apps/loom-account` 是 120 —— 所以不只是两个
+仓库之间不一样，那个仓库**内部**也不一样。
+
+**统一到 100**，理由是量的：`loom` 已经是 100 而且 556 个文件里只有 8 个不合格；`loom-hq` 的根是 80 而有 28 个；
+`loom-account` 是 120 而它 51 个全部干净（它说「nothing under src/ exceeds 120 columns」，那是真的）。所以 100 是最小
+的改动：`loom` 32 个代码文件、`loom-hq` 24 个。
+
+**而第一次跑 `deno fmt` 出了 438 个文件，其中 416 个是 markdown** —— 256 个在 `board/`、152 个在 `docs/`。那些是
+**记录**，重排它们会让历史不可读，而它们不是代码。所以配置里加了 `board` 和 `docs` 到 `exclude`，并加
+`proseWrap: "preserve"`（`loom` 本来就有那一行）。**排除要写进配置，不能靠人记得**：没有它，下一个跑 `deno fmt`
+的人会再把那 416 个重排一次。
+
+**而这一节顺带证明了第七节的第一步是对的**：改目录名之后，`loom-hq` 的 `apps/loom-account` 有**五个文件**指向
+`/Users/xxie/Workspace/loombot/relay/lease.ts`（**绝对路径**），于是它的类型检查红了。而那正是第②步要解决的：
+**那是 `loom-hq` 依赖 `loom` 的第一个真实消费者**，而绝对路径是错的形式，tag 才是对的。
