@@ -1232,6 +1232,28 @@ export function serveRegistry(
       });
     }
 
+    // **Before every other route, including the socket upgrade and `/stop`.** A page-only check is the
+    // classic hole: the page displays, while the socket can SEND as the agent and `/stop` can end someone's
+    // conversation. One check here rather than three at the routes, so a route added later cannot forget it.
+    // **AND BEFORE THE APP SOCKET TOO, WHICH IT WAS NOT** (2026-10-16). The two branches that answer an
+    // app-channel socket (`?player`, `?cred`) RETURNED ABOVE this line, so an app socket was the ONE route
+    // family the check never reached: measured, a handshake at an undeclared `Host` with a self-consistent
+    // `Origin` opened HTTP 101 and was admitted by its token, while a path no branch matched got the 403
+    // at the same name. The check is MOVED UP rather than repeated at three branches — `one check here` is
+    // the whole argument — and the credential comparisons below still decide WHICH socket this is.
+    //
+    // **THE ROUTES ABOVE IT** are the ones that must answer a caller holding nothing at all: the pairing
+    // page and its three exchanges, then `/version`, `/slots`, `/instance`, `/theme.css` and
+    // `/favicon.ico`. Each says why in its own comment, and none of them is a socket, a session or a stop.
+    //
+    // **THE NAME CHECK, BEFORE THE CREDENTIAL, and cheap on purpose**: no HMAC is computed for a request
+    // whose `Host` nobody declared (the DNS-rebinding case) or whose `Origin` is another site. An ABSENT
+    // Origin passes, which is what keeps curl, a script and loom's own tooling working; a tunnel's hostname
+    // is accepted once `--public-host` names it (see `docs/remote-access.md`) — and a PHONE's app socket
+    // keeps working for the same reason: the relay forwards the head VERBATIM, so the name the browser
+    // dialled is the name READ here, and `serve.ts` declares it out of `relay.url`.
+    if (misnamed) return misnamed;
+
     // **THE PLAYER SOCKET IS THE SECOND ROUTE ABOVE THE GUARD**, because the credential it presents is
     // not a session. An app owner is an AGENT: it has no browser and no cookie jar, and the
     // only thing it could have presented through the guard below is the loomd token — a credential for
@@ -1335,15 +1357,6 @@ export function serveRegistry(
       });
       return unauthorized();
     }
-
-    // **Before every other route, including the socket upgrade and `/stop`.** A page-only check is the
-    // classic hole: the page displays, while the socket can SEND as the agent and `/stop` can end someone's
-    // conversation. One check here rather than three at the routes, so a route added later cannot forget it.
-    // **THE NAME CHECK, BEFORE THE CREDENTIAL, and cheap on purpose**: no HMAC is computed for a request
-    // whose `Host` nobody declared (the DNS-rebinding case) or whose `Origin` is another site. An ABSENT
-    // Origin passes, which is what keeps curl, a script and loom's own tooling working; a tunnel's hostname
-    // is accepted once `--public-host` names it (see `docs/remote-access.md`).
-    if (misnamed) return misnamed;
 
     // **THE SECOND DOOR, AND IT IS LOOMD'S OWN** (`auth.ts` `viaRelay`). A request that came down this
     // machine's relay link is a person's phone: the relay's edge admitted it only against an account-signed

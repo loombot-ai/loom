@@ -431,3 +431,130 @@ Deno.test("pairing: the NAME check is WIRED — an undeclared Host is refused, -
   }
   noteLoginSuccess();
 });
+
+// THE NAME CHECK MUST REACH THE APP CHANNEL, and this is the ONE route family that escaped it.
+//
+// `originAndHostRefusal` is computed once near the top of `loomd/routes.ts`'s handler and spent at ONE `if`
+// further down, whose own comment claims it runs "before every other route, including the socket upgrade
+// and /stop" — "one check here rather than three at the routes, so a route added later cannot forget it".
+// The two branches that answer an app-channel socket (`?player` and `?cred`) return ABOVE that `if`, so the
+// check never reached them: measured 2026-10-16, an app socket at a name nobody declared opened with an
+// HTTP 101 and was admitted by its token, while a path no branch matches got the 403 at the same Host. That
+// is exactly the hole the check exists to close — a rebinding page reaching the socket that speaks AS THE
+// AGENT — so it is asserted here rather than left to the reading of a comment.
+//
+// OVER A RAW SOCKET, for the reason the test above gives: `Host` is a forbidden header in `fetch` and in
+// the `WebSocket` constructor, so neither can forge the one header this is about. ONLY THE HEAD of each
+// answer is read, because a 101 never ends and a read-until-close would hang on the very answer under test.
+Deno.test("pairing: the NAME check reaches the APP socket — an undeclared Host is refused there too", async () => {
+  const root = await Deno.makeTempDir({ prefix: "loomd_app_name_" });
+  const home = join(root, "home");
+  await Deno.mkdir(home, { recursive: true });
+  const script = join(root, "s.json");
+  await Deno.writeTextFile(script, JSON.stringify([{ final: "ACK" }]));
+  const reg = new Registry({
+    home,
+    indexFile: join(home, ".loom", "loomd", "workspaces.json"),
+    sessionOptions: () => ({
+      workdir: home,
+      provider: "scripted:" + script,
+      task: "",
+      mode: "interactive",
+      maxContext: DEFAULT_MAX_CONTEXT,
+    }),
+  });
+  const dir = join(root, "repo");
+  await Deno.mkdir(dir, { recursive: true });
+  const made = reg.create(dir);
+  if (!made.ok) throw new Error("a real directory must register: " + made.reason);
+  const id = made.sess.id;
+  // AN APP IS AN MCP SERVER (`registered.ts`): the registration names the server that owns it, and what
+  // comes back carries the PLAYER credential — what an app's own channel server presents as `?player`.
+  const app = reg.registered.register(
+    id,
+    { name: "tally", files: { "index.html": "<!doctype html><html><body></body></html>" } },
+    { worker: "w-1", agent: "root", root: true, server: "tally" },
+  );
+  const server = serveRegistry(reg, 0, {
+    ...AUTH,
+    scope: home,
+    hostname: "127.0.0.1",
+    publicHosts: ["loom.test"],
+  });
+  const port = (server.addr as Deno.NetAddr).port;
+  const base = "/a/" + id + "/app/" + app.id + "/ws";
+  /** The HEAD of one answer, and nothing else: a 101 has no end, so reading to EOF would hang on it. */
+  const speak = async (head: string[]) => {
+    const conn = await Deno.connect({ hostname: "127.0.0.1", port });
+    const bytes = new TextEncoder();
+    await conn.write(bytes.encode([...head, "", ""].join("\r\n")));
+    let text = "";
+    const buf = new Uint8Array(4096);
+    while (!text.includes("\r\n\r\n")) {
+      const n = await conn.read(buf);
+      if (n === null) break;
+      text += new TextDecoder().decode(buf.subarray(0, n));
+    }
+    try {
+      conn.close();
+    } catch {
+      // the peer closed first
+    }
+    return { status: Number(text.split(" ")[1]), head: text.slice(0, 400) };
+  };
+  /** One handshake head: which path, the name it arrives under, and the Origin a browser would send. */
+  const ask = (host: string, target: string, origin?: string) => [
+    "GET " + target + " HTTP/1.1",
+    "Host: " + host,
+    ...(origin === undefined ? [] : ["Origin: " + origin]),
+    "Upgrade: websocket",
+    "Connection: Upgrade",
+    "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version: 13",
+  ];
+  try {
+    // THE HOLE: a name nobody declared, with a self-consistent Origin and a credential that MATCHES. Before
+    // the fix this is a 101 and a live socket; it has to be the door's own 403.
+    const forged = await speak(ask("evil.com", base + "?player=" + app.player, "http://evil.com"));
+    assertEquals(forged.status, 403, forged.head);
+    assertStringIncludes(forged.head, "does not answer to that name");
+    // AND THE CHECK IS BEFORE THE CREDENTIAL, which is the other half of the promise: a page token that
+    // matches nothing is refused by the NAME rather than by the comparison — `?cred` would answer its 401.
+    const wrong = await speak(ask("evil.com", base + "?cred=" + "0".repeat(32)));
+    assertEquals(wrong.status, 403, wrong.head);
+    // AND WITH NO CREDENTIAL AT ALL: the whole app-socket path is behind the door's check rather than the
+    // branch's own 401, which is what "a route added later cannot forget it" has to mean.
+    const bare = await speak(ask("evil.com", base));
+    assertEquals(bare.status, 403, bare.head);
+    // **AND THIS IS THE ONE SHAPE THE CHECK REFUSES THAT THE APP SOCKET USED TO ADMIT**: a `Host` the
+    // operator DECLARED, beside an `Origin` naming a site nobody declared. A page served from its own
+    // origin that dials loomd itself - rather than through its own `location.host`, which is what
+    // `appPageSnippet` tells it to derive the socket from - IS this shape, and the way in is the one the
+    // refusal names: declare that name with `--public-host`. Measured here rather than reasoned about,
+    // because a valid token is not a name check and the two are now decided in that order.
+    const published = await speak(
+      ask("loom.test", base + "?player=" + app.player, "https://published.example"),
+    );
+    assertEquals(published.status, 403, published.head);
+    assertStringIncludes(published.head, "cross-origin");
+    // THE CONTROL, and it is the shape a phone actually has: loomd reached at a name the operator DECLARED
+    // (`--public-host`, or the relay's own name out of `relay.url`), with a matching Origin — the relay
+    // forwards the head verbatim, so the name the browser dialled is the name loomd reads here.
+    const relayed = await speak(
+      ask("loom.test", base + "?player=" + app.player, "https://loom.test"),
+    );
+    assertEquals(relayed.status, 101, relayed.head);
+    // NO ORIGIN AT ALL: curl, a script and loom's own tooling, which must stay fine.
+    const scripted = await speak(ask("loom.test", base + "?player=" + app.player));
+    assertEquals(scripted.status, 101, scripted.head);
+    // AND THE LOCAL BROWSER: same host and same origin, on loopback.
+    const local = await speak(
+      ask("127.0.0.1:" + port, base + "?player=" + app.player, "http://127.0.0.1:" + port),
+    );
+    assertEquals(local.status, 101, local.head);
+  } finally {
+    await server.shutdown();
+    await reg.closeAll();
+    await Deno.remove(root, { recursive: true }).catch(() => {});
+  }
+});

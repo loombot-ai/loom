@@ -34,6 +34,9 @@ interface Loomd {
   readonly port: number;
   readonly id: string;
   readonly home: string;
+  /** The app registered on that session, and the PLAYER credential its channel server presents. */
+  readonly app: string;
+  readonly player: string;
   cleanup(): Promise<void>;
 }
 
@@ -62,11 +65,29 @@ async function loomdFixture(): Promise<Loomd> {
   await Deno.mkdir(dir, { recursive: true });
   const made = reg.create(dir);
   if (!made.ok) throw new Error("a real directory must register: " + made.reason);
-  const server = serveRegistry(reg, 0, { ...AUTH, scope: home, hostname: "127.0.0.1", home });
+  // AN APP, because the app-channel socket is the one route family the name check used to miss, and the
+  // RELAYED shape of it is what the third test below crosses this bridge with.
+  const app = reg.registered.register(
+    made.sess.id,
+    { name: "tally", files: { "index.html": "<!doctype html><html><body></body></html>" } },
+    { worker: "w-1", agent: "root", root: true, server: "tally" },
+  );
+  // THE NAME A RELAYED REQUEST ARRIVES UNDER, declared the way `serve.ts` declares the relay's own name out
+  // of `relay.url`. In the fixture it is a name no socket dials, so the test that uses it is the only one
+  // whose `Host` is not loopback.
+  const server = serveRegistry(reg, 0, {
+    ...AUTH,
+    scope: home,
+    hostname: "127.0.0.1",
+    home,
+    publicHosts: ["relay.test"],
+  });
   const port = (server.addr as Deno.NetAddr).port;
   return {
     port,
     id: made.sess.id,
+    app: app.id,
+    player: app.player,
     home,
     cleanup: async () => {
       await server.shutdown();
@@ -369,6 +390,63 @@ Deno.test("e2e: an upgrade loomd refuses comes back as a refusal, and does not h
     await within("the bridge's refusal to finish", b.front, 10_000);
     assertEquals(b.failure(), null, "the bridge ended early");
     assertEquals(sock.readyState === WebSocket.OPEN, false);
+  } finally {
+    b.close();
+    await fx.cleanup();
+  }
+});
+
+Deno.test("e2e: an APP socket crosses the bridge at the relay's OWN name, and is admitted", async () => {
+  const fx = await loomdFixture();
+  const b = bridge(fx);
+  try {
+    // **THE SHAPE THAT MUST NOT BREAK** (2026-10-16). A phone's app socket arrives with the name the BROWSER
+    // dialled: the shell is served from the relay's own host, the credential is derived from `location.host`
+    // (`appPageSnippet`), and the door forwards the head VERBATIM (`upgradeRequest`), so `Host` and `Origin`
+    // are both the relay's. `serve.ts` declares that name out of `relay.url`, which is what makes the door's
+    // name check — now that it runs BEFORE the app-channel branches — admit it rather than 403 it.
+    const target = "/a/" + fx.id + "/app/" + fx.app + "/ws?player=" + fx.player;
+    const conn = await Deno.connect({ hostname: "127.0.0.1", port: b.port });
+    try {
+      await conn.write(
+        ENC.encode([
+          "GET " + target + " HTTP/1.1",
+          "Host: relay.test",
+          "Origin: https://relay.test",
+          "Upgrade: websocket",
+          "Connection: Upgrade",
+          "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
+          "Sec-WebSocket-Version: 13",
+          "",
+          "",
+        ].join("\r\n")),
+      );
+      // THE HEAD ONLY: a 101 has no end, and reading to EOF would hang on this very answer.
+      let text = "";
+      const buf = new Uint8Array(4096);
+      while (!text.includes("\r\n\r\n")) {
+        const read = await conn.read(buf);
+        if (read === null) break;
+        text += DEC.decode(buf.subarray(0, read));
+      }
+      assertEquals(text.split(" ")[1], "101", text.slice(0, 300));
+      // A CLOSE FRAME, then the half-close: loomd's socket ends, and the tunnel with it. A bare FIN would
+      // leave the app's channel open and this fixture waiting on it.
+      await conn.write(new Uint8Array([0x88, 0x80, 0, 0, 0, 0]));
+      try {
+        conn.closeWrite();
+      } catch {
+        // already gone
+      }
+      await within("the app socket's tunnel to end", b.front, 10_000);
+      assertEquals(b.failure(), null, "the bridge ended early");
+    } finally {
+      try {
+        conn.close();
+      } catch {
+        // already gone
+      }
+    }
   } finally {
     b.close();
     await fx.cleanup();
