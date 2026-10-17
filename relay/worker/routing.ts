@@ -1,16 +1,24 @@
-// WHERE THE RELAY'S ONE ROUTING FACT COMES FROM, AND WHY IT IS THE ONLY THING IT READS.
+// WHERE THE RELAY'S PATH FACTS COME FROM, AND WHY THEY ARE THE ONLY THING IT READS.
 //
 // "The relay routes by device id and understands nothing else" is not a claim about what the code does with
-// a frame. It is a claim about what the code is allowed to SEE, and this file is the whole of that: three
-// functions, no imports, and three facts in them.
+// a frame. It is a claim about what the code is allowed to SEE, and this file is the whole of that: the
+// functions below, no imports, and FOUR facts in them.
 //
 //   1. THE DEVICE ID, out of the URL. It is the routing key and NOT a secret - `docs/relay.md` 5 says the id
 //      must be hard to guess and nothing more, and the inner encryption is what protects content. Treating
 //      it as a secret would mean treating the URL as one, and a URL ends up in logs, Referer headers and
 //      browser history; the design would be buying nothing and paying everywhere. What lets a caller USE an
 //      id is the token it offers, which `index.ts` checks against the id before an object is asked for.
-//   2. ONE BIT out of the path: is this the device's own dial-out, or a peer (a phone)? That is the only
-//      path the relay reads, and it reads it once.
+//   2. WHICH PATH IT IS, out of the path, in TWO bits rather than one: is this the device's own dial-out,
+//      and is it one of the shapes a CLIENT's own connection has (its tunnel, or a session's socket)?
+//
+//      THE SECOND PATH BIT ARRIVED BY DECISION AND NOT BY DRIFT (owner, 2026-10-17). It was MEASURED first,
+//      and the measurement is why it exists: because the edge read a credential and no path at all below a
+//      device, a lease whose sentence means "may open a socket on this device" was admitting EVERY path - a
+//      remote lease could put `/stop` on the machine. So a lease covers a NAMED CLASS now, the class is
+//      `isClientPath` below, and it is a CLOSED SET of two literal shapes rather than a pattern language: the
+//      relay still learns nothing about what is being asked, and every path outside the class is refused with
+//      the same bytes a bad credential gets.
 //   3. The UPGRADE header: a WebSocket handshake, or an ordinary request this relay has nothing to say about.
 //
 // Everything else - the query string, the body, every other header, and every byte after the handshake -
@@ -92,12 +100,47 @@ export function routeOf(url: URL): Route | null {
   return null;
 }
 
-/** Is this path the device's own connection? The ONE bit the relay takes from a path. */
+/** Is this path the device's own connection? The first of the two path bits the relay takes. */
 export function isDevicePath(path: string): boolean {
   return path === DEVICE_PATH || path === DEVICE_PATH + "/";
 }
 
-/** A WebSocket handshake, or a request this relay has no answer for. The third and last fact it reads. */
+/**
+ * THE ONE PATH A CLIENT'S TUNNEL IS AT, and this is EXACT rather than approximate because the URL is BUILT
+ * IN ONE PLACE: `relay/peer/main.ts` `relaySocketUrl` ends `"/d/" + deviceId + "/panel"`, with no trailing
+ * slash and no search of its own, and every rig that dials it dials that string. A `/panel/` nobody builds is
+ * therefore not in the class - it is refused rather than guessed at, which is the whole point of naming a
+ * class instead of taking a prefix.
+ */
+export const PANEL_PATH = "/panel";
+
+/**
+ * A SESSION'S OWN SOCKET, and the one shape of it: `/a/<session>/ws`. EXACT in the sense that matters here:
+ * ONE segment of session id and the literal `ws` after it, so `/a/<session>/app/<name>/ws` (an APP socket, a
+ * different credential's business), `/a/<session>/upload/<id>` and `/a/<session>/ws/x` are all outside it.
+ * The shape is loomd's own route (`loomd/routes.ts` `^/a/([^/]+)/ws$`) - WHAT a lease pays for and WHAT
+ * loomd answers that socket at are one shape, so the edge cannot admit a path loomd would not answer, and
+ * whether the session exists is loomd's question (it answers a name it does not hold with a 404, naming it).
+ */
+const SESSION_SOCKET = /^\/a\/[^/]+\/ws$/;
+
+/**
+ * IS THIS A PATH A CLIENT LEASE PAYS FOR? The class the owner narrowed the second reading to, and the ONE
+ * place it is written down: a client's tunnel, and a session's socket. It is read at the edge BEFORE the
+ * credential (`relay/worker/index.ts`), and a path outside it is refused there with the SAME bytes an
+ * unentitled caller gets - so this is an entitlement boundary and not a second router, and nothing below a
+ * device that a person's machine answers (`/stop`, `/v1/chat`, `/upload/...`) is reachable on a lease.
+ *
+ * WHY NOT A PREFIX, AND WHY NOT EVERYTHING: a prefix would have to be `/` or `/a/` - the first is the whole
+ * tunnel again (the reading the owner rejected), the second admits an app socket, a staged upload and any
+ * future `/a/<x>/<y>` loomd grows. Two literal shapes cannot quietly grow a member, and a path that should
+ * be in the class is a decision somebody has to make here.
+ */
+export function isClientPath(path: string): boolean {
+  return path === PANEL_PATH || SESSION_SOCKET.test(path);
+}
+
+/** A WebSocket handshake, or a request this relay has no answer for. The last fact it reads. */
 export function isUpgrade(headers: Headers): boolean {
   return (headers.get("upgrade") ?? "").toLowerCase() === "websocket";
 }

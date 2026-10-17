@@ -114,23 +114,26 @@ export function admissionProtocols(token: string, lease?: string | null): string
  * one statement that names a device, an expiry and the client itself.
  *
  * TWO ENTITLEMENTS, ONE STATEMENT, and this is the file where the owner's decision is written down: the
- * sentence a client lease carries means BOTH "an account may relay from this device until this instant" - the
- * tunnel a phone holds down `/panel`, one of the device's eight browser slots - AND "it may open a socket on
- * this device" - the socket a client's own page dials. THE COUNT OF CREDENTIALS DOES NOT MOVE: one
- * signature, one expiry, one `clientId`, and ONE check, `verifyClientLease`, on every path below a device
- * that is not `/device`. Both readings are that same decision, which is the property to keep: what pins them
- * is not a sentence claiming admission but the rig, `tests/relay_worker_test.ts` and the raw dials in
- * `relay/peer/dev_check.ts`, which dial a SOCKET path beside the panel one - a socket that passed the panel's
- * check by not being `/device` would be a coincidence rather than a design, and the point of the arms is that
- * it is the design.
+ * sentence a client lease carries means BOTH an account may relay from this device until this instant - the
+ * tunnel a client holds down `/panel`, one of the device's eight browser slots - AND it may open a socket on
+ * this device - a session's own socket. THE COUNT OF CREDENTIALS DOES NOT MOVE: one signature, one expiry,
+ * one `clientId`, and ONE check, `verifyClientLease`, for every path a client has. Both readings are that
+ * same decision, and what makes them true is not a sentence but the arms: `tests/relay_worker_test.ts` dials
+ * the panel, a socket and a path OUTSIDE the class with the same seven credentials, and `relay/peer/dev_check.ts`
+ * dials the same three on a raw handshake against real workerd.
  *
- * WHAT THIS CHECK DOES NOT ANSWER, said here so that nothing leans on it: it compares a signature, the
- * DEVICE the statement names and an expiry, and it reads nothing of the path beyond "is this `/device`?". So
- * it admits a socket and `/v1/chat` and `/upload/...` alike, it counts nothing, and it cannot say how many
- * sockets one lease opens - a socket dial takes one of the SAME eight browser slots the phone's tunnel does
- * (`relay/worker/object.ts` `browserArrives`; measured: eight admitted, the ninth a 503). Which paths the
- * second reading covers, and how many sockets it allows, are decisions nobody has made yet, and this file is
- * not the place to assume them.
+ * WHICH PATHS IS THE OTHER HALF OF THE SAME DECISION, and the owner NARROWED it (2026-10-17): a lease covers
+ * a NAMED CLASS and not everything below a device. The class is `relay/worker/routing.ts` `isClientPath` -
+ * the panel tunnel and a session's socket - and the edge checks it BEFORE this credential, with the SAME
+ * refusal bytes, so a path outside the class is refused whether or not the lease is any good. The reason is
+ * a measurement rather than a preference: with the credential alone the edge was admitting `/stop` and
+ * `/v1/chat` and `/upload/...`, so a remote lease could put a stop command on the machine.
+ *
+ * WHAT THIS CHECK STILL DOES NOT ANSWER, said here so nothing leans on it: the credential is compared exactly
+ * as it always was - a signature, the DEVICE the statement names, an expiry - and NOTHING counts sockets. A
+ * socket takes one of the SAME eight browser slots a phone's tunnel takes (`relay/worker/object.ts`
+ * `browserArrives`; measured: eight admitted, the ninth a 503), which is the owner's decision of the same
+ * date and not an oversight.
  */
 export function clientLeaseProtocols(lease: string): string[] {
   return [RELAY_SUBPROTOCOL, lease];

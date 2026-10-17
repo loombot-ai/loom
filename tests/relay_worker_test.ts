@@ -812,11 +812,16 @@ Deno.test("worker: the DEVICE'S door is unchanged - its own key, its own lease",
 });
 
 /**
- * THE OTHER DOOR, AND THE WHOLE POINT OF THE SECOND PREFIX: every path that is not `/device` wants a CLIENT
- * lease. A phone that offers exactly what a paired phone used to offer - the device's own admission token and
- * the device's lease - is refused, because the device key is not a credential here any more. The relay holds
- * nothing and looks nothing up: a lease is refused for the four ways it can be wrong (missing, mis-signed,
- * for another device, expired) and accepted for the one way it can be right.
+ * THE OTHER DOOR, AND THE WHOLE POINT OF THE SECOND PREFIX: what is not `/device` is the client's, and it
+ * wants a CLIENT lease. A phone that offers exactly what a paired phone used to offer - the device's own
+ * admission token and the device's lease - is refused, because the device key is not a credential here any
+ * more. The relay holds nothing and looks nothing up: a lease is refused for the four ways it can be wrong
+ * (missing, mis-signed, for another device, expired) and accepted for the one way it can be right.
+ *
+ * AND THE CLASS IS THE OTHER HALF OF THE SAME DOOR (owner, 2026-10-17): a lease admits a NAMED CLASS of paths
+ * - `relay/worker/routing.ts`'s `isClientPath`, the panel tunnel and a session's socket - so a path below the
+ * device that is outside it is refused with the SAME bytes and no signature check. This matrix used to admit
+ * `/v1/chat` with a live lease; that is the reading the owner narrowed, and the case below is now a refusal.
  */
 Deno.test("worker: every other path wants a CLIENT lease, and a device key is not one", async () => {
   const namespace = new FakeNamespace({ fetch: () => new Response("stub") });
@@ -902,10 +907,11 @@ Deno.test("worker: every other path wants a CLIENT lease, and a device key is no
       admitted: true,
     },
     {
-      what: "a client lease on a LOOMD path rather than /panel",
+      what:
+        "a client lease on a LOOMD path OUTSIDE the class - /v1/chat is not the client's to dial",
       url: peerUrl(ID, "/v1/chat"),
       header: CLIENT_OFFERED,
-      admitted: true,
+      admitted: false,
     },
   ];
   const refusedBodies = new Set<string>();
@@ -939,7 +945,7 @@ Deno.test("worker: every other path wants a CLIENT lease, and a device key is no
       assert(!body.includes(echoed), one.what + ": the refusal quoted " + echoed + ": " + body);
     }
   }
-  assert(admitted === 3, "the matrix lost its admitted cases");
+  assert(admitted === 2, "the matrix lost its admitted cases");
   assertEquals(refusedBodies.size, 1, "every refusal is the same bytes");
   assert([...refusedBodies][0].includes("no client lease for this device"));
 });
@@ -949,12 +955,17 @@ Deno.test("worker: every other path wants a CLIENT lease, and a device key is no
  *
  * The owner decided there is NO NEW CREDENTIAL - one signature, one expiry, one `clientId`, one statement,
  * two entitlements - so nothing about the edge's check changed to receive the second reading. That is
- * exactly why it needs a test of its own: the check reads a CREDENTIAL and not a path, so a socket path
- * passing it is a consequence of what the path is NOT (`/device`), and a consequence is not an intention.
- * The design says so itself (§5 Phase 1 of docs/pairing-account-binding-and-the-client-channel.md: "nothing in
- * this document should be read as saying the second reading already works"), and the two rigs that pinned
- * this check before today - `relay/worker/edge_check.ts` and this file's panel-path matrix - dial the PANEL
- * path and nothing else.
+ * exactly why it needs a test of its own: nothing about the check CHANGED to receive the second reading, so
+ * what admits a socket is a rule rather than a coincidence only when a test says so. The design said as much
+ * itself (§5 Phase 1 of docs/pairing-account-binding-and-the-client-channel.md: "nothing in this document
+ * should be read as saying the second reading already works"), and the two rigs that pinned the check before
+ * today - `relay/worker/edge_check.ts` and this file's own panel-path matrix - dial the PANEL path only.
+ *
+ * THE PATH HALF IS NOW A DECISION AND NOT A READING (owner, 2026-10-17). MEASURED, the edge was admitting
+ * EVERY path below a device on a client lease - `/stop` included - because it read a credential and no path.
+ * The owner narrowed a lease to a NAMED CLASS (`relay/worker/routing.ts` `isClientPath`: the panel tunnel and
+ * a session's socket), refused at the edge with the same bytes an unentitled caller gets. So these arms pin a
+ * BOUNDARY, which is why there are three of them rather than two.
  *
  * TWO ARMS, AND THEY ARE NAMED SO THAT NOBODY HAS TO GUESS WHICH IS WHICH.
  *
@@ -965,16 +976,19 @@ Deno.test("worker: every other path wants a CLIENT lease, and a device key is no
  *   out, forged, another device's, the machine's own - is refused 403, and nothing is woken on the way to
  *   the refusal.
  *
+ *   ARM THREE, THE RULING: a path BELOW the device but OUTSIDE the class - `/stop`, `/v1/chat`, `/upload/x1`,
+ *   an app socket, `/a/<s>/ws/extra`, `/panel/` - is refused 403 EVEN WITH A LIVE LEASE. This is the arm that
+ *   could not have failed before 2026-10-17 (the paths were admitted), and it is what the narrowing is for.
+ *
  * AND THE PROPERTY THAT MAKES IT ONE DECISION RATHER THAN TWO DOORS: the panel path and the socket path are
  * given the SAME seven credentials, and they must agree on all seven. A lease earns a socket the way it earns
  * a tunnel - a signature, THIS device's id, an instant that has not passed - and any other rule about the
  * socket would show up here as the two columns differing.
  *
- * WHAT THESE ARMS DELIBERATELY DO NOT DO: they do not decide WHAT A SOCKET PATH IS. The check reads no path
- * beyond "is this `/device`?", so it admits `/v1/chat` and `/upload/...` with a socket (the file above
- * already pins `/v1/chat`), and nothing here narrows that. §5 Phase 1 leaves "which paths, and how many
- * sockets" as questions for the owner, and the second test below measures what stands in for an answer
- * today rather than making one.
+ * AND ONE HALF THESE ARMS DO NOT DECIDE, because the owner decided it in the same ruling: HOW MANY sockets
+ * one lease may open. Nothing counts them, and a socket takes one of the SAME eight browser slots a phone's
+ * tunnel takes (`relay/worker/object.ts` says so where the measurement is) - which the second test below
+ * pins, so a later change to it is a decision somebody has to make rather than a rediscovery.
  */
 Deno.test(
   "worker: a SOCKET path is admitted by the same client lease, and a lease that must not admit a socket still does not",
@@ -1062,10 +1076,27 @@ Deno.test(
       assertEquals(answers.get(what), 403, what + " on a socket path");
     }
 
-    // THE OTHER SOCKET SHAPES, and the two ways a socket path can carry the wrong device: the app socket's
-    // path, the local shape `wrangler dev` serves, and a lease for THIS device dialled on ANOTHER device's
-    // socket path - which is refused because the id in the path is the one the statement must name.
-    assertEquals(await verdict("/a/session1/app/demo/ws", CLIENT_OFFERED), 200);
+    // ARM THREE, AND IT IS THE OWNER'S RULING: a path BELOW the device that is OUTSIDE the class is refused
+    // EVEN WITH A LIVE LEASE. `/stop` is the shape that made the narrowing necessary - a remote lease could
+    // put a stop command on the machine - and the rest are the shapes that were admitted until 2026-10-17: an
+    // app socket (a different credential's business: it carries `?cred`), two ordinary loomd API paths, a
+    // trailing segment on the socket's own shape, and `/panel/` with a trailing slash nobody builds.
+    for (
+      const outside of [
+        "/stop",
+        "/v1/chat",
+        "/upload/x1",
+        "/a/session1/app/demo/ws",
+        "/a/session1/ws/extra",
+        "/panel/",
+      ]
+    ) {
+      assertEquals(await verdict(outside, CLIENT_OFFERED), 403, outside + " WITH A LIVE LEASE");
+    }
+    // AND THE CLASS IS THE PATH AND NOT THE ADDRESS: a search on the panel's own path is still the panel,
+    // which is what keeps a query (loomd keeps `pathname + search` for a socket) from being read as a path.
+    assertEquals(await verdict("/panel?panelmsg=hello", CLIENT_OFFERED), 200);
+    // THE LOCAL SHAPE `wrangler dev` SERVES IS THE SAME PATH, so the host and port a rig dials change nothing.
     const namespace = new FakeNamespace({ fetch: () => new Response("stub") });
     const local = await worker.fetch(
       handshake("http://127.0.0.1:8787/d/" + ID + SOCKET, {
@@ -1105,20 +1136,21 @@ Deno.test(
 );
 
 /**
- * HOW MANY SOCKETS ONE LEASE MAY OPEN IS NOT ANSWERED BY THE ADMISSION, and this is the measurement of what
- * stands in for an answer today - NOT a decision, and not this change's to make.
+ * A CLIENT'S SOCKET TAKES ONE OF THE PHONE'S OWN EIGHT BROWSER SLOTS, AND THAT IS DECIDED (owner,
+ * 2026-10-17) - not an oversight, and not a gap waiting to be filled.
  *
- * The edge counts nothing (see `relay/admission.ts` `clientLeaseProtocols` and the door in
- * `relay/worker/index.ts`), so a socket dial reaches the object and takes one of the SAME eight browser slots
- * the phone's own tunnel takes (`relay/worker/object.ts` `browserArrives`, `MAX_PEERS_PER_DEVICE`). Eight
- * sockets come out of one allowance, not two: a tunnel beside seven sockets is refused at the eighth, and the
- * object's own words for the refusal call them all browsers.
+ * The edge counts nothing: it answers a credential and a path class, never how many connections. So a socket
+ * dial reaches the object and takes one of the SAME eight places the phone's own panel tunnel takes
+ * (`relay/worker/object.ts` `browserArrives` says so where the measurement is; `MAX_PEERS_PER_DEVICE` in
+ * `relay/protocol.ts` is the number). Eight sockets come out of ONE allowance and not two - a tunnel beside
+ * seven sockets is refused at the eighth, and the object's own words call them all browsers - and that is the
+ * point rather than the cost: a client opening sockets is spending the same thing a phone on a tunnel is.
  *
- * IF THE OWNER ANSWERS §5 Phase 1's open question - which paths, and how many sockets - THIS IS THE
- * ASSERTION THAT CHANGES, which is why the status quo is written down where such a decision would look.
+ * THIS PIN IS THE DECISION, so a later change - an allowance of its own for sockets - has to delete this
+ * assertion and say why, instead of arriving by accident.
  */
 Deno.test(
-  "worker: a socket takes one of the same eight browser slots a phone's tunnel does, because nothing counts them",
+  "worker: a socket takes one of the same eight browser slots a phone's tunnel does, by decision",
   () => {
     // EIGHT SOCKETS, and the ninth is refused by the object rather than by the admission.
     const sockets = rig();
@@ -1131,7 +1163,7 @@ Deno.test(
     assertEquals(sockets.host.sockets.length, MAX_PEERS_PER_DEVICE);
 
     // AND THE PHONE'S OWN TUNNEL COMES OUT OF THE SAME EIGHT: one panel and seven sockets fill the device,
-    // so the eighth socket is refused while the panel is held - the finding, not the intention.
+    // so the eighth socket is refused while the panel is held - the decision, not an accident.
     const shared = rig();
     assertEquals(shared.ask(peerUrl()).status, 101);
     for (let n = 0; n < MAX_PEERS_PER_DEVICE - 1; n++) {

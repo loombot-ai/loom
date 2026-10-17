@@ -29,20 +29,32 @@ The automated half, which runs in the gate:
 
 ## What the Worker decides
 
-Five decisions, all made before an object exists, and each cheap and silent about the request. In order:
+Seven decisions, all made before an object exists, and each cheap and silent about the request. In order:
 
 1. **A URL that names no device is a 404.** The id is the path segment after `/d/` and nothing else is read
    for it (`routing.ts`), so `..` or a 64-byte segment never reaches `idFromName`.
 2. **A request that is not a WebSocket upgrade is a 426.**
-3. **A handshake that does not hold the device's key is a 403** (`relay/admission.ts`, `docs/relay-admission.md`).
-   A device and a browser both offer `Sec-WebSocket-Protocol: loom-relay.2, loom-admit.<token>`; the id in the
-   path must be the first 128 bits of SHA-256 of the token. Missing, malformed, another device's, and two
-   tokens are one answer, whose body names the rule and quotes nothing the client sent; the log line is the
-   fixed `refused NOT_ADMITTED`. The check is in front of the call that wakes an object (contract rule
+3. **The DEVICE'S own path wants the device's key, and a handshake without it is a 403** (`relay/admission.ts`,
+   `docs/relay-admission.md`). A device offers `Sec-WebSocket-Protocol: loom-relay.2, loom-admit.<token>`; the
+   id in the path must be the first 128 bits of SHA-256 of the token. Missing, malformed, another device's, and
+   two tokens are one answer, whose body names the rule and quotes nothing the client sent; the log line is
+   the fixed `refused NOT_ADMITTED`. The check is in front of the call that wakes an object (contract rule
    `admission-before-object`), so a stranger costs one hash. The relay stores nothing: no registry, no list of
    valid ids. An id of any other length, such as 16 hex digits, fails this check like any other wrong id.
-4. **The routing lookup:** `idFromName(deviceId)` is the whole routing table.
-5. **The handshake is handed to the object**, which echoes only `loom-relay.2`. The token is never sent back.
+   **A phone or a client never holds that key**: it offers `loom-relay.2, loom-client.<lease>` instead, on a
+   path of its own - the next two decisions.
+4. **Every other path is the CLIENT'S, and only a NAMED CLASS of them is the client's at all** (`routing.ts`
+   `isClientPath`): the one tunnel a client holds, `/panel`, and a session's own socket, `/a/<session>/ws`. A
+   path below the device that is outside that class - `/stop`, `/v1/chat`, `/upload/...`, an app socket - is a
+   403 with no signature check and no object woken, with the SAME body the credential refusal uses. MEASURED
+   before it was narrowed (2026-10-17): on the credential alone every path below a device was admitted, so a
+   lease could put `/stop` on the machine.
+5. **A handshake on one of the client's paths wants ITS OWN credential, a client lease, and a 403 is ONE
+   answer** - missing, mis-signed, for another device, expired, and a path outside the class are the same
+   body (`this phone has no client lease for this device`). A revoked phone is refused by EXPIRY and not by a
+   lookup: the account stops renewing the `clientId`, so the lease in its hand runs out.
+6. **The routing lookup:** `idFromName(deviceId)` is the whole routing table.
+7. **The handshake is handed to the object**, which echoes only `loom-relay.2`. The token is never sent back.
 
 What the object decides is not admission but behaviour: `MAX_PEERS_PER_DEVICE` browsers at once (503),
 `MAX_JOINS_PER_MINUTE` admitted browsers in any sliding minute (429), and a browser that sends more than
@@ -85,8 +97,10 @@ One host, one shape. A device dials, and a peer (a phone, a browser) reaches the
     https://relay.loombot.ai/                the phone's PAGE, at the root of its own host
     https://relay.loombot.ai/a/<session>      ...and the same three documents loomd serves, at the same paths
     https://relay.loombot.ai/__loom/...       the client's own files, and its service worker at /__loom/sw.js
-    wss://relay.loombot.ai/d/<deviceId>/device     the device's own connection, and the only path this relay reads
-    wss://relay.loombot.ai/d/<deviceId>/<anything> a peer: the path is the peer's business, not the relay's
+    wss://relay.loombot.ai/d/<deviceId>/device      the device's own connection, and only the device's key opens it
+    wss://relay.loombot.ai/d/<deviceId>/panel       the one tunnel a phone or a client holds, on a client lease
+    wss://relay.loombot.ai/d/<deviceId>/a/<id>/ws   a session's own socket, on the same client lease
+    wss://relay.loombot.ai/d/<deviceId>/<other>     NOT the client's: a 403, whatever the handshake holds
 
 **THE PAGE IS AT THE ROOT OF THE RELAY'S OWN HOST, AND THE TUNNEL IS ON THE SAME ONE** (2026-10-15, second
 move; card t20261015-152157-drop). `relay.loombot.ai` is a SUBDOMAIN of the account's domain, and both halves
