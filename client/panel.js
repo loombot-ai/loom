@@ -2530,15 +2530,16 @@ async function provVerify() {
  */
 function provLoad() {
   if (!providerBoot) {
-    // **A PAGE WITH NO EMBEDDED STATE IS A PAGE THE MACHINE DID NOT SERVE, AND IT NEEDS ONE REQUEST.**
-    // `PROVIDER_BOOT` is written into the document by LOOMD (`loomd/page_boot.ts` -> `page_assets.ts`
-    // `servedPage`); the edge serves the same sketch with that hole EMPTY, because it cannot ask the machine
-    // -- the tunnel lives in the window (`relay/worker/remote.ts`). So on a phone the control said 'add
-    // model' on a machine that HAS a model, and nothing ever asked (`Xiaohu, 2026-10-15`; the same look the
-    // missing tunnel gave). The one request that fixes it is the machine's own `GET /provider` -- and it can
-    // only be made once this page is CARRIED, because before the worker controls it a root-absolute
-    // /provider is the RELAY's 404. `whenCarried` is that moment, and it is a no-op on this build's own
-    // pages, which always carry the line.
+    // **A PAGE WITH NO EMBEDDED STATE HAS NOTHING TO REPORT, AND NOTHING TO ASK.** `PROVIDER_BOOT` is written
+    // into the document by LOOMD (`loomd/page_boot.ts` -> `page_assets.ts` `servedPage`) for EVERY page it
+    // serves, so an empty hole here means this machine has no provider configured rather than that nobody
+    // filled it in. It USED to mean nobody had: the edge served this same sketch with the hole empty and the
+    // page asked the machine for `GET /provider` as soon as a worker carried it, because a root-absolute
+    // /provider is the RELAY's 404 until then (`Xiaohu, 2026-10-15`; the control said 'add model' on a
+    // machine that HAS a model, and nothing ever asked). That page is RETIRED (2026-10-17): the edge serves a
+    // document of its own (`relay/worker/remote.ts` `CLIENT_PAGE_PATH`) and `whenCarried` is a no-op in
+    // `client/remote.local.js`, the only half left. The call below stays because it is the one place a
+    // carried page refreshed itself, and it is the shape the code has to keep if one ever is again.
     whenCarried(provRefresh);
     return;
   }

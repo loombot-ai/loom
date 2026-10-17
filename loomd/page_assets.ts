@@ -11,11 +11,12 @@
 // is not.
 //
 // ONE SHAPE OF DOCUMENT: a `<link>` and a `<script src>` naming files whose URL carries a hash of their bytes and
-// whose headers say `immutable`, so a navigation downloads the small document and nothing else. That holds
-// through the relay too: the page the relay used to serve was CARRIED there by a service worker (both
-// file down the tunnel like any other, so a page written into the shell loads its script and style from this
-// loomd and not from the relay's origin. A browser with no service worker is refused before it gets here
-// (`docs/relay-subresources.md`), which is why there is no self-contained form of the document.
+// whose headers say `immutable`, so a navigation downloads the small document and nothing else. The script and
+// the style are always FILES this loomd serves at its own origin, never an inlined copy, which is why there is
+// no self-contained form of the document. It held through the relay while the relay served this page: the
+// document was CARRIED there and its two holes were filled down the tunnel like anything else -- and document
+// and holes are ONE retirement (2026-10-17; `loomd/routes.ts` keeps the tombstone for the route that filled
+// them).
 //
 // WHAT IS NOT IN A FILE: the per-request values. The session rows and the model's state differ for every
 // load, so they are written into the document as two `var` lines (`panelBootLine`, `providerBootLine`) in a
@@ -274,13 +275,14 @@ export interface ServeOptions {
  * the tests import.
  */
 /**
- * THE TWO STRINGS A SKETCH ASKS FOR, produced once and used twice.
+ * THE TWO STRINGS A SKETCH ASKS FOR.
  *
- * `servedPage` below substitutes them into the document it sends; the edge's worker asks this machine for
- * them over the tunnel (`routes.ts` `/slots`) and substitutes them into the SAME sketch, because the remote
- * client is the same page built from the same artifact. One function, one answer: an edge that rendered its
- * own account line would drift from this one the first time either changed, and the drift would be invisible
- * on the machine and visible only on a phone.
+ * `servedPage` below substitutes them into the document it sends, and that is the only caller left: it used
+ * to be one of TWO, because the edge's worker asked this machine for them over the tunnel (`routes.ts`
+ * `/slots`) and substituted them into the SAME sketch -- the remote client was the same page built from the
+ * same artifact. THAT ROUTE IS GONE (2026-10-17, its tombstone is in `routes.ts`), and the drift it risked
+ * went with it: an edge that rendered its own account line could disagree with this one invisibly on the
+ * machine and visibly on a phone.
  *
  * `workdir` is undefined for every page but the home page -- which is to say, for every page whose sketch has
  * no `WORKDIR_SLOT`. A caller substitutes each value only where its own copy of the artifact HAS the hole, and
@@ -302,8 +304,8 @@ export function servedPage(o: ServeOptions): string {
   const boot = panelBootLine(o.rows) + "\n" + providerBootLine(o.provider) + "\n";
   // THE SKETCH'S TWO HOLES, and each is filled only where a page has one: the home page's directory
   // (`WORKDIR_SLOT`) and its account line (`ACCOUNT_SLOT`, `account_line.ts`). Every other page carries
-  // neither, so both replaces are no-ops there. THE VALUES COME FROM `pageSlots` ABOVE, which is also what
-  // the edge is answered with -- see its comment for why that matters.
+  // neither, so both replaces are no-ops there. THE VALUES COME FROM `pageSlots` ABOVE, whose comment says
+  // who else used to be answered with them and why nobody is now.
   const slots = pageSlots(o);
   const named = o.workdir === undefined
     ? skeleton.between

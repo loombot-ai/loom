@@ -1201,13 +1201,17 @@ export function serveRegistry(
     //
     // 404 rather than 401 for a non-loopback peer: for them the route does not exist, and a 401 would be an
     // invitation to present something.
-    // **WHAT THIS LOOMD CAN DO** — the route the remote client reads before it trusts anything, and the one
-    // route that must answer ACROSS THE NETWORK.
+    // **WHAT THIS LOOMD CAN DO** — the one route that must answer ACROSS THE NETWORK.
     //
     // THE CONTRAST WITH `/instance` BELOW IS THE WHOLE ARGUMENT FOR HAVING BOTH: that one answers LOOPBACK
     // ONLY and 404s for anyone else, because a directory path is this machine's business; this one is the
-    // opposite, because the caller that needs it is the client a phone downloaded from the edge — it has no
-    // cookie, may never hold one (a loomd too old to bind must still be readable), and arrives down the tunnel.
+    // opposite, because the caller that needs it holds NO COOKIE and may never hold one — a loomd too old to
+    // bind must still be readable.
+    //
+    // **NO CLIENT IN THIS TREE READS IT TODAY** (measured 2026-10-17: `tests/loomd_version_test.ts` is its
+    // only caller). The reader it was written for is a client served from the EDGE rather than by this
+    // machine, and the one that used to do it went with the old path; the route is not dead for that —
+    // `loomd/version.ts` is the contract the next edge-served client tests itself against.
     // `loomd/version.ts` carries the rest: why names and not version numbers, and what each name promises.
     if (path === "/version" && req.method === "GET") {
       return Response.json({ protocol: PROTOCOL, capabilities: [...CAPABILITIES] });
