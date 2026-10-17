@@ -122,5 +122,7 @@ profile's static key went invalid.
 ## Tests
 
 `tools/agent-ab/agent_ab_test.ts` (spec parsing, graders incl. files, arm building from a tree, verify, analyze
-on a canned trace). It is outside `tests/`, so it is in the full gate but not the fast lane:
+on a canned trace). It is outside `tests/`, and that costs it nothing: `tools/test_changed.ts` walks the
+whole root for `*_test.ts` (measured 2026-10-17: `testFiles()` includes it, and the planner selects it
+whenever one of its own imports changes), so it is in the full gate AND in the fast lane. By hand:
 `deno test -A tools/agent-ab/agent_ab_test.ts < /dev/null`.

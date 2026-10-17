@@ -15,9 +15,11 @@ One command, one address, three segments — the shape production is, and the sh
       everything else                             -> landing/dist, served as files
 
 The front router is a Deno reverse proxy. It **preserves the original `Host`** (`localhost:<port>`) and
-forwards every cookie, which is the whole point: same origin means no CORS, one cookie jar, a service worker
-registered at `/d/sw.js` with scope `/`, and one `localStorage`. Nothing is added that production does not
-send — in particular no `x-forwarded-*` header, because nothing in this product authorises on one.
+forwards every cookie, which is the whole point: same origin means no CORS, one cookie jar, and one
+`localStorage`. (A service worker used to register at `/d/sw.js` with scope `/`: it went with the old client
+path, 2026-10-17, and that path is the relay's own 404 now — criterion 3 below.) Nothing is added that
+production does not send — in particular no `x-forwarded-*` header, because nothing in this product
+authorises on one.
 
 And it **bridges WebSocket upgrades**, because the relay moves nothing else: `/d/<id>/device` is the machine's
 socket and everything below `/d/<id>/` is a phone's, and both carry their credential in
@@ -61,7 +63,8 @@ in about **11 s** with `DEV_STACK_MODE=local`:
 
 1. one command, one address printed, every segment on it;
 2. `GET /` is the home page out of `landing/dist` (its own `<title>`, read from the frozen file);
-3. `GET /d/sw.js` is the relay's real service worker: 200, `text/javascript; charset=utf-8`,
+3. `GET /d/sw.js` is the RELAY's own 404 — that path was the retired client's service worker until
+   2026-10-17, and the relay answers it in its own words ("this relay routes by device id"), no script on it;
 4. `POST /device/code` answers 200 with six digits **and a `verification_uri` on this origin** — the
    one-origin claim in the account's own words, since the worker built that URL from the origin it believes it
    is deployed on;

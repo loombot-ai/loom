@@ -37,13 +37,17 @@ import graph (`tools/test_changed.ts`). What that replaced was a table of per-fi
 which wanted an idle machine to calibrate, was wrong somewhere on every other machine, and charged a
 measurement for every new test file. An import graph is the same everywhere and needs no calibration.
 **It promises nothing, on purpose**: impact is approximate — a subprocess, a CLI call or a data fixture
-is not an import edge — which is why the full suite stays the gate, and why `deno task check`, the
-pre-commit command, is fmt plus lint plus `deno task test`. What makes a test SLOW is a CLOCK, not
-compilation: sleeping, spawning, retrying. That fact outlived the table, and nothing in the repo stores a
-duration any more.
+is not an import edge — which is why the full suite stays the gate, and why `deno task check` — the
+command `tools/hooks/pre-push` runs before a push to main — is fmt plus lint plus `deno task test`.
+What makes a test SLOW is a CLOCK, not compilation: sleeping, spawning, retrying. That fact outlived the
+table, and nothing in the repo stores a duration any more.
 
-**`deno task check` exists because the three-command version was not being run.** There is no CI and no
-pre-commit hook, so "remember to lint" is the whole enforcement — and on 2026-09-14 `HEAD` was found
+**`deno task check` exists because the three-command version was not being run.** Nothing in the cloud
+checks a commit — the only workflow is `release.yml`, and it builds artifacts when a TAG is pushed — and
+what does check one is LOCAL: `tools/hooks/pre-commit` (fmt and lint on the files in that commit, seconds)
+and `tools/hooks/pre-push` (the whole `deno task check`, for `refs/heads/main` only), which `deno task
+hooks:install` points `core.hooksPath` at, once per clone. So "remember to lint" is the whole enforcement
+only where the hooks are not installed — and on 2026-09-14 `HEAD` was found
 with four lint errors (two dead consts, an unused binding, an `async` with nothing to await), meaning a
 commit had already landed red and nobody noticed. One command is harder to half-do.
 

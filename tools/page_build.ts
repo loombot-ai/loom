@@ -3,7 +3,7 @@
 //     deno run -A tools/page_build.ts
 //
 // **THE CLIENT IS REAL MODULES NOW** (`client/`), and this file BUNDLES them. One entry point per page
-// (`client/pages/{session,home,settings}.ts`) goes to esbuild with `bundle: true`, so a page's script is
+// (`client/pages/{session,home,settings}.js`) goes to esbuild with `bundle: true`, so a page's script is
 // assembled from a real import graph -- the shared panel, the markdown renderer, the parser it imports
 // from `loom/markdown/parse.js`, and the vendored KaTeX it reaches through `client/katex.js` -- rather
 // than pasted together out of template literals by this module.

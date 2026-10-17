@@ -37,11 +37,11 @@
  * PROVENANCE.json so a reader can disagree with it on the facts; the TILE is nothing, and that is not
  * a preference somebody could argue with -- a raster with a background is a white square in a tab.
  *
- * A PAGE THAT NAMES NO APPLE-TOUCH-ICON GETS ONE LINE ADDED. That page in dist is then the app's
- * own bytes with the link inserted and nothing else: every other byte in dist is still a verbatim
- * copy, and the audit proves the insertion by taking exactly that line back out and getting the
- * app's bytes again. A page that names one of its own -- both of the app's pages do today -- is
- * copied untouched.
+ * A PAGE IS NEVER EDITED, and the insertion that used to happen is gone: `withAppleTouchIcon` below
+ * carries the Safari measurement that made the added link wrong. Every byte in dist is a verbatim copy
+ * of the app's own page, `inserted` is always "", and the audit's subtraction of that line is what
+ * would prove an edit if one were made here again. A page that DECLARES an apple-touch-icon is REFUSED
+ * rather than copied: Safari prefers a declared one for the tab as well as the home screen.
  *
  * USAGE (from the repo root, or anywhere -- paths are resolved against this file)
  *   deno run -A landing/build.ts                    regenerate landing/dist + landing/PROVENANCE.json
@@ -192,11 +192,13 @@ function assetRefs(html: string): { files: string[]; root: string[]; skipped: st
     const v = m[1];
     if (v === "" || v.startsWith("#") || v.startsWith("//") || /^[a-z][a-z0-9+.-]*:/i.test(v)) {
       skipped.add(v);
-    } // ROOT-ABSOLUTE is a route on the HOST, never a file in the app directory. Today there are
-    // two: /theme.css, loomd's palette, which this script freezes to the ROOT of the deploy (step 2)
-    // rather than copying it out of the app -- and /apple-touch-icon.png, which this script puts in
-    // the page itself (step 1) and writes beside it (step 2b). Note that /favicon.ico is NOT here:
-    // the page never names it, which is exactly why a crawler that guesses it must still find it.
+    } // ROOT-ABSOLUTE is a route on the HOST, never a file in the app directory. Today there is ONE
+    // file: /theme.css, loomd's palette, which this script freezes to the ROOT of the deploy (step 2)
+    // rather than copying it out of the app -- plus /account, which is a route of the origin and not
+    // this script's to serve (`HOST_ROUTES` below; PROVENANCE.json's `root_absolute_refs` is the list
+    // as measured). /favicon.ico and /apple-touch-icon.png are NOT here: no page names either, which
+    // is exactly why the two icons are written at the root anyway (step 3) -- a crawler guesses
+    // /favicon.ico, and iOS reads /apple-touch-icon.png by convention.
     else if (v.startsWith("/")) root.add(v.slice(1));
     else files.add(v);
   }
@@ -620,9 +622,10 @@ async function main() {
     if (!(await exists(args.app + "/" + p))) continue;
     const raw = await readAsset(args.app, p);
     appPages.set(p, raw);
-    // THE ONE EDIT THIS SNAPSHOT MAKES TO A PAGE, and the only byte in dist that is not a copy: the
-    // apple-touch-icon link the DEPLOYED page needs where the app's own page names none. The line is
-    // kept, so the audit can take exactly it back out and get the app's bytes again.
+    // NO EDIT IS MADE HERE, and this is where one used to be: `withAppleTouchIcon` inserts into no page
+    // and refuses one that declares an apple-touch-icon (its own doc has the measurement). What it hands
+    // back is kept -- always "" -- so the audit can take exactly that line back out and get the app's
+    // bytes again if an edit is ever made here again.
     const edited = withAppleTouchIcon(new TextDecoder().decode(raw), p);
     pages.set(p, enc.encode(edited.html));
     inserts.set(p, edited.inserted);
@@ -632,7 +635,7 @@ async function main() {
   // one line more than this, and `distHash` (step 6) is the hash of what dist is actually written
   // with, so the two sit side by side in PROVENANCE.json.
   const appHash = await sha256(appPages.get("index.html")!);
-  // The pages this build had to add a line to (empty while the app names its own apple-touch-icon).
+  // The pages this build had to add a line to -- EMPTY by construction: nothing is ever inserted.
   const pageEdits = [...inserts].filter(([, line]) => line !== "");
   const refs = new Set<string>();
   const rootRefs = new Set<string>();
@@ -648,8 +651,9 @@ async function main() {
   // the two ways that can happen are named separately rather than pooled, because they are two
   // different promises:
   //   - PROVIDED_AT_ROOT -- THIS SCRIPT writes a file at that path. theme.css (frozen from the
-  //     daemon's own stylesheet), and the two icons it generates (step 3): the inserted link asks
-  //     for /apple-touch-icon.png by absolute path, and a crawler guesses /favicon.ico.
+  //     daemon's own stylesheet), and the two icons it generates (step 3): /apple-touch-icon.png, which
+  //     iOS reads by convention, and /favicon.ico, which a crawler guesses -- neither is named by the
+  //     pages today, and this set is where a page that named one would be answered.
   //   - HOST_ROUTES -- a PAGE the app links on its own origin that this snapshot cannot serve,
   //     because its content belongs to another app. /account is the account half: the page rendered
   //     as an app gets it from loomd, and the deployed origin routes it (loom-hq, 2026-10-12: "one
