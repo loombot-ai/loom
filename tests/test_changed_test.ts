@@ -190,11 +190,28 @@ Deno.test("the tasks: test:changed is the tool, and test is still the whole suit
   };
   const tasks = cfg.tasks;
   assertEquals(tasks["test:changed"], "deno run -A tools/test_changed.ts");
-  // `fast` is the inner loop: the pre-commit checks, then the type check of the phone page's entry (which
-  // no test imports, so nothing else checks it), then only the tests the change can reach.
-  assertEquals(
-    tasks.fast,
-    "deno fmt --check && deno lint && deno check relay/peer/main.ts && deno task test:changed",
+  // `fast` is the inner loop: the pre-commit checks, then the type checks of the entries no TEST imports (so
+  // nothing else checks them), then only the tests the change can reach. Asserted as PROPERTIES rather than
+  // as the exact string: this test is here to catch the inner loop being swapped for something else, and it
+  // went stale the day a third `deno check` was added - a literal that must be edited whenever the thing it
+  // guards grows teaches people to edit it.
+  assert(
+    tasks.fast.startsWith("deno fmt --check && deno lint && "),
+    "`fast` no longer formats and lints first: " + tasks.fast,
+  );
+  for (const entry of ["relay/peer/main.ts", "relay/peer/client_page.ts", "ui/mod.ts"]) {
+    assert(
+      tasks.fast.includes("deno check " + entry),
+      "`fast` no longer type-checks " + entry + ", which no test imports: " + tasks.fast,
+    );
+  }
+  assert(
+    tasks.fast.endsWith("&& deno task test:changed"),
+    "`fast` is not the inner loop any more: " + tasks.fast,
+  );
+  assert(
+    !/deno task test(\s|$)/.test(tasks.fast),
+    "`fast` runs the whole suite, which is what `check` is for: " + tasks.fast,
   );
   for (const gone of ["test:fast", "test:slow", "lane:time", "lane:list"]) {
     assert(
