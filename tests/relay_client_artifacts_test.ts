@@ -17,11 +17,11 @@
  * is gone.
  */
 import { assertEquals, assertStringIncludes } from "@std/assert";
-import { type Build, CLIENT_PAGE_OUT, renderBuild } from "../relay/peer/build.ts";
+import { type Build, renderBuild } from "../relay/peer/build.ts";
 import { PAGE_BUNDLE, phonePage } from "../relay/peer_page.ts";
 import { loopbackDoor } from "../relay/door.ts";
 
-Deno.test("worker: the phone's page and the client's are the bytes their sources make, and carry ONE build id", async () => {
+Deno.test("worker: the phone's page and its shell are the bytes their sources make, and carry ONE build id", async () => {
   // THE FAMILY IS TWO ARTIFACTS AND ONE ID, and it used to be three: the service worker was the second until
   // 2026-10-17. EVERY artifact is compared BYTE FOR BYTE, because a committed artifact can go stale and a
   // build id that moved in one place and not the others is the one failure a reader cannot see.
@@ -37,12 +37,6 @@ Deno.test("worker: the phone's page and the client's are the bytes their sources
     built.page,
     "relay/peer/page.js is stale: run deno run -A relay/peer/build.ts",
   );
-  const client = await Deno.readTextFile(CLIENT_PAGE_OUT);
-  assertEquals(
-    client,
-    built.client,
-    "relay/worker/assets/client/index.html is stale: run deno run -A relay/peer/build.ts",
-  );
   const shell = await Deno.readTextFile(
     new URL("../relay/worker/assets/index.html", import.meta.url),
   );
@@ -51,12 +45,7 @@ Deno.test("worker: the phone's page and the client's are the bytes their sources
     phonePage(),
     "relay/worker/assets/index.html is stale: run deno run -A relay/peer/shell.ts",
   );
-  for (
-    const [name, text] of [["page.js", PAGE_BUNDLE], ["the client's page", client], [
-      "the shell",
-      shell,
-    ]]
-  ) {
+  for (const [name, text] of [["page.js", PAGE_BUNDLE], ["the shell", shell]] as const) {
     assertStringIncludes(text, built.id, name + " carries the build id");
     assertEquals(
       text.includes("__LOOM_WORKER_BUILD__"),

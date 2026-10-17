@@ -16,7 +16,6 @@
 // that it can go stale, so `tests/relay_peer_page_test.ts` re-runs this bundler and byte-compares the result:
 // a module edited without rebuilding is a FAILING TEST, not a page that quietly keeps the old client.
 import { dirname, fromFileUrl, join } from "@std/path";
-import { clientPage } from "./client_shell.ts";
 
 /** The file the bundle is written to, relative to the repo root - and the name `peer_page.ts` reads it by. */
 export const BUNDLE_PATH = "relay/peer/page.js";
@@ -60,8 +59,6 @@ const OUT = join(HERE, "page.js");
  * `/client/index.html` is a 307 there, and the URL the old comment named was not the one a browser gets
  * either.
  */
-export const CLIENT_ENTRY = join(HERE, "client_page.ts");
-export const CLIENT_PAGE_OUT = join(HERE, "..", "worker", "assets", "client", "index.html");
 
 /** The bundling itself, as a value so the build script AND its freshness test do exactly the same thing. */
 export function bundleArgs(output: string, entry: string): string[] {
@@ -109,8 +106,6 @@ async function bundle(output: string, entry: string): Promise<string> {
 export interface Build {
   /** The shell, ready to be read by `peer_page.ts`. */
   readonly page: string;
-  /** THE CLIENT'S PAGE, markup, style and bundle as one document, ready to be served at `/client/`. */
-  readonly client: string;
   /** What both carry, and the name every artifact of one build can be dated by. */
   readonly id: string;
 }
@@ -136,10 +131,9 @@ export interface Build {
  */
 export async function renderBuild(scratch: string): Promise<Build> {
   const page = await bundle(join(scratch, "page.js"), ENTRY);
-  const client = await bundle(join(scratch, "client.js"), CLIENT_ENTRY);
   const digest = await crypto.subtle.digest(
     "SHA-256",
-    new TextEncoder().encode(page + "\n" + client),
+    new TextEncoder().encode(page),
   );
   const id = [...new Uint8Array(digest).slice(0, 8)].map((b) => b.toString(16).padStart(2, "0"))
     .join("");
@@ -148,7 +142,6 @@ export async function renderBuild(scratch: string): Promise<Build> {
     page: stamp(page),
     // THE DOCUMENT IS MADE FROM THE STAMPED BUNDLE, so the id is in the bytes it inlines: a page whose
     // script and whose document disagreed about the build would be a page nobody could date.
-    client: clientPage(stamp(client), shellBanner(id)),
     id,
   };
 }
@@ -177,12 +170,11 @@ if (import.meta.main) {
   try {
     const built = await renderBuild(scratch);
     await Deno.writeTextFile(OUT, built.page);
-    await Deno.writeTextFile(CLIENT_PAGE_OUT, built.client);
     console.log("relay/peer/page.js: " + built.page.length + " bytes, build " + built.id);
     console.log(
-      "relay/worker/assets/client/index.html: " + built.client.length + " bytes, build " +
-        built.id +
-        " (the client's page: markup, style and its bundle as one document)",
+      "relay/peer/page.js: the ONLY document this build writes, build " + built.id +
+        " - the phone\u0027s client. The third client is retired (2026-10-17); a client page is now built" +
+        " by tools/client_build.ts from client/panel.js.",
     );
   } finally {
     await Deno.remove(scratch, { recursive: true });

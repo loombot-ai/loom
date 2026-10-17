@@ -153,11 +153,19 @@ nothing ever asked」）。把它改成空动作，**五个修好了**；第六�
 **而它留下一个空白，那是你的话**：「bind to enable remote access」是**对机器的主人**说的，而远程那个页面的读者不是
 那个人。它该说什么，不在设计里，也不该由我编。
 
-**四、退役那个第三个客户端。** 我 2026-10-16 写的那个页面（`relay/peer/client_page.ts` 589 行 +
-`client_shell.ts` 193 行 + `ui/` 186 行）是错的东西：它不是「同一份源码的远程构建」。
-**传输留下**（`relay/peer/client.ts`、`relay/peer_http.ts`、`relay/peer_ws.ts`，各自有测试），
-**页面那半删掉，`ui/` 跟着它走**。→ 而这里有一个新的判断：那三个传输文件**跟着 `relay/peer/` 一起搬进
-`loom-hq/apps/loom-client/`**，因为它们是远程客户端的传输。
+**四、退役那个第三个客户端 —— 做完了（2026-10-17 夜里）。** 删掉的：`relay/peer/client_page.ts`（589 行）、
+`relay/peer/client_shell.ts`（176）、`ui/`（186，含 README）、它建出来的 `relay/worker/assets/client/index.html`，
+以及它自己的两组 rig（`tests/relay_client_page_test.ts` 13 个测试、`tests/ui_test.ts` 5 个）。`build.ts` 少了一条
+输出（它现在只写 `relay/peer/page.js`，那是手机那份），门里少了两个 `deno check`。**传输全部留下**，而
+`relay/peer/build.ts` 还在，因为 `tools/client_build.ts` 用它的 `denoBundle` 给 `@noble` 生成那个入口。
+
+**而它留下一个 404，要说出来**：`relay/worker/remote.ts` 的 `CLIENT_PAGE_PATH`（`/client/`）还在，而它指向的
+文件没有了 —— 所以那边现在是 404，直到第五步把新的远程客户端送上去。那比现状好（现状是一个用不了的页面），
+但它是一个真实的状态，而不是零。
+
+**删的时候有两个区别要记住**：`tests/relay_client_artifacts_test.ts` 测的是**两个**页（手机的和客户端的），
+所以它是**改**不是删；而 `relay_migration_test.ts` 的四个测试里，一个测那个页的字节（删），一个测那四个
+路由还是 404（留），一个测名单（留，注释更新），一个测租约的类（留）。
 
 **五、远程客户端上边缘。** 文档和资产都按内容哈希发布、brotli、边缘缓存（实测 relay 自己的页 147,027 → 38,581
 字节）。`loombot.ai` 的入口指向它。**落在 `loom-hq/apps/loom-client/`** —— 而它的构建从 `loom` 的一个 tag 导入

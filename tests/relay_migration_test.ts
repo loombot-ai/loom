@@ -9,12 +9,15 @@
  * artifact (`relay/worker/remote_assets.json`), the file map that read it and the remote build pass behind
  * them. What that leaves is in the three tests below, and the SURVIVORS are named where they are asserted.
  *
- * THE NEW PATH IS ONE DOCUMENT AND ONE SOCKET. `relay/worker/assets/client/index.html` is built by
- * `relay/peer/build.ts` from `relay/peer/client_page.ts`, carrying its own markup, its own style and its own
- * bundle INLINE - so it fetches NOTHING, names no `/__loom/` file and registers no service worker. It dials
- * ONE socket at `CLIENT_SOCKET_PATH`, same-origin with itself. Its rig is `tests/relay_client_page_test.ts`
- * (the built bytes, a fake DOM and a REAL `deviceSessions()` far end) and, for a real browser against a real
- * relay, a real account and a real loomd, `relay/worker/new_page_check.ts`.
+ * THE THIRD CLIENT IS RETIRED (2026-10-17). `relay/peer/client_page.ts` (589 lines), `relay/peer/client_shell.ts`
+ * and `ui/` are GONE, with the document they built
+ * (`relay/worker/assets/client/index.html`) and its rigs (`tests/relay_client_page_test.ts`,
+ * `tests/ui_test.ts`). The first try at a remote client was a PAGE OF ITS OWN; the design says one source and
+ * two builds (`docs/client-split.md` §14), and that work now lives in `client/panel.js` + `client/platform.js`
+ * (local) and `client/platform.tunnel.js` (edge), built by `tools/client_build.ts`.
+ *
+ * WHAT SURVIVES HERE is the SOCKET the client dials (`CLIENT_SOCKET_PATH`), which the page's transport still
+ * uses, and every TOMBSTONE below.
  *
  * WHAT THIS FILE IS FOR NOW: a retirement that is not asserted is a tree that reads as finished while half of
  * it is still there. Every test below is a fact about the tree today, so the day somebody puts one of these
@@ -25,20 +28,23 @@ import { CLIENT_PAGE_ASSET, CLIENT_PAGE_PATH } from "../relay/worker/remote.ts";
 import worker from "../relay/worker/index.ts";
 import type { RelayEnv } from "../relay/worker/workerd.ts";
 import { CLIENT_SOCKET_PATH, isClientPath, PANEL_PATH } from "../relay/worker/routing.ts";
-import { CLIENT_PAGE_OUT } from "../relay/peer/build.ts";
 
 const ID = "0123456789abcdef0123456789abcdef";
 
 /**
- * THE EDGE'S OWN WORKER, DRIVEN WITH A FAKE ASSET LAYER THAT ANSWERS ONE FILE: the client's own document.
- * Every other path is the Worker's answer and not a file's, which is what makes the four 404s below a fact
+ * THE EDGE'S OWN WORKER, DRIVEN WITH A FAKE ASSET LAYER THAT ANSWERS ONE FILE (a stand-in now that thement.
+ * third client's page is gone): every other path is the Worker's answer and not a file's, which makesa fact
  * about this relay rather than about a directory. The object answers 500 loudly: a path that woke a device is
  * a path that fell through the two rules that should have caught it.
  */
 function edge(): Promise<{ asked: string[]; answer: (path: string) => Promise<Response> }> {
-  return (async () => {
+  return (() => {
     const asked: string[] = [];
-    const bytes = await Deno.readFile(CLIENT_PAGE_OUT);
+    // A STAND-IN FOR THE CLIENT'S DOCUMENT, WHICH THIS TEST DOES NOT CARE ABOUT (2026-10-17): the rig used to
+    // read the built page so its fake ASSETS layer had one real file, and that page is retired with the
+    // third client. What the four answers below are ABOUT is that they are the RELAY's own 404s rather than
+    // a directory's, and any bytes at this one address prove it.
+    const bytes = new TextEncoder().encode("<!doctype html><title>the client</title>");
     const env = {
       RELAY_DEVICE: {
         idFromName: (name: string) => name,
@@ -95,49 +101,6 @@ Deno.test("migration: the relay serves NO old page, and the four addresses it se
   // AND THE FILE MAP IS NOT A ROUTE FOR A FILE THAT DOES NOT EXIST: `/__loom/` names nothing at all now,
   // where it used to answer a 404 for an unknown name and 200 for a known one.
   assert(CLIENT_PAGE_PATH.startsWith("/client/"), CLIENT_PAGE_PATH);
-});
-
-Deno.test("migration: the NEW path is ONE built document with one socket, and it fetches nothing", async () => {
-  const page = await Deno.readTextFile(CLIENT_PAGE_OUT);
-  // WHERE IT IS SERVED FROM IS A ROUTE, AND NOT THE FILE'S OWN PATH. The worker's asset directory IS the
-  // origin (`wrangler.toml`: `[assets] directory = "./assets"`, `binding = "ASSETS"`), so the built file
-  // has an address on paper -- but `run_worker_first = true` sends EVERY path to the Worker and the asset
-  // layer is reached only through `env.ASSETS`, so a file's path is a URL only when a route hands it out.
-  // For this one the route is the DIRECTORY, `/client/`: an asset layer canonicalises a directory's index
-  // file to that directory, so `/client/index.html` is a 307 to `/client/` where the asset layer answers at
-  // all, and no route here. MEASURED before the route existed, in a real browser against the committed
-  // artifact: the built document was the Worker's own 404 at every address
-  // (`relay/worker/new_page_check.ts`). The sentence this replaced -- 'no route has to be added for it' --
-  // asserted a convenience nobody had measured, which is why nobody looked.
-  assert(
-    CLIENT_PAGE_OUT.endsWith("relay/worker/assets/client/index.html"),
-    "the new page moved out of the asset directory: " + CLIENT_PAGE_OUT,
-  );
-  const { asked, answer } = await edge();
-  const response = await answer(CLIENT_PAGE_PATH);
-  assertEquals(asked, [CLIENT_PAGE_ASSET], "the route did not read the document the build writes");
-  assertEquals(
-    response.status,
-    200,
-    "the client's own document is not served at " + CLIENT_PAGE_PATH,
-  );
-  assertEquals(await response.text(), page, "what came back is not the bytes the build wrote");
-  assertEquals(response.headers.get("content-type"), "text/html; charset=utf-8");
-  // A DOCUMENT IS NEVER IMMUTABLE: this one inlines the current build's bundle, so a browser must
-  // revalidate it rather than keep yesterday's page.
-  assertEquals(response.headers.get("cache-control"), "no-cache");
-  // AND IT IS OUTSIDE THE LEASE'S CLASS, which is the other half of 'public': `isClientPath` is what a
-  // client LEASE buys (`relay/worker/routing.ts`), and a document bought by nobody is not a member of it.
-  assertEquals(
-    isClientPath(CLIENT_PAGE_PATH),
-    false,
-    "the client's document joined the lease's class: a browser that holds nothing is its caller",
-  );
-  // NOTHING TO FETCH, which is the page's design and not a size claim: no `/__loom/` file (so nothing for a
-  // worker to intercept) and no worker registration at all.
-  assertEquals(page.includes("__loom"), false, "the new page names a file under /__loom/");
-  assertEquals(page.includes("serviceWorker"), false, "the new page registers a service worker");
-  assertStringIncludes(page, CLIENT_SOCKET_PATH, "the page does not dial its one socket");
 });
 
 Deno.test("migration: what the old path was is GONE from the tree, and the survivors are named", async () => {
@@ -214,7 +177,10 @@ Deno.test("migration: the lease's class has THREE members, and two of them outli
       "one session's own socket, opened by `client/conversation.js` - which is loomd's own page's code and" +
       " SURVIVES, but only ever dials it at loomd's door, where no lease is asked for",
     ],
-    [CLIENT_SOCKET_PATH, "the NEW page's ONE socket (`relay/peer/client_page.ts`) - the survivor"],
+    [
+      CLIENT_SOCKET_PATH,
+      "the CLIENT's own socket - the survivor, and `client/platform.tunnel.js` dials it",
+    ],
   ];
   for (const [path, why] of members) assert(isClientPath(path), path + " left the class: " + why);
   // AND NOTHING ELSE IS IN IT, which is what makes the class an entitlement boundary rather than a second

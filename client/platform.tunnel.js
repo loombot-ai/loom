@@ -14,7 +14,6 @@ import {
   ACCOUNT_ORIGIN,
   claimTicket,
   clearCredential,
-  isExpired,
   needsRenewal,
   readCredential,
   renewCredential,
@@ -137,7 +136,12 @@ export async function renew() {
 }
 
 function safeStore() {
+  // THE PROBE IS A READ, NOT A REFERENCE: `localStorage` as a VALUE does not throw even in a window that
+  // refuses it - the first `getItem` does. A `try { return localStorage }` is therefore dead code with a
+  // `catch` nothing reaches (deno lint caught it as two unreachable statements, 2026-10-17), and the honest
+  // test is the one the credential functions will make anyway.
   try {
+    localStorage.getItem("loom.store.probe");
     return localStorage;
   } catch {
     // A store that throws is a store that holds nothing, and the credential functions take a store-shaped

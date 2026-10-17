@@ -199,7 +199,7 @@ Deno.test("the tasks: test:changed is the tool, and test is still the whole suit
     tasks.fast.startsWith("deno fmt --check && deno lint && "),
     "`fast` no longer formats and lints first: " + tasks.fast,
   );
-  for (const entry of ["relay/peer/main.ts", "relay/peer/client_page.ts", "ui/mod.ts"]) {
+  for (const entry of ["relay/peer/main.ts"]) {
     assert(
       tasks.fast.includes("deno check " + entry),
       "`fast` no longer type-checks " + entry + ", which no test imports: " + tasks.fast,
