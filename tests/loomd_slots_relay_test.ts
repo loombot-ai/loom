@@ -1,21 +1,24 @@
 /**
- * **`/slots` HAS TO KNOW WHAT `/` KNOWS: WHETHER THE REQUEST CAME DOWN THE RELAY LINK.**
+ * **`GET /slots` IS GONE, AND THE ONE FIXED THING IT WAS FIXED FOR IS NOT.**
  *
- * The home page a browser at this machine gets is built HERE, with the account line substituted in
- * (`page_assets.ts` `servedPage`), and `servedPage` tells `accountBlock` whether the request arrived down this
- * machine's relay link - which is the one thing that keeps the Bind/Unbind form off a PHONE (`account_line.ts`:
- * a phone holds neither credential that could authorise either). A phone never displays that document: the
- * edge serves its own copy of the same sketch with `#account` EMPTY, and the client the phone downloaded does
- * `fetch("/slots")` over its own tunnel and writes the answer into `#account`. So `/slots` is the ROUTE the
- * phone's account line actually comes from, and it was answering the MACHINE's slot for both callers.
+ * WHAT THE ROUTE WAS. The home page a browser at this machine gets is built HERE, with the account line
+ * substituted in (`page_assets.ts` `servedPage`), and `servedPage` tells `accountBlock` whether the request
+ * arrived down this machine's relay link - the one thing that keeps the Bind/Unbind form off a PHONE
+ * (`account_line.ts`: a phone holds neither credential that could authorise either). The page the EDGE served
+ * was the same sketch built at the relay with `#account` EMPTY, and the carried client filled it with
+ * `fetch("/slots")` over its own tunnel (`client/remote.js` `fillPageSlots`). THAT PAGE, the artifact it came
+ * from and the service worker its request rode are ONE RETIREMENT (2026-10-17, `relay_migration_test.ts`), so
+ * the route that existed for its two holes has no consumer left and is not answered any more.
  *
- * THIS IS A ROUTE TEST, NOT A UNIT TEST, and it is here because the unit test could not see the defect:
- * `accountBlock(SIGNED_IN, true)` has always been right, and `grep -rn onRelay tests/` was EMPTY. What is
- * pinned below is the whole decision as a request makes it - a real loomd, a real door, the process's own mark
- * - with the control being THE SAME REQUEST OFF THE DOOR, which is every browser this machine has ever served.
+ * WHAT SURVIVES, AND WHAT THIS TEST PINS. The DOCUMENT route: loomd's own page is served to a browser at the
+ * machine and - through the tunnel - to a phone, and `onRelay` still decides which branch of the account line
+ * that reader gets. That is the measurement the old route test was built around (MEASURED 2026-10-16: /slots
+ * answered BYTE-IDENTICAL markup with and without the mark, both carrying `action="/account/unbind"`, while
+ * `GET /` correctly did not), and it is the half that was RIGHT all along.
  *
- * MEASURED 2026-10-16, on the commit before the fix: the two answers were BYTE-IDENTICAL, both carrying
- * `action="/account/unbind"`, while `GET /` with the mark correctly did not.
+ * THIS IS A ROUTE TEST, NOT A UNIT TEST, for the reason it always was: the unit half - that `servedPage` and
+ * `pageSlots` produce the same two strings - is `tests/loomd_version_test.ts`, and what a request makes of
+ * them (a real loomd, a real door, the process's own mark) is only visible here.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
@@ -75,7 +78,7 @@ function asker(port: number, cookie: string, through: Door) {
   };
 }
 
-Deno.test("slots: a request down the tunnel is answered for a PHONE, and the same one at the machine is not", async () => {
+Deno.test("slots: the ROUTE is gone, and the document route still tells a phone from the machine", async () => {
   const root = await Deno.makeTempDir({ prefix: "loomd_slots_relay_" });
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
@@ -91,8 +94,8 @@ Deno.test("slots: a request down the tunnel is answered for a PHONE, and the sam
     }),
   });
   // THE STACK IS HANDED TO THE SERVER, not set on the process (2026-10-17): `serveRegistry` takes `accountAt`
-  // for it — the origin it resolves at boot, "resolved ONCE by whoever starts this server" — which is the seam
-  // `home` and `scope` already use. It is a parameter rather than a `Deno.env.set` because this suite runs
+  // for it -- the origin it resolves at boot, "resolved ONCE by whoever starts this server" -- which is the
+  // seam `home` and `scope` already use. It is a parameter rather than a `Deno.env.set` because this suite runs
   // every FILE in ONE process (`deno test --parallel`: an isolate per file, ONE environment), so a sibling's
   // origin was what this server booted on, and the credential written below then read back as null.
   const server = serveRegistry(reg, 0, {
@@ -101,8 +104,8 @@ Deno.test("slots: a request down the tunnel is answered for a PHONE, and the sam
     hostname: "127.0.0.1",
     home,
     accountAt: ORIGIN,
-    // THE MACHINE IS RELAYED, and the mark is this process's own: exactly what `serve.ts` mints and hands
-    // to both the link and the routes. `isOn` says the link is up, so the bound page says so too.
+    // THE MACHINE IS RELAYED, and the mark is this process's own: exactly what `serve.ts` mints and hands to
+    // both the link and the routes. `isOn` says the link is up, so the bound page says so too.
     relay: { isOn: () => true, start: () => Promise.resolve(), stop: () => {}, tunnelMark: MARK },
   });
   const port = (server.addr as Deno.NetAddr).port;
@@ -126,73 +129,56 @@ Deno.test("slots: a request down the tunnel is answered for a PHONE, and the sam
       { home, origin: ORIGIN },
     );
 
-    const phone = await ask("/slots", true, "application/json");
-    const local = await ask("/slots", false, "application/json");
-    assertEquals(phone.status, 200, "the route answers a phone");
-    assertEquals(local.status, 200, "and a browser at this machine");
-    const slots = JSON.parse(phone.body) as { workdir: string | null; account: string };
-    assertEquals(
-      slots.workdir,
-      home,
-      "this IS the slots answer: the directory it names is this machine's",
-    );
-    // THE FACT STAYS. A phone is told this machine is bound, and to whom - that is how a person sees remote
-    // access is on - and what it must not be handed is a control it cannot meaningfully post.
-    assertStringIncludes(
-      slots.account,
-      "bound to loom",
-      "a phone is told this machine is bound: " + slots.account,
-    );
-    assertStringIncludes(
-      slots.account,
-      BOUND_TO,
-      "and which account it is bound to: " + slots.account,
-    );
-    assert(
-      !slots.account.includes('action="/account/unbind"'),
-      "A PHONE IS NOT OFFERED UNBIND. It holds neither the account session nor this machine's key, so the " +
-        "button is an action offered on a premise this worker cannot check - and it was on the owner's phone: " +
-        slots.account,
-    );
-    assert(
-      !slots.account.includes("account/bind"),
-      "nor the Bind form, for the same reason: binding is a person standing AT this machine: " +
-        slots.account,
-    );
+    // **THE ROUTE, BOTH WAYS, AND IT IS NOT A 200 EITHER WAY.** Before the retirement both answered the two
+    // strings a sketch asks for; now the path reaches no branch at all, which is what a path the daemon does
+    // not know gets. THE TUNNELED HALF MATTERS AS MUCH AS THE LOCAL ONE: a page that still asked would be
+    // answered by whatever the daemon says to an unknown path, and this is the assertion that says so.
+    for (
+      const [where, downTunnel] of [["down the tunnel", true], ["at the machine", false]] as const
+    ) {
+      const gone = await ask("/slots", downTunnel, "application/json");
+      assertEquals(
+        gone.status,
+        404,
+        "/slots is answered again " + where + ": " + gone.body.slice(0, 120),
+      );
+    }
 
-    // **THE SAME REQUEST OFF THE DOOR** - every browser this machine has ever served, which is what `onRelay`
-    // must be false for. Without this half the fix could be "never emit the form", which is a different bug.
-    // THE MARKUP ARRIVES INSIDE JSON, so its own quotes are escaped on the wire: the check reads the
-    // field, not the envelope.
-    const localSlots = JSON.parse(local.body) as { workdir: string | null; account: string };
-    assertStringIncludes(
-      localSlots.account,
-      'action="/account/unbind"',
-      "a browser AT the machine keeps the one control that changes this machine's binding: " +
-        localSlots.account,
-    );
-    assertStringIncludes(
-      localSlots.account,
-      "bound to loom",
-      "and it is the same bound line it always was: " + localSlots.account,
-    );
-
-    // AND THE EDGE'S SLOT IS EXACTLY WHAT THIS MACHINE'S OWN PAGE SAYS TO A PHONE - one function, one answer
-    // (`page_assets.ts` `pageSlots`), which is the whole reason `/slots` exists. The mark decides both.
-    const page = await ask("/", true, "text/html");
+    // **THE HALF THAT SURVIVES**: loomd's own document, to a phone and to a browser at the machine. The mark
+    // is what makes the reader a phone, and the account line is where that shows.
+    const phone = await ask("/", true, "text/html");
+    const local = await ask("/", false, "text/html");
     assertEquals(
-      page.status,
+      phone.status,
       200,
       "the relaying request is the panel, as the door's stamp always made it",
     );
+    assertEquals(local.status, 200, "and so is the one at the machine");
     assertStringIncludes(
-      page.body,
-      slots.account,
-      "the phone's own document carries the very markup this route hands the edge",
+      phone.body,
+      "bound to loom",
+      "a phone is told this machine is bound to an account",
+    );
+    assertStringIncludes(phone.body, BOUND_TO, "and which account it is bound to");
+    assert(
+      !phone.body.includes('action="/account/unbind"'),
+      "A PHONE IS NOT OFFERED UNBIND, on its own document as it was not on the edge's copy: it holds neither",
     );
     assert(
-      !page.body.includes('action="/account/unbind"'),
-      "and no Unbind form is anywhere in the page a phone is served",
+      !phone.body.includes("account/bind"),
+      "nor the Bind form, for the same reason: binding is a person standing AT this machine.",
+    );
+    // AND THE SAME REQUEST OFF THE DOOR KEEPS IT: without this half the fix could be "never emit the form",
+    // which is a different bug and would be invisible to the assertions above.
+    assertStringIncludes(
+      local.body,
+      'action="/account/unbind"',
+      "a browser AT the machine keeps the one control that changes this machine's binding",
+    );
+    assertStringIncludes(
+      local.body,
+      "bound to loom",
+      "and it is the same bound line it always was",
     );
   } finally {
     await server.shutdown();

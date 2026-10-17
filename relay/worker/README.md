@@ -94,13 +94,20 @@ rate**, and it says so.
 
 One host, one shape. A device dials, and a peer (a phone, a browser) reaches the same id:
 
-    https://relay.loombot.ai/                the phone's PAGE, at the root of its own host
-    https://relay.loombot.ai/a/<session>      ...and the same three documents loomd serves, at the same paths
-    https://relay.loombot.ai/__loom/...       the client's own files, and its service worker at /__loom/sw.js
-    wss://relay.loombot.ai/d/<deviceId>/device      the device's own connection, and only the device's key opens it
-    wss://relay.loombot.ai/d/<deviceId>/panel       the one tunnel a phone or a client holds, on a client lease
-    wss://relay.loombot.ai/d/<deviceId>/a/<id>/ws   a session's own socket, on the same client lease
-    wss://relay.loombot.ai/d/<deviceId>/<other>     NOT the client's: a 403, whatever the handshake holds
+    https://relay.loombot.ai/client/           THE CLIENT'S PAGE: one built document, markup + bundle inline
+    wss://relay.loombot.ai/client/ws            its ONE socket, same origin, on a client lease
+
+**THE ROOT WAS THE CLIENT'S PAGE UNTIL 2026-10-17, AND IT IS NOTHING NOW.** `/`, `/a/<id>` and `/settings`
+were loomd's own three documents, rendered at the edge from `relay/worker/remote_assets.json`, with their
+hashed files under `/__loom/...` and a service worker at `/__loom/sw.js` carrying their data calls down the
+tunnel. That page, the artifact behind it and the worker are ONE RETIREMENT (the page refuses to start
+without the registration), and the relay's answer at those paths is now its own 404: it routes by device id.
+The text below is the relay's OWN reasoning and is left as it was written, so dates in it are the dates it
+was written on -- where it says the client's page is the root, read `/client/`.
+wss://relay.loombot.ai/d/<deviceId>/device the device's own connection, and only the device's key opens it
+wss://relay.loombot.ai/d/<deviceId>/panel the one tunnel a phone or a client holds, on a client lease
+wss://relay.loombot.ai/d/<deviceId>/a/<id>/ws a session's own socket, on the same client lease
+wss://relay.loombot.ai/d/<deviceId>/<other> NOT the client's: a 403, whatever the handshake holds
 
 **THE PAGE IS AT THE ROOT OF THE RELAY'S OWN HOST, AND THE TUNNEL IS ON THE SAME ONE** (2026-10-15, second
 move; card t20261015-152157-drop). `relay.loombot.ai` is a SUBDOMAIN of the account's domain, and both halves

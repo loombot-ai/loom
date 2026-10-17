@@ -15,13 +15,7 @@ import { type HomeArg, homeOf } from "../loom/home.ts";
 // one path this file compares is the workdir the registry already resolved.
 import { Registry } from "./registry.ts";
 import { agentStats } from "./agent_stats.ts";
-import {
-  ASSET_PREFIX,
-  assetResponse,
-  type PageKind,
-  pageSlots,
-  servedPage,
-} from "./page_assets.ts";
+import { ASSET_PREFIX, assetResponse, type PageKind, servedPage } from "./page_assets.ts";
 import { themeResponse } from "./theme.ts";
 import { CAPABILITIES, PROTOCOL } from "./version.ts";
 // ONE PLACE THAT ENCODES A TEXT RESPONSE, whatever route produced it ('compress.ts').
@@ -1219,42 +1213,15 @@ export function serveRegistry(
       return Response.json({ protocol: PROTOCOL, capabilities: [...CAPABILITIES] });
     }
 
-    // **WHAT THIS MACHINE'S OWN PAGE WOULD SAY, for the copy of the client the EDGE serves.**
-    //
-    // The artifact is a sketch with two holes in it (`page_assets.ts` `pageSlots`): the directory this
-    // machine serves, and the line saying whether it is signed in and whether remote access is on. The local
-    // document gets them substituted by `servedPage`; the remote one is built at the edge, from the same
-    // artifact, on a host that knows neither fact -- and it must say the SAME thing, or the phone gets a
-    // lesser panel than the machine does. So the edge asks, down the tunnel, for exactly those two strings
-    // and substitutes them verbatim. The `account` value is MARKUP (a sentence and a form), which is the point:
-    // two renderings of the same fact would drift, and only one of them would be in front of a person.
-    //
-    // ABOVE THE COOKIE GUARD, like `/version` beside it and for the same reason: its caller has no cookie and
-    // never will. ON THE WIRE, "a stranger" MEANS SOMEONE WHO HOLDS A DEVICE LEASE FOR THIS MACHINE -- loomd
-    // binds loopback and this route is reached through the relay's door, whose admission requires a verified
-    // lease (`relay/worker/contract.ts` `admission-before-object`), and such a caller already sees the whole
-    // panel. That is the argument for answering here what `/instance` refuses to anyone but loopback: the
-    // refusal exists because a directory path is the machine's business, and this route is only reachable by
-    // someone whose business it already is.
-    if (path === "/slots" && req.method === "GET") {
-      // **AND WHETHER THE REQUEST CAME DOWN THE RELAY LINK**, because that is what its caller IS: the
-      // edge carries this process's own mark on every request it forwards (`relay/door.ts` `TunnelStamp`),
-      // so one request can tell a phone from a browser sitting at this machine - which nothing else in it
-      // can, this caller having no cookie and never holding one. `servedPage` hands `pageSlots` the same
-      // two values for the document a browser HERE gets, and this route is how the phone's copy of that
-      // document - built at the edge with `#account` served EMPTY, then filled from here by the client
-      // (`client/remote.js` `fillPageSlots`) - is meant to say the same thing. Omit it and the answer is
-      // THE MACHINE'S: an Unbind form, on a page whose reader holds neither credential that could post
-      // it. MEASURED 2026-10-16: `/slots` answered BYTE-IDENTICAL markup with and without the mark on the
-      // wire, both carrying `action="/account/unbind"`, while `/` correctly did not.
-      return Response.json(
-        pageSlots({
-          workdir: scope,
-          account: await accountView(),
-          onRelay: viaRelay(req, relay.tunnelMark),
-        }),
-      );
-    }
+    // **`GET /slots` WAS HERE, AND IT IS GONE (2026-10-17).** It existed for ONE caller: the page the
+    // EDGE served, whose document was built at the relay with two holes in it (this machine's directory and
+    // its account line), which the carried page then asked for over the tunnel (`client/remote.js`
+    // `fillPageSlots`) and substituted verbatim into itself. That page, the artifact it came from and the
+    // service worker its request rode are one retirement, so the route has no consumer left: a phone that
+    // wanted this machine's account line reached it through a document, and the client that replaced it holds
+    // a socket instead (`relay/peer/client_page.ts`). WHAT STAYS is the argument the route was fixed for:
+    // `servedPage` still hands `pageSlots` the same two values for the document a browser HERE gets, with
+    // `onRelay` saying whether the reader is a phone (`account_line.ts`, and the page route below).
 
     if (path === "/instance" && req.method === "GET") {
       if (!isLoopback(peer)) return new Response("not found", { status: 404 });
@@ -1304,7 +1271,7 @@ export function serveRegistry(
     // the whole argument — and the credential comparisons below still decide WHICH socket this is.
     //
     // **THE ROUTES ABOVE IT** are the ones that must answer a caller holding nothing at all: the pairing
-    // page and its three exchanges, then `/version`, `/slots`, `/instance`, `/theme.css` and
+    // page and its three exchanges, then `/version`, `/instance`, `/theme.css` and
     // `/favicon.ico`. Each says why in its own comment, and none of them is a socket, a session or a stop.
     //
     // **THE NAME CHECK, BEFORE THE CREDENTIAL, and cheap on purpose**: no HMAC is computed for a request

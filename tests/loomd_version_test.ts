@@ -75,32 +75,7 @@ Deno.test("version: the names are BEHAVIOURS, and the list is the module's own �
   }
 });
 
-Deno.test("slots: a STRANGER reads the two strings a sketch asks for", async () => {
-  await withServer(async (base) => {
-    // THE CALLER IS THE EDGE'S WORKER, which holds no cookie and never will — the same access as `/version`
-    // beside it, and the same reason: the client is served from a host that has no session on this machine.
-    const res = await fetch("http://" + base + "/slots");
-    assertEquals(res.status, 200, "the edge cannot substitute a hole it cannot read");
-    const slots = await res.json() as { workdir: string | null; account: string };
-    // THE DIRECTORY IS THIS SERVER'S OWN, checked against the route that already answers it: `/instance`
-    // (`{loomd, scope}`) is loopback-only and this test IS loopback, so it is a second, independent witness
-    // of the same fact rather than a second copy of the first assertion.
-    const instance = await (await fetch("http://" + base + "/instance")).json() as {
-      scope: string;
-    };
-    assertEquals(slots.workdir, instance.scope);
-    // THE ACCOUNT VALUE IS MARKUP, because it is what goes INTO the document: a sentence and the one control
-    // that changes it. Asserting only that it is non-empty would pass on a placeholder, which is exactly the
-    // failure this route exists to prevent.
-    assert(slots.account.length > 0, "an empty account line is an unfilled hole");
-    assert(
-      slots.account.includes("</p>"),
-      "the account line is the markup the document carries, not a prose summary",
-    );
-  });
-});
-
-Deno.test("slots: they are the SAME strings the document served here carries — one producer, two consumers", () => {
+Deno.test("slots: the strings loomd's own document carries are the ones pageSlots produces", () => {
   // THE ASSERTION THAT MAKES DRIFT IMPOSSIBLE, and the reason this test is a unit test rather than a request:
   // `servedPage` substitutes these values into the document it sends, and the edge fetches them to substitute
   // into the same sketch on another host. If the two ever came from different code, the machine's panel and

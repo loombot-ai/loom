@@ -13,11 +13,11 @@
 // stale bundle can never ship. This module reads that file at import time, the way
 // `client/markdown.js` imports the markdown parser, so the bytes served are the bytes on disk.
 //
-// WHAT IS NOT INLINED HERE: the service worker (`peer/sw.ts`, served as `/__loom/sw.js`). The page written into
-// this document loads scripts, modules, styles and frames by URL, the browser asks the relay's origin for them, and
-// the worker is what answers those requests out of the tunnel this page holds (docs/relay-subresources.md). The
-// page waits for the worker to control it before it fetches loomd's page, so nothing it names is ever asked of the
-// relay.
+// WHAT IS NOT INLINED HERE ANY MORE: the service worker (`peer/sw.ts`, served as `/__loom/sw.js`). It was
+// the piece that answered the URLs this document names -- scripts, modules, styles and frames, all fetched by
+// the browser from the relay's origin -- out of the tunnel the page held. IT WENT WITH THE REMOTE CLIENT
+// (2026-10-17: `relay_migration_test.ts` is that retirement as assertions), and what is left is the shell
+// itself, which nothing serves any more (`wrangler.toml` says so where the assets are declared).
 import { BUNDLE_MARKER, BUNDLE_PATH } from "./peer/build.ts";
 import { ACCOUNT_ORIGIN } from "./peer/credential.ts";
 import { rootUrl } from "../loom/root.ts";

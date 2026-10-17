@@ -60,21 +60,16 @@
     "exclude": [
       "loom/library/file-viewer/page/codemirror.js",
       "relay/peer/page.js",
-      "relay/peer/noble.js",
-      "relay/worker/assets/d/sw.js",
       "relay/worker/assets/index.html",
       "relay/worker/assets/client/index.html",
       "loomd/page_assets.json",
-      "relay/worker/remote_assets.json",
       "loomd/vendor/katex.min.js"
     ]
   },
   "lint": {
     "exclude": [
-      "relay/worker/assets/d/sw.js",
       "loom/library/file-viewer/page/codemirror.js",
       "relay/peer/page.js",
-      "relay/peer/noble.js",
       "loomd/vendor/katex.min.js"
     ]
   },

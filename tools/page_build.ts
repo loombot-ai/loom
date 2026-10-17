@@ -49,17 +49,9 @@ import { KATEX_JS, KATEX_PATH } from "../loomd/web_katex_js.ts";
 // declared) and the door the device signs in at (`auth.ts`, `PAIRING_PREFIX`).
 import { PAIRING_PREFIX } from "../loomd/auth.ts";
 import { DEVICE_SIG_PREFIX } from "../loomd/device_auth.ts";
-import { fromFileUrl } from "@std/path";
 
 /** Where the artifact is written, relative to the repo root. */
 export const ARTIFACT_PATH = new URL("../loomd/page_assets.json", import.meta.url);
-
-/**
- * THE REMOTE CLIENT'S ARTIFACT, beside the Worker that serves it (`relay/worker/`, whose wrangler.toml
- * already declares `[assets] directory = "./assets"`). It is committed for the same reason the local one
- * is: the bytes that are served are reviewable, diffable, and provably the ones the sources produce.
- */
-export const REMOTE_ARTIFACT_PATH = new URL("../relay/worker/remote_assets.json", import.meta.url);
 
 /** A page as authored, by the kind the server asks for. The home page's directory is a request value. */
 function documents(): Record<PageKind, string> {
@@ -154,56 +146,6 @@ async function asset(text: string): Promise<Asset> {
 }
 
 /**
- * THE THREE BARE SPECIFIERS `relay/peer_crypto.ts` IMPORTS, pointed at the module `deno bundle` flattened
- * for them (`relay/peer/noble.ts` is the seam and carries the whole argument). esbuild resolves relative
- * paths and nothing else, so without this the remote client -- which is the only client that reaches the
- * tunnel's transport -- cannot be built at all. THE QUANTITY IS WHAT MATTERS: the same bytes the phone's
- * page runs, from the same `deno.lock`, rather than a second implementation of the same cipher.
- */
-const NOBLE_JS = fromFileUrl(new URL("../relay/peer/noble.js", import.meta.url));
-
-/** The three specifiers, at that one file: it exports exactly the names `peer_crypto.ts` asks for. */
-const NOBLE_ALIAS: Record<string, string> = {
-  "@noble/ciphers/chacha.js": NOBLE_JS,
-  "@noble/hashes/hkdf.js": NOBLE_JS,
-  "@noble/hashes/sha2.js": NOBLE_JS,
-};
-
-/**
- * WHICH `remote.js` A PASS GETS, and it is a FILE and not a define. The remote client's half is
- * `client/remote.js` -- the worker it answers and the tunnel it holds -- and every line of it is a static
- * import of `relay/`. **A DEFINE CANNOT CUT AN IMPORT, MEASURED 2026-10-14:** building the local client with
- * `LOOM_REMOTE` itself as `false` still put the transport and `@noble` in the local artifact, because a
- * module whose top level calls a function is not one a bundler may drop -- the session page went from
- * 81,503 to 143,800 bytes, none of it reachable. So the local pass is handed the file that has nothing in
- * it (`client/remote.local.js`, whose whole body is the no-op `startRemote`), and the remote pass the real
- * one. ONE WORD HERE, rather than a rule every later edit to the remote half has to remember.
- */
-const LOCAL_REMOTE = fromFileUrl(new URL("../client/remote.local.js", import.meta.url));
-
-/**
- * THE SWAP ITSELF, as a plugin because esbuild's own `alias` refuses a relative specifier (measured:
- * "Invalid alias name: \"./remote.js\""). `panel.js` imports `./remote.js` and calls `startRemote()` in
- * BOTH builds -- that call is what keeps the local client's bytes unchanged -- and this is what the two
- * passes read it as. `null` leaves esbuild alone, so a future module of another name is not caught here.
- */
-function localRemote(): esbuild.Plugin {
-  return {
-    name: "loom-local-remote",
-    setup(build) {
-      build.onResolve(
-        { filter: /remote\.js$/ },
-        (args) =>
-          args.path !== REMOTE_SPECIFIER || args.kind === "entry-point"
-            ? null
-            : { path: LOCAL_REMOTE },
-      );
-    },
-  };
-}
-
-/** The one specifier the plugin above answers for, and the one `panel.js` writes. */
-const REMOTE_SPECIFIER = "./remote.js";
 
 /**
  * WHAT `define` TELLS THE CLIENT'S CODE, and there are three names.
@@ -238,13 +180,6 @@ export interface BundleOptions {
    * file a browser gets about what the code IS.
    */
   minify?: boolean;
-  /**
-   * TRUE FOR THE CLIENT THE EDGE SERVES (`docs/client-split-step2.md`, 2b), false for the one a loomd
-   * serves. It picks WHICH `client/remote.js` a pass bundles (see `localRemote` above for the measurement
-   * that made it a file rather than a define); every other input is the same, so the two artifacts differ by
-   * exactly that file's contents and there is no second client to keep in step.
-   */
-  remote?: boolean;
 }
 
 /**
@@ -265,8 +200,6 @@ export async function clientBundle(o: BundleOptions = {}): Promise<string> {
     write: false,
     minify: false,
     define: defines(o.devOnly ?? false),
-    alias: NOBLE_ALIAS,
-    plugins: o.remote === true ? [] : [localRemote()],
     charset: "utf8",
     legalComments: "none",
     logLevel: "warning",
@@ -290,8 +223,8 @@ export async function clientBundle(o: BundleOptions = {}): Promise<string> {
 }
 
 /** One page's script, as it goes on the wire: built, and asserted to be a script rather than a module. */
-async function served(entry: string, devOnly: boolean, remote = false): Promise<string> {
-  const text = await clientBundle({ entry, devOnly, remote });
+async function served(entry: string, devOnly: boolean): Promise<string> {
+  const text = await clientBundle({ entry, devOnly });
   if (/^[\t ]*(?:import|export)\b/m.test(text)) {
     throw new Error(entry + ": the served script carries an import or export statement");
   }
@@ -342,12 +275,7 @@ export async function inlineDevice(): Promise<string> {
 }
 
 /** Build every file. Pure apart from esbuild's own worker, which it stops before it returns. */
-/**
- * The same pages, built for the OTHER home. `remote` reaches the one file the two builds disagree about; every
- * other input -- the sources, the entries, the documents -- is the one the local build uses, which is what
- * makes "one program, two builds" a fact rather than an intention (`tests/relay_remote_assets_test.ts`).
- */
-export async function renderAssets(remote = false): Promise<PageAssets> {
+export async function renderAssets(): Promise<PageAssets> {
   const docs = documents();
   let css: string | null = null;
   const scripts: Partial<PageAssets["scripts"]> = {};
@@ -372,8 +300,8 @@ export async function renderAssets(remote = false): Promise<PageAssets> {
     // SyntaxError that leaves the page blank. A page's entry point exports nothing and its imports are
     // already resolved, so this can only fail if one of those two stops being true.
     scripts[kind] = {
-      dev: await asset(await served(ENTRIES[kind], true, remote)),
-      release: await asset(await served(ENTRIES[kind], false, remote)),
+      dev: await asset(await served(ENTRIES[kind], true)),
+      release: await asset(await served(ENTRIES[kind], false)),
     };
   }
   esbuild.stop();
@@ -397,11 +325,6 @@ export function renderJson(assets: PageAssets): string {
 
 if (import.meta.main) {
   const assets = await renderAssets();
-  await Deno.writeTextFile(ARTIFACT_PATH, renderJson(assets));
-  // BOTH, ALWAYS, from one command: a task that built only one of them would let the other go stale in
-  // silence, and the artifact tests would then be reporting on a build nobody ran.
-  const remoteAssets = await renderAssets(true);
-  await Deno.writeTextFile(REMOTE_ARTIFACT_PATH, renderJson(remoteAssets));
   const sizes = Object.entries(assets.scripts).map(([kind, v]) =>
     kind + " " + v.release.text.length + "/" + v.dev.text.length
   );

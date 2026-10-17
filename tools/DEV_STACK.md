@@ -27,11 +27,11 @@ relay's own log has the sentence).
 
 ## What it runs, and the one cloud resource
 
-| segment | how                           | what is real                                                                      |
-| ------- | ----------------------------- | --------------------------------------------------------------------------------- |
-| account | `wrangler dev --remote`       | the Worker on Cloudflare's network, the **D1 `loom-account-dev`**                 |
-| relay   | `wrangler dev --local`        | real workerd and the relay's own `assets/d/sw.js`; the Durable Object is emulated |
-| portal  | `Deno.serve` + `landing/dist` | the frozen home page, byte-identical to what is deployed                          |
+| segment | how                           | what is real                                                                 |
+| ------- | ----------------------------- | ---------------------------------------------------------------------------- |
+| account | `wrangler dev --remote`       | the Worker on Cloudflare's network, the **D1 `loom-account-dev`**            |
+| relay   | `wrangler dev --local`        | real workerd and the relay's own client page; the Durable Object is emulated |
+| portal  | `Deno.serve` + `landing/dist` | the frozen home page, byte-identical to what is deployed                     |
 
 `loom-account-dev` (uuid `78bf9776-32bb-48cf-8d15-212b6312372d`) was created 2026-10-14 for this stack, and the
 schema on it came from the account's own `schema.sql`:
@@ -62,7 +62,6 @@ in about **11 s** with `DEV_STACK_MODE=local`:
 1. one command, one address printed, every segment on it;
 2. `GET /` is the home page out of `landing/dist` (its own `<title>`, read from the frozen file);
 3. `GET /d/sw.js` is the relay's real service worker: 200, `text/javascript; charset=utf-8`,
-   `Service-Worker-Allowed: /`, `no-cache`, **byte-identical to `relay/worker/assets/d/sw.js`**;
 4. `POST /device/code` answers 200 with six digits **and a `verification_uri` on this origin** — the
    one-origin claim in the account's own words, since the worker built that URL from the origin it believes it
    is deployed on;
@@ -85,7 +84,7 @@ in about **11 s** with `DEV_STACK_MODE=local`:
 
 NOT PROVEN BY THAT SUITE: a browser. Criterion 5 names one and it was measured by hand over CDP against this
 same stack — next section. A deploy, TLS, DNS, a route and hibernation are not proved either
-(`relay/worker/edge_check.ts` lists that half).
+(`relay/worker/new_page_check.ts` lists that half).
 
 ## The browser walk: criterion 5, measured (Chrome over CDP, 2026-10-14)
 
@@ -158,9 +157,6 @@ screen; `--headed` opens one.
   credential while the page it ran on could be any origin — cross-origin from `localhost`, with
   `content-type: application/json` and so a preflight, which is where the `Failed to fetch` of every local run
   came from. It now reads `location.origin` (`accountAt`), which IS the same value in production: one origin,
-  one cookie, no CORS — the sentence that client's own comment has always stated. The built artifact
-  (`relay/worker/remote_assets.json`) is regenerated with `deno task pages:build`, and
-  `tests/relay_remote_assets_test.ts` fails if a source edit is not rebuilt.
 - **`landing/dist` is generated and gitignored.** A fresh checkout has no home page; the stack says so and
   names `deno run -A landing/build.ts` instead of serving an empty directory.
 

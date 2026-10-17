@@ -253,7 +253,7 @@ interface WorkerSetup {
 /**
  * A SERVICE WORKER CONTAINER: the shell waits for the right worker to control it before it fetches anything,
  * and a real one is what the browser tests (`docs/relay-subresources.md`) measure. What the worker does with a
- * request is `relay/peer/sw.ts`, tested on its own.
+ * request was `relay/peer/sw.ts`, tested on its own until that worker was retired (2026-10-17).
  */
 function fakeWorkerContainer(setup: WorkerSetup) {
   const changes = new Set<() => void>();

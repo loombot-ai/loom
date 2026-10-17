@@ -15,7 +15,7 @@
 // deno-lint-ignore-file no-var no-inner-declarations
 // (client/README.md: why these two are off here, and why every other rule is on.)
 import { loomDevice } from "./device.js";
-import { startRemote, whenCarried } from "./remote.js";
+import { startRemote, whenCarried } from "./remote.local.js";
 import { panelBoot, providerBoot } from "./boot.js";
 
 /** A line in the panel saying what just happened — an archive path, or why a verb did not work. */

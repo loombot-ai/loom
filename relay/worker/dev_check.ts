@@ -219,7 +219,7 @@ try {
   // had before the second move (2026-10-15, card t20261015-152157-drop): `/settings` is the client's, at the
   // ROOT, and `/d/<deviceId>/settings` names a device - so it is a peer's request with no upgrade, like every
   // other path below that prefix. Named here because it is the one an earlier version of this rig, and still
-  // `edge_check.ts`, asserted as the model page.
+  // `tests/loomd_page_assets_test.ts`, asserted as the model page.
   const legacySettings = await fetch(base + "/d/" + ID + "/settings");
   check(
     "an ordinary HTTP request below a device is refused (426) - that prefix is the TUNNEL's, not a document's",

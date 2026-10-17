@@ -30,7 +30,7 @@
 //     id that is the id in the account's own `wrangler.toml`, which is the DEPLOYED one);
 //   - `wrangler dev --remote` is not the edge either: the account's worker runs on Cloudflare's network against
 //     a REAL D1, while the relay runs under workerd on this machine with an emulated Durable Object. Nothing
-//     here proves TLS, DNS, a route or hibernation (`relay/worker/edge_check.ts` lists that half);
+//     here proves TLS, DNS, a route or hibernation (`relay/worker/new_page_check.ts` lists that half);
 //   - WebSocket upgrades are NOT proxied. `Deno.serve` takes an upgrade for itself, so the relay's device socket
 //     (`/d/<id>/device`) does not cross the front router; pages, assets and every JSON route do;
 //   - `DEV_LOGIN` is passed per run (`--var DEV_LOGIN:1`) and never written into a configuration file, which is
@@ -1187,7 +1187,7 @@ export async function startStack(
         options.verbose,
       );
       children.push(relay);
-      say("relay: " + await waitForAnswer(relay, "/__loom/sw.js", options.readyTimeoutMs));
+      say("relay: " + await waitForAnswer(relay, "/client/", options.readyTimeoutMs));
     }
 
     const accountUpstream = new URL("http://127.0.0.1:" + accountPort);

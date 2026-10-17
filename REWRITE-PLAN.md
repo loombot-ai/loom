@@ -271,6 +271,42 @@ loomd itself - the door §3 C says does not change ('Nothing about it changes in
 with the page they serve' holds only if LOOMD'S OWN PAGE goes too, which no phase in this document retires.
 Until somebody decides that, the honest sentence is the one above: they outlive the migration.
 
+## The old path is RETIRED (2026-10-17, the commit after `be224da`)
+
+THE MOMENT. `relay/worker/new_page_check.ts` — a real headless Chrome, a real relay under `wrangler dev`, the
+REAL account service, a real loomd and a signed client lease — reported **67 checks, 1 FAILED** (the expected
+cross-repo one: the account's own lease still carries `clientId`), and the negative control is in the
+browser's own words: `controller === null`, `registrations === []`, `register` never called, and 9 seconds on
+a settled page with 0 requests, 0 sockets, 0 frames sent. That is the measurement the design carried as
+UNMEASURED (Phase 4) and as 'not removable yet' (Phase 5).
+
+WHAT DIED, AND WHY EACH THING WAS DEAD — the design's §E list, plus what its own rule ('delete whatever
+still needs it, then delete the worker') made of it. The evidence for every line is a grep of the tree and
+the account checkout:
+
+| item                                                                                         | who used it                                                                                                                                                  | verdict                                                                                                                                     |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SW_PATH`, `SW_ASSET`, `Service-Worker-Allowed`, `EDGE_SCRIPTS`, the served `assets/d/sw.js` | `client/remote.js`'s registration (the RELAY's page) and `relay/peer/main.ts` (the SUPERSEDED shell, whose document no route serves). Nothing that survives. | **DELETED** with the page they were one retirement with                                                                                     |
+| `client/remote.js` `hold`, `answerWindows`, `fillPageSlots` (the whole remote half)          | the remote build only; `loomd/page_assets.json` never reached it (measured: 0 occurrences of `chacha                                                         | poly1305                                                                                                                                    |
+| `loomd/routes.ts` `/slots` and the `onRelay: viaRelay(...)` wiring it needed                 | `client/remote.js` `fillPageSlots`; the survivors are `pageSlots`/`accountBlock`/`servedPage` (`routes.ts:2273`, `page_assets.ts:295`)                       | **ROUTE DELETED**, the rest stays                                                                                                           |
+| . `relay/worker/remote.ts` `UNKNOWN` and its marker replacement                              | `clientDocument`, i.e. the edge's rendering of the artifact                                                                                                  | **DELETED** with `clientAnswer`, the artifact and the file map                                                                              |
+| `client/remote.local.js`                                                                     | `tools/page_build.ts:182`, the LOCAL pass, which builds the page loomd serves = a SURVIVOR                                                                   | **STAYS**, and `client/panel.js` now imports it by name (the design listed it as deletable; it was wrong)                                   |
+| the fourteen 'ride with the old page' routes                                                 | eight are `client/panel.js`'s, the rest `conversation.js`/`device.js` — loomd's own page, which LIVES                                                        | **STAY** (`/provider/key` was already deleted in Phase 5)                                                                                   |
+| the lease's class (`routing.ts` `isClientPath`) with `/panel` and `/a/<id>/ws`               | nothing dials them any more, but the class is an entitlement boundary                                                                                        | **STAYS**: narrowing it is its own change with its own measurement, and `tests/relay_migration_test.ts` now says which member has no dialer |
+
+ALSO GONE, because they existed only for the remote page's build: `relay/worker/remote_assets.json` (1.1 MB),
+the remote pass in `tools/page_build.ts`, the esbuild-side crypto seam (`relay/peer/noble.ts` + `noble.js` +
+`NOBLE_ALIAS` — measured dead: the local artifact carries none of noble's bytes), and the third rig
+`relay/worker/browser_check.ts`, which drove the artifact's documents with the worker registered.
+
+THE RIGS. `edge_check.ts` and `phone_check.ts` were BOTH aimed at the old path and are retired with it;
+`browser_check.ts` too. `new_page_check.ts` is the repointed rig — the same four real parts, the new page as
+the front door — and it is what this commit was allowed by. What is LOST with them, said rather than implied:
+a real browser's drawer/reload/renewal assertions, which the new page's rig does not make yet.
+
+WHAT IS NOT DONE, and is one measurement each: a person GIVING the new page a credential (the account's
+`POST /client/lease` door; nothing in this tree writes `loom.client.lease`), and `?ticket=` addressing.
+
 ## Where it stands, for the morning
 
 Landed on main and pushed overnight (22 commits, a9101d0..4eab061): the flake work, the repository-wide

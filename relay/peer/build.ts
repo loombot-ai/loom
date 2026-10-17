@@ -33,33 +33,8 @@ const ENTRY = join(HERE, "main.ts");
 const OUT = join(HERE, "page.js");
 
 /**
- * THE SERVICE WORKER IS A SECOND BUNDLE, and the file it is written to is where the edge READS it from:
- * the browser fetches it by URL and nothing reads the file at import time (`remote.ts` `SW_ASSET` fetches
- * it through `env.ASSETS`), so the URL is the client's business and the path is the build's.
- *
- * ONE FILE, TWO STRINGS, AND THAT IS THE WHOLE OF IT. The URL (`/__loom/sw.js`, `remote.ts` `SW_PATH`) is
- * the client's own namespace -- every other path on this origin is loomd's and goes down the tunnel -- and
- * its scope is widened to `/` by the `Service-Worker-Allowed` header the edge sets on the response. The
- * FILE is here, beside the other relay assets, and there is exactly ONE of it: the byte-identical
- * `assets/__loom/sw.js` copy this build used to write was retired in Phase 4 -- nothing read it, because
- * the edge has answered `SW_PATH` out of this file since the page swap -- and
- * `tests/relay_subresources_test.ts` is what keeps it from coming back.
- */
-export const WORKER_ENTRY = join(HERE, "sw.ts");
-export const WORKER_OUT = join(HERE, "..", "worker", "assets", "d", "sw.js");
 
 /**
- * THE TUNNEL'S CRYPTO, FLATTENED FOR THE CLIENT'S OWN BROWSER BUILD.
- *
- * `peer_crypto.ts` imports three BARE specifiers, and the two builds that reach it resolve them in
- * different worlds: `deno bundle` reads the project's import map (so the phone's page gets `@noble` from
- * the same `deno.lock` as everything else), while the CLIENT is bundled by esbuild, which resolves relative
- * paths and nothing else. `noble.ts` names the three specifiers once, this flattens it with no import left,
- * and `tools/page_build.ts` points the three specifiers at the bytes (`NOBLE_ALIAS`) -- so both clients run
- * the SAME implementation from the same lock file rather than two of the same cipher.
- */
-export const NOBLE_ENTRY = join(HERE, "noble.ts");
-export const NOBLE_OUT = join(HERE, "noble.js");
 
 /**
  * THE CLIENT'S PAGE IS THE FAMILY'S THIRD DOCUMENT, and it is built the way the phone's is: a bundle the
@@ -131,40 +106,21 @@ async function bundle(output: string, entry: string): Promise<string> {
   return await denoBundle(bundleArgs(output, entry), output);
 }
 
-/** The same bundling with `--format esm`: the three names have to SURVIVE for esbuild to import them. */
-export async function renderNoble(scratch: string): Promise<string> {
-  const out = join(scratch, "noble.js");
-  return await denoBundle([
-    "bundle",
-    "--platform",
-    "browser",
-    "--format",
-    "esm",
-    "--no-check",
-    "--output",
-    out,
-    NOBLE_ENTRY,
-  ], out);
-}
-
 export interface Build {
   /** The shell, ready to be read by `peer_page.ts`. */
   readonly page: string;
-  /** The service worker, ready to be served as `/__loom/sw.js`. */
-  readonly worker: string;
   /** THE CLIENT'S PAGE, markup, style and bundle as one document, ready to be served at `/client/`. */
   readonly client: string;
-  /** What all three carry, and what the shell compares against the worker's answer. */
+  /** What both carry, and the name every artifact of one build can be dated by. */
   readonly id: string;
 }
 
 /**
  * BUILD THE WHOLE FAMILY TOGETHER and return the bytes each artifact would ship - marker lines and all.
  *
- * THREE BUNDLES AND THE DOCUMENT ONE OF THEM LIVES IN, and the client's page is the third bundle:
+ * TWO BUNDLES AND THE DOCUMENT ONE OF THEM LIVES IN, and the client's page is the second bundle:
  *
  *   `relay/peer/page.js`            the phone's client (`main.ts`)  -> read by `peer_page.ts`
- *   `relay/worker/assets/d/sw.js`   the service worker (`sw.ts`)    -> fetched as `/__loom/sw.js`
  *   `relay/peer/client_page.ts`     the client's page               -> INLINED into the document below
  *   `relay/worker/assets/client/index.html`  the client's document  -> served at /client/ by the Worker
  *
@@ -172,26 +128,24 @@ export interface Build {
  * COMPARE rather than build into the tree: a test that rewrites the file it is checking cannot fail, and would
  * leave the working copy dirty on every run.
  *
- * THE ID IS A HASH OF ALL THREE BUNDLES AS THEY ARE BEFORE IT EXISTS, and the two readers of it are named in
- * the same breath: the browser sees it in the phone's shell and in the worker, which compare each other
- * (a worker of another build answers every request 503), and `tests/relay_subresources_test.ts` requires
- * EVERY artifact - the client's page included - to carry the one id. Editing any source therefore moves the
- * id, and an artifact left behind carries the old one, which is a red test rather than a stale page.
+ * THE ID IS A HASH OF BOTH BUNDLES AS THEY ARE BEFORE IT EXISTS, and the two readers of it are named in
+ * the same breath: the browser sees it in the phone's shell, whose bundle is stamped with it, and
+ * `tests/relay_subresources_test.ts` requires EVERY artifact - the client's page included - to carry the
+ * one id. Editing any source therefore moves the id, and an artifact left behind carries the old one,
+ * which is a red test rather than a stale page.
  */
 export async function renderBuild(scratch: string): Promise<Build> {
-  const worker = await bundle(join(scratch, "sw.js"), WORKER_ENTRY);
   const page = await bundle(join(scratch, "page.js"), ENTRY);
   const client = await bundle(join(scratch, "client.js"), CLIENT_ENTRY);
   const digest = await crypto.subtle.digest(
     "SHA-256",
-    new TextEncoder().encode(worker + "\n" + page + "\n" + client),
+    new TextEncoder().encode(page + "\n" + client),
   );
   const id = [...new Uint8Array(digest).slice(0, 8)].map((b) => b.toString(16).padStart(2, "0"))
     .join("");
   const stamp = (code: string): string => banner(id) + code.replaceAll(PLACEHOLDER, id);
   return {
     page: stamp(page),
-    worker: stamp(worker),
     // THE DOCUMENT IS MADE FROM THE STAMPED BUNDLE, so the id is in the bytes it inlines: a page whose
     // script and whose document disagreed about the build would be a page nobody could date.
     client: clientPage(stamp(client), shellBanner(id)),
@@ -207,8 +161,11 @@ export function banner(id: string): string {
 
 /**
  * The same three facts for a document, which has no place for a JS comment: AFTER the doctype, because a
- * comment before it is a document a browser may parse in quirks mode (`withFrameShim` places the worker's
- * shim by the same rule and `tests/relay_subresources_test.ts` pins it).
+ * comment before it is a document a browser may parse in quirks mode.
+ *
+ * A PLACE WHERE A RULE ONCE RESTED, kept because the reason is not obvious: `withFrameShim` used to place
+ * the worker's shim by this same rule (after the doctype, never before it) and `tests/relay_subresources_test.ts`
+ * pinned it. Both went with the service worker on 2026-10-17; the rule still holds for this banner.
  */
 export function shellBanner(id: string): string {
   return "<!-- " + BUNDLE_MARKER + " build=" + id +
@@ -219,22 +176,14 @@ if (import.meta.main) {
   const scratch = await Deno.makeTempDir({ prefix: "loom-relay-build-" });
   try {
     const built = await renderBuild(scratch);
-    const noble = await renderNoble(scratch);
     await Deno.writeTextFile(OUT, built.page);
-    await Deno.writeTextFile(WORKER_OUT, built.worker);
-    await Deno.writeTextFile(NOBLE_OUT, noble);
     await Deno.writeTextFile(CLIENT_PAGE_OUT, built.client);
     console.log("relay/peer/page.js: " + built.page.length + " bytes, build " + built.id);
-    console.log(
-      "relay/worker/assets/d/sw.js: " + built.worker.length + " bytes, build " + built.id +
-        " (the ONE worker file: served at /__loom/sw.js)",
-    );
     console.log(
       "relay/worker/assets/client/index.html: " + built.client.length + " bytes, build " +
         built.id +
         " (the client's page: markup, style and its bundle as one document)",
     );
-    console.log("relay/peer/noble.js: " + noble.length + " bytes (the client build's crypto)");
   } finally {
     await Deno.remove(scratch, { recursive: true });
   }

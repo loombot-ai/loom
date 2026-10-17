@@ -12,7 +12,7 @@
 //
 // ONE SHAPE OF DOCUMENT: a `<link>` and a `<script src>` naming files whose URL carries a hash of their bytes and
 // whose headers say `immutable`, so a navigation downloads the small document and nothing else. That holds
-// through the relay too: the phone's service worker (`relay/peer/sw.ts`) carries the browser's request for a
+// through the relay too: the page the relay used to serve was CARRIED there by a service worker (both
 // file down the tunnel like any other, so a page written into the shell loads its script and style from this
 // loomd and not from the relay's origin. A browser with no service worker is refused before it gets here
 // (`docs/relay-subresources.md`), which is why there is no self-contained form of the document.

@@ -69,12 +69,7 @@ const FILES = [
   "remote.ts",
   "contract.ts",
   "dev_check.ts",
-  "edge_check.ts",
   "wrangler.toml",
-  // THE SERVICE WORKER, a script this Worker SERVES and a BROWSER runs: not bundled, so the rules about
-  // the deployed code do not apply to it, and the one rule about what a browser is handed does (see
-  // `EDGE_SCRIPTS` below).
-  "assets/d/sw.js",
 ] as const;
 
 /**
@@ -92,7 +87,7 @@ const DEPLOYED = [
 ] as const;
 
 /**
- * THE PHONE'S OWN PAGE, which this Worker SERVES: `relay/worker/assets/index.html` is `phonePage()` and nothing
+ * THE PHONE'S OWN PAGE, which this Worker once served and no path reaches any more:
  * else, the client inlined into it is the bundle `relay/peer/build.ts` makes from `main.ts`, and the worker
  * script beside it is `sw.ts`.
  *
@@ -108,14 +103,6 @@ const PHONE_PAGE = [
   "../peer/credential.ts",
   "../peer/dom.ts",
 ] as const;
-
-/**
- * THE SCRIPTS THE EDGE HANDS A BROWSER, which are held to the phone page's one rule for the phone page's
- * one reason: `assets/d/sw.js` is the REMOTE CLIENT's service worker, served at `/__loom/sw.js` to every device
- * on this origin, and a device key or the token derived from one arriving in it would put the MACHINE's
- * secret in a browser -- there, in front of every other tab's requests.
- */
-const EDGE_SCRIPTS = ["assets/d/sw.js"] as const;
 
 /** The compatibility date the design needs, and the reason is in `wrangler.toml`. */
 export const MIN_COMPAT_DATE = "2026-04-07";
@@ -518,7 +505,7 @@ const RULES: readonly Rule[] = [
           "the token a device key derives is built here: that is the MACHINE's door, not a phone's",
         ],
       ];
-      for (const name of [...PHONE_PAGE, ...EDGE_SCRIPTS]) {
+      for (const name of PHONE_PAGE) {
         for (const [needle, pattern, why] of never) {
           const hits = files.hits(name, pattern);
           if (hits === 0) continue;

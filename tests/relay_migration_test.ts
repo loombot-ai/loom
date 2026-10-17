@@ -1,33 +1,27 @@
 /**
- * THE MIGRATION'S OWN STATE, AS TESTS RATHER THAN A PARAGRAPH (Phase 5, 2026-10-17).
+ * WHAT THE RELAY'S CLIENT CHANNEL IS, AS TESTS RATHER THAN A PARAGRAPH (Phase 5, 2026-10-17).
  *
- * THE PHASE IS 'MIGRATE WITH BOTH PATHS ALIVE', so what this file pins is what BOTH OF THEM ARE, and the
- * last test pins what would have to be true for the OLD one to go. That is the whole reason it exists: a
- * migration whose state lives only in prose is the kind that never ends, and a tree that has quietly retired
- * half of one is a tree that reads as finished. Every assertion below is a fact about the tree today, so the
- * day somebody deletes one half, this file says WHICH half.
+ * THE OLD PATH IS GONE. It was: the edge rendering the artifact's three documents at `/`, `/a/<id>` and
+ * `/settings`, their hashed files under `/__loom/`, the service worker served at `/__loom/sw.js`, and the
+ * remote client's own half (`client/remote.js`) that held the tunnel and registered that worker. Every one of
+ * those had exactly one consumer -- the page this edge served -- and the page and the worker were ONE
+ * retirement, because the page refuses to start without the registration. So they went together, with the
+ * artifact (`relay/worker/remote_assets.json`), the file map that read it and the remote build pass behind
+ * them. What that leaves is in the three tests below, and the SURVIVORS are named where they are asserted.
  *
- * THE OLD PATH is loomd's own page, served by the edge through the tunnel, with a service worker carrying
- * its data calls: the artifact's three documents at `/`, `/a/<id>` and `/settings`, their files under
- * `/__loom/`, the worker served at `SW_PATH`, and a window that holds the tunnel and dials `/d/<id>/panel`.
- * It is what a person uses TODAY, and its rigs are `relay/worker/edge_check.ts` and
- * `relay/worker/phone_check.ts` (both still run against it, on purpose: retire them first and the only
- * evidence that the old path works disappears before the new one is trusted).
- *
- * THE NEW PATH is a page loombot serves (§1.6): `relay/worker/assets/client/index.html`, built by
+ * THE NEW PATH IS ONE DOCUMENT AND ONE SOCKET. `relay/worker/assets/client/index.html` is built by
  * `relay/peer/build.ts` from `relay/peer/client_page.ts`, carrying its own markup, its own style and its own
  * bundle INLINE - so it fetches NOTHING, names no `/__loom/` file and registers no service worker. It dials
- * ONE socket at `CLIENT_SOCKET_PATH`, same-origin with itself. Its rig is `tests/relay_client_page_test.ts`:
- * the built bytes, a fake DOM and a REAL `deviceSessions()` far end.
+ * ONE socket at `CLIENT_SOCKET_PATH`, same-origin with itself. Its rig is `tests/relay_client_page_test.ts`
+ * (the built bytes, a fake DOM and a REAL `deviceSessions()` far end) and, for a real browser against a real
+ * relay, a real account and a real loomd, `relay/worker/new_page_check.ts`.
+ *
+ * WHAT THIS FILE IS FOR NOW: a retirement that is not asserted is a tree that reads as finished while half of
+ * it is still there. Every test below is a fact about the tree today, so the day somebody puts one of these
+ * things back, this file says WHICH.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import {
-  CLIENT_PAGE_ASSET,
-  CLIENT_PAGE_PATH,
-  clientAnswer,
-  FILE_PREFIX,
-  SW_PATH,
-} from "../relay/worker/remote.ts";
+import { CLIENT_PAGE_ASSET, CLIENT_PAGE_PATH } from "../relay/worker/remote.ts";
 import worker from "../relay/worker/index.ts";
 import type { RelayEnv } from "../relay/worker/workerd.ts";
 import { CLIENT_SOCKET_PATH, isClientPath, PANEL_PATH } from "../relay/worker/routing.ts";
@@ -35,34 +29,59 @@ import { CLIENT_PAGE_OUT } from "../relay/peer/build.ts";
 
 const ID = "0123456789abcdef0123456789abcdef";
 
-Deno.test("migration: the OLD path is loomd's page served by the edge, and it is still alive", async () => {
-  for (const path of ["/", "/a/" + ID, "/settings"]) {
-    const answer = clientAnswer(path);
-    assert(answer !== null, "the old path's document at " + path + " is not served any more");
-    // A DOCUMENT IS NEVER IMMUTABLE: it names the CURRENT build's hashes (`remote.ts`), which is one of the
-    // two things that make it a document rather than a file.
-    assertEquals(answer.headers.get("cache-control"), "no-cache");
-    const html = await answer.text();
-    // THE PAGE'S OWN SCRIPT, not the first `src=` in the document: a session's document names KaTeX ahead of
-    // it (`remote.ts` `BEFORE`), so the entry point is the element that carries the failure handler - the same
-    // shape `tests/remote_client_test.ts` parses.
-    const src = /<script[^>]* src="([^"]+)" onerror="loomScriptFailed[(]this[)]"/.exec(html)?.[1] ??
-      "";
-    assert(src.startsWith(FILE_PREFIX), path + " names no file of the client's own: " + src);
-    const script = clientAnswer(src);
-    assert(script !== null, "the document's own script is not a file the edge has: " + src);
-    // **AND THE SCRIPT CANNOT HOLD WITHOUT THE WORKER.** This is the fact that makes the old path and the
-    // worker ONE retirement rather than two (Phase 4's measurement, and why the worker is still served): the
-    // page registers `SW_PATH` at scope `/` and refuses to start when it cannot - so the answer it gives a
-    // browser with no worker is a SENTENCE, not a broken page.
-    const text = await script.text();
-    assertStringIncludes(
-      text,
-      "no-worker",
-      path + " no longer refuses to start without its worker",
-    );
-    assertStringIncludes(text, SW_PATH, path + " no longer registers the worker it needs");
+/**
+ * THE EDGE'S OWN WORKER, DRIVEN WITH A FAKE ASSET LAYER THAT ANSWERS ONE FILE: the client's own document.
+ * Every other path is the Worker's answer and not a file's, which is what makes the four 404s below a fact
+ * about this relay rather than about a directory. The object answers 500 loudly: a path that woke a device is
+ * a path that fell through the two rules that should have caught it.
+ */
+function edge(): Promise<{ asked: string[]; answer: (path: string) => Promise<Response> }> {
+  return (async () => {
+    const asked: string[] = [];
+    const bytes = await Deno.readFile(CLIENT_PAGE_OUT);
+    const env = {
+      RELAY_DEVICE: {
+        idFromName: (name: string) => name,
+        get: () => ({
+          fetch: () => Promise.resolve(new Response("the request woke a device", { status: 500 })),
+        }),
+      },
+      ASSETS: {
+        fetch(request: Request): Promise<Response> {
+          const path = new URL(request.url).pathname;
+          asked.push(path);
+          return Promise.resolve(
+            path === CLIENT_PAGE_ASSET
+              ? new Response(bytes, { headers: { "content-type": "text/html; charset=utf-8" } })
+              : new Response("no such file here", { status: 404 }),
+          );
+        },
+      },
+    } satisfies RelayEnv;
+    return {
+      asked,
+      answer: (path: string) => worker.fetch(new Request("https://relay.loombot.ai" + path), env),
+    };
+  })();
+}
+
+Deno.test("migration: the relay serves NO old page, and the four addresses it served are its own 404", async () => {
+  const { asked, answer } = await edge();
+  // THE OLD PATH'S OWN ADDRESSES, and each was a 200 before the retirement: the artifact's three documents
+  // out of `remote_assets.json`, and the service worker out of the asset file `SW_ASSET` named. What answers
+  // now is the relay's URL rule -- this relay routes by device id, and none of these names one -- so the
+  // answer is the SAME 404 a made-up path gets, and it is not a document.
+  for (const path of ["/", "/a/" + ID, "/settings", "/__loom/sw.js", "/__loom/home.abc.js"]) {
+    const response = await answer(path);
+    assertEquals(response.status, 404, path + " is answered again");
+    assertStringIncludes(await response.text(), "this relay routes by device id", path);
   }
+  // AND NOTHING WOKE A DEVICE, which is what a request for a page must cost: the four refusals above are one
+  // hash and a 404, and the only file this edge reads is the one its own route names.
+  assertEquals(asked, [], "a request for the old page read an asset: " + asked.join(", "));
+  // AND THE FILE MAP IS NOT A ROUTE FOR A FILE THAT DOES NOT EXIST: `/__loom/` names nothing at all now,
+  // where it used to answer a 404 for an unknown name and 200 for a known one.
+  assert(CLIENT_PAGE_PATH.startsWith("/client/"), CLIENT_PAGE_PATH);
 });
 
 Deno.test("migration: the NEW path is ONE built document with one socket, and it fetches nothing", async () => {
@@ -81,47 +100,19 @@ Deno.test("migration: the NEW path is ONE built document with one socket, and it
     CLIENT_PAGE_OUT.endsWith("relay/worker/assets/client/index.html"),
     "the new page moved out of the asset directory: " + CLIENT_PAGE_OUT,
   );
-  // THE ROUTE, ASKED OF THE WORKER ITSELF AND WITH NOTHING OFFERED: no lease, no cookie, no header that
-  // could be a credential. That is the request a browser makes before it holds anything, and the document
-  // it gets is the same bytes for every visitor. The binding below is a fake that answers ONE file - the
-  // one the route is supposed to read - so the indirection is pinned as well as the answer, and the object
-  // it would wake answers 500 loudly if the route ever fell through to it.
-  const asked: string[] = [];
-  const bytes = await Deno.readFile(CLIENT_PAGE_OUT);
-  const env = {
-    RELAY_DEVICE: {
-      idFromName: (name: string) => name,
-      get: () => ({
-        fetch: () => Promise.resolve(new Response("the document woke an object", { status: 500 })),
-      }),
-    },
-    ASSETS: {
-      fetch(request: Request): Promise<Response> {
-        const path = new URL(request.url).pathname;
-        asked.push(path);
-        return Promise.resolve(
-          path === CLIENT_PAGE_ASSET
-            ? new Response(bytes, { headers: { "content-type": "text/html; charset=utf-8" } })
-            : new Response("no such file here", { status: 404 }),
-        );
-      },
-    },
-  } satisfies RelayEnv;
-  const answer = await worker.fetch(
-    new Request("https://relay.loombot.ai" + CLIENT_PAGE_PATH),
-    env,
-  );
+  const { asked, answer } = await edge();
+  const response = await answer(CLIENT_PAGE_PATH);
   assertEquals(asked, [CLIENT_PAGE_ASSET], "the route did not read the document the build writes");
   assertEquals(
-    answer.status,
+    response.status,
     200,
     "the client's own document is not served at " + CLIENT_PAGE_PATH,
   );
-  assertEquals(await answer.text(), page, "what came back is not the bytes the build wrote");
-  assertEquals(answer.headers.get("content-type"), "text/html; charset=utf-8");
+  assertEquals(await response.text(), page, "what came back is not the bytes the build wrote");
+  assertEquals(response.headers.get("content-type"), "text/html; charset=utf-8");
   // A DOCUMENT IS NEVER IMMUTABLE: this one inlines the current build's bundle, so a browser must
-  // revalidate it rather than keep yesterday's page - the same rule the edge's other documents carry.
-  assertEquals(answer.headers.get("cache-control"), "no-cache");
+  // revalidate it rather than keep yesterday's page.
+  assertEquals(response.headers.get("cache-control"), "no-cache");
   // AND IT IS OUTSIDE THE LEASE'S CLASS, which is the other half of 'public': `isClientPath` is what a
   // client LEASE buys (`relay/worker/routing.ts`), and a document bought by nobody is not a member of it.
   assertEquals(
@@ -134,30 +125,67 @@ Deno.test("migration: the NEW path is ONE built document with one socket, and it
   assertEquals(page.includes("__loom"), false, "the new page names a file under /__loom/");
   assertEquals(page.includes("serviceWorker"), false, "the new page registers a service worker");
   assertStringIncludes(page, CLIENT_SOCKET_PATH, "the page does not dial its one socket");
-  // AND THE SOCKET IS NOT THE EDGE'S ANSWER: `index.ts` branches on this path BEFORE `clientAnswer`, so a
-  // null here is the split working rather than a gap.
-  assertEquals(
-    clientAnswer(CLIENT_SOCKET_PATH),
-    null,
-    "the edge renders a Response for the client's socket",
+});
+
+Deno.test("migration: what the old path was is GONE from the tree, and the survivors are named", async () => {
+  // THE FOUR FILES BEHIND THE FOUR 404s ABOVE, and non-existence is asserted rather than assumed: a file that
+  // comes back is a route that comes back with it, and this is the assertion that fails first.
+  const gone: readonly (readonly [string, string])[] = [
+    ["relay/worker/remote_assets.json", "the artifact the edge rendered the three documents from"],
+    [
+      "relay/peer/sw.ts",
+      "the service worker's source, whose only registrars were that page and a shell",
+    ],
+    ["relay/worker/assets/d/sw.js", "the served worker script (`SW_ASSET` named it)"],
+    [
+      "client/remote.js",
+      "the remote client's half: the tunnel it held and the worker it registered",
+    ],
+  ];
+  for (const [path, why] of gone) {
+    let there: Deno.FileInfo | null = null;
+    try {
+      there = await Deno.stat(new URL("../" + path, import.meta.url));
+    } catch (err) {
+      assert(err instanceof Deno.errors.NotFound, path + ": " + String(err));
+    }
+    assertEquals(there, null, path + " is back: " + why);
+  }
+  // AND THE SURVIVOR, with the line that proves it is used: `client/panel.js` is loomd's own page's chrome
+  // (`client/` is the ONE page loomd serves at its own door), and it imports the remote half by NAME. The
+  // half that is left is `client/remote.local.js` -- the no-op that used to be the LOCAL BUILD'S SUBSTITUTE
+  // for `client/remote.js` (`tools/page_build.ts`), which is now the only half there is. This is the one
+  // place where the design's own deletion list was read rather than trusted: it names this file as something
+  // the design lets you delete, and a browser at the machine loads it through the page that calls it.
+  const panel = await Deno.readTextFile(new URL("../client/panel.js", import.meta.url));
+  assertStringIncludes(panel, 'from "./remote.local.js"', "panel.js imports a half that is gone");
+  const local = await Deno.readTextFile(new URL("../client/remote.local.js", import.meta.url));
+  assertStringIncludes(local, "export function startRemote", "the local half lost its one export");
+  assertStringIncludes(
+    local,
+    "export function whenCarried",
+    "the local half lost panel.js's other name",
   );
 });
 
-Deno.test("migration: the lease's class has THREE members, each with the consumer that dials it", () => {
-  // THE OWNER'S NARROWED CLASS (`routing.ts` `isClientPath`), written here WITH ITS CONSUMERS, because the
-  // design's sentence about it is about the FUTURE: 'the lease's path class then has ONE shape' once the old
-  // page is retired. Until then the class has three members and two of them belong to that page.
+Deno.test("migration: the lease's class has THREE members, and two of them outlive their dialer", () => {
+  // THE OWNER'S NARROWED CLASS (`routing.ts` `isClientPath`), written here WITH ITS CONSUMERS. Two of the
+  // three named the OLD page, which is gone; the class itself is NOT narrowed here, and that is a decision
+  // rather than an omission: it is an entitlement boundary (what a client LEASE buys at this edge), and
+  // narrowing it is its own change with its own measurement, not a side effect of deleting a page. What this
+  // test does is say which member has no dialer left, so the change that narrows it knows what it is doing.
   const members: readonly (readonly [string, string])[] = [
     [
       PANEL_PATH,
-      "the tunnel the OLD page dials: `client/remote.js` `tunnelUrl` builds /d/<device>/panel - rides with" +
-      " the page",
+      "the tunnel the OLD page dialled (`client/remote.js` `tunnelUrl`) - NO DIALER LEFT, and its 403 is" +
+      " still refused in the same bytes as the survivor's",
     ],
     [
       // THE SHAPE IS A REGEX IN `routing.ts` (`SESSION_SOCKET`, `/^\/a\/[^/]+\/ws$/`) rather than a constant,
       // so the literal here is the shape itself and not a second spelling of it.
       "/a/" + ID + "/ws",
-      "one session's own socket, opened by the OLD page's panel (`client/conversation.js`) - rides with it",
+      "one session's own socket, opened by `client/conversation.js` - which is loomd's own page's code and" +
+      " SURVIVES, but only ever dials it at loomd's door, where no lease is asked for",
     ],
     [CLIENT_SOCKET_PATH, "the NEW page's ONE socket (`relay/peer/client_page.ts`) - the survivor"],
   ];
@@ -168,32 +196,4 @@ Deno.test("migration: the lease's class has THREE members, each with the consume
   for (const path of ["/stop", "/v1/chat", "/upload/x", "/a/" + ID + "/app/viewer/ws"]) {
     assertEquals(isClientPath(path), false, path + " is inside the lease's class");
   }
-});
-
-Deno.test("migration: the OLD path is NOT removable yet, and what would have to change is written here", async () => {
-  // THE THREE THINGS, IN THE ORDER THEY DECIDE IT. Two are in this tree and the third is not, and it is the
-  // third that Phase 5 is really about - so it is written here as a fact rather than left in a report.
-  //
-  // 1. A REAL PERSON'S SESSION THROUGH THE NEW PAGE. Not in the tree: `tests/relay_client_page_test.ts`
-  //    drives the BUILT BYTES with a fake DOM and a real far end, and `relay/worker/phone_check.ts` drives
-  //    the OLD page with a real browser and a real relay. What no rig does yet is a real browser, the real
-  //    edge and a real lease on the new page - 'a fake DOM is not a person' - and until that exists the new
-  //    path is proven to the level of its protocol, not to the level of its use.
-  // 2. THE VOCABULARY. The new client's inventory is four paths and one socket; the page it replaces dials
-  //    many more (REWRITE-PLAN.md carries the triage of the fourteen, and eight of them belong to loomd's
-  //    OWN page, which no phase retires), so 'the old path can go' is also a
-  //    statement about what the new page cannot do yet.
-  // 3. NOTHING LEFT NAMING IT. `client/remote.js` registers SW_PATH and refuses without it (asserted above),
-  //    so the page and the worker are ONE retirement - which is exactly the ruling Phase 4 reached.
-  //
-  // The tree CAN assert the two halves are still both standing, and that is what this does: red the day
-  // somebody retires one of them silently, green for as long as the phase is honestly mid-way.
-  assert(clientAnswer("/") !== null, "the old documents are gone while the new path is not proven");
-  assert(isClientPath(CLIENT_SOCKET_PATH), "the new path's socket left the lease's class");
-  const page = await Deno.stat(CLIENT_PAGE_OUT);
-  assert(page.size > 1000, "the new page is no longer built: " + page.size + " bytes");
-  assert(
-    isClientPath(PANEL_PATH),
-    "the old page's tunnel left the lease's class before the page did",
-  );
 });

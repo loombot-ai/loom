@@ -66,7 +66,7 @@ const DEVICE_ID = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /**
  * IS THIS A ROUTING KEY AT ALL, the floor under an id. Exported because the ONE OTHER READER of the shape
- * (`assets/d/sw.js`, the client's service worker) reads it by the same rule: `/d/<id>/...` names one
+ * TIED TO THE SAME READING: the client's own page at `/client/` names no device either (`remote.ts`
  * device's tunnel, and a segment that could not name a device must not be read as one there either. One
  * rule, two readers, so a loosening of it cannot mean two different things in the same request.
  */
@@ -133,7 +133,7 @@ const SESSION_SOCKET = /^\/a\/[^/]+\/ws$/;
  * WHY THIS SHAPE, because both halves of it are decisions rather than spellings:
  *
  *   - ROOT-ABSOLUTE, UNDER THE CLIENT'S OWN NAME. This is neither a device's path nor loomd's: `/d/<id>/...`
- *     is the tunnel's, `/a/<id>/...` is one session's or one app's, `/__loom/...` is the artifact's files, and
+ *     is the tunnel's, and `/a/<id>/...` is one session's or one app's; the client's own document and its
  *     `/sessions`, `/provider` and `/close` are loomd's own routes. This is the client's channel at the
  *     relay's name, and nothing else is under it.
  *   - NO DEVICE IN IT, which is the half that surprises. The page's own address carries no device either

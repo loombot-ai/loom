@@ -3,10 +3,14 @@
 //     deno run -A relay/worker/new_page_check.ts [--port 8795] [--account-port 8796]
 //                                                 [--loomd-port 7915] [--account <checkout>] [--keep]
 //
-// WHY A FOURTH RIG, and what the one beside it cannot say. `phone_check.ts` drives THE OLD PATH with four
-// real parts -- the committed relay artifact under `wrangler dev`, the REAL account service under a second
-// `wrangler dev`, a REAL loomd, and REAL headless Chrome at 390x844 -- and it loads `/`. This one drives
-// THE NEW PATH: `relay/worker/assets/client/index.html`, the ONE built document, and the question it exists
+// WHY A RIG OF ITS OWN, and what it replaced. `phone_check.ts` drove THE OLD PATH with four real parts --
+// the committed relay artifact under `wrangler dev`, the REAL account service under a second `wrangler dev`,
+// a REAL loomd, and REAL headless Chrome at 390x844 -- and it loaded `/`. THE OLD PATH IS RETIRED (2026-10-17)
+// and that rig went with it: this one has the same four real parts and drives THE NEW PATH, the ONE built
+// document at `/client/`, and the question the design carried as UNMEASURED: ONCE THE PAGE IS NOT PROXIED,
+// WHAT DOES IT STILL NEED A SERVICE WORKER FOR? The answer is 'nothing', and the four things below are
+// observed in a real browser over the real relay, with the negative control making the observation a
+// measurement rather than a demonstration.
 // to answer is the one the design has been carrying as UNMEASURED: ONCE THE PAGE IS NOT PROXIED, WHAT DOES
 // IT STILL NEED A SERVICE WORKER FOR? The expected answer is 'nothing'. This rig's job is that the answer
 // be an ANSWER: the four things below are observed in a real browser over the real relay, and the negative

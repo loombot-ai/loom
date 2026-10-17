@@ -6,9 +6,9 @@
  * one, using the card's own acceptance criteria:
  *
  *   2. `GET /` is the home page out of `landing/dist`;
- *   3. `GET /d/sw.js` is the remote client's service worker, as JavaScript, with `Service-Worker-Allowed: /`
- *      and `no-cache` -- the three headers that only work when the script is served from the origin the page
- *      is on;
+ *   3. the relay segment answers, and `GET /d/sw.js` -- the retired remote client's service worker -- is the
+ *      relay's own 404 in the relay's own words rather than a script (2026-10-17: the page that registered it
+ *      and the worker are one retirement);
  *   4. `POST /device/code` answers 200 with six digits AND a `verification_uri` on THIS origin -- which is the
  *      one-origin claim stated as a fact rather than as a route table: the account built that URL from the
  *      origin it believes it is deployed on, and it named the port a browser typed;
@@ -294,21 +294,17 @@ Deno.test({
       });
 
       await t.step(
-        "criterion 3: GET /d/sw.js is served by the relay, with the three headers",
+        "criterion 3: the relay segment is up, and the retired client path is its OWN 404",
         async () => {
+          // WHAT THIS WAS: `GET /d/sw.js` was the remote client's service worker, as JavaScript, with
+          // `Service-Worker-Allowed: /` and `no-cache` -- the three headers a scope-`/` registration needs.
+          // The page that registered it, and the worker, are one retirement (2026-10-17), so what this
+          // criterion can prove now is the other half of the same fact: the RELAY answers that path, in the
+          // relay's own words, and serves no script there. It is still a fact about the relay segment of
+          // this stack and not about the front router, which is the segment it exists to exercise.
           const answer = await fetch(stack.origin + "/d/sw.js");
-          assertEquals(answer.status, 200);
-          assertEquals(answer.headers.get("content-type"), "text/javascript; charset=utf-8");
-          assertEquals(answer.headers.get("service-worker-allowed"), "/");
-          assertStringIncludes(answer.headers.get("cache-control") ?? "", "no-cache");
-          const source = await answer.text();
-          assert(
-            source.length > 1000,
-            "the service worker is suspiciously small: " + source.length + " bytes",
-          );
-          // AND IT IS THE RELAY'S OWN FILE, not a copy this stack keeps: the same bytes the worker ships.
-          const onDisk = await Deno.readTextFile(REPO + "/relay/worker/assets/d/sw.js");
-          assertEquals(source, onDisk);
+          assertEquals(answer.status, 404);
+          assertStringIncludes(await answer.text(), "this relay routes by device id");
         },
       );
 

@@ -1328,7 +1328,7 @@ Deno.test("web: a page written over another keeps the reader's place, and a refr
 /**
  * **THE SAME PAGE INSIDE THE SHELL'S FRAME: THE READER'S PLACE BELONGS TO THE SHELL'S WINDOW.** The relay
  * does not serve this page as the tab's document: the shell carries it as a same-origin FRAME (relay/peer/
- * main.ts, relay/peer/sw.ts), and in that structure the window the reader scrolls is the PARENT's. Nothing in
+ * main.ts and the service worker it registered, both retired), and in that structure the window the reader scrolls is the PARENT's. Nothing in
  * the frame ever scrolls, so its own scroll event never comes, its innerHeight is the height of the frame
  * rather than the window the reader is looking through, and a scrollTo taken here moves nobody. Read off the
  * frame, "is the reader at the bottom" is a reading of a document with nothing to scroll: it comes out TRUE

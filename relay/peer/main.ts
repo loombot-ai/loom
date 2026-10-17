@@ -503,7 +503,10 @@ function installSocketShim(held: Tunnel, real: typeof WebSocket): void {
 
 // --- the service worker -----------------------------------------------------------------------------
 
-/** Where the worker is served from. `/__loom/` is the relay's own namespace; `_headers` widens its scope to `/`. */
+/** Where the worker WAS served from. `/__loom/` was the relay's own namespace and `_headers` widened its
+ * scope to `/`. THE URL IS ANSWERED BY NOBODY ANY MORE (2026-10-17): the worker went with the remote client
+ * that registered it, and this shell is unreachable besides -- no route serves its document -- so the
+ * registration below is the last thing in the tree that names the path. */
 const WORKER_URL = "/__loom/sw.js";
 
 /** How long a visit waits for the RIGHT worker to control this page before it says it cannot. */

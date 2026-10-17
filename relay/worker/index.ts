@@ -23,7 +23,7 @@
 // is not dialled in is still a valid name with an object behind it; the object is what says "no device
 // here" (503), since the edge cannot know it without asking.
 import { admits } from "../admission.ts";
-import { CLIENT_PAGE_ASSET, CLIENT_PAGE_PATH, clientAnswer, SW_ASSET, SW_PATH } from "./remote.ts";
+import { CLIENT_PAGE_ASSET, CLIENT_PAGE_PATH } from "./remote.ts";
 import { CLIENT_SOCKET_PATH, isClientPath, isDevicePath, isUpgrade, routeOf } from "./routing.ts";
 import {
   clientLeaseOffered,
@@ -47,43 +47,9 @@ const NO_CLIENT_LEASE = "this phone has no client lease for this device";
 // deploy rather than failing at the first connection.
 export { RelayDevice } from "./object.ts";
 
-// THE SERVICE WORKER, OUT OF THE WORKER'S OWN ASSETS DIRECTORY -- one of the TWO files this edge reads
-// through that binding, the other being the client's own document (`clientPage` below).
-//
-// `/d/*` reaches the Worker before the asset layer does (`wrangler.toml` `run_worker_first`), so the one
-// file the edge serves that is neither a document nor a client file is fetched from `env.ASSETS` here.
-//
-// THE TWO HEADERS ARE THE POINT OF THE ROUTE, and neither can be left to `_headers` alone:
-//
-//   - `service-worker-allowed: /` is what lets a script at `/d/sw.js` be registered with SCOPE `/`, which
-//     is the only scope that can see the client's root-absolute paths (`/sessions`, `/provider`) -- the
-//     fact `client/remote.js` records. Without it the browser refuses the registration outright.
-//   - `no-cache` is what makes a new deploy's worker replace the old one: a browser keeps a worker for
-//     weeks, and its own update check must not be answered out of a cache.
-//
-// A RESPONSE THAT IS NOT JAVASCRIPT IS A 503 AND NOT A PAGE: the asset layer's single-page fallback
-// answers a missing file with the SHELL, and a service worker script that is a page is a registration
-// that fails with nothing anywhere saying why.
-async function serviceWorker(request: Request, env: RelayEnv): Promise<Response> {
-  if (env.ASSETS === undefined) {
-    note("refused NO_ASSETS");
-    return refusal(503, "this relay cannot serve its worker script: no assets binding");
-  }
-  const answer = await env.ASSETS.fetch(new Request(new URL(SW_ASSET, request.url)));
-  const type = answer.headers.get("content-type") ?? "";
-  if (answer.status !== 200 || !type.includes("javascript")) {
-    note("refused NOT_AN_ASSET");
-    return refusal(503, "this relay has no worker script at that address");
-  }
-  const headers = new Headers(answer.headers);
-  headers.set("service-worker-allowed", "/");
-  headers.set("cache-control", "no-cache");
-  return new Response(answer.body, { status: 200, headers });
-}
-
 /**
- * THE CLIENT'S OWN DOCUMENT, OUT OF THE SAME ASSET DIRECTORY AND THROUGH THE SAME BINDING AS THE WORKER
- * SCRIPT ABOVE -- and it is a ROUTE because with `run_worker_first` nothing else can be one.
+ * THE CLIENT'S OWN DOCUMENT, OUT OF THE WORKER'S OWN ASSET DIRECTORY AND THROUGH THE `ASSETS` BINDING.
+ * IT IS THE ONLY DOCUMENT THIS EDGE SERVES, and the only asset it reads (see `remote.ts`).
  *
  * WHY THE PATH IS THE DIRECTORY (`/client/`, `remote.ts` `CLIENT_PAGE_PATH`) AND NOT THE FILE NAME.
  * The built document is `relay/worker/assets/client/index.html` (`relay/peer/build.ts` `CLIENT_PAGE_OUT`),
@@ -107,9 +73,10 @@ async function serviceWorker(request: Request, env: RelayEnv): Promise<Response>
  * answer: a visitor who has nothing yet. `routing.ts` `isClientPath` has no member for this path on
  * purpose -- that class is what a client LEASE buys, and this document is bought by nobody.
  *
- * AND IT DOES NOT REPLACE THE ARTIFACT'S THREE. What a window at `/`, `/a/<id>` and `/settings` gets is
- * still `clientAnswer` below, which is the old path; `tests/relay_migration_test.ts` pins both halves
- * while both are alive, and this one by driving the Worker with a binding that answers ONE file.
+ * AND IT REPLACED THE ARTIFACT'S THREE RATHER THAN JOINING THEM. `/`, `/a/<id>` and `/settings` used
+ * to be `clientAnswer` rendering that artifact, and the page they carried needed a service worker this
+ * edge served; ALL OF THAT IS GONE (2026-10-17, and `remote.ts` keeps the argument). What a path that is
+ * none of the above meets now is the URL rule below: this relay routes by device id, and `/` names none.
  */
 async function clientPage(request: Request, env: RelayEnv): Promise<Response> {
   if (env.ASSETS === undefined) {
@@ -123,9 +90,8 @@ async function clientPage(request: Request, env: RelayEnv): Promise<Response> {
     return refusal(503, "this relay has no page at that address");
   }
   const headers = new Headers(answer.headers);
-  // A DOCUMENT IS NEVER IMMUTABLE, the same rule `clientAnswer` gives the edge's other three: this one
-  // inlines the current build's bundle, so a browser must revalidate it rather than keep yesterday's page,
-  // whose socket path and markup may have moved with it.
+  // A DOCUMENT IS NEVER IMMUTABLE: this one inlines the current build's bundle, so a browser must
+  // revalidate it rather than keep yesterday's page, whose socket path and markup may have moved.
   headers.set("cache-control", "no-cache");
   headers.set("x-content-type-options", "nosniff");
   return new Response(answer.body, { status: 200, headers });
@@ -154,7 +120,7 @@ async function clientPage(request: Request, env: RelayEnv): Promise<Response> {
  * AND THE ACTIONS, WHICH HAVE NO ADMISSION HERE AT ALL. The four paths the client's inventory names
  * (`/sessions`, `/provider`, `/a/<id>/rename`, `/close` - five method entries over four paths) never arrive
  * at this edge as URLs, which is why `isClientPath` has no member for them: a non-upgrade at the relay's own
- * name is a 426 unless it is one of the client's documents or its worker script, and a Worker cannot carry
+ * name is a 426 unless it is one of the edge's own paths, and a Worker cannot carry
  * one into the tunnel either - this object is a frame mux and the frames are sealed end to end between the
  * browser and the device. So the client makes each call the way `relay/peer_http.ts` already does: ONE STREAM
  * over this socket, a request head, a body and an answer (`relay/http.ts`). THE LEASE IS THEREFORE PRESENTED
@@ -209,11 +175,6 @@ export function isTopLevelDocument(request: Request): boolean {
 export default {
   async fetch(request: Request, env: RelayEnv): Promise<Response> {
     const url = new URL(request.url);
-    // THE EDGE'S OWN CLIENT FIRST, and BEFORE `routeOf`: `/d/sw.js` has no device in it at all, and the
-    // client's documents and files resolve a device the relay's own rules have no answer for. Nothing
-    // here wakes an object -- that is the whole split: a request for the client costs this Worker a
-    // string out of its own bundle, and the tunnel is a browser's business (`assets/d/sw.js`).
-    if (url.pathname === SW_PATH) return await serviceWorker(request, env);
     // AND THE CLIENT'S OWN DOCUMENT, at the DIRECTORY's URL, and it is up here for the same reasons the
     // two branches around it are: it costs this Worker a file out of its own bundle and wakes no object,
     // and it is PUBLIC -- the document a browser fetches before it holds a lease, the same bytes for every
@@ -223,19 +184,13 @@ export default {
     // device is not in the URL at all. It costs no object either when the lease is no good, which is why it
     // is answered up here rather than below `routeOf`.
     if (url.pathname === CLIENT_SOCKET_PATH) return await clientSocket(request, env);
-    // A TOP-LEVEL NAVIGATION IS THE PHONE'S OWN PAGE, AND THAT PAGE IS THE CLIENT'S DOCUMENT (measured
-    // 2026-10-16, and it is the last of the three things this rig found). `clientAnswer` renders the
-    // artifact's sketch for `/`, `/a/<id>` and `/settings`, and the page that sketch loads (`client/remote.js`,
-    // the remote client) is the window that holds the tunnel and registers this relay's worker.
-    //
-    // THE SHELL AT `relay/worker/assets/index.html` IS NOT THAT PAGE, and serving it to a window is not a
-    // split but a substitution: it is the SUPERSEDED hand-off (`relay/peer/main.ts` says so itself - a frame
-    // around loomd's page, "what relay.loombot.dev/<device> used to serve", and `relay/peer/sw.ts` is the
-    // worker both kinds of page register). Its document carries none of the phone's own markup - measured:
-    // 0 occurrences of `#menu`, `#provbtn`, `#scrim` and `loomRemote` in 149628 bytes - so a window sent there
-    // fails the phone rig's own checks by construction and throws on the first one that touches the page.
-    const answer = clientAnswer(url.pathname);
-    if (answer !== null) return answer;
+    // THE ARTIFACT'S THREE DOCUMENTS USED TO BE ANSWERED HERE, and they are not any more: `/`, `/a/<id>`
+    // and `/settings` were `clientAnswer` rendering `relay/worker/remote_assets.json` into loomd's own
+    // sketch, and the page they carried (`client/remote.js`) held the tunnel and registered the service
+    // worker this edge served. THE PAGE AND THE WORKER WERE ONE RETIREMENT -- the page refuses to start
+    // without the registration -- and they went together, with the artifact and the file map behind them.
+    // What a path that is none of the above meets now is the URL rule below: this relay routes by device
+    // id, and `/` names none.
     const route = routeOf(url);
     if (route === null) {
       note("refused NOT_A_DEVICE_URL");

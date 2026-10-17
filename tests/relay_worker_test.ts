@@ -682,17 +682,16 @@ Deno.test("worker: an ordinary request is refused at the edge and never reaches 
   // THE BARE FORM NAMES A DEVICE AND NO PATH BELOW IT, which is not a shape the router reads
   // (`routing.ts` `routeOf` wants a fourth segment): a 404, and no longer the client's address either.
   assertEquals((await worker.fetch(new Request("https://" + HOST + "/d/" + ID), site)).status, 404);
-  // AND THE CLIENT'S OWN DOCUMENT IS THE EDGE'S, out of its own bundle, AT THE ROOT: answering it costs no
-  // object either, and that is the whole point of the split -- a page is a string the Worker already holds.
-  // THE ROOT IS THE PAGE, which is the whole reason for the host: a session row is a real
-  // `<a href="/a/<id>">`, and on a host whose root belonged to the ACCOUNT it left for the marketing page.
-  for (const path of ["/", "/a/s1", "/settings"]) {
-    const page = await worker.fetch(new Request("https://" + HOST + path), site);
-    assertEquals(page.status, 200, path + ": " + await page.text());
-    assert(
-      (page.headers.get("content-type") ?? "").includes("text/html"),
-      path + " is one of the client's documents",
-    );
+  // AND THE ARTIFACT'S THREE DOCUMENTS ARE NOT THE EDGE'S ANY MORE, NOR IS THE WORKER THEY NEEDED. `/`,
+  // `/a/<id>` and `/settings` were `clientAnswer` rendering `remote_assets.json` until the OLD PATH WAS
+  // RETIRED (2026-10-17): the page they carried held a tunnel and registered the service worker this edge
+  // served, so the page and the worker were one retirement. What answers these paths now is the URL rule at
+  // the end of this test -- this relay routes by device id, and none of them names a device -- and the page
+  // that replaced them is at `/client/`, which reads the asset binding this fake environment does not have
+  // (`tests/relay_migration_test.ts` drives that route with a binding that answers one file).
+  for (const path of ["/", "/a/s1", "/settings", "/__loom/sw.js"]) {
+    const gone = await worker.fetch(new Request("https://" + HOST + path), site);
+    assertEquals(gone.status, 404, path + ": " + await gone.text());
   }
   assertEquals(namespace.asked, [], "a page must not wake an object");
   assertEquals(namespace.asked, []);
@@ -1084,7 +1083,7 @@ Deno.test("worker: every other path wants a CLIENT lease, and a device key is no
  * what admits a socket is a rule rather than a coincidence only when a test says so. The design said as much
  * itself (§5 Phase 1 of docs/pairing-account-binding-and-the-client-channel.md: "nothing in this document
  * should be read as saying the second reading already works"), and the two rigs that pinned the check before
- * today - `relay/worker/edge_check.ts` and this file's own panel-path matrix - dial the PANEL path only.
+ * today - this file's own panel-path matrix, and `relay/peer/dev_check.ts` against real workerd - dial the PANEL path only.
  *
  * THE PATH HALF IS NOW A DECISION AND NOT A READING (owner, 2026-10-17). MEASURED, the edge was admitting
  * EVERY path below a device on a client lease - `/stop` included - because it read a credential and no path.
