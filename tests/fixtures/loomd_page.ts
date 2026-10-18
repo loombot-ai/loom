@@ -663,7 +663,7 @@ export function runPage(
         Promise.resolve(
           url.endsWith("/apps")
             ? { ok: true, apps: opts.apps ?? [] }
-            : url === "/sessions" && opts.workspaces
+            : url === "/apis/sessions" && opts.workspaces
             ? opts.workspaces
             : { ok: true, workspaces: [] },
         ),

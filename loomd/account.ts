@@ -411,7 +411,7 @@ export async function deviceFlow(opts: {
  * THE SERVICE SAYS THE SESSION IS FOR**. The account is in the answer already (`POST /device/token` carries
  * it beside the token), and it is carried out of these two functions rather than dropped because the moment a
  * machine learns who it belongs to is the moment it is bound - and there is nowhere else it can learn it from
- * without asking again: the credential is offline, and `GET /devices` wants a browser's session, which a
+ * without asking again: the credential is offline, and `GET /apis/devices` wants a browser's session, which a
  * machine does not have. `account` is absent only if a service does not say.
  */
 export interface DeviceLogin {
@@ -554,7 +554,7 @@ export async function renewLease(opts: {
 }
 
 /**
- * **TELL THE ACCOUNT THIS MACHINE IS LEAVING** - `POST /devices/<id>/revoke`, the one revocation switch the
+ * **TELL THE ACCOUNT THIS MACHINE IS LEAVING** - `POST /apis/devices/<id>/revoke`, the one revocation switch the
  * service has (`account` `flow.ts` `revokeMachine`). It is BEST EFFORT, and the answer is a REASON rather
  * than an exception: a machine that has decided to forget its session must not stay signed in because the
  * account service was unreachable, and the caller prints this line instead of propagating it.
@@ -574,7 +574,7 @@ export async function revokeSelf(opts: {
   const doFetch = opts.fetch ?? fetch;
   try {
     const answer = await doFetch(
-      opts.account.origin + "/devices/" + opts.account.deviceId + "/revoke",
+      opts.account.origin + "/apis/devices/" + opts.account.deviceId + "/revoke",
       {
         method: "POST",
         headers: {

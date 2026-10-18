@@ -34,11 +34,11 @@ const PANEL_BOOT = "var PANEL_BOOT = null;";
  *
  * **Why a page needs this at all.** A panel row is a real `<a href="/a/<id>">` — deliberately, so cmd-click,
  * middle-click and bookmarking work — so clicking one is a full document load. `#wslist` is empty in the
- * markup, and until 2026-09-25 the panel only appeared when `refreshPanel`'s `await fetch('/sessions')`
+ * markup, and until 2026-09-25 the panel only appeared when `refreshPanel`'s `await fetch('/apis/sessions')`
  * came back: for that round trip you were looking at an empty sidebar with just the "new session" button,
  * which is the flash, and the lag, Xiaohu reported. The poll is unchanged; it no longer owns the first paint.
  *
- * ONE PROJECTION, not two: the caller passes `registry.list()`, which is byte for byte what `GET /sessions`
+ * ONE PROJECTION, not two: the caller passes `registry.list()`, which is byte for byte what `GET /apis/sessions`
  * answers, so the embedded value and the polled value cannot disagree. Nothing is exposed that this browser
  * was not already about to be sent one round trip later.
  *
@@ -69,7 +69,7 @@ function scriptSafeJson(value: unknown): string {
 const PROVIDER_BOOT = "var PROVIDER_BOOT = null;";
 
 /**
- * A page with the model's state ALREADY IN IT: the same projection `GET /provider` answers with
+ * A page with the model's state ALREADY IN IT: the same projection `GET /apis/provider` answers with
  * (`provider_api.ts` `state()`), written in by `loomd/page_assets.ts` `servedPage` before the bytes leave.
  *
  * **Why the empty state has to be here rather than fetched.** The control's label IS the state - 'add model'

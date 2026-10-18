@@ -87,10 +87,10 @@ export function startRemote() {}
  *
  * **THE HOOK MUST NOT FIRE, and that is not a placeholder** - it is the behaviour that was there before this
  * file existed, and the reason is in `panel.js` `provLoad`: on a page with no embedded provider state it
- * calls `whenCarried(provRefresh)`, so a hook that RAN would ask `GET /provider` on a machine that has
+ * calls `whenCarried(provRefresh)`, so a hook that RAN would ask `GET /apis/provider` on a machine that has
  * already answered - the exact defect of 2026-10-15 ("the control said add model on a machine that HAS a
  * model, and nothing ever asked"). Measured 2026-10-17: I first wrote `fn()` here, and six tests caught it
- * by naming the extra `/provider` request. The function stays because the PAGE calls it; it does nothing
+ * by naming the extra `/apis/provider` request. The function stays because the PAGE calls it; it does nothing
  * because this home has nothing to wait for.
  */
 export function whenCarried() {}

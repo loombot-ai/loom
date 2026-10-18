@@ -533,7 +533,7 @@ export const CLIENT_WS = "/client/ws";
  * design refuses that (§1.6's worked example).
  */
 export const CLIENT_EVENT_SESSIONS = "sessions";
-/** The config changed — `GET /provider` is the snapshot that answers it. */
+/** The config changed — `GET /apis/provider` is the snapshot that answers it. */
 export const CLIENT_EVENT_PROVIDER = "provider";
 
 export function serveRegistry(
@@ -559,7 +559,7 @@ export function serveRegistry(
      */
     prod?: boolean;
     /**
-     * The teardown `POST /close` runs. `main` passes the SAME function its SIGINT/SIGTERM listener calls
+     * The teardown `POST /apis/close` runs. `main` passes the SAME function its SIGINT/SIGTERM listener calls
      * (`loomd/serve.ts`), so a close and a Ctrl-C cannot drift into two shutdowns.
      */
     close?: () => void | Promise<void>;
@@ -742,7 +742,7 @@ export function serveRegistry(
   };
 
   /**
-   * **THE HALF OF A BIND THAT OUTLIVES THE REQUEST.** `POST /account/bind` hands the browser to the
+   * **THE HALF OF A BIND THAT OUTLIVES THE REQUEST.** `POST /apis/account/bind` hands the browser to the
    * account service and ANSWERS; this runs behind that answer, waiting for somebody to approve the six
    * digits - up to ten minutes of waiting, which is why the request cannot do it (`pollDeviceToken`).
    *
@@ -1080,7 +1080,7 @@ export function serveRegistry(
       return new Response("malformed percent-escape in the path", { status: 400 });
     }
 
-    // **THE PEER, READ ONCE PER REQUEST.** ONE route turns on it now: `/instance`, which answers loopback
+    // **THE PEER, READ ONCE PER REQUEST.** ONE route turns on it now: `/apis/instance`, which answers loopback
     // only, because the question it answers (which scope holds this port) is one only a local process asks.
     // `info.remoteAddr` is the SOCKET's answer, so no header can forge it - and on a transport with no
     // address there is nothing to judge, so the empty string fails every loopback test, which is the
@@ -1203,7 +1203,7 @@ export function serveRegistry(
     // invitation to present something.
     // **WHAT THIS LOOMD CAN DO** — the one route that must answer ACROSS THE NETWORK.
     //
-    // THE CONTRAST WITH `/instance` BELOW IS THE WHOLE ARGUMENT FOR HAVING BOTH: that one answers LOOPBACK
+    // THE CONTRAST WITH `/apis/instance` BELOW IS THE WHOLE ARGUMENT FOR HAVING BOTH: that one answers LOOPBACK
     // ONLY and 404s for anyone else, because a directory path is this machine's business; this one is the
     // opposite, because the caller that needs it holds NO COOKIE and may never hold one — a loomd too old to
     // bind must still be readable.
@@ -1213,7 +1213,7 @@ export function serveRegistry(
     // machine, and the one that used to do it went with the old path; the route is not dead for that —
     // `loomd/version.ts` is the contract the next edge-served client tests itself against.
     // `loomd/version.ts` carries the rest: why names and not version numbers, and what each name promises.
-    if (path === "/version" && req.method === "GET") {
+    if (path === "/apis/version" && req.method === "GET") {
       return Response.json({ protocol: PROTOCOL, capabilities: [...CAPABILITIES] });
     }
 
@@ -1227,7 +1227,7 @@ export function serveRegistry(
     // `servedPage` still hands `pageSlots` the same two values for the document a browser HERE gets, with
     // `onRelay` saying whether the reader is a phone (`account_line.ts`, and the page route below).
 
-    if (path === "/instance" && req.method === "GET") {
+    if (path === "/apis/instance" && req.method === "GET") {
       if (!isLoopback(peer)) return new Response("not found", { status: 404 });
       return Response.json({ loomd: true, scope });
     }
@@ -1275,7 +1275,7 @@ export function serveRegistry(
     // the whole argument — and the credential comparisons below still decide WHICH socket this is.
     //
     // **THE ROUTES ABOVE IT** are the ones that must answer a caller holding nothing at all: the pairing
-    // page and its three exchanges, then `/version`, `/instance`, `/theme.css` and
+    // page and its three exchanges, then `/apis/version`, `/apis/instance`, `/theme.css` and
     // `/favicon.ico`. Each says why in its own comment, and none of them is a socket, a session or a stop.
     //
     // **THE NAME CHECK, BEFORE THE CREDENTIAL, and cheap on purpose**: no HMAC is computed for a request
@@ -1409,8 +1409,8 @@ export function serveRegistry(
     // two events, each one a nudge whose consequence is readable from the snapshot beside it.
     //
     //   {"event":"sessions"}   the list moved — one opened, closed, was renamed, or a row's status changed.
-    //                          The snapshot is `GET /sessions`.
-    //   {"event":"provider"}   the model configuration changed. The snapshot is `GET /provider`.
+    //                          The snapshot is `GET /apis/sessions`.
+    //   {"event":"provider"}   the model configuration changed. The snapshot is `GET /apis/provider`.
     //
     // AND NOTHING ELSE, IN EITHER DIRECTION. Down: no event carries state, for the reason above. Up: this
     // socket takes no message at all — a client's ACTIONS are requests with an answer, carried as streams
@@ -1500,13 +1500,13 @@ export function serveRegistry(
       });
     }
 
-    // **`POST /close` — THE DEV-ONLY CLOSE**, and the first route after the guard: everything above it is
+    // **`POST /apis/close` — THE DEV-ONLY CLOSE**, and the first route after the guard: everything above it is
     // the way in, and this is the way out.
     //
     // **AND IT IS THE CLIENT'S FOURTH PATH, WHICH IS A DECISION RATHER THAN AN OVERSIGHT** (relay rewrite,
     // Phase 2, 2026-10-17): the route KEEPS the meaning it has here — the machine's loomd goes away — because
     // a path that cannot name a session cannot be about one, and what put it in the client's inventory is the
-    // close button the OLD page already has (`client/panel.js`: `POST /close`, no body). The client's own page
+    // close button the OLD page already has (`client/panel.js`: `POST /apis/close`, no body). The client's own page
     // draws no control for it at all (Phase 1b: the list, the model, and opening a session, and nothing more),
     // and this paragraph exists so the next reader stops re-deriving the route's meaning from a prose summary
     // that calls the same path "closing a session".
@@ -1524,7 +1524,7 @@ export function serveRegistry(
     // SCHEDULED, NOT AWAITED: that function ends in `Deno.exit(0)`, so awaiting it here would end the
     // process before this response left the socket. It runs on the next task, and the exit comes only
     // after the cascade has settled — hundreds of milliseconds of writing after this body is on its way.
-    if (closeable && path === "/close" && req.method === "POST") {
+    if (closeable && path === "/apis/close" && req.method === "POST") {
       setTimeout(() => void opts.close?.(), 0);
       return Response.json({ closing: true });
     }
@@ -1533,17 +1533,17 @@ export function serveRegistry(
     // MACHINE rather than about one session, and all of them behind the guard above (saving a model is not
     // something an unauthenticated caller gets to do, and the state names paths and a variable NAME).
     // Everything they enforce lives in `provider_api.ts`: a save ends in a live call, and a delete takes the
-    // file's default with it when the default named what went. The sixth - `POST /provider/key` - was deleted
+    // file's default with it when the default named what went. The sixth - `POST /apis/provider/key` - was deleted
     // on 2026-10-17: it had no caller anywhere in the tree (see `provider_api.ts`'s header).
     //
     // THE LIST IS SPELLED OUT, so A NEW ROUTE THERE IS DEAD UNTIL IT IS NAMED HERE - measured 2026-10-05, when
-    // `/provider/delete` answered 404 from this file while `provider_api.ts` was serving it happily.
+    // `/apis/provider/delete` answered 404 from this file while `provider_api.ts` was serving it happily.
     //
     // HERE, and not in a page's own route: the panel is ONE caller of them, and a second surface (a CLI, an
     // app) can be another, which is what "page-agnostic so the surface can move later" bought.
     if (
-      path === "/provider" || path === "/provider/delete" ||
-      path === "/provider/default" || path === "/provider/verify"
+      path === "/apis/provider" || path === "/apis/provider/delete" ||
+      path === "/apis/provider/default" || path === "/apis/provider/verify"
     ) {
       const answered = await provider(req, url);
       if (answered) return compressResponse(req, answered);
@@ -1556,7 +1556,10 @@ export function serveRegistry(
     //
     // THE LIST IS SPELLED OUT HERE TOO, like the model's, so a route added in that module is dead until it is
     // named — the failure that file's own comment records happening once already.
-    if (path === "/devices" || path === "/devices/revoke" || path === "/devices/revoke-all") {
+    if (
+      path === "/apis/devices" || path === "/apis/devices/revoke" ||
+      path === "/apis/devices/revoke-all"
+    ) {
       const answered = await devicePanel(req, url);
       if (answered) return compressResponse(req, answered);
     }
@@ -1570,7 +1573,7 @@ export function serveRegistry(
     // (docs/remote-access.md 7.4d) - and a bind offered to a caller with no session would add this machine to
     // an account on a stranger's behalf. Unbind is the same argument backwards, and it is why THAT one is
     // guarded too: the act that makes an account let go of a machine is not one to hand a stranger either.
-    if (path === "/account/bind" && req.method === "POST") {
+    if (path === "/apis/account/bind" && req.method === "POST") {
       // ALREADY SIGNED IN IS A 303 AND NOTHING ELSE. Asking for a second code would redeem it into a SECOND
       // device row for one machine, and the list a phone reads would then say this machine is attached twice.
       if (await readAccount({ home: found, origin: accountsAt }) !== null) return seeOther("/");
@@ -1609,8 +1612,8 @@ export function serveRegistry(
       return seeOther(code.verificationUri + "?user_code=" + encodeURIComponent(code.userCode));
     }
 
-    if (path === "/account/unbind" && req.method === "POST") {
-      // ① THE ACCOUNT IS TOLD FIRST, AND THIS TIME ITS ANSWER IS THE ANSWER. `POST /devices/<id>/revoke` is
+    if (path === "/apis/account/unbind" && req.method === "POST") {
+      // ① THE ACCOUNT IS TOLD FIRST, AND THIS TIME ITS ANSWER IS THE ANSWER. `POST /apis/devices/<id>/revoke` is
       // the one revocation switch the service has, and it takes a MACHINE'S OWN device session as well as the
       // account's cookie (`account` `flow.ts` `revokeMachine`): a device session may revoke exactly the
       // device it is for and nothing else, which is precisely "unbind this machine". Read in that service's
@@ -1661,11 +1664,11 @@ export function serveRegistry(
     // for it.
 
     // THE SESSIONS, as JSON — the panel's poll, and what the panel's first paint is embedded from.
-    if (path === "/sessions" && req.method === "GET") {
+    if (path === "/apis/sessions" && req.method === "GET") {
       return Response.json(registry.list());
     }
 
-    // NEW SESSION: POST /sessions with {text} — THE FIRST REQUEST, which creates the session and names it.
+    // NEW SESSION: POST /apis/sessions with {text} — THE FIRST REQUEST, which creates the session and names it.
     //
     // **NO PATH IN THE BODY**, and that is the whole of "the boundary is the loomd workdir": every session
     // works in the directory loomd was started in, so there is nothing to ask for and nothing to confine per
@@ -1684,7 +1687,7 @@ export function serveRegistry(
     // over. It is stored rather than left to be derived at read time because a queued message is not in the
     // live transcript for a tick, and a row reading "(unnamed)" for a second after you pressed send is
     // exactly the flicker that would cause.
-    if (path === "/sessions" && req.method === "POST") {
+    if (path === "/apis/sessions" && req.method === "POST") {
       let body: unknown;
       try {
         body = await req.json();
@@ -2244,7 +2247,7 @@ export function serveRegistry(
         onRelay: viaRelay(req, relay.tunnelMark),
         // THE MODEL'S FIRST PAINT, embedded beside the panel's: the settings sheet opens ITSELF when
         // nothing is configured, because the empty state has to be visible without hunting - including on a
-        // page whose script has not run yet. ONE projection (`provider.state()`), the same one GET /provider
+        // page whose script has not run yet. ONE projection (`provider.state()`), the same one GET /apis/provider
         // answers with, so the boot value and the polled value cannot disagree.
         provider: provider.state(),
         closeable,
@@ -2278,7 +2281,7 @@ export function serveRegistry(
       } catch { /* see above: the socket reports it */ }
       // EMBEDDED, so the panel is painted by the load rather than by the poll: switching sessions is a
       // full document load (every row is a real anchor), and this page used to show an empty sidebar until
-      // `GET /sessions` came back. `registry.list()` is that route's own projection, after the start above,
+      // `GET /apis/sessions` came back. `registry.list()` is that route's own projection, after the start above,
       // so the first paint is already in the order the poll will confirm.
       return page("session");
     }

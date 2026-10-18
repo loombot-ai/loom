@@ -1522,7 +1522,7 @@ Deno.test("page: a page that asked and then went quiet is left alone - a hidden 
     await rig.everySecond();
     rig.land();
     assertEquals(
-      await rig.ask("/sessions", ""),
+      await rig.ask("/apis/sessions", ""),
       200,
       "the page's script is running: it asks for something",
     );

@@ -7,7 +7,7 @@
 // place a person starts a session, rather than leaving it to be discovered afterwards by being surprised.
 //
 // **AND THE SESSION IS LAZY**: it does not exist until the first request, so this page has NO ID and no row.
-// The box below is the whole page: you type, you send, `POST /sessions` creates the session WITH that text as
+// The box below is the whole page: you type, you send, `POST /apis/sessions` creates the session WITH that text as
 // its first request (which is also its name), and you land on `/a/<id>`. Two tabs left open here make two
 // sessions, which is acceptable — the alternative is the row with nothing said in it that lazy creation
 // exists to not have.

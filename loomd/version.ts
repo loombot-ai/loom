@@ -8,7 +8,7 @@
  * call themselves v3. A NAME is what a client can actually test for: "I need `devices.revoke`".
  *
  * THE NAMES ARE BEHAVIOURS, NOT URLS. A route can be renamed, split or served by a different handler and the
- * behaviour is the same; a name pinned to `/devices/revoke` would force this list to change for a reason no
+ * behaviour is the same; a name pinned to `/apis/devices/revoke` would force this list to change for a reason no
  * client cares about. Every name below is justified by calls the SHIPPED client already makes (measured
  * 2026-10-13 by grep over `client/`), so the list describes today rather than an intention.
  *
@@ -35,13 +35,13 @@ export const CAPABILITIES: readonly string[] = [
   "account.bind",
   // An embedded app can be reached and its own assets served (`/app/*`, `client/pages/*.js`).
   "apps.embedded",
-  // A turn can be sent to a session and read back as it streams (`/sessions`, `/ws`, `client/conversation.js`).
+  // A turn can be sent to a session and read back as it streams (`/apis/sessions`, `/ws`, `client/conversation.js`).
   "chat.turn",
   // The devices on this machine's account can be listed and revoked (`/devices*`, the settings page).
   "devices.list",
   // A file can be uploaded and a page shown (`uploadUrl()`, `/shown/…`, `client/conversation.js`).
   "files.share",
-  // The panel the browser is looking at can be closed from inside it (`/close`, `client/panel.js`).
+  // The panel the browser is looking at can be closed from inside it (`/apis/close`, `client/panel.js`).
   "panel.close",
   // Provider entries can be read, saved, defaulted and deleted (`/provider*`, the settings page).
   "settings.provider",

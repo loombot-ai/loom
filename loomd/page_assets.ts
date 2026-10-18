@@ -252,7 +252,7 @@ export interface ServeOptions {
   rows: unknown;
   /** `provider.state()`: the model control's first paint. */
   provider: unknown;
-  /** True when this loomd has the dev-only `/close`, so the dev-only script stays. */
+  /** True when this loomd has the dev-only `/apis/close`, so the dev-only script stays. */
   closeable: boolean;
   /** The directory the home page names; the one request value that lives in the markup. */
   workdir?: string;

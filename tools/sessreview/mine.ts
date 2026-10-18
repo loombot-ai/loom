@@ -188,7 +188,7 @@ function coverage(files: FileRec[]) {
     const meta = f.path.match(/^(.*\/sessions\/loomd\/run-[^/]+)\/meta\.json$/);
     if (meta) loomdMeta.add(meta[1]);
   }
-  const loomdSub = [...dirs].filter((d) => d.includes("/sessions/loomd/"));
+  const loomdSub = [...dirs].filter((d) => d.includes("/apis/sessions/loomd/"));
   return {
     subAgentFolders: dirs.size,
     subAgentTraced: traced.size,

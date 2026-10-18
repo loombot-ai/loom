@@ -135,7 +135,7 @@ function replies(c: Ctx, id: string): string {
 
 Deno.test("provider api: the state offers the protocols the factory dispatches on, and the empty state", async () => {
   await withServer(async (c) => {
-    const state = (await c.req("/provider")).json as Record<string, unknown>;
+    const state = (await c.req("/apis/provider")).json as Record<string, unknown>;
     assertEquals(state.ok, true);
     // THE PROTOCOLS COME FROM THE SERVER, not from a list the page carries, and they are the OFFERED ones -
     // not every protocol an entry may hold (2026-10-05: `PROVIDER_OFFERED_PROTOCOLS`). `scripted` is deliberately
@@ -267,10 +267,10 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
     assert(!page.body.includes('id="pairbox"'), "and a session page carries none of it");
 
     // THE PANEL WORKS: the session list is answered, empty.
-    assertEquals(await c.req("/sessions"), { status: 200, body: "[]", json: [] });
+    assertEquals(await c.req("/apis/sessions"), { status: 200, body: "[]", json: [] });
 
     // AND A SESSION REFUSES, with the way out in its words - this is the whole of milestone 2's second half.
-    const started = await c.req("/sessions", { text: "hello?" });
+    const started = await c.req("/apis/sessions", { text: "hello?" });
     assertEquals(started.status, 400, started.body);
     const reason = String((started.json as { reason?: string }).reason ?? "");
     assertStringIncludes(reason, "no model is configured");
@@ -282,7 +282,7 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
     assertStringIncludes(reason, "open /settings, press 'add model'");
     assertStringIncludes(reason, "with no restart");
     // THE ROW IS NOT LEFT BEHIND: a creation that could not start an agent is a row with nothing in it.
-    assertEquals(await c.req("/sessions"), { status: 200, body: "[]", json: [] });
+    assertEquals(await c.req("/apis/sessions"), { status: 200, body: "[]", json: [] });
     // AND A BOOKMARK STILL RENDERS: a page for a session that cannot run is still a page.
     assertEquals((await c.req("/a/whatever")).status, 200);
   });
@@ -294,7 +294,7 @@ Deno.test("provider api: a save reaches the NEXT session with no restart, and a 
   await withServer(async (c) => {
     // A SAVE, THROUGH THE PAGE'S OWN DOOR. The word is `verified`, not `saved` - the last step of a write is
     // a minimal live call, and the scripted first step is what it answers with.
-    const saved = await c.req("/provider", { protocol: "scripted", model: a });
+    const saved = await c.req("/apis/provider", { protocol: "scripted", model: a });
     assertEquals(saved.status, 200, saved.body);
     const answer = saved.json as { status?: string; saved?: boolean; said?: string; spec?: string };
     assertEquals(answer.saved, true);
@@ -313,7 +313,7 @@ Deno.test("provider api: a save reaches the NEXT session with no restart, and a 
 
     // **AND A SAVE NOW CHANGES NOTHING ABOUT SESSION ONE.** Its options were resolved when it was created;
     // `sessionOptionsFor` answers every later question - including the greeting's - from the same string.
-    const second = await c.req("/provider", { protocol: "scripted", model: b });
+    const second = await c.req("/apis/provider", { protocol: "scripted", model: b });
     assertEquals(second.status, 200, second.body);
     assertEquals((second.json as { spec?: string }).spec, "scripted:" + b);
     assertStringIncludes(replies(c, one.sess.id), "scripted:" + a);
@@ -346,13 +346,13 @@ Deno.test("provider api: a STOPPED session resolves the model afresh; a running 
   const a = await script("a.json", [{ final: "A-ONE" }]);
   const b = await script("b.json", [{ final: "B-ONE" }]);
   await withServer(async (c) => {
-    await c.req("/provider", { protocol: "scripted", model: a });
+    await c.req("/apis/provider", { protocol: "scripted", model: a });
     const one = c.reg.create();
     if (!one.ok) throw new Error(one.reason);
     await c.reg.open(one.sess.id);
     assertStringIncludes(replies(c, one.sess.id), "scripted:" + a);
 
-    const second = await c.req("/provider", { protocol: "scripted", model: b });
+    const second = await c.req("/apis/provider", { protocol: "scripted", model: b });
     assertEquals(second.status, 200, second.body);
     // RUNNING: nothing about it moves (the rule the test above measures on the greeting, re-stated here so
     // that the pair of rules is in one place).
@@ -401,7 +401,7 @@ Deno.test("provider api: the key is a NAME — in no response, in no page, in no
   Deno.env.set(VAR, SECRET);
   try {
     await withServer(async (c) => {
-      const saved = await c.req("/provider", { protocol: "scripted", model: a, keyEnv: VAR });
+      const saved = await c.req("/apis/provider", { protocol: "scripted", model: a, keyEnv: VAR });
       assertEquals(saved.status, 200, saved.body);
       assert(
         !saved.body.includes(SECRET),
@@ -409,7 +409,7 @@ Deno.test("provider api: the key is a NAME — in no response, in no page, in no
       );
 
       // THE STATE SAYS SET, AND WHERE, AND WHICH VARIABLE - and never the value.
-      const state = await c.req("/provider");
+      const state = await c.req("/apis/provider");
       assert(!state.body.includes(SECRET), "the state response carries the key");
       const key = (state.json as {
         key: { set: boolean; source: string; varName?: string; where: string };
@@ -456,14 +456,14 @@ Deno.test("provider api: the key is ASKED FOR WHERE IT LIVES — the state says 
   const VAR = "LOOM_PROVIDER_PAGE_TEST_KEY";
   try {
     await withServer(async (c) => {
-      const saved = await c.req("/provider", { protocol: "scripted", model: a, keyEnv: VAR });
+      const saved = await c.req("/apis/provider", { protocol: "scripted", model: a, keyEnv: VAR });
       assertEquals(saved.status, 200, saved.body);
 
       // THE VARIABLE IS NOT SET YET, and the state says exactly that much: not set, AND THE NAME it would
       // read - which is the sentence the page puts under the box. There is no second source to fall back on
       // any more (Xiaohu, 2026-10-05), so this is not 'the environment beats the file': it is the only
       // source, unset, said out loud.
-      let state = (await c.req("/provider")).json as Record<string, unknown>;
+      let state = (await c.req("/apis/provider")).json as Record<string, unknown>;
       let key = state.key as { set: boolean; source: string; varName?: string };
       assertEquals(key.set, false);
       assertEquals(key.source, "none");
@@ -472,7 +472,7 @@ Deno.test("provider api: the key is ASKED FOR WHERE IT LIVES — the state says 
       // NOW THE VARIABLE THE ENTRY NAMES IS SET: it resolves, and the page is TOLD which source answered
       // rather than left to guess why a key does or does not work.
       Deno.env.set(VAR, "from-the-environment");
-      state = (await c.req("/provider")).json as Record<string, unknown>;
+      state = (await c.req("/apis/provider")).json as Record<string, unknown>;
       key = state.key as { set: boolean; source: string; varName?: string };
       assertEquals(key.source, "env");
       assertEquals(key.set, true);
@@ -518,7 +518,7 @@ Deno.test("provider api: an entry that names NO variable reads the ADAPTER own, 
       }, { home: c.home });
       // NOTHING SET: the entry names no variable, so the ADAPTER'S own is what would be read - AND IT IS NAMED,
       // before it is set, because that name is what a person has to export.
-      let state = (await c.req("/provider")).json as Record<string, unknown>;
+      let state = (await c.req("/apis/provider")).json as Record<string, unknown>;
       let key = state.key as { source: string; set: boolean; varName?: string };
       assertEquals(key.source, "none");
       assertEquals(key.set, false);
@@ -530,7 +530,7 @@ Deno.test("provider api: an entry that names NO variable reads the ADAPTER own, 
 
       Deno.env.set(VAR, "sk-in-the-environment");
       try {
-        state = (await c.req("/provider")).json as Record<string, unknown>;
+        state = (await c.req("/apis/provider")).json as Record<string, unknown>;
         key = state.key as { source: string; set: boolean; varName?: string };
         assertEquals(key.source, "adapter", "with no variable named, the adapter's own answers");
         assertEquals(key.set, true);
@@ -562,20 +562,20 @@ Deno.test("provider api: a MALFORMED config keeps loomd serving, with a warning 
     await Deno.writeTextFile(path, broken);
 
     // THE STATE ANSWERS ANYWAY, and says what is wrong with which file.
-    const state = await c.req("/provider");
+    const state = await c.req("/apis/provider");
     assertEquals(state.status, 200);
     assertStringIncludes(String((state.json as { warning?: string }).warning), path);
     assertStringIncludes(String((state.json as { warning?: string }).warning), "nope");
     // THE PAGE, and the panel: still served, still working.
     assertEquals((await c.req("/")).status, 200);
-    assertEquals(await c.req("/sessions"), { status: 200, body: "[]", json: [] });
+    assertEquals(await c.req("/apis/sessions"), { status: 200, body: "[]", json: [] });
     // A SESSION SAYS WHY IT CANNOT START, and names the file.
-    const started = await c.req("/sessions", { text: "hello?" });
+    const started = await c.req("/apis/sessions", { text: "hello?" });
     assertEquals(started.status, 400);
     assertStringIncludes(String((started.json as { reason?: string }).reason), path);
     // AND A SAVE IS REFUSED with the same words: a read-modify-write over a file nobody can parse is how a
     // hand edit gets silently deleted.
-    const save = await c.req("/provider", { protocol: "scripted", model: "/tmp/x.json" });
+    const save = await c.req("/apis/provider", { protocol: "scripted", model: "/tmp/x.json" });
     assertEquals(save.status, 400);
     assertStringIncludes(String((save.json as { reason?: string }).reason), path);
     assertEquals(await Deno.readTextFile(path), broken, "the refused save touched the file");
@@ -955,7 +955,11 @@ Deno.test("panel: nothing configured SENDS the page to /settings; a configured m
   await until("the confirm to land", () => confirms.length === 1, () => JSON.stringify(confirms), {
     timeoutMs: 5000,
   });
-  assertEquals(confirms, ["/provider"], "one GET, and the same answer the bytes were served with");
+  assertEquals(
+    confirms,
+    ["/apis/provider"],
+    "one GET, and the same answer the bytes were served with",
+  );
 
   // AND A MACHINE THAT IS ALREADY SET UP IS NOT SENT ANYWHERE: no navigation, no confirm, and the list is what
   // the sidebar is holding.
@@ -1112,12 +1116,16 @@ Deno.test("panel: bedrock shows DIAGNOSTICS instead of the key box, and a save i
   panel.drawProvider(CONFIGURED_STATE);
   rig.byId.get("provmodel")!.value = "deepseek-ai/DeepSeek-V3";
   typeInto(rig, "provenv", "MY_OWN_KEY_VAR");
-  answers["/provider"] = { ok: true, saved: true, status: "verified", said: "ACK" };
+  answers["/apis/provider"] = { ok: true, saved: true, status: "verified", said: "ACK" };
   rig.byId.get("provsave")!.onclick!();
   await until("the one write to land", () => calls.length >= 1, () => JSON.stringify(calls), {
     timeoutMs: 5000,
   });
-  assertEquals(calls.map((x) => x.url), ["/provider"], "one request, and no key write of its own");
+  assertEquals(
+    calls.map((x) => x.url),
+    ["/apis/provider"],
+    "one request, and no key write of its own",
+  );
   assertEquals(
     (JSON.parse(calls[0].body!) as { keyEnv?: string }).keyEnv,
     "MY_OWN_KEY_VAR",
@@ -1141,7 +1149,7 @@ Deno.test("provider api: the state LISTS what the file already saves, and the li
   await withServer(async (c) => {
     // NOTHING SAVED: an EMPTY LIST, not a missing field, because the sheet draws a dropdown from it either
     // way and a missing field would be a page that cannot tell empty from absent.
-    const none = (await c.req("/provider")).json as Record<string, unknown>;
+    const none = (await c.req("/apis/provider")).json as Record<string, unknown>;
     assertEquals(none.saved, []);
 
     // TWO ENTRIES, one of them naming the variable its key lives in, written straight to the file: the API's
@@ -1163,7 +1171,7 @@ Deno.test("provider api: the state LISTS what the file already saves, and the li
     // THE VALUE EXISTS IN THIS PROCESS while the answer is read, which is what makes the assertion below a
     // real one rather than a search for a string nobody ever wrote.
     Deno.env.set("LOOM_PROVIDER_PAGE_TEST_KEY", SECRET);
-    const state = (await c.req("/provider")).json as Record<string, unknown>;
+    const state = (await c.req("/apis/provider")).json as Record<string, unknown>;
     const saved = state.saved as Record<string, unknown>[];
     // NAME ORDER, and **THE MODEL IS THE ENTRY'S OWN** (2026-10-05): `local`'s row shows the model stored on
     // the entry and NOT the `legacy-model` the file's spec still names, and `work` holds no model at all, so
@@ -1577,7 +1585,7 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
     () => rig.byId.get("provmsg")!.textContent,
     { timeoutMs: 5000 },
   );
-  assertEquals(calls[0].url, "/provider/default");
+  assertEquals(calls[0].url, "/apis/provider/default");
   assertEquals(JSON.parse(calls[0].body!), { name: "mine" });
   // AND THE ANSWER MOVED THE MARK AND THE CONTROL, with no reload: the state comes back in that response.
   assertEquals(rig.byId.get("provlist")!.children.map((r) => r.className), [
@@ -1644,7 +1652,7 @@ Deno.test("provider api: the state carries the five PROTOCOLS, and each protocol
   // its adapter calls and the variable it reads a key from. Both are the adapter's own numbers, and this test
   // pins them so the form cannot drift from the code that runs the session.
   await withServer(async (c) => {
-    const state = (await c.req("/provider")).json as {
+    const state = (await c.req("/apis/provider")).json as {
       protocols: string[];
       protocolDefaults: Record<string, { baseUrl?: string; keyEnv?: string }>;
       services: Record<string, { label: string; baseUrl: string; keyEnv: string }[]>;
@@ -1845,7 +1853,7 @@ Deno.test("panel + api: a PROTOCOL SWITCH then Save writes no endpoint or variab
   // here; what a new session runs on does not change with it.
   await withServer(async (c) => {
     // A service-speaking entry, written the way the page writes one: protocol `openai` at its own endpoint.
-    const first = await c.req("/provider", {
+    const first = await c.req("/apis/provider", {
       name: "local",
       protocol: "openai",
       model: "deepseek-ai/DeepSeek-V3",
@@ -1854,7 +1862,7 @@ Deno.test("panel + api: a PROTOCOL SWITCH then Save writes no endpoint or variab
       setDefault: true,
     });
     assertEquals(first.status, 200, first.body);
-    const state = (await c.req("/provider")).json as unknown;
+    const state = (await c.req("/apis/provider")).json as unknown;
 
     // THE FORM, drawn from that state: the person presses 'anthropic' and types a model for it.
     const rig = providerDom();
@@ -1904,7 +1912,7 @@ Deno.test("panel + api: a PROTOCOL SWITCH then Save writes no endpoint or variab
     assertEquals(body.setDefault, false, "an EDIT says the running model must not move");
 
     // AND THE FILE, read back: no leftover endpoint, no leftover variable name, no leftover model.
-    const sent = await c.req("/provider", body);
+    const sent = await c.req("/apis/provider", body);
     assertEquals(sent.status, 200, sent.body);
     const file = readConfig({ home: c.home });
     assertEquals(
@@ -1942,7 +1950,7 @@ Deno.test("provider api: choosing a SAVED provider and saving MOVES the default,
         two: { protocol: "scripted", model: b },
       },
     }, { home: c.home });
-    const before = (await c.req("/provider")).json as {
+    const before = (await c.req("/apis/provider")).json as {
       saved: { name: string; model: string }[];
       running: { spec: string; source: string };
     };
@@ -1953,7 +1961,7 @@ Deno.test("provider api: choosing a SAVED provider and saving MOVES the default,
     assertEquals(before.saved.map((s) => [s.name, s.model]), [["one", a], ["two", b]]);
 
     // WHAT THE PAGE SENDS after picking `two` and pressing Save.
-    const picked = await c.req("/provider", {
+    const picked = await c.req("/apis/provider", {
       name: "two",
       protocol: "scripted",
       model: b,
@@ -1962,7 +1970,7 @@ Deno.test("provider api: choosing a SAVED provider and saving MOVES the default,
       setDefault: true,
     });
     assertEquals(picked.status, 200, picked.body);
-    const after = (await c.req("/provider")).json as {
+    const after = (await c.req("/apis/provider")).json as {
       running: { spec: string };
     };
     // AND NO source: where the spec came from is not a question a loomd can be in two minds about any more
@@ -2042,7 +2050,11 @@ Deno.test("panel: the key is ONE box and one line — set and where from, or whi
   await until("the save to land", () => calls.length >= 1, () => JSON.stringify(calls), {
     timeoutMs: 5000,
   });
-  assertEquals(calls.map((x) => x.url), ["/provider"], "one save, and no key write of its own");
+  assertEquals(
+    calls.map((x) => x.url),
+    ["/apis/provider"],
+    "one save, and no key write of its own",
+  );
   assertEquals(
     (JSON.parse(calls[0].body!) as { keyEnv?: string }).keyEnv,
     "MY_OWN_KEY_VAR",
@@ -2076,7 +2088,7 @@ Deno.test("panel + api: TWO configurations COEXIST — the file holds two entrie
     const rig = providerDom();
     const panel = runPanel(rig, wire);
     // THE SHEET AS THE SERVER SERVES IT WITH NOTHING CONFIGURED: the form, and nothing to list.
-    panel.drawProvider((await c.req("/provider")).json);
+    panel.drawProvider((await c.req("/apis/provider")).json);
     assertEquals(rig.byId.get("provlistwrap")!.hidden, true, "there is nothing to list yet");
     assertEquals(rig.byId.get("provform")!.hidden, false, "so the form is what is up");
 
@@ -2181,7 +2193,7 @@ Deno.test("panel + api: a PROTOCOL that OWNS an endpoint and a variable names bo
         json: () => Promise.resolve({ ok: true, status: "verified", said: "ACK" }),
       });
     });
-    panel.drawProvider((await c.req("/provider")).json);
+    panel.drawProvider((await c.req("/apis/provider")).json);
 
     // PRESSING IT NAMES THE TWO THINGS THE PROTOCOL OWNS, and writes neither: the endpoint an empty box means, and
     // the variable its adapter reads a key from.
@@ -2207,7 +2219,7 @@ Deno.test("panel + api: a PROTOCOL that OWNS an endpoint and a variable names bo
     );
 
     // AND THE FILE: ONE entry, carrying neither the endpoint nor the variable - the protocol already means both.
-    const sent = await c.req("/provider", body);
+    const sent = await c.req("/apis/provider", body);
     assertEquals(sent.status, 200, sent.body);
     const file = readConfig({ home: c.home });
     assertEquals(file.providers["claude-sonnet-4-5"], {
@@ -2222,7 +2234,7 @@ Deno.test("panel + api: a PROTOCOL that OWNS an endpoint and a variable names bo
 
     // **AND THE BUTTON THAT WROTE IT IS THE ONE MARKED WHEN IT COMES BACK**: the entry's own protocol is a fact the
     // form reads out of the file, so a round trip through a save cannot change what is chosen.
-    panel.drawProvider((await c.req("/provider")).json);
+    panel.drawProvider((await c.req("/apis/provider")).json);
     const on = () =>
       rig.byId.get("provprotocols")!.children.filter((k) => k.className.includes("on")).map((k) =>
         k.textContent
@@ -2320,7 +2332,7 @@ Deno.test("panel + api: delete removes ONE entry and leaves the others, and take
         return agreed;
       },
     });
-    panel.drawProvider((await c.req("/provider")).json);
+    panel.drawProvider((await c.req("/apis/provider")).json);
     assertEquals(rig.byId.get("provlist")!.children.length, 2);
 
     // **A REFUSED CONFIRMATION DOES NOTHING AT ALL** (Xiaohu, 2026-10-05: 'DELETE ASKS FIRST' - destructive, and
@@ -2447,7 +2459,7 @@ Deno.test("panel + api: edit changes an entry IN PLACE and LEAVES WHAT RUNS ALON
     const panel = runPanel(rig, wire);
     const rows = () =>
       rig.byId.get("provlist")!.children.map((r) => [r.getAttribute("data-name"), r.className]);
-    panel.drawProvider((await c.req("/provider")).json);
+    panel.drawProvider((await c.req("/apis/provider")).json);
     assertEquals(rows(), [["one", "provrow inuse"], ["two", "provrow"]]);
 
     // (A) IN PLACE, AND THE DEFAULT STAYS PUT.
@@ -2478,7 +2490,7 @@ Deno.test("panel + api: edit changes an entry IN PLACE and LEAVES WHAT RUNS ALON
     );
 
     // (B) RENAMING AN ENTRY THAT IS NOT RUNNING: two entries afterwards, and the default untouched.
-    panel.drawProvider((await c.req("/provider")).json);
+    panel.drawProvider((await c.req("/apis/provider")).json);
     findButton(rig.byId.get("provlist")!.children[1], "edit")!.onclick!();
     typeInto(rig, "provname", "two-renamed");
     await panel.provSave();
@@ -2501,7 +2513,7 @@ Deno.test("panel + api: edit changes an entry IN PLACE and LEAVES WHAT RUNS ALON
     assertEquals(rows(), [["one", "provrow inuse"], ["two-renamed", "provrow"]]);
 
     // (C) RENAMING THE RUNNING ONE: the default follows, or it would name what is about to be removed.
-    panel.drawProvider((await c.req("/provider")).json);
+    panel.drawProvider((await c.req("/apis/provider")).json);
     findButton(rig.byId.get("provlist")!.children[0], "edit")!.onclick!();
     assertEquals(rig.byId.get("provname")!.value, "one");
     typeInto(rig, "provname", "one-renamed");
@@ -2569,7 +2581,7 @@ Deno.test("panel: the form is CLOSED until a verb opens it — and CANCEL abando
       focused.push("provname");
     };
     const panel = runPanel(rig, wire);
-    panel.drawProvider((await c.req("/provider")).json);
+    panel.drawProvider((await c.req("/apis/provider")).json);
 
     // (a) ON ARRIVAL: the list and 'add model'. No editor, and none of its verbs.
     assertEquals(
@@ -2633,7 +2645,7 @@ Deno.test("panel: the form is CLOSED until a verb opens it — and CANCEL abando
   });
 });
 
-Deno.test("provider api: POST /provider/default POINTS the default and answers AT ONCE, with no live call", async () => {
+Deno.test("provider api: POST /apis/provider/default POINTS the default and answers AT ONCE, with no live call", async () => {
   // **WHY THIS ROUTE EXISTS** (Xiaohu, 2026-10-05): 'use this' used to travel through POST /provider, which
   // ends in a live call - so picking a row whose endpoint was unreachable left the sheet on 'making X the model'
   // for the ADAPTER'S TIMEOUT, measured at 20.5s against an address nothing answers. A default is a POINTER: the
@@ -2649,7 +2661,7 @@ Deno.test("provider api: POST /provider/default POINTS the default and answers A
       },
     }, { home: c.home });
     const t0 = Date.now();
-    const out = await c.req("/provider/default", { name: "two" });
+    const out = await c.req("/apis/provider/default", { name: "two" });
     const ms = Date.now() - t0;
     assertEquals(out.status, 200, out.body);
     const body = out.json as { ok?: boolean; defaulted?: string; spec?: string };
@@ -2665,7 +2677,7 @@ Deno.test("provider api: POST /provider/default POINTS the default and answers A
 
     // **AND IT REFUSES THE TWO THINGS A POINTER CANNOT MEAN**: a name that is not in the file, and an entry that
     // remembers no model - 'name:' is not a model, and a session pointed at it would fail at its first turn.
-    const missing = await c.req("/provider/default", { name: "nope" });
+    const missing = await c.req("/apis/provider/default", { name: "nope" });
     assertEquals(missing.status, 400);
     assertStringIncludes(missing.body, "no provider named");
     writeConfig({
@@ -2675,7 +2687,7 @@ Deno.test("provider api: POST /provider/default POINTS the default and answers A
         bare: { protocol: "openai", baseUrl: dead },
       },
     }, { home: c.home });
-    const bare = await c.req("/provider/default", { name: "bare" });
+    const bare = await c.req("/apis/provider/default", { name: "bare" });
     assertEquals(bare.status, 400);
     assertStringIncludes(bare.body, "no model is saved");
     assertEquals(
@@ -2704,7 +2716,7 @@ Deno.test("panel + api: the settings page SHOWS and EDITS the model window, and 
     };
     const rig = providerDom();
     const panel = runPanel(rig, wire);
-    panel.drawProvider((await c.req("/provider")).json);
+    panel.drawProvider((await c.req("/apis/provider")).json);
     // THE DEFAULTS ARE STATED, and the window's number is the SERVER's - the page has no copy of 200000 to
     // drift from the constant a session actually applies.
     // (the empty string is the assertion's own trap: a placeholder the page never wrote reads as absent, and
@@ -2793,7 +2805,7 @@ Deno.test("provider api: the WRITER stores the endpoint as baseUrl - including w
   // WRITER's half: the only key this route writes is `baseUrl`, and a request that names the endpoint the old
   // way is UNDERSTOOD rather than dropped.
   await withServer(async (c) => {
-    const asked = await c.req("/provider", {
+    const asked = await c.req("/apis/provider", {
       name: "legacy",
       protocol: "openai",
       model: "qwen3",
@@ -2812,7 +2824,7 @@ Deno.test("provider api: the WRITER stores the endpoint as baseUrl - including w
     // name:model@url spec and the layer stores the form it wants for a file whose entry carries both (measured
     // 2026-10-05: it stores the NAME). So this asserts the fact that matters here - the entry that runs is the
     // one that was just written - rather than a spelling another module owns.
-    const state = (await c.req("/provider")).json as { running?: { spec?: string } | null };
+    const state = (await c.req("/apis/provider")).json as { running?: { spec?: string } | null };
     assertStringIncludes(
       String(state.running?.spec ?? ""),
       "legacy",
@@ -2897,7 +2909,7 @@ Deno.test("session model: the choice is stored beside the conversation, moves no
       },
       { home: c.home },
     );
-    const made = await c.req("/sessions", { text: "which model am I on" });
+    const made = await c.req("/apis/sessions", { text: "which model am I on" });
     assertEquals(made.status, 200, made.body);
     const id = String((made.json as { id?: string }).id);
     const started = c.reg.model(id);
@@ -2954,7 +2966,7 @@ Deno.test("session model: a spec that cannot resolve comes back as the resolver 
       { default: "big", providers: { big: { protocol: "scripted", model: big } } },
       { home: c.home },
     );
-    const made = await c.req("/sessions", { text: "no model for you" });
+    const made = await c.req("/apis/sessions", { text: "no model for you" });
     const id = String((made.json as { id?: string }).id);
     const bad = await c.req("/a/" + id + "/model", { spec: "gone" });
     assertEquals(bad.status, 400, bad.body);
@@ -3003,7 +3015,11 @@ Deno.test("provider api: VERIFY checks the entry the FORM is showing, not the mo
     const before = await Deno.readTextFile(file);
 
     // (1) A SAVED ENTRY. The machine runs 'one'; the form is open on 'two'.
-    const saved = await c.req("/provider/verify", { name: "two", protocol: "scripted", model: b });
+    const saved = await c.req("/apis/provider/verify", {
+      name: "two",
+      protocol: "scripted",
+      model: b,
+    });
     assertEquals(
       (saved.json as { spec?: string }).spec,
       "two:" + b,
@@ -3018,7 +3034,7 @@ Deno.test("provider api: VERIFY checks the entry the FORM is showing, not the mo
 
     // (2) A SAVED ENTRY WITH AN UNSAVED EDIT. The file holds b, the form shows c, and the FORM WINS: verifying
     // the stored copy under a form that says something else would be the same lie in a new place.
-    const edited = await c.req("/provider/verify", {
+    const edited = await c.req("/apis/provider/verify", {
       name: "two",
       protocol: "scripted",
       model: cScript,
@@ -3036,7 +3052,7 @@ Deno.test("provider api: VERIFY checks the entry the FORM is showing, not the mo
     );
 
     // (3) AN ENTRY THAT IS NOT SAVED AT ALL: its fields exist nowhere but in the form.
-    const fresh = await c.req("/provider/verify", {
+    const fresh = await c.req("/apis/provider/verify", {
       name: "three",
       protocol: "scripted",
       model: cScript,
@@ -3050,7 +3066,7 @@ Deno.test("provider api: VERIFY checks the entry the FORM is showing, not the mo
 
     // (4) AN EMPTY NAME BOX IS NOT A REFUSAL - 'check these fields before I name it' is a real thing to do -
     // and the protocol is then what a spec can begin with.
-    const anon = await c.req("/provider/verify", { protocol: "scripted", model: cScript });
+    const anon = await c.req("/apis/provider/verify", { protocol: "scripted", model: cScript });
     assertEquals((anon.json as { spec?: string }).spec, "scripted:" + cScript);
     assertEquals((anon.json as { said?: string }).said, "C-ONE");
 
@@ -3061,13 +3077,13 @@ Deno.test("provider api: VERIFY checks the entry the FORM is showing, not the mo
 
     // (5) THE DOOR THAT WAS ALREADY OPEN: no form means 'what would a new session run on'. An EMPTY OBJECT is
     // not a form either, so a caller that sends one is answered the way it was before this changed.
-    const nothing = await c.req("/provider/verify", {});
+    const nothing = await c.req("/apis/provider/verify", {});
     assertEquals((nothing.json as { said?: string }).said, "A-ONE");
     assertEquals((nothing.json as { spec?: string }).spec, "one:" + a);
 
     // (6) A FORM THAT SHOWS NO MODEL IS REFUSED RATHER THAN GUESSED AT, in the save's own words: verifying an
     // entry with no model as something else would be exactly the mistake this round is about.
-    const noModel = await c.req("/provider/verify", {
+    const noModel = await c.req("/apis/provider/verify", {
       name: "two",
       protocol: "scripted",
       model: "",
@@ -3089,7 +3105,7 @@ Deno.test("provider api: a bedrock entry in the form is answered by the CHAIN CH
       default: "one",
       providers: { one: { protocol: "scripted", model: a } },
     }, { home: c.home });
-    const got = await c.req("/provider/verify", {
+    const got = await c.req("/apis/provider/verify", {
       name: "aws",
       protocol: "bedrock",
       model: "us.anthropic.claude-haiku-4-5",
@@ -3129,7 +3145,7 @@ Deno.test("provider api: verify on an entry that is NOT SAVED calls the FORM's e
       }, { home: c.home });
       const before = await Deno.readTextFile(configPath(c.home)!);
 
-      const got = await c.req("/provider/verify", {
+      const got = await c.req("/apis/provider/verify", {
         name: "two",
         protocol: "openai",
         model: "model-two",
@@ -3194,7 +3210,7 @@ Deno.test("provider api: verify keeps the KEY rules — a missing key refuses, a
       // may not make that call to prove a sentence - so there the same entry gets a DEAD LOOPBACK endpoint,
       // and what is asserted either way is the half that always holds: it is not 'verified', it says why, and
       // no key is in the answer.
-      const missing = await c.req("/provider/verify", {
+      const missing = await c.req("/apis/provider/verify", {
         name: "two",
         protocol: "anthropic",
         model: "claude-x",
@@ -3214,7 +3230,7 @@ Deno.test("provider api: verify keeps the KEY rules — a missing key refuses, a
 
       // (b) THE PROVIDER THAT ECHOES THE KEY BACK. The entry's keyEnv names the variable holding the secret,
       // so the value really does travel - and the sentence that comes back may not carry it.
-      const scrubbed = await c.req("/provider/verify", {
+      const scrubbed = await c.req("/apis/provider/verify", {
         name: "two",
         protocol: "openai",
         model: "m",
@@ -3279,7 +3295,7 @@ Deno.test("panel + api: the verify button reports WHAT THE FORM SHOWS, and names
         });
       const rig = providerDom();
       const panel = runPanel(rig, wire);
-      panel.drawProvider((await c.req("/provider")).json);
+      panel.drawProvider((await c.req("/apis/provider")).json);
       const verifyButton = rig.byId.get("provverify")!;
       assert(verifyButton.onclick !== undefined, "the button carries no handler at all");
 
@@ -3351,11 +3367,11 @@ Deno.test("panel + api: the verify button reports WHAT THE FORM SHOWS, and names
 Deno.test("provider api: the route that named a key variable is GONE, and its siblings are not", async () => {
   await withServer(async (c) => {
     // THE OWNER'S RULING OF 2026-10-17, kept as a test because this is the kind of deletion that creeps
-    // back: `POST /provider/key` named the environment variable a key lives in, and NOTHING in the tree
+    // back: `POST /apis/provider/key` named the environment variable a key lives in, and NOTHING in the tree
     // called it - its only mentions were this list's own absence, `routes.ts`'s allow-list and its handler.
     // The rule the ruling rests on: a route with no caller today is deleted and added back when a caller
     // exists, because 'a route that nothing calls is not a seam, it is a surface with nobody looking at it'.
-    const posted = await c.req("/provider/key", { name: "one", keyEnv: "SOME_API_KEY" });
+    const posted = await c.req("/apis/provider/key", { name: "one", keyEnv: "SOME_API_KEY" });
     assertEquals(
       posted.status,
       404,
@@ -3365,20 +3381,20 @@ Deno.test("provider api: the route that named a key variable is GONE, and its si
     // module still knows answers a wrong method with its own 405; a deleted path has no method at all, so
     // the deletion cannot be undone by somebody sending the verb it used to take.
     assertEquals(
-      (await c.req("/provider/key")).status,
+      (await c.req("/apis/provider/key")).status,
       404,
       "not a 405: the path left the surface",
     );
     assertEquals(
-      (await c.req("/provider/delete")).status,
+      (await c.req("/apis/provider/delete")).status,
       405,
       "a sibling that STAYED answers a wrong method, which is what makes the 404 above mean something",
     );
     // AND THE REST STILL ANSWER, because the allow-list in `routes.ts` is spelled out and a deletion in it
     // is how a route dies silently (the failure that file's own comment records happening once already).
-    assertEquals((await c.req("/provider")).status, 200);
+    assertEquals((await c.req("/apis/provider")).status, 200);
     assertEquals(
-      (await c.req("/provider/verify", {})).status,
+      (await c.req("/apis/provider/verify", {})).status,
       400,
       "still reachable, refusing its own way",
     );

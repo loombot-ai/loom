@@ -376,7 +376,9 @@ Deno.test("panel: a press aimed at the NEXT row's trigger belongs to that trigge
       status: 200,
       json: () =>
         Promise.resolve(
-          path === "/sessions" ? ROWS : { ok: true, archived: "/Users/x/work/api/deleted-1.jsonl" },
+          path === "/apis/sessions"
+            ? ROWS
+            : { ok: true, archived: "/Users/x/work/api/deleted-1.jsonl" },
         ),
     });
   };
@@ -721,7 +723,7 @@ Deno.test("new session: the page starts one WITH the first request, and says why
       });
       return Promise.resolve({
         status: 200,
-        json: () => Promise.resolve(url === "/sessions" ? answer : []),
+        json: () => Promise.resolve(url === "/apis/sessions" ? answer : []),
       });
     };
     const location = { href: "" };
@@ -818,7 +820,7 @@ Deno.test("new session: the page starts one WITH the first request, and says why
 function runHome(
   opts: {
     store?: Map<string, string>;
-    /** What POST /sessions answers; the default starts a session. */
+    /** What POST /apis/sessions answers; the default starts a session. */
     answer?: unknown;
   } = {},
 ) {
@@ -846,7 +848,7 @@ function runHome(
     });
     return Promise.resolve({
       status: 200,
-      json: () => Promise.resolve(url === "/sessions" ? answer : []),
+      json: () => Promise.resolve(url === "/apis/sessions" ? answer : []),
     });
   };
   const location = { pathname: "/", href: "" };
@@ -1733,7 +1735,7 @@ Deno.test("panel: every lifecycle verb has a control, and activating it does the
     // that closed nothing would look identical to a stop that worked.
     await c.reg.open(c.ws.id);
     const p = panelAgainst(c.base, c.cookie);
-    const rows = await (await fetch(c.base + "/sessions", { headers: { cookie: c.cookie } }))
+    const rows = await (await fetch(c.base + "/apis/sessions", { headers: { cookie: c.cookie } }))
       .json();
     p.drawPanel(rows, c.ws.id);
     const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
@@ -2063,7 +2065,7 @@ Deno.test("panel: stopping grays its own control, and goes back to the picker on
 // ---------------------------------------------------------------------------------------------------
 // THE FIRST PAINT. A panel row is a real anchor, so clicking one is a full document load, and until
 // 2026-09-25 the new page's `#wslist` was empty in the served markup: the panel appeared only when
-// `refreshPanel`'s `await fetch('/sessions')` came back. That is the flash — and, on a slow answer, the
+// `refreshPanel`'s `await fetch('/apis/sessions')` came back. That is the flash — and, on a slow answer, the
 // empty sidebar with nothing but the "open workspace" button — that Xiaohu reported while switching
 // workspaces. The server now writes the rows into the page (`panelBootLine`, loomd/page_boot.ts).
 //
@@ -2734,7 +2736,7 @@ Deno.test("panel: TWO sessions may share a NAME, and everything still works", as
     const SHARED = "fix the flaky test";
     const made: string[] = [];
     for (let i = 0; i < 2; i++) {
-      const res = await fetch(c.base + "/sessions", {
+      const res = await fetch(c.base + "/apis/sessions", {
         method: "POST",
         headers: { "content-type": "application/json", cookie: c.cookie },
         body: JSON.stringify({ text: SHARED }),
@@ -2930,7 +2932,7 @@ Deno.test("panel: a 401 signs the device back in, and NEVER moves the page", asy
   const rig = expiredCookie({
     stored: { key: pair.privateKey, id: "dev-1" },
     answers: (path) => {
-      if (path === "/sessions") return { status: ++polls === 1 ? 401 : 200, value: ROWS };
+      if (path === "/apis/sessions") return { status: ++polls === 1 ? 401 : 200, value: ROWS };
       if (path === "/pairing/challenge") return { status: 200, value: { nonce: "bm9uY2U" } };
       if (path === "/pairing/session") return { status: 200, value: { next: "/settings" } };
       throw new Error("unexpected call: " + path);
@@ -2945,7 +2947,7 @@ Deno.test("panel: a 401 signs the device back in, and NEVER moves the page", asy
   );
   assertEquals(
     rig.calls,
-    ["/sessions", "/pairing/challenge", "/pairing/session", "/sessions"],
+    ["/apis/sessions", "/pairing/challenge", "/pairing/session", "/apis/sessions"],
     "the 401 is answered by signing back in and repeating the request",
   );
   assertEquals(
@@ -2964,7 +2966,7 @@ Deno.test("panel: a renewal that worked leaves the poll running, and the next ti
   const rig = expiredCookie({
     stored: { key: pair.privateKey, id: "dev-1" },
     answers: (path) => {
-      if (path === "/sessions") return { status: ++polls === 1 ? 401 : 200, value: ROWS };
+      if (path === "/apis/sessions") return { status: ++polls === 1 ? 401 : 200, value: ROWS };
       if (path === "/pairing/challenge") return { status: 200, value: { nonce: "bm9uY2U" } };
       if (path === "/pairing/session") return { status: 200, value: { next: "/settings" } };
       throw new Error("unexpected call: " + path);
@@ -2982,7 +2984,7 @@ Deno.test("panel: a renewal that worked leaves the poll running, and the next ti
     before + 1,
     "the next tick is an ordinary poll: " + rig.calls.join(" "),
   );
-  assertEquals(rig.calls[rig.calls.length - 1], "/sessions");
+  assertEquals(rig.calls[rig.calls.length - 1], "/apis/sessions");
   assertEquals(rig.location.href, "", "and it still moved nothing");
 });
 
@@ -2995,7 +2997,7 @@ Deno.test("panel: the page leaves for the door only when nothing here can sign b
   const refused = expiredCookie({
     stored: { key: pair.privateKey, id: "dev-1" },
     answers: (path) => {
-      if (path === "/sessions") return { status: 401, value: null };
+      if (path === "/apis/sessions") return { status: 401, value: null };
       if (path === "/pairing/challenge") {
         return { status: 401, value: { error: "That code was not accepted." } };
       }
@@ -3006,7 +3008,7 @@ Deno.test("panel: the page leaves for the door only when nothing here can sign b
   await refused.refreshPanel(null);
   assertEquals(
     refused.calls,
-    ["/sessions", "/pairing/challenge"],
+    ["/apis/sessions", "/pairing/challenge"],
     "the device was tried, and the refusal is where it stopped",
   );
   assertEquals(
@@ -3021,12 +3023,16 @@ Deno.test("panel: the page leaves for the door only when nothing here can sign b
   const bare = expiredCookie({
     stored: null,
     answers: (path) => {
-      if (path === "/sessions") return { status: 401, value: null };
+      if (path === "/apis/sessions") return { status: 401, value: null };
       throw new Error("unexpected call: " + path);
     },
   });
   await bare.refreshPanel(null);
-  assertEquals(bare.calls, ["/sessions"], "nothing was attempted: there is nothing to sign with");
+  assertEquals(
+    bare.calls,
+    ["/apis/sessions"],
+    "nothing was attempted: there is nothing to sign with",
+  );
   assertEquals(
     bare.location.href,
     "/pairing?next=%2Fsettings",
@@ -3050,7 +3056,7 @@ Deno.test("panel: the page leaves for the door only when nothing here can sign b
  * A REAL server over a REAL config file, wired the way `main` wires it.
  *
  * A HOME of its own for two reasons, and both matter to this button: the picker candidates come from
- * GET /provider - the SAME source the settings page draws its list from, read on the server, never out of
+ * GET /apis/provider - the SAME source the settings page draws its list from, read on the server, never out of
  * the config file by the page - and the save is validated against the same file a start resolves through.
  */
 async function withModelPanel(

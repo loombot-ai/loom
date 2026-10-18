@@ -291,12 +291,12 @@ Deno.test("serve: one torn conversation file costs nothing — every page answer
     );
     await Deno.mkdir(join(tornFile, ".."), { recursive: true });
     await Deno.writeTextFile(tornFile, '{"role":"us');
-    for (const path of ["/", `/a/${fine.id}`, `/a/${torn.id}`, "/sessions"]) {
+    for (const path of ["/", `/a/${fine.id}`, `/a/${torn.id}`, "/apis/sessions"]) {
       const res = await authedFetch(`http://${base}${path}`, SCOPE);
       const body = await res.text();
       assertEquals(res.status, 200, `${path} answered ${res.status}: ${body.slice(0, 200)}`);
     }
-    const rows = await (await authedFetch(`http://${base}/sessions`, SCOPE)).json() as {
+    const rows = await (await authedFetch(`http://${base}/apis/sessions`, SCOPE)).json() as {
       id: string;
       title: string;
     }[];

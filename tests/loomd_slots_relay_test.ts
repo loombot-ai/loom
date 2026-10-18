@@ -13,7 +13,7 @@
  * WHAT SURVIVES, AND WHAT THIS TEST PINS. The DOCUMENT route: loomd's own page is served to a browser at the
  * machine and - through the tunnel - to a phone, and `onRelay` still decides which branch of the account line
  * that reader gets. That is the measurement the old route test was built around (MEASURED 2026-10-16: /slots
- * answered BYTE-IDENTICAL markup with and without the mark, both carrying `action="/account/unbind"`, while
+ * answered BYTE-IDENTICAL markup with and without the mark, both carrying `action="/apis/account/unbind"`, while
  * `GET /` correctly did not), and it is the half that was RIGHT all along.
  *
  * THIS IS A ROUTE TEST, NOT A UNIT TEST, for the reason it always was: the unit half - that `servedPage` and
@@ -164,7 +164,7 @@ Deno.test("slots: the ROUTE is gone, and the document route still tells a phone 
     );
     assertStringIncludes(phone.body, BOUND_TO, "and which account it is bound to");
     assert(
-      !phone.body.includes('action="/account/unbind"'),
+      !phone.body.includes('action="/apis/account/unbind"'),
       "A PHONE IS NOT OFFERED UNBIND, on its own document as it was not on the edge's copy: it holds neither",
     );
     assert(
@@ -175,7 +175,7 @@ Deno.test("slots: the ROUTE is gone, and the document route still tells a phone 
     // which is a different bug and would be invisible to the assertions above.
     assertStringIncludes(
       local.body,
-      'action="/account/unbind"',
+      'action="/apis/account/unbind"',
       "a browser AT the machine keeps the one control that changes this machine's binding",
     );
     assertStringIncludes(

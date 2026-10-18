@@ -11,20 +11,20 @@
 // THE FIVE ROUTES, and 'page-agnostic, so the surface can move later' is why they are shaped around the
 // machine rather than around a form:
 //
-//   GET  /provider         the state: the protocols, the services, the resolved spec, and the key as
+//   GET  /apis/provider         the state: the protocols, the services, the resolved spec, and the key as
 //                          SET / NOT SET with the variable's name and where it resolved from
-//   POST /provider         write the config: an entry, and the default spec it makes
-//   POST /provider/default POINT the default at an entry that is already saved, and answer AT ONCE
-//   POST /provider/delete  remove an entry, and the default with it when the default names it
-//   POST /provider/verify  the minimal live call, on demand
+//   POST /apis/provider         write the config: an entry, and the default spec it makes
+//   POST /apis/provider/default POINT the default at an entry that is already saved, and answer AT ONCE
+//   POST /apis/provider/delete  remove an entry, and the default with it when the default names it
+//   POST /apis/provider/verify  the minimal live call, on demand
 //
-// **AND A SIXTH ROUTE WAS DELETED ON 2026-10-17** - `POST /provider/key`, which named the environment
+// **AND A SIXTH ROUTE WAS DELETED ON 2026-10-17** - `POST /apis/provider/key`, which named the environment
 // variable a key lives in. Nothing in the tree called it: its only mentions were this list, `routes.ts`'s
 // allow-list and its own handler here, and the reader it was written for is the client page the relay
 // rewrite builds. The owner's ruling for a route with no caller today: delete it, and add it back when a
 // caller exists - 'a route that nothing calls is not a seam, it is a surface with nobody looking at it'.
 //
-// TWO OF THEM DELIBERATELY END IN NO LIVE CALL: /provider/delete and /provider/default. Removing an entry
+// TWO OF THEM DELIBERATELY END IN NO LIVE CALL: /apis/provider/delete and /apis/provider/default. Removing an entry
 // changes nothing to verify, and POINTING the default at an entry is a pointer write - the entry is untouched,
 // and it was verified when it was saved. That second one matters to a person: 'make this the model' used to
 // travel through POST /provider, so it spent the ADAPTER'S TIMEOUT (~20s against an address nothing answers,
@@ -532,7 +532,7 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
   }
 
   // -------------------------------------------------------------------------------------------------
-  // POST /provider - the config: an entry, and the default spec it makes
+  // POST /apis/provider - the config: an entry, and the default spec it makes
   // -------------------------------------------------------------------------------------------------
   async function save(req: Request): Promise<Response> {
     const body = await jsonBody(req);
@@ -614,7 +614,7 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
     entry.model = model;
     // **THE KEY IS NOT WRITTEN THROUGH THIS DOOR, AND AN EXISTING ONE SURVIVES IT** (it came in with
     // `existing` above). Nothing here writes key material and there is no route that would: `POST
-    // /provider/key` was deleted on 2026-10-17 (see the header), so a save writes a NAME and a spec and
+    // /apis/provider/key` was deleted on 2026-10-17 (see the header), so a save writes a NAME and a spec and
     // there is nowhere in loomd a key VALUE could arrive.
     config.providers[name] = entry;
     // **THE DEFAULT MOVES ONLY WHEN THIS SAVE IS MAKING AN ENTRY THE RUNNING ONE** (Xiaohu, 2026-10-05):
@@ -638,7 +638,7 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
     return saved(check, file, await answer(check, entryOf(check, config) ?? entry));
   }
 
-  // POST /provider/verify - the call both writes end with, on its own
+  // POST /apis/provider/verify - the call both writes end with, on its own
   // -------------------------------------------------------------------------------------------------
   /**
    * **THE BUTTON SITS INSIDE THE FORM, SO THE FORM IS WHAT IT VERIFIES** (Xiaohu, 2026-10-16).
@@ -695,7 +695,7 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
   }
 
   // -------------------------------------------------------------------------------------------------
-  // POST /provider/delete - remove an entry, and the default that names it
+  // POST /apis/provider/delete - remove an entry, and the default that names it
   // -------------------------------------------------------------------------------------------------
   /**
    * **DELETE, AND THE DEFAULT WITH IT WHEN THE DEFAULT IS WHAT WENT** (Xiaohu, 2026-10-05).
@@ -753,8 +753,8 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
   }
 
   /**
-   * **POST /provider/default - POINT THE DEFAULT AT AN ENTRY THAT IS ALREADY IN THE FILE** (Xiaohu,
-   * 2026-10-05). It answers AT ONCE, and that is the whole reason it is a route of its own: POST /provider
+   * **POST /apis/provider/default - POINT THE DEFAULT AT AN ENTRY THAT IS ALREADY IN THE FILE** (Xiaohu,
+   * 2026-10-05). It answers AT ONCE, and that is the whole reason it is a route of its own: POST /apis/provider
    * would do this too, but it ends in a live call, so picking a row whose endpoint is unreachable made the
    * sheet sit on 'making X the model…' for the ADAPTER'S TIMEOUT (~20s, measured) before the row moved.
    *
@@ -812,14 +812,14 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
 
   const handler = async (req: Request, url: URL): Promise<Response | null> => {
     const p = url.pathname;
-    if (p === "/provider" && req.method === "GET") return Response.json(state());
-    if (p === "/provider" && req.method === "POST") return await save(req);
-    if (p === "/provider/default" && req.method === "POST") return await setDefault(req);
-    if (p === "/provider/delete" && req.method === "POST") return await remove(req);
-    if (p === "/provider/verify" && req.method === "POST") return await verifyRoute(req);
+    if (p === "/apis/provider" && req.method === "GET") return Response.json(state());
+    if (p === "/apis/provider" && req.method === "POST") return await save(req);
+    if (p === "/apis/provider/default" && req.method === "POST") return await setDefault(req);
+    if (p === "/apis/provider/delete" && req.method === "POST") return await remove(req);
+    if (p === "/apis/provider/verify" && req.method === "POST") return await verifyRoute(req);
     if (
-      p === "/provider" || p === "/provider/delete" ||
-      p === "/provider/default" || p === "/provider/verify"
+      p === "/apis/provider" || p === "/apis/provider/delete" ||
+      p === "/apis/provider/default" || p === "/apis/provider/verify"
     ) {
       return Response.json({ ok: false, reason: req.method + " is not a method of " + p }, {
         status: 405,
@@ -864,7 +864,7 @@ function servicesOf(): Record<string, ServicePreset[]> {
 }
 
 /**
- * THE STATE BUILDER, and the ONE projection that both the page's embedded first paint and `GET /provider`
+ * THE STATE BUILDER, and the ONE projection that both the page's embedded first paint and `GET /apis/provider`
  * use - so the sheet cannot be drawn from two answers that disagree.
  */
 function describe(o: ProviderApiOpts): ProviderState {

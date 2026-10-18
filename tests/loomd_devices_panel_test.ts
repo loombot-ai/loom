@@ -179,7 +179,7 @@ async function list(
   w: World,
   cookie: string,
 ): Promise<{ status: number; body: string; json: ListAnswer }> {
-  const res = await req(w.base, "/devices", bearer(cookie));
+  const res = await req(w.base, "/apis/devices", bearer(cookie));
   return { status: res.status, body: res.body, json: JSON.parse(res.body) as ListAnswer };
 }
 async function write(
@@ -203,14 +203,14 @@ function rowOf(answer: ListAnswer, id: string): Row {
 Deno.test("devices: with NO session the list and both revokes are refused, and a browser is sent to the door", async () => {
   await withServer(async (w) => {
     // THE LIST, from a JSON client: the plain 401 everything unauthenticated gets.
-    assertEquals((await req(w.base, "/devices")).status, 401, "the list is not public");
+    assertEquals((await req(w.base, "/apis/devices")).status, 401, "the list is not public");
     // AND A BROWSER GETS THE DOOR rather than a 401 it cannot act on (the guard, wantsHtml).
-    const browser = await req(w.base, "/devices", { headers: { accept: "text/html" } });
+    const browser = await req(w.base, "/apis/devices", { headers: { accept: "text/html" } });
     assertEquals(browser.status, 303, "a browser is redirected");
     assertStringIncludes(browser.headers.get("location") ?? "", "/pairing", "to the one way in");
     // THE TWO WRITES, which are the ones that would matter to an attacker: emptying this machine's device
     // table would need no credential and no rate limit.
-    for (const path of ["/devices/revoke", "/devices/revoke-all"]) {
+    for (const path of ["/apis/devices/revoke", "/apis/devices/revoke-all"]) {
       assertEquals(
         (await req(w.base, path, post({ id: "anything" }))).status,
         401,
@@ -261,7 +261,7 @@ Deno.test("devices: revoking ONE is immediate - the SAME process refuses it, wit
       "the phone is let in now",
     );
 
-    const done = await write(w, "/devices/revoke", { id: lost.id }, laptop.cookie);
+    const done = await write(w, "/apis/devices/revoke", { id: lost.id }, laptop.cookie);
     assertEquals(done.status, 200, JSON.stringify(done.json));
     assertEquals(done.json.ok, true);
     assertEquals(done.json.revoked, 1);
@@ -276,7 +276,7 @@ Deno.test("devices: revoking ONE is immediate - the SAME process refuses it, wit
       "the revoked device's session is refused by the same process",
     );
     assertEquals(
-      (await req(w.base, "/devices", bearer(lost.cookie))).status,
+      (await req(w.base, "/apis/devices", bearer(lost.cookie))).status,
       401,
       "and it cannot even read the panel to see what happened",
     );
@@ -325,19 +325,19 @@ Deno.test("devices: revoking ONE is immediate - the SAME process refuses it, wit
 
     // AND REVOKING THE SAME ID TWICE IS REFUSED, with the list still right: two tabs pressing revoke is the
     // ordinary way this happens.
-    const again = await write(w, "/devices/revoke", { id: lost.id }, laptop.cookie);
+    const again = await write(w, "/apis/devices/revoke", { id: lost.id }, laptop.cookie);
     assertEquals(again.status, 404, "no live device with that id");
     assertEquals(again.json.state?.devices.length, 2, "and the answer still carries the list");
     // A BODY WITH NO ID IS A 400 RATHER THAN A GUESS: a revoke that quietly picked a device would be the worst
     // possible failure of this route.
-    assertEquals((await write(w, "/devices/revoke", {}, laptop.cookie)).status, 400);
+    assertEquals((await write(w, "/apis/devices/revoke", {}, laptop.cookie)).status, 400);
   });
 });
 
 Deno.test("devices: revoking the device you are USING is a logout, and the answer says so", async () => {
   await withServer(async (w) => {
     const only = await pair(w, "the phone in your hand");
-    const done = await write(w, "/devices/revoke", { id: only.id }, only.cookie);
+    const done = await write(w, "/apis/devices/revoke", { id: only.id }, only.cookie);
     assertEquals(done.status, 200, JSON.stringify(done.json));
     assertEquals(done.json.you, true, "told, not inferred: the revoked device was the one asking");
     const row = rowOf(done.json.state as ListAnswer, only.id);
@@ -370,7 +370,7 @@ Deno.test("devices: revoke all empties it in one press, ends every session, and 
       );
     }
 
-    const all = await write(w, "/devices/revoke-all", null, one.cookie);
+    const all = await write(w, "/apis/devices/revoke-all", null, one.cookie);
     assertEquals(all.status, 200, JSON.stringify(all.json));
     assertEquals(all.json.revoked, 3, "EVERY live device, the asking one included - all means all");
     assertEquals(all.json.state?.live, 0, "nothing is left live");
@@ -419,19 +419,23 @@ Deno.test("devices: a wrong method on our routes is a 405, and a path that is no
     const p = await pair(w, "phone");
     // A POST to the list and a GET to a write are answered AS REFUSALS OF THE METHOD: a 404 here would claim
     // the route does not exist, which is a different - and wrong - statement about this server.
-    assertEquals((await req(w.base, "/devices", post({}, p.cookie))).status, 405, "POST /devices");
     assertEquals(
-      (await req(w.base, "/devices/revoke", bearer(p.cookie))).status,
+      (await req(w.base, "/apis/devices", post({}, p.cookie))).status,
       405,
-      "GET /devices/revoke",
+      "POST /apis/devices",
     );
     assertEquals(
-      (await req(w.base, "/devices/revoke-all", bearer(p.cookie))).status,
+      (await req(w.base, "/apis/devices/revoke", bearer(p.cookie))).status,
       405,
-      "GET /devices/revoke-all",
+      "GET /apis/devices/revoke",
+    );
+    assertEquals(
+      (await req(w.base, "/apis/devices/revoke-all", bearer(p.cookie))).status,
+      405,
+      "GET /apis/devices/revoke-all",
     );
     // AND A PATH THAT IS NOT OURS IS STILL THE ONE 404, from the bottom of routes.ts.
-    assertEquals((await req(w.base, "/devices/nonsense", bearer(p.cookie))).status, 404);
+    assertEquals((await req(w.base, "/apis/devices/nonsense", bearer(p.cookie))).status, 404);
   });
 });
 
@@ -610,7 +614,7 @@ Deno.test("devices panel: one row each, no button on a revoked row, and revoke a
   // THE LOAD ASKS ONCE, AND FOR THE ONE THING THIS SECTION SHOWS. The counterfactual is asserted right under
   // it: on a page with no #devlist the script asks for nothing at all, which is what lets PANEL_JS load on the
   // home page and on every conversation page (two other tests hold it to exactly that).
-  assertEquals(asked, ["/devices"], "loading /settings/devices asks for the list once");
+  assertEquals(asked, ["/apis/devices"], "loading /settings/devices asks for the list once");
   {
     const bare = fakeDom();
     for (const id of ["panel", "menu", "scrim", "wslist", "panelmsg"]) {
@@ -724,7 +728,7 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
     calls.push({ url, method: init?.method, body: init?.body });
     // A REAL SERVER ANSWERS THE GET WITH THE LIST IT HOLDS, and a write with the state the write left - the
     // two are different shapes and the stub must not pretend otherwise.
-    const body = url === "/devices" ? { ok: true, live: 1, devices: [held] } : answer;
+    const body = url === "/apis/devices" ? { ok: true, live: 1, devices: [held] } : answer;
     return Promise.resolve({ status: 200, json: () => Promise.resolve(body) });
   }, (message) => {
     confirmations.push(message ?? "");
@@ -733,7 +737,7 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   // LET THE LOAD SETTLE FIRST, then clear the ledger: what is under test below is what a PRESS sends.
   await new Promise((resolve) => setTimeout(resolve, 0));
   assertEquals(calls.length, 1, "the page asked for the list at load");
-  assertEquals(calls[0].url, "/devices");
+  assertEquals(calls[0].url, "/apis/devices");
   assertEquals(d.byId.get("devlist")!.children.length, 1, "and drew what the server holds");
   calls.length = 0;
 
@@ -748,7 +752,7 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   });
   // ONE ROUTE, ONE METHOD, THE ID IN THE BODY - never in a URL, which is the rule every write here follows.
   assertEquals(calls.length, 1, "one request");
-  assertEquals(calls[0].url, "/devices/revoke");
+  assertEquals(calls[0].url, "/apis/devices/revoke");
   assertEquals(calls[0].method, "POST");
   assertEquals(JSON.parse(calls[0].body ?? "{}"), { id: "aaaa1111" });
   // ASKED FIRST, and the question carries the half a person must not get wrong: a KEY, not a machine, and the
@@ -782,7 +786,7 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   calls.length = 0;
   confirmations.length = 0;
   await panel.devRevokeAll();
-  assertEquals(calls[0].url, "/devices/revoke-all");
+  assertEquals(calls[0].url, "/apis/devices/revoke-all");
   assertEquals(calls[0].method, "POST");
   assertEquals(calls[0].body, undefined, "no body: there is nothing to say");
   assertStringIncludes(confirmations[0], "THERE IS NO UNDO");
@@ -859,7 +863,7 @@ Deno.test("devices: a revocation the FILE would not take is a refusal, not a rev
     // puts its temp file, so it fails the same way for every user who runs this.
     await Deno.mkdir(w.devices.path + ".tmp", { recursive: true });
 
-    const one = await write(w, "/devices/revoke", { id: lost.id }, laptop.cookie);
+    const one = await write(w, "/apis/devices/revoke", { id: lost.id }, laptop.cookie);
     assertEquals(one.status, 500, JSON.stringify(one.json));
     assertEquals(one.json.ok, false, "it is not reported as revoked");
     assertEquals(
@@ -875,7 +879,7 @@ Deno.test("devices: a revocation the FILE would not take is a refusal, not a rev
       "the phone that could not be revoked is still let in",
     );
 
-    const all = await write(w, "/devices/revoke-all", null, laptop.cookie);
+    const all = await write(w, "/apis/devices/revoke-all", null, laptop.cookie);
     assertEquals(all.status, 500, JSON.stringify(all.json));
     assertEquals(all.json.ok, false);
     assertEquals((await list(w, laptop.cookie)).json.live, 2, "both devices are still live");
@@ -903,14 +907,14 @@ Deno.test("devices: a caller with NO session that came down the relay link is le
   await withServer(async (w) => {
     const phone = await pair(w, "iPhone · Safari");
     // WITHOUT THE MARK it is what it has always been, and a guess is no better.
-    assertEquals((await req(w.base, "/devices")).status, 401, "no mark, no session, no list");
+    assertEquals((await req(w.base, "/apis/devices")).status, 401, "no mark, no session, no list");
     assertEquals(
-      (await req(w.base, "/devices", { headers: { [VIA_RELAY_HEADER]: "a-guess" } })).status,
+      (await req(w.base, "/apis/devices", { headers: { [VIA_RELAY_HEADER]: "a-guess" } })).status,
       401,
       "a guessed mark is not a way in either",
     );
     // WITH IT, the very same request is answered - and it is the ordinary answer, from the same table.
-    const got = await relayed(w, "/devices");
+    const got = await relayed(w, "/apis/devices");
     assertEquals(got.status, 200, got.body);
     const answer = JSON.parse(got.body) as ListAnswer;
     assertEquals(answer.ok, true, "the phone's panel reads this");
@@ -927,7 +931,7 @@ Deno.test("devices: a relayed caller may revoke, and the answer never says it re
     const lost = await pair(w, "the phone that was lost");
     const other = await pair(w, "the laptop in your hand");
     // THE ONE A PERSON NEEDS: a phone in your hand, revoking the one you lost.
-    const done = await relayed(w, "/devices/revoke", {
+    const done = await relayed(w, "/apis/devices/revoke", {
       method: "POST",
       body: JSON.stringify({ id: lost.id }),
     });
@@ -956,7 +960,7 @@ Deno.test("devices: a relayed caller may revoke, and the answer never says it re
       "and yours is still in",
     );
     // REVOKE ALL TOO: a caller with no row of its own must not turn the control into a refusal.
-    const all = await relayed(w, "/devices/revoke-all", { method: "POST" });
+    const all = await relayed(w, "/apis/devices/revoke-all", { method: "POST" });
     assertEquals(all.status, 200, all.body);
     const every = JSON.parse(all.body) as WriteAnswer;
     assertEquals(every.ok, true, "revoke all from the phone works");

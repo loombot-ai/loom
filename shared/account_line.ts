@@ -3,7 +3,7 @@
 // POSTED, and nothing here fetches: a press is answered by a 303, so the home page needs no script of its own
 // to bind or unbind -- the shape the account service's own pages already use.
 //
-// **BIND, NOT "SIGN IN"** (Xiaohu, 2026-10-15). The button posts to `/account/bind` and its job IS "ask for a
+// **BIND, NOT "SIGN IN"** (Xiaohu, 2026-10-15). The button posts to `/apis/account/bind` and its job IS "ask for a
 // device code and add this machine to the account", so Bind is the truthful word: signing IN happens in a
 // browser, on the account's own page, and what happens from here is a machine being added to an account.
 //
@@ -94,7 +94,7 @@ export function accountBlock(view: AccountView | string, onRelay = false): strin
     if (onRelay) return '<p class="provnote" id="acctline">bind to enable remote access</p>';
     return [
       '<p class="provnote" id="acctline">bind to enable remote access</p>',
-      '<form method="post" action="/account/bind"><button class="btn" type="submit">Bind to loom</button></form>',
+      '<form method="post" action="/apis/account/bind"><button class="btn" type="submit">Bind to loom</button></form>',
     ].join("\n");
   }
   // BOUND, AND THE RELAY SAID OUT LOUD AS WELL: a machine can hold a binding and have no link (no usable
@@ -108,7 +108,7 @@ export function accountBlock(view: AccountView | string, onRelay = false): strin
     (view.account === undefined || view.account === "" ? "" : ": " + asAccount(view.account)) +
     " \u00b7 remote access is " + (view.relayOn ? "on" : "off") +
     "</p>",
-    '<form method="post" action="/account/unbind"><button class="btn" type="submit">Unbind</button></form>',
+    '<form method="post" action="/apis/account/unbind"><button class="btn" type="submit">Unbind</button></form>',
   ].join("\n");
 }
 

@@ -98,7 +98,7 @@ async function withServer(
       home,
       root,
       indexFile,
-      // Under HOME, because that is where a session's directory can be: the picker and POST /sessions are confined
+      // Under HOME, because that is where a session's directory can be: the picker and POST /apis/sessions are confined
       // to home (Xiaohu, 2026-09-22), so a fixture outside it would be testing a path the product refuses.
       mkws: async (rel: string) => {
         const p = join(home, rel);
@@ -147,7 +147,7 @@ async function get(base: string, path: string): Promise<{ status: number; json: 
 // A CONVERSATION'S PATH: the id IS the folder name, which is what lets two sessions share a directory.
 const convo = (dir: string, id: string) => join(dir, ".loom", "sessions", id, "conversation.jsonl");
 
-Deno.test("routes: GET /sessions is the panel and POST starts a NEW session each time, named by its request", async () => {
+Deno.test("routes: GET /apis/sessions is the panel and POST starts a NEW session each time, named by its request", async () => {
   // The two calls the page makes on every load and on start. **POST TAKES NO PATH ANY MORE AND IS NOT
   // IDEMPOTENT** (2026-10-01): a session comes into existence WITH its first request, in the loomd WORKDIR,
   // and it has a conversation file of its own — so a second request is a second session, and there is no
@@ -157,9 +157,9 @@ Deno.test("routes: GET /sessions is the panel and POST starts a NEW session each
   // nothing in it is exactly what lazy creation refuses), a refusal with no reason (the page could only say
   // 400), two requests sharing an id, or a name that is not the first request.
   await withServer(async (c) => {
-    assertEquals(await get(c.base, "/sessions"), { status: 200, json: [] }, "no sessions yet");
+    assertEquals(await get(c.base, "/apis/sessions"), { status: 200, json: [] }, "no sessions yet");
 
-    const first = await post(c.base, "/sessions", { text: "fix the parser\n  please" });
+    const first = await post(c.base, "/apis/sessions", { text: "fix the parser\n  please" });
     assertEquals(first.status, 200, JSON.stringify(first.json));
     assertEquals(first.json.ok, true);
     const id = String(first.json.id);
@@ -172,7 +172,7 @@ Deno.test("routes: GET /sessions is the panel and POST starts a NEW session each
 
     // THE ROW: the name as its text, the WORKDIR as its path (the body asked for nothing and nothing was
     // read from it), and the session is open, because creating one is what opened it.
-    const rows = (await get(c.base, "/sessions")).json as Array<Record<string, unknown>>;
+    const rows = (await get(c.base, "/apis/sessions")).json as Array<Record<string, unknown>>;
     assertEquals(rows.length, 1);
     assertEquals(rows[0].id, id);
     assertEquals(rows[0].title, "fix the parser please");
@@ -181,21 +181,21 @@ Deno.test("routes: GET /sessions is the panel and POST starts a NEW session each
 
     // A SECOND REQUEST IS A SECOND SESSION, wearing the same name — the invariant, all the way from the
     // route: nothing keys on a name, and nothing refuses a duplicate either.
-    const second = await post(c.base, "/sessions", { text: "fix the parser\n  please" });
+    const second = await post(c.base, "/apis/sessions", { text: "fix the parser\n  please" });
     assertEquals(second.status, 200);
     assert(String(second.json.id) !== id, "two requests, two ids: " + JSON.stringify(second.json));
     assertEquals(second.json.name, "fix the parser please", "and one name between them");
-    assertEquals(((await get(c.base, "/sessions")).json as unknown[]).length, 2);
+    assertEquals(((await get(c.base, "/apis/sessions")).json as unknown[]).length, 2);
 
     // Refusals, with the reason, and no row added for any of them.
-    const blank = await post(c.base, "/sessions", { text: "   \n\t " });
+    const blank = await post(c.base, "/apis/sessions", { text: "   \n\t " });
     assertEquals(blank.status, 400);
     assertEquals(blank.json.ok, false);
     assertStringIncludes(String(blank.json.reason), "starts with a request");
-    const wrong = await post(c.base, "/sessions", { text: 42 });
+    const wrong = await post(c.base, "/apis/sessions", { text: 42 });
     assertEquals(wrong.status, 400, "a request that is not text is not a request");
     assertEquals(wrong.json.ok, false);
-    const garbage = await post(c.base, "/sessions");
+    const garbage = await post(c.base, "/apis/sessions");
     assertEquals(garbage.status, 400);
     assertStringIncludes(
       String(garbage.json.reason),
@@ -203,7 +203,7 @@ Deno.test("routes: GET /sessions is the panel and POST starts a NEW session each
       "a bad body says what it wanted",
     );
     assertEquals(
-      ((await get(c.base, "/sessions")).json as unknown[]).length,
+      ((await get(c.base, "/apis/sessions")).json as unknown[]).length,
       2,
       "no row for a refusal",
     );
@@ -276,7 +276,7 @@ Deno.test("routes: POST /a/<id>/delete takes the row, ARCHIVES the conversation,
   // a delete that removed the file (the record is gone and there is no undo at all); an index not rewritten
   // (the row is back after a restart).
   await withServer(async (c) => {
-    const made = await post(c.base, "/sessions", { text: "deletable" });
+    const made = await post(c.base, "/apis/sessions", { text: "deletable" });
     const id = String(made.json.id);
     appendSession(convo(c.home, id), [{ role: "user", from: "human", content: "STILL-ON-DISK" }]);
 
@@ -299,7 +299,11 @@ Deno.test("routes: POST /a/<id>/delete takes the row, ARCHIVES the conversation,
       "with the history in it",
     );
     assertEquals(existsSync(convo(c.home, id)), false, "and nothing left at the live path");
-    assertEquals(((await get(c.base, "/sessions")).json as unknown[]).length, 0, "off the panel");
+    assertEquals(
+      ((await get(c.base, "/apis/sessions")).json as unknown[]).length,
+      0,
+      "off the panel",
+    );
     assertEquals(readIndex(c.indexFile), [], "and out of the index");
 
     const again = await post(c.base, "/a/" + encodeURIComponent(id) + "/delete");
@@ -309,9 +313,9 @@ Deno.test("routes: POST /a/<id>/delete takes the row, ARCHIVES the conversation,
     // AND A DELETED ID IS NEVER REISSUED: the next session is its own stamp, and a session that was
     // deleted cannot come back wearing the id a bookmark still names. (The SAME-SECOND case — the one the
     // retired set exists for — is pinned in `registry_test.ts`, where the clock can be held still.)
-    const back = await post(c.base, "/sessions", { text: "another one" });
+    const back = await post(c.base, "/apis/sessions", { text: "another one" });
     assert(String(back.json.id) !== id, "the deleted id is not handed out again");
-    const rows = (await get(c.base, "/sessions")).json as Array<Record<string, unknown>>;
+    const rows = (await get(c.base, "/apis/sessions")).json as Array<Record<string, unknown>>;
     assertEquals(rows.length, 1);
     assertEquals(rows[0].id, back.json.id);
     assertEquals(rows[0].title, "another one", "and the new session is named by its own request");
@@ -326,7 +330,7 @@ Deno.test("delete: a RUNNING agent is STOPPED, and the session's history is arch
   // rows, so a row taken out of the map while its agent lives is an agent nothing will ever stop), and a
   // delete that archived nothing (the record is gone).
   await withServer(async (c) => {
-    const made = await post(c.base, "/sessions", { text: "REMEMBER-THIS" });
+    const made = await post(c.base, "/apis/sessions", { text: "REMEMBER-THIS" });
     const id = String(made.json.id);
     const s = await c.reg.open(id);
     s.send("REMEMBER-THIS");
@@ -367,8 +371,8 @@ Deno.test("routes: /a/<id>/app/<name> serves the app in THAT session", async () 
   // `mkdir .loom/apps/chess` plus an `index.html` until the scan was deleted on 2026-09-24
   // (`tracking:apps-register-themselves`). The route is the same route; only how an app comes to exist moved.
   await withServer(async (c) => {
-    const one = String((await post(c.base, "/sessions", { text: "one" })).json.id);
-    const two = String((await post(c.base, "/sessions", { text: "two" })).json.id);
+    const one = String((await post(c.base, "/apis/sessions", { text: "one" })).json.id);
+    const two = String((await post(c.base, "/apis/sessions", { text: "two" })).json.id);
     const publish = (id: string, files: Record<string, string>) =>
       c.reg.registered.register(
         id,
@@ -546,7 +550,7 @@ Deno.test("routes: / is the page a session STARTS from — the welcome, the work
 
     // And sending the first request lands you on that session's page, which is what the page script does
     // with the id it is answered with.
-    const opened = await post(c.base, "/sessions", { text: "hello" });
+    const opened = await post(c.base, "/apis/sessions", { text: "hello" });
     assertEquals(opened.status, 200, JSON.stringify(opened.json));
     const convoPage = await page(c.base, "/a/" + encodeURIComponent(String(opened.json.id)));
     assertEquals(convoPage.status, 200, "starting a session lands on its page");
@@ -715,7 +719,7 @@ Deno.test("routes: both pages reach the list the SAME way — a real button, a d
   // current workspace, no conversation and no app; and the two pages' panels drifting apart, which the
   // byte-comparison below is what notices.
   await withServer(async (c) => {
-    const opened = await post(c.base, "/sessions", { text: "hello" });
+    const opened = await post(c.base, "/apis/sessions", { text: "hello" });
     assertEquals(opened.status, 200, JSON.stringify(opened.json));
     const home = (await page(c.base, "/")).body;
     assertStringIncludes(
@@ -1598,8 +1602,8 @@ Deno.test("stable ids: DELETE closes the sockets open on that session with 4404,
     const s = await serverOver(reg, f.home);
     const socks: WebSocket[] = [];
     try {
-      const gid = (await s.post("/sessions", { text: "gone" })).json.id;
-      const kid = (await s.post("/sessions", { text: "kept" })).json.id;
+      const gid = (await s.post("/apis/sessions", { text: "gone" })).json.id;
+      const kid = (await s.post("/apis/sessions", { text: "kept" })).json.id;
       const closes = new Map<WebSocket, Promise<CloseEvent>>();
       const connect = async (id: string) => {
         const sock = await authedSocket("ws://" + s.base + "/a/" + id + "/ws", f.home);
@@ -1693,7 +1697,7 @@ Deno.test("delete: the tabs on it are closed AT the delete, not after its agent 
   const s = await serverOver(reg, fx.home);
   let sock: WebSocket | undefined;
   try {
-    const id = (await s.post("/sessions", { text: "slow" })).json.id;
+    const id = (await s.post("/apis/sessions", { text: "slow" })).json.id;
     const t = await framedSocket(s.base, id, fx.home);
     sock = t.sock;
     const deleted = s.post("/a/" + id + "/delete");
@@ -1723,7 +1727,7 @@ Deno.test("a send to a session that cannot be opened comes BACK to the tab, neve
   const s = await serverOver(reg, fx.home);
   let sock: WebSocket | undefined;
   try {
-    const id = (await s.post("/sessions", { text: "gone" })).json.id;
+    const id = (await s.post("/apis/sessions", { text: "gone" })).json.id;
     const t = await framedSocket(s.base, id, fx.home);
     sock = t.sock;
     const gone = reg.delete(id); // the registry alone: nothing closes this socket

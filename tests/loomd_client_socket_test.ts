@@ -42,14 +42,14 @@ async function withLoomd(what: (base: string) => Promise<void>): Promise<void> {
   const root = await Deno.makeTempDir({ prefix: "client_socket_" });
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
-  // A `scripted:` PROVIDER NAMES A FILE, and a session has to be OPENABLE here: `POST /sessions` validates
+  // A `scripted:` PROVIDER NAMES A FILE, and a session has to be OPENABLE here: `POST /apis/sessions` validates
   // the spec it is handed, and this one answers `idle` and nothing else.
   const script = join(root, "script.json");
   await Deno.writeTextFile(script, JSON.stringify([{ final: "idle" }]));
   const reg = new Registry({
     home,
     indexFile: join(home, ".loom", "loomd", "workspaces.json"),
-    // THE LOOMD WORKDIR: every session this process starts works here, and it is what `POST /sessions`
+    // THE LOOMD WORKDIR: every session this process starts works here, and it is what `POST /apis/sessions`
     // refuses to invent when it is missing.
     workdir: home,
     sessionOptions: () => ({
@@ -143,7 +143,7 @@ Deno.test("client socket: it says what changed, says nothing first, and carries 
       "the socket said something before anything changed",
     );
     // SOMETHING ACTUALLY CHANGES, through the same door a client's own call comes through.
-    const made = await fetch("http://" + base + "/sessions", {
+    const made = await fetch("http://" + base + "/apis/sessions", {
       method: "POST",
       headers: { ...RELAYED, "content-type": "application/json" },
       body: JSON.stringify({ text: "a session a relayed client asked for" }),

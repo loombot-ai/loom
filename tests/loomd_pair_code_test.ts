@@ -446,7 +446,7 @@ Deno.test("pair: a code is NOT a session any more - the form refuses it AND does
 Deno.test("pair: neither the form NOR a JSON body takes a code - and a real one is not told apart from a guess", async () => {
   await withServer(async ({ base, codes }) => {
     const typed = codes.mint();
-    const posted = await req(base, "/pairing", form({ code: typed.code, next: "/sessions" }));
+    const posted = await req(base, "/pairing", form({ code: typed.code, next: "/apis/sessions" }));
     assertEquals(posted.status, 405, "the digits typed off the screen are not a way in");
     assertEquals(posted.headers.get("set-cookie"), null, "and plant nothing");
     const asJson = codes.mint();
@@ -467,7 +467,7 @@ Deno.test("pair: neither the form NOR a JSON body takes a code - and a real one 
     );
     // AND THE KEY IS NOT WHAT IT REDEEMS EITHER (2026-10-05): the master key's own way in is gone with the
     // form, so the same POST is a 405 like every other body. What this route redeems now is nothing at all.
-    const key = await req(base, "/pairing", form({ token: T, next: "/sessions" }));
+    const key = await req(base, "/pairing", form({ token: T, next: "/apis/sessions" }));
     assertEquals(key.status, 405, "the master key is not a way in here either");
     assertEquals(key.headers.get("set-cookie"), null, "and it plants nothing");
   });
@@ -561,14 +561,14 @@ Deno.test("pair: EVERY response loomd serves WITHOUT a session — and its own s
     const live = codes.mint();
     const asked: Array<[string, number, { status: number; body: string }]> = [
       ["the door's page", 200, await req(base, "/pairing", { headers: BROWSER })],
-      ["the 401 another path gets", 401, await req(base, "/sessions")],
+      ["the 401 another path gets", 401, await req(base, "/apis/sessions")],
       [
         "the redirect to the door",
         303,
         await req(base, `/?code=${live.code}`, { headers: BROWSER }),
       ],
       ["the stylesheet an app may link", 200, await req(base, "/theme.css")],
-      ["the instance descriptor", 200, await req(base, "/instance")],
+      ["the instance descriptor", 200, await req(base, "/apis/instance")],
       // THE SHARPEST ONE: a request that CARRIES the code in its own body, answered by a route that does not
       // read it. `methodNotAllowed` returns a constant (`routes.ts:195`); this is what says it stays one.
       [
@@ -581,7 +581,7 @@ Deno.test("pair: EVERY response loomd serves WITHOUT a session — and its own s
         403,
         // `/pairing` is above the name check (`routes.ts`), so the 403 has to be asked for at a path the
         // NAME RULE actually guards.
-        await raw(base, ["GET /sessions HTTP/1.1", "Host: evil.com"]),
+        await raw(base, ["GET /apis/sessions HTTP/1.1", "Host: evil.com"]),
       ],
     ];
     for (const [what, want, res] of asked) {
@@ -917,7 +917,7 @@ Deno.test("pair: a Host nobody declared gets NO code — the rebinding shape, re
 
     // WHAT THE NAME CHECK STILL DEFENDS, and it is the thing that always mattered: a rebinding page cannot reach
     // a PROTECTED path, because the guard refuses a `Host` nobody declared before it looks at the credential.
-    const protectedPath = await raw(base, ["GET /sessions HTTP/1.1", "Host: evil.com"]);
+    const protectedPath = await raw(base, ["GET /apis/sessions HTTP/1.1", "Host: evil.com"]);
     assertEquals(protectedPath.status, 403, protectedPath.body.slice(0, 200));
 
     // AND WITH A DECLARED NAME THE SAME ROUTES ARE NOT REFUSED, which is what says the refusal is about the
@@ -963,7 +963,7 @@ Deno.test("pairing: the OLD door names are not doors - an old name cannot sign a
         old + " is never the path you land on after pairing",
       );
       assertEquals(page.headers.get("set-cookie"), null, "a page load plants nothing");
-      const posted = await req(base, old, form({ token: T, next: "/sessions" }));
+      const posted = await req(base, old, form({ token: T, next: "/apis/sessions" }));
       assertEquals(posted.status, 401, old + " does not redeem a token: there is no route there");
       assertEquals(
         posted.headers.get("set-cookie"),

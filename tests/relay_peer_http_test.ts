@@ -98,7 +98,7 @@ Deno.test("tunnel: one stream is one HTTP exchange, and a streamed answer arrive
   g.live();
   const answer = await g.tunnel.request({
     method: "GET",
-    target: "/sessions",
+    target: "/apis/sessions",
     headers: { origin: "https://relay.loombot.dev" },
   });
   assertEquals(answer.status, 200);
@@ -110,7 +110,7 @@ Deno.test("tunnel: one stream is one HTTP exchange, and a streamed answer arrive
   );
   assertEquals(g.seen.length, 1);
   assertEquals(g.seen[0].method, "GET");
-  assertEquals(g.seen[0].target, "/sessions");
+  assertEquals(g.seen[0].target, "/apis/sessions");
   assertEquals(g.seen[0].headers["origin"], "https://relay.loombot.dev");
   assertEquals(g.tunnel.inFlight, 0, "a finished exchange leaves nothing pending");
 });

@@ -8,10 +8,10 @@
 //
 // THE THREE ROUTES, page-agnostic, so the surface can move later:
 //
-//   GET  /devices             what has paired: every row the table has ever held, which one is asking, and
+//   GET  /apis/devices             what has paired: every row the table has ever held, which one is asking, and
 //                             how many are still live
-//   POST /devices/revoke      {id} -> that device is gone, and the sessions it holds with it
-//   POST /devices/revoke-all  every live device gone in one press, the asking one included
+//   POST /apis/devices/revoke      {id} -> that device is gone, and the sessions it holds with it
+//   POST /apis/devices/revoke-all  every live device gone in one press, the asking one included
 //
 // EVERY ANSWER TO A WRITE CARRIES THE STATE THE WRITE LEFT, AND SO DOES A REFUSAL ABOUT A DEVICE (a revoke of
 // something already gone is the ordinary two-tab race, and the tab that asked is holding rows this server no
@@ -132,13 +132,17 @@ export interface DevicesApi {
 }
 
 /** The paths this module owns. Named here so the handler, the 405 and the doc comment cannot disagree. */
-export const DEVICES_PATHS = ["/devices", "/devices/revoke", "/devices/revoke-all"] as const;
+export const DEVICES_PATHS = [
+  "/apis/devices",
+  "/apis/devices/revoke",
+  "/apis/devices/revoke-all",
+] as const;
 
 export function devicesApi(o: DevicesApiOpts): DevicesApi {
   const now = o.now ?? (() => Date.now());
 
   /**
-   * THE LIST, the one projection both GET /devices and every write's answer use - so a revoke and a load
+   * THE LIST, the one projection both GET /apis/devices and every write's answer use - so a revoke and a load
    * cannot disagree about what is left.
    */
   function state(at: number, current: string | undefined): DevicesState {
@@ -253,9 +257,9 @@ export function devicesApi(o: DevicesApiOpts): DevicesApi {
     // exists to stop. Nothing about the answer changes: no row is marked `current`, because none of them
     // is this caller.
     if (me === undefined && !(o.viaRelay?.(req) ?? false)) return unauthorized();
-    if (p === "/devices" && req.method === "GET") return Response.json(state(at, me));
-    if (p === "/devices/revoke" && req.method === "POST") return await revokeOne(req, at, me);
-    if (p === "/devices/revoke-all" && req.method === "POST") return await revokeEvery(at, me);
+    if (p === "/apis/devices" && req.method === "GET") return Response.json(state(at, me));
+    if (p === "/apis/devices/revoke" && req.method === "POST") return await revokeOne(req, at, me);
+    if (p === "/apis/devices/revoke-all" && req.method === "POST") return await revokeEvery(at, me);
     return Response.json({ ok: false, reason: req.method + " is not a method of " + p }, {
       status: 405,
     });

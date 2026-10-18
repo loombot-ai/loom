@@ -40,7 +40,10 @@ async function startSession() {
   say("", false);
   var res;
   try {
-    res = await authedFetch("/sessions", { method: "POST", body: JSON.stringify({ text: text }) });
+    res = await authedFetch("/apis/sessions", {
+      method: "POST",
+      body: JSON.stringify({ text: text }),
+    });
   } catch (e) {
     say("could not reach loomd: " + (e && e.message ? e.message : e), true);
     busy = false;

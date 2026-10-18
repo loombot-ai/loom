@@ -910,7 +910,9 @@ export async function main(argv: string[]): Promise<number> {
     console.error(`loomd: port ${port} is already in use.`);
     const other = await scopeHolding(host, port);
     if (other === null) {
-      console.error("loomd: whatever holds it is not a loomd — it did not answer GET /instance.");
+      console.error(
+        "loomd: whatever holds it is not a loomd — it did not answer GET /apis/instance.",
+      );
     } else if (other === scope) {
       // The commonest version of this: the same folder, twice. Worth its own sentence, because "another
       // loomd, scoped to the folder you are in" reads as a puzzle until you realise it is already running.
@@ -1064,7 +1066,7 @@ export async function main(argv: string[]): Promise<number> {
   // taught us to take seriously.
   //
   // **ONE TEARDOWN, TWO CALLERS.** This function is what the SIGINT/SIGTERM listener below runs AND what
-  // the dev-only `POST /close` runs: it is handed to `serveRegistry` as `opts.close` above, and the route
+  // the dev-only `POST /apis/close` runs: it is handed to `serveRegistry` as `opts.close` above, and the route
   // calls it (`routes.ts`). Two teardowns is the thing that must not exist here -- the flush is the whole
   // reason a close is a close and not a kill, and a second copy would drift from this one. Declared as a
   // FUNCTION so it hoists: the route is wired up before this line is reached.
@@ -1102,7 +1104,7 @@ export async function main(argv: string[]): Promise<number> {
 }
 
 /**
- * WHICH SCOPE holds a port, by asking whatever is listening on it: `GET /instance`, which every loomd
+ * WHICH SCOPE holds a port, by asking whatever is listening on it: `GET /apis/instance`, which every loomd
  * answers on loopback and nothing else does.
  *
  * ASKED rather than looked up. A file of live instances under `~` would be a second account of the truth —
@@ -1118,7 +1120,7 @@ async function scopeHolding(host: string, port: number): Promise<string | null> 
   // another process on THIS machine either way, which is the only caller this route has.
   const at = host === "0.0.0.0" || host === "::" || host === "[::]" ? "127.0.0.1" : host;
   try {
-    const res = await fetch(`http://${at}:${port}/instance`, {
+    const res = await fetch(`http://${at}:${port}/apis/instance`, {
       signal: AbortSignal.timeout(1500),
     });
     const body = await res.json() as { loomd?: unknown; scope?: unknown };

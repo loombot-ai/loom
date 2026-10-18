@@ -3,7 +3,7 @@
 // WHY IT NEEDS A TEST OF ITS OWN. `loomd/version.ts` carries the argument (names, not version numbers; behaviours,
 // not URLs). What can only be measured here is the ACCESS: the remote client is served from the edge and may hold
 // NO COOKIE AT ALL — a loomd too old to bind must still be readable, and the client reads this before it has any
-// session. So the first case below asks as a STRANGER, which is the case `/instance` next door deliberately refuses
+// session. So the first case below asks as a STRANGER, which is the case `/apis/instance` next door deliberately refuses
 // (it 404s every non-loopback peer).
 //
 // WHAT THIS FILE CANNOT SEE, said out loud: it runs on 127.0.0.1, so every request here IS loopback — the
@@ -48,7 +48,7 @@ Deno.test("version: a STRANGER reads it — no cookie, because the client has no
     // NO COOKIE, NO PAIRING, NOTHING PRESENTED. This is the whole requirement: the client that needs this answer
     // is one served from the edge to a machine it has never talked to. A 401 or a redirect to /pairing would
     // leave it with no way to say what it needs or to notice it is too new for the loomd it found.
-    const res = await fetch("http://" + base + "/version", {
+    const res = await fetch("http://" + base + "/apis/version", {
       headers: { accept: "application/json" },
     });
     assertEquals(res.status, 200, "a stranger must be able to read the contract");
@@ -60,7 +60,7 @@ Deno.test("version: a STRANGER reads it — no cookie, because the client has no
 
 Deno.test("version: the names are BEHAVIOURS, and the list is the module's own — sorted and unique", () => {
   // A NAME IS A PROMISE A CLIENT CAN TEST FOR ("I need devices.list"), so it must be stable and it must be a
-  // behaviour rather than a URL: `/devices/revoke` may be renamed or re-served and the power is the same.
+  // behaviour rather than a URL: `/apis/devices/revoke` may be renamed or re-served and the power is the same.
   assert(CAPABILITIES.length > 0, "a contract with no names refuses every client");
   const names = [...CAPABILITIES];
   assertEquals(

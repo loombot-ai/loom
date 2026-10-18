@@ -486,7 +486,7 @@ function closeRenameModal() {
  * provider of its own (startAgent takes one, tests/subagent_provider_test.ts), so what the session model
  * decides is the ROOT, and any child that names none.
  *
- * **WHERE THE CANDIDATES COME FROM.** GET /provider -- the SAME state the settings page draws its list
+ * **WHERE THE CANDIDATES COME FROM.** GET /apis/provider -- the SAME state the settings page draws its list
  * from (provider_api.ts describe(), which reads the config file on the SERVER). The page never reads
  * ~/.loom/config.json, and a candidate is a SPEC in the file own spelling: the entry NAME, which is exactly
  * what the config file default carries and what a start resolves (registry.setModel validates through the same
@@ -607,7 +607,7 @@ function drawModelChoices() {
 async function loadModelChoices() {
   var res = null;
   try {
-    res = await authedFetch("/provider");
+    res = await authedFetch("/apis/provider");
   } catch {
     res = null;
   }
@@ -1013,7 +1013,7 @@ function closeDaemonItem() {
     if (sheetYields(e)) return;
     if (!confirm(closeWarning())) return;
     panelMenuFor = null;
-    fetch("/close", { method: "POST" }).then(function (res) {
+    fetch("/apis/close", { method: "POST" }).then(function (res) {
       if (!res.ok && res.status !== 401) {
         panelMsg("could not close loomd (" + res.status + ")", true);
       }
@@ -1383,7 +1383,7 @@ export async function refreshPanel(currentId) {
   // is the one waiting for the answer, and a fetch here would only queue another 401 behind it.
   if (platform.renewing()) return;
   try {
-    var res = await authedFetch("/sessions");
+    var res = await authedFetch("/apis/sessions");
     if (res === null) return;
     drawPanel(await res.json(), currentId);
   } catch {
@@ -1956,9 +1956,9 @@ function provDrawList(list, runningName) {
  * **'USE THIS': ONE ENTRY BECOMES THE MODEL NEW SESSIONS RUN ON** - and it answers AT ONCE, which is why it
  * is not the write a save does.
  *
- * IT POSTS A ROUTE OF ITS OWN, /provider/default, which writes ONE field: the spec a new session is handed.
+ * IT POSTS A ROUTE OF ITS OWN, /apis/provider/default, which writes ONE field: the spec a new session is handed.
  * THERE IS NOTHING TO VERIFY THERE, and that is the point rather than a shortcut - the entry is not touched,
- * and it was verified when it was saved. Through POST /provider this call spent the ADAPTER'S TIMEOUT
+ * and it was verified when it was saved. Through POST /apis/provider this call spent the ADAPTER'S TIMEOUT
  * (measured at ~20s against an address nothing answers) before the row moved, so picking a row could look
  * like nothing had happened. What comes back is the state, so the mark, the control's label and the list move
  * together in one round trip, with no reload and nothing to wait for.
@@ -1979,7 +1979,7 @@ async function provUse(name) {
     return;
   }
   provNote("provmsg", "making " + name + " the model new sessions run on…", false);
-  var got = await provPost("/provider/default", { name: picked.name });
+  var got = await provPost("/apis/provider/default", { name: picked.name });
   if (!got) return;
   if (!got.ok) {
     provFailed(got, "the pick");
@@ -2023,7 +2023,7 @@ function provDeleteWarning(name) {
 async function provDelete(name) {
   if (!confirm(provDeleteWarning(name))) return;
   provNote("provmsg", "deleting " + name + "…", false);
-  var got = await provPost("/provider/delete", { name: name });
+  var got = await provPost("/apis/provider/delete", { name: name });
   if (!got) return;
   if (!got.ok) {
     provFailed(got, "the delete");
@@ -2414,7 +2414,7 @@ async function provSave() {
   var renaming = provName !== null && provName !== name;
   var movesDefault = adding || (renaming && provName === provRunningName());
   provNote("provmsg", "saving…", false);
-  var got = await provPost("/provider", {
+  var got = await provPost("/apis/provider", {
     name: name,
     protocol: provProtocol,
     model: model,
@@ -2448,7 +2448,7 @@ async function provSave() {
   // than losing both. The answer says which of the two happened.
   var renamed = provName !== null && provName !== name ? provName : null;
   if (renamed) {
-    var gone = await provPost("/provider/delete", { name: renamed });
+    var gone = await provPost("/apis/provider/delete", { name: renamed });
     if (!gone) return;
     if (!gone.ok) {
       provFailed(gone, "the rename");
@@ -2494,7 +2494,7 @@ async function provSave() {
  */
 async function provVerify() {
   provNote("provmsg", "verifying…", false);
-  var got = await provPost("/provider/verify", {
+  var got = await provPost("/apis/provider/verify", {
     name: provValue("provname"),
     protocol: provProtocol,
     model: provValue("provmodel"),
@@ -2529,8 +2529,8 @@ function provLoad() {
     // into the document by LOOMD (`loomd/page_boot.ts` -> `page_assets.ts` `servedPage`) for EVERY page it
     // serves, so an empty hole here means this machine has no provider configured rather than that nobody
     // filled it in. It USED to mean nobody had: the edge served this same sketch with the hole empty and the
-    // page asked the machine for `GET /provider` as soon as a worker carried it, because a root-absolute
-    // /provider is the RELAY's 404 until then (`Xiaohu, 2026-10-15`; the control said 'add model' on a
+    // page asked the machine for `GET /apis/provider` as soon as a worker carried it, because a root-absolute
+    // /apis/provider is the RELAY's 404 until then (`Xiaohu, 2026-10-15`; the control said 'add model' on a
     // machine that HAS a model, and nothing ever asked). That page is RETIRED (2026-10-17): the edge serves a
     // document of its own (`relay/worker/remote.ts` `CLIENT_PAGE_PATH`) and `whenCarried` is a no-op in
     // `client/remote.local.js`, the only half left. The call below stays because it is the one place a
@@ -2573,7 +2573,7 @@ function provLoad() {
  * and emptying the form would say less rather than more.
  */
 function provRefresh() {
-  authedFetch("/provider").then(function (res) {
+  authedFetch("/apis/provider").then(function (res) {
     if (res === null) return null;
     return res.json();
   }).then(function (state) {
@@ -2740,7 +2740,7 @@ if (LOOM_CAPS_DEVICES) {
    * (settings_page.ts), which is the point of them: a person whose script never runs still reads what revoking
    * does and does not do, and this script only ever adds the list and the buttons.
    *
-   * THE THREE ROUTES IT TALKS TO are page-agnostic (loomd/devices_api.ts): GET /devices once at load, and the
+   * THE THREE ROUTES IT TALKS TO are page-agnostic (loomd/devices_api.ts): GET /apis/devices once at load, and the
    * two writes. EVERY ANSWER TO A WRITE CARRIES THE NEW LIST, so nothing here guesses what is left - it draws
    * the state the server has just built, and that is the same projection the load gets.
    *
@@ -2958,7 +2958,7 @@ if (LOOM_CAPS_DEVICES) {
   devRevoke = async function (d) {
     if (!confirm(devWarningOne(d))) return;
     provNote("devmsg", "revoking " + (d.label || "the device") + "…", false);
-    var got = await devPost("/devices/revoke", { id: d.id });
+    var got = await devPost("/apis/devices/revoke", { id: d.id });
     if (!got) return;
     if (!got.ok) {
       // THE LIST IS REDRAWN FROM THE SERVER'S OWN ANSWER EVEN WHEN THE REFUSAL IS THE POINT: 'no live device
@@ -2986,7 +2986,7 @@ if (LOOM_CAPS_DEVICES) {
   devRevokeAll = async function () {
     if (!confirm(devWarningAll())) return;
     provNote("devmsg", "revoking every device…", false);
-    var got = await devPost("/devices/revoke-all", null);
+    var got = await devPost("/apis/devices/revoke-all", null);
     if (!got) return;
     if (!got.ok) {
       devFailed(got, "revoking every device");
@@ -3021,7 +3021,7 @@ if (LOOM_CAPS_DEVICES) {
    * person would act on.
    */
   function devRefresh() {
-    authedFetch("/devices").then(function (res) {
+    authedFetch("/apis/devices").then(function (res) {
       // null means the page is on its way to the door, or a renewal it could not complete -- in both cases
       // there is nothing left to read and the navigation replaces this page in a moment.
       if (res === null) return null;

@@ -159,7 +159,7 @@ Deno.test("pairing: an unauthenticated HTML request is sent to the form, carryin
   //
   // MUTANT: `return wantsHtml(req) ? toPairing(path) : unauthorized()` reduced to `unauthorized()`. Fails here.
   await withServer(async (base) => {
-    for (const path of ["/", "/a/repo-one", "/sessions"]) {
+    for (const path of ["/", "/a/repo-one", "/apis/sessions"]) {
       const r = await req(base, path, { headers: BROWSER });
       assertEquals(r.status, 303, `${path} sends a browser to the form`);
       assertEquals(r.headers.get("location"), `/pairing?next=${encodeURIComponent(path)}`);
@@ -263,12 +263,12 @@ Deno.test("pairing: a fetch, a JSON client and the SOCKET keep the plain-text 40
   //
   // MUTANT: redirect the WS upgrade to the form (make `wantsHtml` ignore the upgrade header). Fails here.
   await withServer(async (base) => {
-    const plain = await req(base, "/sessions");
+    const plain = await req(base, "/apis/sessions");
     assertEquals(plain.status, 401, "a bare fetch");
     assertStringIncludes(plain.headers.get("content-type") ?? "", "text/plain");
     assert(!plain.body.includes("<form"), "and it is not the page");
 
-    const json = await req(base, "/sessions", { headers: { accept: "application/json" } });
+    const json = await req(base, "/apis/sessions", { headers: { accept: "application/json" } });
     assertEquals(json.status, 401, "a JSON client");
     assertStringIncludes(json.headers.get("content-type") ?? "", "text/plain");
 
@@ -326,7 +326,7 @@ Deno.test("pairing: with nothing supplied at all, loomd comes up and refuses wha
       () => Deno.stat(join(dir, ".loom", "loomd", "master.key")),
       Deno.errors.NotFound,
     );
-    const bare = await fetch(`http://127.0.0.1:${port}/sessions`);
+    const bare = await fetch(`http://127.0.0.1:${port}/apis/sessions`);
     await bare.body?.cancel();
     assertEquals(bare.status, 401, "a fresh process has no sessions to honour");
   } finally {

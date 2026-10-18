@@ -9,7 +9,7 @@
 //
 // WHAT EACH MEASUREMENT IS, and why it is the one that settles the question:
 //
-//   (a) `POST /close` ends the daemon, and the exit code is the Ctrl-C path's own 0 (the route calls the
+//   (a) `POST /apis/close` ends the daemon, and the exit code is the Ctrl-C path's own 0 (the route calls the
 //       same function the signal listener does — `loomd/serve.ts`).
 //   (b) WITH `LOOM_PROD=1` THERE IS NO ROUTE: the answer is the handler's own 404, not a 403 and not a 401,
 //       and the served page carries no control either. Measured on a second spawned daemon, because it is
@@ -157,7 +157,7 @@ async function pageBytes(d: Daemon, path: string): Promise<{ status: number; bod
 }
 
 /** The call the dev-only control makes, in either quote the minifier may have left it with. */
-const CLOSE_CALL = /fetch\(["']\/close["']/;
+const CLOSE_CALL = /fetch\(["']\/apis\/close["']/;
 
 /** POST as a browser does it: the cookie, and JSON when there is a body. */
 function post(d: Daemon, path: string, body?: unknown): Promise<{ status: number; body: string }> {
@@ -178,7 +178,7 @@ async function upWithin(d: Daemon, ms = 30_000): Promise<boolean> {
   const deadline = Date.now() + ms;
   while (Date.now() < deadline) {
     try {
-      if ((await req(d, "/sessions")).status === 200) return true;
+      if ((await req(d, "/apis/sessions")).status === 200) return true;
     } catch { /* not listening yet */ }
     await new Promise((r) => setTimeout(r, 100));
   }
@@ -233,7 +233,7 @@ async function tempRig(
   return { root, home, scope, script: join(root, "script.json") };
 }
 
-Deno.test("close: POST /close ends the daemon through the Ctrl-C teardown — the flush is the proof", async () => {
+Deno.test("close: POST /apis/close ends the daemon through the Ctrl-C teardown — the flush is the proof", async () => {
   const rig = await tempRig("loomd-close-");
   // ONE SCRIPTED TURN THAT LEAVES PROCESSES RUNNING UNDER THE AGENT. The code runs in a REPL — a process
   // loom spawned — and the `sleep` inside it is that repl's child; `exec` keeps the pid the shell had, so
@@ -265,7 +265,7 @@ Deno.test("close: POST /close ends the daemon through the Ctrl-C teardown — th
     assert(CLOSE_CALL.test(page.body), "and the control that calls the route");
 
     // (a)/(c) A SESSION WITH SOMETHING RUNNING UNDER IT.
-    const made = await post(daemon, "/sessions", { text: "spawn a child that outlives you" });
+    const made = await post(daemon, "/apis/sessions", { text: "spawn a child that outlives you" });
     assertEquals(made.status, 200, "the session this close is about did not start: " + made.body);
     const id = (JSON.parse(made.body) as { id: string }).id;
 
@@ -307,7 +307,7 @@ Deno.test("close: POST /close ends the daemon through the Ctrl-C teardown — th
     );
 
     // THE CLOSE.
-    const closed = await post(daemon, "/close");
+    const closed = await post(daemon, "/apis/close");
     assertEquals(closed.status, 200, "the close route refused: " + closed.body);
     assertEquals(
       await exitWithin(daemon.child, 30_000),
@@ -373,7 +373,7 @@ Deno.test("close: in prod there is NO route and NO control — the release keeps
 
     // NOT REGISTERED, which is not the same as refused: the handler's own 404, and not a 403 (nothing to
     // be forbidden) nor a 401 (the cookie is valid, and it was presented).
-    const closed = await post(daemon, "/close");
+    const closed = await post(daemon, "/apis/close");
     assertEquals(
       closed.status,
       404,
@@ -387,7 +387,7 @@ Deno.test("close: in prod there is NO route and NO control — the release keeps
 
     // STILL SERVING, so the 404 was a route that does not exist rather than a close that half happened.
     assertEquals(
-      (await req(daemon, "/sessions")).status,
+      (await req(daemon, "/apis/sessions")).status,
       200,
       "prod shut down on a route it does not have",
     );
@@ -645,13 +645,13 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
   await new Promise((r) => setTimeout(r, 0));
   assertEquals(calls, [], "a REFUSED confirmation sends nothing: " + JSON.stringify(calls));
 
-  // AND ACCEPTED, it is ONE POST to /close -- not a per-session verb, and not a route of the panel's own.
+  // AND ACCEPTED, it is ONE POST to /apis/close -- not a per-session verb, and not a route of the panel's own.
   answer = true;
   close.onclick!();
   await new Promise((r) => setTimeout(r, 0));
   assertEquals(
     calls,
-    [{ url: "/close", method: "POST" }],
+    [{ url: "/apis/close", method: "POST" }],
     "one POST to /close: " + JSON.stringify(calls),
   );
 });

@@ -432,7 +432,7 @@ Deno.test("enroll: a session is only a credential in the table that minted it", 
     const { id } = await enroll(w);
     const { id: otherId } = await new SessionTable().mint(id);
     const cookie = cookieName(w.home) + "=" + otherId;
-    const res = await req(w.base, "/sessions", { headers: { cookie } });
+    const res = await req(w.base, "/apis/sessions", { headers: { cookie } });
     assertEquals(res.status, 401, "an id from another table is not a credential here");
   });
 });

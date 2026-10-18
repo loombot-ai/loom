@@ -48,7 +48,7 @@ export interface Seen {
   readonly body: string;
 }
 
-/** A row of `GET /sessions`, carrying the fields the client's screen names (`loomd/registry.ts`). */
+/** A row of `GET /apis/sessions`, carrying the fields the client's screen names (`loomd/registry.ts`). */
 export interface MockSession {
   id: string;
   title: string;
@@ -60,7 +60,7 @@ export interface MockSession {
   running: boolean;
 }
 
-/** What `GET /provider` answers, cut down to what the page draws out of `ProviderState`. */
+/** What `GET /apis/provider` answers, cut down to what the page draws out of `ProviderState`. */
 export interface MockProvider {
   ok: boolean;
   protocols: string[];
@@ -89,7 +89,7 @@ export interface StandIn {
    * AGAIN" without racing the close of the one before it.
    */
   readonly accepted: number;
-  /** `POST /close` landed. */
+  /** `POST /apis/close` landed. */
   closed: boolean;
   fetch(path: string, init?: RequestInit): Promise<Response>;
   hold(): void;
@@ -172,14 +172,14 @@ export function startStandIn(): StandIn {
     if (gate !== null) await gate.promise;
     // GET /sessions: THE LIST ITSELF, and no lease beside it - the entitlement is the credential the page
     // holds and never a field here (1.6's shape, `client_page.ts` `entitlement`).
-    if (req.method === "GET" && path === "/sessions") return Response.json(sessions);
-    if (req.method === "POST" && path === "/sessions") {
+    if (req.method === "GET" && path === "/apis/sessions") return Response.json(sessions);
+    if (req.method === "POST" && path === "/apis/sessions") {
       const asked = JSON.parse(body === "" ? "{}" : body) as { text?: string };
       const row = addSession(asked.text ?? "");
       return Response.json({ ok: true, id: row.id, name: row.title });
     }
-    if (req.method === "GET" && path === "/provider") return Response.json(provider);
-    if (req.method === "POST" && path === "/provider") {
+    if (req.method === "GET" && path === "/apis/provider") return Response.json(provider);
+    if (req.method === "POST" && path === "/apis/provider") {
       const asked = JSON.parse(body === "" ? "{}" : body) as { spec?: string };
       provider.running = { spec: asked.spec ?? "" };
       tell({ event: "provider" });
@@ -195,8 +195,8 @@ export function startStandIn(): StandIn {
         : asked.name;
       return Response.json({ ok: true, name: session.title, from: "user" });
     }
-    if (req.method === "POST" && path === "/close") {
-      // WHAT `/close` IS TODAY: loomd's dev-only close, posted with no body (`client/panel.js`), so it is the
+    if (req.method === "POST" && path === "/apis/close") {
+      // WHAT `/apis/close` IS TODAY: loomd's dev-only close, posted with no body (`client/panel.js`), so it is the
       // MACHINE that goes away and not a session. The path cannot name one, so the route's own meaning is
       // what the stand-in carries - which is why the client's page draws no control for it.
       closed = true;
@@ -535,7 +535,7 @@ export interface PageRig {
   accountCalls(): string[];
   /** The node a test reads a sentence off. */
   node(id: string): FakeNode;
-  /** The requests the MACHINE answered, in order, as sentences: `GET /sessions` and so on. */
+  /** The requests the MACHINE answered, in order, as sentences: `GET /apis/sessions` and so on. */
   asked(): string[];
   /** The page is connected: the machine's own socket answered and the page accepted it. */
   connected(): boolean;

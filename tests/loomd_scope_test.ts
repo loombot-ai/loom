@@ -96,7 +96,7 @@ async function upWithin(port: number, deviceId: string, ms = 15_000): Promise<bo
     await new Promise((r) => setTimeout(r, 100));
     try {
       const cookie = await signIn("http://127.0.0.1:" + port, deviceId);
-      const r = await fetch("http://127.0.0.1:" + port + "/sessions", { headers: { cookie } });
+      const r = await fetch("http://127.0.0.1:" + port + "/apis/sessions", { headers: { cookie } });
       await r.body?.cancel();
       if (r.status === 200) return true;
     } catch { /* not listening yet */ }
@@ -172,9 +172,14 @@ Deno.test("scope: loomd serves the folder it was STARTED IN, and every session W
 
     // A PATH IN THE BODY IS NOT READ. This is what replaced the confinement check: there is no path to
     // confine, so a body naming HOME starts a session in the WORKDIR, and the row says so.
-    const made = await post(port, "/sessions", { path: realHome, text: "say something" }, cookie);
+    const made = await post(
+      port,
+      "/apis/sessions",
+      { path: realHome, text: "say something" },
+      cookie,
+    );
     assertEquals(made.status, 200, JSON.stringify(made.json));
-    const rows = await get(port, "/sessions", cookie);
+    const rows = await get(port, "/apis/sessions", cookie);
     const row = (rows.json as unknown as Array<{ id: string; path: string; title: string }>)[0];
     assertEquals(
       row.path,
@@ -210,7 +215,7 @@ Deno.test("scope: there is no /dirs, no /dirs/new, and no path anybody reads", a
   // confinement check to guard.
   //
   // WHAT IS PINNED HERE IS WHAT A STRANGER CAN SEE: the two routes are 404s, the folder maker makes nothing,
-  // and a `path` in the body of POST /sessions is NOT READ — a `~` cannot be checked as `<cwd>/~` and then
+  // and a `path` in the body of POST /apis/sessions is NOT READ — a `~` cannot be checked as `<cwd>/~` and then
   // registered as HOME, because there is no such check to reach. Impossible beats guarded.
   const f = await fixture("loomd_scope_picker_");
   const real = await Deno.realPath(f.scope);
@@ -235,9 +240,9 @@ Deno.test("scope: there is no /dirs, no /dirs/new, and no path anybody reads", a
     assert(!existsSync(join(real, "made-by-the-old-page")), "which made nothing");
 
     // A PATH IN THE BODY IS IGNORED, including `~`: the session works in the workdir either way.
-    const sneaky = await post(port, "/sessions", { path: "~", text: "hello" }, cookie);
+    const sneaky = await post(port, "/apis/sessions", { path: "~", text: "hello" }, cookie);
     assertEquals(sneaky.status, 200, JSON.stringify(sneaky.json));
-    const rows = await get(port, "/sessions", cookie);
+    const rows = await get(port, "/apis/sessions", cookie);
     assertEquals(
       (rows.json as unknown as Array<{ path: string }>)[0].path,
       real,
@@ -299,7 +304,7 @@ Deno.test("scope: two loomds cannot share a port, and the refusal NAMES the scop
   // loomd you cannot find -- and "port in use" on its own does not say which of your folders is holding it.
   //
   // WOULD BREAK: picking a free port instead of refusing, exiting 0, a message that names neither scope, or
-  // dropping GET /instance (the only way the second process can learn the first scope).
+  // dropping GET /apis/instance (the only way the second process can learn the first scope).
   const a = await fixture("loomd_scope_port_a_");
   const b = await fixture("loomd_scope_port_b_");
   const realA = await Deno.realPath(a.scope);
@@ -338,7 +343,7 @@ Deno.test("scope: two loomds cannot share a port, and the refusal NAMES the scop
   }
 });
 
-Deno.test("scope: GET /instance answers loopback only, because it is how the message above is written", async () => {
+Deno.test("scope: GET /apis/instance answers loopback only, because it is how the message above is written", async () => {
   // The route exists for one caller: a loomd that just failed to bind a port. It is unauthenticated, so what
   // keeps it honest is that it says ONE thing and only to this machine.
   const dir = await Deno.makeTempDir({ prefix: "loomd_instance_" });
@@ -356,7 +361,7 @@ Deno.test("scope: GET /instance answers loopback only, because it is how the mes
   const port = (srv.addr as Deno.NetAddr).port;
   try {
     // NO COOKIE, deliberately: a process starting up has no session and cannot get one.
-    const res = await fetch("http://127.0.0.1:" + port + "/instance");
+    const res = await fetch("http://127.0.0.1:" + port + "/apis/instance");
     const body = await res.json();
     assertEquals(res.status, 200);
     assertEquals(body, { loomd: true, scope: dir }, "one field, and it is the scope");
@@ -408,7 +413,7 @@ Deno.test("scope: two instances have DIFFERENT cookie names, so neither ends the
   const login = async (s: { sessions: SessionTable }, scope: string): Promise<string> =>
     cookieName(scope) + "=" + (await s.sessions.mint(DEVICE_ID)).id;
   const ok = async (port: number, cookie: string) => {
-    const res = await fetch("http://127.0.0.1:" + port + "/sessions", { headers: { cookie } });
+    const res = await fetch("http://127.0.0.1:" + port + "/apis/sessions", { headers: { cookie } });
     await res.body?.cancel();
     return res.status;
   };
@@ -524,7 +529,7 @@ Deno.test("scope: the INSTALLED loomd scopes itself to the CALLER cwd, not the r
       !existsSync(join(repo, ".loom", "loomd", "sessions.json")),
       "and nothing was written into the repository the binary was installed from",
     );
-    const opened = await post(port, "/sessions", { text: "hello" }, cookie);
+    const opened = await post(port, "/apis/sessions", { text: "hello" }, cookie);
     assertEquals(opened.status, 200, JSON.stringify(opened.json));
     // The WORKDIR decides where a session works; the list is kept under the child's HOME, which is where a
     // global session list belongs — not in the repository the binary came from, which is the bug this whole

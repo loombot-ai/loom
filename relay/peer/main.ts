@@ -350,7 +350,7 @@ interface Tunnel {
    * document requests in 60s, both `dest: iframe`, and no other request at all). The shell
    * wrote that page again twice and then gave up on it - the bottom banner saying its script had not
    * started - while the page's own script was running and its code box was on screen. The panel pages
-   * escaped only because each happens to poll `/sessions` every 3s (measured: 20 requests per 60s on /
+   * escaped only because each happens to poll `/apis/sessions` every 3s (measured: 20 requests per 60s on /
    * /settings, 40 on a conversation page); a page whose timer stops - a hidden WebKit tab, where an
    * interval stops and a chained timeout goes on, which is exactly the tick against exactly that poll
    * (see the tick comment) - is written again while it is perfectly healthy (measured: 3 navigations of
@@ -374,7 +374,7 @@ interface Tunnel {
    * shell pointing the frame at an address and says nothing about the page's script).
    *
    * WHAT IT IS NOT IS PROOF THAT A PAGE'S SCRIPT STARTED, though it was read that way until 2026-10-11. The
-   * panel pages do poll - `/sessions` every 3s from `/`, `/settings` and a conversation page alike
+   * panel pages do poll - `/apis/sessions` every 3s from `/`, `/settings` and a conversation page alike
    * (measured: 20 requests in 60s from `/` and from `/settings`, 40 from a conversation page) - but the door page asks for nothing at all and is fine, and a
    * count of requests cannot tell a page with nothing to say from a page whose script never came. See
    * `Tunnel.lostScript`: the evidence the guard acts on is a script that FAILED, and this count is what

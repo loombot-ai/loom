@@ -18,7 +18,7 @@
 //     /assets/home.<hash>.js    51,350 -> 14,682   a page's script, cached for a year
 //     /assets/session.<hash>.js 80,629 -> 24,896   the session script - 340,967 bytes with the maths
 //                                                  renderer built in, which is ~105 KB at this ratio
-//     /sessions, /devices            2 ->      2   under the threshold, and left exactly as they were
+//     /sessions, /apis/devices            2 ->      2   under the threshold, and left exactly as they were
 //
 // AND NOTHING ELSE MOVED: every one of those plain numbers is byte for byte what the same server sent before
 // this file existed, because a response the wrapper has nothing to say about is returned UNCHANGED rather

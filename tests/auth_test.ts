@@ -196,7 +196,7 @@ Deno.test("auth: the SOCKET upgrade is guarded, not just the page", async () => 
   const server = serveRegistry(reg, 0, { ...AUTH, scope: SCOPE });
   const port = (server.addr as Deno.NetAddr).port;
   try {
-    const paths = ["/", "/sessions", "/a/x", "/a/x/ws"];
+    const paths = ["/", "/apis/sessions", "/a/x", "/a/x/ws"];
     for (const p of paths) {
       const res = await fetch(`http://127.0.0.1:${port}${p}`, {
         headers: p.endsWith("/ws")
@@ -213,7 +213,7 @@ Deno.test("auth: the SOCKET upgrade is guarded, not just the page", async () => 
     }
     // And the same paths WITH the token are not 401 — otherwise a guard that refuses everything would pass.
     // The COOKIE is the credential now; `?token=` is gone from the product (see the query-string test above).
-    const ok = await fetch(`http://127.0.0.1:${port}/sessions`, {
+    const ok = await fetch(`http://127.0.0.1:${port}/apis/sessions`, {
       headers: { cookie: await sessionCookie(SCOPE) },
     });
     assertEquals(ok.status, 200, "a session cookie actually lets a request through");
@@ -263,13 +263,13 @@ Deno.test("auth: loomd started from its ENTRY POINT refuses a session it did not
     for (let i = 0; i < 100 && !up; i++) {
       await new Promise((r) => setTimeout(r, 100));
       try {
-        const r = await fetch(`http://127.0.0.1:${port}/sessions`);
+        const r = await fetch(`http://127.0.0.1:${port}/apis/sessions`);
         await r.body?.cancel();
         up = true;
       } catch { /* not listening yet */ }
     }
     assert(up, "loomd came up");
-    for (const p of ["/", "/sessions", "/a/x"]) {
+    for (const p of ["/", "/apis/sessions", "/a/x"]) {
       const res = await fetch(`http://127.0.0.1:${port}${p}`);
       await res.body?.cancel();
       assertEquals(res.status, 401, `${p} must refuse without a credential when started for real`);
@@ -278,7 +278,7 @@ Deno.test("auth: loomd started from its ENTRY POINT refuses a session it did not
     // scope: on macOS a temp dir is reached through /var -> /private/var, so a cookie minted against the
     // unresolved spelling would be refused for the wrong reason — a 401 that proves nothing.
     const cookie = await sessionCookie(await Deno.realPath(dir));
-    const forged = await fetch(`http://127.0.0.1:${port}/sessions`, { headers: { cookie } });
+    const forged = await fetch(`http://127.0.0.1:${port}/apis/sessions`, { headers: { cookie } });
     await forged.body?.cancel();
     assertEquals(
       forged.status,

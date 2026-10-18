@@ -305,7 +305,7 @@ interface Session {
    * default. Nullish means "no choice of its own" and is the ordinary case.
    *
    * WHATEVER `--provider` TAKES: an entry name from the config file (what the picker offers - `GET
-   * /provider` lists those entries), or a whole one-off spec (`NAME:MODEL[@URL]`). Measured 2026-10-11:
+   * /apis/provider` lists those entries), or a whole one-off spec (`NAME:MODEL[@URL]`). Measured 2026-10-11:
    * `setModel` accepts `openai:switched@http://127.0.0.1:9/v1` and returns ok, so this is the flag own
    * grammar and not just a name - my earlier comment here said "an entry name" and was too narrow.
    *

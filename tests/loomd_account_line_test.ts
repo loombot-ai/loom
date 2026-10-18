@@ -25,9 +25,9 @@ const ACCOUNT = "u_2effbade1a2b3c4d";
 Deno.test("account line: unbound says so, and offers the one form that changes it", () => {
   const html = accountBlock(SIGNED_OUT);
   assertStringIncludes(html, "bind to enable remote access");
-  assertStringIncludes(html, 'action="/account/bind"');
+  assertStringIncludes(html, 'action="/apis/account/bind"');
   assertStringIncludes(html, ">Bind to loom<");
-  assert(!html.includes("/account/unbind"), "no binding, so nothing to unbind");
+  assert(!html.includes("/apis/account/unbind"), "no binding, so nothing to unbind");
   // AND SIGN OUT IS NOT HERE: the lease is per user, so ending a session is the account page's act and not
   // this workspace's. This is the assertion that keeps it from creeping back onto the line.
   assert(!html.includes("/account/signout"), "signing out is not this line's business");
@@ -39,8 +39,8 @@ Deno.test("account line: bound names the account and says whether the link is up
     on,
     'bound to loom: <code class="inline">' + ACCOUNT + "</code> \u00b7 remote access is on",
   );
-  assertStringIncludes(on, 'action="/account/unbind"');
-  assert(!on.includes('action="/account/bind"'), "a bound machine does not offer Bind again");
+  assertStringIncludes(on, 'action="/apis/account/unbind"');
+  assert(!on.includes('action="/apis/account/bind"'), "a bound machine does not offer Bind again");
   assert(
     !on.includes(ACCOUNT + "</code>\u00b7"),
     "the account and the link are two clauses, not one word",
@@ -106,7 +106,7 @@ Deno.test("account line: a PHONE is told the fact and offered no control", () =>
   const bound = { signedIn: true, account: "a_user", relayOn: true } as const;
   const theirs = accountBlock(bound, true);
   assert(
-    !theirs.includes("/account/unbind"),
+    !theirs.includes("/apis/account/unbind"),
     "a phone is offered an Unbind form: nothing it can send would authorise one",
   );
   assert(
@@ -115,8 +115,8 @@ Deno.test("account line: a PHONE is told the fact and offered no control", () =>
   );
   // THE MACHINE STILL GETS THE CONTROL, which is the other half: this must not remove it from the panel.
   const mine = accountBlock(bound, false);
-  assert(mine.includes("/account/unbind"), "the machine lost its own unbind control");
+  assert(mine.includes("/apis/account/unbind"), "the machine lost its own unbind control");
   // AND A SIGNED-OUT PHONE IS NOT OFFERED A BIND EITHER, for the same reason.
   const out = accountBlock({ signedIn: false, relayOn: false }, true);
-  assert(!out.includes("/account/bind"), "a phone is offered a Bind form");
+  assert(!out.includes("/apis/account/bind"), "a phone is offered a Bind form");
 });

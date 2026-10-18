@@ -63,7 +63,7 @@ interface AccountSvc {
 /**
  * A STAND-IN ACCOUNT SERVICE. `approveAfter` polls is what lets a test watch loomd ANSWER before anybody
  * approved anything, and its two answers are the two the REAL service gives, MEASURED AGAINST THE DEPLOYED
- * ONE ON 2026-10-15: `POST /device/token` names the account beside the token, and `POST /devices/<id>/revoke`
+ * ONE ON 2026-10-15: `POST /device/token` names the account beside the token, and `POST /apis/devices/<id>/revoke`
  * takes A MACHINE'S OWN DEVICE SESSION - which may revoke exactly the device it is for (`account` `flow.ts`
  * `revokeMachine`). `refused` is the other answer the service really gives: a credential it no longer
  * accepts.
@@ -114,7 +114,7 @@ function accountService(
           account: o.account ?? ACCOUNT,
         });
     }
-    if (path === "/devices/" + o.deviceId + "/revoke") {
+    if (path === "/apis/devices/" + o.deviceId + "/revoke") {
       if ((o.revoke ?? "ok") === "refused") {
         return Response.json(
           {
@@ -260,10 +260,10 @@ Deno.test("panel: unbound, the page says bind to enable remote access and offers
   await withPanel({}, async (p, svc) => {
     const page = await p.get("/");
     assertStringIncludes(page, "bind to enable remote access");
-    assertStringIncludes(page, 'action="/account/bind"');
+    assertStringIncludes(page, 'action="/apis/account/bind"');
     assertStringIncludes(page, ">Bind to loom<");
     assert(
-      !page.includes("/account/unbind"),
+      !page.includes("/apis/account/unbind"),
       "a machine with no account offers no Unbind: there is no binding to let go of",
     );
     assert(
@@ -282,7 +282,7 @@ Deno.test("panel: unbound, the page says bind to enable remote access and offers
 
 Deno.test("panel: Bind answers 303 with the six digits prefilled, before anybody approves them", async () => {
   await withPanel({ intervalSeconds: 1, approveAfter: 2 }, async (p, svc, deviceId) => {
-    const res = await p.post("/account/bind");
+    const res = await p.post("/apis/account/bind");
     assertEquals(res.status, 303, "a form POST is answered by a navigation");
     assertEquals(
       res.location,
@@ -339,9 +339,9 @@ Deno.test("panel: Bind answers 303 with the six digits prefilled, before anybody
     assertStringIncludes(page, "bound to loom: ");
     assertStringIncludes(page, '<code class="inline">' + ACCOUNT + "</code>");
     assertStringIncludes(page, "remote access is on");
-    assertStringIncludes(page, 'action="/account/unbind"');
+    assertStringIncludes(page, 'action="/apis/account/unbind"');
     assert(
-      !page.includes('action="/account/bind"'),
+      !page.includes('action="/apis/account/bind"'),
       "a bound machine offers Unbind, not Bind",
     );
     assert(
@@ -359,7 +359,7 @@ Deno.test("panel: Bind answers 303 with the six digits prefilled, before anybody
 
     // A SECOND PRESS IS A 303 AND NOTHING ELSE: a second code would be a second device row for one machine,
     // and the list a phone reads would then say this machine is attached twice.
-    const again = await p.post("/account/bind");
+    const again = await p.post("/apis/account/bind");
     assertEquals(again.status, 303);
     assertEquals(again.location, "/");
     assertEquals(
@@ -382,7 +382,7 @@ Deno.test("panel: Unbind tells the account with the machine's own session, forge
     await writeLease("loom-lease.v1.prod.x", { home: p.home, origin: PROD });
 
     // BOUND FIRST, through the flow above, so this test starts where a person would be.
-    await p.post("/account/bind");
+    await p.post("/apis/account/bind");
     await until(
       "the machine to be bound",
       async () => (await readAccount({ home: p.home, origin: svc.base })) !== null,
@@ -406,13 +406,13 @@ Deno.test("panel: Unbind tells the account with the machine's own session, forge
       "the lease is on file to begin with",
     );
 
-    const res = await p.post("/account/unbind");
+    const res = await p.post("/apis/account/unbind");
     assertEquals(res.status, 303, "the account took it, so this is a navigation");
     assertEquals(res.location, "/", "the person lands on the panel");
 
     // 1 THE ACCOUNT WAS TOLD, IN THE ONE FORM THIS MACHINE HAS: ITS OWN DEVICE SESSION as a bearer token.
     // That is the act under test - the service lets a device session revoke exactly the device it is for.
-    const at = svc.calls.indexOf("POST /devices/" + deviceId + "/revoke");
+    const at = svc.calls.indexOf("POST /apis/devices/" + deviceId + "/revoke");
     assert(at >= 0, "the account was not told: " + JSON.stringify(svc.calls));
     assertEquals(svc.auth[at], "Bearer sealed-session");
 
@@ -452,7 +452,7 @@ Deno.test("panel: Unbind tells the account with the machine's own session, forge
 
 Deno.test("panel: a refused Unbind changes nothing here, and the line still says bound", async () => {
   await withPanel({ intervalSeconds: 1, revoke: "refused" }, async (p, svc, deviceId) => {
-    await p.post("/account/bind");
+    await p.post("/apis/account/bind");
     await until(
       "the machine to be bound",
       async () => (await readAccount({ home: p.home, origin: svc.base })) !== null,
@@ -468,7 +468,7 @@ Deno.test("panel: a refused Unbind changes nothing here, and the line still says
     });
     await writeLease(lease, { home: p.home, origin: svc.base });
 
-    const res = await p.post("/account/unbind");
+    const res = await p.post("/apis/account/unbind");
     // **A 409 AND NOT A 303**, which is the whole decision: the account refused, so this machine is still
     // bound and must not navigate to a page that says it is not. The account's own words are the answer.
     assertEquals(res.status, 409);
@@ -504,7 +504,7 @@ Deno.test("panel: a credential from before the account was kept names it from th
     const page = await p.get("/");
     assertStringIncludes(page, "bound to loom: ");
     assertStringIncludes(page, ACCOUNT);
-    assertStringIncludes(page, 'action="/account/unbind"');
+    assertStringIncludes(page, 'action="/apis/account/unbind"');
   });
 });
 
@@ -524,13 +524,13 @@ Deno.test("panel: bound with nothing to name the account, the line names none ra
       at > 0 && !line.includes("<code"),
       "no name is rendered, because none is known: " + line,
     );
-    assertStringIncludes(page, 'action="/account/unbind"');
+    assertStringIncludes(page, 'action="/apis/account/unbind"');
   });
 });
 
 Deno.test("panel: a machine with no device key is refused in a sentence, and nothing is asked of the account", async () => {
   await withPanel({ relaySection: false }, async (p, svc) => {
-    const res = await p.post("/account/bind");
+    const res = await p.post("/apis/account/bind");
     assertEquals(res.status, 409);
     assertStringIncludes(res.body, "no relay section");
     assertStringIncludes(res.body, "config.json");
@@ -551,7 +551,7 @@ Deno.test("panel: the panel follows ACCOUNT_ORIGIN, not whatever credential the 
     await writeLease("loom-lease.v1.prod.x", { home: p.home, origin: PROD });
     const page = await p.get("/");
     assertStringIncludes(page, "bind to enable remote access");
-    assertStringIncludes(page, 'action="/account/bind"');
+    assertStringIncludes(page, 'action="/apis/account/bind"');
     assert(
       !page.includes("bound to loom"),
       "a prod credential is not a binding on the dev stack: the page says bind",
