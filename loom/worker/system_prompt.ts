@@ -296,12 +296,14 @@ const MCP_BOTH =
   `- \`await startWorker.mcp(name, command)\` — **an MCP server is not running until you start one**: a \
 command spawns one, an \`https://\` url reaches a remote one (you connect to that, and what you stop is \
 your end of it). Nothing is declared in config, so your **library** is what names the servers this \
-machine has.`;
+machine has It RETURNS the namespace, so one line can start it and use it: \
+\`(await startWorker.mcp(\"viewer\", \"deno\", [...]\")).show({ path })\`.`;
 
 const MCP_URL_ONLY =
   `- \`await startWorker.mcp(name, url)\` — **an MCP server is not running until you start one**, and this \
 run can only reach a REMOTE one (it cannot SPAWN one: no subprocesses). Nothing is declared in config, so \
-your **library** is what names the servers you have.`;
+your **library** is what names the servers you have It RETURNS the namespace, so one line can start it and use it: \
+\`(await startWorker.mcp(\"viewer\", \"deno\", [...]\")).show({ path })\`.`;
 
 // Only when subprocesses are available, like `sh` itself: a prompt that cannot run commands must not
 // advertise a kind of worker it cannot start. It is the LAST kind listed because it is the last one reached
