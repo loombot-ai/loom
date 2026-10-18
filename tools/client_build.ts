@@ -114,12 +114,12 @@ export async function remoteClient(scratch?: string): Promise<RemoteClient> {
   // string - that is how a document keeps a hole for the server to fill - so replacing with `ACCOUNT_SLOT`
   // is an identity and leaves the hole in the edge's document (measured: it did, the first attempt).
   //
-  // `signedIn: false, relayOn: true` IS NOT A STUB, it is what is true here: a byte of this document is
-  // only ever served to a client that reached the tunnel, so the link IS up; and the account this line
-  // would name is the MACHINE'S, which this page is not. WHAT IS STILL OPEN, and is Xiaohu's to say: the
-  // words. `signedIn: false` makes it say "bind to enable remote access", which is a sentence for the
-  // machine's owner - a client reading it is not that person, and the design has a blank there.
-  const edgeView = { signedIn: false, relayOn: true } as const;
+  // WHAT IT SAYS IS XIAOHU'S CALL, MADE 2026-10-17: "the remote reader is already bound - show the bind
+  // information." And it is TRUE rather than a choice of words: this document is only ever served to a
+  // client that reached the tunnel, and nothing reaches the tunnel unless the machine is bound. So the line
+  // is the BOUND one (`signedIn: true`) - `bound to loom · remote access is on` - and `onRelay` keeps the
+  // Unbind form out of it, because the machine unbinds and a client closes the page.
+  const edgeView = { signedIn: true, relayOn: true } as const;
   const filled = PAGE.replace(ACCOUNT_SLOT, () => accountBlock(edgeView, true));
   // THE SCRIPT GOES BACK INTO THE DOCUMENT, WHICH IS THE ONE THING THIS BUILD DOES DIFFERENTLY - and it was
   // NOT happening (found 2026-10-17 by measuring the built file, not by reading this code): `splitDocument`
