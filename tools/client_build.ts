@@ -41,6 +41,11 @@ const REMOTE_CAPS: Record<string, string> = {
   LOOM_CAPS_PAIRING: "false",
   // THE DEV-ONLY CONTROL BELONGS TO A MACHINE WITH DEV ROUTES, and the edge is not one.
   LOOM_DEV_ONLY: "false",
+  // WHERE THE ACCOUNT SERVICE IS. A constant in `relay/peer/credential.ts` until 2026-10-18, and that
+  // made a locally-built client ask PRODUCTION to exchange a ticket only the local account had signed -
+  // "refused: the account could not be reached". A deployment leaves it unset; a local run points it at
+  // its own account. Same shape as the relay's address, and the same reason.
+  LOOM_ACCOUNT_ORIGIN: JSON.stringify(Deno.env.get("LOOM_ACCOUNT_ORIGIN") ?? "https://loombot.ai"),
 };
 
 /** `./platform.js` means this, in this build. */
@@ -98,7 +103,13 @@ export interface RemoteClient {
  * BUILD IT. Each page's document keeps its one style and its one script seam (`splitDocument`), exactly as
  * the local build does - the difference between the two builds is the platform, not the shape.
  */
-export async function remoteClient(scratch?: string): Promise<RemoteClient> {
+export async function remoteClient(
+  scratch?: string,
+  // UNMINIFIED, FOR READING RATHER THAN SHIPPING: a bundle's own names are gone once esbuild minifies,
+  // so every `grep` for a source identifier against a shipped asset answers 0 and reads like "not there".
+  // Measured 2026-10-18 - three wrong diagnoses in one night came from exactly that.
+  opts: { minify?: boolean } = {},
+): Promise<RemoteClient> {
   const where = scratch ?? await Deno.makeTempDir({ prefix: "loom-edge-client-" });
   const noble = join(where, "noble.js");
   // `--config` IS EXPLICIT BECAUSE THE CALLER'S CWD IS NOT OURS (2026-10-17): `deno bundle` resolves the
@@ -116,6 +127,7 @@ export async function remoteClient(scratch?: string): Promise<RemoteClient> {
     defines: REMOTE_CAPS,
     alias: PLATFORM_SEAM,
     packages: nobleAlias,
+    minify: opts.minify,
   });
   if (/^[\t ]*(?:import|export)\b/m.test(script)) {
     throw new Error(ENTRY + ": the remote script carries an import or export statement");

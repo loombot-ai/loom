@@ -8,11 +8,20 @@
 // 2026-10-14, the transport and `@noble` came to 62,297 bytes even with the branch cut by a define. The
 // local page is built for a machine that is already its own server, so it needs none of this - and a name
 // it cannot reach is better than a name it must not use.
+// WHERE THE ACCOUNT SERVICE IS, DECLARED HERE SO THE BUILD CAN SAY IT. A `define` replaces a name it
+// KNOWS, and an identifier that nothing declares is not one of them: taking the import away left this
+// name bare, esbuild left it alone, and the page quietly reached the value from `credential.ts`'s own
+// constant instead (measured 2026-10-18 - a locally-built client asked PRODUCTION to exchange a ticket
+// only the local account had signed: "refused: the account could not be reached"). The binding is what
+// makes the define take effect.
+const ACCOUNT_ORIGIN = typeof LOOM_ACCOUNT_ORIGIN === "undefined"
+  ? "https://loombot.ai"
+  : LOOM_ACCOUNT_ORIGIN;
+
 import { LoomClient } from "../relay/peer/client.ts";
 import { toResponse } from "../relay/peer_http.ts";
 import { parseClientLease } from "../relay/lease.ts";
 import {
-  ACCOUNT_ORIGIN,
   claimTicket,
   clearCredential,
   needsRenewal,
@@ -97,7 +106,6 @@ export function send(url, init) {
     if (client === null) {
       // NOT CONNECTED YET is not a failure: the page asks as it loads, and the link takes a moment. Queue it.
       waiting.push(up);
-      startRemote();
       return;
     }
     up();
@@ -209,9 +217,21 @@ export const capabilities = {
  * shape the tested page uses (`relay/peer/client_page.ts`).
  */
 export function startRemote() {
+  try {
+    globalThis.__started = (globalThis.__started || 0) + 1;
+  } catch { /* probe only */ }
   if (client !== null) return;
   const ticket = ticketFromSearch(location.search);
   const lease = leaseHeld();
+  try {
+    globalThis.__sr = {
+      search: String(location.search),
+      ticket: String(ticket),
+      lease: String(lease),
+      clientNull: client === null,
+      accountOrigin: String(ACCOUNT_ORIGIN),
+    };
+  } catch { /* probe only */ }
   if (lease === "") {
     // NO LEASE IS A STATE THIS PAGE MUST SHOW, NOT ONE IT MAY HIDE. Claiming a ticket is what a first visit
     // does, and it needs the account; a page that cannot get one has to say what to do instead.
@@ -226,8 +246,15 @@ export function startRemote() {
     lease,
     origin: location.origin,
     onStatus: (status) => {
-      if (status && status.kind === "open") announce({ ok: true });
-      else if (status && status.kind === "lost") {
+      // THE FIELD IS `phase` (`relay/peer.ts` `PeerStatus`), NOT `kind`: this read `status.kind === "open"`,
+      // a name that interface never had, so BOTH branches were dead, `announce` was never called, and the
+      // page sat at `loading…` with its account line still the build-time sentence (measured 2026-10-18,
+      // in production and against a locally-built client).
+      try {
+        globalThis.__peer = { phase: status && status.phase, why: status && status.why };
+      } catch { /* a page that cannot write a global is not a page that must fail */ }
+      if (status && status.phase === "ready") announce({ ok: true });
+      else if (status && status.phase === "stopped") {
         announce({ ok: false, why: "the link to that machine dropped" });
       }
     },
@@ -244,6 +271,9 @@ function tick() {
 
 async function claim(ticket) {
   try {
+    try {
+      globalThis.__sr.claim = "entered";
+    } catch { /* probe only */ }
     const got = await claimTicket({
       ticket,
       deviceId: deviceHeld() || null,
@@ -256,10 +286,16 @@ async function claim(ticket) {
     // the account's own log said it had spent the ticket FOR A LEASE, and the tab held no lease string,
     // no credential under a device key, and no socket - three symptoms, one envelope.
     if (!got.ok) {
+      try {
+        globalThis.__sr.claim = "refused: " + String(got.failure && got.failure.why);
+      } catch { /* probe only */ }
       announce({ ok: false, why: got.failure.why });
       return;
     }
     const credential = got.credential;
+    try {
+      globalThis.__sr.claim = "ok";
+    } catch { /* probe only */ }
     writeCredential(safeStore(), credential);
     // THE LEASE STRING TOO, AND IT IS A SECOND KEY ON PURPOSE: `leaseHeld` answers "does this tab hold a
     // lease it can dial with", and the map `writeCredential` fills is keyed BY DEVICE for `LoomClient`'s
@@ -271,13 +307,38 @@ async function claim(ticket) {
     // not be a single-use one, or a refresh is a lockout.
     location.replace(location.pathname);
   } catch (e) {
+    try {
+      globalThis.__sr.claimThrew = String((e && e.message) || e);
+    } catch { /* probe only */ }
     announce({ ok: false, why: String((e && e.message) || e) });
   }
 }
 
 function announce(what) {
+  try {
+    globalThis.__announced = what && what.ok ? "ok" : "no: " + String(what && what.why);
+  } catch { /* probe only */ }
   carried = what;
-  for (const fn of waiting.splice(0)) fn(what);
+  // ONE BAD CALLBACK MUST NOT KILL THE OTHERS, AND THAT IS THE WHOLE PAGE (measured 2026-10-17).
+  //
+  // The page registers SEVERAL callbacks before the tunnel exists - `machineName`'s, the provider line's,
+  // the session list's - and `splice(0)` empties the queue as it goes. So the FIRST one to throw used to
+  // take every one after it with it, permanently: they were already out of the array, so nothing could
+  // ever call them again. That is exactly what `loading…` in production was - the provider line's callback
+  // never ran because an earlier one on the same queue threw - and it is what the note on `machineName`
+  // describes happening once before, which means the guard belongs HERE and not in one caller.
+  //
+  // `threw` is kept where a rig can read it: a page that fails to start has to be able to say which of its
+  // own callbacks was the one, or the only evidence is the placeholder in a screenshot.
+  for (const fn of waiting.splice(0)) {
+    try {
+      fn(what);
+    } catch (e) {
+      try {
+        globalThis.__announceThrew = String((e && e.stack) || e);
+      } catch { /* nothing to record */ }
+    }
+  }
 }
 
 /**
