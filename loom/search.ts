@@ -351,7 +351,7 @@ function shownPath(p: string, cwd: string): string {
 // THREE NAMES, ONE MEANING: an entry is a file whose NAME says it is one, wherever it lives. `AGENT.md`
 // is the one that sits beside the code it is about (`loomd/AGENT.md`), so the reader is already in the
 // directory - the alternative was a library 350 entries wide that nobody in that directory suspects.
-const ENTRY_FILES = new Set(["SKILL.md", "MEMORY.md", "AGENT.md"]);
+import { ENTRY_FILE_SET as ENTRY_FILES } from "./entry_files.ts";
 interface Doc {
   name: string;
   description: string;

@@ -1,3 +1,4 @@
+import { ENTRY_FILES, type EntryFileName } from "./entry_files.ts";
 /**
  * THE LIBRARY CHECKS — what has gone stale, what is dated wrong, what is duplicated, what sits in the
  * wrong root, what nobody reads, and what points nowhere. Each returns a `Group`: the items, and why.
@@ -45,7 +46,7 @@ export interface LibRoot {
 interface EntryFile {
   // DERIVED FROM THE LIST, not written out beside it: a hand-written union went stale the moment a third
   // name (`AGENT.md`) was added, and the failure surfaced in a test type-check rather than at the change.
-  file: (typeof ENTRY_FILES)[number];
+  file: EntryFileName;
   path: string;
   body: string;
   fm: Record<string, string>;
@@ -85,8 +86,6 @@ export interface Group {
   items: Item[];
   notes: string[];
 }
-
-const ENTRY_FILES = ["SKILL.md", "MEMORY.md", "AGENT.md"] as const;
 
 /** Over this many characters a description stops being one line in a listing. */
 const MAX_DESCRIPTION = 350;

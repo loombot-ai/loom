@@ -1,3 +1,4 @@
+import { ENTRY_FILES } from "./entry_files.ts";
 // The LIBRARY — what a workdir teaches an agent, discovered from the filesystem.
 //
 // The harness does almost nothing here. There are TWO roots, each an entry in its own right:
@@ -81,7 +82,7 @@ import { join, resolve } from "@std/path";
 import { systemPath } from "./system_library.ts";
 
 /** A tree's own entry, pasted (the system tree) or named (the other two). A tree explains itself as a SKILL. */
-const ROOT = "SKILL.md";
+const ROOT = ENTRY_FILES[0];
 /**
  * The file names an entry may use, in the order tried.
  *
@@ -99,7 +100,6 @@ const ROOT = "SKILL.md";
 // ONE LIST, THREE NAMES (`search.ts` has the same set for a different question: which FILES are entries
 // at all). `AGENT.md` sits beside the code it is about, so it never appears in a library root's listing -
 // it is here because the TYPE has to admit every name the doctor and the search accept.
-const ENTRY_FILES = [ROOT, "MEMORY.md", "AGENT.md"] as const;
 /** The personal default, as PROSE: the one place the prompt names a path it did not resolve. */
 const DEFAULT_USER_LIBRARY_NOTE = "~/.loom/library";
 
