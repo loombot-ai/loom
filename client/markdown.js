@@ -24,6 +24,7 @@
 import { parse } from "../loom/markdown/parse.js";
 import { katexLib } from "./katex.js";
 import { base } from "./panel.js";
+import { assetUrl } from "./platform.js";
 
 // ---- Code blocks and syntax highlighting -------------------------------------------------------
 //
@@ -439,7 +440,15 @@ function inlineInto(el, nodes) {
       flush();
       var pic = document.createElement("img");
       pic.className = "shown";
-      pic.src = base + "/shown/" + encodeURIComponent(shownNow[n.href]);
+      // THE PICTURE IS ASKED FOR THROUGH THE PLATFORM: WHERE it is depends on the home - on the machine
+      // this is a path loomd serves itself, and through the relay the same path is one the relay does NOT
+      // have, so the bytes have to come down the tunnel (platform.tunnel.js assetUrl). A blank goes in
+      // first, so no browser request is ever made for the un-mapped path (measured 2026-10-18: it 404ed
+      // at the relay, and the log said so).
+      pic.src = BLANK_PIXEL;
+      assetUrl(base + "/shown/" + encodeURIComponent(shownNow[n.href])).then(function (u) {
+        pic.src = u;
+      });
       pic.alt = altText(n.children);
       el.appendChild(pic);
       continue;
@@ -583,6 +592,9 @@ function altText(nodes) {
 
 // The snapshots of the reply being drawn, {href: name} -- set by textNodes for one walk, read by inlineInto.
 var shownNow = {};
+
+/** A 1x1 transparent GIF: what a picture is drawn as until its bytes arrive. */
+var BLANK_PIXEL = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
 
 // One markdown text -> the block nodes to append. shown is the item's snapshot map, absent for none.
 export function textNodes(text, shown) {

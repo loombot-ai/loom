@@ -1071,7 +1071,10 @@ function panelRow(w, here) {
   row.className = "wsrow" + (here ? " here" : "");
   var a = document.createElement("a");
   a.className = "ws";
-  var href = "/a/" + encodeURIComponent(w.id);
+  // THE ADDRESS A SESSION HAS ON THIS HOME, ASKED OF THE PLATFORM: on the machine it is the page own
+  // address; through the relay it is the relay own (sessionAddress), because /a/<id> is not an address
+  // that edge serves - and the edge takes the click rather than letting the browser navigate.
+  var href = platform.sessionAddress(w.id);
   a.href = href;
   var top = document.createElement("div");
   top.className = "top";
@@ -3319,7 +3322,12 @@ export function deviceMount() {
 }
 export var HERE = (function () {
   var path = pagePath(p);
-  return path.indexOf("/a/") === 0 ? decodeURIComponent(path.slice(3)) : "new";
+  // TWO SPELLINGS OF A SESSION ADDRESS, AND THE PAGE READS BOTH. /a/<id> is the machine own (the machine
+  // serves the page at the address the data lives at); /s/<id> is the RELAY, which retired /a/<id> and so
+  // gives a session an address of its own - one path at two layers, the shape loomd/routes.ts CLIENT_WS
+  // already uses for a socket. Both are three characters and then the id, hence one slice.
+  var isSession = path.indexOf("/a/") === 0 || path.indexOf("/s/") === 0;
+  return isSession ? decodeURIComponent(path.slice(3)) : "new";
 })();
 
 // THE BOX, THE BAR, AND WHAT THE BAR SITS OVER. The page below uses these same names for its renderer and
@@ -3646,3 +3654,15 @@ platform.machineName().then(function (name) {
   host.textContent = " on " + name;
   who.after(host);
 });
+
+/**
+ * WHICH SESSION THIS PAGE IS LOOKING AT, CHANGED WITHOUT RELOADING THE PAGE (2026-10-18).
+ *
+ * HERE IS A var EXPORT FOR THIS REASON: an ES module import of it is a LIVE binding, so every reader in
+ * conversation.js - the apps request, the drafts key, the chips key it recomputes - sees the new id with
+ * no second copy of it anywhere. What a page cannot do alone is the ADDRESS (that is the platform,
+ * sessionAddress) and the transcript (that is the conversation).
+ */
+export function setHere(id) {
+  HERE = id;
+}

@@ -90,6 +90,12 @@ let tickerOn = false;
 // leaving a reader to guess from a frozen status.
 let dialSeq = 0;
 let carried = null;
+// WHETHER THIS PAGE HAS ALREADY SAID WHY IT STOPPED. `stop()` only sets the peer's phase; the `stopped`
+// status arrives on the NEXT tick and its own sentence would overwrite the specific reason a failed
+// renewal gave (measured 2026-10-18 - swapping the two calls was not enough, the overwrite comes from
+// the ticker). Declared HERE, above every reader: a `let` below its first use is a TDZ throw, not a
+// hoisted undefined.
+let saidWhy = false;
 const waiting = [];
 
 /**
@@ -313,9 +319,11 @@ export function startRemote() {
             already: renewedFor === lease,
           };
         } catch { /* probe only */ }
-        if (status && status.phase === "ready") announce({ ok: true });
-        else if (status && status.phase === "stopped") {
-          announce({ ok: false, why: "the link to that machine dropped" });
+        if (status && status.phase === "ready") {
+          saidWhy = false;
+          announce({ ok: true });
+        } else if (status && status.phase === "stopped") {
+          if (!saidWhy) announce({ ok: false, why: "the link to that machine dropped" });
         } else if (
           // NOT `why !== null`: a REFUSED HANDSHAKE is reported as another dial in flight (`phase: dialing`,
           // `why: null` between attempts - measured 2026-10-18, 5 refusals with the lease 104s past its time
@@ -344,6 +352,7 @@ export function startRemote() {
             // announces its own general sentence - so announcing first left the page saying
             // "the link to that machine dropped" instead of the reason the renewal gave (measured
             // 2026-10-18). Last writer wins, so the specific sentence has to be the last one.
+            saidWhy = true;
             if (client !== null && typeof client.stop === "function") client.stop();
             announce({ ok: false, why: r.why });
           });
