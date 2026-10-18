@@ -847,11 +847,14 @@ export class Repl {
         // `pastLimits` above.
         if (typeof kind !== "string" && kind.block !== "text") {
           kinds.push(kind.block);
-          const pdf = new TextDecoder().decode(bytes.subarray(0, 5)) === "%PDF-";
+          // WHICH FORMAT IT IS COMES FROM `classify` TOO. This used to decode the first five bytes for
+          // itself, to decide whether to count a PDF as many pages — a second answer to a question
+          // `classify` had just answered, and the shape this whole refactor removes.
           media.push(
             kind.block === "image"
               ? 1
-              : mediaPages(pdf ? "pdf" : undefined, () => bytes, limits.mediaPerRequest),
+              : mediaPages(kind.format === "pdf" ? "pdf" : undefined, () =>
+                bytes, limits.mediaPerRequest),
           );
         }
       } catch { /* unreadable: imageBlock logs it */ }
