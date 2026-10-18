@@ -917,8 +917,8 @@ Deno.test("e2e: the loop compacts when context passes the threshold", async () =
     // The summary is in place, [loom]-prefixed, and names the archive.
     const second = root.transcript[1] as { content: { text: string }[] };
     const text = second.content.map((b) => b.text).join("");
-    assertStringIncludes(text, "[loom] The first");
-    assertStringIncludes(text, "were compacted");
+    assertStringIncludes(text, "[loom]");
+    assertStringIncludes(text, "Summary of what happened:");
 
     // The archive exists and holds real messages — nothing was discarded.
     const file = text.match(/(\S+compacted-[^\s]+\.jsonl)/)![1];
@@ -964,7 +964,7 @@ Deno.test("e2e: no compaction while the run still fits its window", async () => 
   try {
     await rollout.run();
     const text = JSON.stringify(rollout.root!.transcript);
-    assert(!text.includes("were compacted"), "nothing should have been compacted");
+    assert(!text.includes("Summary of what happened:"), "nothing should have been compacted");
   } finally {
     await rollout.close();
   }
@@ -1027,7 +1027,7 @@ Deno.test("e2e: a SUB-AGENT compacts too, with its own archive", async () => {
 
     // Its transcript carries the summary, and the summary names ITS archive, not the root's.
     const text = JSON.stringify(kid.transcript);
-    assertStringIncludes(text, "were compacted");
+    assertStringIncludes(text, "Summary of what happened:");
     assertStringIncludes(text, join("agents", "kid", "trace", "compacted-1.jsonl"));
     // The system prompt is still first — compaction never touches the cache anchor.
     assertEquals((kid.transcript[0] as { role: string }).role, "system");

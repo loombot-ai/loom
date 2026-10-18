@@ -161,7 +161,7 @@ export function applyCompaction(
   archivePath: string,
 ): ChatMessage[] {
   if (cut < 2) return transcript;
-  return [transcript[0], summaryMessage(summaryText, archivePath, cut), ...transcript.slice(cut)];
+  return [transcript[0], summaryMessage(summaryText, archivePath), ...transcript.slice(cut)];
 }
 
 /**
@@ -170,8 +170,12 @@ export function applyCompaction(
  *
  * It names the archive. That is the difference between compaction and forgetting: the agent that
  * needs a detail can go and read it.
+ *
+ * It does NOT count what it replaced, or say why. "The first N messages were compacted to keep it
+ * inside the context limit" reads as the state NOW — 'you are nearly full' — while it describes a
+ * compaction that already happened (Xiaohu, 2026-10-18). The pointer is the part with a use.
  */
-export function summaryMessage(text: string, archivePath: string, cut: number): ChatMessage {
+export function summaryMessage(text: string, archivePath: string): ChatMessage {
   return {
     role: "user",
     // Who wrote it, as a field: the text's `[loom]` is for the model (`../provenance.ts`).
@@ -184,9 +188,8 @@ export function summaryMessage(text: string, archivePath: string, cut: number): 
     at: Date.now(),
     content: [{
       type: "text",
-      text: `[loom] The first ${cut - 1} messages of this conversation were compacted to keep it ` +
-        `inside the context limit. Nothing was lost: the full text is in ${archivePath} — read ` +
-        `any of it with code if you need a detail this summary omits.\n\n` +
+      text: `[loom] Nothing was lost: the full text is in ${archivePath} — read any of it with ` +
+        `code if you need a detail this summary omits.\n\n` +
         `Summary of what happened:\n${text}`,
     }],
   };

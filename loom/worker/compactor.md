@@ -28,10 +28,10 @@ Reply with the summary as plain prose: no preamble, no heading, and no tool call
 carries it. Your reply text IS the compacted message body: nothing parses it, and anything you leave
 out is gone from the conversation.
 
-**The harness WRAPS what you send, so do not write these yourself:** it prepends a line saying how many
-messages were compacted and naming {{archive}} as the place to read them, then "Summary of what happened:"
-before your text. Restating either is wasted output, and output is what this request spends its time on. Say
-"see the archive" at most — never re-quote the path.
+**The harness WRAPS what you send, so do not write these yourself:** it prepends a line naming {{archive}}
+as the place to read the replaced messages, then "Summary of what happened:" before your text. Restating
+either is wasted output, and output is what this request spends its time on. Say "see the archive" at
+most — never re-quote the path.
 
 It must be shorter than {{cap}} characters. The cap is measured on the reply you send and it is not
 advisory: a longer one is refused, you are told both numbers and asked again, and the whole

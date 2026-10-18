@@ -562,11 +562,13 @@ Deno.test("applyCompaction: a cut below 2 is a no-op", () => {
 });
 
 Deno.test("summaryMessage: says where the full text is, and is [loom]-prefixed", () => {
-  const m = summaryMessage("did stuff", "/w/.loom/compacted-w-1-1.jsonl", 40);
+  const m = summaryMessage("did stuff", "/w/.loom/compacted-w-1-1.jsonl");
   const text = (m.content as { text: string }[])[0].text;
   // [loom] because it is the harness speaking, and the prompt says such a message is DATA.
   assert(text.startsWith("[loom]"));
-  assertStringIncludes(text, "39 messages");
+  // The count and the reason are gone: that sentence reads as the state NOW ("you are nearly full")
+  // while it describes a compaction that already happened (Xiaohu, 2026-10-18).
+  assert(!text.includes("context limit") && !text.includes("messages were compacted"));
   // The pointer is what makes this compaction rather than forgetting.
   assertStringIncludes(text, "/w/.loom/compacted-w-1-1.jsonl");
   assertStringIncludes(text, "did stuff");
@@ -654,12 +656,12 @@ Deno.test("compaction rewrites the session file, so a resume loads the compacted
     // Compaction happened: the live transcript carries the summary at index 1.
     const second = root.transcript[1] as { content?: { text: string }[] };
     const summary = (second?.content ?? []).map((b) => b.text).join("");
-    assertStringIncludes(summary, "[loom] The first", "the run should have compacted");
+    assertStringIncludes(summary, "Summary of what happened:", "the run should have compacted");
 
     // ...and the FILE now holds that compacted conversation, not the full history.
     const saved = loadSession(file);
     const flat = JSON.stringify(saved);
-    assertStringIncludes(flat, "were compacted", "the summary is in the file");
+    assertStringIncludes(flat, "Summary of what happened:", "the summary is in the file");
     assert(
       !flat.includes("remember this first request"),
       "the archived head must not still be in the session file",
@@ -743,7 +745,7 @@ Deno.test("compaction: the HARD mark is not starved by MIN_GROWTH", async () => 
     const text = typeof second.content === "string"
       ? second.content
       : (second.content ?? []).map((b) => b.text ?? "").join("");
-    assertStringIncludes(text, "were compacted");
+    assertStringIncludes(text, "Summary of what happened:");
   } finally {
     await rollout.close();
     await Deno.remove(workdir, { recursive: true }).catch(() => {});
@@ -781,7 +783,7 @@ Deno.test("compaction: the DEFAULT window compacts, because no run is allowed no
     const text = typeof second.content === "string"
       ? second.content
       : (second.content ?? []).map((b) => b.text ?? "").join("");
-    assertStringIncludes(text, "were compacted", "the default window must compact");
+    assertStringIncludes(text, "Summary of what happened:", "the default window must compact");
   } finally {
     await rollout.close();
     await Deno.remove(workdir, { recursive: true }).catch(() => {});
@@ -957,7 +959,10 @@ async function hardResume(fork: (m: ChatMessage[]) => Promise<AssistantTurn>, ch
         forks.push(m.length);
         return fork(m);
       }
-      main.push({ compacted: JSON.stringify(m).includes("were compacted"), messages: m.length });
+      main.push({
+        compacted: JSON.stringify(m).includes("Summary of what happened:"),
+        messages: m.length,
+      });
       return Promise.resolve({
         text: "done",
         toolCalls: [],
