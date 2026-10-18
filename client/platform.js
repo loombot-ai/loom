@@ -94,3 +94,19 @@ export function startRemote() {}
  * because this home has nothing to wait for.
  */
 export function whenCarried() {}
+
+/**
+ * NO ACCOUNT, AND THAT IS NOT A STUB: this is loomd's own page, served by the machine to itself, and the
+ * account this line names belongs to the OTHER build (see `platform.tunnel.js`). The edge's document is the
+ * one a stranger reads, and it is the one that has to say whose machine it is.
+ */
+export function account() {
+  return null;
+}
+/**
+ * THIS HOME HAS NO ACCOUNT TO WRITE INTO THAT LINE, AND THAT IS NOT A STUB: `account()` answers null here
+ * for the same reason (`platform.tunnel.js` has the other half). The empty body is the behaviour the page
+ * had before the line could be filled at all, and it keeps the BUILD-TIME sentence - which is written by
+ * this machine, for this machine - exactly as it was.
+ */
+export function fillAccountLine() {}

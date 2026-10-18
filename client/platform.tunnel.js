@@ -10,6 +10,8 @@
 // it cannot reach is better than a name it must not use.
 import { LoomClient } from "../relay/peer/client.ts";
 import { toResponse } from "../relay/peer_http.ts";
+import { parseClientLease } from "../relay/lease.ts";
+import { boundLine } from "../shared/account_line.ts";
 import {
   ACCOUNT_ORIGIN,
   claimTicket,
@@ -20,6 +22,26 @@ import {
   ticketFromSearch,
   writeCredential,
 } from "../relay/peer/credential.ts";
+
+/**
+ * WHOSE MACHINE THIS IS, WHICH IS THE ONE THING THIS DOCUMENT CAN SAY THAT ITS BUILD CANNOT: the build
+ * wrote the line with no account in it (there is none at build time - one document serves every machine)
+ * and the reader has one in the lease it is holding. So the client fills its own line.
+ *
+ * NOT VERIFIED, AND THAT IS CORRECT: this is for DISPLAY. A lease a stranger forged would name a machine
+ * that stranger does not have, and every request this page makes still rides a socket the RELAY admitted
+ * on a signed lease. Nothing here decides anything.
+ *
+ * AND IT IS THE SAME FILTER AS THE BUILD'S: `boundLine` runs the account through `asAccount`, which keeps
+ * an account's alphabet and drops everything else - so a lease field full of markup renders as nothing.
+ */
+export function account() {
+  const device = deviceHeld();
+  const held = device ? readCredential(safeStore(), device) : null;
+  if (held === null) return null;
+  const parsed = parseClientLease(held.lease);
+  return parsed === null ? null : parsed.fields.account;
+}
 
 const LEASE_KEY = "loom.client.lease";
 const DEVICE_KEY = "loom.client.device";
@@ -252,4 +274,17 @@ export function whenCarried(fn) {
     return;
   }
   waiting.push(fn);
+}
+/**
+ * THE LINE ITSELF, WRITTEN WHERE THE ACCOUNT IS. The build put the sentence there with no account in it,
+ * and this tab is the half that has one: it is in the lease this page is carrying. `boundLine` filters the
+ * value through the same `asAccount` the build's sentence uses, so the alphabet has one home and a lease
+ * field full of markup renders as nothing. Nothing decides anything with this value.
+ */
+export function fillAccountLine() {
+  var line = document.getElementById("acctline");
+  if (line === null) return;
+  var who = account();
+  if (who === null || who === "") return; // no account: the build's sentence stands, and it is right
+  line.outerHTML = boundLine(who, true).trim();
 }

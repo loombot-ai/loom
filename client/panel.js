@@ -3616,3 +3616,11 @@ autoGrow();
 // THE ONE LINE THAT TELLS THE TWO BUILDS APART. `startRemote` is a no-op in the local build, where the
 // whole call -- and the function -- is gone from the bytes.
 startRemote();
+
+/**
+ * THE ACCOUNT LINE, FILLED WHERE THE ACCOUNT IS: the build wrote it with no account in it (one document
+ * serves every machine - `tools/client_build.ts` `edgeView`), and only the PLATFORM knows whether this build
+ * has one to put there. So the page asks its platform and does not know the difference; the local hook does
+ * nothing because loomd's own page has no account to name, and the edge's resolves the lease it is carrying.
+ */
+platform.fillAccountLine();

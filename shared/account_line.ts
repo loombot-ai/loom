@@ -72,6 +72,20 @@ export const ACCOUNT_SLOT = "\u0000account\u0000";
  * cannot check". Measured 2026-10-16: the owner's phone showed Unbind, because this line drew it for every
  * signed-in request without asking who was reading. The machine unbinds; a phone closes the page.
  */
+/**
+ * THE BOUND SENTENCE, AS ONE SOURCE. The build writes it into the edge's document (where no account is
+ * known yet - the reader has one, the BUILD does not) and the client rewrites the same line with the
+ * account it is holding (2026-10-17). One function, so the two spellings cannot drift.
+ *
+ * `account` IS A VALUE OUT OF A SIGNED LEASE AND IS FILTERED, not escaped - see `asAccount`. An account
+ * that is not one renders as nothing rather than as markup.
+ */
+export function boundLine(account: string | null, relayOn = true): string {
+  const who = account === null || account === "" ? "loom" : asAccount(account);
+  return '\u003cp class="provnote" id="acctline">bound to ' + who +
+    " \u00b7 remote access is " + (relayOn ? "on" : "off") + "\u003c/p>";
+}
+
 export function accountBlock(view: AccountView | string, onRelay = false): string {
   if (typeof view === "string") return view;
   if (!view.signedIn) {
@@ -88,12 +102,7 @@ export function accountBlock(view: AccountView | string, onRelay = false): strin
   // remote access that nothing keeps.
   // A PHONE GETS THE FACT AND NOT THE CONTROL. The sentence stays - it is how a person sees that remote
   // access is on - and the form does not, because nothing a phone can send would authorise it.
-  if (onRelay) {
-    return '<p class="provnote" id="acctline">bound to loom' +
-      (view.account === undefined || view.account === "" ? "" : ": " + asAccount(view.account)) +
-      " \u00b7 remote access is " + (view.relayOn ? "on" : "off") +
-      "</p>";
-  }
+  if (onRelay) return boundLine(view.account ?? null, view.relayOn);
   return [
     '<p class="provnote" id="acctline">bound to loom' +
     (view.account === undefined || view.account === "" ? "" : ": " + asAccount(view.account)) +
