@@ -10,7 +10,7 @@ import { gitIn } from "../../tests/fixtures/git_fixture.ts";
 import { fixturesFail } from "./check.ts";
 import { checkFile, gradeAnswer, gradeFiles, writeFixtures } from "./grade.ts";
 import { cell, MEASURES } from "./measures.ts";
-import { loadSpec, parseSpec, providerOf, type TaskSpec } from "./spec.ts";
+import { GROUP_BY, loadSpec, parseSpec, providerOf, type TaskSpec } from "./spec.ts";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const minimal = () => ({
@@ -31,7 +31,7 @@ const minimal = () => ({
 
 Deno.test("spec: defaults fill in, and a provider spec is derived from a model alias", () => {
   const s = parseSpec(minimal(), "/d");
-  assertEquals([s.n, s.parallel, s.ttlSec, s.groupBy], [1, 4, 900, ["model", "arm", "kind"]]);
+  assertEquals([s.n, s.parallel, s.ttlSec, s.groupBy], [1, 4, 900, [...GROUP_BY]]);
   assertEquals(s.measures.includes("pass"), true);
   assertEquals(providerOf(s, "haiku"), "bedrock:us.anthropic.claude-haiku-4-5-20251001-v1:0");
   assertEquals(providerOf({ ...s, models: { x: "scripted:/p.json" } }, "x"), "scripted:/p.json");

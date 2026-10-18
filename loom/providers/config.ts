@@ -235,6 +235,14 @@ export const PROTOCOL_SERVICES: Record<ProviderProtocol, readonly ServicePreset[
  * entry chose, or the protocol's own when it names none - so this file can be read by a page and an agent
  * alike and still hold no secret. `resolveKey` is its one reader.
  */
+/**
+ * THE TWO NUMBERS an entry may carry - the window compaction works against, and one turn's cap - NAMED
+ * ONCE, because TWO DOORS write this field pair: this file's reader, and loomd's provider sheet
+ * (`loomd/provider_api.ts`), which validates a POST body before it is written here. A third number added
+ * at one door and not the other is a number the other door silently drops.
+ */
+export const TOKEN_FIELDS = ["maxContext", "maxTokens"] as const;
+
 export interface ProviderEntry {
   protocol: ProviderProtocol;
   /**
@@ -644,7 +652,7 @@ export function parseEntry(name: string, raw: unknown, path: string): ProviderEn
   // NaN `--max-context` and silently compact never (every threshold comparison against NaN is false),
   // and a per-model `maxContext` entering that path by the same door would fail the same silent way.
   // A negative is refused with it: neither number has a meaning below zero.
-  for (const field of ["maxContext", "maxTokens"] as const) {
+  for (const field of TOKEN_FIELDS) {
     const v = o[field];
     if (v === undefined) continue;
     if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) {

@@ -77,6 +77,7 @@ import {
   type ServicePreset,
   specName,
   specString,
+  TOKEN_FIELDS,
   writeConfig,
 } from "../loom/providers/config.ts";
 import { makeProviderFrom } from "../loom/providers/factory.ts";
@@ -590,7 +591,7 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
     // leaves whatever the entry had. Anything else is refused HERE rather than written into a file whose reader
     // would then have to guess - a 0 or a fraction silences compaction or sends a nonsense cap, and neither
     // failure says anything useful at the point it happens.
-    for (const field of ["maxContext", "maxTokens"] as const) {
+    for (const field of TOKEN_FIELDS) {
       if (!(field in body)) continue;
       const given = loose[field];
       if (given === null || given === "") {

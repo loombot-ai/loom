@@ -25,7 +25,14 @@ import { Rollout, type RolloutOptions, type RolloutResult } from "./worker/rollo
 import { UNOWNED } from "./worker/bridge.ts";
 import type { AgentWorker } from "./worker/agent.ts";
 import type { Worker } from "./worker/worker.ts";
-import type { AppLayer, ContentBlock, Handoff, Progress, ToolSpec } from "./worker/types.ts";
+import type {
+  AppLayer,
+  ContentBlock,
+  Handoff,
+  Progress,
+  TerminalStatus,
+  ToolSpec,
+} from "./worker/types.ts";
 import type { ChatMessage } from "./providers/types.ts";
 import type { AttachmentLimits } from "./repl/sendable.ts";
 import type { FrontEnd } from "./worker/system_prompt.ts";
@@ -994,7 +1001,7 @@ export class Session {
   #notifyEnded(
     key: string,
     name: string,
-    e: { status: "exited" | "failed" | "stopped"; code?: number },
+    e: { status: TerminalStatus; code?: number },
     logDir?: string,
   ): void {
     // The OWNER, the agent the server's notifications already go to. A terminal owner reads nothing, and

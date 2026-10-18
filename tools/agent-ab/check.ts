@@ -4,6 +4,7 @@
 //    there means the grade is reachable from general knowledge and the task measures little.
 // 2. FILE tasks: the untouched fixtures must FAIL the grade (else the task passes by doing nothing).
 import { join } from "@std/path";
+import { ENTRY_FILES } from "../../loom/entry_files.ts";
 import { REPO, run } from "./arms.ts";
 import { priceOf } from "./analyze.ts";
 import { gradeAnswer, gradeFiles, writeFixtures } from "./grade.ts";
@@ -23,7 +24,7 @@ async function entryText(spec: Spec, out: string, t: TaskSpec) {
     ? join(out, "arms", spec.arms[0].name, "library", t.target!)
     : join(out, "snapshot", ".loom", "library", t.target!);
   let s = "";
-  for (const f of ["SKILL.md", "MEMORY.md"]) {
+  for (const f of ENTRY_FILES) {
     s += await Deno.readTextFile(join(d, f)).catch(() => "");
   }
   return s;

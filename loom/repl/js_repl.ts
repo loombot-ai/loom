@@ -32,7 +32,7 @@ import { makeSearch } from "../search.ts";
 // TYPE-ONLY, so nothing from the harness is loaded into this process: the wire shape of one stdin worker,
 // declared where the harness fills it in rather than copied here. A copy is how `kind` came to be
 // declared on both sides and sent by neither (see `worker.ts`).
-import type { WorkerInfo } from "../worker/types.ts";
+import { TERMINAL_STATUSES, type WorkerInfo } from "../worker/types.ts";
 
 // The child-side modules of this program live in `js/` — everything in that folder runs HERE, in the
 // spawned repl, and nothing in it is reachable from the harness. What stays in this file is what cannot
@@ -1431,7 +1431,7 @@ async function freeStaleWorker(verb: string, name: string): Promise<void> {
     (r) => String(r.status),
     () => "exited",
   );
-  if (!["exited", "failed", "stopped"].includes(status)) {
+  if (!(TERMINAL_STATUSES as readonly string[]).includes(status)) {
     throw new Error(
       `startWorker.${verb}(${JSON.stringify(name)}, …): workers.${name} is a LIVE ${
         kindOfWorker(name)

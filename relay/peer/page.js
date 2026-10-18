@@ -1,4 +1,4 @@
-/* loom-relay-page-bundle build=203ef550bc5c1cf0 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
+/* loom-relay-page-bundle build=9d38b0976c9a4c16 - built by `deno run -A relay/peer/build.ts`; do not edit by hand */
 (() => {
   // relay/protocol.ts
   var PROTOCOL_VERSION = 1;
@@ -702,6 +702,10 @@
     reason: "the device went away; dial again"
   };
   var BACKOFF_STABLE_MS = 6e4;
+  var ENDABLE = [
+    "live",
+    "dialing"
+  ];
   var Reconnect = class {
     now;
     random;
@@ -762,10 +766,9 @@
      * `delayMs` and calls `dial()` again, or calls `stop()` instead.
      */
     disconnected() {
-      if (this.stateName !== "live" && this.stateName !== "dialing") {
+      if (!ENDABLE.includes(this.stateName)) {
         throw this.refuse("disconnected", [
-          "live",
-          "dialing"
+          ...ENDABLE
         ]);
       }
       const stayed = this.stateName === "live" && this.now() - this.connectedAt >= this.stableMs;
@@ -784,10 +787,9 @@
      * an end that is told this in a loop cannot spin.
      */
     redialAtOnce() {
-      if (this.stateName !== "live" && this.stateName !== "dialing") {
+      if (!ENDABLE.includes(this.stateName)) {
         throw this.refuse("redialAtOnce", [
-          "live",
-          "dialing"
+          ...ENDABLE
         ]);
       }
       const stayed = this.stateName === "live" && this.now() - this.connectedAt >= this.stableMs;
@@ -3711,7 +3713,7 @@
   };
 
   // relay/peer/build_id.ts
-  var WORKER_BUILD = "203ef550bc5c1cf0";
+  var WORKER_BUILD = "9d38b0976c9a4c16";
 
   // relay/peer/main.ts
   var TICK_MS = 1e3;

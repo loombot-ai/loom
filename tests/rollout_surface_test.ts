@@ -5,6 +5,7 @@
  * `deno test --parallel` splits across MODULES, so one module holding three quarters of the time
  * made parallelism worthless. Fixtures are shared — see `rollout_fixtures.ts`.
  */
+import { ENTRY_FILES } from "../loom/entry_files.ts";
 import { BUILTIN_DIR } from "../loom/library.ts";
 import { dispatch } from "../loom/cli/commands.ts";
 import { fromFileUrl, join } from "@std/path";
@@ -1088,11 +1089,11 @@ Deno.test("prompt: every skill is LISTED, with a path, and the root promises no 
   const system = [...Deno.readDirSync(BUILTIN_DIR)].filter((e) => e.isDirectory);
   assert(system.length > 0, "the build ships skills to list");
   for (const e of system) {
-    // **Either file makes a folder an entry**, which is the library's own contract: a SKILL.md is how to
-    // do something, a MEMORY.md is something learned. This loop asserted SKILL.md only, so the first
-    // shipped MEMORY.md broke a test about LISTING with a NotFound from `statSync` — a failure that named
-    // a missing file rather than the wrong assumption.
-    const candidates = ["SKILL.md", "MEMORY.md"].map((f) => `${BUILTIN_DIR}${e.name}/${f}`);
+    // **Any entry file makes a folder an entry**, which is the library's own contract, so the names come
+    // from where the contract is declared. This loop asserted SKILL.md only, so the first shipped
+    // MEMORY.md broke a test about LISTING with a NotFound from `statSync` — a failure that named a
+    // missing file rather than the wrong assumption.
+    const candidates = ENTRY_FILES.map((f) => `${BUILTIN_DIR}${e.name}/${f}`);
     const present = candidates.filter((p) => {
       try {
         Deno.statSync(p);
@@ -1101,7 +1102,10 @@ Deno.test("prompt: every skill is LISTED, with a path, and the root promises no 
         return false;
       }
     });
-    assert(present.length > 0, `${e.name} holds a SKILL.md or a MEMORY.md, or it is not an entry`);
+    assert(
+      present.length > 0,
+      `${e.name} holds ${ENTRY_FILES.join(" or ")}, or it is not an entry`,
+    );
     for (const path of present) {
       // A listed path that does not exist is worse than no listing.
       assertStringIncludes(ctx, path, `${e.name} must be listed with its path`);
@@ -1112,6 +1116,41 @@ Deno.test("prompt: every skill is LISTED, with a path, and the root promises no 
   assert(!ctx.includes("(no description)"), "every system skill needs front-matter description");
 });
 
+Deno.test("prompt: the entry names are asked for BY NAME, so a changed list cannot move them", async () => {
+  // THE LINES THIS PINS WROTE `ENTRY_FILES[0]` AND `ENTRY_FILES[1]` (card t20261018-191257-a822): a
+  // positional index into a list whose MEANING is the name. Appending a fourth entry name left the index
+  // correct - which is exactly what made it dangerous - and REORDERING the list silently changed what
+  // the sentence meant, with nothing able to tell that it once wanted MEMORY.md. The names below are
+  // therefore pinned as LITERALS: a re-index that lands on a different name fails here, rather than
+  // redefining the prompt's own account of what an entry is.
+  const { libraryContext } = await import("../loom/library.ts");
+  const { ENTRY_FILES, MEMORY_FILE, SKILL_FILE } = await import("../loom/entry_files.ts");
+  assertEquals([SKILL_FILE, MEMORY_FILE], ["SKILL.md", "MEMORY.md"]);
+  for (const name of [SKILL_FILE, MEMORY_FILE]) {
+    assert(ENTRY_FILES.includes(name), name + " must still be one of the entry files");
+    assertStringIncludes(
+      libraryContext(),
+      "`" + name + "`",
+      "the paragraph that defines an entry must name " + name,
+    );
+  }
+  // And the sentence that says WHERE to keep one - the line the card is about - renders only when a
+  // writable root exists, so it is rendered here rather than skipped. The two names in it are the ones
+  // above, by NAME, which is the whole point: `ENTRY_FILES[1]` would pass this today and move tomorrow.
+  const parent = await Deno.makeTempDir();
+  try {
+    const withRoot = libraryContext(BUILTIN_DIR, parent + "/library");
+    for (const name of [SKILL_FILE, MEMORY_FILE]) {
+      assertStringIncludes(
+        withRoot,
+        "`<name>/" + name + "`",
+        "the keep-something line must name " + name + " by name",
+      );
+    }
+  } finally {
+    await Deno.remove(parent, { recursive: true });
+  }
+});
 Deno.test("prompt: every NATIVE tool argument is one a handler actually reads", async () => {
   // HALF of this is now the compiler's job and half is still not. A handler destructures
   // `z.infer<typeof NATIVE_ARGS[K]>`, so RENAMING a schema property breaks the destructuring and

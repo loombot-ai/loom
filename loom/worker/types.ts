@@ -192,7 +192,8 @@ export interface AppLayer {
  * `parked`   — I stopped producing, but a descendant is still working.
  * `idle`     — I stopped producing AND my whole subtree has too: nothing progresses
  *              without new input. This is the reapable, rollout-ending one.
- * The last three are terminal. Only the terminal state is stored; the rest are derived, so there
+ * The terminal three are the ones a reader has to ask about. Only the terminal state is stored; the rest are
+ * derived, so there
  * is no state machine to keep in sync.
  *
  * There used to be a second `activity` axis (`thinking` | `executing` | undefined) reported beside
@@ -207,15 +208,24 @@ export interface AppLayer {
  * never hands off, so `parked`/`idle` are unreachable, it has no provider call to be `thinking` in,
  * and it cannot ask to `wait`. That is a property of the subclass, not a second enum.
  */
-export type WorkerStatus =
-  | "running"
-  | "thinking"
-  | "waiting"
-  | "parked"
-  | "idle"
-  | "exited"
-  | "failed"
-  | "stopped";
+/**
+ * THE STATES A WORKER CAN BE IN, as the two groups that matter to every reader of a status: something to
+ * do, or GONE. Derived from the groups, which is what keeps "the last three are terminal" true by
+ * construction rather than by a reader counting: the three terminal names were also written out by hand
+ * in `session.ts` (the type of an exit notice) and in `repl/js_repl.ts` (the test for "is this worker
+ * gone, so a start over it would be wrong"), so a rename or a fourth group member was three edits with
+ * nothing failing if one was missed.
+ */
+export const LIVE_STATUSES = ["running", "thinking", "waiting", "parked", "idle"] as const;
+
+/** The terminal three: a worker in one of these is gone, and its record is what `stopWorker` drops. */
+export const TERMINAL_STATUSES = ["exited", "failed", "stopped"] as const;
+
+/** One terminal status. Derived from the list, so the type and the list cannot disagree. */
+export type TerminalStatus = (typeof TERMINAL_STATUSES)[number];
+
+/** Every state a worker's row can be in. */
+export type WorkerStatus = (typeof LIVE_STATUSES)[number] | (typeof TERMINAL_STATUSES)[number];
 
 export type ContentBlock =
   | { type: "text"; text: string }

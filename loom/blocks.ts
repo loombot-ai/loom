@@ -23,6 +23,7 @@ import type { ContentBlock } from "./worker/types.ts";
  */
 export type FileBlock = ContentBlock;
 import {
+  type AttachmentKind,
   type AttachmentLimits,
   classify,
   describeUnsendable,
@@ -241,7 +242,7 @@ export function inputOf(
   // is sent as a text block, so it is not counted here (nor by `classify`, which is where the door
   // gets the same answer — the SAME call `read()` and `imageBlock` make).
   const many = tooMany(
-    blocks.map((b) => b.type).filter((t) => t !== "text") as ("image" | "document")[],
+    blocks.map((b) => b.type).filter((t) => t !== "text") as AttachmentKind[],
     scope.limits,
   );
   if (many) throw new Error(`${what}: ${many}`);

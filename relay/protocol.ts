@@ -404,6 +404,9 @@ export type Role = "device" | "peer";
 /** One half of a stream: still sending, ended by a close, or abandoned by a reset. */
 export type Direction = "open" | "closed" | "reset";
 
+/** Which END of a link opened a stream: the side that sent the opening frame. */
+export type Side = "local" | "remote";
+
 /** A stream as a whole. `half-closed` is a request whose body ended while its response streams back. */
 export type StreamStatus = "open" | "half-closed" | "closed" | "reset";
 
@@ -421,14 +424,14 @@ export type StreamStatus = "open" | "half-closed" | "closed" | "reset";
  */
 export class Stream {
   readonly id: number;
-  readonly openedBy: "local" | "remote";
+  readonly openedBy: Side;
   private readonly link: Link;
   private sentOpen = false;
   private sendState: Direction = "open";
   private recvState: Direction = "open";
 
   /** Internal: a stream is made by its link, which is also what allocates its frames. */
-  constructor(link: Link, id: number, openedBy: "local" | "remote") {
+  constructor(link: Link, id: number, openedBy: Side) {
     this.link = link;
     this.id = id;
     this.openedBy = openedBy;
@@ -1314,6 +1317,13 @@ export const BACKOFF_STABLE_MS = 60_000;
 /** Where a client is between one connection and the next. `stopped` is terminal. */
 export type ConnectionState = "idle" | "dialing" | "live" | "waiting" | "stopped";
 
+/**
+ * THE STATES A CONNECTION CAN BE ENDED FROM: the two in which there is something to end. `disconnected`
+ * and `redialAtOnce` both require one and both said "live and dialing" for themselves - the same pair
+ * tested twice and spelled twice, which is a third edit the day a state joins them.
+ */
+const ENDABLE: readonly ConnectionState[] = ["live", "dialing"];
+
 export interface ReconnectOptions {
   /** The clock, injected: every rule below is tested without sleeping. */
   now?: () => number;
@@ -1409,8 +1419,8 @@ export class Reconnect {
    * `delayMs` and calls `dial()` again, or calls `stop()` instead.
    */
   disconnected(): { failures: number; delayMs: number } {
-    if (this.stateName !== "live" && this.stateName !== "dialing") {
-      throw this.refuse("disconnected", ["live", "dialing"]);
+    if (!ENDABLE.includes(this.stateName)) {
+      throw this.refuse("disconnected", [...ENDABLE]);
     }
     const stayed = this.stateName === "live" && this.now() - this.connectedAt >= this.stableMs;
     this.consecutiveFailures = stayed ? 0 : this.consecutiveFailures + 1;
@@ -1426,8 +1436,8 @@ export class Reconnect {
    * an end that is told this in a loop cannot spin.
    */
   redialAtOnce(): { failures: number; delayMs: number } {
-    if (this.stateName !== "live" && this.stateName !== "dialing") {
-      throw this.refuse("redialAtOnce", ["live", "dialing"]);
+    if (!ENDABLE.includes(this.stateName)) {
+      throw this.refuse("redialAtOnce", [...ENDABLE]);
     }
     const stayed = this.stateName === "live" && this.now() - this.connectedAt >= this.stableMs;
     if (stayed) this.consecutiveFailures = 0;
