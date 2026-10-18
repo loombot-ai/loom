@@ -1,7 +1,7 @@
 # Where a library entry lives
 
-A decision to make, written down before anything moves. Nothing in this file is implemented; the entries
-are where they are.
+A decision, partly taken. The MECHANISM is in (see 'What changed' below); the MOVE is not - no entry has
+left the personal library, and the inventory that has to precede it does not exist yet.
 
 ## The problem
 
@@ -35,6 +35,27 @@ library's sense, because a person using loom to write a letter never needs it. N
 
 `deno-fmt-markdown-rewrites` is settled: it goes in the tree, because it is something the person editing
 loom's markdown has to know before they run the formatter.
+
+## What changed, 2026-10-18
+
+**`AGENT.md` is a third entry name, and it works.** `loom/entry_files.ts` now holds the one list;
+`search`, the listing in `loom/library.ts` and the doctor all derive from it, and `ROOT` is
+`ENTRY_FILES[0]` rather than a second copy of the string. `search("...", { in: "loomd" })` finds an
+`AGENT.md` there and returns it as an entry - measured, not assumed.
+
+The list had been written **four** times, and the fourth was a hand-written union type beside the doctor's
+copy. Adding the third name made three of them agree and the fourth fail - not at the change, but in a
+test's type-check. A list that answers one question for three callers belongs in one file; this one did
+not, and the cost was a round of debugging for a change of one word.
+
+**`search` is not a library tool with a code mode.** Its own spec says 'Search code or library entries'
+and its `files` option is a glob over any tree, `in` any path. An entry is a file it RECOGNISES, not a
+file it is limited to. This matters for the plan: knowledge beside the code needs no new search, only a
+file name the search already accepts.
+
+**`AGENT.md` carries front matter** (`name:`, `description:`), because being an entry and being a
+readable note are different things - the front matter is what makes it appear in a listing with its
+one-line trigger.
 
 ## The mechanism, as it is
 
