@@ -374,14 +374,11 @@ Deno.test("panel: Bind answers 303 with the six digits prefilled, before anybody
 
 Deno.test("panel: Unbind tells the account with the machine's own session, forgets the pair and stops the relay", async () => {
   await withPanel({ intervalSeconds: 1 }, async (p, svc, deviceId) => {
-    // A PROD STACK ON THE SAME MACHINE, planted before this server even offers its Bind: the panel's account
-    // is the stack the ENVIRONMENT names (`ACCOUNT_ORIGIN` is the stand-in service here), so a prod
-    // credential is not a binding on this server - and nothing below may touch either of these two files.
-    await writeAccount(
-      { origin: PROD, deviceId, session: "prod-session" },
-      { scope: p.home, home: p.home, origin: PROD },
-    );
-    await writeLease("loom-lease.v1.prod.x", { scope: p.home, home: p.home, origin: PROD });
+    // DELETED 2026-10-18 (card t20261018-222852-14a1): this test used to plant a PROD credential and a prod
+    // lease in THIS workdir and then assert an unbind of the dev stack left them alone. A workdir holds ONE
+    // credential file now (`<scope>/.loom/account.json`) and the bind below writes it, so prod's credential
+    // cannot be here to survive - the premise is gone, not the behaviour. What IS pinned: the one-slot lease
+    // consequence in the test below, and the origin guard on the sign-out in tests/loomd_account_test.ts.
 
     // BOUND FIRST, through the flow above, so this test starts where a person would be.
     await p.post("/apis/account/bind");
@@ -434,17 +431,6 @@ Deno.test("panel: Unbind tells the account with the machine's own session, forge
       "the device key stays: it is this machine's, not the account's",
     );
     assertEquals(section?.url, RELAY_URL);
-    assertEquals(
-      (await readAccount({ scope: p.home, home: p.home, origin: PROD }))?.session,
-      "prod-session",
-      "an unbind on THIS stack must not unbind the prod one",
-    );
-    // THE WORKDIR HAS ONE LEASE SLOT, and this stack's bind took it, so prod's lease is not in it any
-    // more. What must survive an unbind on THIS stack is prod's CREDENTIAL, asserted just below.
-    assertEquals(
-      await readLease({ scope: p.home, home: p.home, origin: PROD }),
-      null,
-    );
 
     // 4 THE LINK STOPPED, 5 and the panel says so.
     assertEquals(p.box.stopped, 1);

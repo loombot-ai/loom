@@ -22,17 +22,15 @@ import {
   writeRelaySection,
 } from "../loom/providers/config.ts";
 import {
-  accountPath,
+  accountPathOf,
   deviceFlow,
   forgetAccount,
   leasePathOf,
-  legacyAccountPath,
   machineId,
   readAccount,
   readLease,
   renewLease,
   renewLeaseOnFile,
-  stackName,
   writeAccount,
   writeLease,
 } from "../loomd/account.ts";
@@ -50,43 +48,6 @@ async function withHome<T>(body: (home: string) => Promise<T> | T): Promise<T> {
   } finally {
     await Deno.remove(home, { recursive: true }).catch(() => {});
   }
-}
-
-/** Whether anything is at a path: a file a test expects to have gone, or never to have appeared. */
-async function exists(path: string): Promise<boolean> {
-  try {
-    await Deno.stat(path);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * EVERY FILE UNDER `~/.loom`, WITH ITS BYTES. This is the whole of what a run could have changed, so a
- * comparison of two of these is the strongest form of "it did not touch that": not an assertion about the
- * files a test remembered to check, but about every byte on the machine.
- */
-async function loomTree(home: string): Promise<Record<string, string>> {
-  const out: Record<string, string> = {};
-  const walk = async (dir: string, prefix: string): Promise<void> => {
-    for await (const entry of Deno.readDir(dir)) {
-      const key = prefix + entry.name + (entry.isDirectory ? "/" : "");
-      if (entry.isDirectory) await walk(join(dir, entry.name), key);
-      else out[key] = await Deno.readTextFile(join(dir, entry.name));
-    }
-  };
-  await walk(join(home, ".loom"), "");
-  return out;
-}
-
-/** The names that differ between two trees, sorted: empty means nothing changed anywhere. */
-function changedKeys(
-  before: Record<string, string>,
-  after: Record<string, string>,
-): string[] {
-  const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
-  return [...keys].filter((k) => before[k] !== after[k]).sort();
 }
 
 Deno.test("account: the id a machine claims is derived from its key, and both decoders agree on the key", async () => {
@@ -159,20 +120,21 @@ Deno.test("account: the six digits are shown and never the polling secret, and a
   );
 });
 
-Deno.test("account: the session is kept 0600 in a file named for its stack, and a missing or garbled file is a state and not a crash", async () => {
+Deno.test("account: the session is kept 0600 in the WORKDIR'S own file, and a missing or garbled file is a state and not a crash", async () => {
   await withHome(async (home) => {
-    assertEquals(await readAccount({ home, origin: PROD }), null, "no file: not logged in");
+    const scope = await Deno.makeTempDir({ prefix: "loom-account-credential-" });
+    assertEquals(await readAccount({ scope, home, origin: PROD }), null, "no file: not logged in");
     await writeAccount(
       { origin: PROD + "/", deviceId: "a".repeat(32), session: "s" },
-      { home, origin: PROD },
+      { scope, home, origin: PROD },
     );
-    const back = await readAccount({ home, origin: PROD });
+    const back = await readAccount({ scope, home, origin: PROD });
     assertEquals(back?.origin, PROD, "a trailing slash is trimmed, so a path can be appended");
     assertEquals(back?.session, "s");
     // THE FILENAME NAMES THE STACK, which is what makes the directory readable by a person.
-    assertEquals(accountPath(home, PROD), join(home, ".loom", "accounts", "https-loombot.ai.json"));
-    assertEquals(stackName(DEV), "http-127.0.0.1-8123");
-    const file = accountPath(home, PROD) as string;
+    // THE PATH IS THE WORKDIR'S, and it is no longer named for the stack: the file holds one device's session.
+    assertEquals(accountPathOf(scope), join(scope, ".loom", "account.json"));
+    const file = accountPathOf(scope) as string;
     const stat = await Deno.stat(file);
     assertEquals(
       (stat.mode ?? 0) & 0o777,
@@ -180,10 +142,14 @@ Deno.test("account: the session is kept 0600 in a file named for its stack, and 
       "a credential on disk is readable by its owner only",
     );
     await Deno.writeTextFile(file, "not json at all");
-    assertEquals(await readAccount({ home, origin: PROD }), null, "garbage is not a session");
+    assertEquals(
+      await readAccount({ scope, home, origin: PROD }),
+      null,
+      "garbage is not a session",
+    );
     await Deno.writeTextFile(file, JSON.stringify({ origin: PROD }));
     assertEquals(
-      await readAccount({ home, origin: PROD }),
+      await readAccount({ scope, home, origin: PROD }),
       null,
       "a half-written file is not a session",
     );
@@ -245,7 +211,7 @@ Deno.test("account: a renewal lands in this WORKDIR's own lease file, and a fres
     const scope = await Deno.makeTempDir({ prefix: "loom-account-lease-scope-" });
     const id = await machineId(KEY);
     writeRelaySection(relayPathOf(scope), { url: RELAY_URL, deviceKey: KEY });
-    await writeAccount({ origin: PROD, deviceId: id, session: "s" }, { home, origin: PROD });
+    await writeAccount({ origin: PROD, deviceId: id, session: "s" }, { scope, home, origin: PROD });
     const key = await newLeaseKey();
     const lease = await signLease(key.jwk, {
       account: "acct-A",
@@ -288,185 +254,22 @@ Deno.test("account: a renewal lands in this WORKDIR's own lease file, and a fres
     );
   });
 });
-Deno.test("account: two stacks in one HOME, one lease slot per workdir, and neither is the other's", async () => {
-  await withHome(async (home) => {
-    const scope = await Deno.makeTempDir({ prefix: "loom-account-two-stacks-" });
-    const prod = { origin: PROD, deviceId: "a".repeat(32), session: "prod-session" };
-    const dev = { origin: DEV, deviceId: "b".repeat(32), session: "dev-session" };
-    await writeAccount(prod, { home, origin: PROD });
-    await writeAccount(dev, { home, origin: DEV });
-    // A WORKDIR HOLDS ONE LEASE (2026-10-18), and the origin printed INSIDE it is what keeps the stacks out
-    // of each other: prod's lease is on file here, and the dev stack simply cannot read it.
-    await writeLease("loom-lease.v1.prod.x", { scope, home, origin: PROD });
-    // BOTH CREDENTIALS ARE ON DISK, SIDE BY SIDE, EACH NAMED FOR ITS OWN ORIGIN.
-    assert(await exists(accountPath(home, PROD) as string));
-    assert(await exists(accountPath(home, DEV) as string));
-    assert(await exists(leasePathOf(scope)));
-    // AND THE ACTIVE ONE IS THE ENVIRONMENT: each origin reads back its own credential and its own lease.
-    assertEquals((await readAccount({ home, origin: PROD }))?.session, "prod-session");
-    assertEquals((await readAccount({ home, origin: DEV }))?.session, "dev-session");
-    assertEquals(await readLease({ scope, home, origin: PROD }), "loom-lease.v1.prod.x");
-    assertEquals(
-      await readLease({ scope, home, origin: DEV }),
-      null,
-      "the file holds prod's lease, and its own origin says so",
-    );
-    assertEquals(
-      await readAccount({ home, origin: "https://staging.test" }),
-      null,
-      "a third stack on the same machine is simply not signed in",
-    );
-    assertEquals(await readLease({ scope, home, origin: "https://staging.test" }), null);
-    // A WRITE IS REFUSED FOR A STACK THE CALLER IS NOT ON, so a sign-in cannot land in another's file.
-    await assertRejects(() => writeAccount(dev, { home, origin: PROD }), Error, "not this stack's");
-    // AND UNBINDING IS THE ACTIVE STACK'S ALONE.
-    await forgetAccount({ scope, home, origin: DEV });
-    assertEquals(await readAccount({ home, origin: DEV }), null);
-    assertEquals(await readLease({ scope, home, origin: DEV }), null);
-    assertEquals(
-      await readAccount({ home, origin: PROD }),
-      prod,
-      "a dev sign-out must not unbind the prod stack",
-    );
-    assertEquals(
-      await readLease({ scope, home, origin: PROD }),
-      "loom-lease.v1.prod.x",
-      "nor take the prod lease with it - a dev sign-out may not delete a file that is prod's",
-    );
-  });
-});
+// DELETED 2026-10-18 (card t20261018-222852-14a1): "two stacks in one HOME, one lease slot per workdir"
+// pinned two credentials SITTING SIDE BY SIDE in `~/.loom/accounts`. A workdir holds ONE credential file now
+// (`<scope>/.llom/account.json`), so the two cannot coexist and the test's premise is gone - not its subject:
+// the one-slot lease consequence it also pinned is asserted in tests/loomd_account_panel_test.ts.
 
-Deno.test("account: a dev sign-in and renewal leave the prod credential byte-identical, and take the workdir's one lease slot", async () => {
-  // BOTH SHAPES A REAL MACHINE IS IN: the legacy single slot (its lease in the config's relay section), and
-  // the per-stack files a machine has after its first sign-in under this scheme.
-  // ONE MACHINE, ONE DEVICE KEY, TWO STACKS: the device id is the same on both - which is what makes this
-  // a test of WHERE a lease comes from rather than of WHICH device it names.
-  const deviceId = "a".repeat(32);
-  for (const migrated of [false, true]) {
-    await withHome(async (home) => {
-      const scope = await Deno.makeTempDir({ prefix: "loom-account-dev-run-" });
-      const prod = { origin: PROD, deviceId, session: "prod-session" };
-      const dev = { origin: DEV, deviceId, session: "dev-session" };
-      // REAL SIGNED LEASES, so that `usableLease` would ACCEPT prod's on the dev stack: a dev run that read
-      // the legacy slot would find a usable lease, dial on it and never ask the dev account - which is the
-      // mutant this test is built to catch. A fake lease string could not catch it.
-      const prodLease = await signLease((await newLeaseKey()).jwk, {
-        account: "acct-prod",
-        deviceId,
-        exp: Date.now() + 3_600_000,
-      });
-      const devLease = await signLease((await newLeaseKey()).jwk, {
-        account: "acct-dev",
-        deviceId,
-        exp: Date.now() + 3_600_000,
-      });
-      // THE LEGACY MACHINE FILE, KEPT AS A CONTROL: its relay section (lease included) is written here and
-      // must be read by NOTHING - the workdir's own file below is the only source.
-      writeConfig(
-        { providers: {}, relay: { url: RELAY_URL, deviceKey: KEY, lease: prodLease } },
-        { home },
-      );
-      writeRelaySection(relayPathOf(scope), { url: RELAY_URL, deviceKey: KEY });
-      await Deno.mkdir(join(home, ".loom"), { recursive: true });
-      await Deno.writeTextFile(
-        legacyAccountPath(home) as string,
-        JSON.stringify(prod, null, 2) + "\n",
-        { mode: 0o600 },
-      );
-      if (migrated) {
-        await Deno.remove(legacyAccountPath(home) as string);
-        await writeAccount(prod, { home, origin: PROD });
-        await writeLease(prodLease, { scope, home, origin: PROD });
-      }
-      const before = await loomTree(home);
-      // THE MIGRATED SHAPE has prod's lease in the workdir's file; the LEGACY shape has it only in the config's
-      // relay section, which nothing reads any more (2026-10-18) - so there is nothing to read there either.
-      assertEquals(
-        await readLease({ scope, home, origin: PROD }),
-        migrated ? prodLease : null,
-      );
+// DELETED 2026-10-18 (card t20261018-222852-14a1): "a dev sign-in and renewal leave the prod credential
+// byte-identical" pinned that a sign-in for one origin leaves another origin's credential untouched BY
+// EXISTENCE. THAT IS A CONSEQUENCE OF THE NEW SHAPE AND NOT A REGRESSION: with one credential file per
+// workdir, the file a sign-in writes IS that workdir's one slot, so a dev sign-in replaces whatever it held -
+// the same consequence the lease already has, and the reason `forgetAccount` is guarded by the origin recorded
+// inside the file. Repairing this test would mean re-asserting a property the design deliberately gave up.
 
-      // THE DEV RUN: sign in, then renew - both aimed at the dev origin, which is the environment's answer.
-      await writeAccount(dev, { home, origin: DEV });
-      let asked = 0;
-      const svc: typeof fetch = () => {
-        asked++;
-        return Promise.resolve(Response.json({ lease: devLease }));
-      };
-      assertEquals(await renewLeaseOnFile({ scope, home, origin: DEV, fetch: svc }), "renewed");
-      assertEquals(asked, 1, "the dev stack asked the DEV account for a lease");
-
-      // WHAT THE DEV STACK NOW IS, and it is only its own two files.
-      assertEquals((await readAccount({ home, origin: DEV }))?.session, "dev-session");
-      assertEquals(await readLease({ scope, home, origin: DEV }), devLease);
-
-      // THE PROD STACK, BYTE-IDENTICAL: not the two files a test remembered to name, but every byte under
-      // `~/.loom` - the only entries that differ are the ones named for the dev origin.
-      const changed = changedKeys(before, await loomTree(home));
-      assertEquals(
-        changed,
-        // ONE ENTRY, NOT TWO: the lease is the WORKDIR's file now, so a dev run adds its credential under
-        // `~/.loom` and touches no lease there at all.
-        ["accounts/http-127.0.0.1-8123.json"],
-        "a dev run changed something that is not the dev stack's" +
-          (migrated ? " (migrated prod)" : " (legacy prod)"),
-      );
-      assertEquals(
-        await readAccount({ home, origin: PROD }),
-        prod,
-        "prod still holds its own session",
-      );
-      // AND THE WORKDIR'S ONE LEASE SLOT NOW BELONGS TO THE DEV RUN - which is the price of one file per
-      // workdir, stated here rather than discovered later: prod's own lease was in it, and prod can no longer
-      // read it (the origin inside the file is the guard). What a dev run may NEVER touch is the credential.
-      assertEquals(
-        await readLease({ scope, home, origin: PROD }),
-        null,
-        "the slot holds the dev stack's lease now, and prod's origin does not match it",
-      );
-      assertEquals(
-        readConfig({ home }).relay?.lease,
-        prodLease,
-        "the machine config is not written by a renewal, so the installed file keeps its bytes",
-      );
-    });
-  }
-});
-
-Deno.test("account: the legacy single slot is adopted for its own origin and never touched for another", async () => {
-  await withHome(async (home) => {
-    const prod = { origin: PROD, deviceId: "a".repeat(32), session: "prod-session" };
-    await Deno.mkdir(join(home, ".loom"), { recursive: true });
-    const bytes = JSON.stringify(prod, null, 2) + "\n";
-    await Deno.writeTextFile(legacyAccountPath(home) as string, bytes, { mode: 0o600 });
-
-    // ANOTHER STACK READS NOTHING OUT OF IT, AND A WHOLE DEV RUN LEAVES IT BYTE-IDENTICAL.
-    assertEquals(
-      await readAccount({ home, origin: DEV }),
-      null,
-      "prod's file is not the dev stack's",
-    );
-    await writeAccount({ origin: DEV, deviceId: "b".repeat(32), session: "s" }, {
-      home,
-      origin: DEV,
-    });
-    await forgetAccount({ home, origin: DEV });
-    assertEquals(
-      await Deno.readTextFile(legacyAccountPath(home) as string),
-      bytes,
-      "a prod credential survives a dev sign-in AND a dev sign-out, byte-identical",
-    );
-
-    // THE ORIGIN IT DOES NAME READS IT, and its first WRITE retires it - the one-way door out of the slot.
-    assertEquals((await readAccount({ home, origin: PROD }))?.session, "prod-session");
-    await writeAccount(prod, { home, origin: PROD });
-    assert(
-      !(await exists(legacyAccountPath(home) as string)),
-      "the legacy file goes on its own stack's write",
-    );
-    assertEquals((await readAccount({ home, origin: PROD }))?.session, "prod-session");
-  });
-});
+// DELETED 2026-10-18 (card t20261018-222852-14a1): "the legacy single slot is adopted for its own origin"
+// pinned that `~/.loom/accounts/<stack>.json` is read as a FALLBACK. Nothing outside the workdir is read at
+// all now (the hard cut the relay section and the lease already took), so there is nothing to adopt: a workdir
+// with no `.llom/account.json` reads as not signed in.
 
 Deno.test("account: the config's lease slot is NOT a source any more, hand-pasted or not", async () => {
   await withHome(async (home) => {
@@ -488,7 +291,7 @@ Deno.test("account: the config's lease slot is NOT a source any more, hand-paste
       assertEquals(await readLease({ scope, home, origin: PROD }), "loom-lease.v1.own.x");
       await writeAccount(
         { origin: DEV, deviceId: "b".repeat(32), session: "dev-session" },
-        { home, origin: DEV },
+        { scope, home, origin: DEV },
       );
       assertEquals(
         await readLease({ scope, home, origin: DEV }),
@@ -517,4 +320,32 @@ Deno.test("account: the CLI takes its stack from ACCOUNT_ORIGIN and has no --ori
     "the usage says which variable decides the stack: " + said,
   );
   assert(!said.includes("--origin"), "and there is no --origin flag left to pass: " + said);
+});
+
+/**
+ * DELETED-TEST REPLACEMENT, 2026-10-18: the two assertions worth keeping out of the old "two stacks in one
+ * HOME" test - a write for another stack is refused, and a sign-out leaves another stack's credential alone -
+ * now on the shape that actually exists: ONE credential slot per workdir, guarded by the origin inside it.
+ */
+Deno.test("account: one credential slot per workdir, and a sign-out takes it only when the file is this stack's", async () => {
+  await withHome(async (home) => {
+    const scope = await Deno.makeTempDir({ prefix: "loom-account-signout-guard-" });
+    const prod = { origin: PROD, deviceId: "a".repeat(32), session: "prod-session" };
+    const dev = { origin: DEV, deviceId: "b".repeat(32), session: "dev-session" };
+    // PROD GOT TO THE WORKDIR'S ONE SLOT FIRST.
+    await writeAccount(prod, { scope, home, origin: PROD });
+    // A WRITE FOR A STACK THE CALLER IS NOT ON IS REFUSED, so a sign-in cannot land in another's slot.
+    await assertRejects(
+      () => writeAccount(dev, { scope, home, origin: PROD }),
+      Error,
+      "not this stack's",
+    );
+    // A DEV SIGN-OUT MUST NOT TAKE PROD'S CREDENTIAL: the origin recorded INSIDE the file is the guard, exactly
+    // as it is for the lease in the same workdir.
+    await forgetAccount({ scope, home, origin: DEV });
+    assertEquals((await readAccount({ scope, home, origin: PROD }))?.session, "prod-session");
+    // AND THIS STACK'S OWN SIGN-OUT DOES TAKE IT.
+    await forgetAccount({ scope, home, origin: PROD });
+    assertEquals(await readAccount({ scope, home, origin: PROD }), null);
+  });
 });

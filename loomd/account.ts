@@ -98,25 +98,6 @@ export async function machineId(deviceKey: string): Promise<string> {
  */
 
 /**
- * THE NAME ONE STACK'S FILES CARRY, derived from its origin, so a filename names the stack a person is on:
- * `https://loombot.ai` -> `https-loombot.ai`, `http://127.0.0.1:8123` -> `http-127.0.0.1-8123`. THE SCHEME IS
- * PART OF IT, because two origins that differ only there are two stacks. What GUARDS a file is the `origin`
- * field it records - checked on every read below - and the name is for a person reading the directory.
- */
-export function stackName(origin: string): string {
-  let name = origin;
-  try {
-    const url = new URL(origin);
-    name = url.protocol.replace(/:$/, "") + "-" + url.hostname +
-      (url.port === "" ? "" : "-" + url.port);
-  } catch {
-    // Not a URL at all: the string itself is all there is to name it by, and it is sanitised below.
-  }
-  const safe = name.toLowerCase().replace(/[^a-z0-9.-]+/g, "-").replace(/^[.-]+|[.-]+$/g, "");
-  return safe === "" ? "account" : safe;
-}
-
-/**
  * THIS WORKDIR'S CREDENTIAL: `<scope>/.loom/account.json`, 0600, beside the relay section and the lease.
  *
  * THE SESSION BELONGS TO A DEVICE, AND A DEVICE IS NOW A WORKDIR (2026-10-18). What this file holds is not only
