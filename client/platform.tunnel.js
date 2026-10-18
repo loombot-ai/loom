@@ -86,6 +86,9 @@ let client = null;
 // (after a renewal) must not start a second loop against the same client.
 let renewedFor = "";
 let tickerOn = false;
+// EACH CLIENT IS NAMED AS IT IS MADE, so `__dial.replaced` can say WHICH one a re-entry replaced instead of
+// leaving a reader to guess from a frozen status.
+let dialSeq = 0;
 let carried = null;
 const waiting = [];
 
@@ -159,6 +162,11 @@ export async function renew() {
       accountOrigin: ACCOUNT_ORIGIN,
       fetch: globalThis.fetch.bind(globalThis),
     });
+    // IT ANSWERS `Claimed`, NOT `Credential` - and a failure was being written to the store as if it were
+    // a credential, then reported as success. Measured 2026-10-18: the page said ok, held an empty lease,
+    // took the no-lease branch on its own re-entry, and never dialled again - a silent dead end that is
+    // worse than a refusal, because nothing tells the person to reload. A plain-JS file, so no type caught it.
+    if (!next.ok) return { ok: false, why: next.failure.why };
     writeCredential(safeStore(), next);
     // AND THE KEY THE NEXT DIAL READS. `writeCredential` writes the credential record and the device
     // pointer; `leaseHeld` - what `startRemote` hands the client - reads THIS key, and only the exchange
@@ -230,98 +238,129 @@ export const capabilities = {
 export function startRemote() {
   try {
     globalThis.__started = (globalThis.__started || 0) + 1;
-  } catch { /* probe only */ }
-  if (client !== null) return;
-  const ticket = ticketFromSearch(location.search);
-  const lease = leaseHeld();
-  // THE PARSED CREDENTIAL, NOT THE RAW TOKEN: `needsRenewal` reads `credential.exp`, and a string has no
-  // `exp` - so `needsRenewal(<token>, now)` is `NaN <= RENEW_BEFORE_MS`, FALSE for a lease that expired an
-  // hour ago. That is the bug a probe on the live page found (2026-10-18: refusals with the lease past its
-  // time, and this gate false on every tick).
-  const held = deviceHeld() === "" ? null : readCredential(safeStore(), deviceHeld());
-  try {
-    globalThis.__sr = {
-      search: String(location.search),
-      ticket: String(ticket),
-      lease: String(lease),
-      clientNull: client === null,
-      accountOrigin: String(ACCOUNT_ORIGIN),
+    // __dial - WHERE THIS CALL GOT TO (2026-10-18). Written at entry, so a call that returns at the guard
+    // below is still recorded. `leaseLen` is here because the FIRST thing this function decides is whether it
+    // has a lease at all: length 0 means it took the no-session branch and returned without dialling, which
+    // is a different failure from a dial that did not connect. See the catch at the end of this function.
+    globalThis.__dial = {
+      entered: true,
+      claimed: false,
+      connected: false,
+      threw: null,
+      replaced: client === null ? null : (client.__dialId || "unnumbered"),
+      leaseLen: leaseHeld().length,
     };
   } catch { /* probe only */ }
-  if (lease === "") {
-    // NO LEASE IS A STATE THIS PAGE MUST SHOW, NOT ONE IT MAY HIDE. Claiming a ticket is what a first visit
-    // does, and it needs the account; a page that cannot get one has to say what to do instead.
-    if (ticket !== null) void claim(ticket);
-    else {announce({
-        ok: false,
-        why: "this link has no session: open the link you were sent, again",
-      });}
-    return;
-  }
-  client = new LoomClient({
-    lease,
-    origin: location.origin,
-    onStatus: (status) => {
-      // THE FIELD IS `phase` (`relay/peer.ts` `PeerStatus`), NOT `kind`: this read `status.kind === "open"`,
-      // a name that interface never had, so BOTH branches were dead, `announce` was never called, and the
-      // page sat at `loading…` with its account line still the build-time sentence (measured 2026-10-18,
-      // in production and against a locally-built client).
-      try {
-        globalThis.__peer = { phase: status && status.phase, why: status && status.why };
-      } catch { /* a page that cannot write a global is not a page that must fail */ }
+  if (client !== null) return;
+  try {
+    const ticket = ticketFromSearch(location.search);
+    const lease = leaseHeld();
+    // THE PARSED CREDENTIAL, NOT THE RAW TOKEN: `needsRenewal` reads `credential.exp`, and a string has no
+    // `exp` - so `needsRenewal(<token>, now)` is `NaN <= RENEW_BEFORE_MS`, FALSE for a lease that expired an
+    // hour ago. That is the bug a probe on the live page found (2026-10-18: refusals with the lease past its
+    // time, and this gate false on every tick).
+    const held = deviceHeld() === "" ? null : readCredential(safeStore(), deviceHeld());
+    try {
+      globalThis.__sr = {
+        search: String(location.search),
+        ticket: String(ticket),
+        lease: String(lease),
+        clientNull: client === null,
+        accountOrigin: String(ACCOUNT_ORIGIN),
+      };
+    } catch { /* probe only */ }
+    if (lease === "") {
+      // NO LEASE IS A STATE THIS PAGE MUST SHOW, NOT ONE IT MAY HIDE. Claiming a ticket is what a first visit
+      // does, and it needs the account; a page that cannot get one has to say what to do instead.
+      if (ticket !== null) {
+        try {
+          globalThis.__dial.claimed = true;
+        } catch { /* probe only */ }
+        void claim(ticket);
+      } else {announce({
+          ok: false,
+          why: "this link has no session: open the link you were sent, again",
+        });}
+      return;
+    }
+    client = new LoomClient({
+      lease,
+      origin: location.origin,
+      onStatus: (status) => {
+        // THE FIELD IS `phase` (`relay/peer.ts` `PeerStatus`), NOT `kind`: this read `status.kind === "open"`,
+        // a name that interface never had, so BOTH branches were dead, `announce` was never called, and the
+        // page sat at `loading…` with its account line still the build-time sentence (measured 2026-10-18,
+        // in production and against a locally-built client).
+        try {
+          globalThis.__peer = { phase: status && status.phase, why: status && status.why };
+        } catch { /* a page that cannot write a global is not a page that must fail */ }
 
-      // KEPT FOR A NAMED CRITERION (2026-10-18): "a handshake the relay refuses because the lease is past
-      // its time makes the page renew itself once and come back". It is the operands of the gate below,
-      // written where a person can read them from the live page (the tree does this with __peer and __sr).
-      // IT EARNS ITS LINES: the two bugs this hunt found were both invisible without it. `needsRenewal` was
-      // handed the RAW TOKEN, which has no `exp` - so the gate read `NaN <= 2min`, false for a lease an hour
-      // past its time, and the branch never ran. Neither a NaN nor an empty read throws.
-      try {
-        globalThis.__renewProbe = {
-          phase: status && status.phase,
-          leaseHeld: lease !== "",
-          heldParsed: held !== null,
-          needs: held !== null && needsRenewal(held, Date.now()),
-          already: renewedFor === lease,
-        };
-      } catch { /* probe only */ }
-      if (status && status.phase === "ready") announce({ ok: true });
-      else if (status && status.phase === "stopped") {
-        announce({ ok: false, why: "the link to that machine dropped" });
-      } else if (
-        // NOT `why !== null`: a REFUSED HANDSHAKE is reported as another dial in flight (`phase: dialing`,
-        // `why: null` between attempts - measured 2026-10-18, 5 refusals with the lease 104s past its time
-        // and not one renewal), so the failure this page must act on is not in the status stream at all.
-        // What IS readable is local and stable: the credential it holds is past its time, and the link is
-        // not up. The first tick is a second after connect(), so the doomed handshake still goes out and is
-        // still refused - and then this asks for a new lease, once, and dials again with it.
-        status && status.phase !== "ready" && lease !== "" &&
-        held !== null && needsRenewal(held, Date.now()) && renewedFor !== lease
-      ) {
-        // A HANDSHAKE THE RELAY REFUSED BECAUSE THE LEASE IS PAST ITS TIME. The relay answers NOT_ENTITLED
-        // before the 101 (relay/index.ts), and a browser reports only a failed handshake - never the
-        // reason - so the page reads ITS OWN credential, which it can: needsRenewal is the same test the
-        // relay is making. Renewing is the one thing that fixes it, and it is asked ONCE PER CREDENTIAL: a
-        // renewal that fails is a settled failure a person has to act on, not a reason to keep knocking
-        // with the same dead lease. Measured 2026-10-18: this page retried a refused lease every 30s
-        // forever, said nothing, and left a person looking at a page that would never load.
-        renewedFor = lease;
-        void renew().then(function (r) {
-          if (r.ok === true) {
-            client = null;
-            startRemote();
-            return;
-          }
-          announce({ ok: false, why: r.why });
-          if (client !== null && typeof client.stop === "function") client.stop();
-        });
-      }
-    },
-  });
-  client.connect();
-  if (!tickerOn) {
-    tickerOn = true;
-    setTimeout(tick, TICK_MS);
+        // KEPT FOR A NAMED CRITERION (2026-10-18): "a handshake the relay refuses because the lease is past
+        // its time makes the page renew itself once and come back". It is the operands of the gate below,
+        // written where a person can read them from the live page (the tree does this with __peer and __sr).
+        // IT EARNS ITS LINES: the two bugs this hunt found were both invisible without it. `needsRenewal` was
+        // handed the RAW TOKEN, which has no `exp` - so the gate read `NaN <= 2min`, false for a lease an hour
+        // past its time, and the branch never ran. Neither a NaN nor an empty read throws.
+        try {
+          globalThis.__renewProbe = {
+            phase: status && status.phase,
+            leaseHeld: lease !== "",
+            heldParsed: held !== null,
+            needs: held !== null && needsRenewal(held, Date.now()),
+            already: renewedFor === lease,
+          };
+        } catch { /* probe only */ }
+        if (status && status.phase === "ready") announce({ ok: true });
+        else if (status && status.phase === "stopped") {
+          announce({ ok: false, why: "the link to that machine dropped" });
+        } else if (
+          // NOT `why !== null`: a REFUSED HANDSHAKE is reported as another dial in flight (`phase: dialing`,
+          // `why: null` between attempts - measured 2026-10-18, 5 refusals with the lease 104s past its time
+          // and not one renewal), so the failure this page must act on is not in the status stream at all.
+          // What IS readable is local and stable: the credential it holds is past its time, and the link is
+          // not up. The first tick is a second after connect(), so the doomed handshake still goes out and is
+          // still refused - and then this asks for a new lease, once, and dials again with it.
+          status && status.phase !== "ready" && lease !== "" &&
+          held !== null && needsRenewal(held, Date.now()) && renewedFor !== lease
+        ) {
+          // A HANDSHAKE THE RELAY REFUSED BECAUSE THE LEASE IS PAST ITS TIME. The relay answers NOT_ENTITLED
+          // before the 101 (relay/index.ts), and a browser reports only a failed handshake - never the
+          // reason - so the page reads ITS OWN credential, which it can: needsRenewal is the same test the
+          // relay is making. Renewing is the one thing that fixes it, and it is asked ONCE PER CREDENTIAL: a
+          // renewal that fails is a settled failure a person has to act on, not a reason to keep knocking
+          // with the same dead lease. Measured 2026-10-18: this page retried a refused lease every 30s
+          // forever, said nothing, and left a person looking at a page that would never load.
+          renewedFor = lease;
+          void renew().then(function (r) {
+            if (r.ok === true) {
+              client = null;
+              startRemote();
+              return;
+            }
+            announce({ ok: false, why: r.why });
+            if (client !== null && typeof client.stop === "function") client.stop();
+          });
+        }
+      },
+    });
+    client.__dialId = ++dialSeq;
+    try {
+      globalThis.__dial.connected = true;
+    } catch { /* probe only */ }
+    client.connect();
+    if (!tickerOn) {
+      tickerOn = true;
+      setTimeout(tick, TICK_MS);
+    }
+  } catch (e) {
+    // THE SILENT KIND OF FAILURE, WHICH IS WHY THIS CATCH EXISTS: this function is reached from a promise
+    // chain (`void renew().then(...)`), so an exception in here becomes an unhandled rejection - nothing on
+    // the page, nothing in the log, and a status that freezes at whatever the previous client last said.
+    // It is recorded and NOT re-thrown: the caller could do nothing with it either way, and a page whose
+    // dial died should say so where a person can read it.
+    try {
+      globalThis.__dial.threw = String((e && e.message) || e);
+    } catch { /* probe only */ }
   }
 }
 
