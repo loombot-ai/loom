@@ -167,12 +167,15 @@ export async function renew() {
     // took the no-lease branch on its own re-entry, and never dialled again - a silent dead end that is
     // worse than a refusal, because nothing tells the person to reload. A plain-JS file, so no type caught it.
     if (!next.ok) return { ok: false, why: next.failure.why };
-    writeCredential(safeStore(), next);
+    // `Claimed` IS AN ENVELOPE: the credential is `next.credential`, and writing the envelope itself
+    // stored a record with no lease while reporting success (measured 2026-10-18 - the second half of
+    // the same mistake the envelope caused in `claim`).
+    writeCredential(safeStore(), next.credential);
     // AND THE KEY THE NEXT DIAL READS. `writeCredential` writes the credential record and the device
     // pointer; `leaseHeld` - what `startRemote` hands the client - reads THIS key, and only the exchange
     // that spends a ticket wrote it. A renewal that left it alone would dial again with the dead token and
     // be refused all over again (found 2026-10-18 by asking the live page what it held).
-    safeStore().setItem(LEASE_KEY, next.lease);
+    safeStore().setItem(LEASE_KEY, next.credential.lease);
     return { ok: true };
   } catch (e) {
     clearCredential(safeStore(), device);
@@ -337,8 +340,12 @@ export function startRemote() {
               startRemote();
               return;
             }
-            announce({ ok: false, why: r.why });
+            // STOP FIRST, THEN SAY WHY. `client.stop()` drives the peer to `stopped`, and that branch
+            // announces its own general sentence - so announcing first left the page saying
+            // "the link to that machine dropped" instead of the reason the renewal gave (measured
+            // 2026-10-18). Last writer wins, so the specific sentence has to be the last one.
             if (client !== null && typeof client.stop === "function") client.stop();
+            announce({ ok: false, why: r.why });
           });
         }
       },
