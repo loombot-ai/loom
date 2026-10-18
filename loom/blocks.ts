@@ -15,19 +15,18 @@ import { encodeBase64 } from "@std/encoding/base64";
 import type { ContentBlock } from "./worker/types.ts";
 
 /**
- * What `imageBlock` builds: the block a model reads a FILE as — `text` (a plain-text file, sent whole,
- * `PLAIN_TEXT_FORMATS`), `image`, or `document` (a format that needs parsing). It was "everything but a
+ * What `imageBlock` builds: the block a model reads a FILE as — `text` (a file whose bytes are text,
+ * sent whole; the formats that MUST go this way are `PLAIN_TEXT_FORMATS`), `image`, or `document` (a
+ * format that needs parsing). It was "everything but a
  * text block" until 2026-10-05, and that is exactly the shape an OpenAI-compatible endpoint refuses
  * for the whole conversation. A REFUSAL is still `null`, never a block.
  */
 export type FileBlock = ContentBlock;
 import {
   type AttachmentLimits,
+  classify,
   describeUnsendable,
   pastLimits,
-  PLAIN_TEXT_FORMATS,
-  sniffDocument,
-  sniffImage,
   tooMany,
 } from "./repl/sendable.ts";
 import type { Part } from "./repl/js/value.ts";
@@ -112,7 +111,12 @@ export function imageBlock(
   // `MEDIA[ext] ?? "png"`, which CLAIMS every unknown extension is a PNG. Bedrock replied `The model
   // returned the following errors: Could not process image`, which names neither the file nor the
   // reason, and the turn was lost with no way to tell what had gone wrong.
-  const sniffed = sniffImage(bytes);
+  //
+  // **AND IT IS THE SAME DECISION `read()` MADE** (2026-10-18). One `classify` call — the same function
+  // the verb ran in the sender's own process — so the mechanism and this backstop cannot disagree about
+  // what a file is. Before that this function sniffed for itself, and a second answer to one question is
+  // how the bug above came about the first time.
+  const kind = classify(bytes, abs);
   // **PAST THE PROVIDER'S LIMIT, refused HERE — before any block exists** (2026-09-25). A block the provider
   // rejects would already be in the transcript, and every later request re-sends it and fails the same way:
   // a poisoned conversation no message can rescue. Every entry point comes through this function, so a
@@ -122,37 +126,45 @@ export function imageBlock(
     log.writeLine(`[loom] refused to inline ${path}: ${past}`);
     return null;
   }
-  if (sniffed) return { type: "image", media_type: sniffed, data: encodeBase64(bytes), path: abs };
-  // **Not an image, but possibly a DOCUMENT the model reads natively.** A PDF is the case that matters:
-  // Bedrock's Converse API takes pdf/csv/doc/docx/xls/xlsx/html as a `document` block, and Anthropic and
-  // OpenAI both accept a PDF too. Sending one as `image/png` is what produced `Could not process image`
-  // in a real session (2026-09-18) — the bug was the LABEL, not the file.
-  const doc = sniffDocument(bytes, abs);
-  if (doc) {
-    // **A PLAIN-TEXT FILE IS TEXT, not a document** (`PLAIN_TEXT_FORMATS`: md, txt). A `.md` is bytes
-    // the model reads as they are, and the `document` block is for formats that need PARSING — a PDF.
-    // Sent as a document it is not merely wasteful: the shape is Bedrock/Anthropic-native, and an
-    // OpenAI-compatible endpoint refuses the whole request because of it, that turn and every later
-    // one, the block riding in the history (measured 2026-10-05, this bug). The byte check above still
-    // applies: a file too big to travel as a document is too big to sit in a message either.
-    if (PLAIN_TEXT_FORMATS.has(doc.format)) {
-      return fileAsText(abs, doc.format, bytes);
-    }
-    return {
-      type: "document",
-      media_type: doc.media_type,
-      format: doc.format,
-      // Bedrock requires a non-empty name and rejects most punctuation. Never the full path, which would
-      // also leak the directory layout. See `documentName` for what Bedrock actually allows.
-      name: documentName(abs.split(SEPARATOR).pop() ?? "document"),
-      data: encodeBase64(bytes),
-      path: abs,
-    };
+  // `typeof kind === "string"` is `classify`'s TWO SPELLINGS of TEXT, folded in one place: `"text"` is a
+  // file whose reader may act on lines, `{ block: "text" }` one whose bytes are not text but that still
+  // travels as a text block. Both go through `fileAsText` below.
+  //
+  // A file of the wrong type is refused the same way, and it is the sender's own check that would have
+  // thrown on it — so reaching here means the request did not come through that check. Logged, and
+  // silent, exactly like an out-of-scope path.
+  if (kind === "unsendable") {
+    log.writeLine(`[loom] refused to inline ${path}: ${describeUnsendable(bytes)}`);
+    return null;
   }
-  // A file of the wrong type, which the sender's own check would have thrown on — so reaching here means
-  // the request did not come through it. Logged, and silent, exactly like an out-of-scope path.
-  log.writeLine(`[loom] refused to inline ${path}: ${describeUnsendable(bytes)}`);
-  return null;
+  if (typeof kind === "string") return fileAsText(abs, extensionOf(abs), bytes);
+  if (kind.block === "text") return fileAsText(abs, kind.format, bytes);
+  if (kind.block === "image") {
+    return { type: "image", media_type: kind.media_type, data: encodeBase64(bytes), path: abs };
+  }
+  // **A DOCUMENT the model reads natively.** A PDF is the case that matters: Bedrock's Converse API takes
+  // pdf/csv/doc/docx/xls/xlsx/html as a `document` block, and Anthropic and OpenAI both accept a PDF too.
+  // Sending one as `image/png` is what produced `Could not process image` in a real session (2026-09-18)
+  // — the bug was the LABEL, not the file.
+  return {
+    type: "document",
+    media_type: kind.media_type,
+    format: kind.format,
+    // Bedrock requires a non-empty name and rejects most punctuation. Never the full path, which would
+    // also leak the directory layout. See `documentName` for what Bedrock actually allows.
+    name: documentName(abs.split(SEPARATOR).pop() ?? "document"),
+    data: encodeBase64(bytes),
+    path: abs,
+  };
+}
+
+/** The name a TEXT file is captioned with in `fileAsText`'s header. `classify` knows the format when the
+ * name was all it had to go on (`{ block: "text" }`); a file whose bytes ARE text is named by its
+ * extension, which here is a caption and not a decision. */
+function extensionOf(abs: string): string {
+  const base = abs.split(SEPARATOR).pop() ?? "";
+  const dot = base.lastIndexOf(".");
+  return dot > 0 ? base.slice(dot + 1).toLowerCase() : "text";
 }
 
 /**
@@ -226,7 +238,8 @@ export function inputOf(
   }
   // The PROVIDER's per-message counts (Bedrock: 20 images, 5 documents) — past them the message is rejected
   // and, once in the transcript, rejected again on every request. A plain-text file is neither kind: it
-  // is sent as a text block, so it is not counted here (nor by `blockKind`, the door's copy of this).
+  // is sent as a text block, so it is not counted here (nor by `classify`, which is where the door
+  // gets the same answer — the SAME call `read()` and `imageBlock` make).
   const many = tooMany(
     blocks.map((b) => b.type).filter((t) => t !== "text") as ("image" | "document")[],
     scope.limits,

@@ -1,13 +1,20 @@
 /**
- * What a model can be SENT, decided by the file's own bytes.
+ * What a file IS, decided by the file's own bytes — and what a model can be SENT of it.
  *
- * One home for this because two processes ask: the repl (in `read()`, which throws at the call site) and
- * the harness (as a silent backstop against a part written onto the wire by hand). A copy in each would let the two answers
- * drift, and a drifting answer is what produced the bug this module exists to prevent — a PDF sent as
- * `image/png`, refused by the provider with `Could not process image`, naming neither file nor cause.
+ * One home for this because two processes ask: the repl (`read()`, which turns the answer into lines or an
+ * Attachment and throws at the call site) and the harness (`imageBlock`, the silent backstop against a part
+ * written onto the wire by hand). A copy in each would let the two answers drift, and a drifting answer is
+ * what produced the bug this module exists to prevent — a PDF sent as `image/png`, refused by the provider
+ * with `Could not process image`, naming neither file nor cause.
+ *
+ * **THE TYPE IS DECIDED IN EXACTLY ONE PLACE** — `classify` below — and that is the property whose absence
+ * caused that bug. Until 2026-10-18 this module answered the question twice: a boolean for "can a model be
+ * sent this", and a decode each caller did for itself, with callers reading one as the other. `classify`'s
+ * own comment carries the measurement that showed it.
  *
  * **The bytes decide, never the extension.** The extension is a claim by whoever named the file; the
- * provider validates the bytes. The one exception is noted where it is made.
+ * provider validates the bytes. The three places a name IS trusted are named in `sniffDocument`, each with
+ * what makes it safe.
  */
 
 /** The four image types every major provider accepts, or "" if the bytes are not one of them. */
@@ -34,9 +41,25 @@ export function sniffImage(bytes: Uint8Array): string {
  * The list is exactly Bedrock's `DocumentBlock.format` — pdf|csv|doc|docx|xls|xlsx|html|txt|md, verified
  * against the AWS API reference 2026-09-18. Anthropic and OpenAI accept PDFs too.
  *
- * **Bytes decide for the binary formats; the extension only where bytes CANNOT.** csv, txt and md are
- * indistinguishable plain text, so those three take the extension's word — and being wrong there is
- * harmless, since all three travel as text either way.
+ * **HOW EACH ONE IS RECOGNIZED — said here because this comment and the code disagreed until 2026-10-18.**
+ * It used to stop at "the list is exactly Bedrock's", which reads as "all nine are recognized", while
+ * `.html` returns null for every file that does not open like html (Xiaohu measured that on a real
+ * `page.html`). Every entry is now accounted for:
+ *
+ *  - `pdf` — by the magic, `%PDF`.
+ *  - `docx`/`xlsx` (one zip container) and `doc`/`xls` (the OLE compound-file magic) — by the magic, and
+ *    then by the EXTENSION to say which of the two, because telling docx from xlsx means reading the
+ *    archive's content types.
+ *  - `html` — by the bytes, and it is the one entry NOT taken from the name: only a file whose opening
+ *    bytes are a doctype or an `<html` tag is html. A `.html` that does not open that way returns null,
+ *    DELIBERATELY: a `document` block asks the provider to PARSE the file as html, and a file that does
+ *    not begin like html is one where being wrong costs a refused request with no path in the message.
+ *    Nothing is refused for it either — bytes that decode are TEXT, and `classify` asks that question
+ *    BEFORE it asks this one.
+ *  - `csv`, `txt`, `md` — by the EXTENSION, the only place a name is trusted, because the three are
+ *    indistinguishable plain text and being wrong about WHICH one it is costs nothing: all three travel
+ *    as text either way (`PLAIN_TEXT_FORMATS`, and the decode). And this branch is only reached at all by
+ *    bytes that do NOT decode, since a decodable one is already TEXT.
  */
 export function sniffDocument(
   bytes: Uint8Array,
@@ -89,16 +112,134 @@ export function sniffDocument(
  * document block wherever the provider has one; where it does not, the ADAPTER says the attachment is
  * unavailable rather than sending a part that will be refused (`providers/openai.ts` `documentNote`).
  *
- * The extension decides, exactly as `sniffDocument` says (the bytes of csv, txt and md are
- * indistinguishable, so there the name is all there is), and the answer is shared with `blockKind`,
- * so a caller counting what a provider takes counts the same
- * thing `imageBlock` will build.
+ * The extension decides which of the three a file is, exactly as `sniffDocument` says (the bytes of csv,
+ * txt and md are indistinguishable, so there the name is all there is) — and `classify` folds the answer
+ * into its second spelling of text, so a caller counting what a provider takes counts the same thing
+ * `imageBlock` will build.
  */
 export const PLAIN_TEXT_FORMATS: ReadonlySet<string> = new Set(["md", "txt"]);
 
-/** Whether this file can be sent at all — the question `read()` asks before making an Attachment. */
-export function sendableType(bytes: Uint8Array, path: string): boolean {
-  return sniffImage(bytes) !== "" || sniffDocument(bytes, path) !== null;
+// ── THE ONE DECISION ─────────────────────────────────────────────────────────────────────────────────
+
+/** Which content block a file becomes on the wire. `text` is a file whose bytes a provider takes as text
+ * but that is NOT readable as lines (see `classify`); `md` and `txt` are the two formats where that
+ * happens (`PLAIN_TEXT_FORMATS`). */
+export type BlockKind = "text" | "image" | "document";
+
+/**
+ * What a file's bytes ARE: text you can act on, a block a model reads, or nothing a model can be sent.
+ *
+ * **TWO SPELLINGS OF TEXT, deliberately, and a reader folds them once**: `"text"` when the bytes DECODE, so
+ * the lines are available; `{ block: "text" }` when the bytes do not decode but the file still has to
+ * travel as a text block, because a `document` block of that format is refused outright by an
+ * OpenAI-compatible endpoint (`PLAIN_TEXT_FORMATS` says why). A caller that wants the wire block folds them
+ * with `typeof kind === "string"`, which is what both of them do (`../blocks.ts` `imageBlock`, `repl.ts`
+ * `#overLimit`).
+ */
+export type FileKind =
+  | "text"
+  | { block: BlockKind; format: string; media_type: string }
+  | "unsendable";
+
+/** A NUL byte in the first 8000 — git's heuristic, for git's reason: that is what "binary" means in
+ * practice, and on its own it is steadier than a strict decode, which would take UTF-16 for UTF-8 and
+ * hand back a numbered line per character. */
+function hasNul(bytes: Uint8Array): boolean {
+  return bytes.subarray(0, 8000).includes(0);
+}
+
+/** The byte-level half of the decode, exported for `edit` — whose refusal says WHICH of the two questions
+ * failed ("a binary file" vs "not UTF-8 text"), and which must ask the same question the same way. */
+export function nulInFirst8k(bytes: Uint8Array): boolean {
+  return hasNul(bytes);
+}
+
+/**
+ * Bytes that are a PDF, whatever a UTF-8 decode would make of them — the ONE magic a decode cannot see.
+ *
+ * `%PDF` is printable ASCII BY SPECIFICATION and an uncompressed PDF is legal, so a decoder calls one text
+ * and the whole file would come back as numbered lines. That is not a corner case: a PDF is exactly what a
+ * person hands a model when they mean "here is a document", and it is named in `read`'s own description as
+ * something that comes back as an Attachment.
+ *
+ * Every other binary format is already answered by the two tests around it — a PNG and a JPEG hold bytes no
+ * UTF-8 decoder accepts (0x89 and 0xFF), a GIF and a WEBP hold NULs — so this is the only one that has to
+ * be added by name. What is deliberately NOT here is any extension, and any of md/txt/csv/html.
+ */
+function isPdf(bytes: Uint8Array): boolean {
+  return bytes.length >= 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 &&
+    bytes[3] === 0x46;
+}
+
+/**
+ * The bytes as TEXT, or null when they are NOT text — the decode `classify` decides with AND the payload
+ * `read` returns, one function so the two cannot disagree.
+ *
+ * LOSSLESSLY. A lossy decode IS mojibake, so a file that cannot be decoded byte-for-byte is not text
+ * whatever a `.txt` extension claims, and the Attachment path answers for it instead. `ignoreBOM` KEEPS a
+ * byte-order mark in the text: the default strips it, and a reader that then writes the text back (`edit`)
+ * lost it.
+ */
+export function textOfBytes(bytes: Uint8Array): string | null {
+  if (hasNul(bytes) || isPdf(bytes)) return null;
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * WHAT THIS FILE IS — the ONE place that question is answered, for `read` (which turns the answer into
+ * lines or an Attachment) and for `imageBlock` (which turns it into a content block). Anything else that
+ * needs it asks this function; nothing infers one answer from another question's boolean.
+ *
+ * **Why it is one three-way call and not a boolean plus a decode.** Both of those used to be here, and the
+ * two questions have different answers. Xiaohu measured it on 2026-10-18, by calling `sendableType` — the
+ * boolean that is now gone — on ten files:
+ *
+ *     src.ts        sendableType -> false     a plain source file, NUL-free valid UTF-8
+ *     page.html     sendableType -> false     and html IS in Bedrock's DocumentBlock.format list
+ *     notes.md -> md      data.csv -> csv     doc.txt -> txt      plain.pdf -> pdf
+ *
+ * Its `false` means "not a type a model can be SENT", which is a different question from "is this text".
+ * For `.ts` the first answer is right and the second is wrong, so a caller that read `false` as "not text"
+ * classified every source file as an Attachment — and `.ts`, `.json` and `.html` are the three that say so,
+ * because for them the name decides nothing and the decode decides everything.
+ *
+ * **The order of the three questions IS the design:**
+ *
+ *  1. the image MAGIC (four headers, 12 bytes) — never text, never a document;
+ *  2. the DECODE — the bytes are text, WHATEVER the file is called. Nothing about their name is consulted,
+ *     which is what makes a `.ts`, a `.json` and a `.html` come back as lines;
+ *  3. the document sniff — reached only by bytes that are NOT text, so the name may be the only evidence
+ *     there is left (a `.txt` holding invalid UTF-8 is still a document a model can be sent);
+ *  4. nothing matched: `"unsendable"`.
+ */
+export function classify(bytes: Uint8Array, path: string): FileKind {
+  const image = sniffImage(bytes);
+  if (image) return { block: "image", format: image.slice("image/".length), media_type: image };
+  if (textOfBytes(bytes) !== null) return "text";
+  const doc = sniffDocument(bytes, path);
+  if (doc) {
+    return {
+      block: PLAIN_TEXT_FORMATS.has(doc.format) ? "text" : "document",
+      format: doc.format,
+      media_type: doc.media_type,
+    };
+  }
+  return "unsendable";
+}
+
+/**
+ * What an agent is told when `classify` says no model can be sent this file: what the bytes look like, and
+ * what would work instead. Its SILENT twin is `describeUnsendable` — the same first clause, and it goes to
+ * an operator's log, because the harness backstop never answers the model (`../blocks.ts`).
+ */
+export function unsendableAdvice(bytes: Uint8Array): string {
+  return `${describeUnsendable(bytes)}. A model can be sent an image (PNG, JPEG, GIF, WEBP) or a ` +
+    `document (PDF, DOC/DOCX, XLS/XLSX); a file whose bytes ARE text — markdown, csv, html, source code — ` +
+    `is read as text. Convert it first: a plot as PostScript or SVG needs rendering to PNG or PDF.`;
 }
 
 /**
@@ -229,13 +370,30 @@ export function imageSize(bytes: Uint8Array): { width: number; height: number } 
  * An image whose header will not parse is refused when there IS a side limit: its size cannot be proved,
  * and a wrong guess poisons the conversation.
  */
+/**
+ * Why this file is past `limits`, as the end of a sentence — or null when it is within them.
+ *
+ * **It asks `classify` what the file is, and never guesses.** An image is held to the image limits (bytes,
+ * then pixels); anything that would travel as a document or as a text BLOCK is held to the document
+ * limits; a file that comes back as LINES is bounded by nothing the provider said, because no block is ever
+ * built from it. Until 2026-10-18 this re-derived the type with `sniffDocument`, so a `.md` was measured
+ * against a document limit it could never spend — one answer inferred from another question's rule, the
+ * shape `classify` exists to remove.
+ *
+ * `path` is what the extension can say where the bytes cannot (`sniffDocument`).
+ *
+ * An image whose header will not parse is refused when there IS a side limit: its size cannot be proved,
+ * and a wrong guess poisons the conversation.
+ */
 export function pastLimits(
   bytes: Uint8Array,
   limits: AttachmentLimits,
   path = "",
 ): string | null {
   const fix = "scale it down first";
-  if (sniffImage(bytes)) {
+  const kind = classify(bytes, path);
+  if (typeof kind === "string") return null;
+  if (kind.block === "image") {
     const l = limits.image;
     if (bytes.length > l.bytes) {
       return `it is ${mb(bytes.length)}, and ${limits.provider} takes at most ${
@@ -252,7 +410,7 @@ export function pastLimits(
     }
     return null;
   }
-  if (sniffDocument(bytes, path) && bytes.length > limits.document.bytes) {
+  if (bytes.length > limits.document.bytes) {
     return `it is ${mb(bytes.length)}, and ${limits.provider} takes at most ${
       mb(limits.document.bytes)
     } per ` +
@@ -282,19 +440,6 @@ export function tooMany(
     }
   }
   return null;
-}
-
-/**
- * The block a file would become — the same sniff `imageBlock` makes — or null.
- *
- * `text` is a PLAIN-TEXT file (`PLAIN_TEXT_FORMATS`), which travels as a text block: a caller counting
- * what the PROVIDER takes must not count it as a document (`repl.ts` `#overLimit`).
- */
-export function blockKind(bytes: Uint8Array, path: string): "image" | "document" | "text" | null {
-  if (sniffImage(bytes)) return "image";
-  const doc = sniffDocument(bytes, path);
-  if (!doc) return null;
-  return PLAIN_TEXT_FORMATS.has(doc.format) ? "text" : "document";
 }
 
 /**

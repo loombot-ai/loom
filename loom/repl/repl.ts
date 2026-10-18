@@ -22,7 +22,7 @@ import { endingFor } from "../shutdown.ts";
 import { DEFAULT_MAX_INLINE_IMAGES, LogSink, OutputBuffer } from "../worker/output.ts";
 import type { ContentBlock, ToolSpec, WorkerInfo } from "../worker/types.ts";
 import { imageBlock, realInRoots } from "../blocks.ts";
-import { type AttachmentLimits, blockKind, pastLimits, tooMany } from "./sendable.ts";
+import { type AttachmentLimits, classify, pastLimits, tooMany } from "./sendable.ts";
 import {
   type Attached,
   leftOutBy,
@@ -839,18 +839,22 @@ export class Repl {
       try {
         const bytes = Deno.readFileSync(abs);
         why = pastLimits(bytes, limits, abs);
-        const kind = blockKind(bytes, abs);
-        // A PLAIN-TEXT file (`blockKind` says `text`) is sent as a TEXT block, so it spends nothing of
-        // the provider's attachment caps — the door counts what the provider counts, and a false
-        // "it carries 6 documents" for six .md files would refuse a payload the provider takes. Its
-        // bytes still passed `pastLimits` above.
-        if (kind && kind !== "text") {
-          kinds.push(kind);
-          const pdf = new TextDecoder().decode(bytes.subarray(0, 5)) === "%PDF-";
+        const kind = classify(bytes, abs);
+        // `typeof kind === "string"` is `classify`'s TWO SPELLINGS of TEXT folded in one place: `"text"`
+        // and `{ block: "text" }` are both sent as a text block, so neither spends anything of the
+        // provider's attachment caps — the door counts what the provider counts, and a false "it carries 6
+        // documents" for six .md files would refuse a payload the provider takes. Its bytes still passed
+        // `pastLimits` above.
+        if (typeof kind !== "string" && kind.block !== "text") {
+          kinds.push(kind.block);
+          // WHICH FORMAT IT IS COMES FROM `classify` TOO. This used to decode the first five bytes for
+          // itself, to decide whether to count a PDF as many pages — a second answer to a question
+          // `classify` had just answered, and the shape this whole refactor removes.
           media.push(
-            kind === "image"
+            kind.block === "image"
               ? 1
-              : mediaPages(pdf ? "pdf" : undefined, () => bytes, limits.mediaPerRequest),
+              : mediaPages(kind.format === "pdf" ? "pdf" : undefined, () =>
+                bytes, limits.mediaPerRequest),
           );
         }
       } catch { /* unreadable: imageBlock logs it */ }

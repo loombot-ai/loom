@@ -1,64 +1,27 @@
 // `read` and `edit` — the two verbs that open a file, and the option-name guard they share.
 //
-// `read` takes ANY file: its own bytes decide whether the answer is numbered text or an Attachment
-// (`./attachment.ts`). `edit` is text-only, because it writes the whole file back.
+// `read` takes ANY file, and asks `../sendable.ts` `classify` what it is: numbered lines for text, an
+// Attachment for a block a model reads, a refusal for anything else. `edit` is text-only, because it
+// writes the whole file back.
 //
 // They depend on nothing but Deno's filesystem: no bridge, no globals, no catalogue. `sh` is not here
 // even though it is the third verb of the same kind, because it is a PROCESS verb — and because
 // `tests/rollout_surface_test.ts` reads its declaration out of `../js_repl.ts` by source to check the
 // prompt documents no option it rejects. `onlyOptions` is exported for it, and for `startWorker.agent`.
 //
-// Both questions of scope and of encoding are answered HERE rather than in `js_repl.ts`, because this is
-// the process the sandbox applies to: `realInScope` is the `--allow-read` the runtime skips, and the
-// decode below is what decides text from bytes.
-import { Attachment, attachmentFor } from "./attachment.ts";
-import { childLimits, describeUnsendable, pastLimits } from "../sendable.ts";
-
-/** A NUL byte in the first 8000 — git's heuristic, for git's reason: that is what "binary" means in
- * practice, and on its own it is steadier than a strict decode, which would take UTF-16 for UTF-8 and
- * hand back a numbered line per character. */
-function hasNul(bytes: Uint8Array): boolean {
-  return bytes.subarray(0, 8000).includes(0);
-}
-
-/**
- * The bytes as text, or null when they are NOT text — the ONE place the text/binary question is answered,
- * and it is a question about the BYTES, never about the file's name.
- *
- * LOSSLESSLY. A lossy decode IS mojibake, so a file that cannot be decoded byte-for-byte is not text
- * whatever a `.txt` extension claims, and the Attachment path answers for it instead. Decoding alone is
- * almost enough, and `isPdf` below says why it is not: a PDF header is ASCII, and a decode is the one
- * question a PDF answers wrongly. `edit` asks the same two questions in `textOf` and REFUSES, because it
- * writes the file back.
- */
-function asText(bytes: Uint8Array): string | null {
-  if (hasNul(bytes) || isPdf(bytes)) return null;
-  try {
-    // `ignoreBOM` KEEPS a byte-order mark in the text: the default strips it, and the reader that then
-    // writes the text back (`edit`) lost it.
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Bytes that are a PDF, whatever a UTF-8 decode would make of them — the ONE magic the decode cannot see.
- *
- * `%PDF` is printable ASCII BY SPECIFICATION and an uncompressed PDF is legal, so a decoder calls one
- * text and the whole file would come back as numbered lines. That is not a corner case: a PDF is exactly
- * what a person hands a model when they mean "here is a document", and it is named in the verb's own
- * description as something that comes back as an Attachment.
- *
- * Every other binary format is already answered by the two tests above — a PNG and a JPEG hold bytes no
- * UTF-8 decoder accepts (0x89 and 0xFF), a GIF and a WEBP hold NULs — so this is the only one that has to
- * be added by name. What is deliberately NOT here is any extension, and any of md/txt/csv/html: those are
- * the formats whose bytes ARE text, and the decode is what answers for them.
- */
-function isPdf(bytes: Uint8Array): boolean {
-  return bytes.length >= 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 &&
-    bytes[3] === 0x46;
-}
+// SCOPE is answered here rather than in `js_repl.ts`, because this is the process the sandbox applies to:
+// `realInScope` is the `--allow-read` the runtime skips. WHAT A FILE IS is not answered here — that is
+// `classify`, so this verb and the harness backstop cannot disagree about it (2026-10-18).
+import { Attachment } from "./attachment.ts";
+import {
+  childLimits,
+  classify,
+  describeUnsendable,
+  nulInFirst8k,
+  pastLimits,
+  textOfBytes,
+  unsendableAdvice,
+} from "../sendable.ts";
 
 /**
  * A TEXT file's contents, or a refusal that says which of the two questions failed. Used by `edit`, which
@@ -68,10 +31,15 @@ function isPdf(bytes: Uint8Array): boolean {
  * three U+FFFD replacement characters, and re-encoding gives 16 bytes. `read` no longer refuses binary at
  * all (it returns an Attachment); what is left here is the writing half, where mojibake is not mojibake
  * but CORRUPTION.
+ *
+ * **It asks `../sendable.ts` rather than decoding for itself**: `textOfBytes` is the decode `classify`
+ * decides with, and `nulInFirst8k` is what lets this refusal say WHICH question failed. One consequence,
+ * since 2026-10-18: a `%PDF` is not text here either — it used to be, and `edit` would have written a PDF
+ * back as text.
  */
 async function textOf(path: string, verb: string): Promise<string> {
   const bytes = await Deno.readFile(await realInScope(path, verb, "read"));
-  if (hasNul(bytes)) {
+  if (nulInFirst8k(bytes)) {
     throw new Error(
       `${verb}: ${path} is a binary file (NUL byte in the first 8000). \`edit\` is text-only — a ` +
         `lossy decode would corrupt it on write. To LOOK at an image, return read(${
@@ -79,17 +47,16 @@ async function textOf(path: string, verb: string): Promise<string> {
         }); to change one, use sh(...) with a tool that understands it.`,
     );
   }
-  // `ignoreBOM` KEEPS a byte-order mark in the text, as above. FATAL, because `edit` writes the whole file
-  // back: a lossy decode rewrote bytes on lines nobody touched (a Latin-1 0xE9 became EF BF BD, measured).
-  try {
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-  } catch {
+  const text = textOfBytes(bytes);
+  if (text === null) {
     throw new Error(
-      `${verb}: ${path} is not UTF-8 text, and \`edit\` writes the whole file back — a lossy decode ` +
-        `would rewrite bytes you did not touch. Convert it with sh(...) and a tool that knows the ` +
+      `${verb}: ${path} is not text \`edit\` can write back — the bytes do not decode as UTF-8 (or they ` +
+        `are a PDF, whose header is ASCII by specification). \`edit\` writes the WHOLE file, so a lossy ` +
+        `decode would rewrite bytes you did not touch. Convert it with sh(...) and a tool that knows the ` +
         `encoding (iconv, sed), and edit that.`,
     );
   }
+  return text;
 }
 
 /**
@@ -236,43 +203,59 @@ export async function read(
     throw cannotRead(path, e);
   }
 
-  // ONE size check, SHARED BY BOTH PATHS, and it runs BEFORE the branch: past the provider's limit the
-  // file is refused whether the answer would have been lines or an Attachment. Left on the attachment
-  // path alone, this verb would be an entrance for exactly what `attach` refused — a 20 MB workbook.
+  // WHAT THE FILE IS, from the ONE place that answers it. Everything below reads this answer rather than
+  // asking a second question of its own: whether to refuse, which limit applies, and which branch runs.
+  const kind = classify(bytes, abs);
+  // INSISTING ON TEXT COMES FIRST, and it says what the bytes ACTUALLY are instead of borrowing the
+  // unsendable wording: a PNG is a file a model can be sent, and telling an agent otherwise would be a
+  // second, wrong answer about the same bytes.
+  if (kind !== "text" && opts.forceTxt === true) {
+    const what = typeof kind === "string"
+      ? describeUnsendable(bytes)
+      : kind.block === "image"
+      ? `they are an image (${kind.media_type})`
+      : kind.block === "text"
+      ? `they are a ${kind.format} file whose bytes do not decode — it would travel as TEXT, unreadable as lines`
+      : `they are a ${kind.format} document`;
+    throw new Error(
+      `read(${JSON.stringify(path)}): forceTxt asked for the text path, and ${what}. Nothing was ` +
+        `decoded: omit forceTxt and the bytes decide, or convert the file with sh(...).`,
+    );
+  }
+  if (kind === "unsendable") {
+    throw new Error(`read(${JSON.stringify(path)}): ${unsendableAdvice(bytes)}`);
+  }
+  // ONE size check, SHARED BY BOTH PATHS, and before the branch. Which limit applies is `classify`'s
+  // answer and not a second sniff: a file that comes back as LINES builds no block, so nothing the
+  // provider said can bound it; anything that would become a block is checked here, whichever answer it
+  // got. Left on the attachment path alone, this verb would be an entrance for exactly what `attach`
+  // refused — a 20 MB workbook.
   const past = pastLimits(bytes, childLimits(), abs);
   if (past) throw new Error(`read(${JSON.stringify(path)}): ${past}.`);
 
-  const text = asText(bytes);
-  if (text === null) {
-    // Not text, so either the caller insisted on the text path and is told why it cannot have it, or the
-    // file itself is the answer.
-    if (opts.forceTxt) {
-      throw new Error(
-        `read(${
-          JSON.stringify(path)
-        }): forceTxt asked for the text path, and these bytes are not ` +
-          `UTF-8 text — ${describeUnsendable(bytes)}. Nothing was decoded. Omit forceTxt and the ` +
-          `bytes decide, or convert the file with sh(...) and read the result.`,
-      );
-    }
-    return attachmentFor("read", path, abs, bytes, ignoredNote(path, opts));
-  }
+  if (kind === "text") {
+    // `classify` said text, so this is the same decode it decided with — `textOfBytes` is one function,
+    // and the answer and the payload cannot come from two.
+    const text = textOfBytes(bytes) ?? "";
 
-  const lines = text.split("\n");
-  const from = Math.max(1, opts.from ?? 1);
-  const to = Math.min(lines.length, opts.to ?? lines.length);
-  const part = lines.slice(from - 1, to);
-  // `numbers: false` — the text ALONE, for text that is about to be handed to something that is not a
-  // human reading a diff: a sub-agent's brief, a payload you will write back. The default stays NUMBERED
-  // because the numbers are the point (see above), and because three separate agents in one week wrote
-  // numbered text back over a file (tracking:writing-a-payload-in-repl-code-is-a-trap). This flag does not
-  // fix that — a flag nobody passes prevents nothing — but it is what makes the unnumbered read available
-  // WITHOUT reaching for `Deno.readTextFile`, which has no binary guard at all and decodes lossily.
-  if (opts.numbers === false) return part.join("\n");
-  const w = String(to).length;
-  return part
-    .map((l, i) => `${String(from + i).padStart(w)}: ${l}`)
-    .join("\n");
+    const lines = text.split("\n");
+    const from = Math.max(1, opts.from ?? 1);
+    const to = Math.min(lines.length, opts.to ?? lines.length);
+    const part = lines.slice(from - 1, to);
+    // `numbers: false` — the text ALONE, for text that is about to be handed to something that is not a
+    // human reading a diff: a sub-agent's brief, a payload you will write back. The default stays NUMBERED
+    // because the numbers are the point (see above), and because three separate agents in one week wrote
+    // numbered text back over a file (tracking:writing-a-payload-in-repl-code-is-a-trap). This flag does not
+    // fix that — a flag nobody passes prevents nothing — but it is what makes the unnumbered read available
+    // WITHOUT reaching for `Deno.readTextFile`, which has no binary guard at all and decodes lossily.
+    if (opts.numbers === false) return part.join("\n");
+    const w = String(to).length;
+    return part
+      .map((l, i) => `${String(from + i).padStart(w)}: ${l}`)
+      .join("\n");
+  }
+  // Not text, and a block a model reads: the file itself is the answer.
+  return new Attachment(abs, ignoredNote(path, opts));
 }
 
 // Replace `old` with `new_` in a file, and THROW unless it matched exactly once.
