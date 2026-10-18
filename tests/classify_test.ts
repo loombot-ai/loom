@@ -153,3 +153,49 @@ Deno.test("drift: `read()` returns LINES for exactly the files `classify` calls 
   }
   await Deno.remove(workdir, { recursive: true });
 });
+
+Deno.test("forceTxt: insisting on text is refused for anything `classify` does not call text", async () => {
+  // The card's criterion, and the half of `forceTxt` a caller actually meets: the flag is the one
+  // direction of knowledge only the CALLER has, so it has to be a refusal when it cannot be honoured —
+  // naming the file, and saying what the bytes ACTUALLY are rather than borrowing the unsendable
+  // wording. A PNG is a file a model can be sent, and telling an agent otherwise would be a second,
+  // wrong answer about the same bytes (which is what the first version of this message did).
+  const names = ["logo.png", "blob.bin", "binary.txt", "doc.txt"];
+  const payload = names.map((n) => [n, btoa(String.fromCharCode(...FILES[n]()))]);
+  const { result, workdir } = await run([
+    js(`const files = ${JSON.stringify(payload)};
+        for (const [name, b64] of files) {
+          await Deno.writeFile(name, Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+        }
+        const out = {};
+        for (const [name] of files) {
+          try { const got = await read(name, { forceTxt: true }); out[name] = "read gave " + typeof got; }
+          catch (e) { out[name] = e.message; }
+        }
+        return out;`),
+    { final: "done" },
+  ]);
+  const seen = agentSaw(result.transcript);
+  // Derived from `classify` again, not typed out: the file it calls text is the ONLY one the flag may
+  // honour.
+  for (const n of names) {
+    assertEquals(
+      seen.includes(`"${n}":"read(`),
+      classify(FILES[n](), n) !== "text",
+      `${n}: only a file classify calls text may honour forceTxt`,
+    );
+  }
+  assertStringIncludes(seen, 'read(\\"logo.png\\")', "the refusal names the file");
+  assertStringIncludes(
+    seen,
+    "they are an image (image/png)",
+    "and says what the bytes ARE — not that a PNG is unreadable, which would be false",
+  );
+  assertStringIncludes(seen, "not a format a model can read", "a blob gets the unsendable wording");
+  assertStringIncludes(
+    seen,
+    "they are a txt file whose bytes do not decode",
+    "and a .txt that is not text is told apart from a document",
+  );
+  await Deno.remove(workdir, { recursive: true });
+});

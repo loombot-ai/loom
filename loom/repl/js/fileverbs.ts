@@ -210,14 +210,16 @@ export async function read(
   // unsendable wording: a PNG is a file a model can be sent, and telling an agent otherwise would be a
   // second, wrong answer about the same bytes.
   if (kind !== "text" && opts.forceTxt === true) {
+    const what = typeof kind === "string"
+      ? describeUnsendable(bytes)
+      : kind.block === "image"
+      ? `they are an image (${kind.media_type})`
+      : kind.block === "text"
+      ? `they are a ${kind.format} file whose bytes do not decode — it would travel as TEXT, unreadable as lines`
+      : `they are a ${kind.format} document`;
     throw new Error(
-      `read(${JSON.stringify(path)}): forceTxt asked for the text path, and ${
-        typeof kind === "string"
-          ? describeUnsendable(bytes)
-          : kind.block === "image"
-          ? `they are an image (${kind.media_type})`
-          : `they are a ${kind.format} document`
-      }. Nothing was decoded: omit forceTxt and the bytes decide, or convert the file with sh(...).`,
+      `read(${JSON.stringify(path)}): forceTxt asked for the text path, and ${what}. Nothing was ` +
+        `decoded: omit forceTxt and the bytes decide, or convert the file with sh(...).`,
     );
   }
   if (kind === "unsendable") {
