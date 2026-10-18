@@ -252,3 +252,36 @@ git status --short | grep -v '^$' && echo 'someone else is mid-edit - do not rea
 
 The cost is not only a wrong number: that run took **16 minutes**. A run whose result cannot be acted
 on is the most expensive kind, because it looks like work.
+
+## `git add <a directory>` is not "this change" (measured 2026-10-18, twice in one hour)
+
+A change has a shape that a directory does not. Both halves of this happened while committing another
+agent's finished, verified work:
+
+    9aa7960  git add client/            left tests/web_test.ts behind - three assertions in it pinned
+                                        the very contract the change replaced, and the file is not
+                                        under client/. main then held a new shape and an old
+                                        assertion, and the next full run read 98 failures that were
+                                        nobody's in-progress work: they were the gap.
+    bb40a59  git add client/            left relay/peer/client.ts behind - it carries the mechanism
+                                        of a reading that had just been verified, and it lives under
+                                        relay/. A sub-agent had to point it out.
+
+The second one is the instructive one: the reaction was to ADD THE MISSING FILE, which fixes the commit
+and teaches nothing. The question worth asking is why the file was invisible, and the answer is that the
+directory was being used as the boundary of the change. It is not a boundary; it is a place.
+
+    git status --short        before committing: are there modified files this change means?
+    git log -1 --stat         after: does the stat look like the change you described in the message?
+
+**And state the change's boundary in the commit message.** "a session switch is a navigation" names a
+behaviour; the files that implement it are in client/, and the files that ASSERT it are in tests/. A
+message that names the behaviour is checkable against the stat; a message that names a directory is not.
+
+Two hazards in the same area, so they are written together:
+
+- **A shared index is shared state.** `git commit` commits what is STAGED, and another agent's staged
+  files are in there too. `git commit --only <your paths>` is the way (a sub-agent used it; unstaging
+  first also works). A hook may then complain about files that are not yours - that is this trap.
+- **Do not read a suite's verdict on a tree being written.** See the section above; the two are one
+  habit: make the tree consistent, then make the reading believable.
