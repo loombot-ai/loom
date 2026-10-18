@@ -56,6 +56,34 @@ count the files, because the useful number is how big the class is, not which me
 3. **Does it pass alone, and pass on a second full run?** One green run is not evidence for a race;
    two consecutive greens at the real parallelism is a start, and a red in three runs is a measurement.
 
+## Fix ONE member at a time, and find the class by shape - not by waiting for it to fail
+
+**One at a time, because the members do not share a mechanism.** Measured on one night, one class, three
+different causes behind three failures that all looked alike:
+
+    loomd_client_socket_test  the event was SENT ONCE and the waiter was bound after it -> gone for good
+                              (fix: bind before the change; the deadline was never touched)
+    app_viewer_edit_test      60002ms / 4944 polls - not yet explained
+    rollout_e2e_agent_test    a 5s FAILED - not yet explained
+
+**A fix for one is evidence about one.** Writing 'the flaky tests' as a category and fixing it once is how
+the three above became one card instead of three findings.
+
+**And the class is BOUNDED, so it can be finished rather than chased.** Find it by SHAPE, not by waiting
+for it to go red - a green run is exactly when nobody looks, and the red one only ever shows you its
+current member. Measured on the same tree:
+
+    tests that set their own deadline (`setTimeout(() => reject`)          4 files
+    tests that poll through `until(` / `tests/poll.ts`                   38 files
+    tests carrying one of the failure strings                            10 files
+    places with a RECEIPT from raising a ceiling                           2
+      tests/poll.ts                      20s -> 60s (2026-10-09), and it timed out again at 60002ms
+      tests/rollout_e2e_repl_test.ts      'inflation of an idle machine ... went red under the 6-job suite'
+
+**The receipts are the best lead in the list.** Each one marks a place where somebody already met this and
+answered it with a number; two receipts pointing at one cause is much stronger than one. Grep for the
+failure strings rather than for the tests, because the strings are what survive a rename.
+
 ## And do not put the parallelism back to make it rare
 
 Measured the same night: the gate pinned to `DENO_JOBS=2` failed the same 12 tests as the default in
