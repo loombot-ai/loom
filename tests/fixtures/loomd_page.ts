@@ -341,7 +341,8 @@ export interface PageReads {
  * test that wants to assert "this page knows it is session s1" has to have the script hand the values back
  * rather than read them off the DOM, where they show up only as consequences.
  */
-const READS = "\n; return { here: HERE, onSettings: provOnSettings, base: base, appUrl: appUrl };";
+const READS =
+  "\n; return { here: HERE, onSettings: provOnSettings, base: contentBase, appUrl: appUrl };";
 
 export function runPage(
   opts: {

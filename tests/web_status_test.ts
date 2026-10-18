@@ -413,7 +413,7 @@ Deno.test("web status: the agent card is keyboard-reachable — focusable, descr
  * full size, from this page's own route; one without a snapshot stays the literal text it always was. A
  * TOOL-RESULT image in the machine lane draws as a folded thumbnail that expands on click.
  */
-Deno.test("web images: a reply draws its snapshot from the route, an unsnapshotted one stays text", () => {
+Deno.test("web images: a reply draws its snapshot from the route, an unsnapshotted one stays text", async () => {
   const { log, deliver } = runPage({ here: "ws" });
   const text = "Here: ![the panel](shots/a.png) and ![too big](big.png)";
   deliver({
@@ -425,6 +425,7 @@ Deno.test("web images: a reply draws its snapshot from the route, an unsnapshott
     }],
     busy: false,
   });
+  await settled();
   const imgs = byTag(log.children[0], "img");
   assertEquals(imgs.length, 1, "only the snapshotted reference is a picture");
   assertEquals(
