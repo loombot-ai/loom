@@ -9,7 +9,7 @@ import {
   authedFetch,
   autoGrow,
   bar,
-  base,
+  contentBase,
   drawPanel,
   edited,
   escLayer,
@@ -34,7 +34,6 @@ import {
   refreshPanel,
   saveDraft,
   setDrawer,
-  setHere,
   setPanelTimer,
   setPanelTurn,
   syncBarSpace,
@@ -66,7 +65,7 @@ function tabEl(app) {
   // meaning, and both are here so a tab cannot go quiet without saying which kind of quiet it is.
   a.className = "tab" + (app.player ? "" : " gone");
   tabEls[id] = a;
-  a.href = base + "/app/" + encodeURIComponent(id);
+  a.href = contentBase() + "/app/" + encodeURIComponent(id);
   var dot = document.createElement("span");
   dot.className = "dot " + (app.player ? "idle" : (app.viewers ? "stopped" : "closed"));
   var name = document.createElement("span");
@@ -340,7 +339,7 @@ function appUrl(id) {
   // wasted round trip on every open.
   // THE PAGE'S OWN MOUNT, so a prefixed page keeps its device: `base` is `/a/<id>` where loomd serves
   // this page and `/d/<device>/a/<id>` where the edge does, and the app frame is a frame of THIS page.
-  return base + "/app/" + encodeURIComponent(id) + "/";
+  return contentBase() + "/app/" + encodeURIComponent(id) + "/";
 }
 // TELLING loomd WHY A FRAME IS ABOUT TO GO, and it is the only place a reason for a departure exists.
 //
@@ -633,7 +632,7 @@ let cardSig = "";
 // One place the socket is built, because reconnecting has to wire the SAME handlers — a reconnect that
 // forgot onmessage would leave a page that is connected and never updates, which is worse than dead.
 function openSocket() {
-  const s = platform.openConversationSocket();
+  const s = platform.openConversationSocket(contentBase() + "/ws");
   // EVERY HANDLER SPEAKS ONLY FOR THE SOCKET THE PAGE HOLDS: showing another session (or a retry)
   // closes one exchange and opens another, and the one on its way out must not retry into a duplicate
   // connection or draw a frame after the reader has moved on.
@@ -1170,7 +1169,7 @@ var uploading = 0;
 // Whatever was last sent with chips, so a message the server REFUSES comes back into the composer whole.
 var lastSent = null;
 function uploadUrl(id) {
-  return base + "/upload" + (id ? "/" + encodeURIComponent(id) : "");
+  return contentBase() + "/upload" + (id ? "/" + encodeURIComponent(id) : "");
 }
 // A refusal is WORDS IN THE COMPOSER, not a console line: the person pasting is the one who has to act.
 function say(text) {
@@ -1444,39 +1443,4 @@ setPanelTurn({
     if (onPhone()) setDrawer(false);
     else inp.focus();
   },
-});
-
-/**
- * SHOWING ANOTHER SESSION WITHOUT RELOADING THE PAGE (2026-10-18).
- *
- * THE ADDRESS IS THE PLATFORM OWN AND THE VIEW IS THIS PAGE OWN. The platform puts the new address in
- * the bar and says which session it now watches (loom:session, platform.tunnel.js); what showing it MEANS
- * lives here: the socket EXCHANGE is reopened for the new session, the transcript is drawn again from the
- * snapshot that exchange sends, and the panel is painted with the new id.
- *
- * THE TUNNEL SOCKET IS NOT TOUCHED, and that is the point rather than a note: the peer link is ONE
- * connection, and a request, a picture and this exchange are all STREAMS inside it (relay/peer_http.ts).
- * A reload would take the link down and dial again - the re-entrancy this client spent a night removing.
- *
- * AND THE TRANSCRIPT IS REBUILT FROM NOTHING ON PURPOSE: sigs is what the state handler diffs against, so
- * emptying it with the log makes the new session a fresh draw rather than a patch of the old one. Keeping
- * nodes is for updates WITHIN a session; across two of them there is nothing to keep.
- */
-function showSession(id) {
-  if (id === "" || id === HERE) return;
-  setHere(id);
-  CHIPS = "loom.chips." + id;
-  refreshPanel(id);
-  log.textContent = "";
-  sigs.length = 0;
-  status.textContent = "connecting…";
-  backoff = 1000;
-  try {
-    ws.close();
-  } catch { /* already closed */ }
-  ws = openSocket();
-}
-
-globalThis.addEventListener("loom:session", function (ev) {
-  showSession(String((ev.detail && ev.detail.id) || ""));
 });

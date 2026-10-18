@@ -23,7 +23,7 @@
 // (client/README.md: why these two are off here, and why every other rule is on.)
 import { parse } from "../loom/markdown/parse.js";
 import { katexLib } from "./katex.js";
-import { base } from "./panel.js";
+import { contentBase } from "./panel.js";
 import { assetUrl } from "./platform.js";
 
 // ---- Code blocks and syntax highlighting -------------------------------------------------------
@@ -446,7 +446,7 @@ function inlineInto(el, nodes) {
       // first, so no browser request is ever made for the un-mapped path (measured 2026-10-18: it 404ed
       // at the relay, and the log said so).
       pic.src = BLANK_PIXEL;
-      assetUrl(base + "/shown/" + encodeURIComponent(shownNow[n.href])).then(function (u) {
+      assetUrl(contentBase() + "/shown/" + encodeURIComponent(shownNow[n.href])).then(function (u) {
         pic.src = u;
       });
       pic.alt = altText(n.children);

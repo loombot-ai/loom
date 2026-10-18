@@ -130,13 +130,14 @@ export function machineName() {
  * THROUGH the peer tunnel, because the relay is not the machine. That is the whole of the difference - the
  * page keeps one call and never asks which build it is in.
  */
-export function openConversationSocket() {
+export function openConversationSocket(path) {
+  // THE PATH IS GIVEN (2026-10-18), NOT DERIVED HERE: `conversation.js` asks `contentBase() + "/ws"`
+  // and this home's half is only the TRANSPORT - the browser's own WebSocket against the address the
+  // document came from. The derivation used to exist here too, as a second copy of a rule panel.js cannot
+  // be imported for (panel.js imports this file and the client has no cycle) - so it lived in two places,
+  // and a rule in two places is a rule that can disagree with itself.
   const scheme = location.protocol === "https:" ? "wss://" : "ws://";
-  // THE ADDRESS IS THIS PAGE OWN, DERIVED BY THE SAME RULE panel.js BASE STATES (this file cannot import
-  // it - panel.js imports THIS one and the client has no cycle): the path with a trailing slash taken off.
-  const p = location.pathname;
-  const base = p.endsWith("/") ? p.slice(0, -1) : p;
-  return new WebSocket(scheme + location.host + base + "/ws");
+  return new WebSocket(scheme + location.host + path);
 }
 
 /**

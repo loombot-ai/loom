@@ -106,17 +106,17 @@ const waiting = [];
 export function send(url, init) {
   return new Promise((resolve, reject) => {
     const up = () => {
-      try {
-        const method = ((init && init.method) || "GET").toUpperCase();
-        const body = init && init.body ? safeJson(init.body) : undefined;
-        const target = url;
-        client.call(method, target, body).then(
-          (answer) => resolve(toResponse(answer)),
-          (e) => reject(new Error(String((e && e.message) || e))),
-        );
-      } catch (e) {
-        reject(new Error(String((e && e.message) || e)));
-      }
+      // THE BODY IS TURNED INTO BYTES HERE (`outgoing`), because this is the last place that still knows
+      // what the caller MEANT - a File, a string, a plain object - and the tunnel carries bytes
+      // (`client.call`). A File or a Blob is why this is async: its bytes come from `arrayBuffer()`.
+      outgoing(init).then(
+        (made) =>
+          client.call((init && init.method || "GET").toUpperCase(), url, made.body, made.headers),
+        (e) => Promise.reject(e),
+      ).then(
+        (answer) => resolve(toResponse(answer)),
+        (e) => reject(new Error(String((e && e.message) || e))),
+      );
     };
     if (client === null) {
       // NOT CONNECTED YET is not a failure: the page asks as it loads, and the link takes a moment. Queue it.
@@ -127,13 +127,34 @@ export function send(url, init) {
   });
 }
 
-function safeJson(body) {
-  if (typeof body !== "string") return body;
-  try {
-    return JSON.parse(body);
-  } catch {
-    return body;
+/**
+ * WHAT A CALLER'S `init` MEANS IN BYTES, AND WHICH HEADERS SAY SO (2026-10-18).
+ *
+ * A PASTE'S FILE IS THE REASON THIS EXISTS AT ALL: `call` used to `JSON.stringify` whatever it was given,
+ * so a File crossed the tunnel as `{}` - two bytes - and the machine refused it for looking like nothing,
+ * while the name in `x-loom-name` was dropped with every other header because `call` took none. The three
+ * shapes a caller may hand over are a File/Blob (bytes from `arrayBuffer()`), a string (its UTF-8 bytes,
+ * ALREADY the body it means), and anything else (json, with the content-type that says so); and
+ * `content-length` is set from the bytes so the machine can refuse an oversized paste BEFORE buffering it
+ * (`loomd` reads exactly that header for the pre-check).
+ */
+async function outgoing(init) {
+  const body = init && init.body !== undefined && init.body !== null ? init.body : null;
+  const headers = Object.assign({}, (init && init.headers) || null);
+  if (body === null) return { body: null, headers: headers };
+  let bytes;
+  if (typeof body === "string") bytes = new TextEncoder().encode(body);
+  else if (body instanceof Uint8Array) bytes = body;
+  else if (body instanceof ArrayBuffer) bytes = new Uint8Array(body);
+  else if (typeof Blob !== "undefined" && body instanceof Blob) {
+    bytes = new Uint8Array(await body.arrayBuffer());
+    if (headers["content-type"] === undefined && body.type) headers["content-type"] = body.type;
+  } else {
+    bytes = new TextEncoder().encode(JSON.stringify(body));
+    headers["content-type"] = "application/json";
   }
+  if (headers["content-length"] === undefined) headers["content-length"] = String(bytes.length);
+  return { body: bytes, headers: headers };
 }
 
 /**
@@ -528,7 +549,7 @@ export function machineName() {
  */
 let carriedSocket = null;
 
-export function openConversationSocket() {
+export function openConversationSocket(path) {
   if (carriedSocket === null) {
     carriedSocket = tunnelWebSocket({
       request: (req) =>
@@ -556,18 +577,15 @@ export function openConversationSocket() {
   // sake and is never dialled - and the scheme follows the page for the reason platform.js gives
   // (a ws:// socket from an https:// page is blocked as mixed content).
   const scheme = location.protocol === "https:" ? "wss://" : "ws://";
-  // WHICH PATH THE MACHINE HAS IS THIS HOME OWN ANSWER. At /s/<id> the machine path is /a/<id>/ws; at
-  // /client/ it is the CLIENT own socket, /client/ws - the path loomd answers at the same address the
-  // relay admitted on the lease (one path at two layers, loomd/routes.ts CLIENT_WS).
-  const session = /^\/s\/([^/]+)\/?$/.exec(location.pathname);
-  const target = session === null ? "/client/ws" : "/a/" + session[1] + "/ws";
-  return new carriedSocket(scheme + location.host + target);
+  // THE MAPPING IS `machinePath`'S, and it is the ONE place that knows which paths belong to the machine
+  // (2026-10-18): this function used to re-derive it a second time, from a regex over `location.pathname`.
+  return new carriedSocket(scheme + location.host + machinePath(path));
 }
 
 /**
  * WHERE A PICTURE IN THE TRANSCRIPT IS FETCHED FROM, OVER THE TUNNEL.
  *
- * THE RENDERER BUILDS ITS PATHS FROM THE PAGE OWN MOUNT (markdown.js `base`), and on this home that
+ * THE RENDERER BUILDS ITS PATHS FROM THE PAGE OWN MOUNT (`panel.js contentBase`), and on this home that
  * mount is the RELAY address: a picture the machine has at `/a/<id>/shown/<hash>` is therefore spelled
  * `/s/<id>/shown/<hash>` here, an address this edge does not have. So the prefix is put back to what the
  * machine calls it - the same one-path-two-layers rule `openConversationSocket` follows - and the BYTES
@@ -597,37 +615,6 @@ export function assetUrl(path) {
 export function sessionAddress(id) {
   return "/s/" + encodeURIComponent(id);
 }
-
-/**
- * THE CLICK ON A SESSION ROW, TAKEN HERE RATHER THAN BY THE BROWSER.
- *
- * A ROW IS A REAL LINK (panel.js) and a real link NAVIGATES - which would take this page down and dial
- * the peer link again, the exact re-entrancy this client spent a night removing. So this home takes the
- * click: the address goes into the bar with pushState (a refresh comes back to the same session), and the
- * page is told which session it now watches (loom:session). THE VIEW IS THE PAGE OWN, THE ADDRESS AND THE
- * CLICK ARE THIS HOME OWN.
- *
- * THE MACHINE HOME NEEDS NONE OF THIS: there a session IS an address loomd serves, so the browser
- * cheaply does the right thing and a reload is how a person changes session (platform.js).
- */
-function takeSessionClicks() {
-  document.addEventListener("click", function (ev) {
-    const a = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
-    if (a === null || a.target === "_blank") return;
-    const url = new URL(a.getAttribute("href"), location.href);
-    if (url.origin !== location.origin) return;
-    const found = /^\/s\/([^/]+)$/.exec(url.pathname);
-    if (found === null) return;
-    ev.preventDefault();
-    history.pushState({ session: found[1] }, "", url.pathname);
-    globalThis.dispatchEvent(
-      new CustomEvent("loom:session", {
-        detail: { id: decodeURIComponent(found[1]) },
-      }),
-    );
-  });
-}
-if (typeof document !== "undefined" && document.addEventListener) takeSessionClicks();
 
 /**
  * THE PATH A MACHINE KNOWS FOR SOMETHING THIS PAGE NAMES.

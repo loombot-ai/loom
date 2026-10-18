@@ -3284,8 +3284,29 @@ setDrawer(false);
 // READ DEFENSIVELY, exactly as HERE below is, and for the same reason: the chrome alone is driven by tests
 // with a fake DOM that has `document` and `innerWidth` and no location at all, and a bare read would stop
 // the whole script AT LOAD on the two pages that have no conversation -- where `base` is used by nothing.
+// THE LOAD-TIME MOUNT IS GONE (2026-10-18): there is no `base` const any more, because a constant of the
+// page's own address is a second answer to a question `location` already answers, and it went stale the
+// moment the page could show another session in place. A session switch is a NAVIGATION now, and content
+// URLs read the mount when they are built (`contentBase`, below).
 const p = (typeof location !== "undefined" && location && location.pathname) || "";
-export const base = p.endsWith("/") ? p.slice(0, -1) : p;
+
+/**
+ * THE MOUNT THIS PAGE IS AT **NOW**, for anything that has to name the machine's own path (2026-10-18).
+ *
+ * THIS REPLACED A LOAD-TIME CONSTANT (`base`), and the fault it removes is worth keeping in view: that
+ * constant was a second answer to a question `location` already answers, so it could disagree with the
+ * first one - and it did, once the page could switch session without reloading. The symptom was exactly one
+ * line: `GET /s/<the session the page LOADED with>/shown/<hash>.png 404` at the relay, because the
+ * picture's address named the old session while the edge's prefix mapping used the new one. A switch is a
+ * NAVIGATION now (so the two cannot disagree), and this function is what the remaining readers share.
+ *
+ * SO CONTENT URLS ARE BUILT FROM THIS, NEVER FROM `base`: the picture in the transcript, an upload, an app
+ * frame. The page's own API paths (`/apis/...`) are absolute and do not care.
+ */
+export function contentBase() {
+  const now = location.pathname;
+  return now.endsWith("/") && now !== "/" ? now.slice(0, -1) : now;
+}
 /**
  * THE PAGE'S OWN PATH, with the edge's device prefix taken off when there is one.
  *
@@ -3654,15 +3675,3 @@ platform.machineName().then(function (name) {
   host.textContent = " on " + name;
   who.after(host);
 });
-
-/**
- * WHICH SESSION THIS PAGE IS LOOKING AT, CHANGED WITHOUT RELOADING THE PAGE (2026-10-18).
- *
- * HERE IS A var EXPORT FOR THIS REASON: an ES module import of it is a LIVE binding, so every reader in
- * conversation.js - the apps request, the drafts key, the chips key it recomputes - sees the new id with
- * no second copy of it anywhere. What a page cannot do alone is the ADDRESS (that is the platform,
- * sessionAddress) and the transcript (that is the conversation).
- */
-export function setHere(id) {
-  HERE = id;
-}
