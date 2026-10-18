@@ -118,12 +118,12 @@ Deno.test("e2e: a returned value is the only way to see one, and an object is JS
 // be a callback, which is the one ergonomic notify had over a return. `return await p` costs five
 // characters and works on anything, including a promise that rejects.
 
-Deno.test("e2e: a returned attach() puts an image block in context", async () => {
+Deno.test("e2e: a returned read() puts an image block in context", async () => {
   const png = // 1x1 transparent PNG
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEAQH/7gAWxAAAAABJRU5ErkJggg==";
   const { result } = await run([
     js(`Deno.writeFileSync('dot.png', Uint8Array.from(atob('${png}'), c => c.charCodeAt(0)));
-        return ['here is the dot', attach('dot.png')]`),
+        return ['here is the dot', await read('dot.png')]`),
     { final: "ok" },
   ]);
   assertStringIncludes(agentSaw(result.transcript), "here is the dot");
@@ -136,7 +136,7 @@ Deno.test("e2e: a returned attach() puts an image block in context", async () =>
 });
 
 // The WORKDIR case above passed while TMPDIR was broken for every image (the verb was then called show) on macOS, which is why this
-// exists as its own test. `attach()` resolves symlinks before reading (js/attach.ts), and TMPDIR was granted
+// exists as its own test. `read()` resolves symlinks before reading (js/attachment.ts), and TMPDIR was granted
 // as handed over — `/var/folders/...` — while the read asked for `/private/var/folders/...`, since `/var`
 // is a symlink. The grant is matched as a STRING, so it missed:
 //
@@ -146,14 +146,14 @@ Deno.test("e2e: a returned attach() puts an image block in context", async () =>
 //
 // It matters because the system prompt tells agents to put scratch files in TMPDIR, so the one place it
 // recommends was the one place an image could not be read from.
-Deno.test("e2e: attach() reaches a file in TMPDIR, not just the workdir", async () => {
+Deno.test("e2e: read() reaches a file in TMPDIR, not just the workdir", async () => {
   const png = // 1x1 transparent PNG
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEAQH/7gAWxAAAAABJRU5ErkJggg==";
   const { result } = await run([
     js(
       `const p = Deno.env.get("TMPDIR") + "/in_tmp.png";` +
         `Deno.writeFileSync(p, Uint8Array.from(atob("${png}"), (c) => c.charCodeAt(0)));` +
-        `return attach(p)`,
+        `return await read(p)`,
     ),
     { final: "ok" },
   ]);
@@ -197,7 +197,7 @@ Deno.test("e2e: attachments nested three levels deep in Promise.all output are d
   const { result } = await run([
     js(
       `for (const n of ['one', 'two']) Deno.writeFileSync(n + '.png', Uint8Array.from(atob('${png}'), c => c.charCodeAt(0)));
-        return await Promise.all(['one', 'two'].map(async (n) => ({ n, shots: { deep: [attach(n + '.png')] } })))`,
+        return await Promise.all(['one', 'two'].map(async (n) => ({ n, shots: { deep: [await read(n + '.png')] } })))`,
     ),
     { final: "ok" },
   ]);
@@ -747,7 +747,7 @@ Deno.test("an attachment that cannot be sent says so IN the value, not only in t
       [
         'const p = Deno.cwd() + "/gone.png";',
         'Deno.writeFileSync(p, Uint8Array.from(atob("' + png + '"), (c) => c.charCodeAt(0)));',
-        'try { return ["chart:", attach(p)]; } finally { Deno.removeSync(p); }',
+        'try { return ["chart:", await read(p)]; } finally { Deno.removeSync(p); }',
       ].join("\n"),
       "e1",
       SETTLE,
@@ -789,39 +789,39 @@ Deno.test("a repl whose grandchild holds its stdout is still reported dead when 
  * PAST THE PROVIDER'S IMAGE LIMITS, nothing enters the transcript (the scripted provider declares
  * Bedrock's: 3.75 MB, 8000 px a side). A block Bedrock rejects would be re-sent, and rejected, on every
  * later request — a poisoned conversation — so it is refused before it exists, aloud:
- *  - `attach()` throws AT THE CALL SITE, naming the limit (the limits arrive on the init line, `hello`);
- *  - a file that grew AFTER attach() proved it is refused by the harness, naming it (Repl.#overLimit).
+ *  - `read()` throws AT THE CALL SITE, naming the limit (the limits arrive on the init line, `hello`);
+ *  - a file that grew AFTER read() returned it is refused by the harness, naming it (Repl.#overLimit).
  * MUTANTS, each measured failing here: `limits` left off the init line, or `wire.ts` not recording them
- * (attach() does not throw);
+ * (read() does not throw);
  * `#overLimit` not consulted (the grown file is dropped silently).
  */
-Deno.test("e2e: an image past the provider's limits is refused by attach() and by the harness, and never reaches context", async () => {
+Deno.test("e2e: an image past the provider's limits is refused by read() and by the harness, and never reaches context", async () => {
   const png =
     "function png(w, h, size) { const b = new Uint8Array(Math.max(size || 33, 33)); b.set([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,0,0,0,13,0x49,0x48,0x44,0x52]); const v = new DataView(b.buffer); v.setUint32(16, w); v.setUint32(20, h); return b; }";
   const { result } = await run([
     js(
       png +
         "; Deno.writeFileSync('big.png', png(100, 100, 4000000)); Deno.writeFileSync('wide.png', png(9000, 10)); const pdf = new Uint8Array(5000000); pdf.set(new TextEncoder().encode('%PDF-1.4')); Deno.writeFileSync('big.pdf', pdf);" +
-        " const why = []; for (const f of ['big.png', 'wide.png', 'big.pdf']) { try { attach(f); why.push('ATTACHED ' + f); } catch (e) { why.push(e.message); } } return why.join(' | ')",
+        " const why = []; for (const f of ['big.png', 'wide.png', 'big.pdf']) { try { await read(f); why.push('ATTACHED ' + f); } catch (e) { why.push(e.message); } } return why.join(' | ')",
     ),
     js(
       png +
-        "; Deno.writeFileSync('grows.png', png(10, 10)); const a = attach('grows.png'); Deno.writeFileSync('grows.png', png(100, 100, 4000000)); return ['grown', a]",
+        "; Deno.writeFileSync('grows.png', png(10, 10)); const a = await read('grows.png'); Deno.writeFileSync('grows.png', png(100, 100, 4000000)); return ['grown', a]",
     ),
     { final: "ok" },
   ]);
   const saw = agentSaw(result.transcript);
   assertStringIncludes(
     saw,
-    'attach("big.png"): it is 4 MB, and Bedrock takes at most 3.75 MB per image',
+    'read("big.png"): it is 4 MB, and Bedrock takes at most 3.75 MB per image',
   );
   assertStringIncludes(
     saw,
-    'attach("wide.png"): it is 9000×10 px, and Bedrock takes at most 8000 px per side',
+    'read("wide.png"): it is 9000×10 px, and Bedrock takes at most 8000 px per side',
   );
   assertStringIncludes(
     saw,
-    'attach("big.pdf"): it is 5 MB, and Bedrock takes at most 4.5 MB per document',
+    'read("big.pdf"): it is 5 MB, and Bedrock takes at most 4.5 MB per document',
   );
   assert(!saw.includes("ATTACHED"), saw);
   assertStringIncludes(
@@ -850,7 +850,7 @@ Deno.test("e2e: six documents in one return are refused, naming Bedrock's five p
   const { result } = await run([
     js(
       "const b = new TextEncoder().encode('%PDF-1.4 small'); for (let i = 0; i < 6; i++) Deno.writeFileSync('d' + i + '.pdf', b);" +
-        " return ['six', ...[0, 1, 2, 3, 4, 5].map((i) => attach('d' + i + '.pdf'))]",
+        " return ['six', ...await Promise.all([0, 1, 2, 3, 4, 5].map((i) => read('d' + i + '.pdf')))]",
     ),
     { final: "ok" },
   ], { maxInlineImages: 10 });
@@ -872,7 +872,7 @@ Deno.test("e2e: six documents in one return are refused, naming Bedrock's five p
  * MUTANT, measured failing here: `proc.ts` scrubbing only the two bridge variables, as it did. (A LOOM_
  * variable `repl.ts` set itself would be scrubbed by the same line, which is the point of putting it there.)
  */
-Deno.test("e2e: a repl child's environment carries no LOOM_ variable, and attach() still knows the limits", async () => {
+Deno.test("e2e: a repl child's environment carries no LOOM_ variable, and read() still knows the limits", async () => {
   Deno.env.set("LOOM_PROBE_INHERITED", "from-the-harness");
   try {
     const { result } = await run([
@@ -889,7 +889,7 @@ Deno.test("e2e: a repl child's environment carries no LOOM_ variable, and attach
 
 /**
  * THE LIMITS ARE REQUIRED ON THE INIT LINE: a child whose `hello` carries none refuses to start, naming
- * why, instead of running with no call-site check in `attach()` (it used to record "none" and go on).
+ * why, instead of running with no call-site check in `read()` (it used to record "none" and go on).
  * Every provider declares limits and `Repl` always sends them, so a missing value is a broken harness.
  * The same line WITH limits gets past the check to the channel (refused here: nothing listens on :1).
  * MUTANT, measured failing here: `setChildLimits` recording a malformed value as none instead of throwing.
@@ -925,7 +925,7 @@ Deno.test("sh() off: read() and edit() refuse a symlink in the workdir that poin
   // With sh() off the sandbox is the boundary, and Deno checks --allow-read/--allow-write against the
   // path as WRITTEN (measured on 2.9.6). So a symlink the workdir already contained was a way out through
   // loom's own verbs: read("link.txt") returned the 70 bytes outside, and edit() REWROTE the outside file.
-  // The verbs now resolve the real path first and check THAT — attach() already did.
+  // The verbs now resolve the real path first and check THAT.
   const root = await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-symlink-" }));
   const dir = join(root, "work");
   const out = join(root, "outside");
@@ -1000,7 +1000,7 @@ Deno.test("sh() off: read() and edit() refuse a symlink in the workdir that poin
 /**
  * A ROOT GRANTED THROUGH A SYMLINK is readable however the path is spelled. Measured on macOS: a library
  * root under the temp HOME was spelled `/var/...` (a symlink to `/private/var`), so the grant held the `/var`
- * text while `read()`, `edit()` and `attach()` resolve first and ask about `/private/var/...` — refused
+ * text while `read()` and `edit()` resolve first and ask about `/private/var/...` — refused
  * ("resolves to /private/var/..., which is outside your read scope"), while readLib, reading the text as
  * given, worked. The fix grants a root's resolved spelling beside the given one (as the workdir and TMPDIR
  * already were). What it must NOT do is follow a link OUT of a root: a symlink inside the aliased root that
@@ -1045,8 +1045,10 @@ Deno.test("a root granted through a symlinked path is readable and writable unde
     for (const p of [join(libAlias, "SKILL.md"), join(lib, "SKILL.md")]) {
       const r = await run("return await read(" + q(p) + ", { numbers: false });", "r-" + p);
       assertEquals(blockText(r.value), "LIBRARY-ENTRY", p + ": " + String(r.error));
-      const a = await run("attach(" + q(p) + "); return 'attached';", "a-" + p);
-      assertEquals(blockText(a.value), "attached", p + ": " + String(a.error));
+      // The same path with the NUMBERED default, which is the other answer `read` can give for it: the
+      // scope check happens before the bytes are decoded, so ONE check covers text and an Attachment.
+      const n = await run("return await read(" + q(p) + ");", "n-" + p);
+      assertEquals(blockText(n.value), "1: LIBRARY-ENTRY", p + ": " + String(n.error));
     }
     const e = await run(
       "await edit(" + q(join(mineAlias, "MEMORY.md")) + ", 'PERSONAL', 'EDITED'); return 'edited';",
@@ -1070,7 +1072,7 @@ Deno.test("a root granted through a symlinked path is readable and writable unde
           "await edit(" + q(join(mineAlias, "escape.txt")) +
           ", 'SECRET', 'OWNED'); return 'edited';",
         ],
-        ["x4", "attach(" + q(join(libAlias, "escape.txt")) + "); return 'attached';"],
+        ["x4", "return await read(" + q(join(libAlias, "escape.txt")) + ");"],
       ]
     ) {
       const r = await run(code, id);

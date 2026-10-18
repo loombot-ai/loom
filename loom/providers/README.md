@@ -64,7 +64,7 @@ drove the harness:
 
 - **A user message is not always a string.** An `output` message (an exec's own output) and a
   handoff both carry a `ContentBlock[]`; sending `{text: […]}` for one is what a bare `400 {}` from
-  Converse looks like. `toBlocks()` now handles both, which is also what makes a returned `attach()`
+  Converse looks like. `toBlocks()` now handles both, which is also what makes a returned `read()`
   reach a vision model.
 - **All `toolResult`s for one turn must sit in ONE user message.** Parallel tool calls — two
   sessions in a turn, the idiom W4 invites — otherwise earn "Expected toolResult blocks at
@@ -81,7 +81,7 @@ drove the harness:
 A fourth, now **gone with `sigv4.ts`**: the canonical URI had to be double-encoded, because a Bedrock
 model id contains a colon and `/model/…-v1%3A0/converse` must be signed as `%253A`. The SDK signs.
 
-Vision (a returned `attach(path)`) produces a neutral image block internally —
+Vision (a returned `read(path)` Attachment) produces a neutral image block internally —
 `{type:"image", media_type, data:<base64>}` (`imageBlock` in `loom/blocks.ts` reads the file in the harness, sniffs its bytes and base64-encodes it). The
 model endpoint **can't read a local path**, so each provider **inlines the base64** into its own
 content schema when it sends the transcript:

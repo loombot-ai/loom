@@ -11,7 +11,7 @@
 // `--allow-run=deno` reads like a narrow exception and is actually total escape, since `deno run -A`
 // lets the child pick its own permissions. The harness already runs with `-A`, so it can do this work
 // and hand back data; the repl gets the answer over the bridge and needs no `run` grant at all. Same
-// split as `attach()`, where the file is proved on one side of the boundary and only its path crosses it.
+// split as `read()`, where the file is proved on one side of the boundary and only its path crosses it.
 //
 // What it recovers that nothing else can: TS types, per-parameter optionality, and the MEMBERS of an
 // options object. A function object at runtime carries only `length`, `name` and `prototype` — JSDoc is

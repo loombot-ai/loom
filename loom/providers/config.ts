@@ -25,7 +25,7 @@
 //   - NEVER IN A LOG LINE. There is no value here to print: `loom providers` reports SET / NOT SET and the
 //     VARIABLE NAME, which is the fact a person needs and the only one that is not the secret.
 //   - THE FILE IS NOT IN THE WORKDIR. It is under the home the rest of loom already uses (`../home.ts`), so
-//     it is outside everything search, edit and attach can reach.
+//     it is outside everything search, edit and read can reach.
 //
 // A MISSING FILE IS NOT AN ERROR - it is a machine that has configured nothing, and the answer is an empty
 // config rather than a refusal. A file that exists and is WRONG is an error, always with the PATH and the

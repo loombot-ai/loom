@@ -195,7 +195,7 @@ Deno.test("mcp: a tool error surfaces to the agent as a catchable exception", as
   }
 });
 
-Deno.test("mcp: an image result is SAVED and named in files — attach()able in the SAME turn", async () => {
+Deno.test("mcp: an image result is SAVED and named in files — read()able in the SAME turn", async () => {
   // `callTool` once filtered `content` to text, so an image was dropped silently; then it saved the image
   // and appended "saved to PATH" and how to look at it, which the agent had to READ before it could write the
   // next call — a turn per image. Now the path is at a known place, `files`, and nothing auto-attaches:
@@ -216,7 +216,7 @@ Deno.test("mcp: an image result is SAVED and named in files — attach()able in 
       // The one-liner the design promises, parenthesised as the tool's own help says to.
       {
         tool: "repl_run",
-        args: { code: "return attach((await workers.mini.chart({ label: 'q4' })).files[0])" },
+        args: { code: "return await read((await workers.mini.chart({ label: 'q4' })).files[0])" },
       },
       // And the trap that help names: without the parentheses `.files` is read off the PROMISE.
       {
@@ -244,7 +244,7 @@ Deno.test("mcp: an image result is SAVED and named in files — attach()able in 
     // deno-lint-ignore no-explicit-any
     const images = (t as any[]).filter((m) => Array.isArray(m.content)).flatMap((m) => m.content)
       .filter((b: { type: string }) => b.type === "image");
-    assertEquals(images.length, 1, "attach() of files[0] is a real image block, in the same turn");
+    assertEquals(images.length, 1, "read() of files[0] is a real image block, in the same turn");
     assertStringIncludes(
       images[0].path,
       rollout.tmpDir.split("/").pop()!,
@@ -274,7 +274,7 @@ Deno.test("mcp: embedded resources become files, and a web link stays text", asy
         tool: "repl_run",
         args: {
           code: "const r = await workers.mini.report({}); " +
-            "return ['text: ' + r.text, ...r.files.map((p) => p.split('.').pop() + ': ' + Deno.readTextFileSync(p).trim()), attach(r.files[0])]",
+            "return ['text: ' + r.text, ...r.files.map((p) => p.split('.').pop() + ': ' + Deno.readTextFileSync(p).trim()), await read(r.files[0])]",
         },
       },
       { final: "done" },
@@ -360,11 +360,11 @@ Deno.test("mcp: ...and NOT readable when the server writes outside the grants", 
         tool: "repl_run",
         args: {
           // A LOCAL server's file:// link is passed through as a path even outside the read roots — and
-          // attach() is what refuses it, at the call site, naming it.
+          // read() is what refuses it, at the call site, naming it.
           code: `const p = (await workers.mini.chart_file({ label: 'q1' })).files[0];
              try { Deno.readFileSync(p); return "READ IT"; }
              catch (e) {
-               try { attach(p); return "ATTACHED"; } catch (e2) { return "refused: " + e.name + " / " + e2.message; }
+               try { await read(p); return "ATTACHED"; } catch (e2) { return "refused: " + e.name + " / " + e2.message; }
              }`,
         },
       },
@@ -380,7 +380,7 @@ Deno.test("mcp: ...and NOT readable when the server writes outside the grants", 
   try {
     const seen = agentSaw((await rollout.run()).transcript);
     assertStringIncludes(seen, "refused: NotCapable");
-    assertStringIncludes(seen, 'attach("' + outside, "attach() names the path it refused");
+    assertStringIncludes(seen, 'read("' + outside, "read() names the path it refused");
   } finally {
     await client.close();
     await rollout.close();

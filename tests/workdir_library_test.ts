@@ -448,7 +448,7 @@ function libProbe(transcript: any): any {
  * RUN (2026-10-05) and no longer of the loom folder it was handed;
  * `loom.workdir` is each one's OWN workdir, absolute. `loom.tmpdir` (2026-10-02) is the scratch directory
  * the harness handed this run as `tmpDir:` — absolute, existing, writable, outside the workdir, what
- * `read()` (so `attach()`) reads a file back from, and the same directory the child is handed as `TMPDIR`.
+ * `read()` reads a file back from, and the same directory the child is handed as `TMPDIR`.
  * (A session names `<runDir>/tmp`; this fixture's bare Rollout is handed one the TEST makes, so what is
  * pinned here is the VALUE and never the layout.)
  * `loom.processes` is the LIVE fact: a GETTER, so a `sleep` this probe spawns and does NOT keep the pid of
@@ -478,9 +478,12 @@ const LOOM_PROBE = [
   "const tOutside = tAbs && t !== v.workdir && !t.startsWith(v.workdir + '/');",
   "const tWrite = await Deno.writeTextFile(t + '/loom-tmpdir-probe.txt', 'scratch').then(() => 'WROTE', (e) => e.name);",
   "const tRead = await read(t + '/loom-tmpdir-probe.txt', { numbers: false }).then((x) => x.trim() === 'scratch', (e) => e.name);",
-  // attach() is SYNCHRONOUS (it returns one Attachment, not a promise): the scope check is the file read.
+  // `read` returns an Attachment for a file whose bytes are not text, and it resolves the path BEFORE it
+  // reads — so the Attachment carries the real path, and the scope check is the same one `tRead` met.
+  "const tPng = t + '/loom-tmpdir-probe.png';",
+  "await Deno.writeFile(tPng, Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEAQH/7gAWxAAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0)));",
   "let tAttach;",
-  "try { tAttach = attach(t + '/loom-tmpdir-probe.txt').path.endsWith('loom-tmpdir-probe.txt'); } catch (e) { tAttach = e.name; }",
+  "try { const a = await read(tPng); tAttach = a.constructor.name === 'Attachment' && a.path.endsWith('loom-tmpdir-probe.png'); } catch (e) { tAttach = e.name; }",
   // `loom.processes`: a child whose pid this probe does NOT keep is still findable by what it runs.
   "let sleeper;",
   "try { sleeper = new Deno.Command('sleep', { args: ['30'], stdin: 'null', stdout: 'null', stderr: 'null' }).spawn(); } catch { sleeper = undefined; }",
@@ -579,7 +582,7 @@ Deno.test("loom: libraries are the roots the prompt names, workdir its own — r
       assertEquals(
         p.tAttach,
         true,
-        "attach() takes the same path — the call a restart used to break",
+        "read() returns an Attachment from the same path — the call a restart used to break",
       );
 
       // loom.processes: LIVE, and the point of it — a pid the probe did not keep is still findable.

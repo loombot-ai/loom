@@ -25,7 +25,7 @@ and it does not grow when you start a worker or load a module's tools.
 - **Output is explicit: what a body RETURNS is what the agent sees**, and it sees nothing else.
   `console.log` goes to the repl's log file, never to context, so whether a line is seen never
   depends on timing. One value per `repl_run` — a string, number, plain object/array, or a list of
-  those, with `attach(path)` for pictures and documents; anything else throws and names what it choked on. The
+  those; a picture or a document is `await read(path)`, which returns numbered lines for text and an Attachment for an image or a document; anything else throws and names what it choked on. The
   value comes back with the call that asked for it, or as a message if it outran its window.
 - **Two namespaces, discovered with plain JS** — `help(workers)` is the inventory of the processes
   the agent started and `help(tools)` of the code it loaded, `Object.keys(workers.weather)` one

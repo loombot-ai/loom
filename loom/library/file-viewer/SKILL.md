@@ -17,7 +17,7 @@ MCP server (`tracking:apps-register-themselves`).
 
 **For an IMAGE in your reply, skip the viewer**: `![alt](path)` is drawn full size in your lane of loomd's
 page, snapshotted as the reply lands. The viewer shows an image too, but it is for a file the human should
-READ or EDIT. (`attach(path)` is the other direction: a file in front of YOU, never the human.)
+READ or EDIT. (`read(path)` is the other direction: a file in front of YOU, never the human.)
 
 ## The flow, in Xiaohu's words (2026-09-25)
 

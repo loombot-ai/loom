@@ -6,7 +6,7 @@
 //
 // It runs in the HARNESS, which has no `--allow-read` of its own — so the scope check here is a BACKSTOP,
 // re-derived from the read roots the sender was granted. The MECHANISM is the check in the sender's own
-// process (the repl's `attach()`), where the sandbox actually applies and the OS answers "may I read
+// process (the repl's `read()`), where the sandbox actually applies and the OS answers "may I read
 // this?" without drifting. The backstop exists because what reaches the harness does not have to have
 // come from that mechanism: code in the repl can reach its own protocol channel (`repl/js/wire.ts`)
 // and send any event it likes. Without this, writing one by hand would reopen the read-scope escape the sandbox closes.
@@ -188,7 +188,7 @@ export interface SendScope {
  * A SEND's parts — a `stdin` message, a task — as the text and blocks of one `input` message.
  *
  * **Every refusal THROWS, naming why, and the sender's call is what fails.** That is the opposite of a
- * repl's return, and deliberately: there, a part `attach()` would not have made can only have been
+ * repl's return, and deliberately: there, a part `read()` would not have made can only have been
  * written onto the wire by hand, and answering it would make it a channel into the SAME model. Here the
  * error goes back to the caller that asked, and the receiver's context never hears about it — a
  * message about a file it never asked for is exactly the failure "fail at the sender" exists to stop
@@ -202,7 +202,7 @@ export function inputOf(
 ): { text: string; blocks: FileBlock[] } {
   if (!Array.isArray(parts) || !parts.every(isPart)) {
     throw new Error(
-      `${what}: expected parts — a string, or a list of strings and attach(path)s, as encoded`,
+      `${what}: expected parts — a string, or a list of strings and Attachments, as encoded`,
     );
   }
   const files = parts.filter((p) => p.type === "attachment");

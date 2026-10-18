@@ -17,7 +17,7 @@ import { project } from "../loom/cli/transcript.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
 import { stored } from "../loom/worker/agent.ts";
 
-/** A transcript with an image where images actually occur: a tool result, from `attach()` in a repl. */
+/** A transcript with an image where images actually occur: a tool result, from `read()` in a repl. */
 function withImage(): ChatMessage[] {
   return [
     { role: "system", content: "prompt" },
@@ -93,7 +93,7 @@ Deno.test("web: a turn's own text survives, and the system prompt does not appea
 });
 
 Deno.test("web: an image in an ASSISTANT turn also survives", () => {
-  // Images arrive on tool results today, because `attach()` is called in a repl. This pins the other path
+  // Images arrive on tool results today, because `read()` is called in a repl. This pins the other path
   // rather than assuming it: a provider that returned an image inline would otherwise silently lose it,
   // and the browser test would not catch it because no provider does that yet.
   const msgs: ChatMessage[] = [
@@ -251,7 +251,7 @@ Deno.test("web: a rendered image drops its placeholder and the repl envelope", (
         type: "function",
         function: {
           name: "repl_run",
-          arguments: JSON.stringify({ code: 'return attach("p.png");' }),
+          arguments: JSON.stringify({ code: 'return await read("p.png");' }),
         },
       }],
     },

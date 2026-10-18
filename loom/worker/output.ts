@@ -389,7 +389,7 @@ export class OutputBuffer {
     const notices = [...this.#notices];
     if (this.#dropped.length) {
       const text =
-        `[loom] ${this.#dropped.length} image(s) not inlined; attach() them a few at a time: ${
+        `[loom] ${this.#dropped.length} image(s) not inlined; read() them a few at a time: ${
           this.#dropped.join(" ")
         }`;
       blocks.push({ type: "text", text });

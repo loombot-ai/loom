@@ -150,7 +150,7 @@ Deno.test("dropNote: a small document is named in bytes, not 0 MB", () => {
  * the conversation plus one attached is six; the next request carries the newest five and a note for the
  * oldest. It used to be REFUSED, so a conversation holding five documents could never attach a sixth.
  *
- * A real rollout, a real repl child, a real `attach()`; the five held documents arrive by RESUME, which is
+ * A real rollout, a real repl child, a real `read()`; the five held documents arrive by RESUME, which is
  * how a conversation that has been going for a while looks.
  * MUTANT, measured failing here: `#overLimit` refusing when `leftOutBy` names anything (the old wall).
  */
@@ -167,7 +167,7 @@ Deno.test("the door: a sixth document attaches, the result names the one droppin
     const { result } = await run([
       js(
         "Deno.writeFileSync('new-a.pdf', new TextEncoder().encode('%PDF-1.4 << /Type /Page >>'));" +
-          " return ['ATTACHED', attach('new-a.pdf')]",
+          " return ['ATTACHED', await read('new-a.pdf')]",
       ),
       { final: "ok" },
     ], { resume });

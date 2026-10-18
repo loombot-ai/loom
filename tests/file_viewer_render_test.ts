@@ -29,13 +29,13 @@ const FRAG = (url: string, text: string) =>
 
 /**
  * CODE SPANS OF ANY BACKTICK RUN (CommonMark 6.1). Reported on the web UI by Xiaohu 2026-09-25 and present
- * here too: `inline` knew only single-backtick spans, so `` `x ${attach(p)}` `` matched its two INNER
+ * here too: `inline` knew only single-backtick spans, so `` `x ${await read(p)}` `` matched its two INNER
  * backticks around a space, and a `|` inside a span split the table cell.
  */
 Deno.test("file viewer: the reported double-backtick span, in bold and in a table cell", () => {
   assertEquals(
-    markdownHtml("**`` `x ${attach(p)}` `` now throws**"),
-    P("<strong>" + C("`x ${attach(p)}`") + " now throws</strong>"),
+    markdownHtml("**`` `x ${await read(p)}` `` now throws**"),
+    P("<strong>" + C("`x ${await read(p)}`") + " now throws</strong>"),
   );
   const table = markdownHtml(
     "| form | before | after |\n|---|---|---|\n" +

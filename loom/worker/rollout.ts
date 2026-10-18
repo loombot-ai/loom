@@ -693,7 +693,7 @@ export class Rollout {
   readonly #tmpDir: string;
 
   /** This run's scratch directory. Granted to every repl, so anything written here is readable by
-   * agent code — which is what lets an MCP image become a path it can `attach()`. */
+   * agent code — which is what lets an MCP image become a path it can `read()`. */
   /**
    * The limits an attachment to the ROOT is held to: the root's provider's (`Provider.attachmentLimits`).
    * It exists from construction, before `start()` makes a root, which is what a loomd paste reads — and a

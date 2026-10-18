@@ -4,13 +4,13 @@
 // filesystem — and it is the one part of this program with a written spec outside the code
 // (`docs/repl-value.md`). `exec` in `../js_repl.ts` is its only caller.
 
-import { Attachment } from "./attach.ts";
+import { Attachment } from "./attachment.ts";
 
 // ── the value an exec returns ─────────────────────────────────────────────────
 /**
  * What crosses the wire from this process to the harness: text, and the files that ride with it.
  *
- * PARTS, not one string, because an attachment is not text — see `Attachment` in ./attach.ts. The harness
+ * PARTS, not one string, because an attachment is not text — see `Attachment` in ./attachment.ts. The harness
  * builds content blocks from these through `imageBlock` (loom/blocks.ts); nothing on either side parses
  * text looking for an image, so a string that merely LOOKS like one stays text on every hop.
  */
@@ -30,7 +30,7 @@ export type Part = { type: "text"; text: string } | { type: "attachment"; path: 
  *
  * **An Attachment ANYWHERE gets a meaning.** At the top level (alone, or an element of the list) its
  * `[attachment N]` label is followed directly by the file, so the file sits where the agent put it. Nested
- * in data (`{chart: attach(p)}`, `await Promise.all(...)` at any depth) the label is a string in the
+ * in data (`{chart: await read(p)}`, `await Promise.all(...)` at any depth) the label is a string in the
  * JSON and the files follow that element, in order. N counts across the whole value.
  *
  * With no attachment the text is today's contract byte for byte, as one text part — or none at all
@@ -53,6 +53,10 @@ export function encode(v: unknown): Part[] {
     if (typeof x === "string") return text(x);
     if (x === null || typeof x === "boolean" || typeof x === "number") return text(String(x));
     if (x instanceof Attachment) {
+      // The NOTE first, so a sentence the verb had to say about the call reaches the model in the same
+      // result as the file. `read` sets one when it was handed from/to/numbers for a file those cannot
+      // apply to (`./attachment.ts`), and it is the only source of one today.
+      if (x.note) text(x.note + "\n");
       text(`[attachment ${++n}]`);
       parts.push({ type: "attachment", path: x.path });
       return;
@@ -64,7 +68,9 @@ export function encode(v: unknown): Part[] {
       // (JSON.stringify calls that first). The label is what the JSON says; the file follows it.
       if (y instanceof Attachment) {
         found.push(y.path);
-        return `[attachment ${++n}]`;
+        // A nested one keeps its note too, inside the label, so this path does not silently drop the
+        // one sentence `read` was asked to say (see the top-level branch above).
+        return y.note ? `[attachment ${++n}] ${y.note}` : `[attachment ${++n}]`;
       }
       // Non-finite numbers nested in JSON become `null`, indistinguishable from a real null. As a
       // quoted string they stay legible — the only thing bare JSON actually breaks here.
@@ -117,7 +123,7 @@ export function valueError(e: unknown): string {
   const why = e instanceof Error ? e.message : String(e);
   return `[loom] your code ran to completion — its side effects have already happened, so do NOT ` +
     `re-run it. Only the RETURNED VALUE could not be delivered: ${why}. Serialisable values are ` +
-    `strings, numbers, booleans, null, and plain objects/arrays of those (plus attach(path), for an image ` +
-    `or a document such as a PDF). Assign ` +
+    `strings, numbers, booleans, null, and plain objects/arrays of those (plus an Attachment, which ` +
+    `read(path) returns for an image or a document such as a PDF). Assign ` +
     `what you need to a global (\`x = …\`) and return a serialisable view of it.`;
 }

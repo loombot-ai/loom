@@ -192,7 +192,7 @@ export interface Provider {
    * The largest image, in bytes and in pixels per side, this provider accepts in one block
    * (`./attachment_limits.ts`). `imageBlock` refuses past it BEFORE a block enters a transcript, because a
    * rejected block re-sent on every later request is a conversation nothing can rescue. REQUIRED: this is
-   * the one source of the limits every consumer enforces (`imageBlock`, the repl child's `attach()`, a
+   * the one source of the limits every consumer enforces (`imageBlock`, the repl child's `read()`, a
    * loomd paste), so no consumer has an "absent" to interpret. A test double declares them too.
    */
   readonly attachmentLimits: AttachmentLimits;

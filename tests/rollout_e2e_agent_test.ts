@@ -418,7 +418,7 @@ Deno.test("e2e: stdin to a SUB-AGENT is a new REQUEST, and the schema says so", 
     );
     assertStringIncludes(
       seen,
-      "attach(p)] puts the picture in its first request",
+      "await read(p)]: the picture is in its first request",
       "and so does the task that spawns it",
     );
     assert(
@@ -443,7 +443,7 @@ Deno.test("e2e: attachments ride into a child — in the task and on stdin — w
   // The design doc's §3 entry 2 (was show-into-a-child). The child's FIRST model request already holds the
   // picture in the same message as the words, so it never has to ask for it; a steer carries one the same
   // way. And the refusals land at the SENDER's call: a shell worker naming its kind, a send past the cap
-  // naming the number, a missing file at attach() itself — and none of them reaches the child.
+  // naming the number, a missing file at read() itself — and none of them reaches the child.
   const png =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8AAAwAB/AF+8wUGAAAAAElFTkSuQmCC";
   const workdir = await Deno.makeTempDir({ prefix: "loom-attach-kid-" });
@@ -476,12 +476,14 @@ Deno.test("e2e: attachments ride into a child — in the task and on stdin — w
             // Keys SPLIT, since the router reads this exec's source in the root's own transcript.
             code: `const said = [];
                    const tryIt = async (f) => { try { await f(); said.push('SENT'); } catch (e) { said.push('REFUSED: ' + e.message); } };
-                   await startWorker.agent('kid', '.', ['KI' + 'D: describe', attach('a.png')]);
+                   const a = await read('a.png');
+                   await startWorker.agent('kid', '.', ['KI' + 'D: describe', a]);
                    await startWorker.shell('pipe', 'cat');
-                   await tryIt(() => workers.pipe.stdin(['x', attach('a.png')]));
-                   await tryIt(() => workers.kid.stdin(['five', ...['a', 'b', 'c', 'd', 'e'].map((n) => attach(n + '.png'))]));
-                   await tryIt(() => workers.kid.stdin(['missing', attach('missing.png')]));
-                   await tryIt(() => workers.kid.stdin(['LOO' + 'K2: this one too', attach('b.png')]));
+                   await tryIt(() => workers.pipe.stdin(['x', a]));
+                   const five = await Promise.all(['a', 'b', 'c', 'd', 'e'].map((n) => read(n + '.png')));
+                   await tryIt(() => workers.kid.stdin(['five', ...five]));
+                   await tryIt(async () => workers.kid.stdin(['missing', await read('missing.png')]));
+                   await tryIt(async () => workers.kid.stdin(['LOO' + 'K2: this one too', await read('b.png')]));
                    await stopWorker('pipe');
                    return said.join(' | ');`,
           },
@@ -507,7 +509,7 @@ Deno.test("e2e: attachments ride into a child — in the task and on stdin — w
     );
     assertStringIncludes(
       seen,
-      'REFUSED: attach("missing.png"): cannot read that file',
+      'REFUSED: read("missing.png"): cannot read that file',
       "at the sender",
     );
     assertStringIncludes(seen, "| SENT", "and the good steer went");

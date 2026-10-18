@@ -718,7 +718,7 @@ Deno.test("poison: openai — a refusal naming only the part TYPES quarantines t
         name: "repl_run",
         content: [
           { type: "text", text: '{"bytes":149701}' },
-          // The image a returned `attach()` would have made — a hand-built block, because a transcript
+          // The image a returned `read()` would have made — a hand-built block, because a transcript
           // an OLDER loom wrote is the only way one of these reaches a provider unexamined.
           { type: "image", media_type: "image/png", data: png(10, 10) },
         ],

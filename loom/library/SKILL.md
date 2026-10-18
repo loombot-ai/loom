@@ -35,7 +35,7 @@ For code you want to keep, write a file and `await loadTools('name', 'path.ts')`
 
 ## Scratch files
 
-Put them in `loom.tmpdir` — the same directory `Deno.env.get("TMPDIR")` names: a private scratch directory for this run, writable and swept with the run. Ask `loom` for the path rather than remembering one, because it is a DIFFERENT directory after a session restart, and it is the only place outside the workdir that `attach()` reads a file back from. `/tmp` itself is **not** writable, so a path you invent there fails. The workdir is writable, but keeping scratch out of it is what stops a repo filling with throwaway scripts.
+Put them in `loom.tmpdir` — the same directory `Deno.env.get("TMPDIR")` names: a private scratch directory for this run, writable and swept with the run. Ask `loom` for the path rather than remembering one, because it is a DIFFERENT directory after a session restart, and it is the only place outside the workdir that `read()` reads a file back from. `/tmp` itself is **not** writable, so a path you invent there fails. The workdir is writable, but keeping scratch out of it is what stops a repo filling with throwaway scripts.
 
 `loom.processes` is the other fact that is LIVE: the direct children of the repl you are in, `{ pid, command }` each, one `ps` per read — which is how a server or browser you started with `Deno.Command` and then lost the pid of is found again. `help(loom)` lists every fact in `loom`.
 

@@ -264,10 +264,10 @@ const REPL_WAIT_MS = 5_000;
 /**
  * A path AND its symlink-resolved form, because a grant is matched as a STRING.
  *
- * `Deno.realPathSync` is what the reader ends up asking for — `attach()` resolves before reading
+ * `Deno.realPathSync` is what the reader ends up asking for — `read()` resolves before reading
  * (js/attach.ts) — while the grant holds whatever it was handed. On macOS those differ for anything
  * under `/var`, which is a symlink to `/private/var`, so TMPDIR was granted as `/var/folders/...`
- * and every `attach()` of a scratch file asked for `/private/var/folders/...` and was refused:
+ * and every `read()` of a scratch file asked for `/private/var/folders/...` and was refused:
  *
  *     write to TMPDIR as given : OK
  *     read as-given            : OK
@@ -277,7 +277,7 @@ const REPL_WAIT_MS = 5_000;
  * way both callers write it. The workdir already did this by hand; the temp dir did not, and that
  * asymmetry was the bug rather than a policy choice. The same held for `readAlso`/`writeAlso` until
  * 2026-09-28: a library root under a temp HOME spelled `/var/...` was readable by readLib (the text as
- * given) and refused by `read()`/`edit()`/`attach()`, which resolve first. It widens nothing there
+ * given) and refused by `read()`/`edit()`, which resolve first. It widens nothing there
  * either: a link INSIDE a root pointing out of it resolves to a path neither spelling grants.
  *
  * Throws for a directory that does not exist yet, so the raw path is the fallback.
@@ -608,7 +608,7 @@ export class Repl {
         },
         link,
         // THE ONE CHANNEL for a child's configuration: the bridge, its credential, the channel, and the
-        // provider's attachment limits `attach()` refuses past at the call site (`setChildLimits`).
+        // provider's attachment limits `read()` refuses past at the call site (`setChildLimits`).
         hello: {
           bridgeUrl,
           token,
@@ -618,9 +618,9 @@ export class Repl {
           // `loom.workdir` in the child: the harness's spelling, absolute.
           workdir: resolve(workdir),
           // `loom.tmpdir`: the SAME directory as the child's `TMPDIR` above, said out loud. Not
-          // speculative — it is the only place outside the workdir that `attach()` reads a file back
+          // speculative — it is the only place outside the workdir that `read()` reads a file back
           // from, it is swept with the run, and it MOVES between sessions: an agent that wrote one down
-          // was still attaching that path after a restart, and nothing in `loom` said a tmpdir is per-run.
+          // was still reading that path after a restart, and nothing in `loom` said a tmpdir is per-run.
           ...(this.opts.tmpDir ? { tmpdir: this.opts.tmpDir } : {}),
         },
         onEvent: (ev) => this.#onEvent(ev),
@@ -780,7 +780,7 @@ export class Repl {
    *    delivered interleaved exactly as returned. When it does not, it is capped (head+tail, the log
    *    named — `OutputBuffer.one`) and every file follows it: an image cannot survive head/tail
    *    truncation of the text around it, and the `[attachment N]` labels that survive still say which.
-   *  - **An attachment `imageBlock` refuses is dropped silently, its reason in the log.** `attach()`
+   *  - **An attachment `imageBlock` refuses is dropped silently, its reason in the log.** `read()`
    *    has already refused every honest mistake at the call site, so a part it would not have made
    *    was written onto the wire by hand, and answering it would make it a channel.
    */
@@ -798,7 +798,7 @@ export class Repl {
    * An attachment past the PROVIDER's limits — an image's bytes or pixels, a document's bytes, or too many of
    * either for one payload — REFUSES the payload (`refused`), naming the limit, the same way `#overCap` does
    * and for the same reason: it can never be sent, and dropping it would be a silent failure the agent
-   * believes succeeded. `attach()` refuses first, at the call site, for everything a child can see by itself;
+   * believes succeeded. `read()` refuses first, at the call site, for everything a child can see by itself;
    * this is for a file that grew after it.
    *
    * **THE DOOR IS NOT A WALL.** A payload that fits by itself but pushes the CONVERSATION past the per-request
@@ -901,7 +901,7 @@ export class Repl {
   /**
    * One attachment as a block, through the shared primitive (`../blocks.ts`) — scope-checked against
    * THIS repl's read roots, because those are the grants the process that attached it had. The check is
-   * a BACKSTOP: `attach()` is the mechanism, run where the sandbox applies. It exists because code in
+   * a BACKSTOP: `read()` is the mechanism, run where the sandbox applies. It exists because code in
    * the repl can still reach its own channel (`js/wire.ts` `emit`) and send a result naming any path.
    * `null` is a refusal, already logged.
    */
@@ -909,7 +909,7 @@ export class Repl {
    * One attachment as its block — or, when it cannot be sent, the REASON as text, in the value where the
    * file would have been. `imageBlock` logs why it refused and returns null ("each caller says the reason
    * aloud"); a null dropped here left the model a bare `[attachment N]` and no picture, with the reason
-   * only in a log it never reads. Reachable although `attach()` checks at the call: the file is read again
+   * only in a log it never reads. Reachable although `read()` checks at the call: the file is read again
    * when the value is SENT, and a `finally` that removes it runs in between.
    */
   #image(path: string): ContentBlock {

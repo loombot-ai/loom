@@ -157,7 +157,7 @@ export const PICTURE_HIST = [
     tool_calls: [{
       id: "t2",
       type: "function",
-      function: { name: "repl_run", arguments: '{"code":"return attach(dot.png)"}' },
+      function: { name: "repl_run", arguments: '{"code":"return await read(dot.png)"}' },
     }],
   },
   {

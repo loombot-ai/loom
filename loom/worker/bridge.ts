@@ -7,7 +7,7 @@
 //     calls them: a shell worker has no loom surface at all, though it can be the TARGET of one
 //     (`/worker/stdin` writes its pipe).
 //
-// There is no /attach: an image reaches context as a returned `attach(path)`, and the Repl reads and
+// There is no /attach: an image reaches context as a returned `read(path)` Attachment, and the Repl reads and
 // encodes the file harness-side, so image bytes never cross this wire.
 //
 //  3. THE REPL CHANNEL: `/repl/connect`, the WebSocket each repl child's requests and events travel on
@@ -532,7 +532,7 @@ export class ToolBridge {
   /** The id is the repl's accounting key; the `logDir` is what `help(workers.<name>)` reports, for the
    * reason given at `/mcp/mount`. Neither is a handle: the NAME the agent chose is the address. */
   async #spawn(caller: Worker, req: SpawnRequest): Promise<unknown> {
-    // The task arrives as PARTS (text, and attach()ed files). Resolved before anything is reserved, so a
+    // The task arrives as PARTS (text, and files read() into Attachments). Resolved before anything is reserved, so a
     // missing file or one past the cap fails the spawner's call and starts nothing.
     const { taskBlocks: _ignored, ...rest } = req;
     const w = await this.host.spawn(

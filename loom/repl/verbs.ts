@@ -18,7 +18,7 @@
 import { NATIVE_SPECS, signature } from "./verbspecs.ts";
 
 /** Verbs every repl has, whatever it was granted. */
-const BASE_VERBS = ["read", "search", "edit", "attach", "help"] as const;
+const BASE_VERBS = ["read", "search", "edit", "help"] as const;
 
 /**
  * Verbs a capability gates. `sh` is what `allowSh` gates — `NATIVE_SPECS` skips it when the binding

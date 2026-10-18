@@ -1,7 +1,7 @@
 /**
  * What a model can be SENT, decided by the file's own bytes.
  *
- * One home for this because two processes ask: the repl (in `attach()`, which throws at the call site) and
+ * One home for this because two processes ask: the repl (in `read()`, which throws at the call site) and
  * the harness (as a silent backstop against a part written onto the wire by hand). A copy in each would let the two answers
  * drift, and a drifting answer is what produced the bug this module exists to prevent — a PDF sent as
  * `image/png`, refused by the provider with `Could not process image`, naming neither file nor cause.
@@ -96,7 +96,7 @@ export function sniffDocument(
  */
 export const PLAIN_TEXT_FORMATS: ReadonlySet<string> = new Set(["md", "txt"]);
 
-/** Whether this file can be sent at all — the question `attach()` asks before making an Attachment. */
+/** Whether this file can be sent at all — the question `read()` asks before making an Attachment. */
 export function sendableType(bytes: Uint8Array, path: string): boolean {
   return sniffImage(bytes) !== "" || sniffDocument(bytes, path) !== null;
 }
@@ -125,7 +125,7 @@ export function describeUnsendable(bytes: Uint8Array): string {
  * **Why the per-block limits are refused BEFORE a block exists** (2026-09-25): a block the provider rejects
  * is already in the transcript, so every later request re-sends it and fails the same way — a poisoned
  * history that no message can rescue. So `imageBlock` refuses past these and every entry point (a repl
- * return, `attach()`, a stdin or task attachment, a paste) inherits the refusal, naming the limit and the
+ * return, `read()`, a stdin or task attachment, a paste) inherits the refusal, naming the limit and the
  * provider. Declared per provider in `../providers/attachment_limits.ts`, with where each number comes from.
  *
  * **The COUNTS are per REQUEST, not per message, and that is measured, not read** (2026-09-25, live
@@ -299,7 +299,7 @@ export function blockKind(bytes: Uint8Array, path: string): "image" | "document"
 
 /**
  * The limits THIS repl child was started under — sent by the harness on the init line (`hello.limits`,
- * `wire.ts` `connect`), the one channel a child's configuration arrives on — so `attach()` refuses at the
+ * `wire.ts` `connect`), the one channel a child's configuration arrives on — so `read()` refuses at the
  * CALL SITE, where the agent can act on it. REQUIRED: every provider declares limits and the harness
  * always sends them, so an init line without them is a broken harness, and the child refuses to start
  * (`setChildLimits` throws inside `connect`) rather than run with no call-site check.
@@ -322,7 +322,7 @@ export function setChildLimits(l: unknown): void {
   CHILD_LIMITS = o;
 }
 
-/** What `setChildLimits` recorded. Only `attach()` reads it, and only after `connect` has set it. */
+/** What `setChildLimits` recorded. Only `read()` reads it, and only after `connect` has set it. */
 export function childLimits(): AttachmentLimits {
   if (!CHILD_LIMITS) {
     throw new Error("repl child: attachment limits read before the init line set them");

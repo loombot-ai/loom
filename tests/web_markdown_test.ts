@@ -321,8 +321,8 @@ Deno.test("web markdown: a non-http link is rendered as TEXT, never as an href",
 
 Deno.test("web markdown: the reported double-backtick span, in strong and in a table cell", () => {
   // The two lines of the reply that showed it, verbatim.
-  const strong = renderMd("**`` `x ${attach(p)}` `` now throws**");
-  assertEquals(mdShape(strong), 'div(div(div(strong(code("`x ${attach(p)}`")" now throws"))))');
+  const strong = renderMd("**`` `x ${await read(p)}` `` now throws**");
+  assertEquals(mdShape(strong), 'div(div(div(strong(code("`x ${await read(p)}`")" now throws"))))');
   const table = renderMd(
     "| form | before | after |\n|---|---|---|\n" +
       "| `` `chart: ${f(p)}` `` | works | throws, naming the list form (0 real call sites) |",

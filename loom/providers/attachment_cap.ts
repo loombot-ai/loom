@@ -7,7 +7,7 @@
  * the first request after a restart fails exactly like the last one before it. A real workspace
  * conversation died that way on 2026-09-25 — 6 documents across 4 messages, "You can’t include more than
  * 5 documents in a request" on every turn, the agent parking each time. The per-block checks
- * (`imageBlock`, `attach()`) cannot prevent it: each block was individually fine.
+ * (`imageBlock`, `read()`) cannot prevent it: each block was individually fine.
  *
  * **The shape of the fix is the quarantine path’s** (`../quarantine.ts`): nothing is destroyed and the
  * model is TOLD. The OLDEST attachments over the cap are replaced, in the REQUEST only, by a text note
@@ -101,7 +101,7 @@ function b64Bytes(data: unknown): number {
  * Every image and document block in `messages`, OLDEST FIRST — the order a cap drops them in.
  *
  * Any message with array content is scanned, because attachments arrive in three shapes: a human’s
- * message, an exec’s `output` message, and a tool RESULT (a repl return carrying `attach()`).
+ * message, an exec’s `output` message, and a tool RESULT (a repl return carrying a `read()` Attachment).
  */
 export function attachmentsInTranscript(
   messages: ChatMessage[],

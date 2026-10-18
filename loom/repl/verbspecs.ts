@@ -10,7 +10,7 @@
  *
  * They live here rather than in `js_repl.ts` because that file is a PROGRAM, not a module to import: it
  * exports nothing on purpose, and although its loop now runs only under `import.meta.main`, importing it
- * still installs the repl's globals (`read`, `attach`, `workers`, …) on the importer's `globalThis` —
+ * still installs the repl's globals (`read`, `workers`, …) on the importer's `globalThis` —
  * in the harness, a surface that is not the harness's. (Until 2026-09-25 it also took `Deno.stdin` at
  * module scope, so an import hung.) A data module has no side effect, and both processes can import it.
  */
@@ -134,7 +134,7 @@ export const LOOM_FACTS: Record<string, string> = {
   workdir:
     "your workdir, absolute — what relative paths resolve against; WRITABLE — everything but your workdir, loom.libraries and loom.tmpdir is read-only",
   tmpdir:
-    "this run's scratch directory, absolute, inside the run's own folder — WRITABLE, swept with the run, a DIFFERENT directory after a session restart, and the only place outside the workdir that attach() reads a file back from",
+    "this run's scratch directory, absolute, inside the run's own folder — WRITABLE, swept with the run, a DIFFERENT directory after a session restart, and the only place outside the workdir that read() reads a file back from",
   processes:
     "the DIRECT CHILDREN of this repl process, LIVE — one `ps` per read, { pid, command } each, so a server or browser you spawned and lost the pid of is findable again; empty where this repl has no --allow-run",
 };
@@ -143,20 +143,34 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
   read: spec(
     "read",
     z.object({
-      path: z.string().describe("file to read"),
-      from: z.number().optional().describe("first line; omit for the start"),
-      to: z.number().optional().describe("last line, inclusive; clamped to the file"),
-      numbers: z.boolean().optional().describe(
-        "false for the TEXT ALONE — a brief you hand to a sub-agent, or a payload you will write back. Default true: the numbers are what a follow-up `edit` or a citation refers to.",
+      path: z.string().describe("the file to read"),
+      from: z.number().optional().describe(
+        "first line — TEXT only; ignored for a document or an image",
       ),
-    }).describe("A text file's lines, NUMBERED (1-based, inclusive, clamped)."),
+      to: z.number().optional().describe(
+        "last line, inclusive, clamped — TEXT only",
+      ),
+      numbers: z.boolean().optional().describe(
+        "false for the text alone — TEXT only; default true",
+      ),
+      forceTxt: z.boolean().optional().describe(
+        "true to insist on the text path: a file that will not decode is refused and named, " +
+          "instead of coming back as an Attachment. Omit it and the bytes decide.",
+      ),
+    }).describe(
+      "Read ONE file. A text file comes back as NUMBERED lines (1-based, inclusive, clamped). A file " +
+        "whose bytes are a document or an image (PNG/JPEG/GIF/WEBP, PDF, CSV, DOC/DOCX, XLS/XLSX) comes " +
+        "back as an Attachment you can see. WHICH ONE YOU GET DEPENDS ON THE FILE, and you can " +
+        "override it with forceTxt.",
+    ),
     {
       async: true,
       positional: ["path"],
-      returns:
-        "the lines, each prefixed with its 1-based number — or the text alone with {numbers: false}",
-      throws: "if the file is binary, rather than decoding it lossily",
-      note: "returns NUMBERED lines; `numbers: false` for text you will write back or hand on",
+      returns: "the numbered lines as a string, or an Attachment when the bytes are not text",
+      throws:
+        "if the file does not exist, or is past the provider's own size limits (it names the limit)",
+      note:
+        "returns NUMBERED lines for text; `numbers: false` for text you will write back or hand on",
     },
   ),
 
@@ -231,23 +245,6 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
       note: "each argument is ONE string - build multi-line text with an array join, " +
         "e.g. lines.join('\\n'); a template literal only when the bytes carry no backtick and no " +
         "interpolation",
-    },
-  ),
-
-  attach: spec(
-    "attach",
-    z.object({
-      path: z.string().describe(
-        "ONE file: an image (PNG/JPEG/GIF/WEBP) or a document (PDF, CSV, DOC/DOCX, XLS/XLSX, HTML, TXT, MD)",
-      ),
-    }).describe(
-      "attach(path) puts a file in front of YOU, or of a child. ![alt](path) in your reply puts it in front of the HUMAN. It returns an Attachment — a VALUE, never text: return it, or put it in a list or an object, and it rides along where it sits: `return ['peak at t=42', attach('crop.png')]`. Nested in data (`{chart: attach(p)}`, a Promise.all result) it reads as `[attachment N]` there, the file delivered after. A PDF works the same way, sent as a document. The TYPE comes from the file's own bytes, not its extension. Every model-bound payload carries at most --max-inline-imgs attachments (default 4); past that the payload is refused, naming the number.",
-    ),
-    {
-      positional: ["path"],
-      returns: "an Attachment",
-      throws:
-        "at the call site: for a file you cannot read, a type a model cannot read, or a file past the provider's own size limits (it names the limit); for anything but ONE path (several: files.map(p => attach(p))); and when turned into a string — `${attach(p)}` or `'x' + attach(p)` — naming the list form instead",
     },
   ),
 

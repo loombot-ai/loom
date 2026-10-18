@@ -91,8 +91,8 @@ Deno.test("parse: CommonMark 6.2 emphasis, every example the fixture does not sk
 
 Deno.test("parse: the two reported lines of 2026-09-25", () => {
   assertEquals(
-    para("**`` `x ${attach(p)}` `` now throws**"),
-    "<strong><code>`x ${attach(p)}`</code> now throws</strong>",
+    para("**`` `x ${await read(p)}` `` now throws**"),
+    "<strong><code>`x ${await read(p)}`</code> now throws</strong>",
   );
   assertEquals(
     para("**`attach` is for what a model must *see*, not for any file.** That means"),

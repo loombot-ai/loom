@@ -164,7 +164,7 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   something else — the flush IS the handoff, so a sub-agent with nothing to say would wake its
   parent to read nothing. Suppressing the handoff instead was the alternative, and its defect is
   that a sub-agent could then not ask a clarifying question while its own workers ran. **In the
-  REPL** you get `console.log`, `attach(path)`, `read(path, {from, to})`, `search(query, {in, depth})`,
+  REPL** you get `console.log`, `read(path, {from, to})`, `search(query, {in, depth})`,
   `edit(path, old, new)`, `help(x)`,
   `tools.<name>.<fn>`, `workers.<name>.<tool>` and `workers.<name>.stdin(text)` (the verbs that fill
   those two roots — `loadTools`, `startWorker.mcp`, `startWorker.shell`, `startWorker.agent` — and
@@ -346,7 +346,7 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   `null`, plain object/array, or a list of those; a top-level array is a list joined with newlines,
   nested arrays are data. Anything else throws and names the offending path, because
   `JSON.stringify` is silently lossy — a `Map`, a `Set`, an `Error` and `{a: () => 1}` all become
-  `{}`. An image is `attach(path)`, which returns an `Attachment` — a value that is never text, so
+  `{}`. An image is `read(path)`, which returns an `Attachment` — a value that is never text, so
   it rides the wire as a part of its own and a string that looks like one stays text.
 - **WHERE a value lands is decided by timing, never by type.** Finished inside the wait, it is the
   tool result of the call that asked; promoted, it arrives later as a `[loom] repl:<name>` message.
@@ -370,7 +370,7 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   boundary — with one measured hole: **Deno checks a read or a write on the path as written, not on the
   resolved target**, so a symlink that was already in the workdir (a ExampleBuildSystem `build/`, `node_modules`) is a
   way out of the scope for agent code calling `Deno.readFile`/`writeFile` directly. loom's own verbs
-  (`read`, `edit`, `attach`) and the `imageBlock` backstop resolve the real path first and are closed. The agent cannot make one (`Deno.symlink` needs _unscoped_ read and write),
+  (`read`, `edit`) and the `imageBlock` backstop resolve the real path first and are closed. The agent cannot make one (`Deno.symlink` needs _unscoped_ read and write),
   so this is about what a workdir already contains, not about what the agent can arrange (§8).
   **A second hole was found by review and CLOSED**, and the difference is what decided it: a child's
   `dir` was passed through untouched when absolute, so `startWorker.agent(name, "/tmp", task)` gave the
@@ -379,16 +379,16 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   successfully. The symlink hole is about what a workdir already
   contains; that one the agent arranged **by naming a string**, which is the line worth defending. An
   absolute `dir` is now refused unless it is inside the workdir or a granted `--add-dir`.
-  **`attach(path)` reads the file TWICE, and the first read is the check.** The harness opens it for
-  the bytes (it has the base64, and image bytes never cross the bridge) — but the harness has no
-  `--allow-read`, so `attach()` resolves and reads in the REPL first and throws if it cannot. That way
+  **`read(path)` reads the file in the REPL, and that read is the check.** The harness opens it again
+  for the bytes (it has the base64, and image bytes never cross the bridge) — but the harness has no
+  `--allow-read`, so `read()` resolves and reads in the REPL first and throws if it cannot. That way
   the OS answers "may I read this?" and no hand-written copy of the grant list can drift from the
   real one; the Attachment then carries the `realPathSync`-resolved absolute path. Measured before
   this existed: an image of `/etc/passwd` returned from a workdir-only repl was a real image block.
   `imageBlock` (`loom/blocks.ts`) still scope-checks as a **backstop**, because code in the repl can reach its own
   protocol channel (`loom/repl/js/wire.ts`) and send a result frame naming any path by hand. The backstop is silent
   (the block is dropped, the reason logged) since a refusal message would make a hand-written event
-  a channel; explaining is `attach()`'s job. `allowSh` gates `sh`
+  a channel; explaining is `read()`'s job. `allowSh` gates `sh`
   and `Deno.Command` — **both**, despite the name. It was `allowRun` until 2026-09-11, renamed
   because `--no-allow-run` read like it disabled `repl_run`, the native tool, which is the word the
   agent uses far more often. The cost of the better name is that it now understates what it gates,

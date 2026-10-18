@@ -312,7 +312,7 @@ Deno.test("inputOf: a send's parts become text + blocks, and every refusal THROW
     );
     assertEquals(ok.text, "look\n[attachment 1]");
     assertEquals(ok.blocks.map((b) => b.type), ["image"]);
-    // A hand-written call naming a file outside the SENDER's roots: the backstop behind attach(), loud
+    // A hand-written call naming a file outside the SENDER's roots: the backstop behind read(), loud
     // here because the error goes back to the caller that asked, not into anybody's context.
     const e = assertThrows(() =>
       inputOf([{ type: "attachment", path: join(other, "secret.png") }], scope, "workers.kid.stdin")
@@ -437,7 +437,7 @@ Deno.test("imageBlock: an image past the provider's bytes or pixels is refused, 
 
 /**
  * A STDIN or TASK attachment past the limit THROWS at the sender, naming it — nothing reaches the child.
- * This is the bridge's check behind attach() (a file can grow after attach() proved it).
+ * This is the bridge's check behind read() (a file can grow after read() proved it).
  * MUTANT, measured failing here: inputOf not passing `scope.limits` to imageBlock.
  */
 Deno.test("inputOf: a stdin attachment past the provider's limit throws at the sender, naming it", async () => {

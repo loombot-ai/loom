@@ -525,7 +525,7 @@ Deno.test("markdown: a header cell is bold, and the chrome is dim", () => {
 
 /**
  * CODE SPANS OF ANY BACKTICK RUN (CommonMark 6.1). Reported on the web UI by Xiaohu 2026-09-25 and present
- * here too: `inline` knew only single-backtick spans, so `` `x ${attach(p)}` `` matched its two INNER
+ * here too: `inline` knew only single-backtick spans, so `` `x ${await read(p)}` `` matched its two INNER
  * backticks around a space. 344/346 are raw HTML and autolinks, unsupported. 334-337 cross a line: skipped
  * while this renderer was line-based, they pass since it walks the shared parser's tree.
  */
@@ -533,8 +533,8 @@ const C = (t: string) => "\x1b[" + STYLES.code[0] + "m" + t + "\x1b[" + STYLES.c
 const H = (t: string) => t;
 Deno.test("markdown: the reported double-backtick span, in bold and in a table cell", () => {
   assertEquals(
-    styled("**`` `x ${attach(p)}` `` now throws**"),
-    "\x1b[1m" + C("`x ${attach(p)}`") + " now throws\x1b[22m",
+    styled("**`` `x ${await read(p)}` `` now throws**"),
+    "\x1b[1m" + C("`x ${await read(p)}`") + " now throws\x1b[22m",
   );
   const table = styled(
     "| form | before | after |\n|---|---|---|\n" +

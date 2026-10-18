@@ -39,7 +39,7 @@ import type { WorkerInfo } from "../worker/types.ts";
 // leave it: the verbs that start and stop things, the mutable `catalogue` a push replaces, the globals
 // they are bound into, their agent-facing specs, and the exec loop.
 import { call, connect, emit } from "./js/wire.ts";
-import { attach, Attachment } from "./js/attach.ts";
+import { Attachment } from "./js/attachment.ts";
 import { encode, type Part, valueError } from "./js/value.ts";
 import { attachHelp, help, renderSpec, specHelp } from "./js/help.ts";
 import {
@@ -197,7 +197,7 @@ const WORKER_SPECS: ToolSpec[] = [
     "workers.<name>.stdin",
     z.object({
       text: z.union([z.string(), z.array(z.unknown())]).describe(
-        'a string, sent as-is (include the newline if it needs one) — or, to a SUB-AGENT, a list of strings and attach(path)s: ["fix this", attach(p)]',
+        'a string, sent as-is (include the newline if it needs one) — or, to a SUB-AGENT, a list of strings and Attachments: ["fix this", await read(p)]',
       ),
     }).describe(
       "Send text to a worker's input, whichever of the two stdin kinds it is. A SHELL worker gets bytes on its REAL stdin pipe, which is what makes an interactive program (a language repl, a debugger) usable; a SUB-AGENT gets a new request in its input queue, picked up at its next turn boundary — so this is how you steer or rescue one instead of killing it and losing what it has learned. A sub-agent takes attachments too: the picture is in its next request, which saves it a round trip, NOT tokens — it enters its transcript either way. A SHELL worker refuses one, loudly. A missing file fails this call, and so does a send past --max-inline-imgs attachments.",
@@ -225,7 +225,7 @@ const WORKER_SPECS: ToolSpec[] = [
  * What `stdin` and a task accept, as the wire's parts: a string, or a list of strings and Attachments.
  *
  * A string goes as ONE text part, exactly as written — `stdin("")` and a trailing newline included. A
- * list goes through `encode()`, the same contract as a repl's return, so `["look", attach(p)]` reads
+ * list goes through `encode()`, the same contract as a repl's return, so `["look", await read(p)]` reads
  * `look\n[attachment 1]` with the file after it, whichever hop carries it. Narrower than a return on
  * purpose: a number or an object here is far likelier a mistake than a message.
  */
@@ -235,7 +235,7 @@ function sendParts(x: unknown, what: string): Part[] {
     return encode(x);
   }
   throw new TypeError(
-    `${what} takes a string, or a list of strings and attach(path)s — e.g. ["fix this", attach(p)]`,
+    `${what} takes a string, or a list of strings and Attachments — e.g. ["fix this", await read(p)]`,
   );
 }
 
@@ -396,7 +396,6 @@ const g = globalThis as any;
 // No stdin guard on `Deno.Command`: fd 0 of this process is a pipe at EOF once `connect()` has read the credentials off it, so a child that inherits
 // it reads nothing — inheriting is harmless now, and an explicit `stdin: "inherit"` needs no mapping.
 
-g.attach = attach;
 // **No alias for an old name.** Keeping one bound is tempting — models reach for a verb they half-remember.
 // Deliberately not done: an alias means two names for one verb in every transcript and every doc, and a
 // model that half-remembers gets a silent success rather than the one clear error that teaches it the
@@ -467,8 +466,8 @@ function directChildren(): { pid: number; command: string }[] {
  *    resolved spelling and moves with a `Deno.chdir`).
  *  - `tmpdir`: the RUN's scratch directory (`join(run, "tmp")` in ../session.ts), absolute — the same
  *    directory the child is handed as `TMPDIR`, and a DIFFERENT one after a session restart. Worth a field
- *    rather than a guess because it is the only place outside the workdir that `attach()` reads a file
- *    back from: an agent that wrote one down was still attaching that path after a restart, with nothing
+ *    rather than a guess because it is the only place outside the workdir that `read()` reads a file
+ *    back from: an agent that wrote one down was still reading that path after a restart, with nothing
  *    in `loom` to say a tmpdir is per-run. Falls back to `Deno.env.get("TMPDIR")`, which is the same
  *    directory whenever the harness set one ("" then says none was handed down).
  *  - `processes`: the DIRECT CHILDREN of this process, read LIVE — a GETTER, so `loom.processes` is a value
@@ -1761,7 +1760,7 @@ for (
           "true if this app keeps DURABLE data — something that must survive the run (a leaderboard, a settings file). The harness then creates ~/.loom/app-data/<name> and passes it as LOOM_APP_DATA_DIR; omit it and that variable is ABSENT, which is how the app is told it keeps nothing durable. Per-run state needs nothing declared: TMPDIR is already the run's own scratch, swept with the run",
         ),
       }),
-      "Start an MCP server and mount its tools as workers.<name>.<tool>. The command is spawned by the harness and needs subprocesses to be permitted; a command beginning http:// or https:// is a REMOTE server instead (Streamable HTTP only; the older SSE transport is not spoken) and is not gated — what you start and stop there is your LOCAL end of it, since the remote server was never yours. Nothing is declared in config anywhere — a library entry is what names the servers this machine has. A command that is not an MCP server fails in ~15s rather than hanging. Costs one slot of your process budget. If a local server's process ends on its own you get ONE message, [loom] mcp:<name> exited code=N (or failed), its slot comes back, and workers.<name>.status() says how it ended until stopWorker(name) drops the record. Returns the SIGNATURE of every tool it added — the same text help(workers.<name>.<tool>) renders — truncated with a note naming what was dropped if the server is a big one. Every tool it adds returns { text, files, data? }: files are local paths (images and embedded resources saved to scratch) that attach() takes, data is the result as structure, if it has any (the server's structuredContent, else its text when that is JSON) — so parenthesise, (await workers.<name>.<tool>(args)).files[0].",
+      "Start an MCP server and mount its tools as workers.<name>.<tool>. The command is spawned by the harness and needs subprocesses to be permitted; a command beginning http:// or https:// is a REMOTE server instead (Streamable HTTP only; the older SSE transport is not spoken) and is not gated — what you start and stop there is your LOCAL end of it, since the remote server was never yours. Nothing is declared in config anywhere — a library entry is what names the servers this machine has. A command that is not an MCP server fails in ~15s rather than hanging. Costs one slot of your process budget. If a local server's process ends on its own you get ONE message, [loom] mcp:<name> exited code=N (or failed), its slot comes back, and workers.<name>.status() says how it ended until stopWorker(name) drops the record. Returns the SIGNATURE of every tool it added — the same text help(workers.<name>.<tool>) renders — truncated with a note naming what was dropped if the server is a big one. Every tool it adds returns { text, files, data? }: files are local paths (images and embedded resources saved to scratch) that read() takes, data is the result as structure, if it has any (the server's structuredContent, else its text when that is JSON) — so parenthesise, (await workers.<name>.<tool>(args)).files[0].",
       ["name", "command", "args"],
     ],
     [
@@ -1781,7 +1780,7 @@ for (
         name: z.string().describe("unique among LIVING workers; it labels its messages"),
         dir: z.string().describe("its workdir"),
         task: z.union([z.string(), z.array(z.unknown())]).describe(
-          'what it should do, in full — it sees none of your context. A string, or a list of strings and attach(path)s: ["match this mockup", attach(p)] puts the picture in its first request (a round trip saved, not tokens). A missing file fails this call and starts nothing.',
+          'what it should do, in full — it sees none of your context. A string, or a list of strings and Attachments — ["match this mockup", await read(p)]: the picture is in its first request (a round trip saved, not tokens). A missing file fails this call and starts nothing.',
         ),
         procBudget: z.number().optional().describe(
           "processes it may use; default 3 — a repl, a worker it may start, and one spare to delegate",

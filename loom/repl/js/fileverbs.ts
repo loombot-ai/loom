@@ -1,43 +1,93 @@
-// `read` and `edit` — the two verbs that work on a text file, and the option-name guard they share.
+// `read` and `edit` — the two verbs that open a file, and the option-name guard they share.
+//
+// `read` takes ANY file: its own bytes decide whether the answer is numbered text or an Attachment
+// (`./attachment.ts`). `edit` is text-only, because it writes the whole file back.
 //
 // They depend on nothing but Deno's filesystem: no bridge, no globals, no catalogue. `sh` is not here
 // even though it is the third verb of the same kind, because it is a PROCESS verb — and because
 // `tests/rollout_surface_test.ts` reads its declaration out of `../js_repl.ts` by source to check the
 // prompt documents no option it rejects. `onlyOptions` is exported for it, and for `startWorker.agent`.
+//
+// Both questions of scope and of encoding are answered HERE rather than in `js_repl.ts`, because this is
+// the process the sandbox applies to: `realInScope` is the `--allow-read` the runtime skips, and the
+// decode below is what decides text from bytes.
+import { Attachment, attachmentFor } from "./attachment.ts";
+import { childLimits, describeUnsendable, pastLimits } from "../sendable.ts";
+
+/** A NUL byte in the first 8000 — git's heuristic, for git's reason: that is what "binary" means in
+ * practice, and on its own it is steadier than a strict decode, which would take UTF-16 for UTF-8 and
+ * hand back a numbered line per character. */
+function hasNul(bytes: Uint8Array): boolean {
+  return bytes.subarray(0, 8000).includes(0);
+}
 
 /**
- * A file's text, or a refusal if it is not text.
+ * The bytes as text, or null when they are NOT text — the ONE place the text/binary question is answered,
+ * and it is a question about the BYTES, never about the file's name.
  *
- * `Deno.readTextFile` does NOT throw on binary — it decodes lossily. Measured on 10 bytes of PNG
- * header: three U+FFFD replacement characters, and re-encoding gives 16 bytes. For `read` that is
- * mojibake; for `edit` it is silent CORRUPTION, because the lossy text is what gets written back. So
- * both go through here.
+ * LOSSLESSLY. A lossy decode IS mojibake, so a file that cannot be decoded byte-for-byte is not text
+ * whatever a `.txt` extension claims, and the Attachment path answers for it instead. Decoding alone is
+ * almost enough, and `isPdf` below says why it is not: a PDF header is ASCII, and a decode is the one
+ * question a PDF answers wrongly. `edit` asks the same two questions in `textOf` and REFUSES, because it
+ * writes the file back.
+ */
+function asText(bytes: Uint8Array): string | null {
+  if (hasNul(bytes) || isPdf(bytes)) return null;
+  try {
+    // `ignoreBOM` KEEPS a byte-order mark in the text: the default strips it, and the reader that then
+    // writes the text back (`edit`) lost it.
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Bytes that are a PDF, whatever a UTF-8 decode would make of them — the ONE magic the decode cannot see.
  *
- * git's heuristic, for git's reason: a NUL byte in the first 8000 is what "binary" means in practice,
- * and it is cheaper and steadier than a strict decode — which would also reject a latin-1 source file
- * that these verbs handle perfectly well.
+ * `%PDF` is printable ASCII BY SPECIFICATION and an uncompressed PDF is legal, so a decoder calls one
+ * text and the whole file would come back as numbered lines. That is not a corner case: a PDF is exactly
+ * what a person hands a model when they mean "here is a document", and it is named in the verb's own
+ * description as something that comes back as an Attachment.
+ *
+ * Every other binary format is already answered by the two tests above — a PNG and a JPEG hold bytes no
+ * UTF-8 decoder accepts (0x89 and 0xFF), a GIF and a WEBP hold NULs — so this is the only one that has to
+ * be added by name. What is deliberately NOT here is any extension, and any of md/txt/csv/html: those are
+ * the formats whose bytes ARE text, and the decode is what answers for them.
+ */
+function isPdf(bytes: Uint8Array): boolean {
+  return bytes.length >= 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 &&
+    bytes[3] === 0x46;
+}
+
+/**
+ * A TEXT file's contents, or a refusal that says which of the two questions failed. Used by `edit`, which
+ * writes the WHOLE file back, so a lossy decode rewrites bytes on lines nobody touched.
+ *
+ * `Deno.readTextFile` does NOT throw on binary — it decodes lossily. Measured on 10 bytes of PNG header:
+ * three U+FFFD replacement characters, and re-encoding gives 16 bytes. `read` no longer refuses binary at
+ * all (it returns an Attachment); what is left here is the writing half, where mojibake is not mojibake
+ * but CORRUPTION.
  */
 async function textOf(path: string, verb: string): Promise<string> {
   const bytes = await Deno.readFile(await realInScope(path, verb, "read"));
-  if (bytes.subarray(0, 8000).includes(0)) {
+  if (hasNul(bytes)) {
     throw new Error(
-      `${verb}: ${path} is a binary file (NUL byte in the first 8000). \`read\` and \`edit\` are ` +
-        `text-only — a lossy decode would corrupt it on write. To LOOK at an image, return ` +
-        `attach(${
+      `${verb}: ${path} is a binary file (NUL byte in the first 8000). \`edit\` is text-only — a ` +
+        `lossy decode would corrupt it on write. To LOOK at an image, return read(${
           JSON.stringify(path)
         }); to change one, use sh(...) with a tool that understands it.`,
     );
   }
-  // `ignoreBOM` KEEPS a byte-order mark in the text: the default strips it, and `edit` then wrote the file
-  // back without one. FATAL for `edit` only: it writes the WHOLE file back, so a lossy decode rewrote
-  // bytes on lines nobody touched (a Latin-1 0xE9 became EF BF BD, measured). `read` only looks.
+  // `ignoreBOM` KEEPS a byte-order mark in the text, as above. FATAL, because `edit` writes the whole file
+  // back: a lossy decode rewrote bytes on lines nobody touched (a Latin-1 0xE9 became EF BF BD, measured).
   try {
-    return new TextDecoder("utf-8", { fatal: verb === "edit", ignoreBOM: true }).decode(bytes);
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch {
     throw new Error(
       `${verb}: ${path} is not UTF-8 text, and \`edit\` writes the whole file back — a lossy decode ` +
-        `would rewrite bytes you did not touch. Use sh(...) with a tool that knows the encoding ` +
-        `(iconv, sed), or read it with {numbers: false} to look.`,
+        `would rewrite bytes you did not touch. Convert it with sh(...) and a tool that knows the ` +
+        `encoding (iconv, sed), and edit that.`,
     );
   }
 }
@@ -50,7 +100,7 @@ async function textOf(path: string, verb: string): Promise<string> {
  * boundary, so `read("link.txt")` returned 70 bytes from outside it and `edit` rewrote the file there
  * (2026-09-25). Asking the permission API about the resolved path is the check the runtime skips, and it
  * needs no copy of the grant list: the grants ARE the scope. A link that stays inside is still followed.
- * `attach()` does the same by reading the real path (`./attach.ts`).
+ * `read()` does the same by resolving the real path before it reads the bytes (`./attachment.ts`).
  *
  * Agent code calling `Deno.readFile` itself is not covered and cannot be from here (docs/loom-design.md §8).
  */
@@ -90,6 +140,48 @@ export function onlyOptions(verb: string, opts: object, allowed: string[]): void
     `${verb}() has no ${extra.map(q).join(", ")} option — it takes ${names}.`,
   );
 }
+/**
+ * What the RESULT says about parameters that could not apply — or undefined when none were passed.
+ *
+ * `from`, `to` and `numbers` address LINES, and a file that is not text has none. The contract is IGNORED
+ * rather than refused: an agent should not fail for passing a parameter that does not apply, and a refusal
+ * would make it pay a turn to learn what the result can say for free. Said ONCE, on the Attachment's
+ * `note`, which `encode()` (./value.ts) puts in the text part just before the file.
+ */
+function ignoredNote(
+  path: string,
+  opts: { from?: number; to?: number; numbers?: boolean },
+): string | undefined {
+  const asked = (["from", "to", "numbers"] as const).filter((k) => opts[k] !== undefined);
+  if (asked.length === 0) return undefined;
+  return `read(${JSON.stringify(path)}): ${asked.join(", ")} ${
+    asked.length === 1 ? "applies" : "apply"
+  } to a text file only — ignored for this one.`;
+}
+
+/**
+ * The one sentence for a path this process could not read at all — missing, a directory, or outside the
+ * grant — naming the path AS THE CALLER WROTE IT, since that is the string it has to fix.
+ *
+ * The scope refusal arrives here as well and keeps its own words ("resolves to …, which is outside your
+ * read scope"), so the whole cause is carried through rather than replaced; only its final period is
+ * dropped, so the sentence does not end twice.
+ */
+function cannotRead(path: string, e: unknown): Error {
+  const why = (e instanceof Error ? e.message : String(e)).replace(/\.$/, "");
+  // AND THE CAUSE'S NAME SURVIVES. `read` used to propagate Deno's own error, so callers discriminate
+  // on `e.name` — `NotFound` for a file that is not there, `NotCapable` for one outside the grant — and a
+  // plain `Error` here would answer `Error` to every one of them. The message is ours; the identity is the
+  // runtime's.
+  const err = new Error(
+    `read(${JSON.stringify(path)}): cannot read that file — ${why}. Files are read with YOUR ` +
+      `permissions, so the path has to be inside your workdir or TMPDIR; write it there first if it ` +
+      `is not.`,
+  );
+  if (e instanceof Error && e.name) err.name = e.name;
+  return err;
+}
+
 // A verb rather than a recipe because of what the recipe cost: measured across one session's 55 execs,
 // **34% re-implemented this exact function** — `(await Deno.readTextFile(f)).split("\n")`, a `seg(a,b)`
 // helper, `.map((l, i) => (a + i) + ": " + l)` — and re-implemented it per exec, because `const` does
@@ -99,11 +191,21 @@ export function onlyOptions(verb: string, opts: object, allowed: string[]): void
 //
 // 1-based and inclusive, like every editor and every compiler error. Out-of-range bounds clamp rather
 // than throw — asking for lines 1..500 of a 200-line file is a reasonable way to say "all of it".
+//
+// ONE VERB FOR ANY FILE (2026-10-18), which is why the return type branches. This verb was text-only and
+// REFUSED everything else, with a second verb `attach(path)` beside it for a picture or a document — and
+// the name of neither said which one a given path wanted, so the agent had to classify the bytes from a
+// file name before it could open them. The merge removes the choice: `read(a.ts)` returns lines,
+// `read(a.png)` returns an Attachment, and `attach` is not on the surface at all.
+//
+// `from`/`to`/`numbers` are IGNORED on a file that is not text, and `forceTxt` is the one direction of
+// knowledge the CALLER has and the bytes do not — so it is the one flag, and it is a refusal when it
+// cannot be honoured rather than a silent fallback.
 export async function read(
   path: string,
-  opts: { from?: number; to?: number; numbers?: boolean } = {},
-): Promise<string> {
-  onlyOptions("read", opts, ["from", "to", "numbers"]);
+  opts: { from?: number; to?: number; numbers?: boolean; forceTxt?: boolean } = {},
+): Promise<string | Attachment> {
+  onlyOptions("read", opts, ["from", "to", "numbers", "forceTxt"]);
   // A non-boolean is REFUSED rather than coerced, for the reason `onlyOptions` exists: `{numbers: "false"}`
   // is truthy, so guessing would number the lines of a payload someone is about to write to a file — the
   // silent-wrong case that cost a SWE-bench task above.
@@ -114,7 +216,49 @@ export async function read(
       }). Pass {numbers: false} for the text alone.`,
     );
   }
-  const lines = (await textOf(path, "read")).split("\n");
+  if (opts.forceTxt !== undefined && typeof opts.forceTxt !== "boolean") {
+    throw new Error(
+      `read: forceTxt must be true or false, not ${typeof opts.forceTxt} (${
+        JSON.stringify(opts.forceTxt)
+      }). Pass {forceTxt: true} to insist on the text path.`,
+    );
+  }
+
+  // ONE read, in the process the sandbox applies to, and resolution and reading share a `try` because a
+  // missing file, a directory and a path outside the grant all belong in the same sentence — the one that
+  // names the path the caller asked for.
+  let abs: string;
+  let bytes: Uint8Array;
+  try {
+    abs = await realInScope(path, "read", "read");
+    bytes = await Deno.readFile(abs);
+  } catch (e) {
+    throw cannotRead(path, e);
+  }
+
+  // ONE size check, SHARED BY BOTH PATHS, and it runs BEFORE the branch: past the provider's limit the
+  // file is refused whether the answer would have been lines or an Attachment. Left on the attachment
+  // path alone, this verb would be an entrance for exactly what `attach` refused — a 20 MB workbook.
+  const past = pastLimits(bytes, childLimits(), abs);
+  if (past) throw new Error(`read(${JSON.stringify(path)}): ${past}.`);
+
+  const text = asText(bytes);
+  if (text === null) {
+    // Not text, so either the caller insisted on the text path and is told why it cannot have it, or the
+    // file itself is the answer.
+    if (opts.forceTxt) {
+      throw new Error(
+        `read(${
+          JSON.stringify(path)
+        }): forceTxt asked for the text path, and these bytes are not ` +
+          `UTF-8 text — ${describeUnsendable(bytes)}. Nothing was decoded. Omit forceTxt and the ` +
+          `bytes decide, or convert the file with sh(...) and read the result.`,
+      );
+    }
+    return attachmentFor("read", path, abs, bytes, ignoredNote(path, opts));
+  }
+
+  const lines = text.split("\n");
   const from = Math.max(1, opts.from ?? 1);
   const to = Math.min(lines.length, opts.to ?? lines.length);
   const part = lines.slice(from - 1, to);

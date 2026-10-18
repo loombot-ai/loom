@@ -109,7 +109,7 @@ function jsonOf(text: string): unknown {
  * The `returns:` line on every MCP tool's help. The precedence trap is HERE, on the verb, because a model
  * writes it the natural way: `await x.getPhoto().files` reads `.files` off the PROMISE — `undefined`.
  */
-const TOOL_RETURNS = "{ text, files, data? } — files: local paths (attach() one to look at it); " +
+const TOOL_RETURNS = "{ text, files, data? } — files: local paths (read() one to look at it); " +
   "data: the result as structure, if it has any — the server's structuredContent, else its text parsed " +
   "when that text is JSON (text stays the string either way). Read a field as (await workers.<name>.<tool>(args)).files[0] — " +
   "without the parentheses, .files is read off the PROMISE.";
@@ -218,19 +218,19 @@ export class McpConnection {
    *     image           → `files`: base64 bytes saved to scratch
    *     resource        → `files`: an EMBEDDED resource's blob (or text) saved to scratch
    *     resource_link   → `files`: a `file://` link from a LOCAL server, as its path — passed through even
-   *                       outside the read roots, where attach() throws at the call site naming it
+   *                       outside the read roots, where read() throws at the call site naming it
    *                     → `text`: any other link, and a `file://` one from a REMOTE server, which names
    *                       a path on someone else's filesystem
    *     structuredContent → `data`, so the agent never JSON.parses `text` for it; with none, a JSON
    *                       text is parsed into `data` too (`jsonOf`), and `text` stays the string
    *
    * **Files are NAMED, never attached** (Xiaohu, 2026-09-25): entering a model's context is a deliberate
-   * act, and a path is worth more than an attachment — it can be `attach()`ed, handed to a child, put in
-   * a reply as `![](path)`, or ignored. So `return attach((await workers.photos.getPhoto({ id })).files[0])`
+   * act, and a path is worth more than an attachment — it can be `read()`, handed to a child, put in
+   * a reply as `![](path)`, or ignored. So `return await read((await workers.photos.getPhoto({ id })).files[0])`
    * is one turn, where the sentence this replaced ("saved to PATH", and how to look at it) cost one.
    *
    * Scratch is the run's temp dir rather than the workdir: the bytes are not the agent's material, and
-   * every repl is granted that directory, so `attach()` accepts them. Before any of this an image block
+   * every repl is granted that directory, so `read()` accepts them. Before any of this an image block
    * was silently DROPPED, which read exactly like a tool that did nothing — so a block this cannot keep
    * says so in `text` instead.
    */
@@ -305,7 +305,7 @@ export class McpConnection {
   #save(tool: string, bytes: Uint8Array, mimeType?: string, uri?: string): string | null {
     if (!this.#tmpDir) return null;
     // The link's own extension when it has one (`report.pdf`), else the MIME subtype. Cosmetic either
-    // way: attach() decides the type from the BYTES.
+    // way: read() decides the type from the BYTES.
     const fromUri = uri?.match(/\.([A-Za-z0-9]{1,8})$/)?.[1];
     const ext = fromUri ?? (mimeType ?? "application/octet-stream").split("/")[1]?.split("+")[0] ??
       "bin";

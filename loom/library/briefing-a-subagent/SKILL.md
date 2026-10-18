@@ -63,7 +63,7 @@ one most often left out. Every number you hand over is a probe the sub-agent doe
 more importantly it is a claim it can _falsify_ — which is how you find out you were wrong. State them
 as measurements with their method, not as conclusions. When what you measured is a PICTURE — the mockup,
 the broken render — hand it over rather than describing it: a task is a list,
-`startWorker.agent(name, dir, [brief, attach("shot.png")])`, and the child sees it in its first request.
+`startWorker.agent(name, dir, [brief, await read("shot.png")])`, and the child sees it in its first request.
 
 **2. The traps you already hit.** Verbatim, with the symptom. Mine, from one session: `deno task test`
 writes its summary to **stderr**, so `| grep` on stdout returns nothing silently — I lost four runs to

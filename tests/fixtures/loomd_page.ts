@@ -860,7 +860,7 @@ export function renderMd(md: string, opts?: Parameters<typeof runPage>[0]): El {
 
 /**
  * CODE SPANS OF ANY BACKTICK RUN, CommonMark 6.1. Reported by Xiaohu 2026-09-25: a reply holding
- * `` `x ${attach(p)}` `` -- a DOUBLE-backtick span whose content starts and ends with a backtick -- rendered
+ * `` `x ${await read(p)}` `` -- a DOUBLE-backtick span whose content starts and ends with a backtick -- rendered
  * as fragments. Phase 1 knew only single-backtick spans (a backtick, non-backticks, a backtick), so the
  * first match was the two inner backticks around a SPACE, and the rest fell apart.
  *

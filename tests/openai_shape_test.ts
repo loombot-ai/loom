@@ -13,7 +13,7 @@ import { js, run } from "./rollout_fixtures.ts";
 Deno.test("openai: a block-array user message becomes text + image_url parts", () => {
   // An exec's output and a handoff both carry `ContentBlock[]`, not a string. loom's image block is
   // `{type:"image", media_type, data}`; OpenAI wants a data URI under `image_url`, so the raw block is
-  // rejected outright — and a returned `attach()` is the whole vision path.
+  // rejected outright — and a returned `read()` Attachment is the whole vision path.
   const out = toMessages([
     {
       role: "user",
@@ -71,7 +71,7 @@ Deno.test("openai: tool_calls pass through UNTOUCHED — agent.ts already builds
 });
 
 Deno.test("openai: an image in a TOOL result rides in the tool message, not relocated", () => {
-  // A returned `attach()` comes back with its own call, so a tool result can carry an image. It stays
+  // A returned `read()` Attachment comes back with its own call, so a tool result can carry an image. It stays
   // there. A branch used to move it into a following user message for `api.openai.com`, whose `tool`
   // role takes text parts only — deleted, because the two paths loom runs (vLLM, measured; Bedrock, by
   // construction) both accept it natively, and the OpenAI restriction was never exercised live. Without

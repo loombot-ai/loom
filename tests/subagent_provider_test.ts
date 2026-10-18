@@ -219,13 +219,18 @@ Deno.test("a GRANDCHILD inherits its PARENT's provider, not the root's", async (
 
 Deno.test("a child's ATTACHMENT limits are its own provider's, not the root's", async () => {
   // B takes documents of at most 10 bytes; the root's (Bedrock's, 4.5 MB) would take this one.
+  //
+  // The probe is `read` of a .txt since 2026-10-18 (the verb that merged `attach` in), and the refusal
+  // it meets is the ONE size check that runs BEFORE read decides text from Attachment — so this pins
+  // the child's limits for a file that would have come back as LINES, which is exactly the half the
+  // merge could have lost.
   const tight: AttachmentLimits = {
     ...TEST_LIMITS,
     provider: "TightB",
     document: { bytes: 10, perRequest: 5 },
   };
   const probe =
-    "try { return ['ATTACHED', attach('note.txt')]; } catch (e) { return 'REFUSED ' + e.message; }";
+    "try { return ['ATTACHED', await read('note.txt')]; } catch (e) { return 'REFUSED ' + e.message; }";
   const a = new Fake("A", {
     [ROOT]: [
       js(probe.replace("note.txt", "sub/note.txt")),
