@@ -34,6 +34,7 @@ import {
   refreshPanel,
   saveDraft,
   setDrawer,
+  setHere,
   setPanelTimer,
   setPanelTurn,
   syncBarSpace,
@@ -151,7 +152,12 @@ function drawTabs(apps) {
     // so the version in the strip moving is the signal that what this frame is showing is stale. Left to a
     // reload it would be the human who noticed, and only if they thought to press it.
     openedVersion = live[openedApp].version;
-    appFrame.src = appUrl(openedApp) + "?v=" + openedVersion;
+    // AN APP IS THE MACHINE OWN DOCUMENT, so the frame is given it the way any other machine bytes are
+    // (platform.assetUrl): through the relay they are fetched down the tunnel and the frame loads the
+    // blob. A frame cannot be routed anywhere else - fetch never sees an iframe src.
+    platform.assetUrl(appUrl(openedApp) + "?v=" + openedVersion).then(function (u) {
+      appFrame.src = u;
+    });
   }
   // THE REVEAL: an app that pushed with the reveal flag set is MOUNTED here, whether or not this browser
   // ever clicked its tab. "The human asked to see this" is something only the APP knows -- loomd cannot
@@ -414,7 +420,11 @@ async function openApp(id) {
   //
   // NO LEAVING NOTE either: the app is not being left. What unloads is the frame that walked off -- the
   // app's own sub-page, which reconnects as the entry page, or a document with no socket in it at all.
-  if (!same || !home) appFrame.src = appUrl(name);
+  if (!same || !home) {
+    platform.assetUrl(appUrl(name)).then(function (u) {
+      appFrame.src = u;
+    });
+  }
   // WHERE THE READER IS, TAKEN BEFORE THE LOG GOES BEHIND THE PANEL: on a phone this is the last moment
   // at which the log has a scroll position at all. foldApp is the other end of it.
   logHideRemember();
@@ -623,10 +633,19 @@ let cardSig = "";
 // One place the socket is built, because reconnecting has to wire the SAME handlers — a reconnect that
 // forgot onmessage would leave a page that is connected and never updates, which is worse than dead.
 function openSocket() {
-  const s = platform.openConversationSocket(base + "/ws");
-  s.onmessage = onFrame;
-  s.onclose = onClose;
-  s.onopen = onOpen;
+  const s = platform.openConversationSocket();
+  // EVERY HANDLER SPEAKS ONLY FOR THE SOCKET THE PAGE HOLDS: showing another session (or a retry)
+  // closes one exchange and opens another, and the one on its way out must not retry into a duplicate
+  // connection or draw a frame after the reader has moved on.
+  s.onmessage = (ev) => {
+    if (s === ws) onFrame(ev);
+  };
+  s.onclose = (e) => {
+    if (s === ws) onClose(e);
+  };
+  s.onopen = () => {
+    if (s === ws) onOpen();
+  };
   return s;
 }
 let ws = openSocket();
@@ -1063,7 +1082,7 @@ function onClose(e) {
   setTurnBusy(false);
   if (e && e.code === 4404) return deleted();
   status.textContent = "connecting…";
-  fetch(base + "/ws", { cache: "no-store" }).then(
+  platform.send(new URL(ws.url).pathname, { cache: "no-store" }).then(
     (r) => r.status === 404,
     () => false,
   ).then((gone) => gone ? deleted() : retry());
@@ -1182,7 +1201,13 @@ function drawChips() {
         el.className = "chip gone";
         el.title = c.name + " is gone: remove it and paste it again";
       };
-      img.src = uploadUrl(c.id);
+      // THE THUMBNAIL IS THE MACHINE OWN BYTES, so it is asked for the way every other machine path is
+      // (platform.assetUrl): on the machine the path itself answers, through the relay the bytes come down
+      // the tunnel and the element is handed a blob. The onerror above still means what it says - an
+      // upload the machine no longer has is a chip that is gone.
+      platform.assetUrl(uploadUrl(c.id)).then(function (u) {
+        img.src = u;
+      });
       el.appendChild(img);
     } else {
       var k = document.createElement("span");
@@ -1221,7 +1246,10 @@ function attachOne(file) {
   }
   uploading++;
   // The name travels percent-encoded: a header is bytes, and a filename with an accent would make fetch throw.
-  fetch(uploadUrl(), {
+  // THE UPLOAD IS A POST, so it cannot be a navigation and the browser cannot be sent on it: it goes
+  // through the platform, which is a plain fetch on the machine and a request inside the tunnel through
+  // the relay (platform.machineFetch).
+  platform.machineFetch(uploadUrl(), {
     method: "POST",
     body: file,
     headers: { "x-loom-name": encodeURIComponent(name) },
@@ -1416,4 +1444,39 @@ setPanelTurn({
     if (onPhone()) setDrawer(false);
     else inp.focus();
   },
+});
+
+/**
+ * SHOWING ANOTHER SESSION WITHOUT RELOADING THE PAGE (2026-10-18).
+ *
+ * THE ADDRESS IS THE PLATFORM OWN AND THE VIEW IS THIS PAGE OWN. The platform puts the new address in
+ * the bar and says which session it now watches (loom:session, platform.tunnel.js); what showing it MEANS
+ * lives here: the socket EXCHANGE is reopened for the new session, the transcript is drawn again from the
+ * snapshot that exchange sends, and the panel is painted with the new id.
+ *
+ * THE TUNNEL SOCKET IS NOT TOUCHED, and that is the point rather than a note: the peer link is ONE
+ * connection, and a request, a picture and this exchange are all STREAMS inside it (relay/peer_http.ts).
+ * A reload would take the link down and dial again - the re-entrancy this client spent a night removing.
+ *
+ * AND THE TRANSCRIPT IS REBUILT FROM NOTHING ON PURPOSE: sigs is what the state handler diffs against, so
+ * emptying it with the log makes the new session a fresh draw rather than a patch of the old one. Keeping
+ * nodes is for updates WITHIN a session; across two of them there is nothing to keep.
+ */
+function showSession(id) {
+  if (id === "" || id === HERE) return;
+  setHere(id);
+  CHIPS = "loom.chips." + id;
+  refreshPanel(id);
+  log.textContent = "";
+  sigs.length = 0;
+  status.textContent = "connecting…";
+  backoff = 1000;
+  try {
+    ws.close();
+  } catch { /* already closed */ }
+  ws = openSocket();
+}
+
+globalThis.addEventListener("loom:session", function (ev) {
+  showSession(String((ev.detail && ev.detail.id) || ""));
 });

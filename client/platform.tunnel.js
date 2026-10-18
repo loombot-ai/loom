@@ -81,6 +81,11 @@ function deviceHeld() {
 }
 
 let client = null;
+
+// THE CREDENTIAL A RENEWAL HAS ALREADY BEEN ASKED FOR, and whether the ticker is running: re-dialling
+// (after a renewal) must not start a second loop against the same client.
+let renewedFor = "";
+let tickerOn = false;
 let carried = null;
 const waiting = [];
 
@@ -155,6 +160,11 @@ export async function renew() {
       fetch: globalThis.fetch.bind(globalThis),
     });
     writeCredential(safeStore(), next);
+    // AND THE KEY THE NEXT DIAL READS. `writeCredential` writes the credential record and the device
+    // pointer; `leaseHeld` - what `startRemote` hands the client - reads THIS key, and only the exchange
+    // that spends a ticket wrote it. A renewal that left it alone would dial again with the dead token and
+    // be refused all over again (found 2026-10-18 by asking the live page what it held).
+    safeStore().setItem(LEASE_KEY, next.lease);
     return { ok: true };
   } catch (e) {
     clearCredential(safeStore(), device);
@@ -224,6 +234,11 @@ export function startRemote() {
   if (client !== null) return;
   const ticket = ticketFromSearch(location.search);
   const lease = leaseHeld();
+  // THE PARSED CREDENTIAL, NOT THE RAW TOKEN: `needsRenewal` reads `credential.exp`, and a string has no
+  // `exp` - so `needsRenewal(<token>, now)` is `NaN <= RENEW_BEFORE_MS`, FALSE for a lease that expired an
+  // hour ago. That is the bug a probe on the live page found (2026-10-18: refusals with the lease past its
+  // time, and this gate false on every tick).
+  const held = deviceHeld() === "" ? null : readCredential(safeStore(), deviceHeld());
   try {
     globalThis.__sr = {
       search: String(location.search),
@@ -254,14 +269,60 @@ export function startRemote() {
       try {
         globalThis.__peer = { phase: status && status.phase, why: status && status.why };
       } catch { /* a page that cannot write a global is not a page that must fail */ }
+
+      // KEPT FOR A NAMED CRITERION (2026-10-18): "a handshake the relay refuses because the lease is past
+      // its time makes the page renew itself once and come back". It is the operands of the gate below,
+      // written where a person can read them from the live page (the tree does this with __peer and __sr).
+      // IT EARNS ITS LINES: the two bugs this hunt found were both invisible without it. `needsRenewal` was
+      // handed the RAW TOKEN, which has no `exp` - so the gate read `NaN <= 2min`, false for a lease an hour
+      // past its time, and the branch never ran. Neither a NaN nor an empty read throws.
+      try {
+        globalThis.__renewProbe = {
+          phase: status && status.phase,
+          leaseHeld: lease !== "",
+          heldParsed: held !== null,
+          needs: held !== null && needsRenewal(held, Date.now()),
+          already: renewedFor === lease,
+        };
+      } catch { /* probe only */ }
       if (status && status.phase === "ready") announce({ ok: true });
       else if (status && status.phase === "stopped") {
         announce({ ok: false, why: "the link to that machine dropped" });
+      } else if (
+        // NOT `why !== null`: a REFUSED HANDSHAKE is reported as another dial in flight (`phase: dialing`,
+        // `why: null` between attempts - measured 2026-10-18, 5 refusals with the lease 104s past its time
+        // and not one renewal), so the failure this page must act on is not in the status stream at all.
+        // What IS readable is local and stable: the credential it holds is past its time, and the link is
+        // not up. The first tick is a second after connect(), so the doomed handshake still goes out and is
+        // still refused - and then this asks for a new lease, once, and dials again with it.
+        status && status.phase !== "ready" && lease !== "" &&
+        held !== null && needsRenewal(held, Date.now()) && renewedFor !== lease
+      ) {
+        // A HANDSHAKE THE RELAY REFUSED BECAUSE THE LEASE IS PAST ITS TIME. The relay answers NOT_ENTITLED
+        // before the 101 (relay/index.ts), and a browser reports only a failed handshake - never the
+        // reason - so the page reads ITS OWN credential, which it can: needsRenewal is the same test the
+        // relay is making. Renewing is the one thing that fixes it, and it is asked ONCE PER CREDENTIAL: a
+        // renewal that fails is a settled failure a person has to act on, not a reason to keep knocking
+        // with the same dead lease. Measured 2026-10-18: this page retried a refused lease every 30s
+        // forever, said nothing, and left a person looking at a page that would never load.
+        renewedFor = lease;
+        void renew().then(function (r) {
+          if (r.ok === true) {
+            client = null;
+            startRemote();
+            return;
+          }
+          announce({ ok: false, why: r.why });
+          if (client !== null && typeof client.stop === "function") client.stop();
+        });
       }
     },
   });
   client.connect();
-  setTimeout(tick, TICK_MS);
+  if (!tickerOn) {
+    tickerOn = true;
+    setTimeout(tick, TICK_MS);
+  }
 }
 
 function tick() {
@@ -412,7 +473,7 @@ export function machineName() {
  */
 let carriedSocket = null;
 
-export function openConversationSocket(path) {
+export function openConversationSocket() {
   if (carriedSocket === null) {
     carriedSocket = tunnelWebSocket({
       request: (req) =>
@@ -440,5 +501,96 @@ export function openConversationSocket(path) {
   // sake and is never dialled - and the scheme follows the page for the reason platform.js gives
   // (a ws:// socket from an https:// page is blocked as mixed content).
   const scheme = location.protocol === "https:" ? "wss://" : "ws://";
-  return new carriedSocket(scheme + location.host + path);
+  // WHICH PATH THE MACHINE HAS IS THIS HOME OWN ANSWER. At /s/<id> the machine path is /a/<id>/ws; at
+  // /client/ it is the CLIENT own socket, /client/ws - the path loomd answers at the same address the
+  // relay admitted on the lease (one path at two layers, loomd/routes.ts CLIENT_WS).
+  const session = /^\/s\/([^/]+)\/?$/.exec(location.pathname);
+  const target = session === null ? "/client/ws" : "/a/" + session[1] + "/ws";
+  return new carriedSocket(scheme + location.host + target);
+}
+
+/**
+ * WHERE A PICTURE IN THE TRANSCRIPT IS FETCHED FROM, OVER THE TUNNEL.
+ *
+ * THE RENDERER BUILDS ITS PATHS FROM THE PAGE OWN MOUNT (markdown.js `base`), and on this home that
+ * mount is the RELAY address: a picture the machine has at `/a/<id>/shown/<hash>` is therefore spelled
+ * `/s/<id>/shown/<hash>` here, an address this edge does not have. So the prefix is put back to what the
+ * machine calls it - the same one-path-two-layers rule `openConversationSocket` follows - and the BYTES
+ * come down the tunnel as a blob, because a browser loading an <img> cannot be routed anywhere else.
+ *
+ * THIS IS THE ONE PLACE THAT KNOWS WHICH PATHS BELONG TO THE MACHINE (the caller asks for a picture and
+ * never asks which home it is in): a path under this page own mount becomes the machine path, and
+ * anything else is asked for as it stands.
+ */
+export function assetUrl(path) {
+  const asked = machinePath(path);
+  return send(asked, { cache: "no-store" }).then(function (res) {
+    if (!res || !res.ok) return path;
+    return res.blob().then(function (blob) {
+      return URL.createObjectURL(blob);
+    });
+  }, function () {
+    return path;
+  });
+}
+
+/**
+ * WHERE A SESSION IS ADDRESSED HERE: the RELAY address. /a/<id> names nothing on this edge - its root
+ * serves the client document and a session is that same document at another address - and the machine is
+ * asked /a/<id> once the request is inside the tunnel (one path at two layers, as everywhere else).
+ */
+export function sessionAddress(id) {
+  return "/s/" + encodeURIComponent(id);
+}
+
+/**
+ * THE CLICK ON A SESSION ROW, TAKEN HERE RATHER THAN BY THE BROWSER.
+ *
+ * A ROW IS A REAL LINK (panel.js) and a real link NAVIGATES - which would take this page down and dial
+ * the peer link again, the exact re-entrancy this client spent a night removing. So this home takes the
+ * click: the address goes into the bar with pushState (a refresh comes back to the same session), and the
+ * page is told which session it now watches (loom:session). THE VIEW IS THE PAGE OWN, THE ADDRESS AND THE
+ * CLICK ARE THIS HOME OWN.
+ *
+ * THE MACHINE HOME NEEDS NONE OF THIS: there a session IS an address loomd serves, so the browser
+ * cheaply does the right thing and a reload is how a person changes session (platform.js).
+ */
+function takeSessionClicks() {
+  document.addEventListener("click", function (ev) {
+    const a = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
+    if (a === null || a.target === "_blank") return;
+    const url = new URL(a.getAttribute("href"), location.href);
+    if (url.origin !== location.origin) return;
+    const found = /^\/s\/([^/]+)$/.exec(url.pathname);
+    if (found === null) return;
+    ev.preventDefault();
+    history.pushState({ session: found[1] }, "", url.pathname);
+    globalThis.dispatchEvent(
+      new CustomEvent("loom:session", {
+        detail: { id: decodeURIComponent(found[1]) },
+      }),
+    );
+  });
+}
+if (typeof document !== "undefined" && document.addEventListener) takeSessionClicks();
+
+/**
+ * THE PATH A MACHINE KNOWS FOR SOMETHING THIS PAGE NAMES.
+ *
+ * THE PAGE ADDRESSES THE MACHINE THROUGH ITS OWN MOUNT (`base`), and on this home that mount is the
+ * RELAY address: a picture the machine has at /a/<id>/shown/<hash>, an upload it takes at
+ * /a/<id>/upload and an app it serves at /a/<id>/app/<name>/ are all spelled /s/<id>/... here. This puts
+ * the prefix back, and it is THE ONE PLACE that knows which paths belong to the machine.
+ */
+function machinePath(path) {
+  const mine = /^\/s\/([^/]+)/.exec(location.pathname);
+  if (mine === null || path.indexOf("/s/" + mine[1]) !== 0) return path;
+  return "/a/" + mine[1] + path.slice(("/s/" + mine[1]).length);
+}
+
+/**
+ * A REQUEST THE MACHINE ANSWERS, SENT BY THE PAGE: over this edge it has to ride the tunnel.
+ */
+export function machineFetch(url, init) {
+  return send(machinePath(url), init);
 }

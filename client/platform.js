@@ -130,7 +130,42 @@ export function machineName() {
  * THROUGH the peer tunnel, because the relay is not the machine. That is the whole of the difference - the
  * page keeps one call and never asks which build it is in.
  */
-export function openConversationSocket(path) {
+export function openConversationSocket() {
   const scheme = location.protocol === "https:" ? "wss://" : "ws://";
-  return new WebSocket(scheme + location.host + path);
+  // THE ADDRESS IS THIS PAGE OWN, DERIVED BY THE SAME RULE panel.js BASE STATES (this file cannot import
+  // it - panel.js imports THIS one and the client has no cycle): the path with a trailing slash taken off.
+  const p = location.pathname;
+  const base = p.endsWith("/") ? p.slice(0, -1) : p;
+  return new WebSocket(scheme + location.host + base + "/ws");
+}
+
+/**
+ * WHERE A PICTURE IN THE TRANSCRIPT IS FETCHED FROM.
+ *
+ * ON THIS HOME THERE IS NOTHING TO DO: the page and the data are the same server, so the path the
+ * renderer builds is one loomd already serves (the same reason `send` here is plain `fetch`). The edge
+ * answers the other half (platform.tunnel.js), where that path names a machine the relay is not.
+ */
+export function assetUrl(path) {
+  return Promise.resolve(path);
+}
+
+/**
+ * WHERE A SESSION IS ADDRESSED ON THIS HOME: the machine own page. A row links here, and a browser sent
+ * here gets the page loomd serves for that session - which is why this home needs no click handling at
+ * all (the edge answers /s/<id> and takes the click itself; platform.tunnel.js).
+ */
+export function sessionAddress(id) {
+  return "/a/" + encodeURIComponent(id);
+}
+
+/**
+ * A REQUEST THE MACHINE ANSWERS, SENT BY THE PAGE (an upload, today).
+ *
+ * ON THIS HOME IT IS A PLAIN fetch: the page and the data are one server, and every path the page builds
+ * is one loomd serves. The edge answers the other half - there the request has to ride the tunnel
+ * (platform.tunnel.js machineFetch), because a POST cannot be a navigation the browser is sent on.
+ */
+export function machineFetch(url, init) {
+  return fetch(url, init);
 }
