@@ -256,7 +256,7 @@ Deno.test("account: a renewal lands in this WORKDIR's own lease file, and a fres
 });
 // DELETED 2026-10-18 (card t20261018-222852-14a1): "two stacks in one HOME, one lease slot per workdir"
 // pinned two credentials SITTING SIDE BY SIDE in `~/.loom/accounts`. A workdir holds ONE credential file now
-// (`<scope>/.llom/account.json`), so the two cannot coexist and the test's premise is gone - not its subject:
+// (`<scope>/.loom/account.json`), so the two cannot coexist and the test's premise is gone - not its subject:
 // the one-slot lease consequence it also pinned is asserted in tests/loomd_account_panel_test.ts.
 
 // DELETED 2026-10-18 (card t20261018-222852-14a1): "a dev sign-in and renewal leave the prod credential
