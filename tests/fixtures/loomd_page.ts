@@ -609,6 +609,26 @@ export function runPage(
     addEventListener: (type: string, fn: (e: unknown) => void) =>
       void parentListeners.push([type, fn]),
   };
+
+  /**
+   * THE PAGE'S ADDRESS, as the page reads it: handed in as `location`, and the base a fake socket resolves
+   * its own URL against (FakeWS, below).
+   *
+   * THE FIELDS THE PAGE ACTUALLY READS (2026-10-18). It reads eight: pathname, href, host, origin, and the
+   * three that were missing here - `protocol` (the scheme `openConversationSocket` builds its URL from),
+   * `search`, and `replace`. The old four were enough while the page's mount was a load-time CONSTANT; now
+   * that the mount is read off `location`, a fake that is missing a field fails somewhere unrelated to the
+   * test's subject - which is what a SOCKET missing one did too (`FakeWS.url`, below).
+   */
+  const fakeloc = {
+    pathname: opts.path ?? "/a/" + (opts.here ?? "x"),
+    href: "http://localhost" + (opts.path ?? "/a/" + (opts.here ?? "x")),
+    search: "",
+    protocol: "http:",
+    replace: () => {},
+    host: "127.0.0.1:1",
+    origin: "http://127.0.0.1:1",
+  };
   let sock: Sockish & {
     onclose?: (e: { code: number }) => void;
     onopen?: () => void;
@@ -617,10 +637,29 @@ export function runPage(
   class FakeWS {
     static OPEN = 1;
     readyState = 1;
+    /**
+     * THE URL A REAL SOCKET CARRIES, RESOLVED AND ABSOLUTE -- AND THE PAGE READS IT BACK. A browser's
+     * `new WebSocket(x)` puts the resolved ws/wss URL on the object, and this page asks its own socket
+     * path of it: `new URL(ws.url).pathname` is the path a closed socket GETs before retrying
+     * (`onClose`, conversation.js), which is the one spelling that is right on BOTH homes -- the machine
+     * builds `scheme + location.host + path` (platform.js) and the relay's client puts the machine's own
+     * prefix back (`machinePath`, platform.tunnel.js: "THE URL IS ABSOLUTE AND IT CARRIES THE PAGE OWN
+     * NAME").
+     *
+     * DISCARDED IT IS NOT A MISSING COURTESY: the read throws `Invalid URL: 'undefined'` from inside the
+     * page's own onclose, so the failure names a socket's URL rather than anything the test was about.
+     */
+    url: string;
     onmessage?: (e: { data: string }) => void;
     onclose?: (e: { code: number }) => void;
     onopen?: () => void;
-    constructor(_url: string) {
+    constructor(url: string) {
+      // RESOLVED THE WAY A BROWSER RESOLVES IT: `new WebSocket("/a/x/ws")` is legal and lands on
+      // `ws://<host>/a/x/ws`, so a path is resolved against this page's own address and an absolute URL
+      // is kept as it is.
+      this.url =
+        new URL(url, (fakeloc.protocol === "https:" ? "wss:" : "ws:") + "//" + fakeloc.host)
+          .href;
       sock = this;
       built++;
     }
@@ -717,20 +756,7 @@ export function runPage(
     pageBody(),
   )(
     doc,
-    {
-      // THE FIELDS THE PAGE ACTUALLY READS (2026-10-18). It reads eight: pathname, href, host, origin,
-      // and the three that were missing here - `protocol` (a URL built without it throws
-      // `Invalid URL: 'undefined'` from a socket's onclose), `search`, and `replace`. The old four were
-      // enough while the page's mount was a load-time CONSTANT; now that the mount is read off
-      // `location`, a fake that is missing a field fails somewhere unrelated to the test's subject.
-      pathname: opts.path ?? "/a/" + (opts.here ?? "x"),
-      href: "http://localhost" + (opts.path ?? "/a/" + (opts.here ?? "x")),
-      search: "",
-      protocol: "http:",
-      replace: () => {},
-      host: "127.0.0.1:1",
-      origin: "http://127.0.0.1:1",
-    },
+    fakeloc,
     FakeWS,
     (type: string, fn: (e: unknown) => void) => void winListeners.push([type, fn]),
     opts.innerHeight ?? 800,

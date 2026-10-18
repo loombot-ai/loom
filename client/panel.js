@@ -3305,7 +3305,16 @@ const p = (typeof location !== "undefined" && location && location.pathname) || 
  */
 export function contentBase() {
   const now = location.pathname;
-  return now.endsWith("/") && now !== "/" ? now.slice(0, -1) : now;
+  // A PAGE AT "/" IS MOUNTED AT NOTHING, which is why the trailing slash comes off with NO exception:
+  // `"/" + "/a/<id>"` is `//a/<id>`, and a browser reads a leading `//` as a HOST -- the picker's own
+  // move to the session it just made (`pages/home.js`) would go to `http://a/<id>` instead of to the
+  // session, which is not a URL bug a test can notice and a person cannot see.
+  //
+  // IT IS THE RULE THE LOAD-TIME `base` ALREADY HAD -- `const base = p.endsWith("/") ? p.slice(0, -1) : p`,
+  // with `p` = `location.pathname` or "" -- so "/" was "" then and this is a function of the same
+  // location now. The `now !== "/"` this was born with (2026-10-18) answered a question nobody asked,
+  // and it answered it the other way: it left the root page mounted at "/".
+  return now.endsWith("/") ? now.slice(0, -1) : now;
 }
 /**
  * THE PAGE'S OWN PATH, with the edge's device prefix taken off when there is one.
