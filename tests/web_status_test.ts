@@ -519,6 +519,12 @@ Deno.test("web: a pasted image is a chip with a thumbnail, rides the send, and s
   assertEquals(p.uploads, ["shot.png"], "uploaded AT THE PASTE");
   assertEquals(p.nodes.chips.children.length, 1);
   assertEquals(p.nodes.chips.hidden, false);
+  // A SNAPSHOT IS DRAWN ASYNCHRONOUSLY (2026-10-18): the picture's address comes from the route,
+  // which takes a fetch and a blob - so the src is empty for a turn or two after the chip exists.
+  // Waiting on the CONDITION rather than a number of turns: the chain's length is not this test's to know.
+  for (let i = 0; i < 50 && byTag(p.nodes.chips, "img")[0]?.src === ""; i++) {
+    await new Promise((r) => setTimeout(r, 0));
+  }
   const img = byTag(p.nodes.chips, "img")[0];
   assertEquals(
     img.src,
