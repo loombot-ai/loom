@@ -104,9 +104,14 @@ export function account() {
   return null;
 }
 /**
- * THIS HOME HAS NO ACCOUNT TO WRITE INTO THAT LINE, AND THAT IS NOT A STUB: `account()` answers null here
- * for the same reason (`platform.tunnel.js` has the other half). The empty body is the behaviour the page
- * had before the line could be filled at all, and it keeps the BUILD-TIME sentence - which is written by
- * this machine, for this machine - exactly as it was.
+ * NO MACHINE NAME, AND IT IS NOT A STUB: this page IS the machine, served by it to itself, and the
+ * sentence it carries is written by the same server that would answer `/apis/instance` - so it already
+ * names the account and needs no second sentence about where it is.
+ *
+ * THE PAGE THAT NEEDS THIS IS THE EDGE'S (`platform.tunnel.js`): its document is built ONCE for every
+ * machine, so the machine's name is the one thing only a request can add. This one answering `null` is
+ * also what keeps the panel's request count at zero, which `tests/loomd_provider_page_test.ts` counts.
  */
-export function fillAccountLine() {}
+export async function machineName() {
+  return null;
+}

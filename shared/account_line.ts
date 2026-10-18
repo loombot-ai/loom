@@ -40,6 +40,13 @@ export interface AccountView {
   readonly account?: string | undefined;
   /** Whether the relay is dialing right now -- the other half of "remote access" (`loomd/serve.ts`'s box). */
   readonly relayOn: boolean;
+  /**
+   * WHICH MACHINE THIS PAGE IS SHOWING, when the page's own server knows it. `loomd` serves its own pages
+   * and knows its own hostname, so the HOME page can carry this without a request. A page built ONCE for
+   * every machine (`tools/client_build.ts`) leaves it out and the client fills it in - so it is optional,
+   * and absent means the sentence keeps the shape it had before this field existed.
+   */
+  readonly machine?: string | undefined;
 }
 
 /** THE VIEW A CALLER THAT KNOWS NOTHING GETS, and what a one-argument `homePage` renders. */
@@ -80,9 +87,17 @@ export const ACCOUNT_SLOT = "\u0000account\u0000";
  * `account` IS A VALUE OUT OF A SIGNED LEASE AND IS FILTERED, not escaped - see `asAccount`. An account
  * that is not one renders as nothing rather than as markup.
  */
-export function boundLine(account: string | null, relayOn = true): string {
+export function boundLine(
+  account: string | null,
+  machine: string | null = null,
+  relayOn = true,
+): string {
   const who = account === null || account === "" ? "loom" : asAccount(account);
-  return '\u003cp class="provnote" id="acctline">bound to ' + who +
+  // THE MACHINE IS IN THE SENTENCE ONLY WHEN IT IS KNOWN. A client asks its machine for this (the
+  // `/apis/instance` route) and a page that has not asked yet, or is talking to a loomd that does not
+  // answer, still gets the account - the sentence is about the binding and the machine is a detail of it.
+  const on = machine === null || machine === "" ? "" : " on " + asMachine(machine);
+  return '\u003cp class="provnote" id="acctline">bound to ' + who + on +
     " \u00b7 remote access is " + (relayOn ? "on" : "off") + "\u003c/p>";
 }
 
@@ -102,7 +117,7 @@ export function accountBlock(view: AccountView | string, onRelay = false): strin
   // remote access that nothing keeps.
   // A PHONE GETS THE FACT AND NOT THE CONTROL. The sentence stays - it is how a person sees that remote
   // access is on - and the form does not, because nothing a phone can send would authorise it.
-  if (onRelay) return boundLine(view.account ?? null, view.relayOn);
+  if (onRelay) return boundLine(view.account ?? null, view.machine ?? null, view.relayOn);
   return [
     '<p class="provnote" id="acctline">bound to loom' +
     (view.account === undefined || view.account === "" ? "" : ": " + asAccount(view.account)) +
@@ -121,6 +136,20 @@ export function accountBlock(view: AccountView | string, onRelay = false): strin
  * account by later. Not one character of markup survives the filter, and the cap is there because a lease is
  * a statement somebody else signs and nothing promises how long its fields are.
  */
+/**
+ * A MACHINE NAME AS MARKUP, and it needs its OWN alphabet rather than the account's: a hostname may carry
+ * `-`, `_` and `.` (the account's filter drops `_`), and it may be a name with spaces in it, which this
+ * collapses rather than drops. THE CAP IS THE SAME 64 THE ACCOUNT SERVICE STORES IT AT (`flow.ts`
+ * truncates `name=` there), so the two ends cannot disagree about how long a name is.
+ *
+ * IT IS STILL FILTERED AND NOT ESCAPED: `Deno.hostname()` decides these bytes, but a lease field is a
+ * value out of a statement somebody else signed and nothing here trusts it as markup.
+ */
+function asMachine(machine: string): string {
+  return '\u003ccode class="inline">' + machine.replace(/[^A-Za-z0-9._@+ -]/g, "").slice(0, 64) +
+    "\u003c/code>";
+}
+
 function asAccount(account: string): string {
   return '<code class="inline">' + account.replace(/[^A-Za-z0-9._@+-]/g, "").slice(0, 64) +
     "</code>";

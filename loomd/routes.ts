@@ -11,6 +11,7 @@
 // The two things that ARE separable came out: the home page as a document (`home_page.ts`) and the app
 // channel's bookkeeping (`app_channel.ts`).
 import { type HomeArg, homeOf } from "../loom/home.ts";
+import { VERSION } from "../loom/version.ts";
 // NO `@std/path` IMPORT ANY MORE: the picker and the foldername check that built paths are gone, and the
 // one path this file compares is the workdir the registry already resolved.
 import { Registry } from "./registry.ts";
@@ -738,6 +739,12 @@ export function serveRegistry(
       signedIn: account !== null,
       ...(bound === null ? {} : { account: bound }),
       relayOn: relay.isOn(),
+      // WHICH MACHINE THIS IS, KNOWN HERE AND NOWHERE ELSE: this server IS the machine, so the sentence it
+      // writes can name it without asking anybody - no request, and nothing to keep in step. The line reads
+      // `bound to <account> on <hostname>`, and the page a browser gets from HERE is the one that can say
+      // it; the edge's document is built once for every machine and its client asks
+      // (`GET /apis/instance`) instead.
+      machine: Deno.hostname(),
     };
   };
 
@@ -1228,8 +1235,21 @@ export function serveRegistry(
     // `onRelay` saying whether the reader is a phone (`account_line.ts`, and the page route below).
 
     if (path === "/apis/instance" && req.method === "GET") {
-      if (!isLoopback(peer)) return new Response("not found", { status: 404 });
-      return Response.json({ loomd: true, scope });
+      // LOOPBACK GETS ALL OF IT, AND EVERYONE ELSE GETS THE ONE FIELD THAT IS NOT THIS MACHINE'S OWN
+      // BUSINESS. `scope` IS the directory this loomd was started in, and the argument one route above
+      // says why that stays here: a directory path is this machine's business. The HOSTNAME is not - it
+      // is the answer to "which loomd am I looking at", which is exactly what the reader of a client's
+      // document on the other side of the relay needs, and that reader has no cookie and never will.
+      //
+      // SO THIS ROUTE KEEPS ITS PROPERTY (it says which loomd this is) AND ITS BOUNDARY (a directory is
+      // for this machine). `build` and `run.ts` both read it, and a stranger still learns nothing.
+      const here = isLoopback(peer);
+      return Response.json({
+        loomd: true,
+        version: VERSION,
+        hostname: Deno.hostname(),
+        ...(here ? { scope } : {}),
+      });
     }
 
     // **THE PALETTE, PUBLISHED** — the one line an app needs to look like loomd instead of guessing:

@@ -3623,4 +3623,26 @@ startRemote();
  * has one to put there. So the page asks its platform and does not know the difference; the local hook does
  * nothing because loomd's own page has no account to name, and the edge's resolves the lease it is carrying.
  */
-platform.fillAccountLine();
+/**
+ * THE MACHINE'S NAME, ADDED WHERE THE ACCOUNT ALREADY IS. The server wrote that line (`account_line.ts`)
+ * and knows the account; the MACHINE is the half only the machine can answer, and `/apis/instance` is the
+ * route both of this page's homes can reach - directly here, through the tunnel on the edge.
+ *
+ * AS PLAIN TEXT, AND IN ITS OWN ELEMENT: a hostname is a value out of a machine and this page never lets
+ * a value become markup. `textContent` is why there is no escaping question here at all.
+ *
+ * BESIDE THE ACCOUNT AND NOT AT THE END, so the sentence keeps its shape: `bound to <account> on
+ * <machine> · remote access is on`. A page with no account (or a machine that does not answer) is
+ * unchanged, which is what `null` means.
+ */
+platform.machineName().then(function (name) {
+  if (name === null || name === "") return;
+  var line = document.getElementById("acctline");
+  if (line === null) return;
+  var who = line.querySelector("code");
+  if (who === null) return; // no account in the sentence: nothing to attach the machine to
+  var host = document.createElement("span");
+  host.className = "inline";
+  host.textContent = " on " + name;
+  who.after(host);
+});

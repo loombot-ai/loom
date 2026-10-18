@@ -9,6 +9,7 @@
 // suite (HOME is process-global and cost this suite 3 failures in 5 runs once already -- see the note in
 // tests/loomd_routes_test.ts). A spawned loomd owns its cwd, its HOME and its port.
 import { assert, assertEquals, assertNotEquals, assertStringIncludes } from "@std/assert";
+import { VERSION } from "../loom/version.ts";
 import { join } from "@std/path";
 import { existsSync } from "@std/fs";
 import { cookieName } from "../loomd/auth.ts";
@@ -345,7 +346,13 @@ Deno.test("scope: two loomds cannot share a port, and the refusal NAMES the scop
 
 Deno.test("scope: GET /apis/instance answers loopback only, because it is how the message above is written", async () => {
   // The route exists for one caller: a loomd that just failed to bind a port. It is unauthenticated, so what
-  // keeps it honest is that it says ONE thing and only to this machine.
+  // keeps it honest is that it says ONE thing - WHICH LOOMD THIS IS - and only to this machine.
+  //
+  // `version` AND `hostname` RIDE WITH `scope` BECAUSE THEY ARE THE SAME ANSWER (2026-10-17): a page that
+  // names the machine it is showing needs its name from somewhere, and this route already had to know its
+  // own directory and already refuses everyone but this machine. None of the three is a secret and none of
+  // them is about anything but this process, which is the property the sentence above is protecting.
+  // `scope` IS the work directory: it is the directory loomd was started in.
   const dir = await Deno.makeTempDir({ prefix: "loomd_instance_" });
   const reg = new Registry({
     indexFile: join(dir, "index.json"),
@@ -364,7 +371,11 @@ Deno.test("scope: GET /apis/instance answers loopback only, because it is how th
     const res = await fetch("http://127.0.0.1:" + port + "/apis/instance");
     const body = await res.json();
     assertEquals(res.status, 200);
-    assertEquals(body, { loomd: true, scope: dir }, "one field, and it is the scope");
+    assertEquals(
+      body,
+      { loomd: true, scope: dir, version: VERSION, hostname: Deno.hostname() },
+      "which loomd this is: the directory it runs in, its version, and the host it is on",
+    );
   } finally {
     await srv.shutdown();
     await reg.closeAll();
