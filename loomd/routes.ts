@@ -727,7 +727,7 @@ export function serveRegistry(
   const accountView = async (): Promise<AccountView> => {
     // THE ACTIVE STACK'S CREDENTIAL AND NOBODY ELSE'S: a prod credential on a machine running the dev
     // stack reads back as null here, so the panel says "bind" - which is true, for this stack.
-    const account = await readAccount({ home: found, origin: accountsAt });
+    const account = await readAccount({ scope: opts.scope, home: found, origin: accountsAt });
     // **WHO THIS MACHINE IS BOUND TO** (2026-10-15). The credential names its account only when a loomd that
     // knew to keep one wrote it, so a file from before that borrows the name from the LEASE this machine
     // renews - the statement the account service signed, which carries the account it was issued to
@@ -780,10 +780,7 @@ export function serveRegistry(
         // this file, with no call and no browser.
         account: got.account,
         session: got.session,
-      }, {
-        home: found,
-        origin: o.origin,
-      });
+      }, { scope: opts.scope, home: found, origin: o.origin });
       console.error(
         "[loomd] account: bound device " + got.deviceId +
           (got.account === undefined ? "" : " to " + got.account),
@@ -1596,7 +1593,9 @@ export function serveRegistry(
     if (path === "/apis/account/bind" && req.method === "POST") {
       // ALREADY SIGNED IN IS A 303 AND NOTHING ELSE. Asking for a second code would redeem it into a SECOND
       // device row for one machine, and the list a phone reads would then say this machine is attached twice.
-      if (await readAccount({ home: found, origin: accountsAt }) !== null) return seeOther("/");
+      if (await readAccount({ scope: opts.scope, home: found, origin: accountsAt }) !== null) {
+        return seeOther("/");
+      }
       const deviceKey = relayConfigOf({ scope: opts.scope })?.deviceKey;
       if (deviceKey === undefined) {
         // A SENTENCE, because a BROWSER is looking at it: `text/plain` is what a person reads in a tab, and
@@ -1645,7 +1644,7 @@ export function serveRegistry(
       // would be the one thing this panel must not do - a control that quietly does less than it says. So a
       // refusal is REPORTED, in the account's own words, and not one thing here changes: the credential stays,
       // the link keeps running, and the line goes on saying "bound to loom: <account>", which is still true.
-      const account = await readAccount({ home: found, origin: accountsAt });
+      const account = await readAccount({ scope: opts.scope, home: found, origin: accountsAt });
       if (account !== null) {
         const told = await revokeSelf({ account });
         if ("reason" in told) {

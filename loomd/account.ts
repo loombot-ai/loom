@@ -9,7 +9,7 @@
  *    have - so the machine tells it which id it is, and the only way for that to be right is for both ends to
  *    run the same derivation. There is one implementation and this is a call to it.
  * 2. ONE CREDENTIAL PER STACK, AND ONE LEASE PER STACK (2026-10-15). The session is 0600 in
- *    `~/.loom/accounts/<stack>.json`, named for the origin it belongs to, and the lease is the file beside it
+ *    `<scope>/.loom/account.json`, beside the relay section and the lease it renews
  *    - so a sign-in and a renewal on the dev stack write the dev files AND NOTHING ELSE. One slot for both
  *    stacks was the defect: a dev sign-in overwrote the prod credential and a dev renewal overwrote the prod
  *    lease, and a machine that went back to prod went back to a session somebody else's login had replaced.
@@ -96,37 +96,20 @@ export async function machineId(deviceKey: string): Promise<string> {
  * other one - and it is otherwise left exactly where it is: a prod credential has to survive a dev run
  * byte-identical.
  */
-export function legacyAccountPath(home: string | undefined): string | null {
-  return home === undefined ? null : join(home, ".loom", "account.json");
-}
 
 /**
- * THE NAME ONE STACK'S FILES CARRY, derived from its origin, so a filename names the stack a person is on:
- * `https://loombot.ai` -> `https-loombot.ai`, `http://127.0.0.1:8123` -> `http-127.0.0.1-8123`. THE SCHEME IS
- * PART OF IT, because two origins that differ only there are two stacks. What GUARDS a file is the `origin`
- * field it records - checked on every read below - and the name is for a person reading the directory.
+ * THIS WORKDIR'S CREDENTIAL: `<scope>/.loom/account.json`, 0600, beside the relay section and the lease.
+ *
+ * THE SESSION BELONGS TO A DEVICE, AND A DEVICE IS NOW A WORKDIR (2026-10-18). What this file holds is not only
+ * "which account": it carries `deviceId` and a session the account service minted FOR THAT DEVICE, so two
+ * workdirs sharing one file overwrite each other's session and only the one that signed in last can renew its
+ * lease. Measured, not reasoned: with two workdirs on one stack, the second sign-in left the first refusing -
+ * "has a lease on file but it is expired or names another device". One file per workdir, therefore, and none at
+ * all for a caller that names no workdir.
  */
-export function stackName(origin: string): string {
-  let name = origin;
-  try {
-    const url = new URL(origin);
-    name = url.protocol.replace(/:$/, "") + "-" + url.hostname +
-      (url.port === "" ? "" : "-" + url.port);
-  } catch {
-    // Not a URL at all: the string itself is all there is to name it by, and it is sanitised below.
-  }
-  const safe = name.toLowerCase().replace(/[^a-z0-9.-]+/g, "-").replace(/^[.-]+|[.-]+$/g, "");
-  return safe === "" ? "account" : safe;
-}
-
-/** THE DIRECTORY ONE STACK'S FILES LIVE IN: `~/.loom/accounts`, 0700 like the rest of `~/.loom`. */
-function accountsDir(home: string): string {
-  return join(home, ".loom", "accounts");
-}
-
-/** THIS STACK'S CREDENTIAL: `~/.loom/accounts/<stack>.json`, mode 0600. */
-export function accountPath(home: string | undefined, origin: string): string | null {
-  return home === undefined ? null : join(accountsDir(home), stackName(origin) + ".json");
+export function accountPathOf(scope: string | undefined): string | null {
+  if (scope === undefined) return null;
+  return join(scope.replace(/[/]+$/, ""), ".loom", "account.json");
 }
 
 /** THIS WORKDIR'S LEASE: `<scope>/.loom/lease.json`, mode 0600, beside the relay section it belongs to. */
@@ -145,14 +128,6 @@ export function leasePath(deps: AccountDeps): string | null {
 }
 
 /** Whether anything is at this path. A GARBLED file is PRESENT, and must not read as an absent one. */
-async function exists(path: string): Promise<boolean> {
-  try {
-    await Deno.stat(path);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /** One file of a credential, or null for absent, unreadable, garbled - and for half-written. */
 async function readAccountFile(path: string | null): Promise<AccountFile | null> {
@@ -193,36 +168,11 @@ async function readAccountFile(path: string | null): Promise<AccountFile | null>
  * origin is the active one.
  */
 export async function readAccount(deps: AccountDeps): Promise<AccountFile | null> {
-  const path = accountPath(deps.home, deps.origin);
-  if (path !== null && await exists(path)) {
-    const own = await readAccountFile(path);
-    return own !== null && own.origin === deps.origin ? own : null;
-  }
-  const legacy = await readAccountFile(legacyAccountPath(deps.home));
-  return legacy !== null && legacy.origin === deps.origin ? legacy : null;
-}
-
-/** Whether the legacy slot is THIS stack's: the one thing that can say so is the origin its own file records. */
-async function legacySlotIsMine(deps: AccountDeps): Promise<boolean> {
-  const file = await readAccountFile(legacyAccountPath(deps.home));
-  return file !== null && file.origin === deps.origin;
-}
-
-/**
- * **THE ONE-WAY DOOR OUT OF THE LEGACY SLOT, AND IT IS ON THE WRITE PATHS ONLY.** Once a sign-in for this
- * stack has landed, or this stack has signed out, the old single file has nothing left to say: it goes, and so
- * does the lease in the relay section of the config - a renewal wrote that one from THIS file's session, so it
- * is this stack's too, and this stack's lease now lives beside its credential.
- *
- * A READ NEVER DOES THIS. Reading is what a dev run does to a prod machine, and a prod credential that a dev
- * run deleted would be the very failure per-stack storage exists to prevent.
- */
-async function retireLegacySlot(deps: AccountDeps): Promise<void> {
-  if (!await legacySlotIsMine(deps)) return;
-  const legacy = legacyAccountPath(deps.home);
-  if (legacy !== null) await Deno.remove(legacy).catch(() => {});
-  // THE RELAY SECTION IS NOT TOUCHED HERE (2026-10-18): it belongs to a WORKDIR, and the machine file is not
-  // read for it by anything. What this call retires is the legacy ACCOUNT slot, above.
+  // ONE FILE, AND IT IS THE WORKDIR'S. The machine-level slot (`~/.loom/accounts/<stack>.json`) is not read,
+  // not moved and not mentioned - the cut the relay section and the lease already took, and for the same
+  // reason: what it carries (this device's session) belongs to a workdir.
+  const own = await readAccountFile(accountPathOf(deps.scope));
+  return own !== null && own.origin === deps.origin ? own : null;
 }
 
 /**
@@ -238,15 +188,14 @@ export async function writeAccount(file: AccountFile, deps: AccountDeps): Promis
         "): a credential is kept in the file named for the origin it belongs to",
     );
   }
-  const path = accountPath(deps.home, origin);
+  const path = accountPathOf(deps.scope);
   if (path === null) {
-    throw new Error("no HOME is set, so there is nowhere to keep the account session");
+    throw new Error("a credential belongs to a workdir, and this caller named none");
   }
-  await Deno.mkdir(accountsDir(deps.home as string), { recursive: true });
+  await Deno.mkdir(dirOf(path), { recursive: true });
   await Deno.writeTextFile(path, JSON.stringify({ ...file, origin }, null, 2) + "\n", {
     mode: 0o600,
   });
-  await retireLegacySlot(deps);
 }
 
 /** One file of a lease, or null for absent, unreadable, garbled, or ANOTHER stack's. */
@@ -307,15 +256,20 @@ export async function readLease(deps: AccountDeps): Promise<string | null> {
  * sign-out on the dev stack must leave a prod credential and a prod lease exactly as it found them. ABSENT IS A
  * STATE, so a second sign-out, or a file somebody already deleted, is not a failure.
  *
- * The legacy slot is `retireLegacySlot`'s business, and it goes only when it names THIS origin: a lease left in
+ * Nothing outside the workdir is touched: a lease left in
  * the config for another stack is that stack's, and not this call's to delete.
  */
 export async function forgetAccount(deps: AccountDeps): Promise<void> {
-  const path = accountPath(deps.home, deps.origin);
+  const path = accountPathOf(deps.scope);
   if (path !== null) {
-    await Deno.remove(path).catch(() => {
-      // No file is the state this call exists to reach.
-    });
+    // AND ONLY WHEN IT IS THIS STACK'S, for the reason the lease below is checked too: a workdir holds ONE
+    // credential file now, so a sign-out that deleted it blind would take the other stack's session with it.
+    const held = await readAccountFile(path);
+    if (held !== null && held.origin === deps.origin) {
+      await Deno.remove(path).catch(() => {
+        // No file is the state this call exists to reach.
+      });
+    }
   }
   const lease = leasePath(deps);
   if (lease !== null) {
@@ -329,7 +283,6 @@ export async function forgetAccount(deps: AccountDeps): Promise<void> {
       });
     }
   }
-  await retireLegacySlot(deps);
 }
 
 /**

@@ -126,7 +126,7 @@ Deno.test("slots: the ROUTE is gone, and the document route still tells a phone 
         session: "sealed-session",
         account: BOUND_TO,
       },
-      { home, origin: ORIGIN },
+      { scope: home, home, origin: ORIGIN },
     );
 
     // **THE ROUTE, BOTH WAYS, AND IT IS NOT A 200 EITHER WAY.** Before the retirement both answered the two
