@@ -45,7 +45,27 @@ const REMOTE_CAPS: Record<string, string> = {
 
 /** `./platform.js` means this, in this build. */
 /** `./platform.js` means this, in this build. */
-const SUBSTITUTE: Record<string, string> = { "./platform.js": "./platform.tunnel.js" };
+/**
+ * THE PLATFORM SEAM: WHICH IMPLEMENTATION OF THE ONE PAGE A BUILD GETS.
+ *
+ * `client/panel.js` is the whole client - every control, every row, the composer, the menus - and it is
+ * ONE source for BOTH homes: `loomd` serves it to a browser at the machine, and the edge in `loom-hq`
+ * builds it into the document it serves to a person's phone. What differs between the two is six facts
+ * about the world (`send`, `account`, `machineName`, `startRemote`, `doorUrl`, `capabilities`) and they
+ * live in `client/platform.js` and `client/platform.tunnel.js`.
+ *
+ * SO THIS MAP IS THE SEAM, and it is the whole of it: a build says which of the two implementations it
+ * wants, and esbuild's `onResolve` answers the import. Measured 2026-10-17, both directions: editing
+ * `platform.js` alone changes the machine's page and leaves the edge's bytes alone, and the reverse. A
+ * BUILD OF THE EDGE THEREFORE NEEDS NO CHANGE IN `loom-hq` TO PICK UP A CHANGE HERE - which is what
+ * makes one source for two homes worth having.
+ *
+ * `alias` WAS NOT AN OPTION: esbuild's `alias` matches PACKAGE names, not relative paths, so a relative
+ * substitution has to be an `onResolve` plugin (`platformPlugin` below).
+ */
+const PLATFORM_SEAM: Record<string, string> = {
+  "./platform.js": "./platform.tunnel.js",
+};
 
 /**
  * WHERE THE THREE CRYPTO SPECIFIERS COME FROM.
@@ -94,7 +114,7 @@ export async function remoteClient(scratch?: string): Promise<RemoteClient> {
   const script = await clientBundle({
     entry: ENTRY,
     defines: REMOTE_CAPS,
-    alias: SUBSTITUTE,
+    alias: PLATFORM_SEAM,
     packages: nobleAlias,
   });
   if (/^[\t ]*(?:import|export)\b/m.test(script)) {

@@ -161,9 +161,15 @@ function safeStore() {
   // refuses it - the first `getItem` does. A `try { return localStorage }` is therefore dead code with a
   // `catch` nothing reaches (deno lint caught it as two unreachable statements, 2026-10-17), and the honest
   // test is the one the credential functions will make anyway.
+  // `sessionStorage`, AND THE SAME ONE `leaseHeld` READS. It used to be `localStorage`, and that is the
+  // bug this rig found (measured 2026-10-17): `writeCredential` put the lease where `leaseHeld` never
+  // looked, so a tab that had just handed over its ticket held nothing, dialled nothing, and drew nothing
+  // - while the account's own log said it had spent the ticket for a lease. A store is only a store if
+  // the reader and the writer agree on WHICH one, and this page's own words (`leaseHeld` above) say a
+  // lease is a session: it must not outlive the tab it was granted in.
   try {
-    localStorage.getItem("loom.store.probe");
-    return localStorage;
+    sessionStorage.getItem("loom.store.probe");
+    return sessionStorage;
   } catch {
     // A store that throws is a store that holds nothing, and the credential functions take a store-shaped
     // object: an object with the four methods and no bytes is exactly what a private window is.
@@ -244,12 +250,23 @@ async function claim(ticket) {
       accountOrigin: ACCOUNT_ORIGIN,
       fetch: globalThis.fetch.bind(globalThis),
     });
-    writeCredential(safeStore(), got);
-    if (got.deviceId) {
-      try {
-        sessionStorage.setItem(DEVICE_KEY, got.deviceId);
-      } catch { /* a store that refuses just means this visit is the only one */ }
+    // THE ANSWER IS `{ ok, credential }` AND NOT A CREDENTIAL - `claimTicket` ANSWERS with its failures
+    // rather than throwing (`credential.ts` `Claimed`), and this function used to hand that envelope
+    // straight to `writeCredential` and to `got.deviceId`. Measured 2026-10-17 by `credential_check.ts`:
+    // the account's own log said it had spent the ticket FOR A LEASE, and the tab held no lease string,
+    // no credential under a device key, and no socket - three symptoms, one envelope.
+    if (!got.ok) {
+      announce({ ok: false, why: got.failure.why });
+      return;
     }
+    const credential = got.credential;
+    writeCredential(safeStore(), credential);
+    // THE LEASE STRING TOO, AND IT IS A SECOND KEY ON PURPOSE: `leaseHeld` answers "does this tab hold a
+    // lease it can dial with", and the map `writeCredential` fills is keyed BY DEVICE for `LoomClient`'s
+    // sake. Both are written here and only here, so they cannot disagree about whether this tab is a
+    // client.
+    safeStore().setItem(LEASE_KEY, credential.lease);
+    if (credential.deviceId) sessionStorage.setItem(DEVICE_KEY, credential.deviceId);
     // THE TICKET IS SPENT AND THE PAGE RELOADS WITHOUT IT: the address a person can copy from the bar must
     // not be a single-use one, or a refresh is a lockout.
     location.replace(location.pathname);
@@ -286,13 +303,26 @@ export function whenCarried(fn) {
  * NULL IS THE HONEST ANSWER when there is none: a machine that does not answer, or an older one, leaves the
  * line saying the account alone, which is the sentence it had before this existed.
  */
-export async function machineName() {
-  try {
-    const res = await send("/apis/instance", {});
-    if (!res.ok) return null;
-    const body = await res.json();
-    return typeof body.hostname === "string" && body.hostname !== "" ? body.hostname : null;
-  } catch {
-    return null;
-  }
+export function machineName() {
+  return new Promise(function (resolve) {
+    // THE CALL WAITS FOR THE PAGE TO BE CARRIED, and that is not tidiness: `send` goes down the tunnel,
+    // and at boot the tunnel does not exist yet - `startRemote` CLAIMS THE TICKET asynchronously and the
+    // socket is built after that. Measured 2026-10-17: asking at boot threw an uncaught error that killed
+    // the rest of the page's start-up, which `credential_check.ts` saw as a missing lease and a missing
+    // socket. `whenCarried` is this platform's own word for "the machine is reachable now".
+    whenCarried(function () {
+      send("/apis/instance", {})
+        .then(function (res) {
+          if (!res || !res.ok) return resolve(null);
+          return res.json().then(function (body) {
+            resolve(
+              typeof body.hostname === "string" && body.hostname !== "" ? body.hostname : null,
+            );
+          });
+        })
+        .catch(function () {
+          resolve(null);
+        });
+    });
+  });
 }
