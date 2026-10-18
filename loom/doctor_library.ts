@@ -43,7 +43,9 @@ export interface LibRoot {
 
 /** One `SKILL.md` or `MEMORY.md` inside an entry folder. */
 interface EntryFile {
-  file: "SKILL.md" | "MEMORY.md";
+  // DERIVED FROM THE LIST, not written out beside it: a hand-written union went stale the moment a third
+  // name (`AGENT.md`) was added, and the failure surfaced in a test type-check rather than at the change.
+  file: (typeof ENTRY_FILES)[number];
   path: string;
   body: string;
   fm: Record<string, string>;
@@ -84,7 +86,7 @@ export interface Group {
   notes: string[];
 }
 
-const ENTRY_FILES = ["SKILL.md", "MEMORY.md"] as const;
+const ENTRY_FILES = ["SKILL.md", "MEMORY.md", "AGENT.md"] as const;
 
 /** Over this many characters a description stops being one line in a listing. */
 const MAX_DESCRIPTION = 350;

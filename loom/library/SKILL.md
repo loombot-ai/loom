@@ -9,7 +9,13 @@ Anything that matters for only one kind of work lives in your **library**. **You
 
 Before your first substantive action, search the library for your task's key words and read what matches: `await search(["word1", "word2"], { in: loom.libraries })` ranks its entries. `await search(query)` searches the workdir's code the same way, with line numbers.
 
-An entry is a folder holding one or both of two files, and the name says which kind each is: a **`SKILL.md`** is how to do something, a **`MEMORY.md`** is something learned that a later run should know — where an endpoint moved to, which approach turned out to be a dead end, what a flaky test actually depends on. Nothing else differs: both are found the same way, listed the same way, and read with the same verb. A memory is not "always relevant" — like a skill, you read it when its description says it matters.
+An entry is a file whose NAME says it is one: **`SKILL.md`** or **`MEMORY.md`** in a folder of its own,
+or **`AGENT.md`** beside the code it is about (`loomd/AGENT.md`, `relay/AGENT.md`, `client/AGENT.md`).
+All three are found by the same search, in either root; only where the file sits differs. Pick the home
+by its READER: what is true of one module goes where that module's next editor is already standing, and
+what spans modules, or is about this machine, stays in a library root.
+
+The rest of this paragraph is about the two library kinds. An entry is a folder holding one or both of two files, and the name says which kind each is: a **`SKILL.md`** is how to do something, a **`MEMORY.md`** is something learned that a later run should know — where an endpoint moved to, which approach turned out to be a dead end, what a flaky test actually depends on. Nothing else differs: both are found the same way, listed the same way, and read with the same verb. A memory is not "always relevant" — like a skill, you read it when its description says it matters.
 
 ## One `repl_run` can do many things
 
@@ -44,6 +50,23 @@ Large output is truncated to a head+tail preview naming a file — read the rest
 If someone asks what is happening, answer with **facts**, and go and get them first if you do not have them: `repl_list()` says whether code is still running, how long a repl has been quiet, and where its log is — read that file for what it has printed so far. "Still waiting" is not an answer; "the test run is still going, 90 seconds in, last line was X" is.
 
 Reach for `wait` only when waiting is your last remaining move — its own description says how it behaves. **Sleeping inside a `repl_run` is not waiting**: it holds the turn open for the whole sleep and buys nothing.
+
+## What is an entry, and what is not
+
+    an entry         a lesson someone must read BEFORE acting: a trap, a procedure, a fact about the
+                     world (an endpoint moved, a version is EOL, an approach is a dead end)
+    not an entry     what the code already says (a doc comment, a README's API table) - the code is
+                     the entry; a decision still being argued (that is `docs/`); what you did
+                     (that is git)
+
+Three tests, all of which have to hold: it cost real time to learn, it will recur, and the code does
+not already say it. Write the number that proved it - `the local loop measured production for hours`
+beats `be careful about environments`.
+
+**When the thing a lesson was about has been fixed, DELETE the entry.** The fix is the record, and a
+library of dead subjects is a longer description list with weaker signal. What outlives the fix is the
+general shape underneath, and that belongs one level UP - in the system library if it holds for anyone,
+in the code's own `AGENT.md` if it is about that module.
 
 ## Writing to your library
 

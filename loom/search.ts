@@ -348,7 +348,10 @@ function shownPath(p: string, cwd: string): string {
 }
 
 // ── library entries: recognised by the FILE, wherever it lives ─────────────────
-const ENTRY_FILES = new Set(["SKILL.md", "MEMORY.md"]);
+// THREE NAMES, ONE MEANING: an entry is a file whose NAME says it is one, wherever it lives. `AGENT.md`
+// is the one that sits beside the code it is about (`loomd/AGENT.md`), so the reader is already in the
+// directory - the alternative was a library 350 entries wide that nobody in that directory suspects.
+const ENTRY_FILES = new Set(["SKILL.md", "MEMORY.md", "AGENT.md"]);
 interface Doc {
   name: string;
   description: string;
