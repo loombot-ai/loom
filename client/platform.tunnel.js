@@ -11,7 +11,6 @@
 import { LoomClient } from "../relay/peer/client.ts";
 import { toResponse } from "../relay/peer_http.ts";
 import { parseClientLease } from "../relay/lease.ts";
-import { boundLine } from "../shared/account_line.ts";
 import {
   ACCOUNT_ORIGIN,
   claimTicket,
@@ -276,15 +275,24 @@ export function whenCarried(fn) {
   waiting.push(fn);
 }
 /**
- * THE LINE ITSELF, WRITTEN WHERE THE ACCOUNT IS. The build put the sentence there with no account in it,
- * and this tab is the half that has one: it is in the lease this page is carrying. `boundLine` filters the
- * value through the same `asAccount` the build's sentence uses, so the alphabet has one home and a lease
- * field full of markup renders as nothing. Nothing decides anything with this value.
+ * WHICH MACHINE THIS IS, ASKED THROUGH THE TUNNEL. This document is built ONCE for every machine, so the
+ * machine's name is the one thing only a request can add - and `/apis/instance` is the route that answers
+ * it: a NON-loopback caller gets the hostname and the version and NO directory, which is why this page can
+ * name the machine it is looking at without ever being told a path on it.
+ *
+ * IT GOES THROUGH `send`, so it is a real request to the loomd at the other end, admitted by the relay on
+ * the lease this tab is carrying - the same door every other request from this page uses.
+ *
+ * NULL IS THE HONEST ANSWER when there is none: a machine that does not answer, or an older one, leaves the
+ * line saying the account alone, which is the sentence it had before this existed.
  */
-export function fillAccountLine() {
-  var line = document.getElementById("acctline");
-  if (line === null) return;
-  var who = account();
-  if (who === null || who === "") return; // no account: the build's sentence stands, and it is right
-  line.outerHTML = boundLine(who, true).trim();
+export async function machineName() {
+  try {
+    const res = await send("/apis/instance", {});
+    if (!res.ok) return null;
+    const body = await res.json();
+    return typeof body.hostname === "string" && body.hostname !== "" ? body.hostname : null;
+  } catch {
+    return null;
+  }
 }

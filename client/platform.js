@@ -112,6 +112,6 @@ export function account() {
  * machine, so the machine's name is the one thing only a request can add. This one answering `null` is
  * also what keeps the panel's request count at zero, which `tests/loomd_provider_page_test.ts` counts.
  */
-export async function machineName() {
-  return null;
+export function machineName() {
+  return Promise.resolve(null);
 }
