@@ -221,9 +221,18 @@ Deno.test("web: the page derives its socket path, so one renderer serves both bi
   // builds the same string by concatenation, because the page became a String.raw literal where a backtick
   // cannot be escaped. The property that matters is unchanged: the host and the base path come from the
   // page's location.
+  // THE PLATFORM IS TRANSPORT NOW (2026-10-18): it takes the path and prefixes only the origin, and the
+  // PAGE builds the path from its own location (`contentBase() + "/ws"`). So this asserts the two halves
+  // separately - the page derives it, and the transport does not invent it - which is the same property
+  // checked against the shape that replaced the template literal.
+  assertStringIncludes(
+    socket,
+    'openConversationSocket(contentBase() + "/ws")',
+    "the page derives its own socket path and hands it to the platform",
+  );
   assert(
-    /new WebSocket\(WS_SCHEME \+ location\.host \+ base/.test(socket),
-    "the socket URL must be built from location.host and the derived base, not hardcoded",
+    /new WebSocket\(scheme \+ location\.host \+ path/.test(socket),
+    "the transport prefixes the origin to a path it is given, and derives the origin never",
   );
   // And the SCHEME follows the page, which is the other half of "one renderer serves every deployment". A
   // `ws://` socket opened from an `https://` page is blocked as mixed content, so hardcoding it meant loomd
@@ -231,7 +240,7 @@ Deno.test("web: the page derives its socket path, so one renderer serves both bi
   // loaded the page, said "disconnected", and sent nothing. Pinned for the same reason as the path: the
   // failure looks like a server problem and is a renderer one.
   assert(
-    /WS_SCHEME = location\.protocol === "https:" \? "wss:\/\/" : "ws:\/\/"/.test(socket),
+    /scheme = location\.protocol === "https:" \? "wss:\/\/" : "ws:\/\/"/.test(socket),
     "the socket scheme must follow the page's protocol",
   );
 });

@@ -211,3 +211,44 @@ edits are invisible there — they cannot read the diff, and a file they open is
 change that is worth it; for a two-line fix they are waiting on, the collision costs less than the
 confusion. What is never right is multi-turn uncommitted edits in a tree others are committing in,
 having considered none of this.
+
+## When YOU are the one handing out the work (added 2026-10-18)
+
+Everything above is written for the agent about to edit a file. The same question has a second
+audience, and it asks it EARLIER: **the one starting two sub-agents.**
+
+Two sub-agents are two writers. Giving them one tree reproduces exactly what this entry is about, with
+one extra cost - the failures they see are now about each other, and telling those apart from real
+failures costs a turn each time. Measured the same night:
+
+    sub-agent A removed a constant from a client page (all of ITS checks green)
+    sub-agent B's suite then failed 15 tests, all `No matching export ... for import "base"`
+    neither was wrong; the shared tree was
+
+So: **one worktree per sub-agent, from the start.** The thing worth sharing between them is CONTEXT -
+which files the other one touched, which card it holds - and context lives in an agent, not on disk.
+Sharing a working directory is not sharing context; it is only sharing collisions. A group of agents
+that must agree on a file should be ONE agent, because that is the only arrangement where the
+agreement is free.
+
+The trap is that the two feels like one decision. They are not: the second agent's brief should say
+which paths are ITS and which it must not touch, and `git worktree add` is a line in that brief.
+
+## Do not run a suite over a tree that is being written
+
+A full test run is a MEASUREMENT, so it needs the same precondition as any other: the thing measured
+must hold still. Two agents editing one tree means it is never still, and the result is not a weaker
+signal - it is not a signal at all.
+
+Measured 2026-10-18: a suite went 0 failed (tree quiet) -> 98 failed (two sub-agents mid-edit) -> green
+again (they finished). Three runs, three numbers, and only the first and last describe the code.
+
+    git status --short        THE READING. Before a full run: is anything modified that is not mine?
+                              If yes, the run will report on work in progress.
+
+```sh
+git status --short | grep -v '^$' && echo 'someone else is mid-edit - do not read a full run as a verdict'
+```
+
+The cost is not only a wrong number: that run took **16 minutes**. A run whose result cannot be acted
+on is the most expensive kind, because it looks like work.
