@@ -726,7 +726,7 @@ Deno.test("new session: the page starts one WITH the first request, and says why
         json: () => Promise.resolve(url === "/apis/sessions" ? answer : []),
       });
     };
-    const location = { href: "" };
+    const location = { href: "", search: "", pathname: "/" };
     // `innerWidth` for the chrome the panel's script carries, and `setInterval` because the page starts the
     // panel's poll at load. `localStorage` is left out on purpose: the chrome guards it.
     const run = new Function(

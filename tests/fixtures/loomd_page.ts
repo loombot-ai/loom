@@ -718,7 +718,16 @@ export function runPage(
   )(
     doc,
     {
+      // THE FIELDS THE PAGE ACTUALLY READS (2026-10-18). It reads eight: pathname, href, host, origin,
+      // and the three that were missing here - `protocol` (a URL built without it throws
+      // `Invalid URL: 'undefined'` from a socket's onclose), `search`, and `replace`. The old four were
+      // enough while the page's mount was a load-time CONSTANT; now that the mount is read off
+      // `location`, a fake that is missing a field fails somewhere unrelated to the test's subject.
       pathname: opts.path ?? "/a/" + (opts.here ?? "x"),
+      href: "http://localhost" + (opts.path ?? "/a/" + (opts.here ?? "x")),
+      search: "",
+      protocol: "http:",
+      replace: () => {},
       host: "127.0.0.1:1",
       origin: "http://127.0.0.1:1",
     },
