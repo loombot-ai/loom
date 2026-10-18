@@ -73,6 +73,7 @@ import {
 // (`routes.ts`), and this file is what owns the link behind it.
 import { type RelayBox, serveRegistry } from "./routes.ts";
 import { relayConfigOf, type RelayHandle, startRelay } from "./relay.ts";
+import { relayPathOf } from "../loom/providers/config.ts";
 import { accountOrigin, readLease, renewLeaseOnFile } from "./account.ts";
 import { VERSION } from "../loom/version.ts";
 
@@ -752,7 +753,7 @@ export async function main(argv: string[]): Promise<number> {
   // because the answer it produces is "refuse every device" rather than "there are no devices" (`devices.ts`).
   // Nothing dies here while the table is readable: a device already paired still works, and a code asked for
   // at the pairing page - printed on this terminal - is the way back in.
-  const devices = await DeviceRepo.open(devicesPath(home));
+  const devices = await DeviceRepo.open(devicesPath(scope));
   if (!devices.readable) {
     console.error(
       "loomd: the device table could not be read (" + devices.why +
@@ -795,7 +796,7 @@ export async function main(argv: string[]): Promise<number> {
       // writes - and what it writes is THIS STACK'S OWN FILE (`~/.loom/accounts/<stack>.lease.json`), never
       // the config: a renewal on the dev stack must not touch the prod lease.
       try {
-        const renewed = await renewLeaseOnFile({ home, origin: accountAt });
+        const renewed = await renewLeaseOnFile({ scope, home, origin: accountAt });
         if (
           renewed !== "no account on this machine" &&
           renewed !== "no relay section on this machine"
@@ -805,7 +806,7 @@ export async function main(argv: string[]): Promise<number> {
       } catch (e) {
         console.error("[loomd] account: " + (e instanceof Error ? e.message : String(e)));
       }
-      const relayConfig = relayConfigOf({ home });
+      const relayConfig = relayConfigOf({ scope });
       if (relayConfig === null) return;
       // THE NAME A RELAYED REQUEST CARRIES, DECLARED FROM THE CONFIG.
       //
@@ -826,14 +827,14 @@ export async function main(argv: string[]): Promise<number> {
       relay = await startRelay({
         config: relayConfig,
         port,
-        lease: await readLease({ home, origin: accountAt }),
+        lease: await readLease({ scope, home, origin: accountAt }),
         // THE FACTS A RELAYED REQUEST IS IDENTIFIED BY, handed to the ONE writer of them.
         stamp: { name: VIA_RELAY_HEADER, value: tunnelMark },
         log: (line) => console.error("[loomd] relay: " + line),
       }) ?? undefined;
       // A relay that refused to start has said why, in its own line; this one is for the one that did.
       if (relay !== undefined) {
-        console.error("[loomd] relay: dialing out (the address is in ~/.loom/config.json)");
+        console.error("[loomd] relay: dialing out (the address is in " + relayPathOf(scope) + ")");
       }
     } catch (e) {
       console.error(

@@ -25,8 +25,10 @@ import { deviceIdOfKey } from "../relay/admission.ts";
 import { CAPABILITIES, PROTOCOL } from "./version.ts";
 import { parseLease, usableLease } from "../relay/lease.ts";
 import { b64urlDecode } from "./b64.ts";
-import { readConfig, writeConfig } from "../loom/providers/config.ts";
+import { relayPathOf } from "../loom/providers/config.ts";
 import { join } from "@std/path";
+import { dirOf } from "./devices.ts";
+import { relayConfigOf } from "./relay.ts";
 
 /** Where this machine signs in unless the environment names another account service. */
 export const DEFAULT_ACCOUNT_ORIGIN = "https://loombot.ai";
@@ -66,6 +68,12 @@ export interface AccountFile {
 
 export interface AccountDeps {
   readonly home?: string | undefined;
+  /**
+   * THE WORKDIR THIS LOOMD SERVES (card t20261018-201256-0912). The lease is PER WORKDIR because it carries
+   * the device id it was issued to (`usableLease` checks it) and two workdirs hold two device keys, so one
+   * lease can only match one of them. A caller that names no workdir has no lease at all.
+   */
+  readonly scope?: string | undefined;
   /**
    * THE ACTIVE STACK: `accountOrigin()` - `ACCOUNT_ORIGIN`, default https://loombot.ai - RESOLVED BY THE
    * CALLER, because it is read once per server and two readings are two answers the day they disagree.
@@ -121,9 +129,19 @@ export function accountPath(home: string | undefined, origin: string): string | 
   return home === undefined ? null : join(accountsDir(home), stackName(origin) + ".json");
 }
 
-/** THIS STACK'S LEASE: `~/.loom/accounts/<stack>.lease.json`, mode 0600. */
-export function leasePath(home: string | undefined, origin: string): string | null {
-  return home === undefined ? null : join(accountsDir(home), stackName(origin) + ".lease.json");
+/** THIS WORKDIR'S LEASE: `<scope>/.loom/lease.json`, mode 0600, beside the relay section it belongs to. */
+export function leasePathOf(scope: string): string {
+  return join(scope.replace(/[/]+$/, ""), ".loom", "lease.json");
+}
+
+/**
+ * THIS WORKDIR'S LEASE, AND NOTHING ELSE (Xiaohu, 2026-10-18). The lease used to be one per STACK under the
+ * HOME; it carries the device id it was issued to, so with one device per workdir it can only belong to one of
+ * them. There is no legacy path here and no migration - a once-only move is code nothing ever tests, and there
+ * is no release to be compatible with. A caller that names no workdir has no lease, which is the honest answer.
+ */
+export function leasePath(deps: AccountDeps): string | null {
+  return deps.scope === undefined ? null : leasePathOf(deps.scope);
 }
 
 /** Whether anything is at this path. A GARBLED file is PRESENT, and must not read as an absent one. */
@@ -203,13 +221,8 @@ async function retireLegacySlot(deps: AccountDeps): Promise<void> {
   if (!await legacySlotIsMine(deps)) return;
   const legacy = legacyAccountPath(deps.home);
   if (legacy !== null) await Deno.remove(legacy).catch(() => {});
-  const config = readConfig({ home: deps.home });
-  const section = config.relay;
-  if (section !== undefined && section.lease !== undefined) {
-    writeConfig({ ...config, relay: { url: section.url, deviceKey: section.deviceKey } }, {
-      home: deps.home,
-    });
-  }
+  // THE RELAY SECTION IS NOT TOUCHED HERE (2026-10-18): it belongs to a WORKDIR, and the machine file is not
+  // read for it by anything. What this call retires is the legacy ACCOUNT slot, above.
 }
 
 /**
@@ -256,40 +269,14 @@ async function readLeaseFile(path: string | null, origin: string): Promise<strin
 
 /** THIS STACK'S LEASE GOES ON FILE, 0600, BESIDE ITS CREDENTIAL. */
 export async function writeLease(lease: string, deps: AccountDeps): Promise<void> {
-  const path = leasePath(deps.home, deps.origin);
-  if (path === null) throw new Error("no HOME is set, so there is nowhere to keep a lease");
-  await Deno.mkdir(accountsDir(deps.home as string), { recursive: true });
+  const path = leasePath(deps);
+  if (path === null) throw new Error("a lease belongs to a workdir, and this caller named none");
+  await Deno.mkdir(dirOf(path), { recursive: true });
   await Deno.writeTextFile(
     path,
     JSON.stringify({ origin: deps.origin, lease }, null, 2) + "\n",
     { mode: 0o600 },
   );
-}
-
-/**
- * WHETHER ANOTHER STACK HAS A CREDENTIAL HERE, which is what tells a machine signed into an account from one
- * that has never signed in. A by-hand machine - a lease pasted into the config, no account - has no credential
- * for anybody, so its one lease is honored; the moment a credential for a DIFFERENT origin is on file, this
- * machine is a signed-in one and the config's single slot is another stack's, which is the reading that stops a
- * dev loomd dialing on the lease prod left there.
- */
-async function credentialForAnotherOrigin(
-  home: string | undefined,
-  origin: string,
-): Promise<boolean> {
-  if (home === undefined) return false;
-  try {
-    for await (const entry of Deno.readDir(accountsDir(home))) {
-      if (!entry.isFile || !entry.name.endsWith(".json") || entry.name.endsWith(".lease.json")) {
-        continue;
-      }
-      const file = await readAccountFile(join(accountsDir(home), entry.name));
-      if (file !== null && file.origin !== origin) return true;
-    }
-  } catch {
-    // No directory: no credential for anybody, which is the answer.
-  }
-  return false;
 }
 
 /**
@@ -310,13 +297,9 @@ async function credentialForAnotherOrigin(
  * that is why a dev renewal leaves a prod lease byte-identical.
  */
 export async function readLease(deps: AccountDeps): Promise<string | null> {
-  const own = await readLeaseFile(leasePath(deps.home, deps.origin), deps.origin);
-  if (own !== null) return own;
-  const legacy = readConfig({ home: deps.home }).relay?.lease;
-  if (legacy === undefined) return null;
-  const credential = await readAccountFile(legacyAccountPath(deps.home));
-  if (credential !== null) return credential.origin === deps.origin ? legacy : null;
-  return await credentialForAnotherOrigin(deps.home, deps.origin) ? null : legacy;
+  // ONE FILE, AND IT IS THE WORKDIR'S. The machine-level carriers this used to fall back to (the stack's file
+  // under `~/.loom/accounts`, the legacy `relay.lease` slot) are not read, not moved and not mentioned.
+  return await readLeaseFile(leasePath(deps), deps.origin);
 }
 
 /**
@@ -334,11 +317,17 @@ export async function forgetAccount(deps: AccountDeps): Promise<void> {
       // No file is the state this call exists to reach.
     });
   }
-  const lease = leasePath(deps.home, deps.origin);
+  const lease = leasePath(deps);
   if (lease !== null) {
-    await Deno.remove(lease).catch(() => {
-      // And the same for the lease.
-    });
+    // AND ONLY WHEN IT IS THIS STACK'S (2026-10-18). A workdir has ONE lease slot now, so a sign-out that
+    // deleted the file blind would take the OTHER stack's lease with it - the thing per-stack storage
+    // existed to prevent. The origin inside the file is the guard, exactly as it is on the read path.
+    const held = await readLeaseFile(lease, deps.origin);
+    if (held !== null) {
+      await Deno.remove(lease).catch(() => {
+        // And the same for the lease.
+      });
+    }
   }
   await retireLegacySlot(deps);
 }
@@ -609,8 +598,9 @@ export async function revokeSelf(opts: {
 export async function renewLeaseOnFile(deps: AccountDeps): Promise<string> {
   const account = await readAccount(deps);
   if (account === null) return "no account on this machine";
-  const config = readConfig({ home: deps.home });
-  if (config.relay === undefined) return "no relay section on this machine";
+  if (relayConfigOf({ scope: deps.scope ?? Deno.cwd() }) === null) {
+    return "no relay section on this workdir";
+  }
   const fresh = usableLease(await readLease(deps), account.deviceId, deps.now ?? Date.now());
   if (fresh !== null) return "the lease on file is still usable";
   const got = await renewLease({ account, fetch: deps.fetch });
@@ -653,17 +643,19 @@ if (import.meta.main) {
         "the six digits are shown on a terminal and nowhere else: run this where you can read it",
       );
     }
-    const config = readConfig({ home });
-    if (config.relay === undefined) {
+    // WHICH WORKDIR IS THIS: where the command was run, which is what `loomd/main.ts` makes the scope too.
+    const scope = Deno.cwd();
+    const section = relayConfigOf({ scope });
+    if (section === null) {
       throw new Error(
-        "no relay section in ~/.loom/config.json, so there is no device key to log in with",
+        "no relay section in " + relayPathOf(scope) + ", so there is no device key to log in with",
       );
     }
     const name = flag("name") ?? Deno.hostname();
     const got = await deviceFlow({
       origin,
       name,
-      deviceKey: config.relay.deviceKey,
+      deviceKey: section.deviceKey,
       show: (line) => console.log(line),
     });
     await writeAccount({
@@ -673,9 +665,11 @@ if (import.meta.main) {
       session: got.session,
     }, { home, origin });
     console.log("  this machine is now known as " + got.deviceId + " to " + origin);
-    console.log("  " + (await renewLeaseOnFile({ home, origin })));
+    // THE WORKDIR'S LEASE, because the lease carries the device id it was issued to and this command ran in
+    // one workdir: without the scope here the renewal has nowhere to write it (found by running it, 2026-10-18).
+    console.log("  " + (await renewLeaseOnFile({ scope, home, origin })));
   } else if (sub === "renew") {
-    console.log(await renewLeaseOnFile({ home, origin }));
+    console.log(await renewLeaseOnFile({ scope: Deno.cwd(), home, origin }));
   } else {
     throw new Error(usage);
   }

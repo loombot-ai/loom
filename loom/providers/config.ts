@@ -435,6 +435,59 @@ function parseRelay(raw: unknown, path: string): RelayConfig {
     : { url: o.url.trim(), deviceKey: o.deviceKey, lease };
 }
 
+/**
+ * THE RELAY SECTION OF A WORKDIR: `<scope>/.loom/relay.json` (card t20261018-201256-0912).
+ *
+ * ONE WORKDIR, ONE DEVICE. loomd's session side is already per workdir (`serve.ts` builds the index from the
+ * scope); the identity used not to be, and `deviceIdOfKey` derives the device id from the KEY, so two loomds
+ * under one HOME were ONE device - and a relay holds one slot per device, so the second dial replaced the
+ * first: `socket closed: code=1000 reason='replaced by a newer connection'`, measured 2026-10-18.
+ *
+ * ABSENT IS A NORMAL STATE AND AN UNCONDITIONAL RULE: a workdir with no section dials nothing. Nothing
+ * here reads the machine file - not to fall back, not to migrate, not to warn - so `relayConfigOf` has one
+ * source and no exceptions. A `relay` section left in `~/.loom/config.json` is simply not read by anything
+ * (Xiaohu, 2026-10-18: relay has no released users, a hard cut is cleaner, and a once-only migration is code
+ * nothing ever tests), which is also what makes a rollback a copy.
+ *
+ * THE LEASE IS NOT HERE. It carries the device id it was issued to (`usableLease` checks that), so it belongs
+ * to the same workdir and lives beside this file as `<scope>/.loom/lease.json` (`loomd/account.ts`). A section
+ * written here holds url and deviceKey and nothing else.
+ */
+export function relayPathOf(scope: string): string {
+  return join(scope.replace(/[/]+$/, ""), CONFIG_DIR, "relay.json");
+}
+
+/** The section at `path`, or null when there is no file. A MALFORMED file throws, as every config read does. */
+export function readRelaySection(path: string): RelayConfig | null {
+  let text: string;
+  try {
+    text = Deno.readTextFileSync(path);
+  } catch (e) {
+    if (e instanceof Deno.errors.NotFound) return null;
+    throw new ConfigError(
+      path + ": cannot be read: " + (e instanceof Error ? e.message : String(e)),
+    );
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch (e) {
+    throw new ConfigError(path + ": is not JSON: " + (e instanceof Error ? e.message : String(e)));
+  }
+  return parseRelay(raw, path);
+}
+
+/** Write the section, 0600: it carries the device key. The lease is a file of its own (see above). */
+export function writeRelaySection(path: string, section: RelayConfig): void {
+  const cut = path.lastIndexOf("/");
+  if (cut > 0) Deno.mkdirSync(path.slice(0, cut), { recursive: true });
+  Deno.writeTextFileSync(
+    path,
+    JSON.stringify({ url: section.url, deviceKey: section.deviceKey }, null, 2) + "\n",
+    { mode: 0o600 },
+  );
+}
+
 function describe(value: unknown): string {
   if (value === null) return "null";
   if (Array.isArray(value)) return "a list";
