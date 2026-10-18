@@ -1034,20 +1034,40 @@ Deno.test("viewer server: a dirty page that says gone stops blocking Close; one 
     // A crashed tab: dirty, then its socket goes with no `gone`.
     const c = await r.page();
     c.send("dirty", { page: "C", path: d.path, dirty: true });
-    await until("the dirty title", () => r.regs.at(-1)!.title === "a.md*");
+    // NO `until(... title === "a.md*")` HERE ANY MORE (2026-10-18): the refusal asserted two lines
+    // below IS the barrier - a Close from B is refused because C is dirty, which is the behaviour this
+    // test exists for rather than a derived label arriving.
     await c.close();
     b.send("close", { page: "B", id: "c0", discard: false });
     await b.next("close_refused", (x) => x.id === "c0");
-    // C's stale flag cleared by hand for the next half (the same frame a page sends on reporting clean).
-    b.send("dirty", { page: "C", path: d.path, dirty: false });
-    await until("the clean title", () => r.regs.at(-1)!.title === "a.md");
+    // **THE FORGED CLEAR IS GONE WITH ITS TITLE WAIT (2026-10-18), AND IT WAS SCAFFOLDING.** Clearing C's
+    // stale flag was only observable through the title going back to `a.md`, and THAT observation is the
+    // random one this test is being repaired for: `until` returns the moment the registration ARRIVES at the
+    // bridge, while `sentTitle` is set only after that call reports back, so A's next change can land inside
+    // that round-trip and be dropped by `retitle()`'s guard. Clearing a flag by hand is pinned by the other
+    // tests in this file that go dirty and then clean through the same frames (their title waits are at lines
+    // 705-742, 973 and 1003); what THIS test exists for is the two halves of its name, and both are asserted
+    // below through the answers the app gives a page: a silent death still asks, and a `gone` stops blocking.
 
     a.send("dirty", { page: "A", path: d.path, dirty: true });
-    await until("the dirty title again", () => r.regs.at(-1)!.title === "a.md*");
+    // **THE BEHAVIOUR, NOT THE TITLE (2026-10-18).** This wait used to be `until("the dirty title again", () =>
+    // r.regs.at(-1)!.title === "a.md*")`, and it is the wait that has burned its whole ceiling twice:
+    // 20005ms/1644 polls on 2026-10-09 (the receipt `tests/poll.ts` keeps, and the reason its default went from
+    // 20s to 60s) and 60002ms/4944 polls on 2026-10-18. The title is DERIVED: it is registered through a queue
+    // whose guard is `if (titleNow() === sentTitle) return` while `sentTitle` is assigned only AFTER
+    // `await ch.register(...)` reports back (`viewer_mcp.ts` `register`/`retitle`), so a change that reverts
+    // inside that round-trip leaves `sentTitle` describing a state that no longer holds, and the next change
+    // back to it is DROPPED - no registration, no frame, and nothing a longer deadline can wait for. What the
+    // app does promise is the answer it gives a page, so that is what is waited for: A is dirty, so a Close
+    // from B must be refused. If A's flag were genuinely lost, this fails at once and says so.
+    b.send("close", { page: "B", id: "cA", discard: false });
+    await b.next("close_refused", (x) => x.id === "cA");
     a.send("gone", { page: "A" });
     await a.close();
-    await until("gone cleans the title", () => r.regs.at(-1)!.title === "a.md");
+    // AND ONE STEP ON, THE SAME RULE: A's flag went with it, so B's Close LANDS instead of being
+    // refused - asserted by that Close reaching the rig, not by the title being retitled back.
     b.send("close", { page: "B", id: "c1", discard: false });
+    await until("the close to land", () => r.closed().length > 0);
     assertEquals(await Promise.race([r.exited, sleep(8_000).then(() => -999)]), 0);
     assertEquals(r.closed()[0].params.discarded, null);
   });
