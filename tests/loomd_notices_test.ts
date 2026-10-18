@@ -284,7 +284,7 @@ Deno.test("notices: a notice is drawn where it ARRIVED, by TIME, and the `[loom]
       role: "user",
       from: "loom",
       about: { kind: "compaction" },
-      content: "[loom] The first 440 messages...",
+      content: "[loom] Nothing was lost: the full text is in the archive...",
     },
     { role: "user", from: "human", content: "one", at: 900 },
     { role: "assistant", from: "agent", content: "first answer", at: 1000 },
@@ -342,7 +342,7 @@ Deno.test("notices: a compaction buries the notices of the turns it summarized a
       about: { kind: "compaction" },
       // THE STAMP IS THE WHOLE MECHANISM: it is the moment everything before this was summarized away.
       at: 800,
-      content: "[loom] The first 440 messages...",
+      content: "[loom] Nothing was lost: the full text is in the archive...",
     },
     { role: "user", from: "human", content: "one", at: 900 },
     { role: "assistant", from: "agent", content: "first answer", at: 1000 },
@@ -372,7 +372,7 @@ Deno.test("notices: a compaction with no date of its own buries nothing, on purp
       role: "user",
       from: "loom",
       about: { kind: "compaction" },
-      content: "[loom] The first 440 messages...",
+      content: "[loom] Nothing was lost: the full text is in the archive...",
     },
     { role: "user", from: "human", content: "one", at: 900 },
   ];

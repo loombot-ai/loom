@@ -39,7 +39,7 @@ export function storedTranscript(): ChatMessage[] {
       source: "repl",
       blocks: [{ type: "text", text: "2" }],
     }),
-    summaryMessage("what happened", "/archive.jsonl", 3),
+    summaryMessage("what happened", "/archive.jsonl"),
   ];
 }
 

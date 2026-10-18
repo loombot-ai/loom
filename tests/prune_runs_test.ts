@@ -61,9 +61,9 @@ function compactionLine(folder: string, run: string, n = 1): string {
     about: { kind: "compaction" },
     content: [{
       type: "text",
-      text:
-        "[loom] The first 9 messages of this conversation were compacted to keep it inside the " +
-        "context limit. Nothing was lost: the full text is in " + path + " — read any of it.",
+      text: "[loom] Nothing was lost: the full text is in " + path +
+        " — read any of it with code if " +
+        "you need a detail this summary omits.",
     }],
   });
 }

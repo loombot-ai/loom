@@ -341,7 +341,7 @@ Deno.test("layout: the compaction archive is the agent's own, and its POINTER re
     }
     const second = root.transcript[1] as { content?: { text: string }[] };
     const summary = (second?.content ?? []).map((b) => b.text).join("");
-    assertStringIncludes(summary, "[loom] The first", "the run should have compacted");
+    assertStringIncludes(summary, "Summary of what happened:", "the run should have compacted");
     // THE POINTER, read out of the message the way its reader would.
     pointer = summary.match(/(\S+compacted-\d+\.jsonl)/)![1];
     assert(isAbsolute(pointer), "the pointer must be absolute to be copy-pasteable: " + pointer);
