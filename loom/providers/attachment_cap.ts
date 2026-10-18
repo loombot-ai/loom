@@ -19,7 +19,7 @@
  * The numbers and the verbatim refusals are in `./attachment_limits.ts`. A cap of null is "not measured"
  * and nothing is dropped for it.
  */
-import type { AttachmentLimits } from "../repl/sendable.ts";
+import type { AttachmentKind, AttachmentLimits } from "../repl/sendable.ts";
 import { mb } from "../repl/sendable.ts";
 import type { ChatMessage } from "./types.ts";
 import { decodeBase64 } from "@std/encoding/base64";
@@ -27,7 +27,7 @@ import { pdfPages } from "../estimate.ts";
 
 /** One image or document block in a transcript, and where it sits. */
 export interface Attached {
-  kind: "image" | "document";
+  kind: AttachmentKind;
   /** What to call it in a note or a refusal: a document’s name, an image’s media type. */
   name: string;
   /** The bytes the block carries, decoded — `data` is base64, which is a third larger. */
@@ -134,7 +134,7 @@ export function attachmentsInTranscript(
 }
 
 /** How many of each kind a request may carry, or null for "not measured, so not capped". */
-function capOf(limits: AttachmentLimits, kind: "image" | "document"): number | null {
+function capOf(limits: AttachmentLimits, kind: AttachmentKind): number | null {
   return limits[kind].perRequest;
 }
 
@@ -230,7 +230,7 @@ export function capAttachments(
   const all = attachmentsInTranscript(messages, limits);
   const dropped = overCap(all, limits);
   if (!dropped.length) return { messages, dropped };
-  const held = (kind: "image" | "document") => all.filter((a) => a.kind === kind).length;
+  const held = (kind: AttachmentKind) => all.filter((a) => a.kind === kind).length;
   const out = messages.slice();
   for (const a of dropped) {
     const m = { ...out[a.index] };

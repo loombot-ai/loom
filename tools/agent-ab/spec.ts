@@ -45,12 +45,12 @@ export interface FileCheck {
 
 export interface TaskSpec {
   id: string;
-  kind: "library" | "code" | "file";
+  kind: TaskKind;
   task: string;
   /** library: the entry folder; code: the file path. */
   target?: string;
   /** library: "system" (the arm's library) or "global" (the snapshot of ~/.loom/library). */
-  root?: "system" | "global";
+  root?: TaskRoot;
   /** code: line ranges an answer must cite. */
   ranges?: [number, number][];
   /** code: a line of the target whose text in a call's result means the agent REACHED it. */
@@ -77,7 +77,7 @@ export interface Spec {
   n: number;
   parallel: number;
   measures: string[];
-  groupBy: ("model" | "arm" | "kind")[];
+  groupBy: GroupByDim[];
   /** name -> regex over a call's arguments; reported as the share of trials with a matching call. */
   callCounts: Record<string, string>;
   /** name -> regex over the trial's recorded system prompt (e.g. "the arm's note is in it"). */
@@ -105,6 +105,29 @@ export const DEFAULT_MEASURES = [
   "costPerTrial",
   "cost",
 ];
+
+/**
+ * THE DIMENSIONS A REPORT CAN GROUP BY, THE KINDS OF TASK A SPEC CAN HOLD, AND WHERE A LIBRARY ENTRY
+ * COMES FROM - each named ONCE, and each read by everything that asks the question.
+ *
+ * They were literals in two or three places apiece: the default value and the validator below were two
+ * spellings of the same three words, `analyze.ts` had a third copy of the kinds (the list the report
+ * TABULATES, so a kind missing from it is a kind whose rows silently get no line), and the union types
+ * that describe the spec shadowed all of them by hand. Adding a dimension therefore meant editing three
+ * files and nothing failed if you missed one. The types DERIVE from the lists rather than repeating them,
+ * so a list and its type cannot disagree. (`loom/repl/verbs.ts` keeps two lists on purpose and has a test
+ * that fails when they drift - tests/rollout_surface_test.ts; this is the other half of that pattern.)
+ */
+export const GROUP_BY = ["model", "arm", "kind"] as const;
+export type GroupByDim = (typeof GROUP_BY)[number];
+
+/** The kinds of task: a library entry, a code question with ranges and an anchor, or a file to change. */
+export const TASK_KINDS = ["library", "code", "file"] as const;
+export type TaskKind = (typeof TASK_KINDS)[number];
+
+/** Where a library task's entry is taken from: the arm's own library, or the global snapshot. */
+export const TASK_ROOTS = ["system", "global"] as const;
+export type TaskRoot = (typeof TASK_ROOTS)[number];
 
 const compiles = (re: string) => {
   try {
@@ -135,8 +158,10 @@ export function parseSpec(raw: unknown, dir: string, tasksFromFile?: unknown): S
     if (typeof t?.id !== "string") bad.push(at + "id required");
     else if (ids.has(t.id)) bad.push(at + "duplicate id");
     else ids.add(t.id);
-    t.kind ??= "library";
-    if (!["library", "code", "file"].includes(t.kind)) bad.push(at + "kind is library|code|file");
+    t.kind ??= TASK_KINDS[0];
+    if (!(TASK_KINDS as readonly string[]).includes(t.kind)) {
+      bad.push(at + "kind is " + TASK_KINDS.join("|"));
+    }
     if (typeof t.task !== "string" || !t.task) bad.push(at + "task text required");
     if (!t.grade || typeof t.grade !== "object") {
       bad.push(at + "grade required");
@@ -148,7 +173,9 @@ export function parseSpec(raw: unknown, dir: string, tasksFromFile?: unknown): S
     if (t.kind === "library") {
       if (!t.target) bad.push(at + "library task needs target (an entry folder)");
       t.root ??= "global";
-      if (!["system", "global"].includes(t.root!)) bad.push(at + "root is system|global");
+      if (!(TASK_ROOTS as readonly string[]).includes(t.root!)) {
+        bad.push(at + "root is " + TASK_ROOTS.join("|"));
+      }
       if (!t.grade.all?.length) bad.push(at + "library task needs grade.all");
     }
     if (t.kind === "code") {
@@ -214,9 +241,9 @@ export function parseSpec(raw: unknown, dir: string, tasksFromFile?: unknown): S
       );
     }
   }
-  const groupBy = o.groupBy ?? ["model", "arm", "kind"];
+  const groupBy: GroupByDim[] = o.groupBy ?? [...GROUP_BY];
   for (const g of groupBy) {
-    if (!["model", "arm", "kind"].includes(g)) bad.push("groupBy: model|arm|kind");
+    if (!GROUP_BY.includes(g)) bad.push("groupBy: " + GROUP_BY.join("|"));
   }
   if (o.checkModel && !o.models?.[o.checkModel]) bad.push("checkModel: not one of models");
   const n = o.n ?? 1, parallel = o.parallel ?? 4;

@@ -8,9 +8,10 @@
 // - file tasks: pass = the file checks (grade.ts); clobbered = a read()-numbered line no fixture held.
 // deno-lint-ignore-file no-explicit-any
 import { join } from "@std/path";
+import { ENTRY_FILES } from "../../loom/entry_files.ts";
 import { gradeAnswer, gradeFiles } from "./grade.ts";
 import { cell, measureOf } from "./measures.ts";
-import type { Spec } from "./spec.ts";
+import { type Spec, TASK_KINDS } from "./spec.ts";
 
 /** USD per million tokens (tracking:search-verb-measurement says where each comes from). */
 export const PRICES: Record<
@@ -52,7 +53,7 @@ async function entries(dir: string): Promise<string[]> {
   try {
     for await (const e of Deno.readDir(dir)) {
       if (!e.isDirectory) continue;
-      for (const f of ["SKILL.md", "MEMORY.md"]) {
+      for (const f of ENTRY_FILES) {
         if (await Deno.stat(join(dir, e.name, f)).then(() => true, () => false)) {
           names.push(e.name);
           break;
@@ -244,10 +245,12 @@ export function summarize(spec: Spec, all: any[]): string {
   out.push("## By " + dims.join(" x "), "");
   out.push("| " + [...dims, "n", ...ms.map((m) => m.label)].join(" | ") + " |");
   out.push("|" + " --- |".repeat(dims.length + 1 + ms.length));
-  const order: Record<string, string[]> = {
+  // THE KINDS COME FROM THE SPEC MODULE, which is also what validates them: a kind added there and
+  // forgotten here is a kind whose rows get no line in the report at all, silently.
+  const order: Record<string, readonly string[]> = {
     model: uniq([...Object.keys(spec.models), ...rows.map((r) => r.model)]),
     arm: uniq([...spec.arms.map((a) => a.name), ...rows.map((r) => r.arm)]),
-    kind: ["library", "code", "file"],
+    kind: TASK_KINDS,
   };
   const combos = dims.reduce<string[][]>(
     (acc, d) => acc.flatMap((c) => order[d].map((v) => [...c, v])),

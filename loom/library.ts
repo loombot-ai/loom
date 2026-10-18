@@ -1,4 +1,4 @@
-import { ENTRY_FILES } from "./entry_files.ts";
+import { ENTRY_FILES, MEMORY_FILE, SKILL_FILE } from "./entry_files.ts";
 // The LIBRARY — what a workdir teaches an agent, discovered from the filesystem.
 //
 // The harness does almost nothing here. There are TWO roots, each an entry in its own right:
@@ -82,7 +82,7 @@ import { join, resolve } from "@std/path";
 import { systemPath } from "./system_library.ts";
 
 /** A tree's own entry, pasted (the system tree) or named (the other two). A tree explains itself as a SKILL. */
-const ROOT = ENTRY_FILES[0];
+const ROOT = SKILL_FILE;
 /**
  * The file names an entry may use, in the order tried.
  *
@@ -500,16 +500,14 @@ you are working.`,
   const layout =
     "**The layout inside the library is YOUR call**: no code enforces a folder per project and nothing enumerates one — group an entry in a folder named for the project it is about when that helps, and leave it at the top level when it holds wherever you work.";
   const how = keep.length
-    ? `To keep something, add \`<name>/${ROOT}\` or \`<name>/${
-      ENTRY_FILES[1]
-    }\` under a writable root — ${keep.join(", ")}. ${layout} The root above says how.`
+    ? `To keep something, add \`<name>/${ROOT}\` or \`<name>/${MEMORY_FILE}\` under a writable root — ${
+      keep.join(", ")
+    }. ${layout} The root above says how.`
     : "No root above is writable in this run, so an entry you work out cannot be kept.";
 
   parts.push(
     `## Your library\n\nAn entry is a folder holding a \`${ROOT}\` — how to do something — or a \
-\`${
-      ENTRY_FILES[1]
-    }\` — something you learned that a later run should know — plus whatever it needs \
+\`${MEMORY_FILE}\` — something you learned that a later run should know — plus whatever it needs \
 beside it: scripts, data, sometimes further entries. A folder **is** an entry exactly when it holds \
 at least one of those two files; one without is just files. A folder may hold BOTH — a procedure that \
 has accreted facts about the world it runs in — and then both are listed and both are read.\n\n${

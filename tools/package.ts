@@ -70,6 +70,7 @@
  */
 import { copy } from "@std/fs";
 import { dirname, fromFileUrl, join, resolve } from "@std/path";
+import { ENTRY_FILES } from "../loom/entry_files.ts";
 
 /** The repo root, from the URL of this file: the task works from any cwd. */
 const ROOT = fromFileUrl(new URL("../", import.meta.url)).replace(/\/$/, "");
@@ -771,13 +772,16 @@ async function verifyVersion(b: Built, version: string): Promise<string> {
   return "--version: " + r.out;
 }
 
-/** How many entries the SYSTEM library has ON DISK, by the rule library.ts uses: a folder holding a
- * SKILL.md or a MEMORY.md. Forty lines of walk, so a partial include is caught as well as a missing one. */
+/** How many entries the SYSTEM library has ON DISK, by the rule the listing itself uses: a folder holding
+ * any of `ENTRY_FILES`. The names are IMPORTED rather than written out here - this comment used to say
+ * "the rule library.ts uses" beside its own copy of two of the three names, which is how a count and a
+ * listing come to disagree about a folder. Forty lines of walk, so a partial include is caught as well as
+ * a missing one. */
 async function systemEntriesOnDisk(): Promise<number> {
   let n = 0;
   for await (const e of Deno.readDir(join(ROOT, LIBRARY))) {
     if (!e.isDirectory) continue;
-    for (const file of ["SKILL.md", "MEMORY.md"]) {
+    for (const file of ENTRY_FILES) {
       if (await Deno.stat(join(ROOT, LIBRARY, e.name, file)).then(() => true).catch(() => false)) {
         n++;
         break;

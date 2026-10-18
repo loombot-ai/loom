@@ -22,7 +22,13 @@ import { endingFor } from "../shutdown.ts";
 import { DEFAULT_MAX_INLINE_IMAGES, LogSink, OutputBuffer } from "../worker/output.ts";
 import type { ContentBlock, ToolSpec, WorkerInfo } from "../worker/types.ts";
 import { imageBlock, realInRoots } from "../blocks.ts";
-import { type AttachmentLimits, classify, pastLimits, tooMany } from "./sendable.ts";
+import {
+  type AttachmentKind,
+  type AttachmentLimits,
+  classify,
+  pastLimits,
+  tooMany,
+} from "./sendable.ts";
 import {
   type Attached,
   leftOutBy,
@@ -822,7 +828,7 @@ export class Repl {
         media: media[i],
       }));
     const roots = this.#readRoots();
-    const kinds: ("image" | "document")[] = [];
+    const kinds: AttachmentKind[] = [];
     // What each spends of the media budget: 1 an image, a PDF its pages (`mediaPages`), else 0.
     const media: number[] = [];
     let n = 0;

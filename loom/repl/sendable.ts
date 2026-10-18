@@ -17,6 +17,17 @@
  * what makes it safe.
  */
 
+/**
+ * THE TWO KINDS OF ATTACHMENT a payload can carry, and the two a provider's per-request cap names.
+ *
+ * One fact, spelled as a union type in SIX other places (`blocks.ts`, `attachment_cap.ts` three times,
+ * `repl.ts`, and the `tooMany` signature below) with nothing making them agree: a third kind was eight
+ * edits and no failure if one was missed, which is why they read this now. The TYPE is derived from the
+ * list, so the annotation and the loop cannot disagree about what the list holds.
+ */
+export const ATTACHMENT_KINDS = ["image", "document"] as const;
+export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];
+
 /** The four image types every major provider accepts, or "" if the bytes are not one of them. */
 export function sniffImage(bytes: Uint8Array): string {
   const b = bytes;
@@ -429,10 +440,10 @@ export function pastLimits(
  * that cannot fit whatever else is there; the request-wide check is the adapter's.
  */
 export function tooMany(
-  kinds: ("image" | "document")[],
+  kinds: AttachmentKind[],
   limits: AttachmentLimits,
 ): string | null {
-  for (const kind of ["image", "document"] as const) {
+  for (const kind of ATTACHMENT_KINDS) {
     const n = kinds.filter((k) => k === kind).length;
     const max = limits[kind].perRequest;
     if (max !== null && n > max) {
