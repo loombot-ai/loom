@@ -154,7 +154,7 @@ Deno.test("scope: loomd serves the folder it was STARTED IN, and every session W
   const real = await Deno.realPath(f.scope);
   const realHome = await Deno.realPath(f.home);
   const port = freePort();
-  const deviceId = await enrollDeviceAt(f.home);
+  const deviceId = await enrollDeviceAt(f.scope);
   const child = spawnLoomd({ cwd: f.scope, home: f.home, script: f.script, port });
   try {
     assert(await upWithin(port, deviceId), "loomd came up and answered an authenticated request");
@@ -222,7 +222,7 @@ Deno.test("scope: there is no /dirs, no /dirs/new, and no path anybody reads", a
   const real = await Deno.realPath(f.scope);
   const realHome = await Deno.realPath(f.home);
   const port = freePort();
-  const deviceId = await enrollDeviceAt(f.home);
+  const deviceId = await enrollDeviceAt(f.scope);
   const child = spawnLoomd({ cwd: f.scope, home: f.home, script: f.script, port });
   try {
     assert(await upWithin(port, deviceId), "loomd came up");
@@ -311,7 +311,7 @@ Deno.test("scope: two loomds cannot share a port, and the refusal NAMES the scop
   const realA = await Deno.realPath(a.scope);
   const realB = await Deno.realPath(b.scope);
   const port = freePort();
-  const deviceId = await enrollDeviceAt(a.home);
+  const deviceId = await enrollDeviceAt(a.scope);
   const first = spawnLoomd({ cwd: a.scope, home: a.home, script: a.script, port });
   try {
     assert(await upWithin(port, deviceId), "the first loomd has the port");
@@ -505,7 +505,7 @@ Deno.test("scope: the INSTALLED loomd scopes itself to the CALLER cwd, not the r
   // AND THE MODEL, in the file that daemon reads (2026-10-05): the installed command has no `--provider` and
   // no separator, so a hermetic run is an entry named by the config's `default`.
   scriptedProvider(f.home, f.script);
-  const deviceId = await enrollDeviceAt(f.home);
+  const deviceId = await enrollDeviceAt(f.scope);
   // THE INSTALLED COMMAND, run BY NAME from inside the folder it should serve -- which is how a person runs
   // it, and the only way the cwd and the install root are different directories.
   const child = new Deno.Command(binary, {

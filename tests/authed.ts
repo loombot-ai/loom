@@ -111,10 +111,10 @@ export function opened(ws: WebSocket, ms = 5_000): Promise<void> {
  *
  * The pairing CODE cannot do this: it is printed to a terminal, and a spawned loomd has none.
  */
-export async function enrollDeviceAt(home: string): Promise<string> {
-  const repo = await DeviceRepo.open(devicesPath(home));
+export async function enrollDeviceAt(scope: string): Promise<string> {
+  const repo = await DeviceRepo.open(devicesPath(scope));
   const added = await repo.add({ pub, label: "test device", at: 0 });
-  if (!added.ok) throw new Error("could not enroll the test device in " + home + ": " + added.why);
+  if (!added.ok) throw new Error("could not enroll the test device in " + scope + ": " + added.why);
   return added.device.id;
 }
 

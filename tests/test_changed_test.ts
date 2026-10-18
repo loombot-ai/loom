@@ -353,13 +353,20 @@ Deno.test("deno.json reaches the live tests only from `test:live`, BY NAME", asy
   // could not read it as a number, and the whole suite ran ONE FILE AT A TIME - measured 2026-10-15,
   // `deno task check` 691 s against 226 s for the same test step invoked directly (six files: 103 s at the
   // literal, 43 s at 6). This pins the literal, so the idiom cannot come back.
+  // **THE JOB COUNT IS GONE (2026-10-18), and that was a READING, not a preference.** `DENO_JOBS=2` was
+  // taken as a hedge after the known SIGSEGV (6e6760b: "the same wall clock, one third the parallelism"),
+  // and this pin kept it. Measured again on the same tree: the gate at 2 failed 12 tests in 12m23s, and
+  // the same tree at the DEFAULT parallelism failed THE SAME 12 in 4m21s - three times faster, identical
+  // verdict, and no segfault. A hedge that buys nothing and hides the failures is worse than no hedge: it
+  // made a count of 12 look like a concurrency artefact for an hour. What it was hiding is below.
+  //
   // `DENO_V8_FLAGS` is NOT the idiom this pins against: it is a plain assignment of a flag Deno already
   // understands, not a `${VAR:-default}` the task shell leaves unexpanded.  The literal is pinned for the
   // same reason as the job count -- a pin catches the next person who reaches for the spelling that
   // silently runs one file at a time.
   assertEquals(
     cfg.tasks.test,
-    "deno task disk && DENO_JOBS=2 DENO_V8_FLAGS=--no-concurrent-recompilation deno test -A --parallel",
+    "deno task disk && DENO_V8_FLAGS=--no-concurrent-recompilation deno test -A --parallel",
   );
   assertStringIncludes(cfg.tasks["test:live"], "tests/live/anthropic.ts");
   assertStringIncludes(cfg.tasks["test:live"], "tests/live/openai.ts");
