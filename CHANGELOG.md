@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.3.0 — 2026-10-17
+
+- **The repository has a name, and the boundary has a test.** `xiao-hu/loombot` is `xiao-hu/loom`, and the
+  directory is `loom/`. The interface the rest of the system builds on is now a NAMED, COMPUTABLE thing: the
+  16 files under `relay/` whose imports never leave `relay/` (`protocol`, `admission`, `lease`, `clock`,
+  `crypto`, `stream`, `http`, `client`, `device`, `device_url`, `door`, `peer`, `peer_crypto`, `peer_http`,
+  `peer_ws`, `lease_issue`).
+
+- **The edge is not in this repository any more.** The worker, its `wrangler.toml`, its assets, its two
+  rigs and its tests are `loom-hq/apps/loom-relay`, and it reaches the wire through ONE GENERATED LINE
+  (`wire_source.ts`, three relative re-exports, checked in its gate) rather than a copy. The copy was built
+  first and a measurement killed it: `wrangler deploy --dry-run` bundles a relative path into the other
+  repository perfectly well. `landing/`, `tools/dev_stack.ts` and loombot.ai's own icon test went with it -
+  so this repository now has no `wrangler.toml` and does not name the other one anywhere it does not have to.
+
+- **The phone's shell and the client's document are built by the edge, from here.** `relay/peer/shell.ts`
+  exports `phonePage()` and writes nothing: the content is this repository's page and the home is that one's
+  asset.
+
+- **The client split is finished.** One source (`client/panel.js`), two platforms (a fetch one and a tunnel
+  one), two builds; the third client - a page of its own - is retired, with 7,378 lines of the design it
+  belonged to.
+
+- **The edge's account line says the bound sentence** (`bound to loom · remote access is on`), because the
+  reader of that document is by definition reaching the machine through a link that only exists when the
+  machine is bound.
+
+- **Formatting is one width (100) across both repositories**, with `board/` and `docs/` excluded and prose
+  left wrapped as written.
+
 ## 0.2.6 — 2026-10-17
 
 - **The relay serves ONE page again, and it is the client's own.** The old path is retired: 7,378 lines gone
