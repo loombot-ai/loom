@@ -157,19 +157,43 @@ export class LoomClient {
    * ONE CALL, ONE ANSWER, and the path is LOOMD's (`/apis/sessions`, `/apis/provider`, `/a/<id>/rename`, `/apis/close`) -
    * never a path below `/d/<id>`, which is the tunnel's shape and not a route the machine has.
    */
-  async call(method: string, target: string, body?: unknown): Promise<TunnelResponse> {
-    const headers: Record<string, string> = { accept: "application/json" };
-    let sent: Uint8Array | null = null;
-    if (body !== undefined) {
-      headers["content-type"] = "application/json";
-      sent = new TextEncoder().encode(JSON.stringify(body));
-    }
-    return await this.tunnel.request({ method, target, headers, body: sent });
+  async call(
+    method: string,
+    target: string,
+    body?: Uint8Array | null,
+    headers?: Record<string, string> | null,
+  ): Promise<TunnelResponse> {
+    // THE BODY IS BYTES AND THE CALLER'S HEADERS RIDE ALONG (2026-10-18). This used to
+    // `JSON.stringify(body)` whatever it was handed, which turned a pasted File into `{}` - two bytes,
+    // which the machine refused for looking like nothing - and it took no headers at all, so a paste's
+    // file name never arrived (loomd's label fell back to "the pasted file"). A caller that
+    // MEANS json serialises at its own call site (`json` below): bytes are bytes, and only the caller
+    // knows what its body is.
+    return await this.tunnel.request({
+      method,
+      target,
+      headers: { accept: "application/json", ...(headers ?? {}) },
+      body: body ?? null,
+    });
   }
 
   /** The same call, read as JSON - what the page's snapshot and its one action both want. */
+  /** The same call, read as JSON - what the page's snapshot and its one action both want. */
   async json(method: string, target: string, body?: unknown): Promise<unknown> {
-    const answer = await this.call(method, target, body);
+    const sent = jsonBody(body);
+    const answer = await this.call(
+      method,
+      target,
+      sent,
+      sent === null ? null : { "content-type": "application/json" },
+    );
     return await toResponse(answer).json();
   }
+}
+
+/** THE ONE PLACE A JSON BODY IS MADE, for the callers that mean JSON - `call` itself carries bytes. */
+function jsonBody(body: unknown): Uint8Array | null {
+  if (body === undefined || body === null) return null;
+  if (body instanceof Uint8Array) return body;
+  return new TextEncoder().encode(JSON.stringify(body));
 }
