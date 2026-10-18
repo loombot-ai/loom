@@ -95,15 +95,9 @@ export function send(url, init) {
       }
     };
     if (client === null) {
-      // NOT CONNECTED YET is not a failure: the page asks as it loads, and the link takes a moment. Queue it
-      // and let the page's OWN `startRemote()` at boot make the connection.
-      //
-      // IT USED TO CALL `startRemote()` HERE, AND THAT WAS A RE-ENTRANCY (measured 2026-10-17): the guard
-      // inside it is `if (client !== null) return`, and `client` is still null until the FIRST call gets
-      // far enough to assign it - so a request made during start-up built a SECOND connection and dropped
-      // the first. Both dialled, both were admitted, and `announce` was wired to the one nobody kept: the
-      // page sat at `loading…` while the client's own status said `ready`.
+      // NOT CONNECTED YET is not a failure: the page asks as it loads, and the link takes a moment. Queue it.
       waiting.push(up);
+      startRemote();
       return;
     }
     up();
@@ -231,29 +225,9 @@ export function startRemote() {
   client = new LoomClient({
     lease,
     origin: location.origin,
-    // THE PHASE, WHICH IS THE FIELD'S NAME (`relay/peer.ts` `PeerStatus`): `phase`, one of offline |
-    // dialing | waiting | handshaking | ready | stopped. This used to read `status.kind === "open"`,
-    // which is a name no version of that interface ever had - so BOTH branches were dead, `announce` was
-    // never called, `whenCarried` never fired, and the page sat at `loading…` forever with its account
-    // line still the build-time sentence (measured in production AND by `credential_check.ts`, 2026-10-17).
-    //
-    // A JAVASCRIPT FILE AND A TYPED CALLER: `deno check` cannot see this callback's argument, which is why
-    // a wrong field name here costs a page rather than a red test. The guard is the one below - `announce`
-    // is the page's whole start-up, so it must be reachable from the states that mean the link is up.
     onStatus: (status) => {
-      // THE LAST STATUS, WHERE A RIG CAN READ IT. `PeerStatus.why` is the sentence this machine's own
-      // `statusLine` would print ("Connected to …, waiting for it to say hello…"), and a page that never
-      // reaches `ready` has to be able to say WHICH phase it is stuck in and WHY - otherwise the only
-      // evidence of a broken handshake is `loading…` in a screenshot from somebody's phone.
-      try {
-        globalThis.__peer = {
-          phase: status && status.phase,
-          why: status && status.why,
-          failures: status && status.failures,
-        };
-      } catch { /* a page that cannot write a global is not a page that must fail */ }
-      if (status && status.phase === "ready") announce({ ok: true });
-      else if (status && status.phase === "stopped") {
+      if (status && status.kind === "open") announce({ ok: true });
+      else if (status && status.kind === "lost") {
         announce({ ok: false, why: "the link to that machine dropped" });
       }
     },
