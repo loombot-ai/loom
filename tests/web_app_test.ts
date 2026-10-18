@@ -48,6 +48,12 @@ Deno.test("web: a tab opens its app and nothing else -- the selected tab does no
   tab.onmousedown!({ preventDefault: () => void (pressed = true) });
   assert(pressed, "a press on a tab does not move focus");
   assert(click(), "a plain click is claimed rather than left to navigate");
+  // THE FRAME IS POINTED AT THE APP THROUGH THE PLATFORM, so that write lands a microtask later on this
+  // home (`openApp` -> `platform.assetUrl`, conversation.js) and a tunnel round trip later through the
+  // relay, where the call FETCHES the bytes and hands the frame a blob. One macrotask is what lets it
+  // land, and every `srcWrites` read below has to wait for it: a write asserted before it lands reads as
+  // "no write at all", which is the one answer these assertions must not confuse with a real one.
+  await new Promise((r) => setTimeout(r, 0));
   assertEquals(body.dataset.app, "on");
   assertEquals(nodes.appframe.src, "/a/x/app/tally/");
   assertEquals(store.get("loom.app.x"), "tally", "and it is remembered per workspace");
@@ -57,6 +63,8 @@ Deno.test("web: a tab opens its app and nothing else -- the selected tab does no
   assert(click(), "claimed, so it does not navigate either");
   assertEquals(body.dataset.app, "on", "clicking the selected tab does not close it");
   assertEquals(store.get("loom.app.x"), "tally");
+  // SETTLED TOO: "it wrote nothing" only means that once the second click has had its turn to write.
+  await new Promise((r) => setTimeout(r, 0));
   assertEquals(
     nodes.appframe.srcWrites,
     ["/a/x/app/tally/"],
@@ -115,13 +123,23 @@ Deno.test("web: the tab of the app already on screen brings a frame that walked 
   await new Promise((r) => setTimeout(r, 0));
   const tab = nodes.tabs.children[0];
   assert(tab, "the poll drew a tab");
-  const click = () => tab.onclick!({ preventDefault: () => {} });
+  /**
+   * A CLICK, AND THEN THE PAGE SETTLED. `openApp` points the frame at an app through the platform
+   * (`platform.assetUrl`, conversation.js), so that write lands a microtask later on this home and a
+   * round trip later through the relay, where `assetUrl` FETCHES the bytes and hands the frame a blob.
+   * `El.srcWrites` is what every assertion below reads, and a write asserted before it lands reads as
+   * "no write at all" -- so the settle is part of the click rather than a courtesy to it.
+   */
+  const click = async () => {
+    tab.onclick!({ preventDefault: () => {} });
+    await new Promise((r) => setTimeout(r, 0));
+  };
   const frame = nodes.appframe;
   /** WHERE THE FRAME IS, as its own window answers: the app's URL, or anywhere else. */
   const frameAt = (pathname: string) => {
     frame.contentWindow = { location: { pathname } } as unknown;
   };
-  click();
+  await click();
   assertEquals(
     frame.srcWrites,
     ["/a/x/app/tally/"],
@@ -132,7 +150,7 @@ Deno.test("web: the tab of the app already on screen brings a frame that walked 
   // A FRAME THAT IS HOME: nothing happens, and nothing is LOADED -- the assignment IS the load in a browser,
   // so "no new write" is what "no reload" means here.
   frameAt("/a/x/app/tally/");
-  click();
+  await click();
   assertEquals(
     frame.srcWrites,
     ["/a/x/app/tally/"],
@@ -143,7 +161,7 @@ Deno.test("web: the tab of the app already on screen brings a frame that walked 
   // IT WALKED AWAY: the app's own form submit or location write left the frame on a document that is not the
   // app (the board's task-id link, before 6176, landed on loomd's 404 text this way).
   frameAt("/a/x/app/tally/gone");
-  click();
+  await click();
   assertEquals(
     frame.srcWrites,
     ["/a/x/app/tally/", "/a/x/app/tally/"],
@@ -160,7 +178,7 @@ Deno.test("web: the tab of the app already on screen brings a frame that walked 
       throw new Error("SecurityError");
     },
   } as unknown;
-  click();
+  await click();
   assertEquals(
     frame.srcWrites.length,
     3,
@@ -173,7 +191,7 @@ Deno.test("web: the tab of the app already on screen brings a frame that walked 
       },
     },
   } as unknown;
-  click();
+  await click();
   assertEquals(
     frame.srcWrites,
     ["/a/x/app/tally/", "/a/x/app/tally/", "/a/x/app/tally/", "/a/x/app/tally/"],
@@ -185,7 +203,7 @@ Deno.test("web: the tab of the app already on screen brings a frame that walked 
   nodes.appclose.onclick!({ preventDefault: () => {} });
   assertEquals(body.dataset.app, "off", "the fold hides the panel and KEEPS the frame");
   frameAt("/a/x/app/tally/gone");
-  click();
+  await click();
   assertEquals(body.dataset.app, "on", "the tab unfolds it");
   assertEquals(
     frame.srcWrites,
@@ -205,7 +223,7 @@ Deno.test("web: the tab of the app already on screen brings a frame that walked 
   // it is the condition on the assignment that does.
   frameAt("/a/x/app/tally/");
   nodes.appclose.onclick!({ preventDefault: () => {} });
-  click();
+  await click();
   assertEquals(body.dataset.app, "on", "the tab unfolds it again");
   assertEquals(frame.srcWrites.length, 5, "and unfolding a frame that stayed home loads nothing");
 });
@@ -661,6 +679,8 @@ Deno.test("web tabs: the tab shows the title, and a rename relabels in place wit
     "the URL is the id, whatever the label says",
   );
   tabs()[0].onclick!({ preventDefault: () => {} });
+  // The frame is loaded through the platform (`openApp` -> `platform.assetUrl`), so it lands a microtask later.
+  await new Promise((r) => setTimeout(r, 0));
   assertEquals(nodes.appframe.src, "/a/x/app/paper/");
 
   apps[0].title = "Final";
