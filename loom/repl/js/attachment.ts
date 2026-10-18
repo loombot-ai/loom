@@ -1,20 +1,19 @@
-// The `Attachment` VALUE — a file that rides along with whatever message it is part of — and the check
-// that authorises making one in THIS process.
+// The `Attachment` VALUE — a file that rides along with whatever message it is part of.
 //
 // It was `attach.ts` until 2026-10-18, when `attach(path)` was merged into `read`: ONE verb opens a file,
-// and the file's own BYTES decide whether what comes back is numbered text or an Attachment, so there is
-// no longer a name for the caller to choose between. What could not move is what is here — the value
-// itself, and the one question that is not the bytes' to answer (`sendableType`: can a model be sent this
-// at all) — because that is security reasoning and it has to stay next to the code enforcing it: the path
-// is proved readable HERE, in the process the sandbox applies to. The harness half is `imageBlock` in
-// `../../blocks.ts`, which re-checks scope as a backstop and refuses silently — deliberately, and that
-// comment lives there for the same reason this one lives here.
+// and the file's own bytes decide whether what comes back is numbered text or an Attachment, so there is
+// no longer a name for the caller to choose between.
+//
+// **WHAT LEFT THIS FILE, and why.** It used to hold the sendable check — a boolean plus the refusal — on
+// the ground that it was where a file became an Attachment. It is not the only place a file becomes a
+// BLOCK: the harness builds them too (`../../blocks.ts`), and it decided the type again, its own way. Two
+// answers to one question is what produced the bug `sendable.ts` exists to prevent (a PDF sent as
+// `image/png`), so on 2026-10-18 the question moved to `../sendable.ts` `classify`, and `read` and the
+// backstop now get the SAME answer from the SAME call. What is left here is the value and nothing else.
 //
 // THE AUDIENCE RULE, which is the whole reason the verb was never called `show`: an Attachment reaches
 // YOU, or a child. ![alt](path) in your reply reaches the HUMAN — and so does the viewer, which is why
 // "put this file on my screen" is not a `read`. (tracking:images-attach-in-markdown-out §1, §6.3.)
-
-import { describeUnsendable, sendableType } from "../sendable.ts";
 
 const NOT_TEXT =
   'an Attachment is a value, not text — return it in a list: ["chart:", await read(p)]';
@@ -64,36 +63,4 @@ export class Attachment {
   [Symbol.for("Deno.customInspect")](): string {
     return `Attachment(${JSON.stringify(this.path)})`;
   }
-}
-
-/**
- * The Attachment for bytes ALREADY read, resolved and proved readable by the caller — or a refusal that
- * names the file and what its bytes appear to be.
- *
- * Those bytes are the reason this takes bytes rather than a path. `read` (./fileverbs.ts) has them in
- * hand because it had to decode them to decide this was the attachment path at all, and re-reading the
- * file here would be a SECOND scope check that can disagree with the first one. The check that remains
- * here is the one only these bytes can answer.
- *
- * **A file of the wrong TYPE throws here**, and it is the MECHANISM that gives the good error while the
- * harness backstop (`imageBlock`) stays silent.
- *
- * The PROVIDER's size limits are NOT checked here; they are checked one level up, before `read` branches,
- * because the contract is ONE size limit shared by a text read and an Attachment alike. See `read`.
- */
-export function attachmentFor(
-  verb: string,
-  path: string,
-  abs: string,
-  bytes: Uint8Array,
-  note?: string,
-): Attachment {
-  if (!sendableType(bytes, abs)) {
-    throw new Error(
-      `${verb}(${JSON.stringify(path)}): ${describeUnsendable(bytes)}. A model can read images ` +
-        `(PNG, JPEG, GIF, WEBP) and documents (PDF, CSV, DOC/DOCX, XLS/XLSX, HTML, TXT, MD). ` +
-        `Convert it first — a plot as PostScript or SVG needs rendering to PNG or PDF.`,
-    );
-  }
-  return new Attachment(abs, note);
 }

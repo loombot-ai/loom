@@ -220,20 +220,30 @@ Deno.test("a GRANDCHILD inherits its PARENT's provider, not the root's", async (
 Deno.test("a child's ATTACHMENT limits are its own provider's, not the root's", async () => {
   // B takes documents of at most 10 bytes; the root's (Bedrock's, 4.5 MB) would take this one.
   //
-  // The probe is `read` of a .txt since 2026-10-18 (the verb that merged `attach` in), and the refusal
-  // it meets is the ONE size check that runs BEFORE read decides text from Attachment — so this pins
-  // the child's limits for a file that would have come back as LINES, which is exactly the half the
-  // merge could have lost.
+  // **THE PROBE IS A PDF AND A .txt, and the pair is the point** (restated 2026-10-18, when the type
+  // question moved into `classify`). `pastLimits` asks `classify` what the file IS: the .pdf is a
+  // document, so TightB's 10-byte limit refuses it and the child never gets it; the .txt DECODES, so it
+  // comes back as LINES and no block is ever built from it — nothing the provider said can bound it, so
+  // the child reads all 200 bytes without complaint. A size check that still fired on the .txt would be
+  // answering the size question with a rule from the type question, which is the shape `classify`
+  // exists to remove. Both halves are asserted below.
   const tight: AttachmentLimits = {
     ...TEST_LIMITS,
     provider: "TightB",
     document: { bytes: 10, perRequest: 5 },
   };
-  const probe =
-    "try { return ['ATTACHED', await read('note.txt')]; } catch (e) { return 'REFUSED ' + e.message; }";
+  // Two files, and the PAIR is the point: one is a block and one is not.
+  const probe = [
+    "const out = [];",
+    "try { out.push('TXT ' + (await read('note.txt', { numbers: false })).length); } catch (e) { out.push('TXT ' + e.message); }",
+    "try { await read('note.pdf'); out.push('PDF ATTACHED'); } catch (e) { out.push('PDF ' + e.message); }",
+    "return out.join(' | ');",
+  ].join("\n");
+  // The root writes into sub/, the kid reads where it stands — the same two files either way.
+  const at = (p: string) => probe.split("note.").join(p + "note.");
   const a = new Fake("A", {
     [ROOT]: [
-      js(probe.replace("note.txt", "sub/note.txt")),
+      js(at("sub/")),
       js("return await startWorker.agent('kid', 'sub', 'KID: attach', { provider: 'bedrock:B' });"),
       wait(),
       { final: "done" },
@@ -241,12 +251,27 @@ Deno.test("a child's ATTACHMENT limits are its own provider's, not the root's", 
   });
   const b = new Fake("B", { "KID:": [js(probe), { final: "kid done" }] }, tight);
   const { worker, rootSaw } = await go(a, { "bedrock:B": b }, {
-    files: { "sub/note.txt": "x".repeat(200) },
+    files: { "sub/note.txt": "x".repeat(200), "sub/note.pdf": "%PDF-1.4\n" + "x".repeat(200) },
   });
-  // Matched on the RESULT's shape, not a word: the echoed probe code contains both words.
-  assertStringIncludes(rootSaw, '"text":"ATTACHED', "the root, on Bedrock's limits, attaches it");
+  // Matched on the RESULT's shape, not a word: the echoed probe code contains both words too.
+  assertStringIncludes(
+    rootSaw,
+    '"text":"TXT 200 | PDF ATTACHED',
+    "the root, on Bedrock's limits, gets both",
+  );
   const kidSaw = JSON.stringify(worker("kid").transcript);
-  assert(!kidSaw.includes('"text":"ATTACHED'), "the kid, on TightB's limits, does not");
+  assertStringIncludes(
+    kidSaw,
+    "TXT 200",
+    "the kid reads the .txt whole: text is not bounded by a document limit",
+  );
+  assertStringIncludes(
+    kidSaw,
+    "per document",
+    "and the .pdf IS bounded — by its OWN provider's limit, not the root's",
+  );
+  // Nothing here asserts on the WORDS of the probe: the transcript echoes it, so its own "PDF ATTACHED"
+  // is in there whatever happened. The refusal above is the evidence, and `rootSaw` is the control.
   assertStringIncludes(kidSaw, "TightB takes at most");
 });
 

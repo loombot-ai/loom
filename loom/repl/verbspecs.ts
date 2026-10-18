@@ -158,10 +158,15 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
           "instead of coming back as an Attachment. Omit it and the bytes decide.",
       ),
     }).describe(
-      "Read ONE file. A text file comes back as NUMBERED lines (1-based, inclusive, clamped). A file " +
-        "whose bytes are a document or an image (PNG/JPEG/GIF/WEBP, PDF, CSV, DOC/DOCX, XLS/XLSX) comes " +
-        "back as an Attachment you can see. WHICH ONE YOU GET DEPENDS ON THE FILE, and you can " +
-        "override it with forceTxt.",
+      // The card's own words, with ONE correction and one added clause (2026-10-18). CSV is not in
+      // the Attachment list any more, and the reason is the same reason the classifier exists: a csv
+      // DECODES, so it comes back as LINES (pinned by tests/classify_test.ts). A description that still
+      // promised an Attachment for it would be the comment-and-code drift the card's finding (2) is about.
+      "Read ONE file. A text file comes back as NUMBERED lines (1-based, inclusive, clamped), and TEXT " +
+        "is decided by the BYTES — source code, JSON, HTML and CSV all arrive as lines whatever they " +
+        "are named. A file whose bytes are an image (PNG/JPEG/GIF/WEBP) or a document a model parses " +
+        "(PDF, DOC/DOCX, XLS/XLSX) comes back as an Attachment you can see. WHICH ONE YOU GET DEPENDS " +
+        "ON THE FILE, and you can override it with forceTxt.",
     ),
     {
       async: true,
