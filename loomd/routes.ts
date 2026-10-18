@@ -58,7 +58,8 @@ import { providerApi } from "./provider_api.ts";
 // NO CONFIG WRITER HERE ANY MORE (2026-10-15). Sign out used to take the lease back OUT of the relay section,
 // which was the one slot both stacks shared; the lease is `account.ts`'s per-stack file now, and `forgetAccount`
 // is what takes it away. This file writes no config at all.
-import { relayConfigOf } from "./relay.ts"; // THE DEVICE PANEL'S ROUTES (loomd/devices_api.ts): what has paired with this machine, and how to take one
+import { relayConfigOf } from "./relay.ts";
+import { relayPathOf } from "../loom/providers/config.ts"; // THE DEVICE PANEL'S ROUTES (loomd/devices_api.ts): what has paired with this machine, and how to take one
 // back. Mounted from here for the same reason the model's are - this file is where the guard is, and a route
 // about THIS MACHINE rather than about one session belongs after it.
 import { devicesApi } from "./devices_api.ts";
@@ -732,9 +733,8 @@ export function serveRegistry(
     // renews - the statement the account service signed, which carries the account it was issued to
     // (`accountOnLease`). Both are the same id out of the same service, and the fallback is there so that a
     // machine bound yesterday does not have to be bound again today to say who it belongs to.
-    const bound = account === null
-      ? null
-      : account.account ?? await accountOnLease({ home: found, origin: accountsAt });
+    const bound = account === null ? null : account.account ??
+      await accountOnLease({ scope: opts.scope, home: found, origin: accountsAt });
     return {
       signedIn: account !== null,
       ...(bound === null ? {} : { account: bound }),
@@ -1597,13 +1597,13 @@ export function serveRegistry(
       // ALREADY SIGNED IN IS A 303 AND NOTHING ELSE. Asking for a second code would redeem it into a SECOND
       // device row for one machine, and the list a phone reads would then say this machine is attached twice.
       if (await readAccount({ home: found, origin: accountsAt }) !== null) return seeOther("/");
-      const deviceKey = relayConfigOf({ home: found })?.deviceKey;
+      const deviceKey = relayConfigOf({ scope: opts.scope })?.deviceKey;
       if (deviceKey === undefined) {
         // A SENTENCE, because a BROWSER is looking at it: `text/plain` is what a person reads in a tab, and
         // a JSON refusal here would be a page of punctuation with no way forward in it.
         return new Response(
-          "loomd has no relay section in its config (~/.loom/config.json), so there is no device key to " +
-            "bind with. Add one (url and deviceKey), then press Bind again.",
+          "loomd has no relay section in this workdir (" + relayPathOf(opts.scope) +
+            "), so there is no device key to bind with. Add one (url and deviceKey), then press Bind again.",
           { status: 409, headers: { "content-type": "text/plain; charset=utf-8" } },
         );
       }
@@ -1667,7 +1667,7 @@ export function serveRegistry(
       // beside it), so what goes is this stack's pair and never another's: a dev unbind leaves a prod
       // credential and a prod lease exactly as it found them. The legacy single slot goes too, but only when
       // its own file names THIS origin (`account.ts` `retireLegacySlot`).
-      await forgetAccount({ home: found, origin: accountsAt });
+      await forgetAccount({ scope: opts.scope, home: found, origin: accountsAt });
       console.error("[loomd] account: this machine is unbound, and its credential is gone");
       // ④ THE LINK STOPS - OUTSIDE the `if`, because a link with no session behind it is exactly what an
       // unbind must not leave running - and ⑤ the person lands where the answer is: `/`, which now renders

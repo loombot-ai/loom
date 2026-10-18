@@ -30,7 +30,7 @@ import { Registry } from "../loomd/registry.ts";
 import { serveRegistry } from "../loomd/serve.ts";
 import { type RelayBox } from "../loomd/routes.ts";
 import { machineId, readAccount, readLease, writeAccount, writeLease } from "../loomd/account.ts";
-import { readConfig, writeConfig } from "../loom/providers/config.ts";
+import { readRelaySection, relayPathOf, writeRelaySection } from "../loom/providers/config.ts";
 import { b64urlEncode } from "../loomd/b64.ts";
 import { newLeaseKey, signLease } from "../relay/lease_issue.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
@@ -176,7 +176,9 @@ async function withPanel(
   const deviceId = await machineId(KEY);
   const svc = accountService({ deviceId, ...o });
   if (o.relaySection !== false) {
-    writeConfig({ providers: {}, relay: { url: RELAY_URL, deviceKey: KEY } }, { home });
+    // THE WORKDIR'S FILE, not the machine's (2026-10-18): this harness makes the scope the same directory as
+    // the home, so the two used to be one line and are now one line in a different place.
+    writeRelaySection(relayPathOf(home), { url: RELAY_URL, deviceKey: KEY });
   }
   const script = join(root, "s.json");
   await Deno.writeTextFile(script, JSON.stringify([{ final: "ACK" }]));
@@ -379,7 +381,7 @@ Deno.test("panel: Unbind tells the account with the machine's own session, forge
       { origin: PROD, deviceId, session: "prod-session" },
       { home: p.home, origin: PROD },
     );
-    await writeLease("loom-lease.v1.prod.x", { home: p.home, origin: PROD });
+    await writeLease("loom-lease.v1.prod.x", { scope: p.home, home: p.home, origin: PROD });
 
     // BOUND FIRST, through the flow above, so this test starts where a person would be.
     await p.post("/apis/account/bind");
@@ -399,9 +401,9 @@ Deno.test("panel: Unbind tells the account with the machine's own session, forge
       deviceId,
       exp: Date.now() + 3_600_000,
     });
-    await writeLease(lease, { home: p.home, origin: svc.base });
+    await writeLease(lease, { scope: p.home, home: p.home, origin: svc.base });
     assertEquals(
-      await readLease({ home: p.home, origin: svc.base }),
+      await readLease({ scope: p.home, home: p.home, origin: svc.base }),
       lease,
       "the lease is on file to begin with",
     );
@@ -423,8 +425,9 @@ Deno.test("panel: Unbind tells the account with the machine's own session, forge
     // otherwise be reachable on it for up to a day. What goes is THIS STACK'S pair: the relay section's url
     // and deviceKey stay, because they are this machine's and not the account's, and the prod stack planted
     // above is still exactly what it was.
-    assertEquals(await readLease({ home: p.home, origin: svc.base }), null);
-    const section = readConfig({ home: p.home }).relay;
+    assertEquals(await readLease({ scope: p.home, home: p.home, origin: svc.base }), null);
+    // THE WORKDIR'S FILE (2026-10-18): the machine config has no relay section any more.
+    const section = readRelaySection(relayPathOf(p.home));
     assertEquals(
       section?.deviceKey,
       KEY,
@@ -436,7 +439,12 @@ Deno.test("panel: Unbind tells the account with the machine's own session, forge
       "prod-session",
       "an unbind on THIS stack must not unbind the prod one",
     );
-    assertEquals(await readLease({ home: p.home, origin: PROD }), "loom-lease.v1.prod.x");
+    // THE WORKDIR HAS ONE LEASE SLOT, and this stack's bind took it, so prod's lease is not in it any
+    // more. What must survive an unbind on THIS stack is prod's CREDENTIAL, asserted just below.
+    assertEquals(
+      await readLease({ scope: p.home, home: p.home, origin: PROD }),
+      null,
+    );
 
     // 4 THE LINK STOPPED, 5 and the panel says so.
     assertEquals(p.box.stopped, 1);
@@ -466,7 +474,7 @@ Deno.test("panel: a refused Unbind changes nothing here, and the line still says
       deviceId,
       exp: Date.now() + 3_600_000,
     });
-    await writeLease(lease, { home: p.home, origin: svc.base });
+    await writeLease(lease, { scope: p.home, home: p.home, origin: svc.base });
 
     const res = await p.post("/apis/account/unbind");
     // **A 409 AND NOT A 303**, which is the whole decision: the account refused, so this machine is still
@@ -478,7 +486,7 @@ Deno.test("panel: a refused Unbind changes nothing here, and the line still says
 
     // NOT ONE THING HERE CHANGED.
     assertEquals((await readAccount({ home: p.home, origin: svc.base }))?.account, ACCOUNT);
-    assertEquals(await readLease({ home: p.home, origin: svc.base }), lease);
+    assertEquals(await readLease({ scope: p.home, home: p.home, origin: svc.base }), lease);
     assertEquals(p.box.stopped, 0, "the link keeps running: this machine is still bound");
     assertEquals(p.box.on, true);
     const page = await p.get("/");
@@ -499,7 +507,7 @@ Deno.test("panel: a credential from before the account was kept names it from th
     const leaseKey = await newLeaseKey();
     await writeLease(
       await signLease(leaseKey.jwk, { account: ACCOUNT, deviceId, exp: Date.now() + 3_600_000 }),
-      { home: p.home, origin: svc.base },
+      { scope: p.home, home: p.home, origin: svc.base },
     );
     const page = await p.get("/");
     assertStringIncludes(page, "bound to loom: ");
@@ -533,7 +541,7 @@ Deno.test("panel: a machine with no device key is refused in a sentence, and not
     const res = await p.post("/apis/account/bind");
     assertEquals(res.status, 409);
     assertStringIncludes(res.body, "no relay section");
-    assertStringIncludes(res.body, "config.json");
+    assertStringIncludes(res.body, "relay.json");
     assertStringIncludes(res.contentType ?? "", "text/plain");
     assertEquals(svc.calls, [], "no code was minted for a machine that has no key to bind with");
     assertEquals(p.box.started, 0);
@@ -548,7 +556,7 @@ Deno.test("panel: the panel follows ACCOUNT_ORIGIN, not whatever credential the 
       { origin: PROD, deviceId: "a".repeat(32), session: "prod-session" },
       { home: p.home, origin: PROD },
     );
-    await writeLease("loom-lease.v1.prod.x", { home: p.home, origin: PROD });
+    await writeLease("loom-lease.v1.prod.x", { scope: p.home, home: p.home, origin: PROD });
     const page = await p.get("/");
     assertStringIncludes(page, "bind to enable remote access");
     assertStringIncludes(page, 'action="/apis/account/bind"');
@@ -558,6 +566,9 @@ Deno.test("panel: the panel follows ACCOUNT_ORIGIN, not whatever credential the 
     );
     // AND THE PROD STACK IS EXACTLY WHAT IT WAS.
     assertEquals((await readAccount({ home: p.home, origin: PROD }))?.session, "prod-session");
-    assertEquals(await readLease({ home: p.home, origin: PROD }), "loom-lease.v1.prod.x");
+    assertEquals(
+      await readLease({ scope: p.home, home: p.home, origin: PROD }),
+      "loom-lease.v1.prod.x",
+    );
   });
 });

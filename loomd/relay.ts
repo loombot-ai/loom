@@ -21,9 +21,8 @@
 // declares the relay's host to itself from its own `relay.url` (`serve.ts`), not from anything the relay
 // says, which is what makes the phone's Origin - the relay's own host - an accepted one (`auth.ts`
 // accepts a DECLARED name).
+import { readRelaySection, type RelayConfig, relayPathOf } from "../loom/providers/config.ts";
 import { b64urlDecode } from "./b64.ts";
-import { type HomeArg } from "../loom/home.ts";
-import { readConfig, type RelayConfig } from "../loom/providers/config.ts";
 import { admissionProtocols, admissionToken, deviceIdOfKey } from "../relay/admission.ts";
 import { usableLease } from "../relay/lease.ts";
 import { RelayClient, type RelayConnection, type RelayTransport } from "../relay/client.ts";
@@ -42,8 +41,8 @@ export const RELAY_TICK_MS = 1000;
  * says a broken file is a warning and not a refusal to boot - a daemon that would not start is a daemon with
  * no page to fix itself from.
  */
-export function relayConfigOf(opts: { home?: HomeArg } = {}): RelayConfig | null {
-  return readConfig(opts).relay ?? null;
+export function relayConfigOf(opts: { scope: string }): RelayConfig | null {
+  return readRelaySection(relayPathOf(opts.scope));
 }
 
 /** The socket underneath: a WebSocket, because the design picked the least effortful transport (relay.md 4). */

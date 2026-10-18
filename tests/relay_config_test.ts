@@ -1,18 +1,22 @@
 /**
  * WHERE THE RELAY ADDRESS LIVES, and why it lives there.
  *
- * The relay address is a CONFIG VALUE and not a flag: the trigger is that an account knows this machine, so
- * the fact belongs in the machine config beside the model, not on a command line somebody has to remember.
- * These tests pin the three things that makes true - a complete section round-trips, a half-written one is
- * refused by the field it is missing rather than honoured, and a machine with no section dials nothing.
+ * The relay address is a FILE and not a flag: the trigger is that an account knows this machine, so the fact
+ * belongs beside the WORKDIR it describes (2026-10-18, card t20261018-201256-0912) - `<scope>/.loom/relay.json`
+ * - not in the machine-wide config and not on a command line somebody has to remember. These tests pin what
+ * that makes true: a complete section round-trips through the workdir's file, a half-written one is refused by
+ * the field it is missing rather than honoured, and a workdir with no section dials nothing - UNCONDITIONALLY,
+ * with no fallback to the machine file.
  */
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import {
   ConfigError,
-  configPath,
   parseConfig,
   readConfig,
+  readRelaySection,
+  relayPathOf,
   writeConfig,
+  writeRelaySection,
 } from "../loom/providers/config.ts";
 import { b64urlEncode } from "../loomd/b64.ts";
 import { relayConfigOf } from "../loomd/relay.ts";
@@ -29,13 +33,30 @@ async function withHome<T>(body: (home: string) => Promise<T> | T): Promise<T> {
   }
 }
 
-Deno.test("relay: a registered machine's address and key round-trip through the machine config", async () => {
-  await withHome((home) => {
-    const path = writeConfig({ providers: {}, relay: { url: URL, deviceKey: KEY } }, { home });
-    assertEquals(path, configPath(home));
-    const read = readConfig({ home });
-    assertEquals(read.relay, { url: URL, deviceKey: KEY });
-    assertEquals(relayConfigOf({ home }), { url: URL, deviceKey: KEY });
+Deno.test("relay: a workdir's address and key round-trip through its own relay file", async () => {
+  await withHome(async (home) => {
+    const scope = await Deno.makeTempDir({ prefix: "loom-relay-scope-" });
+    try {
+      const path = relayPathOf(scope);
+      writeRelaySection(path, { url: URL, deviceKey: KEY });
+      assertEquals(readRelaySection(path), { url: URL, deviceKey: KEY });
+      assertEquals(relayConfigOf({ scope }), { url: URL, deviceKey: KEY });
+      // THE MACHINE FILE IS NOT A SOURCE ANY MORE: a section there is read by nothing - not even when the
+      // workdir has no file of its own (the next test pins that half).
+      writeConfig({ providers: {}, relay: { url: URL, deviceKey: KEY } }, { home });
+      assertEquals(
+        readConfig({ home }).relay,
+        { url: URL, deviceKey: KEY },
+        "the machine file still parses - it is simply not read for a relay",
+      );
+      assertEquals(
+        relayConfigOf({ scope }),
+        { url: URL, deviceKey: KEY },
+        "the workdir file still wins",
+      );
+    } finally {
+      await Deno.remove(scope, { recursive: true }).catch(() => {});
+    }
   });
 });
 
@@ -53,12 +74,20 @@ Deno.test("relay: a half-written section is refused by the field it is missing",
   assert(why.message.includes("deviceKey"), why.message);
 });
 
-Deno.test("relay: a machine that is not registered with one has no relay to dial", async () => {
-  await withHome((home) => {
-    // No file at all is the ordinary state of a machine nobody has registered.
-    assertEquals(relayConfigOf({ home }), null);
-    writeConfig({ providers: {} }, { home });
-    assertEquals(relayConfigOf({ home }), null);
+Deno.test("relay: a workdir that is not registered with one has no relay to dial", async () => {
+  await withHome(async (home) => {
+    const scope = await Deno.makeTempDir({ prefix: "loom-relay-bare-" });
+    try {
+      // No file at all is the ordinary state of a workdir nobody has registered.
+      assertEquals(relayConfigOf({ scope }), null);
+      writeConfig({ providers: {} }, { home });
+      assertEquals(relayConfigOf({ scope }), null);
+      // AND THE MACHINE FILE CANNOT STAND IN FOR IT: this is the rule with no exception clause.
+      writeConfig({ providers: {}, relay: { url: URL, deviceKey: KEY } }, { home });
+      assertEquals(relayConfigOf({ scope }), null, "a machine section is not a workdir's");
+    } finally {
+      await Deno.remove(scope, { recursive: true }).catch(() => {});
+    }
   });
 });
 

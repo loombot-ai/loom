@@ -54,8 +54,15 @@ const B64URL = /^[A-Za-z0-9_-]+$/;
 const PUB_MIN_BYTES = 30;
 const PUB_MAX_BYTES = 200;
 
-export function devicesPath(home: string): string {
-  return home.replace(/[/]+$/, "") + "/.loom/devices.json";
+/**
+ * THE PAIRED-BROWSER TABLE OF A WORKDIR: `<scope>/.loom/devices.json` (card t20261018-201256-0912).
+ *
+ * It is the identity half of the same decision the relay section got: a device row is what a workdir PAIRED
+ * (a browser that typed that workdir's code), so two workdirs on one machine have two tables and revoking one
+ * leaves the other alone. It used to be `~/.loom/devices.json`, one table for every workdir under a HOME.
+ */
+export function devicesPath(scope: string): string {
+  return scope.replace(/[/]+$/, "") + "/.loom/devices.json";
 }
 
 export function dirOf(path: string): string {

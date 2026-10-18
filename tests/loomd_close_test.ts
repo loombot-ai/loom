@@ -77,9 +77,10 @@ async function startDaemon(opts: {
 }): Promise<Daemon> {
   const port = freePort();
   // A SPAWNED loomd cannot be paired with: the code goes to a terminal, and it has none. So the device is
-  // written into ITS table first (`serve.ts` reads `devicesPath(HOME)` at startup) and a session is signed
-  // for afterwards — the flow a browser runs, with the one step that needs a person removed.
-  const deviceId = await enrollDeviceAt(opts.home);
+  // written into ITS table first (`serve.ts` reads `devicesPath(scope)` at startup - the SCOPE, not the home,
+  // since 2026-10-18) and a session is signed for afterwards — the flow a browser runs, with the one step
+  // that needs a person removed.
+  const deviceId = await enrollDeviceAt(opts.scope);
   // THE KEY FILE, not a flag (2026-10-03): written into this daemon's HOME so the test already knows the key.
   // THE MODEL COMES FROM THIS HOME'S CONFIG FILE (2026-10-05): loomd has no --provider and no separator,
   // so a hermetic run is an ENTRY in the child's own HOME.

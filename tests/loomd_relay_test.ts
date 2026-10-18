@@ -10,7 +10,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { startRelay, webSocketTransport } from "../loomd/relay.ts";
 import { newLeaseKey, signLease } from "../relay/lease_issue.ts";
-import { writeConfig } from "../loom/providers/config.ts";
+import { relayPathOf, writeRelaySection } from "../loom/providers/config.ts";
 import { b64urlEncode } from "../loomd/b64.ts";
 import { hkdfKey, runtimeAead } from "../relay/crypto.ts";
 import { admissionToken, deviceIdOfKey } from "../relay/admission.ts";
@@ -272,13 +272,12 @@ Deno.test("loomd: a real process with a wrong id in its config says so in the te
   const root = await Deno.makeTempDir({ prefix: "loom-relay-wrongid-" });
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
-  writeConfig({
-    providers: {},
-    relay: {
-      url: "wss://relay.invalid/d/" + HAND_WRITTEN_ID + "/device",
-      deviceKey: CONFIG.deviceKey,
-    },
-  }, { home });
+  // THE WORKDIR'S FILE (2026-10-18): this process's scope is `root` - its cwd - and the machine config is
+  // not read for a relay section any more, so writing one there would leave it dialling nothing.
+  writeRelaySection(relayPathOf(root), {
+    url: "wss://relay.invalid/d/" + HAND_WRITTEN_ID + "/device",
+    deviceKey: CONFIG.deviceKey,
+  });
   const probe = Deno.listen({ port: 0 });
   const port = (probe.addr as Deno.NetAddr).port;
   probe.close();
