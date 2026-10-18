@@ -315,11 +315,11 @@ Deno.test("panel: Bind answers 303 with the six digits prefilled, before anybody
     // written, the relay is started, and the NEXT document says so.
     await until(
       "the machine to be signed in",
-      async () => (await readAccount({ home: p.home, origin: svc.base })) !== null,
+      async () => (await readAccount({ scope: p.home, home: p.home, origin: svc.base })) !== null,
       () => "the panel still says: " + JSON.stringify(svc.calls),
       { timeoutMs: 15_000 },
     );
-    const account = await readAccount({ home: p.home, origin: svc.base });
+    const account = await readAccount({ scope: p.home, home: p.home, origin: svc.base });
     assertEquals(account?.session, "sealed-session");
     assertEquals(account?.origin, svc.base, "the origin the panel is what a renewal is aimed at");
     assertEquals(account?.deviceId, deviceId);
@@ -379,7 +379,7 @@ Deno.test("panel: Unbind tells the account with the machine's own session, forge
     // credential is not a binding on this server - and nothing below may touch either of these two files.
     await writeAccount(
       { origin: PROD, deviceId, session: "prod-session" },
-      { home: p.home, origin: PROD },
+      { scope: p.home, home: p.home, origin: PROD },
     );
     await writeLease("loom-lease.v1.prod.x", { scope: p.home, home: p.home, origin: PROD });
 
@@ -387,7 +387,7 @@ Deno.test("panel: Unbind tells the account with the machine's own session, forge
     await p.post("/apis/account/bind");
     await until(
       "the machine to be bound",
-      async () => (await readAccount({ home: p.home, origin: svc.base })) !== null,
+      async () => (await readAccount({ scope: p.home, home: p.home, origin: svc.base })) !== null,
       null,
       { timeoutMs: 15_000 },
     );
@@ -419,7 +419,7 @@ Deno.test("panel: Unbind tells the account with the machine's own session, forge
     assertEquals(svc.auth[at], "Bearer sealed-session");
 
     // 2 THE CREDENTIAL IS GONE.
-    assertEquals(await readAccount({ home: p.home, origin: svc.base }), null);
+    assertEquals(await readAccount({ scope: p.home, home: p.home, origin: svc.base }), null);
 
     // 3 AND THE LEASE WITH IT. A lease outlives the session it came from, so a machine that unbound would
     // otherwise be reachable on it for up to a day. What goes is THIS STACK'S pair: the relay section's url
@@ -435,7 +435,7 @@ Deno.test("panel: Unbind tells the account with the machine's own session, forge
     );
     assertEquals(section?.url, RELAY_URL);
     assertEquals(
-      (await readAccount({ home: p.home, origin: PROD }))?.session,
+      (await readAccount({ scope: p.home, home: p.home, origin: PROD }))?.session,
       "prod-session",
       "an unbind on THIS stack must not unbind the prod one",
     );
@@ -463,7 +463,7 @@ Deno.test("panel: a refused Unbind changes nothing here, and the line still says
     await p.post("/apis/account/bind");
     await until(
       "the machine to be bound",
-      async () => (await readAccount({ home: p.home, origin: svc.base })) !== null,
+      async () => (await readAccount({ scope: p.home, home: p.home, origin: svc.base })) !== null,
       null,
       { timeoutMs: 15_000 },
     );
@@ -485,7 +485,10 @@ Deno.test("panel: a refused Unbind changes nothing here, and the line still says
     assertStringIncludes(res.body, "still bound");
 
     // NOT ONE THING HERE CHANGED.
-    assertEquals((await readAccount({ home: p.home, origin: svc.base }))?.account, ACCOUNT);
+    assertEquals(
+      (await readAccount({ scope: p.home, home: p.home, origin: svc.base }))?.account,
+      ACCOUNT,
+    );
     assertEquals(await readLease({ scope: p.home, home: p.home, origin: svc.base }), lease);
     assertEquals(p.box.stopped, 0, "the link keeps running: this machine is still bound");
     assertEquals(p.box.on, true);
@@ -502,7 +505,7 @@ Deno.test("panel: a credential from before the account was kept names it from th
     // with, which the account itself signed.
     await writeAccount(
       { origin: svc.base, deviceId, session: "sealed-session" },
-      { home: p.home, origin: svc.base },
+      { scope: p.home, home: p.home, origin: svc.base },
     );
     const leaseKey = await newLeaseKey();
     await writeLease(
@@ -522,7 +525,7 @@ Deno.test("panel: bound with nothing to name the account, the line names none ra
     // account to read anywhere on this machine, and the honest line says exactly that.
     await writeAccount(
       { origin: svc.base, deviceId, session: "sealed-session" },
-      { home: p.home, origin: svc.base },
+      { scope: p.home, home: p.home, origin: svc.base },
     );
     const page = await p.get("/");
     assertStringIncludes(page, "bound to loom \u00b7 remote access is off");
@@ -554,7 +557,7 @@ Deno.test("panel: the panel follows ACCOUNT_ORIGIN, not whatever credential the 
     // ACCOUNT_ORIGIN is the stand-in account service.
     await writeAccount(
       { origin: PROD, deviceId: "a".repeat(32), session: "prod-session" },
-      { home: p.home, origin: PROD },
+      { scope: p.home, home: p.home, origin: PROD },
     );
     await writeLease("loom-lease.v1.prod.x", { scope: p.home, home: p.home, origin: PROD });
     const page = await p.get("/");
@@ -565,7 +568,10 @@ Deno.test("panel: the panel follows ACCOUNT_ORIGIN, not whatever credential the 
       "a prod credential is not a binding on the dev stack: the page says bind",
     );
     // AND THE PROD STACK IS EXACTLY WHAT IT WAS.
-    assertEquals((await readAccount({ home: p.home, origin: PROD }))?.session, "prod-session");
+    assertEquals(
+      (await readAccount({ scope: p.home, home: p.home, origin: PROD }))?.session,
+      "prod-session",
+    );
     assertEquals(
       await readLease({ scope: p.home, home: p.home, origin: PROD }),
       "loom-lease.v1.prod.x",
