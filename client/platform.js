@@ -115,3 +115,22 @@ export function account() {
 export function machineName() {
   return Promise.resolve(null);
 }
+
+/**
+ * THE CONVERSATION'S SOCKET, AND THIS HOME OPENS IT DIRECTLY.
+ *
+ * The page asks for ONE path (the panel's own base plus "/ws") and what differs between the two homes is
+ * how it is REACHED: on the machine the page is same-origin with loomd, so this is the browser's own
+ * WebSocket against the address the document came from. The scheme follows the page, because a ws:// socket
+ * opened from an https:// page is blocked as mixed content - a loomd behind TLS (a reverse proxy, tailscale
+ * serve, a Cloudflare tunnel, which is how a phone reaches one) would load the page and then never connect,
+ * reporting only "disconnected".
+ *
+ * THE EDGE'S ANSWER IS THE OTHER HALF OF THIS FACT (`platform.tunnel.js`): there the same path is asked
+ * THROUGH the peer tunnel, because the relay is not the machine. That is the whole of the difference - the
+ * page keeps one call and never asks which build it is in.
+ */
+export function openConversationSocket(path) {
+  const scheme = location.protocol === "https:" ? "wss://" : "ws://";
+  return new WebSocket(scheme + location.host + path);
+}

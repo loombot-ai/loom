@@ -30,6 +30,7 @@ import {
   ticketFromSearch,
   writeCredential,
 } from "../relay/peer/credential.ts";
+import { tunnelWebSocket } from "../relay/peer_ws.ts";
 
 /**
  * WHOSE MACHINE THIS IS, WHICH IS THE ONE THING THIS DOCUMENT CAN SAY THAT ITS BUILD CANNOT: the build
@@ -386,4 +387,58 @@ export function machineName() {
         });
     });
   });
+}
+
+/**
+ * THE CONVERSATION'S SOCKET, OVER THE TUNNEL - the other half of the platform fact whose local
+ * implementation is `platform.js` `openConversationSocket`, and the half that actually needs an
+ * implementation: here the machine is NOT this origin, so a page's own `WebSocket` cannot reach it at all.
+ *
+ * ONE EXCHANGE ON THE LINK THE PAGE ALREADY HOLDS. `relay/peer_ws.ts` is that client - RFC 6455's client
+ * half (the key and accept, masking, fragmentation, control frames, the close handshake) with
+ * `PeerHttp.request` underneath - and this file supplies the four things it takes: a request that goes down
+ * the tunnel, no cookie (the LEASE is this page's credential; loomd admits the socket on its door's own
+ * mark, `relay/door.ts` `viaRelay`), the page's origin, and `crypto.getRandomValues`.
+ *
+ * THE PATH NEEDS NO TRANSLATION, AND THAT IS THE DESIGN RATHER THAN A COINCIDENCE: the client dials
+ * `/client/ws` at the relay, where the edge admits it on the lease, and it asks the SAME path of loomd once
+ * the request is inside the tunnel (`loomd/routes.ts` `CLIENT_WS`, which names the path "one path at two
+ * layers" and has a test pinning the two constants together).
+ *
+ * A SOCKET OPENED BEFORE THE LINK IS UP WAITS, which is the state every page starts in - the panel draws
+ * and the conversation asks for its socket as it loads. `whenCarried` is this platform's word for "the
+ * machine is reachable now" (the same word `machineName` uses); a link that came up REFUSED is answered as
+ * a socket that never opened rather than one that hangs.
+ */
+let carriedSocket = null;
+
+export function openConversationSocket(path) {
+  if (carriedSocket === null) {
+    carriedSocket = tunnelWebSocket({
+      request: (req) =>
+        new Promise(function (resolve, reject) {
+          whenCarried(function (what) {
+            if (client === null || what === null || what.ok !== true) {
+              reject(new Error(String((what && what.why) || "the link to that machine is not up")));
+              return;
+            }
+            client.request(req).then(resolve, reject);
+          });
+        }),
+      cookie: function () {
+        return "";
+      },
+      origin: location.origin,
+      random: function (length) {
+        return crypto.getRandomValues(new Uint8Array(length));
+      },
+    });
+  }
+  // THE URL IS ABSOLUTE AND IT CARRIES THE PAGE OWN NAME, because relay/peer_ws.ts is a WebSocket
+  // CLIENT: it parses with new URL and refuses any scheme that is not ws:/wss:. Only the PATH of it
+  // crosses - the tunnel carries a request to LOOMD, so the host here names the relay for the URL
+  // sake and is never dialled - and the scheme follows the page for the reason platform.js gives
+  // (a ws:// socket from an https:// page is blocked as mixed content).
+  const scheme = location.protocol === "https:" ? "wss://" : "ws://";
+  return new carriedSocket(scheme + location.host + path);
 }

@@ -38,6 +38,7 @@ import {
   setPanelTurn,
   syncBarSpace,
 } from "./panel.js";
+import * as platform from "./platform.js";
 import { NL, textNodes } from "./markdown.js";
 
 // The SESSION this page IS, read off the URL rather than passed in: the server renders one PAGE for every
@@ -619,14 +620,10 @@ agentsEl.onkeydown = (e) => {
   agentsEl.blur();
 };
 let cardSig = "";
-// SCHEME FOLLOWS THE PAGE. A ws:// socket opened from an https:// page is blocked as mixed content, so a
-// loomd behind TLS — a reverse proxy, tailscale serve, a Cloudflare tunnel, which is how you reach it from a
-// phone — would load the page and then never connect, reporting only "disconnected".
-const WS_SCHEME = location.protocol === "https:" ? "wss://" : "ws://";
 // One place the socket is built, because reconnecting has to wire the SAME handlers — a reconnect that
 // forgot onmessage would leave a page that is connected and never updates, which is worse than dead.
 function openSocket() {
-  const s = new WebSocket(WS_SCHEME + location.host + base + "/ws");
+  const s = platform.openConversationSocket(base + "/ws");
   s.onmessage = onFrame;
   s.onclose = onClose;
   s.onopen = onOpen;

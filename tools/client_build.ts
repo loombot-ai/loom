@@ -28,7 +28,7 @@ import { settingsPage } from "../loomd/settings_page.ts";
  * whatever the process happens to be standing in, and the second caller for this build stands somewhere
  * else (`loom-hq/apps/loom-client`). esbuild takes an absolute path, so this is one.
  */
-const ENTRY = join(dirname(fromFileUrl(import.meta.url)), "..", "client", "panel.js");
+const ENTRY = join(dirname(fromFileUrl(import.meta.url)), "..", "client", "pages", "session.js");
 
 /** The import map that declares this tree's dependencies, named from this file. */
 const CONFIG = join(dirname(fromFileUrl(import.meta.url)), "..", "deno.json");
@@ -151,7 +151,7 @@ export async function remoteClient(
   // client that reached the tunnel, and nothing reaches the tunnel unless the machine is bound. So the line
   // is the BOUND one (`signedIn: true`) - `bound to loom · remote access is on` - and `onRelay` keeps the
   // Unbind form out of it, because the machine unbinds and a client closes the page.
-  const edgeView = { signedIn: true, relayOn: true } as const;
+  const edgeView = { signedIn: true, relayOn: true, account: "loom" } as const;
   const filled = PAGE.replace(ACCOUNT_SLOT, () => accountBlock(edgeView, true));
   // THE SCRIPT GOES BACK INTO THE DOCUMENT, WHICH IS THE ONE THING THIS BUILD DOES DIFFERENTLY - and it was
   // NOT happening (found 2026-10-17 by measuring the built file, not by reading this code): `splitDocument`
