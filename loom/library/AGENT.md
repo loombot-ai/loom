@@ -56,9 +56,11 @@ Two readers, two different rules, and they are not the same code — get them st
   hand-rolled readers that had drifted — two of them answering a quoted description differently. The task board
   keeps its own `parseFrontMatter` (it must run where the dependency is not), and its two known divergences are
   pinned in `tests/front_matter_read_test.ts`.
-- **THE TRAP: a colon-space inside a `description` value.** YAML reads it as the start of a nested mapping, so
-  the NEXT key is silently folded into the description — `as_of` stops being a field — while `deno fmt --check`
-  still prints `Checked`. Keep the sequence out of the value, or quote the whole value.
+- **THE TRAP: a colon-space inside a `description` value.** Measured 2026-10-19, step by step: `deno fmt --check`
+  FAILS on the bytes as written (`Found 1 not formatted file`), `deno fmt` then INDENTS the following keys under
+  the description, and from there the same check prints `Checked 1 file`. Parse the formatted file with the one
+  reader and `as_of` and every key after it are GONE — `frontMatter()` returns `name` and `description` alone,
+  with no error anywhere in the pipeline. Keep the sequence out of the value, or quote the whole value.
 - **THE ONLY AUTOMATIC PROOF the block parsed is the read-back**:
   `search({ in: "loom/library", depth: 1 })` must return the file as an ENTRY carrying a `name` and a
   `description`. Nothing else notices.
