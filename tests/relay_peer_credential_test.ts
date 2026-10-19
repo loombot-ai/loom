@@ -8,7 +8,6 @@
 
 import { assert, assertEquals } from "@std/assert";
 import {
-  ACCOUNT_ORIGIN,
   claimTicket,
   clearCredential,
   type Credential,
@@ -26,6 +25,13 @@ import {
 
 const DEVICE = "0ff668d0c0946256c4282fc6ca7af3cd";
 const NOW = 1_800_000_000_000;
+/**
+ * WHICH ACCOUNT THESE CALLS TALK TO, AND WHY THE TEST NAMES ONE: the address is an ARGUMENT now and not
+ * a constant of the module (2026-10-19) - the document a page was served says which account it stands
+ * beside (`relay/peer/account_origin.ts`), so a caller that does not know does not get to guess. A test
+ * is a caller, and it names its own so that the URL it asserts is the URL the page would reach.
+ */
+const ACCOUNT = "https://account.test";
 
 /** A store that is a Map, and that can be made to refuse a write the way a locked-down browser does. */
 function store(
@@ -93,11 +99,12 @@ Deno.test("credential: the ticket is read from the link and NEVER kept", async (
   const claimed = await claimTicket({
     ticket: "SECRET-TICKET",
     deviceId: DEVICE,
+    accountOrigin: ACCOUNT,
     fetch: fetcher1.call,
   });
   assert(claimed.ok, "the exchange was refused");
   assertEquals(claimed.credential.lease, CREDENTIAL.lease);
-  assertEquals(fetcher1.seen[0].url, ACCOUNT_ORIGIN + "/client/ticket");
+  assertEquals(fetcher1.seen[0].url, ACCOUNT + "/client/ticket");
   assertEquals(fetcher1.seen[0].body, { ticket: "SECRET-TICKET" });
   writeCredential(kept, claimed.credential);
   // WHAT IS IN THE STORE IS THE CREDENTIAL AND NOT THE TICKET: the ticket is a live secret for a few minutes
@@ -145,10 +152,14 @@ Deno.test("credential: the renewal is asked for BEFORE the lease runs out, and w
     status: 200,
     body: { lease: next.lease, deviceId: DEVICE, clientId: next.clientId, exp: next.exp },
   }]);
-  const renewed = await renewCredential({ credential: CREDENTIAL, fetch: scripted.call });
+  const renewed = await renewCredential({
+    credential: CREDENTIAL,
+    accountOrigin: ACCOUNT,
+    fetch: scripted.call,
+  });
   assert(renewed.ok);
   assertEquals(renewed.credential.exp, next.exp);
-  assertEquals(scripted.seen[0].url, ACCOUNT_ORIGIN + "/client/lease");
+  assertEquals(scripted.seen[0].url, ACCOUNT + "/client/lease");
   assertEquals(scripted.seen[0].body, { clientId: CREDENTIAL.clientId });
   assertEquals(
     scripted.seen[0].credentials,
@@ -162,7 +173,11 @@ Deno.test("credential: a kicked phone is TOLD so, and the refusal is not somethi
     status: 403,
     body: { message: "this phone was kicked from the account" },
   }]);
-  const renewed = await renewCredential({ credential: CREDENTIAL, fetch: scripted.call });
+  const renewed = await renewCredential({
+    credential: CREDENTIAL,
+    accountOrigin: ACCOUNT,
+    fetch: scripted.call,
+  });
   assert(!renewed.ok);
   assertEquals(renewed.failure.revoked, true);
   // AND THE CREDENTIAL IS DROPPED, so the next boot does not dial with a statement the relay will refuse.
@@ -173,10 +188,16 @@ Deno.test("credential: a kicked phone is TOLD so, and the refusal is not somethi
   // A SPENT TICKET IS REFUSED THE SAME WAY, and a network that never answered is not a revocation: the page
   // retries one and not the other.
   const spent = fetcher([{ status: 403, body: { message: "that ticket has already been used" } }]);
-  const claimed = await claimTicket({ ticket: "used", deviceId: DEVICE, fetch: spent.call });
+  const claimed = await claimTicket({
+    ticket: "used",
+    deviceId: DEVICE,
+    accountOrigin: ACCOUNT,
+    fetch: spent.call,
+  });
   assert(!claimed.ok);
   const unreachable = await renewCredential({
     credential: CREDENTIAL,
+    accountOrigin: ACCOUNT,
     fetch: (() => Promise.reject(new Error("offline"))) as unknown as typeof fetch,
   });
   assert(!unreachable.ok);

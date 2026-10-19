@@ -41,6 +41,10 @@
 // was this markup. With the box gone there is nothing on this page to paste a key into and nothing here that
 // would read one if there were, which is why this is a deletion rather than a guard.
 import { clientLeaseProtocols } from "../admission.ts";
+// WHERE THE ACCOUNT IS: the page own document says it, and `account_origin.ts` carries the argument
+// (the address is a fact of a DEPLOYMENT, so it travels in the document a deployment serves rather
+// than in a constant of this bundle).
+import { documentAccountOrigin } from "./account_origin.ts";
 import { browserDeviceIdOfKey } from "../peer_crypto.ts";
 import {
   claimTicket,
@@ -1247,7 +1251,11 @@ async function heldCredential(): Promise<Credential | null> {
     return null;
   }
   if (needsRenewal(credential, Date.now())) {
-    const renewed = await renewCredential({ credential, fetch: pageFetch() });
+    const renewed = await renewCredential({
+      credential,
+      accountOrigin: documentAccountOrigin(),
+      fetch: pageFetch(),
+    });
     if (renewed.ok) {
       credential = renewed.credential;
       if (!writeCredential(store, credential)) say(WILL_NOT_STORE, true);
@@ -1278,6 +1286,7 @@ export async function boot(): Promise<void> {
     const claimed = await claimTicket({
       ticket,
       deviceId: deviceIdInPath(location.pathname),
+      accountOrigin: documentAccountOrigin(),
       fetch: pageFetch(),
     });
     if (!claimed.ok) {

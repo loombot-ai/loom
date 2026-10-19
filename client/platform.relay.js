@@ -8,16 +8,19 @@
 // 2026-10-14, the transport and `@noble` came to 62,297 bytes even with the branch cut by a define. The
 // LOCAL CLIENT is built for a machine that is already its own server, so it needs none of this - and a name
 // it cannot reach is better than a name it must not use.
-// WHERE THE ACCOUNT SERVICE IS, DECLARED HERE SO THE BUILD CAN SAY IT. A `define` replaces a name it
-// KNOWS, and an identifier that nothing declares is not one of them: taking the import away left this
-// name bare, esbuild left it alone, and the page quietly reached the value from `credential.ts`'s own
-// constant instead (measured 2026-10-18 - a locally-built RELAY CLIENT asked PRODUCTION to exchange a ticket
-// only the local account had signed: "refused: the account could not be reached"). The binding is what
-// makes the define take effect.
-const ACCOUNT_ORIGIN = typeof LOOM_ACCOUNT_ORIGIN === "undefined"
-  ? "https://loombot.ai"
-  : LOOM_ACCOUNT_ORIGIN;
-
+// WHERE THE ACCOUNT SERVICE IS: THE DOCUMENT SAYS IT, AND THIS PAGE READS IT (`account_origin.ts`).
+//
+// IT IS NOT A `define` AND IT IS NOT A CONSTANT IN THE BUNDLE ANY MORE (2026-10-19, card
+// t20261019-050119-d344). The script this file is bundled into is now a content-hashed FILE with a
+// year-long immutable cache, so a byte of it that depends on the deployment is a byte the browser cannot
+// keep - and the address of the account is exactly that. The document carries one line
+// (`globalThis.LOOM_ACCOUNT_ORIGIN="..."`, written by `tools/client_build.ts` `accountOriginLine`) and a
+// deployment that stands beside another account rewrites that line and nothing else.
+//
+// A MISSING LINE THROWS, which is the point: a page that guessed would send a ticket to an account that
+// did not mint it, and that failure is a page sitting at "the account could not be reached" (measured
+// 2026-10-18, a locally-built RELAY CLIENT asking PRODUCTION).
+import { documentAccountOrigin } from "../relay/peer/account_origin.ts";
 import { LoomClient } from "../relay/peer/client.ts";
 import { toResponse } from "../relay/peer_http.ts";
 import { parseClientLease } from "../relay/lease.ts";
@@ -31,6 +34,11 @@ import {
   writeCredential,
 } from "../relay/peer/credential.ts";
 import { tunnelWebSocket } from "../relay/peer_ws.ts";
+
+// WHERE THIS PAGE'S ACCOUNT IS, READ FROM THE DOCUMENT. See the note above the imports for why it is
+// not a constant of the build any more; `relay/peer/account_origin.ts` carries the whole argument, and
+// the line the document holds is the global it reads.
+const ACCOUNT_ORIGIN = documentAccountOrigin();
 
 /**
  * WHOSE MACHINE THIS IS, WHICH IS THE ONE THING THIS DOCUMENT CAN SAY THAT ITS BUILD CANNOT: the build

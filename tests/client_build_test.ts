@@ -10,11 +10,21 @@
  * client in a real browser 2026-10-19 (card t20261019-055040-ef88): `.katex` 0, `<math>` 0, the money test
  * this file also guards was accidentally passing for the wrong reason -- the maths was never parsed at all.
  *
- * AND SINCE 2026-10-19 IT GUARDS THE SETTINGS VIEW TOO (card t20261019-055724-c662): this build makes ONE
- * document, that document carries the view the model control opens in place of a settings page this edge
- * cannot serve, the view's markup is the SAME bytes the machine's own settings page serves, and the
- * device controls are not in either the document or the bundle - which is how "the relay client cannot
- * kick loomd's paired devices" is a fact rather than a promise.
+ * AND IT GUARDS THE SETTINGS VIEW TOO (card t20261019-055724-c662): this build makes ONE document, that
+ * document carries the view the model control opens in place of a settings page this edge cannot serve, the
+ * view's markup is the SAME bytes the machine's own settings page serves, and the device controls are not
+ * in either the document or the bundle - which is how "the relay client cannot kick loomd's paired devices"
+ * is a fact rather than a promise.
+ *
+ * AND SINCE 2026-10-19 IT GUARDS THE SPLIT ITSELF (card t20261019-050119-d344), which is the largest
+ * change this build has had: THE PAGE'S OWN SCRIPT AND SHEET ARE FILES OF THEIR OWN NOW, named by the
+ * hash of their bytes, and the document is markup that names them. The document is served `no-cache` and
+ * re-fetched on EVERY navigation, so the 247 KB it used to carry was paid on every session switch; the
+ * two files are served `immutable` for a year (`loom-hq` `apps/loom-relay/assets/_headers`) and are paid
+ * for once. What that costs is one place the account's origin may NOT live: a hashed file is cached for a
+ * year, so a byte of it that named a deployment's account could never be corrected - the origin is a LINE
+ * IN THE DOCUMENT (`relay/peer/account_origin.ts`), and THIS FILE IS THE GREP that keeps it out of the
+ * hashed files.
  *
  * SO THE ASSERTIONS ARE ABOUT A NAME AND A PLACE, not about a library that happens to exist somewhere:
  *
@@ -22,19 +32,24 @@
  *   the name      is the hash of those bytes, so the file and the URL cannot disagree about what it is
  *   the URL       is BESIDE the document, in the directory the edge serves
  *   the place     is BEFORE the page's own script, which is a module and runs after the document is parsed
- *   the sameness  is named by TWO homes: the machine's artifact carries the same hash
+ *   the sameness  is named by TWO homes: the machine's artifact carries the same hash - and the same is
+ *                 asserted for the SHEET, which this build and the machine's serve as the same bytes
+ *   the origin    is in the document ONCE and in NONE of the three hashed files
  *
- * The last one is the cheap proof that the two clients cannot drift into two different KaTeX: one hash
- * function, one set of bytes, and a hash in the name on both sides.
+ * The last one of those is the cheap proof that the two clients cannot drift into two different KaTeX:
+ * one hash function, one set of bytes, and a hash in the name on both sides.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { CLIENT_ASSET_PREFIX, remoteClient } from "../tools/client_build.ts";
 import { hashOf, withoutComments } from "../tools/page_build.ts";
 import { MODEL_SECTION } from "../shared/settings_view.ts";
 import { KATEX_JS, KATEX_PATH } from "../loomd/web_katex_js.ts";
+// THE ADDRESS THE RELAY DOCUMENT IS BUILT FOR, read from the module that declares it, so the grep below
+// and the build cannot disagree about which origin has to be absent from the hashed files.
+import { DEFAULT_ACCOUNT_ORIGIN } from "../loomd/account.ts";
 import ARTIFACT from "../loomd/page_assets.json" with { type: "json" };
 
-Deno.test("the relay client: the document names KaTeX beside it, ahead of its own script", async () => {
+Deno.test("the relay client: the document names its script, its sheet and KaTeX, and holds the account slot", async () => {
   const built = await remoteClient();
   const doc = built.documents.session;
   const lib = built.libs.katex;
@@ -71,14 +86,103 @@ Deno.test("the relay client: the document names KaTeX beside it, ahead of its ow
   );
   const at = doc.indexOf(lib.url);
   assert(
-    at > doc.indexOf("</style>"),
-    "the library is named inside the document's own style/markup",
+    at > doc.indexOf("</head>"),
+    "the library is named inside the document's own markup",
   );
-  const pageScript = doc.indexOf('<script type="module">');
-  assert(pageScript > 0, "the relay client's document carries no module script of its own");
+  // THE PAGE'S OWN SCRIPT, WHICH IS A FILE TOO NOW (2026-10-19, card t20261019-050119-d344): the document
+  // carries the build's own `<script type="module">` tag with a `src` on it, so it is still a MODULE -
+  // which is what makes the page's code run AFTER the document is parsed, and what every element the page
+  // reaches for depends on. A classic script with a `src` would run at parse time, where half the page
+  // does not exist yet.
+  const script = built.files.script;
+  const pageScript = doc.indexOf('<script src="' + script.url + '"');
+  assert(pageScript > 0, "the relay client's document does not name its own script");
+  assertStringIncludes(
+    doc.slice(pageScript, doc.indexOf(">", pageScript)),
+    'type="module"',
+    "the page's own script tag is not a module any more",
+  );
   assert(
     at < pageScript,
     "the library is named AFTER the page's own script, which is a module: it would declare nothing",
+  );
+
+  // THE STYLESHEET, WHICH IS THE OTHER HALF OF WHAT THE DOCUMENT USED TO CARRY (card
+  // t20261019-050119-d344). It is a LINK and not a `<style>` element: the sheet is a hashed file now, and
+  // the link stands where the element used to.
+  const style = built.files.style;
+  assertStringIncludes(
+    doc,
+    '<link rel="stylesheet" href="' + style.url + '">',
+    "the relay client's document does not name its own stylesheet",
+  );
+  assertEquals(doc.includes("<style>"), false, "the document still carries a style element");
+
+  // AND THE NAME OF EACH FILE IS THE HASH OF ITS OWN BYTES, which is what lets a year-long `immutable`
+  // cache be honest rather than a promise about tomorrow's deploy (`loom-hq` `apps/loom-relay`
+  // `assets/_headers` is the rule that serves them that way). THE TWO HOMES AGREE ABOUT THE SHEET, byte for
+  // byte and hash for hash, exactly as they do about KaTeX: one source (`shared/web_page_html.ts`), one
+  // minifier (`page_build.ts` `minifyStyle`), one hash function.
+  assertEquals(
+    script.url,
+    CLIENT_ASSET_PREFIX + script.asset,
+    "the URL is the file, under the prefix",
+  );
+  assertEquals(
+    script.asset,
+    "session." + (await hashOf(script.text)) + ".js",
+    "the script's name does not carry the hash of its own bytes",
+  );
+  assertEquals(
+    style.url,
+    CLIENT_ASSET_PREFIX + style.asset,
+    "the URL is the file, under the prefix",
+  );
+  assertEquals(
+    style.asset,
+    "session." + (await hashOf(style.text)) + ".css",
+    "the sheet's name does not carry the hash of its own bytes",
+  );
+  assertEquals(script.text, built.scripts.app, "the file is not the bundle this build made");
+  assertEquals(
+    style.text,
+    ARTIFACT.css.text,
+    "the two homes serve two different sheets for the same page -- they have drifted",
+  );
+  assertEquals(
+    style.asset,
+    "session." + ARTIFACT.css.hash + ".css",
+    "the two homes name the same sheet two different ways -- they have drifted",
+  );
+
+  // *** THE ACCOUNT ORIGIN IS OUT OF THE HASHED FILES AND IN THE DOCUMENT (card t20261019-050119-d344). ***
+  //
+  // THIS IS THE ASSERTION THE WHOLE SPLIT RESTS ON. The address of the account service is a fact of a
+  // DEPLOYMENT, and a hashed file is the one place it may not live: the bundle is served `immutable` for a
+  // year, so a byte of it that named a local rig's account would be a byte every browser kept - and a
+  // bundle that named PRODUCTION is what sent a locally-built client's ticket to an account that had not
+  // signed it (measured 2026-10-18). So it is a LINE, and this test is the grep: none of the three hashed
+  // files contains it, and the document contains it exactly once.
+  const origin = JSON.stringify(DEFAULT_ACCOUNT_ORIGIN);
+  for (
+    const [what, text] of [["script", script.text], ["sheet", style.text], ["katex", lib.text]]
+  ) {
+    assertEquals(
+      text.includes(origin),
+      false,
+      "the account origin is inside the hashed " + what +
+        ": it can never be cached, and it can never move",
+    );
+  }
+  assertStringIncludes(
+    doc,
+    "globalThis.LOOM_ACCOUNT_ORIGIN=" + origin,
+    "the document does not carry the account slot the hashed files depend on",
+  );
+  assertEquals(
+    doc.split("LOOM_ACCOUNT_ORIGIN").length - 1,
+    1,
+    "the document carries the account-origin line more than once, so there is no one slot to fill",
   );
 
   // AND THERE IS EXACTLY ONE DOCUMENT, WHICH IS THE PAGE THIS BUILD MAKES (2026-10-19, card
@@ -120,7 +224,7 @@ Deno.test("the relay client: the document names KaTeX beside it, ahead of its ow
   // control. The route is unreachable from this page's bytes rather than merely undrawn.
   for (const gone of ['id="settingsdevices"', 'id="devlist"', "/apis/devices"]) {
     assertEquals(
-      doc.includes(gone) || built.scripts.app.includes(gone),
+      doc.includes(gone) || script.text.includes(gone),
       false,
       "the relay client can reach a device control: " + gone,
     );
@@ -132,9 +236,18 @@ Deno.test("the relay client: the document names KaTeX beside it, ahead of its ow
   assert(viewAt > doc.indexOf('<div id="scrim">'), "the settings view comes before the scrim");
   assert(viewAt < pageScript, "the settings view is written after the page's own script");
 
-  // THE DOCUMENT STILL CARRIES ITS OWN BUNDLE, which is the rule this build had before the library arrived:
-  // the edge's asset layer was reached with one file, and the document's script is that file's content.
-  const parts = doc.slice(pageScript);
-  assert(parts.length > built.scripts.app.length, "the document lost its inline script");
-  assertStringIncludes(parts, "mathInto", "the session script is not the built bundle");
+  // AND THE DOCUMENT CARRIES NEITHER OF THEM, which is the whole of what this card changed: a document
+  // with the bundle inside it is the 267,700-byte re-download a session switch used to pay (measured on
+  // the deployed client), and the two files together are 247 KB of what it was. The document is now a
+  // document: markup, the account's line, two file names.
+  assertEquals(
+    doc.includes(script.text),
+    false,
+    "the document carries its own bundle as well as naming it",
+  );
+  assert(
+    doc.length < script.text.length,
+    "the document is not smaller than the script it names, which was the point",
+  );
+  assertStringIncludes(script.text, "mathInto", "the session script is not the built bundle");
 });

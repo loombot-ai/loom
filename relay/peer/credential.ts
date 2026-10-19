@@ -22,12 +22,24 @@
 // that passes the browser in.
 
 /**
- * WHERE THE ACCOUNT LIVES. The page is served from the RELAY's origin and the account is another one, so this
- * is the second origin the phone ever talks to - and it is a constant rather than a parameter of the link: a
- * page that took its account's origin out of the URL would be a page a stranger could point at a service of
- * their own. A local rig substitutes it in the bundle it serves.
+ * WHERE THE ACCOUNT LIVES IS AN ARGUMENT, AND IT HAS NO DEFAULT HERE ANY MORE (2026-10-19).
+ *
+ * It was a constant in this module - `https://loombot.ai` - and it was the wrong shape for a fact that
+ * belongs to a DEPLOYMENT: the page is served from the relay's origin and the account is another one, so
+ * the address has to travel with the document that was served, and a module that carried its own copy
+ * carried it into the bundle as a string literal. The bundle is a content-hashed file with a year-long
+ * immutable cache now (card t20261019-050119-d344), so the address is a LINE IN THE DOCUMENT and the page
+ * reads it there (`relay/peer/account_origin.ts` `documentAccountOrigin`).
+ *
+ * A REQUIRED OPTION AND NOT A FALLBACK, for the reason a `??` would hide: the one failure this whole
+ * arrangement exists to prevent is a page that exchanges its ticket at an account that did not mint it
+ * (MEASURED 2026-10-18, a locally-built relay client asking PRODUCTION, which the CORS preflight
+ * refused). A caller that does not know which account it is talking to does not get to guess: it has to
+ * say, and the two callers that need an answer read the document's own line.
+ *
+ * IT IS NOT READ OUT OF THE URL EITHER, and never was: a page that took its account's origin out of the
+ * link would be a page a stranger could point at a service of their own.
  */
-export const ACCOUNT_ORIGIN = "https://loombot.ai";
 
 /**
  * THE KEYS. ONE CREDENTIAL PER DEVICE, plus a pointer to the last one claimed.
@@ -283,10 +295,10 @@ function credentialFrom(body: Answer, deviceIdFallback: string): Credential | nu
 export async function claimTicket(opts: {
   readonly ticket: string;
   readonly deviceId: string | null;
-  readonly accountOrigin?: string;
+  readonly accountOrigin: string;
   readonly fetch: typeof fetch;
 }): Promise<Claimed> {
-  const origin = opts.accountOrigin ?? ACCOUNT_ORIGIN;
+  const origin = opts.accountOrigin;
   let answer: Response;
   try {
     answer = await opts.fetch(origin + "/client/ticket", {
@@ -320,10 +332,10 @@ export async function claimTicket(opts: {
  */
 export async function renewCredential(opts: {
   readonly credential: Credential;
-  readonly accountOrigin?: string;
+  readonly accountOrigin: string;
   readonly fetch: typeof fetch;
 }): Promise<Claimed> {
-  const origin = opts.accountOrigin ?? ACCOUNT_ORIGIN;
+  const origin = opts.accountOrigin;
   let answer: Response;
   try {
     answer = await opts.fetch(origin + "/client/lease", {

@@ -14,13 +14,18 @@
 // that is ALL it does: the files are WRITTEN by the app that serves them (`loom-hq`
 // `apps/loom-relay/build.ts`, from a `remoteClient()` call), which is also where they are committed.
 import * as esbuild from "esbuild";
-import { clientBundle, hashOf, splitDocument, withoutComments } from "./page_build.ts";
+import { clientBundle, hashOf, minifyStyle, splitDocument, withoutComments } from "./page_build.ts";
 import { KATEX_JS, KATEX_PATH } from "../loomd/web_katex_js.ts";
 import { denoBundle } from "../relay/peer/build.ts";
 import { dirname, fromFileUrl, join } from "@std/path";
 import { PAGE } from "../shared/web_page_html.ts";
 import { SETTINGS_VIEW } from "../shared/settings_view.ts";
 import { ACCOUNT_SLOT, accountBlock } from "../shared/account_line.ts";
+// THE DOCUMENT'S ACCOUNT SLOT AND THE DEPLOYMENT THAT FILLS IT (`relay/peer/account_origin.ts`).
+import { accountOriginLine } from "../relay/peer/account_origin.ts";
+// THE ADDRESS THIS DOCUMENT IS BUILT FOR, READ FROM THE MODULE THAT DECLARES IT (`loomd/account.ts`), so
+// the build and a machine on this host cannot disagree about which account is production's.
+import { DEFAULT_ACCOUNT_ORIGIN } from "../loomd/account.ts";
 
 /**
  * THE ONE ENTRY, AND BOTH CLIENTS SHARE IT: the build, not the page, decides where it runs.
@@ -46,12 +51,30 @@ const REMOTE_CAPS: Record<string, string> = {
   // t20261019-055724-c662). `client/panel.js` gates the view on this name, so the LOCAL CLIENT folds the
   // whole thing out (`tools/page_build.ts` `defines` sets it false there) and this build carries it.
   LOOM_SETTINGS_VIEW: "true",
-  // WHERE THE ACCOUNT SERVICE IS. A constant in `relay/peer/credential.ts` until 2026-10-18, and that
-  // made a locally-built RELAY CLIENT ask PRODUCTION to exchange a ticket only the local account had signed -
-  // "refused: the account could not be reached". A deployment leaves it unset; a local run points it at
-  // its own account. Same shape as the relay's address, and the same reason.
-  LOOM_ACCOUNT_ORIGIN: JSON.stringify(Deno.env.get("LOOM_ACCOUNT_ORIGIN") ?? "https://loombot.ai"),
+  // AND WHERE THE ACCOUNT SERVICE IS IS NOT A DEFINE ANY MORE (2026-10-19, card t20261019-050119-d344).
+  // It was one - `LOOM_ACCOUNT_ORIGIN`, a string literal the bundle carried and a deployment rewrote -
+  // and that only works while the bundle is INSIDE the document. The bundle is a content-hashed file
+  // with a year-long immutable cache now, so the address is the DOCUMENT's line
+  // (`BUILT_ACCOUNT_ORIGIN` below, written by `accountOriginLine`) and not one byte of the hashed files
+  // depends on which account this deployment stands beside. A test greps for it.
 };
+
+/**
+ * WHICH ACCOUNT THIS DOCUMENT IS BUILT FOR - the value its slot carries on disk, which is what every
+ * deployment starts from and what PRODUCTION keeps (the edge edits nothing when its own variable says
+ * nothing).
+ *
+ * THE ENVIRONMENT WINS, for the same reason and in the same shape as the relay's address: a build that
+ * is not production's needs a document that names the account it will actually talk to, and `loomd` reads
+ * `ACCOUNT_ORIGIN` for the same decision. One value, two spellings, and the second one is here because a
+ * BUILD is not a process at the machine (the variable is read once, by whoever runs the build).
+ *
+ * THE DEFAULT IS READ FROM `loomd/account.ts` RATHER THAN RETYPED: that module declares it as where this
+ * machine signs in unless the environment names another service, and a second copy of the address here is
+ * how a build and a daemon would come to disagree about which account production IS.
+ */
+const BUILT_ACCOUNT_ORIGIN = (Deno.env.get("LOOM_ACCOUNT_ORIGIN") ?? DEFAULT_ACCOUNT_ORIGIN)
+  .trim().replace(/\/+$/, "");
 
 /** `./platform.js` means this, in this build. */
 /** `./platform.js` means this, in this build. */
@@ -99,7 +122,9 @@ const NOBLE_SPECIFIERS = [
 ];
 
 export interface RemoteClient {
+  /** The page's own bundle, as it is written to disk and served. The document NAMES it (`files`). */
   readonly scripts: Record<string, string>;
+  /** The page's one stylesheet, minified: `files.style.text`, named from here as well as by the document. */
   readonly css: string;
   readonly documents: Record<string, string>;
   /**
@@ -108,12 +133,44 @@ export interface RemoteClient {
    * `RemoteLib` below.
    */
   readonly libs: Record<string, RemoteLib>;
+  /**
+   * THE PAGE'S OWN SCRIPT AND SHEET, AS FILES BESIDE THE DOCUMENT -- which is the whole of what this
+   * build changed on 2026-10-19 (card t20261019-050119-d344).
+   *
+   * WHY THEY ARE NOT IN THE DOCUMENT, and it is the same cost argument the library won, with the size the
+   * other way round: the document is served `no-cache` and re-fetched on EVERY navigation, while its two
+   * files together are 250 KB of the 267,700 the document used to be. Named by a hash of their own bytes
+   * and served `immutable`, they are fetched once and read from the browser's cache afterwards; what a
+   * navigation then fetches is the MARKUP (14 KB, and ~5 KB on the wire) and nothing else.
+   *
+   * IT IS ALSO WHAT MAKES THE DOCUMENT'S OWN CACHE HEADERS A DECISION RATHER THAN A HOPE: a document that
+   * carries its bundle cannot be given a lifetime at all (the bundle moves with every release), and a
+   * document that NAMES one can be revalidated in a few hundred bytes (`loom-hq` `apps/loom-relay`
+   * `index.ts` `clientPage`).
+   */
+  readonly files: { readonly script: RemoteFile; readonly style: RemoteFile };
 }
 
 /**
- * A FILE THE DOCUMENT NAMES BESIDE ITSELF: the bytes, the URL, and the repo file they come from.
+ * A FILE THE DOCUMENT NAMES BESIDE ITSELF: the bytes, the URL, and the name both are made of.
  *
- * THE LOCAL CLIENT HAS THE SAME THREE FACTS and builds the same file (`loomd/page_assets.ts` `LibAsset`,
+ * ONE SHAPE FOR THREE FILES, and it is the shape the whole arrangement rests on: `<name>.<hash>.js`,
+ * where the hash is the first 8 bytes of SHA-256 of the file's own bytes (`page_build.ts` `hashOf`, the
+ * family's one asset hash). A file whose name carries its own hash cannot change under its URL, which is
+ * what makes `cache-control: immutable` honest rather than a promise about tomorrow's deploy.
+ */
+export interface RemoteFile {
+  /** The URL the document names: absolute from the relay's root, because `/s/<id>` is the same document. */
+  readonly url: string;
+  /** The path under the edge's asset directory the file is written to -- the URL, minus the prefix. */
+  readonly asset: string;
+  readonly text: string;
+}
+
+/**
+ * A LIBRARY THE DOCUMENT NAMES, which is a `RemoteFile` that also knows which repo file it came from.
+ *
+ * THE LOCAL CLIENT HAS THE SAME FACTS and builds the same file (`loomd/page_assets.ts` `LibAsset`,
  * `tools/page_build.ts` `renderAssets`): KaTeX is a file of its own, its URL is hashed from its own bytes,
  * and the session page's document names it AHEAD of the page's own script. The RELAY CLIENT differed in
  * exactly one way -- nobody built that file for it -- and that difference is the whole of "mathematics
@@ -127,15 +184,12 @@ export interface RemoteClient {
  * As a file of its own it is fetched ONCE, named by a hash of its own bytes, and read from the browser's
  * cache afterwards -- and the document's own bytes do not move at all. The local client reached the same
  * conclusion on 2026-10-14 for the same reason and this mirrors it rather than inventing a second answer.
+ * AND THE PAGE'S OWN SCRIPT AND SHEET FOLLOWED IT ON 2026-10-19, for the same reason and with the same
+ * shape: one rule, three files.
  */
-export interface RemoteLib {
+export interface RemoteLib extends RemoteFile {
   /** The path in the repo the bytes come from, which is what a failure names. */
   readonly source: string;
-  /** The URL the document names: absolute from the relay's root, because `/s/<id>` is the same document. */
-  readonly url: string;
-  /** The path under the edge's asset directory the file is written to -- the URL, minus the prefix. */
-  readonly asset: string;
-  readonly text: string;
 }
 
 /**
@@ -146,10 +200,15 @@ export interface RemoteLib {
  */
 export const CLIENT_ASSET_PREFIX = "/client/";
 
-/** One library, as the document and the edge each need it: a name hashed from its own bytes. */
+/** One file, as the document and the edge each need it: a name hashed from its own bytes. */
+async function remoteFile(name: string, ext: string, text: string): Promise<RemoteFile> {
+  const asset = name + "." + (await hashOf(text)) + "." + ext;
+  return { url: CLIENT_ASSET_PREFIX + asset, asset, text };
+}
+
+/** One library: a `RemoteFile` that also remembers where its bytes came from. */
 async function remoteLib(name: string, source: string, text: string): Promise<RemoteLib> {
-  const asset = name + "." + (await hashOf(text)) + ".js";
-  return { source, url: CLIENT_ASSET_PREFIX + asset, asset, text };
+  return { source, ...(await remoteFile(name, "js", text)) };
 }
 
 /**
@@ -206,27 +265,13 @@ export async function remoteClient(
   // Unbind form out of it, because the machine unbinds and a client closes the page.
   const edgeView = { signedIn: true, relayOn: true, account: "loom" } as const;
   const filled = PAGE.replace(ACCOUNT_SLOT, () => accountBlock(edgeView, true));
-  // THE SCRIPT GOES BACK INTO THE DOCUMENT, WHICH IS THE ONE THING THIS BUILD DOES DIFFERENTLY - and it was
-  // NOT happening (found 2026-10-17 by measuring the built file, not by reading this code): `splitDocument`
-  // was called only to take the style, so the document shipped with its seam EMPTY and the 88,870-byte
-  // script existed in memory and nowhere else. The addresses first answer was a blank page that fetched
-  // nothing - which is what a reader calls "it does not work", and it is exactly the failure the third
-  // client was retired for.
-  //
-  // WHY INLINE AND NOT A FILE: this document is the ONE address its own build serves, and a script of its
-  // own would be a second file on a host whose asset layer held one (`relay/worker/remote.ts`'s history is
-  // where that was measured, on the blank page at /client/). WHAT CHANGED ON 2026-10-19 IS ONE FILE: the
-  // document still carries its OWN bundle inline -- that rule is this build's and it stands -- and what the
-  // edge serves BESIDE it is now the library `remoteLib` below builds, at a path with an arm of its own
-  // (`loom-hq` `apps/loom-relay/index.ts`, `CLIENT_LIB_PATH`). A document that named a script of its own and
-  // a host that served nothing else was the whole of "mathematics does not render on the relay client".
   // ONE DOCUMENT, AND IT IS THE ONLY PAGE THIS BUILD MAKES (card t20261019-055724-c662).
   //
   // IT BUILT THREE AND THE EDGE SERVED ONE. `session`, `home: homePage("/w")` and `settings:
   // settingsPage()` were all rendered here, and `loom-hq` `apps/loom-relay/build.ts` writes exactly one of
   // them - `documents.session` - to `assets/client/index.html`, because this host's asset layer holds ONE
-  // document plus the libraries that document names (its own test refuses a second `.html` beside it, and
-  // the edge routes `/client/`, `/s/<id>` and `/` to that one file). So the other two were pages NOBODY
+  // document plus the files that document names (its own test refuses a second `.html` beside it, and the
+  // edge routes `/client/`, `/s/<id>` and `/` to that one file). So the other two were pages NOBODY
   // SERVED: a settings page built for an origin whose `/settings` is the URL rule's 404 ("this relay routes
   // by device id and this URL names none"), and a picker page no address on this edge ever answered with.
   //
@@ -244,56 +289,81 @@ export async function remoteClient(
   // the reason the local build's pages are (`withoutComments`): those comments are for a reader of the
   // source, and this document is what a session switch fetches again.
   const view = withoutComments(SETTINGS_VIEW);
-  // THE SCRIPT GOES BACK INTO THE DOCUMENT, WHICH IS THE ONE THING THIS BUILD DOES DIFFERENTLY - and it was
-  // NOT happening (found 2026-10-17 by measuring the built file, not by reading this code): `splitDocument`
-  // was called only to take the style, so the document shipped with its seam EMPTY and the 88,870-byte
-  // script existed in memory and nowhere else. The address's first answer was a blank page that fetched
-  // nothing - which is what a reader calls "it does not work", and it is exactly the failure the third
-  // client was retired for.
+  // THE DOCUMENT'S OWN TWO FILES, AND THE DOCUMENT NAMES THEM (2026-10-19, card t20261019-050119-d344).
   //
-  // WHY INLINE AND NOT A FILE: this document is the ONE address its own build serves, and a script of its
-  // own would be a second file on a host whose asset layer held one (`relay/worker/remote.ts`'s history is
-  // where that was measured, on the blank page at /client/). WHAT CHANGED ON 2026-10-19 IS ONE FILE: the
-  // document still carries its OWN bundle inline -- that rule is this build's and it stands -- and what the
-  // edge serves BESIDE it is now the library `remoteLib` below builds, at a path with an arm of its own
-  // (`loom-hq` `apps/loom-relay/index.ts`, `CLIENT_LIB_PATH`). A document that named a script of its own and
-  // a host that served nothing else was the whole of "mathematics does not render on the relay client".
+  // WHY A FILE AND NOT INLINE, WHICH IS THE OPPOSITE OF WHAT THIS BUILD DID UNTIL TODAY. The document is
+  // served `no-cache` and re-fetched on EVERY navigation: measured on the deployed relay client, one
+  // session switch transferred ~90 KB and decoded 262 KB, and 247 KB of that 262 was the script and the
+  // sheet - each of them byte-identical to the one before it. A file whose NAME carries the hash of its
+  // own bytes cannot change under its URL, so it can be served `immutable` for a year and cost a
+  // navigation nothing after the first. `loomd` has done exactly this for its own pages since 2026-10-14
+  // (`loomd/page_assets.ts` `ASSET_PREFIX`), and the maths library does it on this edge since
+  // 2026-10-19 - this is the same rule applied to the two biggest files, not a second answer.
   //
-  // THE LIBRARIES AHEAD OF THE PAGE'S OWN SCRIPT -- the same order and the same reason as the local
-  // client's (`loomd/page_assets.ts` `BEFORE`): the page's script is a MODULE, which the browser runs only
-  // after the document is parsed, so a classic script with a src written FIRST in the document has always
-  // run first, and the name is declared by the time `client/katex.js` reads it. NOT AN IMPORT: an import is
-  // a request on the boot path, where one failed fetch leaves a page that looks perfect and does nothing --
-  // the failure inlining the parser exists to remove. NO `onerror` EITHER: a library that does not arrive is
-  // not a page that does nothing, it is a page that draws the LaTeX source (`client/markdown.js`), so a red
-  // banner over it would be a lie. (`loomd/page_assets.ts` makes the same call in the same words.)
+  // THE STYLE IS MINIFIED HERE NOW, WHICH IT WAS NOT: the local build's pages go through `minifyStyle`
+  // (`tools/page_build.ts` `renderAssets`) and this document shipped the authored sheet, comments and
+  // all - 97,889 bytes of css where the local client served the same rules for less. THE MARKUP TOO: the
+  // document's own html comments are stripped (`withoutComments`), the same call the local build's
+  // `skeleton` makes, and this is the document that is re-fetched on every navigation, so those bytes
+  // were the most expensive ones in the repo.
   //
-  // WRITTEN IN AFTER `splitDocument` HAS ALREADY SEEN THE DOCUMENT, and that is not tidiness: that function
-  // refuses a document with a second `<script>`, and this tag IS a second one -- the one script in either
-  // build that is a FILE rather than the page's own bundle.
+  // THE ORDER THE TAGS MAKE IS LOAD-BEARING. The maths library is a CLASSIC script and the page's own is
+  // a MODULE (`parts.open` carries `type="module"`), and a module runs only after the document is
+  // parsed - so the library has always run first and the page sees the whole document. NOT AN IMPORT: an
+  // import is a request on the boot path, where one failed fetch leaves a page that looks perfect and
+  // does nothing, which is the failure inlining the parser exists to remove.
+  //
+  // WRITTEN IN AFTER `splitDocument` HAS SEEN THE DOCUMENT, and that is not tidiness: that function
+  // refuses a document with a second `<script>`, and these tags are the others.
+  const files = {
+    script: await remoteFile("session", "js", script),
+    style: await remoteFile("session", "css", await minifyStyle(parts.style)),
+  };
   const libs = { katex: await remoteLib("katex", KATEX_PATH, KATEX_JS) };
+  // THE ACCOUNT, AS A LINE IN THE DOCUMENT AND NOT A BYTE OF THE BUNDLE (`relay/peer/account_origin.ts`
+  // carries the argument): the script is a hashed file a browser may keep for a year, so it cannot hold a
+  // fact that belongs to the deployment. This line is what a deployment standing beside another account
+  // rewrites, and it is the only place the origin appears - the test greps the hashed files for it.
+  const origin = accountOriginLine(BUILT_ACCOUNT_ORIGIN);
   const before = '<script src="' + libs.katex.url + '"></script>';
-  const session = parts.head + "<style>" + parts.style + "</style>" + parts.between + view + "\n" +
-    before + parts.open + script + "</script>" + parts.tail;
-  // THE ONE RULE THIS DOCUMENT MUST KEEP, checked here rather than assumed: the bundle IS in the file. The
-  // old loop asserted this per kind; with one document it is this assertion, and the other half of that
-  // loop - that a document carries no script of its OWN - is `splitDocument`'s own refusal above.
-  if (session.indexOf(script) < 0 || parts.script.trim() !== "") {
+  // THE PAGE'S OWN TAG IS KEPT AND GIVEN A `src` (it is `parts.open`, `type="module"` and all),
+  // because the type is what makes the page's code run AFTER the document is parsed - which the settings
+  // view below, and every element the page reaches for, depend on.
+  const open = parts.open.replace("<script", '<script src="' + files.script.url + '"');
+  const session = withoutComments(parts.head) +
+    '<link rel="stylesheet" href="' + files.style.url + '">' + origin +
+    withoutComments(parts.between) + view + "\n" + before + open + "</script>" +
+    withoutComments(parts.tail);
+  // WHAT THIS DOCUMENT MUST NOT DO, checked here rather than assumed: CARRY the code it names. A document
+  // with the bundle inside it is the 267,700-byte re-download this change exists to end, and a document
+  // that names a file nobody wrote is a blank page. The third case - a document with a script of its own
+  // put back inside the seam - is `splitDocument`'s own refusal, above.
+  if (session.indexOf(files.script.url) < 0 || session.indexOf(files.style.url) < 0) {
+    throw new Error("the RELAY CLIENT's document does not name the files this build wrote");
+  }
+  if (session.includes(script) || parts.script.trim() !== "") {
     throw new Error(
-      "the RELAY CLIENT's document does not carry its bundle inline - this host's asset layer serves one " +
-        "file, so a script of its own would 404 on itself",
+      "the RELAY CLIENT's document carries its own code instead of naming the files that hold it",
     );
   }
   const documents: Record<string, string> = { session };
   esbuild.stop();
-  return { scripts: { app: script }, css: parts.style, documents, libs };
+  return {
+    scripts: { app: script },
+    css: files.style.text,
+    documents,
+    libs,
+    files,
+  };
 }
 
 if (import.meta.main) {
   const built = await remoteClient();
   console.log(
-    "relay client: script " + built.scripts.app.length + " bytes, css " + built.css.length +
-      " bytes, documents " + Object.keys(built.documents).join("/") +
+    "relay client: document " + built.documents.session.length + " bytes, files " +
+      Object.entries(built.files).map(([name, file]) =>
+        name + " " + file.text.length + " bytes at " + file.url
+      ).join(", ") +
       ", libs " + Object.entries(built.libs).map(([name, lib]) =>
         name + " " + lib.text.length + " bytes at " + lib.url
       ).join(" "),
