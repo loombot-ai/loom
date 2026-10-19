@@ -51,6 +51,19 @@ run's traces can be uploaded at all:
   the conversation save. Deno 2 has NO `Deno.errors.NotEnoughSpace`: a real ENOSPC arrives as a plain
   `Error` with `No space left on device (os error 28)`.
 
+**And the one path to build on is `loom.workdir`.** A run's relative `read`, `edit`, `search` and every
+`sh` command resolve there; when a run is given a git worktree, that workdir IS the worktree, not the main
+checkout. An absolute path does not follow it, and it fails silently: `sh("cd /Users/xxie/Workspace/loom &&
+deno fmt <file>")` formats the MAIN checkout's copy and prints `Checked 1 file` exactly as success would, and
+a suite run that way reports the OLD test names. The tell is a suite whose names are not the ones you just
+wrote - measured 2026-10-05, three failures of that one shape in a single session, and it is why `/Users/xxie/loom`
+(a symlink to the canonical checkout) must never be mistaken for the tree you are editing.
+
+**And the run's scratch is not the agent's.** `loom.tmpdir` is shared by every agent of a run: a scratch file
+named for the task rather than for the agent gets overwritten by somebody else's step. Measured 2026-10-19 -
+`$TMPDIR/commitmsg2.txt` already existed from another agent, and a commit landed carrying a FOREIGN message over
+content that was otherwise correct.
+
 ## A task run ends at the PARK, not at `--task-ttl`
 
 `Worker.read()` ends an `endOnIdle` worker (a task-mode root, and only ever a root) the moment it parks, and
