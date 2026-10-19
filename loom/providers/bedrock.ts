@@ -874,7 +874,7 @@ export function streamingFields(modelId: string): Record<string, unknown> {
  * A `ConverseStream` event sequence, assembled into EXACTLY the body a non-streamed `Converse` returns
  * — `{output: {message}, stopReason, usage, metrics}` — so that `parseTurn` is the one parser for both
  * and the turn cannot differ by construction. `tests/stream_differential_test.ts` checks that claim
- * over scripted answers, and the live check in `docs/streaming.md` against the real service.
+ * over scripted answers, and the live check in `loom-hq/docs/streaming.md` against the real service.
  *
  * `onEvent` is called for EVERY event, before it is applied: it is what re-arms the stall watchdog, so
  * an event that throws while being assembled has still proved the connection alive.

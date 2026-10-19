@@ -4,11 +4,11 @@
 // is exactly what the page does with WebCrypto - so these tests are about the CONTRACT the page must meet,
 // and they keep holding if the page is rewritten.
 //
-// The four properties that are not obvious from the route table (`docs/remote-access.md` 7.4d):
+// The four properties that are not obvious from the route table (`loom-hq/docs/remote-access.md` 7.4d):
 //   - the cookie is an OPAQUE id and `Path=/`, because a cookie scoped to the door is not sent to `/` or `/ws`;
 //   - a code is spent by the attempt that presents it, whatever happens next;
 //   - a nonce is one use, and it is spent even by a signature that is WRONG;
-//   - an unreadable table refuses every device and still lets the master key in (`docs/remote-access.md` 7.7).
+//   - an unreadable table refuses every device and still lets the master key in (`loom-hq/docs/remote-access.md` 7.7).
 
 import { assertEquals, assertMatch, assertNotMatch } from "@std/assert";
 import { DeviceRepo, devicesPath } from "../loomd/devices.ts";
@@ -367,7 +367,7 @@ Deno.test("revocation: revoking a device kills its live session AND its ability 
 });
 
 Deno.test("a table that cannot be READ refuses every device — and nothing else gets in either", async () => {
-  // docs/remote-access.md 7.7: the fail-closed direction. An unreadable table must not read as "no devices".
+  // loom-hq/docs/remote-access.md 7.7: the fail-closed direction. An unreadable table must not read as "no devices".
   await withServer(async (w) => {
     // A SESSION-SHAPED COOKIE FROM THIS SERVER'S OWN TABLE: the id is real, so the only thing that can
     // refuse it is the table that cannot be read.

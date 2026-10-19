@@ -7,7 +7,7 @@
 //   echo "task" | loom           one shot, task from the pipe
 //
 // Exit code: 0 for every agent outcome — a spent step budget, a wrong answer — because
-// scoring is the gym's job (docs/runner.md §Exit code). 2 is BAD USAGE (the command was
+// scoring is the gym's job (loom-hq/docs/runner.md §Exit code). 2 is BAD USAGE (the command was
 // wrong: an unknown flag, a refused value, no task). 1 is everything else that stops a run:
 // a harness fault (provider/bridge failure, --task-ttl, a throw from run or close). 3 is the
 // provider REFUSING the content (a safety filter; `ContentRefusal`) — neither an answer nor a fault.
@@ -101,7 +101,7 @@ flag - the report is PRINTED, and .loom/doctor/report.json is written on every
 run for machines. --version, --help and every command that spawns no repl run
 without a deno on PATH.
 
-docs/runner.md §A is this list with the reasons: what each flag is FOR, and
+loom-hq/docs/runner.md §A is this list with the reasons: what each flag is FOR, and
 why a value is refused.
 `;
 
@@ -505,7 +505,7 @@ async function main(): Promise<number> {
   // write - and a machine with NO HOME has no user library at all, which is the same failure rather than a
   // milder one. ONE line, naming the path (or the missing variable), the reason and the flag; then out.
   // Exit 1 rather than 2: nothing about the COMMAND is wrong - the machine cannot do what the command asks
-  // - which is the same distinction `docs/runner.md` draws everywhere else. loomd refuses the same way
+  // - which is the same distinction `loom-hq/docs/runner.md` draws everywhere else. loomd refuses the same way
   // (`loomd/serve.ts`): a server guessing a home is a different risk, not a smaller one.
   const userLib = userLibrary(args.library, homeDir());
   const libOk = ensureUserLibrary(userLib);
@@ -785,7 +785,7 @@ export { resolveProd } from "./flags.ts";
 /**
  * THE EXIT CODE OF A THROW: 2 only for a `UsageError`, 1 for everything else.
  *
- * The contract (`docs/runner.md` §Exit code) is 2 = the command was wrong, 1 = the run failed. This catch
+ * The contract (`loom-hq/docs/runner.md` §Exit code) is 2 = the command was wrong, 1 = the run failed. This catch
  * used to answer 2 for ANY throw, so a harness fault in `session.run()` or `session.close()` — a bridge that
  * died, a trace that could not be written — told the caller "you typed it wrong", the one misreading a
  * caller cannot recover from by looking at stderr. Usage is now a CLASS (`flags.ts` `UsageError`) thrown

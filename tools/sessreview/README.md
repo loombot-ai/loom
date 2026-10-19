@@ -1,7 +1,7 @@
 # tools/sessreview — re-runnable session review
 
 Mines every session on this machine (`~/workspace/*/.loom/sessions/**` and `~/.loom/sessions/**`) for
-the numbers in `docs/tracking/features/merged/session-review-2026-09.md`.
+the numbers in `loom-hq/docs/tracking/features/merged/session-review-2026-09.md`.
 
     deno run -A tools/sessreview/mine.ts [--json OUT.json] < /dev/null     the whole report, ~1 s
     deno run -A tools/sessreview/trace_write_cost.ts [conversation.jsonl]   what a close-time trace write costs

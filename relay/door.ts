@@ -4,7 +4,7 @@
 // it. A relayed request is not answered by a second implementation of the routes; it is handed to the SAME
 // server, over loopback, exactly as a request from a phone on a tunnel is. So the cookie guard, the device
 // check, the pairing door and every route behave identically, and the only new thing is how the bytes got
-// here. `docs/remote-access.md` 7.10 calls the relay "another door with a proxy marker on it"; the marker
+// here. `loom-hq/docs/remote-access.md` 7.10 calls the relay "another door with a proxy marker on it"; the marker
 // in this slice is the relay's own host, which loomd declares to itself from its configured `relay.url`
 // (`serve.ts`) - because `auth.ts` already accepts a DECLARED name in an Origin.
 //
@@ -430,7 +430,7 @@ export class StreamDoor implements SessionHandler {
  * value (`auth.ts` `viaRelay`, `sameSecret`) instead of reading it. A local process cannot guess it, a
  * phone cannot send it, and a request without it is exactly what every request has always been.
  *
- * IT IS NOT A PROXY HEADER, and `docs/remote-access.md` 7.5's rule is about the other direction: a header a
+ * IT IS NOT A PROXY HEADER, and `loom-hq/docs/remote-access.md` 7.5's rule is about the other direction: a header a
  * PROXY adds off the wire may only take power away. This one is put on after the relay's edge has decided,
  * by the process that also answers the request.
  */

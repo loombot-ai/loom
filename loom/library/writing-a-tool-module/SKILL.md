@@ -80,7 +80,7 @@ timers, sockets and memory.
 Contrast in one line: `workers.*` is **agent-level**, so a worker started in one repl answers from every
 repl of yours, including ones created later — and it is `stopWorker(name)` that ends it. The split of
 the two roots, and why the verb tells you which set of rules applies, is recorded in
-`docs/tracking/features/merged/tools-and-workers-split.md`.
+`loom-hq/docs/tracking/features/merged/tools-and-workers-split.md`.
 
 ## Reloading: the handle is replaced, the INSTANCE is not
 

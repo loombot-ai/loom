@@ -4,7 +4,7 @@ description: Read before deleting or unifying a loom flag or optional argument t
 as_of: 2026-09-25
 ---
 
-_Copied from `docs/tracking/findings/modes-in-loom.md` in the loom repo; the document's own headings, mode numbers, commits and measurements are unchanged._
+_Copied from `loom-hq/docs/tracking/findings/modes-in-loom.md` in the loom repo; the document's own headings, mode numbers, commits and measurements are unchanged._
 
 # The modes in loom
 

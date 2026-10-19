@@ -92,7 +92,7 @@ Deno.test("loomd --max-context: REFUSED, and the refusal says the window is in t
       false,
       "the usage must not name a flag its own parser refuses",
     );
-    assertStringIncludes(help.out, "docs/runner.md", "and points at the docs for the why");
+    assertStringIncludes(help.out, "loom-hq/docs/runner.md", "and points at the docs for the why");
   } finally {
     await Deno.remove(dir, { recursive: true }).catch(() => {});
   }

@@ -7,7 +7,7 @@
  * are three SEQUENCES rather than three wishes, and each is asserted on what the client did.
  *
  * THE RELAY'S END IS A SCRIPT (`FakeRelay`), NOT THE RELAY. What these tests hold the device to is the
- * wire contract of `docs/relay-multiplex.md`: one connection, a session per browser that joined, a tag in
+ * wire contract of `loom-hq/docs/relay-multiplex.md`: one connection, a session per browser that joined, a tag in
  * front of every binary message, `drop` for one browser's refusal. They do not run the relay's own code, so
  * they say nothing about it and cannot be broken by a change to it.
  *

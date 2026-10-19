@@ -28,7 +28,7 @@ function names(specs: { name: string }[]): string[] {
 /**
  * What the agent's own code told it, whichever envelope carried it: an exec's returned value is the
  * tool result when it finished inside the wait, and a `[loom] repl:` message when it was promoted
- * first (docs/repl-value.md). Nothing here is about which — only about what the tools returned.
+ * first (loom-hq/docs/repl-value.md). Nothing here is about which — only about what the tools returned.
  */
 // deno-lint-ignore no-explicit-any
 function agentSaw(transcript: any[]): string {

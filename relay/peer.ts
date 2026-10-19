@@ -12,7 +12,7 @@
 //     never accepted. Until that succeeds the link is NOT ready, and nothing may be sealed on it.
 //
 // WHY THE PEER MAKES NOTHING UP. The handshake nonce is the device's and is fresh per connection
-// (`docs/remote-access.md` 7.10: the re-handshake nonce must be given by loomd at the INNER layer, never by
+// (`loom-hq/docs/remote-access.md` 7.10: the re-handshake nonce must be given by loomd at the INNER layer, never by
 // the relay). A peer has nothing to contribute to that, so it contributes nothing: it has no nonce maker and
 // no API by which a value off the wire could become one. A notice carrying a nonce is refused whole here
 // for the same reason `client.ts` refuses it - a relay that offered one would be choosing a value this end

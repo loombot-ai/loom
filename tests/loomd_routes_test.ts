@@ -683,7 +683,7 @@ Deno.test("routes: /settings is a DOCUMENT of its own — the model, at a real U
     const models = await page(c.base, "/settings/models");
     assertEquals(models.status, 200, "/settings/models is served");
     assertEquals(models.body, one.body, "and it is the same document as /settings, byte for byte");
-    // **AND THE THIRD ADDRESS IS THE DEVICE PANEL** (docs/remote-access.md 7.4d names it, and is explicit that
+    // **AND THE THIRD ADDRESS IS THE DEVICE PANEL** (loom-hq/docs/remote-access.md 7.4d names it, and is explicit that
     // it is an address under /settings rather than a second door: the panel needs a session). The rule is the
     // one /settings/models already follows - the section's own name is a page, so a link can point at the
     // device list without a second document, a second script and a second sidebar to keep in step - and that

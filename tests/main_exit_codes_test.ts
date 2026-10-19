@@ -1,5 +1,5 @@
 // loom's EXIT CODE for a throw, through the real `main.ts` as a child process: 2 = the command was wrong,
-// 1 = the run failed (`docs/runner.md` §Exit code). The outer catch used to answer 2 for EVERY throw, so a
+// 1 = the run failed (`loom-hq/docs/runner.md` §Exit code). The outer catch used to answer 2 for EVERY throw, so a
 // harness fault in `session.run()` or `session.close()` read as bad usage.
 //
 // A fault is INJECTED with `deno run --preload`: the preload imports the same `session.ts` module `main.ts`

@@ -1,5 +1,5 @@
 // Step-1 core: InputQueue + OutputBuffer. Pure — no processes, no bridge.
-// These are the invariants docs/object-design.md §7 names as must-test.
+// These are the invariants loom-hq/docs/object-design.md §7 names as must-test.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { InputQueue } from "../loom/worker/input_queue.ts";

@@ -96,7 +96,7 @@ Deno.test("cli: --task-ttl 0 is BAD USAGE, because it is the one value that remo
   // turn and `--task-ttl 0` was still alive at 20s with no clock at all.
   //
   // It matters because of WHERE it applies. Interactive has no TTL by design — somebody is sitting there
-  // — so the flag is the unattended path's only bound, which is what `--help` and `docs/runner.md` both
+  // — so the flag is the unattended path's only bound, which is what `--help` and `loom-hq/docs/runner.md` both
   // claim in as many words. A value that silently removes it makes that claim false.
   const script = await Deno.makeTempDir({ prefix: "loom-ttl0-" });
   await Deno.writeTextFile(join(script, "s.json"), JSON.stringify([{ final: "done" }]));

@@ -1,7 +1,7 @@
 import { b64urlEncode } from "./b64.ts";
 // THE SESSION TABLE, and the nonces a device signs to get one.
 //
-// A session is an OPAQUE ID whose sha256 is all this process keeps (`docs/remote-access.md` section 3.3,
+// A session is an OPAQUE ID whose sha256 is all this process keeps (`loom-hq/docs/remote-access.md` section 3.3,
 // decided 2026-10-05). Two consequences worth stating, because both were argued rather than assumed:
 //
 //  1. NOTHING HERE CAN BE FORGED INTO A SESSION. There is no signing key to steal: the only value that

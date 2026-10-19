@@ -171,7 +171,7 @@ B − A, B the highest 1h block after the hit A) it writes a 1-hour entry for fr
 request re-marks it, so after a pause under an hour only the last ≤8 messages are rewritten. A
 previous tail before a 1h stride point is 1h too, for the documented order (1h before 5m). Every agent,
 root and sub-agent alike: re-priced over 18k real requests, roots save $74–140 and sub-agents cost
-+$5 at most (the system prompt's 1h write), `docs/tracking/findings/prompt-cache.md`.
++$5 at most (the system prompt's 1h write), `loom-hq/docs/tracking/findings/prompt-cache.md`.
 
 Each turn's split is on its `handoff.log` line —
 `context N tokens (cache read R, write W, uncached I; out O)`, and `write W of which 1h H` when part of
@@ -200,7 +200,7 @@ The mechanism found behind them is worth knowing when you touch this file:
 timeout**, so a helper that never exits hangs credential resolution before a socket is ever opened —
 which is why the pre-wire bound exists and why `discardClient()` drops the memoised Bedrock client
 when our deadline fires. A retry that reused the client would re-enter the same wedge.
-`docs/tracking/bugs/merged/provider-stall-nothing-sent-or-received.md` has the timings.
+`loom-hq/docs/tracking/bugs/merged/provider-stall-nothing-sent-or-received.md` has the timings.
 
 **Token usage is captured.** Every provider returns `usage` on the turn, and `AgentWorker`
 accumulates it per worker into `describe()` — so `meta.json` says what a run cost and which agent

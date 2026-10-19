@@ -2,7 +2,7 @@
 //
 // A module of its own because it is a PURE function of the returned value — no bridge, no globals, no
 // filesystem — and it is the one part of this program with a written spec outside the code
-// (`docs/repl-value.md`). `exec` in `../js_repl.ts` is its only caller.
+// (`loom-hq/docs/repl-value.md`). `exec` in `../js_repl.ts` is its only caller.
 
 import { Attachment } from "./attachment.ts";
 

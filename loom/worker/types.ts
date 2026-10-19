@@ -1,4 +1,4 @@
-// Shared worker vocabulary. See docs/object-design.md §1.
+// Shared worker vocabulary. See loom-hq/docs/object-design.md §1.
 //
 // `McpLayer` names a `Worker` and nothing else here does; the import is type-only, so the cycle
 // (worker.ts -> types.ts -> worker.ts) is erased rather than real.

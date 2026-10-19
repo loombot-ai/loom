@@ -1,7 +1,7 @@
 // THE PHONE'S WAY IN, as a whole: a six-digit code, its five minutes, its single use, the three wrong tries that
 // kill it, and the rule that replaced the QR - WHO MAY SEE ONE, which since 2026-10-05 is "nobody, over HTTP".
 //
-// WHY THIS FILE. `docs/remote-access.md` §7.4b lists things that are not provable by reading the store: "the
+// WHY THIS FILE. `loom-hq/docs/remote-access.md` §7.4b lists things that are not provable by reading the store: "the
 // same 401 as a wrong key", "a request cannot get one", "a restart does not honour the old code" are all claims
 // about a server answering a real request.
 //
@@ -55,7 +55,7 @@ const BROWSER = { accept: "text/html,application/xhtml+xml,application/xml;q=0.9
 /**
  * A header a tunnel adds: every one of these means the request did NOT come from this machine. The rule itself
  * (`auth.ts` `isLocalRequest`, 2026-10-03) was DELETED on 2026-10-05 - it had no caller left - and what it
- * measured lives in `docs/remote-access.md` section 7.5, which is where the relay's marker rule reads it.
+ * measured lives in `loom-hq/docs/remote-access.md` section 7.5, which is where the relay's marker rule reads it.
  */
 const PROXY_HEADERS: Array<[string, string]> = [
   ["x-forwarded-for", "100.101.102.103"],
@@ -361,7 +361,7 @@ Deno.test("pair code: six digits from the CSPRNG, one live at a time, a second m
 });
 
 Deno.test("pair code: three wrong tries burn it — the FOURTH attempt with the correct code fails", () => {
-  // The strength of a six-digit code is this and not its length (`docs/remote-access.md` §7.4b point 2), so it
+  // The strength of a six-digit code is this and not its length (`loom-hq/docs/remote-access.md` §7.4b point 2), so it
   // is asserted with the correct code in hand: nothing survives three guesses.
   const said: string[] = [];
   const real = console.error;
@@ -945,7 +945,7 @@ Deno.test("pairing: the OLD door names are not doors - an old name cannot sign a
   // **NO ALIASES BEFORE A RELEASE** (Xiaohu, 2026-10-05). `/login` was this door under an older name and
   // `/connect` under a newer one; both are DELETED rather than forwarded. The reason is structural: an alias is
   // a second name the guard has to exempt, and the door is meant to be ONE prefix (`auth.ts` `PAIRING_PREFIX`,
-  // `docs/remote-access.md` section 7.4d).
+  // `loom-hq/docs/remote-access.md` section 7.4d).
   //
   // The assertion that matters is NOT "the old URL 404s" - an unauthenticated browser is sent to the door
   // whatever it asked for. It is that **an old name cannot redeem anything**: a token posted to it plants no

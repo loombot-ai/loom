@@ -3,8 +3,8 @@
 Does a change to loom — a sentence in the library, a note beside a verb, a code change — make agents behave
 better on the tasks it is meant for? agent-ab runs the same tasks under two (or more) **arms**, every trial
 isolated, and reports per-arm measures read from each trial's own trace. It is the harness behind
-`docs/tracking/findings/library-grep-measurement.md`, `docs/tracking/findings/search-verb-measurement.md`, the
-`sh` `\|` hint and the `read()` note (`docs/tracking/bugs/deferred/writing-a-payload-in-repl-code-is-a-trap.md`),
+`loom-hq/docs/tracking/findings/library-grep-measurement.md`, `loom-hq/docs/tracking/findings/search-verb-measurement.md`, the
+`sh` `\|` hint and the `read()` note (`loom-hq/docs/tracking/bugs/deferred/writing-a-payload-in-repl-code-is-a-trap.md`),
 made general: **a new question is a new spec file, never an edit to the harness.**
 
     S=tools/agent-ab/examples/read-note/spec.json; OUT=$TMPDIR/rn      # OUT outside the repo

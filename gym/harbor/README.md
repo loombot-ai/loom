@@ -1,6 +1,6 @@
 # Loom gym samples, in Harbor format
 
-Harbor runs these; loom does not have a gym of its own (`docs/runner.md` §C). One directory per
+Harbor runs these; loom does not have a gym of its own (`loom-hq/docs/.md` §C). One directory per
 sample, in the layout `harbor init` produces — `task.toml`, `instruction.md`, `environment/`,
 `tests/`, `solution/` — plus a `fixture/` holding the repo the agent works in.
 

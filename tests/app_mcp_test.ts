@@ -171,7 +171,7 @@ function fakeRoute(token: string): Route {
       socket.onopen = () => (isPlayer ? players : browsers).add(socket);
       socket.onmessage = (ev) => {
         // browser -> player, player -> browsers. The two directions carry `event` and `action`
-        // respectively (docs/generated-ui-channel.md), and the route does not read either.
+        // respectively (loom-hq/docs/generated-ui-channel.md), and the route does not read either.
         for (const p of isPlayer ? browsers : players) {
           if (p.readyState === WebSocket.OPEN) p.send(String(ev.data));
         }
@@ -501,7 +501,7 @@ async function withRig(
  * — `notes()` is every frame the mounting agent would have woken for, and eleven clicks produce none of
  * them. **Milliseconds** says the answer came back before a turn boundary could even begin: the measured
  * FLOOR for one Bedrock round trip asking for a chess move, with no loom and no turn boundary at all, is
- * 2,026ms (`docs/generated-ui-channel.md`). The bound below is 100ms, twenty times under that floor and
+ * 2,026ms (`loom-hq/docs/generated-ui-channel.md`). The bound below is 100ms, twenty times under that floor and
  * two orders over what a loopback socket costs.
  *
  * This is the whole reason the MCP process exists rather than the agent holding the socket itself. A demo

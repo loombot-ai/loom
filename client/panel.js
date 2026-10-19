@@ -985,7 +985,7 @@ function turnStopButton() {
  *
  * LABELLED WHAT IT DOES, and the label is Xiaohu's (2026-10-03): TERMINATE LOOMD. What it does is what it
  * always did -- it is a CLOSE and not a restart: nothing inside loomd restarts anything, and what
- * brings it back is outside it -- a shell loop, launchd, systemd (docs/runner.md carries the one-liner).
+ * brings it back is outside it -- a shell loop, launchd, systemd (loom-hq/docs/runner.md carries the one-liner).
  * The confirmation names what dies and where the conversation comes back, because pressing this loses
  * every repl, every worker, and the turn in flight.
  *
@@ -1031,7 +1031,7 @@ function closeDaemonItem() {
  *
  * IT NAMES THE THREE KINDS OF THING THAT DIE, and WHERE YOU COME BACK: a button that kills the server
  * which served it is otherwise a mystery, and the answer -- this same URL, once loomd is running again --
- * is not derivable from the control. STARTING IT AGAIN IS NOT THIS PAGE'S JOB (docs/runner.md).
+ * is not derivable from the control. STARTING IT AGAIN IS NOT THIS PAGE'S JOB (loom-hq/docs/runner.md).
  */
 function closeWarning() {
   return "Terminate loomd?\n\n" +
@@ -2829,7 +2829,7 @@ if (LOOM_CAPS_DEVICES) {
   // `export` between here and `devLoad();`, which is what makes a block safe; `keepFocus` and `authedFetch`
   // are declared outside and used all over the page, so they stay outside.
   /* ==================================================================================================
-   * THE DEVICES, AND TAKING ONE BACK (docs/remote-access.md 7.6; built 2026-10-06).
+   * THE DEVICES, AND TAKING ONE BACK (loom-hq/docs/remote-access.md 7.6; built 2026-10-06).
    *
    * ONE PLACE, AND IT IS A PLACE: /settings/devices is the same document as /settings - a third address,
    * exactly the way /settings/models is the model section's - so the list can be linked to, reloaded and
@@ -3003,7 +3003,7 @@ if (LOOM_CAPS_DEVICES) {
    * **AND THE CONFIRMATION FOR ALL OF THEM**, which is the irreversible one: no undo, every device, and the
    * device in your hand among them. It names the one way back in, because a person who has just thrown away
    * every device they own needs to know they are not locked out - loomd prints a code on its own terminal, and
-   * that is the whole of the recovery story (docs/remote-access.md 7.6).
+   * that is the whole of the recovery story (loom-hq/docs/remote-access.md 7.6).
    */
   function devWarningAll() {
     return "Revoke EVERY device?\n\n" +

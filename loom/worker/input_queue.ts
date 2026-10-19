@@ -1,6 +1,6 @@
 // InputQueue — one per worker; the only thing that wakes a parked worker.
 // Deliberately dumb: it stores, orders, and signals. The flush and the park decision live in
-// Worker.read() (docs/object-design.md §1).
+// Worker.read() (loom-hq/docs/object-design.md §1).
 import type { Message, Unstamped } from "./types.ts";
 
 export class InputQueue {

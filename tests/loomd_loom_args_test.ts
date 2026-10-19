@@ -314,8 +314,8 @@ Deno.test("loomd: --help covers the whole command line, and the banner names wha
   // line per flag with no argument in it, then ONE pointer at where the why lives: every refusal in
   // `parseLoomdArgv` says where the thing it named WENT, and the prose that used to be printed here is
   // in the docs. A usage text that argues is a usage text nobody reads.
-  assertStringIncludes(help.out, "docs/runner.md", "the usage points at the docs instead");
-  assertStringIncludes(help.out, "docs/remote-access.md", "both docs, not just one");
+  assertStringIncludes(help.out, "loom-hq/docs/runner.md", "the usage points at the docs instead");
+  assertStringIncludes(help.out, "loom-hq/docs/remote-access.md", "both docs, not just one");
   for (const gone of ["WHY THIS LIST", "GRANT OR A CAPABILITY", "THE KEY, AND WHERE IT LIVES"]) {
     assertEquals(help.out.includes(gone), false, "the reasons moved to the docs: " + gone);
   }
@@ -410,7 +410,7 @@ Deno.test("loomd --help: TLS goes IN FRONT of the port, and the warning says wha
   // refusal or in the docs - and the test above pins three headings that must not come back. This is the
   // one exception, because the shape it warns about is not a flag spelled wrongly: it is a loomd on a
   // public interface, which is exactly the configuration a phone reported as
-  // `Not Secure - 73.169.158.72:7777`. The rest of the record is `docs/remote-access.md` (the tunnels),
+  // `Not Secure - 73.169.158.72:7777`. The rest of the record is `loom-hq/docs/remote-access.md` (the tunnels),
   // which this text already points at by name.
   //
   // WHAT THE WARNING MAY NOT CLAIM (Xiaohu, 2026-10-10: "launcher `--allow-all` does not mean the agent can

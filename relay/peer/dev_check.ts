@@ -20,7 +20,7 @@
 //   - PROVEN TOO, and it is what the raw dials at the end are for: the relay's EDGE admits a SOCKET path on a
 //     live client lease and refuses the same path on one that has run out. That is the SECOND READING of a
 //     client lease's sentence - "it may open a socket on this device" beside "it may relay from this device"
-//     (Phase 1 of `docs/pairing-account-binding-and-the-client-channel.md`). What it does NOT prove is loomd's
+//     (Phase 1 of `loom-hq/docs/pairing-account-binding-and-the-client-channel.md`). What it does NOT prove is loomd's
 //     end of that socket: the socket does not exist there yet, and Phase 3 owes it an admission of its own.
 //     The same arms, in the fast suite and with every failure mode, are in `tests/relay_worker_test.ts`.
 //   - PROVEN WITH THEM, and it is the ruling being obeyed rather than a reading: a path BELOW the device that
@@ -362,7 +362,7 @@ try {
     check("and a phone holding a live credential still gets in", fresh === 101, "status=" + fresh);
     // THE SECOND READING, DIALED AT A REAL WORKER, and it is the same two arms in the same order: a lease
     // whose sentence also means "it may open a socket on this device" (Phase 1 of
-    // docs/pairing-account-binding-and-the-client-channel.md), dialled at a SOCKET path with the lease that
+    // loom-hq/docs/pairing-account-binding-and-the-client-channel.md), dialled at a SOCKET path with the lease that
     // ran out and then with a live one. NOTHING ABOUT THE EDGE'S CHECK CHANGED to receive it - it reads a
     // credential and not a path - which is exactly why the dials are here rather than left to a reading:
     // `tests/relay_worker_test.ts` pins the decision in the fast suite, and this is the same decision taken

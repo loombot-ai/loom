@@ -3,7 +3,7 @@
 // **Why this exists, and what it proves.** `Session`'s surface — `open`, `start`, `send`, `busy`,
 // `interrupt`, `end` — is the whole seam a driver needs, and the TUI is ONE renderer of it rather than a
 // privileged one: it calls `session.send()` and draws from `transcript.ts`'s `project()`. This is a
-// second renderer of exactly those two things, which is the claim `docs/loom-bot-design.md` rests on.
+// second renderer of exactly those two things, which is the claim `loom-hq/docs/loom-bot-design.md` rests on.
 //
 // **The one capability the terminal does not have: images.** `attach(path)` already produces a real image
 // content block — the harness reads and base64s the file, and image bytes never cross the bridge — but

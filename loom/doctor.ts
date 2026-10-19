@@ -505,7 +505,7 @@ export function render(
       (rt === undefined ? "not checked" : rt.ok ? "YES" : "NO"),
   );
   // The check's OWN words - the note, or the reason it failed - and not a paragraph about what it does
-  // not cover: that belongs in `loom --help` and docs/runner.md, where the flag is described.
+  // not cover: that belongs in `loom --help` and loom-hq/docs/runner.md, where the flag is described.
   if (rt !== undefined) {
     for (const line of (rt.ok ? rt.note : rt.why).split("\n")) out.push("  " + line.trim());
   }
@@ -672,7 +672,7 @@ export async function doctorCommand(argv: string[]): Promise<number> {
   const findings = await scan({ workdir, procs });
   // THE MACHINE-READABLE FORM IS WRITTEN ON EVERY RUN, and not asked for with a flag (Xiaohu, 2026-10-05):
   // `.loom/doctor/report.json`, beside the evidence the RUNTIME row leaves. A file nobody knows about is the
-  // same as no file, so `loom --help` and docs/runner.md say where it goes.
+  // same as no file, so `loom --help` and loom-hq/docs/runner.md say where it goes.
   //
   // IF IT CANNOT BE WRITTEN, THAT IS A ROW AND NOT A FOOTNOTE: it is the same folder the runtime check
   // needed, so the two failures share one cause - and a report that left nothing behind while claiming

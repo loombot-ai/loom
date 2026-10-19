@@ -225,7 +225,7 @@ export async function check(req: Request, cookie: string, gate: DeviceGate): Pro
 
 /**
  * **WHICH DEVICE THIS REQUEST IS** - the lookup `check` is a comparison of, and the answer one other caller
- * needs: the device panel marks the row it is being read from (docs/remote-access.md 7.6, 'which one is making
+ * needs: the device panel marks the row it is being read from (loom-hq/docs/remote-access.md 7.6, 'which one is making
  * this request'), and a boolean cannot say that.
  *
  * IT EXISTS BECAUSE A GUARD THAT ANSWERED ONLY YES/NO PUSHED THE REST OF THE RULE ONTO ITS SECOND CALLER.
@@ -267,7 +267,7 @@ export async function deviceOf(
  *
  *   Host     a loopback name (`127.0.0.1`, `localhost`, `[::1]`), or a name the operator DECLARED with
  *            `--public-host`. That flag is how a server listening only on loopback is told what else it is
- *            called - a tunnel's name - and the recipes in `docs/remote-access.md` pass it.
+ *            called - a tunnel's name - and the recipes in `loom-hq/docs/remote-access.md` pass it.
  *   Origin   WHEN PRESENT, its `host:port` must equal the request's `Host` exactly. That is the whole of
  *            ABSENT IS FINE AND MUST STAY FINE: curl, a script and loom's own tooling send no Origin, and
  *            refusing them would break the way this server is most often driven.
@@ -379,7 +379,7 @@ export function wantsHtml(req: Request): boolean {
 }
 
 /**
- * THE DOOR'S ONE NAME (`docs/remote-access.md` section 7.4d). Everything a caller may reach WITHOUT a session
+ * THE DOOR'S ONE NAME (`loom-hq/docs/remote-access.md` section 7.4d). Everything a caller may reach WITHOUT a session
  * lives under this prefix - and it is a prefix rather than a list of names on purpose: an alias is a second
  * name the guard has to exempt, and every one of those is a place the rule can be forgotten. The route match
  * (`routes.ts`) and the redirect that sends a browser here (`toPairing`) both read THIS constant, so the two
@@ -449,7 +449,7 @@ export function unauthorized(): Response {
  * as a per-peer map would be the same behaviour with a line of fiction in it. What it buys is that guessing
  * stops being measurable: the first five failures are free, then the wait doubles to a minute, and a success
  * clears the counter. Nothing is persisted, so a restart is a fresh five - the honest boundary of a stopgap
- * whose replacement is per-device keys (`docs/remote-access.md` step 2).
+ * whose replacement is per-device keys (`loom-hq/docs/remote-access.md` step 2).
  */
 const LOGIN_FAILURES = { count: 0, untilMs: 0 };
 
@@ -540,7 +540,7 @@ export function isLoopback(host: string): boolean {
  * reachable without a session, because it is how a session is obtained. What it discloses is a sentence
  * about where a code comes from: nothing is listed, nothing is read from the workspace, and NO CREDENTIAL
  * IS EVER RENDERED INTO IT. `pairingRoute` drives the three exchanges it needs (`enrollRoute`,
- * `challengeRoute`, `sessionRoute`); see `docs/remote-access.md` 7.4d.
+ * `challengeRoute`, `sessionRoute`); see `loom-hq/docs/remote-access.md` 7.4d.
  *
  * **THE PATH IS `/pairing`** (`PAIRING_PREFIX`), the only name the door has: an alias would be a second route
  * the guard has to exempt, which is what the one-prefix rule exists to prevent.

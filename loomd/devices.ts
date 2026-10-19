@@ -2,7 +2,7 @@ import { b64urlDecode } from "./b64.ts";
 // THE DEVICE TABLE: `~/.loom/devices.json`.
 //
 // **A device credential is a KEYPAIR, and this file holds only the PUBLIC half** (Xiaohu, 2026-10-05;
-// `docs/remote-access.md` section 3.3). The page generates the private key itself
+// `loom-hq/docs/remote-access.md` section 3.3). The page generates the private key itself
 // (`generateKey({ extractable: false })`), it never leaves the device, and not even script running on
 // that origin can read it out. So this file — unlike the master key file it replaces — holds NO SECRET:
 // reading it tells you which devices exist, and nothing else. That is the whole point of the change,
@@ -410,7 +410,7 @@ export class DeviceRepo {
   }
 
   /**
-   * Revoke every live device at once - the "rotate the key" story's replacement (docs/remote-access.md 7.2).
+   * Revoke every live device at once - the "rotate the key" story's replacement (loom-hq/docs/remote-access.md 7.2).
    *
    * HOW MANY THIS CALL TOOK AWAY, which is 0 when the table would not take the write - see `revoke`. The two
    * 0s are not the same thing and only the caller can tell them apart (it holds the list): nothing was live,

@@ -109,7 +109,7 @@ A standalone tab asks before leaving (`beforeunload`). **The panel frame cannot 
 sandbox has no `allow-modals` — so the page keeps a DRAFT in localStorage while dirty, and showing the file
 again offers **Restore** (in edit mode, on the base it was made against, so a file that moved since is a
 conflict you are shown) or **Discard**. The key is `app:<workspace>:viewer:draft:<path>` — the per-app
-prefix, never `loom.`, which is loomd's own (`docs/tracking/features/open/apps-for-non-trivial-uis.md`, G).
+prefix, never `loom.`, which is loomd's own (`loom-hq/docs/tracking/features/open/apps-for-non-trivial-uis.md`, G).
 A failed draft write is SAID on the page.
 
 ## Where the bytes travel, and the budget
