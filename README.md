@@ -78,7 +78,7 @@ Python is deferred: it returns later as a **worker kind**, not a second REPL.
 thing it does is a protocol or a security primitive rather than a few lines: the **AWS SDK** (signing +
 the credential chain), the **MCP SDK** (client), **openai**, **zod** (tool schemas, and the runtime
 check on a tool call's arguments), and **ink** (terminal layout, `loom/cli/` only). `AGENTS.md` names
-the reason for each. `deno task check` runs fmt, lint and the suite.
+the reason for each. `deno task check` runs fmt, lint, a `deno check` of every `.ts` file the tree owns (`tools/check_tree.ts`, whose two exclusions each carry their reason on the line) and the suite.
 
 ## Quickstart
 
@@ -87,7 +87,7 @@ the reason for each. `deno task check` runs fmt, lint and the suite.
 export PATH="$HOME/.deno/bin:$PATH"
 
 # run the test suite (repl matrix + MCP + scripted e2e over the gym)
-deno task check         # fmt --check + lint + the suite — run this before committing
+deno task check         # fmt --check + lint + type-check every .ts the tree owns + the suite — before committing
 deno task test          # just the suite (== deno test -A); the gate before a push
 deno task test:changed  # that selection alone, from a static import graph (tools/test_changed.ts)
 
