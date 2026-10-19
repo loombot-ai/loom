@@ -544,23 +544,47 @@ function titleNow(): string {
 
 /** Registrations one at a time: a reveal and a retitle racing would each send a stale title. */
 let regTail: Promise<unknown> = Promise.resolve();
+/**
+ * THE TITLE THE BRIDGE HAS BEEN TOLD — or is being told RIGHT NOW, while a registration is in flight.
+ *
+ * ASSIGNED BEFORE `ch.register` IS AWAITED, NEVER AFTER IT (t20261019-000143-f36c). Assigning it after
+ * the answer arrived made `retitle`'s guard compare a change against a title that no longer held, so a
+ * change arriving inside that round-trip was DROPPED — no registration, no frame, no error, no log — and
+ * the label stayed wrong until some later change happened to register again. That is why `tests/poll.ts`'s
+ * default went to 60s, and why `app_viewer_edit_test.ts` burned a whole ceiling twice on one wait
+ * (20005ms/1644 polls on 2026-10-09, 60002ms/4944 on 2026-10-18) while nothing was ever slow.
+ */
 let sentTitle = "";
 /**
  * `reveal` is "put this in front of the human now": FALSE at boot and on a retitle, TRUE on every show —
  * `show({path})` is a person having asked to see a file, the one push that may mount the panel.
+ *
+ * THE GUARD IS HERE, WHERE THE TITLE IS READ — not in `retitle`, which could only compare a title it
+ * GUESSED a later body would send against a `sentTitle` that might still be in flight. Bodies run one at
+ * a time (`regTail`), so `titleNow()` here is the state at the moment of sending and `sentTitle` is the
+ * title of the last attempt, settled or in flight. Every change therefore ENQUEUES, and the body decides:
+ * a change that has already reverted by its turn is one the bridge does not need to hear — decided on the
+ * title READ, never on a guess about the title a body will read later.
  */
 function register(reveal: boolean): Promise<void> {
   const next = regTail.then(async () => {
     const title = titleNow();
-    await ch.register({ reveal, title });
+    if (!reveal && title === sentTitle) return;
     sentTitle = title;
+    try {
+      await ch.register({ reveal, title });
+    } catch (e) {
+      // A TITLE THE BRIDGE NEVER ACCEPTED MUST NOT BLOCK THE NEXT ATTEMPT: nothing is known to be there
+      // any more, so the next change registers whatever the title then is (`titleNow` is never empty).
+      sentTitle = "";
+      throw e;
+    }
   });
   regTail = next.catch(() => {});
   return next;
 }
 /** A RENAME: same bytes, new title, so loomd keeps the version and the open panel is not reloaded. */
 function retitle(): void {
-  if (titleNow() === sentTitle) return;
   register(false).catch((e) => logLine("retitle failed:", why(e)));
 }
 
