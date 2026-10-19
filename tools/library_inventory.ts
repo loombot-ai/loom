@@ -6,7 +6,7 @@ import { ENTRY_FILES } from "../loom/entry_files.ts";
  * THE QUESTION THIS EXISTS FOR (card t20261018-191003-b4f6). The personal library is one flat directory of
  * ~370 entries, and about a quarter of them are about loom's own code — the drawing order of the loomd
  * panel, what the test channels are, why the source scan looks the way it does. The person editing
- * `loomd/panel.js` does not have them and will not go looking, because a directory of 370 entries gives
+ * `client/panel.js` does not have them and will not go looking, because a directory of 370 entries gives
  * nobody a reason to suspect it has something to say about the file in front of them. Before any of them
  * MOVES anywhere, somebody has to know WHICH ones they are, and be able to check that answer.
  *
