@@ -41,6 +41,13 @@
  * 1.6 s for `deno check relay/peer/dev_check.ts` alone — the graphs are shared, so the tree costs about what
  * its largest graph costs. That is ~1.5% of `deno task check` (691 s measured for the whole gate).
  *
+ * REPRODUCING THE 54, the number this replaced: `deno info --json --no-lock` over
+ * `relay/peer/dev_check.ts` plus each of the 189 `*_test.ts` files the suite discovers, following every
+ * dependency that carries a `code` OR a `type` specifier. A type-only edge loads nothing at run time, but
+ * `deno check` DOES check the file it points at — the first reading here counted only `code` edges and
+ * reported 56 unreached, two of which (`loom/providers/types.ts`, `loom/worker/types.ts`) were
+ * `import type` targets that had been checked all along. Nothing in the tree uses that graph any more.
+ *
  * Usage: deno task typecheck            what the gate runs
  *        deno task typecheck --explain  the exclusions with their full reasons, and nothing else
  *        deno task typecheck --list     the files it would hand to `deno check`, one per line

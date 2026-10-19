@@ -10,6 +10,7 @@
   "tasks": {
     "check": "deno fmt --check && deno lint && deno run -A tools/check_tree.ts && deno task test",
     "typecheck": "deno run -A tools/check_tree.ts",
+    "paths:prose": "deno run -A tools/prose_paths.ts",
     "census:repl-payloads": "deno run -A tools/repl_payload_census.ts",
     "disk": "deno run -A tools/disk_gate.ts",
     "audit:lists": "deno run -A tools/list_audit.ts",
