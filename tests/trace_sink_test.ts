@@ -16,7 +16,11 @@ import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/
 import { dirname, join, relative } from "@std/path";
 import { captureSegment, consentOf, keyOf } from "../loom/trace_upload.ts";
 import { consentPathOf, setConsent } from "../loom/providers/config.ts";
-import { accountOf, sha256 } from "../loom/segments.ts";
+import { accountOf, parseSegmentPath, runFolderOf, sha256 } from "../loom/segments.ts";
+import { Rollout } from "../loom/worker/rollout.ts";
+import { ScriptedProvider } from "../loom/providers/scripted.ts";
+import { runDir } from "../loom/sessions.ts";
+import { writeRunStart } from "../loom/prune_runs.ts";
 // The harness's own way of standing a run up: a temp workdir, a scripted provider, and `afterStart` - the
 // seam between `Rollout.start()` and the first turn, which is where the wiring can be read.
 import { run } from "./rollout_fixtures.ts";
@@ -468,4 +472,171 @@ Deno.test("the wiring: a run's root is built with the sink its OWN workdir's con
   // RESOLVED FROM THE RUN'S OWN WORKDIR and not from anywhere else: the sink carries the folder it read,
   // which is the one this run is in.
   assertEquals((on as AccountTraceSink).workdir, consenting.workdir);
+});
+
+// ── THE CHAIN, AND IT IS THE ONLY THING THAT ACTUALLY SENDS ──────────────────────────────────────────
+//
+// THE HALF `t20261018-222415-fb7e` NAMES AS MISSING. The trigger (`agent.ts #compact` -> `captureSegment`)
+// and the wiring (`Rollout.#traceSink`) are each pinned on their own: the seven tests above pin the sink's
+// transport, `rollout_e2e_agent_test.ts` reaches a real compaction with no store, and "the wiring" above
+// reads the sink off the root the harness built. TWO GREEN HALVES IS EXACTLY THE STATE IN WHICH A CHAIN CAN
+// BE BROKEN IN THE MIDDLE AND STAY GREEN, which is why this test exists rather than one more unit test:
+//
+//   * the archive could be written somewhere `runFolderOf` does not answer for - an archive one level off
+//     the run folder is a `not-a-segment`, and a whole run uploads nothing while every half is green;
+//   * the folder could be one whose path the route's FOLD refuses (`routeKeyOf` names two shapes and says
+//     null for the rest), so the sink throws before a socket is opened;
+//   * the consent record could be read from another workdir - the sink would be constructed and refuse;
+//   * the bytes sent could be the FILE rather than the recorded range (a live trace keeps appending, and
+//     5 of 587 segments on this machine's own ledger GREW after their account was taken).
+//
+// THE PROPERTY, IN ONE SENTENCE: after a compaction, the store holds the segment, and what arrived is the
+// byte range the account named. Each clause below is one of those, and the comparison is at the far end -
+// on the bytes the ROUTE received - against the account written by THE SAME RUN that produced them.
+Deno.test({
+  name: "the chain: a real compaction's archive reaches the store as the range the account named",
+  // `Deno.serve` is in this process and the run owns timers and subprocesses, so what these two
+  // sanitizers would report on is the fixture rather than the chain (the service test above takes the
+  // same two flags for the same reason).
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const workdir = await Deno.makeTempDir({ prefix: "loom-chain-workdir-" });
+    const service = traceService();
+    try {
+      // THE RUN FOLDER, named and marked by the SAME TWO CALLS THE SESSION DOOR MAKES (`session.ts`:
+      // `runDir(file, workdir)`, then `writeRunStart(run)`). Neither is a detail of this test: the
+      // `run.json` that `writeRunStart` writes is what `runFolderOf` reads to decide a path is a segment
+      // at all, and the folder's own name is what the object key is folded from. A hand-made folder here
+      // would be this test's idea of the layout rather than the layout.
+      const session = join(
+        workdir,
+        ".loom",
+        "sessions",
+        "20261019T030000-ab12",
+        "conversation.jsonl",
+      );
+      await Deno.mkdir(dirname(session), { recursive: true });
+      await Deno.writeTextFile(session, "");
+      const run = runDir(session, workdir);
+      writeRunStart(run);
+
+      // CONSENT AND THE CREDENTIAL, IN THIS WORKDIR AND NOWHERE ELSE. The record carries a time (a record
+      // without one is refused), the origin is the stand-in service, and `~/.loom/consent.json` - which
+      // does not exist on this machine - is never read, let alone written.
+      setConsent(consentPathOf(workdir), true, new Date("2026-10-19T02:11:03.842Z"));
+      await writeCredential(workdir, { origin: service.url, account: ACCOUNT });
+
+      // A REAL RUN THAT REALLY COMPACTS, driven the way the e2e harness drives it: `usage` past the
+      // window on every step, and a head padded enough that the summary is smaller than what it replaces
+      // - without the padding the first attempt is correctly discarded and this test would read as
+      // "compaction never ran".
+      const big = { input: 200_000, output: 10 };
+      const script = [];
+      for (let i = 0; i < 6; i++) {
+        script.push({
+          tool: "repl_run",
+          args: { code: `return "step ${i}"` },
+          usage: big,
+        });
+      }
+      script.push({ final: "done", usage: big });
+      const rollout = new Rollout({
+        workdir,
+        // THE ONE OPTION THAT MAKES THIS A CHAIN AND NOT TWO HALVES: the run root. It is what the session
+        // door passes and what nothing else does, and the root agent's folder - so the archive's - hangs
+        // off it.
+        logDir: run,
+        task: `do six things ${"x".repeat(4000)}`,
+        provider: new ScriptedProvider(script),
+        maxContext: 100_000,
+      });
+      let archive = "";
+      let compactions = 0;
+      try {
+        await rollout.run();
+        const root = rollout.root!;
+        compactions = root.compactions;
+        // THE ARCHIVE THE SUMMARY HANDS THE AGENT: the file a person (or the agent) is told to read for
+        // the messages that left the context. The trigger's whole input is this path.
+        const summary = (root.transcript[1] as { content: { text: string }[] }).content
+          .map((b) => b.text).join("");
+        archive = summary.match(/(\S+compacted-\d+\.jsonl)/)![1];
+      } finally {
+        await rollout.close();
+      }
+
+      // (1) IT COMPACTED, by the agent's own counter rather than by a string in a log.
+      assert(compactions >= 1, "the run never reached the trigger");
+
+      // (2) THE ARCHIVE IS INSIDE THE RUN FOLDER - which is what makes it a SEGMENT at all, since
+      // `captureSegment` asks `runFolderOf` before it asks anything else. This is the assertion the
+      // missing test was for: with `logDir` unset (every other rollout in this suite) the archive lands
+      // in `<workdir>/.loom/logs/root/trace/`, no ancestor holds a `run.json`, and the answer is
+      // `not-a-segment` - a whole chain that never leaves the process.
+      assertEquals(await runFolderOf(archive), run, `${archive} is not inside a run folder`);
+      const rel = relative(run, archive);
+      assertEquals(parseSegmentPath(rel)?.kind, "archive", `${rel} is not on the segment grammar`);
+      assert(
+        parseSegmentPath(rel)!.agent === "root",
+        "the archive belongs to the agent that compacted",
+      );
+
+      // (3) THE ACCOUNT, READ FROM THIS RUN'S OWN FOLDER, with the consent this workdir holds - the same
+      // two inputs the trigger used. This is the "the account named" half of the property.
+      const segments = (await accountOf(run, consentOf(workdir))).runs[0].segments;
+      const ledger = segments.find((l) => l.rel === rel);
+      assert(ledger, `${rel} is not a segment of ${run}: ${segments.map((l) => l.rel)}`);
+      assertEquals(ledger.decision.store, true, ledger.decision.because);
+
+      // (4) WHAT ARRIVED. Every PUT the routes saw is compared below; there must be at least one, and it
+      // is one per compaction because one archive is written and captured per compaction.
+      const puts = service.seen.filter((c) => c.method === "PUT");
+      assert(puts.length >= 1, `no PUT arrived: ${JSON.stringify(service.seen)}`);
+
+      // THE KEY IS THE ACCOUNT'S OWN, and the only reason to say so is that a fold is a place a key can
+      // go missing: the sink refuses a key this transport cannot name, and the refusal would be silent
+      // from here (`[loom] trace upload: failed - ...`). Asserted as the ROUTE's path, not as the sink's.
+      const key = keyOf(workdir, run, rel);
+      const routeKey = routeKeyOf(key, ACCOUNT)!;
+      const put = puts.find((p) => p.path === "/traces/" + routeKey);
+      assert(put, `no PUT for ${routeKey}: ${puts.map((p) => p.path)}`);
+      assertEquals(put.auth, "Bearer " + SESSION, "the device session is the credential");
+
+      // (5) AND WHAT ARRIVED IS THE RANGE THE ACCOUNT NAMED, not the file: same LENGTH, same SHA-256 the
+      // account recorded, and the trailing newline a compaction writes its archive with is OUT of
+      // `[start, end)`. The sha is what makes this a comparison against the account rather than against
+      // a size somebody could have agreed on twice.
+      assertEquals(put.bytes.length, ledger.bytes);
+      assertEquals(await sha256(put.bytes), ledger.sha256);
+      const stored = new TextDecoder().decode(put.bytes);
+      assert(stored.endsWith("\n") === false, "the trailing newline is outside the recorded range");
+      assertStringIncludes(stored, "do six things");
+      assert(
+        !stored.includes("Summary of what happened:"),
+        "the archive is the removed history, not the summary that replaced it",
+      );
+
+      // (6) THE STORE HOLDS IT, and it holds NOTHING ELSE OF THIS RUN'S: the objects on the service are
+      // exactly the segments this run's account says are worth storing. An uploader that also sent the
+      // live trace, or that stored a segment twice under two keys, fails here.
+      const shouldBeStored = segments
+        .filter((l) => l.kind === "archive" && l.decision.store)
+        .map((l) => routeKeyOf(keyOf(workdir, run, l.rel), ACCOUNT)!)
+        .sort();
+      assertEquals(puts.map((p) => p.path.slice("/traces/".length)).sort(), shouldBeStored);
+      // And the account can still recognise its own object: read back through the sink, byte for byte.
+      const back = await (traceSinkFor(workdir) as AccountTraceSink).get(key);
+      assertEquals(await sha256(back), ledger.sha256);
+
+      // (7) AND THE TRIGGER SAID SO, in the one line a person reads to answer "did my compacted history
+      // go anywhere" - written by `#compact` from the CaptureResult this PUT produced.
+      assertStringIncludes(
+        await Deno.readTextFile(join(run, "root", "log", "handoff.log")),
+        `[loom] trace upload: stored ${key} (${ledger.bytes} bytes)`,
+      );
+    } finally {
+      await service.close();
+    }
+  },
 });
