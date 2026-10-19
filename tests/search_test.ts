@@ -233,6 +233,67 @@ Deno.test("entries: a SKILL.md/MEMORY.md WITH front matter is an entry wherever 
   assertEquals(code.entries, undefined);
 });
 
+// ── the query KIND decides the question, in BOTH halves (card t20261019-074316-e80c) ─────────────────────
+// A literal string is matched AS WRITTEN by the hit lines AND by the entry ranking; only an array of words is
+// tokenized. This is the case the card was opened by: a literal that finds nothing must not come back with
+// entries ranked on words the caller never typed.
+async function literalLibrary(): Promise<string> {
+  const d = await Deno.realPath(await Deno.makeTempDir({ prefix: "searchlit-" }));
+  const w = async (p: string, s: string) => {
+    await Deno.mkdir(join(d, p, ".."), { recursive: true });
+    await Deno.writeTextFile(join(d, p), s);
+  };
+  // Holds BOTH of the tokens the old entry half extracted from the literal in the first test below ('such' and
+  // 'word'), so the mutant is measurable: without the fix, this entry is ranked and returned for a query whose
+  // own words are in neither.
+  await w(
+    ".loom/library/such-words/SKILL.md",
+    "---\nname: such-words\ndescription: about such words\n---\n# Such words\ntext\n",
+  );
+  await w(
+    ".loom/library/quiet/SKILL.md",
+    "---\nname: quiet\ndescription: nothing here\n---\n# quiet\n",
+  );
+  await w("src/a.ts", "const retry = 1;\n");
+  return d;
+}
+
+Deno.test("a LITERAL that finds nothing does not come back with entries ranked on words nobody typed", async () => {
+  const d = await literalLibrary();
+  const r = await inDir(d, (search) => search("no-such-word-xyzzy"));
+  // Measured BEFORE the fix, on the real library: total { matches: 0, files: 0, entries: 131 }, five of them
+  // shown. The COUNT is nobody's to pin — the library grows — so what is pinned is that no entry is there.
+  assertEquals(r.total, { matches: 0, files: 0 });
+  assertEquals(r.shown, { files: 0, hits: 0 });
+  assertEquals(r.entries, undefined, "0 hit lines, and no entry answered the question");
+  assertEquals(
+    r.total.entries,
+    undefined,
+    "no question was answered, so there is no count of answers",
+  );
+  // The SAME words as a word ARRAY do rank that entry: the other half of the contract, and the reason the fix
+  // belongs in the query KIND rather than in whether the entry ranking exists.
+  const words = await inDir(d, (search) => search(["such", "word"], { in: ".loom/library" }));
+  assertEquals(words.entries!.map((e) => e.name), ["such-words"]);
+  assertEquals(words.total.entries, 1);
+});
+
+Deno.test("entries are ranked from the query AS WRITTEN — a phrase that is in an entry, and one that is not", async () => {
+  const d = await literalLibrary();
+  // Written verbatim in the name, the description and a heading: the entry comes back, and its score is the
+  // count of occurrences with the head counted 3x (3 in the head, 2 in the body — the body is the whole file).
+  const hit = await inDir(d, (search) => search("such words", { in: ".loom/library" }));
+  assertEquals(hit.entries!.map((e) => e.name), ["such-words"]);
+  assertEquals(hit.entries![0].score, 11);
+  // Both WORDS are in that entry, but "words such" is written nowhere: as a literal it answers nothing, and as
+  // the words it is given it finds the entry. That is the whole difference between the two kinds.
+  const miss = await inDir(d, (search) => search("words such", { in: ".loom/library" }));
+  assertEquals(miss.total.matches, 0);
+  assertEquals(miss.entries, undefined, "a literal answers the literal question, and it is absent");
+  const arr = await inDir(d, (search) => search(["words", "such"], { in: ".loom/library" }));
+  assertEquals(arr.entries!.map((e) => e.name), ["such-words"]);
+});
+
 // `in` takes PATHS only (Xiaohu, 2026-09-29; tracking:search-verb, "Can the keyword go?"): this agent's library
 // roots reach it as the VALUE `loom.libraries`, an array of paths like any other, and the string "library" is a
 // folder of that name — reported `missing` when there is none, and searched when there is. MUTANTS, each
