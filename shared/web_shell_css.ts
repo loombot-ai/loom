@@ -160,8 +160,15 @@ body { margin:0; font-size:var(--fs-body); line-height:1.5; font-family:ui-monos
    which is the other thing in this lane. Marked and ruled, because the whole bug this answers was a page
    that looked fine while every turn was refused: it must not read as one more dim machinery line, and it
    must not read as the agent talking either. The rule is on the first CHILD, like the other two lanes'
-   markers, so a multi-line notice hangs under its own first character. */
-.notice.harness .inner { border-left:2px solid var(--notice); padding-left:var(--sp-3) }
+   markers, so a multi-line notice hangs under its own first character.
+
+   AND IT IS META, NOT A MESSAGE. A notice is a card BESIDE the turn it is about, so it is drawn at the
+   size this sheet already names for the machine lane and for notices (THREE SIZES, above) instead of the
+   BODY size the reply above it is read at. Xiaohu, 2026-10-19, reported one interrupt sentence shown twice
+   — in full here and TRUNCATED in the status row — and asked for this half small. Scoped to .harness: the
+   page's own greeting is in this lane too and is not machinery. The stamp under it (.noticewhen) is this
+   size as well and is told apart by its own colour. */
+.notice.harness .inner { border-left:2px solid var(--notice); padding-left:var(--sp-3); font-size:var(--fs-meta) }
 .notice.harness .inner > :first-child::before { content:"loom  " ; font-weight:600 }
 /* WHEN it happened, small and under it: a notice whose time is unknown is a notice you cannot tell from
    one from last week, which is what made a restart lose the story even where the text survived. */

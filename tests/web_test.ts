@@ -1552,6 +1552,12 @@ Deno.test("web css: the type scale is three named sizes, and the status row abov
   const rule = (css: string, sel: string) =>
     css.slice(css.indexOf(sel + " {"), css.indexOf("}", css.indexOf(sel + " {")));
   assertStringIncludes(rule(SHELL_CSS, "#statusrow"), "font-size:var(--fs-meta)");
+  // AND THE HARNESS NOTICE IN THE TRANSCRIPT IS META TOO (Xiaohu, 2026-10-19): the sentence an interrupt
+  // draws is a CARD BESIDE the turn it is about, and it was drawn at the BODY size -- competing with the
+  // reply above it, which is the half of the report this pins (measured on the real page in headless
+  // Chrome: card 16px, the reply above it 16px). The tier's own comment already named notices as 12; this
+  // is the declaration that makes that true, 16px having been what it inherited by saying nothing.
+  assertStringIncludes(rule(SHELL_CSS, ".notice.harness .inner"), "font-size:var(--fs-meta)");
   assertStringIncludes(rule(SHELL_CSS, "#top"), "font-size:var(--fs-ui)");
   assertStringIncludes(rule(PANEL_CSS, "#panel"), "font-size:var(--fs-ui)");
 });
