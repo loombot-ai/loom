@@ -135,6 +135,40 @@ Deno.test("page assets: a direct request links the files and the document stays 
   }
 });
 
+Deno.test("page assets: every document ends with exactly ONE </body></html>, and the artifact says the same", () => {
+  // 14 BYTES, IN BOTH BUILDS (2026-10-19, card t20261019-091518-e8a3): `PAGE` and `settingsPage()` each
+  // ended their body with a tail of its own on top of the one `documentShell` appends, so `session` and
+  // `settings` ended `</script></body></html></body></html>` -- which is what the committed
+  // `loomd/page_assets.json` carried, and what the relay client's committed document carried through
+  // `PAGE`. A browser repairs a doubled tail, so nothing ever failed: the artifact a deploy uploads was
+  // simply not well formed, and NOTHING IN THE TREE SAID SO. This is the assertion that says so, and it
+  // is written against what the daemon SERVES rather than against the sources, so it holds for a tail
+  // that moves into `servedPage` as much as for one that came back into a page's body.
+  const countOf = (s: string, needle: string) => s.split(needle).length - 1;
+  for (const [kind] of PAGES) {
+    const served = servedPage({
+      kind,
+      workdir: kind === "home" ? "/w" : undefined,
+      rows: [],
+      provider: null,
+      closeable: false,
+    });
+    assertEquals(countOf(served, "</body>"), 1, kind + ": </body> is written more than once");
+    assertEquals(countOf(served, "</html>"), 1, kind + ": </html> is written more than once");
+    assert(
+      served.endsWith("</body></html>"),
+      kind + " does not end on its tail: " + served.slice(-60),
+    );
+    // AND THE COMMITTED SKETCH IS HELD TO THE SAME BYTES: `servedPage` puts `skeleton.tail` in verbatim, so
+    // this is where a tail that is not even the right SHAPE (not just a doubled one) fails, and where the
+    // artifact the deploy uploads is checked rather than only the document built from it.
+    assertEquals(
+      committed.pages[kind].tail,
+      "</body></html>",
+      kind + ": the artifact tail is wrong",
+    );
+  }
+});
 Deno.test("page assets: the rows are written in escaped", () => {
   const rows = [{ title: "a</script><!--\u2028x" }];
   const html = servedPage({

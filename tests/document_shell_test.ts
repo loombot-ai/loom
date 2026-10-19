@@ -11,8 +11,8 @@
  * a search of the whole repository rather than a comparison of the four outputs: a fifth page that typed
  * its own `<meta name="viewport"` would pass an output-only test and fail this one.
  */
-import { assert, assertEquals } from "@std/assert";
-import { head } from "../shared/document_shell.ts";
+import { assert, assertEquals, assertThrows } from "@std/assert";
+import { documentShell, head } from "../shared/document_shell.ts";
 import { homePage } from "../loomd/home_page.ts";
 
 const HEAD_OF = (t: string) => head(t);
@@ -83,6 +83,39 @@ Deno.test("document_shell: no file outside document_shell.ts writes a head of it
   );
 });
 
+Deno.test("document_shell: the tail is written ONCE, and a body that writes its own is refused", async () => {
+  // THE 14 BYTES (2026-10-19, card t20261019-091518-e8a3). `PAGE` and `settingsPage()` each ended their
+  // own body with a `</body></html>` on top of the one this function appends, so TWO of the four pages
+  // ended `</script></body></html></body></html>`: the bytes reached `loomd/page_assets.json` and,
+  // through `PAGE`, the relay client's committed document. A browser repairs a doubled tail, so nothing
+  // failed and nothing in the tree said so. THIS IS THE ASSERTION THAT WOULD HAVE FAILED.
+  const countOf = (s: string, needle: string) => s.split(needle).length - 1;
+  const doc = documentShell({ title: "t", css: "x{}", body: "<p>hi</p>" });
+  assertEquals(countOf(doc, "</body>"), 1, "one </body>: " + doc.slice(-60));
+  assertEquals(countOf(doc, "</html>"), 1, "one </html>: " + doc.slice(-60));
+  assert(
+    doc.endsWith("</body></html>"),
+    "the document does not end on its tail: " + doc.slice(-60),
+  );
+  // AND NOW THE MISTAKE IS LOUD AT BUILD TIME rather than 14 bytes in an artifact: the same shape as
+  // `splitDocument`'s refusal of a second `<script>` one file over.
+  assertThrows(
+    () => documentShell({ title: "t", css: "", body: "<p>hi</p></body></html>" }),
+    Error,
+    "documentShell: the body ends",
+  );
+  assertThrows(() => documentShell({ title: "t", css: "", body: "<p>hi</p></body>\n" }), Error);
+  assertThrows(() => documentShell({ title: "t", css: "", body: "<p>hi</p></html>" }), Error);
+  // THE FOURTH DOCUMENT WRITES ITS OWN TAIL: `auth.ts` is `head()` plus a body of its own, and its page
+  // function is not exported, so it is checked at its source. It is also the one page `documentShell`'s
+  // refusal cannot reach, which is why this is here and not only there.
+  const auth = await Deno.readTextFile(new URL("../loomd/auth.ts", import.meta.url));
+  assertEquals(
+    countOf(auth, "</body></html>"),
+    1,
+    "loomd/auth.ts closes the pairing page's document a number of times other than once",
+  );
+});
 async function* walk(dir: string): AsyncGenerator<string> {
   for await (const e of Deno.readDir(dir)) {
     const p = dir + "/" + e.name;
