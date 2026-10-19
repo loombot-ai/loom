@@ -16,6 +16,7 @@ import { parse } from "@std/yaml";
 import { frontMatter } from "../loom/front_matter.ts";
 import {
   BUILTIN_DIR,
+  FRONT_MATTER_FIELDS,
   frontMatterProblems,
   libraryFrontMatterProblems,
   libraryRoots,
@@ -23,8 +24,10 @@ import {
 } from "../loom/library.ts";
 
 const BLOCK = /^---\r?\n([\s\S]*?)\r?\n---/;
-const KEY = /^([ \t]*)(name|description|as_of|kind)[ \t]*:(.*)$/;
-const FIELDS = ["name", "description", "as_of", "kind"];
+// THE FIELDS ARE READ FROM THE READER, NOT COPIED: FRONT_MATTER_FIELDS is what `loom/library.ts` requires,
+// and a second copy here is a second decision about the same thing - the audit in tools/list_audit.ts says
+// so, and it caught exactly this the night the guard landed.
+const KEY = new RegExp("^([ \\t]*)(?:" + FRONT_MATTER_FIELDS.join("|") + ")[ \\t]*:(.*)$");
 
 /** The reader's own answer, for the fix's before/after check: the same reader every caller shares. */
 function fieldsOf(body: string): Record<string, string> {
@@ -91,7 +94,7 @@ function fix(path: string, body: string): { fixed: string } | { refuse: string }
   }
   const after = ok ? fieldsOf(fixed) : {};
   if (ok && frontMatterProblems(fixed, path.split("/").pop() ?? "").length === 0) {
-    for (const f of FIELDS) {
+    for (const f of FRONT_MATTER_FIELDS) {
       if ((before[f] ?? "") !== (after[f] ?? "")) {
         // `as_of` was the field the trap ate, and recovering it from the indented line is the point; a
         // DIFFERENT value for the same field is not a repair, so nothing is written.
