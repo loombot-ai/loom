@@ -2,7 +2,7 @@
 //
 // **THE ART IS THE OWNER'S, AND IT IS COPIED RATHER THAN REDRAWN** (Xiaohu, 2026-10-10). The source is
 // `loom-hq/apps/loombot-homepage/icons/loombot.svg` - the loombot.ai home page's own favicon and its `#mark`
-// - 706 bytes. What the test asserts about it is not a hash but the DRAWING: the viewBox, both `d`
+// - 1795 bytes. What the test asserts about it is not a hash but the DRAWING: the viewBox, both `d`
 // values, both stroke widths and the two cap/join declarations, because a hash of a file this repository does
 // not own would be a claim about somebody else's edit. It is draft 3 of five ("a thread goes in, a caret
 // comes out"), the one that was chosen; the other four drafts are not in this repository at all. Nothing here
