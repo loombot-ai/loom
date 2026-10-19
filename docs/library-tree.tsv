@@ -1,11 +1,11 @@
-# entries=369 rootListing=387
+# entries=372 rootListing=348
 a-board-nobody-claims	a-board-nobody-claims	MEMORY.md:3a3c7e1286b74f2b
 a-branch-can-be-ahead-with-nothing-in-it	a-branch-can-be-ahead-with-nothing-in-it	MEMORY.md:0e48effe8f8cd0b8
 a-branch-checked-out-in-a-worktree-cannot-be-checked-out-again	a-branch-checked-out-in-a-worktree-cannot-be-checked-out-again	MEMORY.md:c749e5e1bab95ee4
 a-card-is-a-snapshot-with-no-date	a-card-is-a-snapshot-with-no-date	MEMORY.md:24c234d9a898434e
 a-check-that-does-not-import-your-file-proves-nothing	a-check-that-does-not-import-your-file-proves-nothing	MEMORY.md:40551aef10c42817
 a-child-process-needs-the-inherited-env	a-child-process-needs-the-inherited-env	MEMORY.md:134c8c7a85b3f28c
-a-cross-origin-client-cannot-open-a-session-socket	a-cross-origin-client-cannot-open-a-session-socket	MEMORY.md:a9435751941e91af app_socket_crossorigin.ts:0a07f817a1013fce
+a-cross-origin-client-cannot-open-a-session-socket	loomd/a-cross-origin-client-cannot-open-a-session-socket	MEMORY.md:a9435751941e91af app_socket_crossorigin.ts:0a07f817a1013fce
 a-deployment-address-is-not-a-constant	a-deployment-address-is-not-a-constant	MEMORY.md:daee204f2e6facd3
 a-development-door-reaches-one-account	a-development-door-reaches-one-account	SKILL.md:25043e30452a7e92
 a-flaky-test-may-be-telling-the-truth	a-flaky-test-may-be-telling-the-truth	MEMORY.md:f902279d650aaec0
@@ -18,9 +18,10 @@ a-host-dig-resolves-but-curl-cannot	a-host-dig-resolves-but-curl-cannot	MEMORY.m
 a-json-channel-cannot-carry-a-file-body	a-json-channel-cannot-carry-a-file-body	MEMORY.md:f57f7b97df2e454d
 a-literal-pinned-by-a-test	a-literal-pinned-by-a-test	MEMORY.md:dd725e0b3b16b731
 a-long-repl-run-can-lose-its-value	a-long-repl-run-can-lose-its-value	MEMORY.md:c71643ba55baac00
-a-long-running-loomd-serves-a-mix	a-long-running-loomd-serves-a-mix	MEMORY.md:09d1462ea6035b6a
+a-long-running-loomd-serves-a-mix	loomd/a-long-running-loomd-serves-a-mix	MEMORY.md:09d1462ea6035b6a
 a-navigation-is-proved-by-document-age	a-navigation-is-proved-by-document-age	MEMORY.md:0c0426bc4859bd7c
 a-nested-library-entry-is-invisible	a-nested-library-entry-is-invisible	MEMORY.md:dbbab0cabe49badd
+a-new-tools-gate-runs-on-its-own-branch	a-new-tools-gate-runs-on-its-own-branch	MEMORY.md:76cfdb4aa14d4015
 a-new-workers-route-is-not-live-at-once	a-new-workers-route-is-not-live-at-once	MEMORY.md:4aabb0a70a77c26b
 a-path-positional-beside-bag-takers	a-path-positional-beside-bag-takers	MEMORY.md:9a8eae402b15b3ec
 a-probe-must-report-what-it-holds	a-probe-must-report-what-it-holds	SKILL.md:7cbb863397f8f42b
@@ -47,15 +48,15 @@ a-wire-format-change-has-no-seamless-order	a-wire-format-change-has-no-seamless-
 a-working-tree-is-not-the-repo	a-working-tree-is-not-the-repo	MEMORY.md:05fee4181c16a713
 account-dev-login-and-the-road-to-email-password	account-dev-login-and-the-road-to-email-password	SKILL.md:8d3d2b4de9557391
 acts-fill-strip-hit-test-measured	acts-fill-strip-hit-test-measured	MEMORY.md:eacf61cc490beb27
-adding-a-part-to-loomd-status-row	adding-a-part-to-loomd-status-row	SKILL.md:19758c4fff3b270b
+adding-a-part-to-loomd-status-row	loomd/adding-a-part-to-loomd-status-row	SKILL.md:19758c4fff3b270b
 after-a-force-push-the-old-history-is-still-reachable	after-a-force-push-the-old-history-is-still-reachable	MEMORY.md:bee2939bdebcaf27
 agent-can-read-the-provider-key-file	agent-can-read-the-provider-key-file	MEMORY.md:4ac6f947f18d38af
 agents-run-fast-not-the-gate	agents-run-fast-not-the-gate	SKILL.md:acc256a0b47f5784
 allow-all-is-a-layer-not-a-capability	allow-all-is-a-layer-not-a-capability	MEMORY.md:a27897fb17a4c224
 an-awaited-module-body-lands-after-its-siblings	an-awaited-module-body-lands-after-its-siblings	MEMORY.md:0822b206e29fae45
 an-icon-hand-copied-is-not-the-official-one	an-icon-hand-copied-is-not-the-official-one	MEMORY.md:c6a871369cefd411
-app-page-registration-and-mobile-layout	app-page-registration-and-mobile-layout	MEMORY.md:36d5104046b4a86e
-app-page-token	app-page-token	MEMORY.md:e332b5a648a79670
+app-page-registration-and-mobile-layout	loomd/app-page-registration-and-mobile-layout	MEMORY.md:36d5104046b4a86e
+app-page-token	loomd/app-page-token	MEMORY.md:e332b5a648a79670
 app-page-token-socket-opened	app-page-token-socket-opened	MEMORY.md:227a545bb4dddb7b
 ask-the-tool-and-read-it-to-the-end	ask-the-tool-and-read-it-to-the-end	MEMORY.md:788f39f06ee3055d
 attachment-document-blocks	attachment-document-blocks	MEMORY.md:18a2e1f824d7fdb5
@@ -103,7 +104,7 @@ denos-websocket-client-headers	denos-websocket-client-headers	MEMORY.md:8d867f1e
 deploying-an-app-page-to-cloudflare-pages	deploying-an-app-page-to-cloudflare-pages	MEMORY.md:f736718c63e973de SKILL.md:18eec3c09315334c
 deploying-loombot-ai-and-the-pages-project	deploying-loombot-ai-and-the-pages-project	MEMORY.md:a239eabacbf5d325
 deploying-the-relay-shell	deploying-the-relay-shell	SKILL.md:0f405b570dc0effd
-design-review-2026-09-25	design-review-2026-09-25	MEMORY.md:924fdf9d94221a43
+design-review-2026-09-25	loomd/design-review-2026-09-25	MEMORY.md:924fdf9d94221a43
 detaching-a-process-from-a-repl	detaching-a-process-from-a-repl	MEMORY.md:da0cb5edbca7219d
 disk-full-stops-loom-and-every-agent	disk-full-stops-loom-and-every-agent	MEMORY.md:10a19065d0520c1a
 disk-full-testing	disk-full-testing	MEMORY.md:294a5dfffc3fa389
@@ -121,7 +122,7 @@ edits-to-one-file-must-be-sequential	edits-to-one-file-must-be-sequential	MEMORY
 evidence-branches-archived-20261014	evidence-branches-archived-20261014	MEMORY.md:d54aa66acabc37b1
 existence-is-not-ownership	existence-is-not-ownership	MEMORY.md:5e8af73213a35bd1
 file-viewer-does-not-watch-a-file	file-viewer-does-not-watch-a-file	MEMORY.md:ce65768f82b4bc15
-first-paint-ordering-in-the-loomd-panel	first-paint-ordering-in-the-loomd-panel	MEMORY.md:660446964bb91b64
+first-paint-ordering-in-the-loomd-panel	loomd/first-paint-ordering-in-the-loomd-panel	MEMORY.md:660446964bb91b64
 flakes-from-a-shared-process	flakes-from-a-shared-process	SKILL.md:016a34d9e7482bf1 audit-2026-10-17.md:18b034991508a534 probes/README.md:17640ce9784ab1e8 probes/acctprobe_a.ts:dd05eb2d785448ed probes/acctprobe_b.ts:838cd5c5e9134e6f probes/pkprobe_a.ts:df7179e8c5bfc5e9 probes/pkprobe_b.ts:6541f6576eb20360
 flaky-order-assertions	flaky-order-assertions	SKILL.md:ab66b735cc5ab21d
 fmt-reflows-what-you-wrote	fmt-reflows-what-you-wrote	MEMORY.md:6cc8c8b7ee4b5a76
@@ -142,7 +143,7 @@ homebrew-tap-naming	homebrew-tap-naming	MEMORY.md:71ceb40d7490a383
 homepage-spacing-scale	homepage-spacing-scale	MEMORY.md:431790afc5134f23
 how-a-measurement-lies	how-a-measurement-lies	SKILL.md:83d273aa67ba3603
 importing-a-test-file-registers-its-tests	importing-a-test-file-registers-its-tests	MEMORY.md:ec7413d1a73dc951
-inlining-a-module-into-a-loomd-page	inlining-a-module-into-a-loomd-page	SKILL.md:7a7069b622bdab36
+inlining-a-module-into-a-loomd-page	loomd/inlining-a-module-into-a-loomd-page	SKILL.md:7a7069b622bdab36
 instructions-about-a-document-you-did-not-re-read	instructions-about-a-document-you-did-not-re-read	SKILL.md:932b0cde47894a72
 judging-a-red-under-load	judging-a-red-under-load	MEMORY.md:5e02b98cf87eb719
 killaftersec-not-shell-timeout	killaftersec-not-shell-timeout	MEMORY.md:cd488a273aa30448
@@ -156,10 +157,10 @@ long-lived-processes-run-old-code	long-lived-processes-run-old-code	MEMORY.md:43
 loom-account-dead-row-folds	loom-account-dead-row-folds	MEMORY.md:5e3aba50d4e6736f
 loom-account-page-ui	loom-account-page-ui	SKILL.md:d91682b39d7a0e72
 loom-account-service	loom-account-service	SKILL.md:e0a44a716573e89f
-loom-agent-status	loom-agent-status	MEMORY.md:fb43ee4ce8934730
+loom-agent-status	loomd/loom-agent-status	MEMORY.md:fb43ee4ce8934730
 loom-app-environment	loom-app-environment	MEMORY.md:9b80d1d4f02d7454
 loom-app-frame-navigation	loom-app-frame-navigation	MEMORY.md:72456640ed59a7af evidence-2026-10-09-come-home.json:bf552392a9ac5912 evidence-2026-10-09-encoded-name.json:b5d122dd5eb8e276 evidence-2026-10-09-src-assignment.json:eb1952fcbd47eba0 measure-come-home-e2e.ts:f6f135084af69ee5 measure-encoded-name.ts:878ba85f1b89b467 measure-src-assignment.ts:a97df8e089d7f2a3
-loom-app-page-reconnect	loom-app-page-reconnect	MEMORY.md:2dc49f8425933f88
+loom-app-page-reconnect	loomd/loom-app-page-reconnect	MEMORY.md:2dc49f8425933f88
 loom-app-socket-in-an-iframe	loom-app-socket-in-an-iframe	MEMORY.md:4a6509bab989ac01
 loom-apps-as-the-product	loom-apps-as-the-product	MEMORY.md:74dcfb745696fd05
 loom-aws-test-escape	loom-aws-test-escape	MEMORY.md:d4d232c8335eee05
@@ -175,7 +176,7 @@ loom-list-audit	loom-list-audit	MEMORY.md:782b29dfa34b0999
 loom-one-library-model	loom-one-library-model	MEMORY.md:957521c716df6fd4
 loom-page-tests	loom-page-tests	MEMORY.md:c23aca77410461c1
 loom-relay-phone-page	loom-relay-phone-page	MEMORY.md:ca3fae3ca1163df0
-loom-release-one-pairing	loom-release-one-pairing	MEMORY.md:7145ccef6b457c2b
+loom-release-one-pairing	loomd/loom-release-one-pairing	MEMORY.md:7145ccef6b457c2b
 loom-remote-client-edge	loom-remote-client-edge	MEMORY.md:6551007de34d577c
 loom-repo-worktree	loom-repo-worktree	MEMORY.md:1e1ce867d6126661
 loom-run-scratch-is-taken-at-stop-and-start	loom-run-scratch-is-taken-at-stop-and-start	MEMORY.md:29842d13bbb2914b
@@ -186,59 +187,61 @@ loom-suite-slow-tail	loom-suite-slow-tail	MEMORY.md:1f4f8b435ec7cd65 audit-2026-
 loom-test-changed-edge-kinds	loom-test-changed-edge-kinds	MEMORY.md:8f1fe5ab883590c6 SKILL.md:1765480ab33fedc8
 loom-test-disk-gate	loom-test-disk-gate	MEMORY.md:d64733e5a36bc5df
 loom-test-lanes	loom-test-lanes	MEMORY.md:e9dccd86830e38ca
+loom-trace-segments	loom-trace-segments	MEMORY.md:c6672072b833a5d2
 loom-vs-claude-code	loom-vs-claude-code	MEMORY.md:b37f31fa2d0d0128
-loom-web-page-sources-and-twin-tests	loom-web-page-sources-and-twin-tests	SKILL.md:131d2e4fd68e316c
+loom-web-page-sources-and-twin-tests	loomd/loom-web-page-sources-and-twin-tests	SKILL.md:131d2e4fd68e316c
 loombot-account-page-differences	loombot-account-page-differences	MEMORY.md:f9ebdbcf78fa5d0d
-loombot-account-stacks	loombot-account-stacks	MEMORY.md:20ef771c9bf095d0
+loombot-account-stacks	loomd/loombot-account-stacks	MEMORY.md:20ef771c9bf095d0
 loombot-ai-account	loombot-ai-account	MEMORY.md:a16c2d8e48186741 SKILL.md:dec104e4956095ff
 loombot-ai-custom-domain-lags-the-deployment	loombot-ai-custom-domain-lags-the-deployment	MEMORY.md:13519103d3398547
 loombot-business-plan-sources	loombot-business-plan-sources	MEMORY.md:2bf6eda368a8837b
 loombot-dev-stack	loombot-dev-stack	SKILL.md:19bf96ef2468fbd9 chrome-walk-2026-10-14.json:90f12b81487af732 chrome-walk-2026-10-14.png:a8d4196673e22f6f chrome_walk.ts:3377ee2e9d59879f
 loombot-downloads-r2-layout	loombot-downloads-r2-layout	MEMORY.md:3468b08c76cb10fb
 loombot-icon-one-mark	loombot-icon-one-mark	MEMORY.md:38f53560a7660aef SKILL.md:51beb8c63af0c3ec apple-touch-icon-live-2026-10-16.png:935c2ac25b9b03ac white-square-vs-fixed.png:17bad1643b955867
-loomd-account-login-needs-a-pty	loomd-account-login-needs-a-pty	SKILL.md:039147f042900062
-loomd-app-socket-page-token-through-relay	loomd-app-socket-page-token-through-relay	MEMORY.md:0f1581dff5a90226 app_socket_host_probe.ts:93e7c6071dbf7da4 app_socket_relay.ts:e78a058ca558577d
-loomd-command-line	loomd-command-line	MEMORY.md:00aa401021dc2825
-loomd-composer-and-fold-scroll	loomd-composer-and-fold-scroll	MEMORY.md:f502658d523a3f1d
-loomd-composer-is-shared-page-behaviour	loomd-composer-is-shared-page-behaviour	MEMORY.md:3267f4e1e789e59b desktop-conversation-13-lines.png:b3c0f5bc9ac3e87e phone-home-6-lines.png:76a22ea393421f10 phone-home-ceiling-317px.png:ddb2a742a6c76b33 phone-new-session-after-enter.png:d869186f45633087
-loomd-credential-is-a-device-not-a-token	loomd-credential-is-a-device-not-a-token	MEMORY.md:8dea823e46e6abf6
-loomd-door-name-check	loomd-door-name-check	MEMORY.md:87a22f8ba94c2be0
-loomd-model-provider-surface	loomd-model-provider-surface	MEMORY.md:7addbd5db59da2c5
-loomd-model-sheet	loomd-model-sheet	MEMORY.md:f7b7d25a82085735
+loomd-account-login-needs-a-pty	loomd/loomd-account-login-needs-a-pty	SKILL.md:039147f042900062
+loomd-app-socket-page-token-through-relay	loomd/loomd-app-socket-page-token-through-relay	MEMORY.md:0f1581dff5a90226 app_socket_host_probe.ts:93e7c6071dbf7da4 app_socket_relay.ts:e78a058ca558577d
+loomd-command-line	loomd/loomd-command-line	MEMORY.md:00aa401021dc2825
+loomd-composer-and-fold-scroll	loomd/loomd-composer-and-fold-scroll	MEMORY.md:f502658d523a3f1d
+loomd-composer-is-shared-page-behaviour	loomd/loomd-composer-is-shared-page-behaviour	MEMORY.md:3267f4e1e789e59b desktop-conversation-13-lines.png:b3c0f5bc9ac3e87e phone-home-6-lines.png:76a22ea393421f10 phone-home-ceiling-317px.png:ddb2a742a6c76b33 phone-new-session-after-enter.png:d869186f45633087
+loomd-credential-is-a-device-not-a-token	loomd/loomd-credential-is-a-device-not-a-token	MEMORY.md:8dea823e46e6abf6
+loomd-door-name-check	loomd/loomd-door-name-check	MEMORY.md:87a22f8ba94c2be0
+loomd-model-provider-surface	loomd/loomd-model-provider-surface	MEMORY.md:7addbd5db59da2c5
+loomd-model-sheet	loomd/loomd-model-sheet	MEMORY.md:f7b7d25a82085735
 loomd-page-icons-and-the-loombot-mark	loomd-page-icons-and-the-loombot-mark	MEMORY.md:612ecf4a1b0e13fe
-loomd-pairing-code-is-tty-only	loomd-pairing-code-is-tty-only	MEMORY.md:7b33a7a119d7caf8
-loomd-panel-notices	loomd-panel-notices	MEMORY.md:f834079ad6c05f7d SKILL.md:609758c3679200c2
-loomd-panel-order	loomd-panel-order	MEMORY.md:77a6bba9a2ddfb05
+loomd-pairing-code-is-tty-only	loomd/loomd-pairing-code-is-tty-only	MEMORY.md:7b33a7a119d7caf8
+loomd-panel-notices	loomd/loomd-panel-notices	MEMORY.md:f834079ad6c05f7d SKILL.md:609758c3679200c2
+loomd-panel-order	loomd/loomd-panel-order	MEMORY.md:77a6bba9a2ddfb05
 loomd-panel-rig	loomd-panel-rig	MEMORY.md:32721fa9f9bfbfa3
-loomd-phone-login-pair-code	loomd-phone-login-pair-code	MEMORY.md:598ef3f41d2b1c9e
-loomd-sessions-vs-account-clients	loomd-sessions-vs-account-clients	MEMORY.md:d47ace70b1e04dc2 probe-account-clients-render.ts:4d97754d5f4fa514 probe-registry-restart.ts:13632827d10b59e7
-loomd-statusrow-phone-visibility	loomd-statusrow-phone-visibility	MEMORY.md:5d83ea047645e328
+loomd-phone-login-pair-code	loomd/loomd-phone-login-pair-code	MEMORY.md:598ef3f41d2b1c9e
+loomd-sessions-vs-account-clients	loomd/loomd-sessions-vs-account-clients	MEMORY.md:d47ace70b1e04dc2 probe-account-clients-render.ts:4d97754d5f4fa514 probe-registry-restart.ts:13632827d10b59e7
+loomd-statusrow-phone-visibility	loomd/loomd-statusrow-phone-visibility	MEMORY.md:5d83ea047645e328
 loopback-is-a-secure-context	loopback-is-a-secure-context	MEMORY.md:6f4a715411eabea5
 maintaining-the-two-libraries	maintaining-the-two-libraries	SKILL.md:c5454824c5843b56
 measure-a-page-before-and-after	measure-a-page-before-and-after	SKILL.md:557af44129f1933a cdp-shots.ts:996f3aeb04844069 render-fixtures.ts:9006588279598701
-measuring-a-loomd-answer-on-the-wire	measuring-a-loomd-answer-on-the-wire	SKILL.md:a0dac8e1f4f7f3af rig.ts:989a90cee850fab2
+measuring-a-loomd-answer-on-the-wire	loomd/measuring-a-loomd-answer-on-the-wire	SKILL.md:a0dac8e1f4f7f3af rig.ts:989a90cee850fab2
 measuring-a-terminal-prompt-over-a-pty	measuring-a-terminal-prompt-over-a-pty	MEMORY.md:c3529ad0a63abcc6
 measuring-an-app-pages-layout-in-chrome	measuring-an-app-pages-layout-in-chrome	MEMORY.md:989e84056d1fae39 SKILL.md:98b7c9685c9866ec fontprobe.js:db11407f0fe5809f hiddenprobe.ts:67beee9f39f5d15f probe.ts:e3f29e7bf25823be scrollprobe.js:65040221f9828686
 modes-in-loom	modes-in-loom	MEMORY.md:8bbc82e4ecf36f95
 modes-in-loom-round-2	modes-in-loom-round-2	MEMORY.md:85b8102736c8ee59
+moving-library-entries-is-one-guarded-command	moving-library-entries-is-one-guarded-command	MEMORY.md:d148896e3914d9ee
 mutations-need-no-check	mutations-need-no-check	SKILL.md:62972374f815882d
 never-overlap-two-pushes-to-one-repo	never-overlap-two-pushes-to-one-repo	MEMORY.md:bfbfc7a08c912e74
 no-tombstones	no-tombstones	SKILL.md:9bf295bf5ee11184
 observing-a-pages-first-paint	observing-a-pages-first-paint	MEMORY.md:63780a9a6797ec1d
 on-disk-layout	on-disk-layout	MEMORY.md:4fd5e7fa97be76d8
 one-client-source-two-builds	one-client-source-two-builds	SKILL.md:70f1b0e0be98613b
-one-device-key-one-account	one-device-key-one-account	SKILL.md:ee0deccd273a4dc2
+one-device-key-one-account	loomd/one-device-key-one-account	SKILL.md:ee0deccd273a4dc2
 one-process-cwd-breaks-tests-in-the-suite	one-process-cwd-breaks-tests-in-the-suite	MEMORY.md:47547f137064dbff
 one-value-many-readers-not-the-same-shape	one-value-many-readers-not-the-same-shape	MEMORY.md:dc663071c005c0e0
 os-temp-loom-run-dirs-are-live	os-temp-loom-run-dirs-are-live	MEMORY.md:5c286f7b19231c16
 packaging-loom-artifacts	packaging-loom-artifacts	MEMORY.md:201935b15ad27dfb
-panel-js-template-literal-escapes	panel-js-template-literal-escapes	MEMORY.md:871dadbfa8719fb9
+panel-js-template-literal-escapes	loomd/panel-js-template-literal-escapes	MEMORY.md:871dadbfa8719fb9
 panel-multisession-relay-shell-leak	panel-multisession-relay-shell-leak	MEMORY.md:a2f659194598b3a5
-panel-signin-account	panel-signin-account	MEMORY.md:cc6a03855d586925 account-approval-page.png:f94632c805d7e738 panel-bound-line.png:05542bc2811aba56 panel-bound-relay-off-line.png:420d7d00ee2a2933 panel-bound-relay-off.png:b3ddb05adfc0f12d panel-bound.png:9129f51805efad69 panel-signed-in-line.png:7ff537126ca2c076 panel-signed-in.png:f22c170adca91cf6 panel-signed-out-again.png:3840a20323c03c04 panel-signed-out-line.png:39f34c36d64221aa panel-signed-out.png:3840a20323c03c04 panel-unbound-line.png:f24b22dbb7bfe5e0 panel-unbound.png:905e7f14bec9c996 probe_signin_shots.ts:40df0543e538dbac render-report.json:0e6ebd2fdc06f391 report.json:882211e4415c6c22
+panel-signin-account	loomd/panel-signin-account	MEMORY.md:cc6a03855d586925 account-approval-page.png:f94632c805d7e738 panel-bound-line.png:05542bc2811aba56 panel-bound-relay-off-line.png:420d7d00ee2a2933 panel-bound-relay-off.png:b3ddb05adfc0f12d panel-bound.png:9129f51805efad69 panel-signed-in-line.png:7ff537126ca2c076 panel-signed-in.png:f22c170adca91cf6 panel-signed-out-again.png:3840a20323c03c04 panel-signed-out-line.png:39f34c36d64221aa panel-signed-out.png:3840a20323c03c04 panel-unbound-line.png:f24b22dbb7bfe5e0 panel-unbound.png:905e7f14bec9c996 probe_signin_shots.ts:40df0543e538dbac render-report.json:0e6ebd2fdc06f391 report.json:882211e4415c6c22
 patching-source-from-a-repl	patching-source-from-a-repl	SKILL.md:f5924aa79d14a409
 payload-that-is-a-template-literal	payload-that-is-a-template-literal	MEMORY.md:20bf8fca7333f6a0
 per-commit-gate	per-commit-gate	SKILL.md:ade81d91df9da925
-phone-account-line-comes-from-slots	phone-account-line-comes-from-slots	MEMORY.md:38722cb7c4e70e01
+phone-account-line-comes-from-slots	loomd/phone-account-line-comes-from-slots	MEMORY.md:38722cb7c4e70e01
 phone-check-real-account	phone-check-real-account	MEMORY.md:638b51889da12b1c
 phone-page-on-the-account-origin	phone-page-on-the-account-origin	MEMORY.md:a75727521b1b084a
 phone-page-render-rig	phone-page-render-rig	SKILL.md:62aa411f2bb5412c phone_render.ts:a3edcb5d21a500d2 report-2026-10-13.json:307ad73a3d7f5e98 state-a-no-ticket.png:857d38dd226a3781 state-b-ticket.png:b97bdb18b38bfe45
@@ -250,13 +253,13 @@ pre-push-gate	pre-push-gate	SKILL.md:57a1ba38b4851886
 probe-the-loomd-panel-in-chrome	probe-the-loomd-panel-in-chrome	SKILL.md:21c4d7bda8db5d7d evidence-2026-10-02-rename-modal/probe-report.json:6dc85ad78422acc8 evidence-2026-10-02-rename-modal/rename-modal-desktop.png:1fa5d6bc7f6906fa evidence-2026-10-02-rename-modal/rename-modal-phone.png:d55dd593b27d74c4 evidence-2026-10-02/desktop-1-new-session.png:958934aaa1765251 evidence-2026-10-02/desktop-2-landed.png:73d55624729329a7 evidence-2026-10-02/desktop-3-renamed.png:ead685a1f26e49c4 evidence-2026-10-02/desktop-4-deleted.png:02e3a8d923bbc37f evidence-2026-10-02/phone-1-new-session.png:ca047da643d7391b evidence-2026-10-02/phone-2-renamed.png:e3086eac511be940 evidence-2026-10-02/phone-3-deleted.png:723791b4e5e4f0ec evidence-2026-10-02/probe-report.json:f2ee58b86fb6cf23 panel-probe.ts:cafa906ff13335cd rename-modal-probe.ts:be2cc2eb828b0b38 session-naming-probe.ts:565dee649b692ce1
 prod-mode-is-environment-only	prod-mode-is-environment-only	MEMORY.md:1fd7223516227b60
 prompt-cache-cost-and-ttl	prompt-cache-cost-and-ttl	MEMORY.md:85a29c242ce01354
-proving-a-first-paint-is-not-the-poll	proving-a-first-paint-is-not-the-poll	MEMORY.md:a510ffca6826bb0e
+proving-a-first-paint-is-not-the-poll	loomd/proving-a-first-paint-is-not-the-poll	MEMORY.md:a510ffca6826bb0e
 proving-a-webcrypto-primitive-in-workerd	proving-a-webcrypto-primitive-in-workerd	MEMORY.md:fd244c0b67396b58 SKILL.md:471cea983dd6e712 probe/index.ts:8f1512549f5475bb probe/wrangler.toml:774d9185bf62c93b
 public-face-audit	public-face-audit	MEMORY.md:5377da8a3a846ed0 sweep.sh:86e44e001933ad99
 public-face-identities-after-the-rewrite	public-face-identities-after-the-rewrite	MEMORY.md:e0b45771bbbc02cb
 publishing-to-r2-and-proving-it	publishing-to-r2-and-proving-it	MEMORY.md:a1eb9b3edd5f917a
 putting-something-in-front-of-the-person	putting-something-in-front-of-the-person	SKILL.md:af1b666b1501db91
-reader-place-refresh-vs-rewrite	reader-place-refresh-vs-rewrite	MEMORY.md:0326bcdc00d27f46 rewrite-vs-refresh-probe.js:e32ec8ba81442213
+reader-place-refresh-vs-rewrite	loomd/reader-place-refresh-vs-rewrite	MEMORY.md:0326bcdc00d27f46 rewrite-vs-refresh-probe.js:e32ec8ba81442213
 reading-a-stylesheet-after-fmt-and-the-worker	reading-a-stylesheet-after-fmt-and-the-worker	MEMORY.md:1c028bf13ad8d952
 real-loomd-page-in-headless-chrome	real-loomd-page-in-headless-chrome	SKILL.md:8f413e7909a0aa93 rig.ts:4e44466023b628d1
 real-session-teardown-is-milliseconds	real-session-teardown-is-milliseconds	MEMORY.md:4a27bddc233f1312
@@ -272,7 +275,7 @@ relay-inert-watchdog	relay-inert-watchdog	MEMORY.md:5127dfba772f65e2
 relay-lease-keypair-must-be-set-on-both-sides	relay-lease-keypair-must-be-set-on-both-sides	MEMORY.md:3887b1b10f4961de
 relay-phone-account-line	relay-phone-account-line	MEMORY.md:224017883718724f
 relay-phone-client	relay-phone-client	MEMORY.md:3afc307b7ebf5954
-relay-phone-panel-door	relay-phone-panel-door	MEMORY.md:fd91aa803fe9e264 phone_render.ts:a043505a5b6c5f09 report-2026-10-13-relay-door.json:2c96bf178bd23e81 state-a-no-ticket.png:857d38dd226a3781 state-b-phone-devices.png:ac861867f5d8753c state-b-phone-panel-probe.png:71580b2cc4064935 state-b-phone-panel.png:71580b2cc4064935 state-c-local-unpaired.png:66591c12e7588326
+relay-phone-panel-door	loomd/relay-phone-panel-door	MEMORY.md:fd91aa803fe9e264 phone_render.ts:a043505a5b6c5f09 report-2026-10-13-relay-door.json:2c96bf178bd23e81 state-a-no-ticket.png:857d38dd226a3781 state-b-phone-devices.png:ac861867f5d8753c state-b-phone-panel-probe.png:71580b2cc4064935 state-b-phone-panel.png:71580b2cc4064935 state-c-local-unpaired.png:66591c12e7588326
 relay-phone-scroll-jump	relay-phone-scroll-jump	MEMORY.md:b685fd9801787db6
 relay-protocol-decisions	relay-protocol-decisions	MEMORY.md:94cf8bc69cf10491
 relay-shells-and-the-websocket	relay-shells-and-the-websocket	MEMORY.md:b30fe766974ef86b
@@ -298,13 +301,13 @@ screenshot-a-loom-app-page-without-a-session	screenshot-a-loom-app-page-without-
 sea-visitor-pass	sea-visitor-pass	MEMORY.md:5fdf8d6b2ec0a502
 search-verb-measurement	search-verb-measurement	MEMORY.md:049a608909a8125a
 sed-a-path-replace-needs-escaped-dots	sed-a-path-replace-needs-escaped-dots	MEMORY.md:9f6c32999b0ec30e
-seeing-inside-inline-page-scripts	seeing-inside-inline-page-scripts	SKILL.md:b45f5fe6adbac249
+seeing-inside-inline-page-scripts	loomd/seeing-inside-inline-page-scripts	SKILL.md:b45f5fe6adbac249
 server-accept-is-not-client-open	server-accept-is-not-client-open	MEMORY.md:31ed64989eb7b50b SKILL.md:8665d235680ad907
 sessionstorage-is-per-origin-so-the-lease-is-too	sessionstorage-is-per-origin-so-the-lease-is-too	MEMORY.md:ade5039cdab6d9d2
 shared-machine-pkill-hazard	shared-machine-pkill-hazard	MEMORY.md:4c2d5f887b89dbae
 siliconflow-refuses-file-parts	siliconflow-refuses-file-parts	MEMORY.md:f59bb931fc0288e1
 simplification-opportunities	simplification-opportunities	MEMORY.md:cd800938950fed3e
-spacing-scale	spacing-scale	MEMORY.md:c708109ba984d49a
+spacing-scale	loomd/spacing-scale	MEMORY.md:c708109ba984d49a
 spawn-record-reclamation	spawn-record-reclamation	MEMORY.md:d8f70995a7afee88
 spawning-a-child-on-a-real-terminal	spawning-a-child-on-a-real-terminal	MEMORY.md:5985c4cca5fee310
 splicing-one-string-twice-shifts-the-second	splicing-one-string-twice-shifts-the-second	MEMORY.md:6aff7839017d7d90
@@ -327,14 +330,14 @@ the-client-is-a-role-not-a-phone	the-client-is-a-role-not-a-phone	MEMORY.md:a310
 the-edge-client-has-no-page-driver	the-edge-client-has-no-page-driver	MEMORY.md:dbb37eea0df5e256
 the-exit-code-was-tail-s	the-exit-code-was-tail-s	MEMORY.md:d31f24668108376f
 the-lease-test-vector-is-a-published-key	the-lease-test-vector-is-a-published-key	MEMORY.md:ed1ab0d610205b45
-the-page-assets-are-committed-artifacts	the-page-assets-are-committed-artifacts	MEMORY.md:3bb20989aea70842
+the-page-assets-are-committed-artifacts	loomd/the-page-assets-are-committed-artifacts	MEMORY.md:3bb20989aea70842
 the-relay-ships-generated-assets	the-relay-ships-generated-assets	MEMORY.md:9b4dfd06e835b86f
-the-shell-frame-and-the-readers-place	the-shell-frame-and-the-readers-place	MEMORY.md:41177a16caff6d5a evidence.md:7f3e6b6e3900008c frame-fixed.json:01636e0f0f37d9f7 frame-scroll-probe.js:2766aebe486325ab frame-unfixed.json:2111f94d28fc775c
+the-shell-frame-and-the-readers-place	loomd/the-shell-frame-and-the-readers-place	MEMORY.md:41177a16caff6d5a evidence.md:7f3e6b6e3900008c frame-fixed.json:01636e0f0f37d9f7 frame-scroll-probe.js:2766aebe486325ab frame-unfixed.json:2111f94d28fc775c
 the-two-pages-on-loombot-ai	the-two-pages-on-loombot-ai	SKILL.md:e7e0fa7803f0e322 probe.ts:45fca262a00db737 render.ts:cd1b182e7beba706
 the-two-repos-and-the-one-direction	the-two-repos-and-the-one-direction	MEMORY.md:d084219344356435
 the-via-relay-marker	the-via-relay-marker	SKILL.md:65ff663b263be763
-theme-css-url-has-two-servers	theme-css-url-has-two-servers	MEMORY.md:8694b8532b1ebde3
-two-loomds-fight-over-one-relay-device-slot	two-loomds-fight-over-one-relay-device-slot	MEMORY.md:2bfb14fe8ef3ed70
+theme-css-url-has-two-servers	loomd/theme-css-url-has-two-servers	MEMORY.md:8694b8532b1ebde3
+two-loomds-fight-over-one-relay-device-slot	loomd/two-loomds-fight-over-one-relay-device-slot	MEMORY.md:2bfb14fe8ef3ed70
 two-repos-called-loom-hq	two-repos-called-loom-hq	MEMORY.md:976eec060a25e3c5
 unawaited-edit-writes-are-lost	unawaited-edit-writes-are-lost	MEMORY.md:a40541a19783821d
 undo-to-red-mutations	undo-to-red-mutations	MEMORY.md:aa912063ffe62188 SKILL.md:f06af59d13f3fb8d mutate.ts:d9b045d3f5c95a6a
