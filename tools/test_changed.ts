@@ -747,7 +747,7 @@ async function main(): Promise<number> {
   }
   if (toRun.length === 0) return 0;
   // THE RUNNER IS THE GATE'S OWN, not a second copy of it. `deno task test` is the ONE place the job
-  // count lives (`DENO_JOBS=2` since 2026-10-17, deno.json), so the inner loop and the pre-push gate run at
+  // count lives (it was `DENO_JOBS` in deno.json until 2026-10-18, when the knob was removed), so the inner
   // the same temperature. 2 rather than 6: this box has 8 LOGICAL but 4 PHYSICAL cores, and at 6 two
   // suites at once -- an agent's and a push hook's -- made the two load-sensitive tests
   // (`session_save_durable_test.ts:320`, `tui_suspend_pty_test.ts:46`) fail for reasons that had nothing
