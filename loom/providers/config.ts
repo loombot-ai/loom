@@ -514,6 +514,130 @@ export function writeRelaySection(path: string, section: RelayConfig): void {
   );
 }
 
+/**
+ * THE UPLOAD CONSENT OF A WORKDIR: `<scope>/.loom/consent.json` (card `t20261018-222415-fb7e`).
+ *
+ * PER WORKDIR AND NOT PER ACCOUNT, on purpose. The card's requirement is that a person can consent WITHOUT
+ * an account, and a device id needs none: what is missing at that point is consent, not identity. A workdir
+ * is also this machine's unit all the way through - one workdir, one device; one workdir, one credential
+ * (`relayPathOf` above) - so consent sits where the thing it governs sits.
+ *
+ * THE RECORD HOLDS TWO FACTS, NOT ONE. `upload` says whether uploads are ON, and `at` says when the consent
+ * that turned them on was given - so a later reader can answer "was this ever on, and since when" and not
+ * only "is it on now". REVOKING IS TURNING IT OFF, NOT DELETING THE FILE: `{upload: false, at: <the same
+ * time>}` is the fact a person is entitled to read afterwards, and deleting the record would destroy exactly
+ * the half that answers the question. Nothing here deletes stored bytes either: that is a separate act with
+ * its own verb (`Sink.delete` in `../trace_upload.ts`), and a revoke must not be a silent delete.
+ *
+ * ABSENT IS OFF, and that is a POSTURE rather than a default (`../segments.ts`, `mayUpload`): a workdir with
+ * no record sends nothing, and there is no spelling of "unknown" that lets something through. A record that
+ * is present and MALFORMED throws, as every config read here does - and the one caller that reads one
+ * catches it and sends nothing, so that failure is closed too.
+ */
+export interface ConsentConfig {
+  /** Uploads are ON. Always present in a record read from disk; `../segments.ts`'s `Consent` is the same
+   * fact where it reaches the DECISION, and there absent means off. */
+  upload: boolean;
+  /** When the consent that set `upload` was recorded, ISO-8601. NEVER re-stamped by a revoke: staying
+   * readable after uploads are off is the whole reason the record outlives them. */
+  at: string;
+}
+
+/** `<scope>/.loom/consent.json` - beside the relay section, one file per workdir. */
+export function consentPathOf(scope: string): string {
+  return join(scope.replace(/[/]+$/, ""), CONFIG_DIR, "consent.json");
+}
+
+/**
+ * THE CONSENT SECTION, CHECKED. Two fields, both required, and no others: a record this file cannot read
+ * exactly is a record nobody should act on.
+ *
+ * The `at` check is the card's own requirement rather than tidiness - "consent is recorded WITH A TIME" - so
+ * a record without one is refused by name instead of being read as a consent from some unstated moment.
+ */
+function parseConsent(raw: unknown, path: string): ConsentConfig {
+  const at = "consent";
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    throw bad(path, at, "must be an object holding upload and at, not " + describe(raw));
+  }
+  const o = raw as Record<string, unknown>;
+  for (const field of Object.keys(o)) {
+    if (field !== "upload" && field !== "at") {
+      throw bad(path, at + "." + field, "unknown field - consent takes upload and at");
+    }
+  }
+  if (typeof o.upload !== "boolean") {
+    throw bad(path, at + ".upload", "must be true or false, not " + describe(o.upload));
+  }
+  if (typeof o.at !== "string" || !o.at.trim()) {
+    throw bad(
+      path,
+      at + ".at",
+      "must be the time the consent was recorded, not " + describe(o.at) +
+        " - a consent with no time is not one this file will honour",
+    );
+  }
+  return { upload: o.upload, at: o.at.trim() };
+}
+
+/** The record at `path`, or null when there is none. A MALFORMED one throws, as every config read does. */
+export function readConsentSection(path: string): ConsentConfig | null {
+  let text: string;
+  try {
+    text = Deno.readTextFileSync(path);
+  } catch (e) {
+    if (e instanceof Deno.errors.NotFound) return null;
+    throw new ConfigError(
+      path + ": cannot be read: " + (e instanceof Error ? e.message : String(e)),
+    );
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch (e) {
+    throw new ConfigError(path + ": is not JSON: " + (e instanceof Error ? e.message : String(e)));
+  }
+  return parseConsent(raw, path);
+}
+
+/** Write the record, 0600 - the mkdir and the mode are the relay writer's, so a workdir's `.loom/` is made
+ * and permissioned the same way whichever of the two writes first. */
+export function writeConsentSection(path: string, section: ConsentConfig): void {
+  const cut = path.lastIndexOf("/");
+  if (cut > 0) Deno.mkdirSync(path.slice(0, cut), { recursive: true });
+  Deno.writeTextFileSync(
+    path,
+    JSON.stringify({ upload: section.upload, at: section.at }, null, 2) + "\n",
+    { mode: 0o600 },
+  );
+}
+
+/**
+ * TURN UPLOADS ON OR OFF for a workdir, and return the record that now stands (null: there was nothing to
+ * revoke, which is a different answer from a revoke that happened).
+ *
+ * TURNING IT ON STAMPS `at`, which is what "recorded WITH A TIME" means here. TURNING IT OFF KEEPS IT: the
+ * record becomes `{upload: false, at: <the time it was turned on>}`, so "was this ever on, and since when"
+ * survives the revoke - the reason a revoke is not a delete. Revoking a workdir that never consented writes
+ * nothing and returns null rather than inventing a time it was never on.
+ */
+export function setConsent(
+  path: string,
+  on: boolean,
+  now: Date = new Date(),
+): ConsentConfig | null {
+  if (on) {
+    const record: ConsentConfig = { upload: true, at: now.toISOString() };
+    writeConsentSection(path, record);
+    return record;
+  }
+  const had = readConsentSection(path);
+  if (!had) return null;
+  const record: ConsentConfig = { upload: false, at: had.at };
+  writeConsentSection(path, record);
+  return record;
+}
+
 function describe(value: unknown): string {
   if (value === null) return "null";
   if (Array.isArray(value)) return "a list";

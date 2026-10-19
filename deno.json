@@ -14,6 +14,7 @@
     "audit:lists": "deno run -A tools/list_audit.ts",
     "traces:segments": "deno run -A tools/trace_segments.ts",
     "traces:audit": "deno run -A tools/trace_segments.ts",
+    "traces:upload": "deno run -A tools/trace_upload.ts",
     "library:inventory": "deno run -A tools/library_inventory.ts",
     "library:plan": "deno run -A tools/library_plan.ts",
     "library:tree": "deno run -A tools/library_tree.ts",

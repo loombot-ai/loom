@@ -35,6 +35,7 @@ import { settleAll } from "../teardown.ts";
 import type { ContentBlock, Message, Progress, ToolSpec, WorkerInfo } from "./types.ts";
 import type { Author } from "../provenance.ts";
 import { applyCompaction, fitSummary, safeCut, summaryCap, tailCut } from "../compact.ts";
+import { captureSegment, type Sink } from "../trace_upload.ts";
 import { type CompactorWorker, runCompaction, type SpawnCompactor } from "./compactor.ts";
 import { z } from "zod";
 import { NATIVE_TOOL_NAMES, splitSchema } from "../toolschema.ts";
@@ -297,6 +298,15 @@ interface AgentWorkerInit extends WorkerInit {
    * hand-built agent (tests), where the factory is called directly.
    */
   providerFor?: (spec: string) => Promise<Provider>;
+  /**
+   * WHERE UPLOADED TRACE SEGMENTS GO (`../trace_upload.ts`), when the workdir has consented.
+   *
+   * ABSENT IS THE STATE OF THIS MACHINE, and it means nothing is ever sent however a consent record
+   * reads: the transport half is a card of its own, so nothing constructs a sink yet. INJECTED rather
+   * than looked up - no default, no registry, no environment variable - because a lookup would be this
+   * file deciding where a person's traces go, and that decision is not this file's to make.
+   */
+  traceSink?: Sink;
   /** A sub-agent's one-line spawn report of what it runs on and why its budget is what it is. */
   runsOn?: string;
   bridgeUrl: string;
@@ -1969,6 +1979,33 @@ export class AgentWorker extends Worker {
           `(The summary could not be produced: ${why}${refused}. The messages are in the file above.)`,
         path,
       };
+    }
+
+    // THE TRIGGER, AND THE ONLY PLACE IN LOOM THAT SENDS ANYTHING. One compaction, one archive, ONE
+    // capture: `path` was written above and is FINISHED - a compaction writes it whole and never appends
+    // to it - so the segment is exactly the object an account of this run quotes. It is reached on the
+    // degraded path too (the archive written, the summary lost), because the archive is on disk either
+    // way and the archive is what gets stored. A compaction that could NOT archive returns above, so
+    // there is no state in which this runs without a finished file to name.
+    //
+    // AWAITED, AND IT CANNOT THROW: `captureSegment` catches everything, so a failure to upload cannot
+    // cost a turn its compaction. Awaiting is the honest choice while there is no queue - whether this
+    // becomes a queue or an inline upload is the transport card's decision - and firing it off without
+    // awaiting would drop objects whenever a run ends just after a compaction.
+    //
+    // NOTHING IS LOGGED WHEN UPLOADS ARE OFF: that is the default posture and there is no news in it.
+    // Whoever turned uploads ON is the one who needs to hear that nothing arrived, and why.
+    const captured = await captureSegment({
+      workdir: this.init.workdir,
+      file: path,
+      sink: this.init.traceSink,
+    });
+    if (captured.outcome === "stored") {
+      this.logs.writeLine(
+        `[loom] trace upload: stored ${captured.key} (${captured.bytes} bytes)`,
+      );
+    } else if (captured.outcome !== "no-consent") {
+      this.logs.writeLine(`[loom] trace upload: ${captured.outcome} - ${captured.because}`);
     }
   }
 
