@@ -1,0 +1,229 @@
+// THE UPLOAD SEAM: one trigger, four verbs, and no transport.
+//
+// WHAT THIS FILE IS, AND WHAT IT DELIBERATELY IS NOT. `loom/segments.ts` decides which files are segments
+// and whether one is worth storing; `tools/trace_segments.ts` prints that account and decides nothing. This
+// is the third piece: `captureSegment`, the ONE function a trigger calls, and `Sink`, the ONE interface it
+// calls INTO. There is no HTTP client here, no bucket, no signature, no queue, no credential and no client
+// id — WHERE the bytes go (straight to an object store the way `tools/release_r2.ts` does, or through the
+// account service) is a decision being made above this card, and `Sink` is the seam that decision lands on.
+//
+// THE SINK IS FOUR VERBS AND NO MORE. That is the shape requirement 3 needs: `put`/`list`/`get`/`delete` is
+// how a PROBE of a store is written ("the objects are gone" has to be readable as an ABSENCE, not as a flag
+// somebody set), and it is the shape a fake and a real store can both satisfy. A fifth verb here would be a
+// transport decision smuggled in through the interface.
+//
+// NOTHING OPENS A SOCKET UNLESS A SINK IS HANDED IN, and nothing is registered anywhere: no default, no
+// environment lookup, no singleton. `sink` absent or null captures nothing and SAYS SO. That is the state of
+// this machine today — the transport half is a card of its own — and it is also the property the
+// `--deny-net` and `permissions: {net: false}` runs in `tests/trace_upload_test.ts` pin: with consent off
+// this function returns before it can reach a verb, so there is no socket to deny.
+//
+// AND THE DECISION IS NOT RE-DECIDED HERE. `mayUpload` is asked FIRST, so a workdir that has not consented
+// is not even READ — `segments.ts` exports it for exactly that — and the content rule that follows is
+// `decideSegment`, by way of `readSegment`. A second rule in this file ("and also skip ...") is the drift
+// `segments.ts` exists to prevent.
+//
+// WHAT AN OBJECT IS, AND IS NOT. The bytes put are the RECORDED RANGE `[start, end)` of the file — never the
+// whole file, and never a size re-derived from disk. Measured on this machine's own ledger: 5 of 587
+// segments GREW after the account was taken (a live trace keeps appending), so "upload what the file holds"
+// and "upload what was accounted" are different objects, and only the second one can be proved gone later.
+// The SHA-256 the account recorded is checked against the bytes about to be sent, so what lands in the store
+// is a thing the account can still recognise as its own.
+import { basename, dirname, join, relative, resolve } from "@std/path";
+import { consentPathOf, readConsentSection } from "./providers/config.ts";
+import {
+  type Consent,
+  mayUpload,
+  parseSegmentPath,
+  readSegment,
+  type Reason,
+  runFolderOf,
+  sha256,
+} from "./segments.ts";
+
+/**
+ * WHERE STORED BYTES GO. FOUR VERBS, and the whole of what a real store has to satisfy.
+ *
+ * It is deliberately not a `Bucket` with options, and deliberately not shaped like any vendor: the point of
+ * this card was to fix the SEAM, and every field a real store would want (a region, a credential, a
+ * content-type) is a decision that belongs to the transport card rather than here. What a fake needs and a
+ * real store needs are the same four things, and nothing else is asked of either.
+ */
+export interface Sink {
+  /** Store `bytes` under `key`, replacing whatever was there. */
+  put(key: string, bytes: Uint8Array): Promise<void>;
+  /** Every key under `prefix` — how a person sees what their own consent has put in a store. */
+  list(prefix: string): Promise<string[]>;
+  /** The bytes at `key`. Rejects (`NotFound`) when there is nothing there: an absent object is the answer a
+   * probe is looking for, so it must not be spelled as an empty one. */
+  get(key: string): Promise<Uint8Array>;
+  /** Remove the object at `key`. Removing one that is already absent is not an error — a delete that has to
+   * ask first would make a retry a failure. */
+  delete(key: string): Promise<void>;
+}
+
+/**
+ * WHY A CAPTURE DID OR DID NOT SEND ANYTHING: the DECISION's own reasons (`segments.ts`, `Reason`), plus the
+ * seam's. Kept as one union so that a caller — a test most of all — reads the outcome off the result instead
+ * of guessing from an empty store which of the ways it was.
+ */
+export type CaptureOutcome = Reason | "stored" | "no-sink" | "not-a-segment" | "changed" | "failed";
+
+export interface CaptureResult {
+  stored: boolean;
+  outcome: CaptureOutcome;
+  /** The object key, when the segment got far enough to have one. */
+  key?: string;
+  /** How many bytes were put — the length of the RANGE, not of the file. */
+  bytes?: number;
+  /** In words: the decision's own sentence when the decision was the reason, and the seam's otherwise. */
+  because: string;
+}
+
+export interface CaptureOptions {
+  /** The WORKDIR whose consent governs: the record is `<workdir>/.loom/consent.json`, and there is no other
+   * source — not the machine config, not a flag, not an environment variable. */
+  workdir: string;
+  /** The segment FILE on disk, absolute. */
+  file: string;
+  /** The RUN folder `file` sits in. Absent: derived from the file by walking up to the folder holding
+   * `run.json` (`runFolderOf`), which is the same rule `isRunDir` is. */
+  run?: string;
+  /** Where the bytes go. ABSENT OR NULL SENDS NOTHING: there is no default sink anywhere in loom. */
+  sink?: Sink | null;
+  /** The object key. Defaults to `keyOf(workdir, run, rel)`. */
+  key?: string;
+}
+
+/**
+ * THE OBJECT KEY OF A SEGMENT: the run's own place in the workdir, then the segment's path inside it —
+ * `sessions/20261018T221415-ab12/run-20261018T222415/root/trace/compacted-3.jsonl`.
+ *
+ * THE RUN IS IN THE KEY because a RUN-RELATIVE path is not unique: every run has a `root/trace/compacted-1.jsonl`
+ * and a `root/trace/trace.jsonl`, so a store keyed on the rel alone would overwrite one run's archive with the
+ * next one's — silently, and only for the segments that matter. What goes in front is the run's path under
+ * `<workdir>/.loom`, which is the string a person sees in a listing of their own traces; a run that lives
+ * OUTSIDE this workdir's `.loom/` (a `--session /tmp/notes.jsonl` run keeps its runs beside that file) falls
+ * back to the run folder's own name rather than to `../../../tmp/run-x`.
+ *
+ * THE WORKDIR IS NOT IN THE KEY, on purpose. Keys are workdir-relative, so a store shared by several machines
+ * gets namespaced by DEVICE above this — by whoever owns the transport, which is the decision this card
+ * leaves open and the reason `Sink` takes a whole key rather than a path.
+ */
+export function keyOf(workdir: string, run: string, rel: string): string {
+  const under = relative(join(workdir, ".loom"), run);
+  return (under.startsWith("..") ? basename(run) : under) + "/" + rel;
+}
+
+/**
+ * THE WORKDIR A TRACE PATH BELONGS TO: the parent of the nearest `.loom/` above it — the folder whose
+ * `consent.json` governs it, and the same folder `sessions.ts` puts a session under.
+ *
+ * Null when the path is not under a `.loom/` at all (a fixture, a bare temp dir): there is then no record,
+ * and the answer is OFF rather than "this machine's", which is the difference between a default and consent.
+ */
+export function workdirOf(path: string): string | null {
+  let dir = resolve(path);
+  for (;;) {
+    if (basename(dir) === ".loom") return dirname(dir);
+    const up = dirname(dir);
+    if (up === dir) return null;
+    dir = up;
+  }
+}
+
+/**
+ * THE CONSENT THAT GOVERNS A WORKDIR, as the DECISION wants it.
+ *
+ * No record: `{upload: false}`, which is `mayUpload`'s own spelling of off — so "nobody has ever consented
+ * here" needs no branch in any caller, and cannot be confused with a yes. A record that is present and
+ * MALFORMED throws, as every config read does; the only caller that reads one (`captureSegment`) catches it
+ * and sends nothing, so the failure is closed.
+ */
+export function consentOf(workdir: string): Consent {
+  const record = readConsentSection(consentPathOf(workdir));
+  return record === null ? { upload: false } : { upload: record.upload, at: record.at };
+}
+
+/**
+ * THE TRIGGER'S ONE FUNCTION: store this segment, or say why not. It NEVER throws.
+ *
+ * THE ORDER IS THE DESIGN. Consent, then the run and the segment grammar, then the sink, then the decision,
+ * then the bytes — each answering a question the next one needs, and the FIRST one being the person's. With
+ * consent off this returns having read nothing at all about the contents of a trace, which is what makes
+ * "consent off" a property of the code path rather than a promise in a comment.
+ *
+ * IT NEVER FAILS A TURN. It is called at a compaction boundary, inside a turn that has already produced its
+ * summary; a throw from here would lose the compaction over the loss of an upload, so every failure is
+ * caught and reported as an outcome, and the caller decides whether the log line deserves writing.
+ */
+export async function captureSegment(o: CaptureOptions): Promise<CaptureResult> {
+  try {
+    return await capture(o);
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    return { stored: false, outcome: "failed", because: why };
+  }
+}
+
+async function capture(o: CaptureOptions): Promise<CaptureResult> {
+  const consent = consentOf(o.workdir);
+  if (!mayUpload(consent)) {
+    return {
+      stored: false,
+      outcome: "no-consent",
+      because: consent.at ? `uploads are off (consent given ${consent.at})` : "uploads are off",
+    };
+  }
+  const run = o.run ?? await runFolderOf(o.file);
+  if (!run) {
+    return {
+      stored: false,
+      outcome: "not-a-segment",
+      because: o.file + " is not inside a run folder",
+    };
+  }
+  const rel = relative(run, o.file);
+  const parsed = parseSegmentPath(rel);
+  if (!parsed) {
+    return {
+      stored: false,
+      outcome: "not-a-segment",
+      because: rel + " is not on the agent-folder grammar",
+    };
+  }
+  if (!o.sink) {
+    return {
+      stored: false,
+      outcome: "no-sink",
+      because: "uploads are on, and no store is configured",
+    };
+  }
+  const ledger = await readSegment({ run, rel, ...parsed }, consent);
+  if (!ledger.decision.store) {
+    // THE DECISION'S OWN REASON, never a second guess at it. Consent is already yes above, so what is left
+    // is the content rule — and this is the same sentence `tools/trace_segments.ts` prints for this segment.
+    return { stored: false, outcome: ledger.decision.reason, because: ledger.decision.because };
+  }
+  // Read AFTER the ledger was taken, and sliced at the RECORDED offsets: an object is the range, so a file
+  // that has grown since (a live transcript being appended to) still yields exactly the accounted bytes.
+  const bytes = await Deno.readFile(o.file);
+  const slice = bytes.subarray(ledger.start, Math.min(ledger.end, bytes.length));
+  if (slice.length !== ledger.bytes || await sha256(slice) !== ledger.sha256) {
+    return {
+      stored: false,
+      outcome: "changed",
+      because:
+        `${rel} is no longer the bytes the account recorded ([${ledger.start}, ${ledger.end}))`,
+    };
+  }
+  const key = o.key ?? keyOf(o.workdir, run, rel);
+  await o.sink.put(key, slice);
+  return {
+    stored: true,
+    outcome: "stored",
+    key,
+    bytes: slice.length,
+    because: ledger.decision.because,
+  };
+}

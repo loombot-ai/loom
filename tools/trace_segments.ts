@@ -22,6 +22,8 @@
 // re-reads the raw trace at exactly those offsets. The account is a file, so it can be checked tomorrow.
 import { parseArgs } from "@std/cli/parse-args";
 import { join } from "@std/path";
+import { consentOf, workdirOf } from "../loom/trace_upload.ts";
+import { consentPathOf, readConsentSection } from "../loom/providers/config.ts";
 import {
   type Account,
   accountOf,
@@ -70,6 +72,22 @@ function row(l: Ledger): string {
     pad(String(l.contentChars), 7),
     l.decision.store ? "store" : l.decision.reason,
   ].join(" ");
+}
+
+/**
+ * THE WORKDIR'S RECORDED CONSENT, in one line — the state a person is entitled to see, because a consent
+ * nobody can read is not one (`t20261018-222415-fb7e`). It is the WORKDIR's own record and not the
+ * posture the account below was taken under: `--no-consent` and the default 'as if ON' are ways of
+ * ACCOUNTING, and this is what would actually be sent.
+ */
+function consentLine(scope: string | null): string {
+  if (!scope) {
+    return "OFF  (this path is not under a workdir's .loom/ — nothing records a consent for it)";
+  }
+  const record = readConsentSection(consentPathOf(scope));
+  if (!record) return "OFF  (no record: " + consentPathOf(scope) + ")";
+  return (record.upload ? "ON   since " : "OFF  (the consent on record was given ") + record.at +
+    (record.upload ? "  " : ")  ") + consentPathOf(scope);
 }
 
 function printAccount(a: Account, quiet: boolean): void {
@@ -201,6 +219,17 @@ if (args.from) {
           "(--no-consent takes it under the product's default posture, where nothing is stored)"
         : "TRACE SEGMENTS — taken under the product's default posture: uploads are OFF, nothing is stored",
     );
+    // AN ACCOUNT TAKEN AS IF UPLOADS WERE ON IS NOT CONSENT, and the two must not be readable as the same
+    // thing: when this workdir's own record says OFF, the account below is a WHAT-IF and this line says so.
+    // The full state - and its time - is printed with the summary, where every other fact about the
+    // account is.
+    const scope = workdirOf(path);
+    const recorded: Consent = scope === null ? { upload: false } : consentOf(scope);
+    if (mayUpload(consent) && recorded.upload !== true) {
+      console.log(
+        "  NOTE: this workdir's RECORDED consent is OFF — nothing here would actually be sent.",
+      );
+    }
   }
 }
 
@@ -226,6 +255,7 @@ const promptBytes = account.runs.reduce(
   0,
 );
 console.log("\nACCOUNT  " + account.root);
+console.log("  consent      " + consentLine(workdirOf(account.root)));
 console.log("  runs         " + account.runs.length);
 console.log("  segments     " + s.segments);
 console.log("  store        " + s.stored + "   (" + mb(s.bytes) + ")");

@@ -30,7 +30,7 @@
 // The content rule is not a size rule, and the measurement is why: a 100-byte `trace.jsonl` holding
 // `{"role":"user","content":"x"}` and its one reply is 2 messages and 2 characters, and is a real turn;
 // a 900-byte file of blank lines is not. Size cannot tell those apart.
-import { join, relative } from "@std/path";
+import { dirname, join, relative } from "@std/path";
 import { PROMPT_DIR, TRACE_FILE } from "./layout.ts";
 
 /** `compacted-<n>.jsonl`: what compaction n removed from this agent's transcript, in order. */
@@ -488,6 +488,24 @@ export async function isRunDir(dir: string): Promise<boolean> {
   }
 }
 
+/**
+ * THE RUN FOLDER A PATH SITS IN: the nearest ancestor - or the path itself - holding `run.json`.
+ *
+ * The uploader asks this about ONE FILE (`<agent>/trace/compacted-<n>.jsonl`) and needs the run folder to
+ * name the object by, since a run-relative path is not unique across runs. Null when there is none: a path
+ * that is not inside a run is not a segment, and a caller must be able to tell that from an answer rather
+ * than from a guess at which folder above it was meant.
+ */
+export async function runFolderOf(path: string): Promise<string | null> {
+  let dir = path;
+  for (;;) {
+    if (await isRunDir(dir)) return dir;
+    const up = dirname(dir);
+    if (up === dir) return null;
+    dir = up;
+  }
+}
+
 /** A session folder is the one whose children are `run-*`. */
 async function isSessionDir(dir: string): Promise<boolean> {
   try {
@@ -506,33 +524,54 @@ async function isSessionDir(dir: string): Promise<boolean> {
  */
 export async function accountOf(path: string, consent: Consent): Promise<Account> {
   const root = path.replace(/\/+$/, "") || "/";
-  if (await isRunDir(root)) {
-    const run = await accountOfRun(root, root, consent);
-    return { root, runs: [run], summary: summarize(run.segments) };
-  }
-  if (await isSessionDir(root)) {
-    const runs: RunAccount[] = [];
-    for await (const e of Deno.readDir(root)) {
-      if (e.isDirectory && e.name.startsWith("run-")) {
-        runs.push(await accountOfRun(join(root, e.name), root, consent));
-      }
-    }
-    runs.sort((a, b) => (a.run < b.run ? -1 : 1));
-    return { root, runs, summary: summarize(runs.flatMap((r) => r.segments)) };
-  }
   const runs: RunAccount[] = [];
+  for (const run of await runFoldersOf(root)) {
+    runs.push(await accountOfRun(run, root, consent));
+  }
+  runs.sort((a, b) => (a.run < b.run ? -1 : 1));
+  return { root, runs, summary: summarize(runs.flatMap((r) => r.segments)) };
+}
+
+/**
+ * EVERY SEGMENT UNDER A PATH, WITHOUT READING ONE — the same dispatch `accountOf` uses, so "what is a
+ * segment here" has ONE answer whether a caller wants the bytes or only the inventory.
+ *
+ * It exists for the uploader, which captures ONE segment at a time, and for a caller that may not send
+ * anything at all (`no-consent`) and must not pay to READ every trace first. Each ref carries its run
+ * FOLDER, which is what an object key is built from, and `accountOf`'s run-relative names are computed from
+ * the same folders by the same rule.
+ */
+export async function segmentRefsOf(path: string): Promise<SegmentRef[]> {
+  const root = path.replace(/\/+$/, "") || "/";
+  const out: SegmentRef[] = [];
+  for (const run of await runFoldersOf(root)) out.push(...await segmentsOfRun(run));
+  return out;
+}
+
+/**
+ * THE RUN FOLDERS UNDER A PATH: the path ITSELF when it is a run, its `run-*` children when it is a
+ * session, and those of every session under it when it is a whole sessions root. One reading of "a path
+ * argument may be any of the three", shared by `accountOf` and `segmentRefsOf` so the two cannot come to
+ * disagree about which runs a path contains.
+ */
+async function runFoldersOf(root: string): Promise<string[]> {
+  if (await isRunDir(root)) return [root];
+  const out: string[] = [];
+  if (await isSessionDir(root)) {
+    for await (const e of Deno.readDir(root)) {
+      if (e.isDirectory && e.name.startsWith("run-")) out.push(join(root, e.name));
+    }
+    return out.sort();
+  }
   for await (const e of Deno.readDir(root)) {
     if (!e.isDirectory) continue;
     const session = join(root, e.name);
     if (!(await isSessionDir(session))) continue;
     for await (const r of Deno.readDir(session)) {
-      if (r.isDirectory && r.name.startsWith("run-")) {
-        runs.push(await accountOfRun(join(session, r.name), root, consent));
-      }
+      if (r.isDirectory && r.name.startsWith("run-")) out.push(join(session, r.name));
     }
   }
-  runs.sort((a, b) => (a.run < b.run ? -1 : 1));
-  return { root, runs, summary: summarize(runs.flatMap((r) => r.segments)) };
+  return out.sort();
 }
 
 export interface Verified {
