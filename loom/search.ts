@@ -8,9 +8,11 @@
 // rather than to declare it. `context: n` brings the neighbouring lines back as further hit entries in the same
 // list, so a hit block is exactly what `read` prints for those lines, and a hit's `text` is the line AS `read`
 // renders it (indentation kept; only a line past LINE_CAP is cut, and the cut is marked). ONE ranking stays, of
-// library ENTRIES (`rankEntries` below), because the prompt's first instruction leans on it. The file-level
-// BM25 a word array used to rank files by is GONE, with the reorder it caused: it was the only reason the
-// order was ever unpredictable (measured: one word in one file came back 474, 772, 1).
+// library ENTRIES (`rankEntries` below), because the prompt's first instruction leans on it — ranked on the
+// query KIND the line half read the same query with: a literal string matches entries as the literal it is, and
+// only an array of WORDS is tokenized. The file-level BM25 a word array used to rank files by is GONE, with the
+// reorder it caused: it was the only reason the order was ever unpredictable (measured: one word in one file
+// came back 474, 772, 1).
 //
 // Decisions it carries (Xiaohu, 2026-09-27/28/29): `in` takes PATHS only and defaults to the workdir — no
 // keyword: this agent's library roots are the value `loom.libraries`, passed like any array of paths
@@ -356,16 +358,44 @@ function entryOf(p: string, text: string): Doc | undefined {
     body: text,
   };
 }
-/** BM25 (k1 1.2, b 0.75) over name + description + headings (counted 3x, the boost) plus the body. */
+/**
+ * How many times `needle` occurs in `hay`, non-overlapping: each scan resumes past the hit it just counted. An
+ * EMPTY needle occurs nowhere to be counted — `indexOf("")` answers 0 at every offset and would never advance.
+ */
+function occurrences(hay: string, needle: string): number {
+  if (!needle) return 0;
+  let n = 0;
+  for (let at = hay.indexOf(needle); at !== -1; at = hay.indexOf(needle, at + needle.length)) n++;
+  return n;
+}
+
+/**
+ * The entry ranking, dispatched on the SAME three query kinds as the line matcher above, so ONE query answers
+ * ONE question in both halves of a result. A RegExp and a literal string are matched AS WRITTEN — how often the
+ * query itself occurs, name + description + headings counted 3x (the boost the RegExp branch always had) — and
+ * only an array of WORDS is tokenized by `tokens()` and scored by BM25 (k1 1.2, b 0.75) over that same head
+ * (3x) plus the body. Tokenizing a literal too is how `search("no-such-word-xyzzy")` came back with 0 hit lines
+ * and 131 ranked entries whose only connection to the query was the words 'such' and 'word': the two halves
+ * answered different questions and nothing in the object said so (card t20261019-074316-e80c).
+ */
 function rankEntries(docs: Doc[], q: string | string[] | RegExp): { doc: Doc; score: number }[] {
-  if (q instanceof RegExp) {
-    const g = new RegExp(q.source, q.flags.replace(/[gy]/g, "") + "g");
-    return docs.map((doc) => ({
-      doc,
-      score: 3 * (doc.head.match(g)?.length ?? 0) + (doc.body.match(g)?.length ?? 0),
-    })).filter((r) => r.score > 0).sort((a, b) => b.score - a.score);
+  if (q instanceof RegExp || typeof q === "string") {
+    let scoreOf: (doc: Doc) => number;
+    if (q instanceof RegExp) {
+      const g = new RegExp(q.source, q.flags.replace(/[gy]/g, "") + "g");
+      scoreOf = (doc) => 3 * (doc.head.match(g)?.length ?? 0) + (doc.body.match(g)?.length ?? 0);
+    } else {
+      // Smart case, exactly as `matcher` reads the same string: case-insensitive unless it has a capital.
+      const cs = /[A-Z]/.test(q);
+      const needle = cs ? q : q.toLowerCase();
+      const hay = (s: string) => cs ? s : s.toLowerCase();
+      scoreOf = (doc) =>
+        3 * occurrences(hay(doc.head), needle) + occurrences(hay(doc.body), needle);
+    }
+    return docs.map((doc) => ({ doc, score: scoreOf(doc) }))
+      .filter((r) => r.score > 0).sort((a, b) => b.score - a.score);
   }
-  const words = [...new Set(tokens(Array.isArray(q) ? q.join(" ") : q))];
+  const words = [...new Set(tokens(q.join(" ")))];
   const toks = docs.map((d) => {
     const h = tokens(d.head);
     return [...h, ...h, ...h, ...tokens(d.body)];
@@ -374,7 +404,6 @@ function rankEntries(docs: Doc[], q: string | string[] | RegExp): { doc: Doc; sc
   const df = new Map<string, number>();
   for (const t of toks) for (const w of new Set(t)) df.set(w, (df.get(w) ?? 0) + 1);
   const N = docs.length;
-  const lit = typeof q === "string" ? (/[A-Z]/.test(q) ? q : q.toLowerCase()) : undefined;
   return docs.map((doc, i) => {
     const tf = new Map<string, number>();
     for (const w of toks[i]) tf.set(w, (tf.get(w) ?? 0) + 1);
@@ -385,11 +414,6 @@ function rankEntries(docs: Doc[], q: string | string[] | RegExp): { doc: Doc; sc
       const n = df.get(w) ?? 0;
       const idf = Math.log(1 + (N - n + 0.5) / (n + 0.5));
       score += idf * (f * 2.2) / (f + 1.2 * (1 - 0.75 + 0.75 * toks[i].length / avg));
-    }
-    // A literal string that occurs verbatim is the strongest evidence there is.
-    if (lit) {
-      const hay = /[A-Z]/.test(lit) ? doc.body : doc.body.toLowerCase();
-      if (hay.includes(lit)) score += 5;
     }
     return { doc, score };
   }).filter((r) => r.score > 0).sort((a, b) => b.score - a.score);
@@ -710,20 +734,24 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
       res.shown = { files: res.files.length, hits: hitLines };
 
       // Entries — the ONE ranking this verb keeps, and the one the prompt's first instruction leans on:
-      // present only when the searched paths held entry files at all.
-      if (docs.length && rankEntries(docs, q).length) {
+      // present only when the searched paths held entry files at all, and ranked from the query the LINE half
+      // read (see `rankEntries`), so the entries and the totals answer the same question. Ranked ONCE: it used
+      // to be computed twice and only the second result used.
+      if (docs.length) {
         docs.sort((a, b) => (a.path < b.path ? -1 : 1)); // ties rank the same whatever the read order
         const ranked = rankEntries(docs, q);
-        const top = ranked.slice(0, maxEntries);
-        res.entries = top.map(({ doc, score }) => ({
-          name: doc.name,
-          description: doc.description,
-          path: shownPath(doc.path, dir),
-          score: Math.round(score * 100) / 100,
-        }));
-        res.total.entries = ranked.length;
-        res.shown.entries = top.length;
-        if (ranked.length > top.length) res.truncated = true;
+        if (ranked.length) {
+          const top = ranked.slice(0, maxEntries);
+          res.entries = top.map(({ doc, score }) => ({
+            name: doc.name,
+            description: doc.description,
+            path: shownPath(doc.path, dir),
+            score: Math.round(score * 100) / 100,
+          }));
+          res.total.entries = ranked.length;
+          res.shown.entries = top.length;
+          if (ranked.length > top.length) res.truncated = true;
+        }
       }
       if (
         typeof q === "string" && res.total.matches === 0 && !res.total.entries &&

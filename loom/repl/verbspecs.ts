@@ -183,7 +183,7 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
     "search",
     z.object({
       pattern: z.any().optional().describe(
-        "a string = a LITERAL (smart-case: case-insensitive unless it has a capital); an array of strings = ANY of these words; a RegExp literal = a pattern (no escaping to get wrong). OMIT it to LIST — `search({ in, depth, files })`, the options object alone: entries (SKILL.md/MEMORY.md with front matter) as { name, description, path } in path order, every other file as a path.",
+        "a string = a LITERAL (smart-case: case-insensitive unless it has a capital); an array of strings = ANY of these words — the only kind TOKENIZED for the entry ranking, so a literal string ranks entries as the literal it is; a RegExp literal = a pattern (no escaping to get wrong). OMIT it to LIST — `search({ in, depth, files })`, the options object alone: entries (SKILL.md/MEMORY.md with front matter) as { name, description, path } in path order, every other file as a path.",
       ),
       in: z.any().optional().describe(
         "a PATH or an array of paths — a tree, a folder, or ONE FILE; default the workdir. Every string is a path (no keywords). `loom.libraries` holds YOUR library roots, the ones your prompt lists — `search(words, { in: loom.libraries })`; only what read() may read. A path that does not exist is reported in `missing` while another does; all missing throws.",
