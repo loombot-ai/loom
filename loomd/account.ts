@@ -347,21 +347,19 @@ export async function writeLease(lease: string, deps: AccountDeps): Promise<void
 }
 
 /**
- * THE LEASE THIS MACHINE DIALS ON, FOR THE ACTIVE STACK. Two places, in this order:
+ * THE LEASE THIS MACHINE DIALS ON: ONE FILE, AND IT IS THE WORKDIR'S - `<scope>/.loom/lease.json`
+ * (`leasePathOf`), the path `writeLease` writes and `forgetAccount` deletes. A caller that names no workdir
+ * has no lease, which is the honest answer.
  *
- * 1. `~/.loom/accounts/<stack>.lease.json` - this stack's own file, and what a renewal writes.
- * 2. THE LEGACY SLOT, `config.relay.lease`, honored ONLY while it can be this stack's:
- *    - a legacy `~/.loom/account.json` that names this origin, which is the state a machine is in between the
- *      upgrade and its next sign-in (the pair migrated together, and this half is read-only), or
- *    - a machine with NO credential for ANY OTHER origin, where a person issued a lease by hand
- *      (`relay/lease_issue.ts`) and pasted it into the config. That machine has one lease and no second stack
- *      to share it with.
+ * THE FILE CARRIES ITS STACK (`{ origin, lease }`), and a lease whose `origin` is not the caller's is not
+ * read (`readLeaseFile` below) - so a dev loomd on a machine whose prod session sits in the config does not
+ * dial on prod's lease.
  *
- * A machine holding a credential for ANOTHER origin gets null here, which is the case this storage exists for:
- * a dev loomd on a machine whose prod session sits in the legacy slot must not dial on prod's lease.
- *
- * IT IS NEVER WRITTEN FROM HERE. A renewal writes the stack's own file, so the legacy slot is read-only - and
- * that is why a dev renewal leaves a prod lease byte-identical.
+ * THE MACHINE-LEVEL CARRIERS ARE GONE, and they are named here only so that a reader does not go looking:
+ * this function used to fall back, in order, to the stack's own file under `~/.loom/accounts` and to the
+ * legacy `config.relay.lease` slot, and neither is read, moved or written any more (2026-10-18, card
+ * t20261018-201256-0912). This paragraph described them as slots 1 and 2 until 2026-10-19, three lines above
+ * the code that says they are not read.
  */
 export async function readLease(deps: AccountDeps): Promise<string | null> {
   // ONE FILE, AND IT IS THE WORKDIR'S. The machine-level carriers this used to fall back to (the stack's file

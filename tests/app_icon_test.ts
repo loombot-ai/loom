@@ -1,7 +1,7 @@
 /**
  * ONE ICON BUTTON, DEFINED ONCE — the palette's lesson applied to a piece of chrome.
  *
- * `loomd/theme.ts` exists because the palette was copied four times and one copy disagreed, so a shipped
+ * `shared/theme.ts` exists because the palette was copied four times and one copy disagreed, so a shipped
  * app drew a dark viewer inside a light loomd. The icon button then did the same thing more quietly: two
  * shipped app pages each carried their own 40 x 40 / 20 px / stroked-glyph rules, and a third copy was
  * written by hand before anyone looked (2026-10-09). Nothing about that fails a test -- the pages simply
@@ -58,7 +58,7 @@ Deno.test("theme: no app page carries its own copy of the icon button", async ()
     // them, which IS a page's own layout) does not match, deliberately: only the button's geometry is shared.
     assert(
       !/\.icon\s*\{/.test(page),
-      name + " defines its own .icon rule; that belongs in loomd/theme.ts",
+      name + " defines its own .icon rule; that belongs in shared/theme.ts",
     );
     assert(!/button\.icon/.test(page), name + " defines its own button.icon rule");
     assert(
@@ -155,7 +155,7 @@ Deno.test("theme: no app page spaces its own icon strip", async () => {
     bad,
     [],
     "an app page wrote its own gap or margin on the icon strip. The space between two icon buttons is ONE " +
-      "value, --icon-gap, spent by .loom-icons in loomd/theme.ts, and that is what stops the two pages " +
+      "value, --icon-gap, spent by .loom-icons in shared/theme.ts, and that is what stops the two pages " +
       "drifting apart a pixel at a time: this exact pair of declarations (0.75rem in the board, 0.4rem in " +
       "the viewer) was reported from the two pages side by side on 2026-10-09, four months after the button's " +
       "own radius had been collected from the same two pages. Alignment stays a page's own (margin: auto " +

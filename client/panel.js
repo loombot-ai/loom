@@ -782,7 +782,7 @@ async function panelModelSave(spec) {
  * the sheet out of the trigger column (hung from the LEFT edge of its trigger, or clipped so that its corner
  * never reaches one) removes the ambiguity rather than resolving it at press time. Note that the answer is
  * NOT to paint the row's trigger above the sheet: web_test.ts pins the absence of a stacking order on this
- * page, and the note in web_panel_css.ts records that the row on top was tried and photographed looking
+ * page, and the note in shared/web_panel_css.ts records that the row on top was tried and photographed looking
  * wrong. Until the sheet moves, this decides it as the press arrives, against boxes measured at that moment
  * rather than cached.
  */
@@ -2535,8 +2535,9 @@ function provLoad() {
     // page asked the machine for `GET /apis/provider` as soon as a worker carried it, because a root-absolute
     // /apis/provider is the RELAY's 404 until then (`Xiaohu, 2026-10-15`; the control said 'add model' on a
     // machine that HAS a model, and nothing ever asked). That page is RETIRED (2026-10-17): the edge serves a
-    // document of its own (`loom-hq/apps/loom-relay/remote.ts` `CLIENT_PAGE_PATH`) and `whenCarried` is a no-op in
-    // `client/remote.local.js`, the only half left. The call below stays because it is the one place a
+    // document of its own (`loom-hq/apps/loom-relay/remote.ts` `CLIENT_PAGE_PATH`) and `whenCarried` is a no-op
+    // in the LOCAL platform (`client/platform.js`; the file it replaced, `client/remote.local.js`, went on
+    // 2026-10-17). The call below stays because it is the one place a
     // carried page refreshed itself, and it is the shape the code has to keep if one ever is again.
     whenCarried(provRefresh);
     return;
@@ -3486,14 +3487,16 @@ export var atBottom = true;
 // **THE READER'S PLACE IS READ FROM THE WINDOW THAT SCROLLS, AND IT IS NOT ALWAYS THIS ONE.** Served by
 // loomd directly, this page IS the tab's document: the reader scrolls this window, and scrollY, innerHeight
 // and scrollTo mean exactly what they look like. Through the relay the shell serves THE SAME PAGE as a
-// same-origin FRAME (relay/peer/main.ts), and the scroll is the PARENT's: in a frame nothing inside it ever
+// same-origin FRAME (the retired shell, `relay/peer/main.ts`, deleted 2026-10-19), and the scroll is the
+// PARENT's: in a frame nothing inside it ever
 // scrolls, so its own scroll event never comes, its innerHeight is the whole frame rather than the window
 // the reader is looking through, and scrollTo here moves nobody. Ask that frame where the reader is and the
 // answer is a reading of a document with nothing to scroll -- TRUE wherever they are standing -- so atBottom
 // never leaves its initial true and every new message takes a reader who was up to the live edge.
 //
 // **THE QUESTION IS WHICH WINDOW SCROLLS, AND THE ANSWER IS NOT SIMPLY "THE PARENT".** The relay puts this
-// page in a frame AS TALL AS THE WINDOW (relay/peer/main.ts), and a page in THAT frame scrolls ITSELF: its
+// page in a frame AS TALL AS THE WINDOW (the retired shell, `relay/peer/main.ts`), and a page in THAT frame
+// scrolls ITSELF: its
 // own scrollY, innerHeight and scrollTo mean exactly what they mean when loomd serves it directly, which is
 // also the no-frame branch below (and the direct path, where frameElement is null).
 //
@@ -3533,14 +3536,15 @@ export function readerScrollTo(y) {
 //
 //   (a) THE BROWSER LOADED IT AGAIN -- a refresh, a reload of a tab that was in the background, a
 //       navigation. The reader ARRIVES, and the newest message is what they came back for.
-//   (b) THE RELAY SHELL WROTE IT OVER THE PAGE ALREADY ON SCREEN (document.open(), relay/peer/main.ts).
+//   (b) THE RELAY SHELL WROTE IT OVER THE PAGE ALREADY ON SCREEN (document.open(); `relay/peer/main.ts`, the
+//       shell that did it, was deleted 2026-10-19, so nothing writes this page over itself now).
 //       The reader NEVER LEFT: the window is the same window, they are mid-history, and taking them to the
 //       live edge is the yank this note was added for (2026-10-09).
 //
 // sessionStorage cannot tell those apart -- the note is the same either way -- so it is only half of the
 // answer, and the shell supplies the other half: it marks every document it writes with the ordinal of that
-// write in ITS OWN life (relay/peer/main.ts, document.body.dataset.relayWrites), and a human refresh reloads
-// the shell too, whose first write is 1.
+// write in ITS OWN life (`relay/peer/main.ts`, deleted 2026-10-19, wrote `document.body.dataset.relayWrites`),
+// and a human refresh reloads the shell too, whose first write is 1.
 //
 // WHAT WENT WRONG UNTIL 2026-10-10, both measured in real headless Chrome at 390x844 on this page's bytes:
 //

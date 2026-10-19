@@ -64,7 +64,7 @@ const workspacePath = (url: string): boolean =>
 
 /**
  * WHAT HOVERS OVER A MARKDOWN LINK, and it is on the page on purpose: the way OUT of this frame is loomd's
- * own ↗ ("Open in Tab", `#appopen` in loomd/web_page_html.ts), which loads the app at its own URL in a
+ * own ↗ ("Open in Tab", `#appopen` in shared/web_page_html.ts), which loads the app at its own URL in a
  * REAL tab where a link is an ordinary link. It is written on the link and not only in the refusal,
  * because a refusal arrives after the click, which is too late to have read it.
  *

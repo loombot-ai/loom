@@ -607,7 +607,7 @@ ${THEME_CSS}
 /* THIS SHEET IS loomd's THIRD PAGE SHEET, AND IT IS NOT THE SHELL'S (2026-10-09). web_test.ts's spacing
    guard reads SHELL_CSS and PANEL_CSS and NAMES them; this one is out of its scope deliberately, not by
    oversight, and the reason is structural: the scale is declared in the SHELL sheet's own :root
-   (web_shell_css.ts, --sp-1..5), while THEME_CSS - the only sheet interpolated above - publishes colours
+   (shared/web_shell_css.ts, --sp-1..5), while THEME_CSS - the only sheet interpolated above - publishes colours
    and three letter sizes and no --sp-*. So this page cannot spend a step of the scale without moving the
    scale out of the shell sheet, which is a decision about where the rhythm is PUBLISHED (THEME_CSS is also
    served at /theme.css, to apps) - not a sweep of this file. Nothing below is checked by any test, so the
@@ -625,7 +625,7 @@ p.hint { color:var(--dim); margin:0 0 18px }
    instruction is true either way - it is just not THIS device's next move - so it waits for the answer.
    [hidden] HAS TO BE RESTATED FOR #row, and not for #ask: .row is display:flex, and an AUTHOR display rule
    outranks the user agent's own [hidden] { display:none } whatever the specificity, so the attribute alone was
-   a dead switch and the box painted anyway (the same trap as #provform, web_panel_css.ts). */
+   a dead switch and the box painted anyway (the same trap as #provform, shared/web_panel_css.ts). */
 #ask[hidden], #row[hidden] { display:none }
 /* min-width:0 IS LOAD-BEARING, and this is the phone fix (Xiaohu, 2026-10-05). A flex item is
    min-width:auto, and an <input> with no size attribute has a ~20-character intrinsic minimum: 409px at

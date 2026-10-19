@@ -8,7 +8,7 @@
  *
  * WHY IT IS A MODEL AND NOT A GREP: a rule may be silent (`font: inherit`), an ancestor may be the only
  * place a size is named, a form control nothing sizes keeps the browser's own ~13.33px, and a page can
- * SPEND a name it does not carry (`var(--fs-body)`, defined in loomd/theme.ts, which is what the pages
+ * SPEND a name it does not carry (`var(--fs-body)`, defined in shared/theme.ts, which is what the pages
  * link). The value is resolved out of THEME_CSS, and what an entry ends up at is computed from the
  * page's own <style> and the cascade this file models -- never by matching a string in the source.
  *

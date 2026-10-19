@@ -3,8 +3,8 @@
  * t20261009-222533-ac85).
  *
  * The viewer's reading body -- view mode's rendered markdown, the `.md` block -- is what a person READS on
- * that page. The shell's own conversation text is the SAME ROLE, and loomd/web_shell_css.ts sizes it with
- * `body { font-size: var(--fs-body) }`: 16px, loomd/theme.ts, the audited tier for 'what you read and TYPE'.
+ * that page. The shell's own conversation text is the SAME ROLE, and shared/web_shell_css.ts sizes it with
+ * `body { font-size: var(--fs-body) }`: 16px, shared/theme.ts, the audited tier for 'what you read and TYPE'.
  * The viewer's prose carried its own 15px instead, one pixel under the conversation it is read next to.
  * Measured in real Chrome, 1400x900 and 390x844, page and shell in ONE run, before and after -- the rig is
  * ~/.loom/library/measuring-an-app-pages-layout-in-chrome, whose fontprobe.js reads the VIEWER IN VIEW MODE.
@@ -55,8 +55,8 @@ Deno.test("the viewer's reading body is the theme's --fs-body, and spends the na
   assertEquals(
     vars["fs-body"],
     16,
-    "--fs-body is the tier the shell's conversation text is already on (loomd/web_shell_css.ts) and the " +
-      "one the iOS rule needs. The value lives in loomd/theme.ts; a page spends the NAME",
+    "--fs-body is the tier the shell's conversation text is already on (shared/web_shell_css.ts) and the " +
+      "one the iOS rule needs. The value lives in shared/theme.ts; a page spends the NAME",
   );
   const page = await Deno.readTextFile(VIEWER);
   assertStringIncludes(
@@ -93,6 +93,6 @@ Deno.test("the viewer's reading body is the theme's --fs-body, and spends the na
   assert(
     r.said.includes("var(--fs-body)"),
     "the reading body's size is written in the page instead of spent from the theme: it must be " +
-      "var(--fs-body), so the value keeps living in loomd/theme.ts. " + where,
+      "var(--fs-body), so the value keeps living in shared/theme.ts. " + where,
   );
 });

@@ -1,6 +1,6 @@
 /**
  * THE HEAD EXISTS ONCE. `loomd` serves four kinds of page - the welcome/home page, the settings page, the
- * session page (`web_page_html.ts` PAGE) and the door's pairing page (`auth.ts`) - and until 2026-10-16
+ * session page (`shared/web_page_html.ts` PAGE) and the door's pairing page (`auth.ts`) - and until 2026-10-16
  * three of them built the head as a byte-identical copy and the fourth (`auth.ts`) had drifted: no `lang`,
  * and no `interactive-widget=resizes-content`, so the pairing page was the one page whose input bar the
  * phone keyboard could push off the screen.

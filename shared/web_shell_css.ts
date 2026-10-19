@@ -41,7 +41,7 @@ import { PANEL_CSS } from "../shared/web_panel_css.ts";
  */
 export const SHELL_CSS = String.raw`
 ${THEME_CSS}
-/* THREE SIZES, AND THEY ARE NAMED IN THIS FILE'S OWN PALETTE (loomd/theme.ts: --fs-body, --fs-ui, --fs-meta).
+/* THREE SIZES, AND THEY ARE NAMED IN THIS FILE'S OWN PALETTE (shared/theme.ts: --fs-body, --fs-ui, --fs-meta).
    Audited 2026-10-01, when the sheet had EIGHT (17/16/15/14/13/12/11/10) and a reviewer could not tell a
    decision from a leftover: one size was a chip's multiply sign, one was the workspace name on a phone only.
    Every declaration in this file and in web_panel_css.ts names one of the three, and web_test.ts fails if a

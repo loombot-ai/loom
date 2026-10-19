@@ -1,7 +1,7 @@
 // WHAT A PAGE'S SCRIPT AND STYLE ARE WHEN THEY LEAVE loomd: minified files, built ahead of time, and either
 // inside the document or separate from it.
 //
-// The pages are authored as TypeScript modules that return strings (`web_page_html.ts`, `home_page.ts`,
+// The pages are authored as TypeScript modules that return strings (`shared/web_page_html.ts`, `home_page.ts`,
 // `settings_page.ts`), and as authored they are 355 KB for a session page, a third of it comments. A phone
 // does not need the prose. `tools/page_build.ts` runs the script and the style of each page through esbuild
 // and commits the result as `page_assets.json`; `tests/loomd_page_assets_test.ts` rebuilds it and fails when

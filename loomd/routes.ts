@@ -1265,7 +1265,7 @@ export function serveRegistry(
     // ABOVE THE COOKIE GUARD on purpose. A colour is not a secret (the connect page below is built from the
     // same string and is served to anyone who asks), it must arrive before first paint rather than after a
     // session is established, and a stylesheet that 401s would leave an app page looking broken in exactly
-    // the state where a person is least able to tell why. loomd/theme.ts has the rest of the argument.
+    // the state where a person is least able to tell why. shared/theme.ts has the rest of the argument.
     if (path === "/theme.css" && req.method === "GET") {
       return compressResponse(req, themeResponse());
     }

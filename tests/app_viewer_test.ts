@@ -942,7 +942,7 @@ Deno.test("app viewer: a text file too big to carry is TRUNCATED, and the page i
  * LINKS them. What is asserted here is the property, not the pixels — that there is exactly one palette in
  * the system, that the route carrying it is reachable the way a page reaches it, and that the names the app
  * spends are the names loomd defines. The last one is the one that earns its keep: rename a variable in
- * loomd/theme.ts and this fails, instead of every app quietly losing its colours.
+ * shared/theme.ts and this fails, instead of every app quietly losing its colours.
  *
  * THE STANDALONE TAB is covered by construction rather than by a second test: the href is ABSOLUTE and the
  * route sits above the cookie guard, so the same one line works for a page loomd frames and a page a human
@@ -1035,7 +1035,7 @@ Deno.test("app viewer: the page wears loomd's palette, published once and linked
       assertEquals(
         used.filter((v) => !THEME_VARS.includes(v)),
         [],
-        "every variable the app uses is one loomd publishes (loomd/theme.ts), so a rename there fails " +
+        "every variable the app uses is one loomd publishes (shared/theme.ts), so a rename there fails " +
           "HERE rather than un-theming every app: " + JSON.stringify(THEME_VARS),
       );
 

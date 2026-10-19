@@ -297,7 +297,7 @@ Deno.test("page assets: the daemon's markup has every element the authored page 
     });
     const authored = splitDocument(doc);
     // THE ACCOUNT BLOCK IS THE ONE THING THE SKETCH CANNOT KNOW: it states whether THIS MACHINE is
-    // signed in, which is a fact of the request (loomd/account_line.ts). So the ids are compared with the
+    // signed in, which is a fact of the request (shared/account_line.ts). So the ids are compared with the
     // account line held out, and then asserted to be PRESENT in what the daemon serves -- which is the
     // property this test is actually about: the daemon adds the request's own markup and LOSES nothing the
     // authored page had. (Before 2026-10-14 the line lived on the home page and the equality held only

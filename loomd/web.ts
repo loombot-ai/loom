@@ -23,7 +23,7 @@
 // **WHERE THE PIECES ARE.** This file is the page as a DOCUMENT — the markup, and which fragment goes
 // where — plus the public surface the rest of the repo imports. Everything else moved, one seam per file:
 //   `web_items.ts`       the server side: projectRich, welcomeItem, WebBlock, WebItem (re-exported here)
-//   `web_panel_css.ts`   PANEL_CSS, the workspace panel's style
+//   `shared/web_panel_css.ts`   PANEL_CSS, the workspace panel's style
 //   `client/panel.js`    the workspace panel's script AND the chrome every page needs (the list control,
 //                        the drawer, the scrim, Esc) -- so a page can load it alone: home_page does
 //   `client/conversation.js`  the conversation page's script: tabs, socket, render loop, composer

@@ -55,7 +55,7 @@
  * none, the already-fixed case. The phone half of that control went with the box it belonged to, and the
  * board's .rowtop is the one this file still carries (the `control` below).
  *
- * SO THESE OWE NO LINE, and that is a decision rather than an oversight. web_panel_css.ts's own words: a
+ * SO THESE OWE NO LINE, and that is a decision rather than an oversight. shared/web_panel_css.ts's own words: a
  * blanket [hidden] { display:none !important } would answer for every [hidden] on every page and HIDE the
  * next trap instead of making somebody look at it. What is asserted here instead is the property that MAKES
  * them safe -- no author display declaration reaches any of the four -- so the day one arrives this file goes

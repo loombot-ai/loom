@@ -344,7 +344,7 @@ export async function pages(): Promise<Page[]> {
       at: "/a/<id>",
       kind: "session" as PageKind,
       html: PAGE,
-      from: "loomd/web_page_html.ts own script",
+      from: "shared/web_page_html.ts own script",
     },
     {
       at: "/",

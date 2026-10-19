@@ -109,9 +109,9 @@ interface Answer {
  * page move to the ROOT of its own host, where there is no segment to read at all
  * (`https://relay.loombot.ai/?ticket=...`).
  *
- * THE LIVE CLIENT DOES NOT USE THIS. `client/remote.js` reads the device-scoped shape `/d/<device>/...` with
- * its own parser (`deviceInPath`) and treats that as a fallback too: what it really has is the credential,
- * plus the device it remembers from the last claim (`lastDevice`). This one answers the SUPERSEDED shell's old
+ * THE LIVE CLIENT DOES NOT USE THIS. The RELAY CLIENT holds its device in the credential the account signed
+ * (`credentialFrom` above), never in its address, and the one reader of the `/d/<device>/...` form is
+ * `relay/device_url.ts` `deviceInPath`. This one answers the SUPERSEDED shell's old
  * landing form (`/<device>`, whose one caller was `relay/peer/main.ts`, deleted 2026-10-19) and is kept so the
  * parser and its test go on saying what that address meant; reading a shape nothing is served at is not worth
  * teaching a second rule.
