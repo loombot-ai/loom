@@ -44,6 +44,12 @@ run's traces can be uploaded at all:
   restarted. Never clean `loom-run-*` by age.
 - The module header of `tmpdir.ts` was corrected on 2026-10-11 to say that a SESSION no longer uses it - if
   an older note says the run's scratch is under the OS temp root, that note is history.
+- **A full disk takes the run down, not one write.** `loom/append.ts` `appendWhole` is the ONE rule for
+  the two append-only JSONL files (`sessions.ts`'s conversation, `traces.ts`'s trace): remember the size,
+  truncate back on failure, and RETHROW - a reader never sees half a line. `Session.#close` rethrows a
+  trace failure AFTER the teardown, so a run left on a full disk still exits 1, for that reason and not
+  the conversation save. Deno 2 has NO `Deno.errors.NotEnoughSpace`: a real ENOSPC arrives as a plain
+  `Error` with `No space left on device (os error 28)`.
 
 ## A task run ends at the PARK, not at `--task-ttl`
 
@@ -60,6 +66,12 @@ wake the run. The three endings, and only the first is a success:
    alone. `--task-ttl 0` is REFUSED (`flags.ts`), not honoured as "no limit".
 3. **`Session.close()`** - the teardown in `main.ts`'s `finally`, unreachable until (1) or (2) resolves.
    That is why a wedged run shows a live repl child in `ps` rather than a stuck teardown.
+
+- **A slow Ctrl-D is not the tree coming down.** A real 3-hour session tears down in milliseconds (repls,
+  workers 4-35 ms each, an MCP server 2-3 ms). What a person meets is the DECLINE path - `cli/tui.tsx`
+  refuses Ctrl-D while a turn is in flight and says so (`finishing this turn — Ctrl-D again to quit now,
+  or Ctrl-C to interrupt it`), and a second one quits anyway - plus `QUIT_GRACE_MS` (5 s, `session.ts`,
+  door `LOOM_QUIT_GRACE_MS`).
 
 Reproduce a hung end in ~7 s rather than 126: at the CLI nothing shortens `REPL_MAX_WAIT_MS` (**120 s**)
 or `REPL_WAIT_MS` (**5 s**) (`repl.ts`), but **two execs in ONE turn** promotes the slow one at the first
@@ -138,8 +150,10 @@ afterwards. No test file calls `Deno.chdir` any more.
 - **A string query is a LITERAL** and `grepHint()` says so when it matches nothing (`|`, `.*`, `\d` in a
   string are the measured failure). Pass a `/RegExp/`, or pass the words as an ARRAY for the ranked
   multi-token query.
-- A stopped search must still return what it had - the 10 s budget ran out DURING THE WALK on a whole-tree
-  query and answered "after 0 files" with nothing.
+- **The walk and the match are STREAMED** - files are matched as the walk lists them, so a search that
+  hits its time budget returns what it found so far and says `searching N of M files … (the walk was not
+  finished)`. Measuring the prototype, which listed first and matched after, is what found this: on a
+  whole 437k-file tree the 10 s budget ran out DURING THE WALK and the answer was `after 0 files`.
 
 ## The library loader, and the three names that make a file an entry
 
@@ -268,9 +282,91 @@ suite, after a change of this kind:
   4096, judged by the worst of the paths checked) - a full disk otherwise fails 154 tests at once with one
   reason. `Deno.statfs` does not exist in Deno 2.9.7 and `timeout(1)` is not on macOS by default.
 
-**An agent's repl is ONE process with one environment** and `deno test --parallel` gives each test FILE its
-own isolate but not its own env, cwd, pid or filesystem - see `tests/AGENT.md` for that half and for the
-waiting rules. Two files that save and restore an env var in a `finally` are not synchronised.
+- **The verb surface a change reaches is only proved by a FRESH process.** A running loomd serves its
+  agents with the modules IT loaded at start, so a session started through a daemon that was already up -
+  including a sub-agent you spawn from your own repl - is measuring the code from before the edit. Where
+  the surface is on disk: `<run>/prompt/system-*.md` and `<run>/prompt/tools-*.json`, which are NOT under
+  `root/`, and the calls themselves are `tool_calls[].function` in `<run>/root/trace/trace.jsonl`.
+- **`mcp.ts` has two adjacent stages with two different sentences**: the handshake (spawn + `initialize`)
+  fails as `mcp server … did not respond within <n>ms` (loom's own), the `tools/list` step fails as the
+  SDK's `MCP error -32001: Request timed out`. One 600 ms seam over both made the same fixture red in two
+  different places under load and looked like a load flake.
+- **'No socket was opened' needs a PAIR of tests.** `Deno.test`'s `permissions` REPLACES the permission
+  set - `-A` does not save a `net: false` test unless read/write/env/sys/run are named - and `fetch` to a
+  blocked port fails by Deno's PORT POLICY before any permission check, so a green `--deny-net` run built
+  on it proves nothing. `Deno.connect` is the one that differs (`NotCapable` denied, `ConnectionRefused`
+  allowed), and the second test - the same path with the condition REMOVED - is what makes the first mean
+  anything.
+- **A surviving mutant may never have applied.** `src.replace(a, b)` returns the source UNCHANGED when
+  `a` is not there, so the all-green run then reads as evidence about the TEST; three such mutants on
+  `prune_runs.ts` were no-ops. Assert `src.includes(a)` before writing the mutant, and `deno check` it - a
+  mutant that does not compile is not evidence either.
+- **The AWS lane is live**: `tests/fixtures/fake_rejecting_providers.ts` installs `AWS_WALL` =
+  `http://127.0.0.1:1` as the suite's default bedrock endpoint. A module-level window lock is one per FILE
+  under `--parallel`, and a spawned child COPIES its parent's env, so a Bedrock request really can leave
+  for real AWS signed with the machine's own key. Give a provider its target as an ARGUMENT (`AwsTarget`).
+- **A fork already HAS the library, read AND write** (`worker/rollout.ts`'s init); the containment check
+  bounds its `workdir` and its `loomDir` (`<workdir>/.loom`, NOT `~/.loom`), so `--add-dir` is the wrong
+  answer to a grant a fork already has.
+- **`markdown/parse.js` is a deliberate SUBSET of CommonMark**, and `npm:commonmark@0.31.2` in the local
+  cache is a real oracle - run it in a FRESH process (a module already imported is cached for the
+  process's life) and `git checkout deno.lock` afterwards, because resolving it edits the lock.
+- **A comment that cites a path which no longer resolves teaches a reader nothing** - name the COMMIT
+  instead (`worker/worker.ts:214` is the idiom in this tree). Sweeping it on 2026-10-19 found 80 distinct
+  absent paths across 1,755 cited sites, and most had MOVED into the sibling repo `loom-hq` - which is why
+  a citation should say which tree it means (`loom-hq/apps/loom-relay/build.ts`).
+  **An agent's repl is ONE process with one environment** and `deno test --parallel` gives each test FILE its
+  own isolate but not its own env, cwd, pid or filesystem - see `tests/AGENT.md` for that half and for the
+  waiting rules. Two files that save and restore an env var in a `finally` are not synchronised.
+
+## The person's half: `shown/`, an app's environment, and the viewer vs the board
+
+- **`![alt](path)` in a reply is a SNAPSHOT into `shown/`** beside the conversation file (`loom/shown.ts`
+  `snapshotReply`, wired at `session.ts` `shownFor`), and the reply text is never rewritten. **NO SPACE
+  after `(`** - `markdown/parse.js` is stricter than CommonMark there, and the failure is SILENT (no node,
+  nothing logged, and the page draws the source). Out of scope, not an image BY ITS BYTES, over 10 MiB, or
+  over 16 images in one reply are each refused with a line in `shown.log`. `attach(path)` is the AGENT's
+  channel, not this one.
+- **An app's environment is assembled in ONE place** - `session.ts` `#mountServer`: `TMPDIR`
+  (`<runDir>/tmp`) always, `LOOM_APP_DATA_DIR` only when the mount declared `data`,
+  `LOOM_BRIDGE_URL`/`LOOM_BRIDGE_TOKEN` only for an owned mount, and `...s.env` LAST so an app that sets
+  its own still wins. `LOOM_APP_STATE_DIR` is GONE - per-run state is temp by definition and `TMPDIR`
+  already says where temp is. **Anything the harness must set before the child exists can only be
+  declared at the MOUNT** (a registration arrives long after the process was spawned with the environment
+  it reads), and the mount name IS the app name: `app_mcp.ts` may spell its own `--app`, and nothing checks
+  the two agree.
+- **A server-rendered field in an app page is ONE path**: the frame carries the raw text AND the rendering,
+  the page injects in ONE place, and the renderer is the SHARED one (`loom/library/file-viewer/render.ts`
+  over `loom/markdown/parse.js`) - never a copy. Its HTML is safe to inject because every text node is
+  escaped and a link is drawn WITHOUT an `href`. A fake DOM with no `innerHTML` setter makes such a test
+  PASS while the page draws nothing.
+- **The viewer is for a FILE; the board is where a CARD lives**, and picking the wrong one is the mistake
+  the library entry exists for. The viewer reads the file ONCE at `show` and does NOT watch the filesystem,
+  so a file edited after a `show` needs another `show`. A tab label is capped at `MAX_APP_TITLE` = **64**
+  (`loomd/apps.ts`) and loomd REFUSES rather than cuts; an app exists only while its MCP server runs, so a
+  loomd restart takes the tab strip with it. The board's `DEFAULT_DIR` is **`./tasks`**
+  (`loom/library/task-board/tasks.ts:75`), not `./board`, and any `--board` is relative to the CHILD's cwd.
+
+## The two nets that reclaim a process a run spawned
+
+- **The tree walk at the kill site** covers everything that gets to RUN an instruction: `Proc.kill()`
+  (`repl/proc.ts`, from `Repl.close()`) collects `descendants(child.pid)` BEFORE its SIGKILL, and
+  `ShellWorker.dispose()` does the same for a shell worker. A `repl_stop`, an evicted child and a clean
+  quit are all covered there.
+- **The spawn record** covers everything that runs NO code: a SIGKILL, a crash, a `kill -9` on the
+  harness. `spawns.ts` `recordSpawn(pid, {workdir, marker})` appends to `~/.loom/state/spawns/<owner>.pids`,
+  and the next loom start's `doctor.ts` `sweepDeadRuns` kills a finding whose owner is gone AND whose own
+  command line still contains the marker. Neither net replaces the other.
+- **The writer is the REPL CHILD**, so that directory is in its `--allow-write` list (only when `allowSh`
+  is on), and `recordSpawn` swallows every error - a missing grant is invisible.
+- **The marker must be a SUBSTRING of what `ps` shows.** For `sh -c <cmd>` that is a run of the command
+  with NO newline, so `spawnMarker` (`repl/js_repl.ts:1005` - it lives there, NOT in `spawns.ts`) takes the
+  first non-empty line, trimmed, at most 80 chars. An EMPTY marker matches every process and must never be
+  recorded.
+- Stale records are pruned by the WRITER on every spawn, and `pruneSpawnFile` does the same on the sweep's
+  side. `loom/doctor.ts:199` re-exports the whole spawns surface, and the only production writer is
+  `tests/spawned.ts` - the startup sweep is the half that earns its keep, so do not move the writer out of
+  production without deciding whether loom's startup should sweep up after the test suite at all.
 
 ## Refuted, and left where they are
 
