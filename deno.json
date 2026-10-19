@@ -11,6 +11,8 @@
     "check": "deno fmt --check && deno lint && deno check relay/peer/main.ts && deno task test",
     "disk": "deno run -A tools/disk_gate.ts",
     "audit:lists": "deno run -A tools/list_audit.ts",
+    "traces:segments": "deno run -A tools/trace_segments.ts",
+    "traces:audit": "deno run -A tools/trace_segments.ts",
     "library:inventory": "deno run -A tools/library_inventory.ts",
     "library:plan": "deno run -A tools/library_plan.ts",
     "library:tree": "deno run -A tools/library_tree.ts",

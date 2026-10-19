@@ -165,9 +165,14 @@ export function traceDirOf(agentDir: string): string {
   return dir;
 }
 
+/** The run's shared prompt folder, under every run. ONE declaration: `promptDirOf` creates it
+ * and a reader that must NOT create it (an audit, a doctor) joins this name.
+ */
+export const PROMPT_DIR = "prompt";
+
 /** <run>/prompt/, created — shared by every agent in the run, keyed by content. */
 export function promptDirOf(run: string): string {
-  const dir = join(run, "prompt");
+  const dir = join(run, PROMPT_DIR);
   Deno.mkdirSync(dir, { recursive: true });
   return dir;
 }
