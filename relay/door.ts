@@ -421,7 +421,7 @@ export class StreamDoor implements SessionHandler {
  * request arrives down the relay link and this module dials loopback and speaks HTTP to the SAME port, from
  * the SAME peer address, with the same headers. Nothing in the request says which of the two it was - and
  * the relay adds no proxy header, because a relayed request never touches a proxy: it is a client of this
- * server. Yet the relay's edge has ALREADY decided something about it (`relay/worker/index.ts`): its own
+ * server. Yet the relay's edge has ALREADY decided something about it (`loom-hq/apps/loom-relay/index.ts`): its own
  * path is the machine and EVERY other path is a phone's, admitted only with an account-signed client lease
  * for this device.
  *

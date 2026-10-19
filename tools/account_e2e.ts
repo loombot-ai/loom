@@ -1,5 +1,5 @@
 /**
- * THE HAND-RUN RIG FOR THE ACCOUNT JOIN - not in the gate, like `relay/worker/dev_check.ts`, because it starts
+ * THE HAND-RUN RIG FOR THE ACCOUNT JOIN - not in the gate, like `loom-hq/apps/loom-relay/tools/dev_stack.ts`, because it starts
  * a real `wrangler dev` and waits for a port. The app it starts is the LIVE one, `loom-hq/apps/loom-account`:
  * the standalone `loombot-ai/account` checkout was this app's first home and is superseded (it has no
  * `clients.ts`, and its own README says nothing was ever deployed from it).

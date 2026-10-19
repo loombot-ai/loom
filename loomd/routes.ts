@@ -523,7 +523,7 @@ function seeOther(location: string): Response {
  * THE CLIENT'S OWN SOCKET: ONE PATH AT TWO LAYERS, AND A TEST PINS THE TWO TOGETHER.
  *
  * The RELAY CLIENT dials it at the RELAY's name, where the relay admits it on a client lease
- * (`relay/worker/routing.ts` `CLIENT_SOCKET_PATH`), and this is the path the client asks LOOMD for once it is
+ * (`loom-hq/apps/loom-relay/routing.ts` `CLIENT_SOCKET_PATH`), and this is the path the client asks LOOMD for once it is
  * inside the tunnel. A relay that admitted one path and a machine that answered another would be a 404 in a
  * place nobody looks, so `tests/loomd_client_socket_test.ts` asserts the two constants are the same string.
  */
@@ -1424,7 +1424,7 @@ export function serveRegistry(
     // channel's nowhere else.
     //
     // ITS OWN ADMISSION, AND IT IS THE ONE THIS SERVER CAN MAKE. The client's LEASE was compared at the
-    // RELAY's edge before anything came down this machine's link (`relay/worker/index.ts` `clientSocket`),
+    // RELAY's edge before anything came down this machine's link (`loom-hq/apps/loom-relay/index.ts` `clientSocket`),
     // and the fact that it was is the door's mark, which only that door can write (`auth.ts` `viaRelay`,
     // `relay/door.ts` `TunnelStamp`). THIS SERVER CANNOT COMPARE A LEASE ITSELF and does not pretend to: the
     // key that verifies one is the relay's own deploy secret, not a file here. So the credential that opens

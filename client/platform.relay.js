@@ -271,7 +271,7 @@ export const capabilities = {
 /**
  * THE TUNNEL, STARTED ONCE. The transport is driven by its caller, so a page that never ticks is a page whose
  * heartbeat, idle timeout and reconnect never happen - hence `setTimeout(tick, TICK_MS)` below, and the same
- * shape the tested page uses (`relay/peer/client_page.ts`).
+ * shape the tested page uses (`loom-hq/apps/loom-relay/tests/relay_client_transport_test.ts`).
  */
 export function startRemote() {
   try {
@@ -364,7 +364,7 @@ export function startRemote() {
           held !== null && needsRenewal(held, Date.now()) && renewedFor !== lease
         ) {
           // A HANDSHAKE THE RELAY REFUSED BECAUSE THE LEASE IS PAST ITS TIME. The relay answers NOT_ENTITLED
-          // before the 101 (relay/index.ts), and a browser reports only a failed handshake - never the
+          // before the 101 (loom-hq/apps/loom-relay/index.ts), and a browser reports only a failed handshake - never the
           // reason - so the page reads ITS OWN credential, which it can: needsRenewal is the same test the
           // relay is making. Renewing is the one thing that fixes it, and it is asked ONCE PER CREDENTIAL: a
           // renewal that fails is a settled failure a person has to act on, not a reason to keep knocking

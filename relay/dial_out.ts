@@ -2,7 +2,7 @@
 //
 // THE SHAPE, from `docs/relay.md` 2: loomd dials OUT and holds one connection open, so it needs no public
 // IP and no inbound port; the relay forwards frames from a phone down the connection that is already there.
-// The device is reached at the relay's one host with its id in the path (`relay/worker/routing.ts`), and
+// The device is reached at the relay's one host with its id in the path (`loom-hq/apps/loom-relay/routing.ts`), and
 // that address is a config value (`relay.url`); the relay sends this end no name.
 //
 // ONE CONNECTION, MANY SESSIONS (`docs/relay-multiplex.md`). The connection is the device's and outlives

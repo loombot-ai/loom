@@ -7,7 +7,8 @@
 // payload with one character of the account changed, so a verifier that forgot to check the signature, or checked
 // the wrong bytes, would accept a lease nobody signed.
 //
-// WHERE THE WORKER HALF IS PROVEN: `relay/worker/dev_check.ts`, the rig that runs the real runtime, because Deno
+// WHERE THE WORKER HALF IS PROVEN: `loom-hq/apps/loom-relay/tests/relay_worker_test.ts` (the object, driven in
+// plain Deno) and `loom-hq/apps/loom-relay/tools/dev_stack.ts`, the rig that runs the real runtime, because Deno
 // WebCrypto and workerd WebCrypto are not the same implementation (library:
 // `proving-a-webcrypto-primitive-in-workerd`, whose probe measured both halves of this format).
 import { assert, assertEquals } from "@std/assert";

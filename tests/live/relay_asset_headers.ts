@@ -1,7 +1,7 @@
 // WHAT THE DEPLOYED EDGE DOES WITH THE REMOTE CLIENT ITS OWN BYTES, asked of loombot.ai itself.
 //
-// WHY THIS FILE EXISTS. `relay/worker/dev_check.ts` proves the relay's behaviour against a locally emulated
-// object, and says of itself that it cannot prove hibernation and wake-up. It also cannot answer the question
+// WHY THIS FILE EXISTS. `loom-hq/apps/loom-relay/tools/dev_stack.ts` proves the relay's behaviour against a
+// locally emulated object, and says of itself that it cannot prove hibernation and wake-up. It also cannot answer the question
 // that cost us real time: a Worker's `fetch` hands back a body ALREADY DECODED while KEEPING its
 // `content-encoding` header (measured: a 77-byte gzip answer arrived as its 4,800 plain bytes, still labelled
 // gzip - `relay/door.ts`). Locally everything agrees. What CLOUDFLARE does on top of that - re-compressing, or

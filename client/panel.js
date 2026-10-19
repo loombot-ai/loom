@@ -2535,7 +2535,7 @@ function provLoad() {
     // page asked the machine for `GET /apis/provider` as soon as a worker carried it, because a root-absolute
     // /apis/provider is the RELAY's 404 until then (`Xiaohu, 2026-10-15`; the control said 'add model' on a
     // machine that HAS a model, and nothing ever asked). That page is RETIRED (2026-10-17): the edge serves a
-    // document of its own (`relay/worker/remote.ts` `CLIENT_PAGE_PATH`) and `whenCarried` is a no-op in
+    // document of its own (`loom-hq/apps/loom-relay/remote.ts` `CLIENT_PAGE_PATH`) and `whenCarried` is a no-op in
     // `client/remote.local.js`, the only half left. The call below stays because it is the one place a
     // carried page refreshed itself, and it is the shape the code has to keep if one ever is again.
     whenCarried(provRefresh);

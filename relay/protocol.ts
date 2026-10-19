@@ -1199,7 +1199,7 @@ export const PEER_ID_BYTES = 4;
  * THE ADDRESS OF THE CLIENT'S OWN SOCKET, and it lives HERE rather than in the Worker's routing (moved
  * 2026-10-17): `relay/peer/client.ts` - the transport a CLIENT dials - needs it, and a client may not
  * import the edge Worker's routing. It is part of the wire's shape, so `relay/protocol.ts` is its home,
- * and `relay/worker/routing.ts` re-exports it for the code that already names it that way.
+ * and `loom-hq/apps/loom-relay/routing.ts` re-exports it for the code that already names it that way.
  */
 export const CLIENT_SOCKET_PATH = "/client/ws";
 

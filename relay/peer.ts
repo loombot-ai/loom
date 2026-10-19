@@ -1,7 +1,7 @@
 // THE PHONE'S END OF THE LINK: it dials the relay, waits for the DEVICE to say hello, and then holds a
 // connection that carries streams - one per HTTP exchange (`relay/peer_http.ts`).
 //
-// IT IS THE MIRROR OF `relay/client.ts`, AND IT IS NOT A SECOND ONE. Everything that is a MACHINE is the
+// IT IS THE MIRROR OF `relay/dial_out.ts`, AND IT IS NOT A SECOND ONE. Everything that is a MACHINE is the
 // protocol's own and shared: `Reconnect` owns dial/live/waiting and the backoff, `Link` owns the streams and
 // the counters, `Session` owns the nonce discipline, `RelayStreams` owns the frames-to-messages seam, and
 // `GuardedClock` is the same eight lines both ends use. What is different is only WHAT THE TWO ENDS SAY:

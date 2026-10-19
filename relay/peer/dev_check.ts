@@ -3,8 +3,8 @@
 //
 //     deno run -A relay/peer/dev_check.ts [--port 8789] [--loomd-port 7911] [--keep]
 //
-// WHY A SCRIPT AND NOT A TEST, which is `relay/worker/dev_check.ts`'s argument and it holds here for the same
-// reason: it needs `wrangler`, a Workerd process, two free ports, a temporary HOME and about twenty seconds -
+// WHY A SCRIPT AND NOT A TEST, and the edge's hand-run rig made the same argument before it went with the
+// Worker (`loom-hq/apps/loom-relay/tools/dev_stack.ts` is its survivor there): it needs `wrangler`, a Workerd process, two free ports, a temporary HOME and about twenty seconds -
 // so a gate that ran it would fail on a machine without wrangler, and a version that SKIPPED would be a check
 // that measured nothing while printing green. What is asserted mechanically is in
 // `tests/relay_peer_http_test.ts` and `tests/relay_peer_test.ts`. (A third file, `tests/relay_peer_page_test.ts`,
@@ -15,7 +15,7 @@
 //   - PROVEN: the phone's client (the same `PeerClient` + `PeerHttp` the page bundle ships) dials a real
 //     relay over a real socket, the real loomd dials out to the same relay, the device's hello crosses, the
 //     inner session is established with the pinned key, an HTTP exchange is opened as a stream and LOOMD'S OWN
-//     SERVER answers it - through `relay/worker`'s routing, the relay's pin, `loomd/relay.ts`'s door, and
+//     SERVER answers it - through the edge's routing (`loom-hq/apps/loom-relay/routing.ts`), the relay's pin, `loomd/relay.ts`'s door, and
 //     `loopbackDoor`'s handback into loomd's own port. Every link in that sentence is a real process.
 //   - PROVEN TOO, and it is what the raw dials at the end are for: the relay's EDGE admits a SOCKET path on a
 //     live client lease and refuses the same path on one that has run out. That is the SECOND READING of a
@@ -25,7 +25,7 @@
 //     The same arms, in the fast suite and with every failure mode, are in `tests/relay_worker_test.ts`.
 //   - PROVEN WITH THEM, and it is the ruling being obeyed rather than a reading: a path BELOW the device that
 //     is OUTSIDE the class a lease covers (`/stop`) is refused with a LIVE lease. A lease's two entitlements
-//     are `relay/worker/routing.ts` `isClientPath` - the panel tunnel and a session's socket - and anything
+//     are `loom-hq/apps/loom-relay/routing.ts` `isClientPath` - the panel tunnel and a session's socket - and anything
 //     else below a device is refused (403 here; the same-response-bytes half is asserted in the fast suite).
 //   - NOT PROVEN, and no claim is made: THE BROWSER. This drives the client from Deno, so `document`, the
 //     fetch shim and the hand-off are covered by NOTHING now: `tests/relay_peer_page_test.ts` covered them

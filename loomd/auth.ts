@@ -141,7 +141,7 @@ export function sameSecret(a: string, b: string): boolean {
  * the request really came down this machine's relay link.
  *
  * Nothing in it names a device, a session or an account: what it says is WHICH DOOR, and only the relay's
- * edge can put a browser behind that door (`relay/worker/index.ts` - its own path is the machine, every
+ * edge can put a browser behind that door (`loom-hq/apps/loom-relay/index.ts` - its own path is the machine, every
  * other path is admitted only with an account-signed client lease for this device). See `viaRelay` for the
  * reading, and `routes.ts` for the one place it is consulted.
  */
