@@ -36,9 +36,18 @@ import {
  * decides with, and `nulInFirst8k` is what lets this refusal say WHICH question failed. One consequence,
  * since 2026-10-18: a `%PDF` is not text here either — it used to be, and `edit` would have written a PDF
  * back as text.
+ *
+ * **SYNCHRONOUS, and that is load-bearing (2026-10-19).** `edit` is READ-MATCH-WRITE: two calls on
+ * one file that both read before either writes lose one edit SILENTLY — the later write wins the whole
+ * file — while both return line numbers as though the change had landed. Measured twice in one day:
+ * `readonly TRACES?: R2Bucket` gone (surfacing as TS2339 about a property that was in the source) and
+ * `...traceRoutes` gone (17 tests passing 0, every one a 404 for a route plainly present). A read and a
+ * write with no `await` between them cannot interleave at all, so this decode happens BEFORE the first
+ * await on the way out, and there is none. `tests/repl_edit_test.ts` forces the interleaving and goes
+ * red if one comes back.
  */
-async function textOf(path: string, verb: string): Promise<string> {
-  const bytes = await Deno.readFile(await realInScope(path, verb, "read"));
+function textOf(path: string, verb: string): string {
+  const bytes = Deno.readFileSync(realInScope(path, verb, "read"));
   if (nulInFirst8k(bytes)) {
     throw new Error(
       `${verb}: ${path} is a binary file (NUL byte in the first 8000). \`edit\` is text-only — a ` +
@@ -70,10 +79,15 @@ async function textOf(path: string, verb: string): Promise<string> {
  * `read()` does the same by resolving the real path before it reads the bytes (`./attachment.ts`).
  *
  * Agent code calling `Deno.readFile` itself is not covered and cannot be from here (docs/loom-design.md §8).
+ *
+ * **SYNCHRONOUS for the same reason `textOf` is — and it matters MORE here.** On `edit`'s write path
+ * this check sits INSIDE the read-to-write window, so an `await` in it is a place another edit can slip
+ * in and overwrite this one's work. `Deno.realPathSync` + `querySync` are the same two questions, asked
+ * of the same path, with the answer in hand before the next statement runs.
  */
-async function realInScope(path: string, verb: string, need: "read" | "write"): Promise<string> {
-  const real = await Deno.realPath(path);
-  const { state } = await Deno.permissions.query({ name: need, path: real });
+function realInScope(path: string, verb: string, need: "read" | "write"): string {
+  const real = Deno.realPathSync(path);
+  const { state } = Deno.permissions.querySync({ name: need, path: real });
   if (state !== "granted") {
     throw new Error(
       `${verb}: ${path} resolves to ${real}, which is outside your ${need} scope — a symlink out of the ` +
@@ -197,7 +211,7 @@ export async function read(
   let abs: string;
   let bytes: Uint8Array;
   try {
-    abs = await realInScope(path, "read", "read");
+    abs = realInScope(path, "read", "read");
     bytes = await Deno.readFile(abs);
   } catch (e) {
     throw cannotRead(path, e);
@@ -402,6 +416,32 @@ function oneString(verb: string, name: string, v: unknown): void {
   );
 }
 
+/**
+ * Replace `old` with `new` in one text file, and return the line numbers that changed.
+ *
+ * **THE BODY AWAITS NOTHING, AND THAT IS THE FIX (2026-10-19).** This verb is READ-MATCH-WRITE: read
+ * the file, compute the replacement, write the WHOLE file back. Two calls on one file that both read
+ * before either writes lose one edit SILENTLY — the later write wins the whole file — while both return
+ * line numbers as though the change had landed. Measured twice in one day, and the symptoms pointed
+ * nowhere near the cause: `readonly TRACES?: R2Bucket` gone (a TS2339 about a property that WAS in the
+ * source) and `...traceRoutes` gone (17 tests passing 0, every one a 404 for a route plainly present).
+ * JS is single-threaded, so two calls can interleave only at an `await` — and with none in this body the
+ * whole read-match-write runs in ONE turn of the loop. Both edits therefore APPLY, in sequence, which is
+ * the outcome to prefer. The other two shapes are honest and were rejected for a cost a caller pays: a
+ * per-path lock closes the window by SERIALISING the calls (a second read after the first write, so both
+ * still apply, one turn later), and a re-read-before-write refuses the second call outright — a turn spent
+ * learning what could have been applied. Making only the WRITE synchronous is NOT one of the shapes: with
+ * the read still awaited, both reads complete before either write lands and the edit is lost anyway
+ * (measured — `deno test tests/repl_edit_test.ts` stays red).
+ *
+ * `async` STAYS, because the surface promises `await edit(path, old, new, { all? })` (`verbspecs.ts`),
+ * and an `AsyncFunction` whose body returns before its first `await` is still an explicit, awaitable
+ * Promise — which is why `require-await` is silenced rather than obeyed below. ADDING AN `await` ABOVE
+ * THE WRITE RE-OPENS THE WINDOW: `tests/repl_edit_test.ts` forces the interleaving deterministically
+ * and goes red when it comes back. What the fix does NOT cover is listed there too — another PROCESS on
+ * the same path (a second repl), a human in an editor, and agent code that writes the file itself.
+ */
+// deno-lint-ignore require-await -- the body must await NOTHING: a read and a write with no await between them cannot interleave (tests/repl_edit_test.ts).
 export async function edit(
   path: string,
   old: string,
@@ -415,7 +455,7 @@ export async function edit(
   // all before this — `+` coerced it, so the write happened and the return value reported success.
   oneString("edit", "old", old);
   oneString("edit", "new", new_);
-  const before = await textOf(path, "edit");
+  const before = textOf(path, "edit");
   const n = old ? before.split(old).length - 1 : 0;
   if (!old) throw new Error(`edit(${JSON.stringify(path)}, old, new): \`old\` cannot be empty.`);
   if (n === 0) {
@@ -444,7 +484,7 @@ export async function edit(
     ? before.split(old).join(new_)
     : before.slice(0, at) + new_ + before.slice(at + old.length);
   // The REAL path, checked for write — the read check in `textOf` does not imply the write grant.
-  await Deno.writeTextFile(await realInScope(path, "edit", "write"), after);
+  Deno.writeTextFileSync(realInScope(path, "edit", "write"), after);
   // Which lines moved: the first line that differs, through the last, in the file as it now stands.
   const a = before.split("\n"), b = after.split("\n");
   let lo = 0;
