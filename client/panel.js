@@ -3317,13 +3317,13 @@ export function contentBase() {
   return now.endsWith("/") ? now.slice(0, -1) : now;
 }
 /**
- * THE PAGE'S OWN PATH, with the edge's device prefix taken off when there is one.
+ * THE PAGE'S OWN PATH, with the RELAY CLIENT's device prefix taken off when there is one.
  *
- * THE REMOTE CLIENT IS SERVED AT `/d/<device>/...` (`docs/client-split-step2.md`, 2d), so its address
+ * THE RELAY CLIENT IS SERVED AT `/d/<device>/...` (`docs/client-split-step2.md`, 2d), so its address
  * carries one more segment pair than the same page does on the machine that holds the data. Every path
  * test in this file is about what the page IS on that machine -- this conversation, the settings page,
  * the picker -- and a test written against `location.pathname` alone answers "not a session page" for
- * every session the edge serves. Measured 2026-10-14: `HERE` fell back to "new" and the panel drew the
+ * for every session the RELAY CLIENT serves. Measured 2026-10-14: `HERE` fell back to "new" and the panel drew the
  * picker over a conversation that was open.
  *
  * `base` IS NOT THIS, and the difference is the point: `base` is what the page ASKS FOR (its socket, its
@@ -3335,10 +3335,10 @@ export function pagePath(path) {
   return parts[1] === "d" && parts[2] ? "/" + parts.slice(3).join("/") : path;
 }
 /**
- * THE DEVICE PREFIX THIS PAGE IS SERVED UNDER: `/d/<device>` under the edge, and nothing at all on the
+ * THE DEVICE PREFIX THIS PAGE IS SERVED UNDER: `/d/<device>` under the RELAY CLIENT, and nothing at all on the
  * machine's own origin. `pagePath` takes that segment pair OFF a path; this is the same pair put back in
  * FRONT of one, which is what a move to ANOTHER page of the client needs: `/settings` is at the origin's
- * root on both hosts (`/d/<device>/settings` through the edge), so a root-absolute move leaves the device
+ * root on both hosts (`/d/<device>/settings` through the RELAY CLIENT), so a root-absolute move leaves the device
  * behind, and `base` -- the page's own mount, `/a/<id>` -- would ask for a page that does not exist.
  *
  * A FUNCTION AND NOT A CONST, because of WHEN it is read: this module's load-time code (provLoad, above)
@@ -3651,20 +3651,20 @@ export function edited() {
 if (inp) inp.oninput = edited;
 autoGrow();
 
-// THE ONE LINE THAT TELLS THE TWO BUILDS APART. `startRemote` is a no-op in the local build, where the
+// THE ONE LINE THAT TELLS THE TWO BUILDS APART. `startRemote` is a no-op in the LOCAL CLIENT, where the
 // whole call -- and the function -- is gone from the bytes.
 startRemote();
 
 /**
  * THE ACCOUNT LINE, FILLED WHERE THE ACCOUNT IS: the build wrote it with no account in it (one document
  * serves every machine - `tools/client_build.ts` `edgeView`), and only the PLATFORM knows whether this build
- * has one to put there. So the page asks its platform and does not know the difference; the local hook does
- * nothing because loomd's own page has no account to name, and the edge's resolves the lease it is carrying.
+ * has one to put there. So the page asks its platform and does not know the difference; the LOCAL CLIENT's hook does
+ * nothing because loomd's own page has no account to name, and the RELAY CLIENT resolves the lease it is carrying.
  */
 /**
  * THE MACHINE'S NAME, ADDED WHERE THE ACCOUNT ALREADY IS. The server wrote that line (`account_line.ts`)
  * and knows the account; the MACHINE is the half only the machine can answer, and `/apis/instance` is the
- * route both of this page's homes can reach - directly here, through the tunnel on the edge.
+ * route both of this page's homes can reach - directly in the LOCAL CLIENT, through the tunnel in the RELAY CLIENT.
  *
  * AS PLAIN TEXT, AND IN ITS OWN ELEMENT: a hostname is a value out of a machine and this page never lets
  * a value become markup. `textContent` is why there is no escaping question here at all.

@@ -29,7 +29,7 @@ const INTERFACE = [
   "relay/crypto.ts",
   "relay/stream.ts",
   "relay/http.ts",
-  "relay/client.ts",
+  "relay/dial_out.ts",
   "relay/device.ts",
   "relay/device_url.ts",
   "relay/door.ts",

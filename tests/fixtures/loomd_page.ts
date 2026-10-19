@@ -643,7 +643,7 @@ export function runPage(
      * path of it: `new URL(ws.url).pathname` is the path a closed socket GETs before retrying
      * (`onClose`, conversation.js), which is the one spelling that is right on BOTH homes -- the machine
      * builds `scheme + location.host + path` (platform.js) and the relay's client puts the machine's own
-     * prefix back (`machinePath`, platform.tunnel.js: "THE URL IS ABSOLUTE AND IT CARRIES THE PAGE OWN
+     * prefix back (`machinePath`, platform.relay.js: "THE URL IS ABSOLUTE AND IT CARRIES THE PAGE OWN
      * NAME").
      *
      * DISCARDED IT IS NOT A MISSING COURTESY: the read throws `Invalid URL: 'undefined'` from inside the

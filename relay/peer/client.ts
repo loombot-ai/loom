@@ -1,16 +1,16 @@
-// THE CLIENT'S OWN SESSION, OVER THE RELAY'S OWN WIRE. This is the transport the client page runs on, and it
+// THE RELAY CLIENT'S OWN SESSION, OVER THE RELAY'S OWN WIRE. This is the transport the RELAY CLIENT runs on, and it
 // is the phone's own machinery with the client's credential and the client's paths - not a second protocol.
 //
 // WHY IT IS THE SAME WIRE. The relay moves bytes it cannot read (the frames are sealed between the browser
 // and the device), so there is exactly one way for a page at the relay's name to reach the machine behind it:
 // hold a peer session and open streams on it. `relay/peer/main.ts` - the phone's page - does that through a
-// service worker it registers, and the client does it directly, because the client's page IS the window
+// service worker it registers, and the RELAY CLIENT does it directly, because its page IS the window
 // (there is no inner document to carry).
 //
 // WHAT IS DIFFERENT, and it is only two things:
 //
 //   1. THE ADDRESS. The phone dials `/d/<deviceId>/panel`, because a phone is handed a device id and the
-//      tunnel's path names it. The client dials `/client/ws` at the relay's own name (imported, not copied:
+//      tunnel's path names it. The RELAY CLIENT dials `/client/ws` at the relay's own name (imported, not copied:
 //      `relay/worker/routing.ts` is where that path is defined, and the edge admits it there) - and the
 //      DEVICE IS NOT IN IT. The lease names the machine, and the handshake below is what makes that name a
 //      fact rather than a claim.

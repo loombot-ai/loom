@@ -209,7 +209,7 @@ export interface BundleOptions {
    *
    * The client is ONE source and TWO builds (`docs/client-split.md`): `panel.js` imports `./platform.js`
    * and never asks which home it is in. loomd's build leaves it alone and gets the local platform; the
-   * edge's build points it at `./platform.tunnel.js`, which is the only file that may reach the relay.
+   * edge's build points it at `./platform.relay.js`, which is the only file that may reach the relay.
    * THIS is the mechanism - not a substitution pass, which is what the retired remote half needed.
    *
    * IT IS A PLUGIN AND NOT esbuild's `alias`, WHICH I FIRST REACHED FOR AND WHICH DOES NOT WORK HERE:

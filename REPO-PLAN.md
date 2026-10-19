@@ -21,7 +21,7 @@ Xiaohu，2026-10-17 晚。你说的形状我把它写成一份设计，加上今
 而 `loomd` 也读同一批。**读的人和写的人必须一致，而那是包解决的问题。**
 
 你说「两个客户端的传输部分可能各不相同」—— 是，而且今晚已经分好了：本地那个是 79 行的 `platform.js`（普通
-`fetch`），远程那个是 234 行的 `platform.tunnel.js`（过隧道）。它们是同一个接口的两个实现，页面本身不知道自己在哪一个
+`fetch`），远程那个是 234 行的 `platform.relay.js`（过隧道）。它们是同一个接口的两个实现，页面本身不知道自己在哪一个
 里面。
 
 ## 二、仓库怎么分
@@ -35,7 +35,7 @@ Xiaohu，2026-10-17 晚。你说的形状我把它写成一份设计，加上今
 `apps/loom-relay/` —— 新的，那个部署的边缘 Worker：`index.ts`、`routing.ts`、`say.ts`、`remote.ts`、`object.ts`、
 `workerd.ts`、`contract.ts`，加 `wrangler.toml` 和它的测试。今晚数的：这七个文件**每一个都不从本地仓库导入任何东西**
 （零个 `../../` 导入），所以它是一个自足的单元，可以整个搬。
-`apps/loom-client/` —— 新的，远程客户端的构建、它的边缘资产、它的传输（今晚写的 `platform.tunnel.js` 和它用的
+`apps/loom-client/` —— 新的，远程客户端的构建、它的边缘资产、它的传输（今晚写的 `platform.relay.js` 和它用的
 `relay/peer/` 那 3,386 行）。
 
 **那个名字 `relay/` 该消失。** 它现在的意思是「后台」，而里面装了三样性质不同的东西。搬完之后：共用的格式叫 `wire/`
@@ -115,7 +115,7 @@ tag。这正是你在 `docs/client-split.md` 里拍的那句「远程客户端 =
 却写着「run `deno run -A tools/page_build.ts`」—— 一个指向做不到的命令的提示。它现在写了。
 
 第 2 步的前半，一份源码两个构建：接缝是 `client/platform.js`（79 行，本地的 `fetch`）和
-`client/platform.tunnel.js`（234 行，过隧道），`panel.js` 只认 `./platform.js` 而由构建决定它是什么意思。
+`client/platform.relay.js`（234 行，过隧道），`panel.js` 只认 `./platform.js` 而由构建决定它是什么意思。
 **量出来的**：`tools/client_build.ts` 打出的远程客户端 93,550 字节，把设备那一节按构建期常量裁掉之后 88,898
 （少 4,652）。而本地产物 41,245 字节 —— **没有越过 143,800 那条线**，那说明 relay 的传输确实没有进本地包。
 
@@ -214,7 +214,7 @@ Xiaohu: _「loom 和 loom-hq fmt 的格式应该要统一，不要用不同的�
 tag，而 那 要 推** —— 那 是 Xiaohu 的 事（他 的 规 则 是 只 在 要 求 时 推）。在 那 之 前，`apps/loom-client` 用 本 地 的
 相 对 路 径 就 能 建 起 来 而 验 得 了，而 换 成 tag 是 一 行。
 
-**而 那 个 单 元 是 12 个 文 件**（`client/platform.tunnel.js` 的 闭 包）: `relay/{admission,clock,http,lease,peer,
+**而 那 个 单 元 是 12 个 文 件**（`client/platform.relay.js` 的 闭 包）: `relay/{admission,clock,http,lease,peer,
 peer_crypto,peer_http,protocol,stream}.ts`、`relay/peer/{client,credential}.ts`。它 里 面 **没 有 `relay/worker/`
 、没 有 `loomd/`、没 有 `client/`** —— 那 是 它 可 以 搬 的 证 据，而 它 就 是 `wire/`。
 

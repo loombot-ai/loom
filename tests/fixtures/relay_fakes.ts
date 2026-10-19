@@ -21,7 +21,7 @@ import {
   untagMessage,
 } from "../../relay/protocol.ts";
 import { admissionProtocols, admissionToken, deviceIdOfKey } from "../../relay/admission.ts";
-import type { RelayConnection, RelaySocketEvents, RelayTransport } from "../../relay/client.ts";
+import type { RelayConnection, RelaySocketEvents, RelayTransport } from "../../relay/dial_out.ts";
 import type { Seal } from "../../relay/stream.ts";
 
 const TAG = 16;
