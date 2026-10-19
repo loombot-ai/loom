@@ -324,7 +324,7 @@ that reclaims the process.
 
 ## Its colours are LOOMD'S, and that is the whole of the theming
 
-    <link rel="stylesheet" href="/theme.css">     <!-- loomd/theme.ts, served above the cookie gate -->
+    <link rel="stylesheet" href="/theme.css">     <!-- shared/theme.ts, served above the cookie gate -->
 
 That one line is the opt-in, and this page holds **no palette, no hex code and no media query asking the
 browser which theme it is in**. It held all three until 2026-09-24, defaulting light while loomd defaults

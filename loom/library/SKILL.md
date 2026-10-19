@@ -10,7 +10,7 @@ Anything that matters for only one kind of work lives in your **library**. **You
 Before your first substantive action, search the library for your task's key words and read what matches: `await search(["word1", "word2"], { in: loom.libraries })` ranks its entries. `await search(pattern, { in, context })` searches code the same way — a literal string across a tree, a folder or ONE FILE, an array of words, or a RegExp: every matching line with its number and the totals; for a pipe, git history, a repl log or another checkout, use the shell.
 
 An entry is a file whose NAME says it is one: **`SKILL.md`** or **`MEMORY.md`** in a folder of its own,
-or **`AGENT.md`** beside the code it is about (`loomd/AGENT.md`, `relay/AGENT.md`, `client/AGENT.md`).
+or **`AGENT.md`** beside the code it is about (`loomd/AGENT.md`, `client/AGENT.md`, `tests/AGENT.md`).
 All three are found by the same search, in either root; only where the file sits differs. Pick the home
 by its READER: what is true of one module goes where that module's next editor is already standing, and
 what spans modules, or is about this machine, stays in a library root.

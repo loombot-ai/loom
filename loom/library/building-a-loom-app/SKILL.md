@@ -324,7 +324,7 @@ supported yet: HEAD and `Range` requests, which matters for seeking in long audi
 
     <link rel="stylesheet" href="/theme.css">
 
-loomd serves its own palette there (`loomd/theme.ts`), same origin as your app's assets, above the cookie
+loomd serves its own palette there (`shared/theme.ts`), same origin as your app's assets, above the cookie
 gate — so it works inside the panel's iframe and in a standalone tab, before first paint, with no JS. Then
 spend the variables: `--bg --fg --panel --line --dim --danger-fg --notice --ok`, and `--str --kw --num --fn`
 for code. Both shipped examples here do exactly that, and `Canvas`/`CanvasText` fallbacks on `body` keep a

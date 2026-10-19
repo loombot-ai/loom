@@ -5,7 +5,7 @@
 // BUNDLER, rather than a second dependency for one artifact: `deno bundle` resolves the project's import map
 // (so `@noble/ciphers` comes from the same `deno.lock` as everything else) and it is already the toolchain.
 //
-// WHO RUNS IT. `loom/tools/client_build.ts` imports `denoBundle` from here and is the RELAY CLIENT's builder;
+// WHO RUNS IT. `tools/client_build.ts` imports `denoBundle` from here and is the RELAY CLIENT's builder;
 // `loom-hq/apps/loom-relay/build.ts` runs that and writes the ONE document that edge serves
 // (`assets/client/index.html`, handed out by the Worker through `env.ASSETS`).
 //

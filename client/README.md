@@ -53,7 +53,8 @@ browser end of the relay wire.
 
 ## What is deliberately NOT here
 
-- **The CSS.** `loomd/web_shell_css.ts`, `web_panel_css.ts` and `theme.ts` stay string modules: an `@import`
+- **The CSS.** `shared/web_shell_css.ts`, `shared/web_panel_css.ts` and `shared/theme.ts` stay string modules (all
+  three were `loomd/` files until the 2026-10-15 split): an `@import`
   cannot sit in the middle of a file (esbuild warns and leaves it external, which is a silent reorder of the
   cascade), and `THEME_CSS` is also served at `/theme.css` and parses its own variables at runtime. Moving
   the sheet is its own change, with its own evidence.

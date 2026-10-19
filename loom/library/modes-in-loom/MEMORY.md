@@ -430,6 +430,6 @@ Greps over `loom/**` excluding `tests/`, `gym/`, `tools/`, `docs/`: optional-par
 The first pass did not record its patterns, so these numbers are not comparable one-for-one with its 60 / 20 / 24 / 8 / 33. The growth is real in direction: `loom/` excluding the library is 21,858 lines now. Two sweeps were added for the new candidates, and both feed the simplification doc as well:
 
 - **Option fields nobody passes**: every optional field of an `*Options` / `*Init` / `*Opts` / `*Spec` / `*Config` type in `loom/` and `loomd/`, with its set sites counted in production and in `tests/` + `tools/` + `gym/`. This found the test-only seams listed in the simplification doc.
-- **Exports only tests reach**: every `export` of a production file, with references counted in its own file, in other production files, and in tests. Two exports are referenced only by tests: `recordSpawn` in `loom/doctor.ts`, and `THEME_VARS` in `loomd/theme.ts`.
+- **Exports only tests reach**: every `export` of a production file, with references counted in its own file, in other production files, and in tests. Two exports are referenced only by tests: `recordSpawn` in `loom/doctor.ts`, and `THEME_VARS` in `shared/theme.ts`.
 
 Every surviving and excluded entry was then read in place, and each claim about behaviour was checked against the code rather than the comment above it.
