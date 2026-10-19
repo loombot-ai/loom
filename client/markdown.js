@@ -16,7 +16,7 @@
 // delimited, `mathInto` below hands THAT STRING to KaTeX, and what reaches the DOM is KATEX'S OWN OUTPUT:
 // with `output: "mathml"` the browser renders it itself, and it arrives through `DOMParser` -- an INERT
 // document, no script run and no resource loaded -- and never through innerHTML. The library is a FILE OF
-// ITS OWN that the document loads ahead of this script (`loomd/web_katex_js.ts`); `katex.ts` is where
+// ITS OWN that the document loads ahead of this script (`loomd/web_katex_js.ts`); `katex.js` is where
 // that name is read, and the import below is what makes the dependency visible to the bundler and to
 // `loomd/page_script_names.ts`.
 // deno-lint-ignore-file no-var no-inner-declarations

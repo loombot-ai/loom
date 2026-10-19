@@ -136,7 +136,13 @@ function skeleton(parts: SplitDocument, kind: string): Skeleton {
   };
 }
 
-async function hashOf(text: string): Promise<string> {
+/**
+ * THE FAMILY'S ONE ASSET HASH: the first 8 bytes of SHA-256, hex. Exported because the RELAY CLIENT's build
+ * names a file with it too (`tools/client_build.ts` `remoteLib`) -- the two clients serve the same KaTeX
+ * bytes under the same hash, and a second hash function would be a second answer to "are these the same
+ * file?".
+ */
+export async function hashOf(text: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return Array.from(new Uint8Array(digest).slice(0, 8), (b) => b.toString(16).padStart(2, "0"))
     .join("");

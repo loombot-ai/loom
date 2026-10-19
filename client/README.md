@@ -58,7 +58,7 @@ browser end of the relay wire.
   cascade), and `THEME_CSS` is also served at `/theme.css` and parses its own variables at runtime. Moving
   the sheet is its own change, with its own evidence.
 - **KaTeX.** It is vendored and minified upstream, carried into the artifact byte for byte and served as its
-  own file. `katex.ts` reads the free global rather than importing it, and that is on purpose: the name stays
+  own file. `katex.js` reads the free global rather than importing it, and that is on purpose: the name stays
   FREE, so the page-script gate can still see the dependency and name the vendor file whose absence breaks
   the page.
 
