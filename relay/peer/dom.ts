@@ -3,7 +3,8 @@
 // This project compiles with Deno's library and no DOM, so `document` is not a name here - and that is the
 // useful version of the problem rather than an obstacle. What is below is the WHOLE surface the phone page
 // touches: eleven methods and eight properties. A fake that satisfies it is fifty lines
-// (`tests/relay_peer_page_test.ts` is one), and a page that starts using a twelfth stops compiling instead of
+// (`tests/relay_peer_page_test.ts` was one, until it went with the phone page on 2026-10-19), and a page that
+// starts using a twelfth stops compiling instead of
 // quietly depending on a browser nobody tested it in.
 //
 // The names are deliberately not the DOM's (`LoomElement`, not `HTMLElement`): this is not a partial copy of

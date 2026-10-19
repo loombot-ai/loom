@@ -8,7 +8,8 @@
 // SO DENO RESOLVES IT AND esbuild IS HANDED THE ANSWER: `tools/client_build.ts` runs `deno bundle` over this
 // file into its scratch directory and points the three specifiers at the result with `alias`. The retired
 // remote build did the same thing with a COMMITTED `relay/peer/noble.js`; this is the same recipe with the
-// generated file kept out of the tree, which is what `renderBuild(scratch)` already does for the page.
+// generated file kept out of the tree (`renderBuild(scratch)`, which did this for the phone's own page, went
+// with that page on 2026-10-19).
 //
 // The exports are exactly the names `peer_crypto.ts` asks for, so the substitution is one file for three
 // specifiers and the bytes are the same ones a `deno bundle` produces anywhere - not a second implementation

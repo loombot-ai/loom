@@ -322,8 +322,9 @@ export const CHILD_BUNDLE = "loom/repl/js_repl.js";
  * to be missing from every door at once. loomd's pages are NOT read at run
  * time: their markup, script and style are in `loomd/page_assets.json`, which the bundle holds as a module. A file missing here is not an error at build time and not at
  * `--version`: it is the first turn that needs it, which is why `verifyLibrary`, `verifyRepl` and
- * `verifyReplCheck` run the artifact. `relay/peer_page.ts` reads one more file through the root and is
- * reached from neither entry point, so it is not carried.
+ * `verifyReplCheck` run the artifact. (`relay/peer_page.ts` read one more file through the root and was
+ * reached from neither entry point, so it was never carried; the phone page's layer was deleted on
+ * 2026-10-19.)
  *
  * The design READMEs under `loom/` are not here and not copied: the stage holds exactly these paths, so
  * their absence is true by construction rather than by an exclusion list that has to keep up with the tree.

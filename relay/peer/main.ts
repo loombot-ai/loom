@@ -8,8 +8,9 @@
 //   1. GLOBALS. `document`, `location`, `sessionStorage`, `fetch`, `WebSocket`, `setTimeout` - and the one
 //      this page reaches through `globalThis` rather than a parameter, `localStorage`.
 //      They are read HERE and nowhere else, which is what lets the rest of the client be tested without a
-//      browser and this file be tested with a fake one (`tests/relay_peer_page_test.ts` runs these very
-//      bytes with `new Function` and injected globals).
+//      browser. THE FAKE ONE WENT WITH THE PHONE PAGE (2026-10-19): `tests/relay_peer_page_test.ts` ran these
+//      very bytes with `new Function` and injected globals, and no test imports this file any more - which is
+//      why `deno.json`'s gate names `deno check relay/peer/main.ts` as an entry no test reaches.
 //   2. THE HAND-OFF. THE PAGE LIVES IN A SAME-ORIGIN IFRAME OF THE SHELL'S OWN DOCUMENT, and a switch is a
 //      NAVIGATION of that frame. The shell sets the frame's `src`, the worker carries that request down the
 //      tunnel (`sw.ts`, which splices `frame.js` into the frame's document), and the document that was
@@ -1220,8 +1221,10 @@ function thisTabDevice(): string | null {
 /**
  * Remember WHICH DEVICE THIS TAB IS, in the one storage no other tab shares.
  *
- * IT DOES NOT TOUCH THE ADDRESS, and that is a rule this file already had: `tests/relay_peer_page_test.ts`
- * pins it - "an address the shell did not move is a label, not a load" - because the address belongs to the
+ * IT DOES NOT TOUCH THE ADDRESS, and that is a rule this file already had: "an address the shell did not
+ * move is a label, not a load". THE RIG THAT PINNED IT WENT WITH THE PHONE PAGE (2026-10-19,
+ * `tests/relay_peer_page_test.ts`), so the rule is kept in words and pinned by nothing: the address belongs
+ * to the
  * PAGE inside the frame, and a shell that rewrites it sends the frame somewhere the person did not ask for.
  * The first draft of this fix stamped `/<deviceId>` here and that test went red, correctly. `sessionStorage`
  * is the whole per-tab mechanism; the address is only ever READ (`thisTabDevice`, `deviceIdInPath`).

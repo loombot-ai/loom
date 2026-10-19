@@ -1,11 +1,13 @@
 /**
  * THE CLIENT'S PAGE, RUN AS A BROWSER RUNS IT: THE SHIPPED BYTES, a fake document, and a REAL FAR END.
  *
- * WHY THIS SHAPE, and the model is the phone's rig (`tests/relay_peer_page_test.ts`): the thing worth testing
+ * WHY THIS SHAPE, and the model WAS the phone's rig (`tests/relay_peer_page_test.ts`, which went with the
+ * phone page on 2026-10-19): the thing worth testing
  * is not "does boot() call start()" but WHAT A BROWSER SEES - which sentence is on the screen, whether a page
  * holding the wrong credential dials at all, whether a fact carried by an event can reach the screen, and
  * whether a reconnect takes exactly one snapshot. After the page swap the bytes that run are the BUILT
- * document (`relay/worker/assets/client/index.html`, made by `relay/peer/build.ts`), not a hand-written file
+ * document (`loom-hq/apps/loom-relay/assets/client/index.html`, made by `loom/tools/client_build.ts` through
+ * `loom-hq/apps/loom-relay/build.ts`), not a hand-written file
  * that resembles them, and what they talk to is the machine's own machinery.
  *
  * WHAT IS REAL HERE:
@@ -469,7 +471,7 @@ export function scriptOf(html: string): string {
  *
  * THE PAGE NEVER SPELLS `WebSocket` ITSELF - `LoomClient` dials with `webSocketTransport()`, which does - so
  * this class is injected under that name and the transport's own dial runs unchanged. It is the same shape the
- * phone's rig injects (tests/relay_peer_page_test.ts), for the same reason.
+ * phone's rig injected (tests/relay_peer_page_test.ts, deleted 2026-10-19 with the page), for the same reason.
  */
 export class FakeSocket {
   binaryType = "blob";
