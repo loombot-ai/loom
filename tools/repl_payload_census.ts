@@ -919,7 +919,8 @@ function parseWhen(s: string | undefined, end: boolean): number | undefined {
   if (!s) return undefined;
   const t = Date.parse(s.length === 10 ? s + "T00:00:00" : s);
   if (Number.isNaN(t)) throw new Error("bad date: " + s);
-  return end ? t + 86_400_000 : t;
+  // ONLY A BARE DATE MEANS THE WHOLE DAY, and the SAME test that decided the shape two lines up decides this one. Adding the day to a full TIMESTAMP moves the boundary 24 hours later: measured, `--until 2026-10-19T01:37:39Z` reached the 20th and swallowed the session the measurement was running in, and three runs over one window produced three corpora.
+  return end && s.length === 10 ? t + 86_400_000 : t;
 }
 
 async function main(): Promise<void> {
