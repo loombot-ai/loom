@@ -49,9 +49,23 @@ import { KATEX_JS, KATEX_PATH } from "../loomd/web_katex_js.ts";
 import { DEFAULT_ACCOUNT_ORIGIN } from "../loomd/account.ts";
 import ARTIFACT from "../loomd/page_assets.json" with { type: "json" };
 
+/** How many times a needle occurs: the idiom `splitDocument` counts with, so two checks count alike. */
+const countOf = (s: string, needle: string) => s.split(needle).length - 1;
+
 Deno.test("the relay client: the document names its script, its sheet and KaTeX, and holds the account slot", async () => {
   const built = await remoteClient();
   const doc = built.documents.session;
+  // THE DOCUMENT ENDS ONCE IN THIS BUILD TOO (2026-10-19, card t20261019-091518-e8a3): `PAGE` is the one
+  // source both builds read, so the doubled tail that reached `loomd/page_assets.json` reached
+  // `apps/loom-relay/assets/client/index.html` with it, and `loom-hq` COMMITS that file. There is no copy
+  // of it in this repo and `loom-hq` is a second repository, so the document THIS build produces is the
+  // only thing on this side that can pin it -- which is exactly what the assertion below is for.
+  assertEquals(countOf(doc, "</body>"), 1, "the relay document closes its body more than once");
+  assertEquals(countOf(doc, "</html>"), 1, "the relay document closes the document more than once");
+  assert(
+    doc.endsWith("</body></html>"),
+    "the relay document does not end on its tail: " + doc.slice(-60),
+  );
   const lib = built.libs.katex;
   assert(lib !== undefined, "the relay client's build carries no library at all");
 

@@ -245,6 +245,11 @@ ${panelHtml('<a class="open" href="/">new session…</a>')}
      module under client/ (client/pages/session.js); the build bundles it into /assets/<name>.<hash>.js,
      and loomd/page_assets.ts replaces this element with a script src that keeps these attributes.
      tools/page_build.ts REFUSES a document that has a script of its own, so this can only ever be the
-     empty one: the panel, the composer and this page's own lines are that module's business. -->
-<script type="module"></script></body></html>`,
+     empty one: the panel, the composer and this page's own lines are that module's business.
+     AND THE TAIL IS NOT HERE EITHER: documentShell closes the body and the document, and a second
+     </body></html> on this line is what shipped 14 doubled bytes into loomd/page_assets.json and,
+     through this same PAGE, the relay client's committed document, until 2026-10-19. documentShell
+     now REFUSES a body that writes one. (NO BACKTICKS ABOVE: this comment is inside the page's own
+     template literal, where one ends the string and makes the rest unparseable.) -->
+<script type="module"></script>`,
 });
