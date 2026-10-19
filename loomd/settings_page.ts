@@ -18,6 +18,7 @@
 import { panelHtml, SHELL_CSS } from "./web.ts";
 import { menuMark } from "../shared/brand_icon.ts";
 import { documentShell } from "../shared/document_shell.ts";
+import { MODEL_SECTION } from "../shared/settings_view.ts";
 
 /** One head, one body - the same head `home_page.ts` writes, so a viewport tag cannot exist on one page
  *  and not another. */
@@ -65,108 +66,7 @@ export function settingsPage(): string {
 <span id="brand">loom</span>
 </div>
 <main id="settings">
-<section id="settingsmodels">
-<h2>model</h2>
-<!-- THE EMPTY STATE, FIRST AND PLAIN: the one thing a person with nothing configured needs to read. The
-     script hides it once something resolves. -->
-<p id="provempty" class="provnote">No model is configured yet - choose a protocol and a model below, then Save. New sessions use it straight away: there is no restart.</p>
-<p id="provwarn" class="provnote bad" hidden></p>
-<div id="provnotices"></div>
-<!-- **THE CONFIGURED MODELS, AND THIS IS WHAT THE SECTION SHOWS FIRST** once there is something to choose
-     between: one row per entry, saying the NAME, the PROTOCOL, the MODEL and the endpoint when it has one,
-     MARKING the one that is in use, and carrying the three things a row can do (use it, edit it, remove
-     it). A row says nothing else: the answer carries no key at all, so there is none here to leak. -->
-<div id="provlistwrap" class="fieldcol">
-<p class="provlab">configured models</p>
-<div id="provlist" class="provlist"></div>
-<button id="provadd" class="provadd btn" type="button" title="Add another model: the form below, saved under its own name">add model</button>
-</div>
-<!-- **THE FORM, IN THE ORDER THE COUPLING GIVES IT.** The first four fields are what an entry IS - the
-     name it is saved under, the protocol it speaks, the model id, and the endpoint that names the service
-     - and the fifth is what that service's key is called, which is why it follows the endpoint. Then the
-     two numbers. LABELS ARE THE CONFIG KEYS themselves, lowercase, because the only vocabulary anybody has
-     to learn is the file's. -->
-<!-- **THE FORM IS CLOSED UNTIL SOMEBODY ASKS FOR IT** (Xiaohu, 2026-10-05): the list of configured models
-     and 'add model' are what a person arrives at, and the editor is opened by ONE OF THE ROW'S VERBS or by
-     'add model' - the 'edit' pattern the file viewer already uses, view first and Save back to view. THE
-     HIDDEN ATTRIBUTE is set here AND a CSS line makes it count (PANEL_CSS: .fieldcol is display:flex, and an
-     author rule outranks the user agent's own [hidden] one), so the form is closed in the served bytes as well
-     as under the script. THE ONE CASE THAT OPENS IT ON ARRIVAL IS A MACHINE WITH NOTHING CONFIGURED, where a
-     closed form would make the page a dead end (the script's own reason, provApplyView). -->
-<div id="provform" class="fieldcol" hidden>
-<div class="fieldrow">
-<label class="provlab" for="provname">name</label>
-<input id="provname" class="provfield" type="text" autocomplete="off" spellcheck="false" placeholder="the name this entry is saved under">
-</div>
-<div class="fieldrow">
-<label class="provlab" for="provprotocols">protocol</label>
-<div id="provprotocols" class="provprotocols" role="radiogroup" aria-label="protocol"></div>
-</div>
-<div class="fieldrow">
-<label class="provlab" for="provmodel">model</label>
-<input id="provmodel" class="provfield" type="text" autocomplete="off" spellcheck="false" placeholder="the model id this provider is called with">
-</div>
-<!-- **THE SERVICE, AND WHERE THE VENDOR GOES** (Xiaohu, 2026-10-05): an endpoint is the field a service
-     belongs in, and it is the one that DECIDES the field below it - which is why it comes first. **THE
-     SUGGESTIONS ARE DATA**: the script fills the menu below from the server's own table (a label, an
-     endpoint and the name of the key variable), keyed by the protocol chosen above; choosing a row fills
-     THIS box and the keyEnv box, so the endpoint and the variable that goes with it are one answer rather
-     than two. TYPING IS UNCHANGED: the menu suggests and never restricts, so any endpoint a person names is
-     accepted. -->
-<div class="fieldrow">
-<label class="provlab" for="provurl">baseUrl</label>
-<!-- **THE SUGGESTIONS ARE OUR OWN MENU NOW, AND NOT THE NATIVE DATALIST** (Xiaohu, 2026-10-05: "baseUrl 的下拉菜单
-     不见了", and once he saw it, "看到下拉菜单了，不过没对齐"). Nothing was missing, and the position was never
-     ours to fix: the native popup is drawn by the OS, no CSS reaches it in any browser, and his screenshot
-     showed it sitting over the keyEnv field BESIDE the box it belongs to. So the list is markup here - drawn
-     from the same table of services the answer already carries (provDrawServices) - and its geometry is ours:
-     left-edged to THIS box and exactly as wide as it (PANEL_CSS .provurlbox / .provservicemenu).
-     THE BOX KEEPS A PLAIN TEXT FIELD'S MANNERS, which is the rule that has to survive the change: a suggestion
-     is never a restriction, so any endpoint a person types is still what gets saved (nothing here validates the
-     box), and the input says what it is to a screen reader - combobox + aria-expanded - because the menu is a
-     listbox of options the script owns and not a native control. -->
-<div class="provurlbox">
-<input id="provurl" class="provfield" type="text" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="provservicemenu" aria-autocomplete="list" placeholder="the endpoint this service is called at">
-<div id="provservicemenu" class="provservicemenu" role="listbox" aria-label="services" hidden></div>
-</div>
-</div>
-<div id="provkeys" class="fieldrow">
-<label class="provlab" for="provenv">keyEnv</label>
-<input id="provenv" class="provfield" type="text" autocomplete="off" spellcheck="false" placeholder="the variable that holds the key">
-<!-- ONE BOX, AND ONE LINE UNDER IT (Xiaohu, 2026-10-05). The key is a NAME: its value lives in the
-     environment of the process that runs a session - never in this file - so there is nothing here to paste,
-     nothing to reveal, and no second way of saying where a key comes from. The line says whether a key is set
-     and where from, or that none is set yet and which variable to start loomd with; the script fills it from
-     the state the route already answers with. -->
-<p id="provkeystate" class="provnote"></p>
-</div>
-<div class="fieldrow">
-<label class="provlab" for="provmaxctx">maxContext</label>
-<input id="provmaxctx" class="provfield" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="empty uses the default">
-</div>
-<div class="fieldrow">
-<label class="provlab" for="provmaxtok">maxTokens</label>
-<input id="provmaxtok" class="provfield" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="empty uses the provider's own default (the adapter decides)">
-</div>
-<!-- BEDROCK HAS NOTHING TO TYPE: this line stands where the key fields were, and Verify asks the
-     credential chain itself whether it resolves. -->
-<p id="provbedrock" class="provnote" hidden></p>
-<!-- **THE ONE LINE OF ANSWER THAT BELONGS TO NEITHER HALF**: a refusal from the form and the result of
-     pressing 'use this' in the list are the same kind of fact, so this line sits OUTSIDE the form and is
-     readable in both. -->
-<p id="provmsg" class="provnote" role="status"></p>
-<!-- **ABANDONING IS A VERB AND NOT AN ESCAPE KEY** (the rename dialog's own rule: a phone has no Escape),
-     so cancel is a button beside Save. It sends NOTHING: the entry it was opened from is on disk exactly as
-     it was, and a form nobody saved cannot have changed it. Shown only when there is a list to go back to
-     (provApplyView): with nothing configured the form IS the page, and a cancel that could only re-open it
-     would be a control that appears to do nothing. -->
-<div class="actrow">
-<button id="provcancel" class="btn" type="button">cancel</button>
-<button id="provsave" class="btn" type="button">save</button>
-<button id="provverify" class="btn" type="button">verify</button>
-</div>
-</div>
-</section>
+${MODEL_SECTION}
 <!-- **THE MACHINE'S OWN CONTROL, IN A PLACE OF ITS OWN** (Xiaohu, 2026-10-05): stopping loomd is a fact
      about the DAEMON, not about the model and not about any session, so it is neither in the model form
      nor among the session rows. The line above the button says what pressing it does - filled by the same

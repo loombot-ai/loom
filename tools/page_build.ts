@@ -111,7 +111,7 @@ export function splitDocument(doc: string): SplitDocument {
  * session page's markup), and the browser has no use for them. Applied only to the document's own markup,
  * never to a script or a sheet, where a `<!--` can be code.
  */
-function withoutComments(markup: string): string {
+export function withoutComments(markup: string): string {
   return markup.replace(/<!--[\s\S]*?-->\n?/g, "");
 }
 
@@ -176,6 +176,11 @@ function defines(devOnly: boolean): Record<string, string> {
     LOOM_CAPS_ACCOUNT: "true",
     LOOM_CAPS_DEVICES: "true",
     LOOM_CAPS_PAIRING: "false",
+    // THE SETTINGS VIEW IS THE RELAY CLIENT'S OWN AND NOT THIS ONE'S (card t20261019-055724-c662). Here
+    // loomd SERVES a settings page and the sidebar's model control is a LINK to it, so the view the relay
+    // client opens in place of that page is folded out of this build entirely - no markup, no code, no
+    // bytes. `tools/client_build.ts` REMOTE_CAPS sets it true and carries the view.
+    LOOM_SETTINGS_VIEW: "false",
   };
 }
 

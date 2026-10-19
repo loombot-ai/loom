@@ -195,6 +195,21 @@ export const PANEL_CSS = `
 .modelscrim { position:fixed; left:0; right:0; top:0; bottom:0; display:flex; align-items:center;
   justify-content:center; background:rgba(0,0,0,.5) }
 .modelscrim.shut { display:none }
+/* THE SETTINGS VIEW, ON THE RELAY CLIENT (card t20261019-055724-c662): the model section in a card, opened
+   by the sidebar's control because THAT origin has no settings page to walk to (shared/settings_view.ts argues
+   it). Same scrim-and-card shape as the two dialogs above, and the same .shut class for the closed
+   state -- this rule is display:flex, which outranks the user agent's own [hidden] one. WHAT IS DIFFERENT
+   IS THE HEIGHT: the model form is nine fields and a list, so the card is bounded to the viewport and
+   scrolls INSIDE instead of growing off a phone screen; and it carries the section's own column
+   (#settingsmodels, below) rather than a width of its own. */
+.viewscrim { position:fixed; left:0; right:0; top:0; bottom:0; display:flex; align-items:center;
+  justify-content:center; background:rgba(0,0,0,.5) }
+.viewscrim.shut { display:none }
+.viewcard { display:flex; flex-direction:column; gap:var(--sp-2); box-sizing:border-box;
+  width:min(92vw,34rem); max-height:min(88vh,44rem); overflow:auto; padding:var(--sp-3); border-radius:8px;
+  background:var(--bg); color:var(--fg); border:1px solid var(--line-hover);
+  box-shadow:0 10px 30px rgba(0,0,0,.35); font-size:var(--fs-ui) }
+.viewtitle { font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase; color:var(--dim) }
 .modelcard { display:flex; flex-direction:column; gap:var(--sp-2); box-sizing:border-box;
   min-width:18rem; max-width:min(90vw,30rem); padding:var(--sp-3); border-radius:8px;
   background:var(--bg); color:var(--fg); border:1px solid var(--line-hover);

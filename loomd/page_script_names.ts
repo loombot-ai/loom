@@ -251,6 +251,10 @@ const BUILT_WITH = [
   // `tools/client_build.ts` `REMOTE_CAPS` sets them to false for the RELAY CLIENT, so the LOCAL CLIENT has to
   // declare them too or every use here is an undefined name.
   "var LOOM_CAPS_DEVICES = true;",
+  // THE SETTINGS VIEW (2026-10-19, card t20261019-055724-c662): false here because THIS build's pages are
+  // served by a loomd that answers /settings itself, and true in the relay build, whose ONE document
+  // carries the view the model control opens. The same shape as LOOM_CAPS_DEVICES above.
+  "var LOOM_SETTINGS_VIEW = false;",
   "var LOOM_DEVICE_PREFIX = null;",
   "var LOOM_DOOR = null;",
 ].join("\n");
