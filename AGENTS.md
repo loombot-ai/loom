@@ -23,7 +23,7 @@ library bullets below instead.
 
 ```bash
 export PATH="$HOME/.deno/bin:$PATH"
-deno task check         # fmt --check + lint + the full suite; THE gate - run it before committing
+deno task check         # fmt --check + lint + `deno check` over the whole tree + the suite; THE gate
 deno task test          # just the suite (== deno test -A); the gate before a push
 deno task test:changed  # the inner loop: only the tests your change can reach
 deno fmt                # format
@@ -38,7 +38,9 @@ which wanted an idle machine to calibrate, was wrong somewhere on every other ma
 measurement for every new test file. An import graph is the same everywhere and needs no calibration.
 **It promises nothing, on purpose**: impact is approximate — a subprocess, a CLI call or a data fixture
 is not an import edge — which is why the full suite stays the gate, and why `deno task check` — the
-command `tools/hooks/pre-push` runs before a push to main — is fmt plus lint plus `deno task test`.
+command `tools/hooks/pre-push` runs before a push to main — is fmt plus lint plus a `deno check` of every
+`.ts` file the tree owns (`tools/check_tree.ts`; measured 2026-10-19, the one entry point this replaced
+left 54 of the tree's 440 `.ts`/`.tsx` files reached by neither it nor any test) plus `deno task test`.
 What makes a test SLOW is a CLOCK, not compilation: sleeping, spawning, retrying. That fact outlived the
 table, and nothing in the repo stores a duration any more.
 

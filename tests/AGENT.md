@@ -29,8 +29,22 @@ cost a night here:
 
 ## The gate, and the three things that are gone
 
-    deno task check   =  deno fmt --check && deno lint && deno check relay/peer/dev_check.ts && deno task test
+    deno task check   =  deno fmt --check && deno lint && deno run -A tools/check_tree.ts && deno task test
     deno task test    =  deno task disk && DENO_V8_FLAGS=--no-concurrent-recompilation deno test -A --parallel
+
+- **THE TYPE STEP IS THE WHOLE TREE (2026-10-19, card t20261019-101809-592b), and that replaced ONE entry
+  point.** It was `deno check relay/peer/dev_check.ts`, with `deno test` loading what its test files
+  import: measured that night, **54 of the tree's 440 `.ts`/`.tsx` files were reached by NEITHER** —
+  `loomd/main.ts` (the daemon's binary), `loom/repl/js_repl.ts` (what every repl child runs), the twelve
+  `tests/fixtures/*.ts` a test SPAWNS rather than imports, the MCP servers, the hand-run tools, and every
+  module reached only through an `import type`. `deno check loomd/main.ts` was green that day, so nothing
+  was broken; the hole was that nothing would have said so. `tools/check_tree.ts` now hands EVERY file to
+  `deno check` as a ROOT, in one invocation (439 files, 10.9 s measured warm) — so a file cannot hide behind
+  reachability, which is the shape that let `tests/fixtures/relay_worker_fakes.ts` sit there with a TS2307.
+  Adding a `.ts` file needs nothing. Needing it to stay UNCHECKED needs a line and a reason in that file's
+  `EXCLUDED` list, and `tests/check_tree_test.ts` reds if such a file has become checkable, if its reason is
+  a word rather than a measurement, or if the walk skips a tracked file nobody named. `deno task typecheck`
+  is the same check by hand, `--explain` prints the exclusions and `--list` the files.
 
 - **`deno task fast` WAS DELETED (2026-10-19, 9814a04).** There is one gate. `tests/test_changed_test.ts:237`
   now fails on any doc that still tells a reader to run it.
