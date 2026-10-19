@@ -1,5 +1,5 @@
 /**
- * `deno run -A loomd/account.ts x login` — THE WHOLE COMMAND, on a real terminal, against a fake account
+ * `deno run -A loomd/account.ts login` — THE WHOLE COMMAND, on a real terminal, against a fake account
  * service. It is the one thing no other file in this suite does, and the reason a documented command stayed
  * broken (card `t20261019-075043-285a`).
  *
@@ -11,8 +11,8 @@
  * because `writeAccount` was handed `{ home, origin }` while the `scope` computed one line above was left
  * out, and the very next line handed that same scope to `renewLeaseOnFile`. The panel's Bind path does not
  * use this command; every unit test calls `writeAccount` with a scope of its own choosing; and the one test
- * that DID spawn this CLI (`tests/loomd_account_test.ts`, "no --origin to pass") runs a verb it knows is
- * refused, so it never reaches the device flow. So `loomd/account.ts:778` was the one place in the system
+ * that DID spawn this CLI (`tests/loomd_account_test.ts`, the refusal case it spawned) runs a verb it knows is
+ * refused, so it never reaches the device flow. So `loomd/account.ts:796` was the one place in the system
  * where the scope could go missing and nothing would say so — and a test of the CALL SHAPE could not have
  * caught it either, because the call shape is exactly what was wrong. What is needed is the command, run as
  * a person runs it.
@@ -34,15 +34,16 @@
  *   1. A REAL TERMINAL. `login` refuses a piped stdout on purpose — the six digits must not reach a log — so
  *      the child is started under `/usr/bin/script`, the same pty wrapper `tests/loomd_pair_code_test.ts`
  *      uses, and for the same reason: a pipe would assert the refusal, which happens before anything else.
- *   2. A PLACEHOLDER FIRST WORD. `loomd/account.ts` reads its verb from `Deno.args[1]`
- *      (`const [, sub, ...rest] = Deno.args`), and `Deno.args` does NOT carry the script name — so
- *      `deno run -A loomd/account.ts login`, which that file's own header documents, prints the usage line
- *      and never reaches the device flow at all. That off-by-one is a defect of its own (measured
- *      2026-10-16, personal library `loomd-account-login-needs-a-pty`) and NOT the one pinned here; this
- *      test types the invocation that works today. **Fix the off-by-one and this `"x"` is the one word to
- *      change.**
+ *   2. NO PLACEHOLDER FIRST WORD ANY MORE. This file used to type `x login` and say why: `loomd/account.ts`
+ *      read its verb from `Deno.args[1]` (`const [, sub, ...rest] = Deno.args`) while `Deno.args` does NOT
+ *      carry the script name, so `deno run -A loomd/account.ts login` — the spelling that file's own header
+ *      documents — printed the usage line and never reached the device flow. **FIXED 2026-10-19, card
+ *      `t20261019-080610-3e65`: the verb is argument 0**, and the line below types the documented spelling.
+ *      The `"x"` is now a REFUSAL that names the argument it read, asserted three ways in
+ *      `tests/loomd_account_test.ts` — "the CLI's verb is argument 0, and every refusal names the argument it
+ *      read".
  *
- * MUTANT: delete `scope` from the `writeAccount` deps at `loomd/account.ts:783` and this file goes red — the
+ * MUTANT: delete `scope` from the `writeAccount` deps at `loomd/account.ts:801` and this file goes red — the
  * exit code is 1, the service is never asked for a lease, and no file exists under the workdir.
  */
 import { assert, assertEquals, assertFalse, assertStringIncludes } from "@std/assert";
@@ -143,7 +144,6 @@ Deno.test("account login: the command, on a terminal, pairs THIS workdir — the
         "run",
         "-A",
         ACCOUNT_TS,
-        "x", // THE PLACEHOLDER — see the header: the verb is at `Deno.args[1]`.
         "login",
         "--name",
         "scratch-box",

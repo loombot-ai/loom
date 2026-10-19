@@ -738,7 +738,14 @@ export async function renewLeaseOnFile(deps: AccountDeps): Promise<string> {
  * “log in” is a command a machine with no identity yet can actually run.
  */
 if (import.meta.main) {
-  const [, sub, ...rest] = Deno.args;
+  // **THE VERB IS ARGUMENT 0, WHICH IS WHERE IT IS** (2026-10-19). `Deno.args` is the ARGUMENTS and nothing
+  // else - it does not carry the script name - so the line below used to read `const [, sub, ...rest]`, which
+  // took the verb out of argument 1 and DROPPED ARGUMENT 0 IN SILENCE. `deno run -A loomd/account.ts login`,
+  // the spelling the header above documents, printed the usage line and never reached the device flow, while
+  // `x login` - a placeholder nobody would type on purpose - was the spelling that worked. There is ONE
+  // spelling now and it is the documented one; the placeholder is refused BY NAME below, because the silent
+  // agreement between "no verb" and "the verb, one argument over" is what kept this shape invisible.
+  const [sub, ...rest] = Deno.args;
   const flag = (name: string): string | undefined => {
     const i = rest.indexOf("--" + name);
     return i < 0 ? undefined : rest[i + 1];
@@ -751,6 +758,17 @@ if (import.meta.main) {
     "\n  which account this machine talks to is ACCOUNT_ORIGIN (default " + DEFAULT_ACCOUNT_ORIGIN +
     "), and the relay a workdir's identity is minted against is RELAY_ORIGIN (default " +
     DEFAULT_RELAY_ORIGIN + ")";
+  /**
+   * EVERY REFUSAL NAMES THE ARGUMENT IT READ (2026-10-19), which is why this is a function and not one
+   * `throw new Error(usage)` in the last branch. ONE STRING COVERED THREE DIFFERENT FAULTS - no verb at all,
+   * a word that is not a verb, and the verb you meant sitting one argument over - so a test that spawned any
+   * of the three and asserted that string was green whichever one it had actually caused, and a person
+   * reading it could not tell which mistake they had made. (Personal library,
+   * `a-refusal-test-cannot-name-its-branch`.)
+   */
+  const refuse = (because: string): never => {
+    throw new Error(because + "\n" + usage);
+  };
   if (sub === "login") {
     if (!Deno.stdout.isTerminal()) {
       throw new Error(
@@ -787,7 +805,18 @@ if (import.meta.main) {
     console.log("  " + (await renewLeaseOnFile({ scope, home, origin })));
   } else if (sub === "renew") {
     console.log(await renewLeaseOnFile({ scope: Deno.cwd(), home, origin }));
+  } else if (sub === undefined) {
+    // NOTHING TO READ: the one word this command needs was not given.
+    refuse("no verb: argument 0 IS the verb (`login` or `renew`), and this run had no arguments");
+  } else if (rest[0] === "login" || rest[0] === "renew") {
+    // THE PLACEHOLDER SPELLING, REFUSED BY NAME. `x login` is what a reader who learned this command while
+    // argument 0 was being dropped was taught, and that reader has to be told WHICH ARGUMENT the verb was
+    // read from - a usage line says nothing about where the verb goes, which is why this was invisible.
+    refuse(
+      "argument 0 is `" + sub + "`, which is not a verb, and argument 1 is `" + rest[0] +
+        "`, which is one: the verb is the FIRST argument, so drop the leading `" + sub + "`",
+    );
   } else {
-    throw new Error(usage);
+    refuse("`" + sub + "`, read from argument 0, is not a verb: the verbs are `login` and `renew`");
   }
 }
