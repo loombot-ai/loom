@@ -14,14 +14,13 @@
 // that is ALL it does: the files are WRITTEN by the app that serves them (`loom-hq`
 // `apps/loom-relay/build.ts`, from a `remoteClient()` call), which is also where they are committed.
 import * as esbuild from "esbuild";
-import { clientBundle, hashOf, splitDocument } from "./page_build.ts";
+import { clientBundle, hashOf, splitDocument, withoutComments } from "./page_build.ts";
 import { KATEX_JS, KATEX_PATH } from "../loomd/web_katex_js.ts";
 import { denoBundle } from "../relay/peer/build.ts";
 import { dirname, fromFileUrl, join } from "@std/path";
 import { PAGE } from "../shared/web_page_html.ts";
+import { SETTINGS_VIEW } from "../shared/settings_view.ts";
 import { ACCOUNT_SLOT, accountBlock } from "../shared/account_line.ts";
-import { homePage } from "../loomd/home_page.ts";
-import { settingsPage } from "../loomd/settings_page.ts";
 
 /**
  * THE ONE ENTRY, AND BOTH CLIENTS SHARE IT: the build, not the page, decides where it runs.
@@ -43,6 +42,10 @@ const REMOTE_CAPS: Record<string, string> = {
   LOOM_CAPS_PAIRING: "false",
   // THE DEV-ONLY CONTROL BELONGS TO A MACHINE WITH DEV ROUTES, and the RELAY CLIENT is not one.
   LOOM_DEV_ONLY: "false",
+  // THE SETTINGS VIEW IS THIS CLIENT'S OWN, because this host serves no settings page (card
+  // t20261019-055724-c662). `client/panel.js` gates the view on this name, so the LOCAL CLIENT folds the
+  // whole thing out (`tools/page_build.ts` `defines` sets it false there) and this build carries it.
+  LOOM_SETTINGS_VIEW: "true",
   // WHERE THE ACCOUNT SERVICE IS. A constant in `relay/peer/credential.ts` until 2026-10-18, and that
   // made a locally-built RELAY CLIENT ask PRODUCTION to exchange a ticket only the local account had signed -
   // "refused: the account could not be reached". A deployment leaves it unset; a local run points it at
@@ -217,39 +220,45 @@ export async function remoteClient(
   // edge serves BESIDE it is now the library `remoteLib` below builds, at a path with an arm of its own
   // (`loom-hq` `apps/loom-relay/index.ts`, `CLIENT_LIB_PATH`). A document that named a script of its own and
   // a host that served nothing else was the whole of "mathematics does not render on the relay client".
+  // ONE DOCUMENT, AND IT IS THE ONLY PAGE THIS BUILD MAKES (card t20261019-055724-c662).
+  //
+  // IT BUILT THREE AND THE EDGE SERVED ONE. `session`, `home: homePage("/w")` and `settings:
+  // settingsPage()` were all rendered here, and `loom-hq` `apps/loom-relay/build.ts` writes exactly one of
+  // them - `documents.session` - to `assets/client/index.html`, because this host's asset layer holds ONE
+  // document plus the libraries that document names (its own test refuses a second `.html` beside it, and
+  // the edge routes `/client/`, `/s/<id>` and `/` to that one file). So the other two were pages NOBODY
+  // SERVED: a settings page built for an origin whose `/settings` is the URL rule's 404 ("this relay routes
+  // by device id and this URL names none"), and a picker page no address on this edge ever answered with.
+  //
+  // WHAT REPLACED THE ONE THAT MATTERED IS THIS DOCUMENT'S OWN SETTINGS VIEW. Xiaohu, 2026-10-19: 那个 model
+  // 控件打开客户端自己的设置视图,由这些端点喂 - the model control opens THE CLIENT'S OWN SETTINGS VIEW,
+  // fed by the endpoints the client already has. So the view is inserted below (`shared/settings_view.ts`
+  // SETTINGS_VIEW), shut, and `client/panel.js` opens it on this build when the fragment is `#settings`.
+  // Nothing was given up with the deleted documents: the LOCAL CLIENT still builds all three pages from the
+  // same sources (`tools/page_build.ts` `documents`), and the model section they carried is the SAME markup
+  // the view carries - one definition, in `shared/settings_view.ts`.
   const parts = splitDocument(filled);
-  const session = parts.head + "<style>" + parts.style + "</style>" + parts.between +
-    parts.open + script + "</script>" + parts.tail;
-  const libs = { katex: await remoteLib("katex", KATEX_PATH, KATEX_JS) };
-  const documents: Record<string, string> = {
-    session,
-    home: homePage("/w"),
-    settings: settingsPage(),
-  };
-  let css: string | null = null;
-  for (const [kind, doc] of Object.entries(documents)) {
-    const parts = splitDocument(doc);
-    if (css === null) css = parts.style;
-    else if (css !== parts.style) throw new Error(kind + " has a style of its own");
-    // THE RELAY CLIENT'S RULE IS THE OPPOSITE OF THE LOCAL CLIENT'S, and it is enforced here rather than inherited: this
-    // host's asset layer holds ONE file, so the session document MUST carry its script inline - the LOCAL CLIENT's
-    // rule, that a document carries no script of its own, is exactly wrong on this side. The check that was
-    // here was the LOCAL CLIENT's rule, and it was never the reason anything passed: the document shipped with an
-    // EMPTY seam and this loop agreed with it (the blank page at /client/, 2026-10-17).
-    if (kind === "session") {
-      if (parts.script.trim() === "") {
-        throw new Error(
-          kind +
-            ": the RELAY CLIENT's document carries no script - it must carry its bundle inline, since this " +
-            "host's asset layer serves one file and a src= would 404 on itself",
-        );
-      }
-    } else if (parts.script.trim() !== "") {
-      throw new Error(
-        kind + ": only the session document carries a script; " + kind + " is markup",
-      );
-    }
-  }
+  // THE SETTINGS VIEW, CARRIED BY THE ONE DOCUMENT AND SHUT. It goes after the panel and the scrim so
+  // document order paints it over both (this page sets no z-index anywhere - `tests/web_test.ts` pins the
+  // zero), and before the script, which is where the client finds it. THE MARKUP IS COMMENT-STRIPPED, for
+  // the reason the local build's pages are (`withoutComments`): those comments are for a reader of the
+  // source, and this document is what a session switch fetches again.
+  const view = withoutComments(SETTINGS_VIEW);
+  // THE SCRIPT GOES BACK INTO THE DOCUMENT, WHICH IS THE ONE THING THIS BUILD DOES DIFFERENTLY - and it was
+  // NOT happening (found 2026-10-17 by measuring the built file, not by reading this code): `splitDocument`
+  // was called only to take the style, so the document shipped with its seam EMPTY and the 88,870-byte
+  // script existed in memory and nowhere else. The address's first answer was a blank page that fetched
+  // nothing - which is what a reader calls "it does not work", and it is exactly the failure the third
+  // client was retired for.
+  //
+  // WHY INLINE AND NOT A FILE: this document is the ONE address its own build serves, and a script of its
+  // own would be a second file on a host whose asset layer held one (`relay/worker/remote.ts`'s history is
+  // where that was measured, on the blank page at /client/). WHAT CHANGED ON 2026-10-19 IS ONE FILE: the
+  // document still carries its OWN bundle inline -- that rule is this build's and it stands -- and what the
+  // edge serves BESIDE it is now the library `remoteLib` below builds, at a path with an arm of its own
+  // (`loom-hq` `apps/loom-relay/index.ts`, `CLIENT_LIB_PATH`). A document that named a script of its own and
+  // a host that served nothing else was the whole of "mathematics does not render on the relay client".
+  //
   // THE LIBRARIES AHEAD OF THE PAGE'S OWN SCRIPT -- the same order and the same reason as the local
   // client's (`loomd/page_assets.ts` `BEFORE`): the page's script is a MODULE, which the browser runs only
   // after the document is parsed, so a classic script with a src written FIRST in the document has always
@@ -261,13 +270,23 @@ export async function remoteClient(
   //
   // WRITTEN IN AFTER `splitDocument` HAS ALREADY SEEN THE DOCUMENT, and that is not tidiness: that function
   // refuses a document with a second `<script>`, and this tag IS a second one -- the one script in either
-  // build that is a FILE rather than the page's own bundle. The assembly below is the expression above with
-  // the tag added, so the document the check approved is the document that ships, hole for hole.
+  // build that is a FILE rather than the page's own bundle.
+  const libs = { katex: await remoteLib("katex", KATEX_PATH, KATEX_JS) };
   const before = '<script src="' + libs.katex.url + '"></script>';
-  documents.session = parts.head + "<style>" + parts.style + "</style>" + parts.between + before +
-    parts.open + script + "</script>" + parts.tail;
+  const session = parts.head + "<style>" + parts.style + "</style>" + parts.between + view + "\n" +
+    before + parts.open + script + "</script>" + parts.tail;
+  // THE ONE RULE THIS DOCUMENT MUST KEEP, checked here rather than assumed: the bundle IS in the file. The
+  // old loop asserted this per kind; with one document it is this assertion, and the other half of that
+  // loop - that a document carries no script of its OWN - is `splitDocument`'s own refusal above.
+  if (session.indexOf(script) < 0 || parts.script.trim() !== "") {
+    throw new Error(
+      "the RELAY CLIENT's document does not carry its bundle inline - this host's asset layer serves one " +
+        "file, so a script of its own would 404 on itself",
+    );
+  }
+  const documents: Record<string, string> = { session };
   esbuild.stop();
-  return { scripts: { app: script }, css: css ?? "", documents, libs };
+  return { scripts: { app: script }, css: parts.style, documents, libs };
 }
 
 if (import.meta.main) {

@@ -2708,6 +2708,99 @@ if (provVerifyButton) {
 if (LOOM_DEV_ONLY) daemonBind();
 provLoad();
 
+// ---------------------------------------------------------------------------------------------------
+// THE SETTINGS VIEW, ON THE ONE HOME WHOSE SETTINGS VIEW IS THIS PAGE'S OWN (card t20261019-055724-c662).
+//
+// WHAT WAS WRONG. `#provbtn` is drawn as an ANCHOR to `/settings` - in `shared/web_page_html.ts`, for BOTH
+// builds, because that is the address loomd serves its settings page at. On the RELAY CLIENT's origin there
+// is no such page and there cannot be one: the edge routes by device id, holds ONE asset, and answers
+// `/settings` with a 404 whose whole body is "this relay routes by device id and this URL names none" -
+// measured on the deployed client 2026-10-19, where the press REPLACED the whole client (session list,
+// transcript, composer) with that line.
+//
+// WHAT XIAOHU DECIDED, 2026-10-19: 那个 model 控件打开客户端自己的设置视图,由这些端点喂 - the model
+// control opens THE CLIENT'S OWN SETTINGS VIEW, fed by the endpoints the client already has; and the pages
+// that are not used go away. So:
+//
+//   - ON THIS BUILD the view is a VIEW: `#settingsview`, carried by the one document the edge serves
+//     (`tools/client_build.ts` inserts it, `shared/settings_view.ts` holds it), opened by the door.
+//   - ON THE LOCAL CLIENT nothing changed: loomd SERVES a settings page, the door is a plain link to it,
+//     and `LOOM_SETTINGS_VIEW` is false - so this whole section, markup and all, is folded out of that
+//     build's bytes rather than shipped dead. A build-time constant and not a runtime flag, for the reason
+//     the device list gives above: bytes are the point.
+//   - AND NOTHING NEW IS ASKED OF THE MACHINE. The view is the model section, and every route it uses is a
+//     route this file ALREADY calls in both builds (GET /apis/provider, POST /apis/provider,
+//     /apis/provider/default, /apis/provider/delete, /apis/provider/verify) - here they ride the tunnel
+//     (`client/platform.relay.js` `send`). The section's code above binds to the elements by id and never
+//     asks which page it is on, which is why the view needed no second copy of any of it.
+//   - WHAT IT DOES NOT CARRY IS THE DEVICES, and that is the answer to the one caveat in the decision:
+//     revoking a paired device is the MACHINE's act, `LOOM_CAPS_DEVICES` folds that code out of these bytes
+//     entirely, and this build therefore has no device control to fold away. It is impossible in the view
+//     rather than merely hidden from it.
+//
+// THE FRAGMENT IS THE STATE, AND THAT IS WHY THE DOOR CAN STAY AN ANCHOR. `href="#settings"` is set below,
+// so a press is a move the BROWSER makes inside this document: no click handler, and Back, reload, a
+// bookmark, cmd-click and middle-click all mean what they say - the properties the settings document was
+// built as a page for in the first place (`loomd/settings_page.ts`). It costs one document navigation less
+// than the link did, and on this build the link could only ever have 404ed.
+//
+// NOTHING IN HERE IS DECLARED WITH `var`, AND THAT IS THE POINT OF THE `let`s BELOW. The LOCAL CLIENT,
+// where `LOOM_SETTINGS_VIEW` is false, must keep NO trace of this block - and a `var` survives the fold as
+// a hoisted BINDING whether or not its branch is emitted: measured 2026-10-19, three of them left `var
+// settingsViewEl,settingsDoor,settingsCloseBtn,` (50 bytes) in every one of the local bundles, while a
+// block-scoped declaration goes with the block. The view's Escape layer is registered from a block of its
+// own at the bottom, reading the element rather than a shared name, for the same reason.
+if (LOOM_SETTINGS_VIEW) {
+  const settingsViewEl = document.getElementById("settingsview");
+  // WHETHER THIS PAGE IS ON THE FRAGMENT. The path is NOT looked at: this document is one file served at
+  // `/client/` and at `/s/<id>`, and neither is a settings address - the view is a place ON a page here,
+  // which is the whole difference from the home that serves a settings page.
+  function settingsWanted() {
+    return location.hash === "#settings";
+  }
+  function settingsShut() {
+    if (settingsViewEl) settingsViewEl.className = "viewscrim shut";
+  }
+  // OPENING IT CLOSES THE DRAWER, for the reason every dialog in this file shuts the row menu: the drawer
+  // IS the panel and the view comes up OVER it, and on a phone the door is IN the drawer - so this is the
+  // common path rather than the odd one. Two things open at once is one Escape key deciding for both.
+  function settingsOpenNow() {
+    if (!settingsViewEl) return;
+    setDrawer(false);
+    settingsViewEl.className = "viewscrim";
+    // CONFIRMED AGAINST THE MACHINE ON EVERY OPEN, which is what the settings PAGE does when it loads: the
+    // tab may have been open across a save in another one, and somebody who came here to change the model
+    // is entitled to see the model as it is now rather than as it was when this tab was opened.
+    provRefresh();
+  }
+  // THE ADDRESS IS THE STATE, so closing is a move back to no fragment - and that leaves the browser's own
+  // Back to reopen the view, which is the symmetry a fragment buys and a class cannot.
+  function settingsViewClose() {
+    if (settingsWanted()) location.hash = "";
+    else settingsShut();
+  }
+  function settingsFromAddress() {
+    if (settingsWanted()) settingsOpenNow();
+    else settingsShut();
+  }
+  addEventListener("hashchange", settingsFromAddress);
+  // THE DOOR'S ADDRESS, SET ONCE: this build has no /settings to walk to, so the same anchor points at
+  // this document's own view. THE LABEL AND THE TITLE STAY `drawProvider`'s BUSINESS - it writes them on
+  // every answer, by id, and the element is still the one the markup drew.
+  const settingsDoor = document.getElementById("provbtn");
+  if (settingsDoor) settingsDoor.setAttribute("href", "#settings");
+  const settingsCloseBtn = document.getElementById("viewclose");
+  if (settingsCloseBtn) {
+    keepFocus(settingsCloseBtn);
+    settingsCloseBtn.onclick = function () {
+      settingsViewClose();
+    };
+  }
+  // AND A PAGE THAT ARRIVED ON THE FRAGMENT OPENS THE VIEW: a pasted link, a bookmark, a reload and the
+  // cmd-click of the door all land here, before anything is pressed.
+  settingsFromAddress();
+}
+
 // THE DEVICE LIST'S THREE NAMES, DECLARED OUT HERE AND ASSIGNED INSIDE THE BRANCH BELOW.
 //
 // They are the page's INTERFACE to this section, and the interface was not guessed: the fake-DOM rig that
@@ -3222,6 +3315,10 @@ function renameModalOpen() {
 //    60 THE DRAWER          #scrim and #panel, fixed over the page on a phone.
 //    40 THE ENDPOINT MENU   the service listbox inside the provider form.
 //    20 THE PROVIDER FORM   a draft: Escape is the desktop half of Cancel (the button is the phone's).
+//    10 THE SETTINGS VIEW   the RELAY CLIENT's own view (LOOM_SETTINGS_VIEW): every layer above it is a
+//                          thing INSIDE it or OVER it - the form, the endpoint menu, the drawer - so the
+//                          view is spent on Escape only when none of them is open. Registered in the
+//                          branch that carries it, since the LOCAL CLIENT's build has no such view.
 // (80, THE APP MENU, is registered from PAGE_JS with this same function: it exists on one of the two pages
 // that inline this script, and PAGE_JS is the file that knows about it. Ranks are global, not per file.)
 escLayer(
@@ -3240,6 +3337,20 @@ escLayer("provmenu", 40, provMenuShown, provMenuClose);
 escLayer("provform", 20, function () {
   return !!provFormOpen;
 }, provCancel);
+// THE VIEW'S OWN LAYER, and it is registered HERE rather than beside the view because this is the one place
+// the ranks are: `escLayers` is assigned a few lines above, and a call before it would be `undefined.push`.
+// IT READS THE ELEMENT RATHER THAN A NAME FROM THE VIEW'S OWN BLOCK, so that the block can be folded out of
+// the LOCAL CLIENT's bytes without leaving a declaration behind (see the view's own note).
+if (LOOM_SETTINGS_VIEW) {
+  escLayer("settingsview", 10, function () {
+    var el = document.getElementById("settingsview");
+    return !!el && el.className.split(" ").indexOf("shut") < 0;
+  }, function () {
+    // THE ADDRESS IS THE STATE: dropping the fragment is what shuts it, and the view's own listener does
+    // the drawing. Escape on a view that is open is therefore the same move as pressing `close`.
+    location.hash = "";
+  });
+}
 // A window resized across the line keeps a label that is true for the layout it is in now.
 addEventListener("resize", drawMenu);
 var sideSaved = null;
