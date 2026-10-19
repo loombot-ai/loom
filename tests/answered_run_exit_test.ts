@@ -23,7 +23,8 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { childEnv, killTree } from "./spawned.ts";
-import { run } from "./rollout_fixtures.ts";
+import { RoutedProvider, run, type Step, testProvider } from "./rollout_fixtures.ts";
+import { until } from "./poll.ts";
 
 const root = fromFileUrl(import.meta.resolve("../"));
 
@@ -387,6 +388,32 @@ Deno.test("CLI: a task run whose last turn is answered ends while a live child i
   }
 });
 /**
+ * THE GRACE THE SUB-AGENT TEST BELOW RUNS UNDER — LOWER than `GRACE_MS`, and the drop is the reading.
+ *
+ * It used to need the 400 ms for a reason nobody chose: the SPAWN of the child that test delegates to.
+ * Measured 2026-10-19 under the 8-file batch that reproduces the pre-push gate's red — the run ended
+ * 730 ms in with the root's repl still inside `startWorker.agent` and the child NEVER CREATED (`children`
+ * polled every 5 ms, empty throughout), so the run's report named `repl:default` alone and the test's
+ * assertion about the child had nothing to look at. Alone on the same machine the same spawn lands at
+ * 347 ms of a 1059 ms run. A margin against a subprocess start is a margin that load moves.
+ *
+ * With the gate in that test the answer which ends the run cannot be produced before the child exists,
+ * so this grace covers NOTHING but the ending itself — the number is free, and 50 ms says so. (The
+ * shipped number is `QUIESCE_GRACE_DEFAULT_MS`, 120 s; this is a test seam, and the point is that the
+ * test no longer cares what it is.)
+ */
+const SUB_AGENT_GRACE_MS = 50;
+
+/**
+ * How long the gate waits for that child before it gives up and lets the run end anyway.
+ *
+ * A HANG DETECTOR, not the measurement: the wait returns the moment the child exists (347 ms alone,
+ * ~1 s under the batch). 20 s is ~30x the slowest spawn measured here and well inside the fixture's own
+ * 300 s backstop, so a spawn that really never completes is a named red instead of a hung suite.
+ */
+const SUB_AGENT_SPAWN_CEILING_MS = 20_000;
+
+/**
  * THE OTHER KIND OF CHILD, because the rule is about the STATE and not about the class.
  *
  * `AgentWorker` and `ShellWorker` differ in everything except the one thing the grace reads: a child
@@ -394,39 +421,111 @@ Deno.test("CLI: a task run whose last turn is answered ends while a live child i
  * one awaiting the model is `thinking` — so a task run that has answered must not wait for either of
  * them for ever. This one is delegated, answers nothing, and its own turn leaves an exec of its own
  * mid-flight, so nothing under the root can progress without new input that is never coming.
+ *
+ * THE CHILD HAS TO BE THERE BEFORE THE ENDING IS MEASURED, and that is the whole of what used to make
+ * this test load-dependent. The ending is driven by CLOCKS — the exec's promotion backstop, the grace —
+ * and the child's arrival is an EVENT, a subprocess start with nothing bounding it, so under load the
+ * ending won the race and the report named the repl instead of the child. The gate below holds the
+ * answer that ends the run until the child exists and is going, so the ending synchronises on the
+ * event; `SUB_AGENT_GRACE_MS` is then free to be small.
  */
 Deno.test("a SUB-AGENT that never reports is inside the same grace", async () => {
   const said: string[] = [];
   const real = console.error;
   console.error = (...a: unknown[]) => void said.push(a.map(String).join(" "));
+  // WHAT THE RUN ENDED WITH, read at that moment and not after `close()`, for the reason the test
+  // above gives: after it the tree is gone, and the assertion could not tell "the run ended with the
+  // child still going" from "the grace was left covering nothing".
+  let childrenWhenTheLoopEnded: { name: string; kind: string; status: string }[] | undefined;
+  // THE ROOT, for the gate: the provider is handed to `run()` before the root exists, so the one thing
+  // it needs from the run is filled in at the seam the fixture offers for exactly this.
+  let root: { children: { name: string; terminal: boolean; status: string }[] } | undefined;
+  // WHAT THE WAIT SAW — how long the child took to appear, or the wait's own message when it never did.
+  // Only ever read on a red, and it is the first thing a reader of one needs.
+  let waited = "the gate never ran";
   try {
-    const { result } = await run([
+    // THE TWO SCRIPTS, keyed by the task whose messages they answer. `routes` builds this same
+    // `RoutedProvider` inside the fixture; it is built here because the PROVIDER is the seam this test
+    // needs — an answer with no tool call is the only thing that ends a turn, and that is where an
+    // ending can be held back.
+    const rootScript: Step[] = [
       {
         tool: "repl_run",
         args: { code: "await startWorker.agent('sub', '.', 'hold this'); return 'delegated';" },
       },
       { final: "done" },
-    ], {
-      // THE CHILD'S OWN TURNS, keyed by a string in its task (`routes`), so the two agents do not race
-      // for one script: one repl exec that never settles, in a repl of its own.
-      routes: {
-        "hold this": [
-          {
-            tool: "repl_run",
-            args: {
-              code: "await new Promise(() => {}); return 'never'",
-              name: "stuck",
-              create: true,
-            },
+    ];
+    const routed = new RoutedProvider({
+      // The same array is handed to `run()` below, which is the fixture's signature; the provider here
+      // is the one this run answers from.
+      "do the thing": rootScript,
+      // THE CHILD'S OWN TURNS, keyed by a string in its task, so the two agents do not race for one
+      // script: one repl exec that never settles, in a repl of its own.
+      "hold this": [
+        {
+          tool: "repl_run",
+          args: {
+            code: "await new Promise(() => {}); return 'never'",
+            name: "stuck",
+            create: true,
           },
-        ],
+        },
+      ],
+    });
+    // THE GATE. An answer with no tool call ends the root's turn, and a run that has answered is what
+    // the grace is about — so it is not produced until the child the root delegated to EXISTS AND IS
+    // GOING, read with the same predicate the report itself reads (`!terminal && !== "idle"`).
+    //
+    // The exec's promotion backstop (`replMaxWaitMs` below, 300 ms) is what makes this necessary: it
+    // hands the turn back while `startWorker.agent` is still inside the parent's repl, so without the
+    // gate the run can be parked, grace-expired and over before the child exists — which is the red
+    // this test was found on, not a slow machine. The ceiling is the only clock left in the
+    // synchronisation, and it is a hang detector whose message is KEPT for the assertion below rather
+    // than thrown, so a red names what was waited for and what the tree looked like instead.
+    const gated = testProvider({
+      async generate(messages: unknown[]) {
+        const answer = await routed.generate(messages);
+        if (answer.toolCalls?.length) return answer;
+        const w = root;
+        if (!w) return answer;
+        const t0 = Date.now();
+        try {
+          await until(
+            "the sub-agent the root delegated to to EXIST and be going",
+            () => w.children.some((c) => c.name === "sub" && !c.terminal && c.status !== "idle"),
+            () => "children: " + JSON.stringify(w.children.map((c) => c.name + ":" + c.status)),
+            SUB_AGENT_SPAWN_CEILING_MS,
+          );
+          waited = "the child was going after " + (Date.now() - t0) + "ms";
+        } catch (e) {
+          waited = e instanceof Error ? e.message : String(e);
+        }
+        return answer;
       },
-      // The root's park is what is being measured, so the child is allowed to park too — it only has to
-      // be non-idle, which live work of its own makes true within its first turn.
+    });
+    const { result } = await run(rootScript, {
+      // The root's park is what is being measured, so the child is allowed to park too — it only has
+      // to be non-idle, which live work of its own makes true within its first turn. BOTH WAITS STAY
+      // SHORT, and deliberately: with the gate the ending no longer races them, and short ones exercise
+      // the PROMOTED path — the one this test went red on under load — every time it runs.
       replWaitMs: 100,
       replMaxWaitMs: 300,
-      // The clock is the RED BOUND: without the grace it is what ends this run, as a timeout.
-      rollout: { rolloutTtlSec: 8, quiesceGraceMs: GRACE_MS },
+      afterStart: (worker) => {
+        root = worker;
+        void worker.done.then(() => {
+          childrenWhenTheLoopEnded = worker.children.map((c) => ({
+            name: c.name,
+            kind: c.kind,
+            status: c.status,
+          }));
+        });
+      },
+      // THE RED BOUND, and a REAL one: going through `rollout:` (`...opts.rollout` spreads LAST in the
+      // fixture) bypasses the 300 s floor a NAMED `rolloutTtlSec` gets, so 8 s is honoured — the clock
+      // that would end this run if the grace never fired. It was NOT what failed this test: measured,
+      // the run was over in 730-860 ms of the 8 s, which is how the red was known to be about the
+      // report rather than about the wall clock.
+      rollout: { rolloutTtlSec: 8, quiesceGraceMs: SUB_AGENT_GRACE_MS, provider: gated },
     });
 
     assertEquals(
@@ -435,13 +534,21 @@ Deno.test("a SUB-AGENT that never reports is inside the same grace", async () =>
       "the run ended on its own clock instead of on its answer — the park was never released",
     );
     assertEquals(result.exitCode, 0, "an answered run is exit 0, whatever child it left");
+    // ...and the child really was there and still going when the loop ended, which is the state the
+    // grace exists for. Without this, the assertion below could pass on a run that had nothing left.
+    assertEquals(
+      childrenWhenTheLoopEnded,
+      [{ name: "sub", kind: "agent", status: "running" }],
+      "the delegated child must still be going when the run ends — " + waited,
+    );
     // WHAT THE RUN SAID LAST IS NOT ASSERTED HERE, deliberately: a sub-agent HANDS OFF as it parks, and
     // every one of those handoffs is a message that buys the root another turn — the waker, working. So
     // the root's script can run out before the run ends, and the ending is what this test is about.
     assertStringIncludes(
       said.join("\n"),
       "worker:sub",
-      "a sub-agent still going must be named on the way out too: " + JSON.stringify(said),
+      "a sub-agent still going must be named on the way out too (" + waited + "): " +
+        JSON.stringify(said),
     );
   } finally {
     console.error = real;
