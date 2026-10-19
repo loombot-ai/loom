@@ -61,7 +61,7 @@ Two readers, two different rules, and they are not the same code — get them st
   the description, and from there the same check prints `Checked 1 file`. Parse the formatted file with the one
   reader and `as_of` and every key after it are GONE — `frontMatter()` returns `name` and `description` alone,
   with no error anywhere in the pipeline. Keep the sequence out of the value, or quote the whole value.
-- **THE ONLY AUTOMATIC PROOF the block parsed is the read-back**:
+- **was, until 2026-10-19, the only automatic proof the block parsed is the read-back**:
   `search({ in: "loom/library", depth: 1 })` must return the file as an ENTRY carrying a `name` and a
   `description`. Nothing else notices.
 - **A folder holding both `SKILL.md` and `MEMORY.md` is legitimate** and BOTH are read and listed (one line
