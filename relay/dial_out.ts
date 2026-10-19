@@ -119,7 +119,7 @@ interface PeerSession {
 export class DialOut implements RelaySocketEvents {
   private readonly url: string;
   private readonly transport: RelayTransport;
-  private readonly protocols: readonly string[];
+  private protocols: readonly string[];
   private readonly makeSession: () => DeviceSession;
   private readonly makeHandler: (peerId: number) => SessionHandler;
   private readonly log: (line: string) => void;
@@ -170,6 +170,22 @@ export class DialOut implements RelaySocketEvents {
   /** How many browsers have a session on the connection right now. */
   get peers(): number {
     return this.sessions.size;
+  }
+
+  /**
+   * WHAT THE NEXT DIAL OFFERS, REPLACED (2026-10-19, card t20261019-030658-bf89).
+   *
+   * The list this was built with has two halves and they do not age the same way: the admission token is
+   * derived from a key that does not change while this process runs, while THE LEASE INSIDE IT IS A SIGNED
+   * STATEMENT WITH AN `exp` IN IT. So a link that outlives its lease must be able to hand over a newer wire -
+   * otherwise every redial after that instant offers one the relay refuses, forever, in a log line that names
+   * no reason (`loomd/relay.ts` `ask` is what renews it; this is what puts the newer wire on the next dial).
+   *
+   * A DIAL ALREADY OUT KEEPS THE LIST IT OFFERED: the handshake is the transport's business and this only
+   * changes what the NEXT one is given. That is what makes it safe to call at any moment, in any state.
+   */
+  offer(protocols: readonly string[]): void {
+    this.protocols = [...protocols];
   }
 
   /** Begin, or retry after a failure. Refused while a dial is already out or a link is live. */

@@ -8,7 +8,7 @@
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
-import { startRelay, webSocketTransport } from "../loomd/relay.ts";
+import { LEASE_ASK_RETRY_MS, startRelay, webSocketTransport } from "../loomd/relay.ts";
 import { newLeaseKey, signLease } from "../relay/lease_issue.ts";
 import { relayPathOf, writeRelaySection } from "../loom/providers/config.ts";
 import { b64urlEncode } from "../loomd/b64.ts";
@@ -147,7 +147,28 @@ Deno.test("loomd: each browser is served by its own session, and one leaving sto
   }
 });
 
-Deno.test("loomd: every redial offers the same admission protocols as the first dial", async () => {
+/**
+ * ONE WIRE FOR THIS DEVICE, with an `exp` the TEST chooses. A lease's life is a clock and a clock is a number,
+ * so every test below moves the number rather than waiting for one (`a sleep is not a test`).
+ */
+async function wireFor(jwk: JsonWebKey, exp: number): Promise<string> {
+  return await signLease(jwk, { account: "test", deviceId: await deviceIdOfKey(DEVICE_KEY), exp });
+}
+
+/**
+ * LET THE LEASE'S OWN HALF OF A TICK RUN. `handle.tick()` fires `keepLease`, whose ask is asynchronous, so its
+ * answer lands after the tick returns - a test that ticks and then looks would be looking a microtask too
+ * early. This is ONE TURN OF THE EVENT LOOP and not a wait for a clock: what it waits for is a promise this
+ * process already has, and the number in it is a hang detector rather than the criterion.
+ */
+function settle(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+Deno.test("loomd: a link with NOTHING TO RENEW re-offers, on every redial, the list it was built with", async () => {
+  // THE UNDO-RED FOR THE RENEWAL, and what this file asserted before there was one: a caller that hands over a
+  // lease and no `renew` gets the link exactly as it was - one list, computed once, offered on every dial. The
+  // three tests below are the same link WITH a way to renew, which is the whole of the change.
   const transport = new FakeTransport();
   let at = 0;
   const handle = (await startRelay({
@@ -164,7 +185,7 @@ Deno.test("loomd: every redial offers the same admission protocols as the first 
     transport.drop();
     for (let i = 0; i < 5 && transport.dials.length < 3; i++) {
       at += 1000;
-      handle.client.tick();
+      handle.tick();
       if (handle.client.state === "dialing") {
         transport.open();
         transport.drop();
@@ -181,6 +202,247 @@ Deno.test("loomd: every redial offers the same admission protocols as the first 
   } finally {
     handle.stop();
   }
+});
+
+Deno.test("loomd: a machine that STARTS with an expired lease renews one and dials - the deadlock, broken", async () => {
+  // CRITERION 3 OF THE CARD, AND THE STATE THE OLD CODE COULD NOT LEAVE. The renewal used to sit in
+  // `serve.ts`, AHEAD OF this call and nowhere else, so a lease that was already unusable at boot meant
+  // `startRelay` returned null - no link, NO TIMER, and nothing left that would ever ask again. Here the
+  // renewal is the link's own, and it runs BEFORE the read that decides whether a link may exist.
+  const key = await newLeaseKey();
+  const dead = await wireFor(key.jwk, 1_000);
+  const fresh = await wireFor(key.jwk, 1_000_000);
+  let at = 5_000; // past the dead wire's expiry: as this machine stands, the relay would refuse it
+  const transport = new FakeTransport();
+  const logs: string[] = [];
+  let asks = 0;
+  const handle = await startRelay({
+    config: CONFIG,
+    port: 7779,
+    transport,
+    log: (line) => logs.push(line),
+    tickMs: 60_000,
+    now: () => at,
+    lease: dead,
+    renew: () => {
+      asks++;
+      return Promise.resolve({ lease: fresh, said: "renewed" });
+    },
+  });
+  try {
+    assert(
+      handle !== null,
+      "a machine whose lease is already unusable must still reach the renewal: " + logs.join(" / "),
+    );
+    assertEquals(asks, 1, "the renewal ran, and before the read that decides whether to dial");
+    assertEquals(transport.dials.length, 1, "so the machine dialled");
+    assertEquals(transport.protocols[0]?.[2], fresh, "with the RENEWED wire, not the dead one");
+    assert(logs.includes("renewed"), "and the renewal was said out loud: " + logs.join(" / "));
+    // AND NO RESTART WAS INVOLVED, and no clock was waited on: the only thing that expired is the number the
+    // test moved. The wire is good now, so the next tick asks for nothing.
+    at += 1;
+    handle.tick();
+    await settle();
+    assertEquals(asks, 1, "a usable wire is not asked for again: " + logs.join(" / "));
+  } finally {
+    handle?.stop();
+  }
+});
+
+Deno.test("loomd: a lease that runs out while the machine is UP is renewed on the tick, and the redial carries it", async () => {
+  // **THE 24-HOUR FAILURE ITSELF**, with the clock moved by hand. The wire dies while the link is up; the
+  // socket drops - a network, a relay deploy, the relay evicting this device's second socket, all of which the
+  // relay reports as 1006 or 1001 - and the redial that follows used to offer the SAME DEAD WIRE for ever,
+  // because the list was computed once at boot and nothing could renew it.
+  const key = await newLeaseKey();
+  const dead = await wireFor(key.jwk, 1_000);
+  const fresh = await wireFor(key.jwk, 1_000_000);
+  let at = 0;
+  const transport = new FakeTransport();
+  const logs: string[] = [];
+  let asks = 0;
+  const handle = (await startRelay({
+    config: CONFIG,
+    port: 7780,
+    transport,
+    log: (line) => logs.push(line),
+    tickMs: 60_000,
+    now: () => at,
+    lease: dead,
+    renew: () => {
+      asks++;
+      return Promise.resolve({ lease: fresh, said: "renewed" });
+    },
+  }))!;
+  try {
+    assertEquals(transport.protocols[0]?.[2], dead, "the wire it started with is live at t=0");
+    transport.open();
+    // A USABLE WIRE IS ASKED FOR NOTHING, which is `renewLeaseOnFile`'s own skip surviving: the machine must
+    // not pay a file read, let alone a request, for a lease that still has hours on it.
+    for (let i = 0; i < 3; i++) {
+      at += 200;
+      handle.tick();
+      await settle();
+    }
+    assertEquals(asks, 0, "nothing is asked while the wire is good: " + logs.join(" / "));
+    // AND IT DIES, AND THE SOCKET GOES WITH IT.
+    at = 1_500;
+    transport.drop(1006);
+    let offered = dead;
+    for (let i = 0; i < 20 && offered !== fresh; i++) {
+      at += 1_000;
+      handle.tick();
+      await settle();
+      offered = transport.protocols.at(-1)?.[2] ?? "";
+      if (handle.client.state === "dialing") transport.open();
+      // THE RELAY REFUSING THE DEAD WIRE, which is what the machine met for the rest of its life before this.
+      transport.drop(403);
+    }
+    assert(
+      asks >= 1,
+      "the link asked for a new lease once its own had run out: " + logs.join(" / "),
+    );
+    assertEquals(
+      offered,
+      fresh,
+      "the dial after the renewal carried the RENEWED wire: " + logs.join(" / "),
+    );
+    assert(
+      transport.dials.length >= 2,
+      "and it dialled again with no restart: " + logs.join(" / "),
+    );
+    assertEquals(
+      transport.protocols[0]?.[2],
+      dead,
+      "the first dial carried the wire it started with",
+    );
+  } finally {
+    handle.stop();
+  }
+});
+
+Deno.test("loomd: a renewal that cannot get a lease says why ONCE, keeps the wire it had, and asks again later", async () => {
+  // CRITERION 7: A FAILED RENEWAL MUST NOT LEAVE THE MACHINE WORSE OFF. The wire it was holding is still what
+  // it offers, the sentence is the account's own, and the machine is asked again rather than switched off - a
+  // subscription that starts has to be able to land on a machine that has been up for days.
+  const key = await newLeaseKey();
+  const dead = await wireFor(key.jwk, 1_000);
+  let at = 0;
+  const transport = new FakeTransport();
+  const logs: string[] = [];
+  let asks = 0;
+  const refused = "this account has no subscription";
+  const handle = (await startRelay({
+    config: CONFIG,
+    port: 7781,
+    transport,
+    log: (line) => logs.push(line),
+    tickMs: 60_000,
+    now: () => at,
+    lease: dead,
+    renew: () => {
+      asks++;
+      return Promise.resolve({ lease: null, said: refused });
+    },
+  }))!;
+  const refusals = () => logs.filter((line) => line.includes(refused)).length;
+  try {
+    assertEquals(asks, 0, "the wire it started with is good, so nothing was asked at boot");
+    transport.open();
+    transport.drop(1006);
+    // TEN SECONDS OF TICKS, ONE ASK: the lease runs out, and the tick that notices is the one-second
+    // heartbeat and not a retry of its own.
+    at = 1_100;
+    for (let i = 0; i < 10; i++) {
+      at += 1_000;
+      handle.tick();
+      await settle();
+      if (handle.client.state === "dialing") transport.open();
+      transport.drop(403);
+    }
+    assertEquals(asks, 1, "asked once in ten seconds, not once a tick: " + logs.join(" / "));
+    assertEquals(refusals(), 1, "and the account's own sentence is said once: " + logs.join(" / "));
+    assertEquals(
+      transport.protocols.at(-1)?.[2],
+      dead,
+      "the wire it had is still what it offers, so nothing was lost: " + logs.join(" / "),
+    );
+    // AND IT ASKS AGAIN, at the interval and not before.
+    at += LEASE_ASK_RETRY_MS + 1_000;
+    handle.tick();
+    await settle();
+    assertEquals(asks, 2, "asked again once LEASE_ASK_RETRY_MS had passed: " + logs.join(" / "));
+    assertEquals(refusals(), 1, "and the same sentence is still not repeated: " + logs.join(" / "));
+  } finally {
+    handle.stop();
+  }
+});
+
+Deno.test("loomd: a workdir with a relay section and NO account says the lease is missing, and nothing about the account", async () => {
+  // THE OTHER END OF THE RENEWAL, THROUGH THE REAL PROCESS: `serve.ts` hands the link the ask, and the ask
+  // reads the account as a STATE before it calls anything. A workdir that has never bound has no account and
+  // no lease, so the one line it owes a person is the missing lease - and a machine where `renewLeaseOnFile`
+  // answers "no account on this machine" must not print that on every boot. That string comparison stood here
+  // until this change, and it is what went stale in the 2026-10-18 move.
+  const root = await Deno.makeTempDir({ prefix: "loom-relay-noaccount-" });
+  const home = join(root, "home");
+  await Deno.mkdir(home, { recursive: true });
+  writeRelaySection(relayPathOf(root), {
+    url: ADMISSION.url("device"),
+    deviceKey: CONFIG.deviceKey,
+  });
+  const probe = Deno.listen({ port: 0 });
+  const port = (probe.addr as Deno.NetAddr).port;
+  probe.close();
+  const child = new Deno.Command(Deno.execPath(), {
+    args: [
+      "run",
+      "-A",
+      new URL("../loomd/main.ts", import.meta.url).pathname,
+      "--port",
+      String(port),
+    ],
+    cwd: root,
+    stdout: "piped",
+    stderr: "piped",
+    env: childEnv({ HOME: home }),
+  }).spawn();
+  child.stdout.cancel().catch(() => {});
+  let seen = "";
+  try {
+    // ONE PUMP, AND NOTHING RACES THE READ - `Promise.race([reader.read(), timeout])` DISCARDS the chunk a
+    // late child prints (tests/AGENT.md), and this child's relay line lands after its door opens.
+    const reader = child.stderr.pipeThrough(new TextDecoderStream()).getReader();
+    void (async () => {
+      while (true) {
+        const next = await reader.read().catch(() => ({ done: true, value: undefined }));
+        if (next.done) return;
+        seen += next.value ?? "";
+      }
+    })();
+    await waitFor(
+      () => isServing(port),
+      120_000,
+      () =>
+        "loomd never opened its door on port " + port + "; stderr so far:\n" + (seen || "(none)"),
+    );
+    await waitFor(
+      () => seen.includes("no relay lease on this machine") || seen.includes("dialing out"),
+      10_000,
+      () => "the door is open but nothing was said about the relay:\n" + (seen || "(none)"),
+    );
+  } finally {
+    child.kill("SIGKILL");
+    await child.status;
+    await child.stderr.cancel().catch(() => {});
+    await Deno.remove(root, { recursive: true }).catch(() => {});
+  }
+  assertStringIncludes(seen, "[loomd] relay: no relay lease on this machine");
+  assert(
+    !seen.includes("no account on this machine"),
+    "the absence of an account is not news:\n" + seen,
+  );
+  assert(!seen.includes("dialing out"), "a machine with no lease may not claim to dial:\n" + seen);
 });
 
 /** What a refused start must never print: the key in any spelling, and the token made from it. */
