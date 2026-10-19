@@ -254,7 +254,7 @@ Safari-rig procedure for pressing a panel verb (LEFT, a rig fact).
 `loomd-model-provider-surface`, `loomd-command-line`, `loomd-panel-order`, `loomd-panel-notices`,
 `loomd-statusrow-phone-visibility`, `first-paint-ordering-in-the-loomd-panel`,
 `proving-a-first-paint-is-not-the-poll`, `reader-place-refresh-vs-rewrite`,
-`loomd-composer-is-shared-page-behaviour`, `loom-agent-status`, `loom-web-page-sources-and-twin-tests`,
+`loomd-composer-is-shared-page-behaviour`, `loomd-composer-and-fold-scroll` (its no-send-button half; its fold half is refuted below), `loom-agent-status`, `loom-web-page-sources-and-twin-tests`,
 `spacing-scale`, `theme-css-url-has-two-servers`, `the-page-assets-are-committed-artifacts`,
 `panel-js-template-literal-escapes`, `seeing-inside-inline-page-scripts`,
 `measuring-a-loomd-answer-on-the-wire`, `loom-release-one-pairing` (the device-table write),
