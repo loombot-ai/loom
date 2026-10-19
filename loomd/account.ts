@@ -24,14 +24,26 @@
 import { deviceIdOfKey } from "../relay/admission.ts";
 import { CAPABILITIES, PROTOCOL } from "./version.ts";
 import { parseLease, usableLease } from "../relay/lease.ts";
-import { b64urlDecode } from "./b64.ts";
-import { relayPathOf } from "../loom/providers/config.ts";
+import { b64urlDecode, b64urlEncode } from "./b64.ts";
+import {
+  ConfigError,
+  parseRelay,
+  type RelayConfig,
+  relayPathOf,
+  writeRelaySection,
+} from "../loom/providers/config.ts";
 import { join } from "@std/path";
 import { dirOf } from "./devices.ts";
 import { relayConfigOf } from "./relay.ts";
 
 /** Where this machine signs in unless the environment names another account service. */
 export const DEFAULT_ACCOUNT_ORIGIN = "https://loombot.ai";
+
+/** Where this machine dials unless the environment names another relay. */
+export const DEFAULT_RELAY_ORIGIN = "wss://relay.loombot.ai";
+
+/** The key's width in BYTES: `loom/providers/config.ts` `RELAY_KEY` pins the 43 characters that makes. */
+const DEVICE_KEY_BYTES = 32;
 
 /**
  * THE ACCOUNT SERVICE'S ORIGIN FOR THIS PROCESS, with no trailing slash so a path can be appended to it, and
@@ -44,6 +56,74 @@ export const DEFAULT_ACCOUNT_ORIGIN = "https://loombot.ai";
  */
 export function accountOrigin(): string {
   return (Deno.env.get("ACCOUNT_ORIGIN") ?? DEFAULT_ACCOUNT_ORIGIN).replace(/\/+$/, "");
+}
+
+/**
+ * THE RELAY'S ADDRESS FOR THIS PROCESS, with no trailing slash so a path can be appended to it - the same
+ * shape as `accountOrigin()` above, and for the same reason: WHICH STACK THIS MACHINE IS ON IS THE
+ * ENVIRONMENT. A relay address is a deployment's address, so this deployment's two addresses sit beside
+ * each other (`DEFAULT_ACCOUNT_ORIGIN`, `DEFAULT_RELAY_ORIGIN`) and a machine on a staging stack gets both
+ * from the environment rather than from a file somebody hand-edits. It is read at the one moment an
+ * address has to be decided - when a workdir MINTS its device identity (`relaySectionFor`) - because
+ * everything after that reads the address out of the section that was written.
+ */
+export function relayOrigin(): string {
+  return (Deno.env.get("RELAY_ORIGIN") ?? DEFAULT_RELAY_ORIGIN).replace(/\/+$/, "");
+}
+
+/** What to do about a relay section that will not parse - ONE sentence, for every caller below. */
+const MALFORMED_SECTION_REMEDY =
+  "fix that file, or delete it: a workdir with no relay section is given one as it binds.";
+
+/**
+ * **THE DEVICE IDENTITY OF A WORKDIR, MINTED WHEN IT HAS NONE** (2026-10-19).
+ *
+ * THE HOLE THIS CLOSES WAS FOUND BY PRESSING BIND, and the sentence it replaces is the bug: “loomd has no
+ * relay section in this workdir (…), so there is no device key to bind with. Add one (url and
+ * deviceKey), then press Bind again” - and NOTHING CAN ADD ONE. A device key is the base64url of 32
+ * random bytes, the DEVICE ID IS DERIVED FROM IT (`deviceIdOfKey`), and it is a secret a machine
+ * generates for itself. The creation path was removed with the machine-level read and never replaced
+ * (2026-10-18, card t20261018-201256-0912: `writeRelaySection`'s callers were all in `tests/`, measured).
+ * A sentence whose next action cannot be taken is not a message, it is a hole.
+ *
+ * ONE FUNCTION, TWO CALLERS: the panel's Bind POST (`routes.ts`) and `loom account login` (below). Both
+ * used to READ the section and refuse; both call this. THERE IS NO MINT ON THE DIAL PATH, deliberately:
+ * `relayConfigOf` is untouched, so a workdir that has never bound still dials nothing - a boot that minted
+ * would give every directory a device, and a relay holds ONE SLOT PER DEVICE.
+ *
+ * THE ADDRESS IS DERIVED AND NOT TYPED: `<relayOrigin()>/d/<id>/device`, where `<id>` is the id the key
+ * just minted makes. That is the only form both ends read (`relay/device_url.ts`), and `loomd/relay.ts`
+ * refuses to dial an address that names another device or none.
+ *
+ * ABSENT IS MINTED; MALFORMED IS NOT. A file that is not JSON or carries a bad key throws out of
+ * `relayConfigOf`, and that throw comes out of here with one remedy appended: the two failures must not
+ * read as one, and REPLACING a file somebody wrote would silently discard a key that may already be
+ * registered to an account.
+ *
+ * WHAT IT WRITES IS CHECKED FIRST (`parseRelay`), because `RELAY_ORIGIN` is hand-typed: a base that is not
+ * ws:// or wss:// must fail HERE, in the press that caused it, rather than leave a file on disk that
+ * throws on the next read - which is a broken panel, because the reader is the same one.
+ */
+export async function relaySectionFor(
+  opts: { readonly scope: string; readonly log?: (line: string) => void },
+): Promise<RelayConfig> {
+  const path = relayPathOf(opts.scope);
+  let onFile: RelayConfig | null;
+  try {
+    onFile = relayConfigOf({ scope: opts.scope });
+  } catch (e) {
+    if (!(e instanceof ConfigError)) throw e;
+    throw new ConfigError(e.message + "\n  " + MALFORMED_SECTION_REMEDY);
+  }
+  if (onFile !== null) return onFile;
+  const deviceKey = b64urlEncode(crypto.getRandomValues(new Uint8Array(DEVICE_KEY_BYTES)));
+  const id = await machineId(deviceKey);
+  const section = parseRelay({ url: relayOrigin() + "/d/" + id + "/device", deviceKey }, path);
+  writeRelaySection(path, section);
+  opts.log?.(
+    "this workdir had no device key, so one was minted for device " + id + " (" + path + ")",
+  );
+  return section;
 }
 export interface AccountFile {
   /** Where this machine logs in: the account service's own origin, no trailing slash. */
@@ -574,8 +654,9 @@ export async function renewLeaseOnFile(deps: AccountDeps): Promise<string> {
  * hold a dev credential on a prod server, which is what reading the origin from one place prevents.
  *
  * The six digits are printed only on a terminal (`pairBanner`'s rule, for the same reason: a code that reaches
- * a log is a code somebody else can use). The device key comes from the relay section of the config, because
- * that is where this machine already keeps it, and the id it claims is derived from it here.
+ * a log is a code somebody else can use). The device key comes from THIS WORKDIR's relay section, and a
+ * workdir that has never bound is GIVEN one as this command runs (`relaySectionFor`, 2026-10-19) - so
+ * “log in” is a command a machine with no identity yet can actually run.
  */
 if (import.meta.main) {
   const [, sub, ...rest] = Deno.args;
@@ -589,7 +670,8 @@ if (import.meta.main) {
   const origin = accountOrigin();
   const usage = "usage: login [--name <how you will know this machine>] | renew" +
     "\n  which account this machine talks to is ACCOUNT_ORIGIN (default " + DEFAULT_ACCOUNT_ORIGIN +
-    ")";
+    "), and the relay a workdir's identity is minted against is RELAY_ORIGIN (default " +
+    DEFAULT_RELAY_ORIGIN + ")";
   if (sub === "login") {
     if (!Deno.stdout.isTerminal()) {
       throw new Error(
@@ -598,12 +680,15 @@ if (import.meta.main) {
     }
     // WHICH WORKDIR IS THIS: where the command was run, which is what `loomd/main.ts` makes the scope too.
     const scope = Deno.cwd();
-    const section = relayConfigOf({ scope });
-    if (section === null) {
-      throw new Error(
-        "no relay section in " + relayPathOf(scope) + ", so there is no device key to log in with",
-      );
-    }
+    // **AND IT IS GIVEN A DEVICE KEY IF IT HAS NONE, which is why the refusal that used to stand here is
+    // gone.** “no relay section in …, so there is no device key to log in with” asked a person to type
+    // a secret only the machine can make (2026-10-19): the same mint the panel's Bind presses is
+    // `relaySectionFor`, so a workdir that has never bound can be logged in with one command. A file that
+    // will not parse still refuses, in the reader's own words, and is never replaced.
+    const section = await relaySectionFor({
+      scope,
+      log: (line) => console.log("  " + line),
+    });
     const name = flag("name") ?? Deno.hostname();
     const got = await deviceFlow({
       origin,

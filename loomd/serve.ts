@@ -797,9 +797,13 @@ export async function main(argv: string[]): Promise<number> {
       // the config: a renewal on the dev stack must not touch the prod lease.
       try {
         const renewed = await renewLeaseOnFile({ scope, home, origin: accountAt });
+        // THE TWO ANSWERS THAT ARE NOT NEWS, and both are quoted from `renewLeaseOnFile` itself: a workdir
+        // with no credential and one that has never bound. The second spelling was left behind by the
+        // 2026-10-18 move (`no relay section on this WORKDIR`), so this comparison matched nothing and a
+        // workdir that has not bound yet got a line about it on every boot (fixed 2026-10-19).
         if (
           renewed !== "no account on this machine" &&
-          renewed !== "no relay section on this machine"
+          renewed !== "no relay section on this workdir"
         ) {
           console.error("[loomd] account: " + renewed);
         }

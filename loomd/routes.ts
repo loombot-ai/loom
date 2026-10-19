@@ -52,14 +52,22 @@ import { NonceTable, SessionTable } from "./sessions.ts";
 // the routes live and where the cookie guard is, and it is given the HOME and the BIND this server was
 // started with - the two facts its rules turn on.
 import { providerApi } from "./provider_api.ts";
-// THE RELAY SECTION'S OWN READER (`relay.ts` `relayConfigOf`), so this file does not spell the shape of that
-// section a second time.
+// **THE RELAY SECTION IS NOT SPELLED IN THIS FILE ANY MORE, AND BIND NO LONGER READS IT** (2026-10-19).
 //
-// NO CONFIG WRITER HERE ANY MORE (2026-10-15). Sign out used to take the lease back OUT of the relay section,
-// which was the one slot both stacks shared; the lease is `account.ts`'s per-stack file now, and `forgetAccount`
-// is what takes it away. This file writes no config at all.
-import { relayConfigOf } from "./relay.ts";
-import { relayPathOf } from "../loom/providers/config.ts"; // THE DEVICE PANEL'S ROUTES (loomd/devices_api.ts): what has paired with this machine, and how to take one
+// The reader is still `relay.ts` `relayConfigOf`, and the DIAL path still uses it. What changed is the
+// Bind route: a workdir that has never bound has NO device key, and nobody can type one - the key is 32
+// random bytes and the device id is DERIVED from it (`relay/admission.ts` `deviceIdOfKey`) - so Bind
+// calls `account.ts` `relaySectionFor`, which mints the identity when there is none and returns the
+// section. Refusing there was a sentence whose next action nobody could take, which is the bug it fixes.
+//
+// NO CONFIG WRITER HERE EITHER (2026-10-15). Sign out used to take the lease back OUT of the relay
+// section, which was the one slot both stacks shared; the lease is `account.ts`'s per-stack file now, and
+// `forgetAccount` is what takes it away.
+//
+// THE ONE THING THIS FILE TAKES FROM THE CONFIG MODULE is the class its reader throws: a section that will
+// not parse is answered here as a sentence rather than as a 500, because a browser is the caller.
+import { ConfigError } from "../loom/providers/config.ts";
+// THE DEVICE PANEL'S ROUTES (loomd/devices_api.ts): what has paired with this machine, and how to take one
 // back. Mounted from here for the same reason the model's are - this file is where the guard is, and a route
 // about THIS MACHINE rather than about one session belongs after it.
 import { devicesApi } from "./devices_api.ts";
@@ -74,6 +82,7 @@ import {
   forgetAccount,
   pollDeviceToken,
   readAccount,
+  relaySectionFor,
   requestDeviceCode,
   revokeSelf,
   writeAccount,
@@ -1596,13 +1605,27 @@ export function serveRegistry(
       if (await readAccount({ scope: opts.scope, home: found, origin: accountsAt }) !== null) {
         return seeOther("/");
       }
-      const deviceKey = relayConfigOf({ scope: opts.scope })?.deviceKey;
-      if (deviceKey === undefined) {
-        // A SENTENCE, because a BROWSER is looking at it: `text/plain` is what a person reads in a tab, and
-        // a JSON refusal here would be a page of punctuation with no way forward in it.
+      // **THE DEVICE IDENTITY IS MINTED HERE IF THIS WORKDIR HAS NONE** (2026-10-19). What used to stand
+      // here was a refusal telling a person to add a `deviceKey` to `relay.json` - the one thing nobody
+      // can do, because the key is 32 random bytes and the DEVICE ID IS DERIVED FROM IT
+      // (`relay/admission.ts` `deviceIdOfKey`). `relaySectionFor` is the ONE function that mints, and the
+      // CLI calls the same one: two mints would be two accounts of what a device identity is.
+      //
+      // A SECTION THAT WILL NOT PARSE IS STILL A REFUSAL, and it is NOT the absent case - that one is
+      // minted - so the two never read as one. Replacing the file would silently throw away a key that may
+      // already be registered to an account, so the reader's own words (which name the file and the field)
+      // go back instead. A SENTENCE, because a BROWSER is looking at it: `text/plain` is what a person
+      // reads in a tab, and a JSON refusal would be a page of punctuation with no way forward in it.
+      let deviceKey: string;
+      try {
+        deviceKey = (await relaySectionFor({
+          scope: opts.scope,
+          log: (line) => console.error("[loomd] account: " + line),
+        })).deviceKey;
+      } catch (e) {
+        if (!(e instanceof ConfigError)) throw e;
         return new Response(
-          "loomd has no relay section in this workdir (" + relayPathOf(opts.scope) +
-            "), so there is no device key to bind with. Add one (url and deviceKey), then press Bind again.",
+          "loomd cannot bind this workdir: " + e.message,
           { status: 409, headers: { "content-type": "text/plain; charset=utf-8" } },
         );
       }
