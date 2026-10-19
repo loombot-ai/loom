@@ -145,7 +145,17 @@ Deno.test("page assets: every document ends with exactly ONE </body></html>, and
   // is written against what the daemon SERVES rather than against the sources, so it holds for a tail
   // that moves into `servedPage` as much as for one that came back into a page's body.
   const countOf = (s: string, needle: string) => s.split(needle).length - 1;
-  for (const [kind] of PAGES) {
+  for (const [kind, authored] of PAGES) {
+    // THE BUILDER'S OWN DOCUMENT, which is the half `servedPage` cannot speak for: `servedPage` reads
+    // `ASSETS`, the COMMITTED artifact, so a builder that started doubling the tail again would leave the
+    // served-document assertions above GREEN -- measured, not guessed: with the tail doubled inside
+    // `documentShell`'s own return as a mutation check, this test passed and only the staleness assertion
+    // went red. `splitDocument` on the LIVE source is what makes the builder itself the subject, and its
+    // `tail` is the bytes the artifact stores verbatim.
+    const parts = splitDocument(authored);
+    assertEquals(parts.tail, "</body></html>", kind + ": the builder's own tail is wrong");
+    assertEquals(countOf(authored, "</body>"), 1, kind + ": the authored document closes twice");
+    assertEquals(countOf(authored, "</html>"), 1, kind + ": the authored document closes twice");
     const served = servedPage({
       kind,
       workdir: kind === "home" ? "/w" : undefined,
