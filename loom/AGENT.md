@@ -112,7 +112,7 @@ look, because the fast one's answer sets `#answeredThisTurn`. `tests/answered_ru
 - **The same trap caught two more callers**: `child_snapshot.ts` (`deno info`) and `worker/docspec.ts`
   (`deno doc`) - a `deno` subcommand run through the artifact is parsed as a TASK or refused, and the
   artifact may exit 0. Never trust an artifact's exit code for a subcommand it does not own.
-- **The shipped library PROGRAMS needed the same treatment**: `loom/system_library.ts` mirrors the whole
+- **The SYSTEM library's PROGRAMS needed the same treatment**: `loom/system_library.ts` mirrors the whole
   `loom/` tree under `~/.loom/state/system/<version>/` (content-digested), because the library's programs
   import ACROSS it (`file-viewer/render.ts` -> `../../markdown/parse.js`). The mirror's unit is `loom/`, not
   `loom/library`. `tools/package.ts` `RUNTIME_FILES` is the list, `tests/system_programs_test.ts` walks every
@@ -182,11 +182,16 @@ afterwards. No test file calls `Deno.chdir` any more.
 - **`listEntries(dir)` reads ONE level** (`library.ts:198`): a folder IS a skill exactly when it holds a
   `SKILL.md`. An entry nested inside a folder of its own is invisible in every prompt and readable only by
   somebody who already knew its path - entry folders go directly in the root.
-- **Two roots and no third**: the SYSTEM tree (read-only) and the USER root (`--library`, default
-  `~/.loom/library`). The prompt line naming the system tree - "THE SYSTEM LIBRARY: loom's own tree; its
+- **Two roots and no third**: the SYSTEM ROOT (read-only) and the USER ROOT (`--library`, default
+  `~/.loom/library`, the PERSONAL ROOT). The prompt line naming the system root - "THE SYSTEM LIBRARY: loom's own tree; its
   text is above and the entries below come from here. Read-only." - is **pinned by `tests/library_test.ts`**;
   reverting it to "THE SHIPPED LIBRARY" fails. `shipped` is still the right word for the BUNDLE, the tar.gz,
-  `shippedPin` and history.
+  `shippedPin` and history. **THE VOCABULARY, decided here so it is not re-litigated**: the SYSTEM ROOT
+  is the library root `loom/library/` is read from, and the SYSTEM LIBRARY is the tree it holds (the
+  prompt's own line, which `tests/library_test.ts` pins). The USER ROOT is the writable root `--library`
+  names OR defaults to, and the PERSONAL ROOT is that root when it is the default (`~/.loom/library`, read
+  in every workdir) - calling a NAMED `--library` path "the personal root" would be a false claim about
+  reach (`library.ts`'s `named`). "Tree" is kept for the directory's files, where "root" would be wrong.
 - **Whoever spawns a repl must GRANT the roots** (`readAlso` in `worker/rollout.ts`); the loader itself
   names them and stops - no index, no front-matter parsing here.
 - **`loom/front_matter.ts` is the ONE reader** (`@std/yaml`, `schema: "core"` - the default schema turns
@@ -419,7 +424,7 @@ stays in `~/.loom/library`, and the correction is here.
   puts a run's scratch under the OS temp root. **It was corrected on 2026-10-11** and now says in its own
   words that a session stopped using it on 2026-10-01. (The two doors and the budgets in that entry are
   right and are in this file.)
-- **`modes-in-loom`** (a 2026-09-25 audit, still shipped in `loom/library/`) has two live residues that are
+- **`modes-in-loom`** (a 2026-09-25 audit, still in `loom/library/`) has two live residues that are
   gone: (1) it says the agent-facing description of `startWorker.mcp` in `repl/js_repl.ts` still claims a
   fallback to SSE - grep finds no such sentence, and `mcp.ts:51` says the SSE transport "is not spoken"; (2)
   its mode 13 is `SessionOptions.traceDir`, and **no option named `traceDir` is declared anywhere under

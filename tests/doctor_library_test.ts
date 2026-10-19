@@ -377,7 +377,7 @@ Deno.test("loom --doctor: the roots, and the workdir root is <cwd>/.loom/library
   assertEquals(
     j.roots.map((r) => r.kind),
     ["system", "user", "workdir"],
-    "the roots are the system tree, the USER library and the workdir root",
+    "the three root kinds are system, user and workdir, in that order",
   );
   assertEquals(j.roots.some((r) => r.kind === "global"), false, "and nothing says global any more");
   assertEquals(

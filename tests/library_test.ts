@@ -230,7 +230,7 @@ Deno.test("skills: no HOME means no personal root, and the run still works", () 
     assertEquals(globalDir(testHome), undefined);
     assertEquals(hasRoot(globalDir(testHome)), false, "no HOME, no personal root, no throw");
     const ctx = contextFor();
-    assertStringIncludes(ctx, join(BUILTIN_DIR, "SKILL.md"), "the system tree still works");
+    assertStringIncludes(ctx, join(BUILTIN_DIR, "SKILL.md"), "the system root still works");
     assert(!ctx.includes(".loom/library/SKILL.md\n- "), "and no personal root is named");
   });
 });
@@ -384,7 +384,7 @@ Deno.test("library: a human run's section is pinned — the personal default, an
       contextFor(system, named, true),
       section(
         "- \u0060" + join(named, "SKILL.md") +
-          "\u0060 — THE USER LIBRARY this run was pointed at with --library: read and written for this run's work. The system tree above is read-only; this one is yours, and the machine's own ~/.loom/library is not read at all.",
+          "\u0060 — THE USER LIBRARY this run was pointed at with --library: read and written for this run's work. The system root above is read-only; this one is yours, and the machine's own ~/.loom/library is not read at all.",
         "\u0060" + named + "\u0060 for this run",
       ),
     );

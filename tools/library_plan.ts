@@ -409,9 +409,9 @@ export const RULE_ONLY: Category[] = [
   {
     folder: "library",
     repo: "loom",
-    reader: "the person changing the shipped library or one of its apps",
+    reader: "the person changing the system library or one of its apps",
     description:
-      "Read before changing the shipped system library or an app in it — the board, the file viewer, building-a-loom-app.",
+      "Read before changing the system library or an app in it — the board, the file viewer, building-a-loom-app.",
     intro: "",
     areas: ["loom/library"],
   },
