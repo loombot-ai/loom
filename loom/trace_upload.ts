@@ -63,11 +63,41 @@ export interface Sink {
 }
 
 /**
- * WHY A CAPTURE DID OR DID NOT SEND ANYTHING: the DECISION's own reasons (`segments.ts`, `Reason`), plus the
- * seam's. Kept as one union so that a caller — a test most of all — reads the outcome off the result instead
- * of guessing from an empty store which of the ways it was.
+ * WHAT A SINK ITSELF CAN REFUSE WITH, by name.
+ *
+ * ONE NAME, AND IT IS THE ONE A TRANSPORT CANNOT SPELL IN ANY OTHER WAY: a sink that was built for a workdir
+ * that has consented and holds NO USABLE CREDENTIAL has nothing to be asked for and nothing to send. It is
+ * not a failure — nothing was attempted and nothing went wrong — so it is not reported as one: a run whose
+ * machine has never been paired would otherwise log "failed" on every compaction, which reads as a bug in
+ * loom rather than as the state of the machine.
  */
-export type CaptureOutcome = Reason | "stored" | "no-sink" | "not-a-segment" | "changed" | "failed";
+export type SinkOutcome = "no-credential";
+
+/**
+ * A SINK REFUSING, WITH AN OUTCOME OF ITS OWN (`SinkOutcome`). `captureSegment` turns one of these into its
+ * outcome and its sentence, and anything else a sink throws is the seam's `failed` — so a transport that has
+ * a REASON for sending nothing can name it without this file learning anything about transports.
+ */
+export class SinkRefusal extends Error {
+  constructor(readonly outcome: SinkOutcome, reason: string) {
+    super(reason);
+    this.name = "SinkRefusal";
+  }
+}
+
+/**
+ * WHY A CAPTURE DID OR DID NOT SEND ANYTHING: the DECISION's own reasons (`segments.ts`, `Reason`), plus the
+ * seam's, plus a sink's own named refusal (`SinkOutcome`). Kept as one union so that a caller — a test most
+ * of all — reads the outcome off the result instead of guessing from an empty store which of the ways it was.
+ */
+export type CaptureOutcome =
+  | Reason
+  | SinkOutcome
+  | "stored"
+  | "no-sink"
+  | "not-a-segment"
+  | "changed"
+  | "failed";
 
 export interface CaptureResult {
   stored: boolean;
@@ -218,7 +248,15 @@ async function capture(o: CaptureOptions): Promise<CaptureResult> {
     };
   }
   const key = o.key ?? keyOf(o.workdir, run, rel);
-  await o.sink.put(key, slice);
+  try {
+    await o.sink.put(key, slice);
+  } catch (e) {
+    // A NAMED REFUSAL IS AN OUTCOME, NOT A FAILURE: see `SinkRefusal`. Anything else a sink throws is left
+    // to the catch below, which reports it as `failed` with the sink's own sentence — so a network that was
+    // down and a credential that was absent stay different answers.
+    if (e instanceof SinkRefusal) return { stored: false, outcome: e.outcome, because: e.message };
+    throw e;
+  }
   return {
     stored: true,
     outcome: "stored",
