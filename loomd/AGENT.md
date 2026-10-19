@@ -34,7 +34,9 @@ what remains is the barrel, the build's own list, the artifact and the gate.
   `tests/loomd_web_barrel_test.ts` holds the line that says when to split it (card 6057).
 - **After ANY edit that reaches a page, run `deno task pages:build`** and commit `loomd/page_assets.json`.
   `tests/loomd_page_assets_test.ts` compares the committed bytes against a fresh build; the pre-push gate
-  is what usually notices, eleven minutes in. Never hand-edit that JSON.
+  is what usually notices, eleven minutes in. Never hand-edit that JSON. (The relay's own copy of the
+  client is a SECOND artifact, built in this repo into the edge's - see `client/AGENT.md`; the old
+  `relay/worker/remote_assets.json` is gone with `relay/worker/`.)
 - **`loomd/page_script_names.ts` is the gate on a page's client code**, and it survives the split because a
   bundler resolves imports and says nothing about a FREE name. It walks every module the page's entry
   point reaches and reports a name no module declares. A page can also load a module another page does not
@@ -45,7 +47,8 @@ what remains is the barrel, the build's own list, the artifact and the gate.
   literals too. A backtick or a `${` inside any of them - **in a comment as much as in code** - ends the
   string. And `deno check loomd/main.ts` does NOT see them: `page_assets.ts` ships the built bytes, so the
   sources are outside the daemon's module graph. `deno fmt <file>` fails loudly, a test does too; the type
-  checker does not.
+  checker does not. A check OVER one of these reads the served string and never a rendered grep line - the
+  repl's own transport eats an escape level, so read the bytes back programmatically.
 
 ## The documents: one funnel, two boot lines, one slot per request fact
 
@@ -61,12 +64,13 @@ what remains is the barrel, the build's own list, the artifact and the gate.
 - **`onRelay` is what makes a reader a PHONE**: `servedPage` passes `viaRelay(req, relay.tunnelMark)`,
   which reaches `accountBlock` (`shared/account_line.ts`). The SENTENCE is the same in both branches; only
   the Bind/Unbind form differs, and only a local reader gets it. Read `/` and `GET /apis/instance` - the
-  phone's path is the document route, over the tunnel.
+  phone's path is the document route, over the tunnel, and the words are `bound to loom: <account> ·
+  remote access is on|off` (`account_line.ts`).
 - **The app panel is a frame, and the composer lives in `client/panel.js`** because `/` inlines the panel
   and NOT the conversation's script. The rule that keeps it safe: nothing in `panel.js` may read a name
   `conversation.js` declares. `page_script_names.ts` is what enforces the direction now.
 
-## The status row and the panel notices
+## The status row, the agent card, and what a panel notice may say
 
 - The row above the composer is `#status` · `#agents[hidden]` · `#ctx`, and an EMPTY row collapses itself
   with one `:has()` rule in `shared/web_shell_css.ts` - three `:empty` clauses that have to agree with the
@@ -80,6 +84,16 @@ what remains is the barrel, the build's own list, the artifact and the gate.
 - **`tests/web_test.ts` counts `syncBarSpace();` call sites over the WHOLE inlined script** (both modules),
   so a grep of one source file gives a smaller number than the assertion expects. Do not "fix" it from the
   grep.
+- **The agent card is `drawAgents` (`client/conversation.js`), and only the PAGE ever duplicated the
+  state.** An ended agent is the CSS class `ended` (`shared/web_shell_css.ts`) on the name AND the status
+  cell, and the `ended (stopped)` pair the page used to draw is gone - the file's own comment records why.
+  The CLI draws the bare `WorkerStatus` (`loom/cli/commands.ts` `walk()`, `loom/cli/status.ts`
+  `formatStatus`), so a wording change here is ONE renderer, not two.
+- **Every space in these sheets is a step of a scale**: `--sp-1..5` and four primitives (`.fieldrow`,
+  `.fieldcol`, `.actrow`, `.btn`) are declared in `shared/web_shell_css.ts`, and `tests/web_test.ts`
+  ("every space in the page sheets is a step of the scale, or says why it is not") holds a SMALL allowlist
+  with `sp-keep` as the escape. Numbers that must agree (a fill's negative margin against its parent's
+  padding) are DERIVED with `calc()` rather than written out twice. The same guard counts the type tiers.
 - **A notice states WHAT CHANGED, in one line**, plus at most one short sentence about the way back; a
   WARNING belongs BEFORE the act. The archive path and the pruned run folders are `deleteWarning`'s
   business and repeating any of it afterwards is the defect the rule exists for. `panelMsg` writes the one
@@ -105,8 +119,17 @@ what remains is the barrel, the build's own list, the artifact and the gate.
   it serves (`routes.ts` `appPageSnippet`), presented as `?cred=`. `?player` is the app's own server;
   a handshake with NEITHER is `no-credential`, refused ABOVE the cookie guard - a good session cookie does
   not admit it. `loomd/admissions.ts` is the tally, and `explain()` is its sentence.
+- **loomd HOLDS AN APP'S PAGE BYTES** - the files travel INSIDE the registration, and loomd never reads
+  the app's own files. So editing an app's page needs a RE-registration (the app process re-publishes),
+  never a loomd restart, and curling the app's URL without the session cookie returns a 401 stub that
+  greps exactly like a failed fix.
 - **AN APP PAGE REDIALS ITS OWN CHANNEL** - `appPageSnippet` rewrites `window.WebSocket` before any app
   script runs, so an app published long before the fix gets it. Do not also fix it in an app.
+- **`/theme.css` is loomd's published palette for pages it does not render** (`themeResponse`,
+  `shared/theme.ts`, `no-store`) - and ONE URL IS SERVED BY TWO SERVERS: the landing deploy serves its own
+  copy, and the links live in the app pages of this repo and of `loom-hq`. Moving it is ~20 files and a
+  redeploy, not the three edits the design counted. `/favicon.ico` stays at the root - loomd answers its
+  own with a 204.
 - **A long-running loomd serves a MIX of two versions**: it loads its modules once at start and serves
   asset URLs hashed from the bytes on disk NOW. One-off "Importing a module script failed" that goes away
   after a switch is this, not a regression - the fix is a restart, at a moment when nothing long is in
@@ -114,6 +137,10 @@ what remains is the barrel, the build's own list, the artifact and the gate.
 - **Registrations and both app credentials are memory-only** (`registered.ts` has no filesystem write),
   and a fresh loomd adopts every session closed - which is why a restart is not recoverable by any retry
   and "reload when loom is back" is the honest sentence.
+- **Measuring what loomd sends means a real loomd, a real `curl`, and three endpoints that moved**:
+  readiness is `GET /apis/instance` (above the guard), the lists are `/apis/sessions` and `/apis/devices`,
+  and a test rig must build the device table with `DeviceRepo.open(devicesPath(scope))` - the argument is
+  the SCOPE, not the home. `curl -w '%{size_download}'` with no `--compressed` is the pre-encoding number.
 
 ## Pairing, accounts and credentials
 
@@ -178,6 +205,22 @@ passes; loomd builds the object `parseFlags` returns rather than calling it. And
 declared boolean `false` when its flag is ABSENT - without `default: { "repl-sh": true }` in the spec every
 agent loses its shell, a capability denied by omission.
 
+## What is OPEN here, carried from the entries as open rather than as fact
+
+- **One workspace's app can drive every other workspace's agent.** Apps are served from loomd's OWN
+  origin, the session cookie is `Path=/`, the app panel's frame carries `allow-same-origin`, and
+  "open in a tab" is not sandboxed - so a model-written app in workspace A can dial `/a/<B>/ws` with the
+  owner's cookie. The fix is a separate origin with a per-workspace scoped token, or at minimum a
+  per-workspace cookie path; the review of 2026-09-25 called it the largest gap in the design and it was
+  still open then.
+- **The push loop polls, and it is one loop for every workspace.** `routes.ts` rebuilds and re-serialises
+  each socket's frame on a 250 ms `setInterval` whether or not anything changed, and `registry.list()`
+  reads the disk on the same tick; the panel polls every three seconds per tab. Nothing is shared between
+  two tabs of one workspace. A 10 MB transcript is the case where this is measured, not the case that
+  never happens.
+- **One process holds every workspace's fate** - one torn conversation file or one pathological regex in
+  the markdown parser took the daemon down for everybody (both were fixed; the shape remains).
+
 ## Before you call a change here done
 
 - **`deno task pages:build`** if anything you touched reaches a page, then
@@ -199,7 +242,9 @@ agent loses its shell, a capability denied by omission.
 
 The 42 entries filed in `~/.loom/library/loomd/` are the dated evidence behind the facts above; the
 category's own index is that folder's `SKILL.md`, and its rule (deployment facts stay there, code facts
-come here) is why several of them were LEFT. Verified against this tree on 2026-10-19.
+come here) is why several of them were LEFT. Verified against this tree on 2026-10-19. ONE FOLDER HOLDS
+TWO ENTRIES: `loomd-panel-notices/` - its MEMORY.md is the notice rule (MOVED) and its SKILL.md is the
+Safari-rig procedure for pressing a panel verb (LEFT, a rig fact).
 
 **MOVED** (their substance is above): `loomd-door-name-check`, `app-page-token`,
 `loomd-app-socket-page-token-through-relay`, `a-cross-origin-client-cannot-open-a-session-socket`,
@@ -212,16 +257,17 @@ come here) is why several of them were LEFT. Verified against this tree on 2026-
 `loomd-composer-is-shared-page-behaviour`, `loom-agent-status`, `loom-web-page-sources-and-twin-tests`,
 `spacing-scale`, `theme-css-url-has-two-servers`, `the-page-assets-are-committed-artifacts`,
 `panel-js-template-literal-escapes`, `seeing-inside-inline-page-scripts`,
-`inlining-a-module-into-a-loomd-page` (as the rule, not as the procedure), `loom-release-one-pairing`
-(the device-table write), `loomd-sessions-vs-account-clients` (the two meanings of "session"),
-`design-review-2026-09-25` (the two loomd items), `app-page-registration-and-mobile-layout` (one fact).
+`measuring-a-loomd-answer-on-the-wire`, `loom-release-one-pairing` (the device-table write),
+`loomd-sessions-vs-account-clients` (the two meanings of "session"), `design-review-2026-09-25` (the open
+items above), `app-page-registration-and-mobile-layout` (one fact - the page bytes at registration).
 
-**LEFT**, with the reason: `a-long-running-loomd-serves-a-mix` (a deployment/restart discipline for this
-machine - the code half is under Doors above); `two-loomds-fight-over-one-relay-device-slot` (which
-processes were up on this machine that evening); `the-shell-frame-and-the-readers-place` (its own head
-retracts the frame premise; the reader half moved as `reader-place-refresh-vs-rewrite`); the two
-Safari/Chrome rig entries' browser-and-driver limits (they are about the rig, not the daemon, and they
-live with the rig entries); the category's own `SKILL.md` (the area's index and its rule).
+**LEFT**, with the reason: `a-long-running-loomd-serves-a-mix` (a restart discipline for THIS machine -
+the code half is under Doors above); `two-loomds-fight-over-one-relay-device-slot` (which processes were
+up on this machine that evening, and how to tell); `the-shell-frame-and-the-readers-place` (its own head
+retracts the frame premise; the reader half moved as `reader-place-refresh-vs-rewrite`); the Safari,
+WebDriver and CDP rig LIMITS inside `loomd-panel-notices`'s SKILL.md, `first-paint-ordering-in-the-loomd-panel`
+and `proving-a-first-paint-is-not-the-poll` (they are facts about the rig on this machine, and they live
+with the rig entries in the library); the category's own `SKILL.md` (the area's index and its rule).
 
 **REFUTED**, kept and said so - every one of these is a claim that was true when written and is false in
 this tree, each with the check that says so:
@@ -245,7 +291,9 @@ this tree, each with the check that says so:
 - **`loomd-sessions-vs-account-clients`** - its 2026-10-18 correction is wrong in this tree: the session
   index is NOT scope-aware, `serve.ts` builds it from `homeDir()` and says in words that the list is
   global. `devicesPath` also takes a SCOPE now and answers `<scope>/.loom/devices.json`, and the relay
-  section is `<scope>/.loom/relay.json` - both away from the `$HOME` paths that entry names.
+  section is `<scope>/.loom/relay.json` - both away from the `$HOME` paths that entry names. (This is the
+  reverse of the usual direction, and it matters: the entry warns a throwaway loomd will truncate the
+  operator's session list, and THIS TREE says the warning is still good.)
 - **`loomd-composer-and-fold-scroll`**, second half - a fold no longer scrolls a phone to the bottom.
   `client/conversation.js` `foldApp` guards on whether the panel was actually showing and restores the
   reader's own place (`hiddenAtBottom` / `hiddenY`), and the fix's own comment records the 2026-10-09
@@ -255,7 +303,7 @@ this tree, each with the check that says so:
   tree, `relay/worker/remote_assets.json` is gone, and `tests/relay_remote_assets_test.ts` with it. The
   loomd half (`loomd/page_assets.json`, `deno task pages:build`, the eleven-minute refused push) stands.
 - **`a-cross-origin-client-cannot-open-a-session-socket`** and **`loomd-door-name-check`**, line numbers
-  only - both name `routes.ts` line numbers from other commits. The SHAPE they describe is what is still
+  only - both name `routes.ts` line numbers read on other commits. The SHAPE they describe is what is still
   true and is written above; the numbers are not.
 - Two tests several entries name are DELETED: `tests/loomd_disk_history_and_push_test.ts` (split on
   2026-10-10 into `web_status_test.ts`, `web_conversation_test.ts`, `web_markdown_test.ts`,
