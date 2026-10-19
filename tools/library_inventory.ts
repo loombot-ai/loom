@@ -3,7 +3,7 @@
  * tell that the answer is not a guess.
  *
  * THE QUESTION THIS EXISTS FOR (card t20261018-191003-b4f6). The personal library is one flat directory of
- * ~370 entries, and about a quarter of them are about loom's own code — the drawing order of the loomd
+ * ~370 entries, and 321 of them (87%) are about loom's own code — measured 2026-10-18, and the number
  * panel, what the test channels are, why the source scan looks the way it does. The person editing
  * `loomd/panel.js` does not have them and will not go looking, because a directory of 370 entries gives
  * nobody a reason to suspect it has something to say about the file in front of them. Before any of them
@@ -32,6 +32,12 @@
  * read. An entry that names nothing of the repo's is not evidence of anything — it is a question, and the
  * answer is one line here.
  */
+
+import { ENTRY_FILES } from "../loom/entry_files.ts";
+
+/** The verdicts, DECLARED ONCE — the type, the report loop and any future reader come from here. */
+const VERDICTS = ["path", "basename", "name", "in", "out", "unjudged"] as const;
+type Verdict = (typeof VERDICTS)[number];
 
 const EXT = new Set([
   "ts",
@@ -72,7 +78,7 @@ export interface Entry {
   basenames: Hit[];
   names: Hit[];
   /** The verdict, and the line that supports it. */
-  verdict: "path" | "basename" | "name" | "in" | "out" | "unjudged";
+  verdict: Verdict;
   why: string;
   /** Where in the repo it belongs, for the move: `loomd/`, `relay/peer/`, or the basename's own folder. */
   home: string;
@@ -103,7 +109,7 @@ export const PART_NAMES: Record<string, string> = {
   "AGENT.md": "an entry file beside the code",
 };
 
-const OWN_VOCAB = new Set(["SKILL.md", "MEMORY.md", "AGENT.md"]);
+const OWN_VOCAB = new Set<string>(ENTRY_FILES);
 const TOKEN = /[A-Za-z0-9_.@\/\*-]+/g;
 
 /** The files and directories of `root`, so a token can be CHECKED rather than believed. */
@@ -209,7 +215,7 @@ export async function inventory(library: string, repo: string): Promise<Inventor
   for await (const e of Deno.readDir(library)) {
     if (!e.isDirectory) continue;
     const files: { name: string; text: string }[] = [];
-    for (const f of ["SKILL.md", "MEMORY.md"]) {
+    for (const f of ENTRY_FILES) {
       try {
         files.push({ name: f, text: await Deno.readTextFile(library + "/" + e.name + "/" + f) });
       } catch { /* not this name */ }
@@ -713,7 +719,7 @@ export function report(res: Result, opts: { list?: boolean } = {}): string {
         : ""),
   );
   out.push("");
-  for (const v of ["path", "basename", "name", "in", "out", "unjudged"] as Entry["verdict"][]) {
+  for (const v of VERDICTS) {
     out.push("  " + LETTER[v].padEnd(9) + String(counts[v] ?? 0).padStart(4) + "   " + MEANS[v]);
   }
   const about = (counts.path ?? 0) + (counts.basename ?? 0) + (counts.name ?? 0) + (counts.in ?? 0);
