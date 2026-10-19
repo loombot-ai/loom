@@ -165,10 +165,15 @@ Deno.test("repl_sh has no lines option; the pipe does it", async () => {
   );
 });
 
-// The two tools differ only in the payload argument PLUS `timeout`, which is `repl_sh`-only. That parity is
-// what makes `repl_sh` free to learn — an agent that knows `repl_run` knows this one — and `lines` was
-// removed to establish it (Xiaohu's call). Locked down because any OTHER new argument on either side would
-// quietly break it.
+// The two tools differ only in the payload argument, PLUS one argument each way: `killAfterSec`
+// (`repl_sh`-only) and `literal` (`repl_run`-only, added 2026-10-19 with card t20261019-151158-4da5).
+// That parity is what makes `repl_sh` free to learn — an agent that knows `repl_run` knows this one —
+// and `lines` was removed to establish it (Xiaohu's call). Locked down because any OTHER new argument
+// on either side would quietly break it.
+//
+// WHY `literal` IS NOT MIRRORED: it binds a payload as a formal parameter of the body the agent WRITES,
+// and `repl_sh` has no body — it generates one and JSON.stringify's the command into it, which is the
+// same relief by a different route. A `literal` on `repl_sh` would be a second way to do nothing new.
 //
 // **Why `timeout` is a real exception and not the start of drift.** There is no per-exec abort:
 // `repl.ts:592` — "Only the agent kills, via `close()`". So a `timeout` on `repl_run` could only kill the
@@ -177,6 +182,7 @@ Deno.test("repl_sh has no lines option; the pipe does it", async () => {
 // worse for a learner than one asymmetric argument. Granting per-exec abort would remove the exception —
 // `features/merged/repl-sh-has-no-kill-timeout.md` records that as the way to close it properly.
 const SH_ONLY = ["killAfterSec"];
+const RUN_ONLY = ["literal"];
 Deno.test("repl_sh mirrors repl_run: same arguments after the payload", async () => {
   const { toolSchemas } = await import("../loom/worker/agent.ts");
   const by: Record<
@@ -190,8 +196,14 @@ Deno.test("repl_sh mirrors repl_run: same arguments after the payload", async ()
   assertEquals(sh[0], "cmd", "the payload is the only argument that differs");
   assertEquals(
     sh.slice(1).filter((k) => !SH_ONLY.includes(k)),
-    run.slice(1),
+    run.slice(1).filter((k) => !RUN_ONLY.includes(k)),
     `every argument after the payload must match repl_run, except ${SH_ONLY.join(", ")}`,
+  );
+  // The same rule the other way: a name in RUN_ONLY that `repl_run` does not have is a stale exception.
+  assertEquals(
+    RUN_ONLY.filter((k) => !run.includes(k)),
+    [],
+    "RUN_ONLY names an argument repl_run does not have — remove it from the list",
   );
   // The exception is a LIST, not a hole: an argument added to repl_sh and not declared here still fails.
   assertEquals(
@@ -201,7 +213,8 @@ Deno.test("repl_sh mirrors repl_run: same arguments after the payload", async ()
   );
   assertEquals(by.repl_run.parameters.required, ["code"]);
   assertEquals(by.repl_sh.parameters.required, ["cmd"]);
-  for (const k of run.slice(1)) {
+  // `natural` payload args only: the RUN_ONLY exception above is exactly the one that is not here.
+  for (const k of run.slice(1).filter((k) => !RUN_ONLY.includes(k))) {
     assertEquals(
       by.repl_sh.parameters.properties[k].type,
       by.repl_run.parameters.properties[k].type,

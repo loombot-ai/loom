@@ -227,7 +227,6 @@ Deno.test("native: the wire schemas are the Zod declarations, with nothing resta
   const byName = Object.fromEntries(toolSchemas().map((t) => [t.name, t]));
 
   assertEquals(Object.keys(byName).sort(), [
-    "file_write",
     "repl_list",
     "repl_run",
     "repl_sh",
@@ -239,8 +238,9 @@ Deno.test("native: the wire schemas are the Zod declarations, with nothing resta
   // the harness running an empty body.
   assertEquals(byName.repl_run.parameters.required, ["code"]);
   assertEquals(byName.repl_sh.parameters.required, ["cmd"]);
-  // `file_write` requires both of its arguments, and they are the tool's whole surface.
-  assertEquals(byName.file_write.parameters.required, ["path", "text"]);
+  // `file_write` was here, requiring both of its arguments; it is deleted (2026-10-19) and the write it
+  // existed for is `repl_run` + `Deno.writeTextFile`, with the payload in `literal`. Asserted there,
+  // in `tests/repl_literal_test.ts`, rather than as a schema with no handler.
   // `timeout` is repl_sh-only — the asymmetry is deliberate and `tests/repl_sh_test.ts` carries the reason
   // (there is no per-exec abort, so the same word on `repl_run` would kill the whole repl instead).
   assertEquals(Object.keys(byName.repl_sh.parameters.properties), [
@@ -249,7 +249,14 @@ Deno.test("native: the wire schemas are the Zod declarations, with nothing resta
     "create",
     "killAfterSec",
   ]);
-  assertEquals(Object.keys(byName.repl_run.parameters.properties), ["code", "name", "create"]);
+  // `literal` is second because it belongs with `code`: it is the payload the body reads, and the
+  // argument the whole feature exists for (card t20261019-151158-4da5).
+  assertEquals(Object.keys(byName.repl_run.parameters.properties), [
+    "code",
+    "literal",
+    "name",
+    "create",
+  ]);
   assertEquals(byName.repl_run.parameters.properties.create.type, "boolean");
   assertEquals(byName.repl_run.parameters.properties.code.description, "JavaScript to run.");
   // `reply` and `callId` are plumbing, not arguments — they must NOT appear.

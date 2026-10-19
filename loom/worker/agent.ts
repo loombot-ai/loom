@@ -19,14 +19,13 @@ import { estimateTokens } from "../estimate.ts";
  * seconds is not visibly wrong" and no finer — each tick is a re-render of one row.
  */
 const PROGRESS_TICK_MS = 1000;
-import { basename, dirname, isAbsolute, join, resolve } from "@std/path";
+import { resolve } from "@std/path";
 import { AGENT_LOG, replLogDir, traceDirOf } from "../layout.ts";
 import { TraceFile } from "../traces.ts";
 import { readScope, Repl } from "../repl/repl.ts";
 // The ONE error a tool call must not swallow: a repl that cannot be spawned at all is a fault of the
 // installation, not an answer to this call - see the rethrow in `repl_run` below.
 import { ReplUnavailableError } from "../deno_cli.ts";
-import { realInRoots } from "../blocks.ts";
 import type { SendScope } from "../blocks.ts";
 import { DEFAULT_MAX_INLINE_IMAGES } from "./output.ts";
 import { Worker, type WorkerInit } from "./worker.ts";
@@ -166,12 +165,24 @@ const NAME_ARG = z.string().optional().describe(
 export const NATIVE_ARGS = {
   repl_run: z.object({
     code: z.string().describe("JavaScript to run."),
+    // The name and the wording are Xiaohu's (2026-10-19): a STRING parameter, not a map, because a
+    // string's rendering is attested in both tool-call template families on this machine (a bare
+    // parameter in Claude's, a JSON string in Qwen's and Mistral's), and because the payload never
+    // has to be written as part of the JS literal that `code` IS - which is the measured failure.
+    // `literal` and not `env`/`text`/`payload` for TWO reasons, both in the card: it is rare as a
+    // local name (declaring it anyway is a PARSE error, so a common one would break ordinary
+    // bodies) and it does not collide with `Deno.env` or with the mounted `tools.payload`.
+    literal: z.string().optional().describe(
+      "The text payload difficult to write inside the code: it arrives as the string literal — bound to `literal`, byte-identical, never escaped and never parsed. Do NOT declare `literal` yourself in the body: a parameter cannot be redeclared, so that body fails to PARSE (loudly, in the same call, before anything runs). PER CALL, like every argument: `globalThis.x = literal` is how to keep it.",
+    ),
     name: NAME_ARG,
     create: z.boolean().optional().describe(
       `Start a NEW process under this name. Omit \`name\` and you get the '${DEFAULT_REPL}' repl, which is always there and never needs this — that is the normal way to run code. A NAME means you are asking for a SEPARATE namespace and you own its life: pass this to start it, and again after it was stopped or its process died, because in both cases the variables are gone.`,
     ),
   }).describe(
     `Run code in a persistent repl. Deno, and PLAIN JAVASCRIPT — TypeScript type syntax is a SyntaxError. Relative paths resolve against your workdir. To FIND something in code or a library, \`await search(pattern, { in, context })\` — a literal string across a tree, a folder or ONE FILE, an array of words, or a RegExp: every matching line with its number and the totals, and no shell to quote for. A pipe, git history, a repl log and another checkout belong to the SHELL. \`help(search)\` has it in full.
+
+A payload in TEXT that is awkward to write INSIDE \`code\` — a file's contents, a commit message, a brief, anything holding a backtick, \`\${...}\`, both kinds of quote or a lone backslash — goes in \`literal\`, and the body reads it as \`literal\`. As a TOOL ARGUMENT it never passes through a JavaScript string literal, which is where the measured payload failures are, and the body cannot tell the difference: the value arrives byte-identical.
 
 ASYNCHRONOUS: either the value is this call's result, or the code KEEPS GOING in the background and its value reaches you later as a \`[loom] repl:<name>\` message. Either way the value reaches you exactly once.
 
@@ -216,23 +227,9 @@ Each command is its own subprocess, so \`cd\` and \`export\` last one call — c
 
     grep -rn "parse_dates" src/`,
   ),
-  file_write: z.object({
-    path: z.string().describe(
-      "The file to write. A relative path resolves against your workdir, and a missing directory is created. Only the workdir, this run's tmpdir and the writable library roots may be written; anything else is refused, naming the path.",
-    ),
-    text: z.string().describe(
-      "The whole file, exactly as it should be on disk. Nothing is escaped, quoted or re-parsed on the way — backticks, `${...}`, heredocs, both kinds of quote, corner brackets and a line that is only a quote all arrive as the bytes you passed.",
-    ),
-  }).describe(
-    `Write a file whose text is a TOOL ARGUMENT rather than JavaScript.
-
-Use it whenever the file's content is text YOU wrote — a brief, a note, a task card, a document, a generated source file. Inside \`repl_run\` that text has to survive a JavaScript string literal first, which is the one thing about it that fails: measured over 22 days of this machine's traces (31768 \`repl_run\` calls), 354 bodies never parsed and 333 of them carried a quote, the commonest single cause being a line of prose that missed its closing quote. This is the same argument that justifies \`repl_sh\`: the text is never quoted, escaped or paren-balanced by you.
-
-The write happens in the HARNESS, not in the repl: no repl is started and no variable changes, and the file lands whether or not one is running. What you get back is a byte count and the absolute path.
-
-    await file_write({ path: "notes/plan.md", text: "# Plan\\n..." })`,
-  ),
-
+  // NO `file_write` HERE, and it is not coming back: deleted 2026-10-19 (Xiaohu's call, card
+  // t20261019-151158-4da5). Where its handler was — below `repl_sh` — is what each use becomes and the
+  // one capability that went with it.
   repl_stop: z.object({ name: NAME_ARG }).describe(
     `Kill a repl, discarding its variables. The workdir is untouched, and it works on a wedged or busy one. A NAMED repl then holds nothing, so restarting it is \`repl_run\` with \`create: true\`; '${DEFAULT_REPL}' comes back on the next exec, since it is the repl you get by not asking for one.`,
   ),
@@ -2111,7 +2108,6 @@ export class AgentWorker extends Worker {
     > = {
       repl_run: this.repl_run,
       repl_sh: this.repl_sh,
-      file_write: this.file_write,
       repl_stop: this.repl_stop,
       wait: this.wait,
       repl_list: this.repl_list,
@@ -2192,51 +2188,30 @@ export class AgentWorker extends Worker {
     return this.repl_run({ code, name: named, create }, reply, callId);
   }
   /**
-   * `file_write` — a file written by the harness, with the text never entering a JS literal.
+   * `file_write` WAS HERE, and its absence is deliberate (2026-10-19, Xiaohu: "删掉 file_write").
    *
-   * WHAT JUSTIFIES IT IS MEASURED, not argued. `tools/repl_payload_census.ts` over 22 days and nine
-   * sessions trees: 31768 `repl_run` calls, 354 of which never parsed — 333 of those bodies carrying a
-   * quote, and the commonest single cause a line of prose that missed its closing quote. The quantity
-   * that decides whether the gap is worth closing is how often a long quoted text has to REACH a file:
-   * 1319 calls carried one literal of 500 characters or more into a file or a worker, 280 carried one
-   * of 2000 or more — 60 and 12.7 a day. Same argument, same shape as `repl_sh` (`providers/factory.ts`).
+   * WHAT IT EXISTED FOR, and why it is not needed twice: it was the one write whose text is a TOOL
+   * ARGUMENT, so a payload never entered a JavaScript literal. `repl_run`'s `literal` argument now gives
+   * every call that same relief, and the property the deleted test pinned — the text reaches the file
+   * without a body being generated for it — is `literal`'s own invariant (`tests/repl_literal_test.ts`
+   * asserts the compiled source is the code verbatim, so the payload is in the source nowhere).
    *
-   * The write is done HERE and not by generating a `repl_run` body. That is the whole property: a body
-   * would put the text back through a JavaScript literal, escaped correctly this time but still through
-   * it, and `tests/file_write_test.ts` fails if the tool ever goes back to doing that.
+   * WHAT EACH USE BECOMES:
+   *   text you generated      `repl_run({ code: "await Deno.writeTextFile(path, literal)", literal })`
+   *   bytes computed in a body  `repl_run` with `Deno.writeTextFile` and a value the body holds
+   *   a path outside the scope  nothing: the repl child's own `--allow-write` scope refuses it, which is
+   *                            the same refusal this handler made by hand.
+   *
+   * THE CAPABILITY THAT WENT WITH IT, written down so the loss stays a decision rather than an accident:
+   * it was the only write that worked with NO repl RUNNING — the harness did it, so the bytes landed
+   * whether or not a repl existed. He judged that not worth keeping ('file_write 没有 repl 也能跑不值得。
+   * 绝大部分时候 loom 都会开 repl'), and no parameter can give it back: a tool argument still has to be
+   * carried by some process.
    */
-  private async file_write(
-    { path, text }: Args<"file_write">,
-    reply: Reply,
-  ): Promise<ChatMessage> {
-    const abs = isAbsolute(path) ? path : resolve(this.init.workdir, path);
-    // The same scope the repl child is given by `--allow-write`, asked here because this write does not
-    // happen in that process. `realInRoots` is arithmetic on REAL paths (`../blocks.ts`), so a symlink
-    // out of the workdir is not a way out of it.
-    const roots = [
-      this.init.workdir,
-      ...(this.init.writeAlso ?? []),
-      ...(this.init.tmpDir ? [this.init.tmpDir] : []),
-    ];
-    if (realInRoots(abs, roots) === "outside") {
-      return reply(`[loom] file_write: ${path} is outside the write scope (${roots.join(", ")})`);
-    }
-    const dir = dirname(abs);
-    await Deno.mkdir(dir, { recursive: true });
-    // A file that does not exist yet cannot be realpath'd, so the DIRECTORY is resolved and the join
-    // checked again: a symlinked parent is what would make the check above be about a different path.
-    const target = join(await Deno.realPath(dir), basename(abs));
-    if (realInRoots(target, roots) === "outside") {
-      return reply(`[loom] file_write: ${path} resolves to ${target}, outside the write scope`);
-    }
-    await Deno.writeTextFile(target, text);
-    const n = new TextEncoder().encode(text).length;
-    return reply(`wrote ${n} byte${n === 1 ? "" : "s"} to ${target}`);
-  }
 
   // What the agent is told about this tool is its `.describe()` in `NATIVE_ARGS`, not this comment.
   private async repl_run(
-    { code, name: named, create }: Args<"repl_run">,
+    { code, literal, name: named, create }: Args<"repl_run">,
     reply: Reply,
     // The exec id IS the tool call id — every call already carries one, so inventing a second
     // identifier for "which exec finished" would be a second source of truth.
@@ -2288,6 +2263,10 @@ export class AgentWorker extends Worker {
       // Both undefined unless a test set them, and then `Repl.run`'s own defaults apply.
       waitMs: this.#replWaitMs,
       maxWaitMs: this.#replMaxWaitMs,
+      // The payload, straight from the tool argument to the child's formal parameter: nothing here
+      // inspects, escapes or embeds it. Undefined when the call carried none (`JSON.stringify` drops
+      // the field, so a body without one gets no `literal` at all rather than an empty string).
+      literal,
     });
     // THE CHILD NEVER CAME UP (`Repl.neverCameUp`): it died before it connected to its channel, so it
     // read no init line and ran no line of agent code. That is the second silent hole - a compiled loom
