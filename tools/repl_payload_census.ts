@@ -223,10 +223,13 @@ export function payloadMeasure(code: string): { bytes: number; quoted: boolean; 
 
 /** What the call was FOR. Precedence: a message to a worker first - the card's night was eight
  * sub-agent briefs - then a file write, then everything else (a command, a read, a check). */
-export function purpose(code: string): "worker-message" | "file-write" | "other" {
+export function purpose(code: string): "worker-message" | "file-edit" | "file-write" | "other" {
   if (/\.stdin\s*\(/.test(code)) return "worker-message";
+  // EDIT AND WRITE ARE DIFFERENT WORK, and they were one bucket: `edit(` sat inside the
+  // file-write regex, so the one ratio nobody had was the one the repl_edit question needed.
+  if (/(^|[^.\w])edit\s*\(/.test(code)) return "file-edit";
   if (
-    /writeTextFile|Deno\.writeFile|(^|[^.\w])edit\s*\(|cat\s*>\s|<<-?\s*'?[A-Z_][A-Z0-9_]*'?/m.test(
+    /writeTextFile|Deno\.writeFile|cat\s*>\s|<<-?\s*'?[A-Z_][A-Z0-9_]*'?/m.test(
       code,
     )
   ) return "file-write";
@@ -583,6 +586,7 @@ async function main(): Promise<void> {
         deciding: deciding.length,
         workerMessage: deciding.filter((c) => c.purpose === "worker-message").length,
         fileWrite: deciding.filter((c) => c.purpose === "file-write").length,
+        fileEdit: deciding.filter((c) => c.purpose === "file-edit").length,
         perDay: perDay(deciding.length),
       };
     });
@@ -666,12 +670,15 @@ async function main(): Promise<void> {
           ? "TOTAL literal bytes in the call"
           : "LONGEST single literal in the call (one blob)"),
     );
-    out.push("      bytes    calls   quoted   DECIDING  worker-msg  file-write   per day");
+    out.push(
+      "      bytes    calls   quoted   DECIDING  worker-msg  file-edit  file-write   per day",
+    );
     for (const r of rows(kind)) {
       out.push(
         "      >=" + String(r.at).padEnd(5) + String(r.calls).padStart(7) + "   " +
           String(r.quoted).padStart(6) + "   " + String(r.deciding).padStart(6) + "   " +
-          String(r.workerMessage).padStart(8) + "   " + String(r.fileWrite).padStart(9) + "   " +
+          String(r.workerMessage).padStart(8) + "   " + String(r.fileEdit).padStart(9) + "   " +
+          String(r.fileWrite).padStart(9) + "   " +
           r.perDay.padStart(7),
       );
     }
