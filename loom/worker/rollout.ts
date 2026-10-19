@@ -1465,29 +1465,40 @@ export class Rollout {
   }
 
   /**
-   * WHAT THE RUN ENDED WITH, when it ended with a repl of its own still mid-exec.
+   * WHAT THE RUN ENDED WITH, when it ended while something was still going: a repl of its own still
+   * mid-exec, or a CHILD that had not spoken.
    *
-   * There is one way to reach this: the loop was parked on its own live work and the quiescence grace
-   * ran out (`Worker.read()`). It is the honest other half of ending the run anyway — past the grace
-   * the work is NOT waited for, its value never arrives, and `close()` kills it — and without a line
-   * here, "the answer and nothing else" and "the answer, with an exec silently abandoned" come out
-   * looking identical. Which matters because `main.ts` prints the answer and exits 0 either way: the
-   * operator, and whoever reads the log afterwards, are the only readers of this.
+   * There is one way to reach this: the loop was parked with something still live under it and the
+   * quiescence grace ran out (`Worker.read()`, `QUIESCE_GRACE_DEFAULT_MS` — which carries the
+   * measurement for the child case). It is the honest other half of ending the run anyway — past the
+   * grace the work is NOT waited for, nothing more arrives from it, and `close()` kills it — and
+   * without a line here, "the answer and nothing else" and "the answer, with live work silently
+   * abandoned" come out looking identical. Which matters because `main.ts` prints the answer and exits
+   * 0 either way: the operator, and whoever reads the log afterwards, are the only readers of this.
    *
    * FROM HERE rather than from the worker, because this is the layer that can NAME the work:
-   * `root.repls` carries each repl's name and how long it has been mid-exec. The base worker knows
-   * only that it had live work of its own, and has no idea what kind it was.
+   * `root.repls` carries each repl's name and how long it has been mid-exec, and `root.children` the
+   * workers — each with its kind and how long it has been ALIVE (`Worker.aliveForSec`; a child that
+   * never spoke has no `quietForSec`, which is `undefined` before a first handoff by design).
    *
-   * NOT on the TTL path: `root.stop()` has just closed those repls, so the list would be empty by the
-   * time this could ask — and `--task-ttl exceeded` is already the line for that ending.
+   * A LIVE BRANCH IS NAMED BY ITS TOP: `status !== 'idle'` is the same test the grace used
+   * (`#childrenIdle`, `worker.ts`), so a child that is itself parked on a live grandchild appears here
+   * as one non-idle child — the name to start from, not a count to sum.
+   *
+   * NOT on the TTL path: `root.stop()` has just closed those repls and workers, so the list would be
+   * empty by the time this could ask — and `--task-ttl exceeded` is already the line for that ending.
    */
   #reportLeftRunning(): void {
     const busy = this.root?.repls.filter((r) => r.running) ?? [];
-    if (busy.length === 0) return;
-    const what = busy.map((r) => `repl:${r.name} (mid-exec ${(r.busyForSec ?? 0).toFixed(1)}s)`)
-      .join(", ");
-    const line = `[loom] the run ended with ${busy.length} repl(s) still mid-exec: ${what} — ` +
-      `not waited for, so no value will arrive; close() stops it`;
+    const children = this.root?.children.filter((c) => !c.terminal && c.status !== "idle") ?? [];
+    if (busy.length === 0 && children.length === 0) return;
+    const what = [
+      ...busy.map((r) => `repl:${r.name} (mid-exec ${(r.busyForSec ?? 0).toFixed(1)}s)`),
+      ...children.map((c) => `worker:${c.name} (${c.kind}, alive ${c.aliveForSec.toFixed(1)}s)`),
+    ].join(", ");
+    const n = busy.length + children.length;
+    const line = `[loom] the run ended with ${n} still going: ${what} — ` +
+      `not waited for, so nothing they would have said can arrive; close() stops them`;
     // BOTH SINKS, for the reason `settleAll` gives: the log is what a post-mortem reads, and the line
     // on stderr is for whoever is watching the run end.
     this.root?.logs.writeLine(line);

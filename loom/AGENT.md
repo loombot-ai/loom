@@ -59,7 +59,13 @@ wake the run. The three endings, and only the first is a success:
 
 1. **the park** - the run exits 0 with its answer. `QUIESCE_GRACE_DEFAULT_MS` is **120 s** (`worker.ts`),
    overridable by `Rollout` option `quiesceGraceMs` or `LOOM_QUIESCE_GRACE_MS` (the only door a SPAWNED loom
-   has). Measured: answer at 121.6 s, exit 0 at 241.5 s.
+   has). Measured: answer at 121.6 s, exit 0 at 241.5 s. **THE GRACE COVERS A LIVE CHILD AS WELL AS AN EXEC
+   OF THE ROOT'S OWN** - a shell worker or sub-agent spawned from a repl has no clock of its own, so a run
+   whose last turn is answered waits the same 120 s for it and then ends, naming what it left (`worker:bg
+   (shell, alive 300.1 s)` beside the `repl:<name> (mid-exec ...)` form). Measured for the child case: answer
+   at 1.8 s, and before this bound, exit 1 at 21.4 s on `--task-ttl 20` with the answer thrown away. The
+   grace bounds the WAIT and not the waker: a child that speaks inside the window still wakes the run for
+   one more turn.
 2. **`Rollout.run()`'s race against `rolloutTtlSec`** - this is `--task-ttl`, and it is a HARNESS FAULT:
    `timed_out`, exit 1, and the answer it had already printed is thrown away. **`--task-ttl` is a timeout,
    not a completion** - do not use a small one as a hang workaround, and do not score a run by exit code
