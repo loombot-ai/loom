@@ -780,7 +780,7 @@ if (import.meta.main) {
       deviceId: got.deviceId,
       account: got.account,
       session: got.session,
-    }, { home, origin });
+    }, { scope, home, origin });
     console.log("  this machine is now known as " + got.deviceId + " to " + origin);
     // THE WORKDIR'S LEASE, because the lease carries the device id it was issued to and this command ran in
     // one workdir: without the scope here the renewal has nowhere to write it (found by running it, 2026-10-18).
