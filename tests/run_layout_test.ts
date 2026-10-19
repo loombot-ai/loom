@@ -224,6 +224,7 @@ Deno.test("layout: the system prompt is in prompt/ ONCE, and NOT in any trace", 
       "repl_run",
       "repl_sh",
       "repl_stop",
+      "repl_write",
       "wait",
     ]);
 
