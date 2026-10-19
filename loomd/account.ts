@@ -20,6 +20,11 @@
  * 4. NO SUBSCRIPTION AND NO SESSION ARE BOTH NORMAL STATES, not errors. A machine with no account file renews
  *    nothing and dials exactly as it did before; a machine whose account says it is not entitled keeps the
  *    lease it had until it expires, because the relay is the thing that decides, from a signature.
+ * 5. **A RENEWAL MAY REPLACE THE CREDENTIAL, AND THE WRITE IS THE DANGEROUS HALF** (2026-10-19). Sessions
+ *    SLIDE, so the account service answers a renewal with a NEW device session and this file keeps it - written
+ *    beside the old one and renamed over it, never truncating a file the machine depends on. A write that
+ *    fails leaves the OLD credential in place, says so in one line rather than throwing (`renewLeaseOnFile`),
+ *    and the service has not recalled it: the next renewal tries again.
  */
 import { deviceIdOfKey } from "../relay/admission.ts";
 import { CAPABILITIES, PROTOCOL } from "./version.ts";
@@ -130,8 +135,15 @@ export interface AccountFile {
   readonly origin: string;
   /** The 32-hex id the relay derives from this machine's device key. Kept so a renewal can be checked. */
   readonly deviceId: string;
-  /** The sealed device session. A credential: this file is 0600 and is never printed. */
+  /**
+   * The sealed device session. A credential: this file is 0600 and is never printed.
+   *
+   * **A RENEWAL REPLACES IT** (2026-10-19). A device session slides, so `POST /lease` answers with a new one and
+   * `renewLeaseOnFile` writes it here - the same field, a newer seal, and the copy the machine was holding is
+   * not recalled by the service (which is why a failed write costs nothing: see `writeAccount`).
+   */
   readonly session: string;
+
   /**
    * **THE ACCOUNT THIS MACHINE IS BOUND TO** (2026-10-15), as the account service itself named it: the
    * `account` field of the device-flow token answer, which is the id the service signs into every lease it
@@ -259,6 +271,13 @@ export async function readAccount(deps: AccountDeps): Promise<AccountFile | null
  * KEEP THIS STACK'S CREDENTIAL, 0600, IN ITS OWN FILE. The active stack and the file's own origin must be the
  * same one: a sign-in started for one account may not land in another's file, and that mismatch is the only
  * way a caller can get this wrong, so it is refused rather than quietly written elsewhere.
+ *
+ * **AND IT IS NEVER TRUNCATED (2026-10-19).** This write is where a SLIDING session lands: the account service
+ * hands a renewal a new credential and this is what replaces the one on disk, so a machine that lost the file
+ * halfway through would hold NOTHING - and a machine that has to be walked to and typed six digits into is
+ * exactly what the sliding horizon exists to avoid. `writeFileAtomic` writes the bytes beside the file and
+ * renames, so a reader sees the old credential or the new one, and a write that FAILS leaves the old one in
+ * place for the next renewal to keep using.
  */
 export async function writeAccount(file: AccountFile, deps: AccountDeps): Promise<void> {
   const origin = file.origin.replace(/\/+$/, "");
@@ -272,10 +291,29 @@ export async function writeAccount(file: AccountFile, deps: AccountDeps): Promis
   if (path === null) {
     throw new Error("a credential belongs to a workdir, and this caller named none");
   }
+  await writeFileAtomic(path, JSON.stringify({ ...file, origin }, null, 2) + "\n");
+}
+
+/**
+ * WRITE A FILE THIS MACHINE DEPENDS ON WITHOUT EVER LEAVING IT HALF-WRITTEN. The bytes go to a temp file in the
+ * SAME directory (a rename across filesystems is a copy and is not atomic), the mode is set as the file is
+ * created rather than after it, and the file is replaced by `rename`, which is atomic within a directory. A
+ * failure at any point removes the temp file and THROWS, leaving whatever was there untouched - the caller
+ * decides whether that is something to say out loud (`renewLeaseOnFile` does).
+ *
+ * A CREDENTIAL IS NOT THE ONLY THING HERE THAT NEEDS THIS, and the reason is the same for both: a machine with
+ * no lease simply renews again, while a machine with no SESSION has to be paired again by hand.
+ */
+async function writeFileAtomic(path: string, text: string): Promise<void> {
   await Deno.mkdir(dirOf(path), { recursive: true });
-  await Deno.writeTextFile(path, JSON.stringify({ ...file, origin }, null, 2) + "\n", {
-    mode: 0o600,
-  });
+  const temp = path + "." + crypto.randomUUID() + ".tmp";
+  try {
+    await Deno.writeTextFile(temp, text, { mode: 0o600 });
+    await Deno.rename(temp, path);
+  } catch (e) {
+    await Deno.remove(temp).catch(() => {});
+    throw e;
+  }
 }
 
 /** One file of a lease, or null for absent, unreadable, garbled, or ANOTHER stack's. */
@@ -534,14 +572,20 @@ export async function pollDeviceToken(opts: {
 }
 
 /**
- * THE ONE CALL loomd MAKES ON A MACHINE THAT IS ALREADY LOGGED IN. It answers with the lease to use, or with
- * the reason there is none - and "not entitled" is a reason, not an exception: an account that has stopped
- * paying must leave a machine that dials, is refused by the relay, and says so in one line.
+ * THE ONE CALL loomd MAKES ON A MACHINE THAT IS ALREADY LOGGED IN. It answers with the lease to use AND, when
+ * the service sends one, A NEW DEVICE SESSION - or with the reason there is none, and "not entitled" is a
+ * reason rather than an exception: an account that has stopped paying must leave a machine that dials, is
+ * refused by the relay, and says so in one line.
+ *
+ * WHY A RENEWAL ANSWERS WITH A CREDENTIAL (2026-10-19). Sessions SLIDE, and the device session is the half
+ * that has to travel: the machine's credential is replaced by the call it already makes every 24 hours, and
+ * `renewLeaseOnFile` is what writes it back. An answer with no `device_token` is an older account service,
+ * which is why the field is optional here rather than required - this machine then keeps what it has.
  */
 export async function renewLease(opts: {
   readonly account: AccountFile;
   readonly fetch?: typeof fetch;
-}): Promise<{ lease: string } | { reason: string }> {
+}): Promise<{ lease: string; session?: string } | { reason: string }> {
   const doFetch = opts.fetch ?? fetch;
   let answer: Response;
   try {
@@ -560,10 +604,17 @@ export async function renewLease(opts: {
   }
   const body = (await answer.json().catch(() => ({}))) as {
     lease?: string;
+    device_token?: string;
     error?: string;
     message?: string;
   };
-  if (answer.ok && typeof body.lease === "string") return { lease: body.lease };
+  if (answer.ok && typeof body.lease === "string") {
+    // THE NEW SESSION COMES OUT OF THE SAME ANSWER AS THE LEASE, and it is a CREDENTIAL: the caller writes it
+    // back, and it is never logged (`deps.log` is handed verdicts in `renewLeaseOnFile`, not this).
+    return typeof body.device_token === "string" && body.device_token !== ""
+      ? { lease: body.lease, session: body.device_token }
+      : { lease: body.lease };
+  }
   if (body.error === "not_entitled") return { reason: "this account has no subscription" };
   // THE SERVICE NAMES ITS OWN REASON - a 401 is not always a stale session, and inventing words here costs
   // a live run. It cost one: this file sent the session as a cookie, and then nested its own headers object
@@ -638,8 +689,36 @@ export async function renewLeaseOnFile(deps: AccountDeps): Promise<string> {
   if (fresh !== null) return "the lease on file is still usable";
   const got = await renewLease({ account, fetch: deps.fetch });
   if ("reason" in got) return got.reason;
-  await writeLease(got.lease, deps);
-  return "renewed";
+  // **THE NEW SESSION GOES ON FILE FIRST, AND A WRITE THAT FAILED IS SAID RATHER THAN HIDDEN** (2026-10-19).
+  // The renewal answered with a credential this machine has to keep, and writing it is the dangerous half: a
+  // machine that lost its credential to a half-written file is a machine somebody has to walk to and type six
+  // digits into. So the old file is untouched until the new one is whole (`writeAccount` writes a temp file and
+  // renames), a failure names what is STILL THERE, and the service has not recalled the token the machine
+  // holds - so the next renewal tries again and nothing about this machine's access changed today.
+  const trouble: string[] = [];
+  if (typeof got.session === "string" && got.session !== account.session) {
+    try {
+      await writeAccount({ ...account, session: got.session }, deps);
+    } catch (e) {
+      trouble.push(
+        "the new session could not be written, so this machine is still holding the one it had (" +
+          (e instanceof Error ? e.message : String(e)) + ")",
+      );
+    }
+  }
+  // AND THE LEASE LANDS EITHER WAY, WITH ITS OWN FAILURE SAID RATHER THAN THROWN. It used to throw here, and
+  // the reason for the change is where this runs: a renewal happens in the BACKGROUND - a serve loop and a
+  // cron both call this - and a tick that throws is a line nobody reads. The lease already on file is still
+  // there (that write is atomic too) and the next renewal tries again.
+  try {
+    await writeLease(got.lease, deps);
+  } catch (e) {
+    trouble.push(
+      "the lease could not be written, so this machine is still holding the one it had (" +
+        (e instanceof Error ? e.message : String(e)) + ")",
+    );
+  }
+  return trouble.length === 0 ? "renewed" : "renewed, but " + trouble.join("; ");
 }
 
 /**
