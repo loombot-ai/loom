@@ -407,10 +407,15 @@ Deno.test("library: a named user library is named by ABSOLUTE path, and never by
 
 // The library instruction is EXACTLY the sentence measured as arm LS (Haiku 24/30 vs the keyword's 19/30, Opus
 // 10/10; tracking:search-verb, "Can the keyword go?"): a search() with `in: loom.libraries` — the value holding
-// this agent's roots; `in` takes paths only. Rewording it is a new measurement, not an edit. MUTANT: the root
-// text naming readLib/grep again -> red; the instruction's `in` back to the "library" keyword -> red.
+// this agent's roots; `in` takes paths only. Rewording it is a new measurement, not an edit — and it was
+// reworded ONCE, deliberately, on 2026-10-19 (card t20261019-055831-dbf5), because the sentence inlined into
+// every prompt has to name what search can be POINTED AT (a literal string across a tree, a folder or ONE FILE,
+// an array of words, or a RegExp: every matching line with its number and the totals) and the BOUNDARY (a pipe,
+// git history, a repl log, another checkout are the shell's). The library half is unchanged — same call, same
+// roots, same promise that the entries come back RANKED. MUTANT: the root text naming readLib/grep again -> red;
+// the instruction's `in` back to the "library" keyword -> red.
 const ARM_LS =
-  'Before your first substantive action, search the library for your task\'s key words and read what matches: `await search(["word1", "word2"], { in: loom.libraries })` ranks its entries. `await search(query)` searches the workdir\'s code the same way, with line numbers.';
+  'Before your first substantive action, search the library for your task\'s key words and read what matches: `await search(["word1", "word2"], { in: loom.libraries })` ranks its entries. `await search(pattern, { in, context })` searches code the same way — a literal string across a tree, a folder or ONE FILE, an array of words, or a RegExp: every matching line with its number and the totals; for a pipe, git history, a repl log or another checkout, use the shell.';
 Deno.test("library: the root's instruction is arm LS's sentence — in: loom.libraries, no placeholder, no grep", () => {
   const ctx = contextFor(undefined, "/p/.loom/library", true);
   const line = ctx.split("\n").find((l) =>

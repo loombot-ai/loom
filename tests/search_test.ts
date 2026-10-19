@@ -3,10 +3,19 @@
 // STREAM, so a search that hits its budget returns what it found; and a string that looks like grep syntax
 // and matches nothing comes back with a hint. Entries are recognised by FILE (SKILL.md/MEMORY.md with front
 // matter), wherever they live; `in` takes paths.
+//
+// THE CONTRACT (2026-10-19, card t20261019-055831-dbf5): EVERY match, in PATH order then LINE order (the
+// file-level BM25 and the per-file `defines` marker went with the reordering), a hit's `text` the line AS
+// `read` renders it, and `context` bringing the neighbouring lines back as further hits. The ENTRY ranking
+// stays, because it was measured working and the prompt's first instruction leans on it.
 //   deno test -A tests/search_test.ts < /dev/null
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { grepHint, makeSearch } from "../loom/search.ts";
+// `read` is here for ONE assertion — the read-vs-search line comparison below, which has to run the real
+// verb rather than a copy of its rendering.
+import { read } from "../loom/repl/js/fileverbs.ts";
+import { setChildLimits } from "../loom/repl/sendable.ts";
 
 async function fixture(): Promise<string> {
   const d = await Deno.realPath(await Deno.makeTempDir({ prefix: "searchfx-" }));
@@ -84,21 +93,31 @@ Deno.test("literal: smart-case, line numbers, totals; skips .git, .loom/sessions
   assertEquals(r.stopped, undefined);
 });
 
-Deno.test("definition ranking: the file that DEFINES the name comes first and is marked", async () => {
+Deno.test("every match, in PATH order then LINE order — no file ranking, no reordering inside a file", async () => {
   const d = await fixture();
-  const r = await inDir(d, (search) => search("cachePositions"));
-  assertEquals(r.files[0].path, "src/points.ts");
-  assertEquals(r.files[0].defines, true);
-  assertEquals(r.files[1].defines, undefined);
-  assertEquals(r.files[1].hits!.length, 2); // cache.ts has MORE hits and still ranks second
+  // src/other.ts comes FIRST by path, and it used to rank SECOND: the word-array BM25 scored retry.ts
+  // higher for holding the rarer words. Inside a file, the hits are the file's own order — the old order
+  // was definition lines, then lines holding more of the words, then line order, measured for one word in
+  // one file coming back 474, 772, 1.
+  const r = await inDir(d, (search) => search("retry"));
+  assertEquals(r.files.map((f) => f.path), ["src/other.ts", "src/retry.ts"]);
+  assertEquals(r.files[0].hits!.map((h) => h.line), [1, 2, 3, 4]);
+  assertEquals(r.files[1].hits!.map((h) => h.line), [1, 2, 3]);
+  assertEquals(r.total, { matches: 7, files: 2 });
+  assertEquals(r.shown, { files: 2, hits: 7 });
+  assertEquals(r.truncated, false);
+  // The per-file marker the ranking carried is gone WITH the ranking: a file is a path and its hits.
+  assertEquals(Object.keys(r.files[0]).sort(), ["hits", "path"]);
 });
 
-Deno.test("word array: files holding more of the (rarer) words rank first", async () => {
+Deno.test("a word array is an OR of literals, and its files come back in PATH order too", async () => {
   const d = await fixture();
   const r = await inDir(d, (search) => search(["retry", "overloaded", "529"], { files: "src/**" }));
-  assertEquals(r.files[0].path, "src/retry.ts");
-  assertEquals(r.files[1].path, "src/other.ts");
-  assert(r.files[0].hits![0].line <= 2);
+  // Every line holding ANY of the words, path order then line order — other.ts FIRST, where the old
+  // ranking put retry.ts first for holding the rarer words.
+  assertEquals(r.files.map((f) => f.path), ["src/other.ts", "src/retry.ts"]);
+  assertEquals(r.files[0].hits!.map((h) => h.line), [1, 2, 3, 4]);
+  assertEquals(r.files[1].hits!.map((h) => h.line), [1, 2, 3]);
 });
 
 Deno.test("RegExp: a pattern, with its own flags", async () => {
@@ -120,17 +139,63 @@ Deno.test("files glob with no query LISTS files; **/ also matches the top level"
 
 Deno.test("totals and truncation: the result always says what it left out", async () => {
   const d = await fixture();
-  const r = await inDir(d, (search) => search("retry", { limit: { files: 1, hits: 2 } }));
-  assertEquals(r.total.files, 2);
-  assertEquals(r.shown, { files: 1, hits: 2 });
+  const r = await inDir(d, (search) => search("retry", { limit: 2 }));
+  assertEquals(r.total, { matches: 7, files: 2 }); // every match is COUNTED, even past the cap
+  assertEquals(r.shown, { files: 1, hits: 2 }); // and these are src/other.ts's first two lines
+  assertEquals(r.files[0].hits!.map((h) => h.line), [1, 2]);
   assertEquals(r.truncated, true);
   const all = await inDir(d, (search) => search(/retryAfter/));
   assertEquals(all.truncated, false);
+  assertEquals(all.shown, { files: 1, hits: 1 });
+  // `context: n`: the lines either side of a hit come back as FURTHER HITS in line order — one entry per
+  // LINE, not one joined string, so a hit with its context is exactly the block read() prints for those
+  // lines. The old shape put "2: if (status === 529) retry();\n3: …" in `text` (trimmed, numbered), which
+  // is how the two verbs came to disagree about the same line.
   const ctx = await inDir(d, (search) => search(/retryAfter/, { context: 1 }));
-  assertEquals(
-    ctx.files[0].hits![0].text,
-    "2: if (status === 529) retry();\n3: const retryAfter = 1;",
-  );
+  assertEquals(ctx.files[0].hits, [
+    { line: 2, text: "if (status === 529) retry();" },
+    { line: 3, text: "const retryAfter = 1;" },
+  ]);
+  assertEquals(ctx.shown, { files: 1, hits: 2 });
+  // limit 0 shows nothing, and still says it cut.
+  const none = await inDir(d, (search) => search("retry", { limit: 0 }));
+  assertEquals(none.shown, { files: 0, hits: 0 });
+  assertEquals(none.total.matches, 7);
+  assertEquals(none.truncated, true);
+});
+
+// THE READ-VS-SEARCH LINE COMPARISON, run against the REAL `read`: it prints `NNN: <the line, byte for
+// byte>` (loom/repl/js/fileverbs.ts), and this asserts that a hit's `text` IS that line. It was not —
+// `.trim()` ate the indentation (610 of loom/search.ts's 750 lines disagreed, measured 2026-10-19) — and
+// past LINE_CAP the rendering was a silent cut. MUTANT: put the `.trim()` back and this is red.
+Deno.test("a hit's text is the line AS read() renders it: indentation kept, a long line cut and marked", async () => {
+  // `read`'s attachment limits arrive on the repl's init line in production; here they are the test's own.
+  setChildLimits({
+    provider: "test",
+    image: { bytes: 1e9, side: null, perRequest: null },
+    document: { bytes: 1e9, perRequest: null },
+  });
+  const d = await fixture();
+  const long = "const padded = /* " + "x".repeat(300) + " */ MARKER;";
+  await Deno.writeTextFile(join(d, "src/wide.ts"), `plain\n  indented hit here\n${long}\n`);
+  const file = join(d, "src/wide.ts");
+  const asRead = async (line: number) => {
+    const s = await read(file, { from: line, to: line }) as string;
+    return s.slice(s.indexOf(": ") + 2); // drop read's own `NNN: ` prefix
+  };
+  await inDir(d, async (search) => {
+    const indented = (await search("indented", { in: "src/wide.ts" })).files[0].hits![0];
+    assertEquals(indented, { line: 2, text: "  indented hit here" });
+    assertEquals(indented.text, await asRead(2), "the two verbs render the line the same way");
+    // Past LINE_CAP the line is cut, and the cut is marked on BOTH sides where it happens — the one place
+    // the two verbs differ, on purpose and visibly.
+    const capped = (await search("MARKER", { in: "src/wide.ts" })).files[0].hits![0];
+    assertEquals(capped.line, 3);
+    assertEquals(await asRead(3), long, "read shows the whole line");
+    assert(capped.text.startsWith("…"), "a cut at the front is marked: " + capped.text);
+    assert(capped.text.includes("MARKER"), "and the window holds what matched");
+    assertEquals(capped.text.length, 161, "160 chars of line plus the marker");
+  });
 });
 
 Deno.test("entries: a SKILL.md/MEMORY.md WITH front matter is an entry wherever it lives, ranked, not listed as lines", async () => {
@@ -284,16 +349,22 @@ Deno.test("grep habit: a string that looks like grep syntax and matches nothing 
   assertEquals(grepHint("plain words"), undefined);
 });
 
-Deno.test("refuses: unknown options, bad queries, a missing path, a bad depth, a query after an options object", async () => {
+Deno.test("refuses: unknown options, bad queries, a bad limit or context, a missing path, a bad depth, a query after an options object", async () => {
   const d = await fixture();
   await inDir(d, async (search) => {
     // deno-lint-ignore no-explicit-any
     await assertRejects(() => search("x", { path: "src" } as any), Error, 'has no "path" option');
     // deno-lint-ignore no-explicit-any
-    await assertRejects(() => search([1] as any), Error, "query is");
+    await assertRejects(() => search([1] as any), Error, "pattern is");
     await assertRejects(() => search("x", { in: "nope" }), Error, "does not exist");
     await assertRejects(() => search("x", { depth: -1 }), Error, "depth is a whole number");
     await assertRejects(() => search("x", { depth: 1.5 }), Error, "depth is a whole number");
+    // `limit` is ONE number: the old `{ files, hits, entries }` object is refused rather than ignored.
+    // deno-lint-ignore no-explicit-any
+    const badLimit = { limit: { hits: 2 } } as any;
+    await assertRejects(() => search("x", badLimit), Error, "limit is a whole number");
+    await assertRejects(() => search("x", { limit: -1 }), Error, "limit is a whole number");
+    await assertRejects(() => search("x", { context: 1.5 }), Error, "context is a whole number");
     // deno-lint-ignore no-explicit-any
     await assertRejects(() => (search as any)({ in: "src" }, {}), Error, "pass it alone");
   });
@@ -348,7 +419,7 @@ Deno.test("the verb is specced for help() and named in the prompt's verb list", 
   const { NATIVE_SPECS, signature } = await import("../loom/repl/verbspecs.ts");
   const { verbList } = await import("../loom/repl/verbs.ts");
   const sig = signature(NATIVE_SPECS.search);
-  assertEquals(sig, "await search(query?, { in?, files?, depth?, limit?, context?, budgetMs? })");
+  assertEquals(sig, "await search(pattern?, { in?, files?, depth?, limit?, context?, budgetMs? })");
   assertStringIncludes(verbList({ allowSh: true }), sig);
   for (const k of ["stopped", "hint", "entries", "total"]) {
     assertStringIncludes(NATIVE_SPECS.search.returns!, k, "help(search) documents " + k);

@@ -1287,14 +1287,14 @@ Deno.test("help: every documented PARAMETER of the derived verbs carries a type"
   // has no JSON Schema equivalent, and guessing one would be worse than leaving it untyped.
   //
   // The verb list is DERIVED (`VERBS`, at the top of this file), so `search` and `help` are covered now
-  // too — and each of their `any`s is named with its reason rather than skipped by a wildcard: a query
-  // may be a string, an array of words or a RegExp; `in` a path or a list of them; `limit` a number or
-  // an object; `help.subject` is anything at all. Name by name for the same reason `env` is, so a NEW
+  // too — and each of their `any`s is named with its reason rather than skipped by a wildcard: the
+  // PATTERN may be a string, an array of words or a RegExp; `in` a path or a list of them;
+  // `help.subject` is anything at all. Name by name for the same reason `env` is, so a NEW
   // `any` has to be argued for here instead of arriving silently.
   const { result } = await run([
     js(`const NL = String.fromCharCode(10);
         const untyped = [];
-        const EXEMPT = new Set(['search.query', 'search.in', 'search.limit', 'help.subject']);
+        const EXEMPT = new Set(['search.pattern', 'search.in', 'help.subject']);
         for (const n of ${JSON.stringify(VERBS)}) {
           for (const line of help(globalThis[n]).split(NL).slice(2)) {
             const t = line.trim();

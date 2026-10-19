@@ -1,6 +1,16 @@
-// `search(query, { in, files, limit, context, budgetMs })` — one verb for code and for library entries, with no
-// shell and so no quoting. Design and measurement: tracking:search-verb and tracking:search-verb-measurement
-// (240 trials: Haiku pass 36/60 -> 48/60, code-task tokens halved).
+// `search(pattern, { in, files, depth, limit, context, budgetMs })` — one verb for code and for library entries,
+// with no shell and so no quoting. Design and measurement: tracking:search-verb,
+// tracking:search-verb-measurement (240 trials: Haiku pass 36/60 -> 48/60, code-task tokens halved).
+//
+// THE CONTRACT (Xiaohu, 2026-10-19; card t20261019-055831-dbf5): pattern + in + context + limit, and a result
+// that carries EVERY match, in path order then line order, as `{ path, hits: [{ line, text }] }` — no file-level
+// ranking, no per-file score and no `mode` field, because the honest simplification was to REMOVE the variation
+// rather than to declare it. `context: n` brings the neighbouring lines back as further hit entries in the same
+// list, so a hit block is exactly what `read` prints for those lines, and a hit's `text` is the line AS `read`
+// renders it (indentation kept; only a line past LINE_CAP is cut, and the cut is marked). ONE ranking stays, of
+// library ENTRIES (`rankEntries` below), because the prompt's first instruction leans on it. The file-level
+// BM25 a word array used to rank files by is GONE, with the reorder it caused: it was the only reason the
+// order was ever unpredictable (measured: one word in one file came back 474, 772, 1).
 //
 // Decisions it carries (Xiaohu, 2026-09-27/28/29): `in` takes PATHS only and defaults to the workdir — no
 // keyword: this agent's library roots are the value `loom.libraries`, passed like any array of paths
@@ -26,11 +36,13 @@ import {
 
 import { frontMatter } from "./front_matter.ts";
 
-type Query = string | string[] | RegExp | undefined | null;
+type Pattern = string | string[] | RegExp | undefined | null;
 interface SearchOpts {
   in?: string | string[];
   files?: string;
-  limit?: number | { files?: number; hits?: number; entries?: number };
+  /** The most of each thing shown: hit LINES (a context line is a line too), ranked entries, or files when listing. */
+  limit?: number;
+  /** Lines either side of each hit, brought back as further hit entries (default 0: the hit lines alone). */
   context?: number;
   /** Folder levels below each `in` root to descend: 0 = the root's own files, 1 = its subfolders too. Default: all. */
   depth?: number;
@@ -43,7 +55,6 @@ export interface Hit {
 }
 interface FileHits {
   path: string;
-  defines?: true;
   hits?: Hit[];
 }
 export interface Entry {
@@ -69,7 +80,7 @@ interface SearchResult {
 const OPTS = ["in", "files", "depth", "limit", "context", "budgetMs"];
 const SIZE_CAP = 1_000_000; // bytes; bigger files are skipped (generated, data, bundles)
 const LINE_CAP = 160; // chars of one hit line
-export const DEFAULTS = { files: 10, hits: 3, listFiles: 50, entries: 5, budgetMs: 10_000 };
+export const DEFAULTS = { hits: 200, listFiles: 50, entries: 5, budgetMs: 10_000 };
 
 // ── tokens (library ranking and word queries) ─────────────────────────────────
 const STOP = new Set(
@@ -97,12 +108,11 @@ export function tokens(s: string): string[] {
 
 // ── the query as a line matcher ───────────────────────────────────────────────
 interface Matcher {
-  /** Indices of the query's words this line holds (a literal / RegExp has one "word", index 0). */
-  line(s: string): number[];
+  /** Does this line hold the query — the literal, the pattern, or ANY of the words? */
+  line(s: string): boolean;
   /** Cheap whole-file prefilter: can this text hold any match at all? */
   any(text: string): boolean;
-  words: number;
-  /** Names a definition line would declare. */
+  /** The query's words, for centring a capped line's window on the reason it matched. */
   names: string[];
   caseSensitive: boolean;
 }
@@ -111,10 +121,9 @@ function matcher(q: string | string[] | RegExp): Matcher {
   if (q instanceof RegExp) {
     const re = new RegExp(q.source, q.flags.replace(/[gy]/g, ""));
     return {
-      line: (s) => (re.test(s) ? [0] : []),
+      line: (s) => re.test(s),
       any: (t) =>
         new RegExp(q.source, q.flags.replace(/[gy]/g, "") + (q.multiline ? "" : "m")).test(t),
-      words: 1,
       names: [],
       caseSensitive: !q.ignoreCase,
     };
@@ -123,46 +132,14 @@ function matcher(q: string | string[] | RegExp): Matcher {
     const cs = /[A-Z]/.test(q); // smart case
     const needle = cs ? q : q.toLowerCase();
     const f = (s: string) => (cs ? s : s.toLowerCase()).includes(needle);
-    return {
-      line: (s) => (f(s) ? [0] : []),
-      any: f,
-      words: 1,
-      names: /^[\w$]+$/.test(q) ? [q] : [],
-      caseSensitive: cs,
-    };
+    return { line: f, any: f, names: /^[\w$]+$/.test(q) ? [q] : [], caseSensitive: cs };
   }
   const ws = [...new Set(q.map((w) => w.toLowerCase()).filter(Boolean))];
-  return {
-    line: (s) => {
-      const l = s.toLowerCase();
-      const out: number[] = [];
-      ws.forEach((w, i) => l.includes(w) && out.push(i));
-      return out;
-    },
-    any: (t) => {
-      const l = t.toLowerCase();
-      return ws.some((w) => l.includes(w));
-    },
-    words: ws.length,
-    names: ws.filter((w) => /^[\w$]+$/.test(w)),
-    caseSensitive: false,
+  const hit = (s: string) => {
+    const l = s.toLowerCase();
+    return ws.some((w) => l.includes(w));
   };
-}
-
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** A line that DEFINES one of the names: `function X`, `class X`, `const X =`, `export … X`, `def X`, `type X`. */
-function definer(names: string[], cs: boolean): RegExp | undefined {
-  if (!names.length) return undefined;
-  const n = names.map(escapeRe).join("|");
-  return new RegExp(
-    String
-      .raw`(?:\b(?:function\*?|class|interface|type|enum|def|fn|struct|trait|const|let|var|namespace)\s+(?:${n})\b)` +
-      String.raw`|(?:^\s*export\s+(?:default\s+)?(?:async\s+)?(?:${n})\b)` +
-      String
-        .raw`|(?:^\s*(?:(?:public|private|protected|static|readonly|async|get|set)\s+)*(?:${n})\s*(?:<[^>]*>)?\([^)]*\)?\s*(?::[^=]*)?\{\s*$)`,
-    cs ? "" : "i",
-  );
+  return { line: hit, any: hit, names: ws.filter((w) => /^[\w$]+$/.test(w)), caseSensitive: false };
 }
 
 // ── .gitignore, a working subset: comments, blank lines, `!` negation, trailing `/` = dirs only, a `/`
@@ -418,12 +395,14 @@ function rankEntries(docs: Doc[], q: string | string[] | RegExp): { doc: Doc; sc
   }).filter((r) => r.score > 0).sort((a, b) => b.score - a.score);
 }
 
-function trimLine(s: string, m: Matcher): string {
-  const t = s.trim();
-  if (t.length <= LINE_CAP) return t;
-  // Centre the window on the first word found, so the reason it matched is in what is shown.
+// THE LINE AS `read` RENDERS IT. `read` prints `NNN: <the line, byte for byte>`, so a hit's text is that same
+// line: the indentation is KEPT (it is structure in code, and the `.trim()` that used to be here ate it), and
+// the line is cut only past LINE_CAP, with `…` marking the cut so it is never silent — a window centred on the
+// first query word, so the reason the line matched is inside what is shown.
+function renderLine(s: string, m: Matcher): string {
+  if (s.length <= LINE_CAP) return s;
   let at = 0;
-  const l = m.caseSensitive ? t : t.toLowerCase();
+  const l = m.caseSensitive ? s : s.toLowerCase();
   for (const w of m.names) {
     const i = l.indexOf(m.caseSensitive ? w : w.toLowerCase());
     if (i >= 0) {
@@ -431,9 +410,9 @@ function trimLine(s: string, m: Matcher): string {
       break;
     }
   }
-  const from = Math.max(0, Math.min(at - 40, t.length - LINE_CAP));
-  return (from ? "…" : "") + t.slice(from, from + LINE_CAP) +
-    (from + LINE_CAP < t.length ? "…" : "");
+  const from = Math.max(0, Math.min(at - 40, s.length - LINE_CAP));
+  return (from ? "…" : "") + s.slice(from, from + LINE_CAP) +
+    (from + LINE_CAP < s.length ? "…" : "");
 }
 
 // ── grep habit ─────────────────────────────────────────────────────────────────
@@ -472,22 +451,24 @@ function isOptions(q: unknown): q is SearchOpts {
  */
 export function makeSearch(now: () => number = Date.now, cwd: () => string = Deno.cwd) {
   return async function search(
-    query?: Query | SearchOpts,
+    pattern?: Pattern | SearchOpts,
     opts: SearchOpts = {},
   ): Promise<SearchResult> {
     // An options object as the ONLY argument means LIST: `search({ in, depth, files })`. It is told apart
     // from a query by shape — a query is a string, an array or a RegExp, never a plain object.
-    if (isOptions(query)) {
+    if (isOptions(pattern)) {
       if (arguments.length > 1) {
         throw new Error(
-          "search: an options object as the FIRST argument means list — pass it alone, or a query first",
+          "search: an options object as the FIRST argument means list — pass it alone, or a pattern first",
         );
       }
-      opts = query;
-      query = undefined;
+      opts = pattern;
+      pattern = undefined;
     }
     if (opts === null || typeof opts !== "object" || Array.isArray(opts)) {
-      throw new Error("search(query, opts): opts is an object like { in, files, limit, context }");
+      throw new Error(
+        "search(pattern, opts): opts is an object like { in, files, limit, context }",
+      );
     }
     const bad = Object.keys(opts).filter((k) => !OPTS.includes(k));
     if (bad.length) {
@@ -497,7 +478,7 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
         }.`,
       );
     }
-    const listing = query === undefined || query === null || query === "";
+    const listing = pattern === undefined || pattern === null || pattern === "";
     if (
       opts.depth !== undefined &&
       !(opts.depth === Infinity || (Number.isInteger(opts.depth) && opts.depth >= 0))
@@ -507,22 +488,32 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
       );
     }
     if (!listing) {
-      const ok = typeof query === "string" || query instanceof RegExp ||
-        (Array.isArray(query) && query.length > 0 &&
-          query.every((w) => typeof w === "string" && w));
+      const ok = typeof pattern === "string" || pattern instanceof RegExp ||
+        (Array.isArray(pattern) && pattern.length > 0 &&
+          pattern.every((w) => typeof w === "string" && w));
       if (!ok) {
         throw new Error(
-          "search: query is a string (literal), a non-empty array of strings (any of these words, ranked), or a RegExp",
+          "search: pattern is a string (a literal), a non-empty array of strings (any of these words), or a RegExp",
         );
       }
     }
-    const lim = typeof opts.limit === "number"
-      ? { files: opts.limit, entries: opts.limit }
-      : (opts.limit ?? {});
-    const maxFiles = lim.files ?? (listing ? DEFAULTS.listFiles : DEFAULTS.files);
-    const maxHits = lim.hits ?? DEFAULTS.hits;
-    const maxEntries = lim.entries ?? DEFAULTS.entries;
-    const ctx = Math.max(0, Math.floor(opts.context ?? 0));
+    // ONE number, not a second shape: `limit` is the most hit LINES returned (and, when listing, the most
+    // files/entries). It used to take `{ files, hits, entries }`, so a caller had to know WHICH dimension they
+    // were capping before they could cap it.
+    if (opts.limit !== undefined && (!Number.isInteger(opts.limit) || opts.limit < 0)) {
+      throw new Error(
+        "search: limit is a whole number of lines (0 = none shown) — the most hits returned, or the most files when listing",
+      );
+    }
+    if (opts.context !== undefined && (!Number.isInteger(opts.context) || opts.context < 0)) {
+      throw new Error(
+        "search: context is a whole number of lines either side of a hit (0 = the hit lines alone)",
+      );
+    }
+    const maxFiles = opts.limit ?? DEFAULTS.listFiles;
+    const maxHits = opts.limit ?? DEFAULTS.hits;
+    const maxEntries = opts.limit ?? DEFAULTS.entries;
+    const ctx = opts.context ?? 0;
     const budget = opts.budgetMs ?? DEFAULTS.budgetMs;
     const deadline = now() + budget;
     const over = () => now() > deadline;
@@ -615,21 +606,20 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
       res.shown.files = res.files.length;
       res.truncated = plain.length > maxFiles;
       if (entries.length) {
-        const cap = lim.entries ?? DEFAULTS.listFiles;
+        const cap = opts.limit ?? DEFAULTS.listFiles;
         res.entries = entries.slice(0, cap).map((e) => ({ ...e, path: shownPath(e.path, dir) }));
         res.total.entries = entries.length;
         res.shown.entries = res.entries.length;
         if (entries.length > cap) res.truncated = true;
       }
     } else {
-      const q = query as string | string[] | RegExp;
+      const q = pattern as string | string[] | RegExp;
       const m = matcher(q);
-      const def = definer(m.names, m.caseSensitive);
       type Found = {
         path: string;
         lines: string[];
-        hits: { line: number; words: number[]; def: boolean }[];
-        nLines: number;
+        /** The 1-based numbers of EVERY matching line, in line order. */
+        hits: number[];
       };
       const found: Found[] = [];
       const docs: Doc[] = [];
@@ -669,12 +659,9 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
           if (!m.any(text)) continue;
           const lines = text.split("\n");
           if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop(); // the final newline ends a line
-          const hits: Found["hits"] = [];
-          for (let n = 0; n < lines.length; n++) {
-            const w = m.line(lines[n]);
-            if (w.length) hits.push({ line: n + 1, words: w, def: !!def?.test(lines[n]) });
-          }
-          if (hits.length) found.push({ path: p, lines, hits, nLines: lines.length });
+          const hits: number[] = [];
+          for (let n = 0; n < lines.length; n++) if (m.line(lines[n])) hits.push(n + 1);
+          if (hits.length) found.push({ path: p, lines, hits });
         }
       };
       const consumers = Array.from({ length: 16 }, consume);
@@ -686,53 +673,44 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
       }
       await Promise.all(consumers);
 
-      // Rank files: a definition first; then BM25 over the query's words (tf = lines holding the word, length
-      // = the file's lines), which for a single literal or RegExp is simply "more hits first".
-      const N = Math.max(1, stop.searched);
-      const avg = found.reduce((s, f) => s + f.nLines, 0) / Math.max(1, found.length);
-      const df = new Array(m.words).fill(0);
-      for (const f of found) for (const w of new Set(f.hits.flatMap((h) => h.words))) df[w]++;
-      const score = (f: Found) => {
-        if (m.words === 1) return f.hits.length;
-        let s = 0;
-        for (let w = 0; w < m.words; w++) {
-          const tf = f.hits.filter((h) => h.words.includes(w)).length;
-          if (!tf) continue;
-          const idf = Math.log(1 + (N - df[w] + 0.5) / (df[w] + 0.5));
-          s += idf * (tf * 2.2) / (tf + 1.2 * (1 - 0.75 + 0.75 * f.nLines / avg));
+      // EVERY match, in PATH ORDER then LINE ORDER. No file-level score and no re-ordering inside a file:
+      // the array a caller reads around is the file's own order, which is what makes the lines of a hit block
+      // the same lines `read` prints.
+      const ordered = [...found].sort((a, b) => {
+        const pa = shownPath(a.path, dir);
+        const pb = shownPath(b.path, dir);
+        return pa < pb ? -1 : pa > pb ? 1 : 0;
+      });
+      res.total.files = ordered.length;
+      res.total.matches = ordered.reduce((s, f) => s + f.hits.length, 0);
+      let hitLines = 0; // hit LINES shown so far, the context lines included
+      for (const f of ordered) {
+        if (hitLines >= maxHits) {
+          res.truncated = true; // this file, and every file after it, had matches left out
+          break;
         }
-        return s;
-      };
-      const scored = found.map((f) => ({ f, s: score(f), d: f.hits.some((h) => h.def) }));
-      scored.sort((a, b) =>
-        (Number(b.d) - Number(a.d)) || (b.s - a.s) || (a.f.path < b.f.path ? -1 : 1)
-      );
-      res.total.files = found.length;
-      res.total.matches = found.reduce((s, f) => s + f.hits.length, 0);
-      for (const { f, d } of scored.slice(0, maxFiles)) {
-        // Within a file: definition lines, then lines holding more of the words, then in file order.
-        const pick = [...f.hits].sort((a, b) =>
-          (Number(b.def) - Number(a.def)) || (b.words.length - a.words.length) || (a.line - b.line)
-        ).slice(0, maxHits);
-        const hits = pick.map((h) => ({
-          line: h.line,
-          text: ctx
-            ? f.lines.slice(Math.max(0, h.line - 1 - ctx), h.line + ctx)
-              .map((l, k) => `${Math.max(1, h.line - ctx) + k}: ${l}`).join("\n")
-            : trimLine(f.lines[h.line - 1], m),
-        }));
-        res.files.push({
-          path: shownPath(f.path, dir),
-          ...(d ? { defines: true as const } : {}),
-          hits,
-        });
-        res.shown.hits += hits.length;
-        if (f.hits.length > hits.length) res.truncated = true;
+        // `context: n` brings n lines either side of each hit back as FURTHER HIT ENTRIES in the same list:
+        // one entry per line, merged and in line order, so a hit with its context is the block `read` prints
+        // for those lines. Deduped, so hits nearer than 2*context give their shared lines once.
+        const rows: Hit[] = [];
+        let reached = 0;
+        for (const line of f.hits) {
+          const to = Math.min(f.lines.length, line + ctx);
+          for (let n = Math.max(1, line - ctx); n <= to; n++) {
+            if (n <= reached) continue;
+            rows.push({ line: n, text: renderLine(f.lines[n - 1], m) });
+            reached = n;
+          }
+        }
+        const take = rows.slice(0, maxHits - hitLines);
+        if (take.length < rows.length) res.truncated = true;
+        hitLines += take.length;
+        res.files.push({ path: shownPath(f.path, dir), hits: take });
       }
-      res.shown.files = res.files.length;
-      if (found.length > res.files.length) res.truncated = true;
+      res.shown = { files: res.files.length, hits: hitLines };
 
-      // Entries: present only when the searched paths held entry files at all.
+      // Entries — the ONE ranking this verb keeps, and the one the prompt's first instruction leans on:
+      // present only when the searched paths held entry files at all.
       if (docs.length && rankEntries(docs, q).length) {
         docs.sort((a, b) => (a.path < b.path ? -1 : 1)); // ties rank the same whatever the read order
         const ranked = rankEntries(docs, q);
