@@ -674,6 +674,34 @@ Deno.test("e2e: rolloutTtlSec is the root's backstop and defaults to an hour", a
   }
 });
 
+/**
+ * A HANG DETECTOR for this test's two setup waits. NOT a deadline, and not part of the criterion.
+ *
+ * What this test waits for, twice, is a THREE-PROCESS BOOT: root, then mid, then slow, each a full
+ * deno process. Nothing in the assertion is a duration -- the criterion is that slow is terminal AND
+ * released after mid.stop(), which has no ceiling of its own. The 5s it waited with was a guess
+ * BELOW that distribution, and it is also the exact value this suite reserves for a wait where the
+ * clock IS the point (ttlFloor's TTL_IS_THE_POINT = 5, rollout_fixtures.ts).
+ *
+ * MEASURED 2026-10-18 (8-core box, DENO_V8_FLAGS=--no-concurrent-recompilation):
+ *   - the 5s waitFor timed out 24/24 with 8 copies of this file at once, and 6/6 at 6 copies:
+ *       timed out after 5002ms (248 polls) waiting for ()=>named("slow") !== undefined
+ *       && !named("slow").terminal      -- this file, line 737
+ *   - the latency of the thing waited for, as the load rose: idle ~1s | the gate itself 1s/3s/5s/3s
+ *     (four real deno test -A --parallel runs) | gate + 4 probes 6.1-7.0s | 6 copies of this file +
+ *     4 probes 11.1-11.5s. The cascade itself was correct in every one of those runs (slow terminal
+ *     AND released), so the flake was never the product.
+ *   - the root's own untilTerminal("mid") window, also 5s, left 0.5s of margin in that last run:
+ *     window [7.0s, 12.0s], with mid stopped at 11.46s. Same disease, one second from firing.
+ *
+ * 60s is the tests/poll.ts default -- the suite's single waiting primitive: 12x the worst seen in the
+ * gate and 5.2x the worst seen under a load deliberately heavier than it. No ceiling is PROVABLY safe
+ * for a process boot, so this is the suite's hang-detector scale rather than a proof: a red at 60s
+ * means a real hang, and the wall clock is still caught by the run's own backstop,
+ * rolloutTtlSec: ttlFloor(30) = 300s, asserted by result.timedOut.
+ */
+const SETUP_HANG_MS = 60_000;
+
 Deno.test("e2e: a worker's children cannot outlive it", async () => {
   // `mid` used to be ended by exhausting its step budget. Nothing ends an agent by itself now, so the
   // ending is produced here, with `stop()` — not a test shortcut but the real path: `#armTtl` calls
@@ -709,7 +737,11 @@ Deno.test("e2e: a worker's children cannot outlive it", async () => {
         },
         {
           tool: "repl_run",
-          args: { code: `${untilTerminal("mid")} return 'mid is ' + (await workers.mid.status())` },
+          args: {
+            code: `${
+              untilTerminal("mid", SETUP_HANG_MS)
+            } return 'mid is ' + (await workers.mid.status())`,
+          },
         },
         { final: "root done" },
       ],
@@ -734,7 +766,7 @@ Deno.test("e2e: a worker's children cannot outlive it", async () => {
     // The grandchild must be live before its parent ends — otherwise there is no orphan and the test
     // would pass by asserting nothing.
     const named = (n: string) => [...rollout.workers.values()].find((w) => w.name === n);
-    await waitFor(() => named("slow") !== undefined && !named("slow")!.terminal);
+    await waitFor(() => named("slow") !== undefined && !named("slow")!.terminal, SETUP_HANG_MS);
     await named("mid")!.stop();
     const result = await running;
     assertEquals(result.timedOut, false, "must not need the wall clock to finish");
