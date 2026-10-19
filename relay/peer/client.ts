@@ -3,9 +3,10 @@
 //
 // WHY IT IS THE SAME WIRE. The relay moves bytes it cannot read (the frames are sealed between the browser
 // and the device), so there is exactly one way for a page at the relay's name to reach the machine behind it:
-// hold a peer session and open streams on it. `relay/peer/main.ts` - the phone's page - does that through a
-// service worker it registers, and the RELAY CLIENT does it directly, because its page IS the window
-// (there is no inner document to carry).
+// hold a peer session and open streams on it. The phone's page used to do that through a service worker it
+// registered; the RELAY CLIENT does it directly, because its page IS the window (there is no inner document
+// to carry). That phone shell (`relay/peer/main.ts`) was deleted on 2026-10-19, when nothing imported it and
+// no route served its document; THIS FILE is what boots it, so it is the half that survived.
 //
 // WHAT IS DIFFERENT, and it is only two things:
 //

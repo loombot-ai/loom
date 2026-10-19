@@ -8,7 +8,7 @@
     "dist"
   ],
   "tasks": {
-    "check": "deno fmt --check && deno lint && deno check relay/peer/main.ts && deno task test",
+    "check": "deno fmt --check && deno lint && deno check relay/peer/dev_check.ts && deno task test",
     "census:repl-payloads": "deno run -A tools/repl_payload_census.ts",
     "disk": "deno run -A tools/disk_gate.ts",
     "audit:lists": "deno run -A tools/list_audit.ts",

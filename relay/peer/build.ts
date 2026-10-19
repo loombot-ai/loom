@@ -15,8 +15,11 @@
 // 2026-10-17 and the edge's build stopped writing its asset on 2026-10-19, so nothing produced the page and
 // nothing served it -- and the bundle, the shell module, the size rig beside this file (`peer/shell.ts`), the
 // `bundleArgs` helper the deleted freshness test shared, and the tests that pinned them all went on
-// 2026-10-19. `relay/peer/main.ts` STAYS: it is the phone's client, its own tests read it, and retiring the
-// client is a change of its own rather than this one's.
+// 2026-10-19. `relay/peer/main.ts` - that page's client - was NOT retired by that change and it SAID so:
+// "retiring the client is a change of its own rather than this one's". It was deleted on 2026-10-19 by the
+// change that one was waiting for (card t20261019-072258-74fb: nothing imported it, nothing loaded it, no
+// route served its document), with its own readers - `peer/dom.ts`, `peer/build_id.ts`, its mutation tables
+// - and never with this file's `denoBundle`, which the relay client's build imports.
 
 /**
  * ONE `deno bundle`, from an argument list a CALLER names -- so a caller building for another context (a

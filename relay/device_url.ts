@@ -6,9 +6,11 @@
 // close code 1006. This is the one place that can say what is wrong in words, so both ends ask it BEFORE
 // they dial.
 //
-// ONLY THE PATH FORM, `/d/<id>/...`, because it is the one a person writes (`relay/peer/main.ts` says why
-// the name is not the carrier). A URL that names no device in its path is reported as naming none; there is
-// no guessing an id out of the host.
+// ONLY THE PATH FORM, `/d/<id>/...`, because it is the one a person writes, and because the id and the key
+// can disagree and only the path carries the id a signature is checked against (the superseded phone shell
+// `relay/peer/main.ts` argued this and was deleted 2026-10-19; the rule is this file's own, and
+// `relay/admission.ts` is where the id-is-a-function-of-the-key half lives). A URL that names no device in
+// its path is reported as naming none; there is no guessing an id out of the host.
 import { deviceIdOfKey } from "./admission.ts";
 
 /**

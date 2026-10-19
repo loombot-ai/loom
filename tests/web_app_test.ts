@@ -322,8 +322,9 @@ Deno.test("web: a fold that hides nothing, and a reader who was up, are both lef
  * page again (a refresh -- the reader is arriving, and the newest message is what they came back for) or the
  * RELAY SHELL wrote it over the page already on screen (the reader never left, and taking them to the end is
  * the yank this note exists to prevent). Only the shell can say which, and it says it as the ordinal of that
- * write in its own life (relay/peer/main.ts -> document.body.dataset.relayWrites), which a refresh resets to
- * 1. The rig's body carries that mark here because that is where the shell puts it: after document.write,
+ * write in its own life: the shell's `relay/peer/main.ts` wrote `document.body.dataset.relayWrites`, and that
+ * shell was deleted on 2026-10-19 (card t20261019-072258-74fb) - `client/panel.js` still READS the mark, so
+ * the rig below still sets it. A refresh resets it to 1. The rig's body carries that mark here because that is where the shell puts it: after document.write,
  * before the deferred module script runs.
  *
  * SIX THINGS ARE PINNED, and each was a real failure in real headless Chrome first:

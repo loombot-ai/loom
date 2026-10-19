@@ -200,7 +200,12 @@ Deno.test("the tasks: test:changed is the inner loop and check is the ONE gate -
     tasks.check.startsWith("deno fmt --check && deno lint && "),
     "`check` no longer formats and lints first: " + tasks.check,
   );
-  for (const entry of ["relay/peer/main.ts"]) {
+  // THE ENTRY NAMED HERE MOVED WITH A DELETION (2026-10-19, card t20261019-072258-74fb): it was
+  // `relay/peer/main.ts`, the phone client's shell, which no test imports AND nothing loads - so this step
+  // was the ONLY thing that type-checked it - and it was deleted once nothing reached it any more. Its
+  // successor here is `relay/peer/dev_check.ts`: a 20 KB hand-run rig (a real wrangler, a real loomd) that
+  // no test imports either, so this step is the only reader of its types too.
+  for (const entry of ["relay/peer/dev_check.ts"]) {
     assert(
       tasks.check.includes("deno check " + entry),
       "`check` no longer type-checks " + entry + ", which no test imports: " + tasks.check,
@@ -327,7 +332,7 @@ Deno.test("a change behind a TYPE edge still selects something: the check bucket
   const cases = [
     "loom/sessions.ts",
     "loom/providers/types.ts",
-    "relay/peer/dom.ts",
+    "relay/peer/noble_entry.ts",
     "tools/turn_latency.ts",
   ];
   for (const f of cases) {

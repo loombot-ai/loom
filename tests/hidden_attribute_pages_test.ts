@@ -1,16 +1,19 @@
 /**
  * THE SITES A SHAPE SCAN COULD ONLY FLAG, IN THE PAGES THAT STILL EXIST: the board's #q/#back/#list/
- * #detail (loom/library/task-board/page/app.js), and #loom-banner as the PHONE CLIENT CREATES IT AGAIN on
- * loomd's own page (relay/peer/main.ts). Card t20261009-221539-9107.
+ * #detail (loom/library/task-board/page/app.js). Card t20261009-221539-9107.
  *
- * THE PHONE PAGE'S OWN TWO SUBJECTS WENT WITH THE PAGE (2026-10-19): #loom-form was deleted from its markup
- * in 2026-10-13 and #loom-unpaired replaced it, and #loom-banner also stood in that markup - all three were
- * elements of `relay/peer_page.ts`'s shell, shipped as the committed bundle `relay/peer/page.js`. The relay
- * retired that document on 2026-10-17 and the layer (module, bundle, rig) was deleted on 2026-10-19, so the
- * rows that read that markup went with it. WHAT IS KEPT IS EVERY SUBJECT THAT OUTLIVES THE PAGE: the board's
- * four ids, and the banner's SECOND LIFE below - a div the CLIENT appends onto the panel page it wrote
- * (`installPage`), under that page's own sheet. The table underneath is what was MEASURED on 2026-10-09 and
- * says so; the retired page's own rendering is evidenced in the card rather than re-run through this rig.
+ * EVERY OTHER SUBJECT THIS FILE WAS WRITTEN FOR IS GONE, EACH ONE WITH THE CODE THAT MADE IT. #loom-form was
+ * deleted from the phone page's markup on 2026-10-13 and #loom-unpaired replaced it; #loom-banner stood in
+ * that markup too - all three were elements of `relay/peer_page.ts`'s shell, shipped as the committed bundle
+ * `relay/peer/page.js`. The relay retired that document on 2026-10-17, the layer (module, bundle, rig) was
+ * deleted on 2026-10-19, and the CLIENT that appended #loom-banner onto the panel page it wrote
+ * (`relay/peer/main.ts`, `installPage`) was deleted in the pass that closed card t20261019-072258-74fb:
+ * nothing imported that file, nothing loaded it, and no route served the document it belonged to - the edge's
+ * page is the client at `/client/`, built from `client/pages/session.js`. A banner appended by a client that
+ * does not exist is not a subject, so the board's four ids are what is left.
+ *
+ * THE TABLES BELOW ARE WHAT WAS MEASURED ON 2026-10-09 and say so: the retired page's own rendering is
+ * evidenced in the card rather than re-run through this rig.
  *
  * It comes out of d485, whose lesson was that a scan by SHAPE misses the INDIRECT path: #provkeys was
  * hidden by provShow(id, shown) rather than by an assignment, so a grep for el.hidden = never saw it, and
@@ -36,9 +39,9 @@
  *   #loom-form (form)    phone  none       none            none             NONE
  *   #loom-banner (div)   phone  none       none            none             NONE
  *
- * ... and the banner's SECOND LIFE, which is the indirect path this card is about: installPage() creates
- * it again after document.write has replaced the document with the panel's, so there it is a div on LOOMD's
- * own page -- measured on /a/s1 with the div appended exactly as that code appends it:
+ * ... and the banner's SECOND LIFE, which was the INDIRECT path this card was about: installPage() created it
+ * again after document.write had replaced the document with the panel's, so there it was a div on LOOMD's own
+ * page -- measured on /a/s1 with the div appended exactly as that code appended it:
  *
  *   #loom-banner (div)   conv   none       none            none             NONE   [plain]
  *   #loom-banner.bad     conv   none       none            none             NONE   [message state]
@@ -51,15 +54,14 @@
  * those displays WHILE HIDDEN -- a dead switch, caught by this exact scan -- and #provform (settings) read
  * none, the already-fixed case. The phone half of that control went with the box it belonged to, and the
  * board's .rowtop is the one this file still carries (the `control` below).
- * none, the already-fixed case, with .fieldcol{display:flex} still matching it.
  *
  * SO THESE OWE NO LINE, and that is a decision rather than an oversight. web_panel_css.ts's own words: a
  * blanket [hidden] { display:none !important } would answer for every [hidden] on every page and HIDE the
  * next trap instead of making somebody look at it. What is asserted here instead is the property that MAKES
- * them safe -- no author display declaration reaches any of the six -- so the day one arrives this file goes
+ * them safe -- no author display declaration reaches any of the four -- so the day one arrives this file goes
  * red naming the element, the file and the selector, rather than a switch going quiet on somebody's phone.
  *
- * WOULD BREAK: a display arriving on any rule that reaches one of the six by tag, id or class (display:flex
+ * WOULD BREAK: a display arriving on any rule that reaches one of the four by tag, id or class (display:flex
  * on main, on section, on a p, on a .back); an id leaving the markup (found here, not listed);
  * one of this file's own controls ceasing to carry a display (the checker has gone blind); a hiding site
  * moving out of the script named below.
@@ -68,12 +70,11 @@
  * rule that reaches the element only through one of those (and therefore cannot beat [hidden]) is reported
  * as if it could -- a red where a person should look, never a quiet pass; a selector the brace scan cannot
  * pair with a body is not seen; and the browser's UA sheet is deliberately not read, since the UA rule is
- * exactly what these six rest on. The measurement above is the evidence; this file is the leash on it.
+ * exactly what these four rest on. The measurement above is the evidence; this file is the leash on it.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { rulesIn } from "./css_rules.ts";
 import { THEME_CSS } from "../shared/theme.ts";
-import { SHELL_CSS } from "../loomd/web.ts";
 
 interface El {
   tag: string;
@@ -152,20 +153,19 @@ function matchesCompound(raw: string, el: El): boolean {
   return tag === "" || tag === el.tag;
 }
 
-Deno.test("the board and the panel: every element a script hides rests on the user agent's [hidden] rule", async () => {
+Deno.test("the board: every element its script hides rests on the user agent's [hidden] rule", async () => {
   const board = await Deno.readTextFile(
     new URL("../loom/library/task-board/page/index.html", import.meta.url),
   );
   const appJs = await Deno.readTextFile(
     new URL("../loom/library/task-board/page/app.js", import.meta.url),
   );
-  const peerMain = await Deno.readTextFile(new URL("../relay/peer/main.ts", import.meta.url));
   // THE BOARD LINKS THEME_CSS (served at /theme.css), which is the second sheet the measurement ran against:
   // a display arriving on a shared component is as much this page's problem as one in its own <style>.
   const SHEETS: Record<string, string> = { board: sheetOf(board) + "\n" + THEME_CSS };
-  // ONE PAGE IN THIS TABLE, because it is the only one left whose MARKUP carries these elements: the panel's
-  // #loom-banner is not in a markup string at all - the client APPENDS it - and it is held against SHELL_CSS
-  // at the end of this test instead.
+  // ONE PAGE IN THIS TABLE, and it is the only one this file can have: the board's markup is the only page
+  // left whose bytes carry any of the four, and `app.js` finds them by id - so the markup is the oracle for
+  // the element's tag and its classes.
   const MARKUP: Record<string, string> = { board };
 
   // THE CONTROL, and it is what stops this test from passing blind: the same check, on an element of this
@@ -205,14 +205,14 @@ Deno.test("the board and the panel: every element a script hides rests on the us
   ];
 
   // FOUR AND NOT SIX (2026-10-19): the card's other two were elements of the phone page's own markup, which
-  // is deleted - `relay/peer_page.ts` and the bundle it inlined. The banner that page carried is still hidden
-  // by the client and is still checked, as the div the client APPENDS onto the panel page below. The count
-  // stays an assertion so a row deleted to make a red go away is caught right here.
+  // is deleted - `relay/peer_page.ts` and the bundle it inlined - and the banner's second life went the same
+  // way, with the shell that appended it (`relay/peer/main.ts`, deleted under card t20261019-072258-74fb).
+  // The count stays an assertion so a row deleted to make a red go away is caught right here.
   assert(ROWS.length >= 4, "the card's four surviving elements are all here: " + ROWS.length);
   for (const row of ROWS) {
     const el = elementIn(MARKUP[row.markup], row.id);
     // THE ASSERTION THE WHOLE FILE IS FOR: nothing but the user agent's rule may reach this element. A
-    // display:flex arriving on form, on button, on main, on section, or on a class one of them wears, fails
+    // display:flex arriving on input, on button, on main, on section, or on a class one of them wears, fails
     // here naming the selector -- instead of the element sitting on a phone's screen with hidden set.
     assertEquals(
       displaysOn(SHEETS[row.markup], el),
@@ -224,34 +224,4 @@ Deno.test("the board and the panel: every element a script hides rests on the us
       assertStringIncludes(text, code, file + " still hides #" + row.id + ": " + code);
     }
   }
-  // **AND THE BANNER'S OTHER LIFE, which is the INDIRECT PATH this card is about.** installPage() CREATES
-  // #loom-banner AGAIN after document.write has replaced the whole document with the panel's: the element
-  // the code hides at that moment is a div on LOOMD's own page under LOOMD's sheet, and the phone shell's
-  // sheet went with the document it was in. Measured in the rig the same way and in BOTH class states (the
-  // message state wears .bad): hidden -> display none, box 0px, no author rule matching, at all three
-  // viewports. Held against SHELL_CSS, which is what the panel page is served with and which PANEL_CSS is
-  // interpolated into (asserted in tests/web_test.ts). It is APPENDED and not found in markup, because that
-  // is how the code makes it.
-  assert(
-    displaysOn(SHELL_CSS, { tag: "div", id: "provform", classes: ["fieldcol"] }).some((d) =>
-      d.value !== "none"
-    ),
-    "the checker reads the shell's own sheet too: .fieldcol really does give #provform a display",
-  );
-  for (const classes of [[], ["bad"]]) {
-    assertEquals(
-      displaysOn(SHELL_CSS, { tag: "div", id: "loom-banner", classes }),
-      [],
-      "a #loom-banner appended onto the panel's page (classes: " + JSON.stringify(classes) +
-        ") must have no author display declaration either: the UA [hidden] rule is what hides it there",
-    );
-  }
-  // AND THE HIDING SITE ITSELF, kept because the banner outlives the page that was written around it: the
-  // client appends #loom-banner onto the panel's page and hides it by this one line. No ROW above can hold
-  // it - the element is in no markup string, the code makes it - so it is held here, and a move still fails.
-  assertStringIncludes(
-    peerMain,
-    'banner.hidden = said === "";',
-    "relay/peer/main.ts still hides the #loom-banner it appends onto the panel's page",
-  );
 });

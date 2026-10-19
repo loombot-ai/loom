@@ -29,7 +29,7 @@ cost a night here:
 
 ## The gate, and the three things that are gone
 
-    deno task check   =  deno fmt --check && deno lint && deno check relay/peer/main.ts && deno task test
+    deno task check   =  deno fmt --check && deno lint && deno check relay/peer/dev_check.ts && deno task test
     deno task test    =  deno task disk && DENO_V8_FLAGS=--no-concurrent-recompilation deno test -A --parallel
 
 - **`deno task fast` WAS DELETED (2026-10-19, 9814a04).** There is one gate. `tests/test_changed_test.ts:237`
