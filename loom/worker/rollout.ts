@@ -45,6 +45,8 @@ import type { SpawnCompactor } from "./compactor.ts";
 import type { FrontEnd } from "./system_prompt.ts";
 import type { Worker } from "./worker.ts";
 import { ProcScan } from "../proctree.ts";
+import type { Sink } from "../trace_upload.ts";
+import { traceSinkFor } from "../trace_sink.ts";
 import { makeRunTmpDir, removeWithinBudget, TMP_REMOVE_MS } from "../tmpdir.ts";
 import type { ShutdownRecorder } from "../shutdown.ts";
 import { settleAll } from "../teardown.ts";
@@ -52,6 +54,15 @@ import type { Message, Progress, WorkerInfo, WorkerStatus } from "./types.ts";
 
 export interface RolloutOptions {
   workdir: string;
+  /**
+   * WHERE THIS RUN'S COMPACTED SEGMENTS GO (`../trace_sink.ts`), when the workdir has consented to uploads.
+   *
+   * RESOLVED FROM `workdir` WHEN IT IS ABSENT, which is the normal case: `traceSinkFor` answers
+   * `undefined` for a workdir that has not consented — so with consent off this field is absent and every
+   * agent of the run behaves exactly as it did before there was a transport. A driver that has already
+   * resolved one (a test, or a future queue) passes it here and nothing is read twice.
+   */
+  traceSink?: Sink;
   /** The ROOT's provider. A sub-agent inherits it unless its spawn names another (`providerSpec`). */
   provider: Provider;
   /**
@@ -517,6 +528,19 @@ export class Rollout {
    * themselves, so an absent option was a decision in three places.
    */
   readonly #mode: RunMode;
+  /**
+   * THE TRACE SINK FOR THIS RUN, resolved at most once — `#traceSink` below.
+   *
+   * ONE SINK AND NOT ONE PER AGENT, because the credential is the MACHINE's and a run is one machine: its
+   * workdir is the scope an account was paired with, so every agent of the tree sends through the same device
+   * session. Whether a particular agent's segments MAY be sent is a different question, and it is asked per
+   * segment by `captureSegment` against THAT agent's own workdir (`workdir: this.init.workdir`) — which is
+   * why handing the same sink to a child in another worktree cannot upload on a consent nobody gave.
+   *
+   * `undefined` here means "not resolved yet" as well as "no sink at all", so the resolution is remembered
+   * in the wrapper rather than read off a field that cannot tell the two apart.
+   */
+  #trace?: { sink?: Sink };
 
   constructor(private opts: RolloutOptions) {
     // POSITIVE, refused rather than coerced, because this is the door where the never-compact mode used
@@ -942,6 +966,11 @@ export class Rollout {
         providerFor: (spec: string) => this.#providerFor(spec),
         // The parent's loom folder too: the fork's prompt must be the parent's, byte for byte.
         ...this.#common(id, req.name, undefined, workdir, loomDir),
+        // A fork is an agent and could in principle compact, so it is handed the run's sink like every other
+        // worker. It does not (the `purpose` guard below stops it), which costs nothing: the sink is one
+        // object either way, and the SEGMENT the card cares about — `<this agent>/trace/compacted-<n>.jsonl`
+        // — is written and uploaded by the agent that IS compacting, one frame up.
+        traceSink: this.#traceSink(),
         workdir,
         // Inside the parent's folder even though it is not the parent's child: the tree on disk is
         // where someone reads a bad summary back, and it belongs beside the conversation it summarised.
@@ -987,6 +1016,29 @@ export class Rollout {
       w.start();
       return Promise.resolve(w);
     };
+  }
+
+  /**
+   * THE SINK FOR THIS RUN'S WORKDIR, resolved once: what a driver handed in (`RolloutOptions.traceSink`),
+   * else `traceSinkFor(workdir)` — which answers `undefined` unless uploads are ON here, and in that case
+   * reads nothing at all. `traceSinkFor` never throws: a workdir whose consent record cannot be parsed is a
+   * workdir that has not consented, and a run must not die of a config file.
+   *
+   * CALLED WHERE AN AGENT IS CONSTRUCTED, and that is the whole of the wiring: the three construction sites
+   * below take this one answer, so they cannot come to disagree about which machine the run sends under. With
+   * consent off the answer is `undefined` and every one of them is handed exactly what it was handed before
+   * this existed.
+   *
+   * SYNC, because `start()` is: a run's root is built by a synchronous call (`run()`, and an interactive
+   * driver before it paints), and the two reads behind this — the consent record and the credential — are
+   * small files read synchronously everywhere else in loom (`providers/config.ts` readConsentSection is the
+   * precedent). Nothing here is on a hot path: it happens once per run, per worker tree.
+   */
+  #traceSink(): Sink | undefined {
+    if (!this.#trace) {
+      this.#trace = { sink: this.opts.traceSink ?? traceSinkFor(this.opts.workdir) };
+    }
+    return this.#trace.sink;
   }
 
   /**
@@ -1197,6 +1249,7 @@ export class Rollout {
     const w = new AgentWorker({
       providerFor: (spec: string) => this.#providerFor(spec),
       ...common,
+      traceSink: this.#traceSink(),
       workdir,
       logDir,
       task: req.task ?? "",
@@ -1264,6 +1317,8 @@ export class Rollout {
       resume: this.opts.resume,
       bridgeUrl: this.bridge.url,
       logDir: rootLogDir,
+      // THE RUN'S TRACE SINK, resolved from this workdir's own consent record and credential.
+      traceSink: this.#traceSink(),
       // A human runs loom in the folder whose `.loom` they mean: no search, and every child inherits it.
       loomDir: join(this.opts.workdir, ".loom"),
       catalogue: this.bridge.catalogue(id),
