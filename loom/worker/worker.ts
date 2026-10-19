@@ -20,18 +20,35 @@ import type { WorkerKind } from "../provenance.ts";
  * — parks me instead. That is deliberate and load-bearing (`tests/rollout_e2e_repl_test.ts` holds it:
  * a slow exec IS promoted, and its value wakes the run for one more turn).
  *
- * AND IT WAS UNBOUNDED. A body that never settles (`await new Promise(() => {})`) sends no message and
- * never ends, so the park was a promise nobody resolves. Measured on 5a7aed3 through the real CLI: a run
- * whose final answer was on disk at 121.9s was still alive at 200s, and nothing else ended it before
- * `--task-ttl` (3600s) — which then reports a TIMEOUT, exit 1, with the answer already written. A gym
- * paid an hour for a trial that had answered, and scored it as a failure.
+ * AND IT WAS UNBOUNDED — TWICE OVER, and the second one was an omission rather than a decision. A body
+ * that never settles (`await new Promise(() => {})`) sends no message and never ends, so the park was a
+ * promise nobody resolves. Measured on 5a7aed3 through the real CLI: a run whose final answer was on
+ * disk at 121.9s was still alive at 200s, and nothing else ended it before `--task-ttl` (3600s) — which
+ * then reports a TIMEOUT, exit 1, with the answer already written. A gym paid an hour for a trial that
+ * had answered, and scored it as a failure.
  *
- * TWO MINUTES, and the BOUND matters more than the number. The exec has already had a full wait window
- * in which loom was willing to hold a TURN for it (`REPL_MAX_WAIT_MS`, `repl/repl.ts`); a run that has
- * ANSWERED is willing to hold the RUN for one more, and not indefinitely. Every value in this range is
- * equally arbitrary, which `REPL_MAX_WAIT_MS` says of itself — and what the number buys either way is
- * the difference between an exec that was still going to speak (it lands well inside this) and one that
- * was not (the run ends on its answer instead of on the clock).
+ * AND THE FIRST GRACE WAS ARMED ONLY FOR WORK OF THE ROOT'S OWN (`hasLiveWork && #childrenIdle()`), on
+ * the reading that a delegation will hand off and `--task-ttl` is its bound. Neither half survives a run
+ * that has ANSWERED. A child spawned from a repl has NO clock of its own — `Rollout.spawn` arms one only
+ * when the spawner passed `ttlSec`, and `startWorker.shell` passes none — so `--task-ttl` is not the
+ * child's bound, it is the HARNESS FAULT this grace exists to avoid. Measured 2026-10-19, card
+ * t20261019-092208-0ddc, the same CLI shape with `startWorker.shell('bg', 'sleep 100000')` as the child
+ * instead of a repl exec: the answer was on disk at 1.8s and the process lived to 21.4s = `--task-ttl 20`,
+ * exit 1, `[loom] --task-ttl exceeded` — the very ending the grace had been added to remove. And what a
+ * child's handoff is FOR is to wake the run for ONE MORE TURN; the grace bounds the WAIT and does not
+ * touch the waker, so a child that speaks inside the window wakes the run exactly as before.
+ *
+ * TWO MINUTES, and the BOUND matters more than the number. A run that has ANSWERED holds the RUN for
+ * work that has not spoken, and not indefinitely: the answer is the deliverable, and every second past
+ * it is a second the run is scored on the clock instead. For an exec the justification is sharpened — it
+ * has already had a full wait window in which loom was willing to hold a TURN for it (`REPL_MAX_WAIT_MS`,
+ * `repl/repl.ts`) — and for a CHILD there has been no such window. That is why the number is REUSED
+ * rather than retyped: the question is one ('how long after my answer may something still going wake
+ * me?'), `REPL_MAX_WAIT_MS` is the harness's answer to it elsewhere, and a second arbitrary number two
+ * lines away would be a second thing to keep true. Every value in this range is equally arbitrary, which
+ * `REPL_MAX_WAIT_MS` says of itself — and what the number buys either way is the difference between work
+ * that was still going to speak (it lands well inside this) and work that was not (the run ends on its
+ * answer instead of on the clock).
  */
 const QUIESCE_GRACE_DEFAULT_MS = 120_000;
 
@@ -254,6 +271,8 @@ export abstract class Worker {
     is: "running",
   };
   #handedOff = false;
+  /** When I was built, for the ONE reader that asks how long I have been ALIVE — see `aliveForSec`. */
+  readonly #startedAt = Date.now();
   /** `WorkerInit.quiesceGraceMs` — no opinion when unset, as `quiesceGraceMs()` explains. */
   readonly #quiesceGrace?: number;
   /** Set while parked, so stop()/reaping can release a blocked read(). */
@@ -371,6 +390,19 @@ export abstract class Worker {
   get quietForSec(): number | undefined {
     if (!this.#handedOff || !this.lastHandoff) return undefined;
     return (Date.now() - this.lastHandoff.at) / 1000;
+  }
+  /**
+   * Seconds since I was BUILT — how long I have been alive, where `quietForSec` says how long I have
+   * been silent. One reader, and it is why this exists: `Rollout.#reportLeftRunning` names the work a run
+   * ends past its quiescence grace, and a child that has never handed off has no `quietForSec` to report
+   * — `undefined` before the first handoff, by design, because 'how long quiet' has no meaning yet. 'How
+   * long it had been going' does.
+   *
+   * A GETTER rather than a wire field, deliberately. `ageSec` was once emitted into `meta.json`, where it
+   * was read by nothing and deleted on 2026-09-23; the reader it lacked is this one.
+   */
+  get aliveForSec(): number {
+    return (Date.now() - this.#startedAt) / 1000;
   }
 
   /**
@@ -536,14 +568,14 @@ export abstract class Worker {
     // Only end when genuinely idle: parked means a descendant is still working, and
     // a task-mode root must outlive its children.
     if (this.endOnIdle && this.status === "idle") return null;
-    // THE GRACE, armed for exactly the state that line just refused: my turn is over and the only
-    // thing left is work of MY OWN that has not spoken. A live CHILD is excluded on purpose — that is
-    // a delegation I asked for, it will hand off, and `--task-ttl` is its bound; a repl exec is work
-    // the model already stopped waiting on, and nothing in this process bounds it. Without this the
-    // park is a promise nobody resolves and the run ends on the clock instead of on its answer.
-    const grace = this.endOnIdle && this.hasLiveWork && this.#childrenIdle()
-      ? quiesceGraceMs(this.#quiesceGrace)
-      : undefined;
+    // THE GRACE, armed for exactly the state that line just refused to end on: my turn is over and
+    // something under me is STILL GOING — work of my own that has not spoken, or a CHILD I delegated to
+    // (`QUIESCE_GRACE_DEFAULT_MS` above carries the measurement for the child case; this condition used
+    // to exclude it, and that exclusion was the defect). What the grace does NOT do is drop a child's
+    // voice: `#parkUntilReady` still settles on a message, so a child that speaks inside the window
+    // wakes me for one more turn, exactly as before.
+    const outstanding = this.hasLiveWork || !this.#childrenIdle();
+    const grace = this.endOnIdle && outstanding ? quiesceGraceMs(this.#quiesceGrace) : undefined;
     const abandoned = await this.#parkUntilReady(awaitUser, grace);
     this.#wake = undefined;
     // WHAT THE RUN IS ABOUT TO LEAVE. `close()` stops it either way — the grace decides only whether
