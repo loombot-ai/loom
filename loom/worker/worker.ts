@@ -10,6 +10,51 @@ import { ProcScan } from "../proctree.ts";
 import { settleAll } from "../teardown.ts";
 import type { WorkerKind } from "../provenance.ts";
 
+/**
+ * HOW LONG A RUN THAT HAS NOTHING LEFT TO SAY WAITS FOR WORK OF ITS OWN — the quiescence grace.
+ *
+ * `read()` ends an `endOnIdle` worker (a task-mode root, and only ever a root) the moment it parks
+ * IDLE, which is what makes `rollout.run()` resolve exactly once. AND IDLE IS NOT REACHED WHILE MY OWN
+ * WORK IS STILL GOING: `AgentWorker.hasLiveWork` is true while any of my repls is mid-exec, so a
+ * PROMOTED exec — one that already outran its wait window, whose value "will arrive later as a message"
+ * — parks me instead. That is deliberate and load-bearing (`tests/rollout_e2e_repl_test.ts` holds it:
+ * a slow exec IS promoted, and its value wakes the run for one more turn).
+ *
+ * AND IT WAS UNBOUNDED. A body that never settles (`await new Promise(() => {})`) sends no message and
+ * never ends, so the park was a promise nobody resolves. Measured on 5a7aed3 through the real CLI: a run
+ * whose final answer was on disk at 121.9s was still alive at 200s, and nothing else ended it before
+ * `--task-ttl` (3600s) — which then reports a TIMEOUT, exit 1, with the answer already written. A gym
+ * paid an hour for a trial that had answered, and scored it as a failure.
+ *
+ * TWO MINUTES, and the BOUND matters more than the number. The exec has already had a full wait window
+ * in which loom was willing to hold a TURN for it (`REPL_MAX_WAIT_MS`, `repl/repl.ts`); a run that has
+ * ANSWERED is willing to hold the RUN for one more, and not indefinitely. Every value in this range is
+ * equally arbitrary, which `REPL_MAX_WAIT_MS` says of itself — and what the number buys either way is
+ * the difference between an exec that was still going to speak (it lands well inside this) and one that
+ * was not (the run ends on its answer instead of on the clock).
+ */
+const QUIESCE_GRACE_DEFAULT_MS = 120_000;
+
+/**
+ * The grace in force for this worker: the `Rollout`'s own number when it has one (the seam a test uses
+ * — the same shape as `replWaitMs` and `replMaxWaitMs`), else `LOOM_QUIESCE_GRACE_MS`, else the shipped
+ * default. The environment is the only door a SPAWNED loom has, which is what lets a test assert that
+ * the PROCESS returns rather than that a promise does; `LOOM_QUIT_GRACE_MS` (`session.ts`) exists for
+ * exactly that reason, and is read the same way.
+ *
+ * Read at CALL time rather than at module load, so a test can set it around the one park it is
+ * measuring instead of at import. A junk or non-positive value falls back to the default — a typo must
+ * not be a way to disable a bound, because the failure it protects against (a run that never returns)
+ * is invisible until someone is waiting on it.
+ */
+export function quiesceGraceMs(override?: number): number {
+  if (override !== undefined) return override;
+  const raw = Deno.env.get("LOOM_QUIESCE_GRACE_MS");
+  if (raw === undefined || raw === "") return QUIESCE_GRACE_DEFAULT_MS;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : QUIESCE_GRACE_DEFAULT_MS;
+}
+
 export interface Describe {
   id: string;
   name: string;
@@ -90,6 +135,15 @@ export interface WorkerInit {
    * be woken. Worker-scoped on purpose, which is why it is not called `mode`.
    */
   endOnIdle?: boolean;
+  /**
+   * HOW LONG THIS WORKER'S PARK MAY LAST — `read()`'s quiescence grace, in ms. See `quiesceGraceMs()`
+   * for what it bounds and why. A TEST SEAM, like `replWaitMs` and `replMaxWaitMs`: two minutes of wall
+   * clock is not a test, and a test that waits it out is a test of the constant rather than of the bound.
+   *
+   * Unset — every worker but a task-mode root, and every production run — means NO OPINION, and the
+   * grace then comes from the environment or from the shipped default.
+   */
+  quiesceGraceMs?: number;
   /**
    * The MCP layer, so a worker can ask what its own servers cost and close them when it dies.
    *
@@ -200,6 +254,8 @@ export abstract class Worker {
     is: "running",
   };
   #handedOff = false;
+  /** `WorkerInit.quiesceGraceMs` — no opinion when unset, as `quiesceGraceMs()` explains. */
+  readonly #quiesceGrace?: number;
   /** Set while parked, so stop()/reaping can release a blocked read(). */
   #wake?: () => void;
 
@@ -214,6 +270,7 @@ export abstract class Worker {
     this.parent = init.parent;
     this.depth = init.parent ? init.parent.depth + 1 : 0;
     this.endOnIdle = init.endOnIdle ?? false;
+    this.#quiesceGrace = init.quiesceGraceMs;
     this.fatalOnProviderError = init.fatalOnProviderError ?? false;
     this.procBudget = Math.max(1, Math.floor(init.procBudget ?? 1));
     this.mcp = init.mcp;
@@ -280,10 +337,16 @@ export abstract class Worker {
     return false;
   }
 
+  /** Every child of mine has stopped progressing — the CHILD half of `#quiet()`, and a getter of its
+   * own because `read()`'s grace asks precisely that alone: is my own work the only thing left? */
+  #childrenIdle(): boolean {
+    return this.children.every((c) => c.terminal || c.status === "idle");
+  }
+
   /** True when nothing under me — or in me — can progress without new input. Recursive
    * via child.status, so one idle child whose own child is running keeps me parked. */
   #quiet(): boolean {
-    return !this.hasLiveWork && this.children.every((c) => c.terminal || c.status === "idle");
+    return !this.hasLiveWork && this.#childrenIdle();
   }
 
   get terminal(): boolean {
@@ -473,9 +536,19 @@ export abstract class Worker {
     // Only end when genuinely idle: parked means a descendant is still working, and
     // a task-mode root must outlive its children.
     if (this.endOnIdle && this.status === "idle") return null;
-
-    await this.#parkUntilReady(awaitUser);
+    // THE GRACE, armed for exactly the state that line just refused: my turn is over and the only
+    // thing left is work of MY OWN that has not spoken. A live CHILD is excluded on purpose — that is
+    // a delegation I asked for, it will hand off, and `--task-ttl` is its bound; a repl exec is work
+    // the model already stopped waiting on, and nothing in this process bounds it. Without this the
+    // park is a promise nobody resolves and the run ends on the clock instead of on its answer.
+    const grace = this.endOnIdle && this.hasLiveWork && this.#childrenIdle()
+      ? quiesceGraceMs(this.#quiesceGrace)
+      : undefined;
+    const abandoned = await this.#parkUntilReady(awaitUser, grace);
     this.#wake = undefined;
+    // WHAT THE RUN IS ABOUT TO LEAVE. `close()` stops it either way — the grace decides only whether
+    // it was waited for first — and the report comes from the ROLLOUT, which can name the work.
+    if (abandoned) return null;
     // Stopped while parked — or STOPPING, woken by my own children's teardown handoffs, which must not
     // start a turn (f9153ff). They stay queued, so nothing a child said is dropped.
     if (this.#phase.is !== "running") return null;
@@ -524,15 +597,25 @@ export abstract class Worker {
     return m.kind === "input" && m.from === (this.parent ? this.parent.id : "user");
   }
 
-  #parkUntilReady(awaitUser = false): Promise<void> {
+  #parkUntilReady(awaitUser = false, graceMs?: number): Promise<boolean> {
     // stop() must still be able to release us: an unresolved read() leaves a parked
-    // agent's loop suspended on a promise nothing else will resolve.
-    return new Promise<void>((resolve) => {
-      this.#wake = resolve;
+    // agent's loop suspended on a promise nothing else will resolve. The GRACE is the third arm, and
+    // it answers whether it was the grace that ended the park — that caller ends the run, not the turn.
+    return new Promise<boolean>((resolve) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const settle = (abandoned: boolean) => {
+        // ALWAYS cleared, whichever arm won: a pending timer holds the event loop for its whole
+        // duration — the trap `start()` documents for its progress `ticker`, and here it would turn a
+        // run that ended in 10ms into one that exits two minutes later.
+        if (timer !== undefined) clearTimeout(timer);
+        resolve(abandoned);
+      };
+      this.#wake = () => settle(false);
       const ready = awaitUser
         ? this.inputQueue.whenMatching((m) => this.#fromPrincipal(m))
         : this.inputQueue.whenReady();
-      ready.then(() => resolve());
+      ready.then(() => settle(false));
+      if (graceMs !== undefined) timer = setTimeout(() => settle(true), graceMs);
     });
   }
 
