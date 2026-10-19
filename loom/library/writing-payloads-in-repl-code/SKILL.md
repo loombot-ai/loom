@@ -1,6 +1,6 @@
 ---
 name: writing-payloads-in-repl-code
-description: Writing a file, commit message, test or script whose text contains backticks or `${...}` from inside repl_run. Read BEFORE generating code that contains code — especially code with COMMENTS, which is where every measured failure happened. Also where `shq` (tools.payload) comes from.
+description: Read BEFORE writing a file, a commit message, a brief or a sub-agent message whose text holds backticks, `${...}`, quotes or a backslash — `repl_run`'s `literal` argument carries it as a TOOL ARGUMENT, so it never enters the JS literal at all. The array-of-lines rule and the read-the-anchor rule below are the FALLBACK for the verbs that take text and are NOT `repl_run` (`repl_sh`, `edit`, `board.create`, `workers.x.stdin`). Also where `shq` (tools.payload) comes from.
 ---
 
 # Payloads inside `repl_run`
@@ -9,18 +9,61 @@ Text you generate that itself contains code passes through the JS literal you wr
 through whatever consumes it. Each is a chance to escape wrongly — and the measured failures cluster
 almost entirely in the first.
 
-## The mechanism is a backtick; the CLASS is small
+## The answer, when it applies: `literal`
 
-The mechanism below is real and worth knowing. The frequency in this heading used to read "almost nothing
-else", with a rate of "2 hard failures per 130 `repl_run` calls" — **remeasured 2026-10-09 over this
-session's 54 trace files (the root and every sub-agent): 4 payloads that failed to PARSE, out of 11723
-`repl_run` calls — 0.03%.** Two of the four payloads held a backtick, the other two a shell line, so at
-this sample size nothing can be attributed to one construct. Rare — and when it lands, expensive.
+**`repl_run({ code, literal })` carries the payload as a TOOL ARGUMENT**, and the body reads it as the
+variable `literal`:
 
-**Count it correctly, or you will over-count by 40x.** A naive `"SyntaxError" in result` matched 171 calls
-here, and 169 of them were results that merely _quote_ the word: a library file being read, the prompt, an
-answer discussing the error. What makes a parse failure OURS is its stack — the error names `js_repl.ts`,
-or reads `at eval (eval at exec (...js_repl.ts:...))`. Nothing else in a result tells you a payload died.
+    repl_run({ code: "await Deno.writeTextFile('notes/plan.md', literal); return 'wrote ' + literal.length;",
+               literal: <the text, exactly as it should land> })
+
+Nothing is escaped, quoted or re-parsed on the way. The value is one string field of the exec request
+(`{op:'exec', id, code, literal}` in `loom/repl/repl.ts`) and one FORMAL PARAMETER of the body's compiled
+`AsyncFunction` (`loom/repl/js/compile.ts`), so it never enters the source the repl compiles. The failure
+class this entry is about — a JS literal that ended early, a closing quote lost on a line whose last
+character is 「」 — is structurally unavailable rather than carefully avoided.
+
+Three things to know:
+
+- **Do not declare `literal` in the body.** A parameter cannot be redeclared, so `const literal = ...`
+  fails to PARSE: one loud failed call, nothing runs, and the harness prints the body back with line
+  numbers. It is the price of a name that is rare as a local, and the reason `env`, `text` and `payload`
+  were not chosen.
+- **It is PER CALL**, like every argument: `globalThis.saved = literal` is how to keep it, and the next
+  body that passes no `literal` sees `undefined`.
+- **A value is a string, and nothing re-parses it.** Pass JSON as its text if you want structure.
+
+**WHEN IT DOES NOT APPLY.** `repl_sh`, `edit`, `board.create`, `workers.x.stdin` and every other verb
+whose TEXT argument is written inside a JS literal still need the rules below. The parameter removes the
+PAYLOAD class — text that must survive as bytes — and NOT the CODE-SHAPE class: an unbalanced paren in a
+body you are writing still costs you the call.
+
+## Not rare: 390 parse failures in 35,489 calls (1.10%)
+
+Counted 2026-10-19 over the whole corpus with `deno task census:repl-payloads --json` — 4 sessions trees,
+714 trace files, 726 MB, 2026-09-29 to 2026-10-19:
+
+    35489 repl_run calls        390 that never PARSED — 1.10%, about 20 a day
+    366 of those 390 carried a quote in the body that died
+
+Three readings of the same corpus, and only the first measures this class:
+
+| counting rule                                                     | count | what it really counts       |
+| ----------------------------------------------------------------- | ----- | --------------------------- |
+| the harness's parse sentence, with a `SyntaxError:` line above it | 390   | a body that did not parse   |
+| `SyntaxError` AND `js_repl.ts` (this entry's old rule)            | 109   | NOT this class at all       |
+| the bare word `SyntaxError`                                       | 1514  | every result that quotes it |
+
+**The old rule cannot see a parse failure, which is why the rate read so low.** `syntaxReport`
+(`loom/repl/js/syntax.ts`) formats `"SyntaxError: " + message` and then prints the submitted body with
+line numbers — it never emits the STACK — so the text a parse failure arrives in holds no `js_repl.ts`
+to find. That rule counted runtime `SyntaxError`s (a `JSON.parse`, a `new RegExp`) plus results that
+merely quote both words; the census's own note measures 58 of those as THIS entry being read, and the
+bare word is worse still — reading `syntax.ts` matches it.
+
+So count by the pair the harness actually writes: `SyntaxError: <message>` with `[loom] This is a parse
+error in the code YOU submitted` immediately below it. The old 0.03% figure (4 in 11723, one session's
+trace files) was an artifact of the wrong rule on a small sample, not a smaller problem.
 
 The same pass found `edit: no match` in 7 results, 6 of them real: an anchor whose bytes are not in the
 file is a RUNTIME refusal (that call writes nothing), at the same order of frequency. Cheap insurance is an
@@ -54,9 +97,10 @@ backticks.
 something.** A well-commented insert is the dangerous case, and the pull toward writing one is strongest
 exactly when the change deserves it.
 
-## The rule
+## The rule, for every verb that has no `literal`
 
-**Build a payload as an ARRAY OF LINES, joined.** One level of escaping instead of two, and a stray
+`edit`, `board.create`, a `repl_sh` command line, a text argument anything else owns. **Build a payload
+as an ARRAY OF LINES, joined.** One level of escaping instead of two, and a stray
 backtick breaks one array element instead of the whole call:
 
 ```js
@@ -96,6 +140,11 @@ For a shell string, do not use a template literal at all; for prose, escape the 
 sequence.
 
 ## The TOOL matters: `repl_sh` has no JS layer
+
+**Since 2026-10-19 `literal` gives a `repl_run` call the same relief, so `repl_sh`'s founding reason —
+a command line that must miss the JS layer — is gone** (`repl_sh` is a delete-candidate in its own
+card). What survives is about the SHELL and not about JavaScript, and it applies to `sh()` inside a
+body just as much.
 
 Measured 2026-09-24, and it settles the case this entry opens with. The command that died as
 `ReferenceError: dir is not defined` inside `repl_run` runs **verbatim** through `repl_sh`, `${dir}` and
@@ -310,8 +359,10 @@ SyntaxError.
 
 ## The class is bigger than backticks, and the worst case is PROSE, not code
 
-Measured 2026-10-18, one session, one agent: **8 parse failures. The library's own rate for the same
-period was 4 in 11723 calls (0.03%)**, so this was a different mechanism at a different rate.
+Measured 2026-10-18, one session, one agent: **8 parse failures in one night.** (This entry's own rate
+for that period read 4 in 11723 calls — a figure produced by the stale counting rule above, against a
+class that is 1.10% of calls corpus-wide: the lesson is that it CLUSTERS, not that it is uniformly
+rare.)
 
 Every one of the eight was a **long message written to a sub-agent or a worker** (`workers.x.stdin`),
 and none of them held a backtick or a `${}`. They held:
@@ -326,7 +377,15 @@ one — `**`, `）`, `」`. There is nothing to escape; there is a terminating c
 where the eye expects it.
 
 **The fix is not care. Care is what failed eight times.** Use a transport that never enters a JS
-literal:
+literal — and since 2026-10-19 the direct one is `literal`:
+
+    repl_run({ code: "await workers.x.stdin(literal); return 'sent ' + literal.length;",
+               literal: <the prose> })
+
+The message is a tool argument, so the missing closing quote has nowhere to happen. The same call used
+for a file is `Deno.writeTextFile(path, literal)`.
+
+Where a verb has no such parameter, the heredoc is the other zero-escaping transport:
 
     cat > "$TMPDIR/msg.txt" <<'LOOMEOF'          <- via repl_sh, which passes NO JS quoting
     ... the prose, with any quotes and backticks it likes ...
@@ -336,12 +395,13 @@ literal:
                         await workers.x.stdin(msg);
 
 **A quoted heredoc (`<<'LOOMEOF'`) expands NOTHING**, so the text needs no escapes at all — not for
-quotes, not for `$`, not for backticks. It is the only transport here with zero escaping.
+quotes, not for `$`, not for backticks.
 
 **Why this is not just about shell**: the same failure lands in `edit` (the anchor's bytes have quotes),
 in `board.create` (an acceptance list in prose), and anywhere else a TEXT parameter is written inside a
 JS literal. The classification that predicts it is one question — **is this tool's argument text?** —
 and it is yes for more tools than the backtick heading suggests.
 
-**And it is why writing the payload into a FILE first and passing the path is worth the extra call:**
+**And it is why writing the payload into a FILE first and passing the path was worth the extra call:**
 the file is written by something with no quoting rules, and the JS literal then holds only a path.
+`literal` folds the two calls into one, for the verbs that have it.
