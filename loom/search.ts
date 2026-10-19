@@ -358,8 +358,12 @@ function entryOf(p: string, text: string): Doc | undefined {
     body: text,
   };
 }
-/** How many times `needle` occurs in `hay`, non-overlapping: each scan resumes past the hit it just counted. */
+/**
+ * How many times `needle` occurs in `hay`, non-overlapping: each scan resumes past the hit it just counted. An
+ * EMPTY needle occurs nowhere to be counted — `indexOf("")` answers 0 at every offset and would never advance.
+ */
 function occurrences(hay: string, needle: string): number {
+  if (!needle) return 0;
   let n = 0;
   for (let at = hay.indexOf(needle); at !== -1; at = hay.indexOf(needle, at + needle.length)) n++;
   return n;
@@ -381,9 +385,6 @@ function rankEntries(docs: Doc[], q: string | string[] | RegExp): { doc: Doc; sc
       const g = new RegExp(q.source, q.flags.replace(/[gy]/g, "") + "g");
       scoreOf = (doc) => 3 * (doc.head.match(g)?.length ?? 0) + (doc.body.match(g)?.length ?? 0);
     } else {
-      // The empty string matches every LINE (matcher's `includes("")`) and occurs nowhere to be counted: no
-      // entries, rather than an endless scan.
-      if (!q) return [];
       // Smart case, exactly as `matcher` reads the same string: case-insensitive unless it has a capital.
       const cs = /[A-Z]/.test(q);
       const needle = cs ? q : q.toLowerCase();
