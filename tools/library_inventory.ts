@@ -967,6 +967,12 @@ export function report(res: Result, opts: { list?: boolean } = {}): string {
       " citation it came from.",
   );
   out.push(
+    "",
+    "  THE OTHER TABLE THIS IS NOT. The CATEGORY table in docs/library-plan.md answers a different",
+    "  question — where an entry would GO, by a rule about its own opening — and it counts what a",
+    "  plan would MOVE, not what the library holds. This block answers which area an entry NAMES",
+    "  today, measured against the repo. The two disagree and neither is the count: for the number of",
+    "  entries an area has, filter `inventory()` on `home`, and say which sentence that number is.",
     "  " + res.areas.length + " areas, and all of them are printed (this list is never cut):",
   );
   for (const [area, n] of res.areas) out.push("  " + String(n).padStart(4) + "  " + area);
