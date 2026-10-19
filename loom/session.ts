@@ -360,13 +360,21 @@ export class Session {
     if (scratchLine) appendLine(join(rootAgentDir(run), AGENT_LOG), scratchLine);
     // AT START, not at close with meta.json: a later stop's prune keeps a run whose process is alive
     // (`prune_runs.ts`, rule 4), and a crashed run's close never comes. Only with a conversation: that is
-    // what a run folder is pruned beside, and #pruneIfNothingWasSaid removes it if nothing is said.
+    // EVERY RUN, WITH OR WITHOUT A CONVERSATION (2026-10-19). This used to be written only when there was a
+    // `file`, on the argument that a run folder is pruned BESIDE a conversation and
+    // `#pruneIfNothingWasSaid` removes what nothing was said into. That argument left the ONE run shape
+    // that has no conversation of its own — `<workdir>/.loom/runs/<run>` - with NO `run.json`, and
+    // `run.json` is what makes a folder a run AT ALL: `segments.ts` `runFolderOf` is asked before anything
+    // else on the upload path, so such a run's archive was `not-a-segment` and its whole trace was never
+    // uploaded, silently. Nothing prunes these folders by the conversation rules either way
+    // (`#pruneIfNothingWasSaid` returns at once with no `file`), so the record costs nothing and it is what
+    // makes the shape's segments nameable in the first place.
     // The front end this conversation was LAST open in, read before this run records its own. Only from the
     // conversation's own folder: a run under the shared `.loom/runs` could be any conversation's.
     const notice = file && !opts.seed && resume?.length && dirname(run) === dirname(file)
       ? frontEndNotice(opts.frontEnd, lastFrontEnd(dirname(run), basename(run)))
       : undefined;
-    if (file) writeRunStart(run, opts.provider, undefined, undefined, opts.frontEnd);
+    writeRunStart(run, opts.provider, undefined, undefined, opts.frontEnd);
     // Appended AFTER `saved` was counted, so the first save writes it to the file like any new message.
     const resumed = notice ? [...resume!, notice] : resume;
     /**

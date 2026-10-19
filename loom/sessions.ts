@@ -8,7 +8,7 @@
 // resumed conversation pick up an edited system prompt.
 import { NO_RESULT, pairToolCalls } from "./providers/rejection.ts";
 import { UsageError } from "./usage_error.ts";
-import { basename, join } from "@std/path";
+import { basename, join, resolve } from "@std/path";
 import { appendWhole } from "./append.ts";
 import type { ChatMessage } from "./providers/types.ts";
 import {
@@ -96,7 +96,14 @@ export function runDir(sessionFile: string | undefined, workdir: string): string
   const folder = join(sessionFile, "..");
   // EXCEPT a conversation file sitting DIRECTLY in `.loom/sessions` — which a `--session <path>.jsonl`
   // can still be — because that parent is shared by every session, so runs there would land among them.
-  if (folder === join(workdir, DIR)) return join(workdir, ".loom", "runs", id);
+  //
+  // RESOLVED, because a PATH may be spelled relative to the process's cwd while `workdir` is absolute:
+  // `--session .loom/sessions/notes.jsonl` from the workdir is that same file, and the string comparison
+  // missed it, so the run landed in `.loom/sessions/run-<stamp>` — among the session folders, the one thing
+  // this exception exists to prevent, and a run folder whose key nothing can upload (`trace_upload.ts`
+  // `keyOf` names `sessions/<session>/<run>`, and `.loom/sessions/run-<stamp>` is neither that nor a run
+  // with no session). MEASURED 2026-10-19 with `keyOf`/`routeKeyOf`: that spelling's key was REFUSED.
+  if (resolve(folder) === resolve(join(workdir, DIR))) return join(workdir, ".loom", "runs", id);
   return join(folder, id);
 }
 

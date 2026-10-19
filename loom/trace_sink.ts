@@ -305,11 +305,34 @@ export class AccountTraceSink implements Sink {
     return this.#credential;
   }
 
+  /**
+   * THE KEY AS A ROUTE, or a refusal BY NAME (`SinkRefusal`). One place, because `put`, `get` and `delete`
+   * all address the same key and a fold that differed between them would put bytes somewhere the probe
+   * could not read them back from.
+   *
+   * `unnameable-key` AND NOT A PLAIN THROW, which is what this was: `captureSegment` reports a plain throw
+   * as `failed`, so a run whose folder shape no route can name logged the same word as a store that was
+   * down — a bug in loom, rather than the shape of the run.
+   */
+  #fold(key: string, owner: string): string {
+    const folded = routeKeyOf(key, owner);
+    if (folded !== null) return folded;
+    throw new SinkRefusal(
+      "unnameable-key",
+      key +
+        " is not a segment key this transport can name, so this run's folder shape has no route to the " +
+        "store and nothing was sent",
+    );
+  }
+
   async put(key: string, bytes: Uint8Array): Promise<void> {
     const credential = this.#usable();
-    const folded = routeKeyOf(key, credential.owner);
-    if (folded === null) throw new Error(key + " is not a segment key this transport can name");
-    await this.#ask(credential, "PUT", "/traces/" + urlPath(folded), bytes);
+    await this.#ask(
+      credential,
+      "PUT",
+      "/traces/" + urlPath(this.#fold(key, credential.owner)),
+      bytes,
+    );
   }
 
   async list(prefix: string): Promise<string[]> {
@@ -343,8 +366,7 @@ export class AccountTraceSink implements Sink {
 
   async get(key: string): Promise<Uint8Array> {
     const credential = this.#usable();
-    const folded = routeKeyOf(key, credential.owner);
-    if (folded === null) throw new Error(key + " is not a segment key this transport can name");
+    const folded = this.#fold(key, credential.owner);
     const answer = await this.#ask(credential, "GET", "/traces/" + urlPath(folded), undefined, [
       404,
     ]);
@@ -358,8 +380,7 @@ export class AccountTraceSink implements Sink {
 
   async delete(key: string): Promise<void> {
     const credential = this.#usable();
-    const folded = routeKeyOf(key, credential.owner);
-    if (folded === null) throw new Error(key + " is not a segment key this transport can name");
+    const folded = this.#fold(key, credential.owner);
     await this.#ask(credential, "DELETE", "/traces/" + urlPath(folded));
   }
 
