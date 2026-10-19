@@ -134,6 +134,15 @@ export interface RolloutOptions {
   replWaitMs?: number;
   /** The hang backstop. A test seam, not a flag — see `replWaitMs`. */
   replMaxWaitMs?: number;
+  /**
+   * How long the ROOT's last park may last before the run ends anyway (`Worker.read()`'s quiescence
+   * grace, default `QUIESCE_GRACE_DEFAULT_MS`). A test seam, like `replMaxWaitMs`: the defect it bounds
+   * is a run that never returns, so a test MUST be able to shorten it or it is testing the constant.
+   *
+   * A SPAWNED loom has no way in through here — the CLI is not given a flag for it, deliberately, and
+   * `LOOM_QUIESCE_GRACE_MS` is the door for the test that asserts the PROCESS returns.
+   */
+  quiesceGraceMs?: number;
   /** A shell worker's idle-flush timer (default `IDLE_FLUSH_MS`, `worker/shell.ts`). A test seam,
    * like `replMaxWaitMs`: three tests must outlast this timer and then outlast a process, which at
    * the shipped 5s costs 27s of suite time. */
@@ -1371,6 +1380,7 @@ export class Rollout {
       // the second on the first is how two runs of one task came to differ on a provider error with
       // nothing in the code naming that as a decision.
       endOnIdle: this.#mode === "task",
+      quiesceGraceMs: this.opts.quiesceGraceMs,
       fatalOnProviderError: this.#mode === "task",
       // The root's budget IS the rollout's ceiling for AGENT work, since every descendant's budget is
       // reserved out of it.
@@ -1445,9 +1455,43 @@ export class Rollout {
     //
     // Only on the TTL path: `root.done` resolving means the tree already went quiescent on its own,
     // and calling `stop()` there would be killing something already finished.
-    if (timedOut) await root.stop();
+    if (timedOut) {
+      await root.stop();
+    } else {
+      this.#reportLeftRunning();
+    }
 
     return this.result(timedOut);
+  }
+
+  /**
+   * WHAT THE RUN ENDED WITH, when it ended with a repl of its own still mid-exec.
+   *
+   * There is one way to reach this: the loop was parked on its own live work and the quiescence grace
+   * ran out (`Worker.read()`). It is the honest other half of ending the run anyway — past the grace
+   * the work is NOT waited for, its value never arrives, and `close()` kills it — and without a line
+   * here, "the answer and nothing else" and "the answer, with an exec silently abandoned" come out
+   * looking identical. Which matters because `main.ts` prints the answer and exits 0 either way: the
+   * operator, and whoever reads the log afterwards, are the only readers of this.
+   *
+   * FROM HERE rather than from the worker, because this is the layer that can NAME the work:
+   * `root.repls` carries each repl's name and how long it has been mid-exec. The base worker knows
+   * only that it had live work of its own, and has no idea what kind it was.
+   *
+   * NOT on the TTL path: `root.stop()` has just closed those repls, so the list would be empty by the
+   * time this could ask — and `--task-ttl exceeded` is already the line for that ending.
+   */
+  #reportLeftRunning(): void {
+    const busy = this.root?.repls.filter((r) => r.running) ?? [];
+    if (busy.length === 0) return;
+    const what = busy.map((r) => `repl:${r.name} (mid-exec ${(r.busyForSec ?? 0).toFixed(1)}s)`)
+      .join(", ");
+    const line = `[loom] the run ended with ${busy.length} repl(s) still mid-exec: ${what} — ` +
+      `not waited for, so no value will arrive; close() stops it`;
+    // BOTH SINKS, for the reason `settleAll` gives: the log is what a post-mortem reads, and the line
+    // on stderr is for whoever is watching the run end.
+    this.root?.logs.writeLine(line);
+    console.error(line);
   }
 
   /** Snapshot the run so far — what run() returns, and what an interactive
