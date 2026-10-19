@@ -296,10 +296,23 @@ Deno.test("web: the status row and the agent card say PARKED, not idle, when the
     agents,
     stalled: { at: Date.now() - 4 * 60 * 1000, text },
   });
-  // THE STATUS ROW: the word, the reason, and how long it has been that way.
-  assertStringIncludes(nodes.status.textContent, "parked");
-  assertStringIncludes(nodes.status.textContent, "5 documents in a request");
-  assertStringIncludes(nodes.status.textContent, "4m ago");
+  // THE STATUS ROW KEEPS THE STATE AND THE AGE, AND NOT THE REASON (RESTATED 2026-10-19, not deleted).
+  // Xiaohu reported the page showing ONE interrupt sentence twice: in full in the transcript, and in this
+  // row cut at 72 characters ("...say wha…") -- in the one line that stays on screen while a person
+  // decides what to say. The row's word is now exactly the state plus how long; the reason and the whole
+  // sentence are the transcript's, and the notice itself is still one hover away (title, asserted below).
+  // Both halves of this are the point: EQUALITY, so the sentence cannot grow back a clause at a time, and
+  // the "parked" half, so a later edit cannot take the state away from the row either -- a row that says
+  // NOTHING about a parked run is the 2026-09-25 bug ("nothing" reads as "fine").
+  assertEquals(nodes.status.textContent, "parked · 4m ago");
+  assert(
+    !nodes.status.textContent.includes("5 documents in a request"),
+    "the reason is the transcript's, not the row's: " + nodes.status.textContent,
+  );
+  assert(
+    !nodes.status.textContent.includes("…"),
+    "and the row never draws a truncated sentence: " + nodes.status.textContent,
+  );
   assertStringIncludes(nodes.ctx.textContent, "ctx ", "and it keeps saying the rest");
   assertEquals(nodes.status.className, "stalled", "in the notice colour");
   assert(!nodes.status.textContent.includes("[loom]"), nodes.status.textContent);

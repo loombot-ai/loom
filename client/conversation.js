@@ -857,12 +857,18 @@ function onFrame(ev) {
     // with nothing to say then leaves no dangling separator, which a joined string cannot avoid. (A fourth -
     // the app socket's refusal count - was here for a day: Xiaohu had it off the row, 2026-10-10.)
     //
-    // PARKED FIRST, IN ITS OWN COLOUR. The page said nothing at all here while every turn was being
-    // refused (Xiaohu, 2026-09-25), and "nothing" reads as "fine". It TAKES THE WORD SLOT while it is drawn,
-    // because it names the state and says why in one go: a status word beside it could only repeat "parked"
-    // or contradict it, the root's own answer there being "idle" — and registry (loomd/registry.ts stalled)
-    // exists because "idle" alone was the lie. So this notice IS the page's word for that state, and the two
-    // are never drawn together.
+    // PARKED FIRST, IN ITS OWN COLOUR, AND JUST THE WORD. The page said nothing at all here while every turn
+    // was being refused (Xiaohu, 2026-09-25), and "nothing" reads as "fine" — so it TAKES THE WORD SLOT,
+    // where the root's own answer is "idle", and registry (loomd/registry.ts stalled) exists because "idle"
+    // alone was the lie.
+    //
+    // WHAT IT NO LONGER TAKES IS THE REASON. Until 2026-10-19 this slot said "parked — <the notice, cut at"
+    // "72 characters>", so the ONE line that stays on screen spent its width on a TRUNCATED copy of a
+    // sentence the transcript already draws in full (.notice.harness, web_shell_css.ts) — Xiaohu's report was
+    // the page showing one interrupt sentence twice, and the row's half ending "...say wha".
+    // So: the state, and how long it has been that way, belong to the row; the sentence belongs to the
+    // transcript; and the WHOLE notice stays one hover away in `title` below. A POPUP with room for the
+    // reason is a different surface and still gets it — the agent card, drawAgents.
     //
     // OTHERWISE THE ROOT'S OWN STATUS WORD, in the ONE vocabulary: msg.status IS the root worker's status —
     // routes.ts reads root.status, worker.ts derives it from the tree — the same word this page's agent card
@@ -880,7 +886,7 @@ function onFrame(ev) {
     // the CLI's row, but this row says what is HAPPENING (a session that holds nothing still collapses it),
     // and where a resting agent is read is the panel's dot and the agent card.
     const word = msg.stalled
-      ? "parked — " + shortReason(msg.stalled.text) + " · " + ago(msg.stalled.at)
+      ? "parked · " + ago(msg.stalled.at)
       : (msg.status && msg.status !== "idle" ? msg.status : "");
     // THE CONTEXT READING is a SESSION fact, not a connection one, which is why it has an element of its own:
     // a word like "disconnected — retrying…" used to wipe it, because assigning textContent to the one element
