@@ -520,9 +520,11 @@ Deno.test("a SUB-AGENT that never reports is inside the same grace", async () =>
           }));
         });
       },
-      // The clock is the RED BOUND: without the grace it is what ends this run, and the fixture FLOORS
-      // a `rolloutTtlSec` above 5 to 300 s ("a backstop, not a deadline"), so a run that needed it
-      // would not fail fast — it would sit there.
+      // THE RED BOUND, and a REAL one: going through `rollout:` (`...opts.rollout` spreads LAST in the
+      // fixture) bypasses the 300 s floor a NAMED `rolloutTtlSec` gets, so 8 s is honoured — the clock
+      // that would end this run if the grace never fired. It was NOT what failed this test: measured,
+      // the run was over in 730-860 ms of the 8 s, which is how the red was known to be about the
+      // report rather than about the wall clock.
       rollout: { rolloutTtlSec: 8, quiesceGraceMs: SUB_AGENT_GRACE_MS, provider: gated },
     });
 
