@@ -306,7 +306,8 @@ Deno.test("the meta says what will never arrive, and where to look instead", asy
   //     prove is that the BODY ran - its value came back, which a silently skipped call cannot fake
   //     - and that no sentence was invented for a count nobody could take.
   //
-  // MEASURED 2026-10-15: the unconditional pair redded `deno task fast` with `Expected actual:
+  // MEASURED 2026-10-15: the unconditional pair redded the inner-loop task (then `fast`, deleted
+  // 2026-10-19 for card t20261019-063715-1525) with `Expected actual:
   // "undefined" to contain: "not promises"` - the count was simply not taken in that process -
   // while the sibling exact assertion in "what is still open is counted once" above passed in the
   // same run. Same shape as the red recorded above, one field further down. A red in the branch

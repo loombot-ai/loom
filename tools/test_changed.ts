@@ -35,6 +35,13 @@
  * is only a faster way to see the failure you just caused. So a set that is a large fraction of the suite
  * is RUN AS IT IS, said out loud, rather than second-guessed against a budget.
  *
+ * IT IS NOT A FAST LANE, AND THAT IS WHY `fast` IS GONE. The size of the selection is a property of the
+ * CHANGE, not of this file: measured 2026-10-19 (card t20261019-063715-1525) a change near the middle of
+ * the graph selected 123 of 186 test files - 66% - so the task that wrapped this one was `deno task check`
+ * with a single token swapped, and its name promised a speed it could not deliver. `fast` was DELETED
+ * rather than renamed or aliased: there is ONE gate, `deno task check`, and this task is the inner loop it
+ * runs in full.
+ *
  * ONE FACT FROM THE DELETED TABLE OUTLIVES IT: what makes a test SLOW is a CLOCK, not compilation —
  * sleeping, spawning, retrying. That is why a hand-written list with a REASON on each line would be
  * machine-stable where a timing is not; nothing here needs a list at all.

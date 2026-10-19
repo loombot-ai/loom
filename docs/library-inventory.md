@@ -401,8 +401,6 @@ EVERY ENTRY, with the line that puts it in the list:
       tests/fixtures/fake_rejecting_providers.ts (MEMORY.md:30) -> "guards is shared by all of them. The loom fixture `tests/fixtures/fake_rejecting_providers.ts` had a"
   path     deno-sigusr1-starts-the-inspector  [MEMORY.md]
       loomd/routes.ts (MEMORY.md:38) -> "shows the live code (`loomd/routes.ts` `pairingRoute`), so there is no `kill -USR1 <pid>` gesture anywhere"
-  path     deno-task-fast-is-the-inner-loop  [MEMORY.md]
-      relay/peer/main.ts (MEMORY.md:11) -> "fast         = deno fmt --check && deno lint && deno check relay/peer/main.ts && deno task test:changed"
   path     deno-test-parallel-segfaults  [MEMORY.md]
       tools/test_changed.ts (MEMORY.md:24) -> "$ deno run -A tools/test_changed.ts"
   read-out denos-websocket-client-headers  [MEMORY.md]
@@ -572,13 +570,13 @@ EVERY ENTRY, with the line that puts it in the list:
   path     loom-stale-process-sweep  [MEMORY.md]
       tools/agent-ab/agent_ab_test.ts (MEMORY.md:39) -> "tools/agent-ab/agent_ab_test.ts:172 ("commit", "-qm", "x") and"
   path     loom-suite-slow-tail  [MEMORY.md]
-      relay/peer/main.ts (MEMORY.md:16) -> ""fast": "deno fmt --check && deno lint && deno check relay/peer/main.ts && deno task test:changed""
+      relay/peer/main.ts (MEMORY.md:16) -> ""check": "deno fmt --check && deno lint && deno check relay/peer/main.ts && deno task test""
   path     loom-test-changed-edge-kinds  [SKILL.md+MEMORY.md]
       tools/test_changed.ts (SKILL.md:3) -> "description: Read BEFORE changing tools/test_changed.ts (the impact ruler) or measuring what a change SELECTS — the drift-free bef"
   path     loom-test-disk-gate  [MEMORY.md]
       loom/prune_runs.ts (MEMORY.md:24) -> "`loom/prune_runs.ts` prunes a conversation's `run-*` folders only when a session over that conversation"
   path     loom-test-lanes  [MEMORY.md]
-      relay/peer/main.ts (MEMORY.md:22) -> "- `deno task fast` — `deno fmt --check && deno lint && deno check relay/peer/main.ts && deno task test:changed`. THE iteration loo"
+      relay/peer/main.ts (MEMORY.md:29) -> "- `deno task check` = fmt --check && lint && deno check relay/peer/main.ts && test. **THE ONE GATE.**"
   path     loom-vs-claude-code  [MEMORY.md]
       loom/library/software-engineering/SKILL.md (MEMORY.md:13) -> "**Answered.** (1) No. (2) The headline wall gap is 2.12x, but 82% of it is THREE instances; excluding them loom is 1.37x CC (media"
   path     loom-web-page-sources-and-twin-tests  [SKILL.md]
@@ -682,7 +680,7 @@ EVERY ENTRY, with the line that puts it in the list:
   path     payload-that-is-a-template-literal  [MEMORY.md]
       tools/agent-ab/grade.ts (MEMORY.md:15) -> "- **没有任何地方引用它**：全仓 grep `writeChecked|editChecked|checkFile` 13 处命中全在 `tools/agent-ab/grade.ts`"
   path     per-commit-gate  [SKILL.md]
-      tools/hooks/pre-commit (SKILL.md:17) -> "## The hook (loom repo: tools/hooks/pre-commit, installed via `deno task hooks:install`)"
+      tools/hooks/pre-commit (SKILL.md:17) -> "## The hook: ONE FILE, in both repos (`tools/hooks/pre-commit`, installed via `deno task hooks:install`)"
   path     phone-account-line-comes-from-slots  [MEMORY.md]
       loomd/routes.ts (MEMORY.md:3) -> "description: Read before touching the account line a PHONE sees - accountBlock's onRelay argument, loomd/routes.ts /slots, the edg"
   path     phone-check-real-account  [MEMORY.md]

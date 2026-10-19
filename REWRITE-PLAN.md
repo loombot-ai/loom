@@ -20,8 +20,9 @@ Started 2026-10-17 from `4eab061` (loom `main`, pushed, 2233 tests green).
 
 ## What counts as done in this file
 
-A phase is DONE when its behaviour is covered by a test that fails without it, and `deno task fast` is
-green on the phase's own tree. The gate (`deno task check`) runs ONCE, at push, by the owner's ruling --
+A phase is DONE when its behaviour is covered by a test that fails without it, and `deno task test:changed` is
+green on the phase's own tree. (`fast`, the task these rows once named, was deleted 2026-10-19: it was `check`
+with one token swapped and selected two thirds of the suite.) The gate (`deno task check`) runs ONCE, at push, by the owner's ruling --
 not after every phase, and not twice.
 
 Every claim in this file is a measurement or a file:line, not a summary of one. Where something was read
@@ -107,7 +108,8 @@ compile cannot look like a caught assertion (the two test files, 18 tests):
 | the hand-written page comes back           | 12 red                     |
 
 And one more fact a reader should not have to test: `deno check relay/peer/client_page.ts` was ADDED to the
-`check`/`fast` tasks, because the page's program is now a module that nothing else imports - until that line,
+`check` task (then `check`/`fast`; `fast` was deleted 2026-10-19), because the page's program is now a module that
+nothing else imports - until that line,
 a type error in it would have shipped. It caught one immediately (`LoomElement.value` was readonly and the
 page clears the box), which is why `dom.ts` now widens two properties for the client's page: `value`
 writable and `disabled` present.

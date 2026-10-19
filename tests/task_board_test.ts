@@ -770,7 +770,8 @@ Deno.test("task board: an entry keeps its own marker, and a new record is fmt-cl
 // 9f46. THE SHAPE THE WRITER WAS MISSING: a field whose text is a PARAGRAPH and then a LIST.
 // "Two agents started the same task.\n1. the state is the folder" is a list that INTERRUPTS the
 // paragraph, and deno fmt writes the blank line between the two — so the record the writer had just
-// produced was a record fmt rewrites: `deno task fast` (fmt --check) went red on a file nobody had
+// produced was a record fmt rewrites: the inner-loop task's fmt step (then `fast`, deleted 2026-10-19)
+// went red on a file nobody had
 // touched, and the only way out was for the caller to know the rule and add the blank line by hand.
 // The writer knows it now. A FIELD is text that has to be legal markdown wherever it is read, so the
 // caller writes a paragraph and a list, and what lands on disk is what fmt would have made of them.

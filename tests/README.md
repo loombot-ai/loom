@@ -7,7 +7,7 @@ plus `bash` under a pty, and one gym case suite whose scorer is python by design
 
 ## Selecting the tests to run
 
-**`deno task fast` while you work, `deno task check` before you commit.** `fast` runs the tests a change
+**`deno task test:changed` while you work, `deno task check` before you commit.** It runs the tests a change
 can REACH, selected STATICALLY: the files `git status --porcelain` reports (so uncommitted and untracked
 ones count — a module you just wrote is in the set) plus the diff against `origin/main`, and then every
 test file that TRANSITIVELY imports one of them. A changed test file selects itself, and everything that
