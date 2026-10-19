@@ -46,6 +46,22 @@ ${ICON_LINKS}
      instead of the bar being pushed under it. -->
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">`;
 
-export const documentShell = (o: { title: string; css: string; body: string }): string =>
-  head(o.title) +
-  `<style>\n${o.css}</style></head><body>\n${o.body}</body></html>`;
+export const documentShell = (o: { title: string; css: string; body: string }): string => {
+  // THE TAIL IS THIS FUNCTION'S TOO, AND A BODY THAT WRITES ONE IS REFUSED (2026-10-19).
+  //
+  // `web_page_html.ts` PAGE and `settings_page.ts` each ended their own body with `</body></html>` as
+  // well as handing the body over, so two of the four pages ended
+  // `</script></body></html></body></html>` -- 14 bytes, and they reached `loomd/page_assets.json` and,
+  // through the same PAGE, the relay client's committed document. A browser repairs a doubled tail, which
+  // is why nothing ever failed: the defect was that the artifact a deploy uploads is not well formed, and
+  // nothing in the tree said so. This refusal makes the mistake loud at BUILD time, the way
+  // `splitDocument`'s second-`<script>` check one file over does, and `tests/document_shell_test.ts`
+  // asserts the tail in both directions.
+  if (/<\/body>\s*$|<\/html>\s*$/.test(o.body)) {
+    throw new Error(
+      "documentShell: the body ends with its own closing tag; the shell writes the tail - " +
+        "a document ends with exactly one </body></html>",
+    );
+  }
+  return head(o.title) + `<style>\n${o.css}</style></head><body>\n${o.body}</body></html>`;
+};
