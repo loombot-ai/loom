@@ -1,4 +1,5 @@
-import { ENTRY_FILES, MEMORY_FILE, SKILL_FILE } from "./entry_files.ts";
+import { ENTRY_FILE_SET, ENTRY_FILES, MEMORY_FILE, SKILL_FILE } from "./entry_files.ts";
+import { parse } from "@std/yaml";
 // The LIBRARY — what a workdir teaches an agent, discovered from the filesystem.
 //
 // The harness does almost nothing here. There are TWO roots, each an entry in its own right:
@@ -192,6 +193,196 @@ interface EntryLine {
 function frontMatter(body: string): { name?: string; description?: string } {
   const fm = readFrontMatter(body) ?? {};
   return { name: fm.name, description: fm.description };
+}
+
+/**
+ * THE FIELDS THIS TREE DECLARES, AND THE GUARD THAT A `deno fmt` HAS NOT EATEN ONE — every entry file must
+ * still carry the fields it declares after the formatter has been over it. Two callers, ONE predicate: the
+ * suite (`tests/library_front_matter_guard_test.ts`) and a commit (`tools/entry_front_matter.ts`, which
+ * `tools/hooks/pre-commit` runs BEFORE it applies fmt).
+ *
+ * MEASURED 2026-10-19, the whole trap as three readings of one file (card `t20261019-121452-8e5a`): a
+ * `description` holding a bare `: ` makes `deno fmt --check` red on the bytes as written; `deno fmt` then
+ * INDENTS the key that follows under that description, and `--check` prints `Checked 1 file` from there; and
+ * the reader above, answering through `lineFields` because the block is STILL not YAML, skips the indented
+ * line — so `as_of` is gone, `frontMatter()` returns `name` and `description` alone, and nothing in the
+ * pipeline says so. The pre-commit hook APPLIES fmt, so the one red reading is the one a writer never sees.
+ * The guard therefore cannot live at `fmt --check`; it judges the bytes fmt would leave, which is the only
+ * form a committed entry has.
+ *
+ * WHAT IT REQUIRES, AND WHAT IT DELIBERATELY DOES NOT:
+ *
+ *  - `name` and `description`, non-empty. They are the two fields a listing line shows.
+ *  - EVERY field of `FRONT_MATTER_FIELDS` THAT THE BLOCK DECLARES must come back non-empty. `as_of` is the
+ *    mechanism's casualty and how a later run dates a fact, so a declared one that vanishes is what this
+ *    exists for — but it is NOT required of every entry: `as_of` belongs on a fact about the world, and
+ *    measured in both roots on 2026-10-19, 12 of the 17 system `SKILL.md` files have never had one while all
+ *    371 `MEMORY.md` files have. Demanding it everywhere would red the tree on files that were never
+ *    malformed.
+ *  - `MEMORY.md` must DECLARE `as_of`, the one place "required" is true: a memory IS a fact about the world,
+ *    and an undated one can never be retired on evidence. It costs nothing today (371 of 371 have one).
+ *  - the block must PARSE as YAML rather than come back through `lineFields`. This is what makes the shape
+ *    above red BEFORE fmt has touched it, and it is the part the card's prescription misses: `lineFields`
+ *    recovers every field from the unindented form, so a field-presence rule alone PASSES the file as
+ *    written — measured, stage one below — and the very next fmt run is what turns "the salvage reader is
+ *    answering" into "the field is gone".
+ *  - `kind` is NOT required, and that is a decision rather than an omission. This module's own head says the
+ *    FILE NAME carries the kind, which is why there is no `kind:` field; nothing declares one (measured
+ *    2026-10-19: 0 of the 481 entry files in both roots) and nothing reads one — `kind` in
+ *    `tools/library_inventory.ts` included. A field with no writer and no reader cannot be required; a file
+ *    that declares one must carry it back, which is the rule above and not a second rule.
+ *  - a LONG description is NOT this guard's business, and that is the other decision. 500 characters is
+ *    LOUD: it is on every listing line, and `loom/doctor_library.ts` already refuses one over
+ *    `MAX_DESCRIPTION` with a test of its own. This guard's subject is SILENT loss, so the one shape rule it
+ *    carries is that a declared field comes back on ONE line — `front_matter.ts`'s own contract is "a field
+ *    is one line in a listing", and a `|` block scalar would break the listing rather than the read.
+ */
+export const FRONT_MATTER_FIELDS = ["name", "description", "as_of", "kind"] as const;
+
+/** One named one-line field of an entry's front matter. */
+export type FrontMatterField = (typeof FRONT_MATTER_FIELDS)[number];
+
+/**
+ * The block's own text — THE SAME BOUNDARY `front_matter.ts` reads, written a second time on purpose. That
+ * module exports the reader and not its boundary, and the question here ("did the reader PARSE this block,
+ * or salvage it?") is a question about the same bytes, which only the boundary can answer.
+ */
+const FM_BLOCK = /^---\r?\n([\s\S]*?)\r?\n---/;
+
+/** A one-line key, AT ANY INDENTATION: `  as_of:` is exactly what an fmt'd description leaves behind. */
+const FM_KEY = /^[ \t]*(name|description|as_of|kind)[ \t]*:/;
+
+/**
+ * Directories no walk here descends into, BY NAME, and the list is deliberately one name long.
+ *
+ * `probes` is where an entry keeps the INPUTS to a measurement instead of entries, and the tree says so
+ * itself (`hand-rolled-vs-the-real-thing/MEMORY.md`: the probes and their inputs are in `probes/`, moved
+ * there from a session tmpdir that would have swept them). One of them is malformed ON PURPOSE —
+ * `probes/probe-fm3/three/SKILL.md`, whose `description` is the exact bytes a 2026-10-09 audit quotes — and a
+ * guard that reds on a fixture is a guard somebody switches off. What it costs is said rather than hidden: a
+ * real entry under a folder named `probes` is not read by this.
+ */
+const NOT_ENTRIES = new Set(["probes"]);
+
+/**
+ * What is wrong with ONE entry file's front matter, one line per finding — `[]` for an entry that is fine.
+ *
+ * `file` is the entry's own file name (`SKILL.md`, `MEMORY.md`, …): the only rule that reads it is
+ * `MEMORY.md`'s `as_of`, and a caller prints these lines under the path they belong to.
+ */
+export function frontMatterProblems(body: string, file = ""): string[] {
+  const block = body.match(FM_BLOCK)?.[1];
+  if (block === undefined) {
+    return [
+      "front matter: the file does not open with a `---` block, so `search` does not see it as an entry",
+    ];
+  }
+  const fields: Record<string, string> = readFrontMatter(body) ?? {};
+  const problems: string[] = [];
+
+  let parsed = true;
+  try {
+    parse(block, { schema: "core" });
+  } catch {
+    parsed = false;
+  }
+  if (!parsed) {
+    problems.push(
+      "front matter is not YAML - a bare `: ` inside a value (a `description` is where it happens) is the " +
+        "cause, and the value has to be QUOTED; `deno fmt` indents the keys under that description, and the " +
+        "reader then drops every key it indented",
+    );
+  }
+
+  if (!(fields.name ?? "").trim()) problems.push("front matter: `name` is missing or empty");
+  if (!(fields.description ?? "").trim()) {
+    problems.push("front matter: `description` is missing or empty");
+  }
+
+  const declared = new Set<string>();
+  for (const line of block.split(/\r?\n/)) {
+    const key = FM_KEY.exec(line)?.[1];
+    if (key !== undefined) declared.add(key);
+  }
+  for (const field of FRONT_MATTER_FIELDS) {
+    if (declared.has(field) && !(fields[field] ?? "").trim()) {
+      problems.push(
+        "front matter: `" + field +
+          ":` is declared and comes back EMPTY - it is indented under the " +
+          "description, which is what `deno fmt` leaves behind and what the reader skips",
+      );
+    }
+  }
+  if ((fields.description ?? "").includes("\n")) {
+    problems.push(
+      "front matter: `description` comes back on more than one line, which is not one line in a listing",
+    );
+  }
+  if (/^MEMORY\.md$/i.test(file) && !declared.has("as_of")) {
+    problems.push(
+      "front matter: a MEMORY.md declares no `as_of`, so a later run cannot date the fact",
+    );
+  }
+  return problems;
+}
+
+/** One entry file a walk read, and what was wrong with it. */
+export interface FrontMatterProblem {
+  path: string;
+  problems: string[];
+}
+
+/** What a walk READ as well as what it found: `checked` is what keeps an empty walk from passing as a clean one. */
+export interface FrontMatterScan {
+  roots: string[];
+  checked: string[];
+  problems: FrontMatterProblem[];
+}
+
+/**
+ * EVERY ENTRY FILE UNDER EVERY ROOT, read with the reader above and judged by `frontMatterProblems`.
+ *
+ * RECURSIVE, because a root is a tree: a folder holding an entry file is an entry ("a category's own
+ * `SKILL.md` names its children") and is still descended into, since an entry may hold another beside it —
+ * `~/.loom/library/loomd/` is both. Hidden directories are skipped (`.git`, an editor's junk) and so are the
+ * names in `NOT_ENTRIES`; NOTHING ELSE IS PRUNED, because a name this walk skipped is a name an entry could
+ * hide behind.
+ *
+ * A root that is absent or unreadable is not an error: `libraryRoots` already drops a system root that is not
+ * there, and a machine with no user library is a normal machine.
+ */
+export function libraryFrontMatterProblems(roots: readonly string[]): FrontMatterScan {
+  const checked: string[] = [];
+  const problems: FrontMatterProblem[] = [];
+  const walk = (dir: string): void => {
+    let items: Deno.DirEntry[];
+    try {
+      items = [...Deno.readDirSync(dir)];
+    } catch {
+      return; // absent or unreadable: an empty tree is not an error
+    }
+    for (const e of items.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (e.isDirectory) {
+        if (!e.name.startsWith(".") && !NOT_ENTRIES.has(e.name)) walk(join(dir, e.name));
+        continue;
+      }
+      if (!ENTRY_FILE_SET.has(e.name)) continue;
+      const path = join(dir, e.name);
+      let body: string;
+      try {
+        body = Deno.readTextFileSync(path);
+      } catch {
+        continue; // unreadable: nothing to judge
+      }
+      checked.push(path);
+      const found = frontMatterProblems(body, e.name);
+      if (found.length > 0) problems.push({ path, problems: found });
+    }
+  };
+  for (const root of roots) {
+    if (root) walk(root.replace(/\/+$/, "") || root);
+  }
+  return { roots: [...roots], checked, problems };
 }
 
 /**
