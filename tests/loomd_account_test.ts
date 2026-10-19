@@ -9,7 +9,13 @@
  * end alone. That the derivations agree is asserted here; that the relay ACCEPTS the result is what the
  * hand-run rig proves, in workerd.
  */
-import { assert, assertEquals, assertRejects } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertFalse,
+  assertRejects,
+  assertStringIncludes,
+} from "@std/assert";
 import { join } from "@std/path";
 import { b64urlDecode, b64urlEncode } from "../loomd/b64.ts";
 import { deviceIdOfKey } from "../relay/admission.ts";
@@ -34,6 +40,7 @@ import {
   writeAccount,
   writeLease,
 } from "../loomd/account.ts";
+import { childEnv } from "./spawned.ts";
 
 const KEY = b64urlEncode(new Uint8Array(32).fill(7));
 const RELAY_URL = "wss://relay.loombot.dev/device";
@@ -408,22 +415,91 @@ Deno.test("account: the config's lease slot is NOT a source any more, hand-paste
   });
 });
 
-Deno.test("account: the CLI takes its stack from ACCOUNT_ORIGIN and has no --origin to pass", async () => {
-  const run = await new Deno.Command(Deno.execPath(), {
-    args: ["run", "-A", "loomd/account.ts", "not-a-verb"],
-    cwd: new URL("..", import.meta.url).pathname,
-    clearEnv: false,
-    env: { ACCOUNT_ORIGIN: "http://127.0.0.1:9999" },
-    stdout: "piped",
-    stderr: "piped",
-  }).output();
-  const said = new TextDecoder().decode(run.stderr) + new TextDecoder().decode(run.stdout);
-  assertEquals(run.code, 1, "an unknown verb is a refusal, with the usage: " + said);
-  assert(
-    said.includes("ACCOUNT_ORIGIN"),
-    "the usage says which variable decides the stack: " + said,
-  );
-  assert(!said.includes("--origin"), "and there is no --origin flag left to pass: " + said);
+/**
+ * THE CLI'S OWN ARGUMENT HANDLING: THE VERB IS ARGUMENT 0, AND EVERY REFUSAL NAMES THE ARGUMENT IT READ.
+ *
+ * This replaces a test that spawned `not-a-verb`, asserted the exit code was 1 and that the usage line
+ * mentioned `ACCOUNT_ORIGIN` - and passed. `Deno.args` does not carry the script name, and the CLI read its
+ * verb from argument 1, so `deno run -A loomd/account.ts`, `... not-a-verb` and `... login --name box` (the
+ * spelling `account.ts`'s own header documents) printed the SAME error, byte for byte: that test asserted the
+ * prefix all three shared and could not tell them apart. (Personal library,
+ * `a-refusal-test-cannot-name-its-branch`.)
+ *
+ * SO EACH CASE HERE IS A DIFFERENT SENTENCE, and the assertion IS the distinction. The three faults are "no
+ * verb", "a word that is not a verb", and "the verb was at the wrong index" - and the fourth case is the
+ * documented spelling, which must get PAST the parser and be refused by the `login` branch's OWN rule (the
+ * six digits are terminal-only). That last one is the case that fails if the parser is reverted: the usage
+ * line contains no such sentence.
+ *
+ * MUTANT: put the hole back (`const [, sub, ...rest] = Deno.args`) and the documented spelling prints the
+ * usage line instead - `documented` loses "terminal" and gains "usage:", and the four no longer differ.
+ */
+Deno.test("account: the CLI's verb is argument 0, and every refusal names the argument it read", async () => {
+  const repo = new URL("..", import.meta.url).pathname;
+  /**
+   * ONE RUN OF THE COMMAND, with a scratch HOME and a loopback origin nothing dials. Every case below is
+   * refused before the first request: the login branch's terminal rule is what a piped stdout hits first, and
+   * `login` is the only case that reaches it.
+   */
+  const asked = async (args: string[], home: string) => {
+    const run = await new Deno.Command(Deno.execPath(), {
+      args: ["run", "-A", "loomd/account.ts", ...args],
+      cwd: repo,
+      stdout: "piped",
+      stderr: "piped",
+      // A SCRATCH HOME, and pinned by `childEnv` so this child can never reach the machine's credential.
+      env: childEnv({ HOME: home, ACCOUNT_ORIGIN: "http://127.0.0.1:9999" }),
+    }).output();
+    return {
+      code: run.code,
+      said: new TextDecoder().decode(run.stderr) + new TextDecoder().decode(run.stdout),
+    };
+  };
+  await withHome(async (home) => {
+    const cases = [
+      { what: "no verb at all", run: await asked([], home) },
+      { what: "a word that is not a verb", run: await asked(["not-a-verb"], home) },
+      {
+        what: "the spelling the header documents",
+        run: await asked(["login", "--name", "box"], home),
+      },
+      { what: "the placeholder the off-by-one taught", run: await asked(["x", "login"], home) },
+    ];
+    const said = cases.map((c) => c.run.said);
+    // 1. FOUR RUNS, FOUR SENTENCES, one from each branch - asserted as a DISTINCTION, not as a shared prefix.
+    assertEquals(
+      new Set(said).size,
+      cases.length,
+      "each refusal names its own branch:\n" +
+        cases.map((c) => "  " + c.what + " -> " + c.run.said.split("\n")[0]).join("\n"),
+    );
+    for (const c of cases) assertEquals(c.run.code, 1, c.what + " is refused: " + c.run.said);
+    // 2. EVERY REFUSAL SAYS WHICH ARGUMENT IT READ - the sentence this defect was missing, case by case.
+    assertStringIncludes(said[0], "argument 0", "no verb: " + said[0]);
+    assertStringIncludes(said[1], "not-a-verb", "the word it refused, named: " + said[1]);
+    assertStringIncludes(said[1], "argument 0", "and where it read it: " + said[1]);
+    assertStringIncludes(
+      said[3],
+      "argument 1",
+      "the placeholder case names argument 1: " + said[3],
+    );
+    // 3. THE DOCUMENTED SPELLING REACHES ITS BRANCH: the refusal is the login branch's own rule about the six
+    //    digits, so the verb was read - and read from argument 0, which is the whole fix.
+    assertStringIncludes(
+      said[2],
+      "terminal",
+      "the documented spelling reached `login`: " + said[2],
+    );
+    assertFalse(said[2].includes("usage:"), "and the parser did not refuse it: " + said[2]);
+    // 4. THE TWO ASSERTIONS THE REPLACED TEST WAS ABOUT, kept on the case it used: the usage names the
+    //    variable that decides the stack, and there is no --origin flag left to pass.
+    assertStringIncludes(
+      said[1],
+      "ACCOUNT_ORIGIN",
+      "the usage names the stack's variable: " + said[1],
+    );
+    assert(!said[1].includes("--origin"), "and there is no --origin flag left to pass: " + said[1]);
+  });
 });
 
 /**
