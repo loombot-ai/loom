@@ -742,6 +742,30 @@ Deno.test("prompt: every bound verb is NAMED, since help() needs a name to look 
   }
 });
 
+// THE TOOL LINE ITSELF, not the verb list: `repl_run`'s own description is what an agent reads while it is
+// CHOOSING the tool, and it is the surface the acceptance criterion of t20261019-055831-dbf5 names. It used
+// to say `await search(query, { in })` — no shell, ranked, line numbers and totals — which named neither
+// what search can be POINTED AT nor where its edge is, and the capability that cost the most was the one it
+// never mentioned: one session ran 44 shell `grep -n PATTERN <one file>` and pointed search at a single file
+// ZERO times. So the four things it takes and the four jobs that are NOT its are both pinned here.
+// MUTANT: take "ONE FILE" out of the tool line in agent.ts:174 and this is red.
+Deno.test("prompt: the repl_run tool line names what search can be pointed at, and the boundary", () => {
+  const line = toolSchemas().find((s) => s.name === "repl_run")!.description;
+  for (
+    const what of ["a literal string across a tree", "ONE FILE", "an array of words", "a RegExp"]
+  ) {
+    assertStringIncludes(line, what, "the tool line must name " + what);
+  }
+  for (const theirs of ["A pipe", "git history", "a repl log", "another checkout"]) {
+    assertStringIncludes(line, theirs, "and must say " + theirs + " is not the file's business");
+  }
+  assertStringIncludes(
+    line,
+    "SHELL",
+    "with the owner named: 'go and use the shell' is the whole point",
+  );
+});
+
 Deno.test("prompt: a spec's `note` renders beside its signature — read carries one, no other verb does", async () => {
   // The one fact about `read` that must be seen before the call: its lines come back NUMBERED, and
   // written back with `Deno.writeTextFile` they clobber the file (4 cases in ~1,000 reads). Its
