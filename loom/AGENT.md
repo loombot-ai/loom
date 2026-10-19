@@ -194,6 +194,12 @@ afterwards. No test file calls `Deno.chdir` any more.
   file and reports the range - silent corruption. `oneString()` (`repl/js/fileverbs.ts:385`) is the wall, and
   `help` is the side that is true: the prompt's "an ARRAY of lines joined" is about building a payload, not
   about this argument.
+- **A throw in the middle of a repl body means the VALUE never left, not that nothing was WRITTEN.** The
+  sentence the prompt gives (`worker/system_prompt.ts`) is about the return value; a second write in the
+  same body can have landed before the error. So read the file - or `grep -c` a marker and assert the COUNT
+  is 0 - before re-running a write: a guard written from memory (`s.includes('the other direction')`)
+  misses the spelling that is actually in the file, and the passage goes in twice. Take anchors from the
+  file, never by hand.
 - **`loadTools`'s report is CAPPED** (`START_REPORT_MAX` 4000, `START_REPORT_TAIL` 700 held back): one
   verbose export pushes another off the tail, and which one cannot be read off the source. Count before
   adding prose to a spec, and let the module's `SKILL.md` name `help(tools.<ns>.<export>)` for the rest.
@@ -234,6 +240,11 @@ afterwards. No test file calls `Deno.chdir` any more.
   (`repl/sendable.ts` `PLAIN_TEXT_FORMATS` + `blockKind` is the one home for that rule), and a document
   joining an OpenAI-compatible request is STATED in the message text, not sent. `quarantine.ts` repairs a
   block already in a history - a backstop, never a licence.
+- **A sub-agent's provider is `name:MODEL`, never the config name alone** - the bare name is refused with
+  `bad provider: <name> — no model after '<name>:'`, because `factory.ts` `registryEntry` reads the
+  PROCESS-WIDE registry that `--provider` fills from `~/.loom/config.json`. A run's own `handoff.log` line
+  `on <name>:<model>@<url>` is how you see which provider it actually got. Pass it EXPLICITLY: what a child
+  inherits is the PARENT's provider, which may not be the one you meant.
 - **A provider refusal that names no field is unlocatable** unless the adapter parses the part TYPES out of
   the sentence: `openai.ts` `openAIRejection` gained `unlistedPart` for SiliconFlow's "Only text and
   image_url are supported", which otherwise poisons a conversation unrecoverably (the block re-sends on
@@ -315,9 +326,16 @@ suite, after a change of this kind:
   instead (`worker/worker.ts:214` is the idiom in this tree). Sweeping it on 2026-10-19 found 80 distinct
   absent paths across 1,755 cited sites, and most had MOVED into the sibling repo `loom-hq` - which is why
   a citation should say which tree it means (`loom-hq/apps/loom-relay/build.ts`).
-  **An agent's repl is ONE process with one environment** and `deno test --parallel` gives each test FILE its
-  own isolate but not its own env, cwd, pid or filesystem - see `tests/AGENT.md` for that half and for the
-  waiting rules. Two files that save and restore an env var in a `finally` are not synchronised.
+  - **An assertion about an ORDER must be an EVENT, not a window.** `shutdown.ts` `PhaseOpts.announce`
+    prints one line the moment a phase OPENS (`PHASE_FLOOR_MS` 50 decides whether a live phase is named at
+    all), and the test then asserts a SEQUENCE: the boundary line, the record as it stood when that line was
+    printed, and a probe timer armed by the line itself. The same file went from 3-of-8 red unloaded and
+    20-of-20 red under four busy loops to 35/35 green at the same ~2 s a run. Look for the SECOND timing
+    dependency in the same block - a final-line regex pinned an exact phase list and silently required a
+    second phase to stay under the floor.
+    **An agent's repl is ONE process with one environment** and `deno test --parallel` gives each test FILE its
+    own isolate but not its own env, cwd, pid or filesystem - see `tests/AGENT.md` for that half and for the
+    waiting rules. Two files that save and restore an env var in a `finally` are not synchronised.
 
 ## The person's half: `shown/`, an app's environment, and the viewer vs the board
 
