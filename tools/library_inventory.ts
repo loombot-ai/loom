@@ -1,4 +1,6 @@
 import { ENTRY_FILES } from "../loom/entry_files.ts";
+import { frontMatter } from "../loom/front_matter.ts";
+import { listEntries } from "../loom/library.ts";
 /**
  * THE LIBRARY INVENTORY — which entries in the PERSONAL library are about THIS repo, and how a reader can
  * tell that the answer is not a guess.
@@ -31,7 +33,30 @@ import { ENTRY_FILES } from "../loom/entry_files.ts";
  * the residue must have a LEDGER row, and a row whose quote no longer appears in the entry is STALE. The
  * command exits 1 on either, which is what makes this a thing to re-run rather than a report somebody once
  * read. An entry that names nothing of the repo's is not evidence of anything — it is a question, and the
- * answer is one line here.
+
+ *
+ * THE TABLE IS A CANDIDATE LIST, NEVER THE COUNT (measured across four areas of the move; card
+ * t20261019-115959-9a51). THREE separate ways the areas below have been wrong in one night, and what each
+ * one is now:
+ *
+ *   DEPTH — an entry is a folder holding an entry file, at the ROOT or inside a folder that holds one of
+ *   its own (a CATEGORY, which is the shape a filed area takes: `~/.loom/library/loomd/` holds its own
+ *   SKILL.md and 43 entries that a one-level read could not see AT ALL). Each entry is named by its path
+ *   under the root (`loomd/loomd-panel-notices`), so nothing that was already counted moved.
+ *   THE HOME IS THE ENTRY'S OWN CITATION — an entry's area is the first path it cites, its front matter
+ *   first and then its text, WHETHER OR NOT THIS REPO STILL HAS THAT PATH. It used to be the first path
+ *   that still EXISTS, which let a DELETED file move an entry to another area without a word: the fixtures
+ *   area went 9 -> 8 in one night when a commit deleted two fixture files and took two entries' first path
+ *   token with them. A citation the repo no longer has is COUNTED and PRINTED, and it is never a verdict.
+ *   NOTHING IS DROPPED WITHOUT SAYING SO — every area is printed, and a limit that ever drops rows must say
+ *   how many rows and how many entries it dropped. A truncated list a reader believes is worse than no list.
+ *
+ * AND THE NUMBER SAYS WHICH SENTENCE IT IS. `inventory()` filtered on `home` is "N entries whose own first
+ * cited path is under tools/"; the plan's `tools` category, and "entries that name a file tools/ still
+ * has", are counts of two other things, and the report prints the sentence per area rather than leaving a
+ * reader to guess which one it got. A number that LEAVES this output — a card, a recipe, a plan — must
+ * carry the DATE it was taken: the count moves when an entry's text moves, and it moved three times in one
+ * night. * answer is one line here.
  */
 
 export const SOURCE_EXT = new Set([
@@ -64,7 +89,19 @@ export interface Hit {
 }
 
 export interface Entry {
+  /** The folder's path under the library root: `loomd/loomd-panel-notices`, or `browser-for-online-tasks`. */
   name: string;
+  /** The folder's own name — what somebody who went looking BY FOLDER would have typed. */
+  folder: string;
+  /**
+   * THE NAME EACH FILE OF THIS ENTRY IS LISTED UNDER: its front-matter `name:`, or "" when it declares
+   * none. Per FILE, because one folder's two files can be listed under two different names —
+   * `loomd/loomd-panel-notices` holds a SKILL.md that is listed as
+   * `driving-a-loomd-panel-verb-in-the-safari-rig` and a MEMORY.md that is listed as
+   * `loomd-panel-notices` — and a person acting on the wrong one is confidently wrong (measured
+   * 2026-10-19: an agent concluded from the FOLDER's name that the entry did not exist).
+   */
+  listed: { file: string; name: string }[];
   /** Which entry files the folder holds, in the order read. */
   files: string[];
   /** The entry's own text, so a ledger row's quote can be CHECKED against it. */
@@ -72,11 +109,23 @@ export interface Entry {
   paths: Hit[];
   basenames: Hit[];
   names: Hit[];
+  /** Every path-shaped citation, IN TEXT ORDER, whether or not this repo still has it. */
+  cited: Hit[];
+  /** The citations above this repo no longer has (`how: "gone"`): reported, never a verdict. */
+  gone: Hit[];
   /** The verdict, and the line that supports it. */
   verdict: Verdict;
   why: string;
-  /** Where in the repo it belongs, for the move: `loomd/`, `relay/peer/`, or the basename's own folder. */
+  /** Where in the repo it belongs: the area of the first citation, or the basename's own folder. */
   home: string;
+  /** The sentence `home` is: `its own front matter`, `its own text`, `the folder of panel.js`, or "". */
+  homeFrom: string;
+  /** Did the citation the home came from name a path this repo no longer has? */
+  homeGone: boolean;
+  /** The citation the home came from, `token (file:line)`, so a reader can go and check the area. */
+  homeAt: string;
+  /** Does `listEntries` — the listing a prompt is built from — reach this entry? A filed one, it does not. */
+  readByLoader: boolean;
 }
 
 /**
@@ -161,11 +210,41 @@ export function homeOf(token: string): string {
   return parts.slice(0, depth).join("/") + "/";
 }
 /** The evidence in ONE entry file's text. */
+/** Does this token READ as a path of this repo — one of its areas, then a file or a directory?
+ *  `relay/peer/main.ts` and `tests/fixtures/` are citations; a bare `in/out`, a `s*inherit/` fragment or a
+ *  three-word slug is not, which is what keeps the dead-citation count out of the prose. */
+function isCitation(clean: string): boolean {
+  const parts = clean.replace(/\/+$/, "").split("/");
+  if (parts.length < 2 || !WIDE.includes(parts[0])) return false;
+  return clean.includes("*") || clean.endsWith("/") || parts[parts.length - 1].includes(".");
+}
+
+/**
+ * The evidence in ONE entry file's text. FIVE lists, and the difference between two of them is the point:
+ * `paths` is a VERDICT (the entry names a file this repo has, or a glob whose directory it has), while
+ * `cited` is what the entry NAMES, in text order, live or dead. The home is taken from `cited` — its front
+ * matter first — so a deleted file cannot move an entry to another area, and `gone` is the difference
+ * between the two: printed, and never a reason to call an entry a `path` one.
+ */
 function hitsIn(rel: string, text: string, idx: Awaited<ReturnType<typeof repoIndex>>) {
   const paths: Hit[] = [];
   const basenames: Hit[] = [];
   const names: Hit[] = [];
+  const cited: Hit[] = [];
+  const front: Hit[] = [];
   const lines = text.split("\n");
+  // WHERE THE FRONT MATTER ENDS. An entry's opening is what it says it is about; a token eight paragraphs
+  // down is a weaker statement of the same thing — the plan already reads it that way, and this is the
+  // same rule applied to an area.
+  let frontEnd = -1;
+  if (lines[0] === "---") {
+    for (let i = 1; i < lines.length; i++) {
+      if (lines[i] === "---") {
+        frontEnd = i;
+        break;
+      }
+    }
+  }
   for (let i = 0; i < lines.length; i++) {
     const at = rel + ":" + (i + 1);
     const line = lines[i].trim().slice(0, 130);
@@ -178,16 +257,30 @@ function hitsIn(rel: string, text: string, idx: Awaited<ReturnType<typeof repoIn
       if (raw.includes("/")) {
         const clean = raw.replace(/^[^A-Za-z0-9_.]+/, "").replace(/[^A-Za-z0-9_\/\*-]+$/, "");
         if (clean.startsWith("~/") || clean.startsWith("/")) continue;
+        // A CITATION IS RECORDED WHETHER OR NOT THE REPO HAS IT: that is the whole of defect (ii).
+        const see = (hit: Hit) => {
+          cited.push(hit);
+          if (frontEnd >= 0 && i <= frontEnd) front.push(hit);
+        };
         if (clean.includes("*")) {
           // A GLOB is checked by its DIRECTORY, not by a prefix: `s*inherit/` once matched every file
           // starting with `s` and put a stylesheet entry in the list for nothing.
           const slash = clean.lastIndexOf("/", clean.indexOf("*") - 1);
           const dir = slash > 0 ? clean.slice(0, slash) : "";
           if (dir && idx.dirs.has(dir)) {
-            paths.push({ token: clean, at, line, how: "glob in " + dir });
+            const hit = { token: clean, at, line, how: "glob in " + dir };
+            paths.push(hit);
+            see(hit);
+          } else if (isCitation(clean)) {
+            see({ token: clean, at, line, how: "gone: no " + (dir || clean) + "/ in the repo" });
           }
         } else if (idx.files.has(clean.replace(/\/$/, ""))) {
-          paths.push({ token: clean, at, line, how: "file exists" });
+          const hit = { token: clean, at, line, how: "file exists" };
+          paths.push(hit);
+          see(hit);
+        } else if (isCitation(clean)) {
+          const bare = clean.replace(/\/$/, "");
+          see({ token: clean, at, line, how: idx.dirs.has(bare) ? "directory exists" : "gone" });
         }
       } else {
         const base = raw.replace(/[^A-Za-z0-9_.-]+$/, "");
@@ -197,7 +290,7 @@ function hitsIn(rel: string, text: string, idx: Awaited<ReturnType<typeof repoIn
       }
     }
   }
-  return { paths, basenames, names };
+  return { paths, basenames, names, cited, front };
 }
 
 export interface Inventory {
@@ -208,32 +301,54 @@ export interface Inventory {
   notEntries: string[];
 }
 
+/** The entry files a folder holds, read. Empty means the folder is not an entry — and, as `listEntries`
+ *  says of the same tree, is not descended into: a category is reached through its own entry file. */
+async function entryFilesIn(dir: string): Promise<{ name: string; text: string }[]> {
+  const files: { name: string; text: string }[] = [];
+  for (const f of ENTRY_FILES) {
+    try {
+      files.push({ name: f, text: await Deno.readTextFile(dir + "/" + f) });
+    } catch { /* not this name */ }
+  }
+  return files;
+}
+
+/** Where a file of this repo lives, for an entry that only names the file: `loomd/web.ts` -> `loomd/`.
+ *  A file AT THE REPO ROOT is "(repo root)" and not "/": seven entries reported "/", no area matched it,
+ *  and so those entries were in no area at all with nothing saying so. */
+function homeOfFileInRepo(rel: string): string {
+  const slash = rel.lastIndexOf("/");
+  return slash > 0 ? rel.slice(0, slash) + "/" : "(repo root)";
+}
+
 export async function inventory(library: string, repo: string): Promise<Inventory> {
   const idx = await repoIndex(repo);
   const entries: Entry[] = [];
   const notEntries: string[] = [];
-  for await (const e of Deno.readDir(library)) {
-    if (!e.isDirectory) continue;
-    const files: { name: string; text: string }[] = [];
-    for (const f of ENTRY_FILES) {
-      try {
-        files.push({ name: f, text: await Deno.readTextFile(library + "/" + e.name + "/" + f) });
-      } catch { /* not this name */ }
-    }
-    if (!files.length) {
-      notEntries.push(e.name);
-      continue;
-    }
+  const root = library.replace(/\/+$/, "");
+  // WHAT THE LOADER READS, ASKED OF THE LOADER. `listEntries` is the listing a prompt is built from (one
+  // level, one line per entry FILE), so "is it read by the loader?" is answered by CALLING it rather than
+  // by a second opinion about depth kept here.
+  const loader = new Set(listEntries(root).map((e) => e.path));
+  const build = (name: string, folder: string, files: { name: string; text: string }[]): Entry => {
     const paths: Hit[] = [];
     const basenames: Hit[] = [];
     const names: Hit[] = [];
+    const cited: Hit[] = [];
+    const front: Hit[] = [];
+    const listed: { file: string; name: string }[] = [];
     for (const f of files) {
       const h = hitsIn(f.name, f.text, idx);
       paths.push(...h.paths);
       basenames.push(...h.basenames);
       names.push(...h.names);
+      cited.push(...h.cited);
+      if (!front.length) front.push(...h.front);
+      // THE READER, NOT A SECOND READER: `frontMatter` is the one every caller in loom shares, and a
+      // hand-rolled `name:` scrape here is how two callers of one file come to disagree about it.
+      listed.push({ file: f.name, name: frontMatter(f.text)?.name ?? "" });
     }
-    const row = LEDGER[e.name];
+    const row = LEDGER[name];
     const verdict: Entry["verdict"] = paths.length
       ? "path"
       : basenames.length
@@ -244,31 +359,67 @@ export async function inventory(library: string, repo: string): Promise<Inventor
       ? row.verdict
       : "unjudged";
     let why = "";
-    let home = "";
     if (paths.length) {
       why = paths[0].token + " (" + paths[0].at + ') -> "' + paths[0].line + '"';
-      home = homeOf(paths[0].token);
     } else if (basenames.length) {
       why = basenames[0].token + " (" + basenames[0].at + " -> " + basenames[0].how + ') -> "' +
         basenames[0].line + '"';
-      home = basenames[0].how.split(", ")[0].split("/").slice(0, -1).join("/") + "/";
     } else if (names.length) {
       why = "`" + names[0].token + "` (" + names[0].at + " — " + names[0].how + ') -> "' +
         names[0].line + '"';
     } else if (row) {
       why = row.why + '  ["' + row.quote + '"]';
     }
-    entries.push({
-      name: e.name,
+    // THE HOME, AND WHAT IT IS NOT: the entry's own first citation, its front matter first, gone or not.
+    // The verdict above is untouched by this — a citation the repo no longer has is not evidence that the
+    // entry names this repo, and it is not allowed to become one.
+    const byHome = front[0] ?? cited[0];
+    const home = byHome
+      ? homeOf(byHome.token)
+      : basenames.length
+      ? homeOfFileInRepo(basenames[0].how.split(", ")[0])
+      : "";
+    const homeFrom = !home
+      ? ""
+      : byHome
+      ? (front.length ? "its own front matter" : "its own text")
+      : "the folder of " + basenames[0].token;
+    return {
+      name,
+      folder,
+      listed,
       files: files.map((f) => f.name),
       text: files.map((f) => f.text).join("\n"),
       paths,
       basenames,
       names,
+      cited,
+      gone: cited.filter((c) => c.how === "gone"),
       verdict: verdict as Entry["verdict"],
       why,
       home,
-    });
+      homeFrom,
+      homeGone: byHome !== undefined && byHome.how === "gone",
+      homeAt: byHome ? byHome.token + " (" + byHome.at + ")" : "",
+      readByLoader: files.some((f) => loader.has(root + "/" + name + "/" + f.name)),
+    };
+  };
+  for await (const e of Deno.readDir(root)) {
+    if (!e.isDirectory) continue;
+    const mine = await entryFilesIn(root + "/" + e.name);
+    if (!mine.length) {
+      notEntries.push(e.name);
+      continue;
+    }
+    entries.push(build(e.name, e.name, mine));
+    // A CATEGORY: a folder that holds its own entry file AND holds entry folders of its own — the shape a
+    // FILED AREA takes. Its members are named by their PATH under the root, so a filed entry's name cannot
+    // collide with a root entry's, and a ledger row always names exactly one folder.
+    for await (const c of Deno.readDir(root + "/" + e.name)) {
+      if (!c.isDirectory) continue;
+      const member = await entryFilesIn(root + "/" + e.name + "/" + c.name);
+      if (member.length) entries.push(build(e.name + "/" + c.name, c.name, member));
+    }
   }
   entries.sort((a, b) => a.name.localeCompare(b.name));
   return { library, repo, entries, notEntries };
@@ -282,7 +433,13 @@ export async function inventory(library: string, repo: string): Promise<Inventor
  * another repo of Xiaohu's, a third-party tool, a general technique, or the agent's own workflow).
  *
  * A row here is not a downgrade: these entries are the ones a file-path scan CANNOT see, which is exactly
- * why they are the expensive half of the inventory.
+
+ *
+ * A QUOTE IS A PIN, AND IT IS THE PART OF A ROW ANOTHER FILE'S EDIT CAN BREAK SILENTLY. The entry file's
+ * front matter is re-quoted whenever `tools/entry_front_matter.ts --fix` repairs a `description` — measured
+ * 2026-10-19, that fix turned `("x")` into `(\"x\")` and the row quoting it went STALE for that alone — and
+ * a rewritten entry moves out from under its quote the same way. So quote the stable half of a line, and
+ * read a STALE row as "the entry moved under this row", not as a bug in one of the two files. * why they are the expensive half of the inventory.
  */
 export interface Row {
   verdict: "in" | "out";
@@ -317,6 +474,12 @@ export const LEDGER: Record<string, Row> = {
     quote:
       "Read when curl or Deno fetch says 'Could not resolve host' or 'fetch failed' for a domain that is plainly live - and before reading curl's 000 as a 404.",
   },
+  "a-mitigation-covers-the-careless-form": {
+    verdict: "in",
+    why:
+      "this repo's OWN `edit` verb — the fix that rendered `await` in the signature covered the careless form and left the careful one (`await Promise.all([edit(...), edit(...)])`) losing 20 of 20 edits on the shipped code, both calls reporting a line number. It names the verb and no path, which is why the scan above cannot see it.",
+    quote: "**That fix covered the careless form and not the careful one.** The careful form is",
+  },
   "a-navigation-is-proved-by-document-age": {
     verdict: "out",
     why: "a DOM technique for proving a navigation in a test.",
@@ -334,6 +497,13 @@ export const LEDGER: Record<string, Row> = {
     why: "a general lesson about instrumenting an intermittent fault.",
     quote:
       "Read before instrumenting an intermittent fault - especially one where a value has two shapes, or a later writer overwrites an earlier one. What the obvious fie",
+  },
+  "a-resealed-credential-can-be-byte-identical": {
+    verdict: "out",
+    why:
+      "the account service's sliding device sessions (`readDeviceSession`, `DEVICE_SESSION_MS`): re-sealing the same account's session inside one millisecond returns the same bytes, so the assertion holds alone and fails in a full run. Nothing in this repo mints or seals a session.",
+    quote:
+      "over `{v, kind, sub, user, exp}`. **Nothing in it is random.** So a service that re-seals a session",
   },
   "a-route-with-no-caller": {
     verdict: "out",
@@ -415,6 +585,13 @@ export const LEDGER: Record<string, Row> = {
     quote:
       "Read before PARSING deno fmt --check / deno lint output with grep - deno colorizes even when the output is piped, so a grep for a line it prints can match nothi",
   },
+  "deno-pipeto-needs-the-files-writable": {
+    verdict: "out",
+    why:
+      'a Deno 2.x runtime fact, measured while capturing a spawned loom: `pipeTo(fsFile)` throws where `pipeTo(fsFile.writable)` works, and behind a `catch` it leaves a 0-byte file that reads as "the child said nothing". The runtime is the subject; the capture was the occasion.',
+    quote:
+      "`Deno.FsFile` is a `Reader`/`Writer` and exposes `readable` / `writable` as streams; it is NOT itself a",
+  },
   "denos-websocket-client-headers": {
     verdict: "out",
     why: "the Deno runtime's own WebSocket client.",
@@ -483,6 +660,19 @@ export const LEDGER: Record<string, Row> = {
     quote:
       "Read before running anything on a REAL Linux from this Mac - a release artifact, an install script, a container-only tool - the colima recipe that works here, t",
   },
+  "loom-dev-vars-two-stacks": {
+    verdict: "out",
+    why:
+      "`~/.loom.dev.vars` and the two loom-hq deployments it is symlinked into (`apps/loom-account/.dev.vars`, `apps/loom-relay/.dev.vars`), every key proved against https://loombot.ai. Written by card e15d; its only thread into this repo is the relay's own verifier.",
+    quote:
+      "`~/.loom.dev.vars` (mode 600, in `$HOME`, outside every repo) is the single store; `apps/loom-account/.dev.vars`",
+  },
+  "loom-hq-a-devices-column-has-three-mirrors": {
+    verdict: "out",
+    why:
+      "loom-hq's `devices` column and its three mirrors — the statement in loom-hq's `src/db.ts`, the stub in its `tests/harness.ts` that performs the write BY INDEX, and ~16 inline row literals across five of its test files. None of the three is a file of this repo's.",
+    quote: "# A column on `devices` has three other places to move, and two of them are positional",
+  },
   "loom-hq-shared-checkout-branch-flips": {
     verdict: "out",
     why: "another repo of Xiaohu's: loom-hq's shared checkout.",
@@ -512,6 +702,13 @@ export const LEDGER: Record<string, Row> = {
     why: "a code-comment convention for all of Xiaohu's repos, not a fact about this one.",
     quote:
       "Read before writing or deleting a comment or a test in Xiaohu's repos - his rule (2026-10-05): delete outright and leave NO tombstone; every line must be clean ",
+  },
+  "one-origin-proxy-in-front-of-wrangler-dev": {
+    verdict: "out",
+    why:
+      "loom-hq's dev stack — `apps/loom-relay/tools/dev_stack.ts`, which puts its two wrangler-dev Workers on one port — and the Deno fact measured there: `fetch` drops the `host` header you set, so the upstream builds its redirects from its own port. This repo's `relay/AGENT.md` files that dev stack in loom-hq, and there is no `dev_stack` and no `relay/worker/` here any more.",
+    quote:
+      'Read before building or trusting a local "one origin" reverse proxy in front of wrangler dev',
   },
   "one-value-many-readers-not-the-same-shape": {
     verdict: "in",
@@ -549,8 +746,7 @@ export const LEDGER: Record<string, Row> = {
   "safaridriver-held-by-a-stale-session": {
     verdict: "out",
     why: "Safari's driver on this machine, held by a session that was never quit.",
-    quote:
-      'Read BEFORE creating a WebDriver session in Safari on this machine ("session not created: The Safari instance is already paired with another WebDriver session")',
+    quote: "Read BEFORE creating a WebDriver session in Safari on this machine",
   },
   "sessionstorage-is-per-origin-so-the-lease-is-too": {
     verdict: "in",
@@ -644,8 +840,10 @@ export const LEDGER: Record<string, Row> = {
 export interface Result {
   inv: Inventory;
   counts: Record<string, number>;
-  /** The repo areas the `path` entries name, most first — where the entries belong, for the move. */
+  /** Every area a home names, most first — ALL of them, never a slice: a candidate list, not a count. */
   areas: [string, number][];
+  /** The areas as PREFIXES: `tools/` with every area under it, and the total they add up to. */
+  prefixes: [string, number, [string, number][]][];
   stale: string[];
   unjudged: string[];
 }
@@ -659,6 +857,19 @@ export async function run(library: string, repo: string): Promise<Result> {
     if (!e.home) continue;
     areas.set(e.home, (areas.get(e.home) ?? 0) + 1);
   }
+  const sorted: [string, number][] = [...areas].sort((a, b) =>
+    b[1] - a[1] || a[0].localeCompare(b[0])
+  );
+  // THE SAME NUMBERS AS SENTENCES. "32 entries whose home is under tools/" is the count an area's own
+  // readers mean, and it is NOT the row `tools/` above it: that one holds the entries whose first cited
+  // path is in tools/ ITSELF, and a reader who takes a row for an area's count is short by every sub-area.
+  const prefixes: [string, number, [string, number][]][] = [];
+  for (const w of WIDE) {
+    const under = sorted.filter(([a]) => a.startsWith(w + "/"));
+    if (!under.length) continue;
+    prefixes.push([w + "/", under.reduce((n, [, c]) => n + c, 0), under]);
+  }
+  prefixes.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const stale: string[] = [];
   const byName = new Map(inv.entries.map((e) => [e.name, e]));
   for (const [name, row] of Object.entries(LEDGER)) {
@@ -683,7 +894,8 @@ export async function run(library: string, repo: string): Promise<Result> {
   return {
     inv,
     counts,
-    areas: [...areas].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
+    areas: sorted,
+    prefixes,
     stale,
     unjudged,
   };
@@ -710,10 +922,24 @@ const MEANS: Record<Entry["verdict"], string> = {
 export function report(res: Result, opts: { list?: boolean } = {}): string {
   const { inv, counts } = res;
   const out: string[] = [];
-  out.push("LIBRARY INVENTORY over " + inv.library);
+  const filed = inv.entries.filter((e) => !e.readByLoader);
+  const renamed = inv.entries.filter((e) =>
+    e.listed.some((l) => l.name !== "" && l.name !== e.folder)
+  );
+  const gone = inv.entries.filter((e) => e.gone.length);
+  const withHome = inv.entries.filter((e) => e.home).length;
+  const categories = inv.entries.filter((e) =>
+    !e.name.includes("/") && inv.entries.some((c) => c.name.startsWith(e.name + "/"))
+  );
+  out.push(
+    "LIBRARY INVENTORY over " + inv.library + "   (taken " + new Date().toISOString().slice(0, 10) +
+      ")",
+  );
   out.push("  against the repo at " + inv.repo);
   out.push(
-    "  " + inv.entries.length + " entries (a folder holding SKILL.md or MEMORY.md)" +
+    "  " + inv.entries.length +
+      " entries (a folder holding SKILL.md, MEMORY.md or AGENT.md — at the root, or inside a folder " +
+      "that holds one of its own)" +
       (inv.notEntries.length
         ? ", " + inv.notEntries.length + " folder(s) that are not entries"
         : ""),
@@ -729,9 +955,71 @@ export function report(res: Result, opts: { list?: boolean } = {}): string {
       Math.round((about / inv.entries.length) * 100) +
       "%), by the definition in this file's header.",
   );
-  out.push("", "WHERE THEY BELONG, for the move — the `path` entries by the area they name:");
-  for (const [area, n] of res.areas.slice(0, 20)) {
-    out.push("  " + String(n).padStart(4) + "  " + area);
+  out.push(
+    "",
+    "WHERE THEY BELONG, for the move — A CANDIDATE LIST, NEVER THE COUNT.",
+    '  Every number below is the sentence "N entries whose OWN FIRST CITED PATH is under <area>" — the',
+    "  entry's front matter first, then its text — whether or not this repo still has that path, so a",
+    "  DELETED file cannot move an entry out of its area. It is NOT the plan's category of the same name,",
+    '  and NOT "entries that name a file the area still has".',
+    "  " + gone.length + " of the " + withHome +
+      " homes rest on a path that is GONE today: each of those says so in `--list`, with the" +
+      " citation it came from.",
+  );
+  out.push(
+    "  " + res.areas.length + " areas, and all of them are printed (this list is never cut):",
+  );
+  for (const [area, n] of res.areas) out.push("  " + String(n).padStart(4) + "  " + area);
+  out.push(
+    "",
+    "  THE SAME NUMBERS AS SENTENCES, by prefix — the count an area's own readers mean, and it is BIGGER",
+    "  than the row of the same name above it, because the sub-areas are inside it:",
+  );
+  for (const [prefix, total, under] of res.prefixes) {
+    out.push(
+      "  " + prefix.padEnd(9) + String(total).padStart(4) + "   entries whose home is under " +
+        prefix +
+        "  (" + under.map(([a, n]) => n + " " + a).join(", ") + ")",
+    );
+  }
+  out.push(
+    "",
+    "FILED ENTRIES — inside a folder rather than at the library root: " + filed.length + " of " +
+      inv.entries.length,
+  );
+  if (filed.length) {
+    const reached = filed.filter((e) => e.readByLoader).length;
+    out.push(
+      "  The listing a prompt is built from is `listEntries`: ONE level, one line per entry FILE. It",
+      "  reaches " + reached + " of these " + filed.length +
+        ", so a filed entry is found by `search` over the root, or by `read(<root>/<path>/<file>)`.",
+    );
+    for (const c of categories) {
+      const members = inv.entries.filter((e) => e.name.startsWith(c.name + "/")).length;
+      out.push(
+        "  A CATEGORY — a folder that is both an entry and an area: `" + c.name + "/` (" + members +
+          " entries inside, each named `<folder>/<entry>` in this report)",
+      );
+    }
+  }
+  if (renamed.length) {
+    out.push(
+      "",
+      "WHAT IT IS LISTED AS — " + renamed.length +
+        " entries whose front matter lists them under a name",
+      "  that is not their folder's. Neither name is wrong, and the two are not interchangeable: the FOLDER",
+      "  is where to open it, the NAME is what a search and a listing call it, and one folder's two files",
+      "  can be listed under two different names.",
+    );
+    for (const e of renamed) {
+      out.push("      " + e.name + "   (folder `" + e.folder + "`)");
+      for (const l of e.listed) {
+        out.push(
+          "          " + l.file.padEnd(10) + " is listed as `" + (l.name || e.folder) + "`" +
+            (l.name !== "" && l.name !== e.folder ? "   <- NOT the folder's name" : ""),
+        );
+      }
+    }
   }
   out.push("", "THE READ HALF (" + (counts["in"] ?? 0) + " in, " + (counts.out ?? 0) + " out):");
   for (const e of inv.entries) {
@@ -743,9 +1031,20 @@ export function report(res: Result, opts: { list?: boolean } = {}): string {
     );
   }
   if (opts.list) {
-    out.push("", "EVERY ENTRY, with the line that puts it in the list:");
+    out.push(
+      "",
+      "EVERY ENTRY, with the area its own first cited path names, and the line that puts it in the list:",
+    );
     for (const e of inv.entries) {
-      out.push("  " + LETTER[e.verdict].padEnd(9) + e.name + "  [" + e.files.join("+") + "]");
+      out.push(
+        "  " + LETTER[e.verdict].padEnd(9) + e.name + "  [" + e.files.join("+") + "]" +
+          (e.home
+            ? "  ->  " + e.home + "   (" + e.homeFrom +
+              (e.homeGone ? ", and that path is gone" : "") +
+              ")"
+            : ""),
+      );
+      if (e.homeGone) out.push("      " + e.homeAt + " — GONE: the area above is the one it NAMES");
       out.push("      " + (e.why || "(nothing)"));
     }
   }
