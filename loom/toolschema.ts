@@ -48,4 +48,11 @@ export function splitSchema(json: Record<string, unknown>): SplitSchema {
  * `NATIVE_ARGS` as `satisfies Record<typeof NATIVE_TOOL_NAMES[number], z.ZodObject>`, so adding a tool
  * there without adding it here does not COMPILE.
  */
-export const NATIVE_TOOL_NAMES = ["repl_run", "repl_sh", "repl_stop", "repl_list", "wait"] as const;
+export const NATIVE_TOOL_NAMES = [
+  "repl_run",
+  "repl_sh",
+  "repl_write",
+  "repl_stop",
+  "repl_list",
+  "wait",
+] as const;
