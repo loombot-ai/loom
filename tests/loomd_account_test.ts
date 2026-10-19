@@ -254,6 +254,110 @@ Deno.test("account: a renewal lands in this WORKDIR's own lease file, and a fres
     );
   });
 });
+Deno.test("account: a renewal REPLACES the credential on file when the service sends a new one", async () => {
+  await withHome(async (home) => {
+    const scope = await Deno.makeTempDir({ prefix: "loom-account-slide-scope-" });
+    const id = await machineId(KEY);
+    writeRelaySection(relayPathOf(scope), { url: RELAY_URL, deviceKey: KEY });
+    await writeAccount({ origin: PROD, deviceId: id, session: "s-old" }, {
+      scope,
+      home,
+      origin: PROD,
+    });
+    const key = await newLeaseKey();
+    const lease = await signLease(key.jwk, {
+      account: "acct-A",
+      deviceId: id,
+      exp: Date.now() + 3_600_000,
+    });
+    // WHAT THE ACCOUNT SERVICE ANSWERED, and what it was asked with: the second half is how "the machine still
+    // renews with what it had" is asserted anywhere in this file.
+    const sent: string[] = [];
+    const fake: typeof fetch = (_input, init) => {
+      sent.push(new Headers(init?.headers).get("authorization") ?? "");
+      return Promise.resolve(
+        new Response(JSON.stringify({ lease, device_token: "s-new" }), {
+          status: 200,
+        }),
+      );
+    };
+    assertEquals(await renewLeaseOnFile({ scope, home, origin: PROD, fetch: fake }), "renewed");
+    // THE CREDENTIAL ON DISK IS THE ONE THE ANSWER CARRIED, and the call that fetched it went out with the old
+    // one - a renewal is the moment a machine's credential is replaced (`account` `src/flow.ts`).
+    assertEquals(
+      (await readAccount({ scope, home, origin: PROD }))?.session,
+      "s-new",
+      "the renewal's new session never reached the file",
+    );
+    assertEquals(sent, ["Bearer s-old"]);
+    // AND THE NEXT RENEWAL USES THE NEW ONE, which is the whole point of writing it back.
+    await Deno.remove(leasePathOf(scope));
+    assertEquals(await renewLeaseOnFile({ scope, home, origin: PROD, fetch: fake }), "renewed");
+    assertEquals(sent, ["Bearer s-old", "Bearer s-new"]);
+  });
+});
+
+Deno.test("account: a write that FAILS does not lose the old credential - the machine still renews with it", async () => {
+  await withHome(async (home) => {
+    const scope = await Deno.makeTempDir({
+      prefix: "loom-account-failedwrite-scope-",
+    });
+    const id = await machineId(KEY);
+    writeRelaySection(relayPathOf(scope), { url: RELAY_URL, deviceKey: KEY });
+    await writeAccount({ origin: PROD, deviceId: id, session: "s-old" }, {
+      scope,
+      home,
+      origin: PROD,
+    });
+    const key = await newLeaseKey();
+    const lease = await signLease(key.jwk, {
+      account: "acct-A",
+      deviceId: id,
+      exp: Date.now() + 3_600_000,
+    });
+    const sent: string[] = [];
+    const fake: typeof fetch = (_input, init) => {
+      sent.push(new Headers(init?.headers).get("authorization") ?? "");
+      return Promise.resolve(
+        new Response(JSON.stringify({ lease, device_token: "s-new" }), {
+          status: 200,
+        }),
+      );
+    };
+    // **A DIRECTORY THE MACHINE CANNOT WRITE INTO**, which is the failure the credential's atomic write exists
+    // for: the temp file cannot be created, so the file that is there is never touched.
+    const dir = join(scope, ".loom");
+    await Deno.chmod(dir, 0o500);
+    let said = "";
+    try {
+      said = await renewLeaseOnFile({ scope, home, origin: PROD, fetch: fake });
+    } finally {
+      await Deno.chmod(dir, 0o700);
+    }
+    assert(
+      said.includes("still holding the one it had"),
+      "a failed write was reported as a success: " + said,
+    );
+    assert(
+      said.includes("could not be written"),
+      "the line does not say what failed: " + said,
+    );
+    // THE OLD CREDENTIAL IS STILL THERE, AND IT IS STILL WHAT THE MACHINE RENEWS WITH - the service has not
+    // recalled the token it holds, so a failed WRITE is not a machine that lost its access.
+    assertEquals(
+      (await readAccount({ scope, home, origin: PROD }))?.session,
+      "s-old",
+      "a failed write lost the credential it was replacing",
+    );
+    assertEquals(sent, ["Bearer s-old"]);
+    // AND IT IS TRANSIENT RATHER THAN TERMINAL: with the directory writable again, the same renewal lands and
+    // the credential is replaced.
+    assertEquals(await renewLeaseOnFile({ scope, home, origin: PROD, fetch: fake }), "renewed");
+    assertEquals((await readAccount({ scope, home, origin: PROD }))?.session, "s-new");
+    assertEquals(sent, ["Bearer s-old", "Bearer s-old"]);
+  });
+});
+
 // DELETED 2026-10-18 (card t20261018-222852-14a1): "two stacks in one HOME, one lease slot per workdir"
 // pinned two credentials SITTING SIDE BY SIDE in `~/.loom/accounts`. A workdir holds ONE credential file now
 // (`<scope>/.loom/account.json`), so the two cannot coexist and the test's premise is gone - not its subject:
