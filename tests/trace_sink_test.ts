@@ -420,6 +420,15 @@ Deno.test("the key fold: two levels carry nothing, the agent's own path is joine
     routePrefixOf(run + "/root/agents/homepage/", ACCOUNT),
     ACCOUNT + "/20261018T221415-ab12/run-20261018T222415/root~agents~homepage/",
   );
+  // AND A WHOLE KEY IS NOT A PREFIX THAT LISTS IT: a listing names a place, and one object is `get`'s
+  // business. This fold cannot place the components below the trace level — there is no agent path to find
+  // under a file name — so it carries them verbatim, and the result is a prefix NO key of the store's
+  // starts with: the store's own `prefix` always ends at a component boundary (the route appends the
+  // slash), so a segment is never 'under' a prefix that names it exactly. Empty, not a neighbour's key.
+  assertEquals(
+    routePrefixOf(run + "/" + REL, ACCOUNT),
+    ACCOUNT + "/20261018T221415-ab12/run-20261018T222415/root/trace/compacted-1.jsonl/",
+  );
 });
 
 Deno.test("the wiring: a run's root is built with the sink its OWN workdir's consent and credential name", async () => {

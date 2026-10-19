@@ -197,8 +197,17 @@ export function loomKeyOf(routeKey: string, owner: string): string | null {
  * A prefix names whole components and stops anywhere, so this answers as far as the components go. The
  * `trace` level is dropped when the prefix stops at it — `<agent>/trace/` and `<agent>/` name the same
  * objects — and the same levels as the fold carry nothing, so `<owner>/` and `<owner>/<session>/` are what
- * `sessions/` and `sessions/<s>/` mean. Anything above the run is carried verbatim, which is safe: a prefix
- * that names more than one session level matches nothing, and an empty listing is not a wrong one.
+ * `sessions/` and `sessions/<s>/` mean.
+ *
+ * WHAT IT CANNOT PLACE IS CARRIED THROUGH VERBATIM, which is safe rather than clever: a prefix that stops
+ * where no agent path begins — above a run, or naming a whole key, where the level it stops at is the
+ * segment NAME and not an agent at all — becomes a prefix no key of the store's starts with, so the answer
+ * is an empty listing rather than somebody else's keys.
+ *
+ * ONE KEY IS `get`'s BUSINESS AND NOT A NARROW LISTING, and this is the STORE's rule rather than this
+ * file's: the prefix a route is asked with always ends at a component boundary (`prefixOf` in
+ * `traces.ts` appends the slash), so an object is never "under" a prefix that names it exactly. A caller
+ * that wants one segment reads it.
  */
 export function routePrefixOf(prefix: string, owner: string): string {
   const parts: string[] = [];
