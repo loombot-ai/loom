@@ -1040,15 +1040,16 @@ Deno.test("viewer server: a dirty page that says gone stops blocking Close; one 
     await c.close();
     b.send("close", { page: "B", id: "c0", discard: false });
     await b.next("close_refused", (x) => x.id === "c0");
-    // **THE FORGED CLEAR IS GONE WITH ITS TITLE WAIT (2026-10-18), AND IT WAS SCAFFOLDING.** Clearing C's
-    // stale flag was only observable through the title going back to `a.md`, and THAT observation is the
-    // random one this test is being repaired for: `until` returns the moment the registration ARRIVES at the
-    // bridge, while `sentTitle` is set only after that call reports back, so A's next change can land inside
-    // that round-trip and be dropped by `retitle()`'s guard. Clearing a flag by hand is pinned by the other
-    // tests in this file that go dirty and then clean through the same frames (their title waits are at lines
-    // 705-742, 973 and 1003); what THIS test exists for is the two halves of its name, and both are asserted
-    // below through the answers the app gives a page: a silent death still asks, and a `gone` stops blocking.
-
+    // **THIS STEP NEEDS THE TITLE, AND THAT IS A FACT ABOUT THE APP, NOT A CHOICE (2026-10-18).** It clears
+    // C's stale flag by hand (the frame a page sends when it reports clean) because the next half is about a
+    // `gone` from A unblocking Close - and with C still dirty that half cannot stand: a Close must stay
+    // refused, so the only answer proving C's flag is gone is the label going back to `a.md`. There is no
+    // behavioural surrogate: while ONLY the crashed page is dirty, every answer the app gives is "refused",
+    // which cannot be told from A's refusal. So this one wait reads a derived value whose arrival the app
+    // does not promise (`viewer_mcp.ts` `retitle`'s guard can drop a registration for a state that is
+    // current), and the card for that defect names this line and the other title waits in this file.
+    b.send("dirty", { page: "C", path: d.path, dirty: false });
+    await until("the clean title", () => r.regs.at(-1)!.title === "a.md");
     a.send("dirty", { page: "A", path: d.path, dirty: true });
     // **THE BEHAVIOUR, NOT THE TITLE (2026-10-18).** This wait used to be `until("the dirty title again", () =>
     // r.regs.at(-1)!.title === "a.md*")`, and it is the wait that has burned its whole ceiling twice:
