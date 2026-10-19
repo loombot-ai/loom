@@ -51,7 +51,7 @@ export function splitSchema(json: Record<string, unknown>): SplitSchema {
 export const NATIVE_TOOL_NAMES = [
   "repl_run",
   "repl_sh",
-  "repl_write",
+  "file_write",
   "repl_stop",
   "repl_list",
   "wait",

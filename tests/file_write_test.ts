@@ -2,9 +2,9 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { agentSaw, run } from "./rollout_fixtures.ts";
 
-// `repl_write` exists for ONE property, and it is the OPPOSITE of `repl_sh`'s. `repl_sh` is sugar over
+// `file_write` exists for ONE property, and it is the OPPOSITE of `repl_sh`'s. `repl_sh` is sugar over
 // `repl_run`, so its test pins the EMBEDDING — a command reaching `sh` intact through `JSON.stringify`.
-// A `repl_write` built that way would be no better than `repl_run` was, so what is pinned here is that
+// A `file_write` built that way would be no better than `repl_run` was, so what is pinned here is that
 // no JavaScript is built at all: the text is a tool argument, and the harness writes the file.
 //
 // WHY THE TOOL EXISTS AT ALL (`tools/repl_payload_census.ts`, 2026-10-19, 22 days, nine session trees):
@@ -30,10 +30,10 @@ const NASTY = [
 
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 
-Deno.test("repl_write lands the bytes exactly, whatever the text holds, and makes the directory", async () => {
+Deno.test("file_write lands the bytes exactly, whatever the text holds, and makes the directory", async () => {
   // `briefs/` does not exist: the write has to make it, or the tool costs the model a second call.
   const { result, workdir } = await run([
-    { tool: "repl_write", args: { path: "briefs/plan.md", text: NASTY } },
+    { tool: "file_write", args: { path: "briefs/plan.md", text: NASTY } },
     { final: "done" },
   ]);
   assertEquals(await Deno.readTextFile(join(workdir, "briefs/plan.md")), NASTY);
@@ -47,13 +47,13 @@ Deno.test("repl_write lands the bytes exactly, whatever the text holds, and make
 // THE PROPERTY, and the test that goes red when it is broken.
 //
 // The only way text can reach a repl is as a JavaScript literal — that is what a `repl_run` body IS —
-// so "a repl_write leaves no repl behind" and "the text never passed through a JS literal" are the same
+// so "a file_write leaves no repl behind" and "the text never passed through a JS literal" are the same
 // statement, and `repl_list` is the observable. An implementation that forwards to `this.repl_run`
 // (which is exactly how `repl_sh` is written, and would be the tempting way to reuse its plumbing)
 // starts a repl and fails here, whatever the text looks like.
-Deno.test("repl_write never enters a repl: repl_list still shows none afterwards", async () => {
+Deno.test("file_write never enters a repl: repl_list still shows none afterwards", async () => {
   const { result } = await run([
-    { tool: "repl_write", args: { path: "a.txt", text: NASTY } },
+    { tool: "file_write", args: { path: "a.txt", text: NASTY } },
     { tool: "repl_list", args: {} },
     { final: "done" },
   ]);
@@ -61,14 +61,14 @@ Deno.test("repl_write never enters a repl: repl_list still shows none afterwards
   assertStringIncludes(
     saw,
     "no repls running",
-    "repl_write must not have started, or used, a repl",
+    "file_write must not have started, or used, a repl",
   );
 });
 
-Deno.test("repl_write refuses a path outside the write scope, and writes nothing", async () => {
+Deno.test("file_write refuses a path outside the write scope, and writes nothing", async () => {
   const outside = "/etc/loom-repl-write-must-not-exist.txt";
   const { result } = await run([
-    { tool: "repl_write", args: { path: outside, text: "nope" } },
+    { tool: "file_write", args: { path: outside, text: "nope" } },
     { final: "done" },
   ]);
   assertStringIncludes(agentSaw(result.transcript), "outside the write scope");
@@ -83,15 +83,15 @@ Deno.test("repl_write refuses a path outside the write scope, and writes nothing
 
 // The surface: two arguments and no third, and a description that carries the worked example — the same
 // two things `repl_sh`'s schema is pinned for.
-Deno.test("repl_write takes path and text, and its description says what the text is", async () => {
+Deno.test("file_write takes path and text, and its description says what the text is", async () => {
   const { toolSchemas } = await import("../loom/worker/agent.ts");
-  const t = toolSchemas().find((x) => x.name === "repl_write")!;
+  const t = toolSchemas().find((x) => x.name === "file_write")!;
   assertEquals(Object.keys(t.parameters.properties).sort(), ["path", "text"]);
   assertEquals(t.parameters.required, ["path", "text"]);
   assertStringIncludes(t.description, "TOOL ARGUMENT");
   assertStringIncludes(
     t.description,
-    "repl_write({ path:",
+    "file_write({ path:",
     "the worked example must survive edits",
   );
   assert(

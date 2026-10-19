@@ -216,7 +216,7 @@ Each command is its own subprocess, so \`cd\` and \`export\` last one call — c
 
     grep -rn "parse_dates" src/`,
   ),
-  repl_write: z.object({
+  file_write: z.object({
     path: z.string().describe(
       "The file to write. A relative path resolves against your workdir, and a missing directory is created. Only the workdir, this run's tmpdir and the writable library roots may be written; anything else is refused, naming the path.",
     ),
@@ -230,7 +230,7 @@ Use it whenever the file's content is text YOU wrote — a brief, a note, a task
 
 The write happens in the HARNESS, not in the repl: no repl is started and no variable changes, and the file lands whether or not one is running. What you get back is a byte count and the absolute path.
 
-    await repl_write({ path: "notes/plan.md", text: "# Plan\\n..." })`,
+    await file_write({ path: "notes/plan.md", text: "# Plan\\n..." })`,
   ),
 
   repl_stop: z.object({ name: NAME_ARG }).describe(
@@ -2111,7 +2111,7 @@ export class AgentWorker extends Worker {
     > = {
       repl_run: this.repl_run,
       repl_sh: this.repl_sh,
-      repl_write: this.repl_write,
+      file_write: this.file_write,
       repl_stop: this.repl_stop,
       wait: this.wait,
       repl_list: this.repl_list,
@@ -2192,7 +2192,7 @@ export class AgentWorker extends Worker {
     return this.repl_run({ code, name: named, create }, reply, callId);
   }
   /**
-   * `repl_write` — a file written by the harness, with the text never entering a JS literal.
+   * `file_write` — a file written by the harness, with the text never entering a JS literal.
    *
    * WHAT JUSTIFIES IT IS MEASURED, not argued. `tools/repl_payload_census.ts` over 22 days and nine
    * sessions trees: 31768 `repl_run` calls, 354 of which never parsed — 333 of those bodies carrying a
@@ -2203,10 +2203,10 @@ export class AgentWorker extends Worker {
    *
    * The write is done HERE and not by generating a `repl_run` body. That is the whole property: a body
    * would put the text back through a JavaScript literal, escaped correctly this time but still through
-   * it, and `tests/repl_write_test.ts` fails if the tool ever goes back to doing that.
+   * it, and `tests/file_write_test.ts` fails if the tool ever goes back to doing that.
    */
-  private async repl_write(
-    { path, text }: Args<"repl_write">,
+  private async file_write(
+    { path, text }: Args<"file_write">,
     reply: Reply,
   ): Promise<ChatMessage> {
     const abs = isAbsolute(path) ? path : resolve(this.init.workdir, path);
@@ -2219,7 +2219,7 @@ export class AgentWorker extends Worker {
       ...(this.init.tmpDir ? [this.init.tmpDir] : []),
     ];
     if (realInRoots(abs, roots) === "outside") {
-      return reply(`[loom] repl_write: ${path} is outside the write scope (${roots.join(", ")})`);
+      return reply(`[loom] file_write: ${path} is outside the write scope (${roots.join(", ")})`);
     }
     const dir = dirname(abs);
     await Deno.mkdir(dir, { recursive: true });
@@ -2227,7 +2227,7 @@ export class AgentWorker extends Worker {
     // checked again: a symlinked parent is what would make the check above be about a different path.
     const target = join(await Deno.realPath(dir), basename(abs));
     if (realInRoots(target, roots) === "outside") {
-      return reply(`[loom] repl_write: ${path} resolves to ${target}, outside the write scope`);
+      return reply(`[loom] file_write: ${path} resolves to ${target}, outside the write scope`);
     }
     await Deno.writeTextFile(target, text);
     const n = new TextEncoder().encode(text).length;

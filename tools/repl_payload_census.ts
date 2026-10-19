@@ -1,6 +1,6 @@
 // A census of the text agents push THROUGH a JS literal, measured from the traces on disk.
 //
-// WHY THIS EXISTS. Card t20261019-002801-42b8 asks whether loom should grow `repl_write` - a tool
+// WHY THIS EXISTS. Card t20261019-002801-42b8 asks whether loom should grow `file_write` - a tool
 // whose text argument is a tool argument and never a JS string literal. The quantity that decides it
 // is: how often does this user generate a LONG TEXT THAT CONTAINS QUOTES and has to get it into a
 // file? That number is in the traces, one JSON line per message, and this is the command that counts
@@ -24,7 +24,7 @@
 //                  regex, because the array-of-lines form (`["a","b"].join("\n")`) is the form the
 //                  library RECOMMENDS and a longest-single-literal measure would score it zero.
 //                  Only `repl_run` has literals: a `repl_sh` command's text is a quoted string or
-//                  a HEREDOC BODY, and a `repl_write` carries its whole `text` - so `longest` is
+//                  a HEREDOC BODY, and a `file_write` carries its whole `text` - so `longest` is
 //                  each tool's OWN measure and the three are comparable in every way except that
 //                  a heredoc body is not a literal.
 //   quoted         at least one character of QUOTES appears inside those literals.
@@ -49,6 +49,11 @@ import { parseArgs } from "@std/cli";
 /** The harness's own sentence in `syntaxReport` (loom/repl/js/syntax.ts), which is what an agent
  * gets when its `repl_run` body will not parse. It names the fault as the agent's and prints the
  * code with line numbers. Nothing else in a repl result says this. */
+// ONE VERB, TWO NAMES IN THE TRACES: it was `repl_write` until 2026-10-19 and is `file_write` now,
+// because a verb that drives a repl carries `repl_` and this one only writes a file. A count that
+// read one name would show a drop that never happened.
+const WRITE_TOOLS = ["file_write", "repl_write"];
+
 const HARNESS_PARSE_SENTENCE = "This is a parse error in the code YOU submitted";
 /** The rule the library entry (`writing-payloads-in-repl-code`) says to use instead of the word
  * `SyntaxError`: the stack of a failure is what makes it OURS, and a JS error thrown inside the
@@ -254,7 +259,7 @@ export function payloadMeasure(code: string): { bytes: number; quoted: boolean; 
 //      means the tool's own longest stretch of AUTHORED TEXT: a JS literal for
 //      `repl_run`; a quoted string or a HEREDOC BODY for `repl_sh` (a heredoc body
 //      is NOT a literal - the one place the three tools have no common unit); and
-//      the whole `text` argument for `repl_write`.
+//      the whole `text` argument for `file_write`.
 //   C  a `repl_sh` failure. Its argument never has to parse as JavaScript, so the
 //      parse-failure criterion above reports zero for it BY CONSTRUCTION. The rule
 //      that applies is the one the harness writes into the RESULT text.
@@ -525,7 +530,7 @@ export function describeCall(tool: string, args: Record<string, unknown>, at: nu
       head: cmd.slice(0, 400),
     };
   }
-  if (tool === "repl_write") {
+  if (WRITE_TOOLS.includes(tool)) {
     const text = typeof args.text === "string" ? args.text : "";
     return {
       ...base,
@@ -564,7 +569,7 @@ export interface Call {
   quoted: boolean;
   /** The tool's OWN longest stretch of authored text - a JS literal for `repl_run`,
    *  a quoted string or a heredoc body for `repl_sh`, the whole `text` for
-   *  `repl_write`. See `describeCall`. */
+   *  `file_write`. See `describeCall`. */
   longest: number;
   purpose: string;
   /** A: what this call's SHELL text was doing - `text:code`,
@@ -997,7 +1002,15 @@ async function main(): Promise<void> {
     else e.other++;
     byTool.set(c.tool, e);
   }
-  const TOOL_ORDER = ["repl_run", "repl_sh", "repl_write", "wait", "repl_list", "repl_stop"];
+  const TOOL_ORDER = [
+    "repl_run",
+    "repl_sh",
+    "file_write",
+    "repl_write",
+    "wait",
+    "repl_list",
+    "repl_stop",
+  ];
   const tools = [...byTool.keys()].sort((a, b) => {
     const ia = TOOL_ORDER.indexOf(a);
     const ib = TOOL_ORDER.indexOf(b);
@@ -1322,7 +1335,7 @@ async function main(): Promise<void> {
   out.push(
     "    is NOT a literal, which is the one place the three tools have no common unit);",
   );
-  out.push("    the whole `text` argument for `repl_write`.");
+  out.push("    the whole `text` argument for `file_write`.");
   out.push("    tool              file-writes  file-edits     >=200     >=500    >=2000");
   for (const t of fileToolsWithCalls) {
     const r = fileRow(inWindow, t);

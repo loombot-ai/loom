@@ -227,11 +227,11 @@ Deno.test("native: the wire schemas are the Zod declarations, with nothing resta
   const byName = Object.fromEntries(toolSchemas().map((t) => [t.name, t]));
 
   assertEquals(Object.keys(byName).sort(), [
+    "file_write",
     "repl_list",
     "repl_run",
     "repl_sh",
     "repl_stop",
-    "repl_write",
     "wait",
   ]);
   // Two required arguments across all the tools, and both for the same reason: a `repl_run` with no code
@@ -239,8 +239,8 @@ Deno.test("native: the wire schemas are the Zod declarations, with nothing resta
   // the harness running an empty body.
   assertEquals(byName.repl_run.parameters.required, ["code"]);
   assertEquals(byName.repl_sh.parameters.required, ["cmd"]);
-  // `repl_write` requires both of its arguments, and they are the tool's whole surface.
-  assertEquals(byName.repl_write.parameters.required, ["path", "text"]);
+  // `file_write` requires both of its arguments, and they are the tool's whole surface.
+  assertEquals(byName.file_write.parameters.required, ["path", "text"]);
   // `timeout` is repl_sh-only — the asymmetry is deliberate and `tests/repl_sh_test.ts` carries the reason
   // (there is no per-exec abort, so the same word on `repl_run` would kill the whole repl instead).
   assertEquals(Object.keys(byName.repl_sh.parameters.properties), [
