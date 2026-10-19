@@ -321,7 +321,12 @@ export interface LoomConfig {
    */
   default?: string;
   providers: Record<string, ProviderEntry>;
-  /** Absent: this machine is not registered with a relay and dials nothing. */
+  /**
+   * READ BY NOTHING (2026-10-18). The relay this machine dials is the WORKDIR's (`relayPathOf`
+   * `<scope>/.loom/relay.json`), and this field survives only because the file it belongs to still parses
+   * one: nothing falls back to it, migrates from it or warns about it, which is the hard cut Xiaohu decided
+   * (relay has no released users). A `relay` section here is simply not read.
+   */
   relay?: RelayConfig;
 }
 
@@ -400,8 +405,14 @@ const RELAY_KEY = /^[A-Za-z0-9_-]{43}$/;
 /**
  * THE RELAY SECTION, CHECKED. A half-written one is refused rather than half-honoured: a machine that names
  * a relay but no key would dial, hand over a hello no phone could pin, and look connected while useless.
+ *
+ * **EXPORTED BECAUSE THERE IS NOW A WRITER THAT COMPOSES ONE** (2026-10-19). `loomd/account.ts`
+ * `relaySectionFor` builds a section out of a key it just minted and a `RELAY_ORIGIN` somebody typed, and
+ * it runs that through HERE before writing it. That is the whole reason this is not private: a writer that
+ * could write what this reader refuses would leave a file on disk that throws on the next read, and one
+ * place where the shape is decided is worth more than a tighter export list.
  */
-function parseRelay(raw: unknown, path: string): RelayConfig {
+export function parseRelay(raw: unknown, path: string): RelayConfig {
   const at = "relay";
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
     throw bad(path, at, "must be an object holding url and deviceKey, not " + describe(raw));
@@ -456,6 +467,13 @@ function parseRelay(raw: unknown, path: string): RelayConfig {
  * source and no exceptions. A `relay` section left in `~/.loom/config.json` is simply not read by anything
  * (Xiaohu, 2026-10-18: relay has no released users, a hard cut is cleaner, and a once-only migration is code
  * nothing ever tests), which is also what makes a rollback a copy.
+ *
+ * **AND NOTHING HERE CREATES ONE EITHER** (2026-10-19). A workdir that has never bound must be able to GET
+ * an identity, and that is `loomd/account.ts` `relaySectionFor` - reached from exactly two places, the
+ * panel's Bind POST and `loom account login`, each of them a person pressing something. The DIAL path is
+ * unchanged and unconditional: `relayConfigOf` still answers null for a workdir with no file, so an absent
+ * section still dials nothing, and a boot still mints nothing. A loomd that minted at boot would give
+ * every directory on the machine a device, and a relay holds ONE SLOT PER DEVICE.
  *
  * THE LEASE IS NOT HERE. It carries the device id it was issued to (`usableLease` checks that), so it belongs
  * to the same workdir and lives beside this file as `<scope>/.loom/lease.json` (`loomd/account.ts`). A section

@@ -24,7 +24,7 @@
  * THE APPROVAL IS THE BACKGROUND HALF, so every wait here is a poll with a ceiling (`until`), never a sleep -
  * except where the claim IS that something has not happened yet, and then the window is named.
  */
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { Registry } from "../loomd/registry.ts";
 import { serveRegistry } from "../loomd/serve.ts";
@@ -33,6 +33,7 @@ import { machineId, readAccount, readLease, writeAccount, writeLease } from "../
 import { readRelaySection, relayPathOf, writeRelaySection } from "../loom/providers/config.ts";
 import { b64urlEncode } from "../loomd/b64.ts";
 import { newLeaseKey, signLease } from "../relay/lease_issue.ts";
+import { deviceIdInUrl } from "../relay/device_url.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { AUTH, sessionCookie } from "./authed.ts";
 import { until } from "./poll.ts";
@@ -40,6 +41,9 @@ import { until } from "./poll.ts";
 /** A device key, so the machine has an id the relay would agree with. */
 const KEY = b64urlEncode(new Uint8Array(32).fill(7));
 const RELAY_URL = "wss://relay.test/device";
+/** A relay file a person broke: 42 characters where the reader pins 43. */
+const MALFORMED_RELAY = JSON.stringify({ url: RELAY_URL, deviceKey: KEY.slice(0, 42) }, null, 2) +
+  "\n";
 /** THE OTHER STACK, on the same machine: a credential for it must never be this server's business. */
 const PROD = "https://loombot.ai";
 /** THE ACCOUNT THE STAND-IN SAYS THIS MACHINE IS BOUND TO: the shape the service mints, `u_` and 16 hex. */
@@ -159,12 +163,22 @@ interface Panel {
  * device key to claim an id with and an account service to ask: the first is the relay section of this
  * machine's config, and the second is this stand-in's origin, HANDED to the server (`accountAt`) as it starts
  * — the same value `ACCOUNT_ORIGIN` names for a person running loomd against a staging account.
+ *
+ * **AND `relaySection: false` IS A SUPPORTED STATE NOW** (2026-10-19): a workdir that has never bound has no
+ * file, and the server MINTS the key rather than refusing - which is why that option no longer names a
+ * machine that cannot sign in. No key is computed here: the server makes its own, and what this file reads
+ * afterwards is the file that landed.
  */
 async function withPanel(
   o: {
     intervalSeconds?: number;
     approveAfter?: number;
-    relaySection?: boolean;
+    /**
+     * `undefined`: a complete section, as a machine that has bound has. `false`: NO file at all - a workdir
+     * that has never bound, which the server is now expected to MINT for. `"malformed"`: a file its own reader
+     * refuses, which must be reported rather than replaced (2026-10-19).
+     */
+    relaySection?: boolean | "malformed";
     account?: string;
     revoke?: "ok" | "refused";
   },
@@ -175,7 +189,10 @@ async function withPanel(
   await Deno.mkdir(home, { recursive: true });
   const deviceId = await machineId(KEY);
   const svc = accountService({ deviceId, ...o });
-  if (o.relaySection !== false) {
+  if (o.relaySection === "malformed") {
+    await Deno.mkdir(join(home, ".loom"), { recursive: true });
+    await Deno.writeTextFile(relayPathOf(home), MALFORMED_RELAY);
+  } else if (o.relaySection !== false) {
     // THE WORKDIR'S FILE, not the machine's (2026-10-18): this harness makes the scope the same directory as
     // the home, so the two used to be one line and are now one line in a different place.
     writeRelaySection(relayPathOf(home), { url: RELAY_URL, deviceKey: KEY });
@@ -525,15 +542,79 @@ Deno.test("panel: bound with nothing to name the account, the line names none ra
   });
 });
 
-Deno.test("panel: a machine with no device key is refused in a sentence, and nothing is asked of the account", async () => {
+/**
+ * **A WORKDIR THAT HAS NEVER BOUND IS GIVEN A DEVICE KEY, AND THE BIND GOES ON** (2026-10-19).
+ *
+ * THIS IS THE REPORTED BUG, over HTTP against a real server: the press used to come back with a sentence
+ * telling the person to add a `deviceKey` to `relay.json` - a 43-character secret only the machine can make,
+ * and whose device id is DERIVED from it - so the sentence had no next action. NO KEY IS MADE HERE: the
+ * workdir starts with no file at all, the route is pressed, and what this reads afterwards is the file that
+ * landed. It is the same harness option the failing test used before the fix, unchanged.
+ */
+Deno.test("panel: a workdir with no relay section at all is given one, and the bind proceeds", async () => {
   await withPanel({ relaySection: false }, async (p, svc) => {
+    const path = relayPathOf(p.home);
+    await assertRejects(() => Deno.stat(path), Deno.errors.NotFound);
     const res = await p.post("/apis/account/bind");
-    assertEquals(res.status, 409);
-    assertStringIncludes(res.body, "no relay section");
-    assertStringIncludes(res.body, "relay.json");
-    assertStringIncludes(res.contentType ?? "", "text/plain");
-    assertEquals(svc.calls, [], "no code was minted for a machine that has no key to bind with");
+    assertEquals(
+      res.status,
+      303,
+      "the press that could not work now hands the browser to the account service",
+    );
+    assertEquals(res.location, svc.base + "/device?user_code=482913");
+    // THE WORKDIR HAS AN IDENTITY, and the address in it names the id the minted key derives from.
+    const section = readRelaySection(path);
+    const key = section?.deviceKey ?? "";
+    assert(
+      /^[A-Za-z0-9_-]{43}$/.test(key),
+      "43 characters, the width the reader pins: " + JSON.stringify(section),
+    );
+    const id = await machineId(key);
+    assertEquals(
+      deviceIdInUrl(section?.url ?? ""),
+      id,
+      "the path form both ends read, naming the id this key makes",
+    );
+    // **AND THE ACCOUNT WAS ASKED ABOUT THAT ID**, so the bind continued with the key this workdir just
+    // made rather than with anything handed in.
+    assertEquals(
+      svc.calls,
+      ["POST /device/code"],
+      "one code was minted, for the device this workdir now is",
+    );
+    assertEquals(
+      JSON.parse(svc.bodies[0]).deviceId,
+      id,
+      "the account was told this workdir's own id",
+    );
+    assertEquals(
+      p.box.started,
+      0,
+      "and nothing has dialled yet: an approval is what starts the link",
+    );
+  });
+});
+
+/**
+ * **AND A RELAY FILE THAT WILL NOT PARSE IS STILL REFUSED** - in the reader's own words, which name the file
+ * and the field, and with the remedy the person needs. It is NOT the absent case (that one is minted), and it
+ * is not quietly replaced either: a key may already be registered to an account, and only the person holding
+ * that account can say what to do about it. Those two failures reading as one sentence is the trap.
+ */
+Deno.test("panel: a relay file that will not parse is refused in a sentence, and is left alone", async () => {
+  await withPanel({ relaySection: "malformed" }, async (p, svc) => {
+    const res = await p.post("/apis/account/bind");
+    assertEquals(res.status, 409, "a refusal a person can read rather than a 500");
+    assertStringIncludes(res.body, relayPathOf(p.home), "the file is named");
+    assertStringIncludes(res.body, "relay.deviceKey", "and the field");
+    assertStringIncludes(res.body, "delete it", "and what to do about it");
+    assert(
+      !res.body.includes("no device key to bind with"),
+      "a workdir that HAS a key is never told to add one: " + res.body,
+    );
+    assertEquals(svc.calls, [], "nothing was asked of the account for a file nobody can read");
     assertEquals(p.box.started, 0);
+    assertEquals(await Deno.readTextFile(relayPathOf(p.home)), MALFORMED_RELAY);
   });
 });
 

@@ -1,9 +1,13 @@
 // LOOMD DIALS OUT. This is the file that turns the machine config into a live link to the relay.
 //
-// THE TRIGGER IS A CONFIG VALUE, NOT A FLAG. A machine that is registered as a device of an account has a
-// `relay` section in `~/.loom/config.json`; a machine that is not has none, and loomd dials nothing. That is
-// the whole of the switch: there is no --relay, and there could not be one - the fact is who this machine
-// answers to, which no command line decides.
+// THE TRIGGER IS A CONFIG VALUE, NOT A FLAG - A WORKDIR'S, NOT THE MACHINE'S (2026-10-18, card
+// t20261018-201256-0912): one workdir is one device, and its section is `<scope>/.loom/relay.json`. A
+// workdir that is not registered has no section, and loomd dials nothing: that is the whole of the switch,
+// and there is no --relay - the fact is who THIS WORKDIR answers to, which no command line decides.
+//
+// AND NOTHING HERE EVER CREATES ONE (2026-10-19). A workdir that has never bound gets its section from
+// `account.ts` `relaySectionFor`, which the panel's Bind and `loom account login` call - so a boot still
+// mints nothing and an absent section still dials nothing.
 //
 // THE ADDRESS IS LOGGED IN ONE PLACE ONLY: the line that refuses to dial because the id in it is not this key's
 // (below). Every other line this file and the client emit is built from a code, a stream id and a count, so a
