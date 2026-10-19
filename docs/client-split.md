@@ -1,5 +1,11 @@
 # 客户端拆开：本地客户端 + 远程客户端，一个共享模块
 
+> **命名（Xiaohu，2026-10-19）：这份文档写的两个客户端，英文名是 LOCAL CLIENT 和 RELAY CLIENT。**
+> 中文一篇里它们是**本地客户端**与**远程客户端**（§14 也是这么写的）；"远程" = "经 relay"，不是"另一台
+> 机器"，所以英文取 relay 而不取 remote。`client/platform.js` 就是这个 build 的本地半边，
+> `client/platform.relay.js` 是 relay 半边；构建由 `tools/client_build.ts` 的 `PLATFORM_SEAM` 决定。
+> 下面正文的"远程客户端"一律读作 **RELAY CLIENT**，未改动正文。
+
 > 目标（Xiaohu，2026-10-13）：**loomd 是本地服务器**；**本地客户端**由它自己发；**远程客户端**是最新发布版、
 > 由 loombot.ai 发；两者**共享大部分代码**；远程客户端**拒绝太旧的 loomd**（要求升级才能绑定）。
 > **衡量标准：与今天相比要移除大部分复杂度。**

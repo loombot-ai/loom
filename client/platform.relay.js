@@ -1,17 +1,17 @@
-// THE PLATFORM A CLIENT PAGE RUNS ON - AND THIS IS THE EDGE ONE.
+// THE PLATFORM A CLIENT PAGE RUNS ON - AND THIS IS THE RELAY CLIENT'S.
 //
-// Same page, same modules, one different file: the build that serves the client from loombot.ai passes
-// esbuild's `alias` so that `./platform.js` resolves HERE (`tools/client_build.ts`). `client/panel.js` does
+// Same page, same modules, one different file: the RELAY CLIENT - the build the relay serves from loombot.ai - passes
+// an `onResolve` plugin so that `./platform.js` resolves HERE (`tools/client_build.ts`). `client/panel.js` does
 // not know which of the two it got, and that is the design (`docs/client-split.md` §14).
 //
-// EVERYTHING IN HERE REACHES THE RELAY, and that is exactly why the LOCAL build cannot have it: measured
+// EVERYTHING IN HERE REACHES THE RELAY, and that is exactly why the LOCAL CLIENT cannot have it: measured
 // 2026-10-14, the transport and `@noble` came to 62,297 bytes even with the branch cut by a define. The
-// local page is built for a machine that is already its own server, so it needs none of this - and a name
+// LOCAL CLIENT is built for a machine that is already its own server, so it needs none of this - and a name
 // it cannot reach is better than a name it must not use.
 // WHERE THE ACCOUNT SERVICE IS, DECLARED HERE SO THE BUILD CAN SAY IT. A `define` replaces a name it
 // KNOWS, and an identifier that nothing declares is not one of them: taking the import away left this
 // name bare, esbuild left it alone, and the page quietly reached the value from `credential.ts`'s own
-// constant instead (measured 2026-10-18 - a locally-built client asked PRODUCTION to exchange a ticket
+// constant instead (measured 2026-10-18 - a locally-built RELAY CLIENT asked PRODUCTION to exchange a ticket
 // only the local account had signed: "refused: the account could not be reached"). The binding is what
 // makes the define take effect.
 const ACCOUNT_ORIGIN = typeof LOOM_ACCOUNT_ORIGIN === "undefined"
@@ -35,7 +35,7 @@ import { tunnelWebSocket } from "../relay/peer_ws.ts";
 /**
  * WHOSE MACHINE THIS IS, WHICH IS THE ONE THING THIS DOCUMENT CAN SAY THAT ITS BUILD CANNOT: the build
  * wrote the line with no account in it (there is none at build time - one document serves every machine)
- * and the reader has one in the lease it is holding. So the client fills its own line.
+ * and the reader has one in the lease it is holding. So the RELAY CLIENT fills its own line.
  *
  * NOT VERIFIED, AND THAT IS CORRECT: this is for DISPLAY. A lease a stranger forged would name a machine
  * that stranger does not have, and every request this page makes still rides a socket the RELAY admitted
@@ -158,7 +158,7 @@ async function outgoing(init) {
 }
 
 /**
- * THERE IS NO RENEWAL HERE, AND SAYING SO IS THE ANSWER. The local build signs the device back in with the
+ * THERE IS NO RENEWAL HERE, AND SAYING SO IS THE ANSWER. The LOCAL CLIENT signs the device back in with the
  * key in IndexedDB. This page holds a lease the ACCOUNT issued, and only the account can renew it - so this
  * asks the account (`renewCredential`) and, when that is not possible, answers with a sentence a person can
  * act on rather than with a page that quietly stops working.
@@ -480,7 +480,7 @@ function announce(what) {
 }
 
 /**
- * WHAT THIS PAGE OWES A CALLER THAT ARRIVED BEFORE THE TUNNEL DID. The local build runs it immediately,
+ * WHAT THIS PAGE OWES A CALLER THAT ARRIVED BEFORE THE TUNNEL DID. The LOCAL CLIENT runs it immediately,
  * because loomd has already filled its document; here the holes are real and this is what fills them.
  */
 export function whenCarried(fn) {
@@ -537,7 +537,7 @@ export function machineName() {
  * the tunnel, no cookie (the LEASE is this page's credential; loomd admits the socket on its door's own
  * mark, `relay/door.ts` `viaRelay`), the page's origin, and `crypto.getRandomValues`.
  *
- * THE PATH NEEDS NO TRANSLATION, AND THAT IS THE DESIGN RATHER THAN A COINCIDENCE: the client dials
+ * THE PATH NEEDS NO TRANSLATION, AND THAT IS THE DESIGN RATHER THAN A COINCIDENCE: the RELAY CLIENT dials
  * `/client/ws` at the relay, where the edge admits it on the lease, and it asks the SAME path of loomd once
  * the request is inside the tunnel (`loomd/routes.ts` `CLIENT_WS`, which names the path "one path at two
  * layers" and has a test pinning the two constants together).
@@ -609,7 +609,7 @@ export function assetUrl(path) {
 
 /**
  * WHERE A SESSION IS ADDRESSED HERE: the RELAY address. /a/<id> names nothing on this edge - its root
- * serves the client document and a session is that same document at another address - and the machine is
+ * serves the RELAY CLIENT's document and a session is that same document at another address - and the machine is
  * asked /a/<id> once the request is inside the tunnel (one path at two layers, as everywhere else).
  */
 export function sessionAddress(id) {

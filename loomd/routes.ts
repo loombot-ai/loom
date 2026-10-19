@@ -522,7 +522,7 @@ function seeOther(location: string): Response {
 /**
  * THE CLIENT'S OWN SOCKET: ONE PATH AT TWO LAYERS, AND A TEST PINS THE TWO TOGETHER.
  *
- * The client dials it at the RELAY's name, where the edge admits it on a client lease
+ * The RELAY CLIENT dials it at the RELAY's name, where the relay admits it on a client lease
  * (`relay/worker/routing.ts` `CLIENT_SOCKET_PATH`), and this is the path the client asks LOOMD for once it is
  * inside the tunnel. A relay that admitted one path and a machine that answered another would be a 404 in a
  * place nobody looks, so `tests/loomd_client_socket_test.ts` asserts the two constants are the same string.
@@ -1236,7 +1236,7 @@ export function serveRegistry(
     // `fillPageSlots`) and substituted verbatim into itself. That page, the artifact it came from and the
     // service worker its request rode are one retirement, so the route has no consumer left: a phone that
     // wanted this machine's account line reached it through a document, and the client that replaced it holds
-    // a socket instead (`relay/peer/client_page.ts`). WHAT STAYS is the argument the route was fixed for:
+    // a socket instead (`relay/peer/client.ts`). WHAT STAYS is the argument the route was fixed for:
     // `servedPage` still hands `pageSlots` the same two values for the document a browser HERE gets, with
     // `onRelay` saying whether the reader is a phone (`account_line.ts`, and the page route below).
 
@@ -1416,7 +1416,7 @@ export function serveRegistry(
       return unauthorized();
     }
 
-    // THE CLIENT'S OWN SOCKET, and it is the design's Door 3: the session-LEVEL socket a remote client
+    // THE RELAY CLIENT'S OWN SOCKET, and it is the design's Door 3: the session-LEVEL socket a RELAY CLIENT
     // opens, not an app's (`/a/<id>/app/<name>/ws` belongs to ONE DISPLAY OF ONE APP, and a client that is
     // not looking at that app has no such socket at all) and not a session's (`/a/<id>/ws` is one page's
     // view of one conversation). The shape borrowed from the app channel is the SHAPE OF ADMISSION — a branch

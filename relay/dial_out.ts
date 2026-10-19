@@ -82,7 +82,7 @@ export interface RelayTransport {
   dial(url: string, protocols: readonly string[], events: RelaySocketEvents): void;
 }
 
-export interface RelayClientOptions {
+export interface DialOutOptions {
   /** Where the relay is, from the machine config. Never a flag and never a default. */
   url: string;
   transport: RelayTransport;
@@ -116,7 +116,7 @@ interface PeerSession {
   end(): void;
 }
 
-export class RelayClient implements RelaySocketEvents {
+export class DialOut implements RelaySocketEvents {
   private readonly url: string;
   private readonly transport: RelayTransport;
   private readonly protocols: readonly string[];
@@ -131,7 +131,7 @@ export class RelayClient implements RelaySocketEvents {
   private readonly sessions = new Map<number, PeerSession>();
   private waitingSince = 0;
 
-  constructor(opts: RelayClientOptions) {
+  constructor(opts: DialOutOptions) {
     this.url = opts.url;
     this.transport = opts.transport;
     this.protocols = [...opts.protocols];

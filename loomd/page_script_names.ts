@@ -169,7 +169,7 @@ export function pageModules(entry: string): string[] {
       // A BARE SPECIFIER IS NOT A MODULE OF OURS: everything the client imports is a relative path.
       if (!spec.startsWith(".")) continue;
       // EVERY MODULE THIS WALK REACHES IS A `client/` `.js` FILE. It used to stop at a `.ts` boundary -- the
-      // remote client's half imported the relay's own transport VERBATIM (`client/remote.js`) -- and no
+      // RELAY CLIENT's half imported the relay's own transport VERBATIM (`client/remote.js`, since deleted) -- and no
       // module under `client/` imports a `.ts` one any more (measured 2026-10-17: not one specifier in
       // `client/` ends in `.ts`). A `.ts` specifier here would be a module this gate cannot read as
       // JavaScript, and it would be a change worth noticing rather than skipping quietly.
@@ -240,7 +240,7 @@ function join(from: string, spec: string): string {
  */
 const BUILT_WITH = [
   "var LOOM_DEV_ONLY = null;",
-  // A FOURTH NAME, `LOOM_REMOTE`, LIVED HERE FOR ONE DAY: the remote client was a branch of `remote.js`
+  // A FOURTH NAME, `LOOM_REMOTE`, LIVED HERE FOR ONE DAY: the RELAY CLIENT was a branch of `remote.js`
   // (`if (!LOOM_REMOTE) return;`) and the local build was supposed to drop it. MEASURED 2026-10-14: a
   // define cuts a BRANCH and not an IMPORT, so the branch went and `@noble` and the relay's transport came
   // with it into `loomd/page_assets.json` (session page 81,503 -> 143,800 bytes, none of it reachable).
@@ -248,7 +248,7 @@ const BUILT_WITH = [
   // and the same safety applies to the three below: a name that is NOT one of the bundler's defines is
   // still reported, which `tests/page_script_names_test.ts` proves with a mutation.
   // THE CAPABILITY FLAGS THE TRIM USES (2026-10-17): `client/panel.js` gates the device UI on these, and
-  // `tools/client_build.ts` `REMOTE_CAPS` sets them to false for the edge build, so the local one has to
+  // `tools/client_build.ts` `REMOTE_CAPS` sets them to false for the RELAY CLIENT, so the LOCAL CLIENT has to
   // declare them too or every use here is an undefined name.
   "var LOOM_CAPS_DEVICES = true;",
   "var LOOM_DEVICE_PREFIX = null;",

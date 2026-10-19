@@ -16,7 +16,7 @@
  */
 import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import { admissionProtocols } from "../relay/admission.ts";
-import { RelayClient } from "../relay/client.ts";
+import { DialOut } from "../relay/dial_out.ts";
 import {
   decodeFrame,
   MAX_PEERS_PER_DEVICE,
@@ -71,7 +71,7 @@ class RecordingHandler implements SessionHandler {
 }
 
 interface Rig {
-  readonly client: RelayClient;
+  readonly client: DialOut;
   readonly transport: FakeTransport;
   readonly relay: FakeRelay;
   readonly aead: RecordingAead;
@@ -89,7 +89,7 @@ function rig(random: (n: number) => Uint8Array = countingBytes()): Rig {
   const handlers = new Map<number, RecordingHandler>();
   const logs: string[] = [];
   const now = { at: 0 };
-  const client = new RelayClient({
+  const client = new DialOut({
     url: URL,
     transport,
     protocols: ADMISSION.protocols,
@@ -185,7 +185,7 @@ Deno.test("client: it dials out offering the relay's subprotocol and its token, 
 Deno.test("client: the caller's protocols are copied, so changing the list afterwards changes no dial", () => {
   const offered = [...ADMISSION.protocols];
   const transport = new FakeTransport();
-  const client = new RelayClient({
+  const client = new DialOut({
     url: URL,
     transport,
     protocols: offered,
@@ -523,7 +523,7 @@ Deno.test("client: a device id, a key, a nonce and a payload cannot appear in an
 Deno.test("client: a dial the transport throws on is logged by the error's name, never its message", () => {
   // A runtime's message can quote what it was asked to dial with, which is the token.
   const logs: string[] = [];
-  const client = new RelayClient({
+  const client = new DialOut({
     url: URL,
     transport: {
       dial(_url, protocols) {

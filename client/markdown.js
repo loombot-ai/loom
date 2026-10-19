@@ -442,7 +442,7 @@ function inlineInto(el, nodes) {
       pic.className = "shown";
       // THE PICTURE IS ASKED FOR THROUGH THE PLATFORM: WHERE it is depends on the home - on the machine
       // this is a path loomd serves itself, and through the relay the same path is one the relay does NOT
-      // have, so the bytes have to come down the tunnel (platform.tunnel.js assetUrl). A blank goes in
+      // have, so the bytes have to come down the tunnel (platform.relay.js assetUrl). A blank goes in
       // first, so no browser request is ever made for the un-mapped path (measured 2026-10-18: it 404ed
       // at the relay, and the log said so).
       pic.src = BLANK_PIXEL;

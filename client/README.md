@@ -21,10 +21,28 @@ deno task pages:build      # tools/page_build.ts -> loomd/page_assets.json (COMM
 `tests/loomd_page_assets_test.ts` asserts the committed artifact is the bytes a fresh build produces, so an
 edit here that is not followed by a build fails the suite with "the artifact is stale".
 
+## One page, two builds, and their names
+
+Every module in this directory is ONE page. Exactly one file differs between the two ways it is served, and
+a build picks which: `platform.js` or `platform.relay.js` (`tools/client_build.ts` `PLATFORM_SEAM`).
+
+- the **LOCAL CLIENT** is the build `tools/page_build.ts` makes and loomd serves from its own door, at a
+  machine that is already its own server. It talks to loomd directly and it reaches no relay.
+- the **RELAY CLIENT** is the build `tools/client_build.ts` makes and the relay serves from loombot.ai. It
+  reaches the machine through the relay on a client lease, and it is the only one of the two that carries
+  the relay's transport.
+
+2026-10-19 (Xiaohu): these are the two names. The same pair is called the **edge** client and the **remote**
+client in older prose, and `docs/client-split.md` carries it in Chinese (本地客户端 / 远程客户端). Neither of
+the two is `relay/dial_out.ts`, which is loomd's own DIAL-OUT to the relay, nor `relay/peer/`, which is the
+browser end of the relay wire.
+
 ## The files
 
 | file                               | what it is                                                                                                                                            |
 | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `platform.js`                      | the LOCAL CLIENT's half: `send`, `renew`, `doorUrl`, `capabilities`, `startRemote`, `whenCarried`. loomd serves this build.                           |
+| `platform.relay.js`                | the RELAY CLIENT's half of the same six, over the relay's wire (`relay/peer/client.ts`, `relay/peer_ws.ts`). The relay serves this build.             |
 | `device.js`                        | the door's own half: the keypair, the signed message, the signed request. The panel imports it; `/pairing` carries the same bytes INLINE (see below). |
 | `panel.js`                         | the chrome every page has — the session rows, the drawer, the scrim, the Esc stack, the poll, the model section — and the first paint.                |
 | `conversation.js`                  | the conversation page: the composer, the transcript renderer, the socket.                                                                             |

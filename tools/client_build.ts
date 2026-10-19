@@ -1,14 +1,14 @@
-// THE EDGE'S BUILD OF THE CLIENT - the second of the two the design asked for.
+// THE RELAY CLIENT'S BUILD - the second of the two the design asked for.
 //
-// `docs/client-split.md` §14: the remote client is the LATEST RELEASE, its document and its assets both served
-// from the edge, published as one release. This is what makes that possible without a second client: the SAME
-// modules `client/panel.js` is made of, bundled with `./platform.js` pointing at the tunnel platform, and with
+// `docs/client-split.md` §14: the RELAY CLIENT is the LATEST RELEASE, its document and its assets both served
+// from the relay, published as one release. This is what makes that possible without a second copy of the client: the SAME
+// modules `client/panel.js` is made of, bundled with `./platform.js` pointing at the relay platform (`platform.relay.js`), and with
 // the capabilities the remote home has.
 //
-// WHY THE ALIAS IS THE WHOLE MECHANISM AND NOT A DETAIL. The local build may not carry the relay's transport:
+// WHY THE SUBSTITUTION IS THE WHOLE MECHANISM AND NOT A DETAIL. The LOCAL CLIENT may not carry the relay's transport:
 // measured 2026-10-14, `@noble` and the transport came to 62,297 bytes even with the branch cut by a define
-// (`client/remote.local.js`'s comment has the numbers). `alias` decides what `./platform.js` MEANS before a
-// byte is emitted, so the file that reaches the relay is simply not in the local build's graph at all.
+// (`CLIENT-REUSE-PLAN.md` carries those numbers, from that file's comment). `alias` decides what `./platform.js` MEANS before a
+// byte is emitted, so the file that reaches the relay is simply not in the LOCAL CLIENT's graph at all.
 //
 // Run it: `deno run -A tools/client_build.ts` - it reports what it built and, with `--write`, writes the
 // artifact the worker serves.
@@ -22,27 +22,27 @@ import { homePage } from "../loomd/home_page.ts";
 import { settingsPage } from "../loomd/settings_page.ts";
 
 /**
- * THE ONE ENTRY, AND IT IS THE LOCAL ONE: the build, not the page, decides where it runs.
+ * THE ONE ENTRY, AND BOTH CLIENTS SHARE IT: the build, not the page, decides where it runs.
  *
  * RESOLVED FROM THIS FILE AND NOT FROM THE CALLER'S CWD (2026-10-17): a relative `client/panel.js` means
  * whatever the process happens to be standing in, and the second caller for this build stands somewhere
- * else (`loom-hq/apps/loom-client`). esbuild takes an absolute path, so this is one.
+ * else (`loom-hq/apps/loom-relay`). esbuild takes an absolute path, so this is one.
  */
 const ENTRY = join(dirname(fromFileUrl(import.meta.url)), "..", "client", "pages", "session.js");
 
 /** The import map that declares this tree's dependencies, named from this file. */
 const CONFIG = join(dirname(fromFileUrl(import.meta.url)), "..", "deno.json");
 
-/** What the remote home cannot do, as BUILD-TIME constants so esbuild folds the branches out. */
+/** What the RELAY CLIENT cannot do, as BUILD-TIME constants so esbuild folds the branches out. */
 const REMOTE_CAPS: Record<string, string> = {
   // NOTHING TO BIND AND NOTHING TO REVOKE: those are a machine's acts, and this page is not on that machine.
   LOOM_CAPS_ACCOUNT: "false",
   LOOM_CAPS_DEVICES: "false",
   LOOM_CAPS_PAIRING: "false",
-  // THE DEV-ONLY CONTROL BELONGS TO A MACHINE WITH DEV ROUTES, and the edge is not one.
+  // THE DEV-ONLY CONTROL BELONGS TO A MACHINE WITH DEV ROUTES, and the RELAY CLIENT is not one.
   LOOM_DEV_ONLY: "false",
   // WHERE THE ACCOUNT SERVICE IS. A constant in `relay/peer/credential.ts` until 2026-10-18, and that
-  // made a locally-built client ask PRODUCTION to exchange a ticket only the local account had signed -
+  // made a locally-built RELAY CLIENT ask PRODUCTION to exchange a ticket only the local account had signed -
   // "refused: the account could not be reached". A deployment leaves it unset; a local run points it at
   // its own account. Same shape as the relay's address, and the same reason.
   LOOM_ACCOUNT_ORIGIN: JSON.stringify(Deno.env.get("LOOM_ACCOUNT_ORIGIN") ?? "https://loombot.ai"),
@@ -54,22 +54,22 @@ const REMOTE_CAPS: Record<string, string> = {
  * THE PLATFORM SEAM: WHICH IMPLEMENTATION OF THE ONE PAGE A BUILD GETS.
  *
  * `client/panel.js` is the whole client - every control, every row, the composer, the menus - and it is
- * ONE source for BOTH homes: `loomd` serves it to a browser at the machine, and the edge in `loom-hq`
- * builds it into the document it serves to a person's phone. What differs between the two is six facts
+ * ONE source for BOTH homes: `loomd` serves the LOCAL CLIENT to a browser at the machine, and the relay in `loom-hq`
+ * builds the RELAY CLIENT into the document it serves to a person's phone. What differs between the two is six facts
  * about the world (`send`, `account`, `machineName`, `startRemote`, `doorUrl`, `capabilities`) and they
- * live in `client/platform.js` and `client/platform.tunnel.js`.
+ * live in `client/platform.js` and `client/platform.relay.js`.
  *
  * SO THIS MAP IS THE SEAM, and it is the whole of it: a build says which of the two implementations it
  * wants, and esbuild's `onResolve` answers the import. Measured 2026-10-17, both directions: editing
- * `platform.js` alone changes the machine's page and leaves the edge's bytes alone, and the reverse. A
- * BUILD OF THE EDGE THEREFORE NEEDS NO CHANGE IN `loom-hq` TO PICK UP A CHANGE HERE - which is what
+ * `platform.js` alone changes the machine's page and leaves the RELAY CLIENT's bytes alone, and the reverse. A
+ * A BUILD OF THE RELAY CLIENT THEREFORE NEEDS NO CHANGE IN `loom-hq` TO PICK UP A CHANGE HERE - which is what
  * makes one source for two homes worth having.
  *
  * `alias` WAS NOT AN OPTION: esbuild's `alias` matches PACKAGE names, not relative paths, so a relative
  * substitution has to be an `onResolve` plugin (`platformPlugin` below).
  */
 const PLATFORM_SEAM: Record<string, string> = {
-  "./platform.js": "./platform.tunnel.js",
+  "./platform.js": "./platform.relay.js",
 };
 
 /**
@@ -101,7 +101,7 @@ export interface RemoteClient {
 
 /**
  * BUILD IT. Each page's document keeps its one style and its one script seam (`splitDocument`), exactly as
- * the local build does - the difference between the two builds is the platform, not the shape.
+ * exactly as the LOCAL CLIENT does - the difference between the two builds is the platform, not the shape.
  */
 export async function remoteClient(
   scratch?: string,
@@ -114,7 +114,7 @@ export async function remoteClient(
   const noble = join(where, "noble.js");
   // `--config` IS EXPLICIT BECAUSE THE CALLER'S CWD IS NOT OURS (2026-10-17): `deno bundle` resolves the
   // import map from the working directory, so this failed the moment the build had a second caller standing
-  // somewhere else (`loom-hq/apps/loom-client`) - "Import @noble/ciphers/chacha.js not a dependency". The
+  // somewhere else (`loom-hq/apps/loom-relay`) - "Import @noble/ciphers/chacha.js not a dependency". The
   // config that declares those two packages is the one beside THIS file, so it is named from here.
   await denoBundle(
     ["bundle", "--quiet", "--no-check", "--config", CONFIG, NOBLE_ENTRY, "-o", noble],
@@ -132,23 +132,23 @@ export async function remoteClient(
   if (/^[\t ]*(?:import|export)\b/m.test(script)) {
     throw new Error(ENTRY + ": the remote script carries an import or export statement");
   }
-  // THE ACCOUNT LINE IS THE ONE HOLE A DOCUMENT HAS, AND THIS BUILD FILLS IT AS THE EDGE (`ACCOUNT_SLOT`,
-  // `shared/account_line.ts`). `onRelay: true` is the existing parameter for exactly this: a client that
+  // THE ACCOUNT LINE IS THE ONE HOLE A DOCUMENT HAS, AND THIS BUILD FILLS IT AS THE RELAY CLIENT (`ACCOUNT_SLOT`,
+  // `shared/account_line.ts`). `onRelay: true` is the existing parameter for exactly this: the RELAY CLIENT that
   // came down the tunnel is not a machine sitting at loomd, so it is never shown Bind or Unbind - the
   // machine unbinds, a client closes the page (`accountBlock` argues it where the bytes are built).
   //
-  // THE DESIGN'S 本地裁掉账户 UI, read precisely: the local build gates the DEVICE LIST out with
+  // THE DESIGN'S 本地裁掉账户 UI, read precisely: the LOCAL CLIENT gates the DEVICE LIST out with
   // `LOOM_CAPS_DEVICES` (310 lines that are not in this build's bytes at all), and the account LINE is
   // mark-up rather than script - so the half that belongs to the document is decided here, once, by
   // passing the parameter that already existed.
   //
   // THE VIEW IS A VIEW AND NOT THE SLOT. `accountBlock(view)` returns the slot UNCHANGED when it is handed a
   // string - that is how a document keeps a hole for the server to fill - so replacing with `ACCOUNT_SLOT`
-  // is an identity and leaves the hole in the edge's document (measured: it did, the first attempt).
+  // is an identity and leaves the hole in the RELAY CLIENT's document (measured: it did, the first attempt).
   //
   // WHAT IT SAYS IS XIAOHU'S CALL, MADE 2026-10-17: "the remote reader is already bound - show the bind
   // information." And it is TRUE rather than a choice of words: this document is only ever served to a
-  // client that reached the tunnel, and nothing reaches the tunnel unless the machine is bound. So the line
+  // RELAY CLIENT, and nothing reaches the tunnel unless the machine is bound. So the line
   // is the BOUND one (`signedIn: true`) - `bound to loom · remote access is on` - and `onRelay` keeps the
   // Unbind form out of it, because the machine unbinds and a client closes the page.
   const edgeView = { signedIn: true, relayOn: true, account: "loom" } as const;
@@ -176,16 +176,16 @@ export async function remoteClient(
     const parts = splitDocument(doc);
     if (css === null) css = parts.style;
     else if (css !== parts.style) throw new Error(kind + " has a style of its own");
-    // THE EDGE'S RULE IS THE OPPOSITE OF THE LOCAL ONE, and it is enforced here rather than inherited: this
-    // host's asset layer holds ONE file, so the session document MUST carry its script inline - the local
-    // build's "a document carries no script of its own" is exactly wrong on this side. The check that was
-    // here was the local rule, and it was never the reason anything passed: the document shipped with an
+    // THE RELAY CLIENT'S RULE IS THE OPPOSITE OF THE LOCAL CLIENT'S, and it is enforced here rather than inherited: this
+    // host's asset layer holds ONE file, so the session document MUST carry its script inline - the LOCAL CLIENT's
+    // rule, that a document carries no script of its own, is exactly wrong on this side. The check that was
+    // here was the LOCAL CLIENT's rule, and it was never the reason anything passed: the document shipped with an
     // EMPTY seam and this loop agreed with it (the blank page at /client/, 2026-10-17).
     if (kind === "session") {
       if (parts.script.trim() === "") {
         throw new Error(
           kind +
-            ": the edge's document carries no script - it must carry its bundle inline, since this " +
+            ": the RELAY CLIENT's document carries no script - it must carry its bundle inline, since this " +
             "host's asset layer serves one file and a src= would 404 on itself",
         );
       }
@@ -202,7 +202,7 @@ export async function remoteClient(
 if (import.meta.main) {
   const built = await remoteClient();
   console.log(
-    "edge client: script " + built.scripts.app.length + " bytes, css " + built.css.length +
+    "relay client: script " + built.scripts.app.length + " bytes, css " + built.css.length +
       " bytes, documents " + Object.keys(built.documents).join("/"),
   );
 }

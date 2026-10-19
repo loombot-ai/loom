@@ -10,7 +10,7 @@
 // mints nothing and an absent section still dials nothing.
 //
 // THE ADDRESS IS LOGGED IN ONE PLACE ONLY: the line that refuses to dial because the id in it is not this key's
-// (below). Every other line this file and the client emit is built from a code, a stream id and a count, so a
+// (below). Every other line this file and the DIAL-OUT emit is built from a code, a stream id and a count, so a
 // device id, a key, a token, a nonce or a payload cannot appear in loomd's log even when the peer sends all
 // of them. The refusal line is the exception because it is the only way a person is told what to type: a
 // relay that rejects a stranger answers 403, and the WebSocket API reports that as nothing but code 1006.
@@ -29,7 +29,7 @@ import { readRelaySection, type RelayConfig, relayPathOf } from "../loom/provide
 import { b64urlDecode } from "./b64.ts";
 import { admissionProtocols, admissionToken, deviceIdOfKey } from "../relay/admission.ts";
 import { usableLease } from "../relay/lease.ts";
-import { RelayClient, type RelayConnection, type RelayTransport } from "../relay/client.ts";
+import { DialOut, type RelayConnection, type RelayTransport } from "../relay/dial_out.ts";
 import { hkdfKey, runtimeAead } from "../relay/crypto.ts";
 import { deviceSessions } from "../relay/device.ts";
 import { idMismatch } from "../relay/device_url.ts";
@@ -58,7 +58,7 @@ function connectionFor(ws: WebSocket): RelayConnection {
 }
 
 /**
- * One dial per attempt, with the socket's events pushed at the client rather than pulled by it.
+ * One dial per attempt, with the socket's events pushed at the DIAL-OUT rather than pulled by it.
  *
  * The protocols are offered as given. A relay that does not echo one fails the handshake on this side, and
  * a relay that refuses this device answers 403: both look like a socket that closed without opening, which
@@ -90,7 +90,7 @@ export interface RelayHandle {
   /** Stop the timer and the link. Idempotent. */
   stop(): void;
   /** The link itself, for a caller that wants to know the state. */
-  readonly client: RelayClient;
+  readonly client: DialOut;
 }
 
 export interface StartRelayOptions {
@@ -123,7 +123,7 @@ export interface StartRelayOptions {
 }
 
 /**
- * START THE LINK, or null when it must not start. It owns one timer and one client, and it dials at once
+ * START THE LINK, or null when it must not start. It owns one timer and one DIAL-OUT, and it dials at once
  * rather than waiting for the first tick: a machine that has just started and has a relay is a machine that
  * wants to be reachable now.
  *
@@ -168,7 +168,7 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
   // ONE loopback door, and a StreamDoor for each browser: the door is stateless and shared, while a
   // StreamDoor keeps what it is serving by stream id, and every browser's session numbers its streams again.
   const loopback = loopbackDoor(opts.port, { stamp: opts.stamp });
-  const client = new RelayClient({
+  const client = new DialOut({
     url: opts.config.url,
     transport: opts.transport ?? webSocketTransport(),
     protocols,

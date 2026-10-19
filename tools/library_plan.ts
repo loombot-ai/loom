@@ -748,7 +748,7 @@ export const NOT_THIS_CATEGORY: { name: string; folder: string; to: string; why:
     name: "relay-dialout-decisions",
     folder: "loomd",
     to: "relay",
-    why: "the loomd dial-out side of the relay - relay/client.ts, relay/stream.ts",
+    why: "the loomd dial-out side of the relay - relay/dial_out.ts, relay/stream.ts",
   },
   {
     name: "relay-shells-and-the-websocket",

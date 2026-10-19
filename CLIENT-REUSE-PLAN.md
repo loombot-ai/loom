@@ -19,7 +19,7 @@
 
 ```
 client/platform.local.js    export * from "./platform.local.js"     ← 本地构建的入口
-client/platform.tunnel.js   export * from "./platform.tunnel.js"    ← 远程构建的入口
+client/platform.relay.js   export * from "./platform.relay.js"    ← 远程构建的入口
 ```
 
 `client/panel.js` 只 import 一个名字（今天它 import 的就是 `./remote.local.js`），而每个构建指向自己的那一个。
@@ -100,7 +100,7 @@ _"契约只要能力名，不要版本号 —— 能力名不漂"_。
 Xiaohu: _"那把这些做完吧"_, after the audit showed the ONLY thing done off-design was `client-split.md`'s
 step 2. Steps, in his order:
 
-1. **The platform interface** (`client/platform.local.js` + `client/platform.tunnel.js`), because it is what
+1. **The platform interface** (`client/platform.local.js` + `client/platform.relay.js`), because it is what
    makes "one source, two builds" real rather than a slogan. Measured: only TWO things differ between the two
    homes - where a request goes, and what happens on 401. `location`, `localStorage`, `sessionStorage` and the
    DOM are the browser's in both.

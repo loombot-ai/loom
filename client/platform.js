@@ -1,7 +1,7 @@
-// THE PLATFORM A CLIENT PAGE RUNS ON - AND THIS IS THE LOCAL ONE.
+// THE PLATFORM A CLIENT PAGE RUNS ON - AND THIS IS THE LOCAL CLIENT'S.
 //
 // There has always been exactly one client page, and the design gave it a second home (`docs/client-split.md`,
-// 2026-10-13): the same source, served by loomd in one build and by the edge in another. What used to carry
+// 2026-10-13): the same source, served by loomd as the LOCAL CLIENT in one build and by the relay as the RELAY CLIENT in another. What used to carry
 // that second identity was `client/remote.js` - a whole remote half substituted for `client/remote.local.js`,
 // two files that had to agree about an interface nobody had written down. This is that interface, written
 // down, and it is small because a MEASUREMENT says it is: the only things a page does that differ between
@@ -9,8 +9,8 @@
 // `location`, `localStorage`, `sessionStorage` and the DOM are the browser's, and are the same in both.
 //
 // THE BUILD CHOOSES THE IMPLEMENTATION, by choosing an ENTRY (the design's own words: one module, two
-// builds). `tools/page_build.ts` bundles the local one; the edge's build passes esbuild's `alias` so that
-// `./platform.js` resolves to `./platform.tunnel.js`. NOTHING in `panel.js` asks which one it is - and that
+// builds). `tools/page_build.ts` bundles the LOCAL CLIENT; `tools/client_build.ts` builds the RELAY CLIENT and substitutes the import with an `onResolve` plugin (not esbuild's `alias`, which matches PACKAGE names and not relative paths) so that
+// `./platform.js` resolves to `./platform.relay.js`. NOTHING in `panel.js` asks which one it is - and that
 // is the whole point: two pages that ask are two pages that drift.
 import { loomDevice } from "./device.js";
 
@@ -26,7 +26,7 @@ export function send(url, init) {
  * WHAT CAN GET A SESSION BACK WHEN THE SERVER SAYS IT IS OVER. On this build there is an answer: loomd's
  * door signs the device in again with the key in IndexedDB, and the page carries on without a reload - the
  * thing a person reported as "the page refreshed itself" when it was done by leaving instead
- * (`device.js` has the argument). The remote build has no such key, so there it answers not-ok and the call
+ * (`device.js` has the argument). The RELAY CLIENT has no such key, so there it answers not-ok and the call
  * sites say what happened.
  *
  * The in-flight promise is held HERE rather than in the page, because that is where the state belongs: two
@@ -70,19 +70,19 @@ export function doorUrl() {
 /**
  * WHICH PARTS OF THE PAGE THIS HOME CAN USE - by NAME, not by a version: a name does not drift, and the
  * design says so. This home shows the account line and the device list because it HAS them; it has no
- * pairing panel, so a remote-only control is off here.
+ * pairing panel, so a relay-only control is off here.
  */
 export const capabilities = { account: true, devices: true, pairing: false };
 
 /**
- * NOTHING TO START HERE. The remote half used to connect a tunnel and hold a worker; a page loomd serves is
+ * NOTHING TO START HERE. The RELAY CLIENT's half used to connect a tunnel and hold a worker; a page loomd serves is
  * already at its server. `panel.js` calls this once, at the bottom of the file - one line, and the line that
  * tells the two builds apart.
  */
 export function startRemote() {}
 
 /**
- * NOTHING IS DELAYED HERE, AND NOTHING RUNS: the holes `whenCarried` waited for were the EDGE's, and loomd
+ * NOTHING IS DELAYED HERE, AND NOTHING RUNS: the holes `whenCarried` waited for were the RELAY CLIENT's, and loomd
  * fills its own document as it serves it (`loomd/page_assets.ts` `servedPage`).
  *
  * **THE HOOK MUST NOT FIRE, and that is not a placeholder** - it is the behaviour that was there before this
@@ -97,7 +97,7 @@ export function whenCarried() {}
 
 /**
  * NO ACCOUNT, AND THAT IS NOT A STUB: this is loomd's own page, served by the machine to itself, and the
- * account this line names belongs to the OTHER build (see `platform.tunnel.js`). The edge's document is the
+ * account this line names belongs to the OTHER build (see `platform.relay.js`). The edge's document is the
  * one a stranger reads, and it is the one that has to say whose machine it is.
  */
 export function account() {
@@ -108,7 +108,7 @@ export function account() {
  * sentence it carries is written by the same server that would answer `/apis/instance` - so it already
  * names the account and needs no second sentence about where it is.
  *
- * THE PAGE THAT NEEDS THIS IS THE EDGE'S (`platform.tunnel.js`): its document is built ONCE for every
+ * THE PAGE THAT NEEDS THIS IS THE EDGE'S (`platform.relay.js`): its document is built ONCE for every
  * machine, so the machine's name is the one thing only a request can add. This one answering `null` is
  * also what keeps the panel's request count at zero, which `tests/loomd_provider_page_test.ts` counts.
  */
@@ -126,7 +126,7 @@ export function machineName() {
  * serve, a Cloudflare tunnel, which is how a phone reaches one) would load the page and then never connect,
  * reporting only "disconnected".
  *
- * THE EDGE'S ANSWER IS THE OTHER HALF OF THIS FACT (`platform.tunnel.js`): there the same path is asked
+ * THE EDGE'S ANSWER IS THE OTHER HALF OF THIS FACT (`platform.relay.js`): there the same path is asked
  * THROUGH the peer tunnel, because the relay is not the machine. That is the whole of the difference - the
  * page keeps one call and never asks which build it is in.
  */
@@ -145,7 +145,7 @@ export function openConversationSocket(path) {
  *
  * ON THIS HOME THERE IS NOTHING TO DO: the page and the data are the same server, so the path the
  * renderer builds is one loomd already serves (the same reason `send` here is plain `fetch`). The edge
- * answers the other half (platform.tunnel.js), where that path names a machine the relay is not.
+ * answers the other half (platform.relay.js), where that path names a machine the relay is not.
  */
 export function assetUrl(path) {
   return Promise.resolve(path);
@@ -154,7 +154,7 @@ export function assetUrl(path) {
 /**
  * WHERE A SESSION IS ADDRESSED ON THIS HOME: the machine own page. A row links here, and a browser sent
  * here gets the page loomd serves for that session - which is why this home needs no click handling at
- * all (the edge answers /s/<id> and takes the click itself; platform.tunnel.js).
+ * all (the RELAY CLIENT answers /s/<id> and takes the click itself; platform.relay.js).
  */
 export function sessionAddress(id) {
   return "/a/" + encodeURIComponent(id);
@@ -164,8 +164,8 @@ export function sessionAddress(id) {
  * A REQUEST THE MACHINE ANSWERS, SENT BY THE PAGE (an upload, today).
  *
  * ON THIS HOME IT IS A PLAIN fetch: the page and the data are one server, and every path the page builds
- * is one loomd serves. The edge answers the other half - there the request has to ride the tunnel
- * (platform.tunnel.js machineFetch), because a POST cannot be a navigation the browser is sent on.
+ * is one loomd serves. The RELAY CLIENT answers the other half - there the request has to ride the tunnel
+ * (platform.relay.js machineFetch), because a POST cannot be a navigation the browser is sent on.
  */
 export function machineFetch(url, init) {
   return fetch(url, init);
