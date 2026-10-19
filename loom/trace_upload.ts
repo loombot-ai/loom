@@ -63,15 +63,22 @@ export interface Sink {
 }
 
 /**
- * WHAT A SINK ITSELF CAN REFUSE WITH, by name.
+ * WHAT A SINK ITSELF CAN REFUSE WITH, by name. TWO, and each is one the SEAM cannot spell for itself:
+ * both are answers about the machine or about the segment rather than about a store, so a sink is the only
+ * thing that can know them.
  *
- * ONE NAME, AND IT IS THE ONE A TRANSPORT CANNOT SPELL IN ANY OTHER WAY: a sink that was built for a workdir
- * that has consented and holds NO USABLE CREDENTIAL has nothing to be asked for and nothing to send. It is
- * not a failure — nothing was attempted and nothing went wrong — so it is not reported as one: a run whose
- * machine has never been paired would otherwise log "failed" on every compaction, which reads as a bug in
- * loom rather than as the state of the machine.
+ * `no-credential` — a sink built for a workdir that has consented and holds NO USABLE CREDENTIAL has
+ * nothing to be asked for and nothing to send. It is not a failure — nothing was attempted and nothing
+ * went wrong — so it is not reported as one: a run whose machine has never been paired would otherwise log
+ * "failed" on every compaction, which reads as a bug in loom rather than as the state of the machine.
+ *
+ * `unnameable-key` — the key is not one the transport can fold to a route, so there is no object to ask
+ * for. Also not a failure: no socket is opened and no store is asked (the sink's `calls` stays 0). It is
+ * named because the alternative is `failed`, which a reader takes for a network or a credential and not for
+ * "this run's folder shape cannot be uploaded" — which is the state a run kept somewhere `keyOf` does not
+ * name is in, and a state that must never be silence.
  */
-export type SinkOutcome = "no-credential";
+export type SinkOutcome = "no-credential" | "unnameable-key";
 
 /**
  * A SINK REFUSING, WITH AN OUTCOME OF ITS OWN (`SinkOutcome`). `captureSegment` turns one of these into its
@@ -125,6 +132,9 @@ export interface CaptureOptions {
   key?: string;
 }
 
+/** `.loom`'s OWN second root for a run with no conversation file of its own (`sessions.ts` `runDir`). */
+const RUNS_ROOT = "runs";
+
 /**
  * THE OBJECT KEY OF A SEGMENT: the run's own place in the workdir, then the segment's path inside it —
  * `sessions/20261018T221415-ab12/run-20261018T222415/root/trace/compacted-3.jsonl`.
@@ -136,12 +146,30 @@ export interface CaptureOptions {
  * OUTSIDE this workdir's `.loom/` (a `--session /tmp/notes.jsonl` run keeps its runs beside that file) falls
  * back to the run folder's own name rather than to `../../../tmp/run-x`.
  *
- * THE WORKDIR IS NOT IN THE KEY, on purpose. Keys are workdir-relative, so a store shared by several machines
- * gets namespaced by DEVICE above this — by whoever owns the transport, which is the decision this card
- * leaves open and the reason `Sink` takes a whole key rather than a path.
+ * THE WORKDIR IS NOT IN THE KEY, on purpose. Keys are workdir-relative, so a store shared by several
+ * machines gets namespaced by DEVICE above this — by whoever owns the transport, which is the decision this
+ * card leaves open and the reason `Sink` takes a whole key rather than a path.
+ *
+ * THE TWO SHAPES, AND WHICH RUNS GET WHICH. A key the route cannot name is a run nothing can upload, and
+ * NOTHING about that failure is visible from here: the fold refuses long after this function answered. So
+ * the rule is stated once, and it covers every place a run is kept. A run WITH a session keeps it —
+ * `sessions/<session>/<run>`. A run with NO session — one under `<workdir>/.loom/runs/<run>` (`sessions.ts`
+ * `runDir`, the second root a run with no conversation file of its own goes in), or anywhere outside this
+ * workdir's `.loom/` at all — is named by the RUN FOLDER'S OWN NAME, which is exactly what the route's `-`
+ * session slot means: there is no session level, so there must be none in the key either.
+ *
+ * MEASURED 2026-10-19: the `.loom/runs/<run>` shape used to keep its `runs` level, and `routeKeyOf` refuses
+ * that key — so every segment of such a run was unsendable, while the account the same run was quoted
+ * against said it would be stored and the run's own log said only `failed`.
  */
 export function keyOf(workdir: string, run: string, rel: string): string {
   const under = relative(join(workdir, ".loom"), run);
+  // `.loom/runs/<run>` FIRST, because it is the one shape that is INSIDE `.loom` and still has no session.
+  // `runs` is `.loom`'s own second root and that level IS the session slot this run does not have: keeping
+  // it produced `runs/run-x/root/trace/compacted-1.jsonl`, which `trace_sink.ts` `routeKeyOf` REFUSES — so
+  // a run kept under `.loom/runs` uploaded nothing, while the account quoted against it said it would.
+  // Folded to the folder's own name, the key says what the route's `-` says: a run with no session at all.
+  if (under === join(RUNS_ROOT, basename(run))) return basename(run) + "/" + rel;
   return (under.startsWith("..") ? basename(run) : under) + "/" + rel;
 }
 
