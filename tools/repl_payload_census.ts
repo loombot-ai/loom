@@ -11,20 +11,38 @@
 //     deno run -A tools/repl_payload_census.ts --sessions ~/.loom/sessions --json
 //
 // WHAT EACH NUMBER MEANS, so nobody has to guess what a number here is:
-//   call           one `repl_run` tool call in an assistant message of a trace.jsonl, deduped by
-//                  tool_call_id. trace.jsonl is the CURRENT transcript and compacted-N.jsonl holds
-//                  what compaction REMOVED, so the two together are the history and neither alone.
-//   literal bytes  every string and template literal in that call's `code`, summed. Found by a lexer
-//                  that understands comments, regexes and nested templates - NOT by a regex, because
-//                  the array-of-lines form (`["a","b"].join("\n")`) is the form the library
-//                  RECOMMENDS and a longest-single-literal measure would score it zero.
+//   call           one tool call in an assistant message of a trace.jsonl, WHATEVER tool made it,
+//                  deduped by tool_call_id. trace.jsonl is the CURRENT transcript and
+//                  compacted-N.jsonl holds what compaction REMOVED, so the two together are the
+//                  history and neither alone. Until 2026-10-19 this pass kept only
+//                  `function.name === "repl_run"`, which is why every number here was a number
+//                  about one instrument; it now groups BY TOOL, because three questions - which
+//                  tool finds text, which tool carries text into a file, and how a `repl_sh` call
+//                  fails - are questions about the instrument rather than about the payload.
+//   literal bytes  every string and template literal in a `repl_run` call's `code`, summed. Found
+//                  by a lexer that understands comments, regexes and nested templates - NOT by a
+//                  regex, because the array-of-lines form (`["a","b"].join("\n")`) is the form the
+//                  library RECOMMENDS and a longest-single-literal measure would score it zero.
+//                  Only `repl_run` has literals: a `repl_sh` command's text is a quoted string or
+//                  a HEREDOC BODY, and a `repl_write` carries its whole `text` - so `longest` is
+//                  each tool's OWN measure and the three are comparable in every way except that
+//                  a heredoc body is not a literal.
 //   quoted         at least one character of QUOTES appears inside those literals.
-//   purpose        worker-message (`.stdin(`), file-write (`writeTextFile`, `edit(`, a `cat > ... <<`
-//                  heredoc), else other. A call that is both counts as worker-message.
+//   purpose        worker-message (`.stdin(`), file-write (`writeTextFile`, `edit(`, a
+//                  `cat > ... <<` heredoc), else other. A call that is both counts as
+//                  worker-message.
+//   find           A. what the call's SHELL text was doing - `text:code`, `text:library-or-docs`,
+//                  `text:stdout` (a grep reading a pipe), `fs:code`, `fs:library-or-docs` - with a
+//                  find word counted only at a COMMAND POSITION, so prose cannot pollute it.
+//   searchIn       A. what a `search(...)` call inside a `repl_run` body was aimed at.
+//   file           B. the file verb the call IS, by the tool's own rule.
 //   parse failure  a repl_run RESULT that says so in the harness's own words. `SyntaxError` alone
 //                  over-counts 40x - measured 2026-10-09: 171 results matched the word and 169 of
 //                  them merely QUOTED it (a library file being read, a prompt, an answer about the
 //                  error). The two markers below are the ones that mean a payload died.
+//   repl_sh failure  C. its argument never has to parse as JavaScript, so the rule above reports
+//                  zero for it by CONSTRUCTION. What applies is the harness's own exit marker in
+//                  the RESULT - see `shOutcome`.
 
 import { parseArgs } from "@std/cli";
 
@@ -221,6 +239,306 @@ export function payloadMeasure(code: string): { bytes: number; quoted: boolean; 
   return { bytes, quoted, longest };
 }
 
+// ---------------------------------------------------------------------------
+// GROUPING BY TOOL (2026-10-19). The census kept only calls whose
+// `function.name === "repl_run"`, so every number it printed was a number about
+// ONE instrument. Three of the questions this card asks need the tool name:
+//
+//   A  search versus a shell find. `search` is a VERB inside a repl, never a tool
+//      call, so the count is: `repl_sh` calls whose `cmd` is a find, PLUS
+//      `repl_run` bodies whose `sh("...")` argument is a find, against `repl_run`
+//      bodies that call `search(`. The unit is a CALL's own argument and never a
+//      message, so prose cannot pollute the count - and a find word only counts at
+//      a COMMAND POSITION, so a brief that says "grep is nice" is not a find.
+//   B  which tool carried the text into a file. `longest` is the measure, and it
+//      means the tool's own longest stretch of AUTHORED TEXT: a JS literal for
+//      `repl_run`; a quoted string or a HEREDOC BODY for `repl_sh` (a heredoc body
+//      is NOT a literal - the one place the three tools have no common unit); and
+//      the whole `text` argument for `repl_write`.
+//   C  a `repl_sh` failure. Its argument never has to parse as JavaScript, so the
+//      parse-failure criterion above reports zero for it BY CONSTRUCTION. The rule
+//      that applies is the one the harness writes into the RESULT text.
+// ---------------------------------------------------------------------------
+
+/** A path that is a LIBRARY entry, a document or a task card rather than code.
+ *  One rule, used by both sides of question A, so the two sides are comparable. */
+const NOT_CODE = /librar(y|ies)|\.loom|\.md\b|docs|tasks/i;
+
+/** Where a find word can START A COMMAND: the beginning, or after a separator.
+ *  Group 1 is that separator, which is how a `|` is told from a `&&`. */
+const COMMAND_BOUNDARY = "(^|[\\n;|&(])\\s*";
+const TEXT_FIND = new RegExp(COMMAND_BOUNDARY + "(grep|egrep|fgrep|rg|ag|ack|git\\s+grep)\\b");
+const FS_FIND = new RegExp(COMMAND_BOUNDARY + "(find|fd|ls|du|mdfind|tree)\\b");
+
+/** The code with every literal blanked out, for looking for CALL SITES: a
+ *  `search(` or a `sh(` written inside a brief is text, not a call. */
+export function blankLiterals(code: string): string {
+  const chars = code.split("");
+  for (const lit of literals(code)) {
+    for (let i = lit.start; i < lit.end; i++) chars[i] = " ";
+  }
+  return chars.join("");
+}
+
+/** The first literal argument of every `sh( ... )` call in a repl_run body - the
+ *  text actually handed to a shell. A `sh(` written inside a literal is skipped,
+ *  and so is a call whose argument is a VARIABLE or an expression: that is
+ *  unclassifiable, and it is left in neither bucket rather than guessed into one. */
+export function shArguments(code: string): string[] {
+  const lits = literals(code);
+  const ordered = lits.slice().sort((a, b) => a.start - b.start);
+  const out: string[] = [];
+  for (const m of code.matchAll(/(^|[^.\w$])sh\s*\(/g)) {
+    const at = m.index + (m[1] ? m[1].length : 0);
+    if (lits.some((l) => l.start <= at && at < l.end)) continue;
+    let p = m.index + m[0].length;
+    while (p < code.length && " \t\n\r".includes(code[p])) p++;
+    const lit = ordered.find((l) => l.start >= p);
+    if (lit && lit.start === p) out.push(lit.raw);
+  }
+  return out;
+}
+
+/** Is the SUBJECT of a find code, or a library entry / document? No path-like
+ *  argument at all means grep's own default, the cwd - which is the workdir. */
+export function findSubject(cmd: string): "code" | "library-or-docs" {
+  const toks = cmd.split(/\s+/)
+    .map((t) => t.replace(/^['"`]+/, "").replace(/['"`]+$/, ""))
+    .filter((t) => t !== "" && !t.startsWith("-"))
+    .filter((t) =>
+      t === "." || t === ".." || t.includes("/") ||
+      /\.(ts|js|tsx|jsx|py|md|json|rs|go|sql|css|html|yml|yaml|toml)$/.test(t)
+    );
+  if (!toks.length) return "code";
+  return toks.some((t) => NOT_CODE.test(t)) ? "library-or-docs" : "code";
+}
+
+/** What a shell text was DOING, or null. THREE answers, not two: a grep reading a
+ *  PIPE is not finding text in a file at all - its subject is another command's
+ *  output - and a filesystem find (find/fd/ls/du) is the edge a search rule must
+ *  NOT swallow, so it is its own bucket. One shell text gets one answer: a command
+ *  that both greps and finds counts as the grep. */
+export function shellFind(cmd: string): string | null {
+  const t = TEXT_FIND.exec(cmd);
+  if (t) return t[1] === "|" ? "text:stdout" : "text:" + findSubject(cmd);
+  if (FS_FIND.test(cmd)) return "fs:" + findSubject(cmd);
+  return null;
+}
+
+/** A `search(...)` call in a repl_run body, and what it was aimed at: its own
+ *  `in:` argument, or the workdir when it has none (the verb's default is the
+ *  process cwd). The value is read as RAW TEXT after `in:`, so a bare
+ *  `in: loom.libraries` is classified by the same rule as `in: "library"`. */
+export function searchTarget(code: string): "code" | "library-or-docs" | null {
+  const call = /(^|[^.\w$])search\s*\(/.exec(blankLiterals(code));
+  if (!call) return null;
+  const rest = code.slice(call.index + call[0].length, call.index + call[0].length + 800);
+  const m = /\bin\s*:/.exec(rest);
+  if (!m) return "code";
+  const from = m.index + m[0].length;
+  let i = from;
+  while (i < rest.length && !",}\n".includes(rest[i])) i++;
+  return NOT_CODE.test(rest.slice(from, i)) ? "library-or-docs" : "code";
+}
+
+/** Every region of a shell command that is AUTHORED TEXT rather than syntax: the
+ *  inside of a quoted string, and the body of a heredoc. `repl_sh` writes a file
+ *  with `cat > f <<'EOF'` and a body, and that body is NOT a JavaScript literal -
+ *  which is exactly the property the tool was kept for. */
+export function shellRegions(cmd: string): { start: number; end: number }[] {
+  const out: { start: number; end: number }[] = [];
+  let i = 0;
+  while (i < cmd.length) {
+    const c = cmd[i];
+    if (c === '"' || c === "'") {
+      const start = i++;
+      while (i < cmd.length) {
+        if (c === '"' && cmd[i] === "\\") {
+          i += 2;
+          continue;
+        }
+        if (cmd[i] === c) {
+          i++;
+          break;
+        }
+        i++;
+      }
+      out.push({ start, end: i });
+      continue;
+    }
+    const h = /^<<-?\s*'?"?([A-Za-z_][A-Za-z0-9_]*)'?"?/.exec(cmd.slice(i));
+    if (h && (i === 0 || !"<>-".includes(cmd[i - 1]))) {
+      const delim = h[1];
+      const nl = cmd.indexOf("\n", i + h[0].length);
+      if (nl >= 0) {
+        const body = nl + 1;
+        let off = body;
+        let end = cmd.length;
+        for (const line of cmd.slice(body).split("\n")) {
+          if (line.trim() === delim) {
+            end = off;
+            break;
+          }
+          off += line.length + 1;
+        }
+        out.push({ start: body, end });
+        i = end;
+        continue;
+      }
+      i += h[0].length;
+      continue;
+    }
+    i++;
+  }
+  return out;
+}
+
+/** The longest single stretch of authored text in a shell command - i.e. the
+ *  `longest` measure of question B for a `repl_sh` call. */
+export function shellLongest(cmd: string): number {
+  let best = 0;
+  for (const r of shellRegions(cmd)) if (r.end - r.start > best) best = r.end - r.start;
+  return best;
+}
+
+export function shellBytes(cmd: string): number {
+  let n = 0;
+  for (const r of shellRegions(cmd)) n += r.end - r.start;
+  return n;
+}
+
+/** `> file` / `>> file`, with a target that looks like a PATH. `-> 200` in a curl
+ *  check is not a redirect, and counting it as one put 269 phantom file writes into
+ *  the first draft of this table - so the target's FIRST character is checked in code
+ *  rather than in the pattern, where `200` keeps matching `\w`. */
+const REDIRECT = /(^|[^<>&])>>?\s*([\w~$./][\w.~$/-]*)/;
+/** True when the command redirects output into something that names a FILE: a
+ *  letter, `_`, `/`, `~`, `$` or `.` to start the target. `-> 200` is not one. */
+export function writesAFile(cmd: string): boolean {
+  const m = REDIRECT.exec(cmd);
+  return m !== null && /[A-Za-z_/~$.]/.test(m[2][0]);
+}
+const HEREDOC = /<<-?\s*'?"?[A-Za-z_][A-Za-z0-9_]*'?"?/;
+const IN_PLACE_EDIT = /\bsed\b[^\n]*\s-i\b|\bperl\b[^\n]*-i\b/;
+
+/** What a `repl_sh` call IS, by the same three answers `purpose` gives a
+ *  `repl_run` body: it writes a file (a heredoc, or a redirect), it edits one in
+ *  place (sed -i / perl -i), or it is neither. */
+export function shellPurpose(cmd: string): "file-write" | "file-edit" | "other" {
+  if (HEREDOC.test(cmd) || writesAFile(cmd)) return "file-write";
+  if (IN_PLACE_EDIT.test(cmd)) return "file-edit";
+  return "other";
+}
+
+/** The marker `repl_sh` (loom/worker/agent.ts) appends as the LAST line of the
+ *  result it returns, and ONLY for a nonzero code - a command that succeeded is
+ *  reported by the harness with no marker at all. A timed-out command gets its own
+ *  marker instead. Anchoring at the END is what makes this the harness's marker
+ *  rather than the words appearing in a command's own output. */
+const EXIT_MARKER = /(?:^|\n)\[exit (-?\d+)\]\s*$/;
+const KILL_MARKER = /(?:^|\n)\[killed after ([0-9.]+)s\]\s*$/;
+
+/** A `repl_sh` call's OUTCOME, read out of its result text. `ok` also covers a
+ *  result with no marker, which is what a command that exited 0 looks like. */
+export function shOutcome(
+  text: string,
+): "ok" | "failed" | "timed-out" | "refused" | "loom-error" {
+  const t = text.replace(/\s+$/, "");
+  if (KILL_MARKER.test(t)) return "timed-out";
+  const m = EXIT_MARKER.exec(t);
+  if (m) return Number(m[1]) === 0 ? "ok" : "failed";
+  if (t.startsWith("[loom] repl_sh:")) return "refused"; // bad arguments: no command ran
+  if (t.startsWith("[loom]")) return "loom-error"; // e.g. no repl by that name
+  return "ok";
+}
+
+/** True when a result text ends in a NONZERO exit marker. Used for the
+ *  `[loom] repl:<name> ...` messages, which carry no tool name and no
+ *  tool_call_id and so cannot be attributed to a tool at all. */
+export function hasNonzeroExit(text: string): boolean {
+  const m = EXIT_MARKER.exec(text.replace(/\s+$/, ""));
+  return m !== null && Number(m[1]) !== 0;
+}
+
+/** ONE call, from its tool name and its parsed arguments. This is where the tool
+ *  grouping lives: the original measure (literal bytes through a JS literal) is
+ *  only meaningful for `repl_run`, and each other tool gets the measure that
+ *  matches what it actually carries. A call of a tool that carries no text at all
+ *  (`wait`, `repl_list`, `repl_stop`) still gets a record, so the by-tool table
+ *  counts it. */
+export function describeCall(tool: string, args: Record<string, unknown>, at: number): Call {
+  const base: Call = {
+    id: "",
+    tool,
+    at,
+    bytes: 0,
+    quoted: false,
+    longest: 0,
+    purpose: "other",
+    find: null,
+    finds: 0,
+    searchIn: null,
+    file: null,
+    shellTexts: 0,
+    head: "",
+  };
+  if (tool === "repl_run") {
+    const code = typeof args.code === "string" ? args.code : "";
+    const m = payloadMeasure(code);
+    const p = purpose(code);
+    const cmds = shArguments(code);
+    let find: string | null = null;
+    let finds = 0;
+    for (const cmd of cmds) {
+      const f = shellFind(cmd);
+      if (f !== null) {
+        finds++;
+        if (find === null) find = f;
+      }
+    }
+    return {
+      ...base,
+      bytes: m.bytes,
+      quoted: m.quoted,
+      longest: m.longest,
+      purpose: p,
+      find,
+      finds,
+      searchIn: searchTarget(code),
+      file: p === "file-write" || p === "file-edit" ? p : null,
+      shellTexts: cmds.length,
+      head: code.slice(0, 400),
+    };
+  }
+  if (tool === "repl_sh") {
+    const cmd = typeof args.cmd === "string" ? args.cmd : "";
+    const p = shellPurpose(cmd);
+    return {
+      ...base,
+      bytes: shellBytes(cmd),
+      longest: shellLongest(cmd),
+      purpose: p,
+      find: shellFind(cmd),
+      finds: shellFind(cmd) === null ? 0 : 1,
+      file: p === "other" ? null : p,
+      shellTexts: cmd ? 1 : 0,
+      head: cmd.slice(0, 400),
+    };
+  }
+  if (tool === "repl_write") {
+    const text = typeof args.text === "string" ? args.text : "";
+    return {
+      ...base,
+      bytes: text.length,
+      longest: text.length,
+      purpose: "file-write",
+      file: "file-write",
+      head: text.slice(0, 400),
+    };
+  }
+  return base;
+}
+
 /** What the call was FOR. Precedence: a message to a worker first - the card's night was eight
  * sub-agent briefs - then a file write, then everything else (a command, a read, a check). */
 export function purpose(code: string): "worker-message" | "file-edit" | "file-write" | "other" {
@@ -239,11 +557,33 @@ export function purpose(code: string): "worker-message" | "file-edit" | "file-wr
 export interface Call {
   id: string;
   at: number;
+  /** WHICH TOOL made the call. The census read only `repl_run` until 2026-10-19,
+   *  which is why every number it printed was a number about one instrument. */
+  tool: string;
   bytes: number;
   quoted: boolean;
+  /** The tool's OWN longest stretch of authored text - a JS literal for `repl_run`,
+   *  a quoted string or a heredoc body for `repl_sh`, the whole `text` for
+   *  `repl_write`. See `describeCall`. */
   longest: number;
   purpose: string;
-  /** The first 400 characters of `code`, for the samples. */
+  /** A: what this call's SHELL text was doing - `text:code`,
+   *  `text:library-or-docs`, `text:stdout` (a grep reading a pipe), `fs:code`,
+   *  `fs:library-or-docs` - or null when it had no shell text or none that finds. */
+  find: string | null;
+  /** How many of this call's own shell texts found something. A call is ONE unit in
+   *  the ratio, so a `repl_run` body with three greps counts once there - and `finds`
+   *  is how the same corpus reads counted per TEXT instead. */
+  finds: number;
+  /** A: what a `search(...)` in a repl_run body was aimed at, or null if the body
+   *  never called it. */
+  searchIn: "code" | "library-or-docs" | null;
+  /** B: the file verb this call IS - `file-write` / `file-edit` - or null. */
+  file: string | null;
+  /** How many shell texts the call carried (a repl_sh call has 0 or 1; a repl_run
+   *  body has one per `sh("...")` call site with a literal argument). */
+  shellTexts: number;
+  /** The first 400 characters of the call's own text (`code`, `cmd` or `text`). */
   head: string;
 }
 
@@ -420,10 +760,19 @@ export interface Scan {
   files: number;
   bytes: number;
   lines: number;
+  /** Every call, whatever tool made it, deduped by tool_call_id. */
   calls: Map<string, Call>;
   failures: Map<string, Failure>;
+  /** C: `repl_sh` call id -> its outcome (`ok` / `failed` / `timed-out` /
+   *  `refused` / `loom-error`), read out of the result text by `shOutcome`. */
+  shOutcomes: Map<string, string>;
+  /** C: results that end in a NONZERO exit marker and name NO tool - the
+   *  `[loom] repl:<name> ...` messages that a call which outran its wait arrives
+   *  as. Counted here because they cannot be attributed to a tool, and therefore
+   *  cannot be counted anywhere else. */
+  looseExitMarkers: number;
   /** The same pass counted the WRONG ways, so the over-count is a number here rather than a warning
-   * in a comment: any message holding the word, and the library's `SyntaxError` + `js_repl.ts` rule. */
+   *  in a comment: any message holding the word, and the library's `SyntaxError` + `js_repl.ts` rule. */
   naive: Set<string>;
   stack: Set<string>;
   /** Calls whose arguments would not parse at all - a fact about the corpus, not about payloads. */
@@ -435,6 +784,8 @@ export async function scan(files: string[]): Promise<Scan> {
   const failures = new Map<string, Failure>();
   const naive = new Set<string>();
   const stack = new Set<string>();
+  const shOutcomes = new Map<string, string>();
+  let looseExitMarkers = 0;
   let lines = 0;
   let bytes = 0;
   let unreadableArguments = 0;
@@ -461,36 +812,46 @@ export async function scan(files: string[]): Promise<Scan> {
         for (const raw of calls_) {
           if (!raw || typeof raw !== "object") continue;
           const tc = raw as { id?: unknown; function?: { name?: unknown; arguments?: unknown } };
-          if (tc.function?.name !== "repl_run") continue;
+          const tool = typeof tc.function?.name === "string" ? tc.function.name : "";
+          if (!tool) continue;
           const id = typeof tc.id === "string" ? tc.id : "";
           if (id && calls.has(id)) continue; // the same call in trace.jsonl and a compacted file
-          let args: { code?: unknown };
+          let args: Record<string, unknown>;
           try {
-            args = JSON.parse(String(tc.function.arguments ?? "")) as { code?: unknown };
+            const parsed: unknown = JSON.parse(String(tc.function?.arguments ?? ""));
+            if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) continue;
+            args = parsed as Record<string, unknown>;
           } catch {
             unreadableArguments++;
             continue;
           }
-          const code = typeof args.code === "string" ? args.code : "";
-          if (!code) continue;
-          const m = payloadMeasure(code);
-          calls.set(id || "noid:" + path + ":" + lines, {
-            id,
-            at,
-            bytes: m.bytes,
-            quoted: m.quoted,
-            longest: m.longest,
-            purpose: purpose(code),
-            head: code.slice(0, 400),
-          });
+          // A `repl_run` call with no `code` at all is not a body and is skipped, as
+          // it always was; every OTHER tool still gets a record, so the by-tool table
+          // and reader C count the call that was refused for a missing argument.
+          if (tool === "repl_run" && typeof args.code !== "string") continue;
+          const call = describeCall(tool, args, at);
+          call.id = id;
+          calls.set(id || "noid:" + path + ":" + lines, call);
         }
       }
-      // A result arrives one of TWO ways: in the tool result when the exec finished inside the wait,
-      // and as a `[loom] repl:<name> ...` message of its own when it outran it. On 2026-10-18 all eight
-      // parse failures came the second way, so a counter that read only tool results would say zero.
+      // A result arrives one of TWO ways: in the tool result when the exec finished
+      // inside the wait, and as a `[loom] repl:<name> ...` message of its own when it
+      // outran it. On 2026-10-18 all eight parse failures came the second way, so a
+      // counter that read only tool results would say zero. A TOOL RESULT names its
+      // tool (`msg.name`) and its call (`tool_call_id`); the message names NEITHER -
+      // which is why a `repl_sh` failure that arrived that way cannot be attributed to
+      // `repl_sh` at all, and is counted in `looseExitMarkers` instead.
+      const namesTool = msg.name === "repl_run" || msg.name === "repl_sh";
       const isReplResult = msg.name === "repl_run" || (role === "user" && msg.from === "loom");
+      const text = namesTool || isReplResult ? blocksText(msg.content) : "";
+      if (msg.name === "repl_sh") {
+        // Reader C, and it is keyed by `tool_call_id` for the same reason the calls
+        // are: one failed command is re-read in every copy of the transcript.
+        const tid = typeof msg.tool_call_id === "string" ? msg.tool_call_id : "";
+        if (tid && !shOutcomes.has(tid)) shOutcomes.set(tid, shOutcome(text));
+      }
+      if (role === "user" && msg.from === "loom" && hasNonzeroExit(text)) looseExitMarkers++;
       if (isReplResult) {
-        const text = blocksText(msg.content);
         if (text.includes("SyntaxError")) {
           const id = (typeof msg.tool_call_id === "string" && msg.tool_call_id) ||
             path + ":" + lines;
@@ -518,7 +879,18 @@ export async function scan(files: string[]): Promise<Scan> {
       }
     }
   }
-  return { files: files.length, bytes, lines, calls, failures, naive, stack, unreadableArguments };
+  return {
+    files: files.length,
+    bytes,
+    lines,
+    calls,
+    failures,
+    shOutcomes,
+    looseExitMarkers,
+    naive,
+    stack,
+    unreadableArguments,
+  };
 }
 
 const bytes = (n: number) =>
@@ -567,6 +939,9 @@ async function main(): Promise<void> {
 
   const scan_ = await scan(files);
   const inWindow = [...scan_.calls.values()].filter((c) => c.at >= since && c.at < until);
+  // The literal-bytes tables below measure a JS LITERAL, which only `repl_run` has,
+  // so they stay about `repl_run` and say so; the by-tool sections add the rest.
+  const runs = inWindow.filter((c) => c.tool === "repl_run");
   const shaped = inWindow.filter((c) => c.purpose !== "other");
   const days = new Set(inWindow.map((c) => day(c.at)));
   const perDay = (n: number) => days.size ? (n / days.size).toFixed(1) : "-";
@@ -577,7 +952,7 @@ async function main(): Promise<void> {
   const rows = (kind: Measure) =>
     THRESHOLDS.map((n) => {
       const size = (c: Call) => kind === "total" ? c.bytes : c.longest;
-      const at = inWindow.filter((c) => size(c) >= n);
+      const at = runs.filter((c) => size(c) >= n);
       const deciding = shaped.filter((c) => c.quoted && size(c) >= n);
       return {
         at: n,
@@ -592,7 +967,7 @@ async function main(): Promise<void> {
     });
 
   const byDay = new Map<string, { calls: number; deciding: number }>();
-  for (const c of inWindow) {
+  for (const c of runs) {
     const d = day(c.at);
     const e = byDay.get(d) ?? { calls: 0, deciding: 0 };
     e.calls++;
@@ -604,6 +979,91 @@ async function main(): Promise<void> {
     a,
     b,
   ) => a.at - b.at);
+
+  // ---------------------------------------------------------------------------
+  // BY TOOL, and the three readers that need the tool name. Everything below is
+  // computed from the SAME pass, grouped differently.
+  // ---------------------------------------------------------------------------
+  const byTool = new Map<
+    string,
+    { calls: number; fileWrite: number; fileEdit: number; other: number }
+  >();
+  for (const c of inWindow) {
+    const e = byTool.get(c.tool) ?? { calls: 0, fileWrite: 0, fileEdit: 0, other: 0 };
+    e.calls++;
+    if (c.file === "file-write") e.fileWrite++;
+    else if (c.file === "file-edit") e.fileEdit++;
+    else e.other++;
+    byTool.set(c.tool, e);
+  }
+  const TOOL_ORDER = ["repl_run", "repl_sh", "repl_write", "wait", "repl_list", "repl_stop"];
+  const tools = [...byTool.keys()].sort((a, b) => {
+    const ia = TOOL_ORDER.indexOf(a);
+    const ib = TOOL_ORDER.indexOf(b);
+    return (ia < 0 ? TOOL_ORDER.length : ia) - (ib < 0 ? TOOL_ORDER.length : ib) ||
+      a.localeCompare(b);
+  });
+
+  // A - what the calls that LOOK were aimed at.
+  let shellCalls = 0;
+  let shellTexts = 0;
+  let shellFinds = 0;
+  const finds = new Map<string, number>();
+  const searchIn = new Map<string, number>();
+  for (const c of inWindow) {
+    if (c.shellTexts > 0) shellCalls++;
+    shellTexts += c.shellTexts;
+    shellFinds += c.finds;
+    if (c.find) finds.set(c.find, (finds.get(c.find) ?? 0) + 1);
+    if (c.searchIn) searchIn.set(c.searchIn, (searchIn.get(c.searchIn) ?? 0) + 1);
+  }
+  const findOf = (k: string) => finds.get(k) ?? 0;
+  const findUnder = (prefix: string) =>
+    [...finds.entries()].filter(([k]) => k.startsWith(prefix)).reduce((n, [, v]) => n + v, 0);
+  const findsText = findUnder("text:");
+  const findsFs = findUnder("fs:");
+  const findsGrepCode = findOf("text:code");
+  const findsGrepLib = findOf("text:library-or-docs");
+  const findsGrepStdout = findOf("text:stdout");
+  const searchCode = searchIn.get("code") ?? 0;
+  const searchLib = searchIn.get("library-or-docs") ?? 0;
+  const searchCalls = searchCode + searchLib;
+  const sharpPct = findsGrepCode + searchCode > 0
+    ? (100 * findsGrepCode / (findsGrepCode + searchCode)).toFixed(1) + "%"
+    : "-";
+  const ratioTo = searchCalls > 0 ? (findsText / searchCalls).toFixed(1) : "-";
+
+  // B - the file verbs, by the tool that carried the text. `longest` and not
+  // `total`, for the reason the tables above already say: the total is inflated by
+  // patch scripts carrying ten short anchors.
+  const fileRow = (list: Call[], tool: string): number[] => {
+    const mine = list.filter((c) => c.tool === tool && c.file !== null);
+    return [
+      ...THRESHOLDS.map((n) => mine.filter((c) => c.longest >= n).length),
+      mine.filter((c) => c.file === "file-write").length,
+      mine.filter((c) => c.file === "file-edit").length,
+    ];
+  };
+  const outsideWindow = [...scan_.calls.values()].filter((c) => c.at < since || c.at >= until);
+  const everyTool = [...new Set([...inWindow, ...outsideWindow].map((c) => c.tool))];
+  const fileToolsWithCalls = TOOL_ORDER.concat(
+    everyTool.filter((t) => !TOOL_ORDER.includes(t)),
+  ).filter((t) => {
+    const inside = inWindow.some((c) => c.tool === t && c.file !== null);
+    const outside = outsideWindow.some((c) => c.tool === t && c.file !== null);
+    return inside || outside;
+  });
+
+  // C - repl_sh outcomes, by the harness's own rule.
+  const outcomes = new Map<string, number>();
+  for (const c of inWindow) {
+    if (c.tool !== "repl_sh") continue;
+    const o = scan_.shOutcomes.get(c.id) ?? "no-result";
+    outcomes.set(o, (outcomes.get(o) ?? 0) + 1);
+  }
+  const outcomeOf = (k: string) => outcomes.get(k) ?? 0;
+  const shTotal = [...outcomes.values()].reduce((n, v) => n + v, 0);
+  const shFailedPct = shTotal > 0 ? (100 * outcomeOf("failed") / shTotal).toFixed(1) + "%" : "-";
 
   if (argv.json) {
     console.log(
@@ -624,6 +1084,28 @@ async function main(): Promise<void> {
             each: failed,
           },
           byDay: Object.fromEntries([...byDay.entries()].sort()),
+          byTool: Object.fromEntries(tools.map((t) => [t, byTool.get(t)])),
+          findSearch: {
+            shellCalls,
+            shellTexts,
+            shellTextsThatFound: shellFinds,
+            finds: Object.fromEntries([...finds.entries()].sort()),
+            searchIn: Object.fromEntries([...searchIn.entries()].sort()),
+            shellFindsInCode: findsGrepCode,
+            searchInCode: searchCode,
+            sharpPercent: sharpPct,
+          },
+          fileVerbsByTool: Object.fromEntries(
+            fileToolsWithCalls.map((t) => [
+              t,
+              { inside: fileRow(inWindow, t), outside: fileRow(outsideWindow, t) },
+            ]),
+          ),
+          shFailures: {
+            calls: shTotal,
+            outcomes: Object.fromEntries([...outcomes.entries()].sort()),
+            looseExitMarkers: scan_.looseExitMarkers,
+          },
         },
         null,
         2,
@@ -644,7 +1126,7 @@ async function main(): Promise<void> {
   );
   out.push("  lines read      " + scan_.lines);
   out.push(
-    "  repl_run calls  " + scan_.calls.size + " in the corpus, " + inWindow.length +
+    "  tool calls      " + scan_.calls.size + " in the corpus, " + inWindow.length +
       " in the window",
   );
   out.push(
@@ -743,6 +1225,192 @@ async function main(): Promise<void> {
   for (const [d, e] of [...byDay.entries()].sort()) {
     out.push("    " + d + "  " + String(e.calls).padStart(5) + " / " + e.deciding);
   }
+  out.push("");
+  out.push("  CALLS BY TOOL - the grouping the census did not have, so every number it");
+  out.push("  printed before 2026-10-19 was a number about ONE instrument. Deduped by");
+  out.push("  tool_call_id across every tool in the trace, not just the one it read.");
+  out.push("    tool              calls   file-write   file-edit      other");
+  for (const t of tools) {
+    const e = byTool.get(t) ?? { calls: 0, fileWrite: 0, fileEdit: 0, other: 0 };
+    out.push(
+      "    " + t.padEnd(16) + String(e.calls).padStart(6) + "   " +
+        String(e.fileWrite).padStart(10) + "   " + String(e.fileEdit).padStart(9) + "   " +
+        String(e.other).padStart(8),
+    );
+  }
+  out.push("");
+  out.push("  A  FINDING TEXT IN CODE - `search` against a SHELL tool");
+  out.push(
+    "    What counts, and it is the whole reason this section can exist: the unit is a",
+  );
+  out.push(
+    "    TOOL CALL's own argument - a `repl_sh` call's `cmd`, or the `sh(\"...\")` argument",
+  );
+  out.push(
+    "    of a `repl_run` body - and NOT message text. A find word counts only at a",
+  );
+  out.push(
+    "    COMMAND POSITION (the start, or after `&&` `||` `;` `|` `(` and a newline), so a",
+  );
+  out.push('    brief that says "grep is nice" is not a find.');
+  out.push(
+    "    `search` is a VERB inside a repl and never a tool call, so it is counted from the",
+  );
+  out.push("    repl_run bodies that call it, with its own `in:` argument as the subject.");
+  out.push("");
+  out.push("      shell patterns counted as finding text, at a command position:");
+  out.push("        grep  egrep  fgrep  rg  ag  ack  git grep      -> a TEXT find");
+  out.push("        find  fd  ls  du  mdfind  tree                 -> a FILESYSTEM find");
+  out.push(
+    "        (a find reading a PIPE - `cmd | grep x` - is a third answer: its subject is",
+  );
+  out.push("         another command's output, not a file at all)");
+  out.push("");
+  out.push(
+    "      calls whose shell text was read          " + String(shellCalls).padStart(7) +
+      "   (collected from " + shellTexts + " shell texts)",
+  );
+  out.push(
+    "      shell TEXTS that found something        " + String(shellFinds).padStart(7) +
+      "   of the " + shellTexts + " texts (" + (findsText + findsFs) + " CALLS)",
+  );
+  out.push(
+    "        find TEXT in files                      " + String(findsText).padStart(7) +
+      "      from grep / rg / ag / ack",
+  );
+  out.push(
+    "          subject is CODE                       " + String(findsGrepCode).padStart(7),
+  );
+  out.push(
+    "          subject is a library entry or a doc   " + String(findsGrepLib).padStart(7),
+  );
+  out.push(
+    "          subject is a PIPE (another command)   " + String(findsGrepStdout).padStart(7),
+  );
+  out.push(
+    "        find a FILESYSTEM name (find/ls/du)     " + String(findsFs).padStart(7) +
+      "      the EDGE the rule must not swallow",
+  );
+  out.push("");
+  out.push(
+    "      repl_run bodies that called `search(`     " + String(searchCalls).padStart(7),
+  );
+  out.push(
+    "        aimed at code (or the workdir default)  " + String(searchCode).padStart(7),
+  );
+  out.push(
+    "        aimed at a library root                 " + String(searchLib).padStart(7),
+  );
+  out.push("");
+  out.push(
+    "      THE RATIO  - finds of text, all subjects: " + findsText + " shell / " + searchCalls +
+      " search  =  " + ratioTo + " to 1",
+  );
+  out.push(
+    "      THE SHARP VERSION - subject was TEXT IN CODE: " + findsGrepCode + " / (" +
+      findsGrepCode + " + " + searchCode + ")  =  " + sharpPct + " went through the shell",
+  );
+  out.push("");
+  out.push("  B  THE FILE VERBS, BY THE TOOL THAT CARRIED THE TEXT (measure: `longest`)");
+  out.push(
+    "    `longest` means the tool's own longest stretch of AUTHORED TEXT: a JS literal",
+  );
+  out.push(
+    "    for `repl_run`; a quoted string or a HEREDOC BODY for `repl_sh` (a heredoc body",
+  );
+  out.push(
+    "    is NOT a literal, which is the one place the three tools have no common unit);",
+  );
+  out.push("    the whole `text` argument for `repl_write`.");
+  out.push("    tool              file-writes  file-edits     >=200     >=500    >=2000");
+  for (const t of fileToolsWithCalls) {
+    const r = fileRow(inWindow, t);
+    out.push(
+      "    " + t.padEnd(16) + String(r[3]).padStart(11) + "  " + String(r[4]).padStart(10) +
+        "  " + String(r[0]).padStart(8) + " " + String(r[1]).padStart(8) + " " +
+        String(r[2]).padStart(8),
+    );
+  }
+  for (const t of fileToolsWithCalls) {
+    const outside = [...scan_.calls.values()].filter((c) => c.at < since || c.at >= until);
+    const r = fileRow(outside, t);
+    if (r[3] + r[4] === 0) continue;
+    out.push(
+      "    OUTSIDE this window, same measure - " + t + ": file-writes " + r[3] +
+        ", file-edits " + r[4] + ", >=200 " + r[0] + ", >=500 " + r[1] + ", >=2000 " + r[2],
+    );
+  }
+  out.push("");
+  out.push("  C  repl_sh FAILURES, READ BY ITS OWN RULE");
+  out.push(
+    "    A `repl_sh` argument is JSON.stringify'd into a generated body and handed to the",
+  );
+  out.push(
+    "    shell verbatim, so it can NEVER fail to parse: the parse-failure criterion above",
+  );
+  out.push("    reports zero for it BY CONSTRUCTION, not because there were none. The rule");
+  out.push("    that does apply is written into the RESULT by the harness");
+  out.push("    (loom/worker/agent.ts, `repl_sh`): a timed-out command gets a kill notice,");
+  out.push("    and a command that exited 0 gets NO marker at all -");
+  out.push("        r.code === 0 ? out : out + a line reading [exit <code>]");
+  out.push(
+    "    - so the marker is the LAST line of the result, and only a NONZERO code writes",
+  );
+  out.push("    one. That is the definition used here:");
+  out.push(
+    "        a `repl_sh` call FAILED when its result text ends with a line `[exit N]`, N != 0",
+  );
+  out.push("");
+  out.push("      repl_sh calls in the window            " + String(shTotal).padStart(7));
+  out.push(
+    "      EXIT != 0  (THE COUNT)                 " + String(outcomeOf("failed")).padStart(7) +
+      "   " + shFailedPct + " of them",
+  );
+  out.push(
+    "      killed after killAfterSec              " + String(outcomeOf("timed-out")).padStart(7) +
+      "   never finished, so not an exit code",
+  );
+  out.push(
+    "      refused before it ran (no `cmd`)       " + String(outcomeOf("refused")).padStart(7) +
+      "   a tool failure with no command at all",
+  );
+  out.push(
+    "      `[loom]` error, no command at all      " + String(outcomeOf("loom-error")).padStart(7),
+  );
+  out.push(
+    "      exited 0 / no marker of ours           " + String(outcomeOf("ok")).padStart(7) +
+      "   the harness writes none for one",
+  );
+  out.push(
+    "      no result at all                       " + String(outcomeOf("no-result")).padStart(7),
+  );
+  out.push("    WHAT THE DEFINITION CAN MISS:");
+  out.push(
+    "      - a `repl_sh` that OUTRAN its wait arrives as a `[loom] repl:<name> ...` message",
+  );
+  out.push(
+    "        of its own, which carries NO tool name and NO tool_call_id, so it cannot be",
+  );
+  out.push(
+    "        attributed to `repl_sh` at all. Corpus-wide there are " + scan_.looseExitMarkers +
+      " such messages",
+  );
+  out.push("        ending in a nonzero exit marker, counted nowhere else.");
+  out.push(
+    "      - a PIPELINE reports the LAST command's code, so `false | true` reads as 0",
+  );
+  out.push(
+    "      - a SILENT no-op (a `sed` whose pattern does not match) exits 0 and is not a",
+  );
+  out.push("        failure by this rule - which is the family this card is about");
+  out.push(
+    "      - a command whose own output ENDS in `[exit N]` while exiting 0 cannot be told",
+  );
+  out.push("        from the harness's marker");
+  out.push(
+    "      - a result truncated mid-transport would lose the marker; it is written LAST",
+  );
+  out.push("        precisely so it cannot be, and that is not verifiable from here");
   const samples = Number(argv.samples) || 0;
   if (samples > 0) {
     out.push("");
