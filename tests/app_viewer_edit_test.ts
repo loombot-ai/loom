@@ -361,7 +361,7 @@ interface Rig {
   closed(): Frame[];
 }
 
-function fakeRoute(token: string) {
+function fakeRoute(token: string, regDelayMs = 0) {
   const browsers = new Set<WebSocket>(), players = new Set<WebSocket>();
   const r = {
     port: 0,
@@ -381,6 +381,11 @@ function fakeRoute(token: string) {
           reveal: body.reveal === true,
           title: body.title ?? null,
         });
+        // THE ROUND-TRIP, HELD OPEN (t20261019-000143-f36c): the registration is RECORDED above and its
+        // ANSWER is held back for `regDelayMs` — that is the window the card names, the bridge holding the
+        // label while the app still believes it has not been told — and the test below FORCES it rather
+        // than waiting for a loaded machine to lose the race.
+        if (regDelayMs) await sleep(regDelayMs);
         return Response.json({
           ok: true,
           id: body.name,
@@ -427,9 +432,11 @@ function fakeRoute(token: string) {
 async function withViewer(
   fn: (r: Rig) => Promise<void>,
   noticeMs = 300,
+  /** Hold every `/app/register` ANSWER back this long, after the route has RECORDED it. 0 is off. */
+  regDelayMs = 0,
 ): Promise<void> {
   const ws = await tmp(), outside = await tmp();
-  const route = fakeRoute("player-token");
+  const route = fakeRoute("player-token", regDelayMs);
   await until("the fake route to listen", () => route.port > 0);
   const proc = new Deno.Command("deno", {
     args: ["run", "-A", VIEWER_MCP, "--save-notice-ms", String(noticeMs)],
@@ -1046,10 +1053,24 @@ Deno.test("viewer server: a dirty page that says gone stops blocking Close; one 
     // refused, so the only answer proving C's flag is gone is the label going back to `a.md`. There is no
     // behavioural surrogate: while ONLY the crashed page is dirty, every answer the app gives is "refused",
     // which cannot be told from A's refusal. So this one wait reads a derived value whose arrival the app
-    // does not promise (`viewer_mcp.ts` `retitle`'s guard can drop a registration for a state that is
-    // current), and the card for that defect names this line and the other title waits in this file.
+    // does not promise while the guard is broken.
+    //
+    // THE WAIT IS NO LONGER A BET ON A DROPPED REGISTRATION (t20261019-000143-f36c, 2026-10-19). It rested
+    // on a derived value whose arrival the app did not promise: `retitle`'s guard compared the CURRENT title
+    // against a `sentTitle` that `register` assigned only AFTER `await ch.register(...)` came back, so a
+    // change arriving inside that round-trip was compared against a title that no longer held and was
+    // DROPPED — no registration, no frame, nothing any deadline can reach. The guard now decides where the
+    // title is READ, against what the bridge has been told or is being told, so every change registers; the
+    // test below pins exactly that, with the round-trip forced open. AND THE CEILING COMES DOWN: 20s is the
+    // number this wait started at and burned twice. (`tests/poll.ts`'s default stays 60s: it is shared with
+    // the waits that start real processes, and 20s was never the problem here.)
     b.send("dirty", { page: "C", path: d.path, dirty: false });
-    await until("the clean title", () => r.regs.at(-1)!.title === "a.md");
+    await until(
+      "the clean title",
+      () => r.regs.at(-1)!.title === "a.md",
+      null,
+      { timeoutMs: 20_000 },
+    );
     a.send("dirty", { page: "A", path: d.path, dirty: true });
     // **THE BEHAVIOUR, NOT THE TITLE (2026-10-18).** This wait used to be `until("the dirty title again", () =>
     // r.regs.at(-1)!.title === "a.md*")`, and it is the wait that has burned its whole ceiling twice:
@@ -1073,6 +1094,48 @@ Deno.test("viewer server: a dirty page that says gone stops blocking Close; one 
     assertEquals(r.closed()[0].params.discarded, null);
   });
 });
+
+/**
+ * A FLAG THAT REVERTS INSIDE THE REGISTRATION ROUND-TRIP IS STILL REGISTERED (t20261019-000143-f36c).
+ *
+ * The bug, in the code's own shape: `retitle()`'s guard compared the CURRENT title against `sentTitle`,
+ * which `register` assigned only AFTER `await ch.register(...)` reported back. A change that arrived
+ * inside that round-trip was therefore compared against a title that no longer held and was DROPPED — no
+ * registration, no frame, and nothing any deadline can wait for. That is what burned the wait above twice
+ * (20005ms/1644 polls on 2026-10-09, 60002ms/4944 polls on 2026-10-18); raising the ceiling bought nine
+ * days and fixed nothing.
+ *
+ * THE WINDOW IS FORCED HERE, NOT WAITED FOR: the route records the `*` registration and then holds its
+ * ANSWER for 400ms, so the revert lands inside the round-trip on every run, on any machine. Before the fix
+ * this failed with `a.md*` as the last title and no `a.md` registration at all; after it, the clean title
+ * arrives — at a ceiling 30x below the suite's default, which is the whole point: the failure was never
+ * slowness, it was a registration that never happened.
+ */
+Deno.test("viewer server: a flag that reverts inside the registration round-trip still titles the tab", async () => {
+  await withViewer(
+    async (r) => {
+      await Deno.writeTextFile(r.ws + "/a.md", "# a\n");
+      const page = await r.page();
+      await r.call({ path: "a.md" });
+      const d = await page.next("show");
+      page.send("dirty", { path: d.path, dirty: true });
+      await until("the `*` title to reach the bridge", () => r.regs.at(-1)!.title === "a.md*");
+      // The route HAS the title and the app has NOT been told it landed: this is the instant the old guard
+      // made its comparison in, and it answered "nothing to do".
+      page.send("dirty", { path: d.path, dirty: false });
+      await until(
+        "the clean title to be registered",
+        () => r.regs.at(-1)!.title === "a.md",
+        () => JSON.stringify(r.regs.map((g) => g.title)),
+        { timeoutMs: 2_000 },
+      );
+      assertEquals(r.regs.slice(-2).map((g) => g.title), ["a.md*", "a.md"]);
+    },
+    300,
+    400,
+  );
+});
+
 interface El {
   id: string;
   classes: Set<string>;
