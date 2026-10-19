@@ -1,6 +1,6 @@
 ---
 name: file-viewer
-description: Read when someone asks to SEE or EDIT a file on screen in the loom web UI ("show me <file>", "let me edit <file>") rather than in the transcript — markdown rendered, code highlighted, a PDF, an image; text is editable and you hear when they save. A picture in your reply needs none of this: `![alt](path)`.
+description: "Read when someone asks to SEE or EDIT a file on screen in the loom web UI (\"show me <file>\", \"let me edit <file>\") rather than in the transcript — markdown rendered, code highlighted, a PDF, an image; text is editable and you hear when they save. A picture in your reply needs none of this: `![alt](path)`."
 ---
 
 # `viewer`: one tool, the file is on the page, and the human can edit it

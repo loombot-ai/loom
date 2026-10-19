@@ -1,6 +1,6 @@
 ---
 name: building-a-loom-app
-description: Building a loom app — a page in the browser with an agent behind it. Read BEFORE writing a generated UI or starting an app channel: it says what belongs in the app's own rules (instant) and what is a decision worth a turn boundary, and it carries the server that draws that line.
+description: "Building a loom app — a page in the browser with an agent behind it. Read BEFORE writing a generated UI or starting an app channel: it says what belongs in the app's own rules (instant) and what is a decision worth a turn boundary, and it carries the server that draws that line."
 ---
 
 # A loom app: an MCP server that hands loomd a UI, and a rule about who answers what
