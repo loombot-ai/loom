@@ -1,7 +1,13 @@
 // The pages' script and style as served files: built at build time, committed, and linked from the document. `loomd/page_assets.ts` is the runtime half, `tools/page_build.ts` the build.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
-import { ARTIFACT_PATH, renderAssets, renderJson, splitDocument } from "../tools/page_build.ts";
+import {
+  ARTIFACT_PATH,
+  renderAssets,
+  renderJson,
+  splitDocument,
+  withoutComments,
+} from "../tools/page_build.ts";
 import { ASSET_PREFIX, assetResponse, type PageAssets, servedPage } from "../loomd/page_assets.ts";
 import { PAGE } from "../shared/web_page_html.ts";
 import { KATEX_JS, KATEX_PATH } from "../loomd/web_katex_js.ts";
@@ -152,10 +158,19 @@ Deno.test("page assets: every document ends with exactly ONE </body></html>, and
     // `documentShell`'s own return as a mutation check, this test passed and only the staleness assertion
     // went red. `splitDocument` on the LIVE source is what makes the builder itself the subject, and its
     // `tail` is the bytes the artifact stores verbatim.
+    // AND THE COUNT IS TAKEN ON THE COMMENT-STRIPPED MARKUP, NOT ON THE SOURCE, which is the first thing
+    // this test got wrong: a page's own comments legitimately carry the literal (the note beside the
+    // script seam says a second `</body></html>` there is what shipped the doubled tail), and `page_build`
+    // strips them (`withoutComments`, in `skeleton`) so the artifact never carries one.
     const parts = splitDocument(authored);
-    assertEquals(parts.tail, "</body></html>", kind + ": the builder's own tail is wrong");
-    assertEquals(countOf(authored, "</body>"), 1, kind + ": the authored document closes twice");
-    assertEquals(countOf(authored, "</html>"), 1, kind + ": the authored document closes twice");
+    const markup = withoutComments(parts.head + parts.between + parts.tail);
+    assertEquals(
+      withoutComments(parts.tail),
+      "</body></html>",
+      kind + ": the builder's own tail is wrong",
+    );
+    assertEquals(countOf(markup, "</body>"), 1, kind + ": the authored document closes twice");
+    assertEquals(countOf(markup, "</html>"), 1, kind + ": the authored document closes twice");
     const served = servedPage({
       kind,
       workdir: kind === "home" ? "/w" : undefined,
