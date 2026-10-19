@@ -220,7 +220,6 @@ Deno.test("layout: the system prompt is in prompt/ ONCE, and NOT in any trace", 
     const toolsFile = prompts.find((n) => n.startsWith("tools-"))!;
     const schemas = JSON.parse(Deno.readTextFileSync(join(runDir, "prompt", toolsFile)));
     assertEquals(schemas.map((t: { name: string }) => t.name).sort(), [
-      "file_write",
       "repl_list",
       "repl_run",
       "repl_sh",

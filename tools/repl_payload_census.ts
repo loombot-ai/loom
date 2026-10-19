@@ -1,10 +1,15 @@
 // A census of the text agents push THROUGH a JS literal, measured from the traces on disk.
 //
-// WHY THIS EXISTS. Card t20261019-002801-42b8 asks whether loom should grow `file_write` - a tool
+// WHY THIS EXISTS. Card t20261019-002801-42b8 asked whether loom should grow `file_write` - a tool
 // whose text argument is a tool argument and never a JS string literal. The quantity that decides it
 // is: how often does this user generate a LONG TEXT THAT CONTAINS QUOTES and has to get it into a
 // file? That number is in the traces, one JSON line per message, and this is the command that counts
 // it instead of an impression of it.
+//
+// AND IT WAS BUILT, THEN DELETED. `file_write` shipped on 2026-10-19 and went the same day (card
+// t20261019-151158-4da5), replaced by `repl_run`'s `literal` argument: the payload is a tool argument
+// there too, and it needs no second tool. This census is unchanged by that - it reads history, and the
+// numbers it reports for a window are the numbers that were argued from.
 //
 //     deno task census:repl-payloads
 //     deno run -A tools/repl_payload_census.ts --since 2026-10-18 --until 2026-10-19
@@ -24,9 +29,9 @@
 //                  regex, because the array-of-lines form (`["a","b"].join("\n")`) is the form the
 //                  library RECOMMENDS and a longest-single-literal measure would score it zero.
 //                  Only `repl_run` has literals: a `repl_sh` command's text is a quoted string or
-//                  a HEREDOC BODY, and a `file_write` carries its whole `text` - so `longest` is
-//                  each tool's OWN measure and the three are comparable in every way except that
-//                  a heredoc body is not a literal.
+//                  a HEREDOC BODY, and a `file_write` (deleted 2026-10-19) carried its whole `text`
+//                  - so `longest` is each tool's OWN measure and the three are comparable in every
+//                  way except that a heredoc body is not a literal.
 //   quoted         at least one character of QUOTES appears inside those literals.
 //   purpose        worker-message (`.stdin(`), file-write (`writeTextFile`, `edit(`, a
 //                  `cat > ... <<` heredoc), else other. A call that is both counts as
@@ -49,9 +54,12 @@ import { parseArgs } from "@std/cli";
 /** The harness's own sentence in `syntaxReport` (loom/repl/js/syntax.ts), which is what an agent
  * gets when its `repl_run` body will not parse. It names the fault as the agent's and prints the
  * code with line numbers. Nothing else in a repl result says this. */
-// ONE VERB, TWO NAMES IN THE TRACES: it was `repl_write` until 2026-10-19 and is `file_write` now,
-// because a verb that drives a repl carries `repl_` and this one only writes a file. A count that
-// read one name would show a drop that never happened.
+// THREE NAMES FOR ONE VERB IN THE TRACES, and all three are history: `repl_write` until 2026-10-19,
+// `file_write` after that, and NOTHING after 2026-10-19 - the tool was DELETED that day (card
+// t20261019-151158-4da5) and its work moved into `repl_run`'s `literal` argument plus
+// `Deno.writeTextFile`. A count that read one name would show a drop that never happened, and a count
+// over a window ENDING AT THE DELETION would show a drop that means the opposite of what it looks
+// like: files are still written, only the instrument changed.
 const WRITE_TOOLS = ["file_write", "repl_write"];
 
 const HARNESS_PARSE_SENTENCE = "This is a parse error in the code YOU submitted";
@@ -259,7 +267,8 @@ export function payloadMeasure(code: string): { bytes: number; quoted: boolean; 
 //      means the tool's own longest stretch of AUTHORED TEXT: a JS literal for
 //      `repl_run`; a quoted string or a HEREDOC BODY for `repl_sh` (a heredoc body
 //      is NOT a literal - the one place the three tools have no common unit); and
-//      the whole `text` argument for `file_write`.
+//      the whole `text` argument for `file_write` (a name that is historical now: see
+//      `WRITE_TOOLS` above).
 //   C  a `repl_sh` failure. Its argument never has to parse as JavaScript, so the
 //      parse-failure criterion above reports zero for it BY CONSTRUCTION. The rule
 //      that applies is the one the harness writes into the RESULT text.
@@ -569,7 +578,8 @@ export interface Call {
   quoted: boolean;
   /** The tool's OWN longest stretch of authored text - a JS literal for `repl_run`,
    *  a quoted string or a heredoc body for `repl_sh`, the whole `text` for
-   *  `file_write`. See `describeCall`. */
+   *  `file_write` (deleted 2026-10-19; the name survives for the traces). See
+   *  `describeCall`. */
   longest: number;
   purpose: string;
   /** A: what this call's SHELL text was doing - `text:code`,
@@ -1335,7 +1345,7 @@ async function main(): Promise<void> {
   out.push(
     "    is NOT a literal, which is the one place the three tools have no common unit);",
   );
-  out.push("    the whole `text` argument for `file_write`.");
+  out.push("    the whole `text` argument for `file_write` (deleted 2026-10-19; historical here).");
   out.push("    tool              file-writes  file-edits     >=200     >=500    >=2000");
   for (const t of fileToolsWithCalls) {
     const r = fileRow(inWindow, t);
