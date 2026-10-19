@@ -13,12 +13,13 @@
 // The server is `Deno.serve` in THIS process: a fake `fetch` would be a test of the test's own idea of HTTP,
 // and the headers, the path the key folds to and the body are exactly what this seam has to get right.
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
-import { dirname, join, relative } from "@std/path";
+import { basename, dirname, join, relative } from "@std/path";
 import { captureSegment, consentOf, keyOf } from "../loom/trace_upload.ts";
 import { consentPathOf, setConsent } from "../loom/providers/config.ts";
 import { accountOf, parseSegmentPath, runFolderOf, sha256 } from "../loom/segments.ts";
-import { Rollout } from "../loom/worker/rollout.ts";
+import { Rollout, type RolloutResult } from "../loom/worker/rollout.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
+import type { GenerateOptions, Provider } from "../loom/providers/types.ts";
 import { runDir } from "../loom/sessions.ts";
 import { writeRunStart } from "../loom/prune_runs.ts";
 // The harness's own way of standing a run up: a temp workdir, a scripted provider, and `afterStart` - the
@@ -204,7 +205,7 @@ Deno.test({
 });
 
 /** The four routes, in this process, over a real socket — the stand-in for `apps/loom-account/src/traces.ts`. */
-function traceService() {
+function traceService(o: { put?: { status: number; body: unknown } } = {}) {
   const objects = new Map<string, Uint8Array>();
   const seen: { method: string; path: string; auth: string; bytes: Uint8Array }[] = [];
   const json = (body: unknown, status = 200) => Response.json(body, { status });
@@ -236,6 +237,10 @@ function traceService() {
         : new Uint8Array();
       seen.push({ method: req.method, path: url.pathname, auth, bytes });
       if (req.method === "PUT") {
+        // A STORE THAT REFUSES: the four routes used to answer in every test, so nothing in this file
+        // had ever produced a refusal. The PUT is RECORDED above either way, which is what makes
+        // "refused" distinguishable from "never asked".
+        if (o.put) return json(o.put.body, o.put.status);
         objects.set(key, bytes);
         return json({ key });
       }
@@ -635,6 +640,544 @@ Deno.test({
         await Deno.readTextFile(join(run, "root", "log", "handoff.log")),
         `[loom] trace upload: stored ${key} (${ledger.bytes} bytes)`,
       );
+    } finally {
+      await service.close();
+    }
+  },
+});
+
+// ── THE FOUR LOOM-SIDE GAPS OF `t20261018-222415-fb7e` (2026-10-19) ──────────────────────────────────
+//
+// The chain test above proves ONE thing end to end: a compaction's archive, in a run folder, arrives as
+// the byte range the account recorded. Everything below it is the half that test does not reach, and each
+// piece is built so that a hand-made mutation of the code it guards turns it RED:
+//
+//   1. THE SUB-AGENT'S ARCHIVE AND THE `~` JOIN. A sub-agent's folder is `root/agents/<name>` — several
+//      levels, where a route key has ONE component — so a fold is only reversible if the join character
+//      cannot occur in a level (`loom/layout.ts segment()` maps everything else to `_`). Driven through a
+//      REAL sub-agent that really compacts, and asserted on the PATH THE ROUTE RECEIVED plus the key the
+//      listing answers with.
+//   2. THE SECOND COMPACTION, and the DEGRADED PATH. One run past the threshold twice must write TWO
+//      objects, never one overwriting the other, each the range the account recorded — and a compaction
+//      whose summary never arrives must still store the archive it wrote first (`agent.ts #compact`).
+//   3. THE FAILURE PATHS. Nothing in this file used to reach one: the service always answered. Three
+//      cases — a 500 with a body, a 403 with the route's own code, and a socket that refuses — each
+//      asserted on the outcome, on the run surviving it, and on the line the trigger wrote.
+//   4. CRITERION 5's MACHINE HALF. A revoke must stop the NEXT real compaction (no sink at all, not a
+//      refusing one), keep the record's time, and not resurrect what the user deleted. The test's own
+//      banner says which half is CHECKED and which is ASSUMED.
+
+const CHAIN_SESSION = "20261019T030000-ab12";
+const CHAIN_AT = "2026-10-19T02:11:03.842Z";
+const BIG = { input: 200_000, output: 10 };
+
+/** The two providers a sub-agent chain needs, named the way `startWorker.agent` names them. */
+const KID = "kid";
+const KID_SPEC = "chain:kid";
+const ROOT_SPEC = "chain:root";
+
+/**
+ * THE CHAIN TEST'S SETUP, AS A FUNCTION.
+ *
+ * The same four things, each from the product rather than restated here: a scratch workdir, the session
+ * file `session.ts` computes `runDir` from, the `run.json` `writeRunStart` writes (what `runFolderOf`
+ * reads to decide a path is a segment at all), and a consent record WITH A TIME plus the credential
+ * `loomd` writes — both in THIS workdir, so `~/.loom/consent.json` is never read or written.
+ */
+async function machine(
+  o: { origin: string; account?: string },
+): Promise<{ workdir: string; run: string }> {
+  const workdir = await Deno.makeTempDir({ prefix: "loom-chain-workdir-" });
+  const session = join(workdir, ".loom", "sessions", CHAIN_SESSION, "conversation.jsonl");
+  await Deno.mkdir(dirname(session), { recursive: true });
+  await Deno.writeTextFile(session, "");
+  const run = runDir(session, workdir);
+  writeRunStart(run);
+  setConsent(consentPathOf(workdir), true, new Date(CHAIN_AT));
+  await writeCredential(workdir, { origin: o.origin, account: o.account ?? ACCOUNT });
+  return { workdir, run };
+}
+
+/**
+ * `n` tool turns that report far past a 100k window, then a final one: the chain test's script shape.
+ *
+ * The usage is what fires the trigger (the harness never counts characters), and `tag` is an argument
+ * rather than a constant so a second run in the same workdir can be told apart in a log.
+ */
+function turns(n: number, tag: string): unknown[] {
+  const script: unknown[] = [];
+  for (let i = 0; i < n; i++) {
+    script.push({ tool: "repl_run", args: { code: `return "${tag} step ${i}"` }, usage: BIG });
+  }
+  script.push({ final: "done", usage: BIG });
+  return script;
+}
+
+/** Drive a REAL run in that run folder — the same `logDir: run` the session door passes, and nothing
+ * else — and hand back the closed rollout, which still holds its tree, its transcripts and its counters. */
+async function drive(
+  m: { workdir: string; run: string },
+  o: {
+    provider: Provider;
+    task?: string;
+    maxContext?: number;
+    providerSpec?: string;
+    providerFor?: (spec: string) => Promise<Provider>;
+  },
+): Promise<{ rollout: Rollout; result: RolloutResult }> {
+  const rollout = new Rollout({
+    workdir: m.workdir,
+    logDir: m.run,
+    task: o.task ?? "do the things " + "x".repeat(4000),
+    provider: o.provider,
+    maxContext: o.maxContext ?? 100_000,
+    providerSpec: o.providerSpec,
+    providerFor: o.providerFor,
+  });
+  try {
+    const result = await rollout.run();
+    return { rollout, result };
+  } finally {
+    await rollout.close();
+  }
+}
+
+/** `ScriptedProvider`, whose SUMMARISER call fails — a compaction that archives and then cannot summarise
+ * (`agent.ts #compact` writes the archive BEFORE it spawns the compactor). A `ScriptedProvider` always
+ * answers a compaction, so the switch has to sit outside it. */
+function failingSummariser(script: unknown[]): Provider {
+  const inner = new ScriptedProvider(script as never);
+  return {
+    attachmentLimits: inner.attachmentLimits,
+    generate: (messages, tools, opts: GenerateOptions = {}) =>
+      opts.purpose === "compaction"
+        ? Promise.reject(new Error("the summariser never answered"))
+        : inner.generate(messages, tools, opts),
+  };
+}
+
+/** The PUTs the stand-in service actually received — the route's own record, never the sink's belief. */
+function putsSeen(service: { seen: { method: string; path: string }[] }): string[] {
+  return service.seen.filter((c) => c.method === "PUT").map((p) => p.path.slice("/traces/".length));
+}
+
+/** The line the TRIGGER wrote about the upload, or undefined when it wrote none (which is what happens
+ * when uploads are off: the default posture has no news in it). */
+async function uploadLine(run: string): Promise<string | undefined> {
+  const log = await Deno.readTextFile(join(run, "root", "log", "handoff.log")).catch(() => "");
+  return log.split("\n").find((l) => l.includes("trace upload"));
+}
+
+Deno.test({
+  name:
+    "a sub-agent's archive: its ~ levels fold into ONE route component, and the listing unfolds them",
+  // `Deno.serve` is in this process and a real run owns timers, repls and subprocesses, so what these two
+  // would report on is the fixture rather than the chain.
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const service = traceService();
+    try {
+      const m = await machine({ origin: service.url });
+      // TWO PROVIDERS, ONE PER AGENT, so neither absorbs the other's turns: the root spawns the child and
+      // never crosses its OWN window (its steps report no usage), and the child's turns come from its own
+      // script. That is what makes the store's contents an assertion rather than a coincidence — the only
+      // archive this run can leave is the CHILD's.
+      const rootScript = [
+        {
+          tool: "repl_run",
+          args: {
+            code:
+              `await startWorker.agent("kid", ".", "KID: do the work", { provider: "chain:kid" });` +
+              ` return "spawned"`,
+          },
+        },
+        { final: "done" },
+      ];
+      const { rollout, result } = await drive(m, {
+        provider: new ScriptedProvider(rootScript as never),
+        providerSpec: ROOT_SPEC,
+        task: "root things " + "x".repeat(2000),
+        providerFor: (spec: string) =>
+          spec === KID_SPEC
+            ? Promise.resolve(new ScriptedProvider(turns(8, "kid") as never) as Provider)
+            : Promise.reject(new Error("no provider for spec " + spec)),
+      });
+      assertEquals(result.timedOut, false, "the run was cut short, so this proves nothing");
+
+      // IT REALLY COMPACTED, in the only place it could: the child's own folder, by the child's own counter.
+      const kid: { compactions: number } | undefined = [...rollout.workers.values()]
+        .find((w) => w.name === KID) as unknown as { compactions: number } | undefined;
+      assert(kid, "the sub-agent was never created");
+      assert(kid.compactions >= 1, "the sub-agent never compacted, so this test proves nothing");
+      const archive = join(m.run, "root", "agents", KID, "trace", "compacted-1.jsonl");
+      assert((await Deno.stat(archive)).isFile, archive + " was never written");
+
+      // (1) THE ARCHIVE IS A SEGMENT OF THE RUN, owned by an agent whose path is SEVERAL LEVELS DEEP.
+      assertEquals(await runFolderOf(archive), m.run);
+      const rel = relative(m.run, archive);
+      assertEquals(rel, "root/agents/kid/trace/compacted-1.jsonl");
+      assertEquals(parseSegmentPath(rel)?.agent, "root/agents/kid");
+
+      // (2) THE PUT THAT ARRIVED, AT THE KEY THE FOLD NAMES. The `~` is the whole of it: a route component
+      // may not hold `/`, and `segment()` cannot produce `~`, so this string is the ONE spelling that both
+      // fits the store's grammar and can be unfolded back into the agent's own levels.
+      const account = await accountOf(m.run, consentOf(m.workdir));
+      const segments = account.runs[0].segments;
+      const key = keyOf(m.workdir, m.run, rel);
+      const routeKey = routeKeyOf(key, ACCOUNT);
+      assertEquals(
+        routeKey,
+        ACCOUNT + "/" + CHAIN_SESSION + "/" + basename(m.run) +
+          "/root~agents~kid/compacted-1.jsonl",
+      );
+      const should = segments
+        .filter((l) => l.kind === "archive" && l.decision.store)
+        .map((l) => routeKeyOf(keyOf(m.workdir, m.run, l.rel), ACCOUNT)!)
+        .sort();
+      assert(
+        should.includes(routeKey!),
+        routeKey + " is not a key this run's account names: " + should,
+      );
+      assertEquals(putsSeen(service).sort(), should);
+
+      // (3) AND THE OBJECT IS THE RANGE THE ACCOUNT RECORDED — the same reading the chain test makes of the
+      // root's archive, made of the child's: same length, same SHA-256, and the trailing newline out of it.
+      const ledger = segments.find((l) => l.rel === rel);
+      assert(ledger, rel + " is not a segment of this run");
+      const put = service.seen.find((c) => c.path === "/traces/" + routeKey)!;
+      assertEquals(put.bytes.length, ledger.bytes);
+      assertEquals(await sha256(put.bytes), ledger.sha256);
+
+      // (4) THE UNFOLD, WHICH IS WHAT MAKES A LISTING HONEST: asked in the seam's own space, the sink
+      // answers in the seam's own space — the agent's levels back as `/`, and not one `~` anywhere.
+      const sink = traceSinkFor(m.workdir) as AccountTraceSink;
+      const prefix = "sessions/" + CHAIN_SESSION + "/" + basename(m.run) + "/root/agents/" + KID +
+        "/";
+      const listed = await sink.list(prefix);
+      assertEquals(
+        listed,
+        segments
+          .filter((l) => l.kind === "archive" && l.decision.store && l.agent === "root/agents/kid")
+          .map((l) => keyOf(m.workdir, m.run, l.rel))
+          .sort(),
+      );
+      assert(listed.includes(key), "the listing forgot the object it was handed: " + listed);
+      assertEquals(
+        listed.every((k) => !k.includes("~")),
+        true,
+        "a route key leaked into the seam's key space",
+      );
+    } finally {
+      await service.close();
+    }
+  },
+});
+
+Deno.test({
+  name:
+    "the second compaction: its own object, never the first one's, and each the range the account recorded",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const service = traceService();
+    try {
+      const m = await machine({ origin: service.url });
+      // Long enough to cross the threshold twice: MIN_GROWTH is 12 messages past the last compaction, and
+      // each tool turn is two of them — so this is ~4 compactions, and the assertion is `>= 2` rather than
+      // `== 2` on purpose: how many a script of this length buys is the harness's business, and a test that
+      // pinned the count would go red for a threshold tweak that broke nothing.
+      const { rollout, result } = await drive(m, {
+        provider: new ScriptedProvider(turns(20, "twice") as never),
+      });
+      assertEquals(result.timedOut, false, "the run was cut short, so this proves nothing");
+      const root = rollout.root!;
+      assert(
+        root.compactions >= 2,
+        `the run compacted ${root.compactions} time(s): its second archive was never written`,
+      );
+
+      // (1) TWO FILES, because one compaction writes one archive and never appends to another.
+      const rels = [1, 2].map((n) => `root/trace/compacted-${n}.jsonl`);
+      for (const rel of rels) {
+        assert((await Deno.stat(join(m.run, rel))).isFile, rel + " was never written");
+      }
+
+      // (2) TWO OBJECTS. The key layout exists to prevent exactly this collision — the same run-relative
+      // path in one run — so the two archives must fold to two keys, and the store must hold both.
+      const segments = (await accountOf(m.run, consentOf(m.workdir))).runs[0].segments;
+      const keys = rels.map((rel) => keyOf(m.workdir, m.run, rel));
+      assertEquals(new Set(keys).size, 2, "two compactions folded to one key: " + keys.join(" "));
+      const should = segments
+        .filter((l) => l.kind === "archive" && l.decision.store)
+        .map((l) => routeKeyOf(keyOf(m.workdir, m.run, l.rel), ACCOUNT)!)
+        .sort();
+      assertEquals(
+        putsSeen(service).sort(),
+        should,
+        "the store does not hold one object per stored archive",
+      );
+
+      // (3) EACH IS THE RANGE THE ACCOUNT RECORDED — length AND the sha the account took, which is what
+      // makes this a comparison against the account rather than a size somebody could have agreed on twice.
+      const shas: string[] = [];
+      for (const [i, rel] of rels.entries()) {
+        const ledger = segments.find((l) => l.rel === rel);
+        assert(ledger && ledger.decision.store, rel + " is not a segment worth storing");
+        const at = service.seen.find((c) => c.path === "/traces/" + routeKeyOf(keys[i], ACCOUNT));
+        assert(at, "no PUT arrived for " + rel);
+        assertEquals(at.bytes.length, ledger.bytes, rel + " arrived with the wrong length");
+        const sha = await sha256(at.bytes);
+        assertEquals(sha, ledger.sha256, rel + " is not the bytes the account recorded");
+        shas.push(sha);
+      }
+      // AND THE SECOND IS NOT A RESEND OF THE FIRST: the ledger's recorded sha is what the object is, so
+      // two equal shas would mean compacted-2 held compacted-1's bytes.
+      assert(shas[0] !== shas[1], "the second compaction sent the first one's bytes");
+    } finally {
+      await service.close();
+    }
+  },
+});
+
+Deno.test({
+  name: "the degraded path: a summary that never arrives still leaves the archive in the store",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const service = traceService();
+    try {
+      const m = await machine({ origin: service.url });
+      const { rollout, result } = await drive(m, { provider: failingSummariser(turns(6, "lost")) });
+      assertEquals(result.timedOut, false, "the run was cut short, so this proves nothing");
+      const root = rollout.root!;
+
+      // THE TRIGGER WAS REACHED, read off the file it wrote rather than off `root.compactions`: that getter
+      // is the APPLIED count (`#swaps`), and on this path the summary never arrives, so an applied-count is
+      // the wrong instrument for "did the trigger run at all".
+      const archive = join(m.run, "root", "trace", "compacted-1.jsonl");
+      assert((await Deno.stat(archive)).isFile, "the trigger never wrote an archive");
+
+      // THE SUMMARY NEVER ARRIVED, and the transcript says so in `#compact`'s own words — this is the state
+      // the card asked about, reached through a provider that refuses the summariser's call.
+      const transcript = JSON.stringify(root.transcript);
+      assertStringIncludes(transcript, "The summary could not be produced");
+      assertStringIncludes(transcript, archive);
+
+      // AND THE ARCHIVE WAS STORED ANYWAY, which is the whole of the claim: `#compact` writes the slice to
+      // disk BEFORE it reaches `if (!spawn) throw`, so the capture at the end of the method is reached with
+      // a finished file to name on the degraded path too. A hand-made `return` in that catch, before the
+      // fallback, turns the `putsSeen` assertion below red — measured — and nothing else in the file notices.
+      const key = keyOf(m.workdir, m.run, "root/trace/compacted-1.jsonl");
+      assertEquals(putsSeen(service), [routeKeyOf(key, ACCOUNT)!]);
+      const put = service.seen.find((c) => c.method === "PUT")!;
+      const ledger = (await accountOf(m.run, consentOf(m.workdir))).runs[0].segments.find((l) =>
+        l.rel === "root/trace/compacted-1.jsonl"
+      )!;
+      assertEquals(put.bytes.length, ledger.bytes);
+      assertEquals(await sha256(put.bytes), ledger.sha256);
+
+      // THE TRIGGER SAID BOTH THINGS: that the summary was lost, and that the bytes went anyway.
+      const log = await Deno.readTextFile(join(m.run, "root", "log", "handoff.log"));
+      assertStringIncludes(log, "compaction 1 failed");
+      assertStringIncludes(log, "truncating instead");
+      assertStringIncludes(log, `[loom] trace upload: stored ${key} (${ledger.bytes} bytes)`);
+    } finally {
+      await service.close();
+    }
+  },
+});
+
+Deno.test({
+  name: "a store that answers 500: named, quotable, and the run does not die of it",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    // THE SERVICE ALWAYS ANSWERED BEFORE THIS TEST. A store that refuses is the one case the whole seam
+    // was written for (`refusalOf`), and nothing in this file ever produced one.
+    const service = traceService({
+      put: { status: 500, body: { error: "no_object_store", message: "the object store said no" } },
+    });
+    try {
+      const m = await machine({ origin: service.url });
+      const { rollout, result } = await drive(m, {
+        provider: new ScriptedProvider(turns(6, "500") as never),
+      });
+      const root = rollout.root!;
+      assert(root.compactions >= 1, "the run never reached the trigger");
+
+      // THE RUN SURVIVED IT. `captureSegment` catches everything, so a store that said no costs the
+      // compaction nothing; the trigger reports the outcome and the turn goes on.
+      assertEquals(result.timedOut, false);
+      assertEquals(result.exitCode, 0, "a refused upload failed the run");
+      assert(root.transcript.length > 1, "the transcript was lost, not the upload");
+
+      // THE SINK WAS ASKED — the PUT is in the route's own record — and the store holds nothing: a refusal
+      // read as a stored object would be the lie this test exists to prevent.
+      assertEquals(putsSeen(service).length, 1, "the store was asked, and refused");
+      assertEquals([...service.objects.keys()], []);
+
+      // AND THE LINE NAMES WHAT HAPPENED, quoting the service's OWN code and sentence rather than a status
+      // the sink chose — `refusalOf` reads the body for exactly this.
+      assertEquals(
+        await uploadLine(m.run),
+        "[loom] trace upload: failed - the trace store answered 500 — no_object_store: the object store said no",
+      );
+    } finally {
+      await service.close();
+    }
+  },
+});
+
+Deno.test({
+  name:
+    "a store that answers 403 with the route's own code: the sink quotes the code AND the sentence",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const service = traceService();
+    try {
+      // NOT AN OVERRIDE: this is the stand-in's own rule (`permits` in the deployed `traces.ts`), reached by
+      // a machine whose credential names an account the store will not file bytes under. It is the refusal a
+      // real machine gets after its device row is gone or its account moved, and the body is the route's own.
+      const m = await machine({ origin: service.url, account: "u_somebody_else" });
+      const { rollout, result } = await drive(m, {
+        provider: new ScriptedProvider(turns(6, "403") as never),
+      });
+      assert(rollout.root!.compactions >= 1, "the run never reached the trigger");
+      assertEquals(result.exitCode, 0, "a refused upload failed the run");
+
+      // IT WAS ASKED, AND THE ROUTE REFUSED: the run's OWN sink counted one verb, while the stand-in
+      // recorded none — it pushes to `seen` only for a request it ACCEPTED, so "refused" and "never
+      // asked" are told apart by the caller's own counter and not by the store's record.
+      const sink =
+        (rollout.root as unknown as { init: { traceSink?: AccountTraceSink } }).init.traceSink;
+      assert(sink instanceof AccountTraceSink, "the run was handed no sink");
+      assertEquals(sink.calls, 1, "the store was never asked");
+      assertEquals(service.seen.length, 0, "the stand-in recorded a request it refused");
+      assertEquals(
+        [...service.objects.keys()],
+        [],
+        "bytes were filed under a name the route refused",
+      );
+      assertEquals(
+        await uploadLine(m.run),
+        "[loom] trace upload: failed - the trace store answered 403 — not_your_traces: not this machine's owner",
+      );
+    } finally {
+      await service.close();
+    }
+  },
+});
+
+Deno.test({
+  name: "a socket that refuses the connection: an outcome, not an exception out of a compaction",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    // THE SERVER IS UP AND THEN CLOSED, so the port is REAL and has nothing behind it: `Deno.serve` picks a
+    // free port for us, we shut it down, and the credential points at the address it held.
+    const service = traceService();
+    const origin = service.url;
+    await service.close();
+    const m = await machine({ origin });
+    const { rollout, result } = await drive(m, {
+      provider: new ScriptedProvider(turns(6, "refused") as never),
+    });
+    const root = rollout.root!;
+    assert(root.compactions >= 1, "the run never reached the trigger");
+    assertEquals(result.timedOut, false);
+    assertEquals(result.exitCode, 0, "a dead socket failed the run");
+
+    // WHAT IT SAYS IS DENO'S OWN WORD FOR A DEAD SOCKET, and this is the card's own trap: `fetch` gives a
+    // TypeError whose MESSAGE is "fetch failed" — the detail ("Connection refused (os error 61)") rides in
+    // its `cause`, which `captureSegment` does not quote — where a `--deny-net` process would report
+    // NotCapable instead. Asserted as measured, on what the code path really produces.
+    assertEquals(await uploadLine(m.run), "[loom] trace upload: failed - fetch failed");
+
+    // AND IT WAS ASKED: the verb was made and the socket refused it, which is a different fact from the
+    // consent path's zero. Read off the RUN'S OWN sink, so it is the object the trigger used.
+    const sink = (root as unknown as { init: { traceSink?: AccountTraceSink } }).init.traceSink;
+    assert(sink instanceof AccountTraceSink, "the run was handed no sink");
+    assertEquals(sink.calls, 1, "the store was never reached");
+  },
+});
+
+Deno.test({
+  name:
+    "criterion 5's machine half: a REVOKE stops the NEXT real compaction, and a delete stays deleted",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    // WHICH HALF IS CHECKED AND WHICH IS ASSUMED.
+    //
+    //   CHECKED   revoking this workdir stops the NEXT real compaction from reaching the store AT ALL — no
+    //             sink is constructed, not a refusing one — the record keeps the time it was given, and a
+    //             segment deleted through the sink before the revoke is still absent after a re-capture.
+    //   ASSUMED   that the re-capture could not have RESURRECTED those bytes even with consent still on.
+    //             That rests on a property of the writer this test does not exercise: `#compact` writes each
+    //             archive whole (`Deno.writeTextFile` of the slice, never an append), so a capture is always
+    //             the finished file. The delete is checked against the store; the "never appended" half is
+    //             read in `agent.ts`, not measured here.
+    //   NOT HERE  criterion 5's product half (a person reading and deleting their own traces through a
+    //             page) is a separate body of work and is not claimed by this test.
+    const service = traceService();
+    try {
+      const m = await machine({ origin: service.url });
+      const rel = "root/trace/compacted-1.jsonl";
+      const key = keyOf(m.workdir, m.run, rel);
+      const stored = routeKeyOf(key, ACCOUNT)!;
+
+      // (A) A REAL COMPACTION THAT REALLY UPLOADS: the chain test's fact, and this test's premise.
+      const first = await drive(m, { provider: new ScriptedProvider(turns(6, "one") as never) });
+      assert(first.rollout.root!.compactions >= 1, "the first run never reached the trigger");
+      assertEquals(putsSeen(service), [stored]);
+      assert(
+        service.objects.has(stored),
+        "the object is not in the store: " + [...service.objects.keys()],
+      );
+      assert((await Deno.stat(join(m.run, rel))).isFile, "the archive was never written");
+
+      // (B) THE USER DELETES IT, through the sink — the product's own verb — and the probe is the STORE's
+      // own answer rather than a flag: the map is empty and a read of the key is the NotFound a probe wants.
+      const sink = traceSinkFor(m.workdir) as AccountTraceSink;
+      await sink.delete(key);
+      assertEquals([...service.objects.keys()], []);
+      await assertRejects(() => sink.get(key), Deno.errors.NotFound);
+
+      // (C) THE REVOKE. The record SURVIVES, with the time it was given — a revoke that deleted the file
+      // would destroy exactly the fact a person is entitled to read back — and the workdir gets NO SINK.
+      const consentPath = consentPathOf(m.workdir);
+      assertEquals(setConsent(consentPath, false), { upload: false, at: CHAIN_AT });
+      assertEquals(consentOf(m.workdir), { upload: false, at: CHAIN_AT });
+      assertEquals(
+        JSON.parse(await Deno.readTextFile(consentPath)),
+        { upload: false, at: CHAIN_AT },
+        "the record on disk lost its time",
+      );
+      assertEquals(traceSinkFor(m.workdir), undefined, "a revoked workdir was handed a sink");
+
+      // (D) A SECOND REAL COMPACTION, IN THE SAME WORKDIR AND THE SAME RUN FOLDER — it really compacted, and
+      // it reached the store with ZERO further PUTs. Zero and not "refused": the sink the trigger was given
+      // is `undefined`, so there is no transport to refuse anything.
+      const second = await drive(m, { provider: new ScriptedProvider(turns(6, "two") as never) });
+      assert(second.rollout.root!.compactions >= 1, "the second run never reached the trigger");
+      assert((await Deno.stat(join(m.run, rel))).isFile, "the second run wrote no archive");
+      assertEquals(putsSeen(service).length, 1, "a revoked workdir reached the store");
+      assertEquals(
+        [...service.objects.keys()],
+        [],
+        "the delete did not hold through the re-capture",
+      );
+      // AND THE TRIGGER SAID NOTHING ABOUT UPLOADS IN THE SECOND RUN: one line in the shared log, from the
+      // first. `#compact` writes nothing when the outcome is `no-consent` — the default posture has no news.
+      const log = await Deno.readTextFile(join(m.run, "root", "log", "handoff.log"));
+      assertEquals(
+        (log.match(/trace upload/g) ?? []).length,
+        1,
+        "the revoked run wrote an upload line",
+      );
+      assertStringIncludes(log, `[loom] trace upload: stored ${key}`);
     } finally {
       await service.close();
     }
