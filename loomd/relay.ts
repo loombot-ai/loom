@@ -39,6 +39,17 @@ import { loopbackDoor, StreamDoor, type TunnelStamp } from "../relay/door.ts";
 export const RELAY_TICK_MS = 1000;
 
 /**
+ * HOW OFTEN AN ASK FOR A LEASE IS MADE AGAIN AFTER ONE THAT DID NOT PRODUCE A USABLE ONE (2026-10-19, card
+ * t20261019-030658-bf89). The tick that asks runs once a second, and a machine with no subscription must not
+ * turn that into a request a second: the account's own window is a minute wide (`loom-account`
+ * `src/limits.ts`), and an account that is unreachable is not helped by being asked twelve times more often.
+ *
+ * IT GOVERNS THE FAILING CASE ALONE. An ask that succeeds leaves a wire this link may dial with, and a usable
+ * wire is asked for nothing at all, so this interval never delays a healthy machine's renewal.
+ */
+export const LEASE_ASK_RETRY_MS = 60_000;
+
+/**
  * THE RELAY THIS MACHINE IS REGISTERED WITH, or null when it is not registered.
  *
  * A malformed file THROWS, like every other read of the machine config; the caller is `main`, which already
@@ -91,6 +102,29 @@ export interface RelayHandle {
   stop(): void;
   /** The link itself, for a caller that wants to know the state. */
   readonly client: DialOut;
+  /**
+   * ONE TURN OF THE INTERVAL THIS LINK OWNS: the dialer's second - the heartbeat and the retry - and then the
+   * lease's half of the same second (`ask`, which is why a lease that runs out while this process is up can be
+   * replaced at all). The timer in `startRelay` is one call of this, so a test that drives a link by hand
+   * drives the SAME thing instead of a copy of it, and `tickMs` stays a real interval: nothing sleeps.
+   */
+  tick(): void;
+}
+
+/**
+ * WHAT ONE ASK FOR A LEASE ANSWERED (`renew` below): the wire this machine NOW holds, and the sentence that
+ * says what happened about the one it asked for.
+ *
+ * `lease` IS READ BACK FROM THE FILE THE RENEWAL WROTE, not carried through this call, and that is the whole
+ * of why a failed renewal is harmless: the file still holds the old wire, this answers it, and the link keeps
+ * dialling what it had rather than losing it to a write that did not happen.
+ *
+ * `said` IS `renewLeaseOnFile`'s OWN WORDS - "the lease on file is still usable", "renewed", or the account's
+ * reason - and the link decides whether they are worth a line (once per change, never once a tick).
+ */
+export interface LeaseAnswer {
+  readonly lease: string | null;
+  readonly said?: string | undefined;
 }
 
 export interface StartRelayOptions {
@@ -104,6 +138,22 @@ export interface StartRelayOptions {
    * at the relay because this side needs no public key to make it: `parseLease` reads the statement.
    */
   lease?: string | null;
+  /**
+   * ASK THE ACCOUNT FOR A LEASE, AND IT IS THE WHOLE OF THE RENEWAL (2026-10-19, card t20261019-030658-bf89).
+   *
+   * `lease` above is what this machine held when the link started, and a lease is a SIGNED STATEMENT WITH AN
+   * `exp` IN IT - the issuer bounds a machine's at 24 hours (`DEVICE_LEASE_MS`, the account service's own
+   * `src/lease.ts`) - so a link that stays up outlives it, and the wire the relay will accept after a renewal
+   * is a DIFFERENT STRING. This is how a newer one arrives.
+   *
+   * WHEN IT IS ASKED, which is the part that was missing: BEFORE THE FIRST READ of the lease below, and then
+   * on the tick this link already runs, for as long as the wire it holds is not usable. Nothing is scheduled
+   * and no timer is added - the tick is the heartbeat and the retry this link has always had.
+   *
+   * OMIT IT AND NOTHING IS ASKED: a rig or a test that hands over a lease and no way to renew one gets
+   * exactly the behaviour this function had before the option existed.
+   */
+  renew?: () => Promise<LeaseAnswer>;
   /** The port loomd's own door is bound to; a relayed request is handed back to it over loopback. */
   port: number;
   /**
@@ -131,12 +181,20 @@ export interface StartRelayOptions {
  * the wrong device (a relay would refuse the connection and loomd would retry forever while saying nothing a
  * person could act on, so the check is here, before any socket exists), or this machine has NO USABLE LEASE.
  * A failure to dial is not a null: the backoff owns that.
- * the one this machine's key makes; a relay would refuse the connection and loomd would retry it forever
- * while saying nothing a person could act on, so the check is here, before any socket exists. A failure to
- * dial is not a null: the backoff owns that.
+ *
+ * THE THIRD THING THAT DECIDES WHETHER A DIAL MAY HAPPEN IS THE LEASE'S OWN CLOCK, AND IT MOVES WHILE THIS
+ * PROCESS RUNS. A lease is a signed statement with an `exp` in it - 24 hours - so the wire a link dialled with
+ * at boot is one the relay will refuse a day later, at the next redial, with a 403 in a log line that says
+ * nothing about a lease. `renew` is how a newer wire arrives, and it is asked BEFORE THE READ BELOW AND AGAIN
+ * ON THE TICK, which is the half that was missing until 2026-10-19 (card t20261019-030658-bf89: the renewal
+ * existed only at boot and on a panel sign-in, so a lease that ran out while the machine was up could never
+ * be replaced and nothing said why).
  */
 export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle | null> {
   const log = opts.log ?? ((line: string) => console.error("[loomd] relay: " + line));
+  // THE CLOCK THE LEASE IS DECIDED BY, which is the injected one in a test and `Date.now` on a machine:
+  // `usableLease` and the renewal both read it, and a lease is a wall-clock instant (`exp`).
+  const now = opts.now ?? (() => Date.now());
   const deviceKey = b64urlDecode(opts.config.deviceKey);
   const wrong = await idMismatch(opts.config.url, deviceKey);
   if (wrong !== null) {
@@ -147,12 +205,70 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
     );
     return null;
   }
-  const lease = usableLease(
-    opts.lease ?? null,
-    await deviceIdOfKey(deviceKey),
-    opts.now?.() ?? Date.now(),
-  );
-  if (lease === null) {
+  const deviceId = await deviceIdOfKey(deviceKey);
+  const token = await admissionToken(deviceKey);
+
+  /**
+   * ONE ASK AT A TIME, WHICH IS WHAT MAKES ASKING OFTEN SAFE.
+   *
+   * `askedAt` is the instant of the last ask and enforces `LEASE_ASK_RETRY_MS`, and that interval is about the
+   * FAILING case alone: an ask that produces a usable wire ends the asking until that wire runs out, so a
+   * healthy machine is asked nothing and a machine with no subscription is asked once a minute rather than
+   * once a tick.
+   */
+  let asking = false;
+  let askedAt = Number.NEGATIVE_INFINITY;
+  let said: string | undefined;
+  async function ask(): Promise<string | null> {
+    if (opts.renew === undefined || asking) return null;
+    if (now() - askedAt < LEASE_ASK_RETRY_MS) return null;
+    asking = true;
+    askedAt = now();
+    try {
+      const answer = await opts.renew();
+      const fresh = usableLease(answer.lease, deviceId, now());
+      if (fresh !== null) {
+        // A RENEWAL THAT WORKED IS NEWS EVERY TIME IT HAPPENS - once every 24 hours in the running case, so
+        // one line a day and not a line a second. It also CLEARS what was last said, so the failure that
+        // follows a success is said again rather than being swallowed as a repeat.
+        if (answer.said !== undefined) log(answer.said);
+        said = undefined;
+        return fresh;
+      }
+      // NOTHING USABLE CAME BACK, and the account's own sentence is what a person reads. It is said when it
+      // CHANGES: a machine with no subscription is asked once a minute, and one sentence a minute forever is
+      // the noise this remembers its way out of.
+      if (answer.said !== undefined && answer.said !== said) {
+        said = answer.said;
+        log(answer.said);
+      }
+      return null;
+    } catch (e) {
+      // AN ASK THAT THREW IS A REASON LIKE ANY OTHER. This runs from a timer, and a tick that throws is a
+      // line nobody reads.
+      const line = "asking for a lease failed: " + (e instanceof Error ? e.message : String(e));
+      if (line !== said) {
+        said = line;
+        log(line);
+      }
+      return null;
+    } finally {
+      asking = false;
+    }
+  }
+
+  // THE WIRE THIS LINK MAY DIAL WITH, and whether it has been stopped: `keepLease` below is the only other
+  // reader of either.
+  let wire: string | null = null;
+  let stopped = false;
+  // **THE LEASE IS RENEWED BEFORE ANYTHING READS ONE, AND THEN AGAIN WHENEVER IT STOPS BEING USABLE.** This is
+  // the first ask, and its answer decides whether a link exists at all: a machine that starts with an expired
+  // lease asks HERE, before the read, which is what a machine whose lease ran out while it was UP needs too -
+  // there the ask comes from the tick below instead. The renewal used to live in `serve.ts`, one call away
+  // from the read it exists for, and so it happened once, at boot.
+  wire = usableLease(opts.lease ?? null, deviceId, now());
+  if (wire === null) wire = await ask();
+  if (wire === null) {
     log(
       opts.lease
         ? "this machine has a lease on file but it is expired or names another device - the relay will refuse until a new one is issued"
@@ -161,17 +277,18 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
     // **AND NO DIAL** (Xiaohu, 2026-10-12: the relay is off until the machine is signed in). A machine with a
     // relay section and no usable lease USED TO dial anyway and be refused - a log line and a mystery. Nothing
     // is lost by not dialling: the relay can do nothing for a machine it will refuse, and the sentence above is
-    // the whole diagnosis. A lease arrives from the panel's Sign in, or from `loom account login`.
+    // the whole diagnosis. A lease arrives from the panel's Sign in, from `loom account login`, or from the ask
+    // above - so this is null only while the account has nothing to hand over, and it is not the end of the
+    // machine's attempts: the ask is made again when the account might have one. Nothing dials until then.
     return null;
   }
-  const protocols = admissionProtocols(await admissionToken(deviceKey), lease);
   // ONE loopback door, and a StreamDoor for each browser: the door is stateless and shared, while a
   // StreamDoor keeps what it is serving by stream id, and every browser's session numbers its streams again.
   const loopback = loopbackDoor(opts.port, { stamp: opts.stamp });
   const client = new DialOut({
     url: opts.config.url,
     transport: opts.transport ?? webSocketTransport(),
-    protocols,
+    protocols: admissionProtocols(token, wire),
     session: deviceSessions({
       aead: runtimeAead(),
       deriveKey: hkdfKey,
@@ -181,13 +298,50 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
     log,
     now: opts.now,
   });
-  const timer = setInterval(() => client.tick(), opts.tickMs ?? RELAY_TICK_MS);
-  client.connect();
-  return {
+
+  /**
+   * THE TICK'S OWN HALF OF THE LEASE: ask while the wire in hand is not usable, and hand the answer to the
+   * dialer when it is.
+   *
+   * THE TEST COSTS NOTHING - `usableLease` reads `exp` out of the string in memory, with no key and no I/O -
+   * so a machine whose lease is good does nothing here, a second at a time. What costs a file read and, when
+   * the lease has run out, one request to the account, is the ask; the tick that calls this does not await it.
+   *
+   * **AND THIS IS THE OCCASION THAT BREAKS THE DEADLOCK.** A machine whose lease has run out is a machine the
+   * dialer REFUSES TO DIAL - it sits in the waiting state with a stale wire - so an occasion hung off "before
+   * a dial" is unreachable by exactly the machine it exists for. This tick runs in every state the link has,
+   * so the ask is reachable from the one state that needs it. Nothing is scheduled and no process is added:
+   * this is the interval `startRelay` has always owned, and it is the heartbeat and the retry besides.
+   */
+  async function keepLease(): Promise<void> {
+    if (stopped || usableLease(wire, deviceId, now()) !== null) return;
+    const fresh = await ask();
+    if (fresh === null || stopped || fresh === wire) return;
+    wire = fresh;
+    // WHAT THE NEXT DIAL OFFERS (`relay/dial_out.ts` `offer`). A dial already out keeps the list it offered, so
+    // this is safe in any state: the worst case is one redial carrying the wire that just died, which the relay
+    // refuses in the sentence it refuses everything with, and the dial after that carries this one.
+    client.offer(admissionProtocols(token, fresh));
+  }
+
+  const handle: RelayHandle = {
     client,
+    tick() {
+      // THE DIALER'S SECOND FIRST, AND UNCONDITIONALLY: this is the heartbeat and the retry, and a renewal
+      // must never be able to delay it - an account service that does not answer would otherwise freeze the
+      // link's own liveness along with it.
+      client.tick();
+      // AND THE LEASE'S HALF OF THE SAME SECOND, off that path: `keepLease` fires its own ask and hands the
+      // answer over when it lands.
+      void keepLease();
+    },
     stop() {
+      stopped = true;
       clearInterval(timer);
       client.stop();
     },
   };
+  const timer = setInterval(() => handle.tick(), opts.tickMs ?? RELAY_TICK_MS);
+  client.connect();
+  return handle;
 }

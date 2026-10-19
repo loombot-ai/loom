@@ -182,7 +182,10 @@ Deno.test("client: it dials out offering the relay's subprotocol and its token, 
   ]);
 });
 
-Deno.test("client: the caller's protocols are copied, so changing the list afterwards changes no dial", () => {
+Deno.test("client: the caller's ARRAY is copied, so mutating it afterwards changes no dial - only offer() does", () => {
+  // THE COPY IS WHAT MAKES `offer` THE ONLY WAY (2026-10-19): a caller that kept the array it passed and
+  // emptied it here must not be able to change a dial by accident, and a link that MEANS to change the
+  // offer says so in one call.
   const offered = [...ADMISSION.protocols];
   const transport = new FakeTransport();
   const client = new DialOut({
@@ -482,6 +485,31 @@ Deno.test("client: a second join for a live id replaces its session rather than 
   assertEquals(r.client.peers, 1);
   assertEquals(again.hellos.length, 1);
   assert(r.logs.some((line) => line.includes("PEER_REJOIN")));
+});
+
+Deno.test("dial-out: the NEXT dial offers the newest list, and the dial already out kept the one it used", () => {
+  const r = rig();
+  r.client.connect();
+  assertEquals(
+    r.transport.protocols,
+    [ADMISSION.protocols],
+    "the first dial offered what it was built with",
+  );
+  // THE WIRE AGES AND THE CALLER HANDS OVER A NEWER ONE (the lease inside the list is a signed statement with
+  // an `exp` in it, and `loomd/relay.ts` is what renews it - card t20261019-030658-bf89).
+  const newer = [...ADMISSION.protocols, "loom-lease.v1.newer.wire"];
+  r.client.offer(newer);
+  // THE DIAL ALREADY OUT IS NOT TOUCHED: an offer only decides what the NEXT one is given, which is what
+  // makes it safe to hand over at any moment, in any state.
+  assertEquals(
+    r.transport.protocols[0],
+    ADMISSION.protocols,
+    "the dial already out kept the list it offered",
+  );
+  r.transport.drop(1006);
+  r.tick(2000);
+  assertEquals(r.transport.protocols.length, 2, "the link redialled");
+  assertEquals(r.transport.protocols[1], newer, "and the redial carried the newer list");
 });
 
 Deno.test("client: a device id, a key, a nonce and a payload cannot appear in any log line", () => {

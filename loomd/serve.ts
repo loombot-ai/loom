@@ -74,7 +74,7 @@ import {
 import { type RelayBox, serveRegistry } from "./routes.ts";
 import { relayConfigOf, type RelayHandle, startRelay } from "./relay.ts";
 import { relayPathOf } from "../loom/providers/config.ts";
-import { accountOrigin, readLease, renewLeaseOnFile } from "./account.ts";
+import { accountOrigin, readAccount, readLease, renewLeaseOnFile } from "./account.ts";
 import { VERSION } from "../loom/version.ts";
 
 // The surface is unchanged: every name serve.ts exported before the split it still exports.
@@ -792,24 +792,12 @@ export async function main(argv: string[]): Promise<number> {
    */
   async function startRelayLink(): Promise<void> {
     try {
-      // THE LEASE IS RENEWED BEFORE ANYTHING READS A LEASE, because the dialer below reads what the renewal
-      // writes - and what it writes is THIS STACK'S OWN FILE (`~/.loom/accounts/<stack>.lease.json`), never
-      // the config: a renewal on the dev stack must not touch the prod lease.
-      try {
-        const renewed = await renewLeaseOnFile({ scope, home, origin: accountAt });
-        // THE TWO ANSWERS THAT ARE NOT NEWS, and both are quoted from `renewLeaseOnFile` itself: a workdir
-        // with no credential and one that has never bound. The second spelling was left behind by the
-        // 2026-10-18 move (`no relay section on this WORKDIR`), so this comparison matched nothing and a
-        // workdir that has not bound yet got a line about it on every boot (fixed 2026-10-19).
-        if (
-          renewed !== "no account on this machine" &&
-          renewed !== "no relay section on this workdir"
-        ) {
-          console.error("[loomd] account: " + renewed);
-        }
-      } catch (e) {
-        console.error("[loomd] account: " + (e instanceof Error ? e.message : String(e)));
-      }
+      // NOTHING IS RENEWED HERE ANY MORE, AND THAT IS THE FIX (2026-10-19, card t20261019-030658-bf89). A
+      // renewal in this function happened ONCE - at boot, or when a panel sign-in landed a session - while a
+      // lease's life is 24 hours, so a machine that stayed up dialled a wire the relay refuses a day later and
+      // nothing could replace it. The renewal now belongs to the LINK and rides the tick it already runs
+      // (`relay.ts` `renew`), which is the one occasion that is reachable by a machine whose lease has already
+      // run out: the option below is handed the ask and nothing else.
       const relayConfig = relayConfigOf({ scope });
       if (relayConfig === null) return;
       // THE NAME A RELAYED REQUEST CARRIES, DECLARED FROM THE CONFIG.
@@ -832,6 +820,23 @@ export async function main(argv: string[]): Promise<number> {
         config: relayConfig,
         port,
         lease: await readLease({ scope, home, origin: accountAt }),
+        // **THE RENEWAL, AND THE WHOLE OF IT IS THIS CLOSURE.** What it writes is THIS STACK'S OWN FILE
+        // (`~/.loom/accounts/<stack>.lease.json`), never the config: a renewal on the dev stack must not touch
+        // the prod lease. It is asked before the lease above is used and again whenever the link finds the wire
+        // it holds unusable, and it answers with the wire READ BACK from that file - which is why a renewal
+        // that failed leaves the machine exactly as it was.
+        renew: async () => {
+          // A MACHINE WITH NO ACCOUNT HAS NOTHING TO RENEW, and that is the ordinary state of a workdir that
+          // has never bound: nothing is asked of the account service and NOTHING IS SAID, because absence is
+          // not news. This is read as a STATE rather than compared against `renewLeaseOnFile`'s own words,
+          // which is what went wrong here before: that comparison quoted two exact sentences, one of them went
+          // stale in the 2026-10-18 move, and a machine that had not bound got a line about it on every boot.
+          if (await readAccount({ scope, home, origin: accountAt }) === null) {
+            return { lease: null };
+          }
+          const said = await renewLeaseOnFile({ scope, home, origin: accountAt });
+          return { lease: await readLease({ scope, home, origin: accountAt }), said };
+        },
         // THE FACTS A RELAYED REQUEST IS IDENTIFIED BY, handed to the ONE writer of them.
         stamp: { name: VIA_RELAY_HEADER, value: tunnelMark },
         log: (line) => console.error("[loomd] relay: " + line),
