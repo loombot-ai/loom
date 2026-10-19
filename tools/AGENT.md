@@ -12,7 +12,7 @@ When writing a path here: say WHICH TREE it is in (`loom-hq/apps/loom-relay/tool
 ## What is here, and what actually runs it (measured 2026-10-19)
 
 23 `.ts` at the top level, `tools/hooks/` (two POSIX `sh` files, no extension - `deno fmt`/`deno lint` never
-touch them), `tools/agent-ab/` (8 `.ts` + fixtures + its own README) and `tools/sessreview/` (5 `.ts` +
+touch them), `tools/agent-ab/` (9 `.ts`, one of them the rig's own test, + fixtures + its own README) and `tools/sessreview/` (5 `.ts` +
 README). 45 files in all, and **only a task or a README turns most of them into a door somebody walks
 through**.
 
