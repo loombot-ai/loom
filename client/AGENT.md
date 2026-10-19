@@ -69,14 +69,14 @@ throughout. Do not read that as "the poll is slow": the poll is the first paint 
      in-page `#settings` fragment. Fed by the routes this client already calls in both builds (GET
      `/apis/provider`, `/apis/provider/default|delete|verify`), which ride the tunnel here. The model
      section's code binds by id and never asks which page it is on, so there is ONE copy of it.
-   **`LOOM_SETTINGS_VIEW` is the gate** (a BUILD-TIME constant, like `LOOM_CAPS_DEVICES`): false is the
-   local build, where the whole view - markup and code - is absent from the bytes, and true is the relay's.
-   **THE RELAY CLIENT CANNOT KICK A PAIRED DEVICE**, and it is impossible rather than permitted: the view
-   carries the model section only, `LOOM_CAPS_DEVICES` folds the device code out, and no `/apis/devices`
-   call is in its document or its bundle (`tests/client_build_test.ts` pins both).
-   **`/settings` ON THE EDGE IS STILL A 404**, deliberately: the URL rule routes by device id, and the
-   client no longer needs a page there. `tests/relay_settings_view_test.ts` is the rig; the deployed
-   measurement and screenshots are in `relay-client-settings-view` in the library.
+     **`LOOM_SETTINGS_VIEW` is the gate** (a BUILD-TIME constant, like `LOOM_CAPS_DEVICES`): false is the
+     local build, where the whole view - markup and code - is absent from the bytes, and true is the relay's.
+     **THE RELAY CLIENT CANNOT KICK A PAIRED DEVICE**, and it is impossible rather than permitted: the view
+     carries the model section only, `LOOM_CAPS_DEVICES` folds the device code out, and no `/apis/devices`
+     call is in its document or its bundle (`tests/client_build_test.ts` pins both).
+     **`/settings` ON THE EDGE IS STILL A 404**, deliberately: the URL rule routes by device id, and the
+     client no longer needs a page there. `tests/relay_settings_view_test.ts` is the rig; the deployed
+     measurement and screenshots are in `relay-client-settings-view` in the library.
 2. **KATEX IS NAMED BESIDE THE RELAY'S DOCUMENT AND SERVED BY THE EDGE (ef88, fixed 2026-10-19).** It used
    to be in NEITHER the document nor the bundle: `client/katex.js` is
    `typeof katex === "undefined" ? null : katex`, the local document loads the vendored library as its own
