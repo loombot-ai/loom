@@ -80,7 +80,7 @@ own referee until 2026-09-22, and porting it out is what turned up the `null`-is
 
 ## The one rule that is not negotiable: never put a model in the path of a rule
 
-**An agent answers at TURN boundaries.** Measured (`docs/generated-ui-channel.md`): one Bedrock round trip
+**An agent answers at TURN boundaries.** Measured (`loom-hq/docs/.md`): one Bedrock round trip
 asking for a chess move is **2,026ms** at its absolute best — "reply with ONLY your move" — and **7,412ms**
 when the prompt invites commentary. That 2s is the FLOOR, before loom's own turn boundary, the transcript
 and the tool schemas.
@@ -111,7 +111,7 @@ Start it by reading the brief from disk:
 
 **`{numbers: false}` is the point.** `read()` numbers every line by default — which is what makes it right for
 citing code and for a follow-up `edit` — and a brief with `1:` down its left margin is the corruption logged
-three times in `docs/tracking/bugs/deferred/writing-a-payload-in-repl-code-is-a-trap.md`. Do NOT reach for
+three times in `loom-hq/docs/tracking/bugs/deferred/writing-a-payload-in-repl-code-is-a-trap.md`. Do NOT reach for
 `Deno.readTextFile` instead: it has no binary guard and decodes lossily (10 bytes of PNG header come back as
 three replacement characters and re-encode as 16), while `read` refuses a file that is not text. The unnumbered
 read belongs on the verb that still refuses.
@@ -324,7 +324,7 @@ supported yet: HEAD and `Range` requests, which matters for seeking in long audi
 
     <link rel="stylesheet" href="/theme.css">
 
-loomd serves its own palette there (`loomd/theme.ts`), same origin as your app's assets, above the cookie
+loomd serves its own palette there (`shared/theme.ts`), same origin as your app's assets, above the cookie
 gate — so it works inside the panel's iframe and in a standalone tab, before first paint, with no JS. Then
 spend the variables: `--bg --fg --panel --line --dim --danger-fg --notice --ok`, and `--str --kw --num --fn`
 for code. Both shipped examples here do exactly that, and `Canvas`/`CanvasText` fallbacks on `body` keep a
@@ -481,7 +481,7 @@ deciding out loud rather than discovering:
 ## Letting the person close it: the app draws its own control
 
 loomd's top row is LAYOUT only (↗ open in a tab, – hide); it never draws a close, because only the app knows
-what closing costs (`docs/tracking/features/open/closing-an-app.md`). To loom an app is just an MCP server it
+what closing costs (`loom-hq/docs/tracking/features/open/closing-an-app.md`). To loom an app is just an MCP server it
 starts and stops, so an app that may be closed by its person draws the control itself and ends itself. The
 convention, so apps feel alike without loomd enforcing it:
 
@@ -572,7 +572,7 @@ copied anywhere. Five things about it are worth knowing before you write one:
 **`tests/app_e2e_test.ts` is the one that says the halves MEET** — real loomd (`serveRegistry`, a real
 token, a real workspace, the real `?player` verification, the real broadcast), the real agent verb
 `startWorker.mcp` inside a real turn, and a Deno socket carrying the session cookie as the browser. It
-walks the seven steps of `docs/tracking/features/merged/loom-apps-as-mcp.md` and adds the delegation case: a
+walks the seven steps of `loom-hq/docs/tracking/features/merged/loom-apps-as-mcp.md` and adds the delegation case: a
 sub-agent starts the channel and the CHILD is the one woken.
 
 **`tests/app_ttt_test.ts` is the BOARD example's own test**, and it is unit-level on purpose: the mechanics

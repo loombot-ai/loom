@@ -782,7 +782,7 @@ async function panelModelSave(spec) {
  * the sheet out of the trigger column (hung from the LEFT edge of its trigger, or clipped so that its corner
  * never reaches one) removes the ambiguity rather than resolving it at press time. Note that the answer is
  * NOT to paint the row's trigger above the sheet: web_test.ts pins the absence of a stacking order on this
- * page, and the note in web_panel_css.ts records that the row on top was tried and photographed looking
+ * page, and the note in shared/web_panel_css.ts records that the row on top was tried and photographed looking
  * wrong. Until the sheet moves, this decides it as the press arrives, against boxes measured at that moment
  * rather than cached.
  */
@@ -985,7 +985,7 @@ function turnStopButton() {
  *
  * LABELLED WHAT IT DOES, and the label is Xiaohu's (2026-10-03): TERMINATE LOOMD. What it does is what it
  * always did -- it is a CLOSE and not a restart: nothing inside loomd restarts anything, and what
- * brings it back is outside it -- a shell loop, launchd, systemd (docs/runner.md carries the one-liner).
+ * brings it back is outside it -- a shell loop, launchd, systemd (loom-hq/docs/runner.md carries the one-liner).
  * The confirmation names what dies and where the conversation comes back, because pressing this loses
  * every repl, every worker, and the turn in flight.
  *
@@ -1031,7 +1031,7 @@ function closeDaemonItem() {
  *
  * IT NAMES THE THREE KINDS OF THING THAT DIE, and WHERE YOU COME BACK: a button that kills the server
  * which served it is otherwise a mystery, and the answer -- this same URL, once loomd is running again --
- * is not derivable from the control. STARTING IT AGAIN IS NOT THIS PAGE'S JOB (docs/runner.md).
+ * is not derivable from the control. STARTING IT AGAIN IS NOT THIS PAGE'S JOB (loom-hq/docs/runner.md).
  */
 function closeWarning() {
   return "Terminate loomd?\n\n" +
@@ -2535,8 +2535,9 @@ function provLoad() {
     // page asked the machine for `GET /apis/provider` as soon as a worker carried it, because a root-absolute
     // /apis/provider is the RELAY's 404 until then (`Xiaohu, 2026-10-15`; the control said 'add model' on a
     // machine that HAS a model, and nothing ever asked). That page is RETIRED (2026-10-17): the edge serves a
-    // document of its own (`relay/worker/remote.ts` `CLIENT_PAGE_PATH`) and `whenCarried` is a no-op in
-    // `client/remote.local.js`, the only half left. The call below stays because it is the one place a
+    // document of its own (`loom-hq/apps/loom-relay/remote.ts` `CLIENT_PAGE_PATH`) and `whenCarried` is a no-op
+    // in the LOCAL platform (`client/platform.js`; the file it replaced, `client/remote.local.js`, went on
+    // 2026-10-17). The call below stays because it is the one place a
     // carried page refreshed itself, and it is the shape the code has to keep if one ever is again.
     whenCarried(provRefresh);
     return;
@@ -2828,7 +2829,7 @@ if (LOOM_CAPS_DEVICES) {
   // `export` between here and `devLoad();`, which is what makes a block safe; `keepFocus` and `authedFetch`
   // are declared outside and used all over the page, so they stay outside.
   /* ==================================================================================================
-   * THE DEVICES, AND TAKING ONE BACK (docs/remote-access.md 7.6; built 2026-10-06).
+   * THE DEVICES, AND TAKING ONE BACK (loom-hq/docs/remote-access.md 7.6; built 2026-10-06).
    *
    * ONE PLACE, AND IT IS A PLACE: /settings/devices is the same document as /settings - a third address,
    * exactly the way /settings/models is the model section's - so the list can be linked to, reloaded and
@@ -3002,7 +3003,7 @@ if (LOOM_CAPS_DEVICES) {
    * **AND THE CONFIRMATION FOR ALL OF THEM**, which is the irreversible one: no undo, every device, and the
    * device in your hand among them. It names the one way back in, because a person who has just thrown away
    * every device they own needs to know they are not locked out - loomd prints a code on its own terminal, and
-   * that is the whole of the recovery story (docs/remote-access.md 7.6).
+   * that is the whole of the recovery story (loom-hq/docs/remote-access.md 7.6).
    */
   function devWarningAll() {
     return "Revoke EVERY device?\n\n" +
@@ -3486,14 +3487,16 @@ export var atBottom = true;
 // **THE READER'S PLACE IS READ FROM THE WINDOW THAT SCROLLS, AND IT IS NOT ALWAYS THIS ONE.** Served by
 // loomd directly, this page IS the tab's document: the reader scrolls this window, and scrollY, innerHeight
 // and scrollTo mean exactly what they look like. Through the relay the shell serves THE SAME PAGE as a
-// same-origin FRAME (relay/peer/main.ts), and the scroll is the PARENT's: in a frame nothing inside it ever
+// same-origin FRAME (the retired shell, `relay/peer/main.ts`, deleted 2026-10-19), and the scroll is the
+// PARENT's: in a frame nothing inside it ever
 // scrolls, so its own scroll event never comes, its innerHeight is the whole frame rather than the window
 // the reader is looking through, and scrollTo here moves nobody. Ask that frame where the reader is and the
 // answer is a reading of a document with nothing to scroll -- TRUE wherever they are standing -- so atBottom
 // never leaves its initial true and every new message takes a reader who was up to the live edge.
 //
 // **THE QUESTION IS WHICH WINDOW SCROLLS, AND THE ANSWER IS NOT SIMPLY "THE PARENT".** The relay puts this
-// page in a frame AS TALL AS THE WINDOW (relay/peer/main.ts), and a page in THAT frame scrolls ITSELF: its
+// page in a frame AS TALL AS THE WINDOW (the retired shell, `relay/peer/main.ts`), and a page in THAT frame
+// scrolls ITSELF: its
 // own scrollY, innerHeight and scrollTo mean exactly what they mean when loomd serves it directly, which is
 // also the no-frame branch below (and the direct path, where frameElement is null).
 //
@@ -3533,14 +3536,15 @@ export function readerScrollTo(y) {
 //
 //   (a) THE BROWSER LOADED IT AGAIN -- a refresh, a reload of a tab that was in the background, a
 //       navigation. The reader ARRIVES, and the newest message is what they came back for.
-//   (b) THE RELAY SHELL WROTE IT OVER THE PAGE ALREADY ON SCREEN (document.open(), relay/peer/main.ts).
+//   (b) THE RELAY SHELL WROTE IT OVER THE PAGE ALREADY ON SCREEN (document.open(); `relay/peer/main.ts`, the
+//       shell that did it, was deleted 2026-10-19, so nothing writes this page over itself now).
 //       The reader NEVER LEFT: the window is the same window, they are mid-history, and taking them to the
 //       live edge is the yank this note was added for (2026-10-09).
 //
 // sessionStorage cannot tell those apart -- the note is the same either way -- so it is only half of the
 // answer, and the shell supplies the other half: it marks every document it writes with the ordinal of that
-// write in ITS OWN life (relay/peer/main.ts, document.body.dataset.relayWrites), and a human refresh reloads
-// the shell too, whose first write is 1.
+// write in ITS OWN life (`relay/peer/main.ts`, deleted 2026-10-19, wrote `document.body.dataset.relayWrites`),
+// and a human refresh reloads the shell too, whose first write is 1.
 //
 // WHAT WENT WRONG UNTIL 2026-10-10, both measured in real headless Chrome at 390x844 on this page's bytes:
 //

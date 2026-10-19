@@ -1,7 +1,8 @@
 /**
  * THE PHONE'S LINK, DRIVEN BY HAND - and none of this sleeps or opens a socket.
  *
- * The shape is `tests/relay_client_test.ts`'s, for the same reason: the client is given a clock the test
+ * The shape is `tests/relay_dial_out_test.ts`'s (it was `relay_client_test.ts` until a93eeac named the two
+ * clients), for the same reason: the client is given a clock the test
  * moves and a scripted pipe the test opens, drops and delivers into, so "the relay restarted", "the phone
  * slept" and "the hello was replayed" are SEQUENCES rather than wishes. The difference is which end speaks
  * first, and that is the whole of what a peer is:

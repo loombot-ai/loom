@@ -169,7 +169,7 @@ the ordinary case: a person speaking is a reason to promote a running exec, so t
 repl" gets the turn back within ~5s (`repl/repl.ts`) and the agent's `repl_stop` ends it. The window
 it does not cover is a provider call in flight — nothing typed ends an exec during one, and the only
 bound on it is the ten-minute stall backstop
-(docs/tracking/bugs/merged/an-exec-can-hang-for-hours-unseen-and-unkillable.md, defect 2's State).
+(loom-hq/docs/tracking/bugs/merged/an-exec-can-hang-for-hours-unseen-and-unkillable.md, defect 2's State).
 
 ```
 interrupted — say what to do instead

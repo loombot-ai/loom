@@ -3,7 +3,7 @@
 // A DOCUMENT AND NOT A SHEET, which is the whole point: a sheet cannot be pasted into a message, cannot be
 // reloaded, cannot be reached by Back and cannot be bookmarked. So the configuration is a page, served at
 // THREE addresses that are the same page - `/settings`, `/settings/models` and `/settings/devices` - and
-// each section's name is one of them so a link can point at it (docs/remote-access.md 7.4d names the last
+// each section's name is one of them so a link can point at it (loom-hq/docs/remote-access.md 7.4d names the last
 // one as the device panel's address and is explicit that it needs a session rather than being part of the
 // door).
 //
@@ -37,7 +37,7 @@ const shell = (title: string, body: string) => documentShell({ title, css: SHELL
  * ONE SECTION PER THING IT CONFIGURES, in the order a new machine needs them - a model first, because
  * nothing runs without one, then the daemon, because it is a fact about the MACHINE rather than about the
  * entry above it, and then THE DEVICES, because that section is about the other machines and phones that
- * have been let in (docs/remote-access.md 7.6: `label / created / last seen / address`, one `revoke` per
+ * have been let in (loom-hq/docs/remote-access.md 7.6: `label / created / last seen / address`, one `revoke` per
  * row, any authenticated device may look and revoke, and a revocation takes effect at once). It is LAST on
  * purpose: it is the section you come to when something has gone WRONG - a phone is lost - and not one of
  * the things a working machine is configured with. Its list arrives by one fetch rather than being embedded
@@ -82,7 +82,7 @@ ${MODEL_SECTION}
 <section id="settingsdaemon">
 <p id="provdaemonnote" class="provnote" hidden></p>
 <div id="provdaemon" class="provdaemon"></div>
-<!-- **THE DEVICES: WHAT HAS PAIRED WITH THIS MACHINE, AND HOW TO TAKE ONE BACK** (docs/remote-access.md
+<!-- **THE DEVICES: WHAT HAS PAIRED WITH THIS MACHINE, AND HOW TO TAKE ONE BACK** (loom-hq/docs/remote-access.md
      7.6, built 2026-10-06, asked for by Xiaohu as "build the device panel first"). Until this section existed
      there was NO WAY to revoke a lost phone anywhere in the product: the pairing half had been live for a
      day, the design had been on paper since section 7.6, and a phone you could pair was a phone you could

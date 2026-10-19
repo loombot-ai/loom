@@ -2416,7 +2416,7 @@ Deno.test("panel: the list is a pushed column on a desktop and a drawer with a s
 });
 
 Deno.test("panel: renaming a session opens a DIALOG over the page — Save and Cancel are the only ways out, and Escape is not one", async () => {
-  // THE FOURTH VERB (docs/session-naming.md rev 3), and the only one that changes a session's NAME rather
+  // THE FOURTH VERB (loom-hq/docs/session-naming.md rev 3), and the only one that changes a session's NAME rather
   // than its life. It is a DIALOG and not a native prompt() — an ASSUMPTION, recorded in the commit message:
   // the panel is used on a phone, where prompt() hides the very row you are renaming, fights the keyboard,
   // and is suppressed by some browsers outright.
@@ -2720,7 +2720,7 @@ Deno.test("panel: Escape closes only the TOP layer — the drawer stays open und
 });
 
 Deno.test("panel: TWO sessions may share a NAME, and everything still works", async () => {
-  // **THE INVARIANT OF THIS CHANGE** (docs/session-naming.md rev 4): a name is a LABEL and never a KEY.
+  // **THE INVARIANT OF THIS CHANGE** (loom-hq/docs/session-naming.md rev 4): a name is a LABEL and never a KEY.
   // Two sessions called the same thing is the ordinary case, not a corner — you name sessions after what
   // they are about, and you come back to the same problem twice. So the name must not be a path, not a URL,
   // not an index, and not an identity anywhere: a row is reached by its ID, a verb is posted to the ID, and

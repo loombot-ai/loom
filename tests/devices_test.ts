@@ -1,6 +1,6 @@
 // THE DEVICE TABLE, tested where it can actually fail: the FILE.
 //
-// What these pin, and why each one is not optional (docs/remote-access.md section 7.8, item 6):
+// What these pin, and why each one is not optional (loom-hq/docs/remote-access.md section 7.8, item 6):
 //
 //  * the mode is 0600 in a 0700 directory, INCLUDING after a rewrite. A rename keeps the mode of the
 //    file it replaced, so a table written once as 0644 would stay world-readable forever;

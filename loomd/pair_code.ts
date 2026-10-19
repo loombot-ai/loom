@@ -33,7 +33,7 @@
 // than hoped for.
 //
 // Xiaohu, 2026-10-03: "本地登陆没问题。手机登陆需要二维码，5 分钟、一次有效。" The QR half of that is gone; the
-// code half is this file, and since 2026-10-05 it is the WAY IN rather than half of one (`docs/remote-access.md`
+// code half is this file, and since 2026-10-05 it is the WAY IN rather than half of one (`loom-hq/docs/remote-access.md`
 // 7.4d): the device table and the per-device key arrived, so a redeemed code does not mint a cookie here at
 // all — it enrolls a DEVICE, which then signs for a short-lived session (`auth.ts` `enrollRoute`).
 //
@@ -70,7 +70,7 @@ export const PAIR_CODE_TTL_MS = 300_000;
 /** SIX DIGITS: the most a person will happily tap into a phone that is already in their hand. */
 export const PAIR_CODE_DIGITS = 6;
 
-/** THREE WRONG TRIES AND THE CODE IS DEAD - the strength of a six-digit code (docs/remote-access.md 7.4b). */
+/** THREE WRONG TRIES AND THE CODE IS DEAD - the strength of a six-digit code (loom-hq/docs/remote-access.md 7.4b). */
 export const PAIR_CODE_MAX_WRONG = 3;
 /**
  * THE ONE SENTENCE FOR "no code is being shown, because loomd's output is not a terminal".

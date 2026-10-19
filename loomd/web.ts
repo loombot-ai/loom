@@ -3,7 +3,7 @@
 // **Why this exists, and what it proves.** `Session`'s surface — `open`, `start`, `send`, `busy`,
 // `interrupt`, `end` — is the whole seam a driver needs, and the TUI is ONE renderer of it rather than a
 // privileged one: it calls `session.send()` and draws from `transcript.ts`'s `project()`. This is a
-// second renderer of exactly those two things, which is the claim `docs/loom-bot-design.md` rests on.
+// second renderer of exactly those two things, which is the claim `loom-hq/docs/loom-bot-design.md` rests on.
 //
 // **The one capability the terminal does not have: images.** `attach(path)` already produces a real image
 // content block — the harness reads and base64s the file, and image bytes never cross the bridge — but
@@ -23,7 +23,7 @@
 // **WHERE THE PIECES ARE.** This file is the page as a DOCUMENT — the markup, and which fragment goes
 // where — plus the public surface the rest of the repo imports. Everything else moved, one seam per file:
 //   `web_items.ts`       the server side: projectRich, welcomeItem, WebBlock, WebItem (re-exported here)
-//   `web_panel_css.ts`   PANEL_CSS, the workspace panel's style
+//   `shared/web_panel_css.ts`   PANEL_CSS, the workspace panel's style
 //   `client/panel.js`    the workspace panel's script AND the chrome every page needs (the list control,
 //                        the drawer, the scrim, Esc) -- so a page can load it alone: home_page does
 //   `client/conversation.js`  the conversation page's script: tabs, socket, render loop, composer

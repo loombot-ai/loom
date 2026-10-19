@@ -1,7 +1,7 @@
 // THE PHONE'S END OF THE LINK: it dials the relay, waits for the DEVICE to say hello, and then holds a
 // connection that carries streams - one per HTTP exchange (`relay/peer_http.ts`).
 //
-// IT IS THE MIRROR OF `relay/client.ts`, AND IT IS NOT A SECOND ONE. Everything that is a MACHINE is the
+// IT IS THE MIRROR OF `relay/dial_out.ts`, AND IT IS NOT A SECOND ONE. Everything that is a MACHINE is the
 // protocol's own and shared: `Reconnect` owns dial/live/waiting and the backoff, `Link` owns the streams and
 // the counters, `Session` owns the nonce discipline, `RelayStreams` owns the frames-to-messages seam, and
 // `GuardedClock` is the same eight lines both ends use. What is different is only WHAT THE TWO ENDS SAY:
@@ -12,7 +12,7 @@
 //     never accepted. Until that succeeds the link is NOT ready, and nothing may be sealed on it.
 //
 // WHY THE PEER MAKES NOTHING UP. The handshake nonce is the device's and is fresh per connection
-// (`docs/remote-access.md` 7.10: the re-handshake nonce must be given by loomd at the INNER layer, never by
+// (`loom-hq/docs/remote-access.md` 7.10: the re-handshake nonce must be given by loomd at the INNER layer, never by
 // the relay). A peer has nothing to contribute to that, so it contributes nothing: it has no nonce maker and
 // no API by which a value off the wire could become one. A notice carrying a nonce is refused whole here
 // for the same reason `client.ts` refuses it - a relay that offered one would be choosing a value this end

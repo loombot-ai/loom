@@ -7,7 +7,7 @@ original four (repl-name discipline) is deliberately absent — see the bottom.
 
 Read this before adding one, because it constrains the design.
 
-Loom deleted its own gym; evaluation is Harbor's job (`docs/runner.md` §C), and the hermetic
+Loom deleted its own gym; evaluation is Harbor's job (`loom-hq/docs/.md` §C), and the hermetic
 mechanism is `--provider scripted:PATH`. But a **scripted provider replays fixed tool calls**, so it
 cannot test a judgement: the trajectory is the fixture. A scripted task can only check that the
 harness _permits and rewards_ the good shape — that two repls really do run concurrently, that a

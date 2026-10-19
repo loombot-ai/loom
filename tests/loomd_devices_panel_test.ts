@@ -1,5 +1,5 @@
 // THE DEVICE PANEL, END TO END: what has paired with this machine, what a revocation does, and that it lands
-// in the SAME PROCESS with no restart (docs/remote-access.md 7.6 asked for the panel; 7.8 item 6 lists the
+// in the SAME PROCESS with no restart (loom-hq/docs/remote-access.md 7.6 asked for the panel; 7.8 item 6 lists the
 // three actions - list, revoke, revoke all - as tests that are not optional).
 //
 // WHY A FILE OF ITS OWN. The store's own properties are in devices_test.ts (the file, its mode, its

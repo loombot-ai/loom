@@ -557,7 +557,8 @@ export const NOT_THIS_CATEGORY: { name: string; folder: string; to: string; why:
     name: "phone-check-real-account",
     folder: "loomd",
     to: "relay",
-    why: "driving the account service from a phone check - relay/worker/phone_check.ts",
+    why:
+      "driving the account service from a phone check - loom-hq/apps/loom-relay/tools/dev_stack.ts starts it today",
   },
   {
     name: "phone-page-on-the-account-origin",
@@ -742,7 +743,7 @@ export const NOT_THIS_CATEGORY: { name: string; folder: string; to: string; why:
     name: "phone-path-probe-loomd",
     folder: "loomd",
     to: "relay",
-    why: "probing the phone-to-loomd path (relay/peer, relay/worker)",
+    why: "probing the phone-to-loomd path (relay/peer, loom-hq/apps/loom-relay)",
   },
   {
     name: "relay-dialout-decisions",

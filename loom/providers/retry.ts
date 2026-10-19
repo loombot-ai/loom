@@ -87,7 +87,7 @@ export function retryAfterMs(headers: Headers, now = Date.now()): number | undef
  * `anthropic_beta: fine-grained-tool-streaming` streams the tool input as it is written (31.6 s -> 1.6 s),
  * and `thinking.display: "summarized"` streams a summary of the thinking (38.0 s first event -> 4.0 s). What
  * is left is PREFILL, which scales with context: 8.6-10.6 s at 224k tokens, 19.9 s at 334k, 42.3 s at 893k.
- * `docs/streaming.md` measured ttft 10-12 s on long answers earlier, consistent with this.
+ * `loom-hq/docs/streaming.md` measured ttft 10-12 s on long answers earlier, consistent with this.
  */
 
 /**
@@ -127,7 +127,7 @@ export const SILENCE_MS = 30_000;
  * `onEvent` never fires — so this is not a second mechanism, only the right NUMBER for that shape.
  * `FIRST_EVENT_MS` (120 s) is the wrong one: it budgets prefill plus the SDK's pre-response ladder,
  * where a non-streamed call must additionally contain the entire GENERATION. Measured streamed totals
- * (`docs/streaming.md`, 2026-09-25) are 16.2 s for a 249-event Opus 5 answer and 6.5 s for Haiku 4.5,
+ * (`loom-hq/docs/streaming.md`, 2026-09-25) are 16.2 s for a 249-event Opus 5 answer and 6.5 s for Haiku 4.5,
  * but the tail is what varies: the same table's 893k-token context spent 42.3 s before its first event,
  * and generation is added to that, not overlapped with it.
  *

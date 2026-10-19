@@ -73,7 +73,7 @@ export const ACCOUNT_SLOT = "\u0000account\u0000";
  * THE ACCOUNT LINE, AND WHETHER THE MACHINE'S OWN CONTROLS BELONG ON IT.
  *
  * `onRelay` IS TRUE WHEN THIS REQUEST CAME DOWN THIS MACHINE'S RELAY LINK, which makes the reader a PHONE -
- * and a phone must not be shown the Bind/Unbind form. `relay/worker/remote.ts` already argues why, in the
+ * and a phone must not be shown the Bind/Unbind form. `loom-hq/apps/loom-relay/remote.ts` already argues why, in the
  * words it was written in: a phone holds neither credential that could authorise an unbind (the account
  * session, or this machine's own key), so the button would be "an action offered on a premise this Worker
  * cannot check". Measured 2026-10-16: the owner's phone showed Unbind, because this line drew it for every

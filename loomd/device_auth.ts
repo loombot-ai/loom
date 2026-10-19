@@ -1,6 +1,6 @@
 // WHAT A DEVICE SIGNS, AND WHY THE EXACT BYTES ARE THE WHOLE CONTRACT.
 //
-// A device credential is a P-256 keypair whose private half never leaves the device (`docs/remote-access.md`
+// A device credential is a P-256 keypair whose private half never leaves the device (`loom-hq/docs/remote-access.md`
 // section 3.3), so "this is that device" is proved by POSSESSION: loomd hands out a nonce, the device signs
 // it, loomd verifies with the public key on file. Three things about that are easy to get wrong, and all
 // three are fixed in this one place:

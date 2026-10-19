@@ -46,7 +46,7 @@ const CONVO = "conversation.jsonl";
  *                      (loom-debug) pins every restart to one conversation.
  *
  * **IT TAKES THE ID, NOT THE NAME, and that is now load-bearing.** A session also has a display NAME
- * (`docs/session-naming.md`), two sessions may share one, and naming a session by its name here would make
+ * (`loom-hq/docs/session-naming.md`), two sessions may share one, and naming a session by its name here would make
  * that ambiguity the CLI's problem — it would address whichever of the two it found first. The flag takes
  * the id, which is the folder, which is unique by construction.
  *
@@ -148,7 +148,7 @@ function newId(): string {
 
 /**
  * A SESSION'S NAME: a LABEL, never an identifier. It is not unique, it is never a key, and it is never a
- * path — `docs/session-naming.md` is the whole argument, and the short version is that the ID identifies
+ * path — `loom-hq/docs/session-naming.md` is the whole argument, and the short version is that the ID identifies
  * (a compact timestamp, the conversation FOLDER) while the NAME describes (a short phrase a person reads
  * in a list). Two sessions may share a name, and that is the truth rather than a collision.
  *
@@ -172,7 +172,7 @@ export const NAME_MAX_WORDS = 7;
 /**
  * WHERE A NAME CAME FROM, stored BESIDE it, and the reason it is a field rather than an assumption.
  *
- * A summarizer is a later upgrade (REV 2 in `docs/session-naming.md`): it replaces the name ONLY IF THE
+ * A summarizer is a later upgrade (REV 2 in `loom-hq/docs/session-naming.md`): it replaces the name ONLY IF THE
  * USER HAS NOT SET ONE. Without this field the upgrade has to guess, and the first thing it guesses wrong
  * is somebody's rename — which is exactly why the field is written from day one, while every name is still
  * derived and the distinction costs nothing.

@@ -154,7 +154,7 @@ function fenced(info) {
 
 // ── loomd's colours, and no others ──────────────────────────────────────────────────────────────────
 //
-// Every colour is one of loomd's published variables (/theme.css, `loomd/theme.ts`), so light and dark are
+// Every colour is one of loomd's published variables (/theme.css, `shared/theme.ts`), so light and dark are
 // loomd's decision and this page cannot disagree with the panel around it. `color-mix` only ever mixes a
 // loomd variable with transparency.
 const tint = (v, pct) => "color-mix(in srgb, var(" + v + ") " + pct + "%, transparent)";

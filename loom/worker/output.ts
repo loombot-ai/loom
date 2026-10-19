@@ -1,5 +1,5 @@
 // OutputBuffer + LogSink — a worker's output on the way to context.
-// See docs/object-design.md §2.
+// See loom-hq/docs/object-design.md §2.
 //
 // "output" is the content stream (a returned value, an error, an agent's own words); "stdout" is
 // reserved for the OS stream carrying the harness<->repl protocol. One buffer class: the only

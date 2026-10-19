@@ -41,7 +41,7 @@ import { PANEL_CSS } from "../shared/web_panel_css.ts";
  */
 export const SHELL_CSS = String.raw`
 ${THEME_CSS}
-/* THREE SIZES, AND THEY ARE NAMED IN THIS FILE'S OWN PALETTE (loomd/theme.ts: --fs-body, --fs-ui, --fs-meta).
+/* THREE SIZES, AND THEY ARE NAMED IN THIS FILE'S OWN PALETTE (shared/theme.ts: --fs-body, --fs-ui, --fs-meta).
    Audited 2026-10-01, when the sheet had EIGHT (17/16/15/14/13/12/11/10) and a reviewer could not tell a
    decision from a leftover: one size was a chip's multiply sign, one was the workspace name on a phone only.
    Every declaration in this file and in web_panel_css.ts names one of the three, and web_test.ts fails if a
@@ -348,7 +348,7 @@ button:disabled { opacity:.45; cursor:default }
    be middle-clicked into its own window would be a button pretending to be a link. The colours are the
    panel variables and the dot is the panel dot: an app with a live player must read the same as a workspace
    with a live agent, or the page has two vocabularies for "something is running". */
-/* THE TOP ROW (the unified-panels feature, docs/tracking/features): the one bar on every screen. The workspace list
+/* THE TOP ROW (the unified-panels feature, loom-hq/docs/tracking/features): the one bar on every screen. The workspace list
    control at its left end, the app tabs, then the two app controls at its right end. ALWAYS THERE on this
    page now -- the list control needs a home even when no app exists -- so --tabsh is a constant and the
    first app to register moves nothing. The three things that used to sit at the top -- the workspace

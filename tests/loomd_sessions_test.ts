@@ -1,6 +1,6 @@
 // THE SESSION TABLE AND THE NONCES, pinned where they can actually be wrong.
 //
-// Two of these assertions are the whole design (`docs/remote-access.md` section 3.3):
+// Two of these assertions are the whole design (`loom-hq/docs/remote-access.md` section 3.3):
 //
 //  * THE ID IS NOWHERE IN THE TABLE. A session id is looked up by its sha256, so the table holds no
 //    usable value - which is why dropping the signed-cookie proposal did not weaken anything.

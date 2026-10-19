@@ -26,7 +26,7 @@ import { until } from "./poll.ts";
 // End-to-end: a real Rollout, real subprocess repls, real bridge. Scripted
 // provider so the assertions are about the harness, not a model.
 //
-// The contract these tests pin down (loom-design §5, docs/repl-value.md): an exec's RETURN is what
+// The contract these tests pin down (loom-design §5, loom-hq/docs/repl-value.md): an exec's RETURN is what
 // the agent sees, and WHERE it lands is decided by timing, not by type — finished inside the wait, it
 // is the tool result of the call that asked; promoted, it arrives later as a `[loom] repl:<name>`
 // message. A child's work arrives as a handoff. Hence `agentSaw` below: almost every test cares that

@@ -121,7 +121,7 @@ export const COMMANDS: Command[] = [
     // ONE PATH, and it is `sessionPath`'s own: `undefined` is exactly what an absent `--resume` flag means,
     // so "a new conversation" cannot come to mean one thing at the keyboard and another on the command
     // line. Nothing is written on disk here: the file appears with the first turn, which is also what names
-    // the session (lazy creation, `docs/session-naming.md`).
+    // the session (lazy creation, `loom-hq/docs/session-naming.md`).
     run: (ctx) => {
       const dir = ctx.session.rollout.root?.workdir ?? Deno.cwd();
       return {

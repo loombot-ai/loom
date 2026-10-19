@@ -1073,7 +1073,7 @@ Deno.test("e2e: a SUB-AGENT compacts too, with its own archive", async () => {
   }
 });
 
-// ── the four fixes from the efficiency review (docs/efficiency-2026-09-07.md) ─
+// ── the four fixes from the efficiency review (loom-hq/docs/efficiency-2026-09-07.md) ─
 
 Deno.test("e2e: a parse error names the agent's own code, with line numbers", async () => {
   // Measured failure: `sh('sh',['-c','…')` — one missing `]` — produced
@@ -1541,7 +1541,7 @@ Deno.test("e2e: a promoted exec FINISHING is an event, so a wait on a silent one
   assertStringIncludes(agentSaw(result.transcript), "exec finished");
 });
 
-// ── the value contract (docs/repl-value.md) ──────────────────────────────────
+// ── the value contract (loom-hq/docs/repl-value.md) ──────────────────────────────────
 
 /**
  * A TTL expiry has to WAKE the parent, and bring the child's last words with it.

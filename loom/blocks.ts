@@ -81,7 +81,7 @@ export function realInRoots(abs: string, roots: string[]): string | "outside" | 
  *
  * Checked on the REAL path (`realInRoots`), not on the text: a symlink in the workdir pointing out of it
  * is refused, and a link that stays inside is followed. It was the text until 2026-09-25 — the same hole
- * `--allow-read` itself has (docs/loom-design.md §8) — and a backstop that inherits its sandbox's hole
+ * `--allow-read` itself has (loom-hq/docs/loom-design.md §8) — and a backstop that inherits its sandbox's hole
  * backstops nothing.
  */
 export function imageBlock(

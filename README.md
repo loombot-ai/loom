@@ -253,8 +253,10 @@ tests/                    worker_core_test.ts (pure), rollout_surface_test.ts (e
 
 **Where the design docs are.** `loom-design.md`, `object-design.md`, `runner.md` and the rest of the
 design record are **not in this repository**: they live in a separate, private repository (the hosted
-product's own working record) and are meant to be published at `docs.loombot.dev` later. Everything
-this README links to is in this tree.
+product's own working record) and are meant to be published at `docs.loombot.dev` later. **That
+repository is `loom-hq`**, so a citation of one in this tree is a path THERE and is spelled
+`loom-hq/docs/runner.md` - `ls` will not find it here, and that prefix is what says so. Everything this
+README links to is in this tree.
 
 ## Not yet (roadmap → `loom-design.md` §13)
 

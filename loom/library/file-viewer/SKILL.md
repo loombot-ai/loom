@@ -109,7 +109,7 @@ A standalone tab asks before leaving (`beforeunload`). **The panel frame cannot 
 sandbox has no `allow-modals` — so the page keeps a DRAFT in localStorage while dirty, and showing the file
 again offers **Restore** (in edit mode, on the base it was made against, so a file that moved since is a
 conflict you are shown) or **Discard**. The key is `app:<workspace>:viewer:draft:<path>` — the per-app
-prefix, never `loom.`, which is loomd's own (`docs/tracking/features/open/apps-for-non-trivial-uis.md`, G).
+prefix, never `loom.`, which is loomd's own (`loom-hq/docs/tracking/features/open/apps-for-non-trivial-uis.md`, G).
 A failed draft write is SAID on the page.
 
 ## Where the bytes travel, and the budget
@@ -324,7 +324,7 @@ that reclaims the process.
 
 ## Its colours are LOOMD'S, and that is the whole of the theming
 
-    <link rel="stylesheet" href="/theme.css">     <!-- loomd/theme.ts, served above the cookie gate -->
+    <link rel="stylesheet" href="/theme.css">     <!-- shared/theme.ts, served above the cookie gate -->
 
 That one line is the opt-in, and this page holds **no palette, no hex code and no media query asking the
 browser which theme it is in**. It held all three until 2026-09-24, defaulting light while loomd defaults

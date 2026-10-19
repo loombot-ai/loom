@@ -395,7 +395,7 @@ export const PANEL_CSS = `
    could only have been revived by a lie. The code is printed by loomd's own terminal. */
 
 /* ==================================================================================================
-   **THE DEVICES** (docs/remote-access.md 7.6; built 2026-10-06): one row per device this machine has ever
+   **THE DEVICES** (loom-hq/docs/remote-access.md 7.6; built 2026-10-06): one row per device this machine has ever
    paired, the row this page is being READ FROM marked, a hollow 'revoke' on every live row, no button at all
    on a revoked one, and 'revoke all' under the list as the section's one whole-list verb.
 

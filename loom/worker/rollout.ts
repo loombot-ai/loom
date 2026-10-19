@@ -3,7 +3,7 @@
 // It replaces the old "registry per agent" idea with the thing that actually needs
 // to exist: a shared owner. Each agent still owns *its* children (Worker.children),
 // but the worker cap is one counter for the whole rollout, so no registry keeps a
-// count of its own (docs/object-design.md §4).
+// count of its own (loom-hq/docs/object-design.md §4).
 import type { ChatMessage, Provider } from "../providers/types.ts";
 import type { AttachmentLimits } from "../repl/sendable.ts";
 import { AgentWorker, toolSchemas } from "./agent.ts";
@@ -245,7 +245,7 @@ export interface RolloutResult {
   steps: number;
   transcript: unknown[];
   /** Non-zero only for harness faults, never for agent outcomes (runner-and-gym §A) — and 3 for
-   * `refused`, which is neither (docs/runner.md §Exit code). */
+   * `refused`, which is neither (loom-hq/docs/runner.md §Exit code). */
   exitCode: number;
   timedOut: boolean;
   /**

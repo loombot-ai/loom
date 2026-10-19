@@ -21,7 +21,7 @@
 // context window belongs to the model ENTRY, the scope is the directory loomd was started in, and the key
 // is a file. `parseLoomdArgv` refuses each of those by saying WHERE THAT THING WENT rather than "unknown
 // option", and `USAGE` is one line per flag with no argument in it: a flag's why lives in its refusal and
-// in the docs (docs/runner.md for the loomd sections, docs/remote-access.md for the tunnels).
+// in the docs (loom-hq/docs/runner.md for the loomd sections, loom-hq/docs/remote-access.md for the tunnels).
 //
 // **WHERE THE PIECES ARE** (split 2026-09-25, a pure move: same exports, same bytes on the wire). This file
 // is loomd as a PROCESS — argv in, a listening server out: the usage text, the two-half parse, what every
@@ -102,12 +102,12 @@ access to your system.
   --version            print the version and exit 0
   --help               this text
 
-docs/runner.md (the loomd sections) and docs/remote-access.md (the tunnels).`;
+loom-hq/docs/runner.md (the loomd sections) and loom-hq/docs/remote-access.md (the tunnels).`;
 
 /**
  * WHAT LOOMD TAKES, in one line, for every refusal below to end with. `USAGE` is the same list - one line
  * per flag, NO reasoning (2026-10-05): a flag's why lives in its own refusal below, which says where the
- * thing it named went, and in docs/runner.md and docs/remote-access.md. A test asserts `--help` names each
+ * thing it named went, and in loom-hq/docs/runner.md and loom-hq/docs/remote-access.md. A test asserts `--help` names each
  * of these, so the two cannot drift apart without a test going red.
  *
  * ONE SENTENCE IS THE EXCEPTION, AND IT IS ABOUT THE WIRE (2026-10-10, card 28e8): the paragraph above
@@ -115,7 +115,7 @@ docs/runner.md (the loomd sections) and docs/remote-access.md (the tunnels).`;
  * that names where the thing went; this one cannot, because the mistake is not a flag spelled wrongly but
  * a loomd reachable from a public interface - the shape a phone reported as
  * `Not Secure - 73.169.158.72:7777`, and the shape `--host`'s removal exists to make unrepresentable
- * (docs/remote-access.md section 3.1).
+ * (loom-hq/docs/remote-access.md section 3.1).
  *
  * THE WARNING IS XIAOHU'S SENTENCE, WORD FOR WORD (2026-10-10: "whoever gets past this login drives an
  * agent with access to your system"). It names no flag and no mechanism, on purpose: two earlier drafts
@@ -179,7 +179,7 @@ const ELSEWHERE: Record<string, string> = {
     "\n  127.0.0.1:  tailscale serve https / http://127.0.0.1:7777" +
     "\n              cloudflared tunnel --url http://127.0.0.1:7777" +
     "\n              caddy, nginx." +
-    "\n  See docs/remote-access.md.",
+    "\n  See loom-hq/docs/remote-access.md.",
   resume:
     "loomd: --resume is not a loomd flag — loomd names every session's conversation after the session." +
     "\n  A session is started from the page or opened from the list, and its history is" +
@@ -762,7 +762,7 @@ export async function main(argv: string[]): Promise<number> {
     );
   }
   // In memory, per process: a restart ends every session, and a device re-signs itself in without a human
-  // (`docs/remote-access.md` 7.4d). That is the whole cost of not signing cookies any more.
+  // (`loom-hq/docs/remote-access.md` 7.4d). That is the whole cost of not signing cookies any more.
   const sessions = new SessionTable();
   const nonces = new NonceTable();
   /**
@@ -805,7 +805,7 @@ export async function main(argv: string[]): Promise<number> {
       // A request that comes through the relay is handed to the door above with the name the PHONE typed
       // still on it - `relay.loombot.ai` now that a phone's page is served from the relay's own host, which is
       // also the name this machine dials - and `auth.ts` accepts a host it has been TOLD about. The device
-      // id is in the PATH (`relay/worker/routing.ts`), so no request carries a host of its own and the relay
+      // id is in the PATH (`loom-hq/apps/loom-relay/routing.ts`), so no request carries a host of its own and the relay
       // sends no name to learn. Declaring what a person will actually type, from the address this machine
       // dials, keeps the two in step by construction.
       const relayHost = new URL(relayConfig.url).host;
@@ -1013,7 +1013,7 @@ export async function main(argv: string[]): Promise<number> {
   } else {
     // THE NEGATIVE CASE, said out loud: with no declared name, a phone's request is refused BY NAME, and
     // "why does my phone get a 403" is a question this line answers before it is asked (`routes.ts`
-    // `nameRefusal` says the same thing to the caller, and `docs/remote-access.md` section 5 to the operator).
+    // `nameRefusal` says the same thing to the caller, and `loom-hq/docs/remote-access.md` section 5 to the operator).
     console.error(
       `[loomd] no --public-host declared — a phone reaching this through a tunnel gets a 403 until one is`,
     );

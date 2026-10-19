@@ -46,7 +46,7 @@
 // migration, and the writer emits `tags: []` for a record nobody tagged, exactly as it does for
 // `links` (Xiaohu, 2026-10-05).
 // VERSION 3: a fifth state, deferred — work consciously set down, which is NOT dropped (Xiaohu,
-// 2026-10-05; it is how docs/tracking/*/deferred migrated onto the board).
+// 2026-10-05; it is how loom-hq/docs/tracking/*/deferred migrated onto the board).
 // VERSION 2: the record layout became dir/<state>/<id>-<slug>.md, and the front matter lost its
 // state field — the folder is the state.
 //

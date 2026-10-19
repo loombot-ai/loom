@@ -1,7 +1,7 @@
 // THE RELAY PROTOCOL, AND NOTHING ELSE: what a frame is on the wire, what either end may do with one, and
 // what a client does when the connection under it goes away.
 //
-// THE SHAPE, because every rule below is a consequence of it (`docs/relay.md`, `docs/remote-access.md` 7.10):
+// THE SHAPE, because every rule below is a consequence of it (`loom-hq/docs/relay.md`, `loom-hq/docs/remote-access.md` 7.10):
 // a loomd dials OUT to a relay and holds that one connection open; a phone reaches the same relay; the relay
 // pairs the two by device id and forwards frames between them. It is a pipe WE operate, and it terminates the
 // outer TLS - so it can see that two ends are talking, and how much they say, and it must be unable to read a
@@ -25,7 +25,7 @@
 //      is a function of THAT COUNTER AND THIS END. The counters THIS end sends under are the ones it
 //      allocated itself, in order - no value off the wire ever becomes a nonce we send with, and a counter
 //      that arrives is only ever COMPARED against the one expected. So a relay that replays, reorders or
-//      steers frames can only ever cause a REFUSAL; it cannot make either end use a nonce twice. `docs/remote-access.md` 7.10 is
+//      steers frames can only ever cause a REFUSAL; it cannot make either end use a nonce twice. `loom-hq/docs/remote-access.md` 7.10 is
 //      the requirement ("the re-handshake nonce must be given by loomd at the INNER layer, not sent by the
 //      relay") and the handshake half of it is `NonceWindow` below.
 //
@@ -40,7 +40,7 @@
 //     header is readable from the first six bytes, so the refusal names the stream even when the message
 //     was cut mid-header - which is the failure this protocol is mostly about.
 //   - BYTES ARE BYTES. Base64 costs 33% on every payload and forces an encode/decode pair on the hot path,
-//     and the relay's bandwidth is billed per device (`docs/relay.md` 9). It also makes invalid UTF-8 a
+//     and the relay's bandwidth is billed per device (`loom-hq/docs/relay.md` 9). It also makes invalid UTF-8 a
 //     special case to think about; here it is simply bytes, because the payload is never a string.
 //   - THE RELAY NEVER PARSES IT ANYWAY: it forwards opaque frames. So JSON buys the relay nothing, and the
 //     thing it is actually good at - a human reading a log - is what `debugFrame` is for.
@@ -50,7 +50,7 @@
 //     the heartbeat RETURNS a decision instead of sending anything, so every rule below is tested without
 //     sleeping and this module runs wherever the relay runtime does.
 //   - No relay address, and there never will be one here. Where the relay is, is not a protocol fact: the
-//     device's address is its configured `relay.url` (`docs/relay.md` 2), and this module has no default
+//     device's address is its configured `relay.url` (`loom-hq/docs/relay.md` 2), and this module has no default
 //     host, no URL constant and no flag.
 //   - No device ALIAS, and no device id inside any frame. The only identity that crosses this wire is the
 //     device KEY, in the hello. The name a person sees is DISPLAY and never a route (the card's own
@@ -92,7 +92,7 @@ export const HEADER_BYTES = 14;
  */
 export const MAX_PAYLOAD_BYTES = 1 << 20;
 
-/** 30 seconds, the design's heartbeat (`docs/relay.md` 4): a ping over an otherwise idle link. */
+/** 30 seconds, the design's heartbeat (`loom-hq/docs/relay.md` 4): a ping over an otherwise idle link. */
 export const HEARTBEAT_MS = 30_000;
 
 /**
@@ -738,7 +738,7 @@ export class Link {
  * THROWS.
  *
  * It is an interface and not an implementation because the primitive is ChaCha20-Poly1305
- * (`docs/relay.md` 12) and it must come from the runtime the two ends already have: a hand-rolled copy in
+ * (`loom-hq/docs/relay.md` 12) and it must come from the runtime the two ends already have: a hand-rolled copy in
  * this file would be a second, unaudited implementation of the one piece of this design that cannot be
  * checked by reading it. What this file owns is the NONCE and the AAD - which is where the security
  * actually goes wrong.
@@ -1199,7 +1199,7 @@ export const PEER_ID_BYTES = 4;
  * THE ADDRESS OF THE CLIENT'S OWN SOCKET, and it lives HERE rather than in the Worker's routing (moved
  * 2026-10-17): `relay/peer/client.ts` - the transport a CLIENT dials - needs it, and a client may not
  * import the edge Worker's routing. It is part of the wire's shape, so `relay/protocol.ts` is its home,
- * and `relay/worker/routing.ts` re-exports it for the code that already names it that way.
+ * and `loom-hq/apps/loom-relay/routing.ts` re-exports it for the code that already names it that way.
  */
 export const CLIENT_SOCKET_PATH = "/client/ws";
 
@@ -1340,7 +1340,7 @@ export interface ReconnectOptions {
  * THE CLIENT'S OWN STATE MACHINE: it dials, it is live, it is told when the connection went away, and it
  * says how long to wait before dialing again.
  *
- * RECONNECTION IS THE CLIENT'S JOB AND NEVER THE RELAY'S (`docs/relay.md` 4). The relay holds no state on
+ * RECONNECTION IS THE CLIENT'S JOB AND NEVER THE RELAY'S (`loom-hq/docs/relay.md` 4). The relay holds no state on
  * disk and forgets a device the moment its socket closes, so there is nobody else who could retry: if this
  * end does not dial again, nothing does.
  *

@@ -78,7 +78,7 @@ function textOf(path: string, verb: string): string {
  * needs no copy of the grant list: the grants ARE the scope. A link that stays inside is still followed.
  * `read()` does the same by resolving the real path before it reads the bytes (`./attachment.ts`).
  *
- * Agent code calling `Deno.readFile` itself is not covered and cannot be from here (docs/loom-design.md §8).
+ * Agent code calling `Deno.readFile` itself is not covered and cannot be from here (loom-hq/docs/loom-design.md §8).
  *
  * **SYNCHRONOUS for the same reason `textOf` is — and it matters MORE here.** On `edit`'s write path
  * this check sits INSIDE the read-to-write window, so an `await` in it is a place another edit can slip

@@ -338,7 +338,7 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   need a `loadTools` first.
 - **Nothing is implicit, and what a body RETURNS is the only path to context.** No echoed last
   expression, no auto-await, no `print()`, and no `notify` — that verb existed until
-  the value contract replaced it (`docs/repl-value.md`). `console.log` goes to the session **log**,
+  the value contract replaced it (`loom-hq/docs/.md`). `console.log` goes to the session **log**,
   never to context, so whether the agent sees something never depends on timing. The exec result
   reports `logged: N` (and nudges when nothing was returned) so the commonest JS idiom is not a
   silent failure.
@@ -414,7 +414,7 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   `/a/<id>/app/<name>/ws` — `<name>@<agent>` for a sub-agent's — and the app exists exactly as long as that
   server does: `stopWorker` and the tab goes. **loomd SCANNED `<workspace>/.loom/apps/<name>/` for apps
   until 2026-09-24 and that path is deleted** (Xiaohu: "delete the scan"; `tracking:apps-register-themselves`
-  in `docs/tracking/features/merged/`): a directory has no process behind it, so it rendered a live-looking
+  in `loom-hq/docs/tracking/features/merged/`): a directory has no process behind it, so it rendered a live-looking
   page that answered nothing, and two answers to "what apps exist" is one too many. The directory is still a
   perfectly good place to KEEP an app's source — the MCP reads it at startup — it is just not how loomd
   learns of one. There is still no `{type:"ui"}` message and no UI protocol to learn: the assets travel in
@@ -555,7 +555,7 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   (`loom/library/`), overridden by **`--library DIR`** so a rollout can be handed a candidate library.
   `~/.loom/library` is the **user's**, across their workdirs, and it is the ONE library an entry is
   kept in. **A THIRD DEFAULT ROOT, `<workdir>/.loom/library`, was deleted on 2026-10-01** (Xiaohu; the
-  spec is `docs/tracking/features/open/one-library-and-sessions-instead-of-workspaces.md`): knowledge
+  spec is `loom-hq/docs/tracking/features/open/one-library-and-sessions-instead-of-workspaces.md`): knowledge
   compounds only if a fact learned in one project is there for the next, five clones of related repos
   were giving five divergent libraries, and the split's benefit — a project's own knowledge committed
   with it — was largely theoretical, since `.loom/` is gitignored whole. **What went is the DEFAULT,

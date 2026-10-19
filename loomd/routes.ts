@@ -523,7 +523,7 @@ function seeOther(location: string): Response {
  * THE CLIENT'S OWN SOCKET: ONE PATH AT TWO LAYERS, AND A TEST PINS THE TWO TOGETHER.
  *
  * The RELAY CLIENT dials it at the RELAY's name, where the relay admits it on a client lease
- * (`relay/worker/routing.ts` `CLIENT_SOCKET_PATH`), and this is the path the client asks LOOMD for once it is
+ * (`loom-hq/apps/loom-relay/routing.ts` `CLIENT_SOCKET_PATH`), and this is the path the client asks LOOMD for once it is
  * inside the tunnel. A relay that admitted one path and a machine that answered another would be a 404 in a
  * place nobody looks, so `tests/loomd_client_socket_test.ts` asserts the two constants are the same string.
  */
@@ -689,7 +689,7 @@ export function serveRegistry(
   /**
    * THE MODEL'S FOUR ROUTES, built once per server with the one fact they turn on: this server's HOME
    * (where `~/.loom/config.json` is). It used to take the bind too, because a key was refused off loopback;
-   * `--host` is gone, so who may type a key is the device layer's question (docs/remote-access.md), not an
+   * `--host` is gone, so who may type a key is the device layer's question (loom-hq/docs/remote-access.md), not an
    * address.
    *
    * `state()` is also what the panel's first paint is embedded from (`page` below), so the sheet can open
@@ -709,7 +709,7 @@ export function serveRegistry(
    *
    * `who` IS `auth.ts` `deviceOf` AND NOT A SECOND LOOK AT THE COOKIE: it is the same lookup the guard two
    * lines into the request handler performs, asked again to learn WHICH device the request is - the guard's
-   * own answer is a boolean, and the panel marks the row it is being read from (docs/remote-access.md 7.6).
+   * own answer is a boolean, and the panel marks the row it is being read from (loom-hq/docs/remote-access.md 7.6).
    * It is read only on purpose: `touch` is the GUARD's job, once per request, and it has already run by the
    * time these routes are reached.
    *
@@ -1127,7 +1127,7 @@ export function serveRegistry(
     // **IT IS THE ONLY NAME THE DOOR HAS** (`PAIRING_PREFIX`). A second name would be a second route the
     // guard has to exempt, which is exactly what the one-prefix rule exists to make impossible.
 
-    // **THE DOOR'S THREE EXCHANGES, UNDER THE SAME PREFIX** (`docs/remote-access.md` 7.4d). Above the guard
+    // **THE DOOR'S THREE EXCHANGES, UNDER THE SAME PREFIX** (`loom-hq/docs/remote-access.md` 7.4d). Above the guard
     // for the reason the page is: they ARE how a caller becomes authenticated. Nothing here lists anything,
     // nothing here reads the workspace, and the only credential that crosses them is a code (one use, minted
     // on loomd's own terminal) or a signature over a nonce issued here a minute ago.
@@ -1265,7 +1265,7 @@ export function serveRegistry(
     // ABOVE THE COOKIE GUARD on purpose. A colour is not a secret (the connect page below is built from the
     // same string and is served to anyone who asks), it must arrive before first paint rather than after a
     // session is established, and a stylesheet that 401s would leave an app page looking broken in exactly
-    // the state where a person is least able to tell why. loomd/theme.ts has the rest of the argument.
+    // the state where a person is least able to tell why. shared/theme.ts has the rest of the argument.
     if (path === "/theme.css" && req.method === "GET") {
       return compressResponse(req, themeResponse());
     }
@@ -1307,7 +1307,7 @@ export function serveRegistry(
     // **THE NAME CHECK, BEFORE THE CREDENTIAL, and cheap on purpose**: no HMAC is computed for a request
     // whose `Host` nobody declared (the DNS-rebinding case) or whose `Origin` is another site. An ABSENT
     // Origin passes, which is what keeps curl, a script and loom's own tooling working; a tunnel's hostname
-    // is accepted once `--public-host` names it (see `docs/remote-access.md`) — and a PHONE's app socket
+    // is accepted once `--public-host` names it (see `loom-hq/docs/remote-access.md`) — and a PHONE's app socket
     // keeps working for the same reason: the relay forwards the head VERBATIM, so the name the browser
     // dialled is the name READ here, and `serve.ts` declares it out of `relay.url`.
     if (misnamed) return misnamed;
@@ -1424,7 +1424,7 @@ export function serveRegistry(
     // channel's nowhere else.
     //
     // ITS OWN ADMISSION, AND IT IS THE ONE THIS SERVER CAN MAKE. The client's LEASE was compared at the
-    // RELAY's edge before anything came down this machine's link (`relay/worker/index.ts` `clientSocket`),
+    // RELAY's edge before anything came down this machine's link (`loom-hq/apps/loom-relay/index.ts` `clientSocket`),
     // and the fact that it was is the door's mark, which only that door can write (`auth.ts` `viaRelay`,
     // `relay/door.ts` `TunnelStamp`). THIS SERVER CANNOT COMPARE A LEASE ITSELF and does not pretend to: the
     // key that verifies one is the relay's own deploy secret, not a file here. So the credential that opens
@@ -1538,7 +1538,7 @@ export function serveRegistry(
     // that calls the same path "closing a session".
     //
     // IT IS A CLOSE AND NOT A RESTART. Nothing inside loomd restarts anything; what brings it back is
-    // OUTSIDE it — a shell loop, launchd, systemd (`docs/runner.md` carries the one-liner) — which is what
+    // OUTSIDE it — a shell loop, launchd, systemd (`loom-hq/docs/runner.md` carries the one-liner) — which is what
     // makes this the simple version: no re-exec, no supervisor detection, and no bind-retry against a
     // predecessor that has not released the port.
     //
@@ -1596,7 +1596,7 @@ export function serveRegistry(
     //
     // BEHIND THE GUARD, with the model's routes and the devices' and for the same reason: whoever presses
     // Bind already holds a session on THIS loomd - a pairing code is how it was obtained
-    // (docs/remote-access.md 7.4d) - and a bind offered to a caller with no session would add this machine to
+    // (loom-hq/docs/remote-access.md 7.4d) - and a bind offered to a caller with no session would add this machine to
     // an account on a stranger's behalf. Unbind is the same argument backwards, and it is why THAT one is
     // guarded too: the act that makes an account let go of a machine is not one to hand a stranger either.
     if (path === "/apis/account/bind" && req.method === "POST") {
@@ -2344,7 +2344,7 @@ export function serveRegistry(
     //
     // THROUGH `page()` LIKE EVERY OTHER DOCUMENT, so it gets the panel's first paint embedded and the
     // dev-only regions cut, exactly as `/` and `/a/<id>` do.
-    // **AND `/settings/devices` IS THE THIRD ADDRESS OF THAT SAME DOCUMENT** (docs/remote-access.md 7.4d,
+    // **AND `/settings/devices` IS THE THIRD ADDRESS OF THAT SAME DOCUMENT** (loom-hq/docs/remote-access.md 7.4d,
     // which names it as the panel's address and not as a door): the section's own name is the page, exactly
     // as `/settings/models` is, so a link can point at the device list without a second document, a second
     // script and a second copy of the sidebar to keep in step. The three addresses are asserted to be one

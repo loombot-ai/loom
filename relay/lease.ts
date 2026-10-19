@@ -39,7 +39,7 @@ export const LEASE_VERSION = "v1";
 /**
  * THE PHONE'S PREFIX, and the only thing on the wire that tells the two kinds of holder apart. `loom-lease.`
  * names a MACHINE; `loom-client.` names ONE PHONE. The account signs both with the same key, the relay decides
- * which one a path asks for (`relay/worker/index.ts`), and nothing else about the two formats differs.
+ * which one a path asks for (`loom-hq/apps/loom-relay/index.ts`), and nothing else about the two formats differs.
  */
 export const CLIENT_PREFIX = "loom-client.";
 

@@ -26,7 +26,7 @@
  *                           the channel STAYS UP either way — the agent decides, not loomd
  *     the channel ending    a notification too, so the agent can stopWorker(<name>) itself
  *
- * **That split is the whole point, and correction 1 of `docs/generated-ui-channel.md` is why it is not
+ * **That split is the whole point, and correction 1 of `loom-hq/docs/generated-ui-channel.md` is why it is not
  * negotiable:** an agent answers at TURN boundaries, and one Bedrock round trip for a move measured
  * 2.0s at its very best. Two seconds for "here is my move" is fine; two seconds for "that square is
  * taken" is indefensible. So a rule is answered by a PROCESS — this one — and a model is asked exactly

@@ -1,6 +1,6 @@
 /**
  * A COMMAND THAT WAS WRONG, as opposed to a run that failed — the one distinction `loom`'s exit code draws:
- * 2 is bad usage, 1 is a harness fault (`docs/runner.md` §Exit code). A throw of this class is the only throw
+ * 2 is bad usage, 1 is a harness fault (`loom-hq/docs/runner.md` §Exit code). A throw of this class is the only throw
  * `main.ts` turns into 2; every other throw that reaches it is a fault and exits 1.
  *
  * Thrown AT THE SOURCE — where an argument the user gave is judged (`flags.ts`, `providers/factory.ts`,

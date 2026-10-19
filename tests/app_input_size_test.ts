@@ -2,7 +2,7 @@
  * A TEXT ENTRY IS 16px, ON BOTH APP PAGES — AND THE NUMBER COMES FROM THE THEME, NOT FROM THE PAGE.
  *
  * Xiaohu, 2026-10-09, of the board's search box: "why is it not 16px?" The mechanism is measurable and was
- * not a forgotten number: the shared layer HAS three audited text sizes (loomd/theme.ts: --fs-body 16px 'what
+ * not a forgotten number: the shared layer HAS three audited text sizes (shared/theme.ts: --fs-body 16px 'what
  * you read and TYPE', --fs-ui 14px the chrome you operate, --fs-meta 12px de-emphasised), web_shell_css.ts
  * already writes the iOS rule out in its own words — Safari zooms a focused form control below 16px and does
  * NOT restore the scale when focus leaves — and BOTH app pages were outside that scale: the board's body is
@@ -59,7 +59,7 @@ Deno.test("app pages: a text entry is 16px, and it gets there by spending the th
   assertEquals(
     vars["fs-body"],
     16,
-    "--fs-body is the tier the iOS rule needs (16px). A page spends the NAME; the value lives in loomd/theme.ts",
+    "--fs-body is the tier the iOS rule needs (16px). A page spends the NAME; the value lives in shared/theme.ts",
   );
   const bad: string[] = [];
   for (const [name, url] of Object.entries(PAGES)) {
@@ -142,8 +142,8 @@ Deno.test("app pages: a text entry is 16px, and it gets there by spending the th
     [],
     "a text entry on a page loomd ships is below 16px, or sized by a number of its own. Safari on iOS zooms " +
       "a focused form control below 16px and does NOT restore the scale when focus leaves (the argument is " +
-      "written out in loomd/web_shell_css.ts), so the size is a promise and not a taste -- and the value " +
-      "lives in loomd/theme.ts (--fs-body, the audited tier for what you read and TYPE), which is what the " +
+      "written out in shared/web_shell_css.ts), so the size is a promise and not a taste -- and the value " +
+      "lives in shared/theme.ts (--fs-body, the audited tier for what you read and TYPE), which is what the " +
       "second half of this check is for: --icon-gap beside it is the same lesson one tier down.",
   );
 });

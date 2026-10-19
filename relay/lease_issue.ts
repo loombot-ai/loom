@@ -1,6 +1,6 @@
 // THE ISSUER SIDE OF A LEASE: this file HOLDS AND USES THE PRIVATE KEY, so it runs where the issuer runs (a person
-// machine, later a small service) and NEVER inside the relay Worker. `relay/worker/*` must not import it, and the
-// contract check asserts that.
+// machine, later a small service) and NEVER inside the relay Worker. `loom-hq/apps/loom-relay/*` must not import it, and the
+// source contract there (`loom-hq/apps/loom-relay/contract.ts`, `no-private-key-in-the-worker`) asserts that.
 //
 // The two halves are deliberately separate files: `lease.ts` is the format plus the verification the Worker bundles
 // (public key, no secret), and this is the signing half. A design that put both in one file would put the private

@@ -164,7 +164,7 @@ export function checkFlagValues(args: LoomArgs, who: string): string | undefined
   // at 20s with no clock at all, and would have run forever.
   //
   // That is the exact opposite of what this flag promises. Its own `--help` text calls it "the ONLY
-  // bound the harness has" and `docs/runner.md` repeats it in bold, so a value that silently removes
+  // bound the harness has" and `loom-hq/docs/runner.md` repeats it in bold, so a value that silently removes
   // the bound is a documentation lie rather than an escape hatch — and it removes it on the UNATTENDED
   // path, where nobody is watching. Interactive has no TTL by design because you are sitting there; a
   // gym trial has nobody, and this is where a hung run burns a container until an outer harness kills it.

@@ -12,7 +12,7 @@
 //
 //   1. THE ADDRESS. The phone dials `/d/<deviceId>/panel`, because a phone is handed a device id and the
 //      tunnel's path names it. The RELAY CLIENT dials `/client/ws` at the relay's own name (imported, not copied:
-//      `relay/worker/routing.ts` is where that path is defined, and the edge admits it there) - and the
+//      `loom-hq/apps/loom-relay/routing.ts` is where that path is defined, and the edge admits it there) - and the
 //      DEVICE IS NOT IN IT. The lease names the machine, and the handshake below is what makes that name a
 //      fact rather than a claim.
 //   2. THE PATHS IT ASKS FOR. A client's calls are LOOMD's OWN (`/apis/sessions`, `/apis/provider`), never a `/d/<id>`
@@ -44,7 +44,7 @@ export function clientSocketUrl(origin: string): string {
  * THE TWO FACTS THE CLIENT READS OUT OF ITS LEASE: which machine it is for, and when it stops being good.
  *
  * READ AND NOT VERIFIED, and the difference matters: `parseClientLease` is the relay's own reader, but the
- * signature it carries is checked by the EDGE before any socket opens (`relay/worker/index.ts`
+ * signature it carries is checked by the EDGE before any socket opens (`loom-hq/apps/loom-relay/index.ts`
  * `clientSocket`). What these two facts decide here is which device the handshake expects and what the
  * screen says about the entitlement - never whether the relay will take the client.
  */

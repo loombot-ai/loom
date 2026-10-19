@@ -15,11 +15,12 @@ import { deviceIdOfKey } from "./admission.ts";
 
 /**
  * THE DEVICE A PATH BELOW `/d/` NAMES, or null when the path is not one: `/d/<device>`, `/d/<device>/upload/x`.
- * The same shape `client/remote.js` reads its own address with (`deviceInPath`), and the one routing key the
- * relay, the tunnel and loomd's own markup all agree on. It lives here, beside the other reader of the path
- * form, because BOTH ends of the tunnel need it: the service worker uses it to take the prefix off a FETCH
- * before the request crosses, and the socket shim needs the same thing for a socket (a socket never passes
- * through the service worker, so the fetch side stripping it is not enough).
+ * The one routing key the relay, the tunnel and loomd's own markup all agree on, and the reader behind
+ * `pathBelowDevice` and `deviceIdInUrl` below. It lives here, beside the other reader of the path form,
+ * because BOTH ends of the tunnel need it: the socket's side takes the prefix off an ADDRESS before the
+ * request crosses (`relay/peer_ws.ts`, since a socket never passes through a fetch), and the relay reads the
+ * id back out of one (`idMismatch`, `loomd/relay.ts`). WHAT IT REPLACED: the old client's page read its own
+ * address through a copy of this function, and both the page and the copy went on 2026-10-17.
  */
 export function deviceInPath(pathname: string): string | null {
   if (!pathname.startsWith("/d/")) return null;

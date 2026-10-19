@@ -271,7 +271,7 @@ Deno.test("page: the served bytes carry the ask HIDDEN, and the sheet lets 'hidd
   // **AND THE SHEET IS PART OF THIS, which the fake DOM below cannot see**: .row is display:flex, and an
   // author display rule outranks the user agent's own [hidden] { display:none }, so without this line the
   // attribute on #row is a dead switch and the box paints anyway - the same trap #provform was in
-  // (web_panel_css.ts:216). MUTANT: delete the rule and the box is back on screen at first paint, with every
+  // (shared/web_panel_css.ts:216). MUTANT: delete the rule and the box is back on screen at first paint, with every
   // other test in this file still green.
   assertStringIncludes(html, "#ask[hidden], #row[hidden] { display:none }");
 });

@@ -24,7 +24,7 @@
 //
 // --- WHAT A REVOCATION IS, AND THE THREE PLACES IT HAS TO LAND -----------------------------------------
 //
-// docs/remote-access.md 7.6: "any authenticated device may see and revoke, and revoking yourself is logging
+// loom-hq/docs/remote-access.md 7.6: "any authenticated device may see and revoke, and revoking yourself is logging
 // out". This is the code that had never caught up with it. A revocation is one field in one row
 // (`devices.ts` writes `revokedAt`, it does not delete the row: "which devices have there ever been" is the
 // question asked AFTER a phone is lost), and it takes effect because of where the authority is:
@@ -60,7 +60,7 @@
 // `provider_api.ts` names its own, so a field added to `Device` later cannot start travelling by accident.
 // `pub` is public by construction and it is still not sent: the page has no use for a key it cannot use, and
 // a device is identified to a person by its label, its id and its dates - which is what 7.6 asks the panel to
-// show. (`docs/remote-access.md` 7.8 item 6 asserts the FILE holds no secret; this is the same property one
+// show. (`loom-hq/docs/remote-access.md` 7.8 item 6 asserts the FILE holds no secret; this is the same property one
 // layer out.)
 //
 // AN UNREADABLE TABLE IS NOT REPRESENTED HERE, and that is not an omission: `check` refuses EVERY device

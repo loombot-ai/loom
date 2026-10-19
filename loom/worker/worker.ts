@@ -1,6 +1,6 @@
 // Worker — the base every worker kind shares: an id, a workdir, ONE input
 // queue, ONE public output buffer (the one its parent drains), children, and a
-// derived status. See docs/object-design.md §1.
+// derived status. See loom-hq/docs/object-design.md §1.
 import { InputQueue } from "./input_queue.ts";
 import { logBytesOf, LogSink, OutputBuffer } from "./output.ts";
 import { join, resolve } from "@std/path";

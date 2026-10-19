@@ -287,7 +287,7 @@ Deno.test("runDir: per run, and beside the conversation when there is one", asyn
   assertEquals(join(runDir(join(ws, ".loom/sessions/old.jsonl"), ws), ".."), join(none, ".."));
 });
 
-// ---- THE NAME: a label both front ends share (docs/session-naming.md) --------------------------------
+// ---- THE NAME: a label both front ends share (loom-hq/docs/session-naming.md) --------------------------------
 
 Deno.test("notice: which session a run is in, said at both ends of it", () => {
   // THE CLI HALF OF THE SHARED MECHANISM, and the only way to test it without a terminal: each of the two

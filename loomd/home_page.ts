@@ -53,7 +53,7 @@ const shell = (title: string, body: string) => documentShell({ title, css: SHELL
  * **THE ACCOUNT LINE MOVED TO THE SIDEBAR** (Xiaohu, 2026-10-14): it used to sit under the grant sentence
  * below, which meant it appeared on the one page that happens to have a session and nowhere else. It is a
  * fact about THIS MACHINE, so it belongs where the machine's other facts are and where every page has it --
- * `web_page_html.ts`'s `#panel`, which is the shell all three pages share. `accountBlock` still owns the
+ * `shared/web_page_html.ts`'s `#panel`, which is the shell all three pages share. `accountBlock` still owns the
  * markup and the words, and `ACCOUNT_SLOT` is still the hole the daemon fills per request; only its
  * position changed, and this page no longer carries it (`page_assets.ts` `servedPage` replaces the slot
  * wherever the shell put it).
@@ -70,7 +70,7 @@ export function homePage(workdir: string): string {
 <button id="menu" class="topbtn" type="button" aria-controls="panel" aria-expanded="true"
   title="Hide the session list" aria-label="Hide the session list">${menuMark()}<span id="menubadge" class="dot"
   hidden></span></button>
-<!-- THE BRAND, the same span the conversation page carries (web_page_html.ts): one row, one shell, so the
+<!-- THE BRAND, the same span the conversation page carries (shared/web_page_html.ts): one row, one shell, so the
      name sits in the same place on both pages. The loombot mark is not here: it went into the list control,
      which is the one control all three pages carry (Xiaohu, 2026-10-10), and it is one STRING, 'menuMark()' in
      brand_icon.ts, so a page cannot show one mark and not another. -->

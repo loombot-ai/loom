@@ -30,7 +30,7 @@
  * (nothing about it is persisted, deliberately).
  */
 export const THEME_CSS =
-  `/* loomd's palette -- one source of truth, loomd/theme.ts. Served at /theme.css for apps to link. */
+  `/* loomd's palette -- one source of truth, shared/theme.ts. Served at /theme.css for apps to link. */
 :root {
   color-scheme: dark light;
   /* THE CONTENT LANE: one number, spent by .inner, #row, #chips, #composermsg/#startmsg and #statusrow in

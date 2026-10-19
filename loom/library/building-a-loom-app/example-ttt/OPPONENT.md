@@ -7,7 +7,7 @@ This file is a TASK, not a skill — it is written to be handed to a sub-agent v
 
 `{numbers: false}` matters: `read()` numbers every line by default, which is what makes it right for citing code
 and for `edit`, and a brief with `1:` down its left margin is the corruption this repo has logged three times
-(`docs/tracking/bugs/deferred/writing-a-payload-in-repl-code-is-a-trap.md`). Not `Deno.readTextFile` — that has no
+(`loom-hq/docs/tracking/bugs/deferred/writing-a-payload-in-repl-code-is-a-trap.md`). Not `Deno.readTextFile` — that has no
 binary guard and decodes lossily; `read` refuses a file that is not text.
 
 ## You are the opponent. That is the whole job.

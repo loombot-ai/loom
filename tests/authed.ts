@@ -106,7 +106,7 @@ export function opened(ws: WebSocket, ms = 5_000): Promise<void> {
  * spawned loomd (`tests/loomd_close_test.ts`, `tests/loomd_scope_test.ts`) has its own, and there is exactly
  * one way in that needs nobody at the keyboard: THE DEVICE FILE. So a test that needs to be authenticated
  * against a child process writes our public key into that process's table BEFORE it starts (`serve.ts` reads
- * `devicesPath(home)`), and then signs a challenge for a session - the flow `docs/remote-access.md` 7.4d
+ * `devicesPath(home)`), and then signs a challenge for a session - the flow `loom-hq/docs/remote-access.md` 7.4d
  * describes, exercised rather than assumed.
  *
  * The pairing CODE cannot do this: it is printed to a terminal, and a spawned loomd has none.
