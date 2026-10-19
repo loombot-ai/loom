@@ -2,8 +2,8 @@
 # loom pre-commit gate: judges THE FILES IN THIS COMMIT, never the repository.
 #
 # What it runs, on the staged files only:
-#   1. deno fmt --check   on staged *.ts *.tsx *.md *.json
-#   2. deno lint          on staged *.ts *.tsx
+#   1. deno fmt           (APPLY) on staged *.ts *.tsx *.md *.json, then re-stages them
+#   2. deno lint          on staged *.ts *.tsx   (a CHECK - lint has no apply)
 #
 # WHY PER-COMMIT RATHER THAN REPO-WIDE. `deno task fast` begins with a REPO-WIDE
 # `deno fmt --check`, so one unformatted file anywhere in the tree - committed or
@@ -17,16 +17,30 @@
 # how gates really die. That is why `deno task test:changed` is NOT in here. Run
 # it yourself, or let CI do it - the tests are not this hook's job.
 #
-# IT ONLY REPORTS; IT NEVER REWRITES A FILE. On failure it prints the exact
-# command that fixes the problem and exits non-zero. You run it, you look at the
-# result, you stage it. No surprises, and nothing of yours is edited behind you.
+# IT FORMATS RATHER THAN REFUSING, BECAUSE A FORMATTING NIT IS NOT WORTH A REFUSED
+# COMMIT. `deno fmt` APPLIES to the staged files, this hook stages them again, and
+# the commit goes through carrying the formatted bytes. The old shape - check,
+# refuse, print the command, wait for you to run it and stage it and commit again -
+# spent a whole round trip to obtain a change deno already knew how to make, and the
+# round trip is what teaches people the bypass. deno's own list of the paths it
+# rewrote is printed, so the rewrite is never silent.
 #
-# THE ONE KNOWN LIMITATION: `deno fmt --check` reads the WORKING TREE, not the
-# staged snapshot. For a file staged half-way (git add -p, or edits made after
-# git add) the bytes judged are the ones ON DISK, which may differ from the bytes
-# this commit will record - so a commit can pass with unformatted content staged,
-# or fail with clean content staged. Files not in this commit are never read: only
-# the paths below are passed to deno.
+# WHY AN APPLY IS SAFE HERE AND NOT EVERYWHERE. `deno fmt --check` on this tree is
+# CLEAN today (Checked 548 files, 2026-10-19), so the only files deno is handed are
+# the staged ones and there is nothing outside this commit for an apply to reach. In
+# a tree with unformatted files lying about, an apply would rewrite those too - which
+# is why the apply lives on the hook's staged path list and never in a bare
+# `deno fmt .`, or in a task the whole repo shares.
+#
+# WHAT IS STILL A CHECK, AND WHY: deno lint. Lint has no apply, and a lint finding is
+# a decision (which rule, and whether the code should change) rather than a nit. So a
+# commit can still be refused - never over formatting.
+#
+# THE ONE KNOWN LIMITATION. `deno fmt` reads the WORKING TREE, not the staged
+# snapshot, and this hook re-stages what it finds - so a file staged HALF-WAY
+# (git add -p, or edits made after git add) is committed WHOLE rather than in the
+# part you staged. Stage what you mean to commit. Files not in this commit are never
+# read: only the paths below are passed to deno.
 #
 # INSTALL (once per clone):  deno task hooks:install
 # BYPASS (please do not):    git commit --no-verify
@@ -81,12 +95,27 @@ if [ "$fmt_n" -gt 0 ]; then
   # A GENERATED ARTIFACT IS A FILE `deno fmt` HAS NO TARGET FOR, and it says so on stderr: an artifact listed
   # in deno.json's fmt.exclude (`loomd/page_assets.json`) is out of the
   # formatter's business on purpose, because reformatting it would break the byte-for-byte rebuild the artifact
-  # tests assert. `deno fmt --check` on such a file EXITS 1 with "No target files found" when it is the ONLY
+  # tests assert. `deno fmt` on such a file EXITS 1 with "No target files found" when it is the ONLY
   # target, and exits 0 when it is passed alongside a file deno fmt does own (measured 2026-10-13), so a commit
   # that stages a generated artifact alone was refused with a fix that cannot be applied. Telling that apart from
-  # a file that is genuinely unformatted is the whole point of the branch below.
-  if out=$(xargs -0 deno fmt --check <"$tmp/fmt" 2>&1); then
-    :
+  # a file that is genuinely unformatted is the whole point of the branch below - and in APPLY mode the branch is
+  # needed for the same reason and one more: where deno found no target, NOTHING WAS WRITTEN, so there is
+  # nothing to report and nothing to re-stage.
+  if out=$(xargs -0 deno fmt <"$tmp/fmt" 2>&1); then
+    # THE INDEX HAS TO FOLLOW THE WORKING TREE. `deno fmt` just rewrote files ON DISK, and the commit records
+    # the INDEX - so without this re-stage the hook would format a file and then commit the bytes it was handed,
+    # which is the worst of both. Only paths already in this commit are ever added.
+    xargs -0 git add -- <"$tmp/fmt" || {
+      echo "loom pre-commit: deno fmt rewrote a file but it could not be re-staged" >&2
+      status=1
+    }
+    # deno prints the paths it rewrote; on a no-op it prints only the summary line. Report what changed and stay
+    # quiet about a file that was already formatted.
+    changed=$(printf '%s\n' "$out" | grep -v '^Checked ' | grep -v '^$')
+    if [ -n "$changed" ]; then
+      echo "loom pre-commit: deno fmt rewrote and re-staged:"
+      printf '%s\n' "$changed"
+    fi
   elif printf '%s' "$out" | grep -q "No target files found" && ! printf '%s' "$out" | grep -q "not formatted"; then
     echo "loom pre-commit: $fmt_n staged file(s) are not deno fmt's business (generated, excluded) - nothing to check"
   else
@@ -94,10 +123,9 @@ if [ "$fmt_n" -gt 0 ]; then
     status=1
     fix=$(tr '\000' '\n' <"$tmp/fmt" | sed 's/.*/"&"/' | paste -sd' ' -)
     echo ""
-    echo "loom pre-commit: formatting is off for at least one of the $fmt_n staged file(s)."
-    echo "  fix it:              deno fmt $fix"
-    echo "  then stage it:       git add $fix"
-    echo "  (this hook rewrote nothing - every file above is still exactly as you left it)"
+    echo "loom pre-commit: deno fmt could not format the $fmt_n staged file(s) above."
+    echo "  see it again:        deno fmt $fix"
+    echo "  (this is not a formatting nit: deno failed rather than rewriting - run it yourself and read the error)"
   fi
 fi
 
@@ -115,9 +143,10 @@ fi
 
 if [ "$status" -ne 0 ]; then
   echo ""
-  echo "loom pre-commit: commit refused. Re-run the command(s) above, stage the result, commit again."
+  echo "loom pre-commit: commit refused. This hook APPLIES formatting, so what is above is lint, or a file deno"
+  echo "  could not read - fix it, stage the fix, and commit again."
   exit 1
 fi
 
-echo "loom pre-commit: ok - deno fmt --check on $fmt_n and deno lint on $lint_n staged file(s)"
+echo "loom pre-commit: ok - deno fmt applied to $fmt_n and deno lint on $lint_n staged file(s)"
 exit 0
