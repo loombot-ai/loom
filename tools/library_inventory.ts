@@ -1,9 +1,10 @@
+import { ENTRY_FILES } from "../loom/entry_files.ts";
 /**
  * THE LIBRARY INVENTORY — which entries in the PERSONAL library are about THIS repo, and how a reader can
  * tell that the answer is not a guess.
  *
  * THE QUESTION THIS EXISTS FOR (card t20261018-191003-b4f6). The personal library is one flat directory of
- * ~370 entries, and 321 of them (87%) are about loom's own code — measured 2026-10-18, and the number
+ * ~370 entries, and about a quarter of them are about loom's own code — the drawing order of the loomd
  * panel, what the test channels are, why the source scan looks the way it does. The person editing
  * `loomd/panel.js` does not have them and will not go looking, because a directory of 370 entries gives
  * nobody a reason to suspect it has something to say about the file in front of them. Before any of them
@@ -33,13 +34,7 @@
  * answer is one line here.
  */
 
-import { ENTRY_FILES } from "../loom/entry_files.ts";
-
-/** The verdicts, DECLARED ONCE — the type, the report loop and any future reader come from here. */
-const VERDICTS = ["path", "basename", "name", "in", "out", "unjudged"] as const;
-type Verdict = (typeof VERDICTS)[number];
-
-const EXT = new Set([
+export const SOURCE_EXT = new Set([
   "ts",
   "tsx",
   "js",
@@ -108,6 +103,11 @@ export const PART_NAMES: Record<string, string> = {
   "--library": "the flag that points a run at a library",
   "AGENT.md": "an entry file beside the code",
 };
+
+/** The six words that decide a token's verdict, in ONE place: the union is DERIVED from the list, so the
+ * report cannot enumerate a set the type forbids (the gate calls the other shape a shadow-union). */
+export const VERDICTS = ["path", "basename", "name", "in", "out", "unjudged"] as const;
+export type Verdict = (typeof VERDICTS)[number];
 
 const OWN_VOCAB = new Set<string>(ENTRY_FILES);
 const TOKEN = /[A-Za-z0-9_.@\/\*-]+/g;
@@ -191,7 +191,7 @@ function hitsIn(rel: string, text: string, idx: Awaited<ReturnType<typeof repoIn
         }
       } else {
         const base = raw.replace(/[^A-Za-z0-9_.-]+$/, "");
-        if (OWN_VOCAB.has(base) || !EXT.has(base.split(".").pop()!.toLowerCase())) continue;
+        if (OWN_VOCAB.has(base) || !SOURCE_EXT.has(base.split(".").pop()!.toLowerCase())) continue;
         const found = idx.byBase.get(base);
         if (found) basenames.push({ token: base, at, line, how: found.slice(0, 3).join(", ") });
       }
