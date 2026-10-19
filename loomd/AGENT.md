@@ -18,15 +18,15 @@ at the bottom.
 The single most disorienting fact about this directory: the modules most prose names here are gone, and
 what remains is the barrel, the build's own list, the artifact and the gate.
 
-| prose (and older comments) may name it as | where it is | 2026-10-19 |
-| --- | --- | --- |
-| `loomd/web_page_html.ts` | `shared/web_page_html.ts` - `PAGE` (`String.raw`) and `panelHtml` | moved |
-| `loomd/web_panel_css.ts`, `web_shell_css.ts` | `shared/` - `PANEL_CSS`, `SHELL_CSS` | moved |
-| `loomd/theme.ts` | `shared/theme.ts` - `THEME_CSS`, `themeResponse` | moved |
-| `loomd/web_page_js.ts`, `web_panel_js.ts`, `web_parser_js.ts` | `client/conversation.js`, `client/panel.js`, `client/markdown.js` | deleted here |
-| `loomd/page_assets.json` | still here, **committed** - the page scripts as BYTES | 722 KB |
-| `loomd/web.ts` | still here - the BARREL everything else imports | |
-| `loomd/page_assets.ts` | still here - `ENTRIES` names `client/pages/{session,home,settings}.js`, and the served URLs are hashed from the bytes | |
+| prose (and older comments) may name it as                     | where it is                                                                                                           | 2026-10-19   |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------ |
+| `loomd/web_page_html.ts`                                      | `shared/web_page_html.ts` - `PAGE` (`String.raw`) and `panelHtml`                                                     | moved        |
+| `loomd/web_panel_css.ts`, `web_shell_css.ts`                  | `shared/` - `PANEL_CSS`, `SHELL_CSS`                                                                                  | moved        |
+| `loomd/theme.ts`                                              | `shared/theme.ts` - `THEME_CSS`, `themeResponse`                                                                      | moved        |
+| `loomd/web_page_js.ts`, `web_panel_js.ts`, `web_parser_js.ts` | `client/conversation.js`, `client/panel.js`, `client/markdown.js`                                                     | deleted here |
+| `loomd/page_assets.json`                                      | still here, **committed** - the page scripts as BYTES                                                                 | 722 KB       |
+| `loomd/web.ts`                                                | still here - the BARREL everything else imports                                                                       |              |
+| `loomd/page_assets.ts`                                        | still here - `ENTRIES` names `client/pages/{session,home,settings}.js`, and the served URLs are hashed from the bytes |              |
 
 - **`loomd/web.ts` is one door with two kinds of thing in it**, and the comment in the file is the whole
   argument. A caller that needs only a TYPE can write `import type { WebItem } from "./web.ts"` and load
