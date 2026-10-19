@@ -307,3 +307,41 @@ Not carried over, on purpose: the long form's two runnable `eval(...)` lines ill
 backslash. They are the example the "`deno fmt` can INVERT an escaping example" section above is about —
 in single quotes the backslash before a backtick is dropped, so the "correct" line is itself a
 SyntaxError.
+
+## The class is bigger than backticks, and the worst case is PROSE, not code
+
+Measured 2026-10-18, one session, one agent: **8 parse failures. The library's own rate for the same
+period was 4 in 11723 calls (0.03%)**, so this was a different mechanism at a different rate.
+
+Every one of the eight was a **long message written to a sub-agent or a worker** (`workers.x.stdin`),
+and none of them held a backtick or a `${}`. They held:
+
+    - Chinese text with 「」 and full-width parentheses, MIXED WITH double and single quotes
+    - an apostrophe inside an English quotation      ("the author's business to point at")
+    - a line that simply MISSED ITS CLOSING QUOTE    (7 of the 8)
+
+**The last one is the real mechanism and it is not about escaping at all**: a long array of lines is
+written by hand, and the closing quote is lost on a line whose last visible character is a multi-byte
+one — `**`, `）`, `」`. There is nothing to escape; there is a terminating character that stopped being
+where the eye expects it.
+
+**The fix is not care. Care is what failed eight times.** Use a transport that never enters a JS
+literal:
+
+    cat > "$TMPDIR/msg.txt" <<'LOOMEOF'          <- via repl_sh, which passes NO JS quoting
+    ... the prose, with any quotes and backticks it likes ...
+    LOOMEOF
+
+    then, in repl_run:  const msg = await Deno.readTextFile(TMPDIR + "/msg.txt");
+                        await workers.x.stdin(msg);
+
+**A quoted heredoc (`<<'LOOMEOF'`) expands NOTHING**, so the text needs no escapes at all — not for
+quotes, not for `$`, not for backticks. It is the only transport here with zero escaping.
+
+**Why this is not just about shell**: the same failure lands in `edit` (the anchor's bytes have quotes),
+in `board.create` (an acceptance list in prose), and anywhere else a TEXT parameter is written inside a
+JS literal. The classification that predicts it is one question — **is this tool's argument text?** —
+and it is yes for more tools than the backtick heading suggests.
+
+**And it is why writing the payload into a FILE first and passing the path is worth the extra call:**
+the file is written by something with no quoting rules, and the JS literal then holds only a path.
