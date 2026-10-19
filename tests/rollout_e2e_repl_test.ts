@@ -1148,7 +1148,6 @@ Deno.test("e2e: search() runs in the repl child — workdir by default, a librar
     const got = JSON.parse(blockText(r.value));
     assertEquals(got.file, {
       path: "src/a.ts",
-      defines: true,
       hits: [{ line: 2, text: "export const needleValue = 1;" }],
     });
     assertEquals(got.entry, "gpu-host");
@@ -1170,7 +1169,7 @@ Deno.test("e2e: search() runs in the repl child — workdir by default, a librar
     assertEquals(got.read, true, "the path an entry hands out is one read() accepts");
     for (
       const k of [
-        "await search(query?",
+        "await search(pattern?",
         "budgetMs",
         "stopped",
         "hint",

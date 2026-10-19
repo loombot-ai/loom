@@ -171,7 +171,7 @@ export const NATIVE_ARGS = {
       `Start a NEW process under this name. Omit \`name\` and you get the '${DEFAULT_REPL}' repl, which is always there and never needs this — that is the normal way to run code. A NAME means you are asking for a SEPARATE namespace and you own its life: pass this to start it, and again after it was stopped or its process died, because in both cases the variables are gone.`,
     ),
   }).describe(
-    `Run code in a persistent repl. Deno, and PLAIN JAVASCRIPT — TypeScript type syntax is a SyntaxError. Relative paths resolve against your workdir. To FIND something in code or a library, \`await search(query, { in })\` — no shell, ranked, line numbers and totals; \`help(search)\` has it in full.
+    `Run code in a persistent repl. Deno, and PLAIN JAVASCRIPT — TypeScript type syntax is a SyntaxError. Relative paths resolve against your workdir. To FIND something in code or a library, \`await search(pattern, { in, context })\` — a literal string across a tree, a folder or ONE FILE, an array of words, or a RegExp: every matching line with its number and the totals, and no shell to quote for. A pipe, git history, a repl log and another checkout belong to the SHELL. \`help(search)\` has it in full.
 
 ASYNCHRONOUS: either the value is this call's result, or the code KEEPS GOING in the background and its value reaches you later as a \`[loom] repl:<name>\` message. Either way the value reaches you exactly once.
 

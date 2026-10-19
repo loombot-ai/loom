@@ -742,6 +742,30 @@ Deno.test("prompt: every bound verb is NAMED, since help() needs a name to look 
   }
 });
 
+// THE TOOL LINE ITSELF, not the verb list: `repl_run`'s own description is what an agent reads while it is
+// CHOOSING the tool, and it is the surface the acceptance criterion of t20261019-055831-dbf5 names. It used
+// to say `await search(query, { in })` — no shell, ranked, line numbers and totals — which named neither
+// what search can be POINTED AT nor where its edge is, and the capability that cost the most was the one it
+// never mentioned: one session ran 44 shell `grep -n PATTERN <one file>` and pointed search at a single file
+// ZERO times. So the four things it takes and the four jobs that are NOT its are both pinned here.
+// MUTANT: take "ONE FILE" out of the tool line in agent.ts:174 and this is red.
+Deno.test("prompt: the repl_run tool line names what search can be pointed at, and the boundary", () => {
+  const line = toolSchemas().find((s) => s.name === "repl_run")!.description;
+  for (
+    const what of ["a literal string across a tree", "ONE FILE", "an array of words", "a RegExp"]
+  ) {
+    assertStringIncludes(line, what, "the tool line must name " + what);
+  }
+  for (const theirs of ["A pipe", "git history", "a repl log", "another checkout"]) {
+    assertStringIncludes(line, theirs, "and must say " + theirs + " is not the file's business");
+  }
+  assertStringIncludes(
+    line,
+    "SHELL",
+    "with the owner named: 'go and use the shell' is the whole point",
+  );
+});
+
 Deno.test("prompt: a spec's `note` renders beside its signature — read carries one, no other verb does", async () => {
   // The one fact about `read` that must be seen before the call: its lines come back NUMBERED, and
   // written back with `Deno.writeTextFile` they clobber the file (4 cases in ~1,000 reads). Its
@@ -1287,14 +1311,14 @@ Deno.test("help: every documented PARAMETER of the derived verbs carries a type"
   // has no JSON Schema equivalent, and guessing one would be worse than leaving it untyped.
   //
   // The verb list is DERIVED (`VERBS`, at the top of this file), so `search` and `help` are covered now
-  // too — and each of their `any`s is named with its reason rather than skipped by a wildcard: a query
-  // may be a string, an array of words or a RegExp; `in` a path or a list of them; `limit` a number or
-  // an object; `help.subject` is anything at all. Name by name for the same reason `env` is, so a NEW
+  // too — and each of their `any`s is named with its reason rather than skipped by a wildcard: the
+  // PATTERN may be a string, an array of words or a RegExp; `in` a path or a list of them;
+  // `help.subject` is anything at all. Name by name for the same reason `env` is, so a NEW
   // `any` has to be argued for here instead of arriving silently.
   const { result } = await run([
     js(`const NL = String.fromCharCode(10);
         const untyped = [];
-        const EXEMPT = new Set(['search.query', 'search.in', 'search.limit', 'help.subject']);
+        const EXEMPT = new Set(['search.pattern', 'search.in', 'help.subject']);
         for (const n of ${JSON.stringify(VERBS)}) {
           for (const line of help(globalThis[n]).split(NL).slice(2)) {
             const t = line.trim();
