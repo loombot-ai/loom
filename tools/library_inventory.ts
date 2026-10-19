@@ -17,6 +17,16 @@ import { listEntries } from "../loom/library.ts";
  *   deno task library:inventory -- --write docs/library-inventory.md
  *   deno task library:inventory -- --library ~/.loom/library --repo .
  *
+ * REGENERATING `docs/library-inventory.md` IS NOT A DIFF ANYONE CAN READ — READ THE OUTPUT INSTEAD
+ * (measured 2026-10-19). The committed file was 946 lines / 103,139 bytes; `--write` now gives 1269
+ * lines / 149,419 bytes: PLUS 323 LINES AND 46,280 BYTES, 45 PERCENT, in one commit. The growth is
+ * STRUCTURAL, not drift — every entry line now carries its AREA, an entry whose area rests on a path
+ * this repo no longer has prints a GONE line (182 of the 345 homes), and 43 entries are newly visible
+ * because the walk reads DEPTH and a category now counts as an entry. So do not diff this file and
+ * conclude something went wrong: run the command, then READ THE OUTPUT, and take the numbers above
+ * as the reading. (The card that regenerated it measured 1271 lines / 149,737 bytes with one more
+ * entry in the personal library; the difference is that entry, not a second change.)
+ *
  * WHAT "ABOUT THIS REPO" MEANS HERE: the entry names a file of this repo, or one of this repo's own parts
  * by its own name. That is a DEFINITION, not a heuristic, and it is checked rather than believed:
  *

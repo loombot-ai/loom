@@ -16,6 +16,14 @@
  *   deno task library:plan -- --write docs/library-plan.md
  *   deno task library:plan -- --hq <path>  # where the other repo is checked out
  *
+ * REGENERATING `docs/library-plan.md` IS NOT A DIFF ANYONE CAN READ — READ THE OUTPUT INSTEAD
+ * (measured 2026-10-19, after the area work landed). The committed file was 734 lines / 48,634 bytes;
+ * `--write` now gives 807 lines / 56,856 bytes: PLUS 73 LINES AND 8,222 BYTES, 17 PERCENT, in one
+ * commit. The growth is STRUCTURAL: a category now prints its members by rule with the citation that
+ * placed each one, reads depth (so a category with a SKILL.md of its own is listed rather than hidden),
+ * and reports the entries it REFUSED with the description line it refused them on. So do not diff this
+ * file and conclude something went wrong: run the command, then READ THE OUTPUT.
+ *
  * WHAT IS HAND-CHECKED AND WHAT IS NOT, said plainly. A member placed by HAND was read: its own
  * description says what it is about, and that line is quoted. Everything else is placed by the RULE -
  * the specific path or bare name its text carries, resolved against BOTH repos, where a name that exists
@@ -367,7 +375,6 @@ export const CATEGORIES: Category[] = [
           "system-library-name",
           "doctor-citedpaths-rooted",
           "loom-doctor-merged-into-the-cli",
-          "compiled-door-cannot-run-the-shipped-apps",
           "loom-cli-messages",
           "what-counts-as-evidence-for-a-fix",
         ],
