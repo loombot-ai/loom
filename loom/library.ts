@@ -14,7 +14,7 @@ import { ENTRY_FILES, MEMORY_FILE, SKILL_FILE } from "./entry_files.ts";
 // GITIGNORES `.loom/` entirely.
 //
 // **THE USER LIBRARY IS THE ONE WRITABLE ROOT, AND `--library` NAMES IT** (Xiaohu, 2026-10-05). There
-// are two roots and no third: the SYSTEM tree, which is read-only and is never what a flag points at,
+// are two roots and no third: the SYSTEM ROOT, which is read-only and is never what a flag points at,
 // and the USER library, which every run is told to write to and which is `~/.loom/library` unless
 // `--library PATH` says otherwise. Naming one REPLACES the default rather than stacking another root
 // beside it - ONE user library at a time - and that is what an isolated run is now made of:
@@ -104,7 +104,7 @@ const ROOT = SKILL_FILE;
 const DEFAULT_USER_LIBRARY_NOTE = "~/.loom/library";
 
 /**
- * The system tree, as it lies in THIS build — the default for `--library`.
+ * The system root, as it lies in THIS build — the default for `--library`.
  *
  * It lives under `loom/` so it travels with the code: `deno install` reads it in place and the Harbor
  * adapter uploads that directory, so a container needs no separate seeding step. Nothing copies it.
@@ -449,7 +449,7 @@ lists the entries inside it, scanned when you ask. For entries under the other t
   // reads as part of the prompt rather than as an appendix to a directory listing.
   if (preloaded) parts.push(preloaded);
   // Every root named here is named whether or not it exists yet, and what separates the two is SCOPE:
-  // the system tree is this build's and read-only, and the user library is this run's to write in -
+  // the system root is this build's and read-only, and the user library is this run's to write in -
   // read in EVERY workdir when it is the personal default, and just here when `--library` named it.
   //
   // The personal one used to be listed only when it already held a `SKILL.md`, which is backwards: the
@@ -470,7 +470,7 @@ lists the entries inside it, scanned when you ask. For entries under the other t
     roots.push(
       named
         ? `- \`${join(user, ROOT)}\` — THE USER LIBRARY this run was pointed at with \
---library: read and written for this run's work. The system tree above is read-only; this one is yours, \
+--library: read and written for this run's work. The system root above is read-only; this one is yours, \
 and the machine's own ${DEFAULT_USER_LIBRARY_NOTE} is not read at all.`
         : `- \`${join(user, ROOT)}\` — read in EVERY workdir, for what holds wherever \
 you are working.`,

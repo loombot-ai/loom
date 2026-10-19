@@ -4,7 +4,7 @@ description: Read before adding, editing or deleting anything under loom/library
 as_of: 2026-10-19
 ---
 
-# `loom/library/` — the shipped system library, and the contract it is read through
+# `loom/library/` — the system library, and the contract it is read through
 
 **This directory is not documentation beside the code. It IS the code**: the tree every agent's system prompt is
 built from, and the tree an agent starts programs out of. The map of the harness around it is `loom/README.md`
@@ -152,7 +152,7 @@ stays in `~/.loom/library`, and the correction is here.
   `loom-hq` has no `landing/`, and only an untracked `landing/dist/` is left in the main checkout. Its whole
   subject is gone.
 - **`long-lived-processes-run-old-code`** recommends "a new process, or a URL with a query string" as the cure
-  for Deno's module cache. The second half of that is REFUTED by the shipped entry that replaced it,
+  for Deno's module cache. The second half of that is REFUTED by the entry that replaced it,
   `a-module-imported-by-url-is-cached` — "A query string does NOT fix it… the whole tree has to be somewhere
   new". Its surviving halves (restart the app worker after a merge that touched its rules; a stale CHECKOUT
   behind a fresh process) are the harness's subject, not this directory's, and `loom/AGENT.md` is where the
@@ -161,7 +161,7 @@ stays in `~/.loom/library`, and the correction is here.
   at the time (`loom/library/browser-for-online-tasks/safari.ts`, `??` in `git status` on 2026-10-12). **That
   file is tracked** — committed the same day in `2621943` — so the example reads as a mystery to anyone who
   checks it. The rule (a red gate is a claim about a shared tree; name what it refused) is still true and is the
-  shipped `a-red-gate-is-a-question`'s subject.
+  `a-red-gate-is-a-question`'s subject.
 - **`deno-fmt-and-markdown-facts`** ends with "in the loom repo, `board/` records are guarded verbatim, 52
   records, 52/52". **`board/` is not in this repo**: `DEFAULT_DIR` is `./tasks` (`tasks.ts:75`) and the records
   live in `tasks/`. The rest of that entry — config resolved from EACH FILE's directory, what the markdown
@@ -175,6 +175,6 @@ Deno's sandbox boundary — landed here because one example `cd`s to `loom/libra
 **`hand-rolled-vs-the-real-thing`** (a repo-wide audit; its one library-relevant finding, that front matter had
 three drifting readers, is the section above), **`loom-vs-claude-code`** (a benchmark of the harness's own
 scaffolding, landed here because one sentence credits `software-engineering/SKILL.md`),
-**`git-add-all-in-a-checkout-shared-with-agents`** (already carried by the shipped `parallel-agents-one-repo`,
+**`git-add-all-in-a-checkout-shared-with-agents`** (already carried by `parallel-agents-one-repo`,
 which prices `git worktree add` and names `git add -A` as the thing that sweeps a peer's work in), and
 **`sea-visitor-pass`** (a live portal and its rules — task knowledge, not this tree).

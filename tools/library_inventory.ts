@@ -97,7 +97,7 @@ export const PART_NAMES: Record<string, string> = {
   "workers.": "the worker namespace",
   "help(": "the repl's own help",
   "loomd": "the daemon",
-  "loom/library": "the shipped library",
+  "loom/library": "the system library",
   "loom.tmpdir": "the run's scratch root",
   "task-board": "the board module",
   "--library": "the flag that points a run at a library",

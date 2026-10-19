@@ -36,7 +36,7 @@ Both are driven with plain fetch/WebSocket from Deno. Neither needs npm, a confi
 
 ## Read the entry that matches the job
 
-    driving-a-browser-over-webdriver           (shipped)   the endpoint table, and the trap where a
+    driving-a-browser-over-webdriver           (system)    the endpoint table, and the trap where a
                                                            driver's null means nothing at all
     headless-chrome-cdp-page-check             (personal)  the CDP rig in full, with the viewport trap
     safari-rig-blocked-by-a-peer-use-chrome-cdp (personal) the one failure you cannot fix: Safari is
