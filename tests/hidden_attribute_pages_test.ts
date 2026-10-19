@@ -1,13 +1,16 @@
 /**
- * THE THREE SITES A SHAPE SCAN COULD ONLY FLAG: the board's #q/#back/#list/#detail (loom/library/
- * task-board/page/app.js), and the phone relay page's #loom-banner (relay/peer/main.ts, shipped as the
- * committed bundle relay/peer/page.js). Card t20261009-221539-9107.
+ * THE SITES A SHAPE SCAN COULD ONLY FLAG, IN THE PAGES THAT STILL EXIST: the board's #q/#back/#list/
+ * #detail (loom/library/task-board/page/app.js), and #loom-banner as the PHONE CLIENT CREATES IT AGAIN on
+ * loomd's own page (relay/peer/main.ts). Card t20261009-221539-9107.
  *
- * #loom-form IS NOT ONE OF THEM ANY MORE (2026-10-13, card t20261013-071210-08): the paste-a-line box was
- * deleted from the phone page outright, and #loom-unpaired - the sentence and the account link that replaced
- * it - is what this file holds to the same property now, in the row below and in the source and bundle both.
- * The table underneath is what was MEASURED on 2026-10-09 and says so; the new element's own rendering is
- * evidenced in the card rather than re-run through this rig.
+ * THE PHONE PAGE'S OWN TWO SUBJECTS WENT WITH THE PAGE (2026-10-19): #loom-form was deleted from its markup
+ * in 2026-10-13 and #loom-unpaired replaced it, and #loom-banner also stood in that markup - all three were
+ * elements of `relay/peer_page.ts`'s shell, shipped as the committed bundle `relay/peer/page.js`. The relay
+ * retired that document on 2026-10-17 and the layer (module, bundle, rig) was deleted on 2026-10-19, so the
+ * rows that read that markup went with it. WHAT IS KEPT IS EVERY SUBJECT THAT OUTLIVES THE PAGE: the board's
+ * four ids, and the banner's SECOND LIFE below - a div the CLIENT appends onto the panel page it wrote
+ * (`installPage`), under that page's own sheet. The table underneath is what was MEASURED on 2026-10-09 and
+ * says so; the retired page's own rendering is evidenced in the card rather than re-run through this rig.
  *
  * It comes out of d485, whose lesson was that a scan by SHAPE misses the INDIRECT path: #provkeys was
  * hidden by provShow(id, shown) rather than by an assignment, so a grep for el.hidden = never saw it, and
@@ -71,7 +74,6 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { rulesIn } from "./css_rules.ts";
 import { THEME_CSS } from "../shared/theme.ts";
 import { SHELL_CSS } from "../loomd/web.ts";
-import { PAGE_BUNDLE, phonePage } from "../relay/peer_page.ts";
 
 interface El {
   tag: string;
@@ -150,7 +152,7 @@ function matchesCompound(raw: string, el: El): boolean {
   return tag === "" || tag === el.tag;
 }
 
-Deno.test("app + phone pages: the six elements a script hides rest on the user agent's [hidden] rule", async () => {
+Deno.test("the board and the panel: every element a script hides rests on the user agent's [hidden] rule", async () => {
   const board = await Deno.readTextFile(
     new URL("../loom/library/task-board/page/index.html", import.meta.url),
   );
@@ -158,14 +160,13 @@ Deno.test("app + phone pages: the six elements a script hides rest on the user a
     new URL("../loom/library/task-board/page/app.js", import.meta.url),
   );
   const peerMain = await Deno.readTextFile(new URL("../relay/peer/main.ts", import.meta.url));
-  const phone = phonePage();
   // THE BOARD LINKS THEME_CSS (served at /theme.css), which is the second sheet the measurement ran against:
   // a display arriving on a shared component is as much this page's problem as one in its own <style>.
-  const SHEETS: Record<string, string> = {
-    board: sheetOf(board) + "\n" + THEME_CSS,
-    phone: sheetOf(phone),
-  };
-  const MARKUP: Record<string, string> = { board, phone };
+  const SHEETS: Record<string, string> = { board: sheetOf(board) + "\n" + THEME_CSS };
+  // ONE PAGE IN THIS TABLE, because it is the only one left whose MARKUP carries these elements: the panel's
+  // #loom-banner is not in a markup string at all - the client APPENDS it - and it is held against SHELL_CSS
+  // at the end of this test instead.
+  const MARKUP: Record<string, string> = { board };
 
   // THE CONTROL, and it is what stops this test from passing blind: the same check, on an element of this
   // very page that really does carry one. A checker reading the wrong sheet, or splitting selectors wrong,
@@ -201,29 +202,13 @@ Deno.test("app + phone pages: the six elements a script hides rest on the user a
       markup: "board",
       hides: [["loom/library/task-board/page/app.js", appJs, "detail.hidden = true"]],
     },
-    {
-      id: "loom-unpaired",
-      markup: "phone",
-      // BOTH SITES THE CARD NAMES: the source, and the bundle a browser actually runs. That they are the
-      // same bytes is tests/relay_subresources_test.ts's business; that this page's sheet lets the attribute
-      // win is this file's. THERE IS ONLY ONE SITE NOW, because the block is only ever REVEALED: the box it
-      // replaced could also be taken away again after a paste, and there is nothing left to paste.
-      hides: [
-        ["relay/peer/main.ts", peerMain, "account.hidden = false"],
-        ["relay/peer/page.js", PAGE_BUNDLE, "account.hidden = false"],
-      ],
-    },
-    {
-      id: "loom-banner",
-      markup: "phone",
-      hides: [
-        ["relay/peer/main.ts", peerMain, 'banner.hidden = said === "";'],
-        ["relay/peer/page.js", PAGE_BUNDLE, 'banner.hidden = said === "";'],
-      ],
-    },
   ];
 
-  assert(ROWS.length >= 6, "the card's six elements are all here: " + ROWS.length);
+  // FOUR AND NOT SIX (2026-10-19): the card's other two were elements of the phone page's own markup, which
+  // is deleted - `relay/peer_page.ts` and the bundle it inlined. The banner that page carried is still hidden
+  // by the client and is still checked, as the div the client APPENDS onto the panel page below. The count
+  // stays an assertion so a row deleted to make a red go away is caught right here.
+  assert(ROWS.length >= 4, "the card's four surviving elements are all here: " + ROWS.length);
   for (const row of ROWS) {
     const el = elementIn(MARKUP[row.markup], row.id);
     // THE ASSERTION THE WHOLE FILE IS FOR: nothing but the user agent's rule may reach this element. A
@@ -261,4 +246,12 @@ Deno.test("app + phone pages: the six elements a script hides rest on the user a
         ") must have no author display declaration either: the UA [hidden] rule is what hides it there",
     );
   }
+  // AND THE HIDING SITE ITSELF, kept because the banner outlives the page that was written around it: the
+  // client appends #loom-banner onto the panel's page and hides it by this one line. No ROW above can hold
+  // it - the element is in no markup string, the code makes it - so it is held here, and a move still fails.
+  assertStringIncludes(
+    peerMain,
+    'banner.hidden = said === "";',
+    "relay/peer/main.ts still hides the #loom-banner it appends onto the panel's page",
+  );
 });

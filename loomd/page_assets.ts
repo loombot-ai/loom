@@ -5,7 +5,9 @@
 // `settings_page.ts`), and as authored they are 355 KB for a session page, a third of it comments. A phone
 // does not need the prose. `tools/page_build.ts` runs the script and the style of each page through esbuild
 // and commits the result as `page_assets.json`; `tests/loomd_page_assets_test.ts` rebuilds it and fails when
-// the committed file is stale, which is the pattern `relay/peer/page.js` already follows. The artifact is a
+// the committed file is stale. (`relay/peer/page.js` and its byte-compare test followed the same pattern and
+// were deleted with the phone page on 2026-10-19; the other live instance is loom-hq's `relay_assets_test.ts`
+// over the client's document.) The artifact is a
 // JSON module rather than a file read from disk because a compiled loomd carries its module graph and not
 // the checkout beside it: an `import ... with { type: "json" }` is in the graph, a path next to the binary
 // is not.

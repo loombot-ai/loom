@@ -3,8 +3,7 @@
     "tests/relay_peer_crypto_test.ts",
     "tests/relay_peer_test.ts",
     "tests/relay_peer_http_test.ts",
-    "tests/relay_client_test.ts",
-    "tests/relay_peer_page_test.ts"
+    "tests/relay_client_test.ts"
   ],
   "mutations": [
     {

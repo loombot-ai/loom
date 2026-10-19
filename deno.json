@@ -64,7 +64,6 @@
     "proseWrap": "preserve",
     "exclude": [
       "loom/library/file-viewer/page/codemirror.js",
-      "relay/peer/page.js",
       "loomd/page_assets.json",
       "loomd/vendor/katex.min.js"
     ]
@@ -72,7 +71,6 @@
   "lint": {
     "exclude": [
       "loom/library/file-viewer/page/codemirror.js",
-      "relay/peer/page.js",
       "loomd/vendor/katex.min.js"
     ]
   },

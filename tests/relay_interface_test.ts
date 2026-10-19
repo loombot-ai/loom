@@ -40,15 +40,11 @@ const INTERFACE = [
   "relay/lease_issue.ts",
 ];
 
-/**
- * NOT THE INTERFACE, AND IT IS A NAMED EXCEPTION RATHER THAN A HOLE: `peer_page.ts` is A PAGE THIS
- * MACHINE SERVES, not a fact about the wire. It imports `../loom/root.ts` because a page needs to know
- * where the library is - so its closure leaves `relay/` on purpose, and the edge must never re-export it.
- * It sits under `relay/` because it belongs to the peer's half of the product; moving it to `relay/peer/`
- * would say the same thing with a path instead of a list, and that is the better answer when somebody is
- * touching this file rather than reading it.
- */
-const NOT_THE_INTERFACE = ["relay/peer_page.ts"];
+// THE NAMED EXCEPTION IS GONE, AND IT WENT WITH ITS FILE (2026-10-19). `relay/peer_page.ts` was the one
+// name under `relay/` that was not a fact about the wire - A PAGE THIS MACHINE SERVED - and it was named
+// here because its closure leaves `relay/` on purpose (`../loom/root.ts`). The relay retired the document
+// it built on 2026-10-17, and the module, its bundle and its rig were deleted on 2026-10-19, so the
+// sixteen files above are the whole set: a NEW top-level name here is a decision somebody has to make.
 
 /** Every module `deno info` found for one entry, as paths relative to the repository. */
 async function graphOf(entry: string): Promise<string[]> {
@@ -91,7 +87,7 @@ Deno.test("the interface: every file it names is still there, and nothing was qu
   // under loomd/ or relay/peer/, which is where this repository's own code lives).
   assertEquals(
     found.sort(),
-    [...INTERFACE, ...NOT_THE_INTERFACE].sort(),
+    [...INTERFACE].sort(),
     "relay/ has a top-level file the interface does not name - decide which it is",
   );
 });

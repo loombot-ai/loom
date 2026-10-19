@@ -7,7 +7,8 @@
 // reason: it needs `wrangler`, a Workerd process, two free ports, a temporary HOME and about twenty seconds -
 // so a gate that ran it would fail on a machine without wrangler, and a version that SKIPPED would be a check
 // that measured nothing while printing green. What is asserted mechanically is in
-// `tests/relay_peer_http_test.ts`, `tests/relay_peer_test.ts` and `tests/relay_peer_page_test.ts`.
+// `tests/relay_peer_http_test.ts` and `tests/relay_peer_test.ts`. (A third file, `tests/relay_peer_page_test.ts`,
+// asserted this client's own behaviour in a page and went with the phone page on 2026-10-19.)
 //
 // WHAT IT PROVES, and what it does not, because the difference is the whole point of running it:
 //
@@ -27,8 +28,9 @@
 //     are `relay/worker/routing.ts` `isClientPath` - the panel tunnel and a session's socket - and anything
 //     else below a device is refused (403 here; the same-response-bytes half is asserted in the fast suite).
 //   - NOT PROVEN, and no claim is made: THE BROWSER. This drives the client from Deno, so `document`, the
-//     fetch shim and the hand-off are covered by `tests/relay_peer_page_test.ts` with a fake DOM instead. A
-//     real phone is the only thing that closes that gap, and `--keep` exists so somebody can point one at it.
+//     fetch shim and the hand-off are covered by NOTHING now: `tests/relay_peer_page_test.ts` covered them
+//     with a fake DOM and went with the phone page on 2026-10-19. A real browser at a real page is the only
+//     thing that closes that gap, and `--keep` exists so somebody can point one at it.
 //
 // IT KILLS WHAT IT STARTED, BY PID, AFTER READING `ps` - including Workerd, which wrangler starts as a
 // grandchild. `pkill -f` on a shared machine is how somebody else's process dies.
