@@ -63,7 +63,9 @@ different causes behind three failures that all looked alike:
 
     loomd_client_socket_test  the event was SENT ONCE and the waiter was bound after it -> gone for good
                               (fix: bind before the change; the deadline was never touched)
-    app_viewer_edit_test      60002ms / 4944 polls - not yet explained
+    app_viewer_edit_test      the label's guard DROPPED the registration: nothing was ever late - both
+                              timeouts were that same drop, and the fixed wait arrives in 23ms/3 polls
+                              at a 20s ceiling, 2s is enough (t20261019-000143-f36c, 2026-10-19)
     rollout_e2e_agent_test    a 5s FAILED - not yet explained
 
 **A fix for one is evidence about one.** Writing 'the flaky tests' as a category and fixing it once is how
