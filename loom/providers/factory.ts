@@ -37,6 +37,13 @@ import type { AwsTarget } from "./aws_creds.ts";
  * tool calls — 719 carrying a backtick, 376 carrying `${...}` — ZERO had unparseable arguments.** Providers
  * escape JSON string payloads correctly.
  *
+ * TWO LAYERS, AND CONFUSING THEM IS THE EASY MISTAKE: THE MODEL WRITES ITS TEMPLATE'S FORMAT - which is why
+ * the blended fence above closes with `</parameter></invoke>` - and THE PROVIDER turns that into the JSON
+ * arguments loom receives. So a payload inside a tool argument costs the MODEL no escaping at all, and the
+ * JSON is the provider's own doing: that is why the sentence over it is a statement about the SERVER and not
+ * about the model. Measured 2026-10-19 by reading this comment and drawing the wrong conclusion from it - the
+ * `</parameter></invoke>` was already here.
+ *
  * Fences cost something instead: **5 of 100 trials emitted a malformed fence and 4 were SILENT STALLS** —
  * the turn ended having done nothing, exit 0. One was found by a person typing "hey loom, what can you do",
  * where the model blended the two syntaxes and closed a fenced block with `</parameter></invoke>`.
