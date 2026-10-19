@@ -24,26 +24,14 @@
  * names nothing specific is marked `?` and is NOT moved anywhere.
  */
 
-import { inventory } from "./library_inventory.ts";
+import { ENTRY_FILES } from "../loom/entry_files.ts";
+import { inventory, SOURCE_EXT } from "./library_inventory.ts";
+import { compare, parseManifest, readTree } from "./library_tree.ts";
 
-const EXT = new Set([
-  "ts",
-  "tsx",
-  "js",
-  "mjs",
-  "jsx",
-  "json",
-  "jsonc",
-  "md",
-  "html",
-  "css",
-  "sh",
-  "toml",
-  "yaml",
-  "yml",
-  "lock",
-]);
-const OWN = new Set(["SKILL.md", "MEMORY.md", "AGENT.md"]);
+// one declaration of "what a source file is": library_inventory.ts's set, read by both tools
+const EXT = SOURCE_EXT;
+
+const OWN = new Set<string>(ENTRY_FILES);
 const TOKEN = /[A-Za-z0-9_.@\/*-]+/g;
 
 export interface RepoIndex {
@@ -162,6 +150,12 @@ export const CATEGORIES: Category[] = [
           "spacing-scale",
           "theme-css-url-has-two-servers",
           "a-long-running-loomd-serves-a-mix",
+          // found by READING the `late` pile (its area name was only deep in the body):
+          "app-page-registration-and-mobile-layout",
+          "reader-place-refresh-vs-rewrite",
+          "the-shell-frame-and-the-readers-place",
+          "loom-web-page-sources-and-twin-tests",
+          "the-page-assets-are-committed-artifacts",
         ],
       },
       {
@@ -176,6 +170,7 @@ export const CATEGORIES: Category[] = [
           "loomd-app-socket-page-token-through-relay",
           "a-cross-origin-client-cannot-open-a-session-socket",
           "loom-app-page-reconnect",
+          "relay-phone-panel-door",
         ],
       },
       {
@@ -194,8 +189,7 @@ export const CATEGORIES: Category[] = [
           "panel-signin-account",
           "phone-account-line-comes-from-slots",
           "loomd-sessions-vs-account-clients",
-          "loo\
-m-release-one-pairing",
+          "loom-release-one-pairing",
           "two-loomds-fight-over-one-relay-device-slot",
         ],
       },
@@ -460,11 +454,390 @@ export const RULE_ONLY: Category[] = [
   },
 ];
 
+/**
+ * THE `late` PILE, READ (2026-10-18). A hit deep in the body is how a technique entry mentions a module
+ * it once touched, so the rule's `late` tier is a QUESTION, not a placement. Read one by one against the
+ * entry's own `description:` line, 3 of loomd's 41 belong to loomd and 38 do not - and those 38 are
+ * listed here rather than quietly dropped. `to` is where each belongs instead, to be confirmed when that
+ * category comes up; `why` is the reading. The description is quoted from the file at render time, so a
+ * verdict cannot go stale without the quote going with it.
+ */
+export const NOT_THIS_CATEGORY: { name: string; folder: string; to: string; why: string }[] = [
+  {
+    name: "a-green-check-is-not-an-answer",
+    folder: "loomd",
+    to: "",
+    why: "how to answer a green - a technique, not a module of the daemon",
+  },
+  {
+    name: "a-pty-is-a-real-terminal",
+    folder: "loomd",
+    to: "",
+    why: "what a tty changes for a command that refuses - a machine fact",
+  },
+  {
+    name: "auditing-a-design-doc",
+    folder: "loomd",
+    to: "",
+    why: "how to audit a long design doc - a technique",
+  },
+  {
+    name: "census-of-unused-exports",
+    folder: "loomd",
+    to: "",
+    why: "how to census unused exports across the repo - not a module",
+  },
+  {
+    name: "chrome-cdp-measurement",
+    folder: "loomd",
+    to: "tests",
+    why: "a headless-Chrome rig - the rigs belong with the suite",
+  },
+  {
+    name: "cleaning-up-a-wrangler-dev-rig",
+    folder: "loomd",
+    to: "relay",
+    why: "killing a wrangler dev rig's processes - the relay worker's rig",
+  },
+  {
+    name: "deno-fetch-keeps-content-encoding",
+    folder: "loomd",
+    to: "",
+    why: "what Deno's fetch does with content-encoding - a runtime fact",
+  },
+  {
+    name: "deno-lint-and-check-output-formats",
+    folder: "loomd",
+    to: "",
+    why: "parsing deno lint/check output - a tooling technique",
+  },
+  {
+    name: "deno-sigusr1-starts-the-inspector",
+    folder: "loomd",
+    to: "",
+    why: "a Deno runtime fact",
+  },
+  {
+    name: "document-open-keeps-the-module-map",
+    folder: "loomd",
+    to: "",
+    why: "a browser fact about document.open",
+  },
+  {
+    name: "loom-relay-phone-page",
+    folder: "loomd",
+    to: "relay",
+    why: "the phone's page as the relay serves it",
+  },
+  {
+    name: "loom-stale-process-sweep",
+    folder: "loomd",
+    to: "loom",
+    why: "the sweep of stale loom processes - loom/, not the daemon",
+  },
+  {
+    name: "loombot-ai-account",
+    folder: "loomd",
+    to: "loom-hq-account",
+    why: "the account service on loombot.ai",
+  },
+  {
+    name: "loombot-business-plan-sources",
+    folder: "loomd",
+    to: "",
+    why: "where the business-plan numbers come from - not code",
+  },
+  {
+    name: "loombot-dev-stack",
+    folder: "loomd",
+    to: "loom-hq-account",
+    why: "the loom-hq dev stack (account + relay + wrangler)",
+  },
+  {
+    name: "phone-check-real-account",
+    folder: "loomd",
+    to: "relay",
+    why: "driving the account service from a phone check - relay/worker/phone_check.ts",
+  },
+  {
+    name: "phone-page-on-the-account-origin",
+    folder: "loomd",
+    to: "loom-hq-account",
+    why: "wiring the phone's page onto the account service's origin",
+  },
+  {
+    name: "pre-commit-skips-dot-js-so-the-push-refuses-it",
+    folder: "loomd",
+    to: "the-repo",
+    why: "a gate's own blind spot - the repo's hooks",
+  },
+  {
+    name: "putting-something-in-front-of-the-person",
+    folder: "loomd",
+    to: "loom",
+    why: "the file viewer / the attach path - loom/",
+  },
+  {
+    name: "relay-design-decisions",
+    folder: "loomd",
+    to: "relay",
+    why: "the relay's own design decisions",
+  },
+  {
+    name: "relay-lease-keypair-must-be-set-on-both-sides",
+    folder: "loomd",
+    to: "relay",
+    why: "the lease keypair on both sides - relay/",
+  },
+  {
+    name: "relay-phone-account-line",
+    folder: "loomd",
+    to: "relay",
+    why: "the account line the phone shows, as the relay carries it",
+  },
+  {
+    name: "relay-phone-scroll-jump",
+    folder: "loomd",
+    to: "relay",
+    why: "a scroll jump in the phone's page",
+  },
+  {
+    name: "safari-rig-blocked-by-a-peer-use-chrome-cdp",
+    folder: "loomd",
+    to: "tests",
+    why: "a browser rig, and what to use instead",
+  },
+  {
+    name: "safari-rig-device-door-and-request-log",
+    folder: "loomd",
+    to: "tests",
+    why: "a Safari rig",
+  },
+  { name: "safari-rig-exact-viewports", folder: "loomd", to: "tests", why: "a Safari rig" },
+  {
+    name: "safari-rig-for-a-real-loomd",
+    folder: "loomd",
+    to: "tests",
+    why: "a Safari rig against a real loomd",
+  },
+  { name: "safari-rig-pairing-and-timers", folder: "loomd", to: "tests", why: "a Safari rig" },
+  {
+    name: "safari-rig-pairing-page-error-state",
+    folder: "loomd",
+    to: "tests",
+    why: "a Safari rig",
+  },
+  {
+    name: "shared-machine-pkill-hazard",
+    folder: "loomd",
+    to: "",
+    why: "pkill on a shared machine - this machine, not a module",
+  },
+  {
+    name: "simplification-opportunities",
+    folder: "loomd",
+    to: "loom",
+    why: "loom's internals - the core, not the daemon",
+  },
+  {
+    name: "split-relics-after-a-history-rewrite",
+    folder: "loomd",
+    to: "the-repo",
+    why: "what a history rewrite leaves behind - the repo's own history",
+  },
+  {
+    name: "stale-citations-in-the-loom-repo",
+    folder: "loomd",
+    to: "the-repo",
+    why: "stale citations across the repo",
+  },
+  {
+    name: "test-the-relay-end-to-end-with-my-own-machine",
+    folder: "loomd",
+    to: "relay",
+    why: "an end-to-end relay test on this machine",
+  },
+  {
+    name: "the-via-relay-marker",
+    folder: "loomd",
+    to: "relay",
+    why: "the via-relay marker the relay writes",
+  },
+  {
+    name: "update-docs-with-the-change",
+    folder: "loomd",
+    to: "",
+    why: "a workflow rule about docs",
+  },
+  {
+    name: "where-a-fact-about-the-machine-belongs",
+    folder: "loomd",
+    to: "",
+    why: "a rule about where a fact belongs across lease/route/document - no single folder",
+  },
+  {
+    name: "workdir-is-a-worktree",
+    folder: "loomd",
+    to: "",
+    why: "how to work here without colliding with another session - holds in any repo",
+  },
+  // the `opening` tier that the reading did NOT put in loomd either - the area name was in the opening,
+  // and the entry is still about something else.
+  {
+    name: "a-check-that-does-not-import-your-file-proves-nothing",
+    folder: "loomd",
+    to: "",
+    why: "what proves a change is verified - a technique; its loomd name is deep in the body",
+  },
+  {
+    name: "driving-the-remote-client-locally",
+    folder: "loomd",
+    to: "",
+    why: "a rig across account + relay + loomd - no single folder; a candidate for tests",
+  },
+  {
+    name: "editing-loom-source-two-terminators",
+    folder: "loomd",
+    to: "",
+    why:
+      "the trap of editing source inside a template literal - it applies to loom/ and loomd/ alike (its loomd twin is panel-js-template-literal-escapes)",
+  },
+  {
+    name: "generated-artifacts-in-a-merge",
+    folder: "loomd",
+    to: "the-repo",
+    why: "about merging, not about the asset - the repo's generated artifacts",
+  },
+  {
+    name: "killaftersec-not-shell-timeout",
+    folder: "loomd",
+    to: "",
+    why: "a shell technique on macOS",
+  },
+  {
+    name: "library-app-pages-are-not-built",
+    folder: "loomd",
+    to: "library",
+    why: "an APP's own files and `deno task pages:build`",
+  },
+  {
+    name: "loom-hq-docs-and-board",
+    folder: "loomd",
+    to: "the-repo",
+    why: "WHERE the docs and the board live (loom-hq, not loom) - the two-repo map",
+  },
+  {
+    name: "loom-repo-worktree",
+    folder: "loomd",
+    to: "",
+    why: "editing this repo while another session is live - a workflow rule",
+  },
+  {
+    name: "loom-source-scanning-gates",
+    folder: "loomd",
+    to: "the-repo",
+    why: "the gates that scan loom/ and loomd/ - the repo's own gates",
+  },
+  {
+    name: "phone-path-probe-loomd",
+    folder: "loomd",
+    to: "relay",
+    why: "probing the phone-to-loomd path (relay/peer, relay/worker)",
+  },
+  {
+    name: "relay-dialout-decisions",
+    folder: "loomd",
+    to: "relay",
+    why: "the loomd dial-out side of the relay - relay/client.ts, relay/stream.ts",
+  },
+  {
+    name: "relay-shells-and-the-websocket",
+    folder: "loomd",
+    to: "relay",
+    why: "relay.loombot.ai, the phone client, its service worker",
+  },
+  {
+    name: "reply-images-are-snapshots",
+    folder: "loomd",
+    to: "loom",
+    why: "the reply path - markdown image, the shown/ snapshot, what attach() is for",
+  },
+  {
+    name: "spawning-a-child-on-a-real-terminal",
+    folder: "loomd",
+    to: "",
+    why: "how to give a spawned child a real terminal - a machine fact",
+  },
+  {
+    name: "writing-math-in-loom",
+    folder: "loomd",
+    to: "loom",
+    why: "the delimiters loom's markdown renders",
+  },
+];
+
+/**
+ * THE EXACT BYTES of a category's SKILL.md, and the reason its per-child glosses are load-bearing:
+ * `listEntries` does NOT descend into a category (loom/library.ts: "a category is reached through its
+ * own entry file"), so the children are invisible in the root listing and this file is the ONLY place a
+ * reader learns they exist. Each gloss is the child's own `description:` line, trimmed — its words, not
+ * mine, so the file cannot claim something the entry does not say.
+ */
+export async function skillBytes(c: Category, members: string[], library: string): Promise<string> {
+  const gloss = async (name: string) => {
+    for (const f of ENTRY_FILES) {
+      try {
+        const text = await Deno.readTextFile(library + "/" + name + "/" + f);
+        const d = (text.match(/^description:\s*(.*)$/m) || [])[1] ?? "";
+        const cut = d.replace(
+          /^(Read|Read BEFORE|Read before)\s+(BEFORE\s+)?(on |before |about )?/,
+          "",
+        );
+        return cut.length > 132 ? cut.slice(0, 129).trimEnd() + "…" : cut;
+      } catch { /* try the other entry file */ }
+    }
+    return "";
+  };
+  const out: string[] = [
+    "---",
+    "name: " + c.folder,
+    "description: " + c.description,
+    "as_of: " + new Date().toISOString().slice(0, 10),
+    "---",
+    "",
+    "# " + c.folder + " — " + c.reader,
+    "",
+  ];
+  if (c.intro) out.push(c.intro, "");
+  const grouped = new Set<string>();
+  for (const g of c.groups ?? []) {
+    out.push("## " + g.title, "", g.why, "");
+    for (const n of g.names) {
+      if (!members.includes(n)) continue;
+      grouped.add(n);
+      out.push("- `" + n + "` — " + (await gloss(n)));
+    }
+    out.push("");
+  }
+  const rest = members.filter((n) => !grouped.has(n));
+  if (rest.length) {
+    out.push(
+      "## Also in here",
+      "",
+      "Placed by a name in their own opening, not yet read against their folder:",
+      "",
+    );
+    for (const n of rest) out.push("- `" + n + "` — " + (await gloss(n)));
+    out.push("");
+  }
+  return out.join("\n");
+}
+
 export interface Planned {
   name: string;
   /** "" = the entry stays flat. */
   folder: string;
-  how: "hand" | "rule" | "late" | "?";
+  how: "hand" | "rule" | "late" | "read" | "?";
   /** What the placement rests on: the entry's own description for a hand placement, the token for a rule. */
   why: string;
   side: "loom" | "loom-hq" | "both" | "";
@@ -515,6 +888,20 @@ export async function plan(library: string, loomRoot: string, hqRoot: string) {
       : p.hq.length
       ? "loom-hq"
       : "";
+    const verdict = NOT_THIS_CATEGORY.find((v) => v.name === e.name);
+    if (verdict) {
+      rows.push({
+        name: e.name,
+        folder: "",
+        how: "read",
+        why: verdict.why +
+          (verdict.to
+            ? " — belongs to " + verdict.to + ", to confirm when that category comes up"
+            : ""),
+        side,
+      });
+      continue;
+    }
     const h = hand.get(e.name);
     if (h) {
       const d = (e.text.match(/^description:\s*(.*)$/m) || [])[1] ?? "";
@@ -605,6 +992,15 @@ export function report(p: Awaited<ReturnType<typeof plan>>, opts: { list?: boole
     const mine = inCat(c.folder);
     out.push('   SKILL.md description: "' + c.description + '"');
     if (c.intro) out.push("   intro: " + c.intro);
+    const rejected = NOT_THIS_CATEGORY.filter((v) => v.folder === c.folder);
+    if (rejected.length) {
+      out.push(
+        "",
+        "   READ AND NOT PLACED IN " + c.folder.toUpperCase() + ": " + rejected.length +
+          " entries the rule offered it, each read against its own `description:` line before it was refused:",
+      );
+      for (const v of rejected) out.push("      - " + v.name.padEnd(48) + " " + v.why);
+    }
     if (c.groups) {
       for (const g of c.groups) {
         out.push("", "   ## " + g.title);
@@ -639,6 +1035,21 @@ export function report(p: Awaited<ReturnType<typeof plan>>, opts: { list?: boole
   return out.join("\n");
 }
 
+/** The bytes of one category's SKILL.md and the list of moves that would fill it. Nothing here moves
+ * anything: this is the batch Xiaohu approves, rendered so the list and the bytes can be read first. */
+export async function batch(c: Category, p: Awaited<ReturnType<typeof plan>>, library: string) {
+  const members = p.rows.filter((r) =>
+    r.folder === c.folder && (r.how === "hand" || r.how === "rule")
+  );
+  return {
+    members,
+    skill: await skillBytes(c, members.map((m) => m.name), library),
+    moves: members.map((m) =>
+      "mv " + library + "/" + m.name + " " + library + "/" + c.folder + "/" + m.name
+    ),
+  };
+}
+
 if (import.meta.main) {
   const args = Deno.args;
   const flag = (name: string, fallback: string) => {
@@ -651,6 +1062,45 @@ if (import.meta.main) {
   const p = await plan(library, loom, hq);
   const text = report(p, { list: args.includes("--list") || args.includes("--write") });
   console.log(text);
+  const skill = flag("--skill", "");
+  if (skill) {
+    const c = [...CATEGORIES, ...RULE_ONLY].find((x) => x.folder === skill);
+    if (!c) throw new Error("no such category: " + skill);
+    const b = await batch(c, p, library);
+    const bytes = args.includes("--mv") ? b.moves.join("\n") + "\n" : b.skill;
+    const out = flag("--out", "");
+    if (out) {
+      await Deno.writeTextFile(out, bytes);
+      console.log("written to " + out);
+    } else console.log(bytes);
+  }
+  // THE MOVE ITSELF, as one guarded command rather than a list of mvs: it writes the category's own
+  // SKILL.md, renames the members in, and then RUNS THE TREE CHECK against the baseline — the before and
+  // the after in the same breath, so "the number held" is printed by the command that moved things.
+  const category = flag("--category", "");
+  if (category && args.includes("--apply")) {
+    const c = [...CATEGORIES, ...RULE_ONLY].find((x) => x.folder === category);
+    if (!c) throw new Error("no such category: " + category);
+    const b = await batch(c, p, library);
+    const dir = library + "/" + c.folder;
+    let already = 0;
+    try {
+      already = [...Deno.readDirSync(dir)].length;
+    } catch { /* the folder does not exist yet: that is the normal case */ }
+    if (already) {
+      throw new Error(dir + " is not empty (" + already + " entries) — refusing to move into it");
+    }
+    console.log("moving " + b.members.length + " entries into " + dir);
+    await Deno.mkdir(dir, { recursive: true });
+    await Deno.writeTextFile(dir + "/SKILL.md", b.skill);
+    for (const m of b.members) await Deno.rename(library + "/" + m.name, dir + "/" + m.name);
+    const baseline = flag("--baseline", "docs/library-tree.tsv");
+    const before = parseManifest(await Deno.readTextFile(baseline), library, 0);
+    const after = await readTree(library);
+    const v = compare(before, after);
+    console.log(v.lines.join("\n"));
+    if (!v.ok) Deno.exit(1);
+  }
   const write = flag("--write", "");
   if (write) {
     await Deno.writeTextFile(

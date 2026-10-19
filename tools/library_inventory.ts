@@ -1,3 +1,4 @@
+import { ENTRY_FILES } from "../loom/entry_files.ts";
 /**
  * THE LIBRARY INVENTORY — which entries in the PERSONAL library are about THIS repo, and how a reader can
  * tell that the answer is not a guess.
@@ -33,7 +34,7 @@
  * answer is one line here.
  */
 
-const EXT = new Set([
+export const SOURCE_EXT = new Set([
   "ts",
   "tsx",
   "js",
@@ -72,7 +73,7 @@ export interface Entry {
   basenames: Hit[];
   names: Hit[];
   /** The verdict, and the line that supports it. */
-  verdict: "path" | "basename" | "name" | "in" | "out" | "unjudged";
+  verdict: Verdict;
   why: string;
   /** Where in the repo it belongs, for the move: `loomd/`, `relay/peer/`, or the basename's own folder. */
   home: string;
@@ -103,7 +104,12 @@ export const PART_NAMES: Record<string, string> = {
   "AGENT.md": "an entry file beside the code",
 };
 
-const OWN_VOCAB = new Set(["SKILL.md", "MEMORY.md", "AGENT.md"]);
+/** The six words that decide a token's verdict, in ONE place: the union is DERIVED from the list, so the
+ * report cannot enumerate a set the type forbids (the gate calls the other shape a shadow-union). */
+export const VERDICTS = ["path", "basename", "name", "in", "out", "unjudged"] as const;
+export type Verdict = (typeof VERDICTS)[number];
+
+const OWN_VOCAB = new Set<string>(ENTRY_FILES);
 const TOKEN = /[A-Za-z0-9_.@\/\*-]+/g;
 
 /** The files and directories of `root`, so a token can be CHECKED rather than believed. */
@@ -185,7 +191,7 @@ function hitsIn(rel: string, text: string, idx: Awaited<ReturnType<typeof repoIn
         }
       } else {
         const base = raw.replace(/[^A-Za-z0-9_.-]+$/, "");
-        if (OWN_VOCAB.has(base) || !EXT.has(base.split(".").pop()!.toLowerCase())) continue;
+        if (OWN_VOCAB.has(base) || !SOURCE_EXT.has(base.split(".").pop()!.toLowerCase())) continue;
         const found = idx.byBase.get(base);
         if (found) basenames.push({ token: base, at, line, how: found.slice(0, 3).join(", ") });
       }
@@ -209,7 +215,7 @@ export async function inventory(library: string, repo: string): Promise<Inventor
   for await (const e of Deno.readDir(library)) {
     if (!e.isDirectory) continue;
     const files: { name: string; text: string }[] = [];
-    for (const f of ["SKILL.md", "MEMORY.md"]) {
+    for (const f of ENTRY_FILES) {
       try {
         files.push({ name: f, text: await Deno.readTextFile(library + "/" + e.name + "/" + f) });
       } catch { /* not this name */ }
@@ -713,7 +719,7 @@ export function report(res: Result, opts: { list?: boolean } = {}): string {
         : ""),
   );
   out.push("");
-  for (const v of ["path", "basename", "name", "in", "out", "unjudged"] as Entry["verdict"][]) {
+  for (const v of VERDICTS) {
     out.push("  " + LETTER[v].padEnd(9) + String(counts[v] ?? 0).padStart(4) + "   " + MEANS[v]);
   }
   const about = (counts.path ?? 0) + (counts.basename ?? 0) + (counts.name ?? 0) + (counts.in ?? 0);

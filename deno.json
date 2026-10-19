@@ -13,6 +13,7 @@
     "audit:lists": "deno run -A tools/list_audit.ts",
     "library:inventory": "deno run -A tools/library_inventory.ts",
     "library:plan": "deno run -A tools/library_plan.ts",
+    "library:tree": "deno run -A tools/library_tree.ts",
     "test": "deno task disk && DENO_V8_FLAGS=--no-concurrent-recompilation deno test -A --parallel",
     "test:live": "deno test -A tests/live/anthropic.ts tests/live/openai.ts",
     "fast": "deno fmt --check && deno lint && deno check relay/peer/main.ts && deno task test:changed",

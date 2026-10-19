@@ -5,12 +5,12 @@ LIBRARY TREE PLAN over /Users/xxie/.loom/library
   loom   /Users/xxie/Workspace/loom-wt-lists
   loom-hq /Users/xxie/Workspace/loombot-ai/loom-hq
 
-  368 entries; 276 can be PLACED by a specific name:
-    loom only  197   loom-hq only  14   BOTH  65   no specific name  92
+  369 entries; 277 can be PLACED by a specific name:
+    loom only  198   loom-hq only  14   BOTH  65   no specific name  92
 
   THE CATEGORIES, and how many entries each would take:
-    loomd            95   (36 hand-checked, 18 by a name in the opening, 41 by a name deep in the body)   loom — the person changing loomd/ — its pages, its doors, pairing and accounts, its own CLI
-    tests            56   (37 hand-checked, 6 by a name in the opening, 13 by a name deep in the body)   loom — the person changing or trusting the suite — a red gate, a flake, a rig
+    loomd            42   (42 hand-checked, 0 by a name in the opening, 0 by a name deep in the body)   loom — the person changing loomd/ — its pages, its doors, pairing and accounts, its own CLI
+    tests            57   (37 hand-checked, 7 by a name in the opening, 13 by a name deep in the body)   loom — the person changing or trusting the suite — a red gate, a flake, a rig
     loom             49   (39 hand-checked, 8 by a name in the opening, 2 by a name deep in the body)   loom — the person changing loom's core — the CLI, the worker and the repl, providers, the library model
     relay            27   (0 hand-checked, 18 by a name in the opening, 9 by a name deep in the body)   loom — the person changing loom's relay — the protocol, the peer, the door, the lease
     client            8   (0 hand-checked, 6 by a name in the opening, 2 by a name deep in the body)   loom — the person changing the phone's page (client/panel.js and the relay shell page)
@@ -21,11 +21,66 @@ LIBRARY TREE PLAN over /Users/xxie/.loom/library
     loom-hq-account   8   (0 hand-checked, 6 by a name in the opening, 2 by a name deep in the body)   loom-hq — the person changing the account service (loom-hq/apps/loom-account)
     loom-hq-pages     1   (0 hand-checked, 1 by a name in the opening, 0 by a name deep in the body)   loom-hq — the person changing what loombot.ai serves — the homepage, the shared CSS, the icons
 
-  NOT MOVED: 102 entries stay where they are — 85 judged not about a repo, 17 whose own text names no specific file or part of one.
+  NOT MOVED: 155 entries stay where they are — 85 judged not about a repo, 70 whose own text names no specific file or part of one.
 
 == loomd (loom) — the person changing loomd/ — its pages, its doors, pairing and accounts, its own CLI
    SKILL.md description: "Read before changing anything under loomd/ — the panel and the order it draws in, the doors and page tokens, pairing and accounts, the model/provider UI, the assets and the pty: the entries behind that change, each with what it cost to learn."
    intro: The daemon is one process with four faces — the panel, the pages it serves, the doors it admits callers through, and the account it is paired to — and every entry here is about one of those faces behaving in a way that cost a measurement to find out. Start with the face in front of you.
+
+   READ AND NOT PLACED IN LOOMD: 53 entries the rule offered it, each read against its own `description:` line before it was refused:
+      - a-green-check-is-not-an-answer                   how to answer a green - a technique, not a module of the daemon
+      - a-pty-is-a-real-terminal                         what a tty changes for a command that refuses - a machine fact
+      - auditing-a-design-doc                            how to audit a long design doc - a technique
+      - census-of-unused-exports                         how to census unused exports across the repo - not a module
+      - chrome-cdp-measurement                           a headless-Chrome rig - the rigs belong with the suite
+      - cleaning-up-a-wrangler-dev-rig                   killing a wrangler dev rig's processes - the relay worker's rig
+      - deno-fetch-keeps-content-encoding                what Deno's fetch does with content-encoding - a runtime fact
+      - deno-lint-and-check-output-formats               parsing deno lint/check output - a tooling technique
+      - deno-sigusr1-starts-the-inspector                a Deno runtime fact
+      - document-open-keeps-the-module-map               a browser fact about document.open
+      - loom-relay-phone-page                            the phone's page as the relay serves it
+      - loom-stale-process-sweep                         the sweep of stale loom processes - loom/, not the daemon
+      - loombot-ai-account                               the account service on loombot.ai
+      - loombot-business-plan-sources                    where the business-plan numbers come from - not code
+      - loombot-dev-stack                                the loom-hq dev stack (account + relay + wrangler)
+      - phone-check-real-account                         driving the account service from a phone check - relay/worker/phone_check.ts
+      - phone-page-on-the-account-origin                 wiring the phone's page onto the account service's origin
+      - pre-commit-skips-dot-js-so-the-push-refuses-it   a gate's own blind spot - the repo's hooks
+      - putting-something-in-front-of-the-person         the file viewer / the attach path - loom/
+      - relay-design-decisions                           the relay's own design decisions
+      - relay-lease-keypair-must-be-set-on-both-sides    the lease keypair on both sides - relay/
+      - relay-phone-account-line                         the account line the phone shows, as the relay carries it
+      - relay-phone-scroll-jump                          a scroll jump in the phone's page
+      - safari-rig-blocked-by-a-peer-use-chrome-cdp      a browser rig, and what to use instead
+      - safari-rig-device-door-and-request-log           a Safari rig
+      - safari-rig-exact-viewports                       a Safari rig
+      - safari-rig-for-a-real-loomd                      a Safari rig against a real loomd
+      - safari-rig-pairing-and-timers                    a Safari rig
+      - safari-rig-pairing-page-error-state              a Safari rig
+      - shared-machine-pkill-hazard                      pkill on a shared machine - this machine, not a module
+      - simplification-opportunities                     loom's internals - the core, not the daemon
+      - split-relics-after-a-history-rewrite             what a history rewrite leaves behind - the repo's own history
+      - stale-citations-in-the-loom-repo                 stale citations across the repo
+      - test-the-relay-end-to-end-with-my-own-machine    an end-to-end relay test on this machine
+      - the-via-relay-marker                             the via-relay marker the relay writes
+      - update-docs-with-the-change                      a workflow rule about docs
+      - where-a-fact-about-the-machine-belongs           a rule about where a fact belongs across lease/route/document - no single folder
+      - workdir-is-a-worktree                            how to work here without colliding with another session - holds in any repo
+      - a-check-that-does-not-import-your-file-proves-nothing what proves a change is verified - a technique; its loomd name is deep in the body
+      - driving-the-remote-client-locally                a rig across account + relay + loomd - no single folder; a candidate for tests
+      - editing-loom-source-two-terminators              the trap of editing source inside a template literal - it applies to loom/ and loomd/ alike (its loomd twin is panel-js-template-literal-escapes)
+      - generated-artifacts-in-a-merge                   about merging, not about the asset - the repo's generated artifacts
+      - killaftersec-not-shell-timeout                   a shell technique on macOS
+      - library-app-pages-are-not-built                  an APP's own files and `deno task pages:build`
+      - loom-hq-docs-and-board                           WHERE the docs and the board live (loom-hq, not loom) - the two-repo map
+      - loom-repo-worktree                               editing this repo while another session is live - a workflow rule
+      - loom-source-scanning-gates                       the gates that scan loom/ and loomd/ - the repo's own gates
+      - phone-path-probe-loomd                           probing the phone-to-loomd path (relay/peer, relay/worker)
+      - relay-dialout-decisions                          the loomd dial-out side of the relay - relay/client.ts, relay/stream.ts
+      - relay-shells-and-the-websocket                   relay.loombot.ai, the phone client, its service worker
+      - reply-images-are-snapshots                       the reply path - markdown image, the shown/ snapshot, what attach() is for
+      - spawning-a-child-on-a-real-terminal              how to give a spawned child a real terminal - a machine fact
+      - writing-math-in-loom                             the delimiters loom's markdown renders
 
    ## The panel and the pages it serves
       The order a panel draws in, the row above the composer, the composer's own behaviour, and the traps in a page script that lives inside a template literal — the entries a change to loomd/web.ts or a PANEL_JS string needs first.
@@ -44,6 +99,11 @@ LIBRARY TREE PLAN over /Users/xxie/.loom/library
       - spacing-scale
       - theme-css-url-has-two-servers
       - a-long-running-loomd-serves-a-mix
+      - app-page-registration-and-mobile-layout
+      - reader-place-refresh-vs-rewrite
+      - the-shell-frame-and-the-readers-place
+      - loom-web-page-sources-and-twin-tests
+      - the-page-assets-are-committed-artifacts
 
    ## Doors, page tokens and sockets
       What a page has to hold to be admitted to an app socket, the Host/Origin name check, and the cross-origin case that cannot work — read before touching loomd/routes.ts or anything that admits a caller.
@@ -52,6 +112,7 @@ LIBRARY TREE PLAN over /Users/xxie/.loom/library
       - loomd-app-socket-page-token-through-relay
       - a-cross-origin-client-cannot-open-a-session-socket
       - loom-app-page-reconnect
+      - relay-phone-panel-door
 
    ## Pairing, accounts and credentials
       A credential here is a paired DEVICE, not a token; the pairing code is a six-digit door that wants a terminal; and the account line a phone sees comes from slots. Read before touching anything that tells a person how to log in.
@@ -74,8 +135,6 @@ LIBRARY TREE PLAN over /Users/xxie/.loom/library
       - loomd-command-line
       - measuring-a-loomd-answer-on-the-wire
       - design-review-2026-09-25
-
-   (by rule, to be checked when this category comes up: a-check-that-does-not-import-your-file-proves-nothing <- loomd/serve.ts (in its opening); driving-the-remote-client-locally <- loomd/main.ts (in its opening); editing-loom-source-two-terminators <- loomd/home_page.ts (in its opening); generated-artifacts-in-a-merge <- loomd/page_assets.json (in its opening); killaftersec-not-shell-timeout <- loomd/main.ts (in its opening); library-app-pages-are-not-built <- loomd/page_assets.json (in its opening); loom-hq-docs-and-board <- loomd/ (in its opening); loom-repo-worktree <- loomd/auth.ts (in its opening); loom-source-scanning-gates <- loomd/ (in its opening); loom-web-page-sources-and-twin-tests <- loomd/ (in its opening); phone-path-probe-loomd <- loomd/relay.ts (in its opening); relay-dialout-decisions <- loomd/relay.ts (in its opening); relay-phone-panel-door <- loomd/auth.ts (in its opening); relay-shells-and-the-websocket <- loomd/page_assets.json (in its opening); reply-images-are-snapshots <- loomd/routes.ts (in its opening); spawning-a-child-on-a-real-terminal <- loomd/serve.ts (in its opening); the-page-assets-are-committed-artifacts <- loomd/page_assets.json (in its opening); writing-math-in-loom <- loomd/vendor/ (in its opening))
 
 == tests (loom) — the person changing or trusting the suite — a red gate, a flake, a rig
    SKILL.md description: "Read before trusting a red gate, fixing a flake, or writing a rig that drives a page or a pty: how this suite fails, what a green means, and how to see a page rather than assert it."
@@ -132,7 +191,7 @@ LIBRARY TREE PLAN over /Users/xxie/.loom/library
       - splitting-a-monolith-test-file
       - tests-named-by-subject
 
-   (by rule, to be checked when this category comes up: a-guard-that-refuses-a-shape <- tests/loomd_pair_code_test.ts (in its opening); app-page-token-socket-opened <- tests/app_page_token_test.ts (in its opening); relay-protocol-decisions <- tests/relay_protocol_test.ts (in its opening); relay-upgrade-decisions <- tests/relay_upgrade_test.ts (in its opening); relay-worker-decisions <- tests/fixtures/relay_worker_fakes.ts (in its opening); the-lease-test-vector-is-a-published-key <- tests/relay_lease_test.ts (in its opening))
+   (by rule, to be checked when this category comes up: a-guard-that-refuses-a-shape <- tests/loomd_pair_code_test.ts (in its opening); a-setup-wait-below-a-process-boot <- tests/rollout_e2e_agent_test.ts (in its opening); app-page-token-socket-opened <- tests/app_page_token_test.ts (in its opening); relay-protocol-decisions <- tests/relay_protocol_test.ts (in its opening); relay-upgrade-decisions <- tests/relay_upgrade_test.ts (in its opening); relay-worker-decisions <- tests/fixtures/relay_worker_fakes.ts (in its opening); the-lease-test-vector-is-a-published-key <- tests/relay_lease_test.ts (in its opening))
 
 == loom (loom) — the person changing loom's core — the CLI, the worker and the repl, providers, the library model
    SKILL.md description: "Read before changing loom's core — a flag, the repl's verbs, the worker's status, the provider surface, compaction, or where a run writes: the entries behind loom/, loom/worker and loom/repl."
@@ -302,7 +361,7 @@ EVERY ENTRY
   (stays flat)   ?     a-branch-can-be-ahead-with-nothing-in-it
   (stays flat)   ?     a-branch-checked-out-in-a-worktree-cannot-be-checked-out-again
   (stays flat)   ?     a-card-is-a-snapshot-with-no-date
-  loomd          rule  a-check-that-does-not-import-your-file-proves-nothing
+  (stays flat)   read  a-check-that-does-not-import-your-file-proves-nothing
   (stays flat)   ?     a-child-process-needs-the-inherited-env
   loomd          hand  a-cross-origin-client-cannot-open-a-session-socket
   (stays flat)   ?     a-deployment-address-is-not-a-constant
@@ -311,7 +370,7 @@ EVERY ENTRY
   (stays flat)   ?     a-fresh-repo-with-no-history
   tests          hand  a-gate-can-be-red-from-someone-elses-half-written-tree
   tests          hand  a-gate-whose-count-depends-on-the-machine
-  loomd          late  a-green-check-is-not-an-answer
+  (stays flat)   read  a-green-check-is-not-an-answer
   tests          rule  a-guard-that-refuses-a-shape
   (stays flat)   ?     a-host-dig-resolves-but-curl-cannot
   relay          rule  a-json-channel-cannot-carry-a-file-body
@@ -324,7 +383,7 @@ EVERY ENTRY
   library        rule  a-path-positional-beside-bag-takers
   (stays flat)   ?     a-probe-must-report-what-it-holds
   (stays flat)   ?     a-promise-nobody-holds-still-runs
-  loomd          late  a-pty-is-a-real-terminal
+  (stays flat)   read  a-pty-is-a-real-terminal
   tests          hand  a-random-gate-is-a-broken-gate
   tests          hand  a-red-gate-is-not-a-verdict
   tests          hand  a-red-that-only-happens-under-load
@@ -334,6 +393,7 @@ EVERY ENTRY
   (stays flat)   ?     a-route-with-no-caller
   loom           rule  a-server-rendered-field-in-an-app-page
   (stays flat)   ?     a-session-switch-leaves-the-content-base-stale
+  tests          rule  a-setup-wait-below-a-process-boot
   loom-hq-accountlate  a-sub-agent-starts-in-the-directory-you-give-it
   loom           rule  a-subagent-already-has-the-library
   (stays flat)   ?     a-subagent-with-no-cwd-has-no-tools
@@ -352,24 +412,24 @@ EVERY ENTRY
   (stays flat)   ?     allow-all-is-a-layer-not-a-capability
   tests          late  an-awaited-module-body-lands-after-its-siblings
   (stays flat)   ?     an-icon-hand-copied-is-not-the-official-one
-  loomd          late  app-page-registration-and-mobile-layout
+  loomd          hand  app-page-registration-and-mobile-layout
   loomd          hand  app-page-token
   tests          rule  app-page-token-socket-opened
   (stays flat)   ?     ask-the-tool-and-read-it-to-the-end
   loom           hand  attachment-document-blocks
-  loomd          late  auditing-a-design-doc
+  (stays flat)   read  auditing-a-design-doc
   (stays flat)   ?     before-the-rewrite
   (stays flat)   ?     board-cards-open-on-the-board
   (stays flat)   ?     browser-for-online-tasks
   (stays flat)   ?     browser-policy-rig
   loom           hand  cache-hit-percent-and-images
   (stays flat)   ?     cdp-fulfilled-document-has-no-address-space
-  loomd          late  census-of-unused-exports
+  (stays flat)   read  census-of-unused-exports
   client         late  chrome-cdp-helper-two-traps
-  loomd          late  chrome-cdp-measurement
+  (stays flat)   read  chrome-cdp-measurement
   (stays flat)   ?     chrome-over-cdp-vs-webdriver
   tests          late  cleaning-a-loom-workspace
-  loomd          late  cleaning-up-a-wrangler-dev-rig
+  (stays flat)   read  cleaning-up-a-wrangler-dev-rig
   (stays flat)   ?     client-code-out-of-template-literals
   relay          rule  client-lease-two-entitlements
   (stays flat)   ?     cloudflare-mcp-from-loom
@@ -386,15 +446,15 @@ EVERY ENTRY
   tests          hand  deduping-a-monolith-test-file
   relay          late  delegate-the-doing-own-the-verifying
   (stays flat)   ?     deno-2.9-segfault-at-isolate-teardown
-  loomd          late  deno-fetch-keeps-content-encoding
+  (stays flat)   read  deno-fetch-keeps-content-encoding
   library        rule  deno-fmt-and-markdown-facts
   (stays flat)   ?     deno-fmt-check-colored-output
   library        late  deno-fmt-markdown-rewrites
   library        rule  deno-fmt-on-stdin-uses-the-cwd-config
-  loomd          late  deno-lint-and-check-output-formats
+  (stays flat)   read  deno-lint-and-check-output-formats
   (stays flat)   ?     deno-lockfile-pollution
   tests          hand  deno-parallel-test-isolates
-  loomd          late  deno-sigusr1-starts-the-inspector
+  (stays flat)   read  deno-sigusr1-starts-the-inspector
   relay          rule  deno-task-fast-is-the-inner-loop
   tools          late  deno-test-parallel-segfaults
   (stays flat)   ?     denos-websocket-client-headers
@@ -406,15 +466,15 @@ EVERY ENTRY
   loom           hand  disk-full-stops-loom-and-every-agent
   tests          late  disk-full-testing
   loom           hand  doctor-citedpaths-rooted
-  loomd          late  document-open-keeps-the-module-map
+  (stays flat)   read  document-open-keeps-the-module-map
   tests          hand  dont-touch-the-tree-while-the-gate-runs
   tests          hand  driving-a-pty-from-deno
-  loomd          rule  driving-the-remote-client-locally
+  (stays flat)   read  driving-the-remote-client-locally
   (stays flat)   ?     durable-objects-for-the-relay
   relay          late  ed25519-signing-half-in-workerd
   loom           hand  edit-takes-two-strings
   loom           hand  editing-a-file-by-range
-  loomd          rule  editing-loom-source-two-terminators
+  (stays flat)   read  editing-loom-source-two-terminators
   (stays flat)   ?     edits-to-one-file-must-be-sequential
   (stays flat)   ?     evidence-branches-archived-20261014
   (stays flat)   ?     existence-is-not-ownership
@@ -426,7 +486,7 @@ EVERY ENTRY
   loom           hand  front-matter-one-reader
   relay          rule  gate-cost-where-the-time-goes
   (stays flat)   ?     gating-a-commit
-  loomd          rule  generated-artifacts-in-a-merge
+  (stays flat)   read  generated-artifacts-in-a-merge
   tools          late  gh-release-clobber-leaves-stale-assets
   library        rule  git-add-all-in-a-checkout-shared-with-agents
   tests          late  git-hook-exports-git-dir
@@ -443,9 +503,9 @@ EVERY ENTRY
   loomd          hand  inlining-a-module-into-a-loomd-page
   (stays flat)   ?     instructions-about-a-document-you-did-not-re-read
   tests          hand  judging-a-red-under-load
-  loomd          rule  killaftersec-not-shell-timeout
+  (stays flat)   read  killaftersec-not-shell-timeout
   (stays flat)   ?     landing-freeze-root-refs
-  loomd          rule  library-app-pages-are-not-built
+  (stays flat)   read  library-app-pages-are-not-built
   loom           hand  library-design-review
   loom           late  library-grep-measurement
   (stays flat)   ?     linux-vm-on-this-mac
@@ -464,7 +524,7 @@ EVERY ENTRY
   loom           hand  loom-cli-messages
   loom           hand  loom-compaction-header
   loom           hand  loom-doctor-merged-into-the-cli
-  loomd          rule  loom-hq-docs-and-board
+  (stays flat)   read  loom-hq-docs-and-board
   loom-hq-accountrule  loom-hq-operator-door
   (stays flat)   ?     loom-hq-shared-checkout-branch-flips
   (stays flat)   ?     loom-hq-shared-checkout-sweeps-uncommitted-work
@@ -472,26 +532,26 @@ EVERY ENTRY
   tools          rule  loom-list-audit
   loom           hand  loom-one-library-model
   tests          hand  loom-page-tests
-  loomd          late  loom-relay-phone-page
+  (stays flat)   read  loom-relay-phone-page
   loomd          hand  loom-release-one-pairing
   client         rule  loom-remote-client-edge
-  loomd          rule  loom-repo-worktree
+  (stays flat)   read  loom-repo-worktree
   loom           hand  loom-run-scratch-is-taken-at-stop-and-start
   loom           hand  loom-session-handover
-  loomd          rule  loom-source-scanning-gates
-  loomd          late  loom-stale-process-sweep
+  (stays flat)   read  loom-source-scanning-gates
+  (stays flat)   read  loom-stale-process-sweep
   relay          late  loom-suite-slow-tail
   tests          hand  loom-test-changed-edge-kinds
   tests          hand  loom-test-disk-gate
   tests          hand  loom-test-lanes
   library        late  loom-vs-claude-code
-  loomd          rule  loom-web-page-sources-and-twin-tests
+  loomd          hand  loom-web-page-sources-and-twin-tests
   loom-hq-accountrule  loombot-account-page-differences
   loomd          hand  loombot-account-stacks
-  loomd          late  loombot-ai-account
+  (stays flat)   read  loombot-ai-account
   (stays flat)   ?     loombot-ai-custom-domain-lags-the-deployment
-  loomd          late  loombot-business-plan-sources
-  loomd          late  loombot-dev-stack
+  (stays flat)   read  loombot-business-plan-sources
+  (stays flat)   read  loombot-dev-stack
   tools          late  loombot-downloads-r2-layout
   loom-hq-accountlate  loombot-icon-one-mark
   loomd          hand  loomd-account-login-needs-a-pty
@@ -537,13 +597,13 @@ EVERY ENTRY
   tools          late  payload-that-is-a-template-literal
   tests          hand  per-commit-gate
   loomd          hand  phone-account-line-comes-from-slots
-  loomd          late  phone-check-real-account
-  loomd          late  phone-page-on-the-account-origin
+  (stays flat)   read  phone-check-real-account
+  (stays flat)   read  phone-page-on-the-account-origin
   relay          rule  phone-page-render-rig
-  loomd          rule  phone-path-probe-loomd
+  (stays flat)   read  phone-path-probe-loomd
   tests          hand  pick-a-test-element-by-href
   (stays flat)   ?     porting-python-fixtures-to-deno
-  loomd          late  pre-commit-skips-dot-js-so-the-push-refuses-it
+  (stays flat)   read  pre-commit-skips-dot-js-so-the-push-refuses-it
   tests          hand  pre-push-gate
   tests          hand  probe-the-loomd-panel-in-chrome
   loom           hand  prod-mode-is-environment-only
@@ -553,8 +613,8 @@ EVERY ENTRY
   tests          late  public-face-audit
   (stays flat)   ?     public-face-identities-after-the-rewrite
   tools          rule  publishing-to-r2-and-proving-it
-  loomd          late  putting-something-in-front-of-the-person
-  loomd          late  reader-place-refresh-vs-rewrite
+  (stays flat)   read  putting-something-in-front-of-the-person
+  loomd          hand  reader-place-refresh-vs-rewrite
   (stays flat)   ?     reading-a-stylesheet-after-fmt-and-the-worker
   tests          hand  real-loomd-page-in-headless-chrome
   loom           hand  real-session-teardown-is-milliseconds
@@ -563,17 +623,17 @@ EVERY ENTRY
   relay          late  relay-client-migration-seam
   client         rule  relay-client-page-front-door
   tests          hand  relay-client-page-rig-screen-races
-  loomd          late  relay-design-decisions
-  loomd          rule  relay-dialout-decisions
+  (stays flat)   read  relay-design-decisions
+  (stays flat)   read  relay-dialout-decisions
   relay          rule  relay-frame-handoff
   relay          rule  relay-inert-watchdog
-  loomd          late  relay-lease-keypair-must-be-set-on-both-sides
-  loomd          late  relay-phone-account-line
+  (stays flat)   read  relay-lease-keypair-must-be-set-on-both-sides
+  (stays flat)   read  relay-phone-account-line
   relay          rule  relay-phone-client
-  loomd          rule  relay-phone-panel-door
-  loomd          late  relay-phone-scroll-jump
+  loomd          hand  relay-phone-panel-door
+  (stays flat)   read  relay-phone-scroll-jump
   tests          rule  relay-protocol-decisions
-  loomd          rule  relay-shells-and-the-websocket
+  (stays flat)   read  relay-shells-and-the-websocket
   tests          rule  relay-upgrade-decisions
   tests          rule  relay-worker-decisions
   relay          rule  release-paths-are-not-in-the-gate
@@ -582,15 +642,15 @@ EVERY ENTRY
   loom           hand  repl-loom-object
   loom           hand  repl-resource-report-and-procs-free-are-deltas
   (stays flat)   ?     replacing-a-wildcard-route-needs-probing-the-real-paths
-  loomd          rule  reply-images-are-snapshots
+  (stays flat)   read  reply-images-are-snapshots
   relay          rule  rewrite-scroll-event-vs-atbottom
   tests          hand  run-the-test-that-pins-your-contract
-  loomd          late  safari-rig-blocked-by-a-peer-use-chrome-cdp
-  loomd          late  safari-rig-device-door-and-request-log
-  loomd          late  safari-rig-exact-viewports
-  loomd          late  safari-rig-for-a-real-loomd
-  loomd          late  safari-rig-pairing-and-timers
-  loomd          late  safari-rig-pairing-page-error-state
+  (stays flat)   read  safari-rig-blocked-by-a-peer-use-chrome-cdp
+  (stays flat)   read  safari-rig-device-door-and-request-log
+  (stays flat)   read  safari-rig-exact-viewports
+  (stays flat)   read  safari-rig-for-a-real-loomd
+  (stays flat)   read  safari-rig-pairing-and-timers
+  (stays flat)   read  safari-rig-pairing-page-error-state
   (stays flat)   ?     safaridriver-held-by-a-stale-session
   tests          hand  screenshot-a-loom-app-page-without-a-session
   (stays flat)   ?     sea-visitor-pass
@@ -599,16 +659,16 @@ EVERY ENTRY
   loomd          hand  seeing-inside-inline-page-scripts
   tests          late  server-accept-is-not-client-open
   (stays flat)   ?     sessionstorage-is-per-origin-so-the-lease-is-too
-  loomd          late  shared-machine-pkill-hazard
+  (stays flat)   read  shared-machine-pkill-hazard
   loom           hand  siliconflow-refuses-file-parts
-  loomd          late  simplification-opportunities
+  (stays flat)   read  simplification-opportunities
   loomd          hand  spacing-scale
   loom           hand  spawn-record-reclamation
-  loomd          rule  spawning-a-child-on-a-real-terminal
+  (stays flat)   read  spawning-a-child-on-a-real-terminal
   (stays flat)   ?     splicing-one-string-twice-shifts-the-second
-  loomd          late  split-relics-after-a-history-rewrite
+  (stays flat)   read  split-relics-after-a-history-rewrite
   tests          hand  splitting-a-monolith-test-file
-  loomd          late  stale-citations-in-the-loom-repo
+  (stays flat)   read  stale-citations-in-the-loom-repo
   (stays flat)   ?     starting-a-long-lived-process-from-a-repl
   tools          rule  stripping-loom-releases-with-esbuild
   (stays flat)   ?     structurally-editing-a-long-doc
@@ -618,25 +678,25 @@ EVERY ENTRY
   (stays flat)   ?     tailscale-serve
   tests          hand  teardown-must-wait-for-the-child
   tests          late  test-flakes-get-fixed-in-the-test
-  loomd          late  test-the-relay-end-to-end-with-my-own-machine
+  (stays flat)   read  test-the-relay-end-to-end-with-my-own-machine
   tests          late  tests-follow-their-object-after-a-repo-split
   tests          hand  tests-named-by-subject
   client         late  the-client-is-a-role-not-a-phone
   client         rule  the-edge-client-has-no-page-driver
   (stays flat)   ?     the-exit-code-was-tail-s
   tests          rule  the-lease-test-vector-is-a-published-key
-  loomd          rule  the-page-assets-are-committed-artifacts
+  loomd          hand  the-page-assets-are-committed-artifacts
   relay          rule  the-relay-ships-generated-assets
-  loomd          late  the-shell-frame-and-the-readers-place
+  loomd          hand  the-shell-frame-and-the-readers-place
   loom-hq-accountrule  the-two-pages-on-loombot-ai
   relay          rule  the-two-repos-and-the-one-direction
-  loomd          late  the-via-relay-marker
+  (stays flat)   read  the-via-relay-marker
   loomd          hand  theme-css-url-has-two-servers
   loomd          hand  two-loomds-fight-over-one-relay-device-slot
   (stays flat)   ?     two-repos-called-loom-hq
   (stays flat)   ?     unawaited-edit-writes-are-lost
   tests          hand  undo-to-red-mutations
-  loomd          late  update-docs-with-the-change
+  (stays flat)   read  update-docs-with-the-change
   loom           hand  validating-a-tool-surface-change-with-a-real-model
   client         rule  verifying-a-file-paste-end-to-end
   (stays flat)   ?     verifying-a-homebrew-formula-locally
@@ -649,13 +709,13 @@ EVERY ENTRY
   (stays flat)   ?     when-a-brief-is-longer-than-the-work
   (stays flat)   ?     when-a-sub-agent-reports-a-sandbox-refusal
   (stays flat)   ?     when-red-first-is-worth-it
-  loomd          late  where-a-fact-about-the-machine-belongs
+  (stays flat)   read  where-a-fact-about-the-machine-belongs
   loom           hand  where-a-repl-may-write
   loom           hand  which-model-a-subagent-runs-on
   relay          late  which-repo-am-i-in
   loom           rule  which-stage-a-mcp-timeout-names
   tests          hand  whose-failing-test-is-this
-  loomd          late  workdir-is-a-worktree
+  (stays flat)   read  workdir-is-a-worktree
   library        rule  working-the-task-board
   tools          late  worktree-outside-the-read-scope
   loom           late  wrangler-cannot-resolve-a-deno-import-map
@@ -663,7 +723,7 @@ EVERY ENTRY
   (stays flat)   ?     wrangler-r2-put-is-local-by-default
   loom           hand  writing-a-payload-in-repl-code-is-a-trap
   loom           hand  writing-files-outside-the-repl-scope
-  loomd          rule  writing-math-in-loom
+  (stays flat)   read  writing-math-in-loom
   (stays flat)   ?     xiaohu-personal-details
   tests          hand  xterm-headless-screen-is-a-viewport
 
