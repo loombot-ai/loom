@@ -389,8 +389,16 @@ Deno.test("layout: the compaction archive is the agent's own, and its POINTER re
     );
     assert(existsSync(join(fork, "log", "handoff.log")), "and its own log/");
     assert(existsSync(join(fork, "meta.json")), "and its own meta.json");
-    // NOTHING ELSE AT THE RUN ROOT. Every compaction used to add one more trace file up here.
-    assertEquals(ls(runDir), ["meta.json", "prompt", "root"]);
+    // NOTHING ELSE AT THE RUN ROOT, and the listing stays whole: every compaction used to add one
+    // more trace file up here, and that is the stray this is about.
+    //
+    // `run.json` IS NOT THAT STRAY. It is what makes a folder a run at all (`session.ts`
+    // `writeRunStart`; `segments.ts` `runFolderOf` is asked before anything else on the upload
+    // path), written for EVERY run since 2026-10-19 - so it is here before any compaction happens,
+    // and before it existed the one shape with no conversation of its own was `not-a-segment` and
+    // its whole trace was never uploaded, silently. Naming it keeps the guard: a third entry at
+    // this root still fails.
+    assertEquals(ls(runDir), ["meta.json", "prompt", "root", "run.json"]);
     const meta = JSON.parse(Deno.readTextFileSync(join(runDir, "meta.json")));
     assertEquals(
       meta.traces.sort(),
