@@ -10,10 +10,12 @@
 // (`CLIENT-REUSE-PLAN.md` carries those numbers, from that file's comment). `alias` decides what `./platform.js` MEANS before a
 // byte is emitted, so the file that reaches the relay is simply not in the LOCAL CLIENT's graph at all.
 //
-// Run it: `deno run -A tools/client_build.ts` - it reports what it built and, with `--write`, writes the
-// artifact the worker serves.
+// Run it: `deno run -A tools/client_build.ts` - it reports what it built, documents and library both, and
+// that is ALL it does: the files are WRITTEN by the app that serves them (`loom-hq`
+// `apps/loom-relay/build.ts`, from a `remoteClient()` call), which is also where they are committed.
 import * as esbuild from "esbuild";
-import { clientBundle, splitDocument } from "./page_build.ts";
+import { clientBundle, hashOf, splitDocument } from "./page_build.ts";
+import { KATEX_JS, KATEX_PATH } from "../loomd/web_katex_js.ts";
 import { denoBundle } from "../relay/peer/build.ts";
 import { dirname, fromFileUrl, join } from "@std/path";
 import { PAGE } from "../shared/web_page_html.ts";
@@ -97,6 +99,54 @@ export interface RemoteClient {
   readonly scripts: Record<string, string>;
   readonly css: string;
   readonly documents: Record<string, string>;
+  /**
+   * WHAT THE DOCUMENT NAMES BESIDE ITSELF AND THE EDGE MUST SERVE, by name. The library is a FILE OF ITS
+   * OWN here for the same reason it is on the machine -- and the argument, with the numbers, is at
+   * `RemoteLib` below.
+   */
+  readonly libs: Record<string, RemoteLib>;
+}
+
+/**
+ * A FILE THE DOCUMENT NAMES BESIDE ITSELF: the bytes, the URL, and the repo file they come from.
+ *
+ * THE LOCAL CLIENT HAS THE SAME THREE FACTS and builds the same file (`loomd/page_assets.ts` `LibAsset`,
+ * `tools/page_build.ts` `renderAssets`): KaTeX is a file of its own, its URL is hashed from its own bytes,
+ * and the session page's document names it AHEAD of the page's own script. The RELAY CLIENT differed in
+ * exactly one way -- nobody built that file for it -- and that difference is the whole of "mathematics
+ * does not render on the relay client" (card t20261019-055040-ef88, measured on the deployed client).
+ *
+ * WHY A FILE AND NOT THE DOCUMENT'S OWN BYTES, since that was the open question and it is a cost question.
+ * Measured on the deployed relay client (2026-10-19, `the-relay-client-at-relay-loombot-ai`): the document
+ * is served `cache-control: no-cache` with NO validator, and every session switch is a FULL DOCUMENT
+ * NAVIGATION -- ~90 KB transferred and 262 KB decoded, ON EVERY SWITCH. Inlining the library would add its
+ * bytes (273,144 raw; ~76 KB gzipped, ~65 KB brotli) to every one of those, for a file that never changes.
+ * As a file of its own it is fetched ONCE, named by a hash of its own bytes, and read from the browser's
+ * cache afterwards -- and the document's own bytes do not move at all. The local client reached the same
+ * conclusion on 2026-10-14 for the same reason and this mirrors it rather than inventing a second answer.
+ */
+export interface RemoteLib {
+  /** The path in the repo the bytes come from, which is what a failure names. */
+  readonly source: string;
+  /** The URL the document names: absolute from the relay's root, because `/s/<id>` is the same document. */
+  readonly url: string;
+  /** The path under the edge's asset directory the file is written to -- the URL, minus the prefix. */
+  readonly asset: string;
+  readonly text: string;
+}
+
+/**
+ * THE DOCUMENT'S OWN DIRECTORY, AND THE FILES IT NAMES LIVE IN IT: an asset layer canonicalises
+ * `assets/client/index.html` to `/client/`, so a file written beside that one is served beside it. The
+ * edge names the same directory (`loom-hq` `apps/loom-relay/remote.ts` `CLIENT_PAGE_PATH`), and its asset
+ * test asserts that the two agree rather than this comment claiming that they do.
+ */
+export const CLIENT_ASSET_PREFIX = "/client/";
+
+/** One library, as the document and the edge each need it: a name hashed from its own bytes. */
+async function remoteLib(name: string, source: string, text: string): Promise<RemoteLib> {
+  const asset = name + "." + (await hashOf(text)) + ".js";
+  return { source, url: CLIENT_ASSET_PREFIX + asset, asset, text };
 }
 
 /**
@@ -160,12 +210,17 @@ export async function remoteClient(
   // nothing - which is what a reader calls "it does not work", and it is exactly the failure the third
   // client was retired for.
   //
-  // WHY INLINE AND NOT A FILE: the edge's asset layer holds ONE file (see `relay/worker/remote.ts`), so a
-  // document that names a script of its own would 404 on the very request that makes it work. The local
-  // build does the opposite on purpose - `skeleton` + a script asset, because loomd serves a directory.
+  // WHY INLINE AND NOT A FILE: this document is the ONE address its own build serves, and a script of its
+  // own would be a second file on a host whose asset layer held one (`relay/worker/remote.ts`'s history is
+  // where that was measured, on the blank page at /client/). WHAT CHANGED ON 2026-10-19 IS ONE FILE: the
+  // document still carries its OWN bundle inline -- that rule is this build's and it stands -- and what the
+  // edge serves BESIDE it is now the library `remoteLib` below builds, at a path with an arm of its own
+  // (`loom-hq` `apps/loom-relay/index.ts`, `CLIENT_LIB_PATH`). A document that named a script of its own and
+  // a host that served nothing else was the whole of "mathematics does not render on the relay client".
   const parts = splitDocument(filled);
   const session = parts.head + "<style>" + parts.style + "</style>" + parts.between +
     parts.open + script + "</script>" + parts.tail;
+  const libs = { katex: await remoteLib("katex", KATEX_PATH, KATEX_JS) };
   const documents: Record<string, string> = {
     session,
     home: homePage("/w"),
@@ -195,14 +250,33 @@ export async function remoteClient(
       );
     }
   }
+  // THE LIBRARIES AHEAD OF THE PAGE'S OWN SCRIPT -- the same order and the same reason as the local
+  // client's (`loomd/page_assets.ts` `BEFORE`): the page's script is a MODULE, which the browser runs only
+  // after the document is parsed, so a classic script with a src written FIRST in the document has always
+  // run first, and the name is declared by the time `client/katex.js` reads it. NOT AN IMPORT: an import is
+  // a request on the boot path, where one failed fetch leaves a page that looks perfect and does nothing --
+  // the failure inlining the parser exists to remove. NO `onerror` EITHER: a library that does not arrive is
+  // not a page that does nothing, it is a page that draws the LaTeX source (`client/markdown.js`), so a red
+  // banner over it would be a lie. (`loomd/page_assets.ts` makes the same call in the same words.)
+  //
+  // WRITTEN IN AFTER `splitDocument` HAS ALREADY SEEN THE DOCUMENT, and that is not tidiness: that function
+  // refuses a document with a second `<script>`, and this tag IS a second one -- the one script in either
+  // build that is a FILE rather than the page's own bundle. The assembly below is the expression above with
+  // the tag added, so the document the check approved is the document that ships, hole for hole.
+  const before = '<script src="' + libs.katex.url + '"></script>';
+  documents.session = parts.head + "<style>" + parts.style + "</style>" + parts.between + before +
+    parts.open + script + "</script>" + parts.tail;
   esbuild.stop();
-  return { scripts: { app: script }, css: css ?? "", documents };
+  return { scripts: { app: script }, css: css ?? "", documents, libs };
 }
 
 if (import.meta.main) {
   const built = await remoteClient();
   console.log(
     "relay client: script " + built.scripts.app.length + " bytes, css " + built.css.length +
-      " bytes, documents " + Object.keys(built.documents).join("/"),
+      " bytes, documents " + Object.keys(built.documents).join("/") +
+      ", libs " + Object.entries(built.libs).map(([name, lib]) =>
+        name + " " + lib.text.length + " bytes at " + lib.url
+      ).join(" "),
   );
 }
