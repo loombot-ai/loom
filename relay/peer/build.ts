@@ -152,19 +152,6 @@ export function banner(id: string): string {
     " - built by `deno run -A relay/peer/build.ts`; do not edit by hand */\n";
 }
 
-/**
- * The same three facts for a document, which has no place for a JS comment: AFTER the doctype, because a
- * comment before it is a document a browser may parse in quirks mode.
- *
- * A PLACE WHERE A RULE ONCE RESTED, kept because the reason is not obvious: `withFrameShim` used to place
- * the worker's shim by this same rule (after the doctype, never before it) and `tests/relay_subresources_test.ts`
- * pinned it. Both went with the service worker on 2026-10-17; the rule still holds for this banner.
- */
-export function shellBanner(id: string): string {
-  return "<!-- " + BUNDLE_MARKER + " build=" + id +
-    " - built by `deno run -A relay/peer/build.ts`; do not edit by hand -->";
-}
-
 if (import.meta.main) {
   const scratch = await Deno.makeTempDir({ prefix: "loom-relay-build-" });
   try {
