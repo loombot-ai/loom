@@ -20,15 +20,14 @@
     "library:tree": "deno run -A tools/library_tree.ts",
     "test": "deno task disk && DENO_V8_FLAGS=--no-concurrent-recompilation deno test -A --parallel",
     "test:live": "deno test -A tests/live/anthropic.ts tests/live/openai.ts",
-    "fast": "deno fmt --check && deno lint && deno check relay/peer/main.ts && deno task test:changed",
     "test:changed": "deno run -A tools/test_changed.ts",
     "loom": "deno run -A loom/main.ts",
     "loomd": "deno run -A loomd/main.ts",
     "pages:build": "deno run -A tools/page_build.ts",
     "install": "NPM_CONFIG_REGISTRY=https://registry.npmjs.org deno install -g -f -A -c deno.json -n loom loom/main.ts && cp deno.lock .npmrc \"$HOME/.deno/bin/.loom/\" && deno run -A loom/install.ts && deno install -g -f -A -c deno.json -n loomd loomd/main.ts && echo 'installed: loom, loomd (config + lock in ~/.deno/bin/.loom)'",
     "hooks:install": {
-      "description": "Install BOTH loom gates and point core.hooksPath at the tracked tools/hooks/ (once per clone). What each one COSTS you: pre-commit runs deno fmt --check + deno lint on the files in that commit only - SECONDS per commit. pre-push runs the full `deno task check` gate (fmt --check && lint && test), and only when refs/heads/main is among the refs being pushed - MINUTES, which is exactly why it is main-only.",
-      "command": "chmod +x tools/hooks/pre-commit tools/hooks/pre-push && git config core.hooksPath tools/hooks && echo \"hooks:install -> core.hooksPath=$(git config core.hooksPath)\" && echo \"pre-commit: SECONDS - fmt+lint on the files in this commit; bypass with git commit --no-verify\" && echo \"pre-push: MINUTES - the full deno task check, only for refs/heads/main; bypass with git push --no-verify\""
+      "description": "Install BOTH loom gates and point core.hooksPath at the tracked tools/hooks/ (once per clone). What each one COSTS you: pre-commit APPLIES deno fmt to the files in that commit only and re-stages them, then lints them - SECONDS per commit, and it can only refuse you over lint. pre-push runs the full `deno task check` gate (fmt --check && lint && test), and only when refs/heads/main is among the refs being pushed - MINUTES, which is exactly why it is main-only.",
+      "command": "chmod +x tools/hooks/pre-commit tools/hooks/pre-push && git config core.hooksPath tools/hooks && echo \"hooks:install -> core.hooksPath=$(git config core.hooksPath)\" && echo \"pre-commit: SECONDS - fmt (applied to the staged files and re-staged) + lint on the files in this commit; bypass with git commit --no-verify\" && echo \"pre-push: MINUTES - the full deno task check, only for refs/heads/main; bypass with git push --no-verify\""
     },
     "package": "deno run -A tools/package.ts",
     "release:r2": "deno run -A tools/release_r2.ts",

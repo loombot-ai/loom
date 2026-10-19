@@ -23,14 +23,14 @@ library bullets below instead.
 
 ```bash
 export PATH="$HOME/.deno/bin:$PATH"
-deno task check    # fmt --check + lint + the full suite. Run this before committing.
-deno task test     # just the suite (== deno test -A); the gate before a push
-deno task fast     # the inner loop: fmt --check + lint + the tests your change can reach
-deno fmt           # format
-deno task install  # (re)install the global `loom`
+deno task check         # fmt --check + lint + the full suite; THE gate - run it before committing
+deno task test          # just the suite (== deno test -A); the gate before a push
+deno task test:changed  # the inner loop: only the tests your change can reach
+deno fmt                # format
+deno task install       # (re)install the global `loom`
 ```
 
-**`deno task fast` is the one to run while working, and it selects by IMPACT, not by speed.** It runs the
+**`deno task test:changed` is the one to run while working, and it selects by IMPACT, not by speed.** It runs the
 test files that can REACH what you changed: `git status` (uncommitted and untracked files included) plus
 the diff against `origin/main`, then the test files that transitively import one of them, out of a static
 import graph (`tools/test_changed.ts`). What that replaced was a table of per-file MEASURED wall times,

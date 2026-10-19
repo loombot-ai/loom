@@ -184,39 +184,34 @@ Deno.test("git output parsing: an untracked file, a modified one, and BOTH names
   ]);
 });
 
-Deno.test("the tasks: test:changed is the tool, and test is still the whole suite", async () => {
+Deno.test("the tasks: test:changed is the inner loop and check is the ONE gate - `fast` is gone", async () => {
   const cfg = JSON.parse(await Deno.readTextFile(join(ROOT, "deno.json"))) as {
     tasks: Record<string, string>;
   };
   const tasks = cfg.tasks;
   assertEquals(tasks["test:changed"], "deno run -A tools/test_changed.ts");
-  // `fast` is the inner loop: the pre-commit checks, then the type checks of the entries no TEST imports (so
-  // nothing else checks them), then only the tests the change can reach. Asserted as PROPERTIES rather than
-  // as the exact string: this test is here to catch the inner loop being swapped for something else, and it
-  // went stale the day a third `deno check` was added - a literal that must be edited whenever the thing it
-  // guards grows teaches people to edit it.
+  // ONE GATE, NAMED `check`: fmt first, then lint, then the type checks of the entries no TEST imports (so
+  // nothing else checks them), then the whole suite. Asserted as PROPERTIES rather than as the exact string:
+  // this test is here to catch the gate being swapped for something SMALLER - `fast` was `check` with ONE
+  // TOKEN swapped (`test:changed` for `test`) and still selected 123 of 186 test files, so it was deleted
+  // rather than renamed - and a literal that must be edited whenever the thing it guards grows teaches
+  // people to edit it.
   assert(
-    tasks.fast.startsWith("deno fmt --check && deno lint && "),
-    "`fast` no longer formats and lints first: " + tasks.fast,
+    tasks.check.startsWith("deno fmt --check && deno lint && "),
+    "`check` no longer formats and lints first: " + tasks.check,
   );
   for (const entry of ["relay/peer/main.ts"]) {
     assert(
-      tasks.fast.includes("deno check " + entry),
-      "`fast` no longer type-checks " + entry + ", which no test imports: " + tasks.fast,
+      tasks.check.includes("deno check " + entry),
+      "`check` no longer type-checks " + entry + ", which no test imports: " + tasks.check,
     );
   }
-  assert(
-    tasks.fast.endsWith("&& deno task test:changed"),
-    "`fast` is not the inner loop any more: " + tasks.fast,
-  );
-  assert(
-    !/deno task test(\s|$)/.test(tasks.fast),
-    "`fast` runs the whole suite, which is what `check` is for: " + tasks.fast,
-  );
-  for (const gone of ["test:fast", "test:slow", "lane:time", "lane:list"]) {
+  for (const gone of ["fast", "test:fast", "test:slow", "lane:time", "lane:list"]) {
     assert(
       !(gone in tasks),
-      "deno.json still has `" + gone + "`, which needs the deleted lanes table",
+      "deno.json still has `" + gone +
+        "`: `fast` and `test:fast` were the two-token gate and the lanes table behind the rest is gone -" +
+        " there is ONE gate, `deno task check`, and `test:changed` is the inner loop it runs in full",
     );
   }
   assert(
@@ -227,6 +222,23 @@ Deno.test("the tasks: test:changed is the tool, and test is still the whole suit
     /deno task test(\s|$)/.test(tasks.check),
     "`check` no longer runs `deno task test`, so the gate is not the gate: " + tasks.check,
   );
+});
+
+Deno.test("no document tells a reader to run the deleted `fast` task", async () => {
+  // THE GREP THE CARD ASKED FOR, as a test rather than as a habit: `fast` was one token away from `check`
+  // and selected two thirds of the suite, so its NAME was the whole problem - and a name survives in prose
+  // long after the task is gone (card t20261019-063715-1525, "so nothing still teaches it"). Historical
+  // measurements that NAME the old command are left where they are: `docs/library-inventory.md` is a
+  // generated snapshot of the personal library, and the board records in loom-hq are records of what was
+  // done on a date. This list is the documents a reader is told to read.
+  for (const doc of ["README.md", "AGENTS.md", "tests/README.md", "REWRITE-PLAN.md"]) {
+    const text = await Deno.readTextFile(join(ROOT, doc));
+    assert(
+      !text.includes("deno task fast"),
+      doc + " still tells a reader to run `deno task fast`, which was deleted 2026-10-19 -" +
+        " the inner loop is `deno task test:changed` and the gate is `deno task check`",
+    );
+  }
 });
 
 Deno.test("the timing calibration is gone: no table, no guard, nothing that measures a file", async () => {

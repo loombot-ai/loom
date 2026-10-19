@@ -89,7 +89,6 @@ export PATH="$HOME/.deno/bin:$PATH"
 # run the test suite (repl matrix + MCP + scripted e2e over the gym)
 deno task check         # fmt --check + lint + the suite — run this before committing
 deno task test          # just the suite (== deno test -A); the gate before a push
-deno task fast          # THE INNER LOOP: fmt --check + lint + the tests your change can reach
 deno task test:changed  # that selection alone, from a static import graph (tools/test_changed.ts)
 
 # run the agent in the current dir with a real model. MCP servers are NOT declared anywhere:
