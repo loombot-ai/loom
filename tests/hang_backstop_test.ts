@@ -1103,21 +1103,46 @@ Deno.test({
   // in a container is killed exactly this way — by an operator or a harness — and the transcript is the one
   // artifact needed to diagnose WHY it wedged. Measured 2026-09-20 in a real eval: two wedged trials left an
   // empty root trace, so the phase the hang happened in could not be established at all.
+  //
+  // WHAT IT WAITS FOR IS AN EVENT, NOT A DEADLINE (2026-10-19). The precondition used to be a POLL:
+  // until(..., () => fileUnder(join(workdir, ".loom"), /\.jsonl$/, "second turn done"), ..., 20_000) —
+  // a clock over a filesystem state that a chain of three process cold starts has to produce (this test's
+  // `deno test` -> the child's `deno run loom/main.ts` -> that child's own repl child). Measured on this
+  // laptop: 5.4-6.3s alone, and 22.0s and 24.1s (1579 and 1717 polls) with the gate's own suite running
+  // beside it — so the 20s ceiling was exceeded and this test went red 3 runs out of 3 while the run was
+  // NOT hung: it was slow, and it finished. Nothing in loom promises an upper bound on that chain, which is
+  // what makes a ceiling over it a guess about the machine — the class `tests/poll.ts` records, where
+  // raising 20s to 60s postponed the same failure by nine days.
+  //
+  // So the waiter is ARMED BEFORE THE EVENT CAN HAPPEN — the order the loomd socket test was fixed in — and
+  // what it waits for is a promise the RUN itself makes: that its third turn runs. A loopback listener is
+  // opened first and the fixture's third turn CONNECTS to it and then never ends, so `accept()` IS that turn
+  // arriving: nothing is sampled, and nothing can be missed. What the test is about is unchanged — a harness
+  // SIGKILLs the run from OUTSIDE, mid-turn, and the finished work must still be on disk.
   sanitizeOps: false,
   sanitizeResources: false,
   async fn() {
     // REAL path: `/var` is a symlink to `/private/var` on macOS, and loom writes under the cwd it
     // resolves — so walking the unresolved `makeTempDir` path finds nothing at all. (Cost an hour once.)
     const workdir = await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-sigkill-" }));
+    // ARMED FIRST: the third turn cannot connect before there is anyone listening for it.
+    const listener = Deno.listen({ hostname: "127.0.0.1", port: 0 });
+    const port = (listener.addr as Deno.NetAddr).port;
     const script = join(workdir, "script.json");
     // Two completed turns, THEN a turn that never ends: so there is real, finished work to lose, and the
-    // process is mid-turn when the kill lands.
+    // process is mid-turn when the kill lands. The third turn announces itself on the way in.
     await Deno.writeTextFile(
       script,
       JSON.stringify([
         { tool: "repl_run", args: { code: "return 1 + 1;" } },
         { tool: "repl_run", args: { code: "return 'second turn done';" } },
-        { tool: "repl_run", args: { code: "await new Promise(() => {}); return 'never';" } },
+        {
+          tool: "repl_run",
+          args: {
+            code: `await Deno.connect({ hostname: "127.0.0.1", port: ${port} });` +
+              ` await new Promise(() => {}); return 'never';`,
+          },
+        },
         { final: "done" },
       ]),
     );
@@ -1143,18 +1168,47 @@ Deno.test({
       // which is why `cwd` is the temp dir.
       env: Deno.env.toObject(),
     }).spawn();
+    // WHAT THE CHILD SAID, kept as it ARRIVES — and deliberately not by awaiting EOF. `new Response(
+    // child.stderr).text()` only settles when the child is gone, and an assertion message is EVALUATED
+    // EAGERLY whether the assertion passes or fails: the first version of this test hung HERE, before its
+    // own kill, because the evidence it wanted to quote was waiting for the process it had not killed yet.
+    // Both pipes are read, because an unread pipe is one way for a child to wedge.
+    let heard = "";
+    const keep = (b: Uint8Array) => {
+      heard = (heard + new TextDecoder().decode(b)).slice(-600);
+    };
+    const drain = (s: ReadableStream<Uint8Array>) =>
+      s.pipeTo(new WritableStream({ write: keep })).catch(() => {});
+    void drain(child.stdout);
+    void drain(child.stderr);
+    const said = () => heard.trim() || "(silent)";
     try {
-      // THE PRECONDITION, POLLED: two turns finished and the third in flight. The second turn's own
-      // value on disk is what says so — a fixed 4s was slack measured against "~255ms for the first
-      // turn" on an idle machine, which is the kind of number that fails on a busy one.
-      await until(
-        "the second turn to reach disk, so there is finished work for the kill to preserve",
-        () => fileUnder(join(workdir, ".loom"), /\.jsonl$/, "second turn done"),
-        () => "no .jsonl under " + join(workdir, ".loom") + " holds the second turn's value yet",
-        20_000,
+      // BOTH WAYS OUT ARE ANSWERED, so a run that dies before its third turn is a NAMED failure instead of
+      // a wait that cannot return: the connection arriving, or the process ending. Neither arm is a
+      // deadline, and neither covers the child's cold start — that is the point of the change.
+      const who = await Promise.race([
+        listener.accept()
+          .then((conn) => {
+            conn.close();
+            return "third turn";
+          })
+          .catch(() => "listener closed"),
+        child.status.then((s) => `ended (exit ${s.code})`),
+      ]);
+      assertEquals(
+        who,
+        "third turn",
+        "the run never reached its third turn: " + who + "; it said: " + said(),
       );
       child.kill("SIGKILL");
-      await child.status;
+      const status = await child.status;
+      // The kill is ASSERTED rather than assumed: a run that exited normally — its third turn having
+      // failed before it could connect, say — leaves a complete transcript and would read as a pass.
+      assertEquals(
+        status.signal,
+        "SIGKILL",
+        "the run was not killed by the signal this test is about: " + JSON.stringify(status),
+      );
 
       // Find whatever the run left behind, anywhere under the sessions tree.
       const found: string[] = [];
@@ -1183,9 +1237,10 @@ Deno.test({
       assert(
         best >= 2,
         `a killed run must leave its finished turns on disk; best file ${bestPath} had ${best} messages ` +
-          `across ${found.length} jsonl files`,
+          `across ${found.length} jsonl files; it said: ${said()}`,
       );
     } finally {
+      listener.close();
       try {
         child.kill("SIGKILL");
       } catch { /* already dead */ }
