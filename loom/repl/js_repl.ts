@@ -53,6 +53,7 @@ import {
 } from "./js/namespaces.ts";
 import { edit, onlyOptions, read } from "./js/fileverbs.ts";
 import { syntaxReport } from "./js/syntax.ts";
+import { compileBody } from "./js/compile.ts";
 
 // ── tools and workers: what you LOAD, and what you START ──────────────────────
 /**
@@ -1911,19 +1912,28 @@ attachHelp(
 // there, so an agent reading only the description learns that state persists without learning which
 // state. Verified in this repl: `globalThis.x` and bare `x =` both survive a later exec, a `const` from
 // the previous exec is gone. Keep the two in step if either moves.
-const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-
+//
+// THE BODY'S ONE PARAMETER, and the only one there will ever be: `literal`, the text payload the caller
+// could not write INSIDE the code. It is a formal ARGUMENT of the compiled function, so it is never
+// spliced into the source - `js/compile.ts` holds that invariant and its test does the asserting - and it
+// is per EXEC: a later call with no `literal` sees `undefined`, not the previous one's value. A body that
+// DECLARES `literal` itself (`const literal = ...`) is a PARSE error, reported before anything runs: that
+// is the one ergonomic cost of the name, and it is deliberate (a collision you can see beats one you
+// cannot), and it is what the tool description warns about.
 // Deliberately NO exports: this is a program, spawned by `repl.ts`. Importing it no longer RUNS it — the
 // loop below is under `import.meta.main` — but it still installs the repl's globals, so an importer
 // gets a polluted `globalThis` for nothing. (Before, the loop took `Deno.stdin` at module scope, and a
 // test that imported this file read and EXECUTED a repl's requests under `sh("deno task test")`.)
 
-async function exec(id: string, code: string): Promise<void> {
+async function exec(id: string, code: string, literal?: string): Promise<void> {
   // Construction is separated from the call so a PARSE failure is distinguishable from a
   // SyntaxError thrown at runtime (a JSON.parse of bad input is not the same bug at all).
-  let fn: () => Promise<unknown>;
+  let fn: (literal?: string) => Promise<unknown>;
   try {
-    fn = new AsyncFunction(code) as () => Promise<unknown>;
+    // The ONLY constructor call in this file, on purpose: `compile.ts` is where the payload is kept
+    // OUT of the source, and its test reads back what was compiled. `tests/repl_literal_test.ts`
+    // asserts this file constructs nothing itself.
+    fn = compileBody(code).run;
   } catch (e) {
     emit({ event: "result", id, error: syntaxReport(code, e) });
     return;
@@ -1940,7 +1950,8 @@ async function exec(id: string, code: string): Promise<void> {
     //
     // The body's return value IS the output. An async function auto-awaits a returned promise, so
     // `return workers.x.y()` resolves before this line completes — no promise detection anywhere.
-    const returned = await execScope.run(id, () => fn());
+    // THE PAYLOAD GOES IN AS AN ARGUMENT, here and nowhere else: one value, no escaping, byte-identical.
+    const returned = await execScope.run(id, () => fn(literal));
     try {
       parts = encode(returned);
     } catch (e) {
@@ -1988,6 +1999,9 @@ function onRequest(req: Record<string, unknown>): void {
       g.workers = buildWorkers(catalogue, stdinWorkers, serverStatus);
       break;
     case "exec":
+      // `literal` is the payload the harness carried beside the code. Anything that is not a string is
+      // treated as absent rather than stringified: a coerced payload would be a silent corruption, and
+      // the only sender is the harness's own `Repl.run`, which passes the tool argument through.
       // Deliberately NOT awaited: the loop must stay responsive while an exec runs, so `repl_stop`
       // and the next exec are never queued behind a slow body. Several may now be in flight at
       // once, which is why the `result` carries the id back — it says WHICH exec finished, and the
@@ -1995,7 +2009,11 @@ function onRequest(req: Record<string, unknown>): void {
       //
       // Note what this does NOT need protecting from: a body spinning in a synchronous loop cannot
       // be interleaved with anything, because it holds the event loop and no request is handled.
-      exec(String(req.id ?? ""), String(req.code ?? ""));
+      exec(
+        String(req.id ?? ""),
+        String(req.code ?? ""),
+        typeof req.literal === "string" ? req.literal : undefined,
+      );
       break;
     case "exit":
       Deno.exit(0);

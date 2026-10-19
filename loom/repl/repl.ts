@@ -991,6 +991,11 @@ export class Repl {
    * A promoted exec is **not killed** — it keeps running and its output arrives later as messages
    * (loom-design §5), so the caller gets `finished: false` and moves on. Only the agent kills, via
    * `close()`.
+   *
+   * `literal` is the text payload that is hard to write INSIDE a body — a file's contents, a brief, a
+   * commit message — and it rides the exec request as a string field, from the tool call to the child's
+   * formal parameter. Undefined when the call carried none, and per EXEC, like every other argument here:
+   * nothing of it is kept by the repl afterwards.
    */
   async run(
     code: string,
@@ -999,7 +1004,8 @@ export class Repl {
       wake,
       waitMs = REPL_WAIT_MS,
       maxWaitMs = REPL_MAX_WAIT_MS,
-    }: { wake: () => boolean; waitMs?: number; maxWaitMs?: number },
+      literal,
+    }: { wake: () => boolean; waitMs?: number; maxWaitMs?: number; literal?: string },
   ): Promise<ExecOutcome> {
     // No refusal. A concurrent exec is allowed: see `#outstanding`.
     this.#error = null;
@@ -1016,7 +1022,10 @@ export class Repl {
       // Paired with `#outstanding` and cleared wherever that is, so the two cannot disagree about
       // whether an exec is live — a stale entry here would report a finished exec as still running.
       this.#startedAt.set(id, Date.now());
-      this.#proc.send({ op: "exec", id, code });
+      // The payload travels BESIDE the code, as its own field of the request, and is bound in the child
+      // as a formal parameter of the compiled body — never written into the source. See
+      // `loom/repl/js/compile.ts` for the invariant and `tests/repl_literal_test.ts` for the guard.
+      this.#proc.send({ op: "exec", id, code, literal });
       // The wait is when to LOOK, not when to give up.
       //
       // It used to promote unconditionally: at 5s the tool call returned without its result, which

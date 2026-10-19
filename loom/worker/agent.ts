@@ -166,12 +166,24 @@ const NAME_ARG = z.string().optional().describe(
 export const NATIVE_ARGS = {
   repl_run: z.object({
     code: z.string().describe("JavaScript to run."),
+    // The name and the wording are Xiaohu's (2026-10-19): a STRING parameter, not a map, because a
+    // string's rendering is attested in both tool-call template families on this machine (a bare
+    // parameter in Claude's, a JSON string in Qwen's and Mistral's), and because the payload never
+    // has to be written as part of the JS literal that `code` IS - which is the measured failure.
+    // `literal` and not `env`/`text`/`payload` for TWO reasons, both in the card: it is rare as a
+    // local name (declaring it anyway is a PARSE error, so a common one would break ordinary
+    // bodies) and it does not collide with `Deno.env` or with the mounted `tools.payload`.
+    literal: z.string().optional().describe(
+      "The text payload difficult to write inside the code: it arrives as the string literal — bound to `literal`, byte-identical, never escaped and never parsed. Do NOT declare `literal` yourself in the body: a parameter cannot be redeclared, so that body fails to PARSE (loudly, in the same call, before anything runs). PER CALL, like every argument: `globalThis.x = literal` is how to keep it.",
+    ),
     name: NAME_ARG,
     create: z.boolean().optional().describe(
       `Start a NEW process under this name. Omit \`name\` and you get the '${DEFAULT_REPL}' repl, which is always there and never needs this — that is the normal way to run code. A NAME means you are asking for a SEPARATE namespace and you own its life: pass this to start it, and again after it was stopped or its process died, because in both cases the variables are gone.`,
     ),
   }).describe(
     `Run code in a persistent repl. Deno, and PLAIN JAVASCRIPT — TypeScript type syntax is a SyntaxError. Relative paths resolve against your workdir. To FIND something in code or a library, \`await search(pattern, { in, context })\` — a literal string across a tree, a folder or ONE FILE, an array of words, or a RegExp: every matching line with its number and the totals, and no shell to quote for. A pipe, git history, a repl log and another checkout belong to the SHELL. \`help(search)\` has it in full.
+
+A payload in TEXT that is awkward to write INSIDE \`code\` — a file's contents, a commit message, a brief, anything holding a backtick, \`\${...}\`, both kinds of quote or a lone backslash — goes in \`literal\`, and the body reads it as \`literal\`. As a TOOL ARGUMENT it never passes through a JavaScript string literal, which is where the measured payload failures are, and the body cannot tell the difference: the value arrives byte-identical.
 
 ASYNCHRONOUS: either the value is this call's result, or the code KEEPS GOING in the background and its value reaches you later as a \`[loom] repl:<name>\` message. Either way the value reaches you exactly once.
 
@@ -2236,7 +2248,7 @@ export class AgentWorker extends Worker {
 
   // What the agent is told about this tool is its `.describe()` in `NATIVE_ARGS`, not this comment.
   private async repl_run(
-    { code, name: named, create }: Args<"repl_run">,
+    { code, literal, name: named, create }: Args<"repl_run">,
     reply: Reply,
     // The exec id IS the tool call id — every call already carries one, so inventing a second
     // identifier for "which exec finished" would be a second source of truth.
@@ -2288,6 +2300,10 @@ export class AgentWorker extends Worker {
       // Both undefined unless a test set them, and then `Repl.run`'s own defaults apply.
       waitMs: this.#replWaitMs,
       maxWaitMs: this.#replMaxWaitMs,
+      // The payload, straight from the tool argument to the child's formal parameter: nothing here
+      // inspects, escapes or embeds it. Undefined when the call carried none (`JSON.stringify` drops
+      // the field, so a body without one gets no `literal` at all rather than an empty string).
+      literal,
     });
     // THE CHILD NEVER CAME UP (`Repl.neverCameUp`): it died before it connected to its channel, so it
     // read no init line and ran no line of agent code. That is the second silent hole - a compiled loom
