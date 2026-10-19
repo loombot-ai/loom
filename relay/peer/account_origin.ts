@@ -1,10 +1,13 @@
 // WHERE THE ACCOUNT SERVICE IS, AS THE PAGE'S OWN DOCUMENT SAYS IT.
 //
-// ONE FACT, THREE FACES, ONE MODULE. `tools/client_build.ts` WRITES the line into the document it builds,
-// the page READS it at boot (`documentAccountOrigin`), and a deployment that stands beside a different
-// account REWRITES it on the way out (`withAccountOrigin`). They live together so that the global's name,
-// the shape of the line and the rewrite cannot drift apart - which the previous shape got from an import
-// and this one gets from being the same file.
+// TWO FACES HERE, AND THE THIRD IS THE DEPLOYMENT'S. `tools/client_build.ts` WRITES the line into the
+// document it builds and the page READS it at boot (`documentAccountOrigin`); the deployment that stands
+// beside a different account REWRITES that line on the way out, and that rewrite is the EDGE's own
+// (`loom-hq` `apps/loom-relay/remote.ts` `withAccountOrigin`, called from its `index.ts` `clientPage`) -
+// not a function in this file. A copy lived here until 2026-10-19 (card t20261019-051604-1780) with no
+// caller in this tree, and the edge is deliberately the one file in its app that reads nothing out of
+// `loom`. What holds the two ends of the NAME together is the pair of tests that build the document from
+// this tree and grep the committed file for the line - not a module both sides import.
 //
 // WHY IT IS NOT A CONSTANT IN THE BUNDLE ANY MORE (2026-10-19, card t20261019-050119-d344). It used to be
 // `relay/peer/credential.ts`'s `ACCOUNT_ORIGIN`, compiled into the document's script as a string literal
@@ -39,27 +42,15 @@ export const ACCOUNT_ORIGIN_GLOBAL = "LOOM_ACCOUNT_ORIGIN";
 /**
  * THE ONE LINE A DOCUMENT NEEDS, as bytes: a classic script assigning the global.
  *
- * `JSON.stringify` AND NOT A BARE INTERPOLATION: what goes in is a JSON string literal, which is what
- * `withAccountOrigin` below looks for and replaces. An origin is never prose in a document, and a
- * deployment's own text can never become script - the quotes are the boundary, and the reader refuses
- * anything that is not a string.
+ * `JSON.stringify` AND NOT A BARE INTERPOLATION: what goes in is a JSON string literal, which is what the
+ * serving deployment's rewrite looks for and replaces (`loom-hq` `apps/loom-relay/remote.ts`). An origin is
+ * never prose in a document, and a deployment's own text can never become script - the quotes are the
+ * boundary, and the rewrite refuses a value that is not one.
  */
 export function accountOriginLine(origin: string): string {
   return "<script>globalThis." + ACCOUNT_ORIGIN_GLOBAL + "=" +
     JSON.stringify(origin) + "</script>";
 }
-
-/**
- * THE VALUE INSIDE THAT LINE, as the JSON string literal that follows the assignment. Anchored on the
- * assignment and NOT on the origin: the rewrite has to find this line in a document it did not build,
- * whose origin it does not know - and the line is what this module writes.
- *
- * A document could in principle carry the text `globalThis.LOOM_ACCOUNT_ORIGIN="..."` somewhere else - in
- * a comment, in a sentence about the line itself - and this reader would rewrite THAT. It is refused
- * rather than argued: `withAccountOrigin` refuses a document that carries the assignment more than once,
- * because then what it is looking at is not a slot.
- */
-const SLOT = /globalThis\.LOOM_ACCOUNT_ORIGIN=("(?:[^"\\]|\\.)*")/g;
 
 /**
  * WHERE THIS PAGE'S ACCOUNT IS, read from the document's own line - the one global the page needs that no
@@ -81,45 +72,4 @@ export function documentAccountOrigin(): string {
     );
   }
   return at;
-}
-
-/**
- * THE DOCUMENT WITH ITS ACCOUNT POINTED AT `configured` - or the document itself when there is nothing to
- * point it at.
- *
- * AN ORIGIN IS A DEPLOYMENT'S FACT AND THE DOCUMENT IS THE ONLY PART OF THE PAGE A DEPLOYMENT SERVES, so
- * this is the whole of what the relay's Worker does to the bytes on the way out. NO VARIABLE MEANS NO EDIT
- * AT ALL: the bytes come back untouched, which is what keeps the committed artifact and the document on
- * the wire the same file for the deployment that IS production.
- *
- * THE SAME ORIGIN IS ALSO NO EDIT: a deployment whose account is the one the document was built for is
- * already holding the right bytes, and returning them unchanged keeps "the file on disk is what a browser
- * gets" true for production in the strongest form - the string is never even rebuilt.
- *
- * A DOCUMENT WITH NO SLOT IS A REFUSAL AND NOT A NO-OP. This is called only by a deployment that HAS said
- * which account it stands beside; handing back a document that names another one would send this page's
- * tickets to an account the person is not using, and `index.ts` `clientPage` turns the throw into a 503
- * that says so.
- */
-export function withAccountOrigin(html: string, configured?: string): string {
-  const origin = (configured ?? "").trim().replace(/\/+$/, "");
-  if (origin === "") return html;
-  const slots = [...html.matchAll(SLOT)];
-  if (slots.length === 0) {
-    throw new Error(
-      "this document carries no account-origin slot: no `globalThis." + ACCOUNT_ORIGIN_GLOBAL +
-        '="..."` line, so it cannot be pointed at another account',
-    );
-  }
-  if (slots.length > 1) {
-    throw new Error(
-      "this document carries the account-origin line " + slots.length +
-        " times, so there is no one slot to fill",
-    );
-  }
-  const found = slots[0];
-  if (found[1] === JSON.stringify(origin)) return html;
-  const at = found.index ?? 0;
-  return html.slice(0, at + found[0].length - found[1].length) + JSON.stringify(origin) +
-    html.slice(at + found[0].length);
 }
