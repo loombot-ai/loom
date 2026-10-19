@@ -234,6 +234,10 @@ Deno.test("entries: a SKILL.md/MEMORY.md WITH front matter is an entry wherever 
 });
 
 // ── the query KIND decides the question, in BOTH halves (card t20261019-074316-e80c) ─────────────────────
+// The ARRAY direction is untouched: on the real library (470 entries) ["compaction","summary","library"],
+// ["flaky","timeout","test"] and ["entry","search","library"] come back BYTE-IDENTICAL before and after the
+// change — 170, 350 and 243 entries ranked, the same five shown in the same order (measured 2026-10-19 by
+// running the old and the new rankEntries against the same roots, card t20261019-074316-e80c).
 // A literal string is matched AS WRITTEN by the hit lines AND by the entry ranking; only an array of words is
 // tokenized. This is the case the card was opened by: a literal that finds nothing must not come back with
 // entries ranked on words the caller never typed.
@@ -292,6 +296,15 @@ Deno.test("entries are ranked from the query AS WRITTEN — a phrase that is in 
   assertEquals(miss.entries, undefined, "a literal answers the literal question, and it is absent");
   const arr = await inDir(d, (search) => search(["words", "such"], { in: ".loom/library" }));
   assertEquals(arr.entries!.map((e) => e.name), ["such-words"]);
+  // Smart case is the LINES' rule, and the entries keep it: a capital makes the literal
+  // case-SENSITIVE for the entry ranking too, so the same word with and without one scores differently
+  // (3 in the head + 1 in the body for "Such", against 3 + 3 for "such", whose needle also finds the
+  // name "such-words"). The set is the ordinary-looking half; the score is what says which question ran.
+  const capital = await inDir(d, (search) => search("Such", { in: ".loom/library" }));
+  assertEquals(capital.entries!.map((e) => e.name), ["such-words"]);
+  assertEquals(capital.entries![0].score, 4);
+  const lower = await inDir(d, (search) => search("such", { in: ".loom/library" }));
+  assertEquals(lower.entries![0].score, 12);
 });
 
 // `in` takes PATHS only (Xiaohu, 2026-09-29; tracking:search-verb, "Can the keyword go?"): this agent's library
