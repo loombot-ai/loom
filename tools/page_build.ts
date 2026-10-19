@@ -305,7 +305,12 @@ async function served(entry: string, devOnly: boolean): Promise<string> {
   return text;
 }
 
-async function minifyStyle(source: string): Promise<string> {
+/**
+ * THE ONE STYLE, MINIFIED, through the same minifier for both clients: the local build's pages call
+ * this and so does the RELAY CLIENT's document (`tools/client_build.ts`) - one answer to what the
+ * sheet is, and one place where a `</style` that survived the minifier is refused.
+ */
+export async function minifyStyle(source: string): Promise<string> {
   const out = await esbuild.transform(source, {
     loader: "css",
     minify: true,
