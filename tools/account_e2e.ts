@@ -33,7 +33,14 @@
  * it PRINTS THE LABEL above the key, so a refusal names the stack the value came from instead of leaving a
  * 401 on the screen for somebody to read as "the gate works". That rule is `tools/operator_probe.ts`'s (in
  * `apps/loom-account/tools/`), copied in shape on purpose: two instruments that disagree about what a refusal
- * means are worse than one. FIVE ANSWERS, AND ONLY TWO OF THEM ARE ABOUT THE WHOLE DOOR:
+ * means are worse than one.
+ *
+ * THE LABEL IS READ AS THE STORE WRITES IT: the comment lines directly above the key, stopping at a bare
+ * `#`, which is how that file separates one key's label from the block above it (without that stop the
+ * FIRST key's label is the file's whole preamble). That is the one place this rig's reader is narrower than
+ * the probe's; the five answers below are identical, and those are what the two instruments must agree about.
+ *
+ * FIVE ANSWERS, AND ONLY TWO OF THEM ARE ABOUT THE WHOLE DOOR:
  *
  *     200                    the deployment compares this value equal: this run is past the door
  *     405                    the path IS in the table and not for this METHOD (the router's own sentence)
@@ -153,7 +160,12 @@ async function keyFromStore(key: string): Promise<Stored | null> {
   const at = lines.findIndex((line) => line.startsWith(key + "="));
   if (at < 0) return null;
   const label: string[] = [];
-  for (let i = at - 1; i >= 0 && lines[i].startsWith("#"); i--) {
+  for (let i = at - 1; i >= 0; i--) {
+    // A BARE "#" IS THE STORE'S OWN PARAGRAPH BREAK, and this stops there: the file is one comment block
+    // above its FIRST key, so walking to the top of it prints the file's preamble as that key's label.
+    // The probe walks the whole way up; this is the ONE place the two readers differ, and it does not
+    // change the five answers below - which is the thing that must not differ.
+    if (!lines[i].startsWith("#") || /^#[ \t]*$/.test(lines[i])) break;
     label.unshift(lines[i].replace(/^#\s?/, ""));
   }
   return {
