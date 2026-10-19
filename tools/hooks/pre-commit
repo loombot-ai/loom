@@ -9,6 +9,13 @@
 # reaches into a sibling checkout is a gate that breaks for anyone who cloned only one repo, and whose verdict
 # then depends on a directory nobody committed.
 #
+# AND ONE STEP LIVES IN `loom` ONLY, AS OF 2026-10-19 (card t20261019-121452-8e5a): the ENTRY-FILE GATE below
+# runs `tools/entry_front_matter.ts` over the staged `SKILL.md`/`MEMORY.md`/`AGENT.md` files BEFORE the fmt
+# apply, and REFUSES rather than applying. `loom-hq` has no library tree, so the step is INERT there and
+# porting it costs nothing - but until it is ported `cmp` will say the two files differ, and this paragraph is
+# what says why. Same shape as the `*/assets/*` carve-out: the difference is a directory the other repo does
+# not have, not a second opinion about the same file.
+#
 # WHAT THE TWO REPOS MAY STILL DIFFER IN, AND WHERE. The formatter's width, the directories it excludes, and
 # the test suite are each repo's own business: they live in ITS deno.json and nowhere else. This hook reads no
 # config of its own - deno resolves the config from the paths it is handed - so there is nothing here to
@@ -132,6 +139,54 @@ if [ "$fmt_n" -eq 0 ] && [ "$lint_n" -eq 0 ]; then
   exit 0
 fi
 
+
+# THE ENTRY-FILE GATE, AND IT RUNS BEFORE THE APPLY, BECAUSE AFTER THE APPLY THERE IS NOTHING LEFT TO SEE
+# (card t20261019-121452-8e5a, measured 2026-10-19, in the order it happens):
+#
+#   - a `description` holding a bare `: ` is NOT YAML, so the `deno fmt` a few lines below INDENTS every key
+#     under that description;
+#   - the front-matter reader then answers through its salvage path, which SKIPS indented lines, so `as_of`
+#     and every key after it are GONE from the read - with no error anywhere;
+#   - and `deno fmt --check` prints `Checked 1 file` from there, so this hook's own step, the pre-push gate
+#     and every other reading in the tree are GREEN on the damaged file.
+#
+# This hook APPLIES fmt, which is what makes it the last moment a writer can be told: the one red reading
+# (`Found 1 not formatted file`, on the bytes as written) is gone the instant fmt has run, and the writer
+# never sees it. Hence a CHECK here, and a REFUSAL - a front-matter field leaving a file in silence is a
+# decision, not a formatting nit, which is the same line this hook draws between fmt and lint.
+#
+# WHAT IT RUNS ON IS WHAT fmt WOULD REWRITE: the working-tree bytes of the staged entry files, not the staged
+# blobs. `tools/entry_front_matter.ts` is the one implementation, and `frontMatterProblems` in
+# `loom/library.ts` is the one predicate - `tests/library_front_matter_guard_test.ts` reads the same thing in
+# the suite.
+#
+# INERT IN A REPO WITH NO LIBRARY TREE (loom-hq), like the assembled-assets carve-out above: with no staged
+# .../SKILL.md, .../MEMORY.md or .../AGENT.md there is nothing to run and nothing is spent.
+: >"$tmp/entries"
+while IFS= read -r f; do
+  [ -n "$f" ] || continue
+  [ -f "$f" ] || continue
+  case "$f" in
+    */SKILL.md | */MEMORY.md | */AGENT.md) printf '%s\000' "$f" >>"$tmp/entries" ;;
+  esac
+done <"$tmp/staged"
+entry_n=$(tr '\000' '\n' <"$tmp/entries" | wc -l | tr -d ' ')
+
+if [ "$entry_n" -gt 0 ]; then
+  if ! out=$(xargs -0 deno run -A tools/entry_front_matter.ts <"$tmp/entries" 2>&1); then
+    printf '%s\n' "$out"
+    echo ""
+    echo "$repo pre-commit: commit REFUSED, and deno fmt was NOT applied first."
+    echo "  One of the $entry_n staged entry file(s) above is not valid YAML, or has lost a field its own front"
+    echo "  matter declares. A bare ': ' inside a value is the cause, and a description is where it happens:"
+    echo "  QUOTE the value - 'deno run -A tools/entry_front_matter.ts --fix <file>' does it and verifies that"
+    echo "  every field reads back the same - then stage the file and commit again."
+    echo "  (Not applied first on purpose: deno fmt INDENTS the keys under a description like that, and the"
+    echo "  front-matter reader then drops every key it indented, as_of first, in silence.)"
+    exit 1
+  fi
+fi
+
 status=0
 
 if [ "$fmt_n" -gt 0 ]; then
@@ -189,4 +244,7 @@ if [ "$status" -ne 0 ]; then
 fi
 
 echo "$repo pre-commit: ok - deno fmt on $fmt_n and deno lint on $lint_n staged file(s) (a rewrite would have been re-staged and named above)"
+if [ "$entry_n" -gt 0 ]; then
+  echo "$repo pre-commit: front matter intact for the $entry_n staged entry file(s) (tools/entry_front_matter.ts)"
+fi
 exit 0
