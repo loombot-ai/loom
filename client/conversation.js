@@ -1316,12 +1316,100 @@ try {
   }
 } catch { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
 drawChips();
+/**
+ * **A FIRST MESSAGE ON THE NEW-SESSION PAGE IS A REQUEST, NOT A FRAME -- AND UNTIL 2026-10-19 IT WAS A FRAME.**
+ *
+ * A page with no session in it is what the RELAY CLIENT serves at /client/ and at its own root (the edge
+ * 307s / to /client/), so `HERE` is "new" and the socket this page holds is the edge's CLIENT socket, not
+ * a conversation's. Measured in a real browser on the deployed client: the box was CLEARED, the frame left
+ * on an open socket, and nothing came back -- no session in loomd's scope, no row in the sidebar, no error
+ * and no navigation. The words were gone and nothing on the screen disagreed.
+ *
+ * WHO DROPS IT, exactly: the frame goes out through `wsSend` (below) and arrives at `loomd/routes.ts`
+ * `CLIENT_WS`, whose handler is `socket.onmessage = () => {}` -- that socket takes no message at all by
+ * design ("a client's ACTIONS are requests with an answer, carried as streams"), so it is ignored rather
+ * than parsed, and nothing is sent back to say so.
+ *
+ * SO THE FIRST MESSAGE IS THE PICKER PAGE'S OWN REQUEST (`pages/home.js` `startSession`), which is the
+ * route that creates the session and hands it the text. It goes through `authedFetch`, so on the machine
+ * it is a same-origin fetch and through the edge it is a stream down the tunnel -- the transport the
+ * panel's own GET /apis/sessions already uses there. The move afterwards is `platform.sessionAddress`,
+ * which is /a/<id> on the machine and /s/<id> at the edge.
+ *
+ * AND THE FAILURE IS SAID OUT LOUD WHICHEVER WAY IT GOES: the box is not cleared until the session exists,
+ * so a refusal, a 500, a link that is not up or a machine that cannot be reached leaves the words where
+ * they are and puts the reason under the composer. Not clearing the box is what makes a lost message
+ * impossible to miss -- a silent loss is the shape this replaces.
+ */
+var starting = false;
+async function startSession(text) {
+  // ENTER TWICE IS ONE SESSION: the guard is set before the request and cleared on every way out.
+  if (starting) return;
+  if (chips.length) {
+    // THE ROUTE TAKES WORDS AND NOTHING ELSE (`POST /apis/sessions`), and a chip is bytes the machine
+    // already holds for THIS run -- of which there is none yet. Said, not dropped.
+    return say("a new session starts with words: remove the file and send again");
+  }
+  starting = true;
+  // SOMETHING ON SCREEN AT THE PRESS: a link that is not up yet answers nothing at all, and a key that
+  // produces no visible change is what the silent loss looked like from the outside.
+  say("starting a session...");
+  var res;
+  try {
+    res = await authedFetch("/apis/sessions", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: text }),
+    });
+  } catch (e) {
+    starting = false;
+    say("could not start a session: " + (e && e.message ? e.message : e));
+    return;
+  }
+  // A 401 THAT COULD NOT BE RENEWED. `null` means the page is leaving for the door (`authedFetch`) -- on
+  // the machine there is one and this message goes with it, and at the edge there is no door to leave by
+  // (`platform.doorUrl` is null), which is the one case with nothing else to say.
+  if (res === null) {
+    starting = false;
+    say(
+      platform.doorUrl() === null
+        ? "this page has lost its link to the machine: open your loom link again"
+        : "",
+    );
+    return;
+  }
+  var r = null;
+  try {
+    r = await res.json();
+  } catch { /* not JSON: the reason below is then the status alone */ }
+  if (!r || r.ok !== true || typeof r.id !== "string") {
+    starting = false;
+    // THE SERVER'S OWN SENTENCE WHEN THERE IS ONE: it says why a session could not start (no model, a
+    // refused first request), and the status is a poor second best.
+    say((r && r.reason) || ("that did not start a session (HTTP " + res.status + ")"));
+    inp.focus();
+    return;
+  }
+  // THE SESSION EXISTS AND ITS CONVERSATION IS ALREADY RUNNING -- the server handed it the text before it
+  // answered -- so this is a move to look at it. The draft goes with the words, for the reason
+  // `pages/home.js` states: a message that is on its way must not be restored as still unsent.
+  inp.value = "";
+  chips = [];
+  saveChips();
+  drawChips();
+  saveDraft();
+  autoGrow();
+  say("");
+  location.href = platform.sessionAddress(r.id);
+}
 function send() {
   const text = inp.value.trim();
   // An image with no words is a message too (paste a screenshot, press Enter): the input message then
   // carries its blocks alone -- no empty text part (render() in agent.ts).
   if (!text && !chips.length) return;
   if (uploading) return say("still uploading a paste -- send again in a moment");
+  // NO SESSION YET: there is nothing for a `send` frame to reach (the argument is at `startSession`).
+  if (HERE === "new") return startSession(text);
   const frame = { type: "send", text };
   if (chips.length) {
     frame.uploads = chips.map(function (c) {
