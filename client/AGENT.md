@@ -1,6 +1,6 @@
 ---
 name: client
-description: Read before changing anything under client/ - loom's browser code, ONE source built TWICE (the LOCAL CLIENT loomd serves, the RELAY CLIENT the relay serves), and the seam between them is where every client bug of 2026-10-14..19 was found. Carries the four facts that have each cost a bug - a switch is a DOCUMENT NAVIGATION, the empty sidebar after one is loomd's boot line, /settings is root-absolute and the relay does not serve it, and katex is not in the relay bundle - and what to run before calling a change here done.
+description: Read before changing anything under client/ - loom's browser code, ONE source built TWICE (the LOCAL CLIENT loomd serves, the RELAY CLIENT the relay serves), and the seam between them is where every client bug of 2026-10-14..19 was found. Carries the four facts that have each cost a bug - a switch is a DOCUMENT NAVIGATION, the empty sidebar after one is loomd's boot line, the model control's settings view DIFFERS by home (a page locally, the client's own view on the relay, gated by LOOM_SETTINGS_VIEW), and katex travels as a hashed file the edge serves - and what to run before calling a change here done.
 as_of: 2026-10-19
 ---
 
@@ -57,19 +57,40 @@ throughout. Do not read that as "the poll is slow": the poll is the first paint 
 
 ## The seam's live differences - each one is a bug waiting for its next reader
 
-1. **`/settings` IS ROOT-ABSOLUTE AND THE RELAY DOES NOT SERVE IT.** `shared/web_page_html.ts:87,90` draws
-   `#provhere`/`#provbtn` as `<a href="/settings">`; on the relay's origin the root belongs to the relay,
-   which routes by device id and answers `this relay routes by device id and this URL names none` (404,
-   measured 2026-10-19). Session rows do NOT have this problem, because they go through
-   `platform.sessionAddress` - one control left behind by the same change. **UNDECIDED - card c662.**
-2. **KATEX IS NOT IN THE RELAY BUNDLE.** `client/katex.js` is `typeof katex === "undefined" ? null : katex`,
-   and nothing in the relay's document declares it: the LOCAL document loads the vendored library as its own
-   file (`loomd/web_katex_js.ts`, the `libs.katex` entry of the artifact) and the relay's loads nothing. So
-   markdown renders and `$\frac{a}{b}$` prints as its own LaTeX. **IN FLIGHT - card ef88.**
-3. **THE SESSION PAGE IS SERVED AT EVERY ADDRESS.** `/` 307s to `/client/`, and `/client/`, `/s/<id>` and
-   `/s/<id>/` are the SAME BYTES from the same function - measured against production 2026-10-19:
-   261,682 bytes, sha256 `de4dc75b54e938555e5a8ae0755e75e5ee9aee4245114571a5e00bc1f7189095`. There is no
-   picker page on the edge, which is why a session has to start from the composer there.
+1. **THE MODEL CONTROL OPENS A SETTINGS VIEW THAT DIFFERS BY HOME - and that is the decision, not a bug.**
+   It was ONE anchor to `/settings` for both builds, and on the relay's origin the root belongs to the
+   relay: the press navigated the whole browser to a 404 whose body (`this relay routes by device id and
+   this URL names none`) REPLACED the client - measured on production 2026-10-19, card c662. Xiaohu's
+   decision the same day (那个 model 控件打开客户端自己的设置视图,由这些端点喂):
+   - **LOCAL** - a PAGE loomd serves (`/settings`, `/settings/models`, `/settings/devices`), and the door
+     is a plain `<a href="/settings">` to it. Unchanged, and still where DEVICES are managed.
+   - **RELAY** - the CLIENT'S OWN VIEW: `#settingsview`, carried by the ONE document the edge serves
+     (`shared/settings_view.ts`, inserted by `tools/client_build.ts`), opened by the same control as an
+     in-page `#settings` fragment. Fed by the routes this client already calls in both builds (GET
+     `/apis/provider`, `/apis/provider/default|delete|verify`), which ride the tunnel here. The model
+     section's code binds by id and never asks which page it is on, so there is ONE copy of it.
+   **`LOOM_SETTINGS_VIEW` is the gate** (a BUILD-TIME constant, like `LOOM_CAPS_DEVICES`): false is the
+   local build, where the whole view - markup and code - is absent from the bytes, and true is the relay's.
+   **THE RELAY CLIENT CANNOT KICK A PAIRED DEVICE**, and it is impossible rather than permitted: the view
+   carries the model section only, `LOOM_CAPS_DEVICES` folds the device code out, and no `/apis/devices`
+   call is in its document or its bundle (`tests/client_build_test.ts` pins both).
+   **`/settings` ON THE EDGE IS STILL A 404**, deliberately: the URL rule routes by device id, and the
+   client no longer needs a page there. `tests/relay_settings_view_test.ts` is the rig; the deployed
+   measurement and screenshots are in `relay-client-settings-view` in the library.
+2. **KATEX IS NAMED BESIDE THE RELAY'S DOCUMENT AND SERVED BY THE EDGE (ef88, fixed 2026-10-19).** It used
+   to be in NEITHER the document nor the bundle: `client/katex.js` is
+   `typeof katex === "undefined" ? null : katex`, the local document loads the vendored library as its own
+   file (`loomd/web_katex_js.ts`, the artifact's `libs.katex`) and the relay's declared nothing - so every
+   formula arrived as its own LaTeX source. The relay build now writes
+   `katex.<hash of its bytes>.js` beside the document (`tools/client_build.ts` `remoteLib`) and the edge
+   answers that path (`CLIENT_LIB_PATH`); the document stays `no-cache` and the hashed file is
+   `immutable`. Both homes' bytes are the SAME bytes, through one hash function.
+3. **THE SESSION PAGE IS SERVED AT EVERY ADDRESS, AND IT IS THE ONLY DOCUMENT.** `/` 307s to `/client/`,
+   and `/client/`, `/s/<id>` and `/s/<id>/` are the SAME BYTES from the same function - measured against
+   production 2026-10-19, after c662's deploy: **267,700 bytes, sha256
+   `abdb81c57ca9982383b7708ed46787d5b83723812acedc6397eda247c12ec9ab`**, byte-identical to the committed
+   `apps/loom-relay/assets/client/index.html`, and it now CARRIES the settings view as well as the panel.
+   There is no picker page on the edge, which is why a session has to start from the composer there.
 
 ## In flight tonight - cards, not facts (a fact written while it moves is a fact deleted tomorrow)
 
@@ -77,8 +98,8 @@ throughout. Do not read that as "the poll is slow": the poll is the first paint 
   `/apis/sessions` through `authedFetch` and moves to `platform.sessionAddress(id)`
   (`conversation.js` `startSession`), and the box is NOT cleared until the session exists. Every failure -
   a refusal, a 500, a chip that will not upload, a link that is not up - says so under the composer.
-- **`ef88`** the mathematics (above). **`c662`** the model button (above). **`d344`** hashed assets and the
-  origin out of the bundle (above).
+- **`ef88`** the mathematics and **`c662`** the model button are both LANDED and verified on production
+  (above). **`d344`** hashed assets and the origin out of the bundle is the one left.
 
 ## Before you call a change here done
 
