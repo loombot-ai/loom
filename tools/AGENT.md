@@ -23,7 +23,7 @@ through**.
     test:changed   tools/test_changed.ts        audit:lists   tools/list_audit.ts
     paths:prose    tools/prose_paths.ts         disk          tools/disk_gate.ts
     library:plan|tree|inventory                 traces:audit|segments|upload   tools/trace_*.ts
-    census:repl-payloads                        pages:build   tools/page_build.ts
+    census:repl-payloads  census:state-lines     pages:build   tools/page_build.ts
     package        tools/package.ts             release:r2    tools/release_r2.ts
     smoke, latency (tools/turn_latency.ts), hooks:install
 
@@ -157,3 +157,21 @@ before quoting a run as evidence.
 - `loom-test-lanes`, `loom-suite-slow-tail`, `agents-run-fast-not-the-gate` quote `deno task check` without
   the `check_tree.ts` step added 2026-10-19.
 - `phone-page-on-the-account-origin`: `tools/page_build.ts` no longer builds `relay/worker/remote_assets.json`.
+
+## `census:state-lines` - a state line against the folder it sits in (2026-10-20)
+
+    deno task census:state-lines -- /Users/xxie/Workspace/loombot-ai/loom-hq
+
+A REPORT, not a gate, for the same measured reason as `paths:prose`: an entry under `merged/` KEEPS its
+pre-merge record ("Was: open, small"), so most of what a guard would fail on must stay. Built for card
+t20261020-033331-46a8, whose first deliverable was a NUMBER rather than a fix. Measured over loom-hq's
+427 markdown files: **125 carry a state line** (98 heading-form, 27 plain-line, no overlap); of the 98
+heading-form, 95 sit in a folder named `open`/`merged`/`deferred` and **THREE contradict it** -
+`features/open/dev-only-remote-restart.md` (BUILT and shipped, "nothing outstanding") and
+`bugs/merged/compaction-durable-half-eats-the-ttl.md` (OPEN, under a FIXED banner). Two more rows are
+`findings/` files with a live OPEN - a folder `docs/tracking/README.md` never mentions - and one is
+`features/open/team-libraries.md`, whose `NOT A PRODUCT` has no folder named for it. LOOM-HQ IS NOT IN
+THIS REPO and nothing about it is committed here (a snapshot of a tree outside this repo is a fossil):
+the numbers live in this paragraph and in the card, and
+`~/.loom/library/loom-hq-tracking-state-vs-folder` carries what loom-hq's own guard already checks and
+the three ways it is blind.
