@@ -2753,11 +2753,20 @@ provLoad();
 // own at the bottom, reading the element rather than a shared name, for the same reason.
 if (LOOM_SETTINGS_VIEW) {
   const settingsViewEl = document.getElementById("settingsview");
-  // WHETHER THIS PAGE IS ON THE FRAGMENT. The path is NOT looked at: this document is one file served at
-  // `/client/` and at `/s/<id>`, and neither is a settings address - the view is a place ON a page here,
-  // which is the whole difference from the home that serves a settings page.
+  // WHETHER THIS PAGE IS ON THE SETTINGS PLACE, WHICH THIS HOME NOW SPELLS TWICE (card t20261020-020225-e8ee).
+  //
+  // THE FRAGMENT IS A PRESS: the door is an anchor to `#settings`, so a press is an in-page move with no
+  // handler of ours, and Back, a reload and the `close` control all mean what they say.
+  //
+  // THE PATH IS AN ARRIVAL, and it exists because THE RELAY SERVES THIS DOCUMENT AT `/settings` - the address
+  // the markup's own `href` names (`apps/loom-relay/routing.ts` `SETTINGS_PATH`). A person who pasted,
+  // bookmarked or was sent that address must land on the SETTINGS PAGE rather than on the app with the
+  // settings shut, because a place that opens nothing is the one way this address could be worse than the 404
+  // it replaced. THE PREFIX IS LOOMD'S OWN RULE (`provOnSettings` reads the same three characters), so the two
+  // homes agree about what the address means.
   function settingsWanted() {
-    return location.hash === "#settings";
+    if (location.hash === "#settings") return true;
+    return pagePath(location.pathname).indexOf("/settings") === 0;
   }
   function settingsShut() {
     if (settingsViewEl) settingsViewEl.className = "viewscrim shut";
@@ -2777,6 +2786,13 @@ if (LOOM_SETTINGS_VIEW) {
   // THE ADDRESS IS THE STATE, so closing is a move back to no fragment - and that leaves the browser's own
   // Back to reopen the view, which is the symmetry a fragment buys and a class cannot.
   function settingsViewClose() {
+    // ON THE SETTINGS ADDRESS THE ADDRESS IS THE STATE, so there is no fragment to drop: the way out is the
+    // app's own address, which is this same document (one asset, read at two addresses) and a move the browser
+    // makes. A `close` that only shut the card would leave a settings address showing the app.
+    if (pagePath(location.pathname).indexOf("/settings") === 0) {
+      location.href = deviceMount() + "/client/";
+      return;
+    }
     if (settingsWanted()) location.hash = "";
     else settingsShut();
   }
@@ -2785,11 +2801,55 @@ if (LOOM_SETTINGS_VIEW) {
     else settingsShut();
   }
   addEventListener("hashchange", settingsFromAddress);
-  // THE DOOR'S ADDRESS, SET ONCE: this build has no /settings to walk to, so the same anchor points at
-  // this document's own view. THE LABEL AND THE TITLE STAY `drawProvider`'s BUSINESS - it writes them on
-  // every answer, by id, and the element is still the one the markup drew.
+  // THE DOOR'S ADDRESS, SET ONCE: a press stays on this page and opens the view over it, which is what this
+  // home's door has done since c662 and what the address `/settings` above is for separately (a pasted link,
+  // a bookmark, a reload). THE LABEL AND THE TITLE STAY `drawProvider`'s BUSINESS - it writes them on every
+  // answer, by id, and the element is still the one the markup drew.
   const settingsDoor = document.getElementById("provbtn");
   if (settingsDoor) settingsDoor.setAttribute("href", "#settings");
+  // **AND NOTHING IS SAID HERE ABOUT A MACHINE THIS PAGE HAS NOT HEARD FROM** (card t20261020-020225-e8ee).
+  //
+  // Every sentence in the model section is a fact about the MACHINE - which models it has, which one is in use
+  // - and THIS HOME IS STATELESS: the relay holds no model list, and a list IT put into these bytes would be
+  // one it invented, which is worse than the 404 the address replaced. So the list is read from the machine
+  // over the tunnel (`provLoad` -> `provRefresh` -> `GET /apis/provider`, the route this section already
+  // speaks), and until an answer arrives the slot holds the markup's own sentence - LOOMD's, where the server
+  // wrote it FROM the state it embedded ("No model is configured yet - choose a protocol and a model below,
+  // then Save"), and on THIS home a CLAIM: a machine that has a model and is merely away would be described as
+  // a machine with none. The label beside the door has the same problem in three words ('add model').
+  //
+  // SO THE SLOT SAYS WHAT THIS PAGE KNOWS UNTIL THEN, and says why when there is not going to be an answer,
+  // in the link's own words (`announce`, `client/platform.relay.js`: 'this link has no session...', 'the link
+  // to that machine dropped'). Nothing in either sentence is a claim about what the machine has.
+  //
+  // IT IS NOT A TIMER, AND IT ASKS NOTHING TWICE: this runs once at load, `whenCarried` fires on the LINK
+  // rather than on a clock, and the answer's own draw overwrites both places (`drawProvider` writes
+  // `#provempty` and the label). The one thing that asks again is OPENING THE VIEW, which is a press. What is
+  // being avoided is card a6d0's shape: a form nobody looks at twice must not cost a Worker invocation an
+  // hour, let alone a poll.
+  if (!provState) {
+    provNote(
+      "provempty",
+      "the model list lives on your machine, not on this relay: this page reads it from the machine " +
+        "while the link is up",
+      false,
+    );
+    if (settingsDoor) settingsDoor.textContent = "model: not read";
+  }
+  whenCarried(function (what) {
+    // THE ANSWER WINS, ALWAYS: it is drawn by `drawProvider`, and a redraw of these words over it would be
+    // this block arguing with the machine.
+    if (provState) return;
+    if (what && what.ok === false) {
+      provNote(
+        "provempty",
+        "the model list lives on your machine, not on this relay, and the link to the machine is not " +
+          "up" + (typeof what.why === "string" ? ": " + what.why : ""),
+        false,
+      );
+    }
+    if (settingsDoor) settingsDoor.textContent = "model: not read";
+  });
   const settingsCloseBtn = document.getElementById("viewclose");
   if (settingsCloseBtn) {
     keepFocus(settingsCloseBtn);
