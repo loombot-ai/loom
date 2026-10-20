@@ -249,6 +249,86 @@ Deno.test("loomd: a machine that STARTS with an expired lease renews one and dia
   }
 });
 
+Deno.test("loomd: a machine that STARTS with an expired lease and an UNREACHABLE account keeps the retry", async () => {
+  // **FINDING 1 OF THE REVIEW CARD (t20261020-0844), WHICH IS THE BRANCH THE TEST ABOVE DOES NOT REACH.** That
+  // one hands the link a renewal that SUCCEEDS on the first ask, which is why it looked fixed: here the account
+  // is away instead, and THAT branch used to `return null` - with the timer that drives every ask created sixty
+  // lines below the return, so the machine got no link, NO TIMER, and nothing that would ever ask again for the
+  // life of the process. The comment there claimed the opposite. What this test moves is time and the account's
+  // availability, and nothing else: no restart, no panel sign-in, no clock waited on.
+  const key = await newLeaseKey();
+  const dead = await wireFor(key.jwk, 1_000);
+  const fresh = await wireFor(key.jwk, 1_000_000);
+  let at = 5_000; // past the dead wire's expiry: as this machine stands, the relay would refuse it
+  const transport = new FakeTransport();
+  const logs: string[] = [];
+  let asks = 0;
+  const handle = await startRelay({
+    config: CONFIG,
+    port: 7782,
+    transport,
+    log: (line) => logs.push(line),
+    tickMs: 60_000,
+    now: () => at,
+    lease: dead,
+    renew: () => {
+      asks++;
+      // THE ACCOUNT IS AWAY FOR THE FIRST TWO ASKS, and then it answers - which is the whole of what a person
+      // fixes when they bring a service back, and what used to require restarting loomd.
+      return Promise.resolve(
+        asks <= 2
+          ? { lease: null, said: "the account service is unreachable" }
+          : { lease: fresh, said: "renewed" },
+      );
+    },
+  });
+  try {
+    assert(
+      handle !== null,
+      "a machine whose FIRST ask could not get a lease must still have a link: " + logs.join(" / "),
+    );
+    assertEquals(asks, 1, "the ask is made before the read that decides whether to dial");
+    assertEquals(transport.dials.length, 0, "and NOTHING dials without a wire");
+    assert(
+      logs.some((line) => line.includes("expired or names another device")),
+      "with the sentence that says why: " + logs.join(" / "),
+    );
+    // ONE ASK A MINUTE AND NOT ONE A TICK: the tick runs a second at a time and a machine with no subscription
+    // must not be turned into a request a second (`LEASE_ASK_RETRY_MS`).
+    at += 10_000;
+    handle.tick();
+    await settle();
+    assertEquals(asks, 1, "a tick inside the interval asks nothing: " + logs.join(" / "));
+    // AND THE ACCOUNT ANSWERS LATER. The tick is the ONLY occasion there is, and it is enough.
+    at += LEASE_ASK_RETRY_MS;
+    handle.tick();
+    await settle();
+    assertEquals(
+      asks,
+      2,
+      "the ask is made again when the account might have one: " + logs.join(" / "),
+    );
+    assertEquals(transport.dials.length, 0, "and a second failure is still no wire and no dial");
+    at += LEASE_ASK_RETRY_MS;
+    handle.tick();
+    await settle();
+    assertEquals(asks, 3, "and again, at the interval: " + logs.join(" / "));
+    assertEquals(
+      transport.dials.length,
+      1,
+      "the wire landed, so the machine dialled: " + logs.join(" / "),
+    );
+    assertEquals(
+      transport.protocols[0]?.[2],
+      fresh,
+      "with the wire the ask produced, not the dead one it booted with",
+    );
+    assert(logs.includes("renewed"), "and the renewal was said out loud: " + logs.join(" / "));
+  } finally {
+    handle?.stop();
+  }
+});
+
 Deno.test("loomd: a lease that runs out while the machine is UP is renewed on the tick, and the redial carries it", async () => {
   // **THE 24-HOUR FAILURE ITSELF**, with the clock moved by hand. The wire dies while the link is up; the
   // socket drops - a network, a relay deploy, the relay evicting this device's second socket, all of which the
@@ -704,13 +784,22 @@ Deno.test("loomd: a lease on file is offered beside the token, and one that ran 
       // device's, and junk are one answer, and the log carries the sentence that explains it. The clock is
       // the REAL one here: with `now: () => 0` an expired lease reads as live, which is exactly how this
       // test used to expect a link the new rule forbids.
+      //
+      // **THE LINK ITSELF IS EXPECTED SINCE 2026-10-20, AND THIS ASSERTION IS THE ONE FINDING 1 MOVED**
+      // (card t20261020-0844). "No dial" was spelled `handle === null`, and null also threw away the timer -
+      // so this file's own reproduction of that bug was green while a machine in this state could never ask
+      // for a lease again. What "no dial" means is the two assertions below: nothing was dialled, and the
+      // link has never left `idle` (which is what `serve.ts` reads to say "remote access is off").
       assert(
-        handle === null,
-        what + ": NOTHING may be dialled with a lease this machine cannot use",
+        handle !== null,
+        what + ": the link exists, because the ask for a lease has to stay reachable",
       );
       assertEquals(transport.dials, [], what + ": and no socket was opened");
+      assertEquals(handle.client.state, "idle", what + ": and it has never dialled");
+      handle.stop();
       continue;
     }
+
     assert(handle !== null, what + ": the link started (this URL names this device)");
     const offered = transport.protocols[0] ?? [];
     assertEquals(

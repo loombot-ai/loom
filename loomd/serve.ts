@@ -841,8 +841,10 @@ export async function main(argv: string[]): Promise<number> {
         stamp: { name: VIA_RELAY_HEADER, value: tunnelMark },
         log: (line) => console.error("[loomd] relay: " + line),
       }) ?? undefined;
-      // A relay that refused to start has said why, in its own line; this one is for the one that did.
-      if (relay !== undefined) {
+      // A relay that refused to start has said why, in its own line; this one is for the one that did. A link
+      // with no wire is NOT dialing (finding 1 of card t20261020-0844): it is up and asking, and it has already
+      // said which lease is missing - a line promising a dial here would be the same lie the old comment told.
+      if (relay !== undefined && relay.client.state !== "idle") {
         console.error("[loomd] relay: dialing out (the address is in " + relayPathOf(scope) + ")");
       }
     } catch (e) {
@@ -857,15 +859,24 @@ export async function main(argv: string[]): Promise<number> {
    * `isOn` is what the panel states, `start` is what a sign-in does, `stop` is what a sign-out does and what
    * the one teardown below does.
    *
-   * `start` IS IDEMPOTENT: a link that is already up is left alone, so a second sign-in cannot stack a second
-   * dialer, and a failure at boot (a relay that refused) is not remembered here - the next sign-in tries again,
-   * which is exactly what a person pressing Sign in after fixing their config means.
+   * **A LINK WITH NO WIRE IS NOT "ON"** (2026-10-20, finding 1 of card t20261020-0844). Since that fix a
+   * machine with no usable lease gets a LINK - it asks for one again on its own tick - so `relay !== undefined`
+   * stopped being the question the panel is asking. `client.state` is `idle` exactly while a link has never
+   * dialled, which is the machine with no wire, and "remote access is off" is what that means to a reader
+   * (`routes.ts` `relayOn`, `shared/account_line.ts`). Every other state has a dial out or a socket behind it.
+   *
+   * `start` IS IDEMPOTENT FOR A LINK THAT IS UP: a second sign-in cannot stack a second dialer, and a failure
+   * at boot (a relay that refused) is not remembered here - the next sign-in tries again, which is exactly what
+   * a person pressing Sign in after fixing their config means. A link that has NEVER DIALLED is replaced
+   * instead, because this call is what reads the lease again and the link it replaces owns a timer.
    */
   const relayBox: RelayBox = {
-    isOn: () => relay !== undefined,
+    isOn: () => relay !== undefined && relay.client.state !== "idle",
     tunnelMark,
     start: async () => {
-      if (relay !== undefined) return;
+      if (relay !== undefined && relay.client.state !== "idle") return;
+      relay?.stop();
+      relay = undefined;
       await startRelayLink();
     },
     stop: () => {
