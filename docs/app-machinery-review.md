@@ -286,6 +286,28 @@ page's high-water mark (`client/conversation.js:154-187`), the first-registratio
 
 **PRICE** ~10 lines plus a test, risk 2.
 
+## The one change the card allows, and why nothing here took it
+
+The card permits one kind of edit: a one-line deletion WITH A TEST THAT GOES RED WITHOUT IT (read here
+as: the test fails if the deleted line comes back). Three candidates were close, and each fails on its
+own terms:
+
+- **The viewer page's version line** (`page/app.js:232`, finding 8) is a genuine one-line deletion. What
+  stops it is everything that goes with it: the span (`index.html:445`), its two CSS rules (`:93`,
+  `:130`) and a layout assertion that names `"ver"` in the header's element order
+  (`tests/app_viewer_edit_test.ts:1991`). Deleting only the writer leaves a dead span behind, which is
+  worse than the word, and a test that "goes red without it" would have to assert an ABSENCE - the test
+  would be new and would prove only that I had edited the file.
+- **`--no-reveal`** (finding 9) is the shape the card's own example deleted, and the test that pins it
+  (`tests/app_mcp_test.ts:866-890`) is part of the removal rather than evidence against it. But it is
+  ten sites, not one line, and the capability has no replacement.
+- **The cap clause** (finding 1) is the one I would most like to fix. Its removal is a rewrite of a
+  string concatenation ("of file - " becomes "of file. ") rather than a deletion, and the test that
+  would pin it does not exist yet; `tests/app_viewer_test.ts:826-829` asserts the two halves of the
+  sentence it must keep.
+
+So the tree is as it was found, and every finding above is a proposal with a price rather than a diff.
+
 ## What must NOT go, and why
 
 - **`player` and `viewers` in `/apps`, and `appPresence` behind them.** `client/conversation.js:66,73`
