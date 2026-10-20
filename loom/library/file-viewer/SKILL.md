@@ -337,15 +337,6 @@ still produces it — the panel's tab strip stopped PRINTING it on 2026-10-20 �
 `watching`), and `stopWorker("viewer")` is yours to call when YOU are done with the file — not something to
 be prompted into.
 
-**AND WHAT THIS APP DOES AT THAT MOMENT IS NOT A NOTICE AT ALL.** `channel.ts` CALLS the function this
-server passes as `notifyWhenIdle` when loomd closes the player socket cleanly — the last page has gone — and
-the viewer drops its per-page "this page is dirty" memory there, because that is the one instant the fact
-stops being true of anything: a stale flag would refuse your next `show` for ever. Each page clears its OWN
-entry first (`gone`, on pagehide) and this call is the **BACKSTOP** for a page that vanished without saying
-so. **THE NAME AND THE FUNCTION ARE DELIBERATELY UNCHANGED** while the refusal that this backstops is
-redesigned — the card that redesigns it deletes the call — so the `false` it still returns is answered by
-nobody: there is no notice left to gate.
-
 **A `show` result says that one thing in its last sentence, and the sentence is `channel.watching()`'s** —
 the same three states `state()` reports, asked once and in one place (t20261009-193432-d5f1). With no page
 in front of the app it ends ". No page is open: it will show this file as soon as one is."; with nothing

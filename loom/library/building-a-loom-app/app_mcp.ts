@@ -586,10 +586,9 @@ async function assets(dir: string): Promise<Manifest> {
  * THE ONE CHANNEL, and everything loomd-facing is the module's: registration, the socket and its
  * `?player`, a clean 1000 versus the retry ladder, the idle facts, the log, the graceful unmount.
  *
- * THE THREE THINGS THIS FILE STILL DECIDES, which is why they are arguments and not the module's
- * business: WHETHER the owner is woken when the last browser leaves (the app's `rules.ts` says, and the
- * default is no), WHAT that notice says (this app saves state, so the notice says where), and WHAT the
- * bytes are (`assets` below applies THIS server's layout rules, which loom does not have).
+ * THE TWO THINGS THIS FILE STILL DECIDES, which is why they are arguments and not the module's
+ * business: WHAT a frame from a browser MEANS (handed to this app's `rules.ts` as `onFrame`), and
+ * WHAT the bytes are (`assets` below applies THIS server's layout rules, which loom does not have).
  */
 const ch = channel({
   app: APP,
@@ -601,8 +600,8 @@ const ch = channel({
   onFrame,
   // AND NOTHING IS HANDED OVER FOR THE LAST PAGE LEAVING. An app_mcp app's state is the state FILE, written
   // by every ack, and whether a page is open has nothing to do with it — so there is no per-page memory to
-  // drop, and the parameter the channel would CALL at that moment is left unset. (The file viewer sets it,
-  // because it does have per-page memory; nothing reads its answer any more, and `ChannelInit` says why.)
+  // drop, and nothing is passed for that moment: this app has none, and neither has the file viewer
+  // (`viewer_mcp.ts`, "NO `notifyWhenIdle` AND NO `idleHint` HERE").
 });
 // The MCP wire is the channel's too: ONE serialized writer for stdout, and `notify` is the only path
 // from this process to a model. Destructurable because no method of a channel reads `this`.

@@ -89,10 +89,6 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    #facts,
-    #ver {
-      color: var(--dim);
-    }
     /* THE META GROUP is never narrower than its facts line: its floor is its min-content (min-width left
        at auto) and #facts is nowrap, so a row too narrow for it puts it UNDER the path, not in a thin
        column (2026-10-01). Basis 0 keeps the wrapping status out of that; then it grows. */
@@ -106,6 +102,7 @@
       flex: 1 1 0;
     }
     #facts {
+      color: var(--dim);
       white-space: nowrap;
     }
     /* A NARROW header may break the facts, after a separator only (app.js factsOf), so they share a row
@@ -127,10 +124,7 @@
         min-width: 0;
       }
     }
-    #ver {
-      white-space: nowrap;
-    }
-    /* An EMPTY header span (no status, no version, nothing unsaved) takes no gap: each one cost 0.75rem
+    /* An EMPTY header span (no status, nothing unsaved) takes no gap: each one cost 0.75rem
        and, measured at 390x844, the dirty edit header wrapped to a third row for it. The meta group's own
        spans are one level deeper since 2026-10-01, so the rule names both. */
     header > span:empty,
@@ -435,14 +429,13 @@
       <span id="mark"></span>
       <span id="path">viewer</span>
       <!--
-        THE META GROUP, immediately LEFT of the buttons: type, size, lines, the status, the no-edit reason
-        and the version. ONE container (2026-10-01): as loose spans each took a row of its own on a phone.
+        THE META GROUP, immediately LEFT of the buttons: type, size, lines, the status and the no-edit
+        reason. ONE container (2026-10-01): as loose spans each took a row of its own on a phone.
       -->
       <span id="meta">
         <span id="facts"></span>
         <span id="status"></span>
         <span id="noedit"></span>
-        <span id="ver"></span>
       </span>
       <span id="actions" class="loom-icons">
         <button type="button" id="refresh" class="loom-icon" aria-label="Refresh from disk"

@@ -8,6 +8,12 @@ card lists, says what is LOST and MEASURES it, and says what STAYS. Nothing was 
 here was a one-line deletion with a test that goes red without it (the two that came closest are noted
 at the end), so the tree is as it was found and this file is the whole of the work.
 
+**FIVE OF THE NINE LANDED 2026-10-20 ON BRANCH `app-rows`** - rows 2, 3, 5, 6 and 8, the cheap half, and
+none of them touches `client/`. Each of those rows below says TAKEN and what went with the words. 4, 7
+and 9 are LEFT: 4 and 7 are `client/` work that needs real care, and 9 is a decision for Xiaohu, because
+what it loses is a capability rather than a word. The three functions the scan called dead are REFUTED -
+see "The three dead functions the card named" below.
+
 ## The file list
 
 **Read in full or in the cited regions** (34 files):
@@ -43,6 +49,10 @@ the app machinery.
   dead functions and zero dead consts in `loomd/`, `client/`, `loom/library/`, `shared/`**. (Repo-wide
   the scan found three: `subscribe` in `loom/cli/store.ts`, `lastRootCompactionRun` and `processStarts`
   in `loom/prune_runs.ts` - all outside the app machinery.)
+
+  **THE THIRD OF THOSE IS WRONG (measured 2026-10-20, branch `app-rows`): every one of the three has
+  references in this tree, at `a88d9ca` as well as now. See "The three dead functions the card named"
+  below for the sites.**
 - every import in the app machinery, with its uses counted in its own file: **zero unused imports**.
 
 So there is no dead code to delete here. Everything below is a _shape_: a word, a distinction, a field,
@@ -93,6 +103,10 @@ anywhere asserts the clause above.
 
 ### 2. A skill paragraph about a hook that was deleted the same day
 
+**TAKEN 2026-10-20** (`app-rows`). The 8-line paragraph is deleted and nothing replaced it: the two
+facts an agent needs are the page's own already (`show`'s last sentence, and
+`notifications/app/closed`). Nothing tests SKILL prose, so nothing went red - which is the point.
+
 **WHERE** `loom/library/file-viewer/SKILL.md:340-347`. Smallest version: delete the paragraph.
 
 **WHAT IT SAYS, AND WHY IT IS NOT TRUE** "`channel.ts` CALLS the function this server passes as
@@ -118,6 +132,13 @@ kept where an agent reads it).
 **PRICE** 8 lines of prose, zero risk. Nothing tests SKILL prose, so no test can go red either way.
 
 ### 3. Two comments in `app_mcp.ts` describing the parameter deleted beside them
+
+**TAKEN 2026-10-20** (`app-rows`). Both comments rewritten. `:589-592` now says THE TWO THINGS and names
+them: WHAT a frame from a browser MEANS (handed to the app's `rules.ts` as `onFrame`) and WHAT the bytes
+are. The clause "WHAT that notice says" went with the wake-up one rather than being re-pointed: its
+antecedent, the idle notice, is the same deletion, and this file decides no notice's words (it passes no
+`closedText` and adds no text to `ch.close`). `:602-605` no longer says the file viewer sets a hook - it
+says the true thing, that nothing is passed for that moment by either app.
 
 **WHERE** `loom/library/building-a-loom-app/app_mcp.ts:588-593` and `:602-605`.
 
@@ -172,6 +193,12 @@ still about "a redraw that says an app has gone". **WHAT STAYS** the guards, and
 
 ### 5. `ChannelInit.title`: a field no caller passes
 
+**TAKEN 2026-10-20** (`app-rows`). The field and the `?? ""` are gone, and `app`'s own doc line no
+longer says the tab shows the name "unless `title` is set" - a REGISTRATION is the only thing that
+relabels a tab (`RegisterOptions.title`), which is what both real apps do. LIBRARY API, same caveat as
+row 6: three `channel()` call sites in this tree (`app_mcp.ts:594`, `viewer_mcp.ts:486`,
+`tests/channel_test.ts:185`) and none passed it.
+
 **WHERE** `loom/library/building-a-loom-app/channel.ts:301-305` (the field) and `:443`
 (`let title = init.title ?? ""`). Smallest version: delete the field and the `?? ""`.
 
@@ -190,6 +217,13 @@ behaviour, its rename semantics in loomd (`registered.ts:380-385`) and the test 
 **PRICE** ~6 lines, risk 1 (the type is public; a caller outside this repo would stop compiling).
 
 ### 6. `CloseOptions.notify`: an opt-out no caller takes
+
+**TAKEN 2026-10-20** (`app-rows`). The field, its doc line, the `(opts.notify: false skips it)` half of
+`close()`'s order list and the `if (opts.notify !== false)` guard are gone: the notice is unconditional.
+THIS IS A LIBRARY API (`channel.ts` is called by apps outside this repo): in THIS tree the guard's only
+`notify: false` was its own doc line, neither `ch.close` call site passed it (`app_mcp.ts:1090`
+`{by, flush}`, `viewer_mcp.ts:1007` `{data, text}`) and no test did; an app outside the tree could not be
+grepped for, and would now stop compiling rather than exit silently.
 
 **WHERE** `loom/library/building-a-loom-app/channel.ts:212-213` and the branch that reads it, `:673`.
 Smallest version: delete the field, its doc line and the `if (opts.notify !== false)` guard.
@@ -242,6 +276,23 @@ and the one I would argue about: it trades a diagnosis for two thin layers.
 
 ### 8. The viewer page prints loomd's registration version
 
+**TAKEN 2026-10-20** (`app-rows`). The writer (`el("ver")...`), the `<span id="ver">`, both CSS rules
+and `"ver"` in the layout assertion are gone. The CSS: `#ver { white-space: nowrap }` is deleted, rule
+and all; and the `#facts, #ver` selector list - which held one colour and no layout - collapsed to
+`#facts` and MERGED into the other `#facts` rule, which is now the only one. That merge is not cosmetic:
+TWO OTHER SOURCE ASSERTIONS locate `#facts {` in the page by text (`ruleBody("#facts")`,
+`tests/app_viewer_edit_test.ts:2015`, and a slice boundary in `tests/app_viewer_test.ts:1539`), and a new
+`#facts` rule BEFORE `#meta` left one of them reading the wrong body - it read "" - and the other
+finding a rule with no nowrap in it. `index.html` has one `#facts` rule, after `#meta`, holding both
+declarations; the slice in `app_viewer_test.ts` now ends at `#meta {`, which is what it always meant.
+
+THE LAYOUT IS STILL PINNED, by the same assertion: it
+still asserts `meta` before its spans, the spans in MARKUP ORDER, `actions` last inside `</header>`, and
+`#meta > span:empty { display: none }` (untouched) still keeps an empty span off the row - there is
+simply one fewer element to place. SAID OUT LOUD: a page opened on its own now gets NO on-screen sign
+that the app's bytes were replaced; `app_replaced` still arrives and is deliberately not answered, and
+the page's `onMessage` says so in words (the show frame describing the swap follows on the same socket).
+
 **WHERE** `loom/library/file-viewer/page/app.js:232` - `el("ver").textContent = "v" + msg.data.version`,
 with the element at `page/index.html:445` and its two CSS rules at `:93` and `:130`.
 
@@ -285,6 +336,25 @@ page's high-water mark (`client/conversation.js:154-187`), the first-registratio
 `publish({reveal: true})`, which the file viewer relies on.
 
 **PRICE** ~10 lines plus a test, risk 2.
+
+## The three dead functions the card named - REFUTED
+
+The card (and the scan near the top of this file) calls these three the cheapest thing on it. All three
+have references in THIS tree, and all three had them at this review's own base commit `a88d9ca`:
+
+    subscribe               loom/cli/store.ts:149    imported and used at loom/cli/tui.tsx:53 and :177
+                                                     (`useSyncExternalStore(subscribe, snapshot)`)
+    lastRootCompactionRun   loom/prune_runs.ts:227   called at loom/prune_runs.ts:424, inside `pruneRuns`
+    processStarts           loom/prune_runs.ts:288   called at loom/prune_runs.ts:432, in `pruneRuns`'s
+                                                     default `alive` probe
+
+Nothing was deleted, on branch `app-rows` or anywhere else. How the scan came to report zero is not
+something I measured; what I measured is that both shapes it would have to miss are here - `subscribe`
+is never CALLED as `subscribe(`, it is passed as a value, and the two in `prune_runs.ts` are called only
+from the file that declares them, which a scan that skips a file's own body reads as zero. Either way
+3 of 3 are REFUTED, and "the cheapest thing on the card" needed three separate call sites to find out.
+
+## The one change the card allows, and why nothing here took it
 
 ## The one change the card allows, and why nothing here took it
 

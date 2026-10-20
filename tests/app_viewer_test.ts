@@ -1536,7 +1536,9 @@ Deno.test("viewer page: the name takes the first line, and the facts are the sec
   // which is what the file used to put beside the name. THIS IS THE ASSERTION THAT BITES: put the name back
   // on a shared row and the layout goes back to facts-beside-name.
   const html = await Deno.readTextFile(LIB + "page/index.html");
-  const path = html.slice(html.indexOf("#path {"), html.indexOf("#facts,"));
+  // The slice ends at `#meta {`: the `#facts, #ver` selector list went with the version span (2026-10-20),
+  // and a boundary naming a `#facts` rule whose position is free is a slice that can come back empty.
+  const path = html.slice(html.indexOf("#path {"), html.indexOf("#meta {"));
   assertStringIncludes(path, "flex: 1 0 100%", "the name takes the whole first line");
   const meta = html.slice(html.indexOf("#meta {"), html.indexOf("#facts {"));
   assertStringIncludes(
