@@ -175,10 +175,13 @@ say, and why a rig or a test that needs loomd belongs beside the test and not in
   `/Users/xxie/loom` SYMLINK to the MAIN checkout, so a test run in a worktree measures a tree nobody
   edited; and `--import-map` REPLACES an app's `imports` rather than merging them.
 
-## Refuted, and left where they are
+## Refuted, and where each one went
 
-Each of these is a library entry whose own claim the tree now contradicts. The entry is the record; this is
-the correction, with the evidence.
+Each of these is a library entry whose own claim the tree now contradicts. This is the correction, with the
+evidence - AND SINCE 2026-10-20 IT IS ALSO THE WHOLE RECORD for the ones whose SUBJECT is gone: those were
+RETIRED to `~/.loom/library/_removed/` (a MOVE, with a `REMOVED <date>` tombstone in the `description`)
+instead of being left in circulation for `search` to hand to the next agent as a ranked answer. An entry that
+is merely mis-cited is still the record, and stays.
 
 - **`the-relay-ships-generated-assets`** — it says three files are build output with one build id
   (`relay/worker/assets/index.html`, `relay/worker/assets/__loom/sw.js`, `relay/peer/page.js`) and that
@@ -195,11 +198,14 @@ the correction, with the evidence.
   `tests/loomd_slots_relay_test.ts` ("the ROUTE is gone, and the document route still tells a phone from the
   machine") is the guard. The retired assertion it exposes — a unit test of a branch is not a test of the
   decision — is the part still worth reading.
-- **`panel-multisession-relay-shell-leak`, `relay-frame-handoff`, `relay-inert-watchdog`** — their whole
-  subject, `relay/peer/main.ts`, was deleted 2026-10-19 with the phone page. The document.write leak, the
-  same-origin-frame hand-off that replaced it, and the inert guard all went together; `relay/peer/sw.ts`
-  (cited in the first) went 2026-10-17. What survives is method: the red/green pair that proves a fix, and
-  the hidden-tab WebKit timer behaviour.
+- **`panel-multisession-relay-shell-leak`, `relay-frame-handoff`, `relay-inert-watchdog` — RETIRED
+  2026-10-20.** Their whole subject, `relay/peer/main.ts`, was deleted 2026-10-19 with the phone page. The
+  document.write leak, the same-origin-frame hand-off that replaced it, and the inert guard all went
+  together; `relay/peer/sw.ts` (cited in the first) went 2026-10-17. NOTHING GENERAL WENT WITH THEM, because
+  what survives is METHOD and it is this sentence: the red/green pair that proves a fix, and the hidden-tab
+  WebKit timer behaviour — plus the one browser fact the leak turns on, that A TIMER AND A SOCKET
+  BELONG TO THE WINDOW AND NOT TO THE DOCUMENT, which is why `document.open()` cannot clean up after a
+  script it replaced.
 - **`the-phone-page-layer-in-loom`** — its deletion table is right and was the source for the table at the
   top of this file, but two of its live sentences are not: there is NO `fast` task in `deno.json` today
   (tasks are `check`, `typecheck`, `test`, `disk`, and the tools), so nothing type-checks by that name; and

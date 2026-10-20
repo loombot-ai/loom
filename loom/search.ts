@@ -216,7 +216,8 @@ interface Stop {
   walkCut?: boolean;
 }
 /** Walk `root` and call `onFile` for every candidate: skips `.git`, loom's own run records (`.loom/sessions`),
- *  what .gitignore ignores, and symlinks (not followed). Stops (sets `stop.at`) once `over()` says so. */
+ *  a library's RETIREMENT folder `_removed/`, what .gitignore ignores, and symlinks (not followed). Stops (sets
+ *  `stop.at`) once `over()` says so. */
 async function walk(
   root: string,
   keep: ((rel: string, name: string) => boolean) | undefined,
@@ -272,6 +273,18 @@ async function walk(
         const p = join(dir, e.name);
         if (e.isDirectory) {
           if (e.name === ".git") continue;
+          // `_removed/` IS THE LIBRARY'S RETIREMENT FOLDER, AND IT IS SKIPPED WHOLE (card
+          // t20261020-033011-31c4, closed by the cleanup pass t20261020-035954-7bd3). It was ALREADY out of
+          // the LISTING, but only BY DEPTH: `listEntries` prints the entry files of depth-1 folders, so a
+          // folder of retired entries produced no line while `entryOf` below recognises an entry file at
+          // ANY depth and served a retired one as a ranked ENTRY. Measured 2026-10-19:
+          // `search(["quoting inside repl code"], { in: loom.libraries })` returned
+          // `_removed/quoting-inside-repl-code/MEMORY.md`. An entry is read BEFORE acting, so a retired
+          // entry that answers a search is a confidently wrong instruction - the one thing this library's
+          // own rule says an entry must never be. SO THE RULE IS ONE RULE, for every reader of the tree:
+          // nothing reads `_removed/`. The way back in is a PATH - `read()` and a shell - which is what the
+          // tombstone in a retired entry's own description is for.
+          if (e.name === "_removed") continue;
           if (e.name === "sessions" && dir.endsWith(`${SEPARATOR}.loom`)) continue;
           if (ignored(mine, p, e.name, true)) continue;
           if (d + 1 <= maxDepth) queue.push([p, mine, d + 1]);

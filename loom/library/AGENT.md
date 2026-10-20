@@ -18,6 +18,18 @@ Two readers, two different rules, and they are not the same code — get them st
 | the DOCTOR (`loadEntries`) | depth 1, DIRECTORIES only, counted per root into `report.json`                         | 21 entries                                                    |
 | `search` (`entryOf`)       | any file named SKILL/MEMORY/AGENT.md that OPENS WITH FRONT MATTER, at any depth        | 22 files                                                      |
 
+- **`_removed/` IS RETIRED, AND SINCE 2026-10-20 NO READER OF THIS TREE READS IT** (card
+  `t20261020-033011-31c4`, closed by the cleanup pass `t20261020-035954-7bd3`). The listing always missed that
+  folder, but only BY DEPTH: `listEntries` prints the entry file of each depth-1 folder, and a folder of
+  RETIRED entries holds none at its top. `search` did not agree - `entryOf` recognises an entry file at ANY
+  depth, so measured 2026-10-19 `search(["quoting inside repl code"], { in: loom.libraries })` returned
+  `_removed/quoting-inside-repl-code/MEMORY.md` as a RANKED ENTRY. An entry is read BEFORE acting, so that is
+  a retired instruction handed to an agent with no way to know it was retired: worse than no entry. The walk
+  in `loom/search.ts` now skips a directory named `_removed` WHOLE, so the listing, `search`, the inventory and
+  the doctor cannot disagree again, and `loom/repl/verbspecs.ts` says so in the description the model is told.
+  **The way back in is a PATH** - `read()` and a shell - which is what the `REMOVED <date>` tombstone in a
+  retired entry's own `description` is for. Pinned by `tests/search_test.ts` ("a retired entry under
+  `_removed/` is neither an entry nor a hit line").
 - **A new FOLDER here is advertised in EVERY request, forever** (`listEntries`, `loom/library.ts:215`); **a bare
   FILE here is not** — this file, `loom/library/AGENT.md`, appears in no prompt listing, and neither does the
   root `SKILL.md` twice. That is why the listing is capped at depth 1: it grows with categories, not with the
@@ -141,10 +153,20 @@ Two readers, two different rules, and they are not the same code — get them st
   the CWD (the same rule `deno-fmt-and-markdown-facts` states for `fmt`), so run it as
   `deno run -A --config <repo>/deno.json <script>`, or keep the script inside the tree.
 
-## Refuted, and left where they are
+## Refuted, and where each one went
 
-Each of these is a library entry whose fact is no longer what it says. None was deleted: the dated evidence
-stays in `~/.loom/library`, and the correction is here.
+Each of these is a library entry whose fact is no longer what it says. THE RULE CHANGED ON 2026-10-20 (card
+`t20261020-035954-7bd3`): an entry whose SUBJECT is gone is now RETIRED - MOVED to `~/.loom/library/_removed/`
+with a `REMOVED <date>` tombstone in its `description` that names where each still-true piece lives - and an
+entry that is merely stale PROSE is CORRECTED here rather than there. It is a MOVE and not a delete because
+`~/.loom/library` is not a git repo, so a delete there is unrecoverable; and the tombstone is safe to rely on
+only because no reader reads `_removed/` any more (the paragraph above).
+
+- **`landing-freeze-root-refs` - RETIRED 2026-10-20.** The one entry in this list whose whole SUBJECT is gone
+  rather than merely mis-cited: it is about `landing/build.ts`, deleted from this repo on 2026-10-17. NOTHING
+  GENERAL WENT WITH IT - the shape underneath (a root-absolute audit is fail-closed, and it needs a SECOND set
+  for the refs the ORIGIN answers rather than this script writes) is the paragraph below, and the dated
+  evidence is under `_removed/`.
 
 - **`landing-freeze-root-refs`** is about `landing/build.ts`, and **that file was deleted from this repo on
   2026-10-17** (`47fad72`, "landing, dev_stack and the edge are gone from here" — `landing/build.ts` 1045 lines,
