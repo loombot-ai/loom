@@ -1,0 +1,344 @@
+# Review: the loom app machinery, for what could be deleted
+
+Card `t20261020-162344-d786`, branch `app-review`, worktree `/Users/xxie/Workspace/loom-wt-appreview`,
+base `a88d9ca`. Xiaohu: "再看一个agent去review一下loom app有没有可以简化的地方，像我们之前讨论的哪些".
+
+It is a review for DELETION, not for quality. Each proposal below names one of the eight shapes the
+card lists, says what is LOST and MEASURES it, and says what STAYS. Nothing was changed: no proposal
+here was a one-line deletion with a test that goes red without it (the two that came closest are noted
+at the end), so the tree is as it was found and this file is the whole of the work.
+
+## The file list
+
+**Read in full or in the cited regions** (34 files):
+
+    loomd/app_channel.ts                       loomd/apps.ts
+    loomd/routes.ts           (lines 830-1200, 1380-1520, 1860-2100, 2430-2475 and the app route matches)
+    loomd/registered.ts       (lines 90-130, 260-430, 490-540)
+    loomd/admissions.ts                        loomd/serve.ts (searched, nothing app-facing)
+    client/conversation.js    (1-700, 820-860, 1120-1200)
+    client/panel.js           (searched for app code; read 1310-1420, 3290-3330, 3610-3620)
+    shared/web_page_html.ts   (128-245)        shared/web_shell_css.ts (the tab/dot/app rules)
+    loom/library/building-a-loom-app/app_mcp.ts (1-130, 216-380, 436-700, 926-1010, 1060-1156)
+    loom/library/building-a-loom-app/channel.ts (1-430, 560-700)
+    loom/library/building-a-loom-app/SKILL.md  (the flag list, the refine loop, the page contract)
+    loom/library/building-a-loom-app/example/* and example-ttt/* (the app.js handlers)
+    loom/library/file-viewer/viewer_mcp.ts     (1-180, 340-360, 470-560, 995-1060)
+    loom/library/file-viewer/SKILL.md          (315-380)
+    loom/library/file-viewer/files.ts          (the caps and the image budget)
+    loom/library/file-viewer/page/app.js, index.html
+    loom/library/task-board/board_mcp.ts, rules.ts, page/app.js
+    loom/library/task-board/SKILL.md, mode-in-loom/MEMORY.md, simplification-opportunities/MEMORY.md
+    tests/app_mcp_test.ts, app_mcp_build_test.ts, app_route_test.ts, app_e2e_test.ts, app_register_test.ts,
+    app_viewer_test.ts, app_viewer_edit_test.ts, channel_test.ts, web_app_test.ts    (read for what is pinned)
+
+**Grepped only, never read as a whole**: `tests/web_conversation_test.ts`, `tests/loomd_panel_test.ts`,
+`tests/fixtures/loomd_page.ts`, `tools/*`, `loom_harbor/*`, `loom/worker/*` (except `types.ts`), the
+rest of `client/panel.js`, `shared/web_page_template.ts`, `docs/*`, and the whole of `loom/` outside
+the app machinery.
+
+**Two scans, run over the stripped corpus** (comments removed; 558 files, 10.5 MiB):
+
+- every `function`/`const` the app machinery declares, with its references counted repo-wide: **zero
+  dead functions and zero dead consts in `loomd/`, `client/`, `loom/library/`, `shared/`**. (Repo-wide
+  the scan found three: `subscribe` in `loom/cli/store.ts`, `lastRootCompactionRun` and `processStarts`
+  in `loom/prune_runs.ts` - all outside the app machinery.)
+- every import in the app machinery, with its uses counted in its own file: **zero unused imports**.
+
+So there is no dead code to delete here. Everything below is a _shape_: a word, a distinction, a field,
+a hook, or a fact written in more than one place.
+
+## What could go, ranked
+
+Ranked by lines deleted per unit of risk (0 = nothing can change, 1 = a pure refactor or test-only,
+2 = something a person or an agent sees, 3 = lifecycle/ordering).
+
+### 1. A cap the viewer does not enforce, printed as if it were loomd's
+
+**WHERE** `loom/library/file-viewer/viewer_mcp.ts:352` (the refusal a person sees) and `:1042` (the
+refusal the mount dies on). Smallest version: delete the clause
+
+    "memory and caps it at " + MAX_APP_BYTES + " bytes (16 MiB), of which the page itself is " + LITE_BYTES
+
+and, in the same act, stop calling this app's own budget `MAX_APP_BYTES` (`:121`), a name that in
+`loomd/registered.ts:78` means 16 MiB.
+
+**WHY IT IS WRONG, MEASURED** `MAX_APP_BYTES` is `2 * 1024 * 1024` here and `16 * 1024 * 1024` in
+loomd. So the sentence the human reads when a PDF is too big is
+
+    ... and this app can carry at most 3318792 bytes (3.17 MiB) of file — loomd holds an app's whole
+    registration in memory and caps it at 2097152 bytes (16 MiB), of which the page itself is 3318792.
+
+- two caps in one sentence: `2097152 bytes` and `(16 MiB)`;
+- and both numbers are this app's, attributed to loomd. `grep -n MAX_APP_BYTES` over the tree: 2
+  constants, one per repo layer, same name, different value. The comment above it (`:116-120`) even
+  says the value is "Duplicated from `loomd/registered.ts` on purpose" - and it is not that value.
+- the startup path prints the same wrong attribution: "the page is N bytes, over loomd's
+  2097152-byte cap" (`:1042`), while the REAL ceiling that bites long before loomd's is
+  `PAGE_BYTES > MAX_APP_BYTES - RESERVE` (`:1040`).
+- a test already proves the gap: `tests/app_viewer_edit_test.ts:287` asserts the page "fits
+  MAX_APP_BYTES with half to spare" against **loomd's** 16 MiB (`total < MAX_APP_BYTES / 2`, `:297`),
+  which a page the viewer would refuse to boot on (over 2 MiB - 4 KiB) passes.
+
+**WHICH SHAPE** 7 - one fact written in several places, the code contradicting three of them.
+
+**WHAT IS LOST** nothing but a sentence that names two numbers. **WHAT STAYS** the app's own limit,
+already stated in the first half of the same sentence (`"... can carry at most BUDGET bytes ..."`), and
+the file's size. Loomd's real 16 MiB cap belongs to loomd, which enforces it and names it in its own
+refusal (`registered.ts:338-345`).
+
+**PRICE OF THE FIX** ~3 lines. The empty `deno task check` cost is one test change if the assertion is
+added: `tests/app_viewer_test.ts:828` already asserts the surviving half of the sentence, and nothing
+anywhere asserts the clause above.
+
+### 2. A skill paragraph about a hook that was deleted the same day
+
+**WHERE** `loom/library/file-viewer/SKILL.md:340-347`. Smallest version: delete the paragraph.
+
+**WHAT IT SAYS, AND WHY IT IS NOT TRUE** "`channel.ts` CALLS the function this server passes as
+`notifyWhenIdle` when loomd closes the player socket cleanly ... the viewer drops its per-page 'this
+page is dirty' memory there ... **THE NAME AND THE FUNCTION ARE DELIBERATELY UNCHANGED** while the
+refusal that this backstops is redesigned - the card that redesigns it deletes the call".
+
+Every clause is false in this tree: `channel.ts:164-169` says the parameter, the call, its `ChannelInit`
+entry and `idleHint` all went; `ChannelInit` (`channel.ts:316-331`) now documents the absence ("a
+caller that passes nothing is now the ONLY caller"); `viewer_mcp.ts:487-492` says "NO `notifyWhenIdle`
+AND NO `idleHint` HERE (2026-10-20)"; and the refusal it backed up was deleted by rule 6 of the page
+contract, which the SAME file states 20 lines earlier (`SKILL.md:315-337`, "the notice is deleted").
+The paragraph even promises the deletion in the future tense - the card it names has landed
+(`9448192`, `13b18e8`).
+
+**WHICH SHAPE** 8 - a hook kept for a reason that no longer existed (here: the _story_ of the hook,
+kept where an agent reads it).
+
+**WHAT IS LOST** nothing. **WHAT STAYS** the two facts an agent needs, and they are in the same page:
+`show`'s last sentence carries `channel.watching()`'s three states (`SKILL.md:349-355`), and
+`notifications/app/closed` is still the one notice (`:357-359`).
+
+**PRICE** 8 lines of prose, zero risk. Nothing tests SKILL prose, so no test can go red either way.
+
+### 3. Two comments in `app_mcp.ts` describing the parameter deleted beside them
+
+**WHERE** `loom/library/building-a-loom-app/app_mcp.ts:588-593` and `:602-605`.
+
+- `:589-592` - "THE THREE THINGS THIS FILE STILL DECIDES ... WHETHER the owner is woken when the last
+  browser leaves (the app's `rules.ts` says, and the default is no)". There is no such decision:
+  `notifyWhenIdle` is gone (`channel.ts:164-169`) and `app_mcp` hands the channel five fields, none of
+  them a wake-up (`:594-606`). It is now two things, not three.
+- `:602-605` - "NOTHING IS HANDED OVER FOR THE LAST PAGE LEAVING ... (The file viewer sets it, because
+  it does have per-page memory; nothing reads its answer any more, and `ChannelInit` says why.)" The
+  file viewer does NOT set it (`viewer_mcp.ts:487-492`, quoted above), and `ChannelInit` says the
+  opposite of what this parenthesis claims.
+
+**WHICH SHAPE** 8 (left behind by the deletion) with a dash of 7 (the same fact told two ways in two
+files).
+
+**WHAT IS LOST** nothing. **WHAT STAYS** the real fact both passages are trying to state, already said
+correctly at `channel.ts:316-331` and `:602-609` (the departure is one log line, and the channel
+redials unconditionally).
+
+**PRICE** ~6 lines of prose, risk 0.
+
+### 4. The app strip is called "the poll" in nineteen places and there is no poll
+
+**WHERE** `client/conversation.js` (46-51, 116, 126, 171, 245, 303), `client/panel.js` (1314, 1376,
+1400), `client/pages/home.js:88`. Smallest version: delete the word, not the guards.
+
+**MEASURED** `grep -c 'poll' client/conversation.js` = 16, `client/panel.js` = 21, `home.js` = 1.
+`grep -rn setInterval client/` = **one hit, and it is a comment** (`panel.js:1405`). `refreshTabs` has
+four callers and none is a clock: load (`:606`), the `{"event":"apps"}` nudge (`:833`), a socket open
+(`:1186`), and visibility/focus (`:644`). The file says so itself at `:607-625` ("THE 3-SECOND POLL IS
+GONE FROM THIS PAGE ... this page already holds a socket, and the server has been able to nudge a page
+on it since the client channel was written").
+
+The one that matters is `:46-51`, and it is not just stale - it argues the WRONG design:
+
+    ONE TAB PER APP, polled on the panel clock. Polled rather than pushed, and deliberately: ... A poll
+    that misses a tick shows a tab a moment late; a push wired through the wrong socket shows nothing
+    and says nothing, which is the failure this strip exists to prevent.
+
+The strip is pushed (`loomd/routes.ts:561`, `:939`), and `:619-630` is the correct account of why that
+is safe. A reader of the 2026-10-20 words is told the shipped design is the failure mode.
+
+**WHICH SHAPE** 7 - one fact (what redraws the strip) written in ~19 places, contradicted by the code.
+
+**WHAT IS LOST** nothing on screen; two guards keep their reasons (`:171`, `:303`) and only lose the
+wrong name for the clock that used to call them - the reveal high-water reset and the phone fold are
+still about "a redraw that says an app has gone". **WHAT STAYS** the guards, and the argument at
+`:619-630` for the push.
+
+**PRICE** ~19 words, risk 0.
+
+### 5. `ChannelInit.title`: a field no caller passes
+
+**WHERE** `loom/library/building-a-loom-app/channel.ts:301-305` (the field) and `:443`
+(`let title = init.title ?? ""`). Smallest version: delete the field and the `?? ""`.
+
+**MEASURED** `channel()` has three call sites - `app_mcp.ts:594`, `viewer_mcp.ts:478`,
+`tests/channel_test.ts:185` - and `grep -n 'title'` over all three: **zero pass a title in the init**.
+Both real apps set the label the way the contract documents, per registration
+(`RegisterOptions.title`: `app_mcp` on `publish`, the viewer on every `show`), and
+`tests/channel_test.ts:496` pins that path. `init.title` is read once, by the channel, and set nowhere.
+
+**WHICH SHAPE** 3 - an opt-in nobody turns on (the smallest one in this review).
+
+**WHAT IS LOST** a way to say the first registration's title at construction time - which every caller
+can already say at registration time. **WHAT STAYS** the title itself: the sticky-per-registration
+behaviour, its rename semantics in loomd (`registered.ts:380-385`) and the test that pins it.
+
+**PRICE** ~6 lines, risk 1 (the type is public; a caller outside this repo would stop compiling).
+
+### 6. `CloseOptions.notify`: an opt-out no caller takes
+
+**WHERE** `loom/library/building-a-loom-app/channel.ts:212-213` and the branch that reads it, `:673`.
+Smallest version: delete the field, its doc line and the `if (opts.notify !== false)` guard.
+
+**MEASURED** `grep -rn 'notify: *false'` over the tree: **one hit, and it is the doc line itself**
+(`channel.ts:407`). `ch.close(...)` has two call sites - `app_mcp.ts:1090`
+(`{by, flush}`) and `viewer_mcp.ts:1007` (`{data, text}`) - and neither passes it. No test passes it.
+The doc's own excuse for it is "For an app whose close is not news (say so in its SKILL)", and both
+shipped SKILLs say the notice is the point, not something to skip (`building-a-loom-app/SKILL.md`,
+`file-viewer/SKILL.md:357-359`).
+
+**WHICH SHAPE** 3.
+
+**WHAT IS LOST** an app's ability to exit silently. **WHAT STAYS** `by` ("channel"/"user"/"agent"), the
+one notice, and `text`, which the viewer really does use to name the file and the unsaved edit.
+
+**PRICE** ~4 lines, risk 1.
+
+### 7. The departure note's code table, for exactly one cause, read only by a log line
+
+**WHERE** the chain is `client/conversation.js:347-355` (`sayLeaving`, one caller at `:400`, one word:
+`"switched"`) -> `loomd/routes.ts:1919-1932` (`POST /a/<id>/app/<name>/leaving`) ->
+`loomd/app_channel.ts:53-79` (`appLeaving` map, `LEAVING_WHY`, `LEAVING_FRESH_MS`, `leavingReason`) ->
+`loomd/routes.ts:1118-1125` (the close frame's reason) -> `channel.ts:602,609` (the one consumer).
+
+`LEAVING_WHY` holds ONE entry (`app_channel.ts:62-64`). The code has one value, so the code is a
+constant with a lookup table, an acceptance branch and a refusal that names what IS accepted.
+**Smallest version that keeps the ordering argument:** delete the table and the code, keep the awaited
+round trip and the freshness window - the page's POST becomes "I am leaving", loomd answers with its
+own sentence.
+
+**MEASURED** the reason reaches: one line in the app's log, "the last page left (the panel switched to
+another app) - redialling" (`channel.ts:609`), pinned by `tests/channel_test.ts:250` and `:351`, which
+hand the sentence to the fake DIRECTLY rather than through loomd. The agent is not told: that notice
+(`notifications/app/idle`) was deleted on 2026-10-20. Two loomd tests drive the route
+(`tests/app_route_test.ts:390,449`) and two end-to-end tests call it (`tests/app_e2e_test.ts:720,867`),
+all of them asserting 204 and the words.
+
+**WHICH SHAPE** 4 - a mechanism whose reason to exist was deleted earlier (the push), so what is left
+is an indirection between one sender and one log line.
+
+**WHAT IS LOST** on the one day somebody reads that log line, the distinction between "the panel
+switched" and "the socket just went" - which is exactly the distinction `LEAVING_FRESH_MS` and the
+"CONSUMED" comment exist to bound. **WHAT STAYS, AND IT IS THE PART THAT MATTERS** the awaited POST
+before the frame is torn down (a beacon would race the browser - `client/conversation.js:337-346`), the
+fallback sentence, and the log line.
+
+**PRICE** ~90 lines across four files plus five test sites, risk 2. This is the largest deletion here
+and the one I would argue about: it trades a diagnosis for two thin layers.
+
+### 8. The viewer page prints loomd's registration version
+
+**WHERE** `loom/library/file-viewer/page/app.js:232` - `el("ver").textContent = "v" + msg.data.version`,
+with the element at `page/index.html:445` and its two CSS rules at `:93` and `:130`.
+
+**MEASURED** the version is loomd's count of registrations for the app (`loomd/registered.ts:393`;
+`tests/app_viewer_edit_test.ts:838` says so in words: "The version is loomd's count of registrations").
+It is written by that one line and read by nothing: `grep -rn '"ver"'` finds the writer, the markup, the
+CSS and one LAYOUT assertion (`tests/app_viewer_edit_test.ts:1991` lists `"ver"` in the header's
+element order - presence and order, never the text). On screen it appears only when a replacement
+arrives, and the frame that describes the replacement follows on the same socket, so the label is
+"a label and nothing more" in the file's own words (`:230-231`).
+
+**WHICH SHAPE** 1 - a word on screen naming internal bookkeeping. The strip's "player gone" / "no
+player" / "1 viewer" were deleted on 2026-10-20 (Xiaohu: it means nothing to the person reading it);
+this is the same word one layer down, inside the app's own page.
+
+**WHAT IS LOST** for a page opened on its own (`loomd`'s ↗, outside the panel), the only on-screen sign
+that the app's bytes were replaced. It reloads nothing today and reads a number, so if that case wants
+a signal it wants the page's own words ("this file changed - reload"), not loomd's counter. **WHAT
+STAYS** the fact - `app_replaced` still arrives, and the panel still reloads on a version move
+(`client/conversation.js:140-153`).
+
+**PRICE** 1 writer + 1 span + 2 CSS rules + 1 test line, risk 1.
+
+### 9. `--no-reveal`: the second spelling of "do not open the panel", used by no shipped app
+
+**WHERE** `app_mcp.ts:7, 112, 217-220, 1111, 1131`; `channel.ts:230`; `SKILL.md:183, 245`;
+`tests/app_mcp_test.ts:866-890`.
+
+**MEASURED** `grep -rn -- '--no-reveal'`: 5 hits in `app_mcp.ts` (its own usage line, its header, its
+comment, the flag's read), 3 in `tests/app_mcp_test.ts`, 2 in `SKILL.md`, 1 in `channel.ts`, 1 in
+`loom/worker/types.ts` - all of them prose or the test. No shipped app, no tool and no example passes
+it. Its whole job is `REVEAL_AT_START` (`:220`), which one test exercises.
+
+**WHICH SHAPE** 3 - and the reason I rank it last: the loss is a real capability, not a word. An agent
+that starts an app for its own use (a scratch UI, a sub-agent's page) has no way to keep the panel from
+opening in front of the human; nothing else in the machinery does that, and there is no evidence in
+this repo that it has ever been done. Deleting it costs `publish({reveal:true})`'s counterpart.
+
+**WHAT IS LOST** the opt-out. **WHAT STAYS** the reveal itself - the count in `registered.ts:397`, the
+page's high-water mark (`client/conversation.js:154-187`), the first-registration-reveals rule, and
+`publish({reveal: true})`, which the file viewer relies on.
+
+**PRICE** ~10 lines plus a test, risk 2.
+
+## What must NOT go, and why
+
+- **`player` and `viewers` in `/apps`, and `appPresence` behind them.** `client/conversation.js:66,73`
+  still reads `app.player`: it is what the dot is. `viewers` has no reader in `client/` (grep: two
+  comment hits, no code) and that is exactly the case the card warns about - `file-viewer/SKILL.md:335`
+  tells an agent to ASK for it ("when you want to know whether anybody is there, ask. `/a/<id>/apps`
+  reports `viewers` per app"), and the viewer exposes NO `state()` tool of its own (`viewer_mcp.ts:734`
+  is its whole tool surface: `show`), so the field is the only answer that agent move has. Deleting it
+  would delete the fact, not a label. (The commit message of `fc407c2` justifies keeping `viewers` by
+  "the redial and the departure call read them" - neither does any more, and THAT sentence is what is
+  stale; the field is still load-bearing for the reason above.)
+- **The `refusals` count in the status frame** (`routes.ts:1017-1021`) with no drawer, and the
+  `admissions` ring behind it (`loomd/admissions.ts`). The comment says so ("NOTHING DRAWS IT ... the
+  field stays the number for whoever asks this process"), the count is what makes a refusal visible to
+  an operator as one log line per refusal, and `tests/app_page_token_test.ts` reads the ring to answer
+  a question no client can see. Shape 2 says a distinction nobody acts on may go; this one is acted on
+  by a test and a log.
+- **`--build` / `--watch` and the whole watch cycle** (`app_mcp.ts:686-930`). No shipped app in this
+  repo passes either, which makes it LOOK like shape 3 - and it is not: the driving case is named in
+  the test header (`tests/app_mcp_build_test.ts:8-19`: a spelling-bee trainer whose pages are rendered
+  by a build) and in `loomd/apps.ts:150-152` ("the spelling-bee port (5 pages, 14 modules, 107 JSON
+  files, audio next)"). Five things are pinned there, including "a change DURING a build is exactly one
+  more" and "a build into `--dir` does not trigger itself". Keep it.
+- **`.tab.gone` beside `.dot.down`** (`client/conversation.js:66,73`;
+  `shared/web_shell_css.ts:552,558-559`). One state painted twice - the tab's own border and text, and
+  the 7px dot inside it - and that is deliberate: `fc407c2` changed `.tab.gone`'s colour rather than
+  deleting it, and the CSS comment at `:543-545` keeps `.tab.here` before it so a warning border
+  survives a selected tab. It reads as "this whole tab is broken", which a dot alone does not.
+- **`framed` guards in `foldApp` / `markTabs` / `frameIsHome`** (`client/conversation.js:281-382`).
+  Every one of them is a measured bug report (2026-09-30, 2026-10-09, 6176) and every one has a
+  mutant in `tests/web_app_test.ts`.
+- **The app-socket credentials** (`loomd/routes.ts:1406-1500`, `loomd/registered.ts:490-540`). Three
+  ways in, one plain 401 out, and the `?cred` half is what makes a published page possible at all.
+  Nothing here is duplicated; the two tokens are two audiences.
+
+## Anything wrong in the card
+
+- **"the app routes in `routes.ts` and `serve.ts`"** - `loomd/serve.ts` has no app route at all
+  (`grep -n app loomd/serve.ts`: its own header at `:29-31` says `routes.ts` holds "every route, the
+  socket push loop, the app relay", and every other hit is prose about something else). The app routes
+  are in `serveRegistry` in `loomd/routes.ts`.
+- **"`client/` ... `panel.js`"** for the app panel - the app panel's script is
+  `client/conversation.js` (openApp, foldApp, the strip, the resize grip). `panel.js` is the workspace
+  panel and the chrome every page shares; its only app code is one line that closes the app menu with
+  the drawer (`:3320`) and two comments that hand off to PAGE_JS (`:3612-3614`).
+- Everything else in the card checked out: the eight shapes are in the tree exactly as described (the
+  strip's words, the amber union, `notifyWhenIdle`, the revocation branch, the Connect press, the
+  synthetic-row test, the four lease spellings, the refusal-clearing hook), and the four files named
+  under `loom/library/` exist as written.
+
+## Gates
+
+See the commit message of `docs/app-machinery-review.md`: `deno task check` on this branch, with the
+line that names the verdict and the load average when it started, plus which run it was (the machine
+segfaults about half the time on a `tokio-runtime-worker` thread inside the deno binary - a 139 is the
+machine, not the tree). No file under `loom/client/` and nothing else was changed, so
+`relay_assets_test.ts` in loom-hq is unaffected by this branch.
