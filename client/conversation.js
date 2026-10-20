@@ -605,12 +605,53 @@ keepFocus(appOpen);
 if (appOpen) appOpen.onclick = closeAppMenu;
 // The rows the server put in this page, on screen before the first fetch is even sent.
 panelFirstPaint(HERE);
+// THE SNAPSHOT AT LOAD, and it is the page's own: the server inlined the rows it had, and these two reads
+// are what make the page agree with the server as it stands. They are ALSO the answer to "what does a page
+// that missed a nudge do" — every way this page can come back to life re-reads both lists by hand (a socket
+// that opens, a tab that becomes visible again), and none of them is a clock.
 refreshPanel(HERE);
 refreshTabs();
-setPanelTimer(setInterval(function () {
+// **THE 3-SECOND POLL IS GONE FROM THIS PAGE** (2026-10-19, card t20261019-213042-a6d0).
+//
+// WHAT IT COST, and it is the whole Cloudflare bill rather than a front-end nicety. The object hibernates
+// perfectly when nothing asks it anything (a measured day with a live device socket: 24.1 h of socket life,
+// 17 requests, 0.7 s billed awake, 0.1 GB-s), while a tab left open measured 1,016 requests, 2,932.7 s awake
+// and 375.4 GB-s in 49 minutes — about **1,200 requests and 460 GB-s PER OPEN HOUR**, and 24 h of it is 85%
+// of the daily free duration (`loom-hq/apps/loom-relay/COST-2026-10-19.md` §2d). GB-s is the object's MEMORY
+// times the seconds it is AWAKE and not bandwidth, so what is being paid for is THE WAKING: a slower poll
+// would still wake it, and moving fewer bytes would save nothing. On the relay both of these reads ride the
+// tunnel (`client/platform.relay.js` `send` -> `client.call`), i.e. they are frames the Durable Object has to
+// forward, which is why the fix has to be "ask less often" and not "ask for less".
+//
+// NOTHING HAD TO BE BUILT TO CARRY THE REPLACEMENT: **this page already holds a socket**, and the server has
+// been able to nudge a page on it since the client channel was written: loomd says `{"event":"sessions"}` when
+// the session list moves and `{"event":"apps"}` when this session's app strip moves, to any page socket that
+// has ASKED to be told (`loomd/routes.ts` `pushClients`, and the `watch` frame this page sends as its socket
+// opens, below). When nothing changes NOTHING crosses the tunnel, and the object hibernates exactly as it does
+// with no page open at all.
+//
+// THE THREE GUARDS THE TIMER'S CALL SAT BEHIND ARE NOT GONE, and this is why an event-driven redraw needs no
+// flag of its own: `refreshPanel` returns early while a rename or a model dialog is open (the list must not be
+// rebuilt under a field somebody is typing in) or while a renewal is in flight, and EVERY path that closes
+// those dialogs calls it again (`client/panel.js`). A nudge that arrives during one is dropped exactly as a
+// tick was, and the catch-up is the dialog's own close. A read that fails still leaves the last good list on
+// screen, as it did.
+//
+// KEPT AS A CALL AND NOT DELETED: the panel module stops a page's own timer on the way to the door
+// (`leaveForDoor`), and a page with no timer says so here rather than leaving a handle behind.
+setPanelTimer(null);
+// **AND THE ONE THING A CLOCK BUYS THAT NO EVENT CAN: THE PAGE THAT WAS ASLEEP.** A tab the browser froze (a
+// phone in a pocket, a laptop with the lid shut) can have missed a nudge nobody was able to deliver, and
+// coming back to it is exactly the moment somebody is about to read the list. This is Xiaohu's own suggestion
+// — refresh when the reader looks — taken in the form that costs nothing while nobody is looking: no clock,
+// no request, and one pair of reads at the moment the tab becomes visible or the window takes focus.
+function refreshNow() {
+  if (document.visibilityState !== "visible") return;
   refreshPanel(HERE);
   refreshTabs();
-}, 3000));
+}
+addEventListener("visibilitychange", refreshNow);
+addEventListener("focus", refreshNow);
 // inp, log and bar are looked up in PANEL_JS, which both pages inline: one handle per element, and this page
 // (the only one with a renderer to feed) reads them from there.
 const status = document.getElementById("status");
@@ -783,6 +824,23 @@ const sigs = [];
 let tookUnsent;
 function onFrame(ev) {
   const msg = JSON.parse(ev.data);
+  // **THE SERVER'S NUDGES, AND THEY ARE READ BEFORE ANYTHING ELSE** (2026-10-19, card t20261019-213042-a6d0).
+  // An event carries nothing but its name, so what arrives here is "something changed, look": the list it
+  // names is re-read from the server WHOLE, and nothing is ever patched out of a frame. An event this page
+  // does not know — a page left open across a deploy that adds one, or `provider`, which nothing here draws —
+  // falls past these two and is ignored, exactly as it was before the poll was removed.
+  //
+  // A page that is NOT on a session gets only the first of them: the client socket has no strip behind it
+  // (`loomd/routes.ts` `pushClients` says why), so `apps` never arrives and nothing here has to ask whether
+  // this page has one.
+  if (msg.event === "sessions") {
+    refreshPanel(HERE);
+    return;
+  }
+  if (msg.event === "apps") {
+    refreshTabs();
+    return;
+  }
   // A SEND THE SERVER REFUSED (a file past the cap, one gone with its run): nothing reached the agent, so
   // the message comes back into the composer -- words and chips -- beside the reason.
   if (msg.type === "refused") {
@@ -1125,7 +1183,20 @@ function onOpen() {
   // Reset on a SUCCESSFUL open, not on the attempt: a flapping connection must not walk the delay back to
   // one second every time it half-connects.
   backoff = 1000;
+  // **THE PAGE ASKS TO BE NUDGED, ON EVERY OPEN** (2026-10-19, card t20261019-213042-a6d0). loomd does not
+  // push the session list at a conversation socket that has not asked (`loomd/routes.ts`, the `watch` branch
+  // in that socket's own handler), which is what keeps every other reader of this socket — a test, a client
+  // that predates this — seeing exactly the frames it saw before. Asking twice is harmless: a socket is in
+  // the set once, and the answer to `watch` is nothing at all; the two reads below are the answer.
+  wsSend({ type: "watch" });
   while (pending.length) ws.send(pending.shift());
+  // **AN OPEN SOCKET IS THE CATCH-UP PROTOCOL** (2026-10-19, card t20261019-213042-a6d0). A RECONNECT is
+  // where a nudge really can be missed: the socket was closed, the server's per-socket record died with it,
+  // and whatever moved in the meantime was announced to nobody. So both lists are asked for again here — the
+  // same two reads the page makes as it loads, and the reason a repeated pair at load (the load's, and this
+  // one) is worth its two tunnel exchanges rather than a flag that tries to tell the first open from the rest.
+  refreshPanel(HERE);
+  refreshTabs();
 }
 // Height follows content, so a long message wraps into a growing box instead of scrolling sideways.
 // Reset to auto first: scrollHeight only shrinks if the element is allowed to.

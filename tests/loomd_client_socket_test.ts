@@ -26,7 +26,12 @@ import { join } from "@std/path";
 import { VIA_RELAY_HEADER } from "../loomd/auth.ts";
 import { Registry } from "../loomd/registry.ts";
 import { serveRegistry } from "../loomd/serve.ts";
-import { CLIENT_EVENT_PROVIDER, CLIENT_EVENT_SESSIONS, CLIENT_WS } from "../loomd/routes.ts";
+import {
+  CLIENT_EVENT_APPS,
+  CLIENT_EVENT_PROVIDER,
+  CLIENT_EVENT_SESSIONS,
+  CLIENT_WS,
+} from "../loomd/routes.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { CLIENT_SOCKET_PATH } from "../relay/protocol.ts";
 import { AUTH } from "./authed.ts";
@@ -37,8 +42,16 @@ const MARK = "boot-secret";
 /** What every request carries when it came down this machine's relay link. */
 const RELAYED: Record<string, string> = { [VIA_RELAY_HEADER]: MARK };
 
-/** A real loomd, with a relay link up, on a port nobody else has. */
-async function withLoomd(what: (base: string) => Promise<void>): Promise<void> {
+/**
+ * A real loomd, with a relay link up, on a port nobody else has.
+ *
+ * THE REGISTRY IS HANDED TO THE TEST TOO (`reg`), because one thing about this socket is only reachable
+ * through the server's own state: an app registering under a session is what moves that session's strip, and
+ * the strip's nudge is one of the two this file is about (2026-10-19, card t20261019-213042-a6d0).
+ */
+async function withLoomd(
+  what: (base: string, reg: Registry) => Promise<void>,
+): Promise<void> {
   const root = await Deno.makeTempDir({ prefix: "client_socket_" });
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
@@ -69,7 +82,7 @@ async function withLoomd(what: (base: string) => Promise<void>): Promise<void> {
   });
   const base = "127.0.0.1:" + (server.addr as Deno.NetAddr).port;
   try {
-    await what(base);
+    await what(base, reg);
   } finally {
     await server.shutdown();
     await reg.closeAll();
@@ -95,6 +108,42 @@ function nextEvent(socket: WebSocket, ms = 5000): Promise<unknown> {
       clearTimeout(timer);
       resolve(JSON.parse(String(event.data)));
     };
+  });
+}
+
+/**
+ * A PAGE'S OWN SOCKET — `/a/<id>/ws`, the conversation — opened the way a page opens one. It carries the same
+ * door's mark the client's does, because it is the same link that reached it; what a browser holds instead is
+ * its cookie, and `routes.ts` admits either.
+ */
+function openConversation(base: string, id: string): Promise<WebSocket> {
+  const socket = new WebSocket("ws://" + base + "/a/" + encodeURIComponent(id) + "/ws", {
+    headers: RELAYED,
+  });
+  return new Promise((resolve, reject) => {
+    socket.onopen = () => resolve(socket);
+    socket.onerror = () => reject(new Error("the page's own socket was refused"));
+    setTimeout(() => reject(new Error("the page's own socket never opened")), 5000);
+  });
+}
+
+/**
+ * THE NEXT EVENT A CONVERSATION SOCKET IS TOLD, and the difference from `nextEvent` above is the point: this
+ * socket carries the STATE frames of the conversation it is on as well, so a waiter that resolved on whatever
+ * arrived first would be as likely to catch a transcript as an event. Bound BEFORE the change it waits for,
+ * for the reason the client-socket test above measured.
+ */
+function nextPageEvent(socket: WebSocket, ms = 5000): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("no event arrived within " + ms + "ms")), ms);
+    const on = (e: MessageEvent) => {
+      const frame = JSON.parse(String(e.data));
+      if (frame.event === undefined) return;
+      clearTimeout(timer);
+      socket.removeEventListener("message", on);
+      resolve(frame);
+    };
+    socket.addEventListener("message", on);
   });
 }
 
@@ -168,10 +217,78 @@ Deno.test("client socket: it says what changed, says nothing first, and carries 
 });
 
 Deno.test("client socket: the words are the vocabulary, and each one names its own snapshot", () => {
-  // A THIRD WORD IS A DESIGN DECISION AND NOT AN EDIT, which is what this test is here to say: the two names
-  // are pinned, and the rule for a third is in `loomd/routes.ts` beside them (delete the event: is the client
-  // WRONG without it, or only late?).
-  const words: string[] = [CLIENT_EVENT_SESSIONS, CLIENT_EVENT_PROVIDER];
-  assertEquals(words, ["sessions", "provider"]);
-  assertEquals(new Set(words).size, words.length, "two words, and they are different words");
+  // A WORD IS A DESIGN DECISION AND NOT AN EDIT, which is what this test is here to say: the names are pinned,
+  // and the rule for one is in `loomd/routes.ts` beside them (delete the event: is the client WRONG without
+  // it, or only late?).
+  //
+  // THE THIRD ARRIVED ON 2026-10-19 (card t20261019-213042-a6d0) by that rule and under it: a page that never
+  // heard `apps` is LATE — its strip moves at the next read — and not WRONG, and the word is spoken on a
+  // CONVERSATION socket alone, which is the only socket that is on a session at all.
+  const words: string[] = [CLIENT_EVENT_SESSIONS, CLIENT_EVENT_PROVIDER, CLIENT_EVENT_APPS];
+  assertEquals(words, ["sessions", "provider", "apps"]);
+  assertEquals(new Set(words).size, words.length, "three words, and they are different words");
+});
+
+/**
+ * **A PAGE ASKS TO BE NUDGED ON THE SOCKET IT ALREADY HOLDS** (2026-10-19, card t20261019-213042-a6d0).
+ *
+ * This is the shape that let a session page stop polling without a second socket, a new path or a new
+ * admission — and it is a change in what loomd DOES, not only in what the client says: the page sends `watch`
+ * on its conversation socket and that socket joins the set the client channel is nudged from. Its own words
+ * are the client's own afterwards (`sessions` for the list, `apps` for this session's strip).
+ *
+ * THE HALF THAT KEEPS EVERYTHING ELSE SAFE IS THE SECOND SOCKET. Every consumer of a conversation socket that
+ * does not ask — every test that collects its frames, a client built before this — must keep seeing exactly
+ * the state frames it saw before, so the assertion is not "the quiet socket heard no `apps`" but "the quiet
+ * socket heard NO EVENT AT ALL", while two changes it could have been told about happened under it.
+ */
+Deno.test("client socket: a page that ASKS is nudged on its own socket, and one that does not is untouched", async () => {
+  await withLoomd(async (base, reg) => {
+    // A SESSION, through the door a client's own call comes through, because a page's socket only exists for
+    // one: `/a/<id>/ws` is one page's view of one conversation.
+    const made = await fetch("http://" + base + "/apis/sessions", {
+      method: "POST",
+      headers: { ...RELAYED, "content-type": "application/json" },
+      body: JSON.stringify({ text: "the page that asks" }),
+    });
+    assertEquals(made.status, 200, await made.clone().text());
+    const { id } = await made.json() as { id: string };
+
+    const asking = await openConversation(base, id);
+    const quiet = await openConversation(base, id);
+    const quietEvents: unknown[] = [];
+    quiet.addEventListener("message", (e) => {
+      const frame = JSON.parse(String(e.data));
+      if (frame.event !== undefined) quietEvents.push(frame);
+    });
+
+    // **THE ASK, AND NOTHING ANSWERS IT** — the answer is the two reads the page makes for itself — so what is
+    // asserted is what arrives NEXT. The waiter is bound BEFORE the change, which is the rule the test above
+    // measured: the loop sends on a change and never repeats itself, so an event that lands while nothing is
+    // listening is gone for good.
+    asking.send(JSON.stringify({ type: "watch" }));
+    const sessions = nextPageEvent(asking);
+    const second = await fetch("http://" + base + "/apis/sessions", {
+      method: "POST",
+      headers: { ...RELAYED, "content-type": "application/json" },
+      body: JSON.stringify({ text: "and a second one" }),
+    });
+    assertEquals(second.status, 200, await second.clone().text());
+    // AND WHAT COMES DOWN IS THE WORD AND NOTHING ELSE, the rule 1.6 states and the word above obeys.
+    assertEquals(await sessions, { event: CLIENT_EVENT_SESSIONS });
+
+    // THE STRIP, which is a list only a socket ON a session can be told about: an app registered under the
+    // session this page is watching, by the one mechanism that makes a tab (`loomd/registered.ts`).
+    const strip = nextPageEvent(asking);
+    reg.registered.register(
+      id,
+      { name: "viewer", files: { "index.html": "<h1>hi</h1>" } },
+      { worker: "w-1", agent: "root", root: true, server: "viewer" },
+    );
+    assertEquals(await strip, { event: CLIENT_EVENT_APPS });
+
+    assertEquals(quietEvents, [], "a conversation socket that never asked is not nudged at all");
+    asking.close();
+    quiet.close();
+  });
 });

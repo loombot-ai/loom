@@ -515,7 +515,10 @@ Deno.test("web: Interrupt is in the ⋯ menu, live only mid-turn, and an interru
   timers.shift()!();
   assertEquals(page.sockets(), 2);
   page.openSocket();
-  const flushed = sent.slice(1).map((s) => JSON.parse(s).type);
+  // THE WATCH ASK IS NOT ONE OF THESE. It rides every open by design (`client/conversation.js` `onOpen`,
+  // card t20261019-213042-a6d0) and it is the page's own business, not the queue's: what the slice below
+  // asserts is what a RECONNECT flushes, which is the typed message and never the interrupt.
+  const flushed = sent.map((s) => JSON.parse(s).type).filter((t) => t !== "watch").slice(1);
   assertEquals(flushed, ["send"], "the message is delivered and the interrupt is not: " + flushed);
   assertEquals(interrupts(), 1, "no interrupt was replayed into the new session");
   // And it stays off until a frame from the NEW session says a turn is running. (The stale press above closed
@@ -788,4 +791,81 @@ Deno.test("web input: a kill still happens when the editor command is refused or
     assertEquals(inp.selectionStart, 4);
     assertEquals(sent.length, 0);
   }
+});
+
+/**
+ * **THE PAGE HAS NO CLOCK, AND THE NUDGES ARE WHAT REDRAW IT** (2026-10-19, card t20261019-213042-a6d0).
+ *
+ * WHAT WAS THERE: this page set a 3 s interval that re-read the session list and the app strip
+ * (`conversation.js`, the block above `onFrame`). On localhost that is free; on the relay both reads ride the
+ * tunnel, so each tick was two exchanges the Durable Object had to forward — a measured open tab cost ~1,200
+ * requests and ~460 GB-s PER HOUR, which is 85% of the daily free duration over a day
+ * (`loom-hq/apps/loom-relay/COST-2026-10-19.md` §2d). GB-s is memory x awake-seconds, so the bill is THE
+ * WAKING and not the bytes.
+ *
+ * WHAT REPLACED IT: the server pushes a name at the page's own socket, and the page re-reads the list that
+ * name points at. Three claims, each of which was separately false before this change:
+ *
+ *   1. NO CLOCK. The rig's `clock()` reads the timer the page installed, and there is none.
+ *   2. A NUDGE IS A NUDGE. `{"event":"sessions"}` redraws the panel and `{"event":"apps"}` the strip, from a
+ *      fresh SERVER answer — the frame carries no rows, so a page cannot draw a list out of one.
+ *   3. AN UNKNOWN EVENT IS IGNORED, which is what makes a tab left open across this deploy keep working.
+ */
+Deno.test("web: the conversation page has no poll clock, and the nudges are what redraw it", async () => {
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  const rows: Record<string, unknown>[] = [
+    { id: "api", label: "work/api", status: "idle", open: true, running: true, last: "", turns: 1 },
+  ];
+  const apps: { name: string; player?: boolean; viewers?: number; version?: number }[] = [];
+  const page = runPage({ here: "api", workspaces: rows, apps });
+  await settle();
+  assertEquals(page.clock(), null, "this page installs NO 3 s clock");
+  assertEquals(page.nodes.wslist.children.length, 1, "the read at load drew the one row");
+  assertEquals(page.nodes.tabs.children.length, 0, "and no app is registered under it yet");
+
+  // THE LIST MOVES ELSEWHERE: a second row the page has never been told about.
+  rows.push({
+    id: "notes",
+    label: "work/notes",
+    status: "idle",
+    open: true,
+    running: true,
+    last: "",
+    turns: 1,
+  });
+  page.deliver({ event: "sessions" });
+  await settle();
+  assertEquals(page.nodes.wslist.children.length, 2, "a sessions nudge redraws the list, whole");
+
+  // AND THIS SESSION'S STRIP: an app appearing is not a session-list change at all, which is why it has a
+  // word of its own.
+  apps.push({ name: "viewer", player: true, viewers: 1, version: 1 });
+  page.deliver({ event: "apps" });
+  await settle();
+  assertEquals(page.nodes.tabs.children.length, 1, "an apps nudge draws the tab");
+
+  // A WORD THIS PAGE HAS NEVER HEARD OF: no list, no redraw, and no throw — the frames a later deploy adds
+  // and the `provider` event nothing here draws are both this shape.
+  page.deliver({ event: "something-a-later-deploy-adds" });
+  page.deliver({ event: "provider" });
+  await settle();
+  assertEquals(page.nodes.wslist.children.length, 2, "an unknown event changes no list");
+  assertEquals(page.nodes.tabs.children.length, 1, "in either of them");
+});
+
+/**
+ * THE PAGE ASKS FOR THE NUDGES ON THE SOCKET IT ALREADY HOLDS, and on every open of it: no second socket, no
+ * new path, no new admission (`loomd/routes.ts`, the `watch` branch in the conversation socket's own
+ * handler). Asking is what keeps every other reader of that socket — a client that predates this, and every
+ * test that collects its frames — seeing exactly the frames it saw before.
+ */
+Deno.test("web: the page asks its own socket to watch, once per open", () => {
+  const page = runPage({ here: "api", workspaces: [], apps: [] });
+  page.openSocket();
+  assertEquals(
+    page.sent.map((s) => JSON.parse(s).type),
+    ["watch"],
+    "the ask, and nothing else, on the socket the page already had",
+  );
+  assertEquals(page.sockets(), 1, "and no second socket was built to carry it");
 });

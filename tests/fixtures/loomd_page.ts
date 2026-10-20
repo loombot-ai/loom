@@ -416,8 +416,16 @@ export function runPage(
   sent: string[];
   body: { dataset: Record<string, string>; scrollHeight: number };
   store: Map<string, string>;
-  /** Fire the page's own 3s poll and let it settle — the only way a SECOND /apps answer reaches drawTabs. */
-  poll: () => Promise<void>;
+  /**
+   * THE SERVER SAYING A LIST MOVED, which is what the page's own 3 s poll used to be: loomd nags the socket
+   * and the page re-reads. This is the ONLY way a SECOND answer reaches drawTabs or the panel now (2026-10-19,
+   * card t20261019-213042-a6d0: the conversation page has no clock at all, see client/conversation.js).
+   *
+   * apps by default, because that is what a strip test is asking about; sessions for the panel's own list.
+   */
+  nudge: (event?: "sessions" | "apps") => Promise<void>;
+  /** The page's own clock, when it installed one: this page has NONE since the poll went. */
+  clock: () => (() => void) | null;
   /** Every element the page asked for the caret, in order. Empty is the claim the app panel makes. */
   focused: El[];
   /** The names of the files the page UPLOADED, in order — a paste refused at the page is not in here. */
@@ -798,13 +806,13 @@ export function runPage(
     scrollY: (y: number) => void (pageScrollY = y),
     body: doc.body,
     store,
-    poll: async () => {
-      assert(tick, "the page installed a poll clock at load");
-      tick();
-      // One macrotask drains every microtask the poll chains: fetch, json, drawTabs, and the leaving note
+    nudge: async (event: "sessions" | "apps" = "apps") => {
+      sock.onmessage?.({ data: JSON.stringify({ event }) });
+      // One macrotask drains every microtask the read chains: fetch, json, drawTabs, and the leaving note
       // openApp awaits before it swaps the frame.
       await new Promise((r) => setTimeout(r, 0));
     },
+    clock: () => tick,
     focused: focusCalls,
     uploads,
     closeSocket: (code = 1006) => {

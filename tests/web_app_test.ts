@@ -35,7 +35,7 @@ Deno.test("web: a tab opens its app and nothing else -- the selected tab does no
   // The strip is drawn by a POLL, so a tab exists only once that fetch has settled.
   await new Promise((r) => setTimeout(r, 0));
   const tab = nodes.tabs.children[0];
-  assert(tab, "the poll drew a tab");
+  assert(tab, "the read at load drew a tab");
   const click = (mods: Record<string, boolean> = {}) => {
     let prevented = false;
     tab.onclick!({ ...mods, preventDefault: () => void (prevented = true) });
@@ -122,7 +122,7 @@ Deno.test("web: the tab of the app already on screen brings a frame that walked 
   // The strip is drawn by a POLL, so a tab exists only once that fetch has settled.
   await new Promise((r) => setTimeout(r, 0));
   const tab = nodes.tabs.children[0];
-  assert(tab, "the poll drew a tab");
+  assert(tab, "the read at load drew a tab");
   /**
    * A CLICK, AND THEN THE PAGE SETTLED. `openApp` points the frame at an app through the platform
    * (`platform.assetUrl`, conversation.js), so that write lands a microtask later on this home and a
@@ -249,9 +249,9 @@ Deno.test("web: folding the app brings a phone's conversation back at the bottom
    */
   const fold = async (width: number): Promise<[number, number][]> => {
     const page = runPage({ apps, width });
-    await new Promise((r) => setTimeout(r, 0)); // the strip is drawn by a poll
+    await new Promise((r) => setTimeout(r, 0)); // the strip is drawn by the read at load
     const tab = page.nodes.tabs.children[0];
-    assert(tab, "the poll drew the tab at width " + width);
+    assert(tab, "the read at load drew the tab at width " + width);
     tab.onclick!({ preventDefault: () => {} });
     assertEquals(page.body.dataset.app, "on", "the app is on screen at width " + width);
     page.body.scrollHeight = 5000;
@@ -276,7 +276,7 @@ Deno.test("web: folding the app brings a phone's conversation back at the bottom
  * A FOLD THAT HIDES NOTHING MOVES NOBODY (Xiaohu, 2026-10-09, relay on a phone only: "every few seconds the
  * history jumps back to the end and I have to scroll up again").
  *
- * drawTabs calls foldApp when an app that was selected has left the strip, and the 3s poll is what makes
+ * drawTabs calls foldApp when an app that was selected has left the strip, and the nudge is what makes
  * that periodic. On a phone the old foldApp then scrolled to the bottom UNCONDITIONALLY -- even though the
  * panel was already folded, so the log had been on screen the whole time and the reader was up in it. A
  * desktop never showed it: the scroll sat behind onPhone().
@@ -285,29 +285,29 @@ Deno.test("web: folding the app brings a phone's conversation back at the bottom
  *   1. a reader who was UP when the panel went up comes back at THEIR offset, never at the live edge
  *      (mutant: reading hiddenAtBottom as true -- [[0, 5000]] where this says [[0, 3000]]);
  *   2. a fold that hides nothing moves nobody, even with an offset remembered for it
- *      (mutant: dropping `wasShowing` -- the poll leaves a second [0, 3000] behind);
+ *      (mutant: dropping `wasShowing` -- the redraw leaves a second [0, 3000] behind);
  *   3. and the reported bug itself, the reader sent to the live edge
  *      (mutant: the original unconditional `if (onPhone()) scrollTo(0, scrollHeight)`).
  */
 Deno.test("web: a fold that hides nothing, and a reader who was up, are both left alone", async () => {
   const apps = [{ name: "paper", player: true, viewers: 1, version: 1, reveal: 0 }];
   const page = runPage({ apps, width: 390, here: "x" });
-  await new Promise((r) => setTimeout(r, 0)); // the strip is drawn by a poll
+  await new Promise((r) => setTimeout(r, 0)); // the strip is drawn by the read at load
   // THE READER IS UP IN THE HISTORY: 3000px into a 5000px conversation, before the panel ever opens.
   page.scrollY(3000);
   page.body.scrollHeight = 5000;
   page.win("scroll");
   const tab = page.nodes.tabs.children[0];
-  assert(tab, "the poll drew the tab");
+  assert(tab, "the read at load drew the tab");
   tab.onclick!({ preventDefault: () => {} });
   page.scrolls.length = 0; // the load and the open are not the question
   page.nodes.appclose.onclick!({ preventDefault: () => {} });
   assertEquals(page.body.dataset.app, "off", "the panel is folded");
   assertEquals(page.scrolls, [[0, 3000]], "a fold puts a reader who was up back where they were");
-  // THE POLL THAT FINDS THE APP GONE: the answer no longer lists it, which is what a phone sees whenever an
+  // THE NUDGE THAT FINDS THE APP GONE: the answer no longer lists it, which is what a phone sees whenever an
   // app's server restarts or its registration goes.
   apps.length = 0;
-  await page.poll();
+  await page.nudge();
   assertEquals(page.body.dataset.app, "off", "still folded: the log never left the screen");
   assertEquals(page.scrolls, [[0, 3000]], "and a fold that hides nothing moves nobody");
 });
@@ -409,7 +409,7 @@ Deno.test("web: a page written over another keeps the reader's place, and a refr
     { id: "example-ttt@player", name: "example-ttt", agent: "player", player: true, viewers: 0 },
     { name: "viewer", player: true, viewers: 1 },
   ];
-  const { nodes, body, poll, focused } = runPage({ apps });
+  const { nodes, body, nudge, focused } = runPage({ apps });
   await new Promise((r) => setTimeout(r, 0));
   const tabs = () => nodes.tabs.children;
   const href = () => nodes.appopen.getAttribute("href");
@@ -435,7 +435,7 @@ Deno.test("web: a page written over another keeps the reader's place, and a refr
   tabs()[1].onclick!({ preventDefault: () => {} });
   await new Promise((r) => setTimeout(r, 0));
   assertEquals(href(), "/a/x/app/viewer/", "it follows a switch");
-  await poll();
+  await nudge();
   assertEquals(href(), "/a/x/app/viewer/", "and survives the redraw");
   assertEquals(arrows(), [0, 0]);
   nodes.appclose.onclick!({ preventDefault: () => {} });
@@ -443,7 +443,7 @@ Deno.test("web: a page written over another keeps the reader's place, and a refr
   tabs()[1].onclick!({ preventDefault: () => {} });
   assertEquals(href(), "/a/x/app/viewer/");
   apps.splice(1, 1);
-  await poll();
+  await nudge();
   assertEquals(body.dataset.app, "off", "the app went away, and the panel with it");
   assertEquals(href(), null, "and so did the link");
   assertEquals(focused, [], "no part of this ever asked for the caret");
@@ -453,7 +453,7 @@ Deno.test("web: a page written over another keeps the reader's place, and a refr
  *
  * Xiaohu, 2026-09-24: "when user ask loom to open a loom app, can we open it by default, instead of asking
  * the user to click the view button?" The panel restored only an app this browser had opened before
- * (localStorage, and only once the poll proved it exists), so a new app always waited for a click.
+ * (localStorage, and only once the read at load proved it exists), so a new app always waited for a click.
  *
  * loomd CANNOT tell "the human asked" from "the agent decided": a board app re-registers on every move and
  * a sub-agent starts apps for its own reasons, so mounting on any registration or any version bump would
@@ -466,10 +466,10 @@ Deno.test("web reveal: a push that says the human asked mounts an app nobody cli
     { name: "viewer", player: true, viewers: 0, version: 1, reveal: 0 },
     { name: "tally", player: true, viewers: 0, version: 1, reveal: 0 },
   ];
-  const { nodes, body, store, poll, focused } = runPage({ apps });
-  // The strip is drawn by a poll, so the tabs exist only once that fetch has settled.
+  const { nodes, body, store, nudge, focused } = runPage({ apps });
+  // The strip is drawn by the read this page makes as it loads, so the tabs exist only once that fetch has settled.
   await new Promise((r) => setTimeout(r, 0));
-  assertEquals(nodes.tabs.children.length, 2, "the poll drew both tabs");
+  assertEquals(nodes.tabs.children.length, 2, "the read at load drew both tabs");
   assertEquals(
     body.dataset.app,
     undefined,
@@ -481,7 +481,7 @@ Deno.test("web reveal: a push that says the human asked mounts an app nobody cli
   // MUTANT: read apps[k].version instead of apps[k].reveal in drawTabs. Fails at the next test.
   apps[0].reveal = 1;
   apps[0].version = 2;
-  await poll();
+  await nudge();
   assertEquals(
     body.dataset.app,
     "on",
@@ -512,7 +512,7 @@ Deno.test("web reveal: a push that says the human asked mounts an app nobody cli
   // the whole navigation on a phone; a reveal means "put this in front of me" and may never close it.
   apps[0].reveal = 2;
   apps[0].version = 3;
-  await poll();
+  await nudge();
   assertEquals(body.dataset.app, "on", "asking twice leaves it open");
   assertEquals(
     nodes.appframe.src,
@@ -523,11 +523,11 @@ Deno.test("web reveal: a push that says the human asked mounts an app nobody cli
   // IT SWITCHES. Asking for a file while a board is open is a real thing, so the reveal takes the panel off
   // the app that had it — and tells loomd why, which is what makes the other app stop saying "1 viewer".
   apps[1].reveal = 1;
-  await poll();
+  await nudge();
   assertEquals(nodes.appframe.src, "/a/x/app/tally/");
 
   // A POLL THAT SAYS NOTHING NEW DOES NOTHING: the count is a high-water mark, not a flag to re-fire.
-  await poll();
+  await nudge();
   assertEquals(nodes.appframe.src, "/a/x/app/tally/", "no reveal, no reload, no switch");
 
   // AND THE FOLD GAP, which is the case that was invisible: folding keeps the frame loaded, so a workers.viewer.show()
@@ -537,7 +537,7 @@ Deno.test("web reveal: a push that says the human asked mounts an app nobody cli
   assertEquals(body.dataset.app, "off");
   apps[1].reveal = 2;
   apps[1].version = 2;
-  await poll();
+  await nudge();
   assertEquals(body.dataset.app, "on", "a show after a fold is visible again");
   assertEquals(nodes.appframe.src, "/a/x/app/tally/?v=2", "showing what the push actually carried");
   assertEquals(
@@ -555,7 +555,7 @@ Deno.test("web reveal: a push that says the human asked mounts an app nobody cli
  *
  * Selected = the class that carries the background (.tab.here in web.ts) AND aria-current, on at most one
  * tab: the app in the panel, and only while the panel is on screen. It moves on every path that changes
- * what is on screen WITHOUT waiting for a poll, and a poll's rebuild keeps it.
+ * what is on screen WITHOUT waiting for a read, and a re-read keeps it.
  *
  * MUTANTS, each confirmed to fail here: markTabs() dropped from openApp (the open assertion); dropped from
  * foldApp (the fold assertion); dropped from the end of drawTabs (the redraw assertion); "&& appShowing()"
@@ -567,7 +567,7 @@ Deno.test("web tabs: the tab on screen is the selected one — open, switch, fol
     { name: "paper", player: true, viewers: 0, version: 1, reveal: 0 },
     { name: "viewer", player: true, viewers: 1, version: 1, reveal: 0 },
   ];
-  const { nodes, body, poll } = runPage({ apps });
+  const { nodes, body, nudge } = runPage({ apps });
   await new Promise((r) => setTimeout(r, 0));
   const tabs = () => nodes.tabs.children;
   // Which tabs say they are selected — and the class and the attribute must never disagree about it.
@@ -595,7 +595,7 @@ Deno.test("web tabs: the tab on screen is the selected one — open, switch, fol
   assertEquals(tabs()[1].title, "viewer \u00b7 1 viewer \u00b7 click to show");
   assertEquals(tabs()[0].children[0].className, "dot idle", "the dot stays");
 
-  // OPEN: synchronous, no poll.
+  // OPEN: synchronous, no read.
   click(0);
   assertEquals(selected(), ["paper"], "the opened app's tab is selected at once");
 
@@ -626,25 +626,25 @@ Deno.test("web tabs: the tab on screen is the selected one — open, switch, fol
   click(1);
   assertEquals(selected(), ["viewer"], "after x, the tab opens it again");
 
-  // THE REDRAW: every poll replaces every tab element, and the new ones carry the selection.
+  // THE REDRAW: every read replaces every tab element, and the new ones carry the selection.
   const before = tabs()[1];
-  await poll();
-  assert(tabs()[1] !== before, "the poll really did rebuild the strip");
+  await nudge();
+  assert(tabs()[1] !== before, "the read really did rebuild the strip");
   assertEquals(selected(), ["viewer"], "the selection survives the rebuild");
   // ...and a close survives one too.
   close();
-  await poll();
+  await nudge();
   assertEquals(selected(), [], "a redraw of a folded panel selects nothing");
 
   // REVEAL: an app asking to be shown mounts, and its tab is selected in the same redraw.
   apps[0].reveal = 1;
-  await poll();
+  await nudge();
   assertEquals(nodes.appframe.src, "/a/x/app/paper/");
   assertEquals(selected(), ["paper"], "a reveal selects what it revealed");
 
   // THE APP GOES AWAY: the panel folds and the strip it leaves has nothing selected.
   apps.splice(0, 1);
-  await poll();
+  await nudge();
   assertEquals(body.dataset.app, "off");
   assertEquals(selected(), [], "the selected app vanished; nothing else is selected in its place");
 });
@@ -661,7 +661,7 @@ Deno.test("web tabs: the tab shows the title, and a rename relabels in place wit
     { name: "paper", player: true, viewers: 0, version: 4, title: "Draft 1" },
     { name: "viewer", player: true, viewers: 0, version: 1 },
   ];
-  const { nodes, body, poll } = runPage({ apps });
+  const { nodes, body, nudge } = runPage({ apps });
   await new Promise((r) => setTimeout(r, 0));
   const tabs = () => nodes.tabs.children;
   assertEquals(tabs()[0].children[1].textContent, "Draft 1", "the title, not the name");
@@ -685,7 +685,7 @@ Deno.test("web tabs: the tab shows the title, and a rename relabels in place wit
   assertEquals(nodes.appframe.src, "/a/x/app/paper/");
 
   apps[0].title = "Final";
-  await poll();
+  await nudge();
   assertEquals(tabs()[0].children[1].textContent, "Final", "renamed in place");
   assertEquals(
     nodes.appframe.src,
@@ -731,8 +731,8 @@ Deno.test("web tabs: 'no player' and 'player gone' still render, and a viewed go
  * A RESTART IS A START (2026-09-29). loomd drops an app's registration with its server and counts the next
  * life from zero, so a page that kept the first life's high-water mark (1 or more) swallowed the restart's 1 —
  * measured in Chrome: a restarted app never opened itself on a page that had watched it before. The mark is
- * now forgotten when the app leaves the strip, and reset when the count goes DOWN between polls (a restart
- * faster than the poll, which never shows the app gone). The first-strip baseline still holds.
+ * now forgotten when the app leaves the strip, and reset when the count goes DOWN between reads (a restart
+ * faster than the read, which never shows the app gone). The first-strip baseline still holds.
  *
  * MUTANTS, each confirmed to fail here: drop the forget-when-gone loop in drawTabs (the vanish case); drop
  * the count-went-down reset (the fast-restart case); drop the drewStrip guard (the fresh page).
@@ -748,43 +748,43 @@ Deno.test("web reveal: an app that leaves and comes back reveals again, and so d
   }[] = [
     { id: "tally", name: "tally", player: true, viewers: 0, version: 1, reveal: 0 },
   ];
-  const { nodes, body, poll, focused } = runPage({ apps });
+  const { nodes, body, nudge, focused } = runPage({ apps });
   await new Promise((r) => setTimeout(r, 0));
   // THE FIRST LIFE: started (1), then the human hides it. The restart below also arrives at 1 — the SAME
   // count, so only forgetting the mark while the app was gone can make it an event.
   apps[0].reveal = 1;
-  await poll();
+  await nudge();
   assertEquals(body.dataset.app, "on", "the start reveals");
   nodes.appclose.onclick!({ preventDefault: () => {} });
   assertEquals(body.dataset.app, "off");
 
   // STOPPED: the app leaves the strip (and the panel folds, as it always has).
   apps.splice(0, 1);
-  await poll();
+  await nudge();
   assertEquals(nodes.tabs.children.length, 0);
   // RESTARTED: a new life, counting from zero — its first registration is reveal 1, equal to the old mark.
   apps.push({ id: "tally", name: "tally", player: true, viewers: 0, version: 1, reveal: 1 });
-  await poll();
+  await nudge();
   assertEquals(body.dataset.app, "on", "a restart is a start: its first reveal counts");
   assertEquals(nodes.appframe.src, "/a/x/app/tally/");
 
   // A RESTART INSIDE ONE POLL: the page never sees the app gone, only its count drop (3 -> 1).
   apps[0].reveal = 3;
   apps[0].version = 3;
-  await poll();
+  await nudge();
   nodes.appclose.onclick!({ preventDefault: () => {} });
   assertEquals(body.dataset.app, "off");
   apps[0].reveal = 1;
   apps[0].version = 1;
-  await poll();
+  await nudge();
   assertEquals(
     body.dataset.app,
     "on",
     "a count that went down is a new life, and its reveal counts",
   );
-  // And a poll that says nothing new still does nothing: the reset did not turn the mark into a flag.
+  // And a nudge that says nothing new still does nothing: the reset did not turn the mark into a flag.
   nodes.appclose.onclick!({ preventDefault: () => {} });
-  await poll();
+  await nudge();
   assertEquals(body.dataset.app, "off", "the same count again is not a reveal");
   assertEquals(focused, [], "none of it took the caret");
 
@@ -812,12 +812,12 @@ Deno.test("web reveal: a version bump on an app nobody opened mounts nothing, an
     version: 1,
     reveal: 0,
   }];
-  const { nodes, body, poll, focused } = runPage({ apps });
+  const { nodes, body, nudge, focused } = runPage({ apps });
   await new Promise((r) => setTimeout(r, 0));
   // THREE MOVES, three registrations, and the panel must not so much as flicker.
   for (const v of [2, 3, 4]) {
     apps[0].version = v;
-    await poll();
+    await nudge();
   }
   assertEquals(body.dataset.app, undefined, "no click and no reveal: no panel");
   assertEquals(nodes.appframe.src, "", "and nothing was ever pointed at the app");
@@ -964,7 +964,7 @@ Deno.test("web: on a phone the list is a drawer that starts closed; the scrim, a
 });
 
 /**
- * A HIDDEN LIST DOES NOT HIDE A WORKSPACE THAT NEEDS YOU: the panel poll lights #menubadge, the badge on the
+ * A HIDDEN LIST DOES NOT HIDE A WORKSPACE THAT NEEDS YOU: the panel read lights #menubadge, the badge on the
  * list control, with the dot colours the rows wear -- amber for a stalled row, red for failed or stopped (red
  * wins) -- and NAMES them on the control itself (title and aria-label), because the badge is 8px. A healthy
  * or merely waiting set leaves it hidden and the label plain.
@@ -1079,14 +1079,14 @@ Deno.test("web app menu: one button names the app, and the menu closes on every 
     { id: "example-ttt@player", name: "example-ttt", agent: "player", player: true, viewers: 0 },
     { name: "viewer", title: "README.md", player: true, viewers: 1 },
   ];
-  const { nodes, body, poll, win, fire } = runPage({ apps });
+  const { nodes, body, nudge, win, fire } = runPage({ apps });
   await new Promise((r) => setTimeout(r, 0));
   const open = () => !nodes.appmenu.hidden;
   const expanded = () => nodes.appmenubtn.getAttribute("aria-expanded");
   const label = () => nodes.appmenulabel.textContent;
   const click = (el: El) => el.onclick!({ preventDefault: () => {} });
 
-  await poll();
+  await nudge();
   assertEquals(body.dataset.apps, "some", "there are apps, so the control has something behind it");
   assertEquals(open(), false, "and it starts shut");
   assertEquals(expanded(), "false");
@@ -1234,16 +1234,16 @@ Deno.test("web app menu: one Escape closes the app menu and leaves the drawer un
  * end, and on a phone it would be 60px of the row spent saying nothing. An open menu whose last app goes
  * away closes itself, for the same reason. */
 Deno.test("web app menu: no apps, no control", async () => {
-  // The SAME array the page polls, so emptying it here is the app going away.
+  // The SAME array the page reads, so emptying it here is the app going away.
   const apps = [{ name: "viewer", player: true, viewers: 1 }];
-  const { nodes, body, poll } = runPage({ apps });
+  const { nodes, body, nudge } = runPage({ apps });
   await new Promise((r) => setTimeout(r, 0));
-  await poll();
+  await nudge();
   assertEquals(body.dataset.apps, "some");
   nodes.appmenubtn.onclick!({ preventDefault: () => {} });
   assertEquals(nodes.appmenu.hidden, false, "open, over the one app there is");
   apps.length = 0;
-  await poll();
+  await nudge();
   assertEquals(body.dataset.apps, "none", "the control goes when the last app does");
   assertEquals(
     nodes.appmenu.hidden,
@@ -1503,7 +1503,7 @@ Deno.test("web top row: open-in-a-new-tab is one real link to the app on screen,
     { id: "example-ttt@player", name: "example-ttt", agent: "player", player: true, viewers: 0 },
     { name: "viewer", player: true, viewers: 1 },
   ];
-  const { nodes, body, poll, focused } = runPage({ apps });
+  const { nodes, body, nudge, focused } = runPage({ apps });
   await new Promise((r) => setTimeout(r, 0));
   const tabs = () => nodes.tabs.children;
   const href = () => nodes.appopen.getAttribute("href");
@@ -1529,7 +1529,7 @@ Deno.test("web top row: open-in-a-new-tab is one real link to the app on screen,
   tabs()[1].onclick!({ preventDefault: () => {} });
   await new Promise((r) => setTimeout(r, 0));
   assertEquals(href(), "/a/x/app/viewer/", "it follows a switch");
-  await poll();
+  await nudge();
   assertEquals(href(), "/a/x/app/viewer/", "and survives the redraw");
   assertEquals(arrows(), [0, 0]);
   nodes.appclose.onclick!({ preventDefault: () => {} });
@@ -1537,7 +1537,7 @@ Deno.test("web top row: open-in-a-new-tab is one real link to the app on screen,
   tabs()[1].onclick!({ preventDefault: () => {} });
   assertEquals(href(), "/a/x/app/viewer/");
   apps.splice(1, 1);
-  await poll();
+  await nudge();
   assertEquals(body.dataset.app, "off", "the app went away, and the panel with it");
   assertEquals(href(), null, "and so did the link");
   assertEquals(focused, [], "no part of this ever asked for the caret");
