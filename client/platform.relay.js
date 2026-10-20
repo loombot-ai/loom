@@ -420,9 +420,15 @@ async function claim(ticket) {
     try {
       globalThis.__sr.claim = "entered";
     } catch { /* probe only */ }
+    // THE CREDENTIAL THIS EXCHANGE REPLACES (Xiaohu's option 2, card t20261020-071636-ed90): the account
+    // revokes it as it issues the new one, so one tab holds one slot however many times Connect is pressed.
+    // READ BEFORE THE CLAIM, because the claim is what overwrites the store.
+    const device = deviceHeld();
+    const replaced = device ? readCredential(safeStore(), device) : null;
     const got = await claimTicket({
       ticket,
-      deviceId: deviceHeld() || null,
+      deviceId: device || null,
+      clientId: replaced === null ? null : replaced.clientId,
       accountOrigin: ACCOUNT_ORIGIN,
       fetch: globalThis.fetch.bind(globalThis),
     });
