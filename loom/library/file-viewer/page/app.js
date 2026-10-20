@@ -227,9 +227,8 @@ const onMessage = (ev) => {
     say(d.reason || "error", "bad");
     return;
   }
-  // loomd's replacement notice arrives when the registration moves (a PDF after text, a reveal). The
-  // show frame that describes it follows, so this is a label and nothing more.
-  if (msg.action === "app_replaced") el("ver").textContent = "v" + msg.data.version;
+  // `app_replaced` (loomd swapped this app's bytes) IS DELIBERATELY NOT ANSWERED HERE. What it carried
+  // was loomd's own count of registrations; the show frame describing the swap follows on the same socket.
   if (msg.action === "player_left") {
     body.classList.add("dead");
     say(

@@ -1986,9 +1986,9 @@ Deno.test("viewer page: the path is one line cut at the left, and the meta group
     assertStringIncludes(pathCss, decl, "#path needs " + decl);
   }
 
-  // THE META GROUP holds the facts, the status, the no-edit reason and the version, IN THE MARKUP BEFORE THE
+  // THE META GROUP holds the facts, the status and the no-edit reason, IN THE MARKUP BEFORE THE
   // BUTTONS — asserted as an order, because "left of" is markup order in a flex row.
-  const order = ["meta", "facts", "status", "noedit", "ver", "actions"].map((id) =>
+  const order = ["meta", "facts", "status", "noedit", "actions"].map((id) =>
     page.indexOf('id="' + id + '"')
   );
   assert(order.every((v) => v > 0), "every header span has to be there: " + JSON.stringify(order));
@@ -2004,7 +2004,7 @@ Deno.test("viewer page: the path is one line cut at the left, and the meta group
   // NEVER A THIN COLUMN (Xiaohu, 2026-10-01: a long path in a wide panel squeezed the facts to two words a
   // line). The group's floor is its MIN-CONTENT width — min-width left at auto, no "min-width: 0" — and with
   // the facts nowrap that floor is the whole facts line, so a row that cannot hold it pushes the group under
-  // the path. flex-basis 0 keeps the status and version (which wrap inside the group) out of that decision.
+  // the path. flex-basis 0 keeps the status (which wraps inside the group) out of that decision.
   // Measured in real Chrome (viewerhdr2_probe.js): 1-line facts in every wide state, header 45-97px where
   // the old rule reached 411px for a long read-only path in the 420px panel.
   const metaCss = ruleBody("#meta");
