@@ -581,3 +581,41 @@ Deno.test("a missing `in` path is reported, not fatal, while another exists — 
   assertEquals(r.entries!.map((e) => e.name), ["b"]);
   assertEquals((await inDir(d, (search) => search(["nested"], { in: "a" }))).missing, undefined);
 });
+
+// ── `_removed/` IS RETIRED, AND EVERY READER AGREES ───────────────────────────
+// Card t20261020-033011-31c4, closed by the cleanup pass t20261020-035954-7bd3. Measured 2026-10-19:
+// `search(["quoting inside repl code"], { in: loom.libraries })` returned `_removed/quoting-inside-repl-code/
+// MEMORY.md` as a ranked ENTRY. The LISTING missed that folder only BY DEPTH (`listEntries` prints the entry
+// files of depth-1 folders), while `entryOf` recognises an entry file at ANY depth - two readers disagreeing
+// about one folder, and the one that disagreed was the one an agent acts on. This is the guard the card asked
+// for: a fixture root holding one live entry and one retired one, asserting what search does with each.
+Deno.test("search: a retired entry under `_removed/` is neither an entry nor a hit line", async () => {
+  const d = await Deno.realPath(await Deno.makeTempDir({ prefix: "searchremoved-" }));
+  try {
+    const w = async (rel: string, s: string) => {
+      await Deno.mkdir(join(d, rel, ".."), { recursive: true });
+      await Deno.writeTextFile(join(d, rel), s);
+    };
+    await w(
+      "live-thing/MEMORY.md",
+      "---\nname: live-thing\ndescription: the one still in circulation\n---\n\nzebra-verb lives here.\n",
+    );
+    await w(
+      "_removed/dead-thing/MEMORY.md",
+      "---\nname: dead-thing\ndescription: REMOVED 2026-10-20 - retired\n---\n\nzebra-verb was retired.\n",
+    );
+    const search = makeSearch(Date.now, () => d);
+    const r = await search("zebra-verb", { in: [d] });
+    // BOTH ENTRIES ANSWER THIS WORD. The live one is ranked; the retired one is GONE - from `entries`,
+    // and from the hit lines as well, so a retired entry cannot come back wearing either hat.
+    assertEquals(r.entries?.map((e) => e.name), ["live-thing"], "only the live entry is ranked");
+    assertEquals(r.files, [], "and no line inside `_removed/` is a hit");
+    assertStringIncludes(
+      await Deno.readTextFile(join(d, "_removed", "dead-thing", "MEMORY.md")),
+      "zebra-verb",
+      "the word really is in the retired entry - the fixture would prove nothing otherwise",
+    );
+  } finally {
+    await Deno.remove(d, { recursive: true });
+  }
+});

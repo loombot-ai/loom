@@ -208,7 +208,8 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
         "line order, as `files: [{ path, hits: [{ line, text }] }]`, each `text` the line AS read renders it " +
         "(indentation kept; only a line past 160 chars is cut, marked `…`); `context` adds the lines either side " +
         "of a hit as hits too. TOTALS always, so what was left out is counted, never silently dropped. Skips " +
-        ".git, .loom/sessions, .gitignored, binary and >1 MB files, and follows no symlink. A SKILL.md or " +
+        ".git, .loom/sessions, `_removed/` (the library's retirement folder - a retired entry is read by NO " +
+        "reader), .gitignored, binary and >1 MB files, and follows no symlink. A SKILL.md or " +
         "MEMORY.md WITH front matter is a library ENTRY wherever it lives: it is not listed as lines but comes " +
         "back in `entries` as { name, description, path }, ranked on its front matter and headings (boosted) " +
         "and body — then read(path). A string that looks like grep syntax (`a|b`, `.*`, `\\d`) and matches " +

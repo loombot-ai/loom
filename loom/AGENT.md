@@ -416,10 +416,23 @@ suite, after a change of this kind:
   `tests/spawned.ts` - the startup sweep is the half that earns its keep, so do not move the writer out of
   production without deciding whether loom's startup should sweep up after the test suite at all.
 
-## Refuted, and left where they are
+## Refuted, and where each one went
 
-Each of these is a library entry whose fact is no longer what it says. None was deleted: the dated evidence
-stays in `~/.loom/library`, and the correction is here.
+Each of these is a library entry whose fact is no longer what it says. THE RULE CHANGED ON 2026-10-20 (card
+`t20261020-035954-7bd3`): an entry whose SUBJECT is gone is RETIRED - MOVED to `~/.loom/library/_removed/`
+with a `REMOVED <date>` tombstone in its `description` - while an entry that is merely stale PROSE is
+CORRECTED here. The entries below are all still in circulation; none of them has lost its subject.
+
+- **`repl-write-and-the-payload-census` - RETIRED 2026-10-20.** Its subject was WHETHER loom should grow a
+  write verb, and that question is closed twice over: `repl_write` became `file_write` on 2026-10-19 and
+  `file_write` was deleted the same day (card `t20261019-151158-4da5`), with the payload moved into
+  `repl_run`'s `literal` argument. Every still-true piece has a home that is not this entry: the census itself
+  is `tools/repl_payload_census.ts` (`deno task census:repl-payloads`), whose own header carries the history
+  and the counting rules, and the criterion and the numbers are in the shipped
+  `loom/library/writing-payloads-in-repl-code/SKILL.md`. An entry explaining a verb that does not exist sends
+  the next agent looking for it.
+- **`loom-session-handover`** still names `deno task fast`. Corrected, not retired: its subject - what a
+  session hands over - is live, and only the gate's NAME outlived its subject.
 
 - **`loom-session-handover`** (2026-10-01) still says to iterate with `deno task fast`. **There is no `fast`
   task** - `deno.json` has `check`, `disk`, `test`, `test:changed`, `pages:build` and the rest, and
