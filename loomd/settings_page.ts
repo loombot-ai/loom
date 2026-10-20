@@ -50,7 +50,7 @@ const shell = (title: string, body: string) => documentShell({ title, css: SHELL
  * Every hint is a PLACEHOLDER rather than a paragraph - a default is stated without being written into the
  * entry as if somebody had chosen it.
  *
- * ONE SCRIPT, and it is PANEL_JS: the sidebar's list polls here exactly as it does everywhere else, and the
+ * ONE SCRIPT, and it is PANEL_JS: the sidebar's list reads itself here exactly as it does everywhere else, and the
  * model's half and the daemon's pair are in that same string, each bound only to the elements it finds. There is no
  * second script tag on this page, which is what `tests/web_test.ts` counts.
  */
@@ -91,7 +91,7 @@ ${MODEL_SECTION}
      the one thing a person must not get wrong here is what pressing revoke did and did not do - it revokes a
      KEY (a row in this machine's table), not access to a MACHINE, and there is no relay yet for it to
      reach (the second paragraph's whole job).
-     THE LIST DRAWS ITSELF ONCE, from GET /devices: unlike the panel's session list this is not polled, and
+     THE LIST DRAWS ITSELF ONCE, from GET /devices: unlike the panel's session list this is not re-read at all, and
      unlike the model's state it is not embedded - it changes when somebody acts on this page, and the answer
      to every write here carries the new list so the page cannot draw a list the server does not agree with. -->
 <section id="settingsdevices">

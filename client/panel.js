@@ -1,13 +1,14 @@
 // THE SESSION PANEL'S CLIENT CODE: the rows, the action sheet, the model section and the devices,
-// the chrome every page needs (the drawer, the scrim, Esc) and the poll that keeps the rows current.
+// the chrome every page needs (the drawer, the scrim, Esc) and the redraw that keeps the rows current.
 //
 // A REAL MODULE NOW (2026-10-15), where it was one huge `String.raw` literal (`PANEL_JS`) concatenated
 // with the device script and interpolated into every page: comments are comments, the names it shares
 // with a page are IMPORTS and EXPORTS, and `deno fmt`, `deno lint` and `deno check` read all of it.
 //
 // WHAT A PAGE GETS BY IMPORTING IT: this file's own load-time wiring (the drawer, the menu button, the
-// Esc stack, the first paint) and nothing started -- each page calls `panelFirstPaint`, `refreshPanel`
-// and `setPanelTimer` with its OWN current id, which is the one thing the pages disagree about.
+// Esc stack, the first paint) and nothing started -- each page calls `panelFirstPaint` and `refreshPanel`
+// with its OWN current id, which is the one thing the pages disagree about, and `setPanelTimer` only if
+// it starts a timer at all, which no page here does any more.
 //
 // THE BOOT VALUES ARE NOT DECLARED HERE: `PANEL_BOOT` and `PROVIDER_BOOT` are written into the document
 // AHEAD of this script (`loomd/page_boot.ts`, `page_assets.ts` `servedPage`), and a file that declared
@@ -151,7 +152,7 @@ function began(at) {
  * new one" is what somebody who wanted clear actually wants, and delete is what delete says.
  *
  * ONE path for both so they cannot drift: same POST, same 401 handling, same immediate refresh instead
- * of waiting out the three-second poll.
+ * of waiting for the next redraw.
  */
 /**
  * WHAT A DELETE IS ABOUT TO DO, in the confirmation — and it names the row by its NAME, which is TEXT,
@@ -239,7 +240,7 @@ async function runPanelVerb(verb, w) {
     drawPanel(panelRowsSeen, panelCurrentSeen);
   }
   var res = await authedFetch("/a/" + encodeURIComponent(w.id) + "/" + verb, { method: "POST" });
-  // A 401 here is a lost cookie, exactly as in the poll: authedFetch renews the session and repeats the
+  // A 401 here is a lost cookie, exactly as in a refresh: authedFetch renews the session and repeats the
   // request, and null means the door is taking over - so there is no body to read either way.
   if (res === null) {
     panelStopping = null;
@@ -402,7 +403,7 @@ function buildRenameModal() {
   box.spellcheck = false;
   box.setAttribute("aria-labelledby", "renamelabel");
   // THE TYPED TEXT IS HELD OUT HERE, as it was when this was a box in the row: SAVE reads it without reading
-  // the DOM. The poll is paused while the dialog is open (refreshPanel), so nothing rebuilds the field under
+  // the DOM. The redraw is paused while the dialog is open (refreshPanel), so nothing rebuilds the field under
   // the caret either.
   box.oninput = function () {
     panelRenameText = box.value;
@@ -506,7 +507,7 @@ var panelModelMsg = "";
 var panelModelEls = null;
 /**
  * THE ROW THIS DIALOG IS FOR, from the id the state holds -- the same lookup renameTarget makes, and for the
- * same reason: the dialog is built once and outlives every row the three-second poll rebuilds.
+ * same reason: the dialog is built once and outlives every row drawPanel rebuilds.
  */
 function modelTarget() {
   for (var i = 0; i < panelRowsSeen.length; i++) {
@@ -853,7 +854,7 @@ function actButton(label, verb, w, danger, title, keepMenu) {
 /**
  * THE OPEN MENU for one row: the same three verbs, stacked, built fresh on every draw.
  *
- * Not hidden-and-shown, because drawPanel empties #wslist and rebuilds every row on each three-second poll --
+ * Not hidden-and-shown, because drawPanel empties #wslist and rebuilds every row on each redraw --
  * so the open state has to be an ID held out here (panelMenuFor), or a menu would close itself under your
  * cursor while you read it. Same reason panelStopping is an ID and not a class on a button.
  */
@@ -1153,13 +1154,13 @@ function panelRow(w, here) {
 export var panelRowsSeen = [];
 export var panelCurrentSeen = null;
 // WHICH ROW'S MENU IS OPEN, and WHICH ROW IS STOPPING, as session ids rather than DOM state -- drawPanel
-// empties #wslist and rebuilds every row on each three-second poll, so a class on a button would be wiped
+// empties #wslist and rebuilds every row on each redraw, so a class on a button would be wiped
 // mid-interaction and an open menu would shut itself while you were reading it.
 export var panelMenuFor = null;
 var panelStopping = null;
 // WHICH ROW IS BEING RENAMED, and what has been typed into it so far. An id like the two above, and for one
 // more reason: SAVE reads panelRenameText rather than the field, so what you typed is not the DOM's to keep.
-// While it is set the dialog is open (openRenameModal) and the poll is PAUSED (refreshPanel).
+// While it is set the dialog is open (openRenameModal) and the redraw is PAUSED (refreshPanel).
 var panelRenaming = null;
 var panelRenameText = "";
 // THE TURN ON SCREEN: { busy(), stop() }, set by the conversation page for its own session and null on the
@@ -1191,7 +1192,7 @@ export function setPanelTurn(t) {
  * walk still answers the question correctly, while closest() on a live-tree assumption would not.
  *
  * Nothing open means nothing to do -- and returning here matters, because a redraw on every stray click
- * would fight the three-second poll for no reason.
+ * would fight the next redraw for no reason.
  */
 document.addEventListener("click", function (e) {
   if (panelMenuFor === null) return;
@@ -1257,7 +1258,7 @@ function drawPanelWhere(rows, currentId) {
   if (line) line.title = name.title;
 }
 /**
- * FOCUS SURVIVES A REDRAW. drawPanel rebuilds every row -- on the ⋯ toggle, on each three-second poll, and
+ * FOCUS SURVIVES A REDRAW. drawPanel rebuilds every row -- on the ⋯ toggle, on each redraw, and
  * when a turn starts or stops under an open menu -- so the button a keyboard user was on is replaced by a
  * new one and focus fell to the body: Enter on ⋯ opened the menu and the next Tab went to the first row's
  * link instead of into the menu (measured in Chrome, 2026-09-29). Each control carries data-focus, the
@@ -1311,9 +1312,10 @@ export function drawPanel(rows, currentId) {
   if (hadFocus) panelRefocus(list, hadFocus);
 }
 /**
- * A 401 IS NOT A LOGOUT, AND A PAGE THAT POLLS EVERY THREE SECONDS MUST NOT RELOAD ITSELF (2026-10-06).
+ * A 401 IS NOT A LOGOUT, AND A PAGE THAT RE-READS ITS LIST MUST NOT RELOAD ITSELF (2026-10-06, when
+ * the panel's three-second poll was what met it).
  *
- * The session cookie is a Max-Age - fifteen minutes, loomd/auth.ts - and this poll is a fetch() whose
+ * The session cookie is a Max-Age - fifteen minutes, loomd/auth.ts - and this read is a fetch() whose
  * Accept header is a bare star, so the guard answers a 401 rather than a 303 to the door: a form is
  * useless to a fetch (auth.ts, wantsHtml). Until now that 401 was answered with a navigation to the door
  * - a FULL PAGE LOAD, on a page nobody had asked to reload. The door then signed the device back in
@@ -1326,7 +1328,7 @@ export function drawPanel(rows, currentId) {
  * page leaves only when the door is the only thing that can help: no stored key, a challenge the server
  * refused, or a session that is STILL refused after a renewal.
  *
- * ONE RENEWAL AT A TIME. The poll and a verb can meet a 401 in the same second, and two sign-ins would
+ * ONE RENEWAL AT A TIME. A redraw and a verb can meet a 401 in the same second, and two sign-ins would
  * mint two sessions for one device.
  */
 // THE RENEWAL IS THE PLATFORM'S (`platform.js` `renew`): where a session can be got back from is
@@ -1340,7 +1342,7 @@ function renewSession() {
  * rather than at the home page. The server validates it as a local path; this only has to send it.
  */
 function leaveForDoor() {
-  // STOPPING THE POLL IS THIS PAGE'S BUSINESS; THE ADDRESS IS THE PLATFORM'S.
+  // STOPPING A PAGE'S OWN TIMER IS THIS PAGE'S BUSINESS; THE ADDRESS IS THE PLATFORM'S.
   if (panelTimer) clearInterval(panelTimer);
   var door = platform.doorUrl();
   if (door === null) return;
@@ -1373,16 +1375,16 @@ export async function authedFetch(url, init) {
   return again;
 }
 export async function refreshPanel(currentId) {
-  // AN OPEN RENAME PAUSES THE POLL, and this is the one line that keeps the list still under the dialog: the
-  // poll rebuilds every row from scratch, so a redraw three seconds into typing would move the row you are
-  // renaming (and, on a phone, drop the keyboard). The list catches up on the next tick after Save or Cancel
+  // AN OPEN RENAME PAUSES THE REDRAW, and this is the one line that keeps the list still under the dialog:
+  // the redraw rebuilds every row from scratch, so one arriving while you type would move the row you are
+  // renaming (and, on a phone, drop the keyboard). The list catches up on the redraw after Save or Cancel
   // -- both of which call this function again.
   if (panelRenaming !== null) return;
-  // AND SO DOES AN OPEN MODEL DIALOG, for the same reason and one of its own: the poll rebuilds every row
-  // from scratch, and the dialog names the session it is for (the row it was opened from). The list
-  // catches up on the tick after Save or Cancel, both of which call this function again.
+  // AND SO DOES AN OPEN MODEL DIALOG, for the same reason and one of its own: the redraw rebuilds every
+  // row from scratch, and the dialog names the session it is for (the row it was opened from). The list
+  // catches up on the redraw after Save or Cancel, both of which call this function again.
   if (panelModelFor !== null) return;
-  // A RENEWAL IS ALREADY IN FLIGHT, so this tick has nothing to ask: the tick that found the session gone
+  // A RENEWAL IS ALREADY IN FLIGHT, so this read has nothing to ask: the one that found the session gone
   // is the one waiting for the answer, and a fetch here would only queue another 401 behind it.
   if (platform.renewing()) return;
   try {
@@ -1390,33 +1392,35 @@ export async function refreshPanel(currentId) {
     if (res === null) return;
     drawPanel(await res.json(), currentId);
   } catch {
-    /* a failed poll leaves the last good panel on screen, which is better than emptying it */
+    /* a failed read leaves the last good panel on screen, which is better than emptying it */
   }
 }
-// Held so the poll can stop itself on the way to the door. Set by whichever page started it.
+// Held so a page's own timer can be stopped on the way to the door. Set by whichever page started one.
 var panelTimer = null;
 
 /**
- * THE PANEL'S POLL, AS THE PAGE SETS IT. Each page starts the same three-second timer over its OWN
- * current id (and the conversation page also refreshes its tab strip), and the timer handle belongs to
- * this module: the poll stops itself on the way to the door (`leaveForDoor`).
+ * THE PANEL'S TIMER, AS A PAGE SETS IT: a page's own clock, over its OWN current id (and the conversation
+ * page also refreshes its tab strip), with the handle kept here so it can be stopped on the way to the
+ * door (`leaveForDoor`). NO PAGE IN THIS TREE SETS ONE ANY MORE -- the 3-second poll is deleted from both
+ * (2026-10-19 and 2026-10-20) and the conversation page says so where it nulls the handle -- so what is
+ * left of this setter is the door's clear, and the rule below.
  *
  * A SETTER RATHER THAN AN EXPORTED `panelTimer`, and that is not tidiness: an imported binding cannot be
- * assigned to, so `panelTimer = setInterval(...)` -- which is what each page's own script says today -- is
- * a TypeError the moment the page's code is a module. The value and the moment are unchanged.
+ * assigned to, so `panelTimer = setInterval(...)` -- which is what a page's own script said until the poll
+ * went -- is a TypeError the moment the page's code is a module. The value and the moment are unchanged.
  */
 export function setPanelTimer(handle) {
   panelTimer = handle;
 }
 // THE SESSIONS AS OF THIS REQUEST, written in by the server (see panelBootLine in page_boot.ts). null
 // when nothing replaced the line, which is a page served straight out of the module: then the panel arrives
-// with the first poll, exactly as it did before there was a first paint.
+// with the first read, exactly as it did before there was a first paint.
 /**
  * The panel, drawn from the served page, before anything is fetched.
  *
  * Each page calls it with its OWN current id — the session page with the one it is showing, the home page
  * with null — which is the only thing that differs between the two, and the same argument they pass to
- * refreshPanel. One renderer either way: this is drawPanel, the same function the poll calls.
+ * refreshPanel. One renderer either way: this is drawPanel, the same function refreshPanel calls.
  */
 export function panelFirstPaint(currentId) {
   if (panelBoot) drawPanel(panelBoot, currentId);
@@ -2329,7 +2333,7 @@ function drawProvider(state) {
  * POST, read as JSON, and NEVER a key in a URL: every write here travels in a body. Returns the parsed
  * object, or null when there was no usable answer - in which case this has already said so on the page.
  *
- * authedFetch first, as the panel's poll does: a 401 is a lost cookie, and it is answered by RENEWING the
+ * authedFetch first, as refreshPanel does: a 401 is a lost cookie, and it is answered by RENEWING the
  * session rather than by reading a 401 body as JSON - which would turn 'log in again' into 'the server
  * refused'.
  */
@@ -2523,8 +2527,9 @@ async function provVerify() {
 /**
  * THE PAGE'S OWN LOAD, once: paint the answer the server embedded, then confirm it against the server.
  *
- * NOT A POLL, unlike the session list: the configuration is not something that changes under you every three
- * seconds, and the one thing that does change it is a save on THIS page, which redraws from its own answer.
+ * NOT ON A CLOCK, unlike the session list -- that one is re-read when loomd says it moved. The
+ * configuration is not something that changes under you, and the one thing that changes it is a save on
+ * THIS page, which redraws from its own answer.
  */
 function provLoad() {
   if (!providerBoot) {
@@ -2826,7 +2831,7 @@ if (LOOM_SETTINGS_VIEW) {
   // rather than on a clock, and the answer's own draw overwrites both places (`drawProvider` writes
   // `#provempty` and the label). The one thing that asks again is OPENING THE VIEW, which is a press. What is
   // being avoided is card a6d0's shape: a form nobody looks at twice must not cost a Worker invocation an
-  // hour, let alone a poll.
+  // hour, let alone a clock.
   if (!provState) {
     provNote(
       "provempty",
@@ -2901,7 +2906,7 @@ if (LOOM_CAPS_DEVICES) {
    * two writes. EVERY ANSWER TO A WRITE CARRIES THE NEW LIST, so nothing here guesses what is left - it draws
    * the state the server has just built, and that is the same projection the load gets.
    *
-   * NOT A POLL, and not embedded either. The list changes when somebody acts ON THIS PAGE, and every act
+   * NOT ON A CLOCK, and not embedded either. The list changes when somebody acts ON THIS PAGE, and every act
    * redraws from its own answer; a phone pairing in another tab is a reason to reload, not a reason to ask
    * loomd for the same table forty times a minute. (The model's state IS embedded because a machine with
    * nothing configured has to open a form on first paint without waiting; an empty device list is a sentence,

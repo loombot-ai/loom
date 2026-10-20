@@ -714,7 +714,7 @@ export class Registry {
    * set is never overwritten, by this, by the derive-on-read, or by the summarizer that is coming.
    *
    * Nothing is pushed and no tab is told. A name is not something a conversation depends on, and the panel
-   * redraws itself from `list()` on the next poll.
+   * redraws itself from `list()` on the next read.
    */
   rename(
     id: string,
@@ -1044,9 +1044,9 @@ export class Registry {
       .map(({ sess }) => {
         // ONE UNREADABLE FILE COSTS ONE ROW. `listSessions` throws on a session file that does not parse
         // (a torn last line from a killed writer) — ANY session in the folder, not only this one — and this
-        // list is the first paint of `/` and of every `/a/<id>`, and the panel's poll. Measured before the
+        // list is the first paint of `/` and of every `/a/<id>`, and the panel's read. Measured before the
         // catch: one broken CLI session in one directory made all three a 500 for EVERY session, and the
-        // panel's poll swallowed the 500 and froze. The row says what is wrong instead of a title.
+        // panel's read swallowed the 500 and froze. The row says what is wrong instead of a title.
         let info: ReturnType<typeof listSessions>[number] | undefined;
         let unreadable = "";
         try {

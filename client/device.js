@@ -1,7 +1,7 @@
 // THE DEVICE'S OWN HALF OF THE DOOR, IN ONE COPY (2026-10-06).
 //
 // TWO PAGES NEED IT, AND NEITHER MAY HAVE A COPY OF ITS OWN. The pairing page signs a device in with the
-// key in IndexedDB. So does the PANEL, whose three-second poll meets a 401 the moment the session cookie's
+// key in IndexedDB. So does the PANEL, whose own read meets a 401 the moment the session cookie's
 // Max-Age runs out (`SESSION_TTL_MS`, sessions.ts) -- and a panel that answered that 401 by leaving the page
 // is the "the page refreshed itself" Xiaohu reported: the door signed the device back in silently and re-
 // turned to the same screen, throwing away an unsubmitted composer on the way. What the two pages must
@@ -9,8 +9,8 @@
 // there is one copy of it rather than two.
 //
 // **NOTHING HERE NAVIGATES, AND THAT IS THE CONTRACT.** `signIn` reports what happened and leaves every
-// consequence - a sentence on the page, a landing, a poll that carries on - to its caller. The pairing page
-// lands, because a person opened the door on purpose; the panel must not, because a background poll that
+// consequence - a sentence on the page, a landing, a read that carries on - to its caller. The pairing page
+// lands, because a person opened the door on purpose; the panel must not, because a background read that
 // moves the page is the defect this module exists to remove.
 //
 // **A REAL MODULE NOW (2026-10-15), AND THE IIFE IS GONE WITH THE STRING.** This was `client/device.js`,

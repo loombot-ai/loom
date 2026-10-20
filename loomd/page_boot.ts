@@ -36,10 +36,10 @@ const PANEL_BOOT = "var PANEL_BOOT = null;";
  * middle-click and bookmarking work — so clicking one is a full document load. `#wslist` is empty in the
  * markup, and until 2026-09-25 the panel only appeared when `refreshPanel`'s `await fetch('/apis/sessions')`
  * came back: for that round trip you were looking at an empty sidebar with just the "new session" button,
- * which is the flash, and the lag, Xiaohu reported. The poll is unchanged; it no longer owns the first paint.
+ * which is the flash, and the lag, Xiaohu reported. The read is unchanged; it no longer owns the first paint.
  *
  * ONE PROJECTION, not two: the caller passes `registry.list()`, which is byte for byte what `GET /apis/sessions`
- * answers, so the embedded value and the polled value cannot disagree. Nothing is exposed that this browser
+ * answers, so the embedded value and the read value cannot disagree. Nothing is exposed that this browser
  * was not already about to be sent one round trip later.
  *
  * **THE ESCAPING IS LOAD-BEARING** and not ours to trust: a title is whatever somebody typed, and a path is
@@ -78,7 +78,7 @@ const PROVIDER_BOOT = "var PROVIDER_BOOT = null;";
  * a person has no reason to press a control whose words they have not read yet. Embedded, the judgement is
  * made at first paint, from bytes the server already had.
  *
- * ONE PROJECTION, not two, for the reason `panelBootLine` gives: the embedded value and the polled value are
+ * ONE PROJECTION, not two, for the reason `panelBootLine` gives: the embedded value and the read value are
  * the same function's output, so they cannot disagree. Nothing is exposed that this browser was not about to
  * be sent one round trip later, and NOTHING HERE IS SECRET: the state carries SET / NOT SET and a variable
  * NAME, never a key (`provider_api.ts` publicEntry).

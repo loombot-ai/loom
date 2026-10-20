@@ -123,7 +123,7 @@ Saves are atomic: a temp file in the same directory, the original's mode, then `
 A `●` and `(unsaved)` beside the path, `*` in the page title, and **`main.tex*` in loomd's tab strip** —
 the app `title`, which is just the file (loomd names the app in the tab's tooltip, `viewer — main.tex`),
 re-registered on each dirty/clean change as a RENAME (same bytes, so loomd keeps
-the version and the panel does not reload). The strip polls every 3s, so the star lags by up to that.
+the version and the panel does not reload). The strip is pushed, so the star appears as the registration lands.
 
 A standalone tab asks before leaving (`beforeunload`). **The panel frame cannot ask** — loomd's iframe
 sandbox has no `allow-modals` — so the page keeps a DRAFT in localStorage while dirty, and showing the file

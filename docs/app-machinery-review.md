@@ -8,11 +8,12 @@ card lists, says what is LOST and MEASURES it, and says what STAYS. Nothing was 
 here was a one-line deletion with a test that goes red without it (the two that came closest are noted
 at the end), so the tree is as it was found and this file is the whole of the work.
 
-**FIVE OF THE NINE LANDED 2026-10-20 ON BRANCH `app-rows`** - rows 2, 3, 5, 6 and 8, the cheap half, and
-none of them touches `client/`. Each of those rows below says TAKEN and what went with the words. 4, 7
-and 9 are LEFT: 4 and 7 are `client/` work that needs real care, and 9 is a decision for Xiaohu, because
-what it loses is a capability rather than a word. The three functions the scan called dead are REFUTED -
-see "The three dead functions the card named" below.
+**ALL NINE ARE SETTLED, 2026-10-20.** Rows 2, 3, 5, 6 and 8 landed on branch `app-rows` (none of them
+touches `client/`), row 1 was taken by the lead (`1d71f18`), and rows 4, 7 and 9 landed on branch
+`rows-47` - the two the first pass left for being real care, plus `--no-reveal`, which Xiaohu decided
+while they were being worked (whether to reveal is loomd's business, not the app's: DELETED, not LEFT).
+Each row below says TAKEN and what went with the words. The three functions the scan called dead are
+REFUTED - see "The three dead functions the card named" below.
 
 ## The file list
 
@@ -162,34 +163,53 @@ redials unconditionally).
 
 ### 4. The client is called "the poll" on 47 lines and there is no poll
 
-**WHERE** `client/conversation.js` (46-51, 116, 126, 171, 245, 303), `client/panel.js` (1314, 1376,
-1400), `client/pages/home.js:88`. Smallest version: delete the word, not the guards.
+**TAKEN 2026-10-20** (branch `rows-47`). THE WRONG CLOCK NAME WENT AND EVERY GUARD KEPT ITS REASON. The
+review's own price was "delete the word, not the guards", and that is what this is: not one line of code
+in `client/` changed meaning, so nothing on screen moved.
 
-**MEASURED** the word (and its `polled`/`polling` forms) appears on **47 lines across three files** - 18
-in `client/conversation.js`, 27 in `client/panel.js`, 2 in `client/pages/home.js` - and `grep -rn
-setInterval client/` is **one hit, and it is a comment** (`panel.js:1405`). `refreshTabs` has
-four callers and none is a clock: load (`:606`), the `{"event":"apps"}` nudge (`:833`), a socket open
-(`:1186`), and visibility/focus (`:644`). The file says so itself at `:607-625` ("THE 3-SECOND POLL IS
-GONE FROM THIS PAGE ... this page already holds a socket, and the server has been able to nudge a page
-on it since the client channel was written").
+THE ONE THAT MATTERED, `client/conversation.js:46-51`, did not merely misname the mechanism - it ARGUED
+FOR POLLING AGAINST THE PUSH THAT SHIPS ("Polled rather than pushed, and deliberately ... a push wired
+through the wrong socket shows nothing and says nothing"), which is the failure the strip exists to
+prevent. It now says what is true - the strip is redrawn by `refreshTabs` when loomd sends
+`{"event":"apps"}` on the socket the page already holds - and points at the long note further down for
+the cost of the clock and for the three guards the redraw still sits behind.
 
-The one that matters is `:46-51`, and it is not just stale - it argues the WRONG design:
+*** THIS ROW'S CENSUS WAS RIGHT ABOUT ITS THREE FILES AND WRONG AS A TOTAL. *** 47 lines is what
+`grep -rni poll` finds in `conversation.js` (18), `panel.js` (27) and `home.js` (2). The same clock is
+named as present on 9 more lines in SIX more files under `client/` - `AGENT.md` 54 and 56 (the entry an
+agent reads first), `README.md:47`, `boot.js:11`, `device.js` 4, 12, 13, `platform.js:39`,
+`platform.relay.js:225` - on 20 lines under `loomd/` (`routes.ts` 1796, 2369, 2392, 2400, 2403;
+`page_boot.ts` 39, 42, 81; `home_page.ts:50`; `settings_page.ts` 53, 94; `registry.ts` 717, 1047, 1049;
+`registered.ts` 109, 382; `auth.ts:736`; `AGENT.md` 60, 218), and on 21 in `tests/loomd_panel_test.ts`,
+plus one agent-facing line in `loom/file-viewer/SKILL.md:126` ("the strip polls every 3s"). ALL OF THEM
+ARE FIXED IN THIS PASS, except the sites whose only job is the history: `client/pages/settings.js` (the
+poll there was DELETED rather than converted - true), the two long "THE 3-SECOND POLL IS GONE" notes
+(`conversation.js:607-635`, `home.js:88-98`), `tests/loomd_panel_test.ts` 1027-1033 and 1133 (which say
+the poll was deleted and that re-adding it reds a test), and `loomd/app_channel.ts:84`,
+`loomd/routes.ts` 890 and 930, which name HISTORICAL things (the "panel-polling-a-401" defect and what
+the apps nudge replaced). 96 lines in all, one word each.
 
-    ONE TAB PER APP, polled on the panel clock. Polled rather than pushed, and deliberately: ... A poll
-    that misses a tick shows a tab a moment late; a push wired through the wrong socket shows nothing
-    and says nothing, which is the failure this strip exists to prevent.
+**WHAT IS LOST** nothing on screen and nothing anywhere else: what went is a name for a mechanism that
+does not exist. **WHAT STAYS, IN THE GUARDS' OWN WORDS**: the reveal high-water reset (`:170`) and the
+phone fold (`:303`) are still about "a redraw that says an app has gone" - they lost the clock's name and
+kept their reason, including the 2026-10-09 bug report beside the fold. The long note at `:607-635` is
+untouched and is now the only account of the removal anywhere.
 
-The strip is pushed (`loomd/routes.ts:561`, `:939`), and `:619-630` is the correct account of why that
-is safe. A reader of the 2026-10-20 words is told the shipped design is the failure mode.
+**NOT TOUCHED, MEASURED, AND LEFT WITH A REASON**: `setPanelTimer`'s only caller passes `null`
+(`client/conversation.js:635`), so `panelTimer` is never a handle and `leaveForDoor`'s `clearInterval`
+never fires. That is a MECHANISM rather than a name: deleting it means editing `leaveForDoor` and the fake
+rig that reaches the handle by hand (`tests/loomd_panel_test.ts`), and the page's own comment says why the
+call was kept. A later pass can take it; this row's job was the word. Its doc comment now tells the truth
+about not being started by any page in this tree.
 
-**WHICH SHAPE** 7 - one fact (what redraws the strip) written in ~19 places, contradicted by the code.
+**NO TEST GOES RED WITHOUT THIS CHANGE, AND THAT WAS CHECKED RATHER THAN INVENTED.** Prose is not
+observable: the served script is MINIFIED, so no comment reaches the bytes a test reads, and the claim
+that matters is already pinned by `tests/web_conversation_test.ts:814` ("the conversation page has no poll
+clock, and the nudges are what redraw it", asserting `page.clock() === null`). What ran instead is the
+other half: `tests/web_conversation_test.ts` (18 passed), `tests/loomd_panel_test.ts` (30 passed),
+`tests/loomd_routes_test.ts` - all green, which is what "nothing on screen moved" means.
 
-**WHAT IS LOST** nothing on screen; two guards keep their reasons (`:171`, `:303`) and only lose the
-wrong name for the clock that used to call them - the reveal high-water reset and the phone fold are
-still about "a redraw that says an app has gone". **WHAT STAYS** the guards, and the argument at
-`:619-630` for the push.
-
-**PRICE** ~19 words, risk 0.
+**PRICE** 0 lines of code, 96 lines of prose, risk 0.
 
 ### 5. `ChannelInit.title`: a field no caller passes
 
@@ -382,8 +402,6 @@ from the file that declares them, which a scan that skips a file's own body read
 
 ## The one change the card allows, and why nothing here took it
 
-## The one change the card allows, and why nothing here took it
-
 The card permits one kind of edit: a one-line deletion WITH A TEST THAT GOES RED WITHOUT IT (read here
 as: the test fails if the deleted line comes back). Three candidates were close, and each fails on its
 own terms:
@@ -402,7 +420,11 @@ own terms:
   would pin it does not exist yet; `tests/app_viewer_test.ts:826-829` asserts the two halves of the
   sentence it must keep.
 
-So the tree is as it was found, and every finding above is a proposal with a price rather than a diff.
+So at the end of the FIRST pass the tree was as it was found, and every finding above was a proposal with
+a price rather than a diff. THAT IS NO LONGER THE STATE: eight of the nine landed the same day, and the two
+rows this section was written about landed as deletions - finding 8 by the lead's pass, finding 9 by
+Xiaohu's ruling (see both rows above). The paragraph above stands as the reason the first pass stopped, not
+as a claim about the tree.
 
 ## What must NOT go, and why
 
@@ -453,6 +475,17 @@ So the tree is as it was found, and every finding above is a proposal with a pri
   strip's words, the amber union, `notifyWhenIdle`, the revocation branch, the Connect press, the
   synthetic-row test, the four lease spellings, the refusal-clearing hook), and the four files named
   under `loom/library/` exist as written.
+
+- **"rows 4 and 7 (both touch `client/`, so both owe loom-hq a bundle rebuild)"** - the LEAD'S NOTE ON THE
+  CARD IS RIGHT, and the brief that asked for this pass was wrong: it said "THE FILE IS NOT `client/`" for
+  row 7, and that only row 4 owes the rebuild. Row 7's chain STARTS in `client/` - `sayLeaving` and its one
+  call site are in `client/conversation.js` - and this pass changed them (the `why` argument is gone), so
+  BOTH rows move the bundle. Checked by reading the chain, not by assuming it.
+- **Finding 4's own census** ("the word appears on 47 lines across three files") is true of those three
+  files and false as a total: it is on 96 lines, and `client/AGENT.md` - the entry written FOR agents - is
+  one of the files the grep never looked at. Said in full in finding 4.
+- **One heading was written twice** ("The one change the card allows, and why nothing here took it").
+  Collapsed to one; nothing else in the document repeated.
 
 ## Gates
 

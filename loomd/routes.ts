@@ -1793,7 +1793,7 @@ export function serveRegistry(
     // now (`client/markdown.js` imports it), so the route went with the inlining; nothing else ever asked
     // for it.
 
-    // THE SESSIONS, as JSON — the panel's poll, and what the panel's first paint is embedded from.
+    // THE SESSIONS, as JSON — the panel's read, and what the panel's first paint is embedded from.
     if (path === "/apis/sessions" && req.method === "GET") {
       return Response.json(registry.list());
     }
@@ -2366,7 +2366,7 @@ export function serveRegistry(
         // THE MODEL'S FIRST PAINT, embedded beside the panel's: the settings sheet opens ITSELF when
         // nothing is configured, because the empty state has to be visible without hunting - including on a
         // page whose script has not run yet. ONE projection (`provider.state()`), the same one GET /apis/provider
-        // answers with, so the boot value and the polled value cannot disagree.
+        // answers with, so the boot value and the read value cannot disagree.
         provider: provider.state(),
         closeable,
       }));
@@ -2381,7 +2381,7 @@ export function serveRegistry(
       //
       // Started HERE rather than left to the socket the page opens a moment later, because the page embeds
       // its first paint: started first, that paint already has the row at the top of the running group,
-      // instead of drawing it among the closed ones and jumping on the next three-second poll. The socket
+      // instead of drawing it among the closed ones and jumping on the next redraw. The socket
       // route opens too, and gets this same session. A failure is not the page's to report — the socket
       // route answers it with an HTTP error the page shows — and an id this registry does not know (a stale
       // bookmark) starts nothing and still gets a page; a malformed escape never reaches here (400, above).
@@ -2389,7 +2389,7 @@ export function serveRegistry(
       // ONLY A LOAD SOMEBODY ASKED FOR STARTS ANYTHING: a prefetch or prerender (`isSpeculative`) gets the
       // same page, drawn from the registry as it stands, and starts nothing. If the browser then uses that
       // prefetched page, its socket starts the session — the behaviour before 37f7216, a row that moves on
-      // the next poll, which is the right price for a load nobody clicked.
+      // the next redraw, which is the right price for a load nobody clicked.
       let sessionId = pageMatch[1];
       try {
         sessionId = decodeURIComponent(sessionId);
@@ -2397,10 +2397,10 @@ export function serveRegistry(
           await registry.open(sessionId);
         }
       } catch { /* see above: the socket reports it */ }
-      // EMBEDDED, so the panel is painted by the load rather than by the poll: switching sessions is a
+      // EMBEDDED, so the panel is painted by the load rather than by a read: switching sessions is a
       // full document load (every row is a real anchor), and this page used to show an empty sidebar until
       // `GET /apis/sessions` came back. `registry.list()` is that route's own projection, after the start above,
-      // so the first paint is already in the order the poll will confirm.
+      // so the first paint is already in the order the next read will confirm.
       return page("session");
     }
     // THE ONE DOOR with no session in it: `/` IS THE NEW-SESSION PAGE, and there is nothing on it to

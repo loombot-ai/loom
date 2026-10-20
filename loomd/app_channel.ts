@@ -85,7 +85,7 @@ export function leavingReason(key: string): string {
  * Who is on one app channel right now: whether its PLAYER is connected, and how many browsers are.
  *
  * Read off the same two structures the broadcast uses, rather than counted into a third: a tab that said
- * "player connected" while the broadcast had nobody to send to would be the panel-polling-a-401 defect in
+ * "player connected" while the broadcast had nobody to send to would be the panel-re-reading-a-401 defect in
  * a new costume — a UI that looks alive because it is reporting its own bookkeeping instead of the thing.
  *
  * OPEN sockets only. A socket that is CLOSING is one whose frames nobody will act on, and counting it is

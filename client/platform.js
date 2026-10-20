@@ -36,7 +36,7 @@ export function send(url, init) {
  */
 let renewing_ = null;
 /**
- * IS A RENEWAL ALREADY IN FLIGHT? The poll asks this before every tick, so two 401s share one renewal
+ * IS A RENEWAL ALREADY IN FLIGHT? refreshPanel asks this before every read, so two 401s share one renewal
  * instead of queueing behind each other (`panel.js` `refreshPanel`). The state is here because the
  * promise is here; a page that kept it too would be a second copy that can disagree.
  */
