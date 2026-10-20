@@ -458,6 +458,105 @@ Deno.test("loomd: a renewal that cannot get a lease says why ONCE, keeps the wir
   }
 });
 
+Deno.test("loomd: a renewal this machine cannot use does NOT name the account's success word as the failure", async () => {
+  // FINDING 11 OF CARD t20261020-191350-4a16, AND THE WHOLE OF IT IS THE ONE LINE A PERSON READS. `ask`
+  // printed `answer.said` whenever the wire it got back was unusable - and on the machine this finding is
+  // about the renewal SUCCEEDED and `renewLeaseOnFile` answered "renewed", so the log said "renewed" as the
+  // reason this machine had no lease, once a minute, forever.
+  //
+  // WHY THAT MACHINE EXISTS: the account issues a lease whose `exp` is 24 hours out, and every end judges it
+  // against raw `Date.now()` (`relay/lease.ts` `usableLease`; `relay/clock.ts` guards LIVENESS only) - so a
+  // machine whose clock runs ahead of the account's by more than the lease life refuses every fresh lease the
+  // moment it arrives. Saying that needs no 24 hours: the wire's `exp` is behind THIS machine's clock by the
+  // time the renewal answers, which is the same fact with the numbers moved.
+  const key = await newLeaseKey();
+  const expiredByOurClock = await wireFor(key.jwk, 1_000);
+  let at = 5_000; // this machine's clock, already past the end of the lease the account has just signed
+  const transport = new FakeTransport();
+  const logs: string[] = [];
+  let asks = 0;
+  const handle = (await startRelay({
+    config: CONFIG,
+    port: 7783,
+    transport,
+    log: (line) => logs.push(line),
+    tickMs: 60_000,
+    now: () => at,
+    lease: expiredByOurClock,
+    renew: () => {
+      asks++;
+      // EXACTLY WHAT A RENEWAL THAT WORKED HANDS BACK: the wire this machine now holds, and its own verdict
+      // on the renewal - which is the account's word and NOT a reason the wire is unusable.
+      return Promise.resolve({ lease: expiredByOurClock, said: "renewed" });
+    },
+  }))!;
+  const reasons = () => logs.filter((line) => line.includes("expired by this machine's own clock"));
+  try {
+    assertEquals(asks, 1, "the boot ask ran: " + logs.join(" / "));
+    assert(
+      !logs.some((line) => line.includes("renewed")),
+      "the account's SUCCESS WORD must not be the reason this machine has no wire: " +
+        logs.join(" / "),
+    );
+    assert(
+      reasons().length === 1,
+      "and what actually failed is said instead: " + logs.join(" / "),
+    );
+    // AND IT IS SAID ONCE PER CHANGE, like the account's own sentence: this machine asks once a minute for as
+    // long as it lasts, and a reason repeated every minute is the noise that dedup exists for.
+    at += LEASE_ASK_RETRY_MS + 1_000;
+    handle.tick();
+    await settle();
+    assertEquals(asks, 2, "asked again on the tick: " + logs.join(" / "));
+    assertEquals(reasons().length, 1, "and the reason is not repeated: " + logs.join(" / "));
+  } finally {
+    handle.stop();
+  }
+});
+
+Deno.test("loomd: a lease issued to ANOTHER device is the same case, and it does not say the account succeeded", async () => {
+  // THE SAME DEFECT AND THE SAME FIX, IN THE OTHER SHAPE `usableLease` refuses: a wire that IS a lease, that
+  // came back from a renewal that worked, and that this machine may not dial with because the account issued
+  // it to somebody else. One branch of `whyUnusable` and no second defect - but a line a person reads is the
+  // thing this finding is about, so both shapes are pinned.
+  const otherId = await deviceIdOfKey(new Uint8Array(32).fill(9));
+  const theirs = await signLease((await newLeaseKey()).jwk, {
+    account: "test",
+    deviceId: otherId,
+    exp: 1_000_000,
+  });
+  const transport = new FakeTransport();
+  const logs: string[] = [];
+  const handle = (await startRelay({
+    config: CONFIG,
+    port: 7785,
+    transport,
+    log: (line) => logs.push(line),
+    tickMs: 60_000,
+    now: () => 0,
+    lease: null,
+    renew: () => Promise.resolve({ lease: theirs, said: "renewed" }),
+  }))!;
+  try {
+    assert(
+      logs.some((line) => line.includes("is for another device")),
+      "the lease's own device is named as the reason: " + logs.join(" / "),
+    );
+    assert(
+      !logs.some((line) => line.includes("renewed")),
+      "and not the account's success word: " + logs.join(" / "),
+    );
+    // AND THE ID ITSELF STAYS OUT: every other line in `loomd/relay.ts` is built from a code, a stream id and
+    // a count, so a device id cannot reach loomd's log even when the account hands it one.
+    assert(
+      !logs.some((line) => line.includes(otherId)),
+      "no device id is printed with it: " + logs.join(" / "),
+    );
+  } finally {
+    handle.stop();
+  }
+});
+
 Deno.test("loomd: a workdir with a relay section and NO account says the lease is missing, and nothing about the account", async () => {
   // THE OTHER END OF THE RENEWAL, THROUGH THE REAL PROCESS: `serve.ts` hands the link the ask, and the ask
   // reads the account as a STATE before it calls anything. A workdir that has never bound has no account and

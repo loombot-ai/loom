@@ -28,7 +28,7 @@
 import { readRelaySection, type RelayConfig, relayPathOf } from "../loom/providers/config.ts";
 import { b64urlDecode } from "./b64.ts";
 import { admissionProtocols, admissionToken, deviceIdOfKey } from "../relay/admission.ts";
-import { usableLease } from "../relay/lease.ts";
+import { parseLease, usableLease } from "../relay/lease.ts";
 import { DialOut, type RelayConnection, type RelayTransport } from "../relay/dial_out.ts";
 import { hkdfKey, runtimeAead } from "../relay/crypto.ts";
 import { deviceSessions } from "../relay/device.ts";
@@ -121,6 +121,11 @@ export interface RelayHandle {
  *
  * `said` IS `renewLeaseOnFile`'s OWN WORDS - "the lease on file is still usable", "renewed", or the account's
  * reason - and the link decides whether they are worth a line (once per change, never once a tick).
+ *
+ * **AND THEY ARE A VERDICT ON THE RENEWAL, NOT A REASON A WIRE IS UNUSABLE** (2026-10-20, finding 11 of card
+ * t20261020-191350-4a16). "renewed" is what a renewal that WORKED answers, so a `said` printed as the reason
+ * a link has no wire is the account's success word standing in for a failure. `ask` below builds its own
+ * sentence for that case and keeps this one for a renewal that brought no wire back at all.
  */
 export interface LeaseAnswer {
   readonly lease: string | null;
@@ -241,12 +246,24 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
         said = undefined;
         return fresh;
       }
-      // NOTHING USABLE CAME BACK, and the account's own sentence is what a person reads. It is said when it
-      // CHANGES: a machine with no subscription is asked once a minute, and one sentence a minute forever is
-      // the noise this remembers its way out of.
-      if (answer.said !== undefined && answer.said !== said) {
-        said = answer.said;
-        log(answer.said);
+      // NOTHING USABLE CAME BACK, AND THE LINE A PERSON READS HAS TO SAY WHICH OF TWO THINGS HAPPENED
+      // (2026-10-20, finding 11 of card t20261020-191350-4a16).
+      //
+      // A LEASE THAT NEVER CAME BACK is a refusal, and the account's own sentence is its reason ("this
+      // account has no subscription") - that is what `said` is for, and it stands.
+      //
+      // A LEASE THAT CAME BACK AND CANNOT BE USED is the other case, and printing `said` there is how the
+      // account's SUCCESS WORD became the reason a machine gave for its own failure: `renewLeaseOnFile`
+      // answers "renewed", so a machine that then refuses the wire it was handed (a clock ahead of the
+      // account's - every end judges `exp` against raw `Date.now()`, and `relay/clock.ts` guards LIVENESS
+      // only) logged "renewed" as the reason it had no lease, once a minute, forever. The sentence is built
+      // here instead, out of the facts `usableLease` collapsed into its null.
+      const why = answer.lease === null ? answer.said : whyUnusable(answer.lease);
+      // AND IT IS SAID WHEN IT CHANGES: a machine with no subscription is asked once a minute, and one
+      // sentence a minute forever is the noise this remembers its way out of.
+      if (why !== undefined && why !== said) {
+        said = why;
+        log(why);
       }
       return null;
     } catch (e) {
@@ -261,6 +278,28 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
     } finally {
       asking = false;
     }
+  }
+
+  /**
+   * WHY A WIRE THAT CAME BACK IS NOT ONE THIS MACHINE MAY DIAL WITH.
+   *
+   * `usableLease` answers one null for three different facts, and this is the line a person reads: bytes that
+   * are not a lease at all, a lease the account issued to ANOTHER device, and one whose `exp` has already
+   * passed. Never a device id, which is the rule every line in this file follows.
+   *
+   * THE THIRD IS THE ONE THAT HAS TO BE SAID OUT LOUD, because it is the only one whose cause is not inside
+   * the lease: `exp` is judged against this machine's raw `Date.now()`, so a clock running ahead of the
+   * account's by more than the lease life makes every fresh lease unusable at the moment it arrives. Nothing
+   * else in this file would tell the person reading the log that, and without this they get the account's
+   * success word instead (see `ask` above).
+   */
+  function whyUnusable(lease: string): string {
+    const parsed = parseLease(lease);
+    if (parsed === null) return "the account answered with something that is not a lease";
+    if (parsed.fields.deviceId !== deviceId) {
+      return "the lease the account issued is for another device";
+    }
+    return "the lease the account issued had already expired by this machine's own clock";
   }
 
   // THE WIRE THIS LINK MAY DIAL WITH, and whether it has been stopped: `keepLease` below is the only other
