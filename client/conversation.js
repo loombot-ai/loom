@@ -43,12 +43,12 @@ import { NL, textNodes } from "./markdown.js";
 // session, so the only thing that distinguishes this tab is its address.
 // HERE (the id this page is about, and "new" on the page with no session yet) is in PANEL_JS, because the
 // draft slot is keyed on it and BOTH pages key a draft. It used to be derived here as well.
-// ONE TAB PER APP, polled on the panel clock.
-//
-// Polled rather than pushed, and deliberately: the state socket carries the CONVERSATION, and an app
-// appearing is an MCP server registering itself -- possibly a sub-agent's, in a turn this page is not
-// watching. A poll that misses a tick shows a tab a moment late; a push wired through the wrong socket shows
-// nothing and says nothing, which is the failure this strip exists to prevent.
+// ONE TAB PER APP, AND THE STRIP IS PUSHED, NOT POLLED (2026-10-19, card t20261019-213042-a6d0): loomd
+// sends `{"event":"apps"}` on the socket this page already holds and `refreshTabs` is what reads it, so a
+// tab appears as the app registers rather than a tick later. THE WORDS THAT WERE HERE ARGUED THE OPPOSITE --
+// that this strip was polled on the panel clock, deliberately, because a push through the wrong socket
+// fails silently -- and that argument stopped being true the day the page was given the push it needed:
+// "THE 3-SECOND POLL IS GONE FROM THIS PAGE", further down, is the account of it.
 function tabEl(app) {
   var a = document.createElement("a");
   // THE ID IS WHAT THE URL USES, THE NAME IS WHAT A HUMAN READS, and they differ for exactly one reason:
@@ -113,7 +113,7 @@ function drawTabs(apps) {
   // THE CONTROL EXISTS ONLY WHEN THERE IS SOMETHING BEHIND IT (CSS keys off this): a button labelled "Apps"
   // opening an empty menu is a dead end, and on a phone it would be 60px of the row spent saying nothing.
   document.body.dataset.apps = apps.length ? "some" : "none";
-  // AND A MENU WITH NO APPS LEFT IN IT CLOSES. The poll can empty the strip under an open menu — the last
+  // AND A MENU WITH NO APPS LEFT IN IT CLOSES. The redraw can empty the strip under an open menu — the last
   // app went away — and what is left would be a rule and two hidden items.
   if (!apps.length) closeAppMenu();
   box.textContent = "";
@@ -123,7 +123,7 @@ function drawTabs(apps) {
     box.appendChild(tabEl(apps[i]));
     live[apps[i].id || apps[i].name] = apps[i];
   }
-  // RESTORED ONLY ONCE THE POLL HAS PROVED THE APP EXISTS. A frame pointed at an app that has since been
+  // RESTORED ONLY ONCE A REDRAW HAS PROVED THE APP EXISTS. A frame pointed at an app that has since been
   // unmounted is a blank panel with nothing to say why, so the remembered app waits here instead of
   // opening on load.
   if (pendingApp && live[pendingApp]) {
@@ -167,8 +167,8 @@ function drawTabs(apps) {
   // A RESTART IS A START. loomd drops a registration with its server and counts the next life from zero, so
   // a mark kept from the first life (2, say) would swallow the restart's 1 and every reveal after it up to
   // the old count. Two ways a new life shows itself here, and both reset the mark: the app LEFT the strip
-  // (forgotten below, so it comes back as never-seen), or the count went DOWN between two polls -- a restart
-  // faster than the 3s poll, which never shows the app gone. The first-strip baseline is untouched: a page
+  // (forgotten below, so it comes back as never-seen), or the count went DOWN between two redraws -- a
+  // restart faster than either, which never shows the app gone. The first-strip baseline is untouched: a
   // that has not drawn a strip yet still reveals nothing.
   for (var gone in revealSeen) {
     if (!live[gone]) delete revealSeen[gone];
@@ -179,21 +179,21 @@ function drawTabs(apps) {
     var seen = revealSeen[rid];
     if (seen !== undefined && n < seen) seen = undefined;
     revealSeen[rid] = n;
-    // One panel, so the last reveal in a poll wins: two apps asking in one tick is two agents talking over
+    // One panel, so the last reveal in a redraw wins: two apps asking at once is two agents talking over
     // each other, and there is no honest way to show both.
     if (drewStrip && (seen === undefined ? n > 0 : n > seen)) reveal = rid;
   }
   drewStrip = true;
   if (reveal !== null) revealApp(reveal);
   // LAST, so the strip just rebuilt shows what the branches above left on screen: a fold-when-gone, a
-  // restore or a reveal each already marked it, but the tabs they marked may be the ones this poll replaced.
+  // restore or a reveal each already marked it, but the tabs they marked may be the ones this redraw replaced.
   markTabs();
 }
 // THE TAB YOU ARE LOOKING AT LOOKS SELECTED -- the app mounted in the panel, and only while the panel is on
 // screen. LOADED is not SHOWING (see openedApp): a folded panel keeps its frame, and marking its tab would
 // say you are looking at something you are not. At most one, and called by every path that changes what is
 // on screen -- openApp (open, switch, unfold, reveal), foldApp, and the redraw -- so it moves at once rather
-// than on the next poll. aria-current is the same fact for a screen reader, which cannot see a background.
+// than on the next redraw. aria-current is the same fact for a screen reader, which cannot see a background.
 function markTabs() {
   for (var tid in tabEls) {
     var t = tabEls[tid];
@@ -242,12 +242,12 @@ function tabTip(app, on) {
 async function refreshTabs() {
   try {
     var res = await authedFetch("/a/" + encodeURIComponent(HERE) + "/apps");
-    // Same reasoning as the panel poll: a 401 is a lost cookie, and authedFetch renews the session
-    // rather than letting one more tick fire another navigation to the door.
+    // Same reasoning as the panel's own read: a 401 is a lost cookie, and authedFetch renews the session
+    // rather than letting one more read fire another navigation to the door.
     if (res === null) return;
     var r = await res.json();
     if (r.ok) drawTabs(r.apps);
-  } catch { /* a failed poll leaves the last good strip up, exactly as the panel does */ }
+  } catch { /* a failed read leaves the last good strip up, exactly as the panel does */ }
 }
 // THE APP PANEL. One app at a time. A tab opens or switches to its app and does nothing else; #appclose, at
 // the top row's right end, is the one control that hides it (unified-panels (b); it only FOLDS -- the id
@@ -300,9 +300,9 @@ function foldApp() {
   //      only position that means anything, and that is the case kept below.
   //   2. 2026-10-09 -- "every few seconds the history jumps back to the end and I have to scroll up
   //      again". On a phone only, which is what this line is: drawTabs calls foldApp when an app that was
-  //      selected has gone from the strip (the 3s poll answer, drawTabs below), and by then the panel is
+  //      selected has gone from the strip (drawTabs folds it, below), and by then the panel is
   //      ALREADY FOLDED -- the log was on screen the whole time and the reader was up in the history. The
-  //      unconditional bottom scroll was a jump with nothing behind it, once per poll in which that app
+  //      unconditional bottom scroll was a jump with nothing behind it, once per redraw in which that app
   //      was missing. The guard is wasShowing: a call that hides nothing moves nobody.
   //
   // AND THE READER'S PLACE COMES FROM BEFORE THE HIDE (logHideRemember, called from openApp, in PANEL_JS):
@@ -318,7 +318,7 @@ function foldApp() {
     } else if (hiddenY > 0) readerScrollTo(hiddenY);
   }
   // AND THE OPEN-IN-A-NEW-TAB LINK GOES WITH THE SELECTION (markTabs), so it never points at an app that is
-  // not on screen -- the poll folds through here when an app disappears (see drawTabs).
+  // not on screen -- the redraw folds through here when an app disappears (see drawTabs).
   markTabs();
   // THE FRAME KEEPS ITS SRC, which is the only thing that makes a fold worth having over a close: unfolding
   // costs nothing. The price is worth stating plainly -- a folded app stays CONNECTED, so it still counts
@@ -334,23 +334,23 @@ function appUrl(id) {
   // this page and `/d/<device>/a/<id>` where the edge does, and the app frame is a frame of THIS page.
   return contentBase() + "/app/" + encodeURIComponent(id) + "/";
 }
-// TELLING loomd WHY A FRAME IS ABOUT TO GO, and it is the only place a reason for a departure exists.
+// TELLING loomd THAT A FRAME IS ABOUT TO GO, and it is the only place a reason for a departure exists.
 //
 // A socket close carries no cause: the agent that owns an app is told "nobody is looking" whether the human
 // switched apps, closed the tab, reloaded or crashed. THIS case the panel knows for certain, because it is
 // the one doing it -- so it files a note and loomd puts its own sentence in the close reason.
 //
+// IT NAMES NO CAUSE AND THE BODY IS NOT READ: there is one cause, loomd writes its words (`PANEL_LEFT` in
+// loomd/app_channel.ts), and this POST is the whole of what a page says. It used to carry a code out of a
+// table on the other side; the table went on 2026-10-20 (card t20261020-165357-4d8c).
+//
 // AWAITED, and that is the whole reliability argument: the note has to be filed BEFORE the old frame is torn
 // down, and assigning src is what tears it down. A beacon or an un-awaited fetch races the browser closing
 // that socket; one loopback round trip does not, and costs about a millisecond. Failure is not a problem --
 // the swap happens anyway and the reason falls back to what loomd observed.
-async function sayLeaving(id, why) {
+async function sayLeaving(id) {
   try {
-    await fetch(appUrl(id) + "leaving", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ why: why }),
-    });
+    await fetch(appUrl(id) + "leaving", { method: "POST" });
   } catch { /* a note nobody took is a reason nobody gets; the swap still has to happen */ }
 }
 // IS THE FRAME STILL WHERE THE PANEL PUT IT? The one thing this page can know about a document it cannot
@@ -397,7 +397,7 @@ async function openApp(id) {
   // panel offers no Back and, until this, no reload either: the only way out was loomd's own ↗, another tab.
   if (same && home && appShowing()) return;
   if (!same) {
-    if (openedApp) await sayLeaving(openedApp, "switched");
+    if (openedApp) await sayLeaving(openedApp);
     openedApp = name;
     openedVersion = (appLabels[name] && appLabels[name].version) || 0;
   }

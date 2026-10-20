@@ -47,7 +47,7 @@ const shell = (title: string, body: string) => documentShell({ title, css: SHELL
  * NO NEW-SESSION CONTROL IN THE PANEL: this page IS where a session starts, so a link here would point at
  * the page you are standing on. `tests/loomd_routes_test.ts` holds this page to linking nowhere at all.
  *
- * The panel POLLS here, with no current row: this is where you sit while an agent works, and a session
+ * The panel READS here, with no current row: this is where you sit while an agent works, and a session
  * going busy has to show without a reload.
  *
  * **THE ACCOUNT LINE MOVED TO THE SIDEBAR** (Xiaohu, 2026-10-14): it used to sit under the grant sentence

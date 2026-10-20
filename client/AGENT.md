@@ -51,9 +51,9 @@ Locally, loomd writes the rows into the document as it serves it - `var PANEL_BO
 (`loomd/page_boot.ts` `panelBootLine` from `registry.list()`, called at `loomd/page_assets.ts:309`), and
 `panelFirstPaint` draws them before anything is fetched. The relay's document is ONE asset built AHEAD of
 time, so it carries no `PANEL_BOOT`: `boot.js` reads `undefined` -> `null`, `panelFirstPaint` returns
-without drawing (`panel.js:1421`), and the rows arrive with the first poll - measured 2.6 s after a load
+without drawing (`panel.js:1421`), and the rows arrive with the first read - measured 2.6 s after a load
 and 3.6 s after a switch, with the sidebar's own chrome (`sessions`, `add model`, `new session...`) painted
-throughout. Do not read that as "the poll is slow": the poll is the first paint on this build.
+throughout. Do not read that as "the read is slow": the first read is the first paint on this build.
 
 ## The seam's live differences - each one is a bug waiting for its next reader
 

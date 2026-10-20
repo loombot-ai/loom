@@ -49,7 +49,7 @@ async function startSession() {
     return;
   }
   // A 401 is a lost cookie, not a bad message: telling someone their words were refused sends them
-  // looking in the wrong place. Same reason as the panel poll - authedFetch renews the session and
+  // looking in the wrong place. Same reason as the panel's own read - authedFetch renews the session and
   // repeats the request, and null means the door is taking over.
   if (res === null) return;
   var r = await res.json();

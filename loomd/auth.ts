@@ -664,7 +664,7 @@ placeholder="code" aria-label="pairing code" spellcheck="false">
 // THE DEVICE'S OWN HALF OF THE DOOR IS NOT DECLARED HERE (2026-10-06, moved 2026-10-15): it is
 // client/device.js, built into the bytes interpolated into this page's own module script below - inline,
 // as every other byte of this page is, because a second thing under the door reachable without a session
-// is what the one-prefix rule forbids. THE PANEL RUNS THE SAME BYTES: its three-second poll meets the same
+// is what the one-prefix rule forbids. THE PANEL RUNS THE SAME BYTES: its own read meets the same
 // 401 when the session's Max-Age runs out, and it must answer that without leaving the page.
 ${DEVICE_SCRIPT}
 const asked = ${JSON.stringify(next)};
@@ -733,7 +733,7 @@ async function main() {
   });
   // THE SIGN-IN IS ONE CALL, AND IT IS THE PANEL'S TOO (client/device.js): read the stored key,
   // take a nonce, sign it, exchange it for a session. It REPORTS what happened rather than moving a page,
-  // which is exactly what lets the panel keep polling on the same answer; HERE the page moves, because
+  // which is exactly what lets the panel keep reading on the same answer; HERE the page moves, because
   // somebody opened the door on purpose and the landing is the thing they asked for.
   const back = await loomDevice.signIn(asked);
   if (back.ok) {

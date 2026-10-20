@@ -106,7 +106,7 @@ interface Registration {
    * HOW MANY TIMES THIS APP HAS ASKED TO BE REVEALED — a serial, not a boolean, and loomd never clears it.
    *
    * A boolean would need consuming, and the only honest consumer is a BROWSER: two pages open on one
-   * session both have to be told, and "whoever polled first" is not a rule anyone could reason about. So
+   * session both have to be told, and "whoever asked first" is not a rule anyone could reason about. So
    * this only ever counts up, and a page acts on the COUNT MOVING since it last looked (`drawTabs` in
    * `web.ts`) — which is also what keeps a stale reveal from opening a panel on a page loaded an hour later.
    */
@@ -379,7 +379,7 @@ export class RegisteredApps {
     }
     // A RENAME IS NOT NEW BYTES. The same files under a new title keep the version, so an open panel is
     // not reloaded (drawTabs reloads on a version move) and no page is told it is stale — the tab just
-    // reads differently at the next poll. Anything else, including the same bytes under the SAME title,
+    // reads differently at the next read. Anything else, including the same bytes under the SAME title,
     // bumps exactly as it always has: a re-register that changes nothing is still the refine loop saying
     // "reload", and this does not second-guess it.
     const renamed = had !== undefined && had.title !== title && sameFiles(had.files, files);

@@ -8,11 +8,12 @@ card lists, says what is LOST and MEASURES it, and says what STAYS. Nothing was 
 here was a one-line deletion with a test that goes red without it (the two that came closest are noted
 at the end), so the tree is as it was found and this file is the whole of the work.
 
-**FIVE OF THE NINE LANDED 2026-10-20 ON BRANCH `app-rows`** - rows 2, 3, 5, 6 and 8, the cheap half, and
-none of them touches `client/`. Each of those rows below says TAKEN and what went with the words. 4, 7
-and 9 are LEFT: 4 and 7 are `client/` work that needs real care, and 9 is a decision for Xiaohu, because
-what it loses is a capability rather than a word. The three functions the scan called dead are REFUTED -
-see "The three dead functions the card named" below.
+**ALL NINE ARE SETTLED, 2026-10-20.** Rows 2, 3, 5, 6 and 8 landed on branch `app-rows` (none of them
+touches `client/`), row 1 was taken by the lead (`1d71f18`), and rows 4, 7 and 9 landed on branch
+`rows-47` - the two the first pass left for being real care, plus `--no-reveal`, which Xiaohu decided
+while they were being worked (whether to reveal is loomd's business, not the app's: DELETED, not LEFT).
+Each row below says TAKEN and what went with the words. The three functions the scan called dead are
+REFUTED - see "The three dead functions the card named" below.
 
 ## The file list
 
@@ -162,34 +163,69 @@ redials unconditionally).
 
 ### 4. The client is called "the poll" on 47 lines and there is no poll
 
-**WHERE** `client/conversation.js` (46-51, 116, 126, 171, 245, 303), `client/panel.js` (1314, 1376,
-1400), `client/pages/home.js:88`. Smallest version: delete the word, not the guards.
+**TAKEN 2026-10-20** (branch `rows-47`). THE WRONG CLOCK NAME WENT AND EVERY GUARD KEPT ITS REASON. The
+review's own price was "delete the word, not the guards", and that is what this is: not one line of code
+in `client/` changed meaning, so nothing on screen moved.
 
-**MEASURED** the word (and its `polled`/`polling` forms) appears on **47 lines across three files** - 18
-in `client/conversation.js`, 27 in `client/panel.js`, 2 in `client/pages/home.js` - and `grep -rn
-setInterval client/` is **one hit, and it is a comment** (`panel.js:1405`). `refreshTabs` has
-four callers and none is a clock: load (`:606`), the `{"event":"apps"}` nudge (`:833`), a socket open
-(`:1186`), and visibility/focus (`:644`). The file says so itself at `:607-625` ("THE 3-SECOND POLL IS
-GONE FROM THIS PAGE ... this page already holds a socket, and the server has been able to nudge a page
-on it since the client channel was written").
+THE ONE THAT MATTERED, `client/conversation.js:46-51`, did not merely misname the mechanism - it ARGUED
+FOR POLLING AGAINST THE PUSH THAT SHIPS ("Polled rather than pushed, and deliberately ... a push wired
+through the wrong socket shows nothing and says nothing"), which is the failure the strip exists to
+prevent. It now says what is true - the strip is redrawn by `refreshTabs` when loomd sends
+`{"event":"apps"}` on the socket the page already holds - and points at the long note further down for
+the cost of the clock and for the three guards the redraw still sits behind.
 
-The one that matters is `:46-51`, and it is not just stale - it argues the WRONG design:
+*** THE CENSUS IN THIS ROW WAS RIGHT ABOUT ITS THREE FILES AND WRONG AS A TOTAL. *** 47 lines is what
+`grep -rni poll` finds in the three files it names (`conversation.js` 18, `panel.js` 27, `home.js` 2) and
+the same clock is named in NINE more files - and the count in the row-4 commit message, 96, was an
+estimate whose parts do not sum to it. COUNTED, before and after this pass, per file, with
+`git show 3010382:<file> | grep -ic poll` and `grep -ic poll <file>`:
 
-    ONE TAB PER APP, polled on the panel clock. Polled rather than pushed, and deliberately: ... A poll
-    that misses a tick shows a tab a moment late; a push wired through the wrong socket shows nothing
-    and says nothing, which is the failure this strip exists to prevent.
+    client/conversation.js     18 ->  6      loomd/routes.ts             16 -> 10
+    client/panel.js            27 ->  3      loomd/AGENT.md               5 ->  3
+    client/pages/home.js        2 ->  1      loomd/page_boot.ts           3 ->  0
+    client/AGENT.md             2 ->  0      loomd/home_page.ts           1 ->  0
+    client/README.md            1 ->  0      loomd/settings_page.ts       2 ->  0
+    client/boot.js              1 ->  0      loomd/registry.ts            3 ->  0
+    client/device.js            3 ->  0      loomd/registered.ts          2 ->  0
+    client/platform.js          1 ->  0      loomd/auth.ts                2 ->  0
+    client/platform.relay.js    1 ->  0      loomd/app_channel.ts         1 ->  0
+    loom/library/file-viewer/SKILL.md  1 ->  0
+    tests/loomd_panel_test.ts        36 ->  3
 
-The strip is pushed (`loomd/routes.ts:561`, `:939`), and `:619-630` is the correct account of why that
-is safe. A reader of the 2026-10-20 words is told the shipped design is the failure mode.
+**WHAT IS LEFT, LINE BY LINE, IS THE HISTORY OR A DIFFERENT MECHANISM.** `client/`: the two long notes
+("THE 3-SECOND POLL IS GONE FROM THIS PAGE" and the home page's twin) with the cost measurements they
+carry - which is the whole point of this row, the notes stay - plus `panel.js`'s setter doc saying that no
+page here starts a timer any more, and the 2026-10-06 note that says WHEN the poll was what met the 401.
+`loomd/`: `routes.ts` and `AGENT.md` still name the 250 ms push-loop timer and loomd's own log line about
+the polling secret, `routes.ts:890` and `:930` say what the apps nudge replaced, and the device-token flow
+(`loomd/account.ts`, 9 lines, never touched) is a poll that is still alive and meant to be.
+`tests/loomd_panel_test.ts`: three lines whose whole job is that the poll is deleted and that re-adding it
+reds a test. `client/pages/settings.js` (4 lines) is the page whose poll was DELETED rather than converted
+on 2026-10-20, left as the record of that. `loomd/app_channel.ts:84` named a defect and the name moved one
+word with it.
+**WHAT IS LOST** nothing on screen and nothing anywhere else: what went is a name for a mechanism that
+does not exist. **WHAT STAYS, IN THE GUARDS' OWN WORDS**: the reveal high-water reset (`:170`) and the
+phone fold (`:303`) are still about "a redraw that says an app has gone" - they lost the clock's name and
+kept their reason, including the 2026-10-09 bug report beside the fold. The long note at `:607-635` is
+untouched and is now the only account of the removal anywhere.
 
-**WHICH SHAPE** 7 - one fact (what redraws the strip) written in ~19 places, contradicted by the code.
+**NOT TOUCHED, MEASURED, AND LEFT WITH A REASON**: `setPanelTimer`'s only caller passes `null`
+(`client/conversation.js:635`), so `panelTimer` is never a handle and `leaveForDoor`'s `clearInterval`
+never fires. That is a MECHANISM rather than a name: deleting it means editing `leaveForDoor` and the fake
+rig that reaches the handle by hand (`tests/loomd_panel_test.ts`), and the page's own comment says why the
+call was kept. A later pass can take it; this row's job was the word. Its doc comment now tells the truth
+about not being started by any page in this tree.
 
-**WHAT IS LOST** nothing on screen; two guards keep their reasons (`:171`, `:303`) and only lose the
-wrong name for the clock that used to call them - the reveal high-water reset and the phone fold are
-still about "a redraw that says an app has gone". **WHAT STAYS** the guards, and the argument at
-`:619-630` for the push.
+**NO TEST GOES RED WITHOUT THIS CHANGE, AND THAT WAS CHECKED RATHER THAN INVENTED.** Prose is not
+observable: the served script is MINIFIED, so no comment reaches the bytes a test reads, and the claim
+that matters is already pinned by `tests/web_conversation_test.ts:814` ("the conversation page has no poll
+clock, and the nudges are what redraw it", asserting `page.clock() === null`). What this pass ran itself is the
+other half: `tests/web_conversation_test.ts` (18 passed), `tests/loomd_panel_test.ts` (30 passed),
+`tests/app_route_test.ts` (23), `tests/app_e2e_test.ts` (5), `tests/channel_test.ts` (8) and
+`tests/app_mcp_test.ts` (19) - all green, and the three gate runs above cover the rest, including
+`tests/loomd_routes_test.ts`. That is what "nothing on screen moved" means.
 
-**PRICE** ~19 words, risk 0.
+**PRICE** 0 lines of code. 136 insertions and 124 deletions across 20 files (`git show --numstat 8f32ab1`, this document excluded), every one of them a word or a clause, risk 0.
 
 ### 5. `ChannelInit.title`: a field no caller passes
 
@@ -244,35 +280,52 @@ one notice, and `text`, which the viewer really does use to name the file and th
 
 ### 7. The departure note's code table, for exactly one cause, read only by a log line
 
-**WHERE** the chain is `client/conversation.js:347-355` (`sayLeaving`, one caller at `:400`, one word:
-`"switched"`) -> `loomd/routes.ts:1919-1932` (`POST /a/<id>/app/<name>/leaving`) ->
-`loomd/app_channel.ts:53-79` (`appLeaving` map, `LEAVING_WHY`, `LEAVING_FRESH_MS`, `leavingReason`) ->
-`loomd/routes.ts:1118-1125` (the close frame's reason) -> `channel.ts:602,609` (the one consumer).
+**TAKEN 2026-10-20** (branch `rows-47`), THE REVIEW'S SMALLEST VERSION, and nothing beyond it. What went:
+`LEAVING_WHY` (the table, 11 lines with its doc), the unknown-code 400 that named what was accepted (12
+lines of the route), the `why` field on the wire (`sayLeaving(id, why)` -> `sayLeaving(id)`, and the one
+word `"switched"` at its call site), and `REVEAL_AT_START`'s sibling in the route's doc. `appLeaving` went
+from `Map<string, {reason, at}>` to `Map<string, number>` - the TIME is all that is left to carry, because
+the sentence is now one constant (`PANEL_LEFT`) in `app_channel.ts`.
 
-`LEAVING_WHY` holds ONE entry (`app_channel.ts:62-64`). The code has one value, so the code is a
-constant with a lookup table, an acceptance branch and a refusal that names what IS accepted.
-**Smallest version that keeps the ordering argument:** delete the table and the code, keep the awaited
-round trip and the freshness window - the page's POST becomes "I am leaving", loomd answers with its
-own sentence.
+**WHY THE SMALLEST VERSION AND NOT THE WHOLE CHAIN.** The chain's own justification is stale in one place -
+`app_channel.ts` said the sentence "ends up in a notification a model reads", and that notice was deleted
+on 2026-10-20, so its only reader is the one log line at `channel.ts:607` - but what STAYS is exactly what
+the review called the part that matters: the AWAITED POST before the frame is torn down (a beacon races the
+browser), the freshness window, the fallback sentence, and that log line. Deleting the table is a deletion
+with no loss of what anybody reads; deleting the POST would trade the diagnosis away, and the review's own
+note says the diagnosis is most of this row's price.
 
-**MEASURED** the reason reaches: one line in the app's log, "the last page left (the panel switched to
-another app) - redialling" (`channel.ts:609`), pinned by `tests/channel_test.ts:250` and `:351`, which
-hand the sentence to the fake DIRECTLY rather than through loomd. The agent is not told: that notice
-(`notifications/app/idle`) was deleted on 2026-10-20. Two loomd tests drive the route
-(`tests/app_route_test.ts:390,449`) and two end-to-end tests call it (`tests/app_e2e_test.ts:720,867`),
-all of them asserting 204 and the words.
+**WHAT IS LOST, SAID OUT LOUD** (1) the extension point: adding a second cause used to be one entry in a
+table, and it is now a line of code in `app_channel.ts` beside the window that bounds it - which is where
+the doc comment now sends the next reader. (2) the wire's vocabulary and the refusal that enforced it: an
+unknown code was a 400 naming what IS accepted, and there is nothing to refuse now because nothing a page
+sends is read at all. (3) `LEAVING_WHY` as a NAME - it is exported and gone, so anything outside this
+repo importing it stops compiling rather than silently losing a cause.
 
-**WHICH SHAPE** 4 - a mechanism whose reason to exist was deleted earlier (the push), so what is left
-is an indirection between one sender and one log line.
+**WHAT IS NOT LOST** - and this corrects the review's own WHAT IS LOST line: the distinction between "the
+panel switched" and "the socket just went" SURVIVES the smallest version. `appLeaving` still exists, the
+window still bounds it, and `PANEL_LEFT` is still the sentence that reaches the close reason and the log.
+What is gone is the indirection, not the diagnosis.
 
-**WHAT IS LOST** on the one day somebody reads that log line, the distinction between "the panel
-switched" and "the socket just went" - which is exactly the distinction `LEAVING_FRESH_MS` and the
-"CONSUMED" comment exist to bound. **WHAT STAYS, AND IT IS THE PART THAT MATTERS** the awaited POST
-before the frame is torn down (a beacon would race the browser - `client/conversation.js:337-346`), the
-fallback sentence, and the log line.
+**THE WITNESS: A TEST THAT REDS WITHOUT THE CHANGE.** `tests/app_route_test.ts` - the 400 test FLIPS rather
+than dying: it used to send an injection as `why` and assert a 400 that named `switched`; it now sends the
+same injection and asserts (a) 204, because a body is not read, and (b) the close reason is `the panel
+switched to another app` and the injection is nowhere in it. Put the table back and that POST is a 400, the
+note is never filed, the reason falls back to `no viewers left` and the test is RED. The first test in the
+file was changed the same way (no body at all), and it is red for the same reason.
 
-**PRICE** ~90 lines across four files plus five test sites, risk 2. This is the largest deletion here
-and the one I would argue about: it trades a diagnosis for two thin layers.
+**AND MEASURED, NOT REASONED** (2026-10-20): with the route and the table put back
+(`git checkout 3010382 -- loomd/app_channel.ts loomd/routes.ts`, this pass's tests kept),
+`tests/app_route_test.ts` is 21 passed / **2 failed** - both leaving tests - and `tests/app_e2e_test.ts` is
+3 passed / **2 failed** (both `r.leaving()` callers). Four witnesses, all red, and the tree restored.
+
+**WHERE** `loomd/app_channel.ts` (the header paragraph, `appLeaving`, `PANEL_LEFT`, `leavingReason`),
+`loomd/routes.ts` (the route and its import), `loomd/serve.ts` (the map of what lives where),
+`client/conversation.js` (`sayLeaving` and its call site), `tests/app_route_test.ts` (two tests),
+`tests/app_e2e_test.ts` (the helper's signature and its two calls).
+
+*** THIS ROW DOES MOVE `client/` - `client/conversation.js` is in it, and the brief that asked for it said
+the opposite. So it owes the bundle rebuild too; see Gates, below. ***
 
 ### 8. The viewer page prints loomd's registration version
 
@@ -318,24 +371,42 @@ STAYS** the fact - `app_replaced` still arrives, and the panel still reloads on 
 
 ### 9. `--no-reveal`: the second spelling of "do not open the panel", used by no shipped app
 
-**WHERE** `app_mcp.ts:7, 112, 217-220, 1111, 1131`; `channel.ts:230`; `SKILL.md:183, 245`;
-`tests/app_mcp_test.ts:866-890`.
+**TAKEN 2026-10-20** (branch `rows-47`). XIAOHU DECIDED IT, and his rule is what turned the review's last
+row into a deletion: whether to reveal is LOOMD's business, not the app's and not the agent's - an agent
+just starts an app, loomd manages the display, and opening the panel for a NEW app is the more reasonable
+behaviour. THE TREE ALREADY AGREED WITH HIM: `loom/worker/types.ts:112` said `starting an app is asking
+to see it` and that the flag is set on the FIRST registration only. THE OPT-OUT WAS THE EXCEPTION TO A
+RULE THE PROTOCOL ALREADY STATES, which is the shape that goes.
 
-**MEASURED** `grep -rn -- '--no-reveal'`: 5 hits in `app_mcp.ts` (its own usage line, its header, its
-comment, the flag's read), 3 in `tests/app_mcp_test.ts`, 2 in `SKILL.md`, 1 in `channel.ts`, 1 in
-`loom/worker/types.ts` - all of them prose or the test. No shipped app, no tool and no example passes
-it. Its whole job is `REVEAL_AT_START` (`:220`), which one test exercises.
+What went: both usage spellings (the header's list and the usage string), the header's "two ways to change
+that" (one is left: `publish({reveal: true})`), the `REVEAL_AT_START` const and its own comment, the
+clause in `RegisterOptions.reveal`'s doc, `SKILL.md`'s flag list and its "how a sub-agent keeps an app it
+runs for itself out of the way" sentence, and the parenthetical in `loom/worker/types.ts`. `23 lines
+deleted, 4 written back` - `publishNow("startup", {reveal: true})` carries the REASON now, because the
+call site is where the exception would grow back.
 
-**WHICH SHAPE** 3 - and the reason I rank it last: the loss is a real capability, not a word. An agent
-that starts an app for its own use (a scratch UI, a sub-agent's page) has no way to keep the panel from
-opening in front of the human; nothing else in the machinery does that, and there is no evidence in
-this repo that it has ever been done. Deleting it costs `publish({reveal:true})`'s counterpart.
+**WHAT IS LOST** the opt-out itself: an agent that starts an app for its own use has no way to keep the
+panel from opening. The review's counter-argument is answered by Xiaohu's rule rather than by a
+measurement - starting an app IS asking to see it, and the person it appeared to can close it.
 
-**WHAT IS LOST** the opt-out. **WHAT STAYS** the reveal itself - the count in `registered.ts:397`, the
-page's high-water mark (`client/conversation.js:154-187`), the first-registration-reveals rule, and
-`publish({reveal: true})`, which the file viewer relies on.
+**WHAT STAYS** the whole mechanism: `RegisterOptions.reveal` and the per-registration count
+(`loomd/registered.ts:397`), the page's high-water mark (`client/conversation.js`), the
+first-registration-reveals rule, and `publish({reveal: true})`, which the file viewer relies on for every
+`show({path})`.
 
-**PRICE** ~10 lines plus a test, risk 2.
+**THE WITNESS: THE TEST FLIPS RATHER THAN DYING, which is the nicest part of this row.** Its own MUTANT
+note said "ignore the flag (REVEAL_AT_START always true) and the 0 is a 1"; THAT MUTANT IS NOW THE
+SPECIFICATION. `tests/app_mcp_test.ts` still starts the server with `["--no-reveal"]` on its argv and now
+asserts the registration ASKED to be seen (`[1, 1]`), then that `publish({reveal: true})` still asks
+(`[2, 2]`). An unknown argv is ignored by `app_mcp.ts`'s `flag()`/`flags()` readers, so that argv is an
+inert spelling - and the test reds the moment somebody grows the flag back.
+
+**AND MEASURED**: with `app_mcp.ts` put back (`git checkout 3010382 --
+loom/library/building-a-loom-app/app_mcp.ts`) and this pass's test kept, the flipped test is RED -
+"Values are not equal: the start asks, flag or no flag" - which is the flag being read again.
+
+**WHERE** `app_mcp.ts:7, 112, 217-220, 1110, 1130`; `channel.ts:227`; `SKILL.md:183, 244`;
+`loom/worker/types.ts:112`; `tests/app_mcp_test.ts:866-890`. **PRICE** 27 lines plus a flipped test, risk 2.
 
 ## The three dead functions the card named - REFUTED
 
@@ -353,8 +424,6 @@ something I measured; what I measured is that both shapes it would have to miss 
 is never CALLED as `subscribe(`, it is passed as a value, and the two in `prune_runs.ts` are called only
 from the file that declares them, which a scan that skips a file's own body reads as zero. Either way
 3 of 3 are REFUTED, and "the cheapest thing on the card" needed three separate call sites to find out.
-
-## The one change the card allows, and why nothing here took it
 
 ## The one change the card allows, and why nothing here took it
 
@@ -376,7 +445,11 @@ own terms:
   would pin it does not exist yet; `tests/app_viewer_test.ts:826-829` asserts the two halves of the
   sentence it must keep.
 
-So the tree is as it was found, and every finding above is a proposal with a price rather than a diff.
+So at the end of the FIRST pass the tree was as it was found, and every finding above was a proposal with
+a price rather than a diff. THAT IS NO LONGER THE STATE: eight of the nine landed the same day, and the two
+rows this section was written about landed as deletions - finding 8 by the lead's pass, finding 9 by
+Xiaohu's ruling (see both rows above). The paragraph above stands as the reason the first pass stopped, not
+as a claim about the tree.
 
 ## What must NOT go, and why
 
@@ -428,6 +501,20 @@ So the tree is as it was found, and every finding above is a proposal with a pri
   synthetic-row test, the four lease spellings, the refusal-clearing hook), and the four files named
   under `loom/library/` exist as written.
 
+- **"rows 4 and 7 (both touch `client/`, so both owe loom-hq a bundle rebuild)"** - the LEAD'S NOTE ON THE
+  CARD IS RIGHT, and the brief that asked for this pass was wrong: it said "THE FILE IS NOT `client/`" for
+  row 7, and that only row 4 owes the rebuild. Row 7's chain STARTS in `client/` - `sayLeaving` and its one
+  call site are in `client/conversation.js` - and this pass changed them (the `why` argument is gone), so
+  BOTH rows move the bundle. Checked by reading the chain, not by assuming it.
+- **Finding 4's own census** ("the word appears on 47 lines across three files") is true of those three
+- **Finding 4's own census** ("the word appears on 47 lines across three files") is true of those three
+  files and false as a total, and the number that replaced it in the first draft of the row - 96 - was an
+  estimate whose parts did not sum to it. The entry now carries the per-file counts, before and after,
+  with the command that produces them, and `client/AGENT.md` - the entry written FOR agents - was one of
+  the files the original grep never looked at. Said in full in finding 4.
+- **One heading was written twice** ("The one change the card allows, and why nothing here took it").
+  Collapsed to one; nothing else in the document repeated.
+
 ## Gates
 
 `deno task check` on this branch, **run 1** (the first attempt; no 139, so nothing was re-run, no
@@ -444,3 +531,69 @@ Load average when the gate started: **3.73 13.94 24.65** (09:43, up 54 days).
 
 No file under `loom/client/` and no `.ts` file anywhere was changed, so loom-hq's
 `relay_assets_test.ts` is unaffected by this branch and no bundle rebuild is owed.
+
+## Rows 4, 7 and 9 - branch `rows-47`, 2026-10-20
+
+ONE COMMIT PER ROW: `e2dff75` (row 7), `8d664ab` (row 9), `8f32ab1` (row 4). Each row's section in this
+document landed with that row's commit. THREE COMMITS FOLLOW, AND NONE IS A ROW: `c243cf4` is the rebuilt
+artifact plus this record, `a602d55` is the census corrected to per-file counts, and the last one carries
+run 3 below. All three are prose or a built artifact - none of them changes a test.
+
+`deno task check`, SIX RUNS ON THIS BRANCH - one line each, fmt/lint/typecheck clean in every one:
+
+    12:32  FAILED | 2244 passed | 1 failed | 5 ignored   <- loomd/page_assets.json stale (see below)
+    12:37  FAILED | 2242 passed | 1 failed | 7 ignored   <- the same stale artifact
+    12:40  ok     | 2245 passed | 0 failed | 5 ignored   <- after `deno run -A tools/page_build.ts`
+    12:47  ok     | 2243 passed | 0 failed | 7 ignored
+    12:49  ok     | 2243 passed | 0 failed | 7 ignored   <- on `a602d55`, the tree this document describes
+    12:52  FAILED | 2244 passed | 1 failed | 5 ignored   <- NOT a file this pass touches (below)
+
+    Checked 568 files                                     (deno fmt --check)
+    Checked 469 files                                     (deno lint)
+    typecheck: 449 files as entry points, 2 excluded by name, 4 dirs skipped by deno.json's exclude
+
+Load averages at the start of those runs: 2.25, 78.79, 78.79, 11.68, 23.98, 35.18 (up 54 days). **NO 139 IN
+ANY RUN** - not one segfault on a tokio-runtime-worker thread - and nothing was re-run, no timeout raised
+and no parallelism lowered. The passed/ignored split moves by two between runs (timing-dependent skips),
+and that is the whole of the difference.
+
+THE ONE FAILURE THAT IS NOT THE ARTIFACT is in a file this pass never touches: `tests/app_viewer_edit_test.ts`
+"unsaved work NEVER refuses the agent's show - the page is told what is waiting" reds at `:755` ("the human's
+text was replaced") in ONE loaded run (load 35), and is GREEN IN ISOLATION on the same machine at load 52 -
+`deno test -A tests/app_viewer_edit_test.ts` -> 48 passed, 0 failed - and green in every other full run. That
+is the shape `tests/AGENT.md` describes: a suite that fails a DIFFERENT test each run under load. One more
+of that shape was seen while mutation-checking row 9: `tests/app_mcp_test.ts`'s latency assertion ("worst was
+170ms" against a 2026ms floor) red once under load and green in every quiet run of its own file. Both are
+reported as measured rather than re-run away.
+*** THE ONE FAILURE WAS A BUILD, AND IT WAS THE RIGHT TEST TO FAIL: `tests/loomd_page_assets_test.ts`
+("the committed artifact is the bytes the sources make") - `loomd/page_assets.json` had to be rebuilt with
+`deno run -A tools/page_build.ts`, which moved 4 lines (the session page's dev and release hash+text). AND
+IT WAS OWED BY ROW 7, NOT BY ROW 4: the 73 lines this pass changed under `client/` moved NOTHING in
+the artifact - both bundles are minified, so a comment is already gone and the hashes are content hashes -
+while `sayLeaving`'s changed body moved the session bundle. Measured by rebuilding and reading the diff. ***
+
+`deno task check`, **run 2**, on the tree with that artifact rebuilt:
+
+    ok | 2245 passed (8 steps) | 0 failed | 5 ignored (4m22s)      (deno test -A --parallel)
+
+`deno task check`, **run 3**, on the settled tree (`a602d55`, clean worktree - the commits after it are
+doc-only):
+
+    Checked 568 files                                               (deno fmt --check)
+    Checked 469 files                                               (deno lint)
+    typecheck: 449 files as entry points, 2 excluded by name, 4 dirs skipped by deno.json's exclude
+    ok | 2243 passed (8 steps) | 0 failed | 7 ignored (6m56s)       (deno test -A --parallel)
+
+Load average when it started: **23.98 33.62 32.25** (12:49, up 54 days). NO 139 IN ANY OF THE THREE RUNS,
+and nothing was re-run, no timeout raised and no parallelism lowered. (Runs 1 and 2 differ from run 3
+only in the artifact and this document: 2242/2245/2243 passed and 7/5/7 ignored are the same suite with
+timing-dependent skips moving by two, and run 1's single failure is the stale artifact above. One
+OTHER test - a latency assertion in `tests/app_mcp_test.ts` - reds on this machine under load 24-40 and is
+green in every gate run and in every quiet run of its own file, said here so nobody chases it.)
+
+*** AND BOTH ROWS OWE loom-hq THE SAME REBUILD. The brief that asked for this pass said only row 4 moves
+`client/`, and that the card was wrong to say both do; THE CARD IS RIGHT - row 7's chain starts at
+`client/conversation.js` (`sayLeaving` and its one call site) - so `apps/loom-relay/tests/relay_assets_test.ts`
+is red until `cd apps/loom-relay && deno task build` is run and committed THERE. That test was NOT RUN here:
+`/Users/xxie/Workspace/loom-hq` does not exist on this machine (checked, not assumed), so whether its mapping
+hashes sources or output - and so whether row 4's prose ALONE reds it - is unmeasured, and said so. ***

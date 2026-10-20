@@ -57,7 +57,7 @@ what remains is the barrel, the build's own list, the artifact and the gate.
   `compress.ts` decides gzip by the request's `accept-encoding` and the answer's own bytes.
 - **The server writes the first paint INTO the document as a classic script**: `var PANEL_BOOT = [...]`
   and `var PROVIDER_BOOT = {...}` (`page_boot.ts`), and the page draws from them before any fetch. The
-  ordering is observable on `/a/<id>` and NOT on `/`, where the poll's answer beats a WebDriver round trip.
+  ordering is observable on `/a/<id>` and NOT on `/`, where the read's answer beats a WebDriver round trip.
 - **A request fact cannot live in the built markup - only a SLOT can.** `tools/page_build.ts` renders each
   page ONCE, and `servedPage` substitutes `WORKDIR_SLOT` and `ACCOUNT_SLOT`. The rejected alternative,
   both states in the markup plus a boot line to choose, states something untrue until the script runs.
@@ -215,7 +215,8 @@ agent loses its shell, a capability denied by omission.
   still open then.
 - **The push loop polls, and it is one loop for every workspace.** `routes.ts` rebuilds and re-serialises
   each socket's frame on a 250 ms `setInterval` whether or not anything changed, and `registry.list()`
-  reads the disk on the same tick; the panel polls every three seconds per tab. Nothing is shared between
+  reads the disk on the same tick; the panel re-reads when loomd nudges it, not on a clock, per tab. Nothing
+  is shared between
   two tabs of one workspace. A 10 MB transcript is the case where this is measured, not the case that
   never happens.
 - **One process holds every workspace's fate** - one torn conversation file or one pathological regex in

@@ -8,7 +8,7 @@
 //
 // `typeof` rather than a bare read: the fake-DOM rigs run these bytes with no document around them, and
 // null is exactly the state they simulate -- a page served straight out of its own module, where the
-// panel arrives with the first poll and the model section has nothing to draw.
+// panel arrives with the first read and the model section has nothing to draw.
 //
 // The names are left FREE for the gate's benefit as much as for the rig's: `loomd/page_script_names.ts`
 // is told a page provides them (it is the same list that says the session page provides `katex`), so a

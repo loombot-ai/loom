@@ -109,8 +109,9 @@ export interface AppRegistration {
    * for this" from "the agent decided to push state" — a board app registers on every move — so the only
    * place that knows is the app, at the moment it acts on a request. The file viewer sets it on every
    * `show({path})`, because that call IS the human asking. `app_mcp.ts` (every agent-built app and both
-   * examples) sets it on its FIRST registration only — starting an app is asking to see it, `--no-reveal`
-   * opts out — and on `publish({reveal: true})`; never on a plain publish or a `--watch` cycle.
+   * examples) sets it on its FIRST registration only -- starting an app is asking to see it, and since
+   * 2026-10-20 the exception (`--no-reveal`) is deleted, so a start ALWAYS asks -- and on
+   * `publish({reveal: true})`; never on a plain publish or a `--watch` cycle.
    */
   reveal?: boolean;
   /**

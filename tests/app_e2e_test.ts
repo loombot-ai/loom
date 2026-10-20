@@ -167,12 +167,13 @@ interface Rig {
   /** `GET /a/<id>/apps` — the tab strip, keyed by app name. */
   tabs(): Promise<Record<string, { player: boolean; viewers: number }>>;
   /**
-   * `POST /a/<id>/app/<name>/leaving` — THE PANEL SAYING WHY, which is the only place a cause for a
-   * departure comes from. The real panel calls this and awaits it before it assigns the new iframe `src`
-   * (`loomd/web.ts`, `sayLeaving`); here the test does the same thing in the same order, because the
-   * "browser" in this file has always been a Deno socket and this is the same fiction one layer out.
+   * `POST /a/<id>/app/<name>/leaving` — THE PANEL SAYING IT IS LEAVING, which is the only place a cause for
+   * a departure comes from. It sends no body and loomd reads none (`loomd/app_channel.ts` `PANEL_LEFT` is
+   * the whole of what the reason can say). The real panel awaits it before it assigns the new iframe `src`
+   * (`client/conversation.js`, `sayLeaving`); here the test does the same thing in the same order, because
+   * the "browser" in this file has always been a Deno socket and this is the same fiction one layer out.
    */
-  leaving(why: string, appId?: string): Promise<Response>;
+  leaving(appId?: string): Promise<Response>;
   /** Wait for a turn to end with this text. */
   said(text: string, who?: AgentWorker): Promise<void>;
   saw(who?: AgentWorker): string;
@@ -261,15 +262,11 @@ async function withRig(
         body.apps.map((a) => [a.name, { player: a.player, viewers: a.viewers }]),
       );
     },
-    leaving: async (why, appId = APP) =>
+    leaving: async (appId = APP) =>
       await authedFetch(
         "http://" + host + "/a/" + id + "/app/" + appId + "/leaving",
         SCOPE,
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ why }),
-        },
+        { method: "POST" },
       ),
     browser: async (appId = APP) => {
       // NO `?player`, and NO COOKIE: a page is admitted by the token loomd spliced into the page it
@@ -717,7 +714,7 @@ Deno.test("app e2e: a returning browser finds the app alive, and the agent can s
       // THE PANEL, SAYING WHY, exactly as `sayLeaving` does: the note is filed and ANSWERED before the frame
       // that holds the socket is torn down. That ordering is the whole reliability argument — a beacon sent
       // into a closing document races the browser, and one awaited loopback round trip does not.
-      const noted = await r.leaving("switched");
+      const noted = await r.leaving();
       assertEquals(noted.status, 204, "the panel files its note and carries on");
       await first.close();
 
@@ -864,7 +861,7 @@ Deno.test("app e2e: an app that does not ASK is never woken by a closed tab", as
       const contextBefore = r.root.transcript.length;
       assertEquals(r.pushes(), [], "nothing has woken it yet");
       // The panel files its note — a cause loomd CAN name — and the tab goes.
-      assertEquals((await r.leaving("switched")).status, 204);
+      assertEquals((await r.leaving()).status, 204);
       await b.close();
 
       // ── THE CHANNEL CAME BACK, which is the half that is not opt-in ──

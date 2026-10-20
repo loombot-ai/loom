@@ -98,7 +98,7 @@ function fakeDom() {
     const attrs = new Map<string, string>();
     // `textContent` is a real accessor, not a field: setting it to "" is how both scripts CLEAR a container
     // before a redraw, and a plain property would leave the children behind — the panel would grow by one
-    // copy every poll. A fake that cannot reproduce that could not have caught it.
+    // copy every redraw. A fake that cannot reproduce that could not have caught it.
     let own = "";
     // `href` IS AN ATTRIBUTE IN A REAL DOM: assigning the property sets the content attribute, and the
     // panel's link walk reads that attribute back (`getAttribute("href")`, client/panel.js) to tell "you chose
@@ -295,7 +295,7 @@ Deno.test("panel: one row per workspace, the current one marked, the status legi
   assertEquals(dotClass(api), "dot parked");
   assertEquals(dotClass(notes), "dot closed");
 
-  // Redrawing REPLACES: the poll runs every three seconds, and appending would grow the panel forever.
+  // Redrawing REPLACES: a redraw moves every row, and appending would grow the panel forever.
   drawPanel(ROWS, "notes");
   assertEquals(byId.get("wslist")!.children.length, 2);
   assert(
@@ -329,8 +329,8 @@ Deno.test("panel: the menu shuts when you click anywhere else", () => {
   // part of the row's link, and the trigger sits after it.
   const dots = () => strip().children.find((c) => c.className.split(" ").includes("dots"))!;
 
-  // Nothing open: a stray click must not redraw, or every click on the page would fight the three-second
-  // poll for no reason.
+  // Nothing open: a stray click must not redraw, or every click on the page would fight the next
+  // redraw for no reason.
   fire("click", row());
   assert(!sheet(), "nothing was open and nothing opened");
 
@@ -443,7 +443,7 @@ Deno.test("panel: a press aimed at the NEXT row's trigger belongs to that trigge
 });
 
 /**
- * FOCUS SURVIVES THE REDRAW. Every toggle, poll and busy flip rebuilds the rows, so the button a keyboard user
+ * FOCUS SURVIVES THE REDRAW. Every toggle, redraw and busy flip rebuilds the rows, so the button a keyboard user
  * pressed is replaced -- and focus fell to the body: in Chrome, Enter on ⋯ opened the menu and the next Tab
  * went to the first row's link, not into the menu (2026-09-29). The new control with the same data-focus key
  * takes it back; nothing is focused that was not focused before.
@@ -484,7 +484,7 @@ Deno.test("panel: a keyboard user on ⋯ is still on it after the menu opens, an
     dots(),
     "and focus is on the NEW trigger, so Tab goes into the menu",
   );
-  // A poll with the menu open and focus on an item keeps it on that item.
+  // A redraw with the menu open and focus on an item keeps it on that item.
   const forget = strip().children.find((c) => c.className === "sheet")!.children.find((b) =>
     b.textContent === "delete"
   )! as unknown as { focus: () => void };
@@ -493,7 +493,7 @@ Deno.test("panel: a keyboard user on ⋯ is still on it after the menu opens, an
   const again = strip().children.find((c) => c.className === "sheet")!.children.find((b) =>
     b.textContent === "delete"
   );
-  assert(again !== (forget as unknown), "the item was rebuilt by the poll");
+  assert(again !== (forget as unknown), "the item was rebuilt by the redraw");
   assertEquals(doc.activeElement, again, "and keeps the focus");
 });
 
@@ -711,7 +711,7 @@ Deno.test("new session: the page starts one WITH the first request, and says why
     ) {
       byId.set(id, make("div"));
     }
-    // EVERY REQUEST, with its method — because the panel's poll is a GET of the same path this page POSTs
+    // EVERY REQUEST, with its method — because the panel's read is a GET of the same path this page POSTs
     // to, and "nothing was sent" has to mean nothing was CREATED.
     const calls: { url: string; method: string; body?: unknown }[] = [];
     let answer: unknown = { ok: true, id: "20261001T035309" };
@@ -728,7 +728,7 @@ Deno.test("new session: the page starts one WITH the first request, and says why
     };
     const location = { href: "", search: "", pathname: "/" };
     // `innerWidth` for the chrome the panel's script carries, and `setInterval` because the page starts the
-    // panel's poll at load. `localStorage` is left out on purpose: the chrome guards it.
+    // panel's read at load. `localStorage` is left out on purpose: the chrome guards it.
     const run = new Function(
       "document",
       "innerWidth",
@@ -1011,9 +1011,9 @@ Deno.test("new session: what STARTED a session is not left behind as a draft", a
   assertEquals(q.location.href, "", "and navigates nowhere");
   assertEquals(store.get("loom.draft.new"), "nihao", "the half-composed text stays where it was");
 });
-Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR -- and there is no poll to stop", async () => {
+Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR -- and there is no timer to stop", async () => {
   // The failure any expiring credential brings eventually: the cookie stops being accepted — it expired, a
-  // restart ended the session, or the device was revoked — and the page you left open keeps polling a server
+  // restart ended the session, or the device was revoked — and the page you left open keeps re-reading a server
   // that keeps refusing it.
   //
   // **THIS IS THE CASE WHERE THERE IS NOTHING TO SIGN WITH** (2026-10-06). A 401 is no longer a logout: the
@@ -1968,7 +1968,7 @@ Deno.test("panel: the landing page DRAWS the notice it arrived with, and takes i
   assertEquals(fetched, [], "without asking the server anything: the address already said it");
 });
 
-Deno.test("panel: the lifecycle verbs live behind one trigger, which toggles and survives the poll", async () => {
+Deno.test("panel: the lifecycle verbs live behind one trigger, which toggles and survives the redraw", async () => {
   // TWO OPEN CONTROLS PER ROW -- one of them destructive -- in the narrowest column on the page is a
   // misclick waiting to happen, and it cost every row a line of height. One trigger opens them instead.
   // There were three until 2026-10-01 and there are three again: `clear` went with the model it belonged
@@ -1976,7 +1976,7 @@ Deno.test("panel: the lifecycle verbs live behind one trigger, which toggles and
   // it is the only one that changes the NAME rather than the life of the session.
   //
   // WOULD BREAK: verbs left sitting open on the row, a trigger that opens but cannot shut, and the subtle
-  // one -- an open menu held as DOM state, which the three-second poll would wipe while you read it,
+  // one -- an open menu held as DOM state, which a redraw would wipe while you read it,
   // because drawPanel empties the list and rebuilds every row.
   await withPanel(async (c) => {
     await c.reg.open(c.ws.id);
@@ -2011,7 +2011,7 @@ Deno.test("panel: the lifecycle verbs live behind one trigger, which toggles and
     );
     assertEquals(trigger().getAttribute("aria-expanded"), "true", "announced as open");
 
-    // THE POLL, which is the one that would have bitten: a redraw from scratch, menu still open.
+    // THE REDRAW, which is the one that would have bitten: from scratch, menu still open.
     p.drawPanel(c.reg.list(), c.ws.id);
     assert(sheet(), "an open menu survives the redraw that happens every three seconds");
 
@@ -2027,7 +2027,7 @@ Deno.test("panel: stopping grays its own control, and goes back to the picker on
   // returns to the picker, while stopping another row's agent must leave you exactly where you are.
   //
   // WOULD BREAK: a control still clickable while the agent is being torn down (a second stop, on nothing),
-  // a "stopping" state held in the DOM (wiped by the next poll, so the control would look ready again
+  // a "stopping" state held in the DOM (wiped by the next redraw, so the control would look ready again
   // mid-stop), and a navigation on the wrong workspace -- which would throw you out of a conversation you
   // were reading because you stopped a DIFFERENT agent.
   await withPanel(async (c) => {
@@ -2086,7 +2086,7 @@ Deno.test("panel: stopping grays its own control, and goes back to the picker on
 // workspaces. The server now writes the rows into the page (`panelBootLine`, loomd/page_boot.ts).
 //
 // Asserted as a PROPERTY and not as a paint: the document CONTAINS the workspaces, and the page's own
-// script draws them with every fetch left pending forever. Nothing here stops the poll or changes it.
+// script draws them with every fetch left pending forever. Nothing here stops the read or changes it.
 
 /**
  * A real server over one loomd workdir, and the pages it serves.
@@ -2195,7 +2195,7 @@ Deno.test("panel: a served page carries its workspaces and paints them before an
         assertStringIncludes(html, r.name, name + " does not carry the name " + r.name);
       }
     }
-    // AND THE PAGE DRAWS THEM WITH NOTHING ANSWERED. `asked` proves the poll still went out: this replaces
+    // AND THE PAGE DRAWS THEM WITH NOTHING ANSWERED. `asked` proves the read still went out: this replaces
     // who does the FIRST paint, not who keeps the panel current.
     const painted = paintWithNoAnswers(await servedScript(home, get));
     assertEquals(
@@ -2205,7 +2205,7 @@ Deno.test("panel: a served page carries its workspaces and paints them before an
     );
     assertStringIncludes(painted.list().text(), "alpha-repo");
     assertStringIncludes(painted.list().text(), "beta-repo");
-    assert(painted.asked.length > 0, "the poll no longer owns the first paint, but it still runs");
+    assert(painted.asked.length > 0, "the read no longer owns the first paint, but it still runs");
     // MUTANT: drop the rows from `servedPage` in loomd/page_assets.ts and this is the empty state again —
     // one child reading "no workspaces yet", which is exactly what the sidebar flashed.
     assert(
@@ -2444,9 +2444,9 @@ Deno.test("panel: renaming a session opens a DIALOG over the page — Save and C
   // <body>, where nothing above it can set its width, its font or its overflow.
   //
   // WOULD BREAK: a rename keyed by NAME (the next test has that invariant), a field that loses what you typed
-  // when the three-second poll redraws, a scrim press or an Escape that closes the dialog and drops the edit
+  // when a redraw comes, a scrim press or an Escape that closes the dialog and drops the edit
   // with it, an Escape that saves, an empty name that stores one instead of clearing the override, an open
-  // rename that stops pausing the poll, and a stored name with no `from`, which is what a summarizer added
+  // rename that stops pausing the redraw, and a stored name with no `from`, which is what a summarizer added
   // later would read as fair game.
   await withPanel(async (c) => {
     const p = panelAgainst(c.base, c.cookie);
@@ -2526,14 +2526,14 @@ Deno.test("panel: renaming a session opens a DIALOG over the page — Save and C
     );
     dots(open()).d.onclick!();
 
-    // THE POLL DOES NOT EAT IT — and does not even run: an open rename PAUSES the poll (refreshPanel), or a
+    // THE REDRAW DOES NOT EAT IT — and does not even run: an open rename PAUSES the redraw (refreshPanel), or a
     // redraw three seconds in would move the row you are renaming. Asserted by IDENTITY: a redraw builds new
     // nodes, so the same node still being there is proof that nothing was drawn.
     d.box!.value = "  a better name  ";
     d.box!.oninput!();
     const drawnRow = open();
     await p.refreshPanel(c.ws.id);
-    assert(open() === drawnRow, "the poll is paused while the dialog is open");
+    assert(open() === drawnRow, "the redraw is paused while the dialog is open");
     assertEquals(d.box!.value, "  a better name  ", "and the dialog keeps what you typed");
     assertEquals(dialog().shown, true, "with the dialog still open");
     p.drawPanel(c.reg.list(), c.ws.id);
@@ -2832,11 +2832,11 @@ Deno.test("panel: TWO sessions may share a NAME, and everything still works", as
   });
 });
 
-// A POLL THAT MEETS AN EXPIRED COOKIE MUST NOT RELOAD THE PAGE (2026-10-06).
+// A READ THAT MEETS AN EXPIRED COOKIE MUST NOT RELOAD THE PAGE (2026-10-06, when it was the poll).
 //
 // The report (Xiaohu): "loomd 页面有时候会自己刷新一下". The chain, measured end to end in Safari against a
 // spawned loomd at 390x844 and at 1280x848: the session cookie's Max-Age is fifteen minutes
-// (SESSION_TTL_MS, loomd/sessions.ts); this three-second poll is a fetch() with a bare-star Accept, so the
+// (SESSION_TTL_MS, loomd/sessions.ts); this read is a fetch() with a bare-star Accept, so the
 // guard answers a 401 rather than a 303 to the door (loomd/auth.ts, wantsHtml); and the panel answered that
 // 401 with a FULL PAGE NAVIGATION to /pairing. The door then signed the device back in silently and returned
 // to the same screen - which is what "the page refreshed itself" looked like from the outside, and what it
@@ -2845,7 +2845,7 @@ Deno.test("panel: TWO sessions may share a NAME, and everything still works", as
 // The three cases below are the rule, and each is written to be killed by the code it replaces:
 //
 //   a 401 with a device this browser can sign with  -> NO navigation, and both door calls happen
-//   a renewal that worked                           -> the poll keeps running, and it draws
+//   a renewal that worked                           -> the read keeps running, and it draws
 //   a device the door REFUSES (or none at all)      -> the door is the only answer, so go there
 //
 // MUTANT: put `location.href = '/pairing?next=' + ...` back at the top of the 401 path and the first two
@@ -2886,7 +2886,7 @@ function deviceStore(held: Map<string, unknown>) {
  *
  * `document`, `fetch` and `location` are parameters because the panel's script calls them as free variables
  * and Deno is neither a browser nor a window. `clearInterval` is a parameter because the ONLY way this page
- * stops its poll is through it, so recording it is how "the poll is still running" becomes observable - and
+ * stops its own timer is through it, so recording it is how "the timer is still running" becomes observable - and
  * `setTimer`/`getTimer` reach the script's own `panelTimer`, which the page (not PANEL_JS) sets.
  */
 function expiredCookie(opts: {
@@ -2944,11 +2944,13 @@ Deno.test("panel: a 401 signs the device back in, and NEVER moves the page", asy
     "sign",
     "verify",
   ]);
-  let polls = 0;
+  let sessionReads = 0;
   const rig = expiredCookie({
     stored: { key: pair.privateKey, id: "dev-1" },
     answers: (path) => {
-      if (path === "/apis/sessions") return { status: ++polls === 1 ? 401 : 200, value: ROWS };
+      if (path === "/apis/sessions") {
+        return { status: ++sessionReads === 1 ? 401 : 200, value: ROWS };
+      }
       if (path === "/pairing/challenge") return { status: 200, value: { nonce: "bm9uY2U" } };
       if (path === "/pairing/session") return { status: 200, value: { next: "/settings" } };
       throw new Error("unexpected call: " + path);
@@ -2959,7 +2961,7 @@ Deno.test("panel: a 401 signs the device back in, and NEVER moves the page", asy
   assertEquals(
     rig.location.href,
     "",
-    "a background poll must never assign to location - that IS the reload Xiaohu saw",
+    "a background read must never assign to location - that IS the reload Xiaohu saw",
   );
   assertEquals(
     rig.calls,
@@ -2973,16 +2975,18 @@ Deno.test("panel: a 401 signs the device back in, and NEVER moves the page", asy
   );
 });
 
-Deno.test("panel: a renewal that worked leaves the poll running, and the next tick is a poll again", async () => {
+Deno.test("panel: a renewal that worked leaves the read running, and the next read is one too", async () => {
   const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, [
     "sign",
     "verify",
   ]);
-  let polls = 0;
+  let sessionReads = 0;
   const rig = expiredCookie({
     stored: { key: pair.privateKey, id: "dev-1" },
     answers: (path) => {
-      if (path === "/apis/sessions") return { status: ++polls === 1 ? 401 : 200, value: ROWS };
+      if (path === "/apis/sessions") {
+        return { status: ++sessionReads === 1 ? 401 : 200, value: ROWS };
+      }
       if (path === "/pairing/challenge") return { status: 200, value: { nonce: "bm9uY2U" } };
       if (path === "/pairing/session") return { status: 200, value: { next: "/settings" } };
       throw new Error("unexpected call: " + path);
@@ -2990,7 +2994,7 @@ Deno.test("panel: a renewal that worked leaves the poll running, and the next ti
   });
   rig.setTimer(7);
   await rig.refreshPanel(null);
-  assertEquals(rig.stopped, [], "the poll was NOT stopped: the session is good again");
+  assertEquals(rig.stopped, [], "the timer was NOT stopped: the session is good again");
   assertEquals(rig.getTimer(), 7, "and the handle the page set is untouched");
 
   const before = rig.calls.length;
@@ -2998,7 +3002,7 @@ Deno.test("panel: a renewal that worked leaves the poll running, and the next ti
   assertEquals(
     rig.calls.length,
     before + 1,
-    "the next tick is an ordinary poll: " + rig.calls.join(" "),
+    "the next read is an ordinary one: " + rig.calls.join(" "),
   );
   assertEquals(rig.calls[rig.calls.length - 1], "/apis/sessions");
   assertEquals(rig.location.href, "", "and it still moved nothing");
@@ -3032,7 +3036,7 @@ Deno.test("panel: the page leaves for the door only when nothing here can sign b
     "/pairing?next=%2Fsettings",
     "and ONLY then does the page move, carrying where it was",
   );
-  assertEquals(refused.stopped, [7], "with the poll stopped on the way out");
+  assertEquals(refused.stopped, [7], "with the timer stopped on the way out");
 
   // (b) THERE IS NO DEVICE AT ALL - a browser this key was never in. Nothing can be signed, so the door is
   // the only answer; that is the same rule as (a) and not a second one.

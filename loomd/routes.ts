@@ -88,14 +88,7 @@ import {
   writeAccount,
 } from "./account.ts";
 import type { AccountView } from "../shared/account_line.ts";
-import {
-  appLeaving,
-  appPeers,
-  appPresence,
-  browsers,
-  LEAVING_WHY,
-  leavingReason,
-} from "./app_channel.ts";
+import { appLeaving, appPeers, appPresence, browsers, leavingReason } from "./app_channel.ts";
 import { noneMatch } from "./apps.ts";
 import { noteAdmit, noteRefuse, refusalCount } from "./admissions.ts";
 import { etagOf } from "./registered.ts";
@@ -1800,7 +1793,7 @@ export function serveRegistry(
     // now (`client/markdown.js` imports it), so the route went with the inlining; nothing else ever asked
     // for it.
 
-    // THE SESSIONS, as JSON — the panel's poll, and what the panel's first paint is embedded from.
+    // THE SESSIONS, as JSON — the panel's read, and what the panel's first paint is embedded from.
     if (path === "/apis/sessions" && req.method === "GET") {
       return Response.json(registry.list());
     }
@@ -1907,34 +1900,22 @@ export function serveRegistry(
       // neither of them must not be admitted by the cookie this route is behind. A `ws` path never
       // reaches this line: those branches have already answered it.
       /**
-       * THE PANEL SAYING WHY IT IS ABOUT TO CLOSE A FRAME — the only place a CAUSE for a departure exists.
+       * THE PANEL SAYING IT IS ABOUT TO CLOSE A FRAME -- the only place a CAUSE for a departure exists.
        *
        * The panel awaits this before it assigns the new `src`, so the note is filed before the socket it
        * explains can close (`appLeaving`). POST, not GET, for the reason /stop is: a prefetch must not be
        * able to write anything, and there is nothing to read here.
        *
-       * **THE BODY NAMES A CAUSE; IT DOES NOT WRITE THE SENTENCE.** `LEAVING_WHY` holds loomd's words, and
-       * an unknown code is a 400 naming what is accepted rather than a reason repeated verbatim: whatever
-       * lands here is read by a MODEL in the owning agent's context, and a free-text field with a session
-       * cookie for a key is a prompt-injection route, not a feature.
+       * **THE BODY IS NOT READ.** There is one cause and loomd writes its words (`PANEL_LEFT`), so the POST
+       * is the whole of what a page can say: whatever bytes it sends are dropped unparsed rather than looked
+       * up in a table and refused when they miss. Nothing a page writes reaches a reason by any spelling,
+       * which is a stronger claim than the table ever made and costs no table.
        *
        * 204 rather than a body: the panel has nothing to do with the answer except carry on.
        */
       if (rest === "leaving" && req.method === "POST") {
         if (!hasSession(id)) return new Response(`no such session: ${id}`, { status: 404 });
-        const body = await req.json().catch(() => ({})) as { why?: unknown };
-        const why = typeof body.why === "string" ? LEAVING_WHY[body.why] : undefined;
-        if (!why) {
-          return Response.json({
-            ok: false,
-            error:
-              `unknown why: ${
-                JSON.stringify(body.why ?? null)
-              }. loomd writes the words, so one of: ` +
-              Object.keys(LEAVING_WHY).join(", "),
-          }, { status: 400 });
-        }
-        appLeaving.set(`${id}/${name}`, { reason: why, at: Date.now() });
+        appLeaving.set(`${id}/${name}`, Date.now());
         return new Response(null, { status: 204 });
       }
       if (!hasSession(id)) return new Response(`no such session: ${id}`, { status: 404 });
@@ -2385,7 +2366,7 @@ export function serveRegistry(
         // THE MODEL'S FIRST PAINT, embedded beside the panel's: the settings sheet opens ITSELF when
         // nothing is configured, because the empty state has to be visible without hunting - including on a
         // page whose script has not run yet. ONE projection (`provider.state()`), the same one GET /apis/provider
-        // answers with, so the boot value and the polled value cannot disagree.
+        // answers with, so the boot value and the read value cannot disagree.
         provider: provider.state(),
         closeable,
       }));
@@ -2400,7 +2381,7 @@ export function serveRegistry(
       //
       // Started HERE rather than left to the socket the page opens a moment later, because the page embeds
       // its first paint: started first, that paint already has the row at the top of the running group,
-      // instead of drawing it among the closed ones and jumping on the next three-second poll. The socket
+      // instead of drawing it among the closed ones and jumping on the next redraw. The socket
       // route opens too, and gets this same session. A failure is not the page's to report — the socket
       // route answers it with an HTTP error the page shows — and an id this registry does not know (a stale
       // bookmark) starts nothing and still gets a page; a malformed escape never reaches here (400, above).
@@ -2408,7 +2389,7 @@ export function serveRegistry(
       // ONLY A LOAD SOMEBODY ASKED FOR STARTS ANYTHING: a prefetch or prerender (`isSpeculative`) gets the
       // same page, drawn from the registry as it stands, and starts nothing. If the browser then uses that
       // prefetched page, its socket starts the session — the behaviour before 37f7216, a row that moves on
-      // the next poll, which is the right price for a load nobody clicked.
+      // the next redraw, which is the right price for a load nobody clicked.
       let sessionId = pageMatch[1];
       try {
         sessionId = decodeURIComponent(sessionId);
@@ -2416,10 +2397,10 @@ export function serveRegistry(
           await registry.open(sessionId);
         }
       } catch { /* see above: the socket reports it */ }
-      // EMBEDDED, so the panel is painted by the load rather than by the poll: switching sessions is a
+      // EMBEDDED, so the panel is painted by the load rather than by a read: switching sessions is a
       // full document load (every row is a real anchor), and this page used to show an empty sidebar until
       // `GET /apis/sessions` came back. `registry.list()` is that route's own projection, after the start above,
-      // so the first paint is already in the order the poll will confirm.
+      // so the first paint is already in the order the next read will confirm.
       return page("session");
     }
     // THE ONE DOOR with no session in it: `/` IS THE NEW-SESSION PAGE, and there is nothing on it to

@@ -222,8 +222,9 @@ async function outgoing(init) {
  */
 /**
  * NO RENEWAL IS EVER IN FLIGHT HERE, and that is not a stub: this page has no long-lived promise to
- * share - what it has is a lease it cannot renew by itself. The poll's question ("is one already
- * running?") is answered honestly with no, and the 401 that follows gets the sentence `renew` builds.
+ * share - what it has is a lease it cannot renew by itself. The question a read asks before it goes
+ * ("is one already running?") is answered honestly with no, and the 401 that follows gets the sentence
+ * `renew` builds.
  */
 export function renewing() {
   return false;
