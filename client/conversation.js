@@ -334,23 +334,23 @@ function appUrl(id) {
   // this page and `/d/<device>/a/<id>` where the edge does, and the app frame is a frame of THIS page.
   return contentBase() + "/app/" + encodeURIComponent(id) + "/";
 }
-// TELLING loomd WHY A FRAME IS ABOUT TO GO, and it is the only place a reason for a departure exists.
+// TELLING loomd THAT A FRAME IS ABOUT TO GO, and it is the only place a reason for a departure exists.
 //
 // A socket close carries no cause: the agent that owns an app is told "nobody is looking" whether the human
 // switched apps, closed the tab, reloaded or crashed. THIS case the panel knows for certain, because it is
 // the one doing it -- so it files a note and loomd puts its own sentence in the close reason.
 //
+// IT NAMES NO CAUSE AND THE BODY IS NOT READ: there is one cause, loomd writes its words (`PANEL_LEFT` in
+// loomd/app_channel.ts), and this POST is the whole of what a page says. It used to carry a code out of a
+// table on the other side; the table went on 2026-10-20 (card t20261020-165357-4d8c).
+//
 // AWAITED, and that is the whole reliability argument: the note has to be filed BEFORE the old frame is torn
 // down, and assigning src is what tears it down. A beacon or an un-awaited fetch races the browser closing
 // that socket; one loopback round trip does not, and costs about a millisecond. Failure is not a problem --
 // the swap happens anyway and the reason falls back to what loomd observed.
-async function sayLeaving(id, why) {
+async function sayLeaving(id) {
   try {
-    await fetch(appUrl(id) + "leaving", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ why: why }),
-    });
+    await fetch(appUrl(id) + "leaving", { method: "POST" });
   } catch { /* a note nobody took is a reason nobody gets; the swap still has to happen */ }
 }
 // IS THE FRAME STILL WHERE THE PANEL PUT IT? The one thing this page can know about a document it cannot
@@ -397,7 +397,7 @@ async function openApp(id) {
   // panel offers no Back and, until this, no reload either: the only way out was loomd's own ↗, another tab.
   if (same && home && appShowing()) return;
   if (!same) {
-    if (openedApp) await sayLeaving(openedApp, "switched");
+    if (openedApp) await sayLeaving(openedApp);
     openedApp = name;
     openedVersion = (appLabels[name] && appLabels[name].version) || 0;
   }

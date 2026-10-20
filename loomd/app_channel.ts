@@ -6,11 +6,11 @@
 // do I tell the agent about the last one leaving". Either reads without the other, which is the test that it
 // is a seam.
 //
-// **`LEAVING_WHY` LIVES HERE, WITH THE REASONING ABOVE IT, AND THAT PAIRING IS THE POINT.** The sentence an
-// agent is told is loomd's own, chosen from this table by a CODE the page sends; the page never sends the
-// sentence. Free text from behind a session cookie, reaching a model's context, is an injection route — so
-// the table and the paragraph explaining why there is a table must not be separated. Whoever adds a case has
-// to read the reason in the same screenful as the cases.
+// **THE SENTENCE A DEPARTURE GETS IS LOOMD'S OWN, AND IT IS WRITTEN BESIDE THE NOTE IT EXPLAINS**, which is
+// the pairing that matters: no word a page sends can reach it -- there is no word (2026-10-20, card
+// t20261020-165357-4d8c: the code-to-sentence table went, with the one code in it). Whoever adds a second
+// sentence reads the reasoning in the same screenful as the case, which is where a table used to be, and
+// nothing from behind a session cookie is repeated because nothing a page sends is read.
 //
 // Module-scoped, as it was in serve.ts: one server per process (see `appPeers`).
 
@@ -31,49 +31,53 @@ export const appPeers = new Map<string, Set<WebSocket>>();
 export const browsers = new WeakSet<WebSocket>();
 
 /**
- * WHY THE LAST BROWSER WENT — for the few hundred milliseconds between the panel saying so and the socket
- * actually closing. Keyed the same way `appPeers` is.
+ * WHEN THE PANEL SAID IT WAS LEAVING -- for the few hundred milliseconds between that and the socket
+ * actually closing. Keyed the same way `appPeers` is, and the value is only the TIME: the sentence is
+ * loomd's, there is one of them, and there is nothing else to carry.
  *
  * **A SOCKET CLOSE CANNOT NAME A CAUSE.** A tab switch, a closed page, a reload and a crashed renderer all
  * arrive here as the same event, and the owning agent is told "nobody is looking" with no way to tell which.
  * The PANEL knows one of those cases and only one: when it swaps the iframe for another app, it is doing
  * that on purpose. So it POSTs `/a/<id>/app/<name>/leaving` and WAITS for the answer before assigning the
- * new `src` — an awaited round trip on loopback, so the note is here BEFORE the socket the note is about
+ * new `src` -- an awaited round trip on loopback, so the note is here BEFORE the socket the note is about
  * closes, which a fire-and-forget beacon could not promise.
  *
- * **loomd WRITES THE WORDS, the page only names the cause.** The body carries a code out of `LEAVING_WHY`
- * and nothing else reaches an agent's context: this text ends up in a notification a model reads, so a page
- * free to write it would be a prompt-injection route with a session cookie for a key.
+ * **THE PAGE SENDS NO CAUSE, SO NOTHING IT WRITES CAN BE READ.** There is one cause (`PANEL_LEFT`, below)
+ * and loomd is where it is written; the route does not read the body at all. It used to be a CODE the page
+ * sent and this file looked up -- a vocabulary, an acceptance branch and a 400 for every other spelling,
+ * with no second sentence for any of it to choose between.
  *
  * THE RESIDUAL IMPRECISION, stated rather than hidden: the note is per APP, not per socket, because loomd
  * has no per-tab identity (one cookie serves every tab of one browser). With two tabs on one app, a switch
  * in one can label the OTHER tab's departure if it happens inside the freshness window. Bounded by
  * `LEAVING_FRESH_MS` and by deleting the note the moment it is used.
  */
-export const appLeaving = new Map<string, { reason: string; at: number }>();
+export const appLeaving = new Map<string, number>();
 /**
- * loomd's own sentence for each cause a page may name. Nothing else is accepted, or repeated.
+ * loomd's own sentence for the one cause a page can have -- and there being ONE is why this is a constant
+ * rather than a table a code is looked up in.
  *
- * ONE ENTRY, because one case is all the panel can honestly claim. FOLDING keeps the frame and its socket
- * (`foldApp` in `web.ts` deliberately keeps the src), and a frame dropped because the app was UNMOUNTED has
- * no live player to tell. A closed tab, a reload, a navigation away and a crash all announce nothing, which
- * is why the fallback exists and why it says what loomd saw rather than what it supposes.
+ * THE PANEL FOLDING is the only case that can be claimed: `foldApp` in `web.ts` keeps the frame and its
+ * socket (it deliberately keeps the src), and a frame dropped because the app was UNMOUNTED has no live
+ * player to tell. A closed tab, a reload, a navigation away and a crash all announce nothing, which is why
+ * the fallback exists and why it says what loomd saw rather than what it supposes.
+ *
+ * A SECOND SENTENCE WOULD BE A SECOND CASE, and this is where it goes -- beside the route that files the
+ * note and the window that bounds it -- rather than a word back on the wire.
  */
-export const LEAVING_WHY: Record<string, string> = {
-  switched: "the panel switched to another app",
-};
+const PANEL_LEFT = "the panel switched to another app";
 /**
  * How long a note stays usable. A panel swap closes the old frame within a few milliseconds of the POST
  * returning; seconds of slack would only widen the window in which a note can label the wrong departure.
  */
 const LEAVING_FRESH_MS = 3_000;
 
-/** loomd's words for why the last browser went: the panel's note if there is a fresh one, else what loomd
- * itself observed and nothing more. CONSUMED — a note explains one departure. */
+/** loomd's words for why the last browser went: `PANEL_LEFT` if the panel said so and the note is fresh,
+ * else what loomd itself observed and nothing more. CONSUMED -- a note explains one departure. */
 export function leavingReason(key: string): string {
-  const note = appLeaving.get(key);
+  const at = appLeaving.get(key);
   appLeaving.delete(key);
-  if (note && Date.now() - note.at <= LEAVING_FRESH_MS) return note.reason;
+  if (at !== undefined && Date.now() - at <= LEAVING_FRESH_MS) return PANEL_LEFT;
   return "no viewers left";
 }
 

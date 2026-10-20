@@ -88,14 +88,7 @@ import {
   writeAccount,
 } from "./account.ts";
 import type { AccountView } from "../shared/account_line.ts";
-import {
-  appLeaving,
-  appPeers,
-  appPresence,
-  browsers,
-  LEAVING_WHY,
-  leavingReason,
-} from "./app_channel.ts";
+import { appLeaving, appPeers, appPresence, browsers, leavingReason } from "./app_channel.ts";
 import { noneMatch } from "./apps.ts";
 import { noteAdmit, noteRefuse, refusalCount } from "./admissions.ts";
 import { etagOf } from "./registered.ts";
@@ -1907,34 +1900,22 @@ export function serveRegistry(
       // neither of them must not be admitted by the cookie this route is behind. A `ws` path never
       // reaches this line: those branches have already answered it.
       /**
-       * THE PANEL SAYING WHY IT IS ABOUT TO CLOSE A FRAME — the only place a CAUSE for a departure exists.
+       * THE PANEL SAYING IT IS ABOUT TO CLOSE A FRAME -- the only place a CAUSE for a departure exists.
        *
        * The panel awaits this before it assigns the new `src`, so the note is filed before the socket it
        * explains can close (`appLeaving`). POST, not GET, for the reason /stop is: a prefetch must not be
        * able to write anything, and there is nothing to read here.
        *
-       * **THE BODY NAMES A CAUSE; IT DOES NOT WRITE THE SENTENCE.** `LEAVING_WHY` holds loomd's words, and
-       * an unknown code is a 400 naming what is accepted rather than a reason repeated verbatim: whatever
-       * lands here is read by a MODEL in the owning agent's context, and a free-text field with a session
-       * cookie for a key is a prompt-injection route, not a feature.
+       * **THE BODY IS NOT READ.** There is one cause and loomd writes its words (`PANEL_LEFT`), so the POST
+       * is the whole of what a page can say: whatever bytes it sends are dropped unparsed rather than looked
+       * up in a table and refused when they miss. Nothing a page writes reaches a reason by any spelling,
+       * which is a stronger claim than the table ever made and costs no table.
        *
        * 204 rather than a body: the panel has nothing to do with the answer except carry on.
        */
       if (rest === "leaving" && req.method === "POST") {
         if (!hasSession(id)) return new Response(`no such session: ${id}`, { status: 404 });
-        const body = await req.json().catch(() => ({})) as { why?: unknown };
-        const why = typeof body.why === "string" ? LEAVING_WHY[body.why] : undefined;
-        if (!why) {
-          return Response.json({
-            ok: false,
-            error:
-              `unknown why: ${
-                JSON.stringify(body.why ?? null)
-              }. loomd writes the words, so one of: ` +
-              Object.keys(LEAVING_WHY).join(", "),
-          }, { status: 400 });
-        }
-        appLeaving.set(`${id}/${name}`, { reason: why, at: Date.now() });
+        appLeaving.set(`${id}/${name}`, Date.now());
         return new Response(null, { status: 204 });
       }
       if (!hasSession(id)) return new Response(`no such session: ${id}`, { status: 404 });

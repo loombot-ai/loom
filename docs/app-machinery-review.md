@@ -244,35 +244,47 @@ one notice, and `text`, which the viewer really does use to name the file and th
 
 ### 7. The departure note's code table, for exactly one cause, read only by a log line
 
-**WHERE** the chain is `client/conversation.js:347-355` (`sayLeaving`, one caller at `:400`, one word:
-`"switched"`) -> `loomd/routes.ts:1919-1932` (`POST /a/<id>/app/<name>/leaving`) ->
-`loomd/app_channel.ts:53-79` (`appLeaving` map, `LEAVING_WHY`, `LEAVING_FRESH_MS`, `leavingReason`) ->
-`loomd/routes.ts:1118-1125` (the close frame's reason) -> `channel.ts:602,609` (the one consumer).
+**TAKEN 2026-10-20** (branch `rows-47`), THE REVIEW'S SMALLEST VERSION, and nothing beyond it. What went:
+`LEAVING_WHY` (the table, 11 lines with its doc), the unknown-code 400 that named what was accepted (12
+lines of the route), the `why` field on the wire (`sayLeaving(id, why)` -> `sayLeaving(id)`, and the one
+word `"switched"` at its call site), and `REVEAL_AT_START`'s sibling in the route's doc. `appLeaving` went
+from `Map<string, {reason, at}>` to `Map<string, number>` - the TIME is all that is left to carry, because
+the sentence is now one constant (`PANEL_LEFT`) in `app_channel.ts`.
 
-`LEAVING_WHY` holds ONE entry (`app_channel.ts:62-64`). The code has one value, so the code is a
-constant with a lookup table, an acceptance branch and a refusal that names what IS accepted.
-**Smallest version that keeps the ordering argument:** delete the table and the code, keep the awaited
-round trip and the freshness window - the page's POST becomes "I am leaving", loomd answers with its
-own sentence.
+**WHY THE SMALLEST VERSION AND NOT THE WHOLE CHAIN.** The chain's own justification is stale in one place -
+`app_channel.ts` said the sentence "ends up in a notification a model reads", and that notice was deleted
+on 2026-10-20, so its only reader is the one log line at `channel.ts:607` - but what STAYS is exactly what
+the review called the part that matters: the AWAITED POST before the frame is torn down (a beacon races the
+browser), the freshness window, the fallback sentence, and that log line. Deleting the table is a deletion
+with no loss of what anybody reads; deleting the POST would trade the diagnosis away, and the review's own
+note says the diagnosis is most of this row's price.
 
-**MEASURED** the reason reaches: one line in the app's log, "the last page left (the panel switched to
-another app) - redialling" (`channel.ts:609`), pinned by `tests/channel_test.ts:250` and `:351`, which
-hand the sentence to the fake DIRECTLY rather than through loomd. The agent is not told: that notice
-(`notifications/app/idle`) was deleted on 2026-10-20. Two loomd tests drive the route
-(`tests/app_route_test.ts:390,449`) and two end-to-end tests call it (`tests/app_e2e_test.ts:720,867`),
-all of them asserting 204 and the words.
+**WHAT IS LOST, SAID OUT LOUD** (1) the extension point: adding a second cause used to be one entry in a
+table, and it is now a line of code in `app_channel.ts` beside the window that bounds it - which is where
+the doc comment now sends the next reader. (2) the wire's vocabulary and the refusal that enforced it: an
+unknown code was a 400 naming what IS accepted, and there is nothing to refuse now because nothing a page
+sends is read at all. (3) `LEAVING_WHY` as a NAME - it is exported and gone, so anything outside this
+repo importing it stops compiling rather than silently losing a cause.
 
-**WHICH SHAPE** 4 - a mechanism whose reason to exist was deleted earlier (the push), so what is left
-is an indirection between one sender and one log line.
+**WHAT IS NOT LOST** - and this corrects the review's own WHAT IS LOST line: the distinction between "the
+panel switched" and "the socket just went" SURVIVES the smallest version. `appLeaving` still exists, the
+window still bounds it, and `PANEL_LEFT` is still the sentence that reaches the close reason and the log.
+What is gone is the indirection, not the diagnosis.
 
-**WHAT IS LOST** on the one day somebody reads that log line, the distinction between "the panel
-switched" and "the socket just went" - which is exactly the distinction `LEAVING_FRESH_MS` and the
-"CONSUMED" comment exist to bound. **WHAT STAYS, AND IT IS THE PART THAT MATTERS** the awaited POST
-before the frame is torn down (a beacon would race the browser - `client/conversation.js:337-346`), the
-fallback sentence, and the log line.
+**THE WITNESS: A TEST THAT REDS WITHOUT THE CHANGE.** `tests/app_route_test.ts` - the 400 test FLIPS rather
+than dying: it used to send an injection as `why` and assert a 400 that named `switched`; it now sends the
+same injection and asserts (a) 204, because a body is not read, and (b) the close reason is `the panel
+switched to another app` and the injection is nowhere in it. Put the table back and that POST is a 400, the
+note is never filed, the reason falls back to `no viewers left` and the test is RED. The first test in the
+file was changed the same way (no body at all), and it is red for the same reason.
 
-**PRICE** ~90 lines across four files plus five test sites, risk 2. This is the largest deletion here
-and the one I would argue about: it trades a diagnosis for two thin layers.
+**WHERE** `loomd/app_channel.ts` (the header paragraph, `appLeaving`, `PANEL_LEFT`, `leavingReason`),
+`loomd/routes.ts` (the route and its import), `loomd/serve.ts` (the map of what lives where),
+`client/conversation.js` (`sayLeaving` and its call site), `tests/app_route_test.ts` (two tests),
+`tests/app_e2e_test.ts` (the helper's signature and its two calls).
+
+*** THIS ROW DOES MOVE `client/` - `client/conversation.js` is in it, and the brief that asked for it said
+the opposite. So it owes the bundle rebuild too; see Gates, below. ***
 
 ### 8. The viewer page prints loomd's registration version
 
