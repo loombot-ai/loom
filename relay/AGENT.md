@@ -1,7 +1,7 @@
 ---
 name: relay
 description: Read before changing anything under relay/ — the wire protocol and admission, the lease the relay verifies, loomd's dial-out and door, and the phone's end of the link; plus the half that is NOT here any more (the Worker, the phone page, four rigs), and which of these files the other repo actually re-exports.
-as_of: 2026-10-19
+as_of: 2026-10-20
 ---
 
 # `relay/` — what a change here has to know
@@ -154,15 +154,23 @@ say, and why a rig or a test that needs loomd belongs beside the test and not in
         tests/loomd_relay_test.ts tests/loomd_relay_upgrade_test.ts tests/loomd_slots_relay_test.ts
       # 185 passed | 0 failed (11s)
 
-- **`deno run -A relay/peer/dev_check.ts` DOES NOT RUN IN THIS TREE** (measured tonight, this is not a
-  flake and not mine): it spawns `wrangler dev` in `WORKER_DIR = ../worker/`, which the Worker's move left
-  empty —
-
-      END TO END could not finish: Failed to spawn '.../bin/wrangler': No such cwd '.../relay/worker'
-
-  Its browser half went with the phone page; its worker half went with the Worker. Reviving it is a change
-  of its own (point it at loom-hq's `tools/dev_stack.ts`, or delete it) — do not read its exit code as a
-  verdict on a relay change. `wrangler` IS on PATH, so the failure is the directory, not the tool.
+- **`deno run -A relay/peer/dev_check.ts` RUNS, AND SPAWNS ITS WORKER IN THE OTHER CHECKOUT** (repaired
+  2026-10-20, card `t20261019-114111-50c8`; from 2026-10-17 until then it did not run AT ALL — exit 1 in
+  0.4 s, `Failed to spawn '.../bin/wrangler': No such cwd '.../relay/worker'`, which is everything it said
+  while the gate kept type-checking it). `LOOM_RELAY_APP` names the app it runs `wrangler dev` in (default
+  `/Users/xxie/Workspace/loombot-ai/loom-hq/apps/loom-relay`, the shape `tools/account_e2e.ts` uses for the
+  account); a directory that is not there FAILS naming the repository, the commit and the variable — never a
+  skip — and loomd is started in a scratch scope under TMP, because the relay identity is the WORKDIR's
+  (`<scope>/.loom/relay.json`) and not the machine's. 13 checks, about 14 s, exit 0. Two facts had moved
+  under it, not one: the other was that identity, and with only the spawn repaired the rig ran and reddened
+  on its own fixture (the phone's socket admitted, then `waiting for the device's hello`).
+  **ITS GREEN SPANS BOTH TREES AND COVERS THIS TREE'S WIRE ONLY BY MAPPING**: the peer half is read here,
+  while the Worker half — and `loom/relay/{protocol,admission,lease}.ts` through loom-hq's generated
+  `wire_source.ts` — is whatever that app's own `loom/` resolves to, the MAIN checkout, never a worktree.
+  Measured 2026-10-20: a scratch copy of the app whose four `..` land on a `loom` symlink back to a worktree
+  IS what an edit to this tree's wire reaches, and a mutation of `isClientPath` there (admitting `/stop`)
+  reds exactly the `/stop` check. Its browser half went with the phone page, so `document` and the fetch
+  shim are still covered by nothing.
 - Two-repo seam rules that cost rounds, both measured: `loom-hq`'s `loom/` mapping resolves through the
   `/Users/xxie/loom` SYMLINK to the MAIN checkout, so a test run in a worktree measures a tree nobody
   edited; and `--import-map` REPLACES an app's `imports` rather than merging them.
@@ -224,7 +232,9 @@ the correction, with the evidence.
 
 - No Worker was deployed or run from this tree (it is not here); the edge's behaviour is read from
   `loom-hq`'s source and from the entries, not re-measured.
-- `relay/peer/dev_check.ts` was not repaired — only run, once, to record the failure above.
+- `relay/peer/dev_check.ts` runs now (13/13, exit 0, 14 s, 2026-10-20) against a LOCAL `wrangler dev`:
+  nothing about the deployment, the custom domain or Cloudflare's edge is measured from here, the renewal
+  path is not exercised (the rig has no account), and the browser half of the client is a person's walk.
 - The `relay.loombot.ai` byte count above is one `curl` today, not a history.
 - `landing/build.ts` and `landing/png.ts` (named by `loombot-icon-one-mark`) exist in neither this repo nor
   `loom-hq/apps/`, and were not chased further — they are another area's subject.
