@@ -742,7 +742,17 @@ Deno.test("viewer server: unsaved work NEVER refuses the agent's show — the pa
     assertStringIncludes(other.text, "it keeps them, and shows this when the human is done");
     // 4. READ-ONLY OF THE SAME FILE IS NOT REFUSED EITHER — it was refused separately, as the one show that
     // would drop the human's edits whatever page had asked for it.
-    assert(!(await r.call({ path: "a.md", readonly: true })).isError);
+    const ro = await r.call({ path: "a.md", readonly: true });
+    assert(!ro.isError, ro.text);
+    // AND ITS FRAME HAS LANDED BEFORE THE NEXT CALL IS MEASURED AGAINST A FRAME INDEX (t20261020-205456-a1d9).
+    // This is the show that DOES go over the page holding the buffer — it carries the DISK text, which is
+    // exactly why it used to be refused separately — and `at2` below is a valid mark only once it is in
+    // `page.got`: an index taken while a frame is still in flight counts THAT frame against the next call,
+    // and the `goto` the next call pushes is written after it, so the assertion below goes red for a show
+    // this call never sent. Measured red 2 of 40 runs at 6-way CPU load, both naming this frame
+    // (`readonly: true`, `by: "agent"`, a.md's disk text). The wait is on the FRAME, not on a duration.
+    const roShow = await page.next("show", (g) => g.readonly === true, at);
+    assert(String(roShow.path).endsWith("a.md"));
     // 5. AND THE SAME FILE AT A LINE IS STILL THE ONE CASE WITH NOTHING TO PUSH: every dirty page is on the
     // file already on the page, so the frame would carry the DISK text and drawing it would drop their work.
     // The view moves, and no `show` goes over the buffer.
@@ -752,7 +762,10 @@ Deno.test("viewer server: unsaved work NEVER refuses the agent's show — the pa
     assertStringIncludes(same.text, "the page keeps their text — not what is on disk");
     assertStringIncludes(same.text, "moved to line 1");
     await page.next("goto", () => true, at2);
-    assert(!page.got.slice(at2).some((g) => g.action === "show"), "the human's text was replaced");
+    assert(
+      !page.got.slice(at2).some((g) => g.action === "show"),
+      "the human's text was replaced: " + JSON.stringify(page.got.slice(at2)),
+    );
     assert(r.regs.length > regsBefore);
     // 6. AND THE FACT GOES WHEN THE FLAG DOES, so nothing claims unsaved work that is not there.
     page.send("dirty", { path: d.path, dirty: false });
