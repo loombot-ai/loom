@@ -51,7 +51,7 @@ interface El {
  * FIRES `hashchange` when it changes, which is the one behaviour this file is about (the browser does it;
  * the code depends on it rather than duplicating it with a handler of its own).
  */
-function rig(startHash: string) {
+function rig(startHash: string, startPath = "/client/") {
   const make = (tag: string): El => {
     const attrs = new Map<string, string>();
     let own = "";
@@ -98,7 +98,10 @@ function rig(startHash: string) {
     for (const fn of onWindow[name] ?? []) fn();
   };
   const where: Record<string, unknown> = {
-    pathname: "/client/",
+    // THE PATH IS A PARAMETER since card t20261020-020225-e8ee: this document is served at `/settings` too
+    // (`apps/loom-relay/routing.ts` `SETTINGS_PATH`), and the view's own rule reads the path as well as the
+    // fragment. It was hard-coded `/client/` while the fragment was the only spelling there was.
+    pathname: startPath,
     href: "",
     search: "",
     _hash: startHash,
@@ -229,4 +232,44 @@ Deno.test("the relay client's settings view: Escape is the same move as close", 
   for (const fn of keydown) fn({ key: "Escape" });
   assertEquals(r.where.hash, "", "Escape did not drop the fragment");
   assertEquals(viewClass(r), "viewscrim shut", "Escape left the view open");
+});
+
+Deno.test("the relay client's settings view: the settings ADDRESS opens it, and close there is a move", () => {
+  const r = rig("", "/settings");
+  r.run();
+  // THE ADDRESS IS THE STATE, and this home now serves one (card t20261020-020225-e8ee). A person who pasted,
+  // bookmarked or was sent `/settings` must land on the SETTINGS PLACE: a settings address that opened the app
+  // with the settings shut would be the one way serving it could be worse than the 404 it replaced.
+  assertEquals(viewClass(r), "viewscrim", "the settings address did not open the view");
+  // AND CLOSING THERE IS A MOVE AND NOT A FRAGMENT DROPPED, because there is no fragment: the app's own
+  // address is the way out, and a `close` that only shut the card would leave a settings address showing the
+  // app. `/client/` is this same document at its other address.
+  r.byId.get("viewclose")!.onclick!();
+  assertEquals(r.where.href, "/client/", "close on the settings address did not go to the app");
+});
+
+Deno.test("the relay client's settings view: nothing is said about a machine this page has not read", () => {
+  const r = rig("");
+  r.run();
+  // **THE SLOT IS NOT LOOMD'S SENTENCE.** On loomd this paragraph is written from the state the server
+  // EMBEDDED, so "No model is configured yet - choose a protocol and a model below, then Save" is a fact about
+  // that machine. On this home the relay holds no model list at all: it is STATELESS, and a list it wrote into
+  // these bytes would be one it invented. So the slot says what the PAGE knows until an answer arrives, and
+  // the machine that has a model and is merely away is no longer described as a machine with none.
+  const slot = r.byId.get("provempty")!.textContent;
+  assert(
+    slot.indexOf("the model list lives on your machine") === 0,
+    "the model section speaks for a machine it has not read: " + slot,
+  );
+  assert(
+    slot.indexOf("No model is configured yet") !== 0,
+    "loomd's sentence is in the relay client's bytes: " + slot,
+  );
+  // AND THE DOOR'S LABEL IS THE SAME FACT ON EVERY PAGE. The markup draws 'add model' - the words for a
+  // machine with nothing configured - and this page has not read the machine.
+  assertEquals(
+    r.byId.get("provbtn")!.textContent,
+    "model: not read",
+    "the door claims a state this page has not read",
+  );
 });
