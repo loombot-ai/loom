@@ -40,8 +40,10 @@
  *               A base this server never served is refused too, so a page cannot claim one.
  *   ATOMIC      temp file in the same directory, the original's mode, then rename (`files.ts` saveAtomic).
  *   BINARY      refused. PAST 2 MiB or NOT UTF-8: shown, and NOT editable, saying why.
- *   UNSAVED     each page reports when it is dirty (per page: `dirtyPages`); while ANY is, the agent's
- *               `show` of another file and a plain Close are REFUSED.
+ *   UNSAVED     each page reports when it is dirty (per page: `dirtyPages`). It REFUSES NOTHING: a page's
+ *               unsaved work is that page's own fact and never gates the agent's `show` or another page's
+ *               Close (`building-a-loom-app/SKILL.md`, the page contract, rule 6). The page keeps the
+ *               human's text, says a change is waiting, and applies it at the human's pace.
  *
  * ## A click on a markdown link
  *
@@ -58,7 +60,7 @@
  * `notifications/app/saved`: pressing **Save** sends it at once; a run of Cmd/Ctrl-S's (which stay in edit
  * mode) is one notice per burst (`--save-notice-ms`, default 3000), naming the path and the +/- lines.
  * It exists so the agent does not later overwrite the human's edit from a stale read, and it costs a TURN
- * when the agent is idle — that is the price and the point. The idle notice (`app/idle`) stays OFF.
+ * when the agent is idle — that is the price and the point.
  */
 
 import { renderDoc } from "./render.ts";
@@ -237,19 +239,29 @@ let urlAsset: Record<string, Asset> = {};
  */
 const served = new Map<string, Set<string>>();
 /**
- * UNSAVED WORK, PER PAGE. Every frame a page sends carries its `page` id (minted once per page load in
- * app.js); loomd relays browser frames to this player with no identity of its own, so the page names
- * itself. One flag for the whole app was wrong: a second tab's `ready` cleared the first tab's dirty flag,
- * and a Close from the new tab then went through without asking. An entry goes when THAT page reports
- * clean, saves, reloads (`ready`/`reload`: it holds nothing unsaved), or leaves (`gone`, sent on
- * pagehide) — and every entry goes when the last page leaves (`notifyWhenIdle` below). A page that left
- * has no buffer any more; what it typed survives only as its localStorage draft, offered on its next show,
- * so its flag must not keep refusing Close or the agent's `show`.
+ * UNSAVED WORK, PER PAGE, AND IT GATES NOTHING. Every frame a page sends carries its `page` id (minted once
+ * per page load in app.js); loomd relays browser frames to this player with no identity of its own, so the
+ * page names itself. One flag for the whole app was wrong: a second tab's `ready` cleared the first tab's
+ * dirty flag, and a Close from the new tab then went through without asking.
+ *
+ * WHAT IT IS FOR is what a page cannot do for itself: the `*` in the tab title, the sentence on a `show`
+ * result that says who is holding something, and the file named to the agent when a Close takes the whole
+ * app down. It REFUSES nothing: the agent's `show` of another file and a plain Close were both refused for
+ * it until 2026-10-20, and both refusals were one disease — a page's state gating another page's action,
+ * and the agent's (`building-a-loom-app/SKILL.md`, the page contract, rule 6).
+ *
+ * An entry goes when THAT page reports clean, saves, or reloads (`ready`/`reload`: it holds nothing
+ * unsaved), or leaves (`gone`, sent on pagehide). A page that left has no buffer any more; what it typed
+ * survives only as its localStorage draft, offered on its next show. A page that VANISHED without saying
+ * `gone` (a crash, a force-quit) therefore leaves a flag nobody clears — the backstop that used to clear it
+ * when the last browser left is deleted with the refusals — and what that costs is a stale `*` in the tab
+ * title and one sentence too many on a `show` result, never a refusal: that is the whole reason the
+ * deletion was safe.
  */
 const dirtyPages = new Map<string, { abs: string; since: number }>();
 /** The page's own id from a frame; "" for a page that sent none (all such pages share one entry). */
 const pageKey = (data: Record<string, unknown>): string => String(data.page ?? "");
-/** The OLDEST unsaved work on any page, or null — what a refusal names. */
+/** The OLDEST unsaved work on any page, or null — the one a note names. */
 function oldestDirty(): { abs: string; since: number } | null {
   let o: { abs: string; since: number } | null = null;
   for (const d of dirtyPages.values()) if (!o || d.since < o.since) o = d;
@@ -461,15 +473,6 @@ function noteSave(
 
 // ── the channel ──────────────────────────────────────────────────────────────────────────────────────
 
-/**
- * WHETHER THIS APP ASKS TO BE TOLD THAT NOBODY IS LOOKING. No — the same answer every shipped app gives
- * (`building-a-loom-app/`). It said yes for one day; Xiaohu, 2026-09-24: "why do we want the file viewer to
- * notify?" A tab switch, a folded panel, a reload and walking away are all zero browsers, so the signal
- * cannot be interpreted; the cost it protects is one small process; and each notice costs the agent a
- * TURN whose obvious action is to stop something the human is still reading. See SKILL.md.
- */
-const NOTIFY_WHEN_IDLE = false;
-
 const bridge = bridgeFromEnv();
 
 const ch = channel({
@@ -481,19 +484,11 @@ const ch = channel({
     ? { ...PAGE_LITE, ...urlAsset }
     : PAGE),
   onFrame,
-  // THE FUNCTION FORM IS A HOOK, and it still answers no. `channel.ts` calls it exactly when loomd closes
-  // the player socket cleanly — the last page has gone — which is the one moment a remembered "the page is
-  // dirty" stops being true of anything. A stale flag would refuse the agent's `show` for ever.
-  notifyWhenIdle: () => {
-    if (dirtyPages.size > 0) {
-      dirtyPages.clear();
-      retitle();
-    }
-    return NOTIFY_WHEN_IDLE;
-  },
-  idleHint:
-    "NOTIFY_WHEN_IDLE is false in viewer_mcp.ts, on purpose; a human who comes back finds the " +
-    "page showing what it showed.",
+  // NO `notifyWhenIdle` AND NO `idleHint` HERE (2026-10-20). They are deleted from `channel.ts` with the
+  // refusal this app's hook existed to back up: the hook dropped the dirty flags when the last browser
+  // left, so that a page which crashed without sending `gone` could not refuse the agent's `show` for
+  // ever. Nothing refuses now, so nothing needs backing up — see the `dirtyPages` doc above for what that
+  // page's leftover flag costs instead.
   // A person's close (`closeViewer` below) writes its own sentence; this default is only a fallback there.
   // THE CHANNEL CASE STATES THE STATE FIRST, and the verb only because it is not ambiguous: three redials
   // failed, so there is no page left to serve and no channel to get one back.
@@ -705,28 +700,21 @@ async function onFrame(text: string): Promise<void> {
     return;
   }
   if (name === "gone") {
-    // THE PAGE IS LEAVING (pagehide: a closed tab, a reload, a navigation). Its buffer goes with it; its draft
-    // stays in its storage. Best effort — a crashed tab sends nothing, and then the last page leaving clears.
+    // THE PAGE IS LEAVING (pagehide: a closed tab, a reload, a navigation). Its buffer goes with it; its
+    // draft stays in its storage. Best effort — a crashed tab sends nothing, and then nothing clears its
+    // flag: see the `dirtyPages` doc above, where that is the accepted cost rather than a lock.
     if (dirtyPages.delete(pageKey(data))) retitle();
     return;
   }
   if (name === "close") {
-    // THE CLOSE BUTTON, which a page shows only in view mode, where it cannot be dirty. So this check is
-    // for the page that is clean while ANOTHER page holds unsaved edits (a close from one page ends the
-    // app for every page) — it is refused back, with the question, and the answer sends `discard: true`.
-    const discard = data.discard === true;
-    const pageDirty = oldestDirty();
-    if (pageDirty && !discard) {
-      ch.toBrowsers("close_refused", {
-        id,
-        path: pageDirty.abs,
-        reason: "Unsaved edits to " + rel(pageDirty.abs) +
-          " are open in a page. Closing the viewer " +
-          "discards them.",
-      });
-      return;
-    }
-    await closeViewer(pageDirty && discard ? pageDirty.abs : "");
+    // THE CLOSE BUTTON, which a page shows only in view mode, where it cannot be dirty — so what this did
+    // was refuse a CLEAN page's Close because ANOTHER page held unsaved edits. That refusal is deleted
+    // (2026-10-20): a close ends the app for every page, and a page's state never gates another page's
+    // action (`SKILL.md`, the page contract, rule 6). Nothing is lost with the app that the app was
+    // holding: the text in the other page survives as its own localStorage DRAFT, offered on the next show,
+    // which is why the refusal could go rather than be softened. What the agent gets instead is the FACT:
+    // the file whose buffer went with the close is named in the notice (`closeViewer`).
+    await closeViewer(oldestDirty()?.abs ?? "");
     return;
   }
   logLine("unknown event:", name);
@@ -753,8 +741,9 @@ const TOOLS = [
       "since it was shown) and you get notifications/app/saved with a +/- line count, so re-read before",
       "you edit it. Pass readonly: true to show it without Edit. Not editable, and said so: files over",
       kib(MAX_FILE_BYTES) +
-      " (shown truncated) and non-UTF-8 text. Refused: binary files, and showing",
-      "another file while the human has unsaved changes.",
+      " (shown truncated) and non-UTF-8 text. Refused: binary files, and nothing else. A page's unsaved",
+      "work never refuses this: the show lands, and a page holding a buffer keeps it, says a change is",
+      "waiting, and shows the file when the human is done.",
     ].join(" "),
     inputSchema: {
       type: "object",
@@ -794,9 +783,8 @@ async function showTool(args: Record<string, unknown>): Promise<string> {
 /**
  * PUT A FILE ON THE PAGE. Two callers and no third: the `show` tool above, and a CLICK ON A MARKDOWN LINK
  * (`openLink` below). They differ in ONE thing -- `by`, which the page prints -- because a file arrives the
- * same way whoever asked for it: the same unsaved-work check, the same realpath, the same re-registration,
- * the same frame. Splitting the two would be two ways for a file to get onto the page, and the one nobody
- * tests is the one that drifts.
+ * same way whoever asked for it: the same realpath, the same re-registration, the same frame. Splitting the
+ * two would be two ways for a file to get onto the page, and the one nobody tests is the one that drifts.
  */
 async function showAbs(
   abs: string,
@@ -804,34 +792,36 @@ async function showAbs(
 ): Promise<string> {
   const { readonly, line } = opts;
   const path = rel(abs);
+  // A PAGE'S UNSAVED WORK GATES NOTHING HERE (2026-10-20). What stood in this place was a `Refused` —
+  // "the human has UNSAVED changes to X … Ask them to Save or Cancel first" — and it was the disease whole:
+  // with several pages open, ONE tab's buffer refused the agent for all of them, and a page that had
+  // crashed without sending `gone` refused it FOR EVER, in a sentence that told the agent to ask somebody
+  // who was not there. The show LANDS now: every page draws it, and the page holding a buffer keeps that
+  // text, says a change is waiting, and shows the file when the human is done (`page/app.js`). Nothing is
+  // lost by letting it through, and that is why the refusal could go rather than be softened: the text is
+  // ALSO a localStorage draft, offered back on that page's next show.
+  //
+  // What the flag is still good for here is TELLING the agent who is holding something — a fact in the
+  // result, where there used to be a wall. `show` is the agent's own action, so it is never refused for a
+  // page, and `openLink` (the other caller) is a human's click on a link in the file ON SHOW: it used to
+  // land in this refusal and hand a READER the sentence "Ask them to Save", which nobody could act on.
   const pageDirty = oldestDirty();
-  if (pageDirty) {
-    // Refused if ANY page holds unsaved work on another file; the goto only when every dirty page has THIS one.
-    const other = [...dirtyPages.values()].find((d) => d.abs !== abs) ?? null;
-    const ago = Math.round((Date.now() - (other ?? pageDirty).since) / 1000);
-    if (!other && !readonly) {
-      // SAME FILE, UNSAVED: move the view, keep the human's text. Replacing it from disk would drop it.
-      current.line = line;
-      await register(true);
-      ch.toBrowsers("goto", { path: abs, line });
-      return "the human already has " + path + " open with UNSAVED changes (for " + ago +
-        "s), so the page keeps their text — not what is on disk" +
-        (line ? "; moved to line " + line : "") + ". You will be told when they save.";
-    }
-    throw new Refused(
-      "refused: the human has UNSAVED changes to " + rel((other ?? pageDirty).abs) +
-        " in the viewer (for " +
-        ago +
-        "s), and showing " + path + (readonly ? " read-only" : "") +
-        " would throw them away. Nothing changed. Ask them to Save or Cancel first.",
-      // THE HUMAN'S OWN SENTENCE, and this refusal is the one that most needed it: "Ask them to Save"
-      // is addressed to the agent, and a click on a markdown LINK lands here — the reader being told to
-      // ask themselves is not a sentence anybody can act on.
-      "refused: you have UNSAVED changes to " + rel((other ?? pageDirty).abs) +
-        " open in the viewer (for " + ago + "s)" +
-        ", and opening " + path + (readonly ? " read-only" : "") +
-        " would throw them away. Nothing changed. Save or Cancel them first.",
-    );
+  const other = [...dirtyPages.values()].find((d) => d.abs !== abs) ?? null;
+  // `current.abs === abs` IS PART OF THE CONDITION, not a redundancy: the claim below is that this file IS
+  // the one on the page. A dirty flag can outlive the file it was raised on — a page keeps its buffer when
+  // another file is shown, and a crashed page is never cleared — so without this a STALE flag would turn
+  // the agent's `show` of a file that is not on show into a no-op, which is the same disease in miniature.
+  if (pageDirty && !other && !readonly && current.abs === abs) {
+    // THE ONE CASE WITH NOTHING TO PUSH: every dirty page is on THIS file — the file already ON THE PAGE,
+    // with the human's own edits in it — so the frame it would carry is what is on DISK, and drawing that
+    // is exactly what would drop their work. The view moves and their text stays.
+    const ago = Math.round((Date.now() - pageDirty.since) / 1000);
+    current.line = line;
+    await register(true);
+    ch.toBrowsers("goto", { path: abs, line });
+    return "the human already has " + path + " open with UNSAVED changes (for " + ago +
+      "s), so the page keeps their text — not what is on disk" +
+      (line ? "; moved to line " + line : "") + ". You will be told when they save.";
   }
   const ext = baseName(abs).split(".").pop()?.toLowerCase() ?? "";
   const byUrl = BY_URL[ext];
@@ -862,6 +852,14 @@ async function showAbs(
   return "showing " + path + " (" + facts.join(", ") + (line ? ", at line " + line : "") + ") at " +
     ch.page() + " — version " + ch.version() + edit +
     (current.truncated ? ". TRUNCATED: " + current.truncated.note : "") +
+    // THE FACT THAT REPLACED THE REFUSAL: the show landed everywhere, and THIS is who is holding something
+    // back for the moment. Naming the oldest dirty page is enough — the agent needs to know that somebody
+    // is mid-edit, not a census.
+    (pageDirty
+      ? ". A page holds UNSAVED changes to " + rel(pageDirty.abs) + " (for " +
+        Math.round((Date.now() - pageDirty.since) / 1000) +
+        "s): it keeps them, and shows this when the human is done."
+      : "") +
     pageNote(ch.watching());
 }
 
@@ -990,23 +988,29 @@ async function shutdown(reason: string): Promise<void> {
 }
 
 /**
- * THE HUMAN PRESSED CLOSE: the viewer ends itself (`ch.close`) — the agent is told first, with the file
- * it was showing and whether unsaved edits were thrown away, then the tab goes and the process exits.
- * `discarded` is the file whose edits the human agreed to lose, or "".
+ * THE HUMAN PRESSED CLOSE: the viewer ends itself (`ch.close`) — the agent is told first, with the file it
+ * was showing and what was left unsaved in ANOTHER page — then the tab goes and the process exits.
+ * `unsaved` is the file another page held unsaved edits to, or "".
+ *
+ * THE CLOSE IS NOT REFUSED FOR THAT FILE (2026-10-20). It used to be: the asking page was answered
+ * `close_refused`, with a question, and only `discard: true` got through. A page's state never gates
+ * another page's action (`building-a-loom-app/SKILL.md`, the page contract, rule 6) — and nothing is lost
+ * by closing, because the text in that page survives as its own localStorage DRAFT, offered on the next
+ * show. So the human is asked nothing they cannot already answer, and the AGENT is told what went with the
+ * app, which is the part nobody can see from the page.
  */
-async function closeViewer(discarded: string): Promise<void> {
+async function closeViewer(unsaved: string): Promise<void> {
   if (ch.unmounting()) return;
   for (const abs of [...bursts.keys()]) sendNotice(abs);
   const file = current.kind === "empty" ? null : rel(current.abs);
   const reason = "the Close button";
   await ch.close(reason, {
-    data: { file, discarded: discarded ? rel(discarded) : null },
+    data: { file, unsaved: unsaved ? rel(unsaved) : null },
     text: 'app "' + APP + '" was closed by the user (' + reason + ")" +
       (file ? " while it showed " + file : "") +
-      (discarded
-        ? "; they chose to DISCARD unsaved edits to " + rel(discarded) +
-          ", so the file on disk is as " +
-          "it was"
+      (unsaved
+        ? ", with UNSAVED edits to " + rel(unsaved) +
+          " open in another page — its browser keeps them as a draft"
         : "") +
       ". Its tab is gone and its server exits now, so there is nothing to stop. Start it again to show " +
       "a file.",
@@ -1045,8 +1049,8 @@ if (import.meta.main) {
   }
   logLine(
     "viewer up: app=" + APP + " root=" + ROOT + " page=" + PAGE_BYTES + "B (" + LITE_BYTES +
-      "B without the bundle) budget=" + BUDGET + " pid=" + Deno.pid + " notifyWhenIdle=" +
-      NOTIFY_WHEN_IDLE + " saveNotice=" + (SAVE_NOTICE ? SAVE_NOTICE_MS + "ms" : "off"),
+      "B without the bundle) budget=" + BUDGET + " pid=" + Deno.pid + " saveNotice=" +
+      (SAVE_NOTICE ? SAVE_NOTICE_MS + "ms" : "off"),
   );
 
   const dec = new TextDecoder();

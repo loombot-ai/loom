@@ -19,9 +19,11 @@
 //           hint line (Cmd/Ctrl-S is in Save's title) and no Close, which is a view-mode button.
 //
 // What the page does own is what only a page can know: whether its buffer is DIRTY. It reports each change
-// of that (`dirty`), so the server can refuse an agent's `show` that would throw the edits away and can
-// put a `*` in the tab title; and it keeps a DRAFT in localStorage, because inside the panel frame a
-// beforeunload prompt is not allowed to appear either.
+// of that (`dirty`) so the server can put a `*` in the tab title and say who is holding something; it
+// keeps a DRAFT in localStorage, because inside the panel frame a beforeunload prompt is not allowed to
+// appear either; and IT IS WHERE A CHANGE THAT CANNOT BE DRAWN YET WAITS — a page's unsaved work never
+// gates the agent's `show` or another page, so a `show` that lands while the human is typing here is
+// ANNOUNCED and kept, and drawn when the buffer is resolved (SKILL.md, the page contract, rule 6).
 //
 // CodeMirror is loaded by `loadCode()` — a dynamic import of this app's own `code.js` — the first time a
 // text file is shown, and never for a PDF or an image.
@@ -54,6 +56,15 @@ let mode = "view";
 /** The text as last saved or served — dirty is "the buffer is not this". */
 let savedText = null;
 let dirty = false;
+/**
+ * A `show` THAT COULD NOT BE DRAWN YET, because the human is editing here. The server pushes a show for
+ * every file it puts on the page, and one that arrives while this buffer is not empty is KEPT here and
+ * drawn the moment the buffer is resolved — the Save button landing, or Cancel discarding it. ONE frame,
+ * the latest, for the reason `served` exists in `viewer_mcp.ts`: the agent's last word on a file is the one
+ * that counts. Only ever a file OTHER than this one — a show of the file already open and unsaved is not a
+ * change to apply over the human's text, it is the file they are already looking at.
+ */
+let pending = null;
 /** The save in flight: its id, the text it carried, and whether it was the Save BUTTON (back to view). */
 let inflight = null;
 /** Request ids this page sent, so a broadcast answer to ANOTHER tab is not taken as ours. */
@@ -154,10 +165,22 @@ const onMessage = (ev) => {
   const d = msg.data || {};
   const ours = d.id != null && mine.has(d.id);
   if (msg.action === "show") {
-    // NEVER OVER UNSAVED WORK unless this page asked: another tab's reload is broadcast to all.
+    // NEVER OVER UNSAVED WORK — AND NEVER REFUSED FOR IT EITHER. A `show` reaches every page (which file is
+    // on show is this app's one thing), another tab's `ready`/`reload` is broadcast to all of them, and an
+    // agent's `show` is the same frame. What such a frame may NOT do is replace text this page has not
+    // saved, so the buffer stays and the page SAYS what is waiting. That is the whole of the old refusal's
+    // job, done on the side that holds the text (SKILL.md, the page contract, rule 6): the server no longer
+    // turns the agent away, and no page turns another page away.
     if (dirty && !ours) {
+      // A DIFFERENT FILE IS A CHANGE TO APPLY LATER; the same one is what is already on screen, with the
+      // human's edits in it — its frame carries the DISK text, so applying that would drop their work.
+      pending = d.path && cur && d.path !== cur.path ? d : null;
       say(
-        "another page reloaded " + (d.display || "the file") + "; your unsaved edits here are kept",
+        pending
+          ? "the agent showed " + (d.display || "another file") +
+            " — your unsaved edits here are kept; it opens when you are done with them"
+          : "another page reloaded " + (d.display || "the file") +
+            "; your unsaved edits here are kept",
         "warn",
       );
       return;
@@ -196,20 +219,9 @@ const onMessage = (ev) => {
     }
     return;
   }
-  // A CLEAN page's Close, refused because ANOTHER page holds unsaved edits: the same question, asked here.
-  if (msg.action === "close_refused") {
-    if (!ours) return;
-    say("");
-    askBar(d.reason + " Close anyway?", [
-      [
-        "Close and discard",
-        "end the viewer; the other page's edits are lost",
-        () => requestClose(true),
-      ],
-      ["Keep it open", "do not close", hideBar],
-    ]);
-    return;
-  }
+  // A CLEAN page's Close used to be refused back here (`close_refused`) because ANOTHER page held unsaved
+  // edits, and the question was asked on this page. BOTH ARE GONE (2026-10-20): the server does not refuse
+  // the close, and a page's state never gates another page's action (SKILL.md, the page contract, rule 6).
   if (msg.action === "error") {
     if (d.id != null && !ours) return;
     say(d.reason || "error", "bad");
@@ -234,6 +246,9 @@ connect();
 // ── drawing a file ──────────────────────────────────────────────────────────────────────────────────
 
 async function draw(d) {
+  // WHAT WAS WAITING IS NOT WAITING ANY MORE: this draw is it, or something newer (an agent's later show,
+  // a reload this page asked for).
+  pending = null;
   if (!d || d.kind === "empty") {
     cur = null;
     return;
@@ -413,11 +428,23 @@ function saved(d, ours) {
   const what = "saved " + d.bytes + " bytes, " + d.lines + " lines" +
     (d.force ? " (overwrote the disk)" : "");
   // Back to the view only if nothing was typed while the save was in flight: that text is not on disk.
-  if (leave && !dirty) leaveEdit();
+  const opens = leave && !dirty;
+  if (opens) leaveEdit();
   say(
-    what + " at " + when + (leave && dirty ? " — you typed since, so you are still editing" : ""),
+    what + " at " + when +
+      (leave && dirty ? " — you typed since, so you are still editing" : "") +
+      // A WAITING FILE IS NOT LOST WITH THE NOTICE: this line is about to replace the sentence that said
+      // one was waiting, so while it is not opening it says so again. (Cmd/Ctrl-S lands here: it saves and
+      // STAYS in edit mode, which is not the human being done.)
+      (pending && !opens
+        ? "; " + (pending.display || "a file") + " from the agent is still waiting"
+        : ""),
     "ok",
   );
+  // AND THE BUFFER IS RESOLVED: the Save button landed, the page is back in view mode with nothing
+  // unsaved, so what the agent showed while the human was typing opens. NOT from a Cmd/Ctrl-S — that is
+  // still an edit, and taking the file out from under it is the interruption this page exists to avoid.
+  if (opens) openPending();
 }
 
 /** Cancel: nothing to lose, leave; unsaved changes, ASK — inline, and never discard in silence. */
@@ -426,6 +453,9 @@ function cancel() {
   if (!dirty) {
     hideBar();
     leaveEdit();
+    // NOTHING TO LOSE, SO NOTHING IS ASKED — and leaving edit mode is the human being done, so a file the
+    // agent showed while they were typing opens here too (`openPending` writes its own sentence).
+    if (pending) return openPending();
     return say("");
   }
   askBar("You have unsaved changes to " + cur.display + ". Leave edit mode and discard them?", [
@@ -436,6 +466,9 @@ function cancel() {
       dropDraft();
       leaveEdit();
       say("changes discarded");
+      // The buffer is gone, so what arrived while it was here is drawn: the human chose to discard the
+      // edits, not to be kept away from the file the agent showed.
+      openPending();
     }],
     ["Keep editing", "go back to the text", hideBar],
   ]);
@@ -446,6 +479,19 @@ function reloadFromDisk() {
   dropDraft();
   dirty = false;
   sendEvent("reload", { id: nextId() });
+}
+
+/**
+ * DRAW WHAT WAS WAITING. Called only where this page's buffer is RESOLVED — the Save button landed (back in
+ * view mode, nothing unsaved) or Cancel discarded the edits — because that IS "the human's pace": the file
+ * the agent showed is not put on screen while they are in the middle of something, and it is not thrown
+ * away either. Anything else keeps it waiting: a Ctrl-S (which stays in edit mode), or typing back to the
+ * saved text.
+ */
+function openPending() {
+  const d = pending;
+  pending = null;
+  if (d) draw(d).catch((e) => fail("could not draw", e));
 }
 
 /**
@@ -479,17 +525,20 @@ el("close").onclick = () => closeViewer();
  * edit mode (index.html), `changed` marks dirty only in edit mode, and every way back to view (Cancel's
  * discard, a Save that landed with nothing typed since, a reload) is clean. A DRAFT left in localStorage by
  * a closed panel is not a dirty buffer: it is only offered, and a Close keeps it for next time.
- * The SERVER still refuses a plain close while ANY page reported dirty (another tab may be), and that
- * refusal is asked here (`close_refused` above) — so a Close that somehow did come from a dirty page is
- * asked too.
+ *
+ * AND NO PAGE IS ASKED ABOUT ANOTHER PAGE'S EDITS (2026-10-20). The server used to answer a plain close
+ * with `close_refused`, naming the dirty file, and this page asked "Close anyway?" — one page's state
+ * gating another page's action, which is the design this page is written against (SKILL.md, the page
+ * contract, rule 6). The text in that other page is not lost by closing: its browser keeps it as a DRAFT
+ * and offers it on the next show, which is why the close simply goes — and why the file that went with it
+ * is named to the AGENT, which can act on it, instead of being asked of the person closing.
  */
 function closeViewer() {
-  requestClose(false);
+  requestClose();
 }
-function requestClose(discard) {
+function requestClose() {
   hideBar();
-  if (discard) dropDraft();
-  if (sendEvent("close", { id: nextId(), discard })) say("closing the viewer…");
+  if (sendEvent("close", { id: nextId() })) say("closing the viewer…");
 }
 // Cmd/Ctrl-S outside the editor (the header) is still a save that STAYS, never the browser's "save page".
 addEventListener("keydown", (e) => {

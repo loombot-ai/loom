@@ -1105,13 +1105,13 @@ export function serveRegistry(
     socket.onclose = () => {
       peers.delete(socket);
       // THE LAST VIEWER LEFT, so nobody is looking at this app any more. Closing the remaining sockets is
-      // how the owning app learns: a clean 1000 is the ONE MOMENT it hands to its own code (`channel.ts`
-      // the parameter called `notifyWhenIdle` — the viewer clears a per-page dirty flag there), and it dials
-      // straight back
-      // in, so the human who comes back finds the app they left. Nothing is pushed to the AGENT: the
-      // `app/idle` notification that used to be the point of this close was deleted on 2026-10-20, because
-      // no shipped app ever asked for one. loomd cannot kill an agent and should not; the only honest
-      // signal it has is the channel ending, with whatever the panel said about why.
+      // how the owning app learns, and a clean 1000 is the whole of that signal: the channel redials
+      // straight back in, so the human who comes back finds the app they left. NOTHING ELSE TRAVELS WITH
+      // IT — no notification to the agent (the `app/idle` notice was deleted on 2026-10-20, because no
+      // shipped app ever asked for one) and, since the card after that one, no CALL into the app either:
+      // the parameter a caller used to be handed here is deleted with the refusal it backed up
+      // (`channel.ts`, `ChannelInit`). loomd cannot kill an agent and should not; the only honest signal it
+      // has is the channel ending, with whatever the panel said about why.
       //
       // "Last" means no BROWSER is left. The player's own channel does not count, or two participants
       // would keep each other alive forever.

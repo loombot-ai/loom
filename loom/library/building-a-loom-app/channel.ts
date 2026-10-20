@@ -29,9 +29,11 @@
  * That is the app MODEL, and the two callers answer it differently on purpose — `app_mcp` is rules-driven
  * (a browser event goes to `rules.ts`, which answers it or declares it a decision), the viewer is
  * agent-driven (its `show` tool pushes bytes and the page is read-only). So this module has no opinion
- * about tools and no opinion about state: it knows WHEN the last page left and CALLS the caller at that
- * moment (`notifyWhenIdle`, an old name for it — its answer is read by nobody now, see ChannelInit). The
- * asset manifest is the caller's too — walking a directory is `app_mcp`'s layout convention, not loomd's.
+ * about tools and no opinion about state: it knows WHEN the last page left, reports it to the log and
+ * redials, and THAT IS ALL THAT HAPPENS THERE. The caller used to be CALLED at that moment — the parameter
+ * named `notifyWhenIdle` — and the call is deleted (2026-10-20) with the refusal it existed to back up; a
+ * page's state gates nothing, see `building-a-loom-app/SKILL.md`, the page contract, rule 6. The asset
+ * manifest is the caller's too — walking a directory is `app_mcp`'s layout convention, not loomd's.
  *
  * ## THE PAGE CONTRACT — the half of the socket this module does not implement, and could not
  *
@@ -157,9 +159,14 @@ export function bridgeFromEnv(): Bridge {
 // the channel is still up" — was deleted on 2026-10-20, and the measurement is why: it was OPT-IN per app
 // and NO SHIPPED APP EVER ASKED FOR IT (all four shipped rules modules said no, the viewer's own
 // `NOTIFY_WHEN_IDLE` included; Xiaohu, 2026-09-24: "why do we want the file viewer to notify?"), so
-// the push reached nobody at all. The MOMENT it was hung on is real and is still a CALL to the caller —
-// the parameter called `notifyWhenIdle`, whose answer nothing reads any more. See ChannelInit, which is
-// where that history belongs, and where the call's own deletion is scheduled.
+// the push reached nobody at all.
+//
+// AND THE CALL THAT MOMENT WAS HUNG ON IS DELETED TOO (2026-10-20, the card after that one). The parameter
+// named `notifyWhenIdle` outlived the push by a day for one reason: the file viewer's hook cleared a
+// remembered "a page is dirty" in it, a BACKSTOP for the refusal that turned the agent's `show` away while
+// any page held unsaved work. That refusal is deleted — a page's state gates nothing (SKILL.md, the page
+// contract, rule 6) — so there is nothing left for a backstop to back up. The parameter, the call, its
+// `ChannelInit` entry and `idleHint` all go, and what a departure produces is one line in the log.
 /**
  * THE APP IS OVER, and `by` says who ended it. ONE method and ONE shape for every app, so an agent reads
  * the same sentence whichever app it started (`tracking:closing-an-app`):
@@ -306,28 +313,21 @@ export interface ChannelInit {
   /** One frame from a browser, raw. What it means is the caller's whole business. */
   onFrame?: (text: string) => void | Promise<void>;
   /**
-   * **THE ONE MOMENT THIS MODULE HANDS TO THE CALLER**: the LAST BROWSER LEFT and the channel is still up
-   * — it redials at once, so the app is not over. Called synchronously, once per departure, at the close.
+   * **THE LAST BROWSER LEFT, AND NOTHING IS ASKED OF THE CALLER.** loomd closes the player socket cleanly
+   * when nobody is watching — a tab switch, a folded panel, a reload, a person walking away are one event —
+   * the channel redials at once, and the departure produces ONE LINE IN THE LOG.
    *
-   * **THE NAME IS THE OLD ONE, AND THE NOTICE IT NAMED IS DELETED (2026-10-20).** It was opt-in per app — a
-   * boolean, or a thunk for a caller whose answer arrives with its rules module — and its answer decided
-   * whether loomd pushed `notifications/app/idle`. No shipped app ever asked for one, so THE PUSH IS GONE.
-   * What is left is the CALL, and the file viewer is why it is still here: it clears a remembered "a page
-   * is dirty" at this instant, because that is the one moment the fact stops being true of anything, and a
-   * page that vanished without saying `gone` would otherwise leave that flag refusing the agent's next
-   * `show` for ever.
+   * It used to produce a CALL: the parameter `notifyWhenIdle`, a boolean or a thunk, whose answer decided
+   * whether loomd pushed `notifications/app/idle`. That push was deleted on 2026-10-20 (measured: no
+   * shipped app had ever asked for one), and the CALL survived one card longer only because the file
+   * viewer's hook cleared a remembered "a page is dirty" in it — a backstop for a `show` that was refused
+   * while any page held unsaved work. **That refusal is deleted, so the call is** (the same day): a page's
+   * state gates nothing (`building-a-loom-app/SKILL.md`, the page contract, rule 6), and a page that dies
+   * without saying `gone` can no longer leave anything the agent is turned away by.
    *
-   * **NOTHING READS ITS RETURN VALUE ANY MORE**, and a caller may still answer `false` — which is what the
-   * viewer does, out loud, and what every shipped app said. That refusal is being redesigned, and the card
-   * that does it deletes this call once it is safe; until then the parameter keeps its name, so the
-   * viewer's own file does not have to move twice.
-   *
-   * Absent means NOTHING HAPPENS, which is right for an app with no per-page state to drop — and it is not
-   * `go away`: THE RECONNECT IS NOT CONDITIONAL ON THIS, and never was.
+   * A caller that passes nothing is now the ONLY caller — and it was never `go away`: THE RECONNECT IS NOT
+   * CONDITIONAL ON ANY OF THIS, and never was.
    */
-  notifyWhenIdle?: boolean | (() => boolean);
-  /** The caller's own words about the departure, logged beside it: the viewer names the flag it answers. */
-  idleHint?: string;
   closedText?: (f: ClosedFacts) => string;
   /** Defaults to the environment loom mounted this server with. */
   bridge?: Bridge;
@@ -430,13 +430,6 @@ export function channel(init: ChannelInit): Channel {
   const bridge = init.bridge ?? bridgeFromEnv();
   const maxRetries = init.maxRetries ?? MAX_RETRIES;
   const handshakeMs = init.handshakeMs ?? HANDSHAKE_MS;
-  // RESOLVED ONCE AND CALLED AT THE DEPARTURE. Absent means the moment passes unnoticed, which is the
-  // normal case: an app with nothing per-page to remember has nothing to do when the last page goes. The
-  // boolean form is for a caller that answers the same way every time; the thunk is for one whose answer
-  // arrives later (`app_mcp` used to read it out of the app's rules, before there was anything to read).
-  const wantsIdle: () => boolean = typeof init.notifyWhenIdle === "function"
-    ? init.notifyWhenIdle
-    : () => init.notifyWhenIdle === true;
   const closedWords = init.closedText ?? closedText;
   const exit = init.exit ?? ((code: number) => Deno.exit(code));
 
@@ -607,15 +600,13 @@ export function channel(init: ChannelInit): Channel {
           // without guessing, and it stays NO until a page speaks again.
           watching = false;
           leftReason = ev.reason || LAST_BROWSER_LEFT;
-          // THE CALLER IS CALLED HERE, at the moment itself, exactly where it always was. THIS LINE USED
-          // TO READ `announceIdle = wantsIdle()`: the same call, whose RETURN VALUE then decided whether
-          // `notifications/app/idle` was pushed once the socket was back. That push is deleted (2026-10-20),
-          // so the value has nowhere to go and the call is all that is left of the moment — which is what
-          // its caller has always used it for.
-          wantsIdle();
+          // NOTHING IS ASKED OF THE CALLER HERE ANY MORE. This line read `announceIdle = wantsIdle()` (the
+          // value decided whether `notifications/app/idle` was pushed once the socket was back), then
+          // `wantsIdle()` alone (the viewer's hook cleared a stale dirty flag in it), and now there is no
+          // call at all: the push went on 2026-10-20 and the hook went with the refusal it backed up.
           // AND THE DEPARTURE IS STILL REPORTED — to the log, not to the agent. A silence that is a
           // DECISION and a silence that is a bug look identical from outside, so this line is the record.
-          log("the last page left (" + leftReason + ") — redialling.", init.idleHint ?? "");
+          log("the last page left (" + leftReason + ") — redialling.");
           // Straight back in rather than onto the ladder: nothing failed, and the app must be alive BEFORE
           // the next browser arrives, not after its first click has been dropped. There is nothing to push
           // when it is back any more — that is what the deleted notice waited for — so the redial is the
