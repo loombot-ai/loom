@@ -22,8 +22,8 @@
  *     a MECHANICAL event    answered HERE, in milliseconds, with no agent involved
  *     a DECISION event      pushed to the agent as an MCP notification
  *     the agent's answer    arrives as workers.<name>.send({action, data})
- *     the LAST BROWSER      a notification IF THE APP ASKED FOR ONE (`notifyWhenIdle` in its rules), and
- *                           the channel STAYS UP either way — the agent decides, not loomd
+ *     the LAST BROWSER      NO notification at all, and the channel STAYS UP: it redials at once, so a
+ *                           returning browser finds a working app and a tab switch costs no turn
  *     the channel ending    a notification too, so the agent can stopWorker(<name>) itself
  *
  * **That split is the whole point, and correction 1 of `loom-hq/docs/generated-ui-channel.md` is why it is not
@@ -135,7 +135,7 @@
  * ## THE PROTOCOL IS NOT IN THIS FILE: `channel.ts`, beside it
  *
  * Registration, the one player socket and its `?player`, clean-close-versus-abnormal, the retry ladder,
- * the idle facts, the run-dir log and the graceful unmount are `channel.ts` — one module, because the
+ * the last-page call, the run-dir log and the graceful unmount are `channel.ts` — one module, because the
  * file viewer speaks the same protocol and three protocol changes in one evening each had to be made in
  * two files (`tracking:one-channel-two-apps`). What is LEFT here is the app MODEL: the rules engine, the
  * three tools, the state file, and every decision about whether the agent is asked at all.
@@ -314,41 +314,10 @@ interface AppRules {
   /** `null` (or nothing) means THIS IS A DECISION — the agent is asked, and only then. */
   event(name: string, data: Rec, state: State): Handled | null | undefined;
   action?(name: string, data: Rec, state: State): Handled | null | undefined | void;
-  /**
-   * **DOES THIS APP WANT TO BE TOLD WHEN NOBODY IS LOOKING?** Absent or false: never, and its owner is
-   * never woken by a human closing a tab.
-   *
-   * OPT-IN, and the default is the whole point (Xiaohu, 2026-09-24: "the mcp can decide whether or not
-   * notification is needed for each loom app"). The panel shows ONE app at a time, so every tab switch
-   * closes an app's socket — three notifications reached one agent in one evening because a human was
-   * reading files in one app and playing a game in another. Each one is A TURN, spent to learn that
-   * somebody changed tabs.
-   *
-   * SO WHO SHOULD ASK FOR IT: almost nobody, and NO SHIPPED APP DOES. The file viewer asked for one day
-   * on the strongest version of the argument — its cost IS a process held open to show one file — and it
-   * was wrong on all three counts (Xiaohu, 2026-09-24: "why do we want the file viewer to notify?"): zero
-   * browsers is a tab switch, a fold, a reload or a departure and cannot be told apart; the process is tens
-   * of MB in a session that lasts hours and dies with it anyway; and the notice costs a TURN whose most
-   * obvious action is to destroy something the human is still reading, which is what happened. A BOARD
-   * should not ask either: the state is on disk and waking the player mid-game buys nothing
-   * (`example-ttt/rules.ts` says so and sets this false).
-   *
-   * WHAT IS LEFT FOR IT, and why the flag is still here: an app holding something genuinely expensive and
-   * irreversible to waste — a paid stream, a GPU job, a metered API. Then "nobody is looking" is a cost
-   * decision rather than a tab-switch report, and one turn is cheap against it.
-   *
-   * IT IS DECLARED HERE, in the rules, and not as a flag on the mount, because this is a property of the
-   * APP rather than of the command that started it: the rules module is the file that knows what being
-   * unwatched means for this app, it travels with the app, and a flag would be a second place to say it —
-   * one that an agent copies out of the SKILL and never revisits.
-   */
-  notifyWhenIdle?: boolean;
 }
 
 let rules: AppRules | undefined;
 let state: State;
-/** The app's answer to `notifyWhenIdle`, resolved once at load. Opt-in: no answer is no. */
-let notifyWhenIdle = false;
 /** No rules module at all: every browser event is refused, and none is ever a decision. */
 let isStatic = false;
 /** The reason a static app gives the page, verbatim. */
@@ -401,9 +370,6 @@ async function loadApp(): Promise<void> {
     throw new Error(RULES_PATH + ": a rules module must export `event(name, data, state)`");
   }
   rules = mod as AppRules;
-  // === true, not truthy: an app that exports a string or a number here has not said yes, and a notice its
-  // owner did not ask for is the defect this flag exists to remove.
-  notifyWhenIdle = mod.notifyWhenIdle === true;
   // ABSENT is the normal first boot; UNPARSEABLE is a loss, so it boots on `initial` (an app must not
   // be unplayable) but SAYS so — the next persist replaces the file, and without this line the old state
   // vanished with nothing anywhere recording that it had existed.
@@ -424,8 +390,6 @@ async function loadApp(): Promise<void> {
     RULES_PATH,
     "state file:",
     STATE_PATH,
-    "notifyWhenIdle:",
-    notifyWhenIdle,
     "state:",
     JSON.stringify(state),
   );
@@ -500,9 +464,7 @@ const TOOLS = [
     description: [
       "Read what the app's rules currently hold, plus whether the channel is live. A decision",
       "notification already carries the state, so this is for a turn that starts without one -- after a",
-      "compaction, or when you want to check what your last send did. It also answers whether this app",
-      "asked to be told when nobody is looking (notifyWhenIdle in its rules): if it did not, a human",
-      "closing the last tab will never wake you, and this tool is how you find out that nobody is there.",
+      "compaction, or when you want to check what your last send did.",
       "It also carries `watching`: whether a BROWSER is on the page, which is a different fact from",
       "`live` and the one an app cannot work out for itself. true once a page has spoken to this app,",
       "false once loomd says the last browser left and nothing has spoken since, and null when there is",
@@ -637,17 +599,10 @@ const ch = channel({
   // are on disk now.
   files: () => assets(APP_DIR),
   onFrame,
-  // A THUNK, because the answer arrives with the rules module — after this construction and before any
-  // browser can leave. Opt-in: no answer is no.
-  notifyWhenIdle: () => notifyWhenIdle,
-  idleHint: "Set `notifyWhenIdle = true` in rules.ts to change that.",
-  idleText: (f) =>
-    'app "' + f.app + '": nobody is looking at it. Why, in loomd\'s words: "' + f.reason +
-    '". (loomd can name a DELIBERATE panel switch, because the panel is the thing that does it; a ' +
-    'closed tab, a reload and a crashed page announce nothing and arrive as "no viewers left".) ' +
-    "The channel is STILL UP — already reconnected, so if the human comes back the app works and " +
-    'you will hear about it. Call stopWorker("' + f.app +
-    '") if you do not expect them back — state is saved under .loom/app-state/' + APP + "/.",
+  // AND NOTHING IS HANDED OVER FOR THE LAST PAGE LEAVING. An app_mcp app's state is the state FILE, written
+  // by every ack, and whether a page is open has nothing to do with it — so there is no per-page memory to
+  // drop, and the parameter the channel would CALL at that moment is left unset. (The file viewer sets it,
+  // because it does have per-page memory; nothing reads its answer any more, and `ChannelInit` says why.)
 });
 // The MCP wire is the channel's too: ONE serialized writer for stdout, and `notify` is the only path
 // from this process to a model. Destructurable because no method of a channel reads `this`.
@@ -999,9 +954,6 @@ async function handle(msg: any): Promise<void> {
           // milliseconds) while nobody is on the page. null = nothing to go on yet, not NO: no page has
           // spoken to this app and loomd has not said the last browser left.
           watching: ch.watching() ?? null,
-          // Whether this app asked to be told when nobody is looking: an agent that is never woken by a
-          // departure should be able to find out that this is by the app's own declaration.
-          notifyWhenIdle,
           // A static app has no rules: every event it is sent is refused, and none will ever wake you.
           static: isStatic,
           build: BUILD ?? null,

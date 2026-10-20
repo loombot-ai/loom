@@ -260,11 +260,3 @@ export function action(name: string, data: Rec = {}, state: BoardState = initial
   if (name !== "select") return;
   return { state: remember(data.id, state) };
 }
-
-/**
- * WHETHER THIS APP ASKS TO BE TOLD THAT NOBODY IS LOOKING: no, like every shipped app. `app/idle` costs a
- * TURN, and what it would report — a tab switch, a folded panel, a reload, a person walking away — is four
- * different things loomd cannot tell apart. "Is anyone watching?" is answered by `state()` instead
- * (`watching`), where asking costs one tool call and nobody is woken.
- */
-export const notifyWhenIdle = false;

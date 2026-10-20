@@ -540,15 +540,23 @@ body[data-app="on"] #bar { right:var(--appw-eff) }
 /* text-decoration restated: the page-wide a:hover underline (0,1,1) outranks .tab (0,1,0), so hovering a tab
    underlined the label, which then read as the thing under the pointer. */
 .tab:hover { border-color:var(--line-hover); text-decoration:none }
-.tab .st { font-size:var(--fs-meta); color:var(--dim) }
 /* THE TAB ON SCREEN (markTabs in the page script), in the same pair of variables the workspace panel marks
    the current workspace with (.wsrow.here), and the accent for its border so it reads at a glance in both
-   palettes. Before .tab.gone on purpose: a viewed tab with no player keeps its warning border. */
+   palettes. Before .tab.gone on purpose: a viewed tab whose channel is down keeps its warning border. */
 .tab.here { background:var(--you-bg); border-color:var(--you) }
-/* A tab with nothing behind it does NOT look normal. The words say it (see the page script) and the colour
-   says it too, because a person scanning a strip of tabs reads the colour first. */
-.tab.gone { border-color:var(--danger-fg); color:var(--danger-fg) }
-.tab.gone .st { color:var(--danger-fg) }
+/* A tab whose CHANNEL IS DOWN does not look normal. The COLOUR says it now -- the status words that used
+   to say it went on 2026-10-20 (client/conversation.js) -- and it is the same orange as the dot beside the
+   label, so one broken connection is one signal instead of a border and a dot that disagree. It was
+   --danger-fg, which is this page's word for "failed": an app whose socket has gone has not failed, it is
+   unreachable, and it comes back on its own when a page dials in again. */
+.tab.gone { border-color:var(--notice); color:var(--notice) }
+/* THE TWO STATES A TAB'S DOT HAS, and they are the CHANNEL's: up while the app has a socket to loomd, down
+   when it has not. Whether anyone is LOOKING is not a third state and is not drawn at all (Xiaohu,
+   2026-10-20) -- the fact stays in the payload, where the redial and the app's own last-page call read it.
+   Named here rather than in the panel's dot vocabulary on purpose: .dot.idle, .dot.stopped and .dot.closed
+   are the workspace rows' words for an AGENT, and a tab is not one. */
+.dot.up { background:var(--ok) }
+.dot.down { background:var(--notice) }
 ${PANEL_CSS}
 /* The log and the input bar make room for the panel rather than sitting under it: a fixed column and a
    fixed bar are both out of flow, so nothing would have pushed them. */

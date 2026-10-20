@@ -658,14 +658,16 @@ Deno.test("app viewer: a second show redraws the OPEN page, and NOTHING wakes th
 
       // ── AND NEITHER DOES THE LAST BROWSER LEAVING (2026-09-24) ──
       //
-      // This app asked to be told "nobody is looking" for one day. Xiaohu: "or the fileview still notifies
-      // the agent when no-one is viewing? If so, why do we want the file viewer to notify?" Zero browsers
-      // is a tab switch, a folded panel, a reload or a person walking away — indistinguishable — and the
-      // notice cost its owner a turn whose most obvious action was to stop an app somebody was reading. It
-      // now declares NOTIFY_WHEN_IDLE = false, like every other shipped app.
+      // This app asked to be told "nobody is looking" for one day, and Xiaohu killed it: "or the fileview
+      // still notifies the agent when no-one is viewing? If so, why do we want the file viewer to notify?"
+      // Zero browsers is a tab switch, a folded panel, a reload or a person walking away —
+      // indistinguishable — and the notice cost its owner a turn whose most obvious action was to stop an
+      // app somebody was reading. The notice itself is DELETED for every app now (2026-10-20), so nothing
+      // here can be woken by a departure at all.
       //
-      // THE REAL DEPARTURE, through the real loomd: the page's socket closes, loomd closes the player
-      // ("no viewers left"), and the app dials back in.
+      // WHAT THE MOMENT IS STILL FOR: loomd closes the player ("no viewers left"), the app dials back in,
+      // and the app's own function — the parameter still called `notifyWhenIdle` — drops a stale per-page
+      // dirty flag: a fact about this server, not a notification. THE REAL DEPARTURE, through the real loomd.
       await b.close();
       let back = await r.tabs();
       await until(
@@ -676,7 +678,7 @@ Deno.test("app viewer: a second show redraws the OPEN page, and NOTHING wakes th
         },
         () => JSON.stringify(back),
       );
-      // A SECOND grace window, for the same reason as the first: the notice was sent on the REDIAL, which
+      // A grace window, for the reason the first one had: what used to be pushed waited for the REDIAL, which
       // has now happened, so a notification would already be in the transcript.
       await new Promise((res) => setTimeout(res, 500));
       assertEquals(
@@ -684,10 +686,20 @@ Deno.test("app viewer: a second show redraws the OPEN page, and NOTHING wakes th
         [],
         "the last browser leaving must not wake the agent: " + r.tail(),
       );
+      // AND THE DEPARTURE IS STILL ON THE RECORD: loomd's own reason for it, and the caller's own sentence
+      // about what the app asked for — which is the ONLY thing the viewer's function does that anyone can
+      // see from here. Its answer decides nothing any more; the call is what is left of the moment.
+      const log = await r.log();
       assertStringIncludes(
-        await r.log(),
-        "not notifying the agent",
-        "and it is a DECISION, not an accident: the app logs the departure it did not report",
+        log,
+        "the last page left (no viewers left)",
+        "a silence that is a DECISION and a silence that is a bug look identical from outside: " +
+          log,
+      );
+      assertStringIncludes(
+        log,
+        "NOTIFY_WHEN_IDLE is false in viewer_mcp.ts, on purpose",
+        "and the caller's own words for it reach the log, verbatim: " + log,
       );
       // WHAT MUST STILL HAPPEN, because "do not wake my owner" is not "go away": a page that comes back
       // finds the file it left, on a channel nobody had to restart.

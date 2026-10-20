@@ -59,35 +59,30 @@ function tabEl(app) {
   // the socket-URL comment below records.
   var id = app.id || app.name;
   appLabels[id] = app;
-  // GONE means: this app has no player. The class drives the colour and the status word drives the
-  // meaning, and both are here so a tab cannot go quiet without saying which kind of quiet it is.
+  // GONE means: this app's CHANNEL IS DOWN. One state, one colour, and no words beside it -- the words
+  // that were here, "player gone" and "no player", named loomd's own bookkeeping, and "player" is loom's
+  // name for the process playing the app: on a tab it means nothing to the person reading it (Xiaohu,
+  // 2026-10-20: he does not see what they mean, and a broken connection showing orange is enough).
   a.className = "tab" + (app.player ? "" : " gone");
   tabEls[id] = a;
   a.href = contentBase() + "/app/" + encodeURIComponent(id);
   var dot = document.createElement("span");
-  dot.className = "dot " + (app.player ? "idle" : (app.viewers ? "stopped" : "closed"));
+  // TWO STATES, AND BOTH ARE THE CHANNEL'S: up while the app has a socket to loomd, down when it has
+  // not. There is no third about the AUDIENCE -- app.viewers is still in the payload and still decides
+  // the redial and the app's own last-page hook; this file has simply stopped drawing it.
+  dot.className = "dot " + (app.player ? "up" : "down");
   var name = document.createElement("span");
   // WHOSE app, but only when it is not obvious: two tabs both reading "tally" with nothing to tell them
   // apart is worse than a slightly longer label.
   // THE TITLE WHEN THERE IS ONE, the name when not: a title is the app's own label for itself (loomd
   // registration, display only). textContent, as everything a registration carries: it is never markup.
   name.textContent = labelOf(app) + (app.agent && id !== app.name ? " (" + app.agent + ")" : "");
-  // THE COUNT IS IN THE TOOLTIP, NOT THE LABEL (Xiaohu, 2026-09-25: "instead of showing the number of
-  // viewers, can we just use a different background colour"). A strip reading "0 viewers" and "1 viewer"
-  // made him click each tab to find the one on screen -- that is what the selected tab (markTabs) now says
-  // -- and the count is still one hover away.
+  // AND THE COUNT LEFT THE TOOLTIP TOO (2026-10-20). It was in the label until Xiaohu asked for a colour
+  // instead (2026-09-25), and moving it here left the strip keeping a number for nobody: it is not a
+  // warning and nothing acts on it. app.viewers is untouched in loomd's payload; it is just not drawn.
   a.title = tabTip(app, false);
   a.appendChild(dot);
   a.appendChild(name);
-  // Three states, and the middle one is the whole point: viewers with no player is a window open onto
-  // nothing, and it must read differently from an app nobody has opened yet. A LIVE player says nothing
-  // in words -- the dot says it -- so the two words that remain are the ones that are a warning.
-  if (!app.player) {
-    var st = document.createElement("span");
-    st.className = "st";
-    st.textContent = app.viewers ? "player gone" : "no player";
-    a.appendChild(st);
-  }
   // THE CLICK OPENS IT IN THE PANEL -- and nothing else: on the selected tab it does nothing WHILE THAT APP'S
   // FRAME IS THE APP (openApp's one exception: a frame that has walked away is brought home), and #appclose is
   // what hides the panel (unified-panels (b)). The href STAYS: cmd-click, middle-click and a page whose script
@@ -235,14 +230,14 @@ function markTabs() {
 }
 // THE TOOLTIP NAMES THE APP and says what a click does. A tab's label is the app's TITLE when it has one --
 // the file viewer's is just the file -- so which app a tab belongs to is here, one hover away:
-// "viewer -- README.md \u00b7 1 viewer \u00b7 on screen". The viewer count stays (Xiaohu, 2026-09-25: it moved out of
-// the label and into the tooltip). The selected tab says it is on screen, because clicking it does nothing
-// while the frame IS that app: #appclose hides the panel (unified-panels (b); the one exception, a frame that
-// has walked away, is openApp's -- a click then loads the app again rather than doing nothing).
+// "viewer -- README.md \u00b7 on screen". The selected tab says it is on screen, because clicking it does
+// nothing while the frame IS that app: #appclose hides the panel (unified-panels (b); the one exception, a
+// frame that has walked away, is openApp's -- a click then loads the app again rather than doing nothing).
+// THE VIEWER COUNT IS OUT (Xiaohu, 2026-10-20). It moved from the label into THIS string on 2026-09-25 and
+// now it is nowhere on a tab: the strip draws the channel, and says nothing about the audience.
 function tabTip(app, on) {
-  var count = app.viewers === 1 ? "1 viewer" : (app.viewers || 0) + " viewers";
   var who = app.title && app.title !== app.name ? app.name + " \u2014 " + app.title : app.name;
-  return who + " \u00b7 " + count + (on ? " \u00b7 on screen" : " \u00b7 click to show");
+  return who + (on ? " \u00b7 on screen" : " \u00b7 click to show");
 }
 async function refreshTabs() {
   try {
@@ -265,7 +260,7 @@ var openedApp = null;
 // The version of the app in the frame, so a re-registration can be told from a redraw. 0 when the app is
 // not in the strip yet, so there is nothing to compare against.
 var openedVersion = 0;
-// id -> its last entry in the strip: its version for openApp, its viewer count for the tab's tooltip.
+// id -> its last entry in the strip: its version for openApp, its title for the tab's tooltip.
 var appLabels = {};
 // id -> its tab element in the strip as last drawn, for markTabs. Replaced whole by every drawTabs.
 var tabEls = {};

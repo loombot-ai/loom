@@ -187,17 +187,6 @@ export function newGame(size = 3, win = 3, human: Mark = "X"): Game {
 
 export const initial: Game = newGame();
 
-/**
- * **A BOARD DOES NOT CARE WHETHER ANYBODY IS WATCHING**, so its player is never woken by a closed tab.
- *
- * This is the case that made the flag: the panel shows one app at a time, so a human reading a file in
- * another app tab closes this board's socket, and the sub-agent playing the game would spend a turn on
- * "nobody is looking" — mid-game, for no decision it could make. The position is on disk and the channel
- * comes back on its own, so there is nothing the notification could buy. `false` is also the default; it is
- * written out because this file is read as a worked example.
- */
-export const notifyWhenIdle = false;
-
 /** The full picture, which is also the redraw: one action a page can render from nothing. */
 function shown(g: Game): { action: string; data: Rec } {
   return { action: "state", data: { ...g, turn: turn(g) } };

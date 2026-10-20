@@ -116,6 +116,12 @@
     .dead {
       opacity: 0.45;
     }
+    /* THE SAME ORANGE THE STRIP'S DOT IS (--notice), so a page whose channel is down reads as the state
+       the tab showed: one state, one colour. #note keeps --danger-fg for a refusal, which is a different
+       thing from a connection that is gone. */
+    .dead #note {
+      color: var(--notice);
+    }
     </style>
   </head>
   <body>

@@ -5,16 +5,14 @@ import {
   channel,
   MAX_RETRIES,
   NOTIFY_CLOSED,
-  NOTIFY_IDLE,
   openLog,
 } from "../loom/library/building-a-loom-app/channel.ts";
 
 /**
  * `channel.ts`: THE APP CHANNEL PROTOCOL, asserted ONCE.
  *
- * Every claim in this file used to be asserted per APP — the clean-close reconnect and the idle notice in
- * `app_mcp_test.ts`, the same two again through the file viewer — which is the duplication of the two
- * implementations one level up. The protocol is one module now (`tracking:one-channel-two-apps`), so the
+ * Every claim in this file used to be asserted per APP — the clean-close reconnect and the departure call
+ * in `app_mcp_test.ts`, the same two again through the file viewer — which is the duplication of the two
  * protocol has one test, and an app's own tests are free to be about what the app IS: rules, tools, state.
  *
  * **THIS TEST COULD NOT EXIST BEFORE, and that is the point of the extraction.** `app_mcp.ts` is a PROGRAM
@@ -25,10 +23,11 @@ import {
  *
  * What the three tests pin, in the module's own vocabulary:
  *
- *   a CLEAN close      1000 is loomd saying the last browser left. Dial straight back in, and report
- *                      loomd's `reason` VERBATIM to an owner that asked to be told.
- *   the OPT-IN         an app that did not ask is not woken — and its channel comes back anyway, which is
- *                      the half that is not optional.
+ *   a CLEAN close      1000 is loomd saying the last browser left. Dial straight back in, CALL the caller
+ *                      at that moment, and write loomd's `reason` into the log VERBATIM. Nothing goes to
+ *                      the agent: the notice that used to is deleted, and no shipped app had asked for it.
+ *   the OPT-IN          a channel that passes no hook comes back anyway, which is the half that is not
+ *                      optional, and is not woken either way.
  *   an ABNORMAL close  anything else is loomd going away: the bounded ladder, and then `app/closed`.
  *
  * The fake route is deliberately not loomd: what it must get right is the SHAPE — a registration that
@@ -170,11 +169,12 @@ interface Rig {
 /**
  * A registered, connected channel on a fake loomd.
  *
- * @param notifyWhenIdle the CALLER's policy, which is the whole reason it is a parameter: the module
- *                       reports the fact either way and pushes the notice only if it was asked to.
+ * @param notifyWhenIdle the CALLER's function, and the whole reason it is a parameter: the module CALLS it
+ *                       at the departure. ITS NAME IS THE OLD ONE — the notice its answer used to decide is
+ *                       deleted — so what a test asserts about it is that it was CALLED, not what it said.
  */
 async function rig(
-  notifyWhenIdle: boolean,
+  notifyWhenIdle?: () => boolean,
   extra: { exit?: (code: number) => void } = {},
 ): Promise<Rig> {
   const dir = await Deno.makeTempDir({ prefix: "loom-channel-" });
@@ -189,7 +189,6 @@ async function rig(
     files: () => ({ "index.html": "<h1>probe</h1>" }),
     out,
     notifyWhenIdle,
-    idleHint: "THE HINT, in the caller's own terms.",
     ...extra,
   });
   fake.notesNow = () => out.notes().length;
@@ -226,52 +225,50 @@ async function rig(
 }
 
 /**
- * A CLEAN 1000 IS THE LAST BROWSER LEAVING: dial straight back in, and tell an owner that asked WHY.
+ * A CLEAN 1000 IS THE LAST BROWSER LEAVING: the owner is CALLED once, and the channel dials straight back
+ * in.
  *
- * Two claims, and they are separate. **The reconnect** is the bug that shipped and had to be fixed twice:
- * a channel that took 1000 as "do not dial back in" sat there notified and dead, so the next page load got
- * a working-LOOKING app whose clicks reached nobody. **The reason** is loomd's own wording, carried across
- * the redial and into the notification's params AND its text — a deliberate panel switch is the one cause
- * anything can honestly name, and the text says so rather than inventing one.
+ * Two claims, and they are separate. **The reconnect** is the bug that shipped and had to be fixed twice: a
+ * channel that took 1000 as "do not dial back in" sat there dead, so the next page load got a
+ * working-LOOKING app whose clicks reached nobody. **The call** is the one thing at that moment which is
+ * not a notification: it is the instant a remembered "a page is open" stops being true of anything, and
+ * the viewer clears a stale dirty flag with it — a flag that would otherwise refuse the agent's next `show`
+ * for ever.
  *
- * THE ORDER IS PART OF THE PROTOCOL: the notice is pushed only once the socket is back, so an agent that
- * reads `live` before acting cannot be told two different things. Asserted here as `live()` being true at
- * the moment the notification exists — pushed at close time, it would have been true of nothing.
+ * AND NOTHING IS PUSHED TO THE AGENT. `notifications/app/idle` was deleted on 2026-10-20 (opt-in per app,
+ * and NO shipped app ever asked for one), so a departure produces ONE CALL and ONE LINE IN THE LOG. The log
+ * line carries loomd's `reason` VERBATIM: a deliberate panel switch is the one cause anything can honestly
+ * name, and the line says so rather than inventing one.
  */
-Deno.test("channel: a CLEAN close is the last browser leaving — it dials back in and reports loomd's reason", async () => {
-  const r = await rig(true);
+Deno.test("channel: a CLEAN close is the last browser leaving — the owner is called, and it dials back in", async () => {
+  const left: string[] = [];
+  const r = await rig(() => {
+    left.push("called");
+    return false;
+  });
   try {
     r.fake.closePlayers(1000, "the panel switched to another app");
+    await until("the call at the departure", () => left.length === 1, r.out.raw);
     await until("the redial", () => r.fake.players.length === 2, r.out.raw);
-    await until("the idle notification", () => r.out.notes().length === 1, r.out.raw);
+    await until("the channel to be live on the new socket", () => r.ch.live(), r.out.raw);
 
-    const n = r.out.notes()[0];
-    const params = n.params as Record<string, unknown>;
-    assertEquals(n.method, NOTIFY_IDLE, "not app/closed: the channel is up, and the words matter");
-    assertEquals(params.app, APP);
-    assertEquals(params.browsers, 0);
-    assertEquals(params.live, true);
-    assertEquals(params.reason, "the panel switched to another app", "loomd's words, verbatim");
-    const text = String(params.text);
+    // THE REASON IS NOT LOST WITH THE NOTIFICATION: it is in the log, in loomd's own words.
+    const log = await r.log();
     assert(
-      text.includes("the panel switched to another app"),
-      "the reason reaches the MODEL too: " + text,
+      log.includes("the last page left (the panel switched to another app)"),
+      "loomd's words, verbatim, where a human looks: " + log,
     );
-    assert(/STILL UP/.test(text), "stopping is a CHOICE, not a cleanup after a death: " + text);
-    assert(text.includes('stopWorker("' + APP + '")'), "and the verb that stops it: " + text);
-    assert(text.includes("no viewers left"), "honest about what a close CANNOT say: " + text);
-    assert(
-      r.ch.live(),
-      "the socket is back BEFORE the agent is told, or the notice would be a lie",
-    );
+    // AND THE ARRIVAL OF THAT FACT is what `watching` answers, which is all the agent can ask for now.
+    assertEquals(r.ch.watching(), false, "nothing has spoken since the last browser left");
 
-    // ONE notice, not a stream: the redial must not announce itself all over again. The waiting IS the
-    // assertion here, so it is a window and not a poll.
+    // NO NOTICE, EVER: this is the whole of what a departure produces, and the waiting IS the assertion.
     assertEquals(
-      await happensWithin(() => r.out.notes().length > 1, 300),
+      await happensWithin(() => r.out.notes().length > 0, 400),
       false,
-      "it must not repeat itself: " + r.out.raw(),
+      "there is no notice to send on a departure: " + r.out.raw(),
     );
+    // ONE call, not a stream: the redial must not run the caller's hook all over again.
+    assertEquals(left.length, 1, "called once for one departure: " + r.out.raw());
 
     // GRACEFUL UNMOUNT, which the route sees as the code it is documented to send.
     await r.ch.unmount("player unmounted by the test");
@@ -294,7 +291,7 @@ Deno.test("channel: a CLEAN close is the last browser leaving — it dials back 
  * which is not the same as NO.
  */
 Deno.test("channel: `watching` is a page's word, then loomd's — and unknown until one of them speaks", async () => {
-  const r = await rig(false);
+  const r = await rig();
   try {
     assertEquals(
       r.ch.watching(),
@@ -326,16 +323,17 @@ Deno.test("channel: `watching` is a page's word, then loomd's — and unknown un
 });
 
 /**
- * THE OPT-IN IS THE CALLER'S, AND THE RECONNECT IS NOT: an app that did not ask is never woken, and its
- * channel comes back anyway.
+ * THE CALL IS THE CALLER'S TO PASS, AND THE RECONNECT IS NOT: a channel whose caller passes no
+ * `notifyWhenIdle` at all comes back anyway, and a departure pushes NOTHING at the agent either way.
  *
- * loomd's panel shows ONE app at a time, so every tab switch closes an app's socket; three notifications
+ * loomd's panel shows ONE app at a time, so every tab switch closes an app's socket — three notifications
  * reached one agent in one evening because a human was reading files in one app and playing a game in
- * another, each one a turn spent to learn that somebody changed tabs. So the module reports the FACT — to
- * the log, with the caller's own hint about how to change it — and pushes nothing.
+ * another, each one a turn spent to learn that somebody changed tabs. That is why the notification itself
+ * was deleted on 2026-10-20; what is left at that moment is one CALL, and an app with no per-page state to
+ * drop simply does not pass one.
  */
-Deno.test("channel: an app that did not ASK is not woken, and the channel comes back anyway", async () => {
-  const r = await rig(false);
+Deno.test("channel: no callback is a working channel — it dials back in, and nothing is pushed", async () => {
+  const r = await rig();
   try {
     r.fake.closePlayers(1000, "the panel switched to another app");
     // The redial AND the channel being live on it -- see `rig` for why those are one condition:
@@ -348,16 +346,12 @@ Deno.test("channel: an app that did not ASK is not woken, and the channel comes 
     assertEquals(
       await happensWithin(() => r.out.notes().length > 0, 400),
       false,
-      "a closed tab must not wake an agent that did not ask: " + r.out.raw(),
+      "a closed tab must not wake an agent: " + r.out.raw(),
     );
     const log = await r.log();
     assert(
-      log.includes("nobody is looking (the panel switched to another app)"),
+      log.includes("the last page left (the panel switched to another app)"),
       "the fact is still REPORTED, with loomd's reason, where a human looks: " + log,
-    );
-    assert(
-      log.includes("THE HINT, in the caller's own terms."),
-      "and how to change it is the CALLER's sentence, not the module's: " + log,
     );
   } finally {
     await r.stop();
@@ -365,7 +359,7 @@ Deno.test("channel: an app that did not ASK is not woken, and the channel comes 
 });
 
 /**
- * ANYTHING BUT 1000 IS loomd GOING AWAY: the bounded ladder, and then `app/closed` — never `app/idle`.
+ * ANYTHING BUT 1000 IS loomd GOING AWAY: the bounded ladder, and then `app/closed`.
  *
  * The ladder is THREE attempts at 250/500/1000ms and then it stops trying, because a process reconnecting
  * to a loomd that is gone is precisely the thing that must not outlive interest in the app. The agent is
@@ -376,7 +370,7 @@ Deno.test("channel: an app that did not ASK is not woken, and the channel comes 
  * words for a failed handshake name it.
  */
 Deno.test("channel: an ABNORMAL close climbs the bounded ladder, then announces app/closed", async () => {
-  const r = await rig(false);
+  const r = await rig();
   try {
     r.fake.up = false;
     const t0 = Date.now();
@@ -391,7 +385,11 @@ Deno.test("channel: an ABNORMAL close climbs the bounded ladder, then announces 
 
     const n = r.out.notes()[0];
     const params = n.params as Record<string, unknown>;
-    assertEquals(n.method, NOTIFY_CLOSED, "the channel is really gone, so this is not app/idle");
+    assertEquals(
+      n.method,
+      NOTIFY_CLOSED,
+      "the channel is really gone, so this is not a departure notice",
+    );
     assertEquals(params.app, APP);
     assertEquals(params.by, "channel", "one shape for every app/closed: who ended it");
     assertEquals(
@@ -433,7 +431,7 @@ Deno.test("channel: an ABNORMAL close climbs the bounded ladder, then announces 
  * second abnormal close announced app/closed at once, without dialling at all.
  */
 Deno.test("channel: a second outage gets the whole ladder, not what the first one left over", async () => {
-  const r = await rig(false);
+  const r = await rig();
   try {
     await until("the first player socket", () => r.fake.players.length === 1, () => r.out.raw());
     // Outage one: refused twice, then loomd is back for the third dial.
@@ -470,7 +468,7 @@ Deno.test("channel: a second outage gets the whole ladder, not what the first on
 
 /** `connect()` IS SAFE TO CALL TWICE, as its contract says: a second call on a live channel dials nothing. */
 Deno.test("channel: connect() on an open channel does not open a second player socket", async () => {
-  const r = await rig(false);
+  const r = await rig();
   try {
     await until(
       "the first player socket",
@@ -495,7 +493,7 @@ Deno.test("channel: connect() on an open channel does not open a second player s
  * sending opts.title instead of the remembered one. Fails at the second registration.
  */
 Deno.test("channel: a title given once is sent on every later registration, until another replaces it", async () => {
-  const r = await rig(false);
+  const r = await rig();
   try {
     await r.ch.register({ title: "Budget" });
     await r.ch.register();
@@ -523,7 +521,7 @@ Deno.test("channel: a title given once is sent on every later registration, unti
 Deno.test("channel: close() notifies WHY first, says goodbye to the page, unregisters, then exits", async () => {
   const exits: { code: number; notes: number; unregistered: number }[] = [];
   let r: Rig | undefined = undefined;
-  r = await rig(false, {
+  r = await rig(undefined, {
     exit: (code) =>
       exits.push({ code, notes: r!.out.notes().length, unregistered: r!.fake.unregistered.length }),
   });

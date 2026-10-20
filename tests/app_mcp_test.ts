@@ -251,15 +251,9 @@ interface Rig {
  * @param unwritableState  give the server a `--state` under a REGULAR FILE, so the boot `mkdir` and every
  *              write fail for a reason no retry fixes. For the claim that an app with no persistence still
  *              works: it forgets, it does not refuse to serve.
- * @param notifyWhenIdle  flip the SHIPPED example's `notifyWhenIdle` to true, i.e. make this an app that
- *              ASKS to be told when nobody is looking. The example ships `false` and that is the default,
- *              so a test that wants the notification has to say so — which is the property under test.
- *              Rewritten in the copy rather than appended: a second `export const` of one name is a
- *              duplicate declaration and the server would die at import with nothing to do with idleness.
  */
 async function rig(
   seed?: string,
-  notifyWhenIdle = false,
   unwritableState = false,
   extraArgs: string[] = [],
   rulesPatch?: (src: string) => string,
@@ -274,20 +268,6 @@ async function rig(
   // Copying rather than pointing `--rules` at the repo keeps the state file out of the tree and exercises
   // the production invocation, which passes `--dir` and `--app` and no more.
   await Deno.copyFile(EXAMPLE_RULES, dir + "/rules.ts");
-  if (notifyWhenIdle) {
-    const rules = await Deno.readTextFile(dir + "/rules.ts");
-    const asked = rules.replace(
-      "export const notifyWhenIdle = false;",
-      "export const notifyWhenIdle = true;",
-    );
-    if (asked === rules) {
-      throw new Error(
-        "the shipped example no longer declares `notifyWhenIdle = false`, so this rig cannot flip it — " +
-          "fix the rig rather than the assertion",
-      );
-    }
-    await Deno.writeTextFile(dir + "/rules.ts", asked);
-  }
   if (rulesPatch) {
     const src = await Deno.readTextFile(dir + "/rules.ts");
     const patched = rulesPatch(src);
@@ -481,12 +461,11 @@ async function rig(
 async function withRig(
   fn: (r: Rig) => Promise<void>,
   seed?: string,
-  notifyWhenIdle = false,
   unwritableState = false,
   extraArgs: string[] = [],
   rulesPatch?: (src: string) => string,
 ): Promise<void> {
-  const r = await rig(seed, notifyWhenIdle, unwritableState, extraArgs, rulesPatch);
+  const r = await rig(seed, unwritableState, extraArgs, rulesPatch);
   try {
     await fn(r);
   } finally {
@@ -734,7 +713,6 @@ Deno.test("app_mcp: a state file it cannot write is logged, never fatal", () =>
       assertEquals(r.notes(), [], "a broken disk is not the agent's problem to be woken for");
     },
     undefined,
-    false,
     true,
   ));
 
@@ -900,7 +878,6 @@ Deno.test("app_mcp: --no-reveal registers without revealing, and publish({reveal
     },
     undefined,
     false,
-    false,
     ["--no-reveal"],
   ));
 
@@ -996,142 +973,77 @@ Deno.test("app_mcp: the agent's tool call reaches the browser, and the rules fol
   }));
 
 /**
- * STEP 4: the last browser leaving is a notification — IF THE APP ASKED FOR ONE, and only a notification.
+ * THE NOTICE IS GONE, AND THIS IS WHAT STOPS IT COMING BACK BY ACCIDENT.
  *
- * Correction 3 says nothing behind an app may outlive interest in it, and this notification is how that
- * gets decided: the DECISION is the agent's, and `stopWorker` is the only teardown. What the server
- * must NOT do is decide for it by going dead, which is the shipped bug this file now pins from both
- * sides — the notification here, and the live channel in the returning-browser test below.
+ * `notifications/app/idle` was opt-in per app as `export const notifyWhenIdle = true`, and it was deleted on
+ * 2026-10-20: measured then, NO shipped app had ever turned it on — the file viewer asked for one day in
+ * 2026-09-24 and Xiaohu killed it with "or the fileview still notifies the agent when no-one is viewing? If
+ * so, why do we want the file viewer to notify?" A flag with no user is exactly what comes back in a copied
+ * app or in an "obviously the viewer wants this" edit, and this test is what makes that edit fail.
  *
- * The method is `app/idle`, not `app/closed`: the agent is told what is true. It is rendered to a model as
- * text (`loom/session.ts`), so "closed" would be a lie that costs a working app.
- *
- * **THE OPT-IN IS THE THIRD ARGUMENT TO `withRig`** (2026-09-24, Xiaohu: "the mcp can decide whether or not
- * notification is needed for each loom app"). This test is the YES case and the test below it is the NO case,
- * which is the one the shipped examples are in. And the notice now carries loomd's own words for WHY — here
- * the route says a panel switch, because that is the one cause anything can honestly name.
+ * MUTANTS: declare the flag in any rules module, or give the viewer a fresh answer of its own, and this
+ * fails naming it.
  */
-Deno.test("app_mcp: an app that ASKS is told when the last browser leaves, and told why", () =>
-  withRig(
-    async (r) => {
-      r.route.closeReason = "the panel switched to another app";
-      const b = await r.browser();
-      b.send("hello");
-      await b.waitFor("state");
-      await b.close();
-
-      await until("the idle notification", () => r.notes().length > 0, () => r.out.join("\n"));
-      const n = r.notes()[0];
-      assertEquals(n.method, "notifications/app/idle");
-      assertEquals(n.params.app, APP);
-      assertEquals(n.params.browsers, 0);
-      assertEquals(n.params.live, true, "nobody is watching; the channel is still up");
-      assert(
-        String(n.params.text).includes('stopWorker("' + APP + '")'),
-        "the agent must be told the verb that stops it: " + n.params.text,
-      );
-      assert(
-        /STILL UP/.test(String(n.params.text)),
-        "and that stopping is a CHOICE, not a cleanup after a death: " + n.params.text,
-      );
-      // WHY, in loomd's words and nowhere invented: the close reason travels into the notification, in the
-      // params AND in the text a model reads.
-      assertEquals(n.params.reason, "the panel switched to another app");
-      assert(
-        String(n.params.text).includes("the panel switched to another app"),
-        "the reason must reach the model, not just the params: " + n.params.text,
-      );
-      assert(
-        /no viewers left/.test(String(n.params.text)),
-        "and the text must stay honest about what a close CANNOT say: " + n.params.text,
-      );
-
-      // ONE notification, not a stream of them: the reconnect below must not re-announce itself.
-      await new Promise((res) => setTimeout(res, 300));
-      assertEquals(r.notes().length, 1, "it must not repeat itself: " + JSON.stringify(r.notes()));
-      const st = await r.state();
-      assertEquals(st.live, true, "the channel is still there for the browser that comes back");
-      assertEquals(st.notifyWhenIdle, true, "and the state tool says which way this app asked");
-      assertEquals(st.state, { count: 0, limit: 10, raises: 0 });
-      // THE THIRD ARGUMENT IS THE SUBJECT: without it the example ships `notifyWhenIdle = false` and every
-      // assertion above this line is about a notification that is never sent.
-    },
-    undefined,
-    true,
-  ));
-
-/**
- * NO SHIPPED APP ASKS — checked in the declarations themselves, because that is where an app says it.
- *
- * The file viewer asked for one day (2026-09-24), on the argument that a viewer's cost IS a held process.
- * Xiaohu: "or the fileview still notifies the agent when no-one is viewing? If so, why do we want the file
- * viewer to notify?" It now says no like the other two, so the mechanism ships with no user at all — and a
- * flag with no user is exactly the kind of thing that comes back by accident, in a copied app or in an
- * "obviously the viewer wants this" edit. This test is what makes that edit fail.
- *
- * THE MECHANISM IS STILL TESTED, and that is the other half of why this is a declaration check rather than
- * the deletion of the YES case: the test above drives a real app that sets the flag true and asserts it IS
- * notified (the rig flips the example's `false` to `true`), so what is pinned here is only that nobody
- * ships it on. The flag stays in the design for an app that genuinely holds something expensive — a paid
- * stream, a GPU job.
- *
- * MUTANTS: flip any one of the three declarations and this fails, naming which app went back to asking.
- */
-Deno.test("app_mcp: notifyWhenIdle is a mechanism with NO shipped user — all four apps say no", async () => {
+Deno.test("app_mcp: the departure notice is GONE — no app declares it, and the module exports nothing for it", async () => {
   const lib = (rel: string) => fromFileUrl(new URL("../loom/library/" + rel, import.meta.url));
   for (
     const rel of [
       "building-a-loom-app/example/rules.ts",
       "building-a-loom-app/example-ttt/rules.ts",
+      "task-board/rules.ts",
     ]
   ) {
     const src = await Deno.readTextFile(lib(rel));
-    assertStringIncludes(
-      src,
-      "export const notifyWhenIdle = false;",
-      rel + " must declare the opt-in OFF, out loud: it is what a generated app is copied from",
-    );
     assert(
-      !/notifyWhenIdle\s*=\s*true/.test(src),
-      rel + " asks to be told when nobody is looking, and no shipped app may",
+      !/notifyWhenIdle/.test(src),
+      rel +
+        " still declares the deleted flag: the notice it asked for is gone, and a copied app must not " +
+        "bring it back",
     );
   }
-  // THE VIEWER HAS NO RULES MODULE — that server IS the app — so its answer is a constant in its source.
+  // THE VIEWER HAS NO RULES MODULE — that server IS the app — so its half was a constant in its source,
+  // and it is DELIBERATELY NOT TOUCHED here: what its function does at that moment is a backstop for a
+  // refusal that is still in the code, and the card that redesigns the refusal is the one that deletes it.
   const viewer = await Deno.readTextFile(lib("file-viewer/viewer_mcp.ts"));
+  // THE VIEWER'S CALL IS STILL HANDED OVER, and its answer is still the same no: the parameter keeps its
+  // name and its call until the card that redesigns the refusal deletes it — see ChannelInit. A BACKSTOP
+  // is not deleted because its trigger got rare, and this one would refuse the agent's `show` for ever if
+  // a page died without saying `gone`.
   assertStringIncludes(
     viewer,
     "const NOTIFY_WHEN_IDLE = false;",
-    "the file viewer must declare its answer, and the answer must be no",
+    "the viewer's answer is unchanged, out loud",
   );
-  assert(
-    !viewer.includes("notifications/app/idle"),
-    "an app that does not ask must not carry the notice's wording either: an unsent notification is a " +
-      "recommendation waiting to be re-enabled",
-  );
-  // THE VIEWER passes a FUNCTION (it uses the call as its "the last page left" hook, which clears a stale
-  // "the page is dirty"), and the function must still answer the same constant no.
   assertStringIncludes(
     viewer,
-    "return NOTIFY_WHEN_IDLE;",
-    "the viewer's idle hook must answer the constant",
+    "notifyWhenIdle: () => {",
+    "and the call that carries it is untouched",
   );
+  // AND THE PROTOCOL OWNS NOTHING FOR IT ANY MORE: no method name, no wording, no export.
+  const chan = await import("../loom/library/building-a-loom-app/channel.ts");
+  assert(!("NOTIFY_IDLE" in chan), "channel.ts must not export the deleted notice");
+  assert(!("idleText" in chan), "nor the wording that notice carried");
+  assert(typeof chan.channel === "function", "and it still builds a channel");
 });
 
 /**
- * THE OPT-OUT, WHICH IS THE DEFAULT AND THE WHOLE POINT: the app as SHIPPED is never told, and its owner
- * never spends a turn on a human changing tabs.
+ * NO NOTICE ON A DEPARTURE, AND THE RECONNECT IS NOT OPTIONAL: the app is never told, and its owner never
+ * spends a turn on a human changing tabs.
  *
- * **This is the defect that replaced the debounce.** loomd's panel shows ONE app at a time, so switching
- * tabs closes the previous app's socket — and every close woke the owning agent. Three of them reached one
- * agent in one evening (a human reading files in the viewer while a sub-agent played a board in another tab),
- * each one a turn spent to learn that somebody changed tabs. Xiaohu, 2026-09-24: "the mcp can decide whether
- * or not notification is needed for each loom app. I think this is a better design than my debounce
- * suggestion." So: `notifyWhenIdle` in an app's rules, absent means no, and a timer is not needed at all.
+ * **This is the defect that replaced the debounce, and then the notice itself.** loomd's panel shows ONE app
+ * at a time, so switching tabs closes the previous app's socket — and every close woke the owning agent.
+ * Three of them reached one agent in one evening (a human reading files in the viewer while a sub-agent
+ * played a board in another tab), each one a turn spent to learn that somebody changed tabs. Xiaohu,
+ * 2026-09-24: "the mcp can decide whether or not notification is needed for each loom app. I think this is a
+ * better design than my debounce suggestion." The opt-in that answered that was deleted outright on
+ * 2026-10-20, once it was measured that NO shipped app had ever turned it on: a departure now produces one
+ * call into the app (the parameter called `notifyWhenIdle`, whose answer nothing reads) and one line in its
+ * log, and nothing reaches a model.
  *
  * WHAT MUST STILL HAPPEN, because "do not tell my agent" is not "go away": the channel dials straight back
- * in, the state survives, and a returning browser finds a live app. Silence is about the NOTIFICATION only.
+ * in, the state survives, and a returning browser finds a live app.
  */
-Deno.test("app_mcp: an app that does NOT ask is never told, and its channel comes back anyway", () =>
+Deno.test("app_mcp: a closed tab is never announced, and the channel comes back anyway", () =>
   withRig(async (r) => {
     const b = await r.browser();
     b.send("hello");
@@ -1168,7 +1080,6 @@ Deno.test("app_mcp: an app that does NOT ask is never told, and its channel come
     );
     const st = await r.state();
     assertEquals(st.live, true, "the channel is up, which is the half that is NOT opt-in");
-    assertEquals(st.notifyWhenIdle, false, "and the app says so itself");
     assertEquals(st.state, { count: 3, limit: 10, raises: 0 }, "with the state it held all along");
     // AND A RETURNING PAGE STILL WORKS: told nothing, lost nothing.
     const second = await r.browser();
@@ -1446,7 +1357,6 @@ Deno.test("app_mcp: a rule that returns `close` ends the app — notified, unreg
     },
     undefined,
     false,
-    false,
     [],
     QUITTING,
   ));
@@ -1466,7 +1376,6 @@ Deno.test("app_mcp: `close` from rules.action is by the agent, and its send is a
       assertEquals(r.route.unregistered, [APP]);
     },
     undefined,
-    false,
     false,
     [],
     QUITTING,
