@@ -503,3 +503,36 @@ Load average when the gate started: **3.73 13.94 24.65** (09:43, up 54 days).
 
 No file under `loom/client/` and no `.ts` file anywhere was changed, so loom-hq's
 `relay_assets_test.ts` is unaffected by this branch and no bundle rebuild is owed.
+
+## Rows 4, 7 and 9 - branch `rows-47`, 2026-10-20
+
+ONE COMMIT PER ROW: `e2dff75` (row 7), `8d664ab` (row 9), `8f32ab1` (row 4). Each row's section in this
+document landed with that row's commit; the fourth commit is the rebuilt artifact below plus this record.
+
+`deno task check`, **run 1** (no 139, so nothing was re-run, no timeout raised and no parallelism lowered):
+
+    Checked 568 files                                     (deno fmt --check)
+    Checked 469 files                                     (deno lint)
+    typecheck: 449 files as entry points, 2 excluded by name (loom/library/browser-for-online-tasks/
+               chrome.ts, .../safari.ts), 4 dirs skipped by deno.json's exclude
+    FAILED | 2242 passed (8 steps) | 1 failed | 7 ignored (6m15s)      (deno test -A --parallel)
+
+Load average when that run started: **78.79 59.82 31.08** (12:40, up 54 days).
+
+*** THE ONE FAILURE WAS A BUILD, AND IT WAS THE RIGHT TEST TO FAIL: `tests/loomd_page_assets_test.ts`
+("the committed artifact is the bytes the sources make") - `loomd/page_assets.json` had to be rebuilt with
+`deno run -A tools/page_build.ts`, which moved 4 lines (the session page's dev and release hash+text). AND
+IT WAS OWED BY ROW 7, NOT BY ROW 4: the 96 COMMENT lines this pass changed under `client/` moved NOTHING in
+the artifact - both bundles are minified, so a comment is already gone and the hashes are content hashes -
+while `sayLeaving`'s changed body moved the session bundle. Measured by rebuilding and reading the diff. ***
+
+`deno task check`, **run 2**, on the tree with that artifact rebuilt:
+
+    ok | 2245 passed (8 steps) | 0 failed | 5 ignored (4m22s)      (deno test -A --parallel)
+
+*** AND BOTH ROWS OWE loom-hq THE SAME REBUILD. The brief that asked for this pass said only row 4 moves
+`client/`, and that the card was wrong to say both do; THE CARD IS RIGHT - row 7's chain starts at
+`client/conversation.js` (`sayLeaving` and its one call site) - so `apps/loom-relay/tests/relay_assets_test.ts`
+is red until `cd apps/loom-relay && deno task build` is run and committed THERE. That test was NOT RUN here:
+`/Users/xxie/Workspace/loom-hq` does not exist on this machine (checked, not assumed), so whether its mapping
+hashes sources or output - and so whether row 4's prose ALONE reds it - is unmeasured, and said so. ***
