@@ -12,6 +12,7 @@
     "typecheck": "deno run -A tools/check_tree.ts",
     "paths:prose": "deno run -A tools/prose_paths.ts",
     "census:repl-payloads": "deno run -A tools/repl_payload_census.ts",
+    "census:state-lines": "deno run -A tools/state_lines.ts",
     "disk": "deno run -A tools/disk_gate.ts",
     "audit:lists": "deno run -A tools/list_audit.ts",
     "traces:segments": "deno run -A tools/trace_segments.ts",
