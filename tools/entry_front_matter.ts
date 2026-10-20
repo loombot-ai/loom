@@ -5,6 +5,8 @@
 //   deno run -A tools/entry_front_matter.ts              every entry file in the roots a run reads
 //   deno run -A tools/entry_front_matter.ts --fix [...]  quote the value that broke the block, when that is
 //                                                        the cause, and verify before writing
+// Every finding says WHICH root read it and whether it is under `_removed/` - a retired entry is skipped by the
+// library listing and read by `search` and by this guard, so it can still refuse a push of another repo.
 //
 // WHY IT EXISTS: a `description` holding a bare `: ` is not YAML, so `deno fmt` INDENTS the keys under that
 // description and the front-matter reader — answering through its salvage path, which skips indented lines —
@@ -12,6 +14,7 @@
 // written and GREEN after, so the one red reading a writer could have seen is gone by the time a commit
 // carries the file; the hook therefore runs THIS BEFORE it applies fmt, and refuses. Nothing else in the tree
 // notices: measured 2026-10-19, card `t20261019-121452-8e5a`.
+import { resolve } from "@std/path";
 import { parse } from "@std/yaml";
 import { frontMatter } from "../loom/front_matter.ts";
 import {
@@ -23,11 +26,27 @@ import {
   userLibrary,
 } from "../loom/library.ts";
 
-const BLOCK = /^---\r?\n([\s\S]*?)\r?\n---/;
+/**
+ * THE BLOCK AND ITS TWO DELIMITERS, as three captured groups, so a repair can put the file back together
+ * AROUND the block. It captured the block ALONE until this change, and `--fix` rebuilt the whole file from
+ * lines - which would have quoted a `description:` line inside a fenced example in a BODY as soon as the
+ * field name below was captured again (the test beside this file asserts the body comes back byte for
+ * byte, and that assertion is what this shape exists for).
+ */
+const BLOCK = /^(---\r?\n)([\s\S]*?)(\r?\n---)/;
 // THE FIELDS ARE READ FROM THE READER, NOT COPIED: FRONT_MATTER_FIELDS is what `loom/library.ts` requires,
 // and a second copy here is a second decision about the same thing - the audit in tools/list_audit.ts says
 // so, and it caught exactly this the night the guard landed.
-const KEY = new RegExp("^([ \\t]*)(?:" + FRONT_MATTER_FIELDS.join("|") + ")[ \\t]*:(.*)$");
+// THE FIELD NAME IS A CAPTURE GROUP, and that is a BUG FIX rather than a style (card t20261020-035139-91f8).
+// Commit 57652d4 replaced the literal alternation with `FRONT_MATTER_FIELDS.join("|")` to kill a list_audit
+// duplicate of the field list, and wrote the group as `(?:` - while the loop below still destructured THREE
+// groups out of the match. So `key` was the VALUE and `rest` was `undefined`: `key === "description"` was
+// never true, `--fix` refused EVERY file it was handed ("the fault is not a `description` value"), and an
+// already-`deno fmt`'d key (`  as_of:`) would have thrown on `rest.trim()`. Measured 2026-10-20: `deno run
+// -A tools/entry_front_matter.ts --fix <file>` printed that refusal and left the file BYTE-IDENTICAL, while
+// this file's own header, its `fix()` below, the pre-commit hook's refusal text and
+// `tests/library_front_matter_guard_test.ts` all said the value would be quoted for you.
+const KEY = new RegExp("^([ \\t]*)(" + FRONT_MATTER_FIELDS.join("|") + ")[ \\t]*:(.*)$");
 
 /** The reader's own answer, for the fix's before/after check: the same reader every caller shares. */
 function fieldsOf(body: string): Record<string, string> {
@@ -42,9 +61,9 @@ function fieldsOf(body: string): Record<string, string> {
  * salvage reader read them. An unquoted colon is the only cause it repairs; anything else it reports.
  */
 function fix(path: string, body: string): { fixed: string } | { refuse: string } {
-  const opening = body.indexOf("\n");
-  const block = body.match(BLOCK)?.[1];
-  if (opening < 0 || block === undefined) return { refuse: "it has no `---` block to repair" };
+  const span = BLOCK.exec(body);
+  if (span === null) return { refuse: "it has no `---` block to repair" };
+  const block = span[2];
   let parses = true;
   try {
     parse(block, { schema: "core" });
@@ -54,7 +73,8 @@ function fix(path: string, body: string): { fixed: string } | { refuse: string }
   if (parses) return { refuse: "its block parses as YAML, so there is nothing here to quote" };
 
   const before = fieldsOf(body);
-  const lines = body.split("\n");
+  // THE BLOCK'S LINES ONLY: a repair that rewrites a body is a worse tool than no repair (see BLOCK above).
+  const lines = block.split("\n");
   const out: string[] = [];
   let quoted = false;
   for (const line of lines) {
@@ -82,8 +102,10 @@ function fix(path: string, body: string): { fixed: string } | { refuse: string }
     return { refuse: "the fault is not a `description` value, so there is nothing to quote" };
   }
 
-  const fixed = out.join("\n");
-  const fixedBlock = fixed.match(BLOCK)?.[1];
+  // THE FILE PUT BACK TOGETHER AROUND THE BLOCK, not rebuilt from lines: the bytes before the opening `---`
+  // and from the closing one to EOF come back exactly as they were.
+  const fixed = span[1] + out.join("\n") + span[3] + body.slice(span[0].length);
+  const fixedBlock = BLOCK.exec(fixed)?.[2];
   let ok = fixedBlock !== undefined;
   if (ok) {
     try {
@@ -111,6 +133,43 @@ function fix(path: string, body: string): { fixed: string } | { refuse: string }
 
 /** The roots a run on THIS machine reads: the tree that ships with the code, then the personal library. */
 const roots = libraryRoots(BUILTIN_DIR, userLibrary(undefined));
+
+/**
+ * WHICH ROOT A FINDING WAS READ IN, AND WHETHER IT IS RETIRED - the two things the line a writer sees has to
+ * carry, and neither is readable from an absolute path alone.
+ *
+ * WHY `_removed/` EARNS A LINE (card t20261020-035139-91f8): this guard reads BOTH roots, so an entry that is
+ * OUT OF CIRCULATION can still refuse a push - measured 2026-10-20, when a retired entry's bare `Was: ` in
+ * `~/.loom/library/_removed/relay-phone-scroll-jump/MEMORY.md` refused a push of `loom-hq`, a repo that does
+ * not contain the file. `_removed/` is skipped by the library LISTING and read by `search` and by this guard,
+ * which is exactly the shape that hides: the one problem among 490 files was the one no listing shows.
+ */
+function where(path: string): string {
+  const at = roots.findIndex((r) => inRoot(r, path));
+  if (at < 0) return "no library root reads it";
+  const root = roots[at] === BUILTIN_DIR.replace(/\/+$/, "")
+    ? "the system library"
+    : "the personal library";
+  const retired = inRoot(roots[at], path, "_removed");
+  return root +
+    (retired
+      ? ", under `_removed/` - a RETIRED entry, which `search` and this guard still read and which can" +
+        " therefore still refuse a push"
+      : "");
+}
+
+/**
+ * Is `path` the root itself or inside it, and - when `segment` is given - under a directory of that name?
+ *
+ * RESOLVED, because the two callers arrive with different spellings: a scan hands an absolute join and the
+ * pre-commit hook hands the repo-relative path git staged.
+ */
+function inRoot(root: string, path: string, segment?: string): boolean {
+  const full = resolve(path);
+  if (full !== root && !full.startsWith(root + "/")) return false;
+  if (segment === undefined) return true;
+  return full.slice(root.length + 1).split("/").includes(segment);
+}
 
 const argv = [...Deno.args];
 const fixMode = argv.includes("--fix");
@@ -162,7 +221,7 @@ for (const f of findings) {
 }
 
 for (const f of remaining) {
-  console.log("problem: " + f.path);
+  console.log("problem: " + f.path + " [" + where(f.path) + "]");
   for (const p of f.problems) console.log("    " + p);
 }
 if (remaining.length > 0) {
