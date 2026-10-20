@@ -195,7 +195,7 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
         "folder levels below each `in` root to descend: 0 = the root's own files, 1 = its immediate subfolders too; default all. `search({ in: <entry folder>, depth: 1 })` lists an entry and the entries directly under it",
       ),
       limit: z.number().optional().describe(
-        "the most ROWS returned. WITH a pattern — a search — there is NO default cap. The time budget (`budgetMs`) can still stop it, which is what `stopped` reports. WITHOUT a pattern you are LISTING, and a listing returns 50 unless you say otherwise. Either way `truncated` says when something was cut.",
+        "the most ROWS returned. WITH a pattern — a search — there is NO default cap: the rows are `result.files`, and you cut them yourself, `result.files.slice(0, 50)`. The time budget (`budgetMs`) can still stop it, which is what `stopped` reports. WITHOUT a pattern you are LISTING, and a listing returns 50 unless you say otherwise. Either way `truncated` says when something was cut.",
       ),
       context: z.number().optional().describe(
         "lines either side of each hit (default 0). The neighbours come back as FURTHER hits in line order, so a hit with its context is the block `read` prints for those lines",
