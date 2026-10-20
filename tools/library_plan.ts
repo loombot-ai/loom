@@ -34,7 +34,7 @@
 
 import { ENTRY_FILES } from "../loom/entry_files.ts";
 import { inventory, SOURCE_EXT } from "./library_inventory.ts";
-import { compare, parseManifest, readTree } from "./library_tree.ts";
+import { compare, defaultBaseline, parseManifest, readTree } from "./library_tree.ts";
 
 // one declaration of "what a source file is": library_inventory.ts's set, read by both tools
 const EXT = SOURCE_EXT;
@@ -1102,7 +1102,10 @@ if (import.meta.main) {
     await Deno.mkdir(dir, { recursive: true });
     await Deno.writeTextFile(dir + "/SKILL.md", b.skill);
     for (const m of b.members) await Deno.rename(library + "/" + m.name, dir + "/" + m.name);
-    const baseline = flag("--baseline", "docs/library-tree.tsv");
+    // One default, in library_tree.ts: the snapshot of THIS library, taken in the same breath as the
+    // move. `--apply` reads it before the rename and the same tree after, so a stale one shows up as
+    // the move it did not see rather than as a loss.
+    const baseline = flag("--baseline", defaultBaseline(library));
     const before = parseManifest(await Deno.readTextFile(baseline), library, 0);
     const after = await readTree(library);
     const v = compare(before, after);

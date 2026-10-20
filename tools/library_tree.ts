@@ -13,6 +13,24 @@
  * 368 is the count of ENTRY FOLDERS that are not categories, so the category folder a batch creates is
  * reported beside the number rather than inside it.
  *
+ * WHERE THE BASELINE LIVES, and why it is not committed: BESIDE THE LIBRARY IT DESCRIBES - a snapshot
+ * of the personal library cannot live in this repo, because that library is not in git, is written by
+ * every agent on the machine, and moves WHILE a batch is in flight. Measured 2026-10-18: a sibling wrote
+ * `loom-trace-segments` at 17:38 and the run that started at 17:40 read `before 369, now 370`. A
+ * committed baseline is stale within minutes, and `verify` against one is red for a reason that is not a
+ * loss - so the snapshot is taken IN THE SAME BREATH as the move, and `--apply` reads the same default
+ * (`--baseline`, default `<the library's parent>/library-tree.tsv`; for the default library, that is
+ * `~/.loom/library-tree.tsv`).
+ *
+ * WHAT A LOST NAME MEANS: MISSING / TWICE / LOST FILE / CHANGED name an entry the baseline had that the
+ * tree no longer has, has twice, or has with different bytes. This tool cannot tell a deliberate
+ * deletion from a loss, so it NAMES it and a human judges. The last committed baseline (2026-10-18) was
+ * missing two names: `compiled-door-cannot-run-the-shipped-apps`, deleted on purpose on 2026-10-19 (card
+ * cba7, its subject was fixed), and `deno-task-fast-is-the-inner-loop`, which left no trace in either
+ * repo or on the board - the shape this check exists to put in front of someone. NOTHING IN THE REPO RUNS
+ * IT, on purpose: it is not in `deno task check`, not in the hooks and not in CI. `deno task library:tree`
+ * is a hand-run door for a move (tools/AGENT.md lists it as one).
+ *
  * WHY IT CATCHES A HALF MOVE: a leftover `MEMORY.md` still makes the old folder an entry, so the name
  * appears twice — 369 — and `verify` names both paths. A second move of the same entry leaves the first
  * category's folder without its member, which `verify` reports as MISSING at that path.
@@ -68,6 +86,18 @@ async function holdsEntry(dir: string): Promise<string[]> {
     } catch { /* not this one */ }
   }
   return found;
+}
+
+/**
+ * The baseline's home: BESIDE THE LIBRARY IT DESCRIBES, following `--library` - a COPY is a legitimate
+ * subject (the loomd batch was rehearsed on one, with `--baseline <copy>.tsv`). So the rule is one
+ * line: the snapshot of a library is its sibling, `<the library's parent>/library-tree.tsv`; for the
+ * default library that is `~/.loom/library-tree.tsv`. Nothing a run does by default lands in a
+ * checkout.
+ */
+export function defaultBaseline(library: string): string {
+  const dir = library.replace(/\/+$/, "").replace(/\/[^/]*$/, "");
+  return (dir || ".") + "/library-tree.tsv";
 }
 
 export async function readTree(library: string): Promise<Tree> {
@@ -153,17 +183,21 @@ export function compare(before: Tree, after: Tree): Verdict {
       lines.push("UNEXPECTED " + e.name + " at " + e.dir + " — an entry the baseline never had");
     }
   }
-  lines.unshift(
+  const head = [
     "entries (not counting the category folders): before " + before.total + ", now " + after.total +
-      (before.total === after.total ? "  — the number holds" : "  — THE NUMBER MOVED"),
+    (before.total === after.total ? "  — the number holds" : "  — THE NUMBER MOVED"),
     "root listing lines: before " + before.rootListing + ", now " + after.rootListing +
-      "  (a category takes one line where its members took " +
-      (before.rootListing - after.rootListing - after.categories.length +
-        before.categories.length) +
-      ")",
+    "  (a category takes one line where its members took " +
+    (before.rootListing - after.rootListing - after.categories.length +
+      before.categories.length) +
+    ")",
     "categories: " +
-      (after.categories.map((c) => c.name + " (" + c.members + " members)").join(", ") || "none"),
-  );
+    (after.categories.map((c) => c.name + " (" + c.members + " members)").join(", ") || "none"),
+  ];
+  // HOW OLD THE BASELINE IS COMES FIRST, when the snapshot carries its own date: that is the question a
+  // reader of a red actually has, and the answer decides whether the red is a loss or the library moving.
+  if (before.as_of) head.unshift("baseline taken " + before.as_of);
+  lines.unshift(...head);
   if (movedFromTo.length) {
     lines.push(
       "moved      " + movedFromTo.length + " entries: " + movedFromTo.slice(0, 4).join(", ") +
@@ -171,7 +205,7 @@ export function compare(before: Tree, after: Tree): Verdict {
     );
   }
   if (lost.length) lines.push("LOST: " + lost.join(", "));
-  if (ok && lines.length === 3) {
+  if (ok && lines.length === head.length) {
     lines.push("every entry exists exactly once, with every file unchanged");
   }
   return { ok, lines };
@@ -185,10 +219,13 @@ export function compare(before: Tree, after: Tree): Verdict {
  * ate the `*` in `loom/markdown/*`, which is why the bytes are handed over as .txt.)
  */
 export function manifest(tree: Tree): string {
-  // The header carries the two numbers the entries alone cannot reproduce — the root listing (one line
-  // per entry FILE, so a folder with a SKILL.md AND a MEMORY.md takes two) and the library path — so
+  // The header carries the numbers the entries alone cannot reproduce — the entry count and the root
+  // listing (one line per entry FILE, so a folder with a SKILL.md AND a MEMORY.md takes two) — so
   // "before" is a reading, not whatever the tree happens to say now.
-  return "# entries=" + tree.total + " rootListing=" + tree.rootListing + "\n" + tree.entries
+  // `as_of` rides in the same header line: it is the ONE fact that makes a red readable, because a
+  // verdict against a week-old baseline is the library moving on rather than a move losing something.
+  return "# entries=" + tree.total + " rootListing=" + tree.rootListing +
+    (tree.as_of ? " as_of=" + tree.as_of : "") + "\n" + tree.entries
     .map((e) =>
       [e.name, e.dir, Object.entries(e.files).map(([rel, h]) => rel + ":" + h).sort().join(" ")]
         .join("\t")
@@ -201,11 +238,19 @@ export function parseManifest(text: string, library: string, rootListing: number
   const entries: TreeEntry[] = [];
   let total = 0;
   let listing = rootListing;
+  let asOf = "";
   for (const line of text.split("\n")) {
     if (!line.trim()) continue;
     if (line.startsWith("# ")) {
-      total = Number((line.match(/entries=(\d+)/) || [])[1] ?? 0);
-      listing = Number((line.match(/rootListing=(\d+)/) || [])[1] ?? rootListing);
+      // EVERY FIELD IS OPTIONAL AND NONE IS INVENTED: the old code read `Number(null[1] ?? 0)`, so a
+      // second comment line zeroed `total` and replaced the baseline listing count with the LIVE one -
+      // a wrong "before" that still printed as an unchanged number.
+      const e = line.match(/entries=(\d+)/);
+      const r = line.match(/rootListing=(\d+)/);
+      const a = line.match(/as_of=(\S+)/);
+      if (e) total = Number(e[1]);
+      if (r) listing = Number(r[1]);
+      if (a) asOf = a[1];
       continue;
     }
     const parts = line.split("\t");
@@ -220,7 +265,7 @@ export function parseManifest(text: string, library: string, rootListing: number
     entries.push({ name, dir, files: map });
   }
   return {
-    as_of: "",
+    as_of: asOf,
     library,
     total: total || entries.length,
     categories: [],
@@ -236,7 +281,7 @@ if (import.meta.main) {
     return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
   };
   const library = flag("--library", (Deno.env.get("HOME") ?? "") + "/.loom/library");
-  const baseline = flag("--baseline", "docs/library-tree.tsv");
+  const baseline = flag("--baseline", defaultBaseline(library));
   const tree = await readTree(library);
   if (args.includes("snapshot")) {
     await Deno.writeTextFile(baseline, manifest(tree));
@@ -248,11 +293,18 @@ if (import.meta.main) {
         "\nwritten to " + baseline,
     );
   } else {
-    const before: Tree = parseManifest(
-      await Deno.readTextFile(baseline),
-      library,
-      tree.rootListing,
-    );
+    let text: string;
+    try {
+      text = await Deno.readTextFile(baseline);
+    } catch {
+      // A MISSING BASELINE IS THE NORMAL FIRST STATE, not a crash: say what to run instead.
+      console.log(
+        "no baseline at " + baseline + " - take one first:" +
+          "\n  deno task library:tree snapshot     # " + library + " as it is now",
+      );
+      Deno.exit(1);
+    }
+    const before: Tree = parseManifest(text, library, tree.rootListing);
     const v = compare(before, tree);
     console.log(v.lines.join("\n"));
     if (!v.ok) Deno.exit(1);
