@@ -505,8 +505,9 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   `workers.<name>.stdin(text)` reaches the real pipe, which is what makes an interactive program
   usable. It is gated by `allowSh` (same capability, longer life) and therefore named in the prompt
   only where subprocesses are granted; it costs one slot of the process budget; **it keeps the run
-  alive until it exits**, exactly like a sub-agent, which measurably turned a one-second test into a
-  thirty-second one when a `cat` was left running. This IS the `CodeWorker` deleted on 2026-09-10,
+  alive only while it speaks**, exactly like a sub-agent — a run that has answered waits the quiescence
+  grace for it (two minutes, `loom/AGENT.md`) and then ends and stops it. Left unbounded, a `cat` left
+  running turned a one-second test into a thirty-second one. This IS the `CodeWorker` deleted on 2026-09-10,
   brought back for the reason it never had: `sh` covers a command that reports once, and nothing
   covered one that reports many times. What did NOT come back is `exec_file` + argv (measured: zero
   calls) and its own sandbox (it inherits, like `sh`).
