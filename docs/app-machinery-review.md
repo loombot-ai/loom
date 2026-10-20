@@ -139,13 +139,14 @@ redials unconditionally).
 
 **PRICE** ~6 lines of prose, risk 0.
 
-### 4. The app strip is called "the poll" in nineteen places and there is no poll
+### 4. The client is called "the poll" on 47 lines and there is no poll
 
 **WHERE** `client/conversation.js` (46-51, 116, 126, 171, 245, 303), `client/panel.js` (1314, 1376,
 1400), `client/pages/home.js:88`. Smallest version: delete the word, not the guards.
 
-**MEASURED** `grep -c 'poll' client/conversation.js` = 16, `client/panel.js` = 21, `home.js` = 1.
-`grep -rn setInterval client/` = **one hit, and it is a comment** (`panel.js:1405`). `refreshTabs` has
+**MEASURED** the word (and its `polled`/`polling` forms) appears on **47 lines across three files** - 18
+in `client/conversation.js`, 27 in `client/panel.js`, 2 in `client/pages/home.js` - and `grep -rn
+setInterval client/` is **one hit, and it is a comment** (`panel.js:1405`). `refreshTabs` has
 four callers and none is a clock: load (`:606`), the `{"event":"apps"}` nudge (`:833`), a socket open
 (`:1186`), and visibility/focus (`:644`). The file says so itself at `:607-625` ("THE 3-SECOND POLL IS
 GONE FROM THIS PAGE ... this page already holds a socket, and the server has been able to nudge a page
@@ -337,8 +338,17 @@ page's high-water mark (`client/conversation.js:154-187`), the first-registratio
 
 ## Gates
 
-See the commit message of `docs/app-machinery-review.md`: `deno task check` on this branch, with the
-line that names the verdict and the load average when it started, plus which run it was (the machine
-segfaults about half the time on a `tokio-runtime-worker` thread inside the deno binary - a 139 is the
-machine, not the tree). No file under `loom/client/` and nothing else was changed, so
-`relay_assets_test.ts` in loom-hq is unaffected by this branch.
+`deno task check` on this branch, **run 1** (the first attempt; no 139, so nothing was re-run, no
+timeout raised and no parallelism lowered):
+
+    pre-commit: ok - deno fmt on 1 and deno lint on 0 staged file(s)
+    Checked 567 files                                     (deno fmt --check)
+    Checked 468 files                                     (deno lint)
+    typecheck: 448 files as entry points, 2 excluded by name (loom/library/browser-for-online-tasks/
+               chrome.ts, .../safari.ts), 4 dirs skipped by deno.json's exclude
+    ok | 2241 passed (8 steps) | 0 failed | 5 ignored (3m41s)      (deno test -A --parallel)
+
+Load average when the gate started: **3.73 13.94 24.65** (09:43, up 54 days).
+
+No file under `loom/client/` and no `.ts` file anywhere was changed, so loom-hq's
+`relay_assets_test.ts` is unaffected by this branch and no bundle rebuild is owed.
