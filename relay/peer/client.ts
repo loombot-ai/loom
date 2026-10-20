@@ -180,7 +180,6 @@ export class LoomClient {
   }
 
   /** The same call, read as JSON - what the page's snapshot and its one action both want. */
-  /** The same call, read as JSON - what the page's snapshot and its one action both want. */
   async json(method: string, target: string, body?: unknown): Promise<unknown> {
     const sent = jsonBody(body);
     const answer = await this.call(
