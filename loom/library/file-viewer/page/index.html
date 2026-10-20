@@ -258,6 +258,58 @@
       -webkit-user-select: all;
       overflow-wrap: anywhere;
     }
+    /* THE TREE AND THE FILE SIT SIDE BY SIDE, under the header: #split owns that row and gives the file
+       what the tree does not take. */
+    #split {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+    }
+    /* THE TREE IS THE WORKSPACE, NOT THE FILE. It is OFF until a show draws one — nothing has rendered a
+       tree before the first file arrives — and it is a fixed column that takes a share and never grows.
+       The names it shows are the server's, so this page needs no colour beyond the theme's own. */
+    #tree {
+      display: none;
+      flex: 0 0 14rem;
+      min-width: 0;
+      overflow: auto;
+      padding: 0.4rem 0.5rem;
+      background: var(--panel);
+      border-right: 1px solid var(--line);
+      color: var(--dim2);
+      font-size: var(--fs-meta);
+    }
+    #tree.on {
+      display: block;
+    }
+    #tree ul {
+      margin: 0;
+      padding-left: 0.7rem;
+      list-style: none;
+    }
+    #tree > ul {
+      padding-left: 0;
+    }
+    /* A COLLAPSED NODE. Its children are in the DOM only once the server has answered for them, and this
+       is what keeps them out of sight until then. */
+    #tree li > ul {
+      display: none;
+    }
+    #tree li.open > ul {
+      display: block;
+    }
+    #tree li[data-dir] {
+      cursor: pointer;
+    }
+    #tree li[data-dir]:hover {
+      color: var(--fg);
+    }
+    /* A FOLDER PAST ITS BOUND, or one the server refused, is a SENTENCE where its children would be. */
+    #tree .note {
+      margin: 0.2rem 0 0.2rem 0.7rem;
+      color: var(--notice);
+      line-height: 1.35;
+    }
     main {
       flex: 1;
       min-height: 0;
@@ -484,14 +536,17 @@
       built-in PDF viewer (Firefox renders it anyway). To read it, open this page in its own tab:
       <code id="hinturl"></code>
     </div>
-    <main>
-      <div id="view" class="empty">
-        Nothing shown yet — ask loom to show you a file (it calls <code>show({path})</code>).
-      </div>
-      <div id="editor"></div>
-      <iframe id="pdf" title="the PDF"></iframe>
-      <img id="img" alt="" />
-    </main>
+    <div id="split">
+      <aside id="tree" aria-label="the workspace"></aside>
+      <main>
+        <div id="view" class="empty">
+          Nothing shown yet — ask loom to show you a file (it calls <code>show({path})</code>).
+        </div>
+        <div id="editor"></div>
+        <iframe id="pdf" title="the PDF"></iframe>
+        <img id="img" alt="" />
+      </main>
+    </div>
     <script src="app.js" type="module"></script>
   </body>
 </html>

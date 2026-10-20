@@ -499,3 +499,142 @@ async function picture(
     used: size,
   };
 }
+
+// ── the tree ─────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * HOW FAR AND HOW WIDE THE TREE OPENS, and there are TWO bounds because the answer travels over the same
+ * socket the file does: a folder holding more than `TREE_ENTRIES` is refused with a sentence rather than
+ * sent, and a folder more than `TREE_DEPTH` levels below the root cannot be opened at all.
+ *
+ * AND THE BOUND IS WHY ONE LEVEL PER CLICK IS WORTH IT. One level of one folder is small whatever the
+ * workspace holds; three levels of it is whatever the folder happens to hold, and it is a second thing to
+ * wait for on the socket the file itself is waiting on.
+ */
+export const TREE_DEPTH = 4;
+export const TREE_ENTRIES = 200;
+
+/**
+ * ONE ENTRY OF THE TREE, as a frame carries it and as the page sends it back.
+ *
+ * `path` IS THE REALPATH, AND IT IS THE ONLY THING A CLICK MAY NAME: the app compares the string it gets
+ * against the paths IT rendered (`renderedDir` below) and never resolves it into a path of its own, so a
+ * page cannot ask for a folder the agent did not put in front of it. `name` is what the human reads.
+ */
+export interface TreeNode {
+  /** The entry's own name, which is what the page draws. */
+  name: string;
+  /** The realpath — the key `renderedDir` looks up, and what the page sends back on a click. */
+  path: string;
+  /** Whether the node opens: a file is the end of the branch. */
+  dir: boolean;
+}
+
+/**
+ * ONE LEVEL OF ONE FOLDER, which is the only directory read this app does.
+ *
+ * `depth` is how far BELOW `root` the folder sits (`root` itself is 0), and it comes from the node that
+ * was rendered rather than from this call: the bound is the TREE's, not one listing's, so a folder nothing
+ * rendered has no depth to hand here — which is exactly what `renderedDir` refuses.
+ *
+ * THE POLICY IS THE WALK THIS APP ALREADY HAD (`viewer_mcp.ts` `pageAssets`): dotfiles and `node_modules`
+ * are SKIPPED — not listed, not refused, not counted. Every entry is put through `Deno.realPath` and one
+ * that resolves outside `root` is skipped with them, so a symlink is not a door out of the workspace and
+ * every path the page is given is one this app will read again without resolving anything.
+ *
+ * EVERY REFUSAL IS A SENTENCE IN TWO VOICES (`Refused`), because the two readers differ: the page prints
+ * the human's where the children would be, and the agent's is what a log line gets.
+ */
+export async function listTree(dir: string, root: string, depth: number): Promise<TreeNode[]> {
+  if (dir !== root && !dir.startsWith(root + "/")) {
+    throw new Refused(
+      "refused: " + dir + " is outside this viewer's workspace (" + root +
+        "), and the tree reads only what is inside it — nothing was read.",
+      "refused: that folder is outside this viewer's workspace, so it cannot be opened here. Nothing " +
+        "was read.",
+    );
+  }
+  if (depth > TREE_DEPTH) {
+    throw new Refused(
+      "refused: " + dir + " is " + depth + " levels below " + root + ", and this tree opens " +
+        TREE_DEPTH + ". Restart the app with --root pointing inside that folder to go deeper.",
+      "refused: this folder is " + depth + " levels deep, and the tree opens " + TREE_DEPTH +
+        ". Nothing was opened.",
+    );
+  }
+  let info: Deno.FileInfo;
+  try {
+    info = await Deno.stat(dir);
+  } catch {
+    throw new Refused(
+      "refused: no such folder: " + dir + " — nothing was read.",
+      "refused: that folder is not there any more — nothing was read.",
+    );
+  }
+  if (!info.isDirectory) {
+    throw new Refused(
+      "refused: " + dir + " is a file, and the tree opens folders — nothing was read.",
+      "refused: that is a file, not a folder — there is nothing to open.",
+    );
+  }
+  const found: TreeNode[] = [];
+  for await (const entry of Deno.readDir(dir)) {
+    if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
+    let abs: string, isDir: boolean;
+    try {
+      abs = await Deno.realPath(dir + "/" + entry.name);
+      // The REALPATH's kind, not the directory entry's: a symlink to a folder is a folder here, and a
+      // link that resolves outside the workspace was dropped by the check below either way.
+      isDir = (await Deno.stat(abs)).isDirectory;
+    } catch {
+      continue; // gone between the listing and the resolve, or a link to nothing: not a node
+    }
+    if (abs !== root && !abs.startsWith(root + "/")) continue; // a link out of the workspace
+    found.push({ name: entry.name, path: abs, dir: isDir });
+  }
+  if (found.length > TREE_ENTRIES) {
+    throw new Refused(
+      "refused: " + dir + " holds " + found.length + " entries and this tree lists at most " +
+        TREE_ENTRIES +
+        " at a time. Open that folder in your editor, or restart the app with --root " +
+        "pointing inside it.",
+      "refused: this folder holds " + found.length + " entries, and the tree lists at most " +
+        TREE_ENTRIES + " at a time — nothing was opened.",
+    );
+  }
+  // FOLDERS FIRST, then by name: the order a person reads a tree in, and one answer whatever order the
+  // filesystem lists a directory in.
+  found.sort((a, b) =>
+    a.dir === b.dir ? (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) : a.dir ? -1 : 1
+  );
+  return found;
+}
+
+/**
+ * THE SECURITY CHECK, AND IT IS ONE LOOKUP: the app opens a folder only if IT put that folder in the tree
+ * it rendered, and the page sends back the path it was GIVEN.
+ *
+ * `rendered` is the map every frame's tree was built from — path to how far below the root that folder
+ * sits — so a miss is a path this app never drew, however plausible it looks AND EVEN IF IT EXISTS ON
+ * DISK. NO STRING FROM A PAGE IS EVER RESOLVED INTO A PATH HERE. That is the whole of the rule, and the
+ * reason the tree hands a browser in an app frame no capability it did not already have: it can name only
+ * what the agent already served, and it asks for it again. (`show`'s `served` map, which a save is checked
+ * against, is this map's twin — same shape, same rule, one path owner each.)
+ *
+ * The depth comes back with the lookup because it is the caller that hands `listTree` its depth: one fact,
+ * kept in one place, so a node's depth and the bound cannot be two spellings of one rule.
+ */
+export function renderedDir(path: string, rendered: ReadonlyMap<string, number>): number {
+  const depth = rendered.get(path);
+  if (depth === undefined) {
+    throw new Refused(
+      "refused: " + (path || "(no path)") +
+        " is not a folder this viewer put in its tree, so there is nothing to read. The tree opens only " +
+        "the folders it drew for you; `show` a file and the tree that comes with it is what a click can " +
+        "name.",
+      "refused: this folder is not one the viewer showed you, so it cannot be opened here. Nothing was " +
+        "opened.",
+    );
+  }
+  return depth;
+}

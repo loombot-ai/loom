@@ -22,20 +22,30 @@
  *               asks, a conflict offers, the draft key is per-app, and a PDF never imports the bundle;
  *               text and markdown soft-wrap in the REAL code.js's editor state, code does not
  */
-import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertRejects,
+  assertStringIncludes,
+  assertThrows,
+} from "@std/assert";
 import { opened } from "./authed.ts";
 import { fromFileUrl, join } from "@std/path";
 import {
   Conflict,
   inlineImages,
   lineDelta,
+  listTree,
   readForShow,
   refusalText,
   Refused,
+  renderedDir,
   resolveInWorkspace,
   saveAtomic,
   sha256,
   toBase64,
+  TREE_DEPTH,
+  TREE_ENTRIES,
 } from "../loom/library/file-viewer/files.ts";
 import { markdownHtml } from "../loom/library/file-viewer/render.ts";
 import { VIEWER_MAX_APP_BYTES as MAX_APP_BYTES } from "../loom/library/file-viewer/viewer_mcp.ts";
@@ -284,6 +294,127 @@ Deno.test("viewer files: +/- lines is the shortest edit, as git counts it", () =
 
 // ── the budget ───────────────────────────────────────────────────────────────────────────────────────
 
+// ── the tree ─────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * THE TREE'S REFUSALS ARE FUNCTION CALLS, which is the reason it is a function in `files.ts` at all (that
+ * file's header): a path outside `ROOT`, a file where a folder was asked for, a folder past either bound,
+ * and — the one that matters — a path THE APP NEVER RENDERED.
+ */
+Deno.test("viewer files: the tree reads ONE level, skips dotfiles and node_modules, and stays in ROOT", async () => {
+  const root = await tmp(), beyond = await tmp();
+  try {
+    await Deno.mkdir(root + "/src/deep", { recursive: true });
+    await Deno.mkdir(root + "/node_modules/pkg", { recursive: true });
+    await Deno.mkdir(root + "/.git");
+    await Deno.writeTextFile(root + "/src/a.ts", "a");
+    await Deno.writeTextFile(root + "/src/deep/b.ts", "b");
+    await Deno.writeTextFile(root + "/z.txt", "z");
+    await Deno.writeTextFile(root + "/.env", "e");
+    await Deno.writeTextFile(root + "/node_modules/pkg/i.js", "i");
+    const nodes = await listTree(root, root, 0);
+    assertEquals(
+      nodes.map((n) => n.name),
+      ["src", "z.txt"],
+      "folders first, then names — and a dotfile or node_modules is not an entry at all",
+    );
+    assertEquals(nodes.map((n) => n.dir), [true, false]);
+    assertEquals(nodes[0].path, root + "/src", "a node carries the REALPATH the page sends back");
+    // ONE LEVEL: `deep` is not in the answer to the root. It is what the NEXT click reads.
+    const kids = await listTree(nodes[0].path, root, 1);
+    assertEquals(kids.map((n) => n.name), ["deep", "a.ts"], "one folder, one level, per click");
+    // A FILE where a folder was asked for, and a path outside ROOT: sentences, in both voices.
+    const notDir = await assertRejects(() => listTree(root + "/z.txt", root, 0), Refused);
+    assertStringIncludes(notDir.message, root + "/z.txt is a file");
+    assertStringIncludes(notDir.human, "that is a file, not a folder");
+    const away = await assertRejects(() => listTree("/etc", root, 0), Refused);
+    assertStringIncludes(away.message, "outside this viewer's workspace");
+    assertStringIncludes(away.human, "outside this viewer's workspace");
+    // A SYMLINK OUT OF THE WORKSPACE IS NOT A DOOR: it resolves outside, so it is not an entry at all.
+    await Deno.writeTextFile(beyond + "/secret.txt", "s");
+    await Deno.symlink(beyond, root + "/link");
+    await Deno.symlink(root + "/src", root + "/inside");
+    const linked = await listTree(root, root, 0);
+    assert(!linked.some((n) => n.name === "link"), "a link out of the workspace is not a node");
+    const ins = linked.find((n) => n.name === "inside")!;
+    assertEquals(
+      [ins.dir, ins.path],
+      [true, root + "/src"],
+      "a link inside it is a folder, by REALPATH",
+    );
+  } finally {
+    for (const d of [root, beyond]) await Deno.remove(d, { recursive: true }).catch(() => {});
+  }
+});
+
+Deno.test("viewer files: a folder past either bound is a SENTENCE, never an empty listing", async () => {
+  const root = await tmp();
+  try {
+    await Deno.mkdir(root + "/big", { recursive: true });
+    for (let i = 0; i <= TREE_ENTRIES; i++) {
+      await Deno.writeTextFile(root + "/big/f" + String(i).padStart(4, "0") + ".txt", "");
+    }
+    const big = await assertRejects(() => listTree(root + "/big", root, 1), Refused);
+    assertStringIncludes(big.message, "holds " + (TREE_ENTRIES + 1) + " entries");
+    assertStringIncludes(big.human, "at most " + TREE_ENTRIES);
+    // THE DEPTH BOUND IS THE TREE'S, NOT ONE CALL'S: the folder's depth is handed in from the node that
+    // rendered it, so a folder nothing rendered has no depth to give and cannot get past `renderedDir`.
+    await Deno.mkdir(root + "/a/b/c/d/e", { recursive: true });
+    const deep = await assertRejects(
+      () => listTree(root + "/a/b/c/d/e", root, TREE_DEPTH + 1),
+      Refused,
+    );
+    assertStringIncludes(deep.message, "is " + (TREE_DEPTH + 1) + " levels below");
+    assertStringIncludes(deep.human, "and the tree opens " + TREE_DEPTH);
+    assertEquals(
+      (await listTree(root + "/a/b/c/d/e", root, TREE_DEPTH)).length,
+      0,
+      "at the bound it reads",
+    );
+  } finally {
+    await Deno.remove(root, { recursive: true }).catch(() => {});
+  }
+});
+
+/**
+ * THE SECURITY ONE. A page may name only a folder the app ITSELF rendered, and "it exists" is not the
+ * question: the answer is a LOOKUP in the app's own map, so nothing that comes off the socket is ever
+ * resolved into a path — not `..`, not a symlink's target, not a real directory the app never drew.
+ */
+Deno.test("viewer files: a path the tree never rendered is refused, and no page string becomes a path", async () => {
+  const root = await tmp(), beyond = await tmp();
+  try {
+    await Deno.mkdir(root + "/src");
+    await Deno.mkdir(root + "/other");
+    await Deno.writeTextFile(beyond + "/secret.txt", "s");
+    const rendered = new Map([[root + "/src", 1]]);
+    assertEquals(
+      renderedDir(root + "/src", rendered),
+      1,
+      "what the app rendered opens, at its depth",
+    );
+    const paths = [
+      root + "/other",
+      root + "/src/../other",
+      "../../etc",
+      "/etc",
+      beyond,
+      root + "/src/b.ts",
+      root,
+      "",
+    ];
+    for (const path of paths) {
+      const e = assertThrows(() => renderedDir(path, rendered), Refused);
+      assertStringIncludes(e.message, "is not a folder this viewer put in its tree");
+      assertStringIncludes(e.human, "not one the viewer showed you");
+    }
+    // AND THE SAME STRING OPENS once the app itself has rendered it: the string is the app's own word for a
+    // folder it drew, and that is the whole of what makes it usable.
+    assertEquals(renderedDir(root + "/other", new Map([[root + "/other", 2]])), 2);
+  } finally {
+    for (const d of [root, beyond]) await Deno.remove(d, { recursive: true }).catch(() => {});
+  }
+});
 Deno.test("viewer budget: the page, vendored bundle included, fits MAX_APP_BYTES with half to spare", async () => {
   let total = 0, bundle = 0;
   for await (const e of Deno.readDir(LIB + "page")) {
@@ -303,7 +434,13 @@ Deno.test("viewer budget: the page, vendored bundle included, fits MAX_APP_BYTES
   // from the page's real size at runtime (`LITE_BYTES`, viewer_mcp.ts) — and 64 KiB left no room for a
   // comment at all: measured 2026-10-09, when app.js gained the markdown-link handler, the margin was 100
   // bytes.
-  assert(bundle > 500_000 && total - bundle < 80 * 1024, "page " + total + ", bundle " + bundle);
+  // 88 KiB, raised from 80 on 2026-10-20 by THIS PASS: the tree (`#tree` in index.html, `drawTree` in
+  // app.js) cost the page 5,299 bytes and the margin under the old number was 1,801 — so the bound moved
+  // with the page it measures, which is what its own history says (64 KiB left no room for a comment; it
+  // was raised on 2026-10-09 with a margin of 100 bytes). WHAT IT GUARDS IS UNCHANGED and is nowhere near:
+  // the bundle is 752,393 bytes, some 700 KiB above this line, and a VENDORED BLOB inside the page a PDF is
+  // registered in is what it would catch.
+  assert(bundle > 500_000 && total - bundle < 88 * 1024, "page " + total + ", bundle " + bundle);
   const src = await Deno.readTextFile(LIB + "page/codemirror.js");
   assertStringIncludes(src.slice(0, 300), "sh loom/library/file-viewer/vendor/build.sh");
   const lic = await Deno.readTextFile(LIB + "page/codemirror.LICENSE.txt");
@@ -1015,6 +1152,45 @@ Deno.test("viewer server: a click on a #fragment scrolls the page, and a fragmen
  * show again" is addressed to the agent, and the status line it lands on is read by the person who
  * clicked — who cannot run `ls`. The agent's own sentence is unchanged, and this pins BOTH.
  */
+Deno.test("viewer server: the tree arrives with show, and an expand reads ONE level of only what it drew", async () => {
+  await withViewer(async (r) => {
+    await Deno.mkdir(r.ws + "/src/deep", { recursive: true });
+    await Deno.writeTextFile(r.ws + "/src/a.ts", "let a = 1;\n");
+    await Deno.writeTextFile(r.ws + "/src/deep/b.ts", "let b = 2;\n");
+    await Deno.writeTextFile(r.ws + "/top.md", "# t\n");
+    const page = await r.page();
+    await r.call({ path: "src/a.ts" });
+    const d = await page.next("show");
+    // THE TREE ARRIVES WITH THE FILE'S ANSWER: one level of the workspace, every folder a COLLAPSED node.
+    assertEquals(
+      d.tree.nodes.map((n: Frame) => [n.name, n.dir]),
+      [["src", true], ["top.md", false]],
+      JSON.stringify(d.tree),
+    );
+    const src = d.tree.nodes[0];
+    assertEquals(src.path, r.ws + "/src", "and a node carries the realpath the page sends back");
+    // A PATH THE APP NEVER RENDERED IS REFUSED — and this one EXISTS, is a directory, and is in the
+    // workspace: the check is the lookup, so nothing off the socket becomes a path.
+    page.send("expand", { id: "e0", path: r.ws + "/src/deep" });
+    const never = await page.next("children", (g) => g.id === "e0");
+    assertEquals(never.children, [], "nothing is read for a folder the tree never drew");
+    assertStringIncludes(never.note, "not one the viewer showed you");
+    // …AND THE SAME STRING OPENS once the app ITSELF has rendered it, which is the whole rule.
+    page.send("expand", { id: "e1", path: src.path });
+    const kids = await page.next("children", (g) => g.id === "e1");
+    assertEquals(
+      kids.children.map((n: Frame) => n.name),
+      ["deep", "a.ts"],
+      "ONE level, folders first",
+    );
+    assertEquals(kids.children.map((n: Frame) => n.dir), [true, false]);
+    assertEquals(kids.children[0].path, r.ws + "/src/deep");
+    assert(!JSON.stringify(kids.children).includes("b.ts"), "the grandchild is not in the answer");
+    page.send("expand", { id: "e2", path: r.ws + "/src/deep" });
+    const deep = await page.next("children", (g) => g.id === "e2");
+    assertEquals([deep.note, deep.children.map((n: Frame) => n.name)], ["", ["b.ts"]]);
+  });
+});
 Deno.test("viewer server: a broken link is refused in the human's voice, and the tool still gets the agent's", async () => {
   await withViewer(async (r) => {
     await Deno.writeTextFile(r.ws + "/doc.md", "# T\n\n[gone](nope.md)\n");
@@ -2330,4 +2506,70 @@ Deno.test("viewer page: a dropped socket is RETRIED, so a re-registered app neve
     true,
     "and it asks the server for the view again",
   );
+});
+Deno.test("viewer page: the tree draws collapsed, a click asks for ONE level, and the answer opens it", async () => {
+  const p = await runPage();
+  const TREE = {
+    nodes: [
+      { name: "src", path: "/w/src", dir: true },
+      { name: "a.ts", path: "/w/a.ts", dir: false },
+    ],
+    note: "",
+  };
+  await p.push("show", { ...TS, tree: TREE });
+  const box = p.el("tree");
+  assertEquals(box.classes.has("on"), true, "a show that carries a tree puts the column on");
+  const root = box.children[0];
+  assertEquals(root.id, "<ul>");
+  assertEquals(
+    root.children.map((li) => [li.textContent, li.getAttribute("data-path")]),
+    [["src/", "/w/src"], ["a.ts", "/w/a.ts"]],
+    "the names are the server's, and so is every path this page can send back",
+  );
+  // A CLICK ON THE FOLDER sends back the path the node was DRAWN with, and nothing else.
+  await p.clickOn(root.children[0]);
+  assertEquals(p.lastSent("expand")!.path, "/w/src");
+  const asked = p.sent.filter((s) => s.event === "expand").length;
+  // THE SERVER'S ONE LEVEL ARRIVES, and it is drawn under the node it was asked for.
+  await p.push("children", {
+    id: p.lastSent("expand")!.id,
+    path: "/w/src",
+    note: "",
+    children: [
+      { name: "deep", path: "/w/src/deep", dir: true },
+      { name: "inner.ts", path: "/w/src/inner.ts", dir: false },
+    ],
+  });
+  const src = root.children[0];
+  assertEquals(src.classes.has("open"), true, "the node opens on the answer");
+  assertEquals(
+    src.children[0].children.map((li) => li.textContent),
+    ["deep/", "inner.ts"],
+  );
+  // CLOSING IT AND OPENING IT AGAIN COSTS NO SOCKET: the one level it read is the level it keeps.
+  await p.clickOn(src);
+  assertEquals(src.classes.has("open"), false);
+  await p.clickOn(src);
+  assertEquals(src.classes.has("open"), true);
+  assertEquals(
+    p.sent.filter((s) => s.event === "expand").length,
+    asked,
+    "already read: no second ask",
+  );
+  // A FOLDER THE SERVER REFUSED IS A SENTENCE WHERE ITS CHILDREN WOULD BE — never an empty node.
+  await p.clickOn(src.children[0].children[0]);
+  await p.push("children", {
+    id: p.lastSent("expand")!.id,
+    path: "/w/src/deep",
+    note: "refused: this folder is 5 levels deep, and the tree opens 4. Nothing was opened.",
+    children: [],
+  });
+  const deep = src.children[0].children[0];
+  assertEquals(deep.children.map((n) => n.textContent), [
+    "refused: this folder is 5 levels deep, and the tree opens 4. Nothing was opened.",
+  ]);
+  assertEquals(deep.children[0].className, "note");
+  // AND AN ANSWER TO ANOTHER PAGE CHANGES NOTHING HERE: the id is what tells the two apart.
+  await p.push("children", { id: "not-mine", path: "/w/src/inner.ts", note: "", children: [] });
+  assertEquals(src.children[0].children.length, 2, "another page's answer drew nothing");
 });
