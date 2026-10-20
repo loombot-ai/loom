@@ -33,10 +33,12 @@ import {
   forgetAccount,
   leasePathOf,
   machineId,
+  pollDeviceToken,
   readAccount,
   readLease,
   renewLease,
   renewLeaseOnFile,
+  requestDeviceCode,
   writeAccount,
   writeLease,
 } from "../loomd/account.ts";
@@ -124,6 +126,46 @@ Deno.test("account: the six digits are shown and never the polling secret, and a
   assert(
     posted[1].includes('"device_code":"dc-secret"'),
     "the poll carries the secret and nothing else",
+  );
+});
+
+Deno.test("account: a NON-JSON answer is a sentence about the service, and never a raw SyntaxError", async () => {
+  // **FINDING 12 OF CARD t20261020-0844.** The two device-flow reads had no `.catch` while `renewLease` and
+  // `revokeSelf` both had one, so anything in front of the account service that answers HTML - a proxy, a
+  // gateway, a captive portal - reached the caller as `Unexpected token '<'` from `.json()`. Measured here as
+  // the sentence a person gets instead: the mint names the service and the status, and the poll names the
+  // refusal, which is the same pair of sentences the JSON paths give.
+  const html: typeof fetch = () =>
+    Promise.resolve(
+      new Response("<!doctype html><h1>502 Bad Gateway</h1>", {
+        status: 502,
+        headers: { "content-type": "text/html" },
+      }),
+    );
+  await assertRejects(
+    () =>
+      requestDeviceCode({
+        origin: "https://account.test",
+        name: "a machine behind a gateway",
+        deviceKey: KEY,
+        fetch: html,
+      }),
+    Error,
+    "the account service would not mint a code",
+  );
+  await assertRejects(
+    () =>
+      pollDeviceToken({
+        origin: "https://account.test",
+        deviceCode: "dc-secret",
+        deviceId: "an-id",
+        intervalMs: 1,
+        fetch: html,
+        sleep: () => Promise.resolve(),
+        attempts: 1,
+      }),
+    Error,
+    "the account service refused this login",
   );
 });
 

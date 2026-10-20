@@ -514,7 +514,11 @@ export async function requestDeviceCode(opts: {
       capabilities: [...CAPABILITIES],
     }),
   });
-  const minted = (await ask.json()) as CodeResponse;
+  // **A PROXY'S ERROR PAGE IS NOT JSON, AND WITHOUT THIS IT REACHES A PERSON AS A SyntaxError** (2026-10-20,
+  // finding 12 of card t20261020-0844): `renewLease` and `revokeSelf` in this file both guard this read, and
+  // the two device-flow reads did not - so a 502 from anything standing in front of the account came out as
+  // `Unexpected token '<'`, and the sentence below, which names the service and the status, was never reached.
+  const minted = (await ask.json().catch(() => ({}))) as CodeResponse;
   if (!ask.ok || typeof minted.device_code !== "string" || typeof minted.user_code !== "string") {
     throw new Error("the account service would not mint a code: " + (minted.message ?? ask.status));
   }
@@ -547,7 +551,9 @@ export async function pollDeviceToken(opts: {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ device_code: opts.deviceCode }),
     });
-    const body = (await poll.json()) as {
+    // AND THE SAME GUARD ON THE POLL, for the same reason: the sentence below is what a person can act on
+    // ("the account service refused this login"), and the status it names only survives if the body parsed.
+    const body = (await poll.json().catch(() => ({}))) as {
       device_token?: string;
       device_id?: string;
       account?: string;
