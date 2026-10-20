@@ -131,7 +131,11 @@ function askOpponent() {
 ws.onmessage = (ev) => {
   const { action, data = {} } = JSON.parse(ev.data);
   switch (action) {
-    // Mechanical, and the only thing that ever draws the board.
+    // Mechanical, and the only thing that ever draws the board. A change the app pushes is APPLIED AT
+    // ONCE, and nothing this page is in the middle of doing refuses it (SKILL.md, the page contract, rule
+    // 6: a page's state never gates another page's action, or the agent's). A page that holds something it
+    // would lose — the file viewer's unsaved buffer — keeps it, says a change is waiting, and draws the
+    // change when the person is done; an app with nothing unsaved has nothing to keep.
     case "state":
       draw(data);
       // The position is committed, so NOW there is something to ask about. This is the second half of the

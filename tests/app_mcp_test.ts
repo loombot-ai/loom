@@ -1001,29 +1001,32 @@ Deno.test("app_mcp: the departure notice is GONE — no app declares it, and the
         "bring it back",
     );
   }
-  // THE VIEWER HAS NO RULES MODULE — that server IS the app — so its half was a constant in its source,
-  // and it is DELIBERATELY NOT TOUCHED here: what its function does at that moment is a backstop for a
-  // refusal that is still in the code, and the card that redesigns the refusal is the one that deletes it.
+  // THE VIEWER HAS NO RULES MODULE — that server IS the app — so its half was a constant in its source.
+  // AND THAT HALF IS DELETED TOO (2026-10-20, the card after the one above): the constant, the hook it
+  // answered with, and the parameter they were handed to. The hook cleared the viewer's per-page dirty flag
+  // at the departure — a BACKSTOP for a `show` that was refused while any page held unsaved work — and the
+  // refusal is gone, so there is nothing left to back up. This is what fails if either half comes back.
+  // BOTH ASSERTIONS ARE BY SHAPE, NOT BY NAME: the viewer's own comment names what was deleted, and a
+  // comment is not a caller — what must not come back is the CONSTANT and the HANDED-OVER PROPERTY.
   const viewer = await Deno.readTextFile(lib("file-viewer/viewer_mcp.ts"));
-  // THE VIEWER'S CALL IS STILL HANDED OVER, and its answer is still the same no: the parameter keeps its
-  // name and its call until the card that redesigns the refusal deletes it — see ChannelInit. A BACKSTOP
-  // is not deleted because its trigger got rare, and this one would refuse the agent's `show` for ever if
-  // a page died without saying `gone`.
-  assertStringIncludes(
-    viewer,
-    "const NOTIFY_WHEN_IDLE = false;",
-    "the viewer's answer is unchanged, out loud",
-  );
-  assertStringIncludes(
-    viewer,
-    "notifyWhenIdle: () => {",
-    "and the call that carries it is untouched",
-  );
-  // AND THE PROTOCOL OWNS NOTHING FOR IT ANY MORE: no method name, no wording, no export.
+  assert(!/NOTIFY_WHEN_IDLE\s*=/.test(viewer), "the viewer still declares the deleted constant");
+  assert(!/notifyWhenIdle\s*:/.test(viewer), "and still hands over the deleted call");
+  // AND THE PROTOCOL OWNS NOTHING FOR IT: no method name, no wording, no export, and no parameter. The two
+  // DECLARATIONS are asserted by shape rather than by name, because `channel.ts`'s own comment names them
+  // in the account of what was deleted, and a comment is not a caller.
   const chan = await import("../loom/library/building-a-loom-app/channel.ts");
   assert(!("NOTIFY_IDLE" in chan), "channel.ts must not export the deleted notice");
   assert(!("idleText" in chan), "nor the wording that notice carried");
   assert(typeof chan.channel === "function", "and it still builds a channel");
+  const chanSrc = await Deno.readTextFile(lib("building-a-loom-app/channel.ts"));
+  assert(
+    !/notifyWhenIdle\s*\?:/.test(chanSrc),
+    "channel.ts still DECLARES the parameter: what a caller may hand over is the thing to keep gone",
+  );
+  assert(
+    !/idleHint\s*\?:/.test(chanSrc),
+    "and still declares the words a caller logged beside the departure",
+  );
 });
 
 /**

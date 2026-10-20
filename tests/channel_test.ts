@@ -169,12 +169,12 @@ interface Rig {
 /**
  * A registered, connected channel on a fake loomd.
  *
- * @param notifyWhenIdle the CALLER's function, and the whole reason it is a parameter: the module CALLS it
- *                       at the departure. ITS NAME IS THE OLD ONE — the notice its answer used to decide is
- *                       deleted — so what a test asserts about it is that it was CALLED, not what it said.
+ * @param extra one overridable seam, and no more: a test that ends the app itself passes an `exit`.
+ *              THERE IS NO CALLER HOOK TO PASS ANY MORE. The departure used to be handed to the caller —
+ *              the parameter `notifyWhenIdle`, a boolean or a thunk — and that parameter is deleted
+ *              (2026-10-20) with the refusal it backed up; see the CLEAN-close test below.
  */
 async function rig(
-  notifyWhenIdle?: () => boolean,
   extra: { exit?: (code: number) => void } = {},
 ): Promise<Rig> {
   const dir = await Deno.makeTempDir({ prefix: "loom-channel-" });
@@ -188,7 +188,6 @@ async function rig(
     bridge: { url: "http://127.0.0.1:" + fake.port, token: "fake-bridge-token" },
     files: () => ({ "index.html": "<h1>probe</h1>" }),
     out,
-    notifyWhenIdle,
     ...extra,
   });
   fake.notesNow = () => out.notes().length;
@@ -225,30 +224,23 @@ async function rig(
 }
 
 /**
- * A CLEAN 1000 IS THE LAST BROWSER LEAVING: the owner is CALLED once, and the channel dials straight back
- * in.
+ * A CLEAN 1000 IS THE LAST BROWSER LEAVING: ONE LINE IN THE LOG, and the channel dials straight back in.
  *
  * Two claims, and they are separate. **The reconnect** is the bug that shipped and had to be fixed twice: a
  * channel that took 1000 as "do not dial back in" sat there dead, so the next page load got a
- * working-LOOKING app whose clicks reached nobody. **The call** is the one thing at that moment which is
- * not a notification: it is the instant a remembered "a page is open" stops being true of anything, and
- * the viewer clears a stale dirty flag with it — a flag that would otherwise refuse the agent's next `show`
- * for ever.
+ * working-LOOKING app whose clicks reached nobody.
  *
- * AND NOTHING IS PUSHED TO THE AGENT. `notifications/app/idle` was deleted on 2026-10-20 (opt-in per app,
- * and NO shipped app ever asked for one), so a departure produces ONE CALL and ONE LINE IN THE LOG. The log
- * line carries loomd's `reason` VERBATIM: a deliberate panel switch is the one cause anything can honestly
- * name, and the line says so rather than inventing one.
+ * AND NOTHING ELSE HAPPENS AT THAT MOMENT. `notifications/app/idle` was deleted on 2026-10-20 (opt-in per
+ * app, and NO shipped app ever asked for one), and the CALL that moment was handed to the caller — the
+ * parameter `notifyWhenIdle`, which the viewer used to drop a stale per-page dirty flag — went with it on
+ * the same day, in the card that deleted the `show` refusal that flag backed up. So what is left of a
+ * departure is the log line, which carries loomd's `reason` VERBATIM: a deliberate panel switch is the one
+ * cause anything can honestly name, and the line says so rather than inventing one.
  */
-Deno.test("channel: a CLEAN close is the last browser leaving — the owner is called, and it dials back in", async () => {
-  const left: string[] = [];
-  const r = await rig(() => {
-    left.push("called");
-    return false;
-  });
+Deno.test("channel: a CLEAN close is the last browser leaving — one line in the log, and it dials back in", async () => {
+  const r = await rig();
   try {
     r.fake.closePlayers(1000, "the panel switched to another app");
-    await until("the call at the departure", () => left.length === 1, r.out.raw);
     await until("the redial", () => r.fake.players.length === 2, r.out.raw);
     await until("the channel to be live on the new socket", () => r.ch.live(), r.out.raw);
 
@@ -267,8 +259,11 @@ Deno.test("channel: a CLEAN close is the last browser leaving — the owner is c
       false,
       "there is no notice to send on a departure: " + r.out.raw(),
     );
-    // ONE call, not a stream: the redial must not run the caller's hook all over again.
-    assertEquals(left.length, 1, "called once for one departure: " + r.out.raw());
+    // **AND NOTHING IS HANDED TO THE APP**. `wantsIdle()` — the parameter named `notifyWhenIdle`, whose
+    // answer decided `notifications/app/idle` and, after that push was deleted, dropped the viewer's stale
+    // dirty flag — used to be CALLED here, exactly once per departure. It is deleted (2026-10-20) with the
+    // `show` refusal it backed up, so what is left of this moment is the log line asserted above and the
+    // redial: there is no hook left for a test to count, which is why the count is gone rather than zero.
 
     // GRACEFUL UNMOUNT, which the route sees as the code it is documented to send.
     await r.ch.unmount("player unmounted by the test");
@@ -323,16 +318,19 @@ Deno.test("channel: `watching` is a page's word, then loomd's — and unknown un
 });
 
 /**
- * THE CALL IS THE CALLER'S TO PASS, AND THE RECONNECT IS NOT: a channel whose caller passes no
- * `notifyWhenIdle` at all comes back anyway, and a departure pushes NOTHING at the agent either way.
+ * THE RECONNECT IS NOT CONDITIONAL ON ANY OF IT, AND THE DEPARTURE IS REPORTED WHERE IT MATTERS.
  *
  * loomd's panel shows ONE app at a time, so every tab switch closes an app's socket — three notifications
  * reached one agent in one evening because a human was reading files in one app and playing a game in
- * another, each one a turn spent to learn that somebody changed tabs. That is why the notification itself
- * was deleted on 2026-10-20; what is left at that moment is one CALL, and an app with no per-page state to
- * drop simply does not pass one.
+ * another, each one a turn spent to learn that somebody changed tabs. That is why the notification was
+ * deleted on 2026-10-20, and why the CALL that moment was handed to the caller went with it (the card
+ * after that one): what a departure produces now is ONE LINE IN THE LOG, and the app comes back on its own.
+ *
+ * (This file used to carry a second test for "a caller that passes no `notifyWhenIdle`" — the parameter's
+ * own optionality. There is no parameter, so there is nothing to pass: its unique claim, the log line with
+ * loomd's reason VERBATIM, is asserted here and in the clean-close test above.)
  */
-Deno.test("channel: no callback is a working channel — it dials back in, and nothing is pushed", async () => {
+Deno.test("channel: a departure is reported in the log, hands the app nothing, and the channel comes back", async () => {
   const r = await rig();
   try {
     r.fake.closePlayers(1000, "the panel switched to another app");
@@ -342,7 +340,7 @@ Deno.test("channel: no callback is a working channel — it dials back in, and n
       () => r.fake.players.length === 2 && r.ch.live(),
       r.out.raw,
     );
-
+    // NO NOTICE, AND NO CALL: the waiting IS the assertion on the first half.
     assertEquals(
       await happensWithin(() => r.out.notes().length > 0, 400),
       false,
@@ -353,6 +351,9 @@ Deno.test("channel: no callback is a working channel — it dials back in, and n
       log.includes("the last page left (the panel switched to another app)"),
       "the fact is still REPORTED, with loomd's reason, where a human looks: " + log,
     );
+    // A RETURNING PAGE FINDS A LIVE APP: the departure closed nothing and the redial is already done.
+    r.fake.frame("hello");
+    await until("the page to speak again", () => r.ch.watching() === true, r.out.raw);
   } finally {
     await r.stop();
   }
@@ -521,7 +522,7 @@ Deno.test("channel: a title given once is sent on every later registration, unti
 Deno.test("channel: close() notifies WHY first, says goodbye to the page, unregisters, then exits", async () => {
   const exits: { code: number; notes: number; unregistered: number }[] = [];
   let r: Rig | undefined = undefined;
-  r = await rig(undefined, {
+  r = await rig({
     exit: (code) =>
       exits.push({ code, notes: r!.out.notes().length, unregistered: r!.fake.unregistered.length }),
   });

@@ -665,9 +665,12 @@ Deno.test("app viewer: a second show redraws the OPEN page, and NOTHING wakes th
       // app somebody was reading. The notice itself is DELETED for every app now (2026-10-20), so nothing
       // here can be woken by a departure at all.
       //
-      // WHAT THE MOMENT IS STILL FOR: loomd closes the player ("no viewers left"), the app dials back in,
-      // and the app's own function — the parameter still called `notifyWhenIdle` — drops a stale per-page
-      // dirty flag: a fact about this server, not a notification. THE REAL DEPARTURE, through the real loomd.
+      // AND THE MOMENT IS NO LONGER HANDED TO THE APP EITHER. loomd closes the player ("no viewers left"),
+      // the app dials back in, and the ONE thing the app's own code does there — the parameter it used to
+      // answer with, `notifyWhenIdle`, whose hook dropped a stale per-page dirty flag — is DELETED with the
+      // `show` refusal that flag used to back up (2026-10-20, the card after the one above). What is left of
+      // the departure is one line in the log, which is all that is asserted below. THE REAL DEPARTURE,
+      // through the real loomd.
       await b.close();
       let back = await r.tabs();
       await until(
@@ -686,9 +689,9 @@ Deno.test("app viewer: a second show redraws the OPEN page, and NOTHING wakes th
         [],
         "the last browser leaving must not wake the agent: " + r.tail(),
       );
-      // AND THE DEPARTURE IS STILL ON THE RECORD: loomd's own reason for it, and the caller's own sentence
-      // about what the app asked for — which is the ONLY thing the viewer's function does that anyone can
-      // see from here. Its answer decides nothing any more; the call is what is left of the moment.
+      // AND THE DEPARTURE IS STILL ON THE RECORD: loomd's own reason for it, in the channel's own words.
+      // Nothing else reaches this log line any more — there is no caller's sentence to append, because no
+      // caller is called (`channel.ts`, ChannelInit) — so this is the whole of what a departure leaves.
       const log = await r.log();
       assertStringIncludes(
         log,
@@ -696,10 +699,9 @@ Deno.test("app viewer: a second show redraws the OPEN page, and NOTHING wakes th
         "a silence that is a DECISION and a silence that is a bug look identical from outside: " +
           log,
       );
-      assertStringIncludes(
-        log,
-        "NOTIFY_WHEN_IDLE is false in viewer_mcp.ts, on purpose",
-        "and the caller's own words for it reach the log, verbatim: " + log,
+      assert(
+        !log.includes("NOTIFY_WHEN_IDLE"),
+        "the viewer's own words for a call that no longer happens are still in the log: " + log,
       );
       // WHAT MUST STILL HAPPEN, because "do not wake my owner" is not "go away": a page that comes back
       // finds the file it left, on a channel nobody had to restart.

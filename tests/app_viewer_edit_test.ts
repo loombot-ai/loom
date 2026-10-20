@@ -16,7 +16,8 @@
  *   budget      the page, bundle included, fits MAX_APP_BYTES with room; a PDF's registration has no bundle
  *   server      show reveals and titles; a save writes; a conflict is refused until overwrite; a save goes
  *               only to a path shown EDITABLE (readonly refuses); binary/size reach the agent; unsaved work
- *               blocks the agent's show; Save notifies at once, a Cmd-S burst once; markdown carries html
+ *               NEVER refuses the show or a Close (it is NAMED, never obeyed); Save notifies at once, a
+ *               Cmd-S burst once; markdown carries html
  *   page        view is the default, Edit/Save/Cancel switch in place, Cmd-S stays, Cancel with changes
  *               asks, a conflict offers, the draft key is per-app, and a PDF never imports the bundle;
  *               text and markdown soft-wrap in the REAL code.js's editor state, code does not
@@ -699,7 +700,20 @@ Deno.test("viewer server: binary is refused to the agent; a file over the cap is
   });
 });
 
-Deno.test("viewer server: unsaved work blocks the agent's show and puts * in the tab title", async () => {
+/**
+ * A PAGE'S UNSAVED WORK NEVER REFUSES THE AGENT'S SHOW (2026-10-20).
+ *
+ * This WAS the refusal's test: `oldestDirty()` was consulted and, unless every dirty page was on the very
+ * file being shown, the tool call THREW — "the human has UNSAVED changes to a.md … Ask them to Save or
+ * Cancel first". With several pages open, one tab's buffer refused the agent for all of them; a page that
+ * had crashed without saying `gone` refused it FOR EVER, in a sentence that told the agent to ask somebody
+ * who was not there; and it was never protecting anything, because the person's text is ALSO a localStorage
+ * draft, offered back on the next show (`page/app.js`).
+ *
+ * So the show LANDS, and what is left of the flag is a FACT in the result and a notice on the page that
+ * holds the buffer. THE ASSERTIONS BELOW ARE THE ONES THAT MUST FAIL IF THE REFUSAL COMES BACK.
+ */
+Deno.test("viewer server: unsaved work NEVER refuses the agent's show — the page is told what is waiting", async () => {
   await withViewer(async (r) => {
     await Deno.writeTextFile(r.ws + "/a.md", "# a\n");
     await Deno.writeTextFile(r.ws + "/b.md", "# b\n");
@@ -713,25 +727,94 @@ Deno.test("viewer server: unsaved work blocks the agent's show and puts * in the
       () => JSON.stringify(r.regs.map((g) => g.title)),
     );
     const regsBefore = r.regs.length;
-    const no = await r.call({ path: "b.md" });
-    assert(no.isError);
-    assertStringIncludes(no.text, "UNSAVED changes to a.md");
-    // Read-only of the SAME file would drop the edits too.
-    assert((await r.call({ path: "a.md", readonly: true })).isError);
-    // Same file while dirty: the view moves, the text is the human's.
     const at = page.got.length;
+    // 1. ANOTHER FILE IS SHOWN WHILE THE PAGE IS DIRTY, and the agent is not turned away.
+    const other = await r.call({ path: "b.md" });
+    assert(!other.isError, "unsaved work must not refuse the agent's show: " + other.text);
+    assertStringIncludes(other.text, "showing b.md");
+    // 2. AND THE PAGE THAT HOLDS THE BUFFER IS TOLD, by the frame this app is about to push to it. What the
+    // page DOES with that frame — keep the text, say a change is waiting, apply it at the human's pace — is
+    // pinned against the real `app.js` in the `viewer page:` tests below.
+    const shown = await page.next("show", (g) => String(g.display).includes("b.md"), at);
+    assert(String(shown.path).endsWith("b.md"));
+    // 3. WHAT THE AGENT READS IS A FACT, NOT A WALL: the show happened, and somebody is mid-edit.
+    assertStringIncludes(other.text, "A page holds UNSAVED changes to a.md (for ");
+    assertStringIncludes(other.text, "it keeps them, and shows this when the human is done");
+    // 4. READ-ONLY OF THE SAME FILE IS NOT REFUSED EITHER — it was refused separately, as the one show that
+    // would drop the human's edits whatever page had asked for it.
+    assert(!(await r.call({ path: "a.md", readonly: true })).isError);
+    // 5. AND THE SAME FILE AT A LINE IS STILL THE ONE CASE WITH NOTHING TO PUSH: every dirty page is on the
+    // file already on the page, so the frame would carry the DISK text and drawing it would drop their work.
+    // The view moves, and no `show` goes over the buffer.
+    const at2 = page.got.length;
     const same = await r.call({ path: "a.md", line: 1 });
     assert(!same.isError, same.text);
-    await page.next("goto", () => true, at);
-    assert(!page.got.slice(at).some((g) => g.action === "show"), "the human's text was replaced");
+    assertStringIncludes(same.text, "the page keeps their text — not what is on disk");
+    assertStringIncludes(same.text, "moved to line 1");
+    await page.next("goto", () => true, at2);
+    assert(!page.got.slice(at2).some((g) => g.action === "show"), "the human's text was replaced");
     assert(r.regs.length > regsBefore);
+    // 6. AND THE FACT GOES WHEN THE FLAG DOES, so nothing claims unsaved work that is not there.
     page.send("dirty", { path: d.path, dirty: false });
     await until("the clean title", () => r.regs.at(-1)!.title === "a.md");
-    assert(!(await r.call({ path: "b.md" })).isError);
+    const after = await r.call({ path: "b.md" });
+    assert(!after.text.includes("UNSAVED"), "nothing is unsaved any more: " + after.text);
   });
 });
 
-Deno.test("viewer server: a page that LEAVES dirty does not block the agent for ever", async () => {
+/**
+ * A STALE DIRTY FLAG MUST NOT SWALLOW THE AGENT'S SHOW EITHER (2026-10-20).
+ *
+ * The case above ("same file, nothing to push") is the ONE place a `show` does not push a frame, and what
+ * makes it safe is that the file it names IS the file on the page. A dirty flag can outlive the file it was
+ * raised on — a page keeps its buffer when another file is shown, and a crashed page is never cleared — so
+ * without that condition a flag nobody can clear would turn a real `show` into a no-op: the app would go on
+ * claiming to show the wrong file. Same disease as the refusal, one size smaller, and this is the test that
+ * fails if the condition is dropped.
+ */
+Deno.test("viewer server: a stale dirty flag does not stop a file that is NOT on show from being shown", async () => {
+  await withViewer(async (r) => {
+    await Deno.writeTextFile(r.ws + "/a.md", "# a\none\ntwo\n");
+    await Deno.writeTextFile(r.ws + "/b.md", "# b\n");
+    const page = await r.page();
+    await r.call({ path: "a.md" });
+    const d = await page.next("show");
+    page.send("dirty", { path: d.path, dirty: true });
+    await until("the dirty title", () => r.regs.at(-1)!.title === "a.md*");
+    // THE AGENT SHOWS ANOTHER FILE. The page keeps its `a.md` buffer (its own test); the app's file on show
+    // is `b.md`, and A's flag stays on `a.md`.
+    await r.call({ path: "b.md" });
+    await page.next("show", (g) => String(g.display).includes("b.md"));
+    // NOW THE AGENT SHOWS `a.md` AGAIN. It is NOT the file on show, so this is a CHANGE and it must land:
+    // the app's file has to become `a.md` and a page has to be told, not have the branch swallow it.
+    const at = page.got.length;
+    const back = await r.call({ path: "a.md", line: 2 });
+    assert(!back.isError, back.text);
+    assertStringIncludes(back.text, "showing a.md");
+    assertStringIncludes(back.text, "at line 2");
+    assertStringIncludes(back.text, "A page holds UNSAVED changes to a.md");
+    await page.next("show", (g) => String(g.display).includes("a.md"), at);
+  });
+});
+
+/**
+ * A PAGE THAT VANISHED MID-EDIT CANNOT LOCK ANYTHING OUT — and NOT because something clears its flag.
+ *
+ * This is the `notifyWhenIdle` BACKSTOP's test, as what is left of it. loomd closes the player socket when
+ * the last browser leaves; until 2026-10-20 the channel CALLED the app at that moment, and the viewer's hook
+ * cleared `dirtyPages` there — the backstop that kept a page which had crashed without sending `gone` from
+ * refusing the agent's `show` for ever. The call is deleted with the refusal it existed to back up
+ * (SKILL.md, the page contract, rule 6). So this is what is true instead, and each half is measured:
+ *
+ *   - the flag SURVIVES the departure (nothing clears it, and the `*` in the tab title says so);
+ *   - the show LANDS anyway — this is the assertion that must fail if the refusal comes back;
+ *   - and the departure still pushes NOTHING at the agent.
+ *
+ * The stale flag is a display fact about a page that no longer exists, whose draft in that browser's
+ * localStorage is what it still refers to. The cost is stated where the flag is declared (`viewer_mcp.ts`,
+ * `dirtyPages`), because it is the one thing this card accepted in exchange for deleting the backstop.
+ */
+Deno.test("viewer server: a page that VANISHES dirty keeps its flag, and nothing is refused for it", async () => {
   await withViewer(async (r) => {
     await Deno.writeTextFile(r.ws + "/a.md", "# a\n");
     await Deno.writeTextFile(r.ws + "/b.md", "# b\n");
@@ -740,25 +823,37 @@ Deno.test("viewer server: a page that LEAVES dirty does not block the agent for 
     const d = await page.next("show");
     page.send("dirty", { path: d.path, dirty: true });
     await until("the dirty title", () => r.regs.at(-1)!.title === "a.md*");
-    assert((await r.call({ path: "b.md" })).isError, "a dirty page must block the show");
-    // The tab closes with its edits (the draft keeps them). The channel hears "no viewers left" and the
-    // flag goes with the page.
     const before = r.frames().length;
+    // A CRASH OR A FORCE-QUIT: the socket goes, no `gone` ever arrives.
     await page.close();
+    // THE DEPARTURE IS PROCESSED, and the barrier is a frame that had to cross the REDIALLED player socket:
+    // loomd closed it ("no viewers left"), the channel dialled back in, and a page's `ready` reaches the app
+    // and is answered. THE FRAME IS RE-SENT while that redial is in flight, and it has to be: loomd drops
+    // what a browser sends while no player socket is open (`loomd/routes.ts`, `socket.onmessage` sends to
+    // OPEN players only), so one attempt would be a coin flip against the redial rather than a barrier.
+    const back = await r.page();
     await until(
-      "the clean title",
-      () => r.regs.at(-1)!.title === "a.md",
-      () => JSON.stringify(r.regs.map((g) => g.title)),
+      "the redialled channel to answer a page",
+      () => {
+        back.send("ready", { page: "B2", id: "r" + back.got.length });
+        return back.got.some((g) => g.action === "show");
+      },
+      () => JSON.stringify(back.got),
     );
-    const ok = await r.call({ path: "b.md" });
-    assert(!ok.isError, ok.text);
-    // AND THE DEPARTURE PUSHES NOTHING AT THE AGENT. The notice that used to be sent here is deleted
-    // (2026-10-20, and no shipped app had ever asked for one); what is left of this moment is the CALL
-    // that dropped the dirty flag — a fact about this server, not about the agent's context.
+    // AND NOTHING WAS PUSHED AT THE AGENT — the notice that used to be sent here is deleted, and this is the
+    // moment it used to be sent at.
     assert(
       !r.frames().slice(before).some((f) => String(f.method ?? "").startsWith("notifications/")),
       "the last page leaving must notify nothing: " + JSON.stringify(r.frames().slice(before)),
     );
+    // THE FLAG OUTLIVED ITS PAGE, out loud: the star is still on the title, and this is the cost of having
+    // deleted the backstop rather than a refusal coming back. Asserted BEFORE the show below, because the
+    // star is about the file ON SHOW (`titleNow`).
+    assertEquals(r.regs.at(-1)!.title, "a.md*", "nothing clears a vanished page's flag any more");
+    // AND THE SHOW LANDS, naming what is held.
+    const ok = await r.call({ path: "b.md" });
+    assert(!ok.isError, "a vanished page's flag must not refuse the show: " + ok.text);
+    assertStringIncludes(ok.text, "A page holds UNSAVED changes to a.md");
   });
 });
 
@@ -963,7 +1058,10 @@ Deno.test("viewer server: Close ends the viewer — the agent is told, the tab g
       by: "user",
       reason: "the Close button",
       file: "a.md",
-      discarded: null,
+      // WHAT WENT WITH THE APP, IN THE APP'S OWN FIELD: `unsaved` names the file ANOTHER page held a buffer
+      // for, or null. It replaced `discarded` on 2026-10-20 — the close used to be REFUSED until the human
+      // answered "Close and discard", and now nobody is asked, so nothing is discarded BY CHOICE.
+      unsaved: null,
     });
     assertStringIncludes(text, "closed by the user (the Close button) while it showed a.md");
     assertEquals(r.unregistered, [APP], "the tab leaves the strip");
@@ -972,12 +1070,17 @@ Deno.test("viewer server: Close ends the viewer — the agent is told, the tab g
 });
 
 /**
- * UNSAVED EDITS ANYWHERE STOP A PLAIN CLOSE. The page that is dirty asks its own human before it sends
- * `discard: true` (the page test below); THIS is the page that is clean while another holds edits — a close
- * ends the app for every page — so the server refuses it back, to that page only, and stays up. With
- * `discard: true` it closes, and the agent is told the edits were thrown away.
+ * A PLAIN CLOSE IS NEVER REFUSED FOR UNSAVED WORK (2026-10-20).
+ *
+ * It used to be: a close was answered `close_refused`, naming the dirty file, and only `discard: true` — the
+ * page's own "Close and discard", asked after that refusal — got through. A close from one page ends the app
+ * for every page, which is how the refusal was justified; but ONE PAGE'S STATE NEVER GATES ANOTHER PAGE'S
+ * ACTION (SKILL.md, the page contract, rule 6), and the text in that page is not lost by closing — its
+ * browser keeps it as a DRAFT and offers it on the next show, which is why the refusal could be deleted
+ * rather than softened. So the close goes, and the AGENT — which can act on it and is not being asked
+ * anything — is told which file went with the app.
  */
-Deno.test("viewer server: a Close while a page is dirty is REFUSED back; with discard it closes, and says so", async () => {
+Deno.test("viewer server: a Close while a page is dirty LANDS, and names the file that went unsaved", async () => {
   await withViewer(async (r) => {
     await Deno.writeTextFile(r.ws + "/a.md", "# a\n");
     const page = await r.page();
@@ -985,31 +1088,39 @@ Deno.test("viewer server: a Close while a page is dirty is REFUSED back; with di
     const d = await page.next("show");
     page.send("dirty", { path: d.path, dirty: true });
     await until("the dirty title", () => r.regs.at(-1)!.title === "a.md*");
+    const at = page.got.length;
     page.send("close", { id: 7, discard: false });
-    const no = await page.next("close_refused");
-    assertEquals(no.id, 7);
-    assertStringIncludes(no.reason, "Unsaved edits to a.md");
-    const alive = await Promise.race([r.exited.then(() => false), sleep(300).then(() => true)]);
-    assert(alive, "a refused close must leave the viewer running");
-    assertEquals([r.closed().length, r.unregistered.length], [0, 0]);
-
-    page.send("close", { id: 8, discard: true });
     assertEquals(await Promise.race([r.exited, sleep(8_000).then(() => -999)]), 0);
+    // NO QUESTION COMES BACK FIRST — `close_refused` is deleted, and this is where it used to arrive.
+    assert(
+      !page.got.slice(at).some((g) => g.action === "close_refused"),
+      JSON.stringify(page.got.slice(at)),
+    );
     const [n] = r.closed();
-    assertEquals([n.params.by, n.params.discarded], ["user", "a.md"]);
-    assertStringIncludes(n.params.text, "DISCARD unsaved edits to a.md");
+    assertEquals([n.params.by, n.params.unsaved], ["user", "a.md"]);
+    assertStringIncludes(n.params.text, "with UNSAVED edits to a.md open in another page");
     assertEquals(r.unregistered, [APP]);
   });
 });
 
 /**
- * UNSAVED-NESS IS PER PAGE. One flag for the app was cleared by ANY page's `ready`, so a second tab opening
- * made a Close from it go through over the first tab's edits. Each page names itself (`page` on every
- * frame); its entry goes when THAT page saves, reports clean, reloads, or says `gone` (pagehide).
+ * TWO PAGES: WHAT ONE HAS UNSAVED IS THAT PAGE'S OWN FACT (2026-10-20).
+ *
+ * This is the honest proof of the principle, and the reason it drives TWO page ids: unsaved work is tracked
+ * per page (`dirtyPages`), and the rule is that it GATES NOTHING — not another page's action, not the
+ * agent's (SKILL.md, the page contract, rule 6). What it still does is the display: the `*` in the tab
+ * title while that file is the one on show, and the file named when a Close takes the whole app down. Each
+ * claim is asserted against the other page, in this order, because a Close ends the app.
+ *
+ * The per-page tracking itself is what the old version of this test was written for: one flag for the APP
+ * was cleared by any page's `ready`, so a second tab opening made a Close from it go through over the first
+ * tab's edits. `page` names the page on every frame; its entry goes when THAT page saves, reports clean,
+ * reloads, or says `gone` (pagehide).
  */
-Deno.test("viewer server: a second page's ready does not clear the first page's unsaved edits; A's save does", async () => {
+Deno.test("viewer server: A's unsaved work does not gate B's Close or the agent's show; A's own save clears it", async () => {
   await withViewer(async (r) => {
     await Deno.writeTextFile(r.ws + "/a.md", "# a\n");
+    await Deno.writeTextFile(r.ws + "/b.md", "# b\n");
     const a = await r.page();
     await r.call({ path: "a.md" });
     const d = await a.next("show");
@@ -1018,25 +1129,48 @@ Deno.test("viewer server: a second page's ready does not clear the first page's 
     const b = await r.page();
     b.send("ready", { page: "B", id: "rb" });
     await b.next("show", (x) => x.id === "rb");
-    b.send("close", { page: "B", id: "c1", discard: false });
-    const no = await b.next("close_refused", (x) => x.id === "c1");
-    assertStringIncludes(no.reason, "Unsaved edits to a.md");
+    // B'S READY — and every frame B sends — must not clean A's star.
     assertEquals(r.regs.at(-1)!.title, "a.md*", "B's ready must not clean A's star");
+    // A'S OWN SAVE CLEARS IT, and only A's: the entry is keyed by the page that reported it.
     a.send("save", { page: "A", id: "s1", path: d.path, text: "# a, saved\n", base: d.hash });
     await a.next("saved", (x) => x.id === "s1");
-    b.send("close", { page: "B", id: "c2", discard: false });
+    await until(
+      "the star to go with A's save",
+      () => r.regs.at(-1)!.title === "a.md",
+      () => JSON.stringify(r.regs.map((g) => g.title)),
+    );
+    // A IS DIRTY AGAIN, and now the AGENT acts while it is: the show is not refused, and the page holding
+    // the buffer is told what the agent did.
+    a.send("dirty", { page: "A", path: d.path, dirty: true });
+    await until("the dirty title again", () => r.regs.at(-1)!.title === "a.md*");
+    const shown = await r.call({ path: "b.md" });
+    assert(!shown.isError, "A's unsaved work must not refuse the agent's show: " + shown.text);
+    assertStringIncludes(shown.text, "A page holds UNSAVED changes to a.md");
+    await b.next("show", (x) => String(x.display).includes("b.md"));
+    // AND B'S CLOSE LANDS — no `close_refused` for A's buffer — with A's file named to the agent.
+    b.send("close", { page: "B", id: "c1", discard: false });
     assertEquals(await Promise.race([r.exited, sleep(8_000).then(() => -999)]), 0);
-    assertEquals(r.closed()[0].params.discarded, null, "nothing unsaved was left to discard");
+    assertEquals(
+      r.closed()[0].params.unsaved,
+      "a.md",
+      "the file A was holding is named, not asked about",
+    );
   });
 });
 
 /**
- * A PAGE THAT LEAVES TAKES ITS FLAG WITH IT: pagehide sends `gone`, and a Close from the page still open goes
- * through — the leaver's text survives only as its localStorage draft. A tab that dies WITHOUT a `gone` (a
- * crash) leaves its flag until the last page leaves: pinned here, a Close from the other page is then
- * refused and ASKS, and answering Close and discard closes.
+ * A PAGE THAT LEAVES TAKES ITS FLAG WITH IT (pagehide sends `gone`), AND NOTHING IS REFUSED EITHER WAY
+ * (2026-10-20).
+ *
+ * Until this card the flag's DEPARTURE was proved by its effect: while a page was dirty a Close from another
+ * page was refused, so the only answer that showed the flag was gone was the label going back to `a.md`.
+ * The refusal is deleted, and what is left to pin is the rule from both sides: B's Close LANDS whether or
+ * not A's flag is there (the test above closes with A dirty and names `a.md`; this one closes with the flag
+ * gone and names nothing), and the flag DOES go when the page says it is leaving — a display fact, asserted
+ * where it shows, in the tab title. A page that dies WITHOUT a `gone` keeps its flag: that is the test above
+ * the next one, and the cost this card accepted.
  */
-Deno.test("viewer server: a dirty page that says gone stops blocking Close; one that vanishes silently still asks", async () => {
+Deno.test("viewer server: a dirty page that says gone takes its flag with it — and B's Close lands either way", async () => {
   await withViewer(async (r) => {
     await Deno.writeTextFile(r.ws + "/a.md", "# a\n");
     const a = await r.page();
@@ -1045,60 +1179,31 @@ Deno.test("viewer server: a dirty page that says gone stops blocking Close; one 
     const b = await r.page();
     b.send("ready", { page: "B", id: "rb" });
     await b.next("show", (x) => x.id === "rb");
-    // A crashed tab: dirty, then its socket goes with no `gone`.
-    const c = await r.page();
-    c.send("dirty", { page: "C", path: d.path, dirty: true });
-    // NO `until(... title === "a.md*")` HERE ANY MORE (2026-10-18): the refusal asserted two lines
-    // below IS the barrier - a Close from B is refused because C is dirty, which is the behaviour this
-    // test exists for rather than a derived label arriving.
-    await c.close();
-    b.send("close", { page: "B", id: "c0", discard: false });
-    await b.next("close_refused", (x) => x.id === "c0");
-    // **THIS STEP NEEDS THE TITLE, AND THAT IS A FACT ABOUT THE APP, NOT A CHOICE (2026-10-18).** It clears
-    // C's stale flag by hand (the frame a page sends when it reports clean) because the next half is about a
-    // `gone` from A unblocking Close - and with C still dirty that half cannot stand: a Close must stay
-    // refused, so the only answer proving C's flag is gone is the label going back to `a.md`. There is no
-    // behavioural surrogate: while ONLY the crashed page is dirty, every answer the app gives is "refused",
-    // which cannot be told from A's refusal. So this one wait reads a derived value whose arrival the app
-    // does not promise while the guard is broken.
-    //
-    // THE WAIT IS NO LONGER A BET ON A DROPPED REGISTRATION (t20261019-000143-f36c, 2026-10-19). It rested
-    // on a derived value whose arrival the app did not promise: `retitle`'s guard compared the CURRENT title
-    // against a `sentTitle` that `register` assigned only AFTER `await ch.register(...)` came back, so a
-    // change arriving inside that round-trip was compared against a title that no longer held and was
-    // DROPPED — no registration, no frame, nothing any deadline can reach. The guard now decides where the
-    // title is READ, against what the bridge has been told or is being told, so every change registers; the
-    // test below pins exactly that, with the round-trip forced open. AND THE CEILING COMES DOWN: 20s is the
-    // number this wait started at and burned twice. (`tests/poll.ts`'s default stays 60s: it is shared with
-    // the waits that start real processes, and 20s was never the problem here.)
-    b.send("dirty", { page: "C", path: d.path, dirty: false });
+    a.send("dirty", { page: "A", path: d.path, dirty: true });
+    await until("A's star", () => r.regs.at(-1)!.title === "a.md*");
+    // A LEAVES, SAYING SO — pagehide — so its entry goes with it, and the label is where that shows. The
+    // wait reads a derived value on purpose: `goto`/`show`/`close` answers say nothing about THIS page's
+    // flag, and this test is the flag's own subject. (The wait that used to burn its ceiling here was the
+    // REVERTING one, and that is pinned separately, with the registration round-trip forced open, by the
+    // `2026-10-19` test below.)
+    a.send("gone", { page: "A" });
     await until(
-      "the clean title",
+      "A's flag to go with it",
       () => r.regs.at(-1)!.title === "a.md",
-      null,
+      () => JSON.stringify(r.regs.map((g) => g.title)),
       { timeoutMs: 20_000 },
     );
-    a.send("dirty", { page: "A", path: d.path, dirty: true });
-    // **THE BEHAVIOUR, NOT THE TITLE (2026-10-18).** This wait used to be `until("the dirty title again", () =>
-    // r.regs.at(-1)!.title === "a.md*")`, and it is the wait that has burned its whole ceiling twice:
-    // 20005ms/1644 polls on 2026-10-09 (the receipt `tests/poll.ts` keeps, and the reason its default went from
-    // 20s to 60s) and 60002ms/4944 polls on 2026-10-18. The title is DERIVED: it is registered through a queue
-    // whose guard is `if (titleNow() === sentTitle) return` while `sentTitle` is assigned only AFTER
-    // `await ch.register(...)` reports back (`viewer_mcp.ts` `register`/`retitle`), so a change that reverts
-    // inside that round-trip leaves `sentTitle` describing a state that no longer holds, and the next change
-    // back to it is DROPPED - no registration, no frame, and nothing a longer deadline can wait for. What the
-    // app does promise is the answer it gives a page, so that is what is waited for: A is dirty, so a Close
-    // from B must be refused. If A's flag were genuinely lost, this fails at once and says so.
-    b.send("close", { page: "B", id: "cA", discard: false });
-    await b.next("close_refused", (x) => x.id === "cA");
-    a.send("gone", { page: "A" });
-    await a.close();
-    // AND ONE STEP ON, THE SAME RULE: A's flag went with it, so B's Close LANDS instead of being
-    // refused - asserted by that Close reaching the rig, not by the title being retitled back.
+    // AND WITH NOTHING LEFT TO NAME, B'S CLOSE STILL LANDS — asserted by the close REACHING THE RIG, which
+    // is the shape that replaced "a refusal comes back". (That it also lands with A dirty, and names the
+    // file, is the test above.)
     b.send("close", { page: "B", id: "c1", discard: false });
     await until("the close to land", () => r.closed().length > 0);
     assertEquals(await Promise.race([r.exited, sleep(8_000).then(() => -999)]), 0);
-    assertEquals(r.closed()[0].params.discarded, null);
+    assertEquals(
+      r.closed()[0].params.unsaved,
+      null,
+      "A said it was leaving: nothing was unsaved here",
+    );
   });
 });
 
@@ -1695,6 +1800,99 @@ Deno.test("viewer page: a conflict OFFERS reload or overwrite; another tab's rel
   assertEquals([p.mode(), p.ed.text], ["edit", "mine\n"]);
 });
 
+/**
+ * A SHOW THAT LANDS WHILE THIS PAGE IS MID-EDIT: KEPT, ANNOUNCED, AND APPLIED AT THE HUMAN'S PACE
+ * (2026-10-20).
+ *
+ * The server no longer refuses the agent's `show` because this page holds unsaved work — it cannot, that is
+ * a page's own state and it gates nothing (SKILL.md, the page contract, rule 6) — so the PAGE is where the
+ * buffer is defended, and what it does is a notice rather than a wall. Three things are pinned, and they
+ * are the whole of the page half: the BUFFER STAYS (the frame carries the DISK text, so drawing it would
+ * drop what the person typed); the PAGE SAYS a change is waiting, naming the file; and the change OPENS
+ * when the buffer is resolved — the Save button, or Cancel — never while the person is still editing, and
+ * never in silence.
+ */
+Deno.test("viewer page: a show that lands mid-edit is KEPT and announced, and opens when the buffer is resolved", async () => {
+  const p = await runPage();
+  await p.push("show", TS);
+  await p.click("edit");
+  p.type("mine\n");
+  const other = {
+    ...TS,
+    path: "/w/src/b.ts",
+    display: "src/b.ts",
+    text: "let b = 2;\n",
+    hash: "h2",
+  };
+  await p.push("show", other);
+  // THE BUFFER IS STILL HERE, in edit mode, and the page is still on the file that was open.
+  assertEquals(
+    [p.mode(), p.ed.text, p.el("path").textContent],
+    ["edit", "mine\n", "src/a.ts"],
+    "the agent's show was drawn over unsaved work",
+  );
+  assertStringIncludes(p.el("status").textContent, "the agent showed src/b.ts");
+  assertStringIncludes(p.el("status").textContent, "your unsaved edits here are kept");
+  // THE HUMAN'S PACE IS THE SAVE BUTTON: it lands, the page is back in view mode, and the waiting file opens.
+  await p.click("save");
+  const s = p.lastSent("save")!;
+  await p.push("saved", { id: s.id, hash: "h3", bytes: 11, lines: 1 });
+  assertEquals(
+    [p.mode(), p.el("path").textContent, p.ed.text],
+    ["view", "src/b.ts", "let b = 2;\n"],
+    "the waiting file did not open when the buffer was resolved",
+  );
+});
+
+Deno.test("viewer page: Ctrl-S does not open the waiting file — the page says it is still waiting", async () => {
+  const p = await runPage();
+  await p.push("show", TS);
+  await p.click("edit");
+  p.type("mine\n");
+  await p.push("show", {
+    ...TS,
+    path: "/w/src/b.ts",
+    display: "src/b.ts",
+    text: "let b = 2;\n",
+    hash: "h2",
+  });
+  // CMD/CTRL-S SAVES AND STAYS (the mid-edit habit), so it is NOT the human being done: the file the agent
+  // showed must not be pulled out from under an editor that is still open.
+  p.cmdS();
+  const s = p.lastSent("save")!;
+  await p.push("saved", { id: s.id, hash: "h3", bytes: 11, lines: 1 });
+  assertEquals(
+    [p.mode(), p.el("path").textContent, p.ed.text],
+    ["edit", "src/a.ts", "mine\n"],
+    "a save that stays in edit mode opened the agent's file",
+  );
+  // AND THE SAVE'S OWN SENTENCE REPEATS WHAT IS WAITING, because it replaced the notice that said it.
+  assertStringIncludes(p.el("status").textContent, "src/b.ts from the agent is still waiting");
+  // CANCEL IS THE OTHER WAY OUT — with nothing to lose here, it leaves at once and opens it.
+  await p.click("cancel");
+  assertEquals(
+    [p.mode(), p.el("path").textContent, p.ed.text],
+    ["view", "src/b.ts", "let b = 2;\n"],
+    "leaving edit mode did not open the waiting file",
+  );
+});
+
+Deno.test("viewer page: a show of the SAME file is not a change to apply — the buffer stays, nothing waits", async () => {
+  const p = await runPage();
+  await p.push("show", TS);
+  await p.click("edit");
+  p.type("mine\n");
+  await p.push("show", { ...TS, text: "theirs\n", by: "ready", id: "not-mine" });
+  assertEquals([p.mode(), p.ed.text], ["edit", "mine\n"]);
+  assertStringIncludes(p.el("status").textContent, "another page reloaded src/a.ts");
+  await p.click("save");
+  const s = p.lastSent("save")!;
+  await p.push("saved", { id: s.id, hash: "h3", bytes: 11, lines: 1 });
+  // NOTHING WAS WAITING: what arrived was the file already on the page, with the human's edits in it, so
+  // there is no change to apply later and the page stays where they were.
+  assertEquals([p.mode(), p.el("path").textContent], ["view", "src/a.ts"]);
+});
+
 Deno.test("viewer page: a draft left by a closed panel is OFFERED back, on the base it was made on", async () => {
   const p = await runPage();
   p.store.set(
@@ -1854,10 +2052,14 @@ Deno.test("viewer page: the path is one line cut at the left, and the meta group
 /**
  * THIS PAGE IS NEVER DIRTY IN VIEW MODE, which is why its Close asks nothing. Dirty is set only while
  * editing, and each way back to view — Cancel's discard, a Save that landed — is clean. So Close (a view
- * button) sends a plain close at once. The question lives on the SERVER's refusal (another page may be the
- * dirty one), asked here, and its answer is `discard: true`.
+ * button) sends a plain close at once.
+ *
+ * AND NOTHING ELSE ASKS EITHER (2026-10-20): the server used to answer a plain close with `close_refused`
+ * when ANOTHER page was dirty, this page asked "Close anyway?", and `discard: true` was sent with the
+ * answer. Both halves are deleted — a page's state never gates another page's action (SKILL.md, the page
+ * contract, rule 6) — so what arrives now is a frame the page has no handler for, and it asks nothing.
  */
-Deno.test("viewer page: dirty never survives into view mode, so Close goes at once; a server refusal still asks", async () => {
+Deno.test("viewer page: dirty never survives into view mode, so Close goes at once — and no answer asks", async () => {
   const p = await runPage();
   await p.push("show", TS);
   const closes = () => p.sent.filter((s) => s.event === "close");
@@ -1892,21 +2094,18 @@ Deno.test("viewer page: dirty never survives into view mode, so Close goes at on
 
   await p.click("close");
   assertEquals(closes().length, 1, "closed at once");
-  assertEquals(closes()[0].data.discard, false);
+  assertEquals(closes()[0].data.discard, undefined, "the frame is the close, and nothing else");
   assert(!p.el("bar").classes.has("on"), "and nothing was asked by the page");
 
-  // Refused by the server (another page holds edits): the question, on this page, for its own request.
+  // THE FRAME THAT USED TO ASK ASKS NOTHING (2026-10-20). `close_refused` is deleted with the refusal it
+  // carried, so this is asserted on the frame itself rather than on the absence of code: what must not come
+  // back is the QUESTION — no bar, and nothing more sent.
   await p.push("close_refused", {
     id: closes()[0].data.id,
     reason: "Unsaved edits to x.md are open.",
   });
-  assertEquals(p.bar(), ["Close and discard", "Keep it open"]);
-  await p.answer("Close and discard");
-  assertEquals(
-    [closes().length, closes()[1].data.discard],
-    [2, true],
-    "the human agreed to lose the edits",
-  );
+  assertEquals(p.bar(), [], "the deleted answer opens no question");
+  assertEquals(closes().length, 1, "and the page sends nothing more");
 });
 
 Deno.test("viewer page: every frame names this page, and leaving (pagehide) says gone", async () => {

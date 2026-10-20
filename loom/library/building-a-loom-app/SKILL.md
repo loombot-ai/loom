@@ -340,8 +340,8 @@ There is no theme toggle in loomd and an app must not invent one — see `foldAp
 ## The page contract: your socket, your token, and what you must not touch
 
 **This is what makes your page work when it is served from somewhere else** — which is what publishing an app
-means, and it is why these rules exist now rather than later. Your page obeys five rules, and both examples
-beside this file obey all five. Copy their `app.js`.
+means, and it is why these rules exist now rather than later. Your page obeys six rules, and both examples
+beside this file obey all six. Copy their `app.js`.
 
 **1. Derive the socket from `location.protocol` + `location.host`, NEVER from `location.origin`.**
 
@@ -410,6 +410,25 @@ draws ONE dot with two states — the app's channel is up, or it is not, orange 
 page that keeps rendering a live-looking UI whose buttons answer nobody is the same defect as a panel polling
 a 401 for ever. Say it, dim it, and stop pretending to be interactive.
 
+**6. A page's state never gates another page's action, and never the agent's.** What is open, typed,
+selected or half-done in one page is a fact about THAT page. So a change pushed to the app — the agent's
+`show` in the file viewer, any action that reaches every browser — is NEVER refused because a page is
+holding something. **The page that has unsaved work keeps it, SAYS that a change is waiting, and applies it
+at the human's pace:** the viewer's page keeps its buffer, names the file the agent showed in its status
+line, keeps the frame, and draws it when the person presses **Save** or discards the edit — which is the
+whole of what the page has to build for it (a `pending` variable, one notice, one call where the buffer is
+resolved).
+
+**Why this is a rule and not a taste.** Measured in the file viewer on 2026-10-20, before this: with several
+pages open, ONE tab's unsaved buffer refused the agent's `show` for every one of them, and a Close from a
+clean page was refused on a dirty page's behalf — and a page that had CRASHED without saying `gone` refused
+the agent for ever, in a sentence telling it to ask somebody who was not there. And the refusal was never
+protecting anything: the person's text is ALSO a draft in `localStorage`, offered back on the next show, so
+there was a copy the whole time.
+
+The same rule, said from the other side: **do not make one page's undo someone else's brake.** An app that
+wants a decision from the person asks the page holding the state, which is the only page that can answer.
+
 ## What reaches you, and what to do about it
 
     notifications/app/event    a DECISION: the event, its data, and the state to decide with
@@ -474,8 +493,9 @@ deciding out loud rather than discovering:
   is in `task-board/SKILL.md` (2026-10-09).
 - **the exception is what the app IS.** If one value is the whole of what the app shows and its identity —
   the file viewer's file, whose name is the tab's label — then that value IS a thing to broadcast, and a
-  page with something to lose says so instead of being redrawn (the viewer's dirty page refuses another
-  page's `show`). Know which of the two your app has. And if your app serves its own pages rather than
+  page with something to lose says so instead of being redrawn (the viewer's dirty page keeps its buffer and
+  says a change is waiting; it never REFUSES the push — the page contract's rule 6). Know which of the two
+  your app has. And if your app serves its own pages rather than
   loading a rules module, you have a fourth move a rules app does not: answer the page that asked. The
   viewer's `goto_anchor` is that — a scroll stays one page's while the file reaches every page.
 
@@ -492,7 +512,9 @@ convention, so apps feel alike without loomd enforcing it:
   or a session, **Done** for a task. An app that must not be closed by its person draws NOTHING.
 - **Confirm only when something is lost.** The viewer asks (inline — the panel frame has no dialogs) only
   with unsaved edits; the board asks never, because its state is on disk. A close from one page ends the app
-  for every page, so the check belongs where the state is known.
+  for every page — but the check belongs WHERE THE STATE IS KNOWN, which is the page holding it and never
+  another one: a close is not refused because some other tab is mid-edit (page contract rule 6), and the text
+  there is not lost anyway, because the browser keeps it as a draft.
 - **Notify BEFORE exiting, with one shape:** `notifications/app/closed {app, by, reason, text, ...your
   fields}` — `by: "user"`, `reason` your own words ("the Quit button"), `text` the sentence the agent reads.
   Before, because a notice still queued when the process exits is lost; the notice says WHY, and that the

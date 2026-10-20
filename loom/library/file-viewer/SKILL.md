@@ -66,9 +66,9 @@ Edit button and no sentence about it — the missing button says it (Xiaohu, 202
 ## What you are told, and what to do about it
 
     notifications/app/saved   the human SAVED a file: its path, +/- lines, the line count now
-    notifications/app/closed  the human pressed CLOSE: {by: "user", reason, file, discarded} — the tab is
-                              gone and the server exits; `discarded` names a file whose unsaved edits they
-                              chose to throw away (so the disk is as it was), else null
+    notifications/app/closed  the human pressed CLOSE: {by: "user", reason, file, unsaved} — the tab is
+                              gone and the server exits; `unsaved` names a file ANOTHER page held unsaved
+                              edits to at that moment (its browser keeps them as a draft), else null
 
 Pressing **Save** sends it at once; Cmd/Ctrl-S saves within 3s of each other are one notice
 (`--save-notice-ms` changes the window, `--no-save-notice` turns it off). **It costs a turn**: an idle
@@ -77,16 +77,36 @@ stale; re-read it before you write it**, or your write undoes theirs.
 
 ## What it refuses — for the page and for you alike
 
-| the case                                         | what happens                                                                                         |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| `show` of a path outside `--root`                | refused (realpath on both sides, so `..` and a symlink out are the same answer)                      |
-| binary (a NUL in the first 8 KiB), a directory   | refused, named                                                                                       |
-| a PDF or image too big for one registration      | refused naming the limit, the file's size and what the page costs                                    |
-| a save to any path `show` did not serve EDITABLE | refused — another path, one shown `readonly`, one not editable. The app never picks a path           |
-| the file changed on disk since it was shown      | the SAVE is refused; the page offers **Reload from disk** or **Overwrite**, inline, and never picks  |
-| a save claiming a base this server never served  | refused                                                                                              |
-| your `show` while the page holds UNSAVED edits   | refused, nothing changes — ask the human to Save or Cancel. Same file (not readonly): the view moves |
-| a `#fragment` naming no heading in the file      | refused — the ids of its markdown headings are the anchors, and nothing else is                      |
+| the case                                         | what happens                                                                                        |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `show` of a path outside `--root`                | refused (realpath on both sides, so `..` and a symlink out are the same answer)                     |
+| binary (a NUL in the first 8 KiB), a directory   | refused, named                                                                                      |
+| a PDF or image too big for one registration      | refused naming the limit, the file's size and what the page costs                                   |
+| a save to any path `show` did not serve EDITABLE | refused — another path, one shown `readonly`, one not editable. The app never picks a path          |
+| the file changed on disk since it was shown      | the SAVE is refused; the page offers **Reload from disk** or **Overwrite**, inline, and never picks |
+| a save claiming a base this server never served  | refused                                                                                             |
+| a `#fragment` naming no heading in the file      | refused — the ids of its markdown headings are the anchors, and nothing else is                     |
+
+**AND NOTHING ABOUT A PAGE'S OWN STATE IS IN THAT TABLE** (2026-10-20). Your `show` is never refused because
+a page holds unsaved edits, and a Close is never refused on another page's behalf: what is open or typed in
+one page is a fact about THAT page, and it gates nothing — not another page's action, not yours
+(`building-a-loom-app/SKILL.md`, the page contract, rule 6). Two rows used to be here, and they were one
+disease: with several pages open, one tab's buffer turned your `show` away for ALL of them, and a page that
+had crashed without saying `gone` turned it away for ever, in a sentence that told you to ask somebody who
+was not there. Nothing was being protected either — that text is also a localStorage DRAFT, offered back on
+the next show.
+
+What happens instead: **the show LANDS**. Every page draws it, and a page holding a buffer keeps that text,
+says in its status line that the agent showed another file, and opens it when the person is done (the Save
+button, or Cancel) — see "Unsaved changes are visible" below. Your tool result names who is holding
+something, so you know why the page in front of you still shows the old file:
+
+    showing b.md (…) — version 3. The human can Edit it; you are told when they save. A page holds UNSAVED
+    changes to a.md (for 12s): it keeps them, and shows this when the human is done.
+
+The ONE case with nothing to push is a `show` of the file already on the page, unsaved and not `readonly`:
+there the frame would carry the DISK text, so the view moves (an optional `line` included) and the human's
+edits stay, which is what that result says.
 
 **A REFUSAL IS WRITTEN TWICE, because it has two readers** (t20261009-201706-c56d). You read the tool
 result and can run `ls`, call show again, copy a file into the workspace or restart the app with another
@@ -197,7 +217,7 @@ loomd's origin (and its cookie), and a CDN does not work offline. **To bump it:*
                      reload {}                       "Reload from disk" after a conflict: the same, fresh
                      save {path, text, base, force?, done?}   base = the hash served; done = the Save button
                      dirty {path, dirty}             on every change of unsaved-ness
-                     close {discard}                 the Close button; discard = the human agreed to lose edits
+                     close {}                        the Close button: the viewer ends, for every page
                      gone {}                         pagehide: this page is leaving; its dirty flag goes with it
                      open {href}                     a CLICK on a markdown link: the href as it was drawn, `#fragment`
                                                      included
@@ -206,19 +226,25 @@ loomd's origin (and its cookie), and a CDN does not work offline. **To bump it:*
                      saved {hash, bytes, lines, html?} | save_refused {conflict, reason} | goto {line} | error
                      goto_anchor {anchor, path}      scroll the rendering to that heading id — the ONE frame that goes
                                                      to the page that asked, not to every page (`openLink`)
-                     close_refused {path, reason}    a page reported unsaved edits and discard was not set
+
+(The `close_refused {path, reason}` frame was deleted on 2026-10-20 with the refusal it carried — see
+"What it refuses": a page's state never gates another page's action, so there is no question to ask.)
 
 **Close** is shown in VIEW mode only, after Edit, and closes at once (`ch.close`: notify, unregister,
 exit). A page cannot be dirty in view mode — dirty is set only while editing, and Cancel (which asks) and a
 landed Save are the ways out — so the page itself never asks. A draft kept by a closed panel is not a dirty
-buffer: it is offered on the next show, and a Close keeps it. The server still refuses a plain `close`
-while ANY page reported dirty, because one close ends the viewer for every page — another tab may be the
-dirty one. The flag is PER PAGE (`dirtyPages`, keyed by the `page` id): a page's entry goes when that page
-reports clean, saves, reloads, or says `gone` on pagehide (a closed tab's text lives on only as its draft,
-so it must not block Close); every entry goes when the last page leaves. A tab that dies without a `gone`
-(a crash) leaves its entry until then: one question on Close (never a silent discard), and your `show` of
-another file refused. The page that pressed Close is asked (Close and discard / Keep it open), and its
-answer sends `discard: true`.
+buffer: it is offered on the next show, and a Close keeps it. **A `close` is never refused** (2026-10-20):
+one close ends the viewer for every page, but a page's state never gates another page's action
+(`building-a-loom-app/SKILL.md`, the page contract, rule 6), and the text in the other page is not lost with
+the app — its browser keeps it as a DRAFT. So the close goes, and what the AGENT gets is the FACT: the file
+that went with it is named in `notifications/app/closed` (`unsaved` above).
+
+The flag is PER PAGE (`dirtyPages`, keyed by the `page` id): a page's entry goes when that page reports
+clean, saves, reloads, or says `gone` on pagehide (a closed tab's text lives on only as its draft); and the
+`*` in the job's tab strip appears only while the dirty file IS the file on show. A tab that dies without a
+`gone` (a crash) keeps its entry — nothing clears it any more, since the backstop that used to clear it when
+the last browser left is deleted with the refusals — and all that costs is a stale `*` and one sentence too
+many on a `show` result. It cannot turn you away: nothing refuses.
 
 Every request carries an `id` and every answer echoes it, because loomd broadcasts a player's frame to every
 browser on the app: a second tab must not take another tab's `saved` as its own — and a tab with unsaved
