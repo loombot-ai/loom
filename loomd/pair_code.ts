@@ -130,8 +130,13 @@ export function pairBanner(
   opts: { at: string; isTerminal: boolean },
 ): PairLine {
   if (!opts.isTerminal) return { text: PAIR_CODE_NEEDS_TTY, onStdout: false, minted: false };
-  const live = codes.live() ?? codes.mint();
-  return { text: codeLine(live.code, opts.at), onStdout: true, minted: true };
+  // SHOWING IS NOT MINTING, AND `minted` SAYS WHICH ONE HAPPENED. `mint()` is reached only when there was
+  // nothing to re-print, so a REQUEST that found a live code reports `minted: false` - the field's own
+  // words (see `PairLine`), and the fact a caller has to decide "was a code just made" with. It read
+  // `true` for every showing, which is the one answer this file may not give.
+  const live = codes.live();
+  const code = live ?? codes.mint();
+  return { text: codeLine(code.code, opts.at), onStdout: true, minted: live === undefined };
 }
 
 /**

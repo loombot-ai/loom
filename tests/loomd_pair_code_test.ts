@@ -871,6 +871,11 @@ Deno.test("pair: the TERMINAL CHECK governs every showing — a pipe shows no co
   const again = pairBanner(terminal, { at: AT, isTerminal: true });
   assertEquals(again.text, shown.text, "the live code, not a fresh one");
   assertEquals(terminal.live()?.code, code, "and the store is untouched by the second showing");
+  // AND THE SHOWING THAT MADE NOTHING SAYS SO. `PairLine.minted` is `pair_code.ts`'s own words for
+  // "whether a code was made for it", and a re-print makes none: only `mint()` does, and this branch did
+  // not reach it. The field is what a caller has to decide "was a code just made" with, so a TRUE here
+  // is a fact that disagrees with the module's own doc comment.
+  assertEquals(again.minted, false, "the second showing made no code");
 });
 
 Deno.test("pair: a Host nobody declared gets NO code — the rebinding shape, refused", async () => {
