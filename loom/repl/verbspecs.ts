@@ -195,7 +195,7 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
         "folder levels below each `in` root to descend: 0 = the root's own files, 1 = its immediate subfolders too; default all. `search({ in: <entry folder>, depth: 1 })` lists an entry and the entries directly under it",
       ),
       limit: z.number().optional().describe(
-        "the most ROWS returned. A search has NO default cap — every match comes back and you cut what you want — and a listing returns 50 unless you say otherwise; `truncated` says when it cut",
+        "the most ROWS returned. WITH a pattern — a search — there is NO default cap. The time budget (`budgetMs`) can still stop it, which is what `stopped` reports. WITHOUT a pattern you are LISTING, and a listing returns 50 unless you say otherwise. Either way `truncated` says when something was cut.",
       ),
       context: z.number().optional().describe(
         "lines either side of each hit (default 0). The neighbours come back as FURTHER hits in line order, so a hit with its context is the block `read` prints for those lines",
@@ -210,7 +210,7 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
         "the line AS read renders it, indentation kept, with only a line past 160 chars cut and marked `…`. " +
         "`context` adds the lines either side of a hit as hits too. A row the ENTRY ranking scored carries " +
         "`score` and comes FIRST, by score then path; every other row follows in path order. `lib` is the " +
-        "front matter of a library ENTRY — a SKILL.md or MEMORY.md WITH front matter wherever it lives, ranked " +
+        "front matter of a library ENTRY — a SKILL.md, MEMORY.md or AGENT.md WITH front matter wherever it lives, ranked " +
         "on its front matter and headings (boosted) and body — as { name, description, asOf }, and `null` for " +
         "a file that is not one: that is how a row says which kind it is, and an entry's own matching lines " +
         "come back like any file's. `truncated` says when something was left out — a listing's cap, or the " +
@@ -223,7 +223,7 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
       async: true,
       positional: ["pattern"],
       returns:
-        "{ files: [{ path, score?, hits: [{ line, text }], lib }], truncated, stopped?, hint?, missing? } — `score` is present only on a row the entry ranking scored, `lib` is { name, description, asOf } for a library entry and null for anything else, and `hits` includes the context lines when `context` is set",
+        "{ files: [{ path, score?, hits: [{ line, text }], lib }], truncated, stopped?, hint?, missing? }",
       throws:
         "on an unknown option, a bad pattern, a bad limit or context, an `in` that does not exist, or one whose real path is outside what read() may see",
     },
