@@ -40,7 +40,7 @@ Two readers, two different rules, and they are not the same code — get them st
 - **`AGENT.md` sits beside the code it is about** (`loom/entry_files.ts:10`, with SKILL.md and MEMORY.md): it is
   found by `search` and never appears in a library root's listing (`loom/library.ts:101`).
 - **This file's own name is `library` and so is the root `SKILL.md`'s**, so `search({ in: "loom/library",
-  depth: 1 })` returns two rows named `library`. Not a bug, and not an accident of this file: read the path. The
+  depth: 1 })` returns two rows whose `lib.name` is `library`. Not a bug, and not an accident of this file: read the path. The
   `SKILL.md` is the always-inlined guidance; this file is the contract for changing the tree.
 
 ## Editing the root `SKILL.md`
@@ -62,7 +62,7 @@ Two readers, two different rules, and they are not the same code — get them st
 
 ## What makes a file an entry, and the trap that has cost the most
 
-- **Front matter is what makes a file an entry to `search`**: `entryOf` (`loom/search.ts:342`) returns undefined
+- **Front matter is what makes a file an entry to `search`**: `entryOf` (`loom/search.ts:411`) returns undefined
   without a block, so a `SKILL.md` with no `---` is an ordinary markdown file and will never be found.
 - **ONE reader for every caller**: `loom/front_matter.ts` (`@std/yaml`, `schema: "core"`). It replaced three
   hand-rolled readers that had drifted — two of them answering a quoted description differently. The task board
@@ -74,8 +74,8 @@ Two readers, two different rules, and they are not the same code — get them st
   reader and `as_of` and every key after it are GONE — `frontMatter()` returns `name` and `description` alone,
   with no error anywhere in the pipeline. Keep the sequence out of the value, or quote the whole value.
 - **was, until 2026-10-19, the only automatic proof the block parsed is the read-back**:
-  `search({ in: "loom/library", depth: 1 })` must return the file as an ENTRY carrying a `name` and a
-  `description`. Nothing else notices.
+  `search({ in: "loom/library", depth: 1 })` must return a ROW for the file whose `lib` carries its `name`, its
+  `description` and its `as_of` as `asOf` (`lib` is `null` on a file that is not an entry). Nothing else notices.
 - **A folder holding both `SKILL.md` and `MEMORY.md` is legitimate** and BOTH are read and listed (one line
   each, same `name`). The folder stays the unit of naming.
 

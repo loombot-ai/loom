@@ -183,7 +183,7 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
     "search",
     z.object({
       pattern: z.any().optional().describe(
-        "a string = a LITERAL (smart-case: case-insensitive unless it has a capital); an array of strings = ANY of these words — the only kind TOKENIZED for the entry ranking, so a literal string ranks entries as the literal it is; a RegExp literal = a pattern (no escaping to get wrong). OMIT it to LIST — `search({ in, depth, files })`, the options object alone: entries (SKILL.md/MEMORY.md with front matter) as { name, description, path } in path order, every other file as a path.",
+        "a string = a LITERAL (smart-case: case-insensitive unless it has a capital); an array of strings = ANY of these words — the only kind TOKENIZED for the entry ranking, so a literal string ranks entries as the literal it is; a RegExp literal = a pattern (no escaping to get wrong). OMIT it to LIST — `search({ in, depth, files })`, the options object alone: every file as a row in path order, a library entry carrying its front matter in `lib`, and nothing ranked.",
       ),
       in: z.any().optional().describe(
         "a PATH or an array of paths — a tree, a folder, or ONE FILE; default the workdir. Every string is a path (no keywords). `loom.libraries` holds YOUR library roots, the ones your prompt lists — `search(words, { in: loom.libraries })`; only what read() may read. A path that does not exist is reported in `missing` while another does; all missing throws.",
@@ -195,7 +195,7 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
         "folder levels below each `in` root to descend: 0 = the root's own files, 1 = its immediate subfolders too; default all. `search({ in: <entry folder>, depth: 1 })` lists an entry and the entries directly under it",
       ),
       limit: z.number().optional().describe(
-        "the most of each thing shown — hit LINES (default 200), ranked entries (default 5), or files when listing (default 50); `truncated` says when it cut",
+        "the most ROWS returned. A search has NO default cap — every match comes back and you cut what you want — and a listing returns 50 unless you say otherwise; `truncated` says when it cut",
       ),
       context: z.number().optional().describe(
         "lines either side of each hit (default 0). The neighbours come back as FURTHER hits in line order, so a hit with its context is the block `read` prints for those lines",
@@ -204,22 +204,26 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
         "wall-clock budget in ms (default 10000). Listing and matching run together, so a search that runs out returns what it found, with `stopped` saying so",
       ),
     }).describe(
-      "Search code or library entries — no shell, so no quoting. EVERY match comes back, in path order then " +
-        "line order, as `files: [{ path, hits: [{ line, text }] }]`, each `text` the line AS read renders it " +
-        "(indentation kept; only a line past 160 chars is cut, marked `…`); `context` adds the lines either side " +
-        "of a hit as hits too. TOTALS always, so what was left out is counted, never silently dropped. Skips " +
-        ".git, .loom/sessions, `_removed/` (the library's retirement folder - a retired entry is read by NO " +
-        "reader), .gitignored, binary and >1 MB files, and follows no symlink. A SKILL.md or " +
-        "MEMORY.md WITH front matter is a library ENTRY wherever it lives: it is not listed as lines but comes " +
-        "back in `entries` as { name, description, path }, ranked on its front matter and headings (boosted) " +
-        "and body — then read(path). A string that looks like grep syntax (`a|b`, `.*`, `\\d`) and matches " +
+      "Search code or library entries — no shell, so no quoting. EVERY match comes back, as ONE array of rows, " +
+        "`files: [{ path, score?, hits: [{ line, text }], lib }]`: a row is a FILE — `hits` is every matching " +
+        "line in it, in line order, one row per line however many matches that line holds — and each `text` is " +
+        "the line AS read renders it, indentation kept, with only a line past 160 chars cut and marked `…`. " +
+        "`context` adds the lines either side of a hit as hits too. A row the ENTRY ranking scored carries " +
+        "`score` and comes FIRST, by score then path; every other row follows in path order. `lib` is the " +
+        "front matter of a library ENTRY — a SKILL.md or MEMORY.md WITH front matter wherever it lives, ranked " +
+        "on its front matter and headings (boosted) and body — as { name, description, asOf }, and `null` for " +
+        "a file that is not one: that is how a row says which kind it is, and an entry's own matching lines " +
+        "come back like any file's. `truncated` says when something was left out — a listing's cap, or the " +
+        "time budget, which `stopped` spells out. Skips .git, .loom/sessions, `_removed/` (the library's " +
+        "retirement folder - a retired entry is read by NO reader), .gitignored, binary and >1 MB files, and " +
+        "follows no symlink. A string that looks like grep syntax (`a|b`, `.*`, `\\d`) and matches " +
         "nothing as a literal comes back with a `hint`.",
     ),
     {
       async: true,
       positional: ["pattern"],
       returns:
-        "{ total: { matches, files, entries? }, shown: { files, hits, entries? }, truncated, stopped?, hint?, missing?, files: [{ path, hits: [{ line, text }] }], entries?: [{ name, description, path, score? }] } — hits include the context lines when `context` is set; entries only when the search held entry files",
+        "{ files: [{ path, score?, hits: [{ line, text }], lib }], truncated, stopped?, hint?, missing? } — `score` is present only on a row the entry ranking scored, `lib` is { name, description, asOf } for a library entry and null for anything else, and `hits` includes the context lines when `context` is set",
       throws:
         "on an unknown option, a bad pattern, a bad limit or context, an `in` that does not exist, or one whose real path is outside what read() may see",
     },

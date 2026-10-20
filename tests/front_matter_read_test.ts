@@ -73,10 +73,10 @@ async function readings(raw: string) {
       ].join("\n"),
     );
 
-    const entries = (await search(undefined, { in: lib })).entries ?? [];
+    const entries = (await search(undefined, { in: lib })).files.filter((f) => f.lib);
     return {
       text,
-      search: entries[0]?.description ?? "(NOT AN ENTRY)",
+      search: entries[0]?.lib?.description ?? "(NOT AN ENTRY)",
       doctor: parseFrontMatter(text).description ?? "(MISSING)",
       library: listEntries(lib)[0]?.description ?? "(NOT AN ENTRY)",
       board: String(readBoard(board)[0]?.title),

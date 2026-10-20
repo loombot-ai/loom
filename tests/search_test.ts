@@ -77,19 +77,25 @@ const inDir = <T>(
   f: (search: ReturnType<typeof makeSearch>) => Promise<T>,
 ): Promise<T> => f(makeSearch(Date.now, () => d));
 
-Deno.test("literal: smart-case, line numbers, totals; skips .git, .loom/sessions, .gitignore, binary, >1 MB", async () => {
+Deno.test("literal: smart-case, line numbers, one row per file; skips .git, .loom/sessions, .gitignore, binary, >1 MB", async () => {
   const d = await fixture();
   const r = await inDir(d, (search) => search("cachePositions"));
   // Case-SENSITIVE (it has a capital): the comment's "CachePositions" is not a hit.
-  assertEquals(r.total, { matches: 3, files: 2 });
   assertEquals(r.files.map((f) => f.path).sort(), ["src/cache.ts", "src/points.ts"]);
+  assertEquals(
+    r.files.reduce((n, f) => n + f.hits.length, 0),
+    3,
+    "every match is a hit line in a row",
+  );
+  assert(r.files.every((f) => f.lib === null), "no entry file here, and each row SAYS so");
+  assert(r.files.every((f) => f.score === undefined), "nothing ranked these, so no score");
   const pts = r.files.find((f) => f.path === "src/points.ts")!;
   assertEquals(pts.hits, [{
     line: 1,
     text: "export function cachePositions(count: number): number[] {",
   }]);
   const ci = await inDir(d, (search) => search("cachepositions"));
-  assertEquals(ci.total.matches, 4);
+  assertEquals(ci.files.reduce((n, f) => n + f.hits.length, 0), 4);
   assertEquals(r.stopped, undefined);
 });
 
@@ -103,11 +109,14 @@ Deno.test("every match, in PATH order then LINE order — no file ranking, no re
   assertEquals(r.files.map((f) => f.path), ["src/other.ts", "src/retry.ts"]);
   assertEquals(r.files[0].hits!.map((h) => h.line), [1, 2, 3, 4]);
   assertEquals(r.files[1].hits!.map((h) => h.line), [1, 2, 3]);
-  assertEquals(r.total, { matches: 7, files: 2 });
-  assertEquals(r.shown, { files: 2, hits: 7 });
-  assertEquals(r.truncated, false);
+  assertEquals(r.files.reduce((n, f) => n + f.hits.length, 0), 7);
+  assertEquals(r.truncated, false, "a search has no cap of its own, so nothing was left out");
   // The per-file marker the ranking carried is gone WITH the ranking: a file is a path and its hits.
-  assertEquals(Object.keys(r.files[0]).sort(), ["hits", "path"]);
+  assertEquals(
+    Object.keys(r.files[0]).sort(),
+    ["hits", "lib", "path"],
+    "one row shape, and the key with no value is simply absent",
+  );
 });
 
 Deno.test("a word array is an OR of literals, and its files come back in PATH order too", async () => {
@@ -123,30 +132,43 @@ Deno.test("a word array is an OR of literals, and its files come back in PATH or
 Deno.test("RegExp: a pattern, with its own flags", async () => {
   const d = await fixture();
   const r = await inDir(d, (search) => search(/retry-?after/i));
-  assertEquals(r.total, { matches: 1, files: 1 });
+  assertEquals(r.files.length, 1);
   assertEquals(r.files[0].hits, [{ line: 3, text: "const retryAfter = 1;" }]);
   const g = await inDir(d, (search) => search(/status\s*===\s*529/g)); // a /g flag does not make .test stateful
-  assertEquals(g.total.matches, 1);
+  assertEquals(g.files.length, 1);
 });
 
 Deno.test("files glob with no query LISTS files; **/ also matches the top level", async () => {
   const d = await fixture();
   const r = await inDir(d, (search) => search(undefined, { files: "**/*_test.ts" }));
   assertEquals(r.files.map((f) => f.path), ["src/x_test.ts", "x_test.ts"]);
-  assertEquals(r.total.files, 2);
-  assertEquals(r.files[0].hits, undefined);
+  assertEquals(
+    r.files.map((f) => f.lib),
+    [null, null],
+    "a listing's rows say which kind they are too",
+  );
+  assertEquals(r.files[0].hits, [], "a listing has no lines, and the field is still there");
 });
 
-Deno.test("totals and truncation: the result always says what it left out", async () => {
+Deno.test("a cap is the CALLER's, and the result still says when one cut", async () => {
   const d = await fixture();
-  const r = await inDir(d, (search) => search("retry", { limit: 2 }));
-  assertEquals(r.total, { matches: 7, files: 2 }); // every match is COUNTED, even past the cap
-  assertEquals(r.shown, { files: 1, hits: 2 }); // and these are src/other.ts's first two lines
-  assertEquals(r.files[0].hits!.map((h) => h.line), [1, 2]);
-  assertEquals(r.truncated, true);
+  // NO CAP BY DEFAULT: both files, all seven lines. `limit` is the most ROWS, so capping at one leaves
+  // src/other.ts whole (its four lines) and says a row was left out — a cap nobody was told about is the one
+  // thing this verb must not do.
+  const whole = await inDir(d, (search) => search("retry"));
+  assertEquals(whole.files.map((f) => f.path), ["src/other.ts", "src/retry.ts"]);
+  assertEquals(whole.truncated, false);
+  const r = await inDir(d, (search) => search("retry", { limit: 1 }));
+  assertEquals(r.files.map((f) => f.path), ["src/other.ts"]);
+  assertEquals(
+    r.files[0].hits!.map((h) => h.line),
+    [1, 2, 3, 4],
+    "a row is never cut, the LIST is",
+  );
+  assertEquals(r.truncated, true, "and the cut is reported");
   const all = await inDir(d, (search) => search(/retryAfter/));
   assertEquals(all.truncated, false);
-  assertEquals(all.shown, { files: 1, hits: 1 });
+  assertEquals(all.files[0].hits!.length, 1);
   // `context: n`: the lines either side of a hit come back as FURTHER HITS in line order — one entry per
   // LINE, not one joined string, so a hit with its context is exactly the block read() prints for those
   // lines. The old shape put "2: if (status === 529) retry();\n3: …" in `text` (trimmed, numbered), which
@@ -156,12 +178,12 @@ Deno.test("totals and truncation: the result always says what it left out", asyn
     { line: 2, text: "if (status === 529) retry();" },
     { line: 3, text: "const retryAfter = 1;" },
   ]);
-  assertEquals(ctx.shown, { files: 1, hits: 2 });
+  // `context: n` and a caller's cap are different things, and neither touches the other.
+  assertEquals(ctx.files.length, 1);
   // limit 0 shows nothing, and still says it cut.
   const none = await inDir(d, (search) => search("retry", { limit: 0 }));
-  assertEquals(none.shown, { files: 0, hits: 0 });
-  assertEquals(none.total.matches, 7);
-  assertEquals(none.truncated, true);
+  assertEquals(none.files.length, 0);
+  assertEquals(none.truncated, true, "limit 0 cut everything, and says so");
 });
 
 // THE READ-VS-SEARCH LINE COMPARISON, run against the REAL `read`: it prints `NNN: <the line, byte for
@@ -198,27 +220,36 @@ Deno.test("a hit's text is the line AS read() renders it: indentation kept, a lo
   });
 });
 
-Deno.test("entries: a SKILL.md/MEMORY.md WITH front matter is an entry wherever it lives, ranked, not listed as lines", async () => {
+Deno.test("entries: a SKILL.md/MEMORY.md WITH front matter is a ROW like any other — ranked, and its lines are its own", async () => {
   const d = await fixture();
   // A library root, by PATH.
   const r = await inDir(
     d,
     (search) => search(["stall", "stream", "silent"], { in: ".loom/library" }),
   );
-  assertEquals(r.entries!.map((e) => e.name), ["stream-silences", "pdf-plugins"]);
-  assertEquals(r.entries![0].path, ".loom/library/stream-silences/MEMORY.md");
-  assertEquals(r.entries![0].description, "A Bedrock stream that goes silent mid-turn");
-  assertEquals(r.total.entries, 2);
-  assertEquals(r.files, [], "an entry file is ranked as an entry, not repeated as lines");
+  // TWO ENTRIES, TWO ROWS, each carrying BOTH its front matter and its matching lines. An entry used to come
+  // back with `hits` empty because the line half never saw it; the measurement that once seemed to justify it
+  // (0 hit lines against 131 ranked entries) was the QUERY being read two ways — a literal against a
+  // tokenized array — which is a scoring matter and has nothing to do with an entry's lines.
+  assertEquals(r.files.map((f) => f.lib?.name), ["stream-silences", "pdf-plugins"]);
+  assertEquals(r.files[0].path, ".loom/library/stream-silences/MEMORY.md");
+  assertEquals(r.files[0].lib, {
+    name: "stream-silences",
+    description: "A Bedrock stream that goes silent mid-turn",
+    asOf: "",
+  });
+  assert(r.files.every((f) => f.hits.length > 0), "an entry's matching lines are its own");
+  assert(r.files.every((f) => typeof f.score === "number"), "and it was ranked");
   // The whole workdir (the default): the stray entry under docs/ is an entry too, and the SKILL.md with NO
-  // front matter is an ordinary file, found by line.
+  // front matter is an ordinary file — its row says `lib: null`, and unranked rows come after ranked ones.
   const all = await inDir(d, (search) => search(["stream"]));
-  assertEquals(all.entries!.map((e) => e.name).sort(), [
+  assertEquals(all.files.filter((f) => f.lib).map((f) => f.lib!.name).sort(), [
     "pdf-plugins",
     "stray-entry",
     "stream-silences",
   ]);
-  assertEquals(all.files.map((f) => f.path), ["docs/plain/SKILL.md"]);
+  assertEquals(all.files.filter((f) => !f.lib).map((f) => f.path), ["docs/plain/SKILL.md"]);
+  assertEquals(all.files.at(-1)!.path, "docs/plain/SKILL.md", "unranked rows come last");
   // An absolute path outside the workdir is shown absolute, ready for read().
   const other = await Deno.realPath(await Deno.makeTempDir({ prefix: "searchroot-" }));
   await Deno.mkdir(join(other, "e"));
@@ -227,10 +258,11 @@ Deno.test("entries: a SKILL.md/MEMORY.md WITH front matter is an entry wherever 
     "---\nname: e\ndescription: gpu host\n---\n",
   );
   const abs = await inDir(d, (search) => search(["gpu"], { in: [other, ".loom/library"] }));
-  assertEquals(abs.entries!.map((e) => e.path), [join(other, "e", "SKILL.md")]);
-  // No entry files among the searched paths: no `entries` key at all.
+  assertEquals(abs.files.map((f) => f.path), [join(other, "e", "SKILL.md")]);
+  // No entry files among the searched paths: every row says so the SAME way, `lib: null`.
   const code = await inDir(d, (search) => search("retry", { in: "src" }));
-  assertEquals(code.entries, undefined);
+  assertEquals(code.files.every((f) => f.lib === null), true);
+  assertEquals(code.files.every((f) => f.score === undefined), true);
 });
 
 // ── the query KIND decides the question, in BOTH halves (card t20261019-074316-e80c) ─────────────────────
@@ -267,19 +299,11 @@ Deno.test("a LITERAL that finds nothing does not come back with entries ranked o
   const r = await inDir(d, (search) => search("no-such-word-xyzzy"));
   // Measured BEFORE the fix, on the real library: total { matches: 0, files: 0, entries: 131 }, five of them
   // shown. The COUNT is nobody's to pin — the library grows — so what is pinned is that no entry is there.
-  assertEquals(r.total, { matches: 0, files: 0 });
-  assertEquals(r.shown, { files: 0, hits: 0 });
-  assertEquals(r.entries, undefined, "0 hit lines, and no entry answered the question");
-  assertEquals(
-    r.total.entries,
-    undefined,
-    "no question was answered, so there is no count of answers",
-  );
+  assertEquals(r.files, [], "0 hit lines, and no entry answered the question either");
   // The SAME words as a word ARRAY do rank that entry: the other half of the contract, and the reason the fix
   // belongs in the query KIND rather than in whether the entry ranking exists.
   const words = await inDir(d, (search) => search(["such", "word"], { in: ".loom/library" }));
-  assertEquals(words.entries!.map((e) => e.name), ["such-words"]);
-  assertEquals(words.total.entries, 1);
+  assertEquals(words.files.map((f) => f.lib?.name), ["such-words"], "the words DO answer it");
 });
 
 Deno.test("entries are ranked from the query AS WRITTEN — a phrase that is in an entry, and one that is not", async () => {
@@ -287,24 +311,27 @@ Deno.test("entries are ranked from the query AS WRITTEN — a phrase that is in 
   // Written verbatim in the name, the description and a heading: the entry comes back, and its score is the
   // count of occurrences with the head counted 3x (3 in the head, 2 in the body — the body is the whole file).
   const hit = await inDir(d, (search) => search("such words", { in: ".loom/library" }));
-  assertEquals(hit.entries!.map((e) => e.name), ["such-words"]);
-  assertEquals(hit.entries![0].score, 11);
+  assertEquals(hit.files.map((f) => f.lib?.name), ["such-words"]);
+  assertEquals(hit.files[0].score, 11);
   // Both WORDS are in that entry, but "words such" is written nowhere: as a literal it answers nothing, and as
   // the words it is given it finds the entry. That is the whole difference between the two kinds.
   const miss = await inDir(d, (search) => search("words such", { in: ".loom/library" }));
-  assertEquals(miss.total.matches, 0);
-  assertEquals(miss.entries, undefined, "a literal answers the literal question, and it is absent");
+  assertEquals(
+    miss.files,
+    [],
+    "a literal answers the literal question, and no row answers this one",
+  );
   const arr = await inDir(d, (search) => search(["words", "such"], { in: ".loom/library" }));
-  assertEquals(arr.entries!.map((e) => e.name), ["such-words"]);
+  assertEquals(arr.files.map((f) => f.lib?.name), ["such-words"]);
   // Smart case is the LINES' rule, and the entries keep it: a capital makes the literal
   // case-SENSITIVE for the entry ranking too, so the same word with and without one scores differently
   // (3 in the head + 1 in the body for "Such", against 3 + 3 for "such", whose needle also finds the
   // name "such-words"). The set is the ordinary-looking half; the score is what says which question ran.
   const capital = await inDir(d, (search) => search("Such", { in: ".loom/library" }));
-  assertEquals(capital.entries!.map((e) => e.name), ["such-words"]);
-  assertEquals(capital.entries![0].score, 4);
+  assertEquals(capital.files.map((f) => f.lib?.name), ["such-words"]);
+  assertEquals(capital.files[0].score, 4);
   const lower = await inDir(d, (search) => search("such", { in: ".loom/library" }));
-  assertEquals(lower.entries![0].score, 12);
+  assertEquals(lower.files[0].score, 12);
 });
 
 // `in` takes PATHS only (Xiaohu, 2026-09-29; tracking:search-verb, "Can the keyword go?"): this agent's library
@@ -325,13 +352,14 @@ Deno.test('in takes PATHS only: an array of roots gives their entries; "library"
   await inDir(d, async (search) => {
     // What `in: loom.libraries` is: an array of root paths — entries found, a root not there yet reported.
     const roots = await search(["gpu", "host"], { in: [libA, gone, libB] });
-    assertEquals(roots.entries!.map((e) => e.path), [join(libA, "gpu-host", "SKILL.md")]);
+    assertEquals(roots.files.map((f) => f.path), [join(libA, "gpu-host", "SKILL.md")]);
+    assertEquals(roots.files[0].lib?.name, "gpu-host", "the row carries the entry's front matter");
     assertEquals(roots.missing, [gone], "a missing root is reported as the path it is");
     // Roots and a code path in one search; a root also passed twice is searched once.
     const mixed = await search(["gpu", "retry"], { in: ["src", libA] });
-    assertEquals(mixed.entries!.map((e) => e.name), ["gpu-host"]);
+    assertEquals(mixed.files.filter((f) => f.lib).map((f) => f.lib!.name), ["gpu-host"]);
     assert(mixed.files.some((f) => f.path === "src/retry.ts"), "and the path's code");
-    assertEquals((await search(["gpu"], { in: [libA, libA] })).total.entries, 1);
+    assertEquals((await search(["gpu"], { in: [libA, libA] })).files.length, 1);
     // "library" with no such folder: a missing PATH — reported beside one that exists, refused alone.
     const beside = await search("retry", { in: ["src", "library"] });
     assertEquals(beside.missing, ["library"]);
@@ -348,8 +376,11 @@ Deno.test('in takes PATHS only: an array of roots gives their entries; "library"
       "---\nname: probe\ndescription: a folder named library\n---\n",
     );
     const folder = await search(["retry", "probe"], { in: "library" });
-    assertEquals(folder.files.map((f) => f.path), ["library/note.ts"]);
-    assertEquals(folder.entries!.map((e) => e.path), [join("library", "probe", "SKILL.md")]);
+    assertEquals(
+      folder.files.map((f) => f.path),
+      [join("library", "probe", "SKILL.md"), "library/note.ts"],
+      "the ranked entry first, then the code row",
+    );
     assertEquals(folder.missing, undefined);
   });
 });
@@ -363,7 +394,7 @@ Deno.test("in takes PATHS: any other word is a path too, and the refusal says in
     }
     await assertRejects(() => search("x", { in: [] }), Error, "a path or an array of paths");
     const two = await search("retry", { in: ["src/retry.ts", "src"] }); // a file, and a folder holding it
-    assertEquals(two.total.files, 2, "a file reached twice is searched once");
+    assertEquals(two.files.length, 2, "a file reached twice is searched once");
   });
 });
 
@@ -384,23 +415,24 @@ Deno.test("time budget: the walk and the match STREAM, so a stopped search retur
   const r = await inDir(d, () => ticking("needle", { budgetMs: 40 }));
   assert(r.stopped, "the budget must run out");
   assertStringIncludes(r.stopped!, "what was found so far is here");
-  assert(r.total.files > 0, "a stopped search returns what it found so far: " + r.stopped);
-  assert(r.total.files < 300, "and it did stop");
-  assertEquals(r.truncated, true);
+  assert(r.files.length > 0, "a stopped search returns what it found so far: " + r.stopped);
+  assert(r.files.length < 300, "and it did stop");
+  assertEquals(r.truncated, true, "and it says the answer is partial");
   // Real time too: an already-passed budget stops, and says so.
   const now = await inDir(d, (search) => search("needle", { budgetMs: -1 }));
   assert(now.stopped?.startsWith("time budget"));
   // And a generous budget finds everything, with no `stopped`.
   const full = await inDir(d, (search) => search("needle"));
-  assertEquals(full.total.files, 300);
+  assertEquals(full.files.length, 300);
   assertEquals(full.stopped, undefined);
+  assertEquals(full.truncated, false, "a search that finished says so the same way");
 });
 
 Deno.test("grep habit: a string that looks like grep syntax and matches nothing comes back with a hint", async () => {
   const d = await fixture();
   // Measured: "makeRunTmpDir|makeRunDir", "RUN_NAME|run.*<ts>", "T\\d\\dZ" — each a literal matching nothing.
   const alt = await inDir(d, (search) => search("retryAfter|overloaded"));
-  assertEquals(alt.total.matches, 0);
+  assertEquals(alt.files.length, 0);
   assertStringIncludes(alt.hint!, "LITERAL");
   assertStringIncludes(alt.hint!, "RegExp");
   assertStringIncludes(
@@ -416,7 +448,7 @@ Deno.test("grep habit: a string that looks like grep syntax and matches nothing 
   const hit = await inDir(d, (search) => search("retry();"));
   assertEquals(hit.hint, undefined);
   const miss = await inDir(d, (search) => search("nothing-like-this"));
-  assertEquals(miss.total.matches, 0);
+  assertEquals(miss.files.length, 0);
   assertEquals(miss.hint, undefined);
   // Nor for a RegExp or a word array, which ARE what the hint recommends.
   assertEquals((await inDir(d, (search) => search(/zz|yy/))).hint, undefined);
@@ -462,7 +494,7 @@ Deno.test("grants: an `in` outside --allow-read is REFUSED, and so is a symlink 
       "for (const p of [" + JSON.stringify(outside) + ", 'out-link']) {",
       "  try { await search('cachePositions', { in: p }); errs.push('allowed ' + p); } catch (e) { errs.push(String(e)); }",
       "}",
-      "console.log(JSON.stringify({ inside: inside.total, files: inside.files.map((f) => f.path), errs }));",
+      "console.log(JSON.stringify({ inside: inside.files.length, files: inside.files.map((f) => f.path), errs }));",
     ].join("\n"),
   );
   const o = await new Deno.Command(Deno.execPath(), {
@@ -480,11 +512,7 @@ Deno.test("grants: an `in` outside --allow-read is REFUSED, and so is a symlink 
   }).output();
   const text = new TextDecoder().decode(o.stdout) || new TextDecoder().decode(o.stderr);
   const out = JSON.parse(text);
-  assertEquals(
-    out.inside,
-    { matches: 3, files: 2 },
-    "src/nested-out is a link and is not followed",
-  );
+  assertEquals(out.inside, 2, "two ROWS, and src/nested-out (a link) is not followed");
   assertEquals(out.errs.length, 2);
   for (const e of out.errs) assertStringIncludes(e, "outside what this repl may read");
 });
@@ -495,7 +523,7 @@ Deno.test("the verb is specced for help() and named in the prompt's verb list", 
   const sig = signature(NATIVE_SPECS.search);
   assertEquals(sig, "await search(pattern?, { in?, files?, depth?, limit?, context?, budgetMs? })");
   assertStringIncludes(verbList({ allowSh: true }), sig);
-  for (const k of ["stopped", "hint", "entries", "total"]) {
+  for (const k of ["lib", "score", "hits", "truncated", "stopped", "hint", "missing"]) {
     assertStringIncludes(NATIVE_SPECS.search.returns!, k, "help(search) documents " + k);
   }
 });
@@ -520,51 +548,59 @@ async function libTree(): Promise<string> {
 Deno.test("listing: an options object ALONE lists — entries by front matter in path order, other files as paths", async () => {
   const d = await libTree();
   const all = await inDir(d, (search) => search({}));
-  assertEquals(
-    all.entries,
-    [
-      { name: "root", description: "the root of this library", path: "SKILL.md" },
-      { name: "a", description: "what a run learned about a", path: "a/MEMORY.md" },
-      { name: "a", description: "how to do a", path: "a/SKILL.md" },
-      { name: "b", description: "a nested entry under a", path: "a/b/SKILL.md" },
-    ].sort((x, y) => (x.path < y.path ? -1 : 1)),
-    "unranked, no score, path order",
-  );
-  assertEquals(all.files.map((f) => f.path), ["a/tool.ts", "plain/notes.md"]);
-  assertEquals(all.total, { matches: 0, files: 2, entries: 4 });
+  // ONE array, in PATH order: an entry file carries its front matter in `lib`, every other file says null.
+  assertEquals(all.files.map((f) => f.path), [
+    "SKILL.md",
+    "a/MEMORY.md",
+    "a/SKILL.md",
+    "a/b/SKILL.md",
+    "a/tool.ts",
+    "plain/notes.md",
+  ]);
+  assertEquals(all.files.find((f) => f.path === "SKILL.md")!.lib, {
+    name: "root",
+    description: "the root of this library",
+    asOf: "",
+  });
+  assertEquals(all.files.filter((f) => f.lib).length, 4, "four entry files, one row each");
+  assertEquals(all.files.every((f) => f.hits.length === 0), true, "a listing matches nothing");
+  assertEquals(all.files.every((f) => f.score === undefined), true, "and ranks nothing");
+  assertEquals(all.truncated, false);
   // No arguments at all is the same listing of the workdir.
-  assertEquals((await inDir(d, (search) => search())).entries!.length, 4);
+  assertEquals((await inDir(d, (search) => search())).files.filter((f) => f.lib).length, 4);
   // The files glob narrows what is listed — entries included.
   const ts = await inDir(d, (search) => search({ files: "**/*.ts" }));
   assertEquals(ts.files.map((f) => f.path), ["a/tool.ts"]);
-  assertEquals(ts.entries, undefined);
+  assertEquals(ts.files[0].lib, null, "a plain file says which kind it is too");
   // The old shape still lists: no query, options second.
   assertEquals(
-    (await inDir(d, (search) => search(undefined, { files: "**/*.ts" }))).total.files,
+    (await inDir(d, (search) => search(undefined, { files: "**/*.ts" }))).files.length,
     1,
   );
 });
 
 Deno.test("depth: 0 = the root's own files, 1 = its immediate subfolders too, default all — in both modes", async () => {
   const d = await libTree();
-  const names = (r: { entries?: { path: string }[] }) => (r.entries ?? []).map((e) => e.path);
+  const names = (r: { files: { path: string; lib: unknown }[] }) =>
+    r.files.filter((f) => f.lib).map((f) => f.path);
+  const paths = (r: { files: { path: string }[] }) => r.files.map((f) => f.path);
   assertEquals(names(await inDir(d, (search) => search({ depth: 0 }))), ["SKILL.md"]);
   assertEquals(names(await inDir(d, (search) => search({ depth: 1 }))), [
     "SKILL.md",
     "a/MEMORY.md",
     "a/SKILL.md",
   ]);
-  assertEquals((await inDir(d, (search) => search({ depth: 1 }))).files.map((f) => f.path), [
-    "a/tool.ts",
-    "plain/notes.md",
-  ]);
+  assertEquals(
+    paths(await inDir(d, (search) => search({ depth: 1 }))),
+    ["SKILL.md", "a/MEMORY.md", "a/SKILL.md", "a/tool.ts", "plain/notes.md"],
+    "ONE array now: entries and plain files together, in path order",
+  );
   // The view readLib appended: an entry and the entries directly under it.
   const view = await inDir(d, (search) => search({ in: "a", depth: 1 }));
-  assertEquals(names(view), ["a/MEMORY.md", "a/SKILL.md", "a/b/SKILL.md"]);
-  assertEquals(view.files.map((f) => f.path), ["a/tool.ts"]);
+  assertEquals(paths(view), ["a/MEMORY.md", "a/SKILL.md", "a/b/SKILL.md", "a/tool.ts"]);
   // A query honours depth too.
   const q0 = await inDir(d, (search) => search(["nested"], { depth: 1 }));
-  assertEquals(q0.entries, undefined, "a/b is two levels down");
+  assertEquals(q0.files, [], "a/b is two levels down");
   const q2 = await inDir(d, (search) => search(["nested"], { depth: 2 }));
   assertEquals(names(q2), ["a/b/SKILL.md"]);
   assertEquals(
@@ -578,7 +614,7 @@ Deno.test("a missing `in` path is reported, not fatal, while another exists — 
   const d = await libTree();
   const r = await inDir(d, (search) => search(["nested"], { in: ["a", ".loom/library"] }));
   assertEquals(r.missing, [".loom/library"]);
-  assertEquals(r.entries!.map((e) => e.name), ["b"]);
+  assertEquals(r.files.map((f) => f.lib?.name), ["b"]);
   assertEquals((await inDir(d, (search) => search(["nested"], { in: "a" }))).missing, undefined);
 });
 
@@ -608,8 +644,11 @@ Deno.test("search: a retired entry under `_removed/` is neither an entry nor a h
     const r = await search("zebra-verb", { in: [d] });
     // BOTH ENTRIES ANSWER THIS WORD. The live one is ranked; the retired one is GONE - from `entries`,
     // and from the hit lines as well, so a retired entry cannot come back wearing either hat.
-    assertEquals(r.entries?.map((e) => e.name), ["live-thing"], "only the live entry is ranked");
-    assertEquals(r.files, [], "and no line inside `_removed/` is a hit");
+    assertEquals(r.files.map((f) => f.lib?.name), ["live-thing"], "only the live entry is ranked");
+    assert(
+      r.files.every((f) => !f.path.includes("_removed/")),
+      "and no line inside `_removed/` comes back in any row",
+    );
     assertStringIncludes(
       await Deno.readTextFile(join(d, "_removed", "dead-thing", "MEMORY.md")),
       "zebra-verb",
@@ -618,4 +657,51 @@ Deno.test("search: a retired entry under `_removed/` is neither an entry nor a h
   } finally {
     await Deno.remove(d, { recursive: true });
   }
+});
+// ── THE LISTING'S CAP, AND THE ONE SHAPE (card t20261020-041001-f536) ──────────────────────────────────────
+// The hit-line cap went with the counts, because the caller here is a program and can cut its own result. The
+// LISTING keeps one — a listing of a huge tree cannot be unbounded — and this is the guard that the cap can
+// never be silent: `truncated` says when it cut. MUTANT: drop `res.truncated` from the listing branch and
+// this is red.
+Deno.test("listing: a cap still says it cut — and a SEARCH has none", async () => {
+  const d = await libTree();
+  const all = await inDir(d, (search) => search({}));
+  assertEquals(all.files.length, 6, "six files, and nothing was left out");
+  assertEquals(all.truncated, false);
+  const cut = await inDir(d, (search) => search({ limit: 2 }));
+  assertEquals(cut.files.map((f) => f.path), ["SKILL.md", "a/MEMORY.md"], "path order, first two");
+  assertEquals(
+    cut.truncated,
+    true,
+    "a cap nobody was told about is the failure this exists to prevent",
+  );
+});
+
+// The whole point of the change: one row shape, so no caller branches on "which kind of row is this". A code
+// row, a ranked entry row and a listing row differ ONLY in `lib` (null or the front matter) and `score`
+// (present only when the entry ranking scored it) — and an entry is ONE row carrying both its front matter
+// and its own matching lines, never a ranked row plus a lines row. MUTANT: give an entry back to the entry
+// half alone (hits: []) and the second assertion here is red.
+Deno.test("one row shape: only `lib` and `score` differ between a code row, an entry row and a listing row", async () => {
+  const d = await libTree();
+  await inDir(d, async (search) => {
+    const shape = (r: { files: { path: string }[] }) =>
+      r.files.map((f) => Object.keys(f).sort().join(","));
+    const code = await search("export", { in: "a/tool.ts" });
+    assertEquals(shape(code), ["hits,lib,path"], "a plain file: no score, and `lib` says null");
+    assertEquals(code.files[0].lib, null);
+    assertEquals(code.files[0].hits.length, 1);
+    const entry = await search(["learned"], { in: "a" });
+    assertEquals(
+      entry.files.length,
+      1,
+      "ONE row for an entry, never a ranked row plus a lines row",
+    );
+    assertEquals(shape(entry), ["hits,lib,path,score"]);
+    assertEquals(entry.files[0].lib?.name, "a");
+    assertEquals(entry.files[0].hits.length, 1, "and its matching line is in that same row");
+    const list = await search({ in: "a", depth: 1 });
+    assertEquals(new Set(shape(list)), new Set(["hits,lib,path"]), "a listing ranks nothing");
+    assertEquals(list.files.length, 4);
+  });
 });

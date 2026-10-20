@@ -1139,8 +1139,9 @@ Deno.test("e2e: search() runs in the repl child — workdir by default, a librar
         "const code = await search('needleValue');",
         "const lib = await search(['gpu', 'host'], { in: loom.libraries });",
         "const kw = await search(['gpu', 'host'], { in: 'library' }).then(() => 'found', (e) => e.message);",
-        "const text = await read(lib.entries[0].path, { numbers: false });",
-        "return JSON.stringify({ loom: { libraries: loom.libraries, workdir: loom.workdir, tmpdir: loom.tmpdir }, procs: Array.isArray(loom.processes), noLIBRARY: typeof LIBRARY === 'undefined', file: code.files[0], entry: lib.entries[0].name, kw, libPaths: lib.entries.map((x) => x.path), read: text.includes('GPU host'), help: help(search) });",
+        "const entry = lib.files.find((f) => f.lib);",
+        "const text = await read(entry.path, { numbers: false });",
+        "return JSON.stringify({ loom: { libraries: loom.libraries, workdir: loom.workdir, tmpdir: loom.tmpdir }, procs: Array.isArray(loom.processes), noLIBRARY: typeof LIBRARY === 'undefined', file: code.files[0], entry: entry.lib.name, kw, libPaths: lib.files.filter((f) => f.lib).map((x) => x.path), read: text.includes('GPU host'), help: help(search) });",
       ].join("\n"),
       "s1",
       SETTLE,
@@ -1149,6 +1150,7 @@ Deno.test("e2e: search() runs in the repl child — workdir by default, a librar
     assertEquals(got.file, {
       path: "src/a.ts",
       hits: [{ line: 2, text: "export const needleValue = 1;" }],
+      lib: null,
     });
     assertEquals(got.entry, "gpu-host");
     assertEquals(
@@ -1173,7 +1175,7 @@ Deno.test("e2e: search() runs in the repl child — workdir by default, a librar
         "budgetMs",
         "stopped",
         "hint",
-        "entries",
+        "lib",
         "front matter",
         "`loom.libraries` holds YOUR library roots",
         "search(words, { in: loom.libraries })",

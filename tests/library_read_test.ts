@@ -36,7 +36,7 @@ Deno.test("search listing: DERIVED per call — mid-run writes and deletes both 
   const dir = await tree();
   try {
     const names = async () =>
-      ((await search({ in: dir, depth: 1 })).entries ?? []).map((e) => e.name);
+      (await search({ in: dir, depth: 1 })).files.filter((f) => f.lib).map((f) => f.lib!.name);
     assertEquals(await names(), ["root", "alpha", "beta"]);
     await Deno.mkdir(`${dir}/gamma`);
     await Deno.writeTextFile(`${dir}/gamma/SKILL.md`, "---\nname: gamma\ndescription: new\n---\n");
@@ -44,7 +44,11 @@ Deno.test("search listing: DERIVED per call — mid-run writes and deletes both 
     assertEquals(await names(), ["root", "alpha", "gamma"], "the write and the delete both show");
     // A plain folder of files is not an entry; its file is listed as a file.
     const view = await search({ in: dir, depth: 1 });
-    assertEquals(view.files.map((f) => f.path), [`${dir}/scripts/helper.py`]);
+    assertEquals(
+      view.files.filter((f) => !f.lib).map((f) => f.path),
+      [`${dir}/scripts/helper.py`],
+    );
+    assertEquals(view.files.length, 4, "ONE row per file: three entries and that plain one");
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
@@ -69,7 +73,7 @@ Deno.test("listEntries: a folder holding both files is listed ONCE PER FILE, not
     // And the browse view an agent gets (search's listing, which replaced readLib) shows the memory too.
     const view = await search({ in: dir, depth: 1 });
     assert(
-      view.entries!.some((e) => e.description === "what alpha taught us"),
+      view.files.some((f) => f.lib?.description === "what alpha taught us"),
       JSON.stringify(view),
     );
   } finally {

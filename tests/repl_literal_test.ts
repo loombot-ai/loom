@@ -183,23 +183,33 @@ Deno.test("a body that DECLARES `literal` fails to PARSE, in one call, before an
   assertEquals(ran, false, "a parse failure runs nothing");
 });
 
-Deno.test("repl_run's surface: `literal` is an optional string, described in Xiaohu's words", async () => {
+Deno.test("repl_run's surface: `literal` is an optional string — what it is FOR, and what a MISSING one does", async () => {
   const { toolSchemas } = await import("../loom/worker/agent.ts");
   const t = toolSchemas().find((x) => x.name === "repl_run")!;
   const lit = t.parameters.properties.literal;
   assertEquals(lit.type, "string");
   assertEquals(t.parameters.required, ["code"], "a payload is optional, always");
-  assertEquals(
-    lit.description.startsWith(
-      "The text payload difficult to write inside the code: it arrives as the string literal",
-    ),
-    true,
-    "the schema says what he said",
-  );
+  // WHAT THE ARGUMENT IS FOR: the bytes that are awkward INSIDE the code — so that they never pass through a
+  // JavaScript string literal, which is where the measured payload failures are (card t20261020-041001-f536).
+  for (
+    const what of ["a quote", "a backtick", "${...}", "a newline", "JavaScript string literal"]
+  ) {
+    assertStringIncludes(lit.description, what, "the schema says what the payload is for: " + what);
+  }
   assertStringIncludes(
     lit.description,
     "fails to PARSE",
     "the trap the name carries has to be in the argument's own description",
+  );
+  // AND WHAT HAPPENS WHEN IT IS MISSING — the one measured instance that really WAS "forgot to pass it": the
+  // body is handed `undefined`, so the error names whatever the caller called on it, not the argument they
+  // forgot. MUTANT: drop that sentence and this is red.
+  assertStringIncludes(lit.description, "MISSING");
+  assertStringIncludes(lit.description, "undefined");
+  assertStringIncludes(
+    lit.description,
+    "Cannot read properties",
+    "the error a forgotten payload produces, so the reader is not sent looking in their own line",
   );
   assertStringIncludes(t.description, "goes in `literal`", "and the tool points at it");
   assertStringIncludes(t.description, "\n\n", "paragraph breaks survive");

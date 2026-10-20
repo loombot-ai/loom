@@ -616,7 +616,7 @@ Deno.test("loom: libraries are the roots the prompt names, workdir its own — r
  */
 Deno.test("in: loom.libraries is the roots the prompt names — root and sub-agent share the RUN user library", async () => {
   const KW =
-    "const q = [['kwprobe', 'compaction'], { limit: 50 }]; const v = await search(q[0], { ...q[1], in: loom.libraries }); const kw = await search(q[0], { ...q[1], in: 'library' }).then(() => 'found', (e) => e.message); return 'LIB<' + JSON.stringify({ paths: v.entries.map((e) => e.path), missing: v.missing ?? [], kw }) + '>LIB';";
+    "const q = [['kwprobe', 'compaction'], {}]; const v = await search(q[0], { ...q[1], in: loom.libraries }); const kw = await search(q[0], { ...q[1], in: 'library' }).then(() => 'found', (e) => e.message); return 'LIB<' + JSON.stringify({ paths: v.files.filter((f) => f.lib).map((f) => f.path), missing: v.missing ?? [], kw }) + '>LIB';";
   await withHome(async (home) => {
     const lib = homeLib(home);
     await Deno.mkdir(join(lib, "kw-probe"), { recursive: true });

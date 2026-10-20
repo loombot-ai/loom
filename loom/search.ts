@@ -2,17 +2,48 @@
 // with no shell and so no quoting. Design and measurement: tracking:search-verb,
 // tracking:search-verb-measurement (240 trials: Haiku pass 36/60 -> 48/60, code-task tokens halved).
 //
-// THE CONTRACT (Xiaohu, 2026-10-19; card t20261019-055831-dbf5): pattern + in + context + limit, and a result
-// that carries EVERY match, in path order then line order, as `{ path, hits: [{ line, text }] }` — no file-level
-// ranking, no per-file score and no `mode` field, because the honest simplification was to REMOVE the variation
-// rather than to declare it. `context: n` brings the neighbouring lines back as further hit entries in the same
-// list, so a hit block is exactly what `read` prints for those lines, and a hit's `text` is the line AS `read`
-// renders it (indentation kept; only a line past LINE_CAP is cut, and the cut is marked). ONE ranking stays, of
-// library ENTRIES (`rankEntries` below), because the prompt's first instruction leans on it — ranked on the
-// query KIND the line half read the same query with: a literal string matches entries as the literal it is, and
-// only an array of WORDS is tokenized. The file-level BM25 a word array used to rank files by is GONE, with the
-// reorder it caused: it was the only reason the order was ever unpredictable (measured: one word in one file
-// came back 474, 772, 1).
+// THE CONTRACT (Xiaohu, 2026-10-20, card t20261020-041001-f536; it REPLACES the two-array one of
+// 2026-10-19, card t20261019-055831-dbf5): ONE array of rows, ONE row shape, and `lib` saying which kind of
+// row it is — `files: [{ path, score?, hits: [{ line, text }], lib }]`:
+//
+//   score   present when the ENTRY ranking scored this row (the field was already optional on entry rows);
+//           absent on every row the ranking did not score, which is every ordinary file
+//   hits    EVERY matching line, for EVERY file kind — a library entry is a FILE, so its matching lines are
+//           as real as any file's — one row per LINE however many matches that line holds, and NEVER
+//           filtered: a match on a front-matter line is a SIGNAL (the file is about that thing), not a
+//           duplicate to hide
+//   lib     the entry's front matter, PROJECTED to { name, description, asOf } — or `null`, which is how a
+//           row says "not a library entry" as DATA, rather than as something a caller infers from a path
+//
+// ONE ORDER, and it is the only thing a caller has to know: a row the ranking SCORED comes first, by score
+// then path; every other row follows in path order. TWO ARRAYS (`files` for code, `entries` for the library)
+// answered two questions and nothing in the object said which — the failure card t20261019-074316-e80c
+// recorded. A row's `text` is the line AS `read` renders it (indentation kept; only a line past LINE_CAP is
+// cut, and the cut is marked), and `context: n` brings the neighbouring lines back as further hits in the
+// same list, so a hit block is exactly what `read` prints for those lines.
+//
+// THE RESULT CARRIES ONLY WHAT CANNOT BE COMPUTED FROM `files`: `truncated` (something was left out — the
+// listing's cap, or the time budget), `stopped` (the time budget ran out, and what it had searched when it
+// did), `hint` (a string that looks like grep syntax matched nothing as the literal it is) and `missing`
+// (`in` paths that do not exist). The counts `total`/`shown` are GONE: with no count cap they are arithmetic
+// over the array — and with no count cap, a caller reads EVERY match.
+//
+// WHY THE ROWS ARE A FIELD AND NOT THE RETURN VALUE ITSELF. The agreed shape is a bare array, and a bare JS
+// array cannot say a cap happened: `encode` (loom/repl/js/value.ts) stringifies a top-level array ELEMENT BY
+// ELEMENT, so a non-index property (`rows.truncated = true`) is dropped in SILENCE — the very omission
+// `truncated` and `stopped` exist to prevent. So the array is ONE field and the flags sit beside it.
+//
+// WHAT WENT WITH THE COUNTS: the hit-line cap and the ranked-entries cap — the caller is a program and can
+// cut its own result, so a cap that exists to fit a terminal is a category error here — and `limit`'s old
+// three meanings. What STAYS: the TIME bound (`budgetMs`/`stopped`), because it cannot be computed from the
+// result and it says when it happened, and the LISTING's cap, because a listing of a huge tree cannot be
+// unbounded. `truncated` says when either one cut.
+//
+// ONE ranking still stays, of library ENTRIES (`rankEntries` below), because the prompt's first instruction
+// leans on it — ranked on the query KIND the line half read the same query with: a literal string matches
+// entries as the literal it is, and only an array of WORDS is tokenized. The file-level BM25 a word array
+// used to rank files by is GONE, with the reorder it caused: it was the only reason the order was ever
+// unpredictable (measured: one word in one file came back 474, 772, 1).
 //
 // Decisions it carries (Xiaohu, 2026-09-27/28/29): `in` takes PATHS only and defaults to the workdir — no
 // keyword: this agent's library roots are the value `loom.libraries`, passed like any array of paths
@@ -42,7 +73,10 @@ type Pattern = string | string[] | RegExp | undefined | null;
 interface SearchOpts {
   in?: string | string[];
   files?: string;
-  /** The most of each thing shown: hit LINES (a context line is a line too), ranked entries, or files when listing. */
+  /**
+   * The most ROWS returned. A search has NO cap of its own — every match comes back, and a caller cuts what
+   * it wants — and a listing is capped (default 50), because a listing of a huge tree cannot be unbounded.
+   */
   limit?: number;
   /** Lines either side of each hit, brought back as further hit entries (default 0: the hit lines alone). */
   context?: number;
@@ -55,34 +89,45 @@ export interface Hit {
   line: number;
   text: string;
 }
-interface FileHits {
+/**
+ * ONE ROW FOR ONE FILE, whatever kind of file it is — which is the whole point of this shape.
+ *
+ * Every row carries all four fields, and only `score` may be absent: it is present when the entry ranking
+ * scored this row, and absent on every row the ranking did not score. `hits` and `lib` are always there —
+ * `lib: null` is what says "not a library entry", so a caller never asks whether a field exists, and there
+ * is only ever ONE row for a file: an entry's lines and its front matter are the same row.
+ */
+export interface Row {
   path: string;
-  hits?: Hit[];
+  /** Present when the entry ranking scored this row; absent on every row it did not score. */
+  score?: number;
+  /** EVERY matching line, in line order, one row per line — `[]` when this file has no matching line. */
+  hits: Hit[];
+  /** The entry's front matter, or `null` for a file that is not a library entry. */
+  lib: Lib | null;
 }
-export interface Entry {
+/** A library entry's front matter, PROJECTED: `asOf` is the file's own `as_of`, `""` when it has none. */
+export interface Lib {
   name: string;
   description: string;
-  path: string;
-  /** Present when ranked (a query); a listing gives entries in path order and no score. */
-  score?: number;
+  asOf: string;
 }
 interface SearchResult {
-  total: { matches: number; files: number; entries?: number };
-  shown: { files: number; hits: number; entries?: number };
+  /** THE rows: one array, one shape, one order — see the contract at the top of this file. */
+  files: Row[];
+  /** Something was left out (the listing's cap, or the time budget). Never a silent omission. */
   truncated: boolean;
   stopped?: string;
   /** Set when a string query that looks like grep/regex syntax matched nothing as the literal it is. */
   hint?: string;
   /** `in` paths that do not exist (only when at least one other does — all missing throws). */
   missing?: string[];
-  files: FileHits[];
-  entries?: Entry[];
 }
 
 const OPTS = ["in", "files", "depth", "limit", "context", "budgetMs"];
 const SIZE_CAP = 1_000_000; // bytes; bigger files are skipped (generated, data, bundles)
 const LINE_CAP = 160; // chars of one hit line
-export const DEFAULTS = { hits: 200, listFiles: 50, entries: 5, budgetMs: 10_000 };
+export const DEFAULTS = { listFiles: 50, budgetMs: 10_000 };
 
 // ── tokens (library ranking and word queries) ─────────────────────────────────
 const STOP = new Set(
@@ -339,6 +384,11 @@ function shownPath(p: string, cwd: string): string {
   return r && !r.startsWith("..") && !isAbsolute(r) ? r.split(SEPARATOR).join("/") : p;
 }
 
+/** Path order: the order of a listing, of every unranked row, and the tie-break inside a score. */
+function byPath(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 // ── library entries: recognised by the FILE, wherever it lives ─────────────────
 // THREE NAMES, ONE MEANING: an entry is a file whose NAME says it is one, wherever it lives. `AGENT.md`
 // is the one that sits beside the code it is about (`loomd/AGENT.md`), so the reader is already in the
@@ -348,6 +398,8 @@ interface Doc {
   name: string;
   description: string;
   path: string;
+  /** The entry's `as_of`, or "" — what `lib.asOf` carries. */
+  asOf: string;
   head: string;
   body: string;
 }
@@ -366,10 +418,15 @@ function entryOf(p: string, text: string): Doc | undefined {
   return {
     name,
     description,
+    asOf: fm.as_of ?? "",
     path: p,
     head: [name.replace(/-/g, " "), description, ...headings].join("\n"),
     body: text,
   };
+}
+/** The three keys the ROW carries — always all three, an absent one as "" — so the shape never varies. */
+function libOf(doc: Doc): Lib {
+  return { name: doc.name, description: doc.description, asOf: doc.asOf };
 }
 /**
  * How many times `needle` occurs in `hay`, non-overlapping: each scan resumes past the hit it just counted. An
@@ -534,12 +591,13 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
         );
       }
     }
-    // ONE number, not a second shape: `limit` is the most hit LINES returned (and, when listing, the most
-    // files/entries). It used to take `{ files, hits, entries }`, so a caller had to know WHICH dimension they
-    // were capping before they could cap it.
+    // ONE number, not a second shape, and ONE meaning: the most ROWS returned. It used to take
+    // `{ files, hits, entries }` — a caller had to know WHICH dimension they were capping before they could
+    // cap it — and its default capped the hits of EVERY search at 200, which is a terminal's problem and not a
+    // program's. A search now has no cap of its own; a listing has one, because it cannot be unbounded.
     if (opts.limit !== undefined && (!Number.isInteger(opts.limit) || opts.limit < 0)) {
       throw new Error(
-        "search: limit is a whole number of lines (0 = none shown) — the most hits returned, or the most files when listing",
+        "search: limit is a whole number of rows (0 = none returned) — the most rows returned, or the most files when listing",
       );
     }
     if (opts.context !== undefined && (!Number.isInteger(opts.context) || opts.context < 0)) {
@@ -547,9 +605,6 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
         "search: context is a whole number of lines either side of a hit (0 = the hit lines alone)",
       );
     }
-    const maxFiles = opts.limit ?? DEFAULTS.listFiles;
-    const maxHits = opts.limit ?? DEFAULTS.hits;
-    const maxEntries = opts.limit ?? DEFAULTS.entries;
     const ctx = opts.context ?? 0;
     const budget = opts.budgetMs ?? DEFAULTS.budgetMs;
     const deadline = now() + budget;
@@ -610,10 +665,8 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
     }
 
     const res: SearchResult = {
-      total: { matches: 0, files: 0 },
-      shown: { files: 0, hits: 0 },
-      truncated: false,
       files: [],
+      truncated: false, // set when a cap or the time budget leaves something out; never silent
       ...(missing.length ? { missing } : {}),
     };
     const stop: Stop = { searched: 0, listed: 0 };
@@ -621,34 +674,32 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
     const keep = fileGlob(opts.files);
 
     if (listing) {
-      // LIST: entry files as entries (their front matter, no ranking, path order), every other file as a path.
-      // This is the browse view readLib used to append: `search({ in: <entry folder>, depth: 1 })`.
+      // LIST: ONE row per file, in path order — an entry file carrying its front matter in `lib`, every other
+      // file with `lib: null` — and no ranking, so no `score`, and no lines to show, so `hits: []` (the shape
+      // does not change with the mode: an empty array is a value, a missing field would be a branch). This is
+      // the browse view readLib used to append: `search({ in: <entry folder>, depth: 1 })`.
       const all = new Set<string>();
       for (const r of roots) await walk(r, keep, over, stop, (p) => void all.add(p), maxDepth);
-      const sorted = [...all].sort();
-      const entries: Entry[] = [];
-      const plain: string[] = [];
-      await Promise.all(sorted.map(async (p) => {
-        const doc = ENTRY_FILES.has(basename(p))
-          ? await textOf(p).then((t) => (t === undefined ? undefined : entryOf(p, t)))
-          : undefined;
-        if (doc) entries.push({ name: doc.name, description: doc.description, path: doc.path });
-        else plain.push(p);
-      }));
-      entries.sort((a, b) => (a.path < b.path ? -1 : 1));
-      plain.sort();
-      stop.searched = entries.length;
-      res.total.files = plain.length;
-      res.files = plain.slice(0, maxFiles).map((p) => ({ path: shownPath(p, dir) }));
-      res.shown.files = res.files.length;
-      res.truncated = plain.length > maxFiles;
-      if (entries.length) {
-        const cap = opts.limit ?? DEFAULTS.listFiles;
-        res.entries = entries.slice(0, cap).map((e) => ({ ...e, path: shownPath(e.path, dir) }));
-        res.total.entries = entries.length;
-        res.shown.entries = res.entries.length;
-        if (entries.length > cap) res.truncated = true;
-      }
+      // THE LISTING IS THE ONE PLACE A COUNT CAP STAYS — a listing of a huge tree cannot be unbounded — and
+      // `truncated` says when it cut, because a cap nobody is told about is the one failure this verb must
+      // not have. A SEARCH has no such cap: every match comes back, and the caller cuts for itself.
+      // The order is the path a CALLER sees, and the cap goes on BEFORE anything is read.
+      const cap = opts.limit ?? DEFAULTS.listFiles;
+      const listed = [...all].sort((a, b) => byPath(shownPath(a, dir), shownPath(b, dir)));
+      const shown = listed.slice(0, cap);
+      res.truncated = cap < listed.length;
+      const read: string[] = []; // the files whose front matter was read, for the `stopped` sentence
+      res.files = await Promise.all(
+        shown.map(async (p): Promise<Row> => {
+          const named = ENTRY_FILES.has(basename(p));
+          if (named) read.push(p);
+          const doc = named
+            ? await textOf(p).then((t) => (t === undefined ? undefined : entryOf(p, t)))
+            : undefined;
+          return { path: shownPath(p, dir), hits: [], lib: doc ? libOf(doc) : null };
+        }),
+      );
+      stop.searched = read.length;
     } else {
       const q = pattern as string | string[] | RegExp;
       const m = matcher(q);
@@ -657,6 +708,8 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
         lines: string[];
         /** The 1-based numbers of EVERY matching line, in line order. */
         hits: number[];
+        /** The entry this file IS, when its name and its front matter say so — the row's `lib`. */
+        doc?: Doc;
       };
       const found: Found[] = [];
       const docs: Doc[] = [];
@@ -688,17 +741,19 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
           const text = await textOf(p);
           stop.searched++;
           if (text === undefined) continue;
+          // A LIBRARY ENTRY IS A FILE. It is ranked AND its matching lines are its own, in the SAME row: it
+          // used to be diverted to the entry half before the line half ever saw it, which is why an entry's
+          // hits came back empty — and why the two halves seemed to answer different questions
+          // (card t20261019-074316-e80c: that measurement was about the QUERY being read two ways, a literal
+          // against a tokenized array, and never about an entry's lines being withheld).
           const doc = entryOf(p, text);
-          if (doc) {
-            docs.push(doc); // ranked as an ENTRY below, not listed as lines
-            continue;
-          }
-          if (!m.any(text)) continue;
+          if (doc) docs.push(doc);
+          if (!doc && !m.any(text)) continue;
           const lines = text.split("\n");
           if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop(); // the final newline ends a line
           const hits: number[] = [];
           for (let n = 0; n < lines.length; n++) if (m.line(lines[n])) hits.push(n + 1);
-          if (hits.length) found.push({ path: p, lines, hits });
+          if (doc || hits.length) found.push({ path: p, lines, hits, doc });
         }
       };
       const consumers = Array.from({ length: 16 }, consume);
@@ -710,66 +765,58 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
       }
       await Promise.all(consumers);
 
-      // EVERY match, in PATH ORDER then LINE ORDER. No file-level score and no re-ordering inside a file:
-      // the array a caller reads around is the file's own order, which is what makes the lines of a hit block
-      // the same lines `read` prints.
-      const ordered = [...found].sort((a, b) => {
-        const pa = shownPath(a.path, dir);
-        const pb = shownPath(b.path, dir);
-        return pa < pb ? -1 : pa > pb ? 1 : 0;
-      });
-      res.total.files = ordered.length;
-      res.total.matches = ordered.reduce((s, f) => s + f.hits.length, 0);
-      let hitLines = 0; // hit LINES shown so far, the context lines included
-      for (const f of ordered) {
-        if (hitLines >= maxHits) {
-          res.truncated = true; // this file, and every file after it, had matches left out
-          break;
-        }
-        // `context: n` brings n lines either side of each hit back as FURTHER HIT ENTRIES in the same list:
-        // one entry per line, merged and in line order, so a hit with its context is the block `read` prints
-        // for those lines. Deduped, so hits nearer than 2*context give their shared lines once.
-        const rows: Hit[] = [];
+      // The ENTRY ranking — the ONE ranking this verb keeps, and the one the prompt's first instruction leans
+      // on — from the SAME query the line half read (see `rankEntries`), so one query answers one question in
+      // both halves. Ranked ONCE: it used to be computed twice and only the second result used. Ties are
+      // ranked by path, so the order never depends on the order the files were read in.
+      const scoreOf = new Map<string, number>();
+      for (const { doc, score } of rankEntries(docs, q)) scoreOf.set(doc.path, score);
+      // ONE ROW PER FILE. `context: n` brings n lines either side of each hit back as FURTHER HITS in that
+      // row's list: one entry per line, merged and in line order, so a hit with its context is the block
+      // `read` prints for those lines. Deduped, so two hits nearer than 2*context give their shared lines once.
+      const hitsOf = (x: Found): Hit[] => {
+        const list: Hit[] = [];
         let reached = 0;
-        for (const line of f.hits) {
-          const to = Math.min(f.lines.length, line + ctx);
+        for (const line of x.hits) {
+          const to = Math.min(x.lines.length, line + ctx);
           for (let n = Math.max(1, line - ctx); n <= to; n++) {
             if (n <= reached) continue;
-            rows.push({ line: n, text: renderLine(f.lines[n - 1], m) });
+            list.push({ line: n, text: renderLine(x.lines[n - 1], m) });
             reached = n;
           }
         }
-        const take = rows.slice(0, maxHits - hitLines);
-        if (take.length < rows.length) res.truncated = true;
-        hitLines += take.length;
-        res.files.push({ path: shownPath(f.path, dir), hits: take });
-      }
-      res.shown = { files: res.files.length, hits: hitLines };
-
-      // Entries — the ONE ranking this verb keeps, and the one the prompt's first instruction leans on:
-      // present only when the searched paths held entry files at all, and ranked from the query the LINE half
-      // read (see `rankEntries`), so the entries and the totals answer the same question. Ranked ONCE: it used
-      // to be computed twice and only the second result used.
-      if (docs.length) {
-        docs.sort((a, b) => (a.path < b.path ? -1 : 1)); // ties rank the same whatever the read order
-        const ranked = rankEntries(docs, q);
-        if (ranked.length) {
-          const top = ranked.slice(0, maxEntries);
-          res.entries = top.map(({ doc, score }) => ({
-            name: doc.name,
-            description: doc.description,
-            path: shownPath(doc.path, dir),
-            score: Math.round(score * 100) / 100,
-          }));
-          res.total.entries = ranked.length;
-          res.shown.entries = top.length;
-          if (ranked.length > top.length) res.truncated = true;
+        return list;
+      };
+      let rows: Row[] = found
+        // A ROW HAS TO SAY SOMETHING: a matching line, or a ranking. An entry file that matched no line AND
+        // that the ranking did not score has nothing to say and is not a row — without this it would be a row
+        // with `hits: []` and no score, i.e. every entry in the tree appearing in every search's answer.
+        .filter((x) => x.hits.length > 0 || scoreOf.has(x.path))
+        .map((x) => {
+          const score = scoreOf.get(x.path);
+          return {
+            path: shownPath(x.path, dir),
+            ...(score === undefined ? {} : { score: Math.round(score * 100) / 100 }),
+            hits: hitsOf(x),
+            lib: x.doc ? libOf(x.doc) : null,
+          };
+        });
+      // ONE ORDER, and a caller can predict it: a row the ranking SCORED comes first (by score, then path), and
+      // every other row follows in path order.
+      rows.sort((a, b) => {
+        if (a.score !== undefined || b.score !== undefined) {
+          return (b.score ?? -Infinity) - (a.score ?? -Infinity) || byPath(a.path, b.path);
         }
+        return byPath(a.path, b.path);
+      });
+      // `limit`, when the caller gives one, is the most rows THEY want — it cuts nothing unless they asked for
+      // it, and `truncated` reports it like any other cut. A search has no cap of its own.
+      if (opts.limit !== undefined && opts.limit < rows.length) {
+        rows = rows.slice(0, opts.limit);
+        res.truncated = true;
       }
-      if (
-        typeof q === "string" && res.total.matches === 0 && !res.total.entries &&
-        stop.at === undefined
-      ) {
+      res.files = rows;
+      if (typeof q === "string" && !rows.length && stop.at === undefined) {
         const hint = grepHint(q);
         if (hint) res.hint = hint;
       }

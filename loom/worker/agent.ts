@@ -173,14 +173,22 @@ export const NATIVE_ARGS = {
     // local name (declaring it anyway is a PARSE error, so a common one would break ordinary
     // bodies) and it does not collide with `Deno.env` or with the mounted `tools.payload`.
     literal: z.string().optional().describe(
-      "The text payload difficult to write inside the code: it arrives as the string literal — bound to `literal`, byte-identical, never escaped and never parsed. Do NOT declare `literal` yourself in the body: a parameter cannot be redeclared, so that body fails to PARSE (loudly, in the same call, before anything runs). PER CALL, like every argument: `globalThis.x = literal` is how to keep it.",
+      "A text payload whose bytes are awkward INSIDE `code` — a file's contents, a commit message, a brief, " +
+        "anything holding a quote, a backtick, `${...}` or a newline — so that it never passes through a " +
+        "JavaScript string literal, which is where those payloads break. It arrives bound to `literal`, " +
+        "byte-identical, never escaped and never parsed. Do NOT declare `literal` yourself in the body: a " +
+        "parameter cannot be redeclared, so that body fails to PARSE (loudly, in the same call, before " +
+        "anything runs). PER CALL, like every argument: `globalThis.x = literal` is how to keep it. WHEN IT IS " +
+        "MISSING the body is handed `undefined`, so `literal.split(...)` fails with `Cannot read properties " +
+        "of undefined` — an error that names the METHOD and not the argument you forgot. If a body reads " +
+        "`literal`, the call has to pass it.",
     ),
     name: NAME_ARG,
     create: z.boolean().optional().describe(
       `Start a NEW process under this name. Omit \`name\` and you get the '${DEFAULT_REPL}' repl, which is always there and never needs this — that is the normal way to run code. A NAME means you are asking for a SEPARATE namespace and you own its life: pass this to start it, and again after it was stopped or its process died, because in both cases the variables are gone.`,
     ),
   }).describe(
-    `Run code in a persistent repl. Deno, and PLAIN JAVASCRIPT — TypeScript type syntax is a SyntaxError. Relative paths resolve against your workdir. To FIND something in code or a library, \`await search(pattern, { in, context })\` — a literal string across a tree, a folder or ONE FILE, an array of words, or a RegExp: every matching line with its number and the totals, and no shell to quote for. A pipe, git history, a repl log and another checkout belong to the SHELL. \`help(search)\` has it in full.
+    `Run code in a persistent repl. Deno, and PLAIN JAVASCRIPT — TypeScript type syntax is a SyntaxError. Relative paths resolve against your workdir. To FIND something in code or a library, \`await search(pattern, { in, context })\` — a literal string across a tree, a folder or ONE FILE, an array of words, or a RegExp: every matching line with its number, one row per FILE, a library entry carrying its front matter in \`lib\`, and no shell to quote for. A pipe, git history, a repl log and another checkout belong to the SHELL. \`help(search)\` has it in full.
 
 A payload in TEXT that is awkward to write INSIDE \`code\` — a file's contents, a commit message, a brief, anything holding a backtick, \`\${...}\`, both kinds of quote or a lone backslash — goes in \`literal\`, and the body reads it as \`literal\`. As a TOOL ARGUMENT it never passes through a JavaScript string literal, which is where the measured payload failures are, and the body cannot tell the difference: the value arrives byte-identical.
 
