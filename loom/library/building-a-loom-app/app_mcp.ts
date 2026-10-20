@@ -1,10 +1,8 @@
 #!/usr/bin/env -S deno run -A
 /**
  * `loom_app_mcp`: an MCP server that IS a loom app's channel.
- *
  *   deno run -A app_mcp.ts [--dir <the app's files>] [--app <name>] [--rules <path>]
  *                          [--build "<shell command>"] [--watch <path>]... [--state <path>] [--log <path>]
- *                          [--no-reveal]
  *
  * **IT REGISTERS ITSELF, and there is no other way to start it.** Started by an agent
  * (`startWorker.mcp`), it finds `LOOM_BRIDGE_URL` and `LOOM_BRIDGE_TOKEN` in its environment, hands loomd
@@ -107,10 +105,13 @@
  * SESSION mounts it in the panel with no click, and the caret stays in the composer. EVERY LATER
  * registration is sent without it — `publish`, each `--watch` cycle — because those are the agent or the
  * build pushing bytes, and a panel the human hid must stay hidden (a rule's answer to a move never
- * registers at all; it only broadcasts). Two ways to change that, both the caller's decision:
+ * registers at all; it only broadcasts). ONE way to change that afterwards, and it is the caller's call:
  *
- *     --no-reveal                  at start: register without it (a sub-agent's app for its own use)
  *     publish({ reveal: true })    later: bring the app to the front again, e.g. "show me the app"
+ *
+ * THERE IS NO WAY TO START AN APP HIDDEN (Xiaohu, 2026-10-20: whether to reveal is LOOMD's business, not the
+ * app's and not the agent's). `--no-reveal` was the exception to this rule; it is deleted, and an argv that
+ * still spells it changes nothing.
  *
  * A RESTART of the same app is a new server's first registration, so it asks again — and it is shown
  * again, on a page that watched the first life too. loomd dropped the old registration with the old
@@ -213,11 +214,7 @@ const RULES_PATH = RULES_FLAG ?? APP_DIR + "/rules.ts";
 const BUILD = flag("build");
 /** Paths whose changes rebuild and republish, mechanically. See the header. */
 const WATCH = flags("watch");
-/**
- * `--no-reveal`: the startup registration does NOT open the panel. A bare flag, no value — the one in this
- * argv — because it is a yes/no about the start and a value would only be another way to spell it wrong.
- */
-const REVEAL_AT_START = !Deno.args.includes("--no-reveal");
+
 /**
  * Where the rules' state lives: `TMPDIR`, WHICH WE ALREADY INHERIT.
  *
@@ -1105,9 +1102,7 @@ if (!bridge.url || !bridge.token) {
     "usage: no LOOM_BRIDGE_URL/LOOM_BRIDGE_TOKEN in the environment, so there is nobody to register " +
       "with and this app would have no page. Start this server from an agent " +
       'with startWorker.mcp("<name>", "deno", ["run", "-A", "app_mcp.ts", "--dir", "<the app\'s files>"]), ' +
-      "which is what puts them there. [--dir <the app's files>] [--app <name>] [--rules <path>] " +
-      '[--build "<shell command, run in the CWD>"] [--watch <path>]... [--state <path>] [--log <path>] ' +
-      "[--no-reveal]",
+      '[--build "<shell command, run in the CWD>"] [--watch <path>]... [--state <path>] [--log <path>]',
   );
   Deno.exit(2);
 }
@@ -1126,8 +1121,11 @@ try {
 // stderr is what loom keeps at `<agent>/mcp/<server>/stderr` for exactly this.
 // With `--build`, the build runs first and a failing one fails the start the same way.
 try {
-  // THE ONE REGISTRATION THAT REVEALS BY DEFAULT: see the header, "THE FIRST REGISTRATION OPENS THE PANEL".
-  await publishNow("startup", { reveal: REVEAL_AT_START });
+  // THE ONE REGISTRATION THAT ASKS TO BE SEEN, and since 2026-10-20 the ONLY way to start an app: whether
+  // to open the panel is LOOMD's business, not the app's and not the agent's ("THE FIRST REGISTRATION OPENS
+  // THE PANEL" in the header, and `loom/worker/types.ts` `AppRegistration.reveal` for the rule itself). The
+  // `--no-reveal` exception that used to sit here is deleted; a start always asks.
+  await publishNow("startup", { reveal: true });
 } catch (e) {
   logLine("registration FAILED, so this app has no page:", e instanceof Error ? e.message : e);
   Deno.exit(2);

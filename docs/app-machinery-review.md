@@ -330,24 +330,38 @@ STAYS** the fact - `app_replaced` still arrives, and the panel still reloads on 
 
 ### 9. `--no-reveal`: the second spelling of "do not open the panel", used by no shipped app
 
-**WHERE** `app_mcp.ts:7, 112, 217-220, 1111, 1131`; `channel.ts:230`; `SKILL.md:183, 245`;
-`tests/app_mcp_test.ts:866-890`.
+**TAKEN 2026-10-20** (branch `rows-47`). XIAOHU DECIDED IT, and his rule is what turned the review's last
+row into a deletion: whether to reveal is LOOMD's business, not the app's and not the agent's - an agent
+just starts an app, loomd manages the display, and opening the panel for a NEW app is the more reasonable
+behaviour. THE TREE ALREADY AGREED WITH HIM: `loom/worker/types.ts:112` said `starting an app is asking
+to see it` and that the flag is set on the FIRST registration only. THE OPT-OUT WAS THE EXCEPTION TO A
+RULE THE PROTOCOL ALREADY STATES, which is the shape that goes.
 
-**MEASURED** `grep -rn -- '--no-reveal'`: 5 hits in `app_mcp.ts` (its own usage line, its header, its
-comment, the flag's read), 3 in `tests/app_mcp_test.ts`, 2 in `SKILL.md`, 1 in `channel.ts`, 1 in
-`loom/worker/types.ts` - all of them prose or the test. No shipped app, no tool and no example passes
-it. Its whole job is `REVEAL_AT_START` (`:220`), which one test exercises.
+What went: both usage spellings (the header's list and the usage string), the header's "two ways to change
+that" (one is left: `publish({reveal: true})`), the `REVEAL_AT_START` const and its own comment, the
+clause in `RegisterOptions.reveal`'s doc, `SKILL.md`'s flag list and its "how a sub-agent keeps an app it
+runs for itself out of the way" sentence, and the parenthetical in `loom/worker/types.ts`. `23 lines
+deleted, 4 written back` - `publishNow("startup", {reveal: true})` carries the REASON now, because the
+call site is where the exception would grow back.
 
-**WHICH SHAPE** 3 - and the reason I rank it last: the loss is a real capability, not a word. An agent
-that starts an app for its own use (a scratch UI, a sub-agent's page) has no way to keep the panel from
-opening in front of the human; nothing else in the machinery does that, and there is no evidence in
-this repo that it has ever been done. Deleting it costs `publish({reveal:true})`'s counterpart.
+**WHAT IS LOST** the opt-out itself: an agent that starts an app for its own use has no way to keep the
+panel from opening. The review's counter-argument is answered by Xiaohu's rule rather than by a
+measurement - starting an app IS asking to see it, and the person it appeared to can close it.
 
-**WHAT IS LOST** the opt-out. **WHAT STAYS** the reveal itself - the count in `registered.ts:397`, the
-page's high-water mark (`client/conversation.js:154-187`), the first-registration-reveals rule, and
-`publish({reveal: true})`, which the file viewer relies on.
+**WHAT STAYS** the whole mechanism: `RegisterOptions.reveal` and the per-registration count
+(`loomd/registered.ts:397`), the page's high-water mark (`client/conversation.js`), the
+first-registration-reveals rule, and `publish({reveal: true})`, which the file viewer relies on for every
+`show({path})`.
 
-**PRICE** ~10 lines plus a test, risk 2.
+**THE WITNESS: THE TEST FLIPS RATHER THAN DYING, which is the nicest part of this row.** Its own MUTANT
+note said "ignore the flag (REVEAL_AT_START always true) and the 0 is a 1"; THAT MUTANT IS NOW THE
+SPECIFICATION. `tests/app_mcp_test.ts` still starts the server with `["--no-reveal"]` on its argv and now
+asserts the registration ASKED to be seen (`[1, 1]`), then that `publish({reveal: true})` still asks
+(`[2, 2]`). An unknown argv is ignored by `app_mcp.ts`'s `flag()`/`flags()` readers, so that argv is an
+inert spelling - and the test reds the moment somebody grows the flag back.
+
+**WHERE** `app_mcp.ts:7, 112, 217-220, 1110, 1130`; `channel.ts:227`; `SKILL.md:183, 244`;
+`loom/worker/types.ts:112`; `tests/app_mcp_test.ts:866-890`. **PRICE** 27 lines plus a flipped test, risk 2.
 
 ## The three dead functions the card named - REFUTED
 

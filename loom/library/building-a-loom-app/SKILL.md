@@ -180,7 +180,6 @@ command is `deno` and the script is an argument. Optional flags:
     --state <path>       otherwise $TMPDIR/<app>/channel-state.json — TMPDIR being the RUN's scratch dir
                          (a server you start BY HAND, with no TMPDIR, falls back to <cwd>/.loom/app-state/)
     --log <path>         otherwise $TMPDIR/loom-app-mcp-<app>.log
-    --no-reveal          do NOT open the panel at start (an app a sub-agent runs for its own use)
 
 **A registration that is refused kills the start**, on purpose: the cap, a name loomd will not serve, a
 manifest with no `index.html`. The reason is in the log (below) and on the server's stderr, because the
@@ -242,8 +241,9 @@ the old tab goes when its server does. From your own channel code it is `ch.regi
 click, and the caret stays in the composer. Only that FIRST registration does it: a `publish`, a `--watch`
 rebuild and a rule answering a move change the bytes and leave the panel as the human left it, so a panel
 they hid stays hidden. `publish({ reveal: true })` is how you bring it back to the front when they ask to
-see it; `--no-reveal` at start is how a sub-agent keeps an app it runs for itself out of the way. A page
-opened AFTER the start does not pop the app open (only the app that browser last had open is restored), and
+they hid stays hidden. `publish({ reveal: true })` is how you bring it back to the front when they ask to
+see it; THERE IS NO WAY TO START AN APP HIDDEN -- whether to reveal is loomd's business, not the app's and
+not the agent's, so a start ALWAYS asks (Xiaohu, 2026-10-20: `--no-reveal` is deleted). A page
 a RESTART of the same app is a new first registration, so it opens again on a page that watched the first
 life: loomd counts the new life from zero, and the page forgets an app's reveal mark when the app leaves the
 strip or its count goes down (`drawTabs` in `client/conversation.js`). On a phone the app covers the conversation,
@@ -407,8 +407,8 @@ with no `player_left` before it (loomd went away) puts a `dead` class on `<body>
 it that the app's channel is down, and when to reload. **Why it is not optional:** the strip that leads here
 draws ONE dot with two states — the app's channel is up, or it is not, orange when it is not
 (`client/conversation.js`) — and it stops there. The person who followed that dot arrives at YOUR page, and a
-page that keeps rendering a live-looking UI whose buttons answer nobody is the same defect as a panel polling
-a 401 for ever. Say it, dim it, and stop pretending to be interactive.
+page that keeps rendering a live-looking UI whose buttons answer nobody is the same defect as a page re-reading a
+401 for ever. Say it, dim it, and stop pretending to be interactive.
 
 **6. A page's state never gates another page's action, and never the agent's.** What is open, typed,
 selected or half-done in one page is a fact about THAT page. So a change pushed to the app — the agent's

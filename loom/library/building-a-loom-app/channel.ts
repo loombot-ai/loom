@@ -225,8 +225,9 @@ export interface RegisterOptions {
    * The channel carries the flag and has no opinion about when it is true — that is the caller's.
    *
    * THE TWO CALLERS' ANSWERS: `app_mcp.ts` sets it on its FIRST registration (starting an app is somebody
-   * wanting to see it; `--no-reveal` opts out) and on `publish({reveal: true})`, never on a plain publish or
-   * a `--watch` cycle. The file viewer sets it on every `show({path})` and not at boot.
+   * wanting to see it, and since 2026-10-20 there is no way to start one without saying so) and on
+   * `publish({reveal: true})`, never on a plain publish or a `--watch` cycle. The file viewer sets it on
+   * every `show({path})` and not at boot.
    */
   reveal?: boolean;
   /**

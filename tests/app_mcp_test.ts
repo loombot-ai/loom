@@ -863,18 +863,27 @@ Deno.test("app_mcp: the FIRST registration reveals; rules, send and publish do n
   }));
 
 /**
- * `--no-reveal`: the start that is NOT somebody wanting to see it — a sub-agent's app for its own use. The
- * app still registers and is still in the strip; it just waits for a click, and `publish({reveal: true})`
- * still works later. MUTANT: ignore the flag (REVEAL_AT_START always true) and the 0 is a 1.
+ * `--no-reveal` IS DELETED (Xiaohu, 2026-10-20): whether to reveal is LOOMD's business, not the app's and
+ * not the agent's, and starting an app IS asking to see it. So THE OLD MUTANT IS THE SPECIFICATION: the
+ * start always reveals, and an argv that still spells the flag changes nothing. `publish({reveal: true})`
+ * still works later, which is the other half of the rule.
  */
-Deno.test("app_mcp: --no-reveal registers without revealing, and publish({reveal:true}) still can", () =>
+Deno.test("app_mcp: a start always asks to be seen, flag or no flag, and publish({reveal:true}) still can", () =>
   withRig(
     async (r) => {
       const reveals = () => r.route.registered.filter((g) => g.reveal).length;
-      assertEquals([r.route.registered.length, reveals()], [1, 0]);
+      assertEquals(
+        [r.route.registered.length, reveals()],
+        [1, 1],
+        "the start asks, flag or no flag",
+      );
       const res = await r.rpc("tools/call", { name: "publish", arguments: { reveal: true } });
       assert(!res.result.isError, JSON.stringify(res.result));
-      assertEquals([r.route.registered.length, reveals()], [2, 1]);
+      assertEquals(
+        [r.route.registered.length, reveals()],
+        [2, 2],
+        "and a publish can still ask again",
+      );
     },
     undefined,
     false,
