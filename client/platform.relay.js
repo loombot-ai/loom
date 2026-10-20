@@ -88,11 +88,60 @@ function deviceHeld() {
   }
 }
 
+/**
+ * THE GUARD THAT KEEPS THIS PAGE'S RENEWAL TO ONE ASK PER CREDENTIAL, and the record of the one it was asked
+ * for (2026-10-20, finding 2 of card t20261020-0844).
+ *
+ * A RENEWAL IS A REQUEST TO THE ACCOUNT, made when this page's own credential is past its time and the link is
+ * not up - read off a status callback, which arrives once a second. What must not happen is one request a
+ * second, and the two ends of this one link answered that question two ways: `loomd/relay.ts` floors the
+ * machine's asking at `LEASE_ASK_RETRY_MS`, while this page had NO FLOOR AT ALL and a guard of
+ * `renewedFor !== lease` that its own SUCCESS cleared. `renewedFor` was set to the DEAD lease being replaced,
+ * and a successful renewal re-enters `startRemote`, which reads a DIFFERENT lease string out of the same store
+ * - so with a clock ahead of the account's (every callback then says the freshly issued credential is already
+ * past its time) the page asked once a second until the account's own limit refused it (loom-hq board
+ * t20261014-190000-r8l1: 30 a minute per clientId).
+ *
+ * SO THE GUARD REMEMBERS WHAT THE RENEWAL WROTE, not what it replaced: `renewed` below reads the store the
+ * renewal has just filled, and the rule the comment always claimed becomes true - ONE ASK PER CREDENTIAL. A
+ * credential only changes when the account issues one, so this is stricter than the machine's minute, and the
+ * failing case needs no floor of its own: a refusal leaves the dead credential in place, and the gate closes on
+ * that.
+ *
+ * IT IS A FUNCTION WITH A TEST (`tests/client_renewal_gate_test.ts`) BECAUSE THERE IS NO OTHER WAY TO DRIVE
+ * THIS PAGE: a browser is the only thing that runs it, so the decision has to be a function of its own for a
+ * test to hand it a store and a clock. That is what the two-bug hunt on 2026-10-18 learned - the live page is
+ * where this family is FOUND, and a unit is what keeps it fixed.
+ */
+export function renewalGuard(readLease) {
+  let renewedFor = "";
+  return {
+    /** Is this status one the page has to ask the account for a new lease on? */
+    due(seen) {
+      return seen.phase !== "ready" && seen.lease !== "" && seen.held !== null &&
+        needsRenewal(seen.held, seen.now) && renewedFor !== seen.lease;
+    },
+    /** The ask has gone out for THIS credential, and it is not asked for again while it is the one held. */
+    asked(lease) {
+      renewedFor = lease;
+    },
+    /** It SUCCEEDED: the store holds the credential the renewal wrote, and that is the one now spent. */
+    renewed() {
+      renewedFor = readLease();
+    },
+    /** The lease this page has already asked for - the `already` operand of the probe in `startRemote`. */
+    askedFor() {
+      return renewedFor;
+    },
+  };
+}
+
 let client = null;
 
-// THE CREDENTIAL A RENEWAL HAS ALREADY BEEN ASKED FOR, and whether the ticker is running: re-dialling
-// (after a renewal) must not start a second loop against the same client.
-let renewedFor = "";
+// THE CREDENTIAL A RENEWAL HAS BEEN ASKED FOR IS THE GUARD'S (`renewalGuard` above), and this is the one
+// instance of it this page uses; what is left here is the ticker's own flag, because re-dialling (after a
+// renewal) must not start a second loop against the same client.
+const renewal = renewalGuard(leaseHeld);
 let tickerOn = false;
 // EACH CLIENT IS NAMED AS IT IS MADE, so `__dial.replaced` can say WHICH one a re-entry replaced instead of
 // leaving a reader to guess from a frozen status.
@@ -345,7 +394,7 @@ export function startRemote() {
             leaseHeld: lease !== "",
             heldParsed: held !== null,
             needs: held !== null && needsRenewal(held, Date.now()),
-            already: renewedFor === lease,
+            already: renewal.askedFor() === lease,
           };
         } catch { /* probe only */ }
         if (status && status.phase === "ready") {
@@ -357,11 +406,11 @@ export function startRemote() {
           // NOT `why !== null`: a REFUSED HANDSHAKE is reported as another dial in flight (`phase: dialing`,
           // `why: null` between attempts - measured 2026-10-18, 5 refusals with the lease 104s past its time
           // and not one renewal), so the failure this page must act on is not in the status stream at all.
-          // What IS readable is local and stable: the credential it holds is past its time, and the link is
-          // not up. The first tick is a second after connect(), so the doomed handshake still goes out and is
-          // still refused - and then this asks for a new lease, once, and dials again with it.
-          status && status.phase !== "ready" && lease !== "" &&
-          held !== null && needsRenewal(held, Date.now()) && renewedFor !== lease
+          // What IS readable is local and stable, and it is the guard's own question (`renewalGuard` above):
+          // the credential this page holds is past its time, the link is not up, and this credential has not
+          // already been asked for. The first tick is a second after connect(), so the doomed handshake still
+          // goes out and is still refused - and then this asks for a new lease, once, and dials again with it.
+          status && renewal.due({ phase: status.phase, lease, held, now: Date.now() })
         ) {
           // A HANDSHAKE THE RELAY REFUSED BECAUSE THE LEASE IS PAST ITS TIME. The relay answers NOT_ENTITLED
           // before the 101 (loom-hq/apps/loom-relay/index.ts), and a browser reports only a failed handshake - never the
@@ -370,10 +419,16 @@ export function startRemote() {
           // renewal that fails is a settled failure a person has to act on, not a reason to keep knocking
           // with the same dead lease. Measured 2026-10-18: this page retried a refused lease every 30s
           // forever, said nothing, and left a person looking at a page that would never load.
-          renewedFor = lease;
+          renewal.asked(lease);
           void renew().then(function (r) {
             if (r.ok === true) {
+              // **THE CREDENTIAL THE RENEWAL WROTE, AND THE GUARD MOVES TO IT** (finding 2 of card
+              // t20261020-0844): `renew()` set `LEASE_KEY` before it answered ok, so this is the same string
+              // the `startRemote()` below will read - and without this line the success cleared the very
+              // guard it was answering, which is the one ask a second the finding is about.
+              renewal.renewed();
               client = null;
+
               startRemote();
               return;
             }
@@ -451,8 +506,10 @@ async function claim(ticket) {
     writeCredential(safeStore(), credential);
     // THE LEASE STRING TOO, AND IT IS A SECOND KEY ON PURPOSE: `leaseHeld` answers "does this tab hold a
     // lease it can dial with", and the map `writeCredential` fills is keyed BY DEVICE for `LoomClient`'s
-    // sake. Both are written here and only here, so they cannot disagree about whether this tab is a
-    // client.
+    // sake. THE OTHER WRITER OF BOTH IS `renew()`, forty lines above, and it writes the same pair in the
+    // same order for the same reason: a credential is not this tab's until these two agree. This comment
+    // said "written here and only here" until 2026-10-20, which `renew()` had been contradicting since it
+    // learned to store a renewal.
     safeStore().setItem(LEASE_KEY, credential.lease);
     if (credential.deviceId) sessionStorage.setItem(DEVICE_KEY, credential.deviceId);
     // THE TICKET IS SPENT AND THE PAGE RELOADS WITHOUT IT: the address a person can copy from the bar must

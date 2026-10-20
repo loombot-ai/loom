@@ -523,7 +523,7 @@ function seeOther(location: string): Response {
  * THE CLIENT'S OWN SOCKET: ONE PATH AT TWO LAYERS, AND A TEST PINS THE TWO TOGETHER.
  *
  * The RELAY CLIENT dials it at the RELAY's name, where the relay admits it on a client lease
- * (`loom-hq/apps/loom-relay/routing.ts` `CLIENT_SOCKET_PATH`), and this is the path the client asks LOOMD for once it is
+ * (`relay/protocol.ts` `CLIENT_SOCKET_PATH`, which the edge re-exports), and this is the path the client asks LOOMD for once it is
  * inside the tunnel. A relay that admitted one path and a machine that answered another would be a 404 in a
  * place nobody looks, so `tests/loomd_client_socket_test.ts` asserts the two constants are the same string.
  */
@@ -775,8 +775,10 @@ export function serveRegistry(
    * account service and ANSWERS; this runs behind that answer, waiting for somebody to approve the six
    * digits - up to ten minutes of waiting, which is why the request cannot do it (`pollDeviceToken`).
    *
-   * WHAT IT DOES WHEN THE APPROVAL LANDS, in this order: the session is written where a credential belongs
-   * (`~/.loom/accounts/<stack>.json`, 0600, the file named for the account service the environment names),
+   * WHAT IT DOES WHEN THE APPROVAL LANDS, in this order: the session is written where a credential belongs -
+   * `<scope>/.loom/account.json`, mode 0600, carrying the origin it belongs to (`loomd/account.ts`
+   * `accountPathOf`); this named `~/.loom/accounts/<stack>.json` until 2026-10-20, which nothing has written
+   * to since 2026-10-18 -
    * and then the relay is started through THE SAME CALL BOOT MAKES (`start` on the box) - so the lease is
    * renewed from the account this machine now has, and there is one policy
    * about when a machine dials rather than two.
@@ -1776,9 +1778,11 @@ export function serveRegistry(
       // ② THE CREDENTIAL GOES, AND ③ THE LEASE WITH IT. A lease outlives the session it came from: the next
       // start would find no account to renew with, and `startRelay` would dial on a lease still valid for up
       // to a day - a machine that unbound, and is still reachable (2026-10-12, the reason this step is here at
-      // all). BOTH ARE THE ACTIVE STACK'S OWN FILES (`~/.loom/accounts/<stack>.json` and the `.lease.json`
-      // beside it), so what goes is this stack's pair and never another's: a dev unbind leaves a prod
-      // credential and a prod lease exactly as it found them. The legacy single slot goes too, but only when
+      // all). BOTH LIVE IN THIS WORKDIR - `<scope>/.loom/account.json` and `<scope>/.loom/lease.json` beside it
+      // - and each carries the stack it belongs to, so what goes is this stack's pair and never another's: a
+      // dev unbind leaves a prod credential and a prod lease exactly as it found them. (Those two were named
+      // `~/.loom/accounts/<stack>.json` and the `.lease.json` beside it until 2026-10-20, a directory neither
+      // file has been written to since 2026-10-18.) The legacy single slot goes too, but only when
       // its own file names THIS origin (`account.ts` `retireLegacySlot`).
       await forgetAccount({ scope: opts.scope, home: found, origin: accountsAt });
       console.error("[loomd] account: this machine is unbound, and its credential is gone");

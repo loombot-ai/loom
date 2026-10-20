@@ -24,8 +24,10 @@
 // read. So what is served is what is so.
 export interface AccountView {
   /**
-   * This machine holds an account FOR THE ACTIVE STACK: the file named for the origin the environment
-   * names (`~/.loom/accounts/<stack>.json`) reads back as one (`loomd/account.ts`).
+   * This machine holds an account FOR THE ACTIVE STACK: the workdir's own `<scope>/.loom/account.json` reads
+   * back as one only while the origin it carries is the environment's (`loomd/account.ts`). This named
+   * `~/.loom/accounts/<stack>.json` until 2026-10-20, a directory nothing has been written to since
+   * 2026-10-18.
    */
   readonly signedIn: boolean;
   /**

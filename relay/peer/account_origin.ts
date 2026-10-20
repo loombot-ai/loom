@@ -18,7 +18,7 @@
 // `assets/_headers`), so a byte of a hashed file that depends on the deployment is a byte that cannot be
 // cached at all: the account's address is now a HOLE IN THE DOCUMENT, and not one of the hashed files
 // contains it. That is the assertion, in `tests/client_build_test.ts` (the bundle) and in
-// `apps/loom-relay/tests/relay_assets_test.ts` (the committed files): grep the hashed files for the origin
+// `loom-hq/apps/loom-relay/tests/relay_assets_test.ts` (the committed files): grep the hashed files for the origin
 // and there is nothing to find.
 //
 // THE VALUE IS `https://loombot.ai` AND NOTHING HERE SAYS SO. The default is the BUILD's

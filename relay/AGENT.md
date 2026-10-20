@@ -229,6 +229,16 @@ is merely mis-cited is still the record, and stays.
   `relay/peer/main.ts`. That file is deleted, and the gate is `tools/check_tree.ts`, which hands every file
   to `deno check` (441 of them today). Its method — count importers over BOTH repos, then check the file
   itself — is exactly why this area was worth sweeping.
+- **`relay-lease-keypair-must-be-set-on-both-sides`** — CORRECTED in the library on 2026-10-20 (card
+  `t20261020-0844`), because it is mis-cited AND one of its mechanism sentences had moved. The check it names
+  first is `loom-hq/apps/loom-relay/index.ts:293` (`:406` and `:453` are the two client-side ones), not
+  `relay/worker/index.ts:100-111` — `relay/worker/` has not been in this repo since 2026-10-17 — the
+  optional-secret note is that app's `workerd.ts:53-70`, and both `wrangler` lines run in `apps/loom-relay`.
+  Its stale half is not a path: it said loomd "reads the lease ONCE at startup", and since 2026-10-19 the link
+  asks for a new one on its own tick whenever the wire in hand stops being USABLE (`loomd/relay.ts`
+  `keepLease`). That does NOT make a rotated keypair land on a running machine — a lease replaced on disk is
+  still usable by that rule — so the operational advice ("renew, then RESTART loomd") survives, and the entry
+  now says why rather than citing a line number.
 - **A live divergence, for whoever owns the deployment**: several entries quote the deployed client
   document at 261,682 bytes. Measured today, `https://relay.loombot.ai/client/` is **200 with 6,783 bytes**,
   `/index.html` is 404 with the Worker's 67-byte body, and `/` is a 307 to `/client/`. The origin the

@@ -44,9 +44,12 @@
 // the form uses (`auth.ts` `loginRefusal`).
 //
 // IN MEMORY ONLY, never on disk, and deliberately: a code asserts that somebody is AT THIS MACHINE NOW, so a
-// restart is entitled to lose it. It also cannot outlive the process that minted it, which is the whole of the
-// revocation story while per-device keys do not exist - rotating the master key remains the way to end
-// everything at once.
+// restart is entitled to lose it, and it cannot outlive the process that minted it.
+//
+// THAT IS NOT THE REVOCATION STORY, and this sentence claimed it was "while per-device keys do not exist"
+// until 2026-10-20: the device table and the per-device key arrived 2026-10-05 (the paragraph above), so a
+// device is revoked BY NAME (`devices_api.ts` `revoke`) and `revoke-all` ends every one of them at once. The
+// master key is no longer the only thing that can end access.
 //
 // **REDEMPTION IS OPEN TO EVERY PEER AND EVERY NAME**, deliberately: the phone arrives THROUGH the tunnel, so
 // it is never local, and the caller that needs to redeem is the one already holding the code. The door's name

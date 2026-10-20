@@ -12,7 +12,8 @@
 //
 //   1. THE ADDRESS. The phone dials `/d/<deviceId>/panel`, because a phone is handed a device id and the
 //      tunnel's path names it. The RELAY CLIENT dials `/client/ws` at the relay's own name (imported, not copied:
-//      `loom-hq/apps/loom-relay/routing.ts` is where that path is defined, and the edge admits it there) - and the
+//      `relay/protocol.ts` `CLIENT_SOCKET_PATH` is where that path is defined - it moved there from the Worker's
+//      routing on 2026-10-17, and the edge RE-EXPORTS it for the code that still names it that way) - and the
 //      DEVICE IS NOT IN IT. The lease names the machine, and the handshake below is what makes that name a
 //      fact rather than a claim.
 //   2. THE PATHS IT ASKS FOR. A client's calls are LOOMD's OWN (`/apis/sessions`, `/apis/provider`), never a `/d/<id>`
@@ -178,7 +179,6 @@ export class LoomClient {
     });
   }
 
-  /** The same call, read as JSON - what the page's snapshot and its one action both want. */
   /** The same call, read as JSON - what the page's snapshot and its one action both want. */
   async json(method: string, target: string, body?: unknown): Promise<unknown> {
     const sent = jsonBody(body);

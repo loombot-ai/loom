@@ -177,10 +177,16 @@ export interface StartRelayOptions {
  * rather than waiting for the first tick: a machine that has just started and has a relay is a machine that
  * wants to be reachable now.
  *
- * NULL IS A MACHINE THAT MUST NOT DIAL, for one of TWO reasons, each said once in the log: the url names
- * the wrong device (a relay would refuse the connection and loomd would retry forever while saying nothing a
- * person could act on, so the check is here, before any socket exists), or this machine has NO USABLE LEASE.
- * A failure to dial is not a null: the backoff owns that.
+ * NULL IS A MACHINE THAT MUST NOT DIAL, for ONE reason, said once in the log: the url names the wrong device
+ * (a relay would refuse the connection and loomd would retry forever while saying nothing a person could act
+ * on, so the check is here, before any socket exists). A failure to dial is not a null: the backoff owns that.
+ *
+ * **NO USABLE LEASE IS NOT A NULL, AND THAT IS A FIX** (2026-10-20, finding 1 of card t20261020-0844). It was
+ * one, and the timer is created 60 lines below that return - so a machine that booted with an expired lease
+ * AND an unreachable account got no link, NO TIMER, and nothing that would ever ask again for the life of the
+ * process: bringing the account back changed nothing, and only a restart or a panel Sign in recovered. Such a
+ * machine now gets a link that does not dial: the ask is retried on the tick every `LEASE_ASK_RETRY_MS`, and
+ * the first wire an ask lands is what makes it dial (`keepLease` below).
  *
  * THE THIRD THING THAT DECIDES WHETHER A DIAL MAY HAPPEN IS THE LEASE'S OWN CLOCK, AND IT MOVES WHILE THIS
  * PROCESS RUNS. A lease is a signed statement with an `exp` in it - 24 hours - so the wire a link dialled with
@@ -268,6 +274,10 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
   // from the read it exists for, and so it happened once, at boot.
   wire = usableLease(opts.lease ?? null, deviceId, now());
   if (wire === null) wire = await ask();
+  // **NOTHING TO DIAL WITH IS NOT NOTHING TO DO** (2026-10-20, finding 1 of card t20261020-0844): the link is
+  // built either way, and what a missing wire costs is the DIAL - `connect()` at the bottom is behind the same
+  // test. This used to `return null` here, sixty lines above the timer that drives every ask, so a machine in
+  // this state had nothing that would ever ask again; the sentence below promised a retry the code did not have.
   if (wire === null) {
     log(
       opts.lease
@@ -277,10 +287,9 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
     // **AND NO DIAL** (Xiaohu, 2026-10-12: the relay is off until the machine is signed in). A machine with a
     // relay section and no usable lease USED TO dial anyway and be refused - a log line and a mystery. Nothing
     // is lost by not dialling: the relay can do nothing for a machine it will refuse, and the sentence above is
-    // the whole diagnosis. A lease arrives from the panel's Sign in, from `loom account login`, or from the ask
-    // above - so this is null only while the account has nothing to hand over, and it is not the end of the
-    // machine's attempts: the ask is made again when the account might have one. Nothing dials until then.
-    return null;
+    // the whole diagnosis. A lease arrives from the panel's Sign in, from `loom account login`, or from THE
+    // TICK'S OWN ASK - and that last one is what this fix restored, because the ask is made again only while
+    // there is a link to make it from.
   }
   // ONE loopback door, and a StreamDoor for each browser: the door is stateless and shared, while a
   // StreamDoor keeps what it is serving by stream id, and every browser's session numbers its streams again.
@@ -322,6 +331,12 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
     // this is safe in any state: the worst case is one redial carrying the wire that just died, which the relay
     // refuses in the sentence it refuses everything with, and the dial after that carries this one.
     client.offer(admissionProtocols(token, fresh));
+    // **AND THE FIRST DIAL, FOR A LINK THAT HAS NEVER MADE ONE** (finding 1 of card t20261020-0844): `idle` is
+    // exactly the state a machine that booted with NO usable wire is in - the client exists and was never
+    // connected - and this is the wire that changes it. In any other state a dial is already out or a socket is
+    // up, and `connect()` there is refused by the backoff (`RECONNECT_STATE`); a LIVE link replaces what it
+    // offers instead, which is the line above.
+    if (client.state === "idle") client.connect();
   }
 
   const handle: RelayHandle = {
@@ -342,6 +357,9 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
     },
   };
   const timer = setInterval(() => handle.tick(), opts.tickMs ?? RELAY_TICK_MS);
-  client.connect();
+  // **THE DIAL IS WHAT A WIRE BUYS** (finding 1 of card t20261020-0844): with no usable lease the link still
+  // runs its timer - which is the whole of the fix, because the timer is the renewal's only occasion - and
+  // what it does not do is dial. `keepLease` connects it the moment an ask lands a wire.
+  if (wire !== null) client.connect();
   return handle;
 }

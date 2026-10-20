@@ -10,11 +10,17 @@
 // phone never needs it: it dials with `clientLeaseProtocols(lease)` and pins the device BY ID (a hash of the
 // key, which is what `deviceId` is).
 //
-// WHY localStorage AND NOT IndexedDB (where the pairing line lives): the credential is small, it is replaced
-// wholesale every few minutes, and it must be readable SYNCHRONOUSLY at boot - a page that has to await an
-// object store to know whether it can connect shows a spinner where a sentence belongs. The ticket is spent
-// the moment it is claimed, so what is stored is a lease that expires; a credential left on a phone that is
-// never used again is worth minutes, not a week.
+// WHY A SMALL SYNCHRONOUS STORE AND NOT IndexedDB (where the pairing line lives): the credential is small, it
+// is replaced wholesale every few minutes, and it must be readable SYNCHRONOUSLY at boot - a page that has to
+// await an object store to know whether it can connect shows a spinner where a sentence belongs. The ticket is
+// spent the moment it is claimed, so what is stored is a lease that expires; a credential left on a phone that
+// is never used again is worth minutes, not a week.
+//
+// WHICH STORE IS THE CALLER'S, AND IT IS NOT THIS FILE'S ANSWER (`CredentialStore` below). This paragraph and
+// the interface both said `localStorage` until 2026-10-20, and the phone's page passes `sessionStorage`
+// (`client/platform.relay.js` `safeStore`): a lease is a session, and it must not outlive the tab it was
+// granted in. The two-bug hunt of 2026-10-17 found the writer and the reader disagreeing about exactly this,
+// which is why the store is a parameter at all.
 //
 // EVERYTHING HERE TAKES WHAT IT NEEDS AS AN ARGUMENT - the storage, the fetch, the clock, the account's origin
 // - because a page is the one place in this repository that cannot be tested by running it: `relay/peer/`'s
@@ -79,7 +85,7 @@ export interface Credential {
   readonly exp: number;
 }
 
-/** The storage this module uses, which is `localStorage` in a browser and a Map in a test. */
+/** The storage the CALLER passes: `sessionStorage` on the phone's page, a Map in a test. This module touches no storage of its own. */
 export interface CredentialStore {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -132,11 +138,14 @@ export function ticketFromSearch(search: string): string | null {
  * A CREDENTIAL AS KEPT, or null. JUNK IS NULL, as everywhere in this repository: a half-written value, one from
  * an older page, or something another script on this origin wrote is not a reason to throw at boot. A lease that
  * is already past its expiry is still returned - `isExpired` is the question, and the caller knows the clock.
- */
-/**
- * A CREDENTIAL FOR ONE DEVICE, or the last one claimed when no device is named. `deviceId` is what a tab
- * gets out of its own address (`/<deviceId>`) or out of `sessionStorage` - and passing it is what keeps two
- * tabs on two machines from reading each other's.
+ *
+ * IT IS A CREDENTIAL FOR ONE DEVICE, or the last one claimed when no device is named: `deviceId` is what a tab
+ * gets out of its own address (`/<deviceId>`) or out of `sessionStorage`, and passing it is what keeps two tabs
+ * on two machines from reading each other's.
+ *
+ * (Two doc comments stood here for this one function, and two more below for `writeCredential` - an interrupted
+ * edit, found by the review of card t20261020-0844 and folded together 2026-10-20. Both sentences are kept,
+ * because both were about this function.)
  */
 export function readCredential(store: CredentialStore, deviceId?: string): Credential | null {
   // THE ORDER: the device asked for, then the pointer, then the PLAIN key - which is where a phone that
@@ -202,10 +211,15 @@ function readOne(store: CredentialStore, key: string): Credential | null {
   return { deviceId: o.deviceId, clientId: o.clientId, lease: o.lease, exp: o.exp };
 }
 
-/** Keep it, or say why not. A browser that refuses to store (a private window has its own rules) is a refusal
- * the page can show rather than a crash: the phone still works for as long as this tab lives. */
-/** Keep it, or say why not. Written under ITS DEVICE, and made the pointer target, so one browser can hold
- * several machines at once and still have an answer for an address that names none. */
+/**
+ * Keep it, or say why not. Written under ITS DEVICE, and made the pointer target, so one browser can hold
+ * several machines at once and still have an answer for an address that names none. A browser that refuses to
+ * store (a private window has its own rules) is a refusal the page can show rather than a crash: the phone
+ * still works for as long as this tab lives - which is also why the store is the CALLER's (`CredentialStore`),
+ * and the page's is `sessionStorage`.
+ *
+ * (The second doc comment here was the same interrupted edit as the pair above - card t20261020-0844.)
+ */
 export function writeCredential(store: CredentialStore, credential: Credential): boolean {
   try {
     store.setItem(credentialKeyFor(credential.deviceId), JSON.stringify(credential));
