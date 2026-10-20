@@ -669,9 +669,12 @@ export async function revokeSelf(opts: {
 }
 
 /**
- * RENEW AND PUT IT WHERE THIS STACK READS IT. The lease is this machine's FOR ONE STACK, and it goes to
- * `~/.loom/accounts/<stack>.lease.json` - `deps.origin`, the environment's answer - so a renewal aimed at the
- * dev account writes the dev file and cannot touch the prod one.
+ * RENEW AND PUT IT WHERE THIS STACK READS IT. The lease is this machine's FOR ONE STACK, and it goes to THE
+ * WORKDIR's own file - `<scope>/.loom/lease.json` (`leasePathOf` above), which carries `deps.origin`, the
+ * environment's answer - so a renewal aimed at the dev account writes a lease the prod stack will not read,
+ * and this function is a second answer to "where does a lease live" no longer: it named
+ * `~/.loom/accounts/<stack>.lease.json` until 2026-10-20, a slot `writeLease` stopped writing on 2026-10-18
+ * and `readLease` (below) has not read since.
  *
  * NOTHING HERE WRITES `~/.loom/config.json`. A renewal is not a config edit, and on a stack that did not ask
  * for it a renewal that edited the config would be the sharing this storage exists to prevent: the relay

@@ -10,11 +10,17 @@
 // phone never needs it: it dials with `clientLeaseProtocols(lease)` and pins the device BY ID (a hash of the
 // key, which is what `deviceId` is).
 //
-// WHY localStorage AND NOT IndexedDB (where the pairing line lives): the credential is small, it is replaced
-// wholesale every few minutes, and it must be readable SYNCHRONOUSLY at boot - a page that has to await an
-// object store to know whether it can connect shows a spinner where a sentence belongs. The ticket is spent
-// the moment it is claimed, so what is stored is a lease that expires; a credential left on a phone that is
-// never used again is worth minutes, not a week.
+// WHY A SMALL SYNCHRONOUS STORE AND NOT IndexedDB (where the pairing line lives): the credential is small, it
+// is replaced wholesale every few minutes, and it must be readable SYNCHRONOUSLY at boot - a page that has to
+// await an object store to know whether it can connect shows a spinner where a sentence belongs. The ticket is
+// spent the moment it is claimed, so what is stored is a lease that expires; a credential left on a phone that
+// is never used again is worth minutes, not a week.
+//
+// WHICH STORE IS THE CALLER'S, AND IT IS NOT THIS FILE'S ANSWER (`CredentialStore` below). This paragraph and
+// the interface both said `localStorage` until 2026-10-20, and the phone's page passes `sessionStorage`
+// (`client/platform.relay.js` `safeStore`): a lease is a session, and it must not outlive the tab it was
+// granted in. The two-bug hunt of 2026-10-17 found the writer and the reader disagreeing about exactly this,
+// which is why the store is a parameter at all.
 //
 // EVERYTHING HERE TAKES WHAT IT NEEDS AS AN ARGUMENT - the storage, the fetch, the clock, the account's origin
 // - because a page is the one place in this repository that cannot be tested by running it: `relay/peer/`'s
@@ -79,7 +85,7 @@ export interface Credential {
   readonly exp: number;
 }
 
-/** The storage this module uses, which is `localStorage` in a browser and a Map in a test. */
+/** The storage the CALLER passes: `sessionStorage` on the phone's page, a Map in a test. This module touches no storage of its own. */
 export interface CredentialStore {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;

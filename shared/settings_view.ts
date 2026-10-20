@@ -35,7 +35,7 @@
 // page keeps its device panel and its `/settings/devices` address.
 //
 // NOT A SECOND DOCUMENT, AND THAT IS A HARD CONSTRAINT rather than a preference: the edge's asset layer
-// holds one document plus the libraries that document names, and `apps/loom-relay/tests/relay_assets_test.ts`
+// holds one document plus the libraries that document names, and `loom-hq/apps/loom-relay/tests/relay_assets_test.ts`
 // refuses a second `.html` there. A view inside the one document is the only shape the host allows.
 //
 // THE COMMENTS BELOW ARE SERVED TO NOBODY: `withoutComments` strips HTML comments from markup as it is

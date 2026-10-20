@@ -820,9 +820,10 @@ export async function main(argv: string[]): Promise<number> {
         config: relayConfig,
         port,
         lease: await readLease({ scope, home, origin: accountAt }),
-        // **THE RENEWAL, AND THE WHOLE OF IT IS THIS CLOSURE.** What it writes is THIS STACK'S OWN FILE
-        // (`~/.loom/accounts/<stack>.lease.json`), never the config: a renewal on the dev stack must not touch
-        // the prod lease. It is asked before the lease above is used and again whenever the link finds the wire
+        // **THE RENEWAL, AND THE WHOLE OF IT IS THIS CLOSURE.** What it writes is THIS WORKDIR'S OWN LEASE
+        // (`<scope>/.loom/lease.json`, `loomd/account.ts` `leasePathOf` - the stack is a field in the file, not
+        // a directory), never the config: a renewal on the dev stack must not touch the prod lease. It is asked
+        // before the lease above is used and again whenever the link finds the wire
         // it holds unusable, and it answers with the wire READ BACK from that file - which is why a renewal
         // that failed leaves the machine exactly as it was.
         renew: async () => {

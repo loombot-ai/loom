@@ -1194,7 +1194,6 @@ export const BACKOFF_MAX_MS = 30_000;
  */
 export const PEER_ID_BYTES = 4;
 
-/** What a device dials with. A device that does not offer it does not speak the tagged wire, and is refused by name. */
 /**
  * THE ADDRESS OF THE CLIENT'S OWN SOCKET, and it lives HERE rather than in the Worker's routing (moved
  * 2026-10-17): `relay/peer/client.ts` - the transport a CLIENT dials - needs it, and a client may not
@@ -1203,6 +1202,7 @@ export const PEER_ID_BYTES = 4;
  */
 export const CLIENT_SOCKET_PATH = "/client/ws";
 
+/** What a device dials with. A device that does not offer it does not speak the tagged wire, and is refused by name. */
 export const RELAY_SUBPROTOCOL = "loom-relay.2";
 
 /** The most browsers one device serves at once. The relay refuses the next one rather than queueing it. */
