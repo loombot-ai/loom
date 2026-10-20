@@ -1199,3 +1199,37 @@ Deno.test("board page: a card's markdown is DRAWN, and the record's own text is 
     await Deno.remove(dir, { recursive: true });
   }
 });
+
+// ── A DATA CHANGE IS NOT A CODE CHANGE ────────────────────────────────────────────────────────────────
+
+// THE AGENT MOVED A RECORD, AND THE PAGES MUST HEAR ABOUT IT WITHOUT THE VERSION MOVING (Xiaohu's
+// screenshot, 2026-10-20: the board went empty after an update until the refresh button was pressed).
+//
+// The documented call was `workers.board.publish({})`, and `publish` RE-REGISTERS the app: the version
+// bumps, every open panel reloads its page, and a reload MINTS A FRESH PLAYER CREDENTIAL - so there is a
+// window where the page is up and the app's socket is not connected yet. The page asks for the board the
+// moment it connects, nobody can answer, and the board stays EMPTY.
+//
+// `refresh` is the other half: it hands every page a FRESH READ as an action, which is what the page
+// already draws for any other board frame.
+Deno.test("task board: `refresh` re-reads the board for every page, as an ACTION and never as a decision", () => {
+  const out = action("refresh", {}, { showing: null }) as {
+    state?: unknown;
+    actions?: { action: string; data?: Record<string, unknown> }[];
+  };
+  assert(out, "refresh answers something rather than nothing");
+  const acts = out.actions ?? [];
+  assertEquals(acts.length, 1, "exactly one action, and it goes to the BROWSER");
+  assertEquals(acts[0].action, "board", "the action the page's app.js already draws for");
+  const data = acts[0].data ?? {};
+  assertEquals(typeof data.board, "string", "the read names the directory it read");
+  assertEquals(typeof data.at, "string", "and when it was read");
+  // NOT A DECISION. Nothing here is handed to the agent, which is what keeps an update from costing a
+  // turn - the same claim this file makes about every event a page can send.
+  assertEquals(out.state, undefined, "refresh does not touch the selection");
+  // AND THE TWO DO DIFFERENT JOBS, neither having replaced the other: `select` still folds.
+  const sel = action("select", { id: CARD }, { showing: null }) as { state?: unknown };
+  assert(sel && sel.state, "select still folds the selection into the state");
+  // AND AN ACTION NOBODY KNOWS IS STILL IGNORED, which is what keeps this function's silence meaningful.
+  assertEquals(action("nonsense", {}, { showing: null }), undefined);
+});

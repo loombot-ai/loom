@@ -225,8 +225,18 @@ replayed, so a task pointed at while the human had another app in the panel used
 The fact now lives in the app's state and travels BOTH ways:
 
     await workers.board.send({ action: "select", data: { id } })   // the agent points — opens it AND remembers it
+    await workers.board.send({ action: "refresh" })                // the agent moved a RECORD: every page re-draws
+                                                                   // a fresh read, with NO version bump
     a click on a row in the page                                   // the human's own choice: sends `showing`
     (await workers.board.state()).data                             // ...and `showing` is what the app remembers
+
+*** AND `refresh` IS NOT `publish`, WHICH IS THE ONE MISTAKE THAT COSTS A READER THEIR SCREEN (Xiaohu, 2026-10-20,
+with a screenshot: "task 更新后看板会空掉，我必须点击刷新按钮才能重新显示"). *** `publish({})` RE-REGISTERS the app —
+it bumps the version, every open panel reloads its page, and a reload MINTS A FRESH PLAYER CREDENTIAL, so there
+is a window where the page is up and the app's socket is not connected yet. A page asks for the board the moment
+it connects, nobody can answer in that window, and THE BOARD STAYS EMPTY UNTIL SOMEONE PRESSES REFRESH. Use
+`publish` when the app's BYTES change (a UI edit) and `refresh` when a RECORD does; only one of them is a code
+change, and only a code change has any business reloading the page.
 
 Every `board` frame carries `showing` beside the records, which is the whole of how a page that connects
 LATE, reloads, or is swapped back into the panel opens the same task rather than the list. A selection that

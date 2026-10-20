@@ -257,6 +257,20 @@ export function event(name: string, data: Rec = {}, state: BoardState = initial)
  * (`tasks.ts`), and no record is written here.
  */
 export function action(name: string, data: Rec = {}, state: BoardState = initial): Handled | void {
+  // *** A DATA CHANGE IS NOT A CODE CHANGE, AND THIS IS WHERE THAT DISTINCTION IS PAID. ***
+  // `workers.board.send({action: "refresh"})` is what an agent calls after it moves a record: the board's
+  // BYTES did not change, only the records did, so the pages are handed the new read AS AN ACTION. The
+  // version never moves, so no page reloads and no player credential is re-minted.
+  //
+  // WHY THIS EXISTS AT ALL (Xiaohu, 2026-10-20, with a screenshot): the documented call was
+  // `workers.board.publish({})`, and `publish` RE-REGISTERS THE APP (`app_mcp.ts` `publishNow` -> `register`),
+  // which bumps the version and makes every open panel reload its page. A reload mints a FRESH PLAYER
+  // CREDENTIAL, so there is a window where the page is up and this app's socket is not connected yet - the
+  // page asks for the board the moment it connects, nobody can answer, and THE BOARD IS EMPTY UNTIL THE HUMAN
+  // PRESSES REFRESH. `publish` is still right when the app's BYTES change; it was never right for a record.
+  if (name === "refresh") {
+    return { actions: [{ action: "board", data: boardFrame(BOARD, state.showing) }] };
+  }
   if (name !== "select") return;
   return { state: remember(data.id, state) };
 }
