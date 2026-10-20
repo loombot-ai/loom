@@ -3531,106 +3531,24 @@ export function readerScrollTo(y) {
   if (readerParent) readerParent.scrollTo(0, y);
   else scrollTo(0, y);
 }
-// **THE READER'S PLACE OUTLIVES THE DOCUMENT, AND IT IS NOT ALWAYS THE READER'S PLACE.** On a phone this
-// page is REPLACED far more often than on a desk, in two ways that look identical to this file and are not:
+// **NOTHING REMEMBERS THE READER'S PLACE ACROSS DOCUMENTS, BECAUSE NOTHING MAKES A SECOND ONE (2026-10-20).**
+// This file used to keep a note in sessionStorage ("loom.reader." + the page's own name, HERE) so that a
+// reader who was mid-history stayed there when the RELAY SHELL wrote the page over the one on screen
+// (document.open(), marking each write with document.body.dataset.relayWrites -- above 1 meant "replaced
+// under a reader who never left", 1 or nothing meant a document the BROWSER had loaded, where the reader
+// is ARRIVING and the newest message is what they came back for).
 //
-//   (a) THE BROWSER LOADED IT AGAIN -- a refresh, a reload of a tab that was in the background, a
-//       navigation. The reader ARRIVES, and the newest message is what they came back for.
-//   (b) THE RELAY SHELL WROTE IT OVER THE PAGE ALREADY ON SCREEN (document.open(); `relay/peer/main.ts`, the
-//       shell that did it, was deleted 2026-10-19, so nothing writes this page over itself now).
-//       The reader NEVER LEFT: the window is the same window, they are mid-history, and taking them to the
-//       live edge is the yank this note was added for (2026-10-09).
+// THE SHELL AND ITS MARK ARE GONE (board t20261019-100130-7e52). relay/peer/main.ts was the only writer of
+// that mark anywhere in the tree, and it was deleted 2026-10-19; nothing writes a document over a live one
+// any more, so readerWrittenOver() could only ever answer false, the note was written on every scroll and
+// read by nothing, and the restore it guarded (readerRestore) was a no-op every time it was called. The
+// note, its format and its offset parser, the mark's name, the gate and the restore all went with the shell.
+// What a reader comes back to is decided in ONE place and is unchanged: the first frame's
+// `if (atBottom) readerScrollTo(readerHeight())` (client/conversation.js), which is true in a fresh
+// document and so lands on the newest message.
 //
-// sessionStorage cannot tell those apart -- the note is the same either way -- so it is only half of the
-// answer, and the shell supplies the other half: it marks every document it writes with the ordinal of that
-// write in ITS OWN life (`relay/peer/main.ts`, deleted 2026-10-19, wrote `document.body.dataset.relayWrites`),
-// and a human refresh reloads the shell too, whose first write is 1.
-//
-// WHAT WENT WRONG UNTIL 2026-10-10, both measured in real headless Chrome at 390x844 on this page's bytes:
-//
-//   1. readerY = parseInt(said.slice(2), 10) -- the note is WRITTEN "up:" + y, so slice(2) leaves the
-//      COLON on the front and parseInt(":3000") is NaN, which "|| 0" then made 0. The "up" was read and the
-//      OFFSET never was: atBottom went false (so the first frame did not go to the live edge) and
-//      readerRestore below had nothing to scroll to. A page whose note began with "up" therefore landed at
-//      the TOP of its conversation -- the oldest message -- and stayed there through every reload whatever
-//      offset it had been given. That is the report: Xiaohu, 2026-10-09, "刷新页面后聊天历史翻到了最开始，
-//      不是最后".
-//   2. The note was honored as if (b) were the only case, so a refresh put the reader back where the PREVIOUS
-//      document's reader had been instead of where a conversation begins.
-//
-// So the place is kept OUTSIDE the document, keyed by this page's own name (HERE). sessionStorage and not
-// localStorage: it dies with the tab, exactly as a reading position should, and a second tab of the same
-// conversation keeps its own.
-var readerKey = "loom.reader." + HERE;
-// ONE FORMAT, WRITTEN AND READ HERE AND NOWHERE ELSE: "up:<px from the top>" is a reader in the history at
-// that offset, and "edge" -- or no note at all -- is a reader who wants the live edge, which is also what a
-// page with no note of its own starts as.
-var readerUp = null;
-try {
-  var said = sessionStorage.getItem(readerKey) || "";
-  if (said.indexOf("up:") === 0) {
-    var remembered = parseInt(said.slice(3), 10);
-    if (isFinite(remembered) && remembered >= 0) readerUp = remembered;
-  }
-} catch { /* no sessionStorage (private mode, a locked-down window): one place less remembered */ }
-// WHERE THE READER'S PLACE IS DECIDED, which is the first frame and not this line: it takes BOTH halves of
-// the answer (the note, and whether the window is the one the reader was in), and the second half is the
-// shell's, which writes it after document.close() returns.
-var readerSettled = false;
-var restorePending = false;
-/**
- * **A DOCUMENT WRITTEN OVER A DOCUMENT**, the only thing that makes the note worth using: the shell's own
- * count of the writes it has made since IT was loaded. Above 1 means the page on screen was replaced under a
- * reader who was looking at it; 1, or nothing at all, means this window is new -- a refresh, a navigation, a
- * first load -- and a page served by loomd directly never has it (nothing rewrites one, so nothing needs
- * it). The value is a string on the body (String(held.writes)), and Number("") is 0, so a missing mark is
- * a number and not a crash.
- */
-function readerWrittenOver() {
-  try {
-    var writes = Number(document.body.dataset.relayWrites);
-    return isFinite(writes) && writes > 1;
-  } catch {
-    return false;
-  }
-}
-/**
- * THE ONE MOMENT THE READER'S PLACE IS DECIDED, called by the render (client/conversation.js) as the first frame
- * arrives -- the first moment there is anything to decide it against, and the first moment a scroll would
- * have something to scroll through. A NEW DOCUMENT IS THE LIVE EDGE; only a page written over a live one
- * hands the note back to its reader. Called once; later frames are the same document.
- */
-export function readerSettle() {
-  if (readerSettled) return;
-  readerSettled = true;
-  if (readerUp !== null && readerWrittenOver()) {
-    atBottom = false;
-    restorePending = true;
-  }
-}
-export function readerRestore() {
-  if (!restorePending) return;
-  restorePending = false;
-  // A REMEMBERED OFFSET AND NOT A REMEMBERED ITEM: after a rewrite the same items can sit at other
-  // offsets, so this is where the reader was and not exactly what they were looking at. What the reader
-  // gets either way is the promise that matters -- the page does not take them to the live edge.
-  if (!atBottom && readerUp !== null && readerUp > 0) readerScrollTo(readerUp);
-}
-function readerRemember() {
-  // **A DOCUMENT WITH NOTHING DRAWN IN IT HAS NO READER TO READ.** A page written into a live window starts
-  // empty -- measured in Chrome: body.scrollHeight 154px against an 844px viewport, #log with no children --
-  // and document.open() resets the scroll position, which the browser reports as a scroll event. Read as the
-  // reader that event says "at the bottom" of nothing, and it overwrote the note with where the LAYOUT was:
-  // measured, the same rewrite put a reader who was at 3000 back at the live edge in one run and left them at
-  // the top of the conversation in the next, whichever of the browser's scroll event and the socket's first
-  // frame came first. The atBottom such an event leaves behind is not a worry: readerSettle sets both it and
-  // restorePending from the note at the first frame, and where the note has nothing to say, "at the bottom"
-  // of a document that has not drawn yet is where the live edge will be anyway.
-  if (!readerSettled && log && log.children.length === 0) return;
-  try {
-    sessionStorage.setItem(readerKey, atBottom ? "edge" : "up:" + Math.round(readerY()));
-  } catch { /* the page works without it */ }
-}
+// A MARK NOTHING SETS IS NOT WORTH READING, and the reverse holds too: if a document is ever written over a
+// live one again, the WRITER has to exist first, and this note has to come back with it.
 // WHERE THE LOG WAS WHEN IT WENT BEHIND THE APP PANEL, taken by openApp (PAGE_JS) BEFORE the panel hides it:
 // on a phone body[data-app=on] #log is display:none, and a box that is not rendered has no scroll position
 // at all. foldApp is the other end of this.
@@ -3645,26 +3563,16 @@ export function logHideRemember() {
   hiddenY = Math.round(readerY());
 }
 function readerMoved() {
-  // **A SCROLL EVENT THAT CANNOT SAY ANYTHING BUT "AT THE BOTTOM" IS NOT THE READER'S.** The browser sends
-  // one of its own when a document is written over a live one -- document.open() resets the scroll
-  // position, which it reports as a scroll event -- and it reports it against the layout it has NOT computed
-  // yet: measured in Chrome, body.scrollHeight 154px in an 844px window and y=0, whether the socket's first
-  // frame has drawn by the time it lands or not. This is the reading such an event would write, taken with
-  // the reader at the very TOP of the document: if even that says "at the bottom", the document has nowhere
-  // to scroll and the reading says nothing about the reader. Nothing else takes it back -- readerSettle sets
-  // atBottom once, at the first frame, and only if it runs at all -- so the false reading would send a reader
-  // who is up to the live edge, and go on sending them there on every frame that follows. THE RULE IS
-  // readerRemember'S, read off the document instead of off the log: nothing drawn, no reader to read, and a
-  // document the browser has not laid out yet reads as exactly that.
+  // **A SCROLL EVENT THAT CANNOT SAY ANYTHING BUT "AT THE BOTTOM" IS NOT THE READER'S.** A document with
+  // less to scroll than the window is tall is at its own bottom wherever the reader is standing, so the
+  // reading says nothing about them -- and a document the browser has NOT laid out yet reports exactly that:
+  // measured in real headless Chrome at 390x844 on this page's bytes, body.scrollHeight 154px in an 844px
+  // window, y=0, and #log with no children. Read as the reader, such an event would say "at the bottom" to
+  // someone who is up in their history, and the render that follows would take them to the live edge and go
+  // on doing it on every frame until they scrolled again. THE RULE IS THE LAYOUT'S: nothing in the document
+  // to scroll, nothing in the reading about the reader.
   if (readerViewport() >= readerHeight() - 40) return;
-  // BOTH READINGS BELOW ARE READINGS OF THE DOCUMENT, NOT OF THE READER, and only one of them can be wrong:
-  // readerSettle (see the note above) sets atBottom and restorePending from the note at the first frame, so a
-  // scroll event that arrives before anything is drawn cannot outvote it -- while the NOTE it would have
-  // written can outlive the document, which is why the refusal to write one lives in readerRemember.
   atBottom = readerViewport() + readerY() >= readerHeight() - 40;
-  // A SCROLL OF THEIR OWN SETTLES IT: whatever else moved, the reader is now looking at this.
-  restorePending = false;
-  readerRemember();
 }
 addEventListener("scroll", readerMoved);
 // **AND WHEN THE READER IS SCROLLING SOMEBODY ELSE'S WINDOW** - a frame as tall as its content, where the

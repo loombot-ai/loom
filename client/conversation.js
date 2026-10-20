@@ -28,9 +28,7 @@ import {
   panelMenuFor,
   panelRowsSeen,
   readerHeight,
-  readerRestore,
   readerScrollTo,
-  readerSettle,
   refreshPanel,
   saveDraft,
   setDrawer,
@@ -855,10 +853,6 @@ function onFrame(ev) {
   }
   if (typeof msg.maxImages === "number") maxImages = msg.maxImages;
   if (msg.type === "state") {
-    // **THE READER'S PLACE IS DECIDED BEFORE ANYTHING HERE IS DRAWN** (readerSettle, PANEL_JS): the note in
-    // sessionStorage says where the reader was, and only the shell can say whether the reader ever left --
-    // and with nothing drawn there is no window to keep a place in yet.
-    readerSettle();
     // YOUR WORDS BACK. Queued, and then the session ended before the agent read them (a close, or the
     // agent ending on its own): the server hands them back once and the page puts them in the draft, ahead
     // of anything already typed, so nothing you sent is silently lost. Acknowledged by seq so the server
@@ -980,9 +974,7 @@ function onFrame(ev) {
     setTurnBusy(!!msg.busy);
     // Only autoscroll if the reader was already at the bottom: yanking the view while someone reads
     // back is the single most annoying thing a chat UI does.
-    if (atBottom) {
-      readerScrollTo(readerHeight());
-    } else readerRestore();
+    if (atBottom) readerScrollTo(readerHeight());
   }
 }
 /**
