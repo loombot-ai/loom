@@ -10,7 +10,6 @@ import {
   panelFirstPaint,
   refreshPanel,
   saveDraft,
-  setPanelTimer,
   syncBarSpace,
 } from "../panel.js";
 
@@ -86,6 +85,20 @@ document.getElementById("in").onkeydown = function (e) {
 };
 panelFirstPaint(null);
 refreshPanel(null);
-setPanelTimer(setInterval(function () {
+// **THE 3-SECOND POLL IS GONE FROM THIS PAGE TOO** (2026-10-20, card t20261020-015916-ab90), and WHAT
+// REPLACED IT IS THE FALLBACK, NOT THE NUDGE -- because THIS PAGE OPENS NO SOCKET. The nudge the session page
+// hears is a frame on the socket that page already holds: client/conversation.js opens it (the only page in
+// client/ that opens one) and reads the sessions event on it, in the frame handler its own openSocket wires.
+// Nothing on this page does, and the panel it imports opens none either (it names a socket only in comments),
+// so hearing a nudge would mean a NEW connection. The session page's own fallback is the honest answer
+// instead, and it is the same shape, on the same events: a tab that comes back to being visible, and a window
+// that takes focus -- which is exactly the moment somebody is about to read the list. A tab the browser froze
+// (a phone in a pocket, a laptop with the lid shut) can have missed anything at all; this is the read that
+// costs nothing while nobody is looking. There is no tab strip on this page, so nothing else to refresh, and
+// the re-read on every socket OPEN has no socket to ride here.
+function refreshNow() {
+  if (document.visibilityState !== "visible") return;
   refreshPanel(null);
-}, 3000));
+}
+addEventListener("visibilitychange", refreshNow);
+addEventListener("focus", refreshNow);
