@@ -1011,7 +1011,7 @@ Deno.test("new session: what STARTED a session is not left behind as a draft", a
   assertEquals(q.location.href, "", "and navigates nowhere");
   assertEquals(store.get("loom.draft.new"), "nihao", "the half-composed text stays where it was");
 });
-Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR and STOPS polling", async () => {
+Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR -- and there is no poll to stop", async () => {
   // The failure any expiring credential brings eventually: the cookie stops being accepted — it expired, a
   // restart ended the session, or the device was revoked — and the page you left open keeps polling a server
   // that keeps refusing it.
@@ -1023,8 +1023,12 @@ Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR and S
   // Deno's own indexedDB global. The device case and the refused case are the three tests at the end of
   // this file.
   //
-  // WOULD BREAK: no redirect and the page is a frozen screenshot of a session you no longer have; no
-  // clearInterval and the redirect is re-assigned every 3 seconds, which browsers treat as a nav loop.
+  // WOULD BREAK: no redirect and the page is a frozen screenshot of a session you no longer have. The
+  // clearInterval half of this is HISTORY (2026-10-20, card t20261020-015916-ab90): the page used to start the
+  // panel's poll, so the door had to stop it. THE PAGE NOW STARTS NO TIMER AT ALL -- the poll is deleted from
+  // client/pages/home.js and a re-read on visibilitychange/focus took its place -- so what keeps the address
+  // from being re-assigned every 3 seconds is that there is no 3-second tick, and the assertions below say so
+  // in both halves.
   // The scope this server runs in: a temp directory, and the same one the index sits in. It decides the
   // cookie's NAME as well as the picker's root (loomd/auth.ts `cookieName`), so the client below has to mint
   // against it — which is what a browser does by reading the name out of its jar.
@@ -1124,7 +1128,19 @@ Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR and S
     );
     await new Promise((r) => setTimeout(r, 0));
     assertEquals(href, "/pairing?next=%2Fa%2Fapi", "sent to the form, carrying where we were");
-    assertEquals(cleared, 1, "and the poll stopped, so it cannot re-navigate every 3 seconds");
+    // **BOTH HALVES, because a zero on its own cannot tell "no timer" from "a timer nobody cleared"**: the
+    // served page must start NO interval, and the door must therefore clear nothing (leaveForDoor's guard
+    // finds a null handle). Re-add the 3 s poll to client/pages/home.js and this goes red twice.
+    assertEquals(
+      timers.length,
+      0,
+      "the page starts no interval at all, so nothing re-navigates it",
+    );
+    assertEquals(
+      cleared,
+      0,
+      "and the door has nothing to clear: there is no nav loop left to prevent",
+    );
   } finally {
     await srv.shutdown();
   }
