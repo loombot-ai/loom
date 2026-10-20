@@ -1,6 +1,6 @@
 ---
 name: tests
-description: Read before trusting, fixing or adding a test under tests/ - the suite runs every FILE in ONE process, which is the fact behind nearly every flake in this directory, and this carries the gate's real shape (fast is gone, DENO_JOBS is gone), the waiting rules, the five shapes a load-red actually takes, the rigs and the ones the client split broke, and what to run before calling a change here done.
+description: Read before trusting, fixing or adding a test under tests/ - the suite runs every FILE in ONE process, which is the fact behind nearly every flake in this directory, and this carries the gate's real shape (fast is gone, DENO_JOBS is gone), the waiting rules, the six shapes a load-red actually takes, the rigs and the ones the client split broke, and what to run before calling a change here done.
 as_of: 2026-10-19
 ---
 
@@ -66,7 +66,7 @@ the test**: still green means the number is a guess and the test is asserting so
 the criterion and the comment must say why (`rollout_e2e_repl_test.ts` keeps 15s against 6s because a mutant
 that awaits stdout EOF cannot settle inside the ceiling, whatever the load).
 
-The five shapes this suite's "red only under load" actually took, all fixed, all recurring:
+The six shapes this suite's "red only under load" actually took, all fixed, all recurring:
 
 1. **A poll ceiling over a COLD START** - three process starts in a chain (5.4-6.3s idle, 22-24.1s with the
    gate beside it, against a 20s ceiling, and the run was not hung). The fix is an EVENT the run itself makes:
@@ -84,6 +84,15 @@ The five shapes this suite's "red only under load" actually took, all fixed, all
 5. **A fixed sleep after a press whose promise is dropped** - `onclick` cannot be awaited (the panel calls
    `runPanelVerb` without `return`), so an 80ms timer measures the machine (26/35/104ms measured). Wait for
    the EFFECT the page writes.
+6. **An INDEX into a page's frame list taken while a frame is still in flight.** The `show` a PREVIOUS tool
+   call pushed crosses two hops inside the test process (player socket -> the rig's relay -> the browser
+   socket) while that call's JSON-RPC answer comes off a pipe, so the answer is READ first and the index
+   then counts the older frame against the NEXT call - which pushes its own frame after it, so the red names
+   a show that call never sent (`app_viewer_edit_test.ts`, t20261020-205456-a1d9). Measured with 6 CPU
+   burners beside the file alone: that frame still in flight at the index **5 of 30** runs and the assertion
+   red **2 of 40**, both printing the PREVIOUS call's `readonly: true` frame; with the wait moved onto that
+   frame, **0 of 40** at the same load. An index into `page.got` is a claim that every earlier frame has
+   landed - wait for the one your own previous call pushed, not for a duration.
 
 And the log-reading rule, because it cost hours: **`deno test` puts the failure text at the END of the run**
 (`/ FAILURES /`), not beside the `... FAILED` line, so `grep -A` at the test name finds nothing.
