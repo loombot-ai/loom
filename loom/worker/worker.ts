@@ -50,7 +50,7 @@ import type { WorkerKind } from "../provenance.ts";
  * that was still going to speak (it lands well inside this) and work that was not (the run ends on its
  * answer instead of on the clock).
  */
-const QUIESCE_GRACE_DEFAULT_MS = 120_000;
+export const QUIESCE_GRACE_DEFAULT_MS = 120_000;
 
 /**
  * The grace in force for this worker: the `Rollout`'s own number when it has one (the seam a test uses

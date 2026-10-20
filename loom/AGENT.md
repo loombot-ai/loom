@@ -86,6 +86,12 @@ wake the run. The three endings, and only the first is a success:
 3. **`Session.close()`** - the teardown in `main.ts`'s `finally`, unreachable until (1) or (2) resolves.
    That is why a wedged run shows a live repl child in `ps` rather than a stuck teardown.
 
+**And the strings that DESCRIBE this bound are part of it**, which is the whole of t20261019-112542-0602: the
+`startWorker.shell` and `startWorker.agent` descriptions and `stdinReport` (`repl/js_repl.ts`) and the prompt's
+`startWorker.shell` bullet (`worker/system_prompt.ts`) all said "keeps the run alive until it exits" for three
+days after the grace shipped, so `tests/rollout_surface_test.ts` now asserts the phrase in all four AND that the
+two minutes they name is `QUIESCE_GRACE_DEFAULT_MS`.
+
 - **A slow Ctrl-D is not the tree coming down.** A real 3-hour session tears down in milliseconds (repls,
   workers 4-35 ms each, an MCP server 2-3 ms). What a person meets is the DECLINE path - `cli/tui.tsx`
   refuses Ctrl-D while a turn is in flight and says so (`finishing this turn — Ctrl-D again to quit now,

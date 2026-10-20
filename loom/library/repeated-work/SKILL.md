@@ -124,7 +124,7 @@ await startWorker.shell("hourly", "while :; do sleep 3600; echo 'check the error
 
 Two things to know:
 
-- **It keeps the run alive until it exits**, exactly like a sub-agent. So `stopWorker` one you no longer need — `await stopWorker("hourly")` — or a forgotten process holds everything open until the run times out. Measured: a `cat` left running turned a one-second test into a thirty-second one.
+- **It keeps the run alive only while it speaks**, exactly like a sub-agent: a run that has answered waits the quiescence grace for it — two minutes — and then ends and stops it. So `stopWorker` one you no longer need — `await stopWorker("hourly")` — or a forgotten process holds the run for its two minutes. Measured on the tree before the grace landed: a `cat` left running turned a one-second test into a thirty-second one.
 - **stderr goes only to its log**, so a program that natters on stderr cannot flood your context. `help(workers.<name>)` names its log folder — the harness decided it when the worker started, so it is documentation rather than state — and `workers.<name>.status()` says whether it is still running; read the log with code if you need it. A worker that has finished still holds nothing: `stopWorker(name)` on it just drops the record that was listing it.
 
 You can also drive it — `workers.hourly.stdin(text)` reaches the real pipe — which is what makes an interactive program (a language repl, a debugger, an ssh session) usable at all.

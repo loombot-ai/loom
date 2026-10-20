@@ -927,7 +927,8 @@ Deno.test("repl: every verb the prompt names is BOUND, every loader and starter 
         const h = help(startWorker);
         const helpMissing = ["await startWorker.mcp(", "await startWorker.shell(", "await startWorker.agent(",
           "loadTools(name, path) loads a module as"].filter((s) => !h.includes(s));
-        return JSON.stringify({ unbound, notAsync, helpMissing });`),
+        const bound = [help(startWorker.shell), help(startWorker.agent)];
+        return JSON.stringify({ unbound, notAsync, helpMissing, bound });`),
     { final: "done" },
   ], { allowSh: true });
   const saw = agentSaw(result.transcript);
@@ -947,6 +948,28 @@ Deno.test("repl: every verb the prompt names is BOUND, every loader and starter 
     [],
     "help(startWorker) must show every kind awaited, and name loadTools",
   );
+  // THE BOUND ON THE RUN, in every string a model reads about a child. All four said "keeps the run
+  // alive until it exits" for three days after the park became bounded (t20261019-112542-0602): the two
+  // tool descriptions and the start report, ASKED OF THE REPL just above, plus the prompt bullet. One
+  // phrase in all four, because two strings that disagree about the bound are worse than either.
+  const BOUND = "keeps the run alive only while it speaks";
+  const { buildSystem } = await import("../loom/worker/agent.ts");
+  const { QUIESCE_GRACE_DEFAULT_MS } = await import("../loom/worker/worker.ts");
+  assertEquals(
+    QUIESCE_GRACE_DEFAULT_MS / 60_000,
+    2,
+    "the quiescence grace moved: every string below states it, and must be restated",
+  );
+  for (
+    const [where, said] of [
+      ["help(startWorker.shell)", String(got.bound[0])],
+      ["help(startWorker.agent)", String(got.bound[1])],
+      ["the system prompt", buildSystem({ allowSh: true, shell: "bash" })],
+    ]
+  ) {
+    assertStringIncludes(said, BOUND, where + " must say how long a child holds the run");
+    assert(!said.includes("until it exits"), where + " still describes the unbounded hold");
+  }
 });
 Deno.test("prompt: loading and starting are ONE section, each with its own when-to-use", async () => {
   // The reorganisation this pins (Xiaohu, 2026-09-23) and the two ways it could be undone. The kinds used

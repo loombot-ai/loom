@@ -313,7 +313,8 @@ const SHELL_WORKER =
 once, when the \`repl_run\` it is inside ends, while a shell worker delivers **every line it prints as a \
 message**, even while your turn is over and you are waiting. \`workers.<name>.stdin(text)\` reaches its \
 real stdin, which is how an interactive program is used; its stderr goes only to its log. **It keeps the \
-run alive until it exits, exactly like a sub-agent**, so \`stopWorker(name)\` one you no longer need.`;
+run alive only while it speaks, exactly like a sub-agent — after your answer the run waits two minutes \
+of silence for it, then ends and stops it**, so \`stopWorker(name)\` one you no longer need.`;
 
 // The two capability wordings. State what the agent CAN do: one told only what it cannot
 // still tries it, while a positive statement points it at the path that works.

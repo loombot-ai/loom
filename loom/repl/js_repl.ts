@@ -304,7 +304,8 @@ function stdinReport(name: string): string {
     whereItLogs(name)
   }\n  ` +
     `workers.${name}.status() is its live state; stopWorker(${q}) stops it and frees its slot. It keeps ` +
-    `the run alive until it exits.`;
+    `the run alive only while it speaks — after your answer the run waits two minutes of silence for it, ` +
+    `then ends and stops it.`;
 }
 
 /** `stdin(text), status()` — the two methods WITH their shapes, rendered from WORKER_SPECS so this line and
@@ -1771,7 +1772,7 @@ for (
         name: z.string().describe("unique among LIVING workers; it labels its messages"),
         cmd: z.string().describe("a command line; it runs in your workdir"),
       }),
-      "Run a long-lived command LINE whose every printed line arrives as a message, even while you are parked — a scheduler, a log tail, a build watcher. Its stderr goes to its log only. Drive it with workers.<name>.stdin(text), which reaches its real pipe. Costs one slot of your process budget and keeps the run alive until it exits, so stopWorker(name) it when done. Returns the surface it created: stdin, status, and where its output goes.",
+      "Run a long-lived command LINE whose every printed line arrives as a message, even while you are parked — a scheduler, a log tail, a build watcher. Its stderr goes to its log only. Drive it with workers.<name>.stdin(text), which reaches its real pipe. Costs one slot of your process budget and keeps the run alive only while it speaks — after your answer the run waits two minutes of silence for it, then ends and stops it, so stopWorker(name) it when done. Returns the surface it created: stdin, status, and where its output goes.",
       ["name", "cmd"],
     ],
     [
@@ -1799,7 +1800,7 @@ for (
           'its context budget in tokens, a positive integer: it compacts at 0.7 x this. Default: YOUR max-context, inherited. A model with a smaller context window than that needs maxContext passed, because loom compacts at 0.7 x max-context and cannot recover from a "prompt too long" refusal',
         ),
       }),
-      "Delegate to a sub-agent. It reports back on its own when it finishes or stops, so do not poll it. Costs one slot of your process budget and keeps the run alive until it exits. Send it a new request with workers.<name>.stdin(text) — the way to steer one rather than killing it. Returns the surface it created: stdin, status, and where its output goes.",
+      "Delegate to a sub-agent. It reports back on its own when it finishes or stops, so do not poll it. Costs one slot of your process budget and keeps the run alive only while it speaks — after your answer the run waits two minutes of silence for it, then ends and stops it. Send it a new request with workers.<name>.stdin(text) — the way to steer one rather than killing it. Returns the surface it created: stdin, status, and where its output goes.",
       ["name", "dir", "task"],
     ],
   ] as const
