@@ -3,8 +3,27 @@
 //
 //     deno run -A relay/peer/dev_check.ts [--port 8789] [--loomd-port 7911] [--keep]
 //
+// WHERE THE WORKER IS, BECAUSE IT IS NOT IN THIS REPOSITORY ANY MORE (2026-10-17, commit `40e65a4`): the
+// Worker, its `wrangler.toml` and its assets moved to `loom-hq/apps/loom-relay`, so this rig spawns
+// `wrangler dev` THERE. `LOOM_RELAY_APP` names that directory (default the sibling checkout
+// `/Users/xxie/Workspace/loombot-ai/loom-hq/apps/loom-relay`, which is the same shape `tools/account_e2e.ts`
+// uses for `apps/loom-account`) - and it is a PREREQUISITE, not an accident: with no directory there the rig
+// FAILS naming the repository, the commit and the variable, because a rig that skips itself reads exactly
+// like one that passed. Until 2026-10-20 this line named `relay/worker/`, which this repository has not had
+// since that commit: every run died in 0.4 s on `Failed to spawn ...: No such cwd .../relay/worker` and
+// NOTHING about the relay was measured while the file was still typed by the gate (card
+// `t20261019-114111-50c8`).
+//
+// AND A GREEN HERE SPANS TWO CHECKOUTS, which is the boundary to know before trusting one: the PEER half
+// (this file's imports) and `loomd/main.ts` are read from THIS tree, while the Worker half - and, through
+// the sibling's generated `wire_source.ts`, `loom/relay/{protocol,admission,lease}.ts` - is read from
+// whatever the sibling's own mapping resolves `loom/` to: `/Users/xxie/Workspace/loom`, the MAIN checkout,
+// never this worktree. A change to the wire is not under test here until that mapping is pointed at it
+// (`two-repo-change-through-an-import-map`), and this paragraph is here so nobody has to find that out
+// from a green run.
+//
 // WHY A SCRIPT AND NOT A TEST, and the edge's hand-run rig made the same argument before it went with the
-// Worker (`loom-hq/apps/loom-relay/tools/dev_stack.ts` is its survivor there): it needs `wrangler`, a Workerd process, two free ports, a temporary HOME and about twenty seconds -
+// Worker (`loom-hq/apps/loom-relay/tools/dev_stack.ts` is its survivor there): it needs `wrangler`, a Workerd process, the loom-hq checkout the Worker lives in, two free ports, a temporary HOME and about twenty seconds -
 // so a gate that ran it would fail on a machine without wrangler, and a version that SKIPPED would be a check
 // that measured nothing while printing green. What is asserted mechanically is in
 // `tests/relay_peer_http_test.ts` and `tests/relay_peer_test.ts`. (A third file, `tests/relay_peer_page_test.ts`,
@@ -69,7 +88,25 @@ const KEY_BYTES = new Uint8Array(32).fill(7);
 const ID = await deviceIdOfKey(KEY_BYTES);
 const TMP = (Deno.env.get("TMPDIR") ?? "/tmp") + "/loom-peer-devcheck-" + Date.now().toString(36);
 const HOME = TMP + "/home";
-const WORKER_DIR = new URL("../worker/", import.meta.url).pathname;
+// LOOMD'S SCOPE IS THE DIRECTORY IT IS STARTED IN - there is no --scope flag (`loomd/serve.ts`) - and the
+// workdir, not the machine, is the unit that holds a relay identity since 2026-10-18 (card
+// t20261018-201256-0912): `<scope>/.loom/relay.json` and `<scope>/.loom/lease.json`. So the rig starts
+// loomd in a scratch workdir of its own under TMP rather than in THIS checkout, where a section would
+// hijack whatever identity that directory already has. See the block that writes them, below.
+const SCOPE = TMP + "/workdir";
+// THE ACCOUNT ORIGIN THE LEASE ON FILE IS LABELLED WITH. `accountOrigin()` is `ACCOUNT_ORIGIN` and
+// defaults to https://loombot.ai; the rig reads the SAME variable and hands loomd the same value, because a
+// lease whose `origin` is not the stack loomd is on is not read at all (`account.ts` `readLeaseFile`).
+const ACCOUNT_AT = (Deno.env.get("ACCOUNT_ORIGIN") ?? "https://loombot.ai").replace(/\/+$/, "");
+// THE WORKER IS NOT IN THIS REPOSITORY ANY MORE, and this is where that is DECIDED rather than assumed:
+// `relay/worker/` was deleted on 2026-10-17 (commit 40e65a4, "REPO-PLAN") with the Worker that moved to
+// `loom-hq/apps/loom-relay`. `LOOM_RELAY_APP` points at a worktree of that repository when the Worker under
+// test is not the main one; the default is the sibling checkout `tools/account_e2e.ts` names by absolute
+// path for the account. A path that is not a directory is an ERROR below, NEVER a skip (the header says
+// why, and cards 5712 and a9de in loom-hq are the same failure from the other side).
+const RELAY_APP = Deno.env.get("LOOM_RELAY_APP") ??
+  "/Users/xxie/Workspace/loombot-ai/loom-hq/apps/loom-relay";
+const WORKER_DIR = RELAY_APP.endsWith("/") ? RELAY_APP : RELAY_APP + "/";
 const REPO = new URL("../../", import.meta.url).pathname;
 
 const deviceKey = base64url(KEY_BYTES);
@@ -218,14 +255,37 @@ function stopAll(): void {
 let failed: Result[] = [];
 const home = { already: false };
 try {
-  await Deno.mkdir(HOME + "/.loom", { recursive: true });
+  // THE FIRST THING SAID, and before one process is started: `wrangler` with no cwd answers `No such cwd`,
+  // which names a directory and not a reason. This names the repository, the commit that moved it, and the
+  // variable that points at another checkout. It THROWS rather than skipping - a version that skipped would
+  // be a check that measured nothing while printing green, which is the failure this file exists inside.
+  const workerThere = await Deno.stat(WORKER_DIR).then((one) => one.isDirectory, () => false);
+  if (!workerThere) {
+    throw new Error(
+      "no relay Worker at " + WORKER_DIR +
+        " - it left this repository on 2026-10-17 (commit 40e65a4) and lives in loom-hq's apps/loom-relay;" +
+        " check that repository out, or set LOOM_RELAY_APP=<path to its apps/loom-relay>",
+    );
+  }
+
+  // THE IDENTITY IS THE WORKDIR'S, AND THIS IS THE SECOND FACT THAT MOVED UNDER THIS RIG (2026-10-18,
+  // card t20261018-201256-0912). It wrote `~/.loom/config.json` with a `relay` section until 2026-10-20,
+  // and NOTHING reads one: the section loomd dials on is `<scope>/.loom/relay.json` and the lease beside
+  // it is `<scope>/.loom/lease.json`. The cost of not knowing is exactly the shape this whole card is
+  // about - the rig started, both children came up, the phone's socket was admitted by the real Worker
+  // (`GET /d/<id>/panel 101`) and then waited for a hello that could not come (`waiting for the device's
+  // hello`, `device gone`), because loomd had no section to dial with. One green check, one red one, and
+  // the red one was the rig's own fixture rather than the relay.
+  await Deno.mkdir(SCOPE + "/.loom", { recursive: true });
   await Deno.writeTextFile(
-    HOME + "/.loom/config.json",
-    JSON.stringify(
-      { relay: { url: RELAY_URL + "/device", deviceKey, lease: MACHINE_LEASE } },
-      null,
-      2,
-    ) + "\n",
+    SCOPE + "/.loom/relay.json",
+    JSON.stringify({ url: RELAY_URL + "/device", deviceKey }, null, 2) + "\n",
+    { mode: 0o600 },
+  );
+  await Deno.writeTextFile(
+    SCOPE + "/.loom/lease.json",
+    JSON.stringify({ origin: ACCOUNT_AT, lease: MACHINE_LEASE }, null, 2) + "\n",
+    { mode: 0o600 },
   );
 
   line("relay : wrangler dev on 127.0.0.1:" + RELAY_PORT + " (" + ID + ")");
@@ -253,13 +313,23 @@ try {
   check("the relay worker comes up", relayUp, "wrangler dev on " + RELAY_PORT);
   if (!relayUp) throw new Error("wrangler dev never came up: " + relay.output.join("").slice(-800));
 
-  line("loomd : deno run -A loomd/main.ts --port " + LOOMD_PORT + " (HOME=" + HOME + ")");
+  // LOOMD IS STARTED IN THE SCRATCH SCOPE, AND THE CONFIG IS NAMED OUTRIGHT: the scope is its cwd, and a
+  // cwd outside this checkout has no `deno.json` above it to resolve the import map from.
+  line("loomd : deno run -A loomd/main.ts --port " + LOOMD_PORT + " (scope=" + SCOPE + ")");
   const loomd = spawn(
     "loomd",
     Deno.execPath(),
-    ["run", "-A", "loomd/main.ts", "--port", String(LOOMD_PORT)],
-    REPO,
-    { HOME, NO_COLOR: "1" },
+    [
+      "run",
+      "-A",
+      "--config",
+      REPO + "deno.json",
+      REPO + "loomd/main.ts",
+      "--port",
+      String(LOOMD_PORT),
+    ],
+    SCOPE,
+    { HOME, NO_COLOR: "1", ACCOUNT_ORIGIN: ACCOUNT_AT },
   );
   const loomdUp = await until(
     async () => (await fetch("http://127.0.0.1:" + LOOMD_PORT + "/")).status > 0,
