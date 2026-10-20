@@ -219,9 +219,11 @@ about not being started by any page in this tree.
 **NO TEST GOES RED WITHOUT THIS CHANGE, AND THAT WAS CHECKED RATHER THAN INVENTED.** Prose is not
 observable: the served script is MINIFIED, so no comment reaches the bytes a test reads, and the claim
 that matters is already pinned by `tests/web_conversation_test.ts:814` ("the conversation page has no poll
-clock, and the nudges are what redraw it", asserting `page.clock() === null`). What ran instead is the
+clock, and the nudges are what redraw it", asserting `page.clock() === null`). What this pass ran itself is the
 other half: `tests/web_conversation_test.ts` (18 passed), `tests/loomd_panel_test.ts` (30 passed),
-`tests/loomd_routes_test.ts` - all green, which is what "nothing on screen moved" means.
+`tests/app_route_test.ts` (23), `tests/app_e2e_test.ts` (5), `tests/channel_test.ts` (8) and
+`tests/app_mcp_test.ts` (19) - all green, and the three gate runs above cover the rest, including
+`tests/loomd_routes_test.ts`. That is what "nothing on screen moved" means.
 
 **PRICE** 0 lines of code. 136 insertions and 124 deletions across 20 files (`git show --numstat 8f32ab1`, this document excluded), every one of them a word or a clause, risk 0.
 
@@ -312,6 +314,11 @@ switched to another app` and the injection is nowhere in it. Put the table back 
 note is never filed, the reason falls back to `no viewers left` and the test is RED. The first test in the
 file was changed the same way (no body at all), and it is red for the same reason.
 
+**AND MEASURED, NOT REASONED** (2026-10-20): with the route and the table put back
+(`git checkout 3010382 -- loomd/app_channel.ts loomd/routes.ts`, this pass's tests kept),
+`tests/app_route_test.ts` is 21 passed / **2 failed** - both leaving tests - and `tests/app_e2e_test.ts` is
+3 passed / **2 failed** (both `r.leaving()` callers). Four witnesses, all red, and the tree restored.
+
 **WHERE** `loomd/app_channel.ts` (the header paragraph, `appLeaving`, `PANEL_LEFT`, `leavingReason`),
 `loomd/routes.ts` (the route and its import), `loomd/serve.ts` (the map of what lives where),
 `client/conversation.js` (`sayLeaving` and its call site), `tests/app_route_test.ts` (two tests),
@@ -393,6 +400,10 @@ SPECIFICATION. `tests/app_mcp_test.ts` still starts the server with `["--no-reve
 asserts the registration ASKED to be seen (`[1, 1]`), then that `publish({reveal: true})` still asks
 (`[2, 2]`). An unknown argv is ignored by `app_mcp.ts`'s `flag()`/`flags()` readers, so that argv is an
 inert spelling - and the test reds the moment somebody grows the flag back.
+
+**AND MEASURED**: with `app_mcp.ts` put back (`git checkout 3010382 --
+loom/library/building-a-loom-app/app_mcp.ts`) and this pass's test kept, the flipped test is RED -
+"Values are not equal: the start asks, flag or no flag" - which is the flag being read again.
 
 **WHERE** `app_mcp.ts:7, 112, 217-220, 1110, 1130`; `channel.ts:227`; `SKILL.md:183, 244`;
 `loom/worker/types.ts:112`; `tests/app_mcp_test.ts:866-890`. **PRICE** 27 lines plus a flipped test, risk 2.
@@ -524,18 +535,36 @@ No file under `loom/client/` and no `.ts` file anywhere was changed, so loom-hq'
 ## Rows 4, 7 and 9 - branch `rows-47`, 2026-10-20
 
 ONE COMMIT PER ROW: `e2dff75` (row 7), `8d664ab` (row 9), `8f32ab1` (row 4). Each row's section in this
-document landed with that row's commit; the fourth commit is the rebuilt artifact below plus this record.
+document landed with that row's commit. THREE COMMITS FOLLOW, AND NONE IS A ROW: `c243cf4` is the rebuilt
+artifact plus this record, `a602d55` is the census corrected to per-file counts, and the last one carries
+run 3 below. All three are prose or a built artifact - none of them changes a test.
 
-`deno task check`, **run 1** (no 139, so nothing was re-run, no timeout raised and no parallelism lowered):
+`deno task check`, SIX RUNS ON THIS BRANCH - one line each, fmt/lint/typecheck clean in every one:
+
+    12:32  FAILED | 2244 passed | 1 failed | 5 ignored   <- loomd/page_assets.json stale (see below)
+    12:37  FAILED | 2242 passed | 1 failed | 7 ignored   <- the same stale artifact
+    12:40  ok     | 2245 passed | 0 failed | 5 ignored   <- after `deno run -A tools/page_build.ts`
+    12:47  ok     | 2243 passed | 0 failed | 7 ignored
+    12:49  ok     | 2243 passed | 0 failed | 7 ignored   <- on `a602d55`, the tree this document describes
+    12:52  FAILED | 2244 passed | 1 failed | 5 ignored   <- NOT a file this pass touches (below)
 
     Checked 568 files                                     (deno fmt --check)
     Checked 469 files                                     (deno lint)
-    typecheck: 449 files as entry points, 2 excluded by name (loom/library/browser-for-online-tasks/
-               chrome.ts, .../safari.ts), 4 dirs skipped by deno.json's exclude
-    FAILED | 2242 passed (8 steps) | 1 failed | 7 ignored (6m15s)      (deno test -A --parallel)
+    typecheck: 449 files as entry points, 2 excluded by name, 4 dirs skipped by deno.json's exclude
 
-Load average when that run started: **78.79 59.82 31.08** (12:40, up 54 days).
+Load averages at the start of those runs: 2.25, 78.79, 78.79, 11.68, 23.98, 35.18 (up 54 days). **NO 139 IN
+ANY RUN** - not one segfault on a tokio-runtime-worker thread - and nothing was re-run, no timeout raised
+and no parallelism lowered. The passed/ignored split moves by two between runs (timing-dependent skips),
+and that is the whole of the difference.
 
+THE ONE FAILURE THAT IS NOT THE ARTIFACT is in a file this pass never touches: `tests/app_viewer_edit_test.ts`
+"unsaved work NEVER refuses the agent's show - the page is told what is waiting" reds at `:755` ("the human's
+text was replaced") in ONE loaded run (load 35), and is GREEN IN ISOLATION on the same machine at load 52 -
+`deno test -A tests/app_viewer_edit_test.ts` -> 48 passed, 0 failed - and green in every other full run. That
+is the shape `tests/AGENT.md` describes: a suite that fails a DIFFERENT test each run under load. One more
+of that shape was seen while mutation-checking row 9: `tests/app_mcp_test.ts`'s latency assertion ("worst was
+170ms" against a 2026ms floor) red once under load and green in every quiet run of its own file. Both are
+reported as measured rather than re-run away.
 *** THE ONE FAILURE WAS A BUILD, AND IT WAS THE RIGHT TEST TO FAIL: `tests/loomd_page_assets_test.ts`
 ("the committed artifact is the bytes the sources make") - `loomd/page_assets.json` had to be rebuilt with
 `deno run -A tools/page_build.ts`, which moved 4 lines (the session page's dev and release hash+text). AND
@@ -546,6 +575,21 @@ while `sayLeaving`'s changed body moved the session bundle. Measured by rebuildi
 `deno task check`, **run 2**, on the tree with that artifact rebuilt:
 
     ok | 2245 passed (8 steps) | 0 failed | 5 ignored (4m22s)      (deno test -A --parallel)
+
+`deno task check`, **run 3**, on the settled tree (`a602d55`, clean worktree - the commits after it are
+doc-only):
+
+    Checked 568 files                                               (deno fmt --check)
+    Checked 469 files                                               (deno lint)
+    typecheck: 449 files as entry points, 2 excluded by name, 4 dirs skipped by deno.json's exclude
+    ok | 2243 passed (8 steps) | 0 failed | 7 ignored (6m56s)       (deno test -A --parallel)
+
+Load average when it started: **23.98 33.62 32.25** (12:49, up 54 days). NO 139 IN ANY OF THE THREE RUNS,
+and nothing was re-run, no timeout raised and no parallelism lowered. (Runs 1 and 2 differ from run 3
+only in the artifact and this document: 2242/2245/2243 passed and 7/5/7 ignored are the same suite with
+timing-dependent skips moving by two, and run 1's single failure is the stale artifact above. One
+OTHER test - a latency assertion in `tests/app_mcp_test.ts` - reds on this machine under load 24-40 and is
+green in every gate run and in every quiet run of its own file, said here so nobody chases it.)
 
 *** AND BOTH ROWS OWE loom-hq THE SAME REBUILD. The brief that asked for this pass said only row 4 moves
 `client/`, and that the card was wrong to say both do; THE CARD IS RIGHT - row 7's chain starts at
