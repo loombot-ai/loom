@@ -9,7 +9,6 @@
  *         return {state?, actions?}   MECHANICAL — answered here, in microseconds, agent never involved
  *         return null                 a DECISION — becomes one MCP notification, costs a turn boundary
  *     export function action(name, data, state)  optional: fold the agent's answer into state
- *     export const notifyWhenIdle     optional: ask to be told when nobody is looking. DEFAULT: NO
  *
  * **Read the split below as the rule for every app you write.** Everything a computer can decide is
  * decided here; the agent is asked exactly one kind of question. In this app:
@@ -41,18 +40,6 @@ interface Handled {
 }
 
 export const initial: Tally = { count: 0, limit: 10, raises: 0 };
-
-/**
- * **NO, DO NOT WAKE MY AGENT WHEN THE TAB CLOSES.** Absent means the same thing; it is spelled out because
- * this file is what an app is copied from, and the knob is worth knowing about.
- *
- * The panel shows one app at a time, so every switch to another app closes this app's socket. For a counter
- * that costs a TURN to learn that somebody changed tabs, and there is nothing to do about it: the state is on
- * disk, the channel dials back in by itself, and a browser that returns finds what it left. An app that
- * should say `true` is one whose PROCESS is the cost of being watched — the file viewer holds a server open
- * to show one file, so "nobody is looking" is precisely when its owner should stop it.
- */
-export const notifyWhenIdle = false;
 
 /** The full picture, which is also the redraw: one action the page can render from nothing. */
 function shown(s: Tally): { action: string; data: Rec } {

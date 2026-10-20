@@ -166,14 +166,15 @@ ws.onmessage = (ev) => {
       el("note").textContent = "";
       return;
 
-    // THE PLAYER IS GONE — the Quit button (rules.ts `close`) or `stopWorker("<name>")` on the agent's side;
-    // either way the MCP server sends this before it closes the socket. Handling it is not optional: without it the page would
-    // keep drawing a live board whose clicks answer nobody, which is the same defect as a panel polling a
-    // 401 for ever. Say it plainly and stop pretending to be interactive.
+    // THE CHANNEL IS DOWN, and this page is where the person finds out. The strip that leads here draws
+    // ONE dot with two states — the app's channel is up, or it is not, orange when it is not — and it
+    // stops there. THIS is where the person actually is, so the page says the same thing and stops
+    // pretending to be interactive. `player_left` arrives here because the app ENDED: the Quit button
+    // (rules.ts `close`), or the agent's stopWorker; either way the server sends it before the close.
     case "player_left":
       document.body.classList.add("dead");
-      el("note").textContent = "this app was closed (" + (data.reason ?? "unmounted") +
-        "). Nothing is listening; reload once it is mounted again.";
+      el("note").textContent = "the app's channel is down (" + (data.reason ?? "unmounted") +
+        "). Nothing is listening; reload once it is running again.";
       return;
 
     case "error":
@@ -183,11 +184,12 @@ ws.onmessage = (ev) => {
 };
 
 // The socket closing WITHOUT a player_left first means loomd went away (or the last viewer left and it
-// tidied up). Same honesty, different cause.
+// tidied up). THE SAME STATE AND THE SAME WORDS, a different cause: the strip has one dot for both,
+// because what the person needs from either is one answer — nothing is answering here.
 ws.onclose = () => {
   if (document.body.classList.contains("dead")) return;
   document.body.classList.add("dead");
-  el("note").textContent = "the channel closed. Reload when loom is back.";
+  el("note").textContent = "the app's channel is down. Reload when loom is back.";
 };
 
 // A reloaded page must not have to be told the position by a model: `hello` is mechanical, so this costs

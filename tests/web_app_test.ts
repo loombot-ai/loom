@@ -452,12 +452,18 @@ Deno.test("web tabs: the tab on screen is the selected one — open, switch, fol
   assertEquals(tabs().length, 2);
   assertEquals(selected(), [], "nothing open: nothing selected");
 
-  // THE LABEL: a live player's tab no longer carries the count; it is in the tooltip instead.
+  // THE LABEL AND THE TOOLTIP: a tab carries its name and nothing about the audience -- not in the label
+  // (2026-09-25) and not in the tooltip either (2026-10-20). The dot is what says something, and it says
+  // whether the app's CHANNEL is up.
   assertEquals(textOf(tabs()[0]), "paper", "no '0 viewers' in the label");
   assertEquals(textOf(tabs()[1]), "viewer", "no '1 viewer' in the label");
-  assertEquals(tabs()[0].title, "paper \u00b7 0 viewers \u00b7 click to show");
-  assertEquals(tabs()[1].title, "viewer \u00b7 1 viewer \u00b7 click to show");
-  assertEquals(tabs()[0].children[0].className, "dot idle", "the dot stays");
+  assertEquals(tabs()[0].title, "paper \u00b7 click to show", "and no count in the tooltip either");
+  assertEquals(tabs()[1].title, "viewer \u00b7 click to show");
+  assertEquals(
+    tabs()[0].children[0].className,
+    "dot up",
+    "the dot stays, and it says the channel is up",
+  );
 
   // OPEN: synchronous, no read.
   click(0);
@@ -471,8 +477,8 @@ Deno.test("web tabs: the tab on screen is the selected one — open, switch, fol
 
   assertEquals(
     tabs()[1].title,
-    "viewer \u00b7 1 viewer \u00b7 on screen",
-    "the tooltip says it is on screen",
+    "viewer \u00b7 on screen",
+    "the tooltip says it is on screen, and says nothing about the audience",
   );
   // CLICKING THE SELECTED TAB DOES NOTHING (unified-panels (b)).
   click(1);
@@ -530,14 +536,12 @@ Deno.test("web tabs: the tab shows the title, and a rename relabels in place wit
   const tabs = () => nodes.tabs.children;
   assertEquals(tabs()[0].children[1].textContent, "Draft 1", "the title, not the name");
   assertEquals(tabs()[1].children[1].textContent, "viewer", "no title: the name");
-  // THE TOOLTIP NAMES THE APP, because the label is the title (the file viewer's is just the file).
+  // THE TOOLTIP NAMES THE APP, because the label is the title (the file viewer's is just the file). The
+  // VIEWER COUNT LEFT IT ON 2026-10-20 -- it went from the label to the tooltip in September and is now
+  // nowhere on a tab, because nothing acts on it and it is not a warning.
   // MUTANT: tabTip without the app's name -- fails here.
-  assertEquals(tabs()[0].title, "paper \u2014 Draft 1 \u00b7 0 viewers \u00b7 click to show");
-  assertEquals(
-    tabs()[1].title,
-    "viewer \u00b7 0 viewers \u00b7 click to show",
-    "no title: just the name",
-  );
+  assertEquals(tabs()[0].title, "paper \u2014 Draft 1 \u00b7 click to show");
+  assertEquals(tabs()[1].title, "viewer \u00b7 click to show", "no title: just the name");
   assertEquals(
     tabs()[0].getAttribute("href"),
     "/a/x/app/paper",
@@ -560,28 +564,36 @@ Deno.test("web tabs: the tab shows the title, and a rename relabels in place wit
   assertEquals(tabs()[0].getAttribute("aria-current"), "true", "still the selected tab");
 });
 /**
- * THE TWO WORDS THAT STAY. Viewers with no player is a window open onto nothing -- the state the strip
- * exists to show -- and it must read differently from an app nobody is behind at all. Dropping the count
- * from a LIVE tab must not drop these. MUTANT: the whole status span removed. Fails here.
+ * ONE DOT, TWO STATES, AND NO WORDS. A tab is a dot, a label and a tooltip: the dot says whether the app's
+ * channel is up, and the person reading it is told NOTHING about the audience. The count is out of the
+ * tooltip too (Xiaohu, 2026-10-20, asking a second time: in September "instead of showing the number of
+ * viewers, can we just use a different background colour", and now "I do not see what player gone and no
+ * player mean -- a broken connection showing orange is enough").
+ *
+ * **THE FACTS ARE UNTOUCHED AND STILL DECIDE THINGS**: `player` and `viewers` are in loomd's `/apps`
+ * payload, the redial and the channel's last-page call read them, and this page has only stopped PRINTING
+ * them. MUTANT: the status span back in (the label assertions), or a third dot class (the class ones).
  */
-Deno.test("web tabs: 'no player' and 'player gone' still render, and a viewed gone tab is still selected", async () => {
+Deno.test("web tabs: one dot with two states, and a viewed app whose channel is down is still selected", async () => {
   const { nodes } = runPage({
     apps: [
       { name: "lost", player: false, viewers: 2 },
-      { name: "idle", player: false, viewers: 0 },
+      { name: "live", player: true, viewers: 1 },
     ],
   });
   await new Promise((r) => setTimeout(r, 0));
-  const [lost, idle] = nodes.tabs.children;
-  assertEquals(textOf(lost), "lostplayer gone", "viewers and no player: the warning words stay");
-  assertEquals(lost.className, "tab gone");
+  const [lost, live] = nodes.tabs.children;
   assertEquals(
-    lost.title,
-    "lost \u00b7 2 viewers \u00b7 click to show",
-    "the count is still one hover away",
+    textOf(lost),
+    "lost",
+    "the name and nothing else: the words are DELETED, not reworded",
   );
-  assertEquals(textOf(idle), "idleno player", "nobody behind it and nobody looking: says so");
-  assertEquals(idle.children[0].className, "dot closed");
+  assertEquals(lost.className, "tab gone");
+  assertEquals(lost.title, "lost \u00b7 click to show", "and the count left the tooltip too");
+  assertEquals(textOf(live), "live", "a live app says nothing in words either -- the dot says it");
+  assertEquals(live.className, "tab", "and it is not marked as gone");
+  assertEquals(lost.children[0].className, "dot down", "no socket to loomd: orange");
+  assertEquals(live.children[0].className, "dot up", "a socket: the one other state there is");
   lost.onclick!({ preventDefault: () => {} });
   assertEquals(
     lost.className,
@@ -589,7 +601,7 @@ Deno.test("web tabs: 'no player' and 'player gone' still render, and a viewed go
     "gone AND selected: the warning is kept, the selection added",
   );
   assertEquals(lost.getAttribute("aria-current"), "true");
-  assertEquals(idle.getAttribute("aria-current"), null);
+  assertEquals(live.getAttribute("aria-current"), null);
 });
 /**
  * A RESTART IS A START (2026-09-29). loomd drops an app's registration with its server and counts the next

@@ -286,17 +286,18 @@ The cost is the frame: base64 is 4/3 of the bytes, and they travel over the app 
 text file is not in the registration). A document whose pictures are past the caps shows the reason instead
 — the fix for the common case, which is the diagram beside the prose.
 
-## It does NOT tell you when nobody is looking, and no shipped app does
+## It does NOT tell you when nobody is looking — the notice is deleted, and no shipped app had asked for it
 
-`notifications/app/idle` is opt-in per app and off by default — a generic app asks with
-`export const notifyWhenIdle = true` in its rules. **This app declares `NOTIFY_WHEN_IDLE = false`** (a
-constant in `viewer_mcp.ts`, because there is no rules module here: this server IS the app), so a departure
-produces one line in its log and nothing in your context.
+`notifications/app/idle` was opt-in per app — `export const notifyWhenIdle = true` in a rules module, a
+constant here — and **it was deleted on 2026-10-20, because the measurement was that NO shipped app ever
+asked for one.** This app never did: `NOTIFY_WHEN_IDLE = false` was a constant in `viewer_mcp.ts` (there is no
+rules module here — this server IS the app), it said yes for one day, and Xiaohu killed it himself on
+2026-09-24.
 
-**It asked for one day, and the day is why this section exists.** The argument was that a viewer's cost IS a
-held process, so "nobody is looking" is exactly when its owner should stop it. Xiaohu, 2026-09-24: "or the
-fileview still notifies the agent when no-one is viewing? If so, why do we want the file viewer to notify?"
-The argument fails three ways:
+**It asked for that one day, and the day is why the reasons are kept here.** The argument was that a viewer's
+cost IS a held process, so "nobody is looking" is exactly when its owner should stop it. Xiaohu, 2026-09-24:
+"or the fileview still notifies the agent when no-one is viewing? If so, why do we want the file viewer to
+notify?" The argument fails three ways:
 
 - **the signal cannot be interpreted.** A tab switch, a folded panel, a reload and walking away are all zero
   browsers. loomd names the one departure it causes itself; nothing else announces anything.
@@ -305,10 +306,19 @@ The argument fails three ways:
 - **each notice costs you a TURN** whose most obvious action is to stop something the human is still reading.
   That was watched happening.
 
-So: **when you want to know whether anybody is there, ask.** `/a/<id>/apps` reports `viewers` per app
-(that is what the panel's tab strip reads), and `stopWorker("viewer")` is yours to call when YOU are done
-with the file — not something to be prompted into. The flag itself stays in the design
-(`building-a-loom-app/`) for an app that really does hold something expensive: a paid stream, a GPU job.
+So: **when you want to know whether anybody is there, ask.** `/a/<id>/apps` reports `viewers` per app (loomd
+still produces it — the panel's tab strip stopped PRINTING it on 2026-10-20 — and `state()` answers
+`watching`), and `stopWorker("viewer")` is yours to call when YOU are done with the file — not something to
+be prompted into.
+
+**AND WHAT THIS APP DOES AT THAT MOMENT IS NOT A NOTICE AT ALL.** `channel.ts` CALLS the function this
+server passes as `notifyWhenIdle` when loomd closes the player socket cleanly — the last page has gone — and
+the viewer drops its per-page "this page is dirty" memory there, because that is the one instant the fact
+stops being true of anything: a stale flag would refuse your next `show` for ever. Each page clears its OWN
+entry first (`gone`, on pagehide) and this call is the **BACKSTOP** for a page that vanished without saying
+so. **THE NAME AND THE FUNCTION ARE DELIBERATELY UNCHANGED** while the refusal that this backstops is
+redesigned — the card that redesigns it deletes the call — so the `false` it still returns is answered by
+nobody: there is no notice left to gate.
 
 **A `show` result says that one thing in its last sentence, and the sentence is `channel.watching()`'s** —
 the same three states `state()` reports, asked once and in one place (t20261009-193432-d5f1). With no page

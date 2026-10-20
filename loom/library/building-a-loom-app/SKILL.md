@@ -340,8 +340,8 @@ There is no theme toggle in loomd and an app must not invent one — see `foldAp
 ## The page contract: your socket, your token, and what you must not touch
 
 **This is what makes your page work when it is served from somewhere else** — which is what publishing an app
-means, and it is why these rules exist now rather than later. Your page obeys four rules, and both examples
-beside this file obey all four. Copy their `app.js`.
+means, and it is why these rules exist now rather than later. Your page obeys five rules, and both examples
+beside this file obey all five. Copy their `app.js`.
 
 **1. Derive the socket from `location.protocol` + `location.host`, NEVER from `location.origin`.**
 
@@ -401,25 +401,28 @@ injected line is an inline `<script>`, so a page that ships a `Content-Security-
 restrictive `script-src` must allow it — no shipped app does, so this has never bitten, but it is the one way
 the line can be refused.)
 
+**5. Say when your channel is down, because that is where the person is.** Both examples use the same
+sentence for it: an action of `player_left` (the app ended itself, or `stopWorker` closed it) or a `close`
+with no `player_left` before it (loomd went away) puts a `dead` class on `<body>`, dims the page and says on
+it that the app's channel is down, and when to reload. **Why it is not optional:** the strip that leads here
+draws ONE dot with two states — the app's channel is up, or it is not, orange when it is not
+(`client/conversation.js`) — and it stops there. The person who followed that dot arrives at YOUR page, and a
+page that keeps rendering a live-looking UI whose buttons answer nobody is the same defect as a panel polling
+a 401 for ever. Say it, dim it, and stop pretending to be interactive.
+
 ## What reaches you, and what to do about it
 
     notifications/app/event    a DECISION: the event, its data, and the state to decide with
-    notifications/app/idle     nobody is looking — OPT-IN, and off unless your rules ask for it
     notifications/app/closed   the app is OVER — `by` says who: "user" (its own Close/Quit), "agent" (a
                                rule answering your send), "channel" (loomd went away, retries ran out)
 
 Answer the first with `workers.<name>.send(...)`; the page is waiting and its own rules could not decide it.
 
-**`app/idle` IS OPT-IN, PER APP, AND OFF BY DEFAULT — AND NO SHIPPED APP ASKS.** Your rules ask for it with
-`export const notifyWhenIdle = true` and get nothing otherwise (2026-09-24, Xiaohu: "the mcp can decide
-whether or not notification is needed for each loom app"). **The panel shows ONE app at a time**, so every
-switch between two app tabs closes the previous app's socket — undebounced and unconditional that was a TURN
-per tab switch, three of them in one evening from one human reading files in one app while playing a game in
-another.
-
-**Assume the answer is no, and read this before you decide otherwise.** The file viewer asked for one day, on
-the best-looking version of the argument — its cost IS a process held open to show one file — and it was
-wrong for reasons that apply to almost any app (Xiaohu: "why do we want the file viewer to notify?"):
+**THERE IS NO NOTICE THAT NOBODY IS LOOKING, AND THE ONE THERE WAS IS DELETED (2026-10-20).** It was
+`notifications/app/idle`, opt-in per app as `export const notifyWhenIdle = true`, and NO SHIPPED APP EVER
+ASKED FOR IT — 2026-09-24, Xiaohu: "the mcp can decide whether or not notification is needed for each loom
+app", and then "why do we want the file viewer to notify?" about the one app that had tried it. The reasons
+apply to almost any app, so read them before you want one back:
 
 - **zero browsers cannot be interpreted.** A tab switch, a folded panel, a reload and a person walking away
   are the same signal. loomd names the one case it causes itself and nothing else announces anything.
@@ -428,27 +431,25 @@ wrong for reasons that apply to almost any app (Xiaohu: "why do we want the file
 - **the notice costs a TURN**, and the most obvious action in that turn is to destroy something the human is
   still using. A viewer's owner did exactly that, off a tab switch.
 
-So ask for it only when being unwatched means you are burning something that is genuinely expensive and
-irreversible to waste — a paid stream, a GPU job, a metered API. Not "I hold a process". All three shipped
-apps say `false` (`tests/app_mcp_test.ts` pins that), and the mechanism is tested with an app that sets it
-true, so it works the day you have that app.
+**AND "IS ANYBODY THERE?" IS STILL A QUESTION YOU CAN ASK**, which is the part worth keeping: the server
+stays connected when the last browser leaves and dials straight back in if loomd closed it, so a human who
+comes back finds the app they left, and `workers.<name>.state()` answers **`watching`** — true once a page has
+spoken to this app, false once loomd said the last browser left, null when there is nothing to go on either
+way. That is a tool call, not a notification you wait for. **`stopWorker("<name>")` is the ONLY teardown**
+(a global verb, not a member of `workers`): call it when you do not expect the tab back, and leave it running
+when you do. Nothing behind an app may outlive interest in it — that is a rule about this PROCESS, and an
+idle socket is not a process anyone waits on. The state is under `TMPDIR`, so a restarted SERVER resumes
+rather than restarts within the same run.
 
-**When you do get one, it says WHY as far as anything honestly can.** loomd names a DELIBERATE panel switch,
-because the panel is the thing that does it and it files the note before the frame goes; a closed tab, a
-reload, a navigation away and a crashed page announce nothing at all and arrive as "no viewers left". Read
-the difference as "they are still in loomd, in another app" versus "the page went away, cause unknown", and
-do not read more than that into it.
-
-**`app/idle` is a question, not an event to clean up after.** The server stays connected when the last
-browser leaves and dials straight back in if loomd closed it, so a human who comes back finds the app they
-left — and you keep a socket to be told about it on. **`stopWorker("<name>")` is the ONLY teardown**
-(a global verb, not a member of `workers`): call it when you do not expect the tab back,
-and leave it running when you do. Nothing behind an app may outlive interest in it — that is a rule about
-this PROCESS, and an idle socket is not a process anyone waits on. The state is under `TMPDIR`, so a
-restarted SERVER resumes rather than restarts within the same run. **An app that
-never asks for `app/idle` is never woken by a
-departure at all** — `workers.<name>.state()` answers `notifyWhenIdle` and whether anyone is connected, so
-"is anybody there?" is a tool call rather than a notification you wait for.
+**IF YOU SERVE YOUR OWN PAGES (`channel.ts`) AND REMEMBER ANYTHING PER PAGE, the parameter called
+`notifyWhenIdle` is a CALL into your app.** Its NAME is the old one, and NOTHING READS ITS ANSWER any more —
+the notice its `true` used to buy is deleted — but the call is real: it is made when loomd closes the
+player socket cleanly, the last page has gone, and it exists so a per-page fact can be dropped at the one
+instant it stops being true of anything. The viewer clears a remembered "the page is dirty" there, because
+a page that vanished without saying `gone` would otherwise leave that flag refusing your next `show` for
+ever. Each page should clear its OWN entry first (the viewer's pages send `gone` on pagehide) and this call
+is the **BACKSTOP** for the page that vanished without saying so — a crash, a kill, a phone in a pocket.
+Rare is not unreachable: the trigger got rare, the job did not.
 
 `app/closed` with `by: "channel"` is the other one: the channel could not be re-established at all, so there
 is nothing left to hold and `stopWorker` is the only sane answer. With `by: "user"` or `"agent"` the app
@@ -518,7 +519,6 @@ then `exit(0)`. The example's Quit is ONE line of `example-ttt/rules.ts` and no 
     export function action(name, data, state) {            // OPTIONAL
       // fold the agent's answer into state; the action itself has already gone to the page
     }
-    export const notifyWhenIdle = true                     // OPTIONAL, default false: see above
 
 A plain Deno module with **no import of loom**, so it type-checks on its own and the directory can be
 copied anywhere. Five things about it are worth knowing before you write one:
@@ -591,9 +591,11 @@ Two bugs shipped through three green suites and were found by a human USING the 
 two of the rules above are spelled the way they are:
 
 - **The channel STAYS UP when the last browser leaves** (and dials back in if loomd closed it), because a
-  server that went dead on that signal left a page that looked alive and answered nothing — with no socket
-  left to tell the agent. `app/idle` is a question, `stopWorker` is the answer, and the test that was
-  missing is the one that matters: a browser leaves, A SECOND ONE CONNECTS, and the app still works.
+  server that went dead on that signal left a page that looked alive and answered nothing. **Nobody is told
+  about it** — the `app/idle` notice that used to be the point of this close was deleted on 2026-10-20,
+  because no shipped app ever asked for one. What you ask instead is `workers.<name>.state()`, which answers
+  `watching`; and `stopWorker` is the answer when you do not expect the tab back. The test that was missing
+  is the one that matters: a browser leaves, A SECOND ONE CONNECTS, and the app still works.
 - **`channel-state.json` under `TMPDIR`, never `state.json` beside your files** — `loomd/apps.ts`
   owned that name while it refereed a board,
   and two writers on it corrupted each other with no warning from either side. The second writer is gone

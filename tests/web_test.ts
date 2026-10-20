@@ -1066,15 +1066,25 @@ Deno.test("web: the page draws a tab per app and says when a player has gone", (
     `"/a/" + encodeURIComponent(HERE) + "/apps"`,
     "the strip is the workspace own app list, not a global one",
   );
-  // The three states, spelled: a live player, a player that has gone with someone still watching, and an
-  // app nobody is behind at all. MUTANT: marking every tab as having a player leaves these unreachable.
-  assertStringIncludes(js, `"no player"`, "an app with nothing behind it says so");
-  assertStringIncludes(js, `"player gone"`, "and one whose player LEFT says that instead");
+  // ONE DOT WITH TWO STATES, AND THEY ARE THE CHANNEL'S. The words that used to sit beside it -- "player
+  // gone" and "no player" -- are DELETED (Xiaohu, 2026-10-20: he does not see what they mean, and "player"
+  // is loom's own name for the process playing the app), and the viewer count is out of the tooltip as
+  // well. MUTANT: put any of the three back in the page script and this fails.
+  assert(
+    /app\.player \? "up" : "down"/.test(js),
+    "the dot's two states are the channel: up with a socket to loomd, down without one",
+  );
+  assert(!/"player gone"|"no player"/.test(js), "the two words are GONE, not reworded");
+  assert(
+    !/"1 viewer"|" viewers"/.test(js),
+    "and the strip does not print the audience at all any more",
+  );
   assert(
     /app\.player \? "" : " gone"/.test(js),
     "the gone class is driven by the player flag, not by anything else",
   );
   assertStringIncludes(PAGE, ".tab.gone", "and that class is styled rather than merely set");
+  assertStringIncludes(PAGE, ".dot.down", "as is the dot's down state");
   // THE TAB ON SCREEN is marked by a class the page sets (markTabs, driven in
   // web_app_test.ts "web tabs"), styled from the palette -- the same --you-bg the
   // workspace panel marks the current workspace with. MUTANT: delete the .tab.here rule. Fails here.

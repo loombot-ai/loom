@@ -332,25 +332,17 @@ async function withRig(
  * directory is a fine place to keep an app's source and loomd stopped looking in it on 2026-09-24. What
  * makes these bytes reachable is the server handing them over at startup (`--dir`, below).
  */
-function writeApp(asks = false): string {
+function writeApp(): string {
   return [
     'const dir = ".loom/apps/' + APP + '";',
     "await Deno.mkdir(dir, { recursive: true });",
     'for (const f of ["index.html", "app.js", "rules.ts"]) {',
     '  await Deno.copyFile("' + EXAMPLE + '/" + f, dir + "/" + f);',
     "}",
-    // THE APP ASKS TO BE TOLD WHEN NOBODY IS LOOKING, in the one place an app declares such a thing: its
-    // rules. The shipped example says `false` (a counter has nothing to do about it), so an agent that wants
-    // the notification edits that line — which is exactly what these lines are, written by the agent itself.
-    ...(asks
-      ? [
-        'const rules = await Deno.readTextFile(dir + "/rules.ts");',
-        'const asked = rules.replace("export const notifyWhenIdle = false;", ' +
-        '  "export const notifyWhenIdle = true;");',
-        'if (asked === rules) throw new Error("the example no longer declares notifyWhenIdle = false");',
-        'await Deno.writeTextFile(dir + "/rules.ts", asked);',
-      ]
-      : []),
+    // A COPY OF THE SHIPPED EXAMPLE, UNEDITED. Until 2026-10-20 this took an `asks` flag and rewrote the
+    // example's `notifyWhenIdle` line, so one test could drive an app that ASKED to be told nobody was
+    // looking. That notice was deleted (no shipped app ever asked for one) and with it the only reason a
+    // test ever edited these bytes before mounting them.
     "const names = [];",
     "for await (const e of Deno.readDir(dir)) names.push(e.name);",
     'return names.sort().join(",");',
@@ -650,11 +642,11 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
 /**
  * A BROWSER LEAVES, A SECOND ONE ARRIVES, AND THE APP STILL WORKS — through real loomd.
  *
- * This is the test whose absence shipped bug 1. Everything about the departure was asserted (the agent is
- * notified, `loomd/serve.ts` closes the sockets that are left, `tests/app_route_test.ts` pins the clean
- * 1000) and nothing asserted the RETURN, so a channel that answered the notification by dying passed both
- * suites while the app was dead in the browser: a working-looking page whose clicks reached nobody, with
- * no socket left to tell the agent so. The human found it by closing Chrome four times.
+ * This is the test whose absence shipped bug 1. Everything about the departure was asserted (the sockets
+ * loomd closes, the clean 1000, the `reason`) and nothing asserted the RETURN, so a channel that answered
+ * the departure by dying passed both suites while the app was dead in the browser: a working-looking page
+ * whose clicks reached nobody, with no socket left to tell the agent so. The human found it by closing
+ * Chrome four times.
  *
  * What makes it end-to-end rather than a unit case: the player socket here is closed by REAL loomd, for
  * the real reason, and the proof that the channel came back is the TAB ROUTE — `player: true` with
@@ -663,19 +655,18 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
  *
  * Four claims, and the agent is a real agent in all of them:
  *
- *   1. the last browser leaving wakes it with `app/idle` — BECAUSE THIS APP ASKED TO BE TOLD — saying the
- *      channel is STILL UP, and saying WHY in loomd's own words;
- *   2. it may LEAVE IT MOUNTED — `mount.del` is the only teardown, and a tool call still answers;
+ *   1. the departure PUSHES NOTHING AT IT — the notice that used to is deleted (2026-10-20, and no shipped
+ *      app had ever asked for it) — while the channel stays up and says so to loomd;
+ *   2. it may LEAVE THE APP MOUNTED — `mount.del` is the only teardown, and a tool call still answers;
  *   3. the returning browser gets the state it left, and its clicks are still mechanical (no push);
  *   4. a decision from the SECOND browser still reaches the agent, and its answer still reaches the page.
  */
 Deno.test("app e2e: a returning browser finds the app alive, and the agent can still answer it", async () => {
   await withRig(
     (c) => [
-      // `writeApp(true)` — THE AGENT WRITES AN APP THAT ASKS TO BE TOLD. `notifications/app/idle` is opt-in
-      // per app since 2026-09-24 and the shipped example declines it, so an app that wants the four claims
-      // below has to say so in its rules. The test for an app that does NOT ask is the one after this.
-      js(writeApp(true)),
+      // THE AGENT WRITES THE SHIPPED EXAMPLE, UNEDITED — there is no opt-in left to flip: the notice it
+      // used to turn on was deleted on 2026-10-20, because no shipped app had ever asked for it.
+      js(writeApp()),
       { final: "WRITTEN: the app directory is written" },
       js(startWorkerCode(c)),
       { final: "MOUNTED: the channel is up" },
@@ -730,27 +721,7 @@ Deno.test("app e2e: a returning browser finds the app alive, and the agent can s
       assertEquals(noted.status, 204, "the panel files its note and carries on");
       await first.close();
 
-      // ── CLAIM 1: the agent is woken, and told the truth — the channel is still up ──
-      await until("the departure to reach the agent", () => r.pushes().length > 0, () => r.saw());
-      assertEquals(
-        r.pushes().length,
-        1,
-        "one notification for one departure: " + r.pushes().join("\n"),
-      );
-      const note = r.pushes()[0];
-      // The transcript is JSON, so its inner quotes are escaped: the verb is matched without them.
-      for (const want of ["notifications/app/idle", "STILL UP", "stopWorker(", APP]) {
-        assert(note.includes(want), "the notification must carry " + want + ": " + note);
-      }
-      // AND WHY, through the whole path: panel note -> loomd -> the player's close reason -> the app's
-      // notification -> this agent's context. Nothing else in the chain can name a cause, and no other test
-      // crosses all of it.
-      assert(
-        note.includes("the panel switched to another app"),
-        "the agent must be told WHY, in loomd's words: " + note,
-      );
-
-      // ── THE PROOF THAT THE CHANNEL SURVIVED, from loomd itself: a player, no viewers ──
+      // ── CLAIM 1: THE CHANNEL SURVIVED, and loomd itself is what says so: a player, no viewers ──
       let after = await r.tabs();
       await until(
         "the tab route to show a live player with nobody watching",
@@ -762,8 +733,17 @@ Deno.test("app e2e: a returning browser finds the app alive, and the agent can s
         { player: true, viewers: 0 },
         "a live channel with no viewers is the state bug 1 made impossible",
       );
+      // ── AND NOBODY WAS WOKEN. The redial above is the event an unconditional notice fired on, so by the
+      //    time this window closes it would have arrived: this is an absence of PUSHES, not of time.
+      await new Promise((res) => setTimeout(res, 500));
+      assertEquals(r.pushes(), [], "a closed tab must not cost the agent a turn: " + r.saw());
 
       // ── CLAIM 2: the agent keeps it mounted, and its tools still answer ──
+      //
+      // AND IT HAS TO BE ASKED. Nothing woke it when the browser left, so the way it learns that the human
+      // is gone is the tool call below — `state()` answers `watching`, which is what the deleted notice
+      // used to push at it.
+      r.session.send("I have closed the app's tab for now: is it still there?");
       await r.said("KEPT:");
       assertEquals(
         r.session.mountedServers,
@@ -793,11 +773,12 @@ Deno.test("app e2e: a returning browser finds the app alive, and the agent can s
       const from = second.got.length;
       second.send("bump");
       await second.next("the returning browser's bump", (f) => f.data?.count === 4, from);
-      // A grace window, then: a returning browser must not cost a model call either.
+      // A grace window, then: a returning browser must not cost a model call either — and with the departure
+      // notice gone, this agent's context has been touched by nothing at all so far.
       await new Promise((res) => setTimeout(res, 500));
       assertEquals(
-        r.pushes().length,
-        1,
+        r.pushes(),
+        [],
         "the returning page's clicks are still MECHANICAL: " + r.pushes().join("\n"),
       );
 
@@ -806,10 +787,10 @@ Deno.test("app e2e: a returning browser finds the app alive, and the agent can s
       second.send("raise", { to: 25, why: "the human came back with more rows" });
       await until(
         "the returning browser's decision to reach the agent",
-        () => r.pushes().length > 1,
+        () => r.pushes().length > 0,
         () => r.saw(),
       );
-      assert(r.pushes()[1].includes("notifications/app/event"), r.pushes()[1]);
+      assert(r.pushes()[0].includes("notifications/app/event"), r.pushes()[0]);
       await r.said("GRANTED:");
       const yes = await second.next("the decision", (f) => f.action === "raise_granted", asked);
       assertEquals(second.got[yes].frame.data.limit, 25);
@@ -822,38 +803,38 @@ Deno.test("app e2e: a returning browser finds the app alive, and the agent can s
   );
 });
 /**
- * THE OPT-OUT, END TO END: the app as SHIPPED is never told that nobody is looking, and its owner spends
- * nothing on a human changing tabs.
+ * NO NOTICE ON A DEPARTURE, END TO END: nothing is pushed at the agent when the last browser leaves, and
+ * its context does not grow by anything at all.
  *
- * **This is the test for the design that replaced a debounce.** loomd's panel shows ONE app at a time, so a
- * switch between two app tabs closes the previous app's socket — and every close woke the owning agent.
- * Three reached one agent in one evening: a human reading files in the viewer while a sub-agent played a board
- * in another tab, each notification a turn spent to learn that somebody changed tabs. Xiaohu, 2026-09-24:
- * "the mcp can decide whether or not notification is needed for each loom app. I think this is a better
- * design than my debounce suggestion."
+ * **This is the test for the design that replaced a debounce — and then the notice.** loomd's panel shows
+ * ONE app at a time, so a switch between two app tabs closes the previous app's socket, and every close
+ * woke the owning agent. Three reached one agent in one evening: a human reading files in the viewer
+ * while a sub-agent played a board in another tab, each notification a turn spent to learn that somebody
+ * changed tabs. Xiaohu, 2026-09-24: "the mcp can decide whether or not notification is needed for each
+ * loom app. I think this is a better design than my debounce suggestion." The opt-in that answered it was
+ * deleted outright on 2026-10-20, once it was measured that no shipped app had ever turned it on.
  *
- * So the cheapest possible mechanism: one optional export in an app's rules, absent meaning no. What makes
- * this end-to-end rather than a unit case is that NOTHING along the real path invents a notification — the
- * panel files a note, real loomd closes the player with it, the real channel server reads it and says nothing,
- * and a real agent's context does not grow. The note is deliberate: even a cause loomd CAN name is not a
- * reason to wake an app that did not ask.
+ * What makes this end-to-end rather than a unit case is that NOTHING along the real path invents a
+ * notification — the panel files a note, real loomd closes the player with it, the real channel server
+ * reads it and says nothing, and a real agent's context does not grow.
  *
- * THE HALF THAT IS NOT OPT-IN, asserted here too, because "do not tell my agent" must not become "go away":
- * the channel dials back in, the tab route says so, and the state survives.
+ * THE HALF THAT IS NOT OPTIONAL, asserted here too, because "do not tell my agent" must not become "go
+ * away": the channel dials back in, the tab route says so, and the state survives.
  */
 Deno.test("app e2e: an app that does not ASK is never woken by a closed tab", async () => {
   await withRig(
     (c) => [
-      // The SHIPPED example, unedited: it declares `notifyWhenIdle = false` and that is also the default.
+      // The SHIPPED example, unedited — and there is nothing left to declare: a departure is not announced
+      // to anybody, by any app.
       js(writeApp()),
       { final: "WRITTEN: the app directory is written" },
       js(startWorkerCode(c)),
       { final: "MOUNTED: the channel is up" },
       // THE ONLY WAY THIS AGENT FINDS OUT, and it is a tool call rather than a notification: `state` answers
-      // whether the app asked, whether the channel is live, and what the rules hold.
+      // whether anyone is WATCHING, whether the channel is live, and what the rules hold.
       js(
         "const s = (await workers." + APP + ".state()).data;" +
-          ' return "ASKS=" + s.notifyWhenIdle + " CHANNEL=" + s.live + " COUNT=" + s.state.count;',
+          ' return "WATCHING=" + s.watching + " CHANNEL=" + s.live + " COUNT=" + s.state.count;',
       ),
       { final: "ASKED: I had to ask, because nothing woke me" },
     ],
@@ -912,12 +893,12 @@ Deno.test("app e2e: an app that does not ASK is never woken by a closed tab", as
       );
       assertEquals(r.session.busy, false, "with no turn in flight");
 
-      // ── SO THE AGENT HAS TO ASK, and the answer is the app's own declaration plus a live channel ──
+      // ── SO THE AGENT HAS TO ASK, and the answer is whether anyone is watching plus a live channel ──
       r.session.send("is anybody looking at the app?");
       await r.said("ASKED:");
       const said = r.saw();
       assert(
-        said.includes("ASKS=false CHANNEL=true COUNT=1"),
+        said.includes("WATCHING=false CHANNEL=true COUNT=1"),
         "state() must answer the question no notification asked: " + r.tail(),
       );
     },

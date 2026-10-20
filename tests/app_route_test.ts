@@ -333,9 +333,10 @@ Deno.test("app: a file whose name a browser must percent-encode is still served"
   });
 });
 
-// THE EXIT CONDITION. The channel server treats a clean 1000 here as `app/idle` — it tells the agent and
-// dials back in — and an agent that was never told would hold a socket onto a page nobody is looking at.
-// loomd cannot kill an agent and should not: the only honest signal it has is the channel ending.
+// THE EXIT CONDITION. The channel server treats a clean 1000 here as the LAST BROWSER LEAVING — it CALLS
+// the app at that moment and dials straight back in — and an app that never dialled back would sit
+// there holding a socket onto a page nobody is coming back to. loomd cannot kill an app and should not:
+// the only honest signal it has is the channel ending, with whatever the panel said about why.
 Deno.test("app: the player’s channel closes when the last browser leaves", async () => {
   await withServer(async (base, app) => {
     // The player identifies itself with the app’s own secret, so it does not count as a viewer.

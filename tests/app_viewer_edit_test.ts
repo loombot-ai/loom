@@ -742,7 +742,8 @@ Deno.test("viewer server: a page that LEAVES dirty does not block the agent for 
     await until("the dirty title", () => r.regs.at(-1)!.title === "a.md*");
     assert((await r.call({ path: "b.md" })).isError, "a dirty page must block the show");
     // The tab closes with its edits (the draft keeps them). The channel hears "no viewers left" and the
-    // flag goes with the page — idle is still NOT notified.
+    // flag goes with the page.
+    const before = r.frames().length;
     await page.close();
     await until(
       "the clean title",
@@ -751,7 +752,13 @@ Deno.test("viewer server: a page that LEAVES dirty does not block the agent for 
     );
     const ok = await r.call({ path: "b.md" });
     assert(!ok.isError, ok.text);
-    assert(!r.frames().some((f) => f.method === "notifications/app/idle"), "idle was notified");
+    // AND THE DEPARTURE PUSHES NOTHING AT THE AGENT. The notice that used to be sent here is deleted
+    // (2026-10-20, and no shipped app had ever asked for one); what is left of this moment is the CALL
+    // that dropped the dirty flag — a fact about this server, not about the agent's context.
+    assert(
+      !r.frames().slice(before).some((f) => String(f.method ?? "").startsWith("notifications/")),
+      "the last page leaving must notify nothing: " + JSON.stringify(r.frames().slice(before)),
+    );
   });
 });
 

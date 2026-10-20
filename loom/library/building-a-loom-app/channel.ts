@@ -4,9 +4,10 @@
  * An app's channel is everything that happens between a loom app's MCP server and loomd — and it is the
  * same in every app, because loomd is the same. It was implemented TWICE (`app_mcp.ts`, the rules engine;
  * `viewer_mcp.ts`, the file viewer) and the cost was paid per PROTOCOL CHANGE rather than per app: the
- * reconnect-on-clean-close fix, the `say why the socket closed` plumbing and the `notifyWhenIdle` flip each
- * had to be made in two files in one evening (`tracking:one-channel-two-apps`, which carries the
- * line-for-line measurement). This module is the fix: a protocol change is now one edit here.
+ * reconnect-on-clean-close fix, the `say why the socket closed` plumbing and the announcement when the
+ * last browser left each had to be made in two files in one evening (`tracking:one-channel-two-apps`,
+ * which carries the line-for-line measurement). This module is the fix: a protocol change is now one
+ * edit here.
  *
  * ## What is IN, and it is exactly what both copies duplicated
  *
@@ -18,7 +19,7 @@
  *     whether anyone is LOOKING       a page's frame says yes; loomd's last-browser-left close says no,
  *                                     until a page speaks again — `watching()`, which `live()` cannot answer
  *     the retry / backoff ladder      bounded, then `app/closed`, because nothing may outlive interest in it
- *     the idle FACTS                  loomd's `reason` verbatim, and WHETHER the owner is announced to
+ *     the last page leaving           the ONE CALL this module makes into the caller, at that moment
  *     the run-dir log                 one sink, and the only place the layout is spelled
  *     graceful unmount                `player_left`, `close(1000, "player unmounted")`, and the write tail
  *     closing itself (`close`)        notify WHY, unmount, `/app/unregister`, exit — a convenience, not contract
@@ -28,9 +29,9 @@
  * That is the app MODEL, and the two callers answer it differently on purpose — `app_mcp` is rules-driven
  * (a browser event goes to `rules.ts`, which answers it or declares it a decision), the viewer is
  * agent-driven (its `show` tool pushes bytes and the page is read-only). So this module has no opinion
- * about tools, no opinion about state, and no opinion about idleness: `notifyWhenIdle` is a CALLER's flag,
- * the module reports the fact and pushes the notification only if it was asked to. The asset manifest is
- * the caller's too — walking a directory is `app_mcp`'s layout convention, not loomd's.
+ * about tools and no opinion about state: it knows WHEN the last page left and CALLS the caller at that
+ * moment (`notifyWhenIdle`, an old name for it — its answer is read by nobody now, see ChannelInit). The
+ * asset manifest is the caller's too — walking a directory is `app_mcp`'s layout convention, not loomd's.
  *
  * ## THE PAGE CONTRACT — the half of the socket this module does not implement, and could not
  *
@@ -152,15 +153,13 @@ export function bridgeFromEnv(): Bridge {
 
 // ── the notifications this protocol owns ─────────────────────────────────────────────────────────────
 
-/**
- * THE LAST BROWSER LEFT — and the channel is still up, which is why this is not `app/closed`.
- *
- * A method name is rendered to the agent as text (`loom/session.ts` pushes `<method> <params>`), so
- * calling this `closed` would be a lie the agent then acts on: it would stop an app whose human is making
- * coffee. `idle` says what is true — nobody is watching, everything still works, and the decision to stop
- * is the agent's. SENT ONLY TO AN APP THAT ASKED (`notifyWhenIdle` below).
- */
-export const NOTIFY_IDLE = "notifications/app/idle";
+// ONE NOTIFICATION NOW: an app being OVER. `notifications/app/idle` — "the last browser left and
+// the channel is still up" — was deleted on 2026-10-20, and the measurement is why: it was OPT-IN per app
+// and NO SHIPPED APP EVER ASKED FOR IT (all four shipped rules modules said no, the viewer's own
+// `NOTIFY_WHEN_IDLE` included; Xiaohu, 2026-09-24: "why do we want the file viewer to notify?"), so
+// the push reached nobody at all. The MOMENT it was hung on is real and is still a CALL to the caller —
+// the parameter called `notifyWhenIdle`, whose answer nothing reads any more. See ChannelInit, which is
+// where that history belongs, and where the call's own deletion is scheduled.
 /**
  * THE APP IS OVER, and `by` says who ended it. ONE method and ONE shape for every app, so an agent reads
  * the same sentence whichever app it started (`tracking:closing-an-app`):
@@ -179,16 +178,6 @@ export const NOTIFY_CLOSED = "notifications/app/closed";
 
 /** What loomd says when it does not know why the last browser went. */
 const LAST_BROWSER_LEFT = "the last browser left";
-
-/** The idle FACTS, which is all this module has: no advice, and nothing about what the app is for. */
-interface IdleFacts {
-  app: string;
-  browsers: 0;
-  /** True, always: an `app/idle` is pushed AFTER the redial, so it cannot claim a channel that is down. */
-  live: true;
-  /** loomd's own words (`loomd/serve.ts`, `leavingReason`), verbatim — never this module's paraphrase. */
-  reason: string;
-}
 
 /** Who ended an app: see NOTIFY_CLOSED. */
 type ClosedBy = "channel" | "user" | "agent";
@@ -257,20 +246,6 @@ export interface Registration {
 }
 
 /**
- * The default wording of an `app/idle`. A caller may replace it — the viewer names the FILE nobody is
- * looking at, `app_mcp` names where the state is saved — but whatever replaces it carries the same four
- * things, because they are what the agent decides on: WHO is idle, WHY in loomd's words, that the channel
- * is STILL UP, and the verb that stops it.
- */
-export function idleText(f: IdleFacts): string {
-  return 'app "' + f.app + '": nobody is looking at it. Why, in loomd\'s words: "' + f.reason +
-    '". (loomd can name a DELIBERATE panel switch, because the panel is the thing that does it; a ' +
-    'closed tab, a reload and a crashed page announce nothing and arrive as "no viewers left".) ' +
-    "The channel is STILL UP — already reconnected, so if the human comes back the app works and " +
-    'you will hear about it. Call stopWorker("' + f.app + '") if you do not expect them back.';
-}
-
-/**
  * The default wording of an `app/closed`. For `channel`: what failed, and the one verb left worth calling.
  * For `user`/`agent`: who closed it and why, and that there is nothing left to stop — the tab is gone and
  * the server exits right after this line; starting it again is the only verb.
@@ -331,19 +306,28 @@ export interface ChannelInit {
   /** One frame from a browser, raw. What it means is the caller's whole business. */
   onFrame?: (text: string) => void | Promise<void>;
   /**
-   * **POLICY, AND THE MODULE NEVER DECIDES IT**: does this app's owner want to be woken when the last
-   * browser leaves? A boolean, or a thunk for a caller that learns the answer after construction (that is
-   * `app_mcp`, which reads `notifyWhenIdle` out of the app's `rules.ts`).
+   * **THE ONE MOMENT THIS MODULE HANDS TO THE CALLER**: the LAST BROWSER LEFT and the channel is still up
+   * — it redials at once, so the app is not over. Called synchronously, once per departure, at the close.
    *
-   * Absent means NO, and the default is the point: loomd's panel shows one app at a time, so every tab
-   * switch closes an app's socket, and three notifications reached one agent in one evening because a
-   * human was reading files in one app and playing a game in another. THE RECONNECT IS NOT CONDITIONAL
-   * ON THIS — `do not tell my agent` is not `go away`.
+   * **THE NAME IS THE OLD ONE, AND THE NOTICE IT NAMED IS DELETED (2026-10-20).** It was opt-in per app — a
+   * boolean, or a thunk for a caller whose answer arrives with its rules module — and its answer decided
+   * whether loomd pushed `notifications/app/idle`. No shipped app ever asked for one, so THE PUSH IS GONE.
+   * What is left is the CALL, and the file viewer is why it is still here: it clears a remembered "a page
+   * is dirty" at this instant, because that is the one moment the fact stops being true of anything, and a
+   * page that vanished without saying `gone` would otherwise leave that flag refusing the agent's next
+   * `show` for ever.
+   *
+   * **NOTHING READS ITS RETURN VALUE ANY MORE**, and a caller may still answer `false` — which is what the
+   * viewer does, out loud, and what every shipped app said. That refusal is being redesigned, and the card
+   * that does it deletes this call once it is safe; until then the parameter keeps its name, so the
+   * viewer's own file does not have to move twice.
+   *
+   * Absent means NOTHING HAPPENS, which is right for an app with no per-page state to drop — and it is not
+   * `go away`: THE RECONNECT IS NOT CONDITIONAL ON THIS, and never was.
    */
   notifyWhenIdle?: boolean | (() => boolean);
-  /** What to log after `nobody is looking` when the app did NOT ask: how to change that, in its terms. */
+  /** The caller's own words about the departure, logged beside it: the viewer names the flag it answers. */
   idleHint?: string;
-  idleText?: (f: IdleFacts) => string;
   closedText?: (f: ClosedFacts) => string;
   /** Defaults to the environment loom mounted this server with. */
   bridge?: Bridge;
@@ -446,10 +430,13 @@ export function channel(init: ChannelInit): Channel {
   const bridge = init.bridge ?? bridgeFromEnv();
   const maxRetries = init.maxRetries ?? MAX_RETRIES;
   const handshakeMs = init.handshakeMs ?? HANDSHAKE_MS;
+  // RESOLVED ONCE AND CALLED AT THE DEPARTURE. Absent means the moment passes unnoticed, which is the
+  // normal case: an app with nothing per-page to remember has nothing to do when the last page goes. The
+  // boolean form is for a caller that answers the same way every time; the thunk is for one whose answer
+  // arrives later (`app_mcp` used to read it out of the app's rules, before there was anything to read).
   const wantsIdle: () => boolean = typeof init.notifyWhenIdle === "function"
     ? init.notifyWhenIdle
     : () => init.notifyWhenIdle === true;
-  const idleWords = init.idleText ?? idleText;
   const closedWords = init.closedText ?? closedText;
   const exit = init.exit ?? ((code: number) => Deno.exit(code));
 
@@ -466,17 +453,8 @@ export function channel(init: ChannelInit): Channel {
   let connecting = false;
   let stopping = false;
   let stopped: Promise<void> | undefined;
-  /**
-   * A pending `app/idle` — the last browser left, and the agent is told AFTER the socket is back.
-   *
-   * The order is the point, and a test caught it: pushed at close time, the notification says the channel
-   * is still up while `live()` still answers false for the millisecond the redial takes — so an agent that
-   * checks before acting is told two different things and stops a working app. Deferred, the push cannot
-   * lie; and if the redial never succeeds the ladder sends `app/closed` instead, which is then the truth.
-   */
-  let announceIdle = false;
-  /** Why loomd closed us, carried across the redial so the deferred push keeps loomd's own words. */
-  let idleReason = LAST_BROWSER_LEFT;
+  /** Why loomd closed us, in loomd's own words, for the one line a departure writes to the log. */
+  let leftReason = LAST_BROWSER_LEFT;
   /** What loomd last said about who is looking, plus whether anything has spoken since: `watching()`. */
   let watching: boolean | undefined;
 
@@ -602,12 +580,6 @@ export function channel(init: ChannelInit): Channel {
       }
       ws = sock;
       log("player socket open:", socket);
-      if (announceIdle) {
-        // NOW, with the socket open: the last browser left, and the channel is demonstrably still here.
-        announceIdle = false;
-        const facts: IdleFacts = { app, browsers: 0, live: true, reason: idleReason };
-        notify(NOTIFY_IDLE, { ...facts, text: idleWords(facts) });
-      }
       sock.addEventListener("message", (ev) => {
         // A FRAME FROM A PAGE is the only positive word there is on whether anyone is looking.
         watching = true;
@@ -634,23 +606,20 @@ export function channel(init: ChannelInit): Channel {
           // THE LAST BROWSER LEFT, in loomd's own words for exactly that: `watching()` can now say NO
           // without guessing, and it stays NO until a page speaks again.
           watching = false;
-          idleReason = ev.reason || LAST_BROWSER_LEFT;
-          // OPT-IN, and this is the line that decides: an app that did not ask is not a turn spent. The
-          // reconnect below is NOT conditional — a returning browser must find a live app either way.
-          announceIdle = wantsIdle();
-          if (!announceIdle) {
-            // THE DEPARTURE IS REPORTED EVEN WHEN IT IS NOT NOTIFIED, and this line is the whole of what a
-            // departure produces for an app that did not ask. `tests/app_viewer_test.ts` asserts the phrase
-            // "not notifying the agent" off the viewer's log, because a silence that is a DECISION and a
-            // silence that is a bug look identical from outside.
-            log(
-              "nobody is looking (" + idleReason + ") — not notifying the agent; redialling.",
-              init.idleHint ?? "",
-            );
-          }
+          leftReason = ev.reason || LAST_BROWSER_LEFT;
+          // THE CALLER IS CALLED HERE, at the moment itself, exactly where it always was. THIS LINE USED
+          // TO READ `announceIdle = wantsIdle()`: the same call, whose RETURN VALUE then decided whether
+          // `notifications/app/idle` was pushed once the socket was back. That push is deleted (2026-10-20),
+          // so the value has nowhere to go and the call is all that is left of the moment — which is what
+          // its caller has always used it for.
+          wantsIdle();
+          // AND THE DEPARTURE IS STILL REPORTED — to the log, not to the agent. A silence that is a
+          // DECISION and a silence that is a bug look identical from outside, so this line is the record.
+          log("the last page left (" + leftReason + ") — redialling.", init.idleHint ?? "");
           // Straight back in rather than onto the ladder: nothing failed, and the app must be alive BEFORE
-          // the next browser arrives, not after its first click has been dropped. The agent is told when
-          // the socket is back, so the push and a `live` reading cannot disagree.
+          // the next browser arrives, not after its first click has been dropped. There is nothing to push
+          // when it is back any more — that is what the deleted notice waited for — so the redial is the
+          // whole of what happens next.
           connect();
         } else {
           // A FRESH LADDER: this socket OPENED, so the dial that made it succeeded and the count starts

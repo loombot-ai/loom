@@ -1105,17 +1105,20 @@ export function serveRegistry(
     socket.onclose = () => {
       peers.delete(socket);
       // THE LAST VIEWER LEFT, so nobody is looking at this app any more. Closing the remaining sockets is
-      // how the owning agent learns: `app_mcp.ts` reads a clean 1000 here as `app/idle` — and tells its
-      // agent only if the app ASKED to be told (`notifyWhenIdle` in an app's rules) — then dials straight
-      // back in, so the human who comes back finds the app they left. loomd cannot kill an agent and should
-      // not; the only honest signal it has is the channel ending, with whatever the panel said about why.
+      // how the owning app learns: a clean 1000 is the ONE MOMENT it hands to its own code (`channel.ts`
+      // the parameter called `notifyWhenIdle` — the viewer clears a per-page dirty flag there), and it dials
+      // straight back
+      // in, so the human who comes back finds the app they left. Nothing is pushed to the AGENT: the
+      // `app/idle` notification that used to be the point of this close was deleted on 2026-10-20, because
+      // no shipped app ever asked for one. loomd cannot kill an agent and should not; the only honest
+      // signal it has is the channel ending, with whatever the panel said about why.
       //
       // "Last" means no BROWSER is left. The player's own channel does not count, or two participants
       // would keep each other alive forever.
       if (![...peers].some((p) => p.readyState === WebSocket.OPEN && browsers.has(p))) {
         // WITH A REASON, IF THE PANEL LEFT ONE. The close code says "cleanly"; the reason is the only place
-        // a CAUSE can travel, and an app that asked to be told about this can then say something true
-        // instead of guessing. `leavingReason` falls back to what loomd observed.
+        // a CAUSE can travel, and the app can then say something true about the departure instead of
+        // guessing. `leavingReason` falls back to what loomd observed.
         const why = leavingReason(key);
         for (const p of peers) {
           if (p.readyState === WebSocket.OPEN) p.close(1000, why);
@@ -1865,9 +1868,12 @@ export function serveRegistry(
     // — `mkdir` made a tab — and that half is deleted: a directory nobody is running is exactly the tab
     // that opens onto a live-looking page with nothing behind it.
     //
-    // `player` and `viewers` are both here because BOTH departures matter to the page: a tab whose player
-    // has gone must say so rather than look normal, and a tab with viewers and no player is the thing
-    // this route exists to make visible — an open window with nothing behind it.
+    // `player` and `viewers` are both here, and NOT because a tab prints them: since 2026-10-20 the strip
+    // draws ONE dot with two states — the app's channel is up or it is not, from `player` alone — and no
+    // words at all, because "player gone" and "no player" were loom's own bookkeeping on a tab. The FACTS
+    // stay because they are load-bearing elsewhere, and they are why this is a projection of the LIVE
+    // peers: whether a player is connected decides the redial and the channel's own last-page call, and
+    // `viewers` is what tells those two apart from an app nobody has open at all.
     const appsMatch = path.match(/^\/a\/([^/]+)\/apps$/);
     if (appsMatch && req.method === "GET") {
       const id = decodeURIComponent(appsMatch[1]);
