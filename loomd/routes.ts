@@ -887,13 +887,17 @@ export function serveRegistry(
    * ONE PROJECTION, COMPARED PER SOCKET, for the reason `sent` gives: two clients connect at different
    * moments, and a shared "last sent" would let the later one miss a change it never received.
    *
-   * **TWO KINDS OF SOCKET ARE IN HERE, AND BOTH OF THEM ARE A PAGE** (2026-10-19, card t20261019-213042-a6d0).
-   * A `CLIENT_WS` socket is the RELAY CLIENT's own; a CONVERSATION socket (`/a/<id>/ws`) is a session page's,
-   * and it is the socket that page ALREADY HOLDS — so giving it these nudges is what let the session page stop
-   * polling, with no second socket and no new admission. The one difference between the two is `apps`: a
-   * conversation socket is ON one session and can be nudged when that session's strip moves, while a socket
-   * with no session has no strip at all — and there `apps` is ABSENT rather than empty, because an absent
-   * field cannot be compared against a non-empty one to announce a change that never happened.
+   * **TWO KINDS OF SOCKET ARE IN HERE, AND NEITHER IS IDLE** (2026-10-19, card t20261019-213042-a6d0).
+   * A `CLIENT_WS` socket is the RELAY CLIENT's own and joins as it opens. A CONVERSATION socket (`/a/<id>/ws`)
+   * is a session page's and joins when the PAGE ASKS — the `watch` frame in its own handler below. Asking is
+   * the difference that matters: every consumer that does not ask keeps the one vocabulary this socket has
+   * always had, while a page that does gets the nudges on the socket it already holds — no second socket, no
+   * new path, no new admission. That is what let a session page stop polling (`client/conversation.js`).
+   *
+   * AND THE ONE FIELD THE TWO KINDS DO NOT SHARE IS `apps`: a conversation socket is ON one session and can be
+   * nudged when that session's strip moves, while a socket with no session has no strip at all — and there
+   * `apps` is ABSENT rather than empty, because an absent field cannot be compared against a non-empty one to
+   * announce a change that never happened.
    */
   const clients = new Set<WebSocket>();
   const clientSent = new Map<WebSocket, { sessions: string; model: string; apps?: string }>();
@@ -2228,20 +2232,14 @@ export function serveRegistry(
       const { socket, response } = Deno.upgradeWebSocket(req);
       socket.onopen = () => {
         sockets.set(socket, id);
-        // **AND IT IS A PAGE, SO IT IS NUDGED LIKE ONE** (2026-10-19, card t20261019-213042-a6d0). This is the
-        // ONLY socket a session page holds, so putting it in the page set is the whole of what let that page
-        // stop polling: no second socket, no new path, no new admission. Its projection starts at the state
-        // the page's own snapshot starts from — taken as the socket opens, so the first thing it hears is a
-        // CHANGE and never an echo of what it has just read.
-        clients.add(socket);
-        clientSent.set(socket, clientProjection(id));
         push();
       };
       socket.onclose = () => {
         sockets.delete(socket);
         // Dropped together: a WebSocket object is never reused, but leaving its last frame behind would
-        // grow `sent` for the lifetime of the process, one entry per tab anyone ever opened. The page-set
-        // pair goes the same way and for the same reason.
+        // grow `sent` for the lifetime of the process, one entry per tab anyone ever opened. The page set
+        // goes the same way: a socket is in it only while it is watching, and it cannot be watching once it
+        // is closed.
         sent.delete(socket);
         clients.delete(socket);
         clientSent.delete(socket);
@@ -2249,6 +2247,22 @@ export function serveRegistry(
       socket.onmessage = async (ev) => {
         try {
           const msg = JSON.parse(String(ev.data));
+          // **THE PAGE ASKS TO BE NUDGED, AND ASKING IS THE ONLY WAY THIS SOCKET JOINS THE PAGE SET**
+          // (2026-10-19, card t20261019-213042-a6d0). Everything that has ever read this socket keeps the one
+          // vocabulary it always had — a consumer that never sends this frame sees exactly the state frames it
+          // saw before — while the page that sends it gets the nudges a `CLIENT_WS` client gets, on the socket
+          // it ALREADY HOLDS: no second socket, no new path, no new admission.
+          //
+          // BEFORE `registry.open` BELOW, deliberately: asking to be told what moved is not talking to the
+          // agent, and must not start a session for a page that is only watching one.
+          //
+          // ITS PROJECTION STARTS WHERE THE PAGE'S OWN SNAPSHOT STARTS, recorded here rather than at open, so
+          // the first thing a watching page hears is a CHANGE and never an echo of what it has just read.
+          if (msg.type === "watch") {
+            clients.add(socket);
+            clientSent.set(socket, clientProjection(id));
+            return;
+          }
           // BEFORE the open below: taking your words back into the draft is not talking to the agent, and
           // must not restart a session you just closed.
           if (msg.type === "unsent-taken") {

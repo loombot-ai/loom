@@ -624,10 +624,11 @@ refreshTabs();
 // forward, which is why the fix has to be "ask less often" and not "ask for less".
 //
 // NOTHING HAD TO BE BUILT TO CARRY THE REPLACEMENT: **this page already holds a socket**, and the server has
-// been able to nudge a page on it since the client channel was written. loomd says `{"event":"sessions"}`
-// when the session list moves and `{"event":"apps"}` when this session's app strip moves (`loomd/routes.ts`
-// `pushClients`, whose set now holds this socket too, and `client/conversation.js` `onFrame` below). When
-// nothing changes, NOTHING crosses the tunnel, and the object hibernates as it does with no page open at all.
+// been able to nudge a page on it since the client channel was written: loomd says `{"event":"sessions"}` when
+// the session list moves and `{"event":"apps"}` when this session's app strip moves, to any page socket that
+// has ASKED to be told (`loomd/routes.ts` `pushClients`, and the `watch` frame this page sends as its socket
+// opens, below). When nothing changes NOTHING crosses the tunnel, and the object hibernates exactly as it does
+// with no page open at all.
 //
 // THE THREE GUARDS THE TIMER'S CALL SAT BEHIND ARE NOT GONE, and this is why an event-driven redraw needs no
 // flag of its own: `refreshPanel` returns early while a rename or a model dialog is open (the list must not be
@@ -1182,6 +1183,12 @@ function onOpen() {
   // Reset on a SUCCESSFUL open, not on the attempt: a flapping connection must not walk the delay back to
   // one second every time it half-connects.
   backoff = 1000;
+  // **THE PAGE ASKS TO BE NUDGED, ON EVERY OPEN** (2026-10-19, card t20261019-213042-a6d0). loomd does not
+  // push the session list at a conversation socket that has not asked (`loomd/routes.ts`, the `watch` branch
+  // in that socket's own handler), which is what keeps every other reader of this socket — a test, a client
+  // that predates this — seeing exactly the frames it saw before. Asking twice is harmless: a socket is in
+  // the set once, and the answer to `watch` is nothing at all; the two reads below are the answer.
+  wsSend({ type: "watch" });
   while (pending.length) ws.send(pending.shift());
   // **AN OPEN SOCKET IS THE CATCH-UP PROTOCOL** (2026-10-19, card t20261019-213042-a6d0). A RECONNECT is
   // where a nudge really can be missed: the socket was closed, the server's per-socket record died with it,
