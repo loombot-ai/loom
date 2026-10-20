@@ -118,7 +118,14 @@ const SAVE_NOTICE_MS = Number(flag("save-notice-ms") ?? 3000);
 // Duplicated from `loomd/registered.ts` on purpose: an app is an MCP server that may be running against a
 // loomd it does not import, so this is this server's BELIEF about the limit, used to refuse early with a
 // sentence that names a size. loomd enforces the real one.
-const MAX_APP_BYTES = 2 * 1024 * 1024;
+/**
+ * *** THIS IS NOT `loomd/registered.ts`'s `MAX_APP_BYTES`, AND BOTH WERE CALLED THAT UNTIL 2026-10-20 - WHICH
+ * IS HOW ONE MESSAGE CAME TO PRINT "2097152 bytes (16 MiB)" AND ONE TEST CAME TO PROVE THIS APP WOULD MOUNT
+ * A PAGE EIGHT TIMES OVER ITS OWN LIMIT. *** loomd's holds a whole registration and is 16 MiB; this one is the
+ * page the viewer will mount, and it is what `BUDGET` and the mount-time check below are derived from. The
+ * name now says whose it is so the collision cannot come back.
+ */
+export const VIEWER_MAX_APP_BYTES = 2 * 1024 * 1024;
 /** Room for the manifest's own JSON overhead. */
 const RESERVE = 4 * 1024;
 /** The page file a PDF or an image registration leaves out — the one thing only a text file needs. */
@@ -169,7 +176,7 @@ const PAGE_BYTES = Object.values(PAGE).reduce((n, v) => n + sizeOf(v), 0);
 const PAGE_LITE = Object.fromEntries(Object.entries(PAGE).filter(([k]) => k !== BUNDLE));
 const LITE_BYTES = Object.values(PAGE_LITE).reduce((n, v) => n + sizeOf(v), 0);
 /** What is left for a PDF or an image, once the page it is shown in has been paid for. */
-const BUDGET = MAX_APP_BYTES - LITE_BYTES - RESERVE;
+const BUDGET = VIEWER_MAX_APP_BYTES - LITE_BYTES - RESERVE;
 
 // ── what is currently on show ────────────────────────────────────────────────────────────────────────
 
@@ -349,7 +356,8 @@ async function urlCurrent(
         ") and this app can carry at most " +
         BUDGET + " bytes (" + kib(BUDGET) +
         ") of file — loomd holds an app's whole registration in " +
-        "memory and caps it at " + MAX_APP_BYTES + " bytes (16 MiB), of which the page itself is " +
+        "memory, and THIS APP'S OWN CEILING is " + VIEWER_MAX_APP_BYTES + " bytes (" +
+        kib(VIEWER_MAX_APP_BYTES) + "), of which the page itself is " +
         LITE_BYTES + ". A " + (t.kind === "pdf" ? "PDF" : "picture") +
         " cannot be truncated, so there is nothing to show: open it outside loom, or make it smaller.",
     );
@@ -1037,9 +1045,10 @@ if (import.meta.main) {
   // a refusal (a name loomd will not serve, a page over the cap) kills the mount instead of leaving a
   // server whose page never appears.
   try {
-    if (PAGE_BYTES > MAX_APP_BYTES - RESERVE) {
+    if (PAGE_BYTES > VIEWER_MAX_APP_BYTES - RESERVE) {
       throw new Error(
-        "the page is " + PAGE_BYTES + " bytes, over loomd's " + MAX_APP_BYTES + "-byte cap",
+        "the page is " + PAGE_BYTES + " bytes, over this app's " + VIEWER_MAX_APP_BYTES +
+          "-byte cap",
       );
     }
     await register(false);

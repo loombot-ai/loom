@@ -38,7 +38,7 @@ import {
   toBase64,
 } from "../loom/library/file-viewer/files.ts";
 import { markdownHtml } from "../loom/library/file-viewer/render.ts";
-import { MAX_APP_BYTES } from "../loomd/registered.ts";
+import { VIEWER_MAX_APP_BYTES as MAX_APP_BYTES } from "../loom/library/file-viewer/viewer_mcp.ts";
 import { sleep, until } from "./poll.ts";
 
 const LIB = fromFileUrl(new URL("../loom/library/file-viewer/", import.meta.url));
