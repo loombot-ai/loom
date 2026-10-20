@@ -1,0 +1,168 @@
+/**
+ * THE RELAY CLIENT'S OWN LINK - `relay/peer/client.ts`, WHICH HAD NO TEST IN THIS REPOSITORY AT ALL until this
+ * file (the only one was loom-hq's `relay_client_transport_test.ts`, in the other repo). That absence is
+ * finding 9 of card t20261020-191350-4a16: this file chooses its own liveness numbers - a 30-second heartbeat
+ * and a 75-second idle timeout, against the wire's `HEARTBEAT_MS` and `IDLE_TIMEOUT_MS` (90_000) - and with no
+ * test under the file, "these numbers disagree" is an untested behaviour change rather than a decision.
+ *
+ * WHAT THE TESTS BELOW PIN, in the order they matter:
+ *
+ *   1. the paths and the credential - the relay's own socket path, with the CLIENT lease offered on the
+ *      handshake, reaching a real handshaken link (the rig is the phone's own: a real `DeviceEnd` over
+ *      `Pipe` from `tests/fixtures/relay_peer_fakes.ts`, and no socket anywhere);
+ *   2. THE CLIENT'S PATIENCE IS ITS OWN NUMBER, and it is not the wire's - the assertion that fails if someone
+ *      aligns the two without deciding (which is why the reason is written in `relay/peer/client.ts`);
+ *   3. THE IDLE TIMEOUT MEASURES THE RELAY, NOT THE MACHINE. The edge answers every `ping` with `pong` in its
+ *      own runtime (`loom-hq/apps/loom-relay/object.ts` property 2, `setWebSocketAutoResponse`, registered on
+ *      the object's state so it applies to the browser's socket too), and `PeerClient.message` counts ANY
+ *      message as inbound - so a pong from the relay is what keeps both ends alive, and neither end's patience
+ *      is a statement about the machine it is paired with.
+ */
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { newLeaseKey, signClientLease } from "../relay/lease_issue.ts";
+import { clientSocketUrl, leaseFacts, LoomClient } from "../relay/peer/client.ts";
+import { CLIENT_SOCKET_PATH, HEARTBEAT_MS, IDLE_TIMEOUT_MS } from "../relay/protocol.ts";
+import { countingBytes } from "./fixtures/relay_fakes.ts";
+import { ADMISSION, DeviceEnd, Pipe, SILENT } from "./fixtures/relay_peer_fakes.ts";
+
+/** The relay's own name, which is also where this client's page is served from. */
+const ORIGIN = "https://relay.test";
+
+/**
+ * THE CLIENT'S PATIENCE, AS `relay/peer/client.ts` CHOOSES IT, written here as a number rather than imported:
+ * the point of these tests is which number the FILE carries, and an import would follow a change to it instead
+ * of refusing one.
+ */
+const CLIENT_IDLE_MS = 75_000;
+
+/**
+ * ONE CLIENT, ITS PIPE, AND A CLOCK THE TEST MOVES. The device is the fixture's real far end, so the hello -
+ * and therefore "the link is ready" - is the protocol's own rather than this file's idea of it.
+ */
+async function clientRig(opts: { idleTimeoutMs?: number } = {}) {
+  const pipe = new Pipe();
+  const logs: string[] = [];
+  const phases: string[] = [];
+  let at = 0;
+  const lease = await signClientLease((await newLeaseKey()).jwk, {
+    account: "rig",
+    deviceId: ADMISSION.id,
+    exp: 3_600_000,
+  });
+  const client = new LoomClient({
+    lease,
+    origin: ORIGIN,
+    transport: pipe,
+    now: () => at,
+    log: (line) => logs.push(line),
+    onStatus: (status) => phases.push(status.phase),
+    ...(opts.idleTimeoutMs === undefined ? {} : { idleTimeoutMs: opts.idleTimeoutMs }),
+  });
+  const device = new DeviceEnd(pipe, SILENT, countingBytes());
+  return {
+    client,
+    device,
+    lease,
+    logs,
+    phases,
+    pipe,
+    /** Silence, one tick per second, exactly as the page's own timer drives it. */
+    quiet(ms: number) {
+      for (let done = 0; done < ms; done += 1000) {
+        at += 1000;
+        client.tick();
+      }
+    },
+  };
+}
+
+Deno.test("client: it dials the relay's own path, offers the lease, and reaches ready", async () => {
+  const r = await clientRig();
+  r.client.connect();
+  assertEquals(r.pipe.dials, [clientSocketUrl(ORIGIN)]);
+  assertEquals(r.pipe.dials[0], ORIGIN + CLIENT_SOCKET_PATH, "the relay's path names no device");
+  assertEquals(leaseFacts(r.lease)?.deviceId, ADMISSION.id, "the lease is the machine's own id");
+  assert(
+    r.pipe.protocols[0]?.includes(r.lease) === true,
+    "the lease itself is on the handshake: " + (r.pipe.protocols[0] ?? []).join(", "),
+  );
+  assertEquals(r.client.ready, false, "nothing is a link before the machine's hello");
+  r.pipe.open();
+  r.device.attach();
+  assertEquals(r.client.ready, true, "the hello made it one: " + r.logs.join(" | "));
+  assertEquals(r.client.status().phase, "ready");
+});
+
+Deno.test("client: the phone's link gives up on the relay at ITS OWN 75s, not at the wire's 90s", async () => {
+  const r = await clientRig();
+  r.client.connect();
+  r.pipe.open();
+  r.device.attach();
+  // A HEALTHY LINK WITH NOTHING ON IT still hears from the relay: the pongs its own pings come back as. This
+  // run has none of those - the pipe is silent from here - which is exactly what the timeout is for.
+  r.quiet(CLIENT_IDLE_MS - 1000);
+  assertEquals(
+    r.client.ready,
+    true,
+    "74 seconds of silence is still a link: " + r.logs.join(" | "),
+  );
+  r.quiet(1000);
+  assertEquals(r.client.ready, false, "the 75th is not: " + r.logs.join(" | "));
+  assert(
+    r.logs.some((line) => line.includes("no traffic for " + CLIENT_IDLE_MS + "ms")),
+    "the line names the number it used: " + r.logs.join(" | "),
+  );
+  assertStringIncludes(r.client.status().why ?? "", "quiet", "and the page is told, in words");
+  assert(r.phases.includes("waiting"), "the status stream moved off ready: " + r.phases.join(", "));
+  // AND IT IS NOT THE WIRE'S NUMBER. `IDLE_TIMEOUT_MS` is what the machine's own dial-out runs on, and this is
+  // the assertion that fails when someone aligns the two - which is a decision, and now a visible one.
+  assertEquals(IDLE_TIMEOUT_MS, 90_000, "the wire's own idle timeout");
+  assertEquals(
+    HEARTBEAT_MS,
+    30_000,
+    "and the wire's heartbeat, which the client does NOT override",
+  );
+  assert(
+    IDLE_TIMEOUT_MS > CLIENT_IDLE_MS,
+    "the client is the impatient end: " + CLIENT_IDLE_MS + " < " + IDLE_TIMEOUT_MS,
+  );
+});
+
+Deno.test("client: the number belongs to the END, so the wire's own 90s survives the 75th second", async () => {
+  // THE SAME LINK WITH THE MACHINE'S NUMBER HANDED TO IT. Nothing else changes, which is what makes the two
+  // numbers a choice at the seam rather than a property of the protocol: this page is more patient when it is
+  // told to be, and the test above is the only thing that says which of the two the page actually gets.
+  const r = await clientRig({ idleTimeoutMs: IDLE_TIMEOUT_MS });
+  r.client.connect();
+  r.pipe.open();
+  r.device.attach();
+  r.quiet(CLIENT_IDLE_MS);
+  assertEquals(r.client.ready, true, "75 seconds is nothing at 90: " + r.logs.join(" | "));
+  r.quiet(IDLE_TIMEOUT_MS - CLIENT_IDLE_MS);
+  assertEquals(r.client.ready, false, "and the 90th second is the one it gives up on");
+  assert(
+    r.logs.some((line) => line.includes("no traffic for " + IDLE_TIMEOUT_MS + "ms")),
+    "with the number it was given: " + r.logs.join(" | "),
+  );
+});
+
+Deno.test("client: it is the RELAY's pong that keeps the phone alive, not anything the machine sends", async () => {
+  // THE FACT THE WHOLE FINDING TURNS ON. A pong is produced by the EDGE's own runtime, not by the machine -
+  // and the machine says nothing at all after its hello in this test, for three minutes. The link stays up,
+  // because liveness is concluded from the relay's traffic; so the client's shorter patience is not a shorter
+  // patience WITH THE MACHINE, and the two ends' numbers are not two opinions about the same thing.
+  const r = await clientRig();
+  r.client.connect();
+  r.pipe.open();
+  r.device.attach();
+  for (let round = 0; round < 6; round++) {
+    r.quiet(HEARTBEAT_MS);
+    r.pipe.deliver("pong");
+  }
+  assertEquals(r.client.ready, true, "180 seconds with the machine silent: " + r.logs.join(" | "));
+  assertEquals(
+    r.pipe.dials.length,
+    1,
+    "and not one redial in it: " + r.logs.join(" | "),
+  );
+});

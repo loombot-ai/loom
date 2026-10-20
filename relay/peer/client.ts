@@ -115,6 +115,28 @@ export class LoomClient {
       log: (line) => this.write(line),
       now: opts.now,
       random: opts.random,
+      // THE CLIENT'S OWN PATIENCE, AND IT IS SHORTER THAN THE WIRE'S ON PURPOSE (finding 9 of card
+      // t20261020-191350-4a16, pinned by `tests/relay_peer_client_test.ts` - the first test under this file in
+      // this repository).
+      //
+      // `relay/protocol.ts` `IDLE_TIMEOUT_MS` is 90_000, three heartbeat intervals of silence, and that is
+      // the DAEMON's patience: the end whose link carries every browser attached to the device, so the relay
+      // hangs all of those pages up when it goes (`DEVICE_GONE_CLOSE`, `loom-hq/apps/loom-relay/object.ts`).
+      // THIS end is ONE page: its false conclusion costs one redial, and its state is DRAWN - `onStatus` is
+      // what the page announces from - so the seconds before it gives up are seconds a person spends looking
+      // at a page that is silently not working.
+      //
+      // WHAT THE SHORTER TIMEOUT DOES NOT MEAN: anything about the machine. The edge answers a `ping` with
+      // `pong` in its own runtime (`object.ts` property 2), and any message counts as inbound, so this
+      // timeout is concluded from THE RELAY's silence - the same fact the machine's dial-out concludes from.
+      // The heartbeat stays the wire's 30_000: no end pings faster to make itself look alive.
+      //
+      // WHY 75_000, AND WHY THAT EXACT NUMBER IS NOT A DECISION ANYTHING RECORDS: the value arrived with this
+      // file on 2026-10-17 and no comment, test or commit message said why. It is 2.5 heartbeat intervals, so
+      // it stops waiting after two missed heartbeats and 15 seconds before the wire's own three-interval
+      // point - and it is on NO grid: the grid points are `HEARTBEAT_MS * 2` (60_000) and the wire's 90_000.
+      // What the paragraph above settles is which END should be the impatient one; moving the figure to a grid
+      // point is a decision of its own, and the test named above is where it becomes visible.
       heartbeatMs: opts.heartbeatMs ?? 30_000,
       idleTimeoutMs: opts.idleTimeoutMs ?? 75_000,
     });
