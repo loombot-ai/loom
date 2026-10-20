@@ -174,21 +174,35 @@ prevent. It now says what is true - the strip is redrawn by `refreshTabs` when l
 `{"event":"apps"}` on the socket the page already holds - and points at the long note further down for
 the cost of the clock and for the three guards the redraw still sits behind.
 
-*** THIS ROW'S CENSUS WAS RIGHT ABOUT ITS THREE FILES AND WRONG AS A TOTAL. *** 47 lines is what
-`grep -rni poll` finds in `conversation.js` (18), `panel.js` (27) and `home.js` (2). The same clock is
-named as present on 9 more lines in SIX more files under `client/` - `AGENT.md` 54 and 56 (the entry an
-agent reads first), `README.md:47`, `boot.js:11`, `device.js` 4, 12, 13, `platform.js:39`,
-`platform.relay.js:225` - on 20 lines under `loomd/` (`routes.ts` 1796, 2369, 2392, 2400, 2403;
-`page_boot.ts` 39, 42, 81; `home_page.ts:50`; `settings_page.ts` 53, 94; `registry.ts` 717, 1047, 1049;
-`registered.ts` 109, 382; `auth.ts:736`; `AGENT.md` 60, 218), and on 21 in `tests/loomd_panel_test.ts`,
-plus one agent-facing line in `loom/file-viewer/SKILL.md:126` ("the strip polls every 3s"). ALL OF THEM
-ARE FIXED IN THIS PASS, except the sites whose only job is the history: `client/pages/settings.js` (the
-poll there was DELETED rather than converted - true), the two long "THE 3-SECOND POLL IS GONE" notes
-(`conversation.js:607-635`, `home.js:88-98`), `tests/loomd_panel_test.ts` 1027-1033 and 1133 (which say
-the poll was deleted and that re-adding it reds a test), and `loomd/app_channel.ts:84`,
-`loomd/routes.ts` 890 and 930, which name HISTORICAL things (the "panel-polling-a-401" defect and what
-the apps nudge replaced). 96 lines in all, one word each.
+*** THE CENSUS IN THIS ROW WAS RIGHT ABOUT ITS THREE FILES AND WRONG AS A TOTAL. *** 47 lines is what
+`grep -rni poll` finds in the three files it names (`conversation.js` 18, `panel.js` 27, `home.js` 2) and
+the same clock is named in NINE more files - and the count in the row-4 commit message, 96, was an
+estimate whose parts do not sum to it. COUNTED, before and after this pass, per file, with
+`git show 3010382:<file> | grep -ic poll` and `grep -ic poll <file>`:
 
+    client/conversation.js     18 ->  6      loomd/routes.ts             16 -> 10
+    client/panel.js            27 ->  3      loomd/AGENT.md               5 ->  3
+    client/pages/home.js        2 ->  1      loomd/page_boot.ts           3 ->  0
+    client/AGENT.md             2 ->  0      loomd/home_page.ts           1 ->  0
+    client/README.md            1 ->  0      loomd/settings_page.ts       2 ->  0
+    client/boot.js              1 ->  0      loomd/registry.ts            3 ->  0
+    client/device.js            3 ->  0      loomd/registered.ts          2 ->  0
+    client/platform.js          1 ->  0      loomd/auth.ts                2 ->  0
+    client/platform.relay.js    1 ->  0      loomd/app_channel.ts         1 ->  0
+    loom/library/file-viewer/SKILL.md  1 ->  0
+    tests/loomd_panel_test.ts        36 ->  3
+
+**WHAT IS LEFT, LINE BY LINE, IS THE HISTORY OR A DIFFERENT MECHANISM.** `client/`: the two long notes
+("THE 3-SECOND POLL IS GONE FROM THIS PAGE" and the home page's twin) with the cost measurements they
+carry - which is the whole point of this row, the notes stay - plus `panel.js`'s setter doc saying that no
+page here starts a timer any more, and the 2026-10-06 note that says WHEN the poll was what met the 401.
+`loomd/`: `routes.ts` and `AGENT.md` still name the 250 ms push-loop timer and loomd's own log line about
+the polling secret, `routes.ts:890` and `:930` say what the apps nudge replaced, and the device-token flow
+(`loomd/account.ts`, 9 lines, never touched) is a poll that is still alive and meant to be.
+`tests/loomd_panel_test.ts`: three lines whose whole job is that the poll is deleted and that re-adding it
+reds a test. `client/pages/settings.js` (4 lines) is the page whose poll was DELETED rather than converted
+on 2026-10-20, left as the record of that. `loomd/app_channel.ts:84` named a defect and the name moved one
+word with it.
 **WHAT IS LOST** nothing on screen and nothing anywhere else: what went is a name for a mechanism that
 does not exist. **WHAT STAYS, IN THE GUARDS' OWN WORDS**: the reveal high-water reset (`:170`) and the
 phone fold (`:303`) are still about "a redraw that says an app has gone" - they lost the clock's name and
@@ -209,7 +223,7 @@ clock, and the nudges are what redraw it", asserting `page.clock() === null`). W
 other half: `tests/web_conversation_test.ts` (18 passed), `tests/loomd_panel_test.ts` (30 passed),
 `tests/loomd_routes_test.ts` - all green, which is what "nothing on screen moved" means.
 
-**PRICE** 0 lines of code, 96 lines of prose, risk 0.
+**PRICE** 0 lines of code. 136 insertions and 124 deletions across 20 files (`git show --numstat 8f32ab1`, this document excluded), every one of them a word or a clause, risk 0.
 
 ### 5. `ChannelInit.title`: a field no caller passes
 
@@ -482,8 +496,11 @@ as a claim about the tree.
   call site are in `client/conversation.js` - and this pass changed them (the `why` argument is gone), so
   BOTH rows move the bundle. Checked by reading the chain, not by assuming it.
 - **Finding 4's own census** ("the word appears on 47 lines across three files") is true of those three
-  files and false as a total: it is on 96 lines, and `client/AGENT.md` - the entry written FOR agents - is
-  one of the files the grep never looked at. Said in full in finding 4.
+- **Finding 4's own census** ("the word appears on 47 lines across three files") is true of those three
+  files and false as a total, and the number that replaced it in the first draft of the row - 96 - was an
+  estimate whose parts did not sum to it. The entry now carries the per-file counts, before and after,
+  with the command that produces them, and `client/AGENT.md` - the entry written FOR agents - was one of
+  the files the original grep never looked at. Said in full in finding 4.
 - **One heading was written twice** ("The one change the card allows, and why nothing here took it").
   Collapsed to one; nothing else in the document repeated.
 
@@ -522,7 +539,7 @@ Load average when that run started: **78.79 59.82 31.08** (12:40, up 54 days).
 *** THE ONE FAILURE WAS A BUILD, AND IT WAS THE RIGHT TEST TO FAIL: `tests/loomd_page_assets_test.ts`
 ("the committed artifact is the bytes the sources make") - `loomd/page_assets.json` had to be rebuilt with
 `deno run -A tools/page_build.ts`, which moved 4 lines (the session page's dev and release hash+text). AND
-IT WAS OWED BY ROW 7, NOT BY ROW 4: the 96 COMMENT lines this pass changed under `client/` moved NOTHING in
+IT WAS OWED BY ROW 7, NOT BY ROW 4: the 73 lines this pass changed under `client/` moved NOTHING in
 the artifact - both bundles are minified, so a comment is already gone and the hashes are content hashes -
 while `sayLeaving`'s changed body moved the session bundle. Measured by rebuilding and reading the diff. ***
 
