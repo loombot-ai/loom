@@ -68,11 +68,18 @@ export type CredentialVerdict =
  * REGISTER CALL STILL FAILS, naming both limits and the actual total, because half an app is exactly the
  * live-looking page with nothing behind it that ruling 1 exists to prevent.
  *
- * **THE DURABLE ANSWER IS `tracking:app-assets-on-demand`** — loomd asking the app for a file the first time a
- * browser wants it, over the player socket, with a bounded cache and a manifest of sizes and hashes. That keeps
- * BOTH of ruling 1's properties (page and server cannot drift; loomd's file-serving surface stays shut, because
- * the APP reads its own directory) and removes the memory and POST costs above. Raising this number again is not
- * the plan; the manifest is.
+ * **AND THE DURABLE ANSWER IS NOT THIS NUMBER: IT IS THE CHANNEL AN APP ALREADY HAS.** A registration is for
+ * THE PAGE'S CODE, which is small — the two library examples are 7.7 KB and 10.9 KB — and code is what has a
+ * contract worth freezing: the bytes a browser loads are the artifact whose server is running, so the page and
+ * the server cannot drift. DATA HAS NO SUCH CONTRACT (a word list edited by hand is normal), so data belongs in
+ * the app's own directory, where the page asks for it over the player socket and the app reads and answers —
+ * which is what `file-viewer` does with a file's bytes today. THAT NEEDS NO PORT, NO CACHE, NO MANIFEST, AND NO
+ * CHANGE HERE.
+ *
+ * (The manifest design this comment used to name — `tracking:app-assets-on-demand`, loomd pulling files through
+ * with a bounded cache and a hash manifest — STOPPED BEING THE PLAN once the channel turned out to be enough: it
+ * adds a cache, a manifest and a fetch path to buy a property the channel already has. Xiaohu, 2026-10-20: the
+ * wish is 简化不是复杂化.)
  */
 export const MAX_APP_FILES = 256;
 export const MAX_APP_BYTES = 16 * 1024 * 1024;
@@ -341,8 +348,10 @@ export class RegisteredApps {
           " bytes. The limit is " + MAX_APP_FILES + " files and " + MAX_APP_BYTES +
           " bytes (" + MAX_APP_BYTES / (1024 * 1024) +
           " MiB) per registration, and NOTHING was registered — half an app is a page with " +
-          "nothing behind it. A genuinely large or binary app wants the app-assets-on-demand manifest " +
-          "`tracking:app-assets-on-demand` (a manifest loomd pulls through), not a bigger number here.",
+          "nothing behind it. IF THE FILES THAT FILLED THIS ARE DATA, THEY ARE IN THE WRONG PLACE: leave them " +
+          "in the app's own directory and let the page ask for them over the channel — that is what `file-viewer` " +
+          "does with a file's bytes today, and it needs no port, no cache and no change here. Raising this " +
+          "number is not the fix and is not the plan.",
       );
     }
     if (files.size === 0) {

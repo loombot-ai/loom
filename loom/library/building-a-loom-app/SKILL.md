@@ -42,6 +42,15 @@ Registration hands over that folder MINUS anything a browser cannot use: dotfile
 is the channel's code, not the page's) and `node_modules`. `index.html` is required, because it is the
 file the page loads. Up to 256 files and 16 MiB; past that the start FAILS, naming the limit.
 
+**THAT FOLDER IS THE PAGE'S CODE — AND THE FILES IN IT ARE TOO.** A registration is posted once and held in
+memory for the app's life, which makes it the wrong place for anything large or perishable: the two library
+examples are 7.7 KB and 10.9 KB, and the app that hit this limit hit it with 107 JSON WORD FILES, which is data
+rather than code. *** DATA BELONGS IN THE APP'S OWN DIRECTORY, BEHIND THE CHANNEL: *** the page asks (an event)
+and the server reads and answers, which is how `file-viewer` hands its page a file's bytes today. An app has no
+HTTP surface of its own for a page to `fetch` from, so a page that wants data asks for it — and what HAS been
+measured over the channel is a file up to 2 MiB. Nothing larger has ever been sent, so nothing larger should be
+assumed.
+
 **What you do NOT need, and could not get:** loomd's port, the workspace id, a credential file, a URL. The
 registration answers with the page URL, the socket and a credential minted for it, and the server uses
 them itself. An app also lives exactly as long as its server: `stopWorker` and the tab goes.
