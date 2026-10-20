@@ -530,7 +530,8 @@ function seeOther(location: string): Response {
 export const CLIENT_WS = "/client/ws";
 
 /**
- * THE WORDS THIS SOCKET SAYS, and the whole vocabulary is these two.
+ * THE WORDS THESE SOCKETS SAY: two of them on every page socket, and a third only on a CONVERSATION socket,
+ * which is the one that is on a session at all (2026-10-19, card t20261019-213042-a6d0).
  *
  * AN EVENT CARRIES NOTHING BUT ITS NAME, which is 1.6's constraint made mechanical: every event's consequence
  * must be readable from a full snapshot, so an event may only be a NUDGE — "something changed, look" — and
@@ -546,6 +547,18 @@ export const CLIENT_WS = "/client/ws";
 export const CLIENT_EVENT_SESSIONS = "sessions";
 /** The config changed — `GET /apis/provider` is the snapshot that answers it. */
 export const CLIENT_EVENT_PROVIDER = "provider";
+/**
+ * ONE SESSION'S APP STRIP MOVED: an app registered under it, was re-registered, or a window on one opened or
+ * closed. The snapshot is `GET /a/<id>/apps` (`client/conversation.js` `refreshTabs`).
+ *
+ * THE THIRD WORD, AND THE ONLY ONE NOT SAID ON EVERY PAGE SOCKET: a strip belongs to ONE session, so this is
+ * spoken on a CONVERSATION socket alone (`pushClients` above, 2026-10-19, card t20261019-213042-a6d0).
+ *
+ * THE "DELETE IT AND SEE" TEST APPLIED RATHER THAN ASSUMED, which is the rule the two above are stated with:
+ * a page that never heard this one would be LATE — its strip moves at the next open or reload — and not
+ * WRONG, because the word carries no fact and only points at the snapshot beside it.
+ */
+export const CLIENT_EVENT_APPS = "apps";
 
 export function serveRegistry(
   registry: Registry,
@@ -826,30 +839,101 @@ export function serveRegistry(
   const sent = new Map<WebSocket, string>();
 
   /**
-   * THE CLIENT'S SOCKETS, and the same "a check and not a send" rule as the panel's loop above: what is
-   * pushed is the CHANGE, and an event is only ever a nudge (`CLIENT_EVENT_SESSIONS` and its comment).
+   * THE APP STRIP AS THE PAGE DRAWS IT, AND IT HAS TWO READERS (2026-10-19, card t20261019-213042-a6d0):
+   * `GET /a/<id>/apps` below, which is the snapshot, and the per-page check in `pushClients`, which is what
+   * keeps a strip up to date WITHOUT the page asking for it.
+   *
+   * ONE FUNCTION RATHER THAN TWO SPELLINGS, and that is the whole reason it moved out of the route: the bytes
+   * a nudge compares have to be the bytes the route answers, or a strip can be told to look when nothing
+   * moved and stay silent when something did.
+   *
+   * THE REGISTRATIONS, and there is no second source. This was a UNION with the directories under `.loom/apps`
+   * for one day (`tracking:apps-register-themselves`); with the scan gone an app need not be a directory and a
+   * directory is not an app. Entries carry `id` because a sub-agent's app is served under `<name>@<agent>`:
+   * the NAME is what a human reads and the ID is what the URL uses.
+   *
+   * `registered: true` stays on every entry although nothing can be false any more: the panel reads it
+   * (`web.ts`), a page a human has open outlives this deploy, and a field that vanishes is a strip that
+   * renders nothing. It is the one word that says where these bytes came from.
+   *
+   * `player` and `viewers` come from the LIVE channel sets (`app_channel.ts` `appPresence`) and not from the
+   * registration, which is why this projection can move with no registration moving at all: somebody opened
+   * or closed a window on an app.
+   */
+  const appEntries = (id: string): Record<string, unknown>[] =>
+    registry.registered.list(id).map((r) => ({
+      name: r.name,
+      id: r.id,
+      // THE LABEL, when the app set one: display only, and absent rather than null when it did not, so the
+      // page's fallback to the name is one `||`.
+      title: r.title,
+      agent: r.agent,
+      // The VERSION is how a page knows a re-registration from a reconnect, and how the panel knows to reload
+      // the frame it is already showing (ruling 3).
+      version: r.version,
+      // THE REVEAL SERIAL, beside the version because the page needs BOTH and they answer different
+      // questions: the version says the bytes moved, this says the human asked to be shown. A page acts on
+      // this one going UP while it was watching (`web.ts`, `drawTabs`), never on its value.
+      reveal: r.reveal,
+      registered: true,
+      ...appPresence(`${id}/${r.id}`),
+      // NOT SORTED: list() is registration order, which is the strip's order (registered.ts).
+    }));
+
+  /**
+   * THE PAGE'S SOCKETS, and the same "a check and not a send" rule as the panel's loop above: what is pushed
+   * is the CHANGE, and an event is only ever a nudge (`CLIENT_EVENT_SESSIONS` and its comment).
    *
    * ONE PROJECTION, COMPARED PER SOCKET, for the reason `sent` gives: two clients connect at different
    * moments, and a shared "last sent" would let the later one miss a change it never received.
+   *
+   * **TWO KINDS OF SOCKET ARE IN HERE, AND BOTH OF THEM ARE A PAGE** (2026-10-19, card t20261019-213042-a6d0).
+   * A `CLIENT_WS` socket is the RELAY CLIENT's own; a CONVERSATION socket (`/a/<id>/ws`) is a session page's,
+   * and it is the socket that page ALREADY HOLDS — so giving it these nudges is what let the session page stop
+   * polling, with no second socket and no new admission. The one difference between the two is `apps`: a
+   * conversation socket is ON one session and can be nudged when that session's strip moves, while a socket
+   * with no session has no strip at all — and there `apps` is ABSENT rather than empty, because an absent
+   * field cannot be compared against a non-empty one to announce a change that never happened.
    */
   const clients = new Set<WebSocket>();
-  const clientSent = new Map<WebSocket, { sessions: string; model: string }>();
-  const clientProjection = () => ({
+  const clientSent = new Map<WebSocket, { sessions: string; model: string; apps?: string }>();
+  const clientProjection = (id: string | null) => ({
     sessions: JSON.stringify(registry.list()),
     model: JSON.stringify(provider.state()),
+    ...(id === null ? {} : { apps: JSON.stringify(appEntries(id)) }),
   });
   const pushClients = () => {
     // A MACHINE NOBODY IS HOLDING A SOCKET TO COMPUTES NOTHING, and that line is the cost argument: this runs
     // on the same 250ms tick as the panel's push, and `registry.list()` reads the disk.
     if (clients.size === 0) return;
-    const now = clientProjection();
+    // THE HALVES EVERY SOCKET SHARES ARE BUILT ONCE PER TICK, and a strip is built once per SESSION: several
+    // tabs on one conversation are one strip, and the tick is the machine's own work rather than the relay's.
+    const sessions = JSON.stringify(registry.list());
+    const model = JSON.stringify(provider.state());
+    const strips = new Map<string, string>();
     for (const socket of clients) {
       if (socket.readyState !== WebSocket.OPEN) continue;
+      const id = sockets.get(socket) ?? null;
+      let apps: string | undefined;
+      if (id !== null) {
+        apps = strips.get(id);
+        if (apps === undefined) {
+          apps = JSON.stringify(appEntries(id));
+          strips.set(id, apps);
+        }
+      }
+      const now = { sessions, model, ...(id === null ? {} : { apps }) };
       const was = clientSent.get(socket) ?? now;
       if (was.sessions !== now.sessions) {
         socket.send(JSON.stringify({ event: CLIENT_EVENT_SESSIONS }));
       }
       if (was.model !== now.model) socket.send(JSON.stringify({ event: CLIENT_EVENT_PROVIDER }));
+      // AN OLD PAGE NEVER HEARS THIS ONE AND DOES NOT NEED TO: `apps` is what the poll asked for before the
+      // nudges existed, every page still takes that snapshot as it loads, and a frame a page does not know is
+      // a frame it ignores (`client/conversation.js` `onFrame`).
+      if (now.apps !== undefined && was.apps !== now.apps) {
+        socket.send(JSON.stringify({ event: CLIENT_EVENT_APPS }));
+      }
       clientSent.set(socket, now);
     }
   };
@@ -1461,7 +1545,7 @@ export function serveRegistry(
         // THE STATE IT IS ABOUT TO READ ITSELF, recorded as already sent: the client takes its own snapshot
         // when its socket opens, so the first thing it hears is a CHANGE and never an echo of the state it
         // just fetched.
-        clientSent.set(socket, clientProjection());
+        clientSent.set(socket, clientProjection(null));
       };
       socket.onclose = () => {
         clients.delete(socket);
@@ -1786,33 +1870,10 @@ export function serveRegistry(
       if (!hasSession(id)) {
         return Response.json({ ok: false, reason: `no such session: ${id}` }, { status: 404 });
       }
-      // THE REGISTRATIONS, and there is no second source. This was a UNION with the directories under
-      // `.loom/apps` for one day (`tracking:apps-register-themselves`); with the scan gone an app need not
-      // be a directory and a directory is not an app. Entries carry `id` because a sub-agent's app is
-      // served under `<name>@<agent>`: the NAME is what a human reads and the ID is what the URL uses.
-      //
-      // `registered: true` stays on every entry although nothing can be false any more: the panel reads it
-      // (`web.ts`), a page a human has open outlives this deploy, and a field that vanishes is a strip
-      // that renders nothing. It is the one word that says where these bytes came from.
-      const entries: Record<string, unknown>[] = registry.registered.list(id).map((r) => ({
-        name: r.name,
-        id: r.id,
-        // THE LABEL, when the app set one: display only, and absent rather than null when it did not, so
-        // the page's fallback to the name is one `||`.
-        title: r.title,
-        agent: r.agent,
-        // The VERSION is how a page knows a re-registration from a reconnect, and how the panel knows to
-        // reload the frame it is already showing (ruling 3).
-        version: r.version,
-        // THE REVEAL SERIAL, beside the version because the page needs BOTH and they answer different
-        // questions: the version says the bytes moved, this says the human asked to be shown. A page acts
-        // on this one going UP while it was watching (`web.ts`, `drawTabs`), never on its value.
-        reveal: r.reveal,
-        registered: true,
-        ...appPresence(`${id}/${r.id}`),
-        // NOT SORTED: list() is registration order, which is the strip's order (registered.ts).
-      }));
-      return Response.json({ ok: true, apps: entries });
+      // THE SNAPSHOT ITS OWN NUDGE POINTS AT, built by `appEntries` above rather than here: the nudge
+      // compares the bytes this route answers, and one expression with two readers is what keeps a strip from
+      // being told to look when nothing moved (2026-10-19, card t20261019-213042-a6d0).
+      return Response.json({ ok: true, apps: appEntries(id) });
     }
     // A GENERATED APP, per session: /a/<id>/app/<name> and its files, out of the registration this session
     // holds (`registered.ts`) and out of nothing else. The id is in the URL because two directories may
@@ -2167,13 +2228,23 @@ export function serveRegistry(
       const { socket, response } = Deno.upgradeWebSocket(req);
       socket.onopen = () => {
         sockets.set(socket, id);
+        // **AND IT IS A PAGE, SO IT IS NUDGED LIKE ONE** (2026-10-19, card t20261019-213042-a6d0). This is the
+        // ONLY socket a session page holds, so putting it in the page set is the whole of what let that page
+        // stop polling: no second socket, no new path, no new admission. Its projection starts at the state
+        // the page's own snapshot starts from — taken as the socket opens, so the first thing it hears is a
+        // CHANGE and never an echo of what it has just read.
+        clients.add(socket);
+        clientSent.set(socket, clientProjection(id));
         push();
       };
       socket.onclose = () => {
         sockets.delete(socket);
         // Dropped together: a WebSocket object is never reused, but leaving its last frame behind would
-        // grow `sent` for the lifetime of the process, one entry per tab anyone ever opened.
+        // grow `sent` for the lifetime of the process, one entry per tab anyone ever opened. The page-set
+        // pair goes the same way and for the same reason.
         sent.delete(socket);
+        clients.delete(socket);
+        clientSent.delete(socket);
       };
       socket.onmessage = async (ev) => {
         try {
