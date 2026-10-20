@@ -107,13 +107,60 @@ Deno.test("credential: the ticket is read from the link and NEVER kept", async (
   assert(claimed.ok, "the exchange was refused");
   assertEquals(claimed.credential.lease, CREDENTIAL.lease);
   assertEquals(fetcher1.seen[0].url, ACCOUNT + "/client/ticket");
-  assertEquals(fetcher1.seen[0].body, { ticket: "SECRET-TICKET" });
+  // AND THE BODY CARRIES AN EMPTY `clientId`, WHICH IS A CLAIM AND NOT AN OMISSION: this tab held no credential
+  // for that machine, so it has nothing to replace - and saying so is the whole wire (Xiaohu's option 2,
+  // 2026-10-20, card t20261020-071636-ed90).
+  assertEquals(fetcher1.seen[0].body, { ticket: "SECRET-TICKET", clientId: "" });
   writeCredential(kept, claimed.credential);
   // WHAT IS IN THE STORE IS THE CREDENTIAL AND NOT THE TICKET: the ticket is a live secret for a few minutes
   // and it is spent, so keeping it would be keeping something with no use and one risk.
   const text = kept.map.get(CREDENTIAL_KEY) ?? "";
   assert(!text.includes("SECRET-TICKET"), "the ticket was kept: " + text);
   assertEquals(readCredential(kept), claimed.credential);
+});
+
+/**
+ * THE OTHER HALF OF THE WIRE, AND THE WHOLE OF XIAOHU'S OPTION 2 (2026-10-20, card t20261020-071636-ed90): a
+ * tab that already holds a credential FOR THIS MACHINE sends its `clientId` along with the ticket, so the
+ * account revokes that row as it issues the new one and ONE TAB HOLDS ONE SLOT however many times its Connect
+ * is pressed. What finds that credential is the page's own read of `sessionStorage` before it claims
+ * (`client/platform.relay.js` `claim`); what this pins is that the id it hands over is the id that goes on the
+ * wire, and that a caller with nothing to hand over still says so rather than staying silent.
+ */
+Deno.test("credential: the exchange NAMES the credential it replaces, and says so when it has none", async () => {
+  const answers = [{
+    status: 200,
+    body: {
+      lease: CREDENTIAL.lease,
+      deviceId: DEVICE,
+      clientId: "cl_ffffffffffffffff",
+      exp: CREDENTIAL.exp,
+    },
+  }];
+  // A CREDENTIAL NAMED IS SENT AS ITSELF.
+  const named = fetcher(answers);
+  await claimTicket({
+    ticket: "SECRET-TICKET",
+    deviceId: DEVICE,
+    clientId: CREDENTIAL.clientId,
+    accountOrigin: ACCOUNT,
+    fetch: named.call,
+  });
+  assertEquals(named.seen[0].body, {
+    ticket: "SECRET-TICKET",
+    clientId: CREDENTIAL.clientId,
+  });
+  // AND A CALLER THAT NAMES NONE - the argument left out entirely - STILL SENDS THE FIELD, as "". A first
+  // Connect is an empty string and not a missing key, which is what the account's `field(body, "clientId")`
+  // reads as "nothing to replace".
+  const none = fetcher(answers);
+  await claimTicket({
+    ticket: "SECRET-TICKET",
+    deviceId: DEVICE,
+    accountOrigin: ACCOUNT,
+    fetch: none.call,
+  });
+  assertEquals(none.seen[0].body, { ticket: "SECRET-TICKET", clientId: "" });
 });
 
 Deno.test("credential: junk in the store is null, and a browser that will not write says so", () => {

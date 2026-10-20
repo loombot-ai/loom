@@ -296,6 +296,13 @@ function credentialFrom(body: Answer, deviceIdFallback: string): Credential | nu
 export async function claimTicket(opts: {
   readonly ticket: string;
   readonly deviceId: string | null;
+  /**
+   * THE CREDENTIAL THIS EXCHANGE REPLACES, if this tab already held one for that machine - and it is the
+   * whole of Xiaohu's option 2 (card t20261020-071636-ed90). The account revokes it as it issues the new
+   * one, so ONE TAB HOLDS ONE SLOT however many times its Connect is pressed. Sent as "" when this tab has
+   * none, which is the first Connect and needs no replacement.
+   */
+  readonly clientId?: string | null;
   readonly accountOrigin: string;
   readonly fetch: typeof fetch;
 }): Promise<Claimed> {
@@ -305,7 +312,7 @@ export async function claimTicket(opts: {
     answer = await opts.fetch(origin + "/client/ticket", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ticket: opts.ticket }),
+      body: JSON.stringify({ ticket: opts.ticket, clientId: opts.clientId ?? "" }),
     });
   } catch (err) {
     return {
