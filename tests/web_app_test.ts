@@ -313,142 +313,6 @@ Deno.test("web: a fold that hides nothing, and a reader who was up, are both lef
 });
 
 /**
- * **A PAGE WRITTEN OVER ANOTHER KEEPS THE READER'S PLACE; A PAGE THE BROWSER LOADED DOES NOT** (2026-10-10,
- * the 2026-10-09 phone report one load later). The place is kept OUTSIDE the document (sessionStorage,
- * keyed by the page's own name, client/panel.js) because a page written over another IS a new document: no
- * scroll position, and a fresh document believes it is at the live edge.
- *
- * BUT A NEW DOCUMENT IS NOT ALWAYS THE SAME READER. The note reads the same whether the BROWSER loaded the
- * page again (a refresh -- the reader is arriving, and the newest message is what they came back for) or the
- * RELAY SHELL wrote it over the page already on screen (the reader never left, and taking them to the end is
- * the yank this note exists to prevent). Only the shell can say which, and it says it as the ordinal of that
- * write in its own life: the shell's `relay/peer/main.ts` wrote `document.body.dataset.relayWrites`, and that
- * shell was deleted on 2026-10-19 (card t20261019-072258-74fb) - `client/panel.js` still READS the mark, so
- * the rig below still sets it. A refresh resets it to 1. The rig's body carries that mark here because that is where the shell puts it: after document.write,
- * before the deferred module script runs.
- *
- * SIX THINGS ARE PINNED, and each was a real failure in real headless Chrome first:
- *   - THE OFFSET IS READ BACK. A note of "up:3000" is a reader at 3000; until this change every offset read
- *     back as 0, because the note is WRITTEN "up:" + y and its reader sliced TWO characters, leaving the
- *     colon on the front of the number: parseInt(":3000") is NaN, and `|| 0` made that 0. So the "up" worked
- *     (atBottom went false) and the offset never did -- which is the whole report: a page whose note began
- *     with "up" landed at the TOP of its conversation, on every reload, whatever the offset had been.
- *     Mutant: `said.slice(2)` back.
- *   - A WRITTEN-OVER PAGE KEEPS THE READER (mutant: readerWrittenOver() returning true unconditionally --
- *     the refresh case below then stops going to the live edge).
- *   - A REFRESHED PAGE GOES TO THE LIVE EDGE whatever the note says (mutant: honoring the note at load,
- *     which is what shipped). A refresh of a RELAYED page is the same case: the shell reloaded with it, so
- *     the page it writes is write ONE of that shell's life.
- *   - A SCROLL EVENT IN A DOCUMENT THAT HAS DRAWN NOTHING IS NOT THE READER'S. A written document fires one
- *     of its own before the first frame -- measured: body.scrollHeight 154px against an 844px viewport, #log
- *     with no children, y=0 -- and reading it as the reader overwrote the note with where the layout was.
- *     Mutant: dropping the guard in readerRemember (the note becomes "edge" here, and the next document has
- *     nothing to put its reader back to).
- *   - AND THE BROWSER'S OWN SCROLL EVENT CAN LAND AFTER THAT FIRST FRAME, which is the far side of the
- *     same race: read as the reader it pins atBottom to true off a layout `document.open()` has not laid
- *     out yet, and every later frame then scrolls a reader who is up to the live edge -- with the note for
- *     that reader written "edge" on the way past, because a document whose DOM HAS drawn is one
- *     readerRemember does not refuse either.
- *     Mutant: dropping the guard at the top of the scroll listener -- the note becomes "edge" and the
- *     message after it is a [0, 5000].
- */
-Deno.test("web: a page written over another keeps the reader's place, and a refresh goes to the live edge", async () => {
-  // THE BAR IS GONE: inside the panel, only the grip comes before the frame.
-  const panel = PAGE.slice(PAGE.indexOf('<div id="app"'), PAGE.indexOf('<iframe id="appframe"'));
-  assertEquals(
-    panel.replace(/<!--[\s\S]*?-->/g, "").replace(/\s+/g, ""),
-    '<divid="app"aria-label="apppanel"><divid="appgrip"></div>',
-    "no bar between the panel's top and its frame",
-  );
-  // THE MARKUP. The top row carries the list control and ONE app control; the apps and the two actions are in
-  // that control's menu, which sits at the END of the body so document order paints it over the app panel
-  // (no z-index anywhere on this page — tests/web_test.ts asserts the zero).
-  const top = PAGE.slice(PAGE.indexOf('<div id="top">'), PAGE.indexOf('<div id="log">'))
-    .replace(/<!--[\s\S]*?-->/g, "");
-  const atTop = (id: string) => top.indexOf('id="' + id + '"');
-  assert(
-    atTop("menu") >= 0 && atTop("menu") < atTop("appmenubtn"),
-    "the list control is at the left end",
-  );
-  assert(atTop("tabs") < 0 && atTop("appmenu") < 0, "the apps and their menu are NOT in the row");
-  assertStringIncludes(
-    top,
-    '<button id="appmenubtn" class="topbtn" type="button" aria-haspopup="true" aria-expanded="false"',
-    "a real button that says it owns a menu, and whether it is open",
-  );
-  // THE MENU, in this order: the apps, a rule, then the two things you can do to the one on screen.
-  const menu = PAGE.slice(PAGE.indexOf('<div id="appmenu"'), PAGE.indexOf('<script type="module">'))
-    .replace(/<!--[\s\S]*?-->/g, "");
-  const at = (id: string) => menu.indexOf('id="' + id + '"');
-  assert(at("tabs") >= 0, "the apps are in the menu");
-  assert(
-    at("tabs") < at("appmenusep") && at("appmenusep") < at("appclose") &&
-      at("appclose") < at("appopen"),
-    "apps, then a rule, then Hide, then Open in Tab",
-  );
-  // AND THE MENU IS AFTER THE APP PANEL, which is the whole reason it needs no z-index.
-  assert(
-    PAGE.indexOf('<div id="app"') < PAGE.indexOf('<div id="appmenu"'),
-    "the menu comes after #app, so it paints over it by document order",
-  );
-  assertStringIncludes(
-    menu,
-    '<a id="appopen" class="appitem" role="menuitem" target="_blank" rel="noopener" title="Open the app in a new browser tab"',
-    "a real link to a new browser tab, with no window.opener onto this page",
-  );
-  assertStringIncludes(menu, 'aria-label="Open the app in a new browser tab">Open in Tab</a>');
-  assertStringIncludes(
-    menu,
-    '<button id="appclose" class="appitem" type="button" role="menuitem" title="Hide the panel (the app keeps running)" aria-label="Hide the panel (the app keeps running)">Hide</button>',
-    "a real button, labelled for the mouse and a screen reader -- and labelled HIDE, because foldApp keeps the app running and connected",
-  );
-  // MUTANT: the old "Close the app" / multiplication-sign button back in web.ts. It never closed anything.
-  assert(!menu.includes("Close the app"), "the button does not claim to close the app");
-
-  const apps = [
-    { id: "example-ttt@player", name: "example-ttt", agent: "player", player: true, viewers: 0 },
-    { name: "viewer", player: true, viewers: 1 },
-  ];
-  const { nodes, body, nudge, focused } = runPage({ apps });
-  await new Promise((r) => setTimeout(r, 0));
-  const tabs = () => nodes.tabs.children;
-  const href = () => nodes.appopen.getAttribute("href");
-  const arrows = () => tabs().map((t) => t.children.filter((c) => c.className === "open").length);
-  assertEquals(href(), null, "nothing on screen: nowhere to go");
-  let cancelled = false;
-  nodes.appopen.onmousedown!({ preventDefault: () => void (cancelled = true) });
-  assert(cancelled, "a press on it does not move focus off the composer");
-  // ITS CLICK SHUTS THE MENU AND NOTHING ELSE. It exists so that coming back to this tab does not find the
-  // menu hanging open; what it must NOT do is cancel the navigation, so it never calls preventDefault -- the
-  // default (a new browser tab) is the whole point of the control.
-  let navCancelled = false;
-  nodes.appopen.onclick!({ preventDefault: () => void (navCancelled = true) });
-  assert(!navCancelled, "its click is the browser's: nothing cancels the new tab");
-
-  tabs()[0].onclick!({ preventDefault: () => {} });
-  assertEquals(
-    href(),
-    "/a/x/app/example-ttt%40player/",
-    "the app on screen, encoded, with its slash",
-  );
-  assertEquals(arrows(), [0, 0], "no tab carries an arrow");
-  tabs()[1].onclick!({ preventDefault: () => {} });
-  await new Promise((r) => setTimeout(r, 0));
-  assertEquals(href(), "/a/x/app/viewer/", "it follows a switch");
-  await nudge();
-  assertEquals(href(), "/a/x/app/viewer/", "and survives the redraw");
-  assertEquals(arrows(), [0, 0]);
-  nodes.appclose.onclick!({ preventDefault: () => {} });
-  assertEquals(href(), null, "closed: no href pointing at an app that is not on screen");
-  tabs()[1].onclick!({ preventDefault: () => {} });
-  assertEquals(href(), "/a/x/app/viewer/");
-  apps.splice(1, 1);
-  await nudge();
-  assertEquals(body.dataset.app, "off", "the app went away, and the panel with it");
-  assertEquals(href(), null, "and so did the link");
-  assertEquals(focused, [], "no part of this ever asked for the caret");
-});
-/**
  * THE REVEAL: an app loom was ASKED for opens itself, and nothing else does.
  *
  * Xiaohu, 2026-09-24: "when user ask loom to open a loom app, can we open it by default, instead of asking
@@ -1251,127 +1115,84 @@ Deno.test("web app menu: no apps, no control", async () => {
     "and the open menu closes rather than showing a rule alone",
   );
 });
-// BROUGHT ACROSS BY THE 2026-10-10 SPLIT: this test was written into the old grab-bag on the same day the
-// grab-bag was split (it guards the reader's place on a refresh -- `relayWrites`), so the split did not have
-// it. It is placed here because its neighbours in the old file (the fold/reader tests, and the top-row test
-// after it) went here. Its own reason is in the comment block above the test.
-Deno.test("web: a page written over another keeps the reader's place, and a refresh goes to the live edge", async () => {
+// **A NEW DOCUMENT OF THE PAGE IS A READER ARRIVING, WHOEVER LOADED IT** (2026-10-20, board
+// t20261019-100130-7e52). There were TWO cases here, and this file could not tell them apart on its own: the
+// BROWSER loading the page again (a refresh, a navigation), and the RELAY SHELL WRITING it over the page
+// already on screen (`document.open()`, marking each write with `document.body.dataset.relayWrites`). The
+// second case is GONE with `relay/peer/main.ts` (deleted 2026-10-19): no file in the tree writes a document
+// over a live one, the mark has no writer left, and `client/panel.js` neither reads it nor remembers a place
+// across documents any more. THE REASON THIS TEST EXISTS is still the phone report of 2026-10-09
+// ("刷新页面后聊天历史翻到了最开始，不是最后"): a FRESH DOCUMENT must go to the NEWEST message, and a reader who
+// has scrolled up must not be pulled back to it by the frames that follow.
+//
+// MUTANTS, each run and RED against this test: the page opening with `atBottom` false (the first
+// assertion), and the state render scrolling whoever is there instead of only a reader at the bottom (the
+// second). The third is the case the note used to cover and nothing covers now: a SECOND document of the same
+// tab in the same sessionStorage opens at the newest message, because there is nothing left to remember.
+Deno.test("web: a page the browser loaded lands on the newest message", async () => {
   const apps = [{ name: "paper", player: true, viewers: 1, version: 1, reveal: 0 }];
-  const store = new Map<string, string>(); // ONE browser: the note outlives the document
+  const store = new Map<string, string>(); // ONE tab: the same sessionStorage across both documents
   const frame = {
     type: "state",
     items: [{ kind: "you", blocks: [{ kind: "text", text: "hello" }] }],
     busy: false,
   };
-  // THE READER IS UP IN THE HISTORY: 3000px into a 5000px conversation.
   const first = runPage({ apps, width: 390, store, here: "x" });
   first.body.scrollHeight = 5000;
   first.deliver(frame);
+  assertEquals(
+    first.scrolls,
+    [[0, 5000]],
+    "a document the browser loaded opens at the NEWEST message, not at the top of the history",
+  );
+  // AND A READER WHO IS UP IS LEFT WHERE THEY ARE: their own scroll is the reading, and the frames that
+  // follow it are not allowed to take them to the live edge.
   first.scrollY(3000);
   first.win("scroll");
-  assertEquals(
-    store.get("loom.reader.x"),
-    "up:3000",
-    "the place is written down without the document",
-  );
-
-  // AND THE SHELL WRITES THE PAGE OVER THE ONE ON SCREEN: its second write in a shell that is still alive.
+  first.scrolls.length = 0;
+  first.deliver(frame);
+  assertEquals(first.scrolls, [], "a reader who is up stays up, frame after frame");
+  // A SECOND LOAD OF THE SAME TAB IS THE SAME READING, whatever the document before it left in the tab's
+  // sessionStorage: a new document of this page is always one the browser loaded.
   const second = runPage({ apps, width: 390, store, here: "x" });
-  second.body.dataset.relayWrites = "2";
   await new Promise((r) => setTimeout(r, 0));
-  // THE BROWSER'S OWN SCROLL EVENT ARRIVES FIRST, in a document that has drawn nothing yet: it is the layout
-  // moving, not the reader, and it must not be what the note is written from.
-  second.body.scrollHeight = 172;
-  second.win("scroll");
-  assertEquals(
-    store.get("loom.reader.x"),
-    "up:3000",
-    "an empty document's scroll is not the reader",
-  );
-  second.body.scrollHeight = 5000;
-  second.scrolls.length = 0;
-  second.deliver(frame);
-  assertEquals(
-    second.scrolls,
-    [[0, 3000]],
-    "a reader who never left is put back where they were, and not at the live edge",
-  );
-
-  // AND THE BROWSER'S OWN SCROLL EVENT CAN LAND ON THE OTHER SIDE OF THAT FIRST FRAME. `document.open()`
-  // reports the position it reset against the layout the browser has NOT computed yet -- measured in Chrome:
-  // body.scrollHeight 154px in an 844px window, y=0 -- and that is as true of the event that arrives after
-  // this first frame as of the one readerRemember refuses to write a note from. Read as the reader it says
-  // "at the bottom" of a page that has no bottom to be at, and nothing takes it back: readerSettle is the
-  // only other thing that sets atBottom, it runs at the FIRST frame, and only once.
-  second.scrolls.length = 0;
-  second.body.scrollHeight = 172; // the document open() left behind, with nothing laid out in it yet
-  second.scrollY(0);
-  second.win("scroll");
   second.body.scrollHeight = 5000;
   second.deliver(frame);
   assertEquals(
     second.scrolls,
-    [],
-    "a document that has drawn nothing has no reader to read, on this side of the frame either",
-  );
-  assertEquals(
-    store.get("loom.reader.x"),
-    "up:3000",
-    "and the note is not written over from it: the place is the reader's, and it outlives the document",
-  );
-
-  // AND A REFRESH OF THE SAME TAB IS A READER ARRIVING: the same note, in the same tab's sessionStorage, in
-  // a window no shell wrote over.
-  const third = runPage({ apps, width: 390, store, here: "x" });
-  await new Promise((r) => setTimeout(r, 0));
-  third.body.scrollHeight = 5000;
-  third.deliver(frame);
-  assertEquals(
-    third.scrolls,
     [[0, 5000]],
-    "a refreshed page lands on the newest message, whatever offset the note remembers",
-  );
-
-  // AND THE SAME REFRESH THROUGH THE RELAY: the phone reloads the shell, which fetches the page and writes
-  // it -- write ONE of that shell's life. Above 1 is the shell still being the same one, and this is the
-  // boundary the reported case sits on.
-  const fourth = runPage({ apps, width: 390, store, here: "x" });
-  fourth.body.dataset.relayWrites = "1";
-  await new Promise((r) => setTimeout(r, 0));
-  fourth.body.scrollHeight = 5000;
-  fourth.deliver(frame);
-  assertEquals(
-    fourth.scrolls,
-    [[0, 5000]],
-    "a refresh of a relayed page is a new document too: the shell's FIRST write is not a rewrite",
+    "and a reload of that tab lands on the newest message too",
   );
 });
 /**
- * **THE SAME PAGE INSIDE THE SHELL'S FRAME: THE READER'S PLACE BELONGS TO THE SHELL'S WINDOW.** The relay
- * does not serve this page as the tab's document: the shell carries it as a same-origin FRAME (relay/peer/
- * main.ts and the service worker it registered, both retired), and in that structure the window the reader scrolls is the PARENT's. Nothing in
+ * **THE SAME PAGE INSIDE A SHELL'S FRAME: THE READING BELONGS TO THE WINDOW THAT SCROLLS.** The relay used
+ * to carry this page as a same-origin FRAME (the shell, `relay/peer/main.ts`, and the service worker it
+ * registered, both retired), and in that structure the window the reader scrolls is the PARENT's. Nothing in
  * the frame ever scrolls, so its own scroll event never comes, its innerHeight is the height of the frame
  * rather than the window the reader is looking through, and a scrollTo taken here moves nobody. Read off the
  * frame, "is the reader at the bottom" is a reading of a document with nothing to scroll: it comes out TRUE
- * wherever the reader is standing, and atBottom then never leaves the true it started as.
+ * wherever the reader is standing, and atBottom then never leaves the true it started as -- so every new
+ * message would take a reader who is up to the live edge.
  *
- * WHAT THIS PINS is the reading and the window it is taken from -- the frame's own scrollTo moves nobody, so a
- * fake DOM is where the two halves can be told apart at all: where the NOTE comes from, and which window a
- * new message is sent to. A real browser agrees with the reading (both windows measured in Chrome, and the
- * frame cannot move its reader -- the probe and its numbers are in the same commit's report).
+ * WHAT THIS PINS is the reading and the window it is taken from: whether the page believes the reader is up,
+ * and WHICH window a new message is sent to. The frame's own scrollTo moves nobody, so a fake DOM is where
+ * the two halves can be told apart at all. A real browser agrees with the reading (both windows measured in
+ * Chrome, and the frame cannot move its reader -- the probe and its numbers are in the same commit's report).
  *
- * THREE THINGS, each red on the source before this change:
- *   - A SCROLL IN THE SHELL IS THE READER'S SCROLL. Mutant: the listener on this window only, which is what
- *     shipped -- the parent's scroll is never heard and the note is never written at all, so the place is
- *     lost and a shell rewrite puts the reader at the live edge instead of where they were.
- *   - THE PLACE IS AN OFFSET IN THE WINDOW THAT SCROLLS. Mutant: readerY reading scrollY -- "up:0" for a
- *     reader 3000px into the shell's history, which is the same place as no note at all.
+ * The sessionStorage note this test used to read ("loom.reader." + the page's own name) is GONE (2026-10-20,
+ * board t20261019-100130-7e52) with the shell that made a document be written over a live one: the reading
+ * was observed through the note before, and it is observed through the SCROLLS below now.
+ *
+ * TWO THINGS, each red on the source before this change:
+ *   - A SCROLL IN THE SHELL IS THE READER'S SCROLL. Mutant: the listener on this window only -- the parent's
+ *     scroll is never heard, the frame's own reading (innerHeight == scrollHeight) says "at the bottom", and
+ *     a reader who is up gets the shell's window sent to the live edge.
  *   - A MESSAGE GOES TO THE SHELL'S WINDOW, both ways round: nothing at all for a reader who is up (mutant:
  *     atBottom read off the frame's own innerHeight, which is what shipped -- the page scrolls ITSELF,
  *     [0, 5000], and moves a window nobody is looking at), and the live edge once they are back at its
  *     bottom.
  */
-Deno.test("web: a page served as the shell's frame reads the reader's place off the shell's window", () => {
+Deno.test("web: a page served as the shell's frame reads whether the reader is up off the shell's window", () => {
   const frame = {
     type: "state",
     items: [{ kind: "you", blocks: [{ kind: "text", text: "hello" }] }],
@@ -1392,14 +1213,10 @@ Deno.test("web: a page served as the shell's frame reads the reader's place off 
   page.body.scrollHeight = 5000;
   page.deliver(frame);
   // THE READER SCROLLS UP IN THE SHELL, which is the only window there is to scroll: the event is the
-  // parent's, and the place the page remembers has to come from it.
+  // parent's, and only that window can say the reader is up -- read off the FRAME, the reading says they
+  // are at the bottom wherever they stand, because there is nothing in it to scroll.
   shell.scrollY(3000);
   shell.fire("scroll");
-  assertEquals(
-    store.get("loom.reader.x"),
-    "up:3000",
-    "the place is the shell window's, and the frame's own window is not what says it",
-  );
   // AND A MESSAGE ARRIVES WHILE THEY ARE UP THERE: neither window is moved.
   shell.scrolls.length = 0;
   page.scrolls.length = 0;
@@ -1414,7 +1231,6 @@ Deno.test("web: a page served as the shell's frame reads the reader's place off 
   // end of 5000 in an 800px window.
   shell.scrollY(4200);
   shell.fire("scroll");
-  assertEquals(store.get("loom.reader.x"), "edge", "back at the live edge, the note says so");
   shell.scrolls.length = 0;
   page.scrolls.length = 0;
   page.deliver(frame);
