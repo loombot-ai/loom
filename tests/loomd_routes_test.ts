@@ -648,18 +648,20 @@ Deno.test("routes: /settings is a DOCUMENT of its own — the model, at a real U
       one.body,
       async (p) => await (await fetch("http://" + c.base + p, { headers: HEAD })).text(),
     );
-    for (
-      const line of [
-        "panelFirstPaint(null)",
-        "refreshPanel(null)",
-        // THE TIMER GOES THROUGH A SETTER NOW (2026-10-15), and these bytes are the reason it is asserted here:
-        // `panelTimer` is an IMPORTED binding in this page (the panel module owns it) and an import cannot be
-        // assigned, so the page hands the id over with `setPanelTimer`. Same id, same interval, same call.
-        "setPanelTimer(setInterval(function(){refreshPanel(null)}",
-      ]
-    ) {
+    for (const line of ["panelFirstPaint(null)", "refreshPanel(null)"]) {
       assertStringIncludes(script, line, "the settings page boots the panel: " + line);
     }
+    // **AND IT STARTS NO TIMER AT ALL** (2026-10-20, card t20261020-015916-ab90), which is the other half of
+    // the same claim. The page used to start the panel's three-second poll here, through the setter the bytes
+    // carried (an imported binding cannot be assigned, hence the setter), and THE POLL IS DELETED, NOT
+    // CONVERTED: /settings is a form, and every event a person causes on it already re-reads - the load above,
+    // a SAVE (a rename, a status change and a model change each end in `refreshPanel`, PANEL_JS), and a
+    // navigation, which is a document load. This is the pin that keeps it gone: a page polling a list it is
+    // not about is the defect, so the bytes that would bring it back fail right here.
+    assert(
+      !script.includes("setInterval(function(){refreshPanel(null)}"),
+      "the settings page starts no timer: the panel's 3 s poll is deleted, not converted",
+    );
 
     // NO SHEET ANYWHERE: the panel's markup is the sidebar only, so the conversation page has no dialog on it.
     const home = await page(c.base, "/");
@@ -675,6 +677,26 @@ Deno.test("routes: /settings is a DOCUMENT of its own — the model, at a real U
     assert(
       !home.body.includes('id="connectlink"'),
       "and the separate phone link is gone from the sidebar",
+    );
+    // **AND THE LAUNCHER'S POLL IS GONE TOO, WITH A RE-READ IN ITS PLACE** (2026-10-20, card
+    // t20261020-015916-ab90). THE TWO PAGES ARE NOT ONE CHANGE, and this is why: this one draws the session
+    // list, and it CANNOT HEAR THE NUDGE the session page hears - that nudge is a frame on a socket this page
+    // does not open (and the panel it imports opens none either, so hearing one would mean a NEW connection).
+    // The poll is therefore replaced by the session page's OWN FALLBACK, on the same two events: a tab that
+    // comes back to being visible, and a window that takes focus. Asserted on the SERVED bytes, both halves -
+    // the timer's call is gone, and the fallback's own event name is there.
+    const homeScript = await servedScript(
+      home.body,
+      async (p) => await (await fetch("http://" + c.base + p, { headers: HEAD })).text(),
+    );
+    assert(
+      !homeScript.includes("setInterval(function(){refreshPanel(null)}"),
+      "the home page starts no timer: its 3 s poll is deleted and a re-read took its place",
+    );
+    assertStringIncludes(
+      homeScript,
+      '"visibilitychange"',
+      "and the re-read rides the event that means somebody is looking at the tab again",
     );
     // **THE TWO ADDRESSES THAT REMAIN ARE THE SAME PAGE, AND THE THIRD IS NOT A PAGE AT ALL** (Xiaohu,
     // 2026-10-05). /settings/phone named the section that was deleted, so it must 404 - the way /open does,
