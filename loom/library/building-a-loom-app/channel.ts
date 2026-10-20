@@ -209,8 +209,6 @@ interface CloseOptions {
   data?: Rec;
   /** The sentence a model reads, when the app has more to say than `closedText` (the viewer names the file). */
   text?: string;
-  /** False: exit WITHOUT notifying. For an app whose close is not news (say so in its SKILL). Default true. */
-  notify?: boolean;
   /** The caller's own tail, awaited after the unregister and before the exit (`app_mcp`'s state file). */
   flush?: () => Promise<unknown>;
 }
@@ -299,10 +297,11 @@ export function backoffMs(attempt: number): number {
 }
 
 export interface ChannelInit {
-  /** The app NAME: the id, the URL, and what the agent addresses. The tab shows it unless `title` is set. */
+  /**
+   * The app NAME: the id, the URL, and what the agent addresses. A registration may relabel the tab
+   * (`RegisterOptions.title`); until one does, the tab shows this.
+   */
   app: string;
-  /** The first registration's tab label (see RegisterOptions.title, which can change it later). */
-  title?: string;
   log: LogSink;
   /**
    * The app's browser assets, READ AGAIN on every registration — boot, and every re-publish. A function
@@ -404,7 +403,6 @@ export interface Channel {
    * In this order, and the order is the point:
    *
    *     1. notify   NOTIFY_CLOSED `{app, by, reason, text, ...data}` — FIRST, while stdout is still read:
-   *                 the agent must hear WHY before the process is gone (`opts.notify: false` skips it)
    *     2. unmount  `player_left` to every page, then the socket closes 1000 — the page says so honestly
    *     3. unregister  `POST /app/unregister`: the TAB LEAVES THE STRIP, as when the agent stops a server
    *     4. flush    the write tail, then the caller's `opts.flush`
@@ -440,7 +438,7 @@ export function channel(init: ChannelInit): Channel {
   let version = 0;
   let appId = app;
   // The tab label, sticky across registrations (RegisterOptions.title). "" means none: the tab shows the name.
-  let title = init.title ?? "";
+  let title = "";
 
   let ws: WebSocket | undefined;
   let connecting = false;
@@ -670,16 +668,14 @@ export function channel(init: ChannelInit): Channel {
     closing = (async () => {
       const by = opts.by ?? "user";
       log("closing itself, by " + by + ":", reason);
-      if (opts.notify !== false) {
-        const facts: ClosedFacts = { app, by, reason };
-        notify(NOTIFY_CLOSED, {
-          ...(opts.data ?? {}),
-          ...facts,
-          text: opts.text ?? closedWords(facts),
-        });
-        // ON STDOUT BEFORE ANYTHING ELSE HAPPENS: a notice still queued when the process exits is lost.
-        await tail();
-      }
+      const facts: ClosedFacts = { app, by, reason };
+      notify(NOTIFY_CLOSED, {
+        ...(opts.data ?? {}),
+        ...facts,
+        text: opts.text ?? closedWords(facts),
+      });
+      // ON STDOUT BEFORE ANYTHING ELSE HAPPENS: a notice still queued when the process exits is lost.
+      await tail();
       await unmount(reason);
       try {
         const res = await fetch(bridge.url + "/app/unregister", {
