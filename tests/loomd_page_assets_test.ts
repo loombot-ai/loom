@@ -244,7 +244,13 @@ Deno.test("page assets: served over HTTP - the files are immutable, the document
   try {
     for (const path of ["/", "/settings", "/a/anything"]) {
       const doc = await get(path);
-      assertEquals(doc.headers.get("cache-control"), "no-cache");
+      // NO-STORE RATHER THAN NO-CACHE, AND THE RELAY IS WHY: measured 2026-10-21, a document arrived
+      // with `cache-control: no-cache` AND `cf-cache-status: HIT` and no `age` - the edge answered and
+      // said nothing about how old its answer was, and it strips the ETag that would have made a
+      // revalidation possible (relay_edge_document_test.ts carries that measurement). A document names
+      // content-hashed files, so a stale one runs a build that has been deleted. `no-store` is the one
+      // directive that survives the edge, and 6.8 KB a navigation is what it costs.
+      assertEquals(doc.headers.get("cache-control"), "no-store");
       const html = await doc.text();
       const files = [...html.matchAll(/(?:href|src)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
       // A SHEET, A SCRIPT, AND -- for the conversation page only -- the library ahead of it (`BEFORE` in

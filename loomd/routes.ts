@@ -2399,8 +2399,21 @@ export function serveRegistry(
       );
     }
 
-    // **A DOCUMENT IS NEVER KEPT WITHOUT ASKING**: it carries this moment's rows and model state, and the
-    // files it names are what the browser keeps.
+    // **A DOCUMENT IS NEVER KEPT AT ALL, AND THAT IS A MEASUREMENT RATHER THAN A PREFERENCE.**
+    //
+    // It carries this moment's rows and model state, and the FILES IT NAMES ARE CONTENT-HASHED, so a
+    // browser holding yesterday's document asks for yesterday's script - which a deploy has deleted. The
+    // rule was `no-cache` plus an ETag, and on the direct origin that works: every navigation revalidates
+    // and a 304 carries no body.
+    //
+    // OVER THE RELAY IT DOES NOT, AND THAT WAS MEASURED (relay_edge_document_test.ts, 2026-10-19): the
+    // Worker serves the ETag and CLOUDFLARE REMOVES IT BEFORE A CLIENT SEES IT - in every client shape,
+    // on a URL that had never been fetched, so no cache can be the reason. A browser with nothing to send
+    // revalidates nothing and reuses the copy it holds, which is a page that runs YESTERDAY'S BUILD while
+    // the deployment is correct. Measured again 2026-10-21: `cache-control: no-cache` arrived WITH
+    // `cf-cache-status: HIT` and no `age`, so the edge answered and said nothing about how old its answer
+    // was. `no-store` is the one directive that survives that, and the price is honest: a document is
+    // 6.8 KB, and 6.8 KB per navigation is worth a person seeing what was deployed.
     // THE ONE FUNNEL EVERY BROWSER DOCUMENT LEAVES BY, so this is where a page is encoded: '/', '/a/<id>',
     // '/settings' and the app panel are all answered through it ('servedPage'), and a page added later cannot
     // forget to ask ('compress.ts' decides by the REQUEST's accept-encoding and by the answer's own bytes).
@@ -2410,7 +2423,7 @@ export function serveRegistry(
         new Response(body, {
           headers: {
             "content-type": "text/html; charset=utf-8",
-            "cache-control": "no-cache",
+            "cache-control": "no-store",
           },
         }),
       );
