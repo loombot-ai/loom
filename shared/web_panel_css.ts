@@ -205,6 +205,15 @@ export const PANEL_CSS = `
 .viewscrim { position:fixed; left:0; right:0; top:0; bottom:0; display:flex; align-items:center;
   justify-content:center; background:rgba(0,0,0,.5) }
 .viewscrim.shut { display:none }
+/* *** SETTINGS IS A SCREEN, NOT A DIALOG OVER THE CONVERSATION (Xiaohu, 2026-10-21). *** The scrim and
+   the card above are the two small dialogs' shape - rename and the model form - and they are right for
+   those: each is a question about one row, answered and gone. Settings is not a question, it is a place:
+   Xiaohu asked why it was a modal when the client is one page, and the answer is that it should not be.
+   THIS VIEW ALONE takes the whole screen and paints over the transcript, so there is nothing behind it to
+   be distracted by, and closing it is leaving it. The other two keep the card, the scrim and the shadow. */
+#settingsview { background:var(--bg) }
+#settingsview .viewcard { width:100%; max-width:none; max-height:none; height:100%; border:0;
+  border-radius:0; box-shadow:none }
 .viewcard { display:flex; flex-direction:column; gap:var(--sp-2); box-sizing:border-box;
   width:min(92vw,34rem); max-height:min(88vh,44rem); overflow:auto; padding:var(--sp-3); border-radius:8px;
   background:var(--bg); color:var(--fg); border:1px solid var(--line-hover);
