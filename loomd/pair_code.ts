@@ -180,8 +180,8 @@ export function pairBanner(
  * BOTH FIELDS FAIL CLOSED WHEN FORGED: a stranger who adds `?next=/` denies THEMSELF a code, and one who
  * claims a machine is paired has said nothing about the table this process read.
  */
-export function pairShowsCode(opts: { sentBack: boolean; machinePaired: boolean }): boolean {
-  return !opts.sentBack || !opts.machinePaired;
+export function pairShowsCode(opts: { browserKnown: boolean }): boolean {
+  return !opts.browserKnown;
 }
 
 /**

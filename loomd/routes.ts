@@ -44,8 +44,8 @@ import {
 // THE PHONE'S WAY IN: the one live code, the QR, and the URL the QR carries (`pair_code.ts`). Imported HERE
 // rather than by `auth.ts`, because the PEER ADDRESS — which decides who may be shown a code — is this file's
 // to know, and a page module that read it would need it handed to it anyway.
-import { PairCode, pairShowsCode } from "./pair_code.ts";
-import { type Device, DeviceRepo, isLive } from "./devices.ts";
+import { PairCode } from "./pair_code.ts";
+import { type Device, DeviceRepo } from "./devices.ts";
 import { NonceTable, SessionTable } from "./sessions.ts";
 // THE MODEL ON THIS MACHINE, as four routes that know nothing about a page (`provider_api.ts`): the state,
 // the config, the key, the verify. Mounted here rather than declared in serve.ts because this file is where
@@ -1272,9 +1272,17 @@ export function serveRegistry(
       // and the panel's `leaveForDoor` write) and whether THIS MACHINE is paired - the identical predicate
       // `serve.ts` answers the boot line `paired` with. `pairShowsCode` is the rule; see `pair_code.ts` for
       // why a stranger after a restart is not a person asking for a code.
-      const sentBack = url.searchParams.has("next");
-      const machinePaired = devices.list().some((d: Device) => isLive(d, Date.now()));
-      const show = held === undefined && pairShowsCode({ sentBack, machinePaired });
+      // AND THE ONE FACT THE RULE TURNS ON IS THIS BROWSER (2026-10-21, second reading of card
+      // t20261021-003315-7b45). It used to be `!sentBack || !machinePaired`, which read as two ways to
+      // earn a code and was one way to lose it: a browser sent here from a guard - the ordinary case
+      // after clearing site data - on a machine that still held ANY live device for ANY other browser
+      // got no code at all, and the person was told the machine was paired while their own browser
+      // could not connect. A `next` does not make a request less of a person's; it is what a person's
+      // request looks like after the guard. What decides is whether THIS browser can sign in, which is
+      // exactly `held` - `deviceOf` returns only a LIVE device, so `undefined` means this browser has
+      // none. The code stays safe without the old clause: `pair_code.ts` mints one for the LOCAL peer
+      // only, so a stranger on the network cannot read it.
+      const show = held === undefined;
       // AND THE LINE SAYS SO WHEN NOTHING IS SHOWN, because a page with no code behind it is exactly the
       // state that took an investigation: the caller is named, and so is the reason there are no digits.
       console.error(

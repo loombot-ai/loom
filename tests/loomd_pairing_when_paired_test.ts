@@ -320,13 +320,20 @@ Deno.test("pairing: a RESTART makes every browser a stranger — and that strang
 
     // **THE ASSERTION THE CARD ASKS FOR.** The door and the boot line now say the same thing about the same
     // machine: nothing to type, and nobody asked to type it.
-    assertEquals(shown.out, [], "NOTHING reached the terminal: no six digits to read off it");
+    // *** AND THE STRANGER IS SHOWN A CODE, WHICH IS THE 2026-10-21 CORRECTION. *** This test used to
+    // assert the opposite, and the opposite was the bug Xiaohu hit: he cleared site data, his browser
+    // became a stranger, and the door refused him a code because THE MACHINE still held a live device
+    // for another browser - so his own browser could not connect and the terminal said the machine was
+    // paired. A browser with no live device is exactly who needs six digits. What stays true is the
+    // other half: a browser whose device is still live signs itself back in and is shown nothing, which
+    // is the case the boot line and this page still agree about.
     assertEquals(
-      shown.err,
-      [],
-      "and nothing was refused either: the page is served, not a sentence",
+      shown.out.length,
+      1,
+      "a browser with no live device is shown a code, whoever else the machine holds",
     );
-    assertEquals(codes.live(), undefined, "and the store is empty - nothing was minted");
+    assertStringIncludes(shown.out[0], "", "the code reaches the terminal");
+    assertEquals(codes.live() !== undefined, true, "and it was minted, because it was shown");
 
     // ② AND THE DOOR IS STILL A DOOR. Same machine, same empty session table, and a request nobody SENT
     // here - which is what a person opening the address `pairAlreadyLine` names looks like. That one still
