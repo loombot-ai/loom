@@ -67,6 +67,12 @@ export const MODEL_SECTION = `<section id="settingsmodels">
 <div id="provlist" class="provlist"></div>
 <button id="provadd" class="provadd btn" type="button" title="Add another model: the form below, saved under its own name">add model</button>
 </div>
+<!-- **THE LIST'S OWN LINE, AND IT IS OUTSIDE THE FORM ON PURPOSE.** What it says is about the ENTRIES - saved,
+     renamed, removed, and which one new sessions run on - so it has to outlive the editor CLOSING, which is
+     exactly where a successful save ends up. It used to sit inside the form, on the reasoning that a refusal
+     and a 'use this' answer are one kind of fact; the cost was that a save wrote its own confirmation into
+     the line that save had just hidden, so a save that worked said nothing at all. -->
+<p id="provmsg" class="provnote" role="status"></p>
 <!-- **THE FORM, IN THE ORDER THE COUPLING GIVES IT.** The first four fields are what an entry IS - the
      name it is saved under, the protocol it speaks, the model id, and the endpoint that names the service
      - and the fifth is what that service's key is called, which is why it follows the endpoint. Then the
@@ -137,10 +143,15 @@ export const MODEL_SECTION = `<section id="settingsmodels">
 <!-- BEDROCK HAS NOTHING TO TYPE: this line stands where the key fields were, and Verify asks the
      credential chain itself whether it resolves. -->
 <p id="provbedrock" class="provnote" hidden></p>
-<!-- **THE ONE LINE OF ANSWER THAT BELONGS TO NEITHER HALF**: a refusal from the form and the result of
-     pressing 'use this' in the list are the same kind of fact, so this line sits OUTSIDE the form and is
-     readable in both. -->
-<p id="provmsg" class="provnote" role="status"></p>
+<!-- **THE FORM'S OWN LINE, AND IT DIES WITH THE FORM.** Two things are said here and nothing else: the
+     answer to pressing verify, and a refusal that stops a save before it is sent. It is INSIDE #provform
+     because a fact about ONE entry's editor must not outlive it - the answer to a check of A used to be
+     read in B's editor, which is this element's whole reason for existing.
+     WHERE THE PER-ROW STATE LIVES: the check's answer is drawn here and nowhere else, and the editor it
+     belongs to is one number, provCheckTick in client/panel.js - every open, every close and every press
+     bumps it, and an answer whose number has moved on is DROPPED rather than drawn (panel.js, provVerify).
+     There is no second copy of a result: not in a variable, not on the row, not in the answer's state. -->
+<p id="provcheck" class="provnote" role="status" hidden></p>
 <!-- **ABANDONING IS A VERB AND NOT AN ESCAPE KEY** (the rename dialog's own rule: a phone has no Escape),
      so cancel is a button beside Save. It sends NOTHING: the entry it was opened from is on disk exactly as
      it was, and a form nobody saved cannot have changed it. Shown only when there is a list to go back to

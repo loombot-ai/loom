@@ -1474,6 +1474,18 @@ var provName = null;
 // would be a dead end (see provApplyView). A form that is OPEN is somebody's draft, which is what stops a
 // draw from refilling it.
 var provFormOpen = false;
+// **WHICH EDITOR OPENING THIS IS, AS ONE NUMBER** (card t20261021-011947-f271). A verification is a fact
+// about ONE entry's credentials, and it must die with the editor that asked for it - so every OPEN, every
+// CLOSE and every PRESS bumps this, and an answer whose number has moved on is DROPPED rather than drawn
+// (provVerify). It is the whole of the per-editor state: the answer itself is drawn into #provcheck, which
+// is INSIDE the form and therefore goes when the form does (shared/settings_view.ts says the same thing
+// beside the element). Two presses in one opening are told apart by the same number, so a slow first one
+// cannot overwrite the answer to a second.
+var provCheckTick = 0;
+// **THE ENTRY THE LAST SAVE WROTE**, so the list can mark it on the ONE draw that follows: an editor that
+// closes and leaves the page looking exactly as it did before is the thing a person cannot tell from a save
+// that never happened. Cleared by the next draw (drawProvider), so the mark is a reply and not a status.
+var provJustSaved = null;
 
 /** A field's value, or '' when the page has no such element (the rigs build partial DOMs). */
 function provValue(id) {
@@ -1495,6 +1507,17 @@ function provNote(id, text, bad) {
   el.textContent = text || "";
   el.className = "provnote" + (bad ? " bad" : "");
   el.hidden = !text;
+}
+/**
+ * **THE FORM'S OWN LINE, EMPTIED - AND DETACHED FROM WHOEVER WAS WRITING IT.** Called whenever an editor
+ * OPENS (add, edit), whenever one CLOSES (cancel, a save that landed, deleting the entry it addresses), and
+ * by provVerify as the press itself. The bump is the whole mechanism: every answer still in flight now
+ * carries a number that is no longer the current one, so it cannot be drawn into an editor it was never
+ * asked from.
+ */
+function provCheckReset() {
+  provCheckTick++;
+  provNote("provcheck", "", false);
 }
 /**
  * WHETHER THIS PAGE IS THE SETTINGS PAGE, which is the one thing the first-run navigation must know: a
@@ -1538,8 +1561,10 @@ function provRunningName() {
  * THE LIST STAYS VISIBLE WHILE THE FORM IS OPEN, deliberately: the names already taken are the one thing a
  * person adding a second model needs to read, and a row's own verbs stay reachable while a form is up.
  *
- * SAVE GOES WITH THE FORM, because it is the form's own verb. VERIFY STAYS EITHER WAY: it asks whether what
- * RUNS answers, which is a question about the marked row rather than about the box somebody is typing in.
+ * SAVE AND VERIFY BOTH GO WITH THE FORM, because both are the FORM's own verbs: a save writes what the
+ * boxes say, and a check asks whether the boxes' answer (they travel as a save's do), so neither means
+ * anything with the form closed. It used to say verify stays either way - it asked whether what RUNS
+ * answered - and 2026-10-16 made that untrue by making the check follow the form (provider_api.ts).
  */
 function provApplyView() {
   var listable = provListable();
@@ -1854,6 +1879,9 @@ function provPlaceholders(protocol) {
  * carry them types them or picks a service.
  */
 function provChangedProtocol(protocol) {
+  // THE FIELDS THIS PRESS IS ABOUT TO CLEAR ARE THE ONES A CHECK STOOD FOR, so the answer goes with them:
+  // a result about a protocol that is no longer on screen is the same wrong-row fact, one field smaller.
+  provCheckReset();
   if (!provTouched.provmodel) provSet("provmodel", "");
   if (!provTouched.provurl) provSet("provurl", "");
   if (!provTouched.provenv) provSet("provenv", "");
@@ -1897,6 +1925,10 @@ function provListRow(entry, runningName) {
   var row = document.createElement("div");
   row.className = "provrow" + (inUse ? " inuse" : "");
   row.setAttribute("data-name", entry.name);
+  // THE ROW THE LAST SAVE WROTE, for the one draw that follows it (provJustSaved). An ATTRIBUTE rather than another
+  // class, because the class says which entry RUNS and this says 'you have just saved this one' - two facts,
+  // and the row already carries attributes for what it is addressed by (data-name, data-use, data-edit).
+  if (entry.name === provJustSaved) row.setAttribute("data-saved", "1");
   var head = document.createElement("div");
   head.className = "provrowhead";
   head.appendChild(provBit("provrowname", entry.name));
@@ -2042,6 +2074,8 @@ async function provDelete(name) {
   if (provName === name) {
     provFormOpen = false;
     provName = null;
+    // AN EDITOR CLOSED BY THE ENTRY GOING AWAY SAID NOTHING THAT SURVIVES ITS ROW.
+    provCheckReset();
   }
   if (got.state) drawProvider(got.state);
   provNote(
@@ -2072,6 +2106,8 @@ function provEditPressed(name) {
     }
     if (!picked) return;
     provFormOpen = true;
+    // A NEW OPENING IS A NEW EDITOR: whatever the LAST one was told is not this entry's fact.
+    provCheckReset();
     provName = picked.name;
     // A PICK IS A FRESH STATEMENT about the boxes: what was in them before is not 'typed since the form was
     // filled in', so a protocol button pressed after an edit may move them again.
@@ -2119,6 +2155,8 @@ function provStartAdd() {
     provChangedProtocol(provProtocol);
   }
   provFormOpen = true;
+  // THE SAME RULE AS 'edit': a new opening starts with nothing said about it.
+  provCheckReset();
   provApplyView();
   // A PRESS THAT OPENS THE FORM PUTS THE CARET IN IT: 'add model' is somebody saying 'let me type', and a
   // keyboard user who pressed it must not have to travel from the top of the page down to the box. The one
@@ -2148,6 +2186,9 @@ function provCancel() {
   provFormOpen = false;
   provName = null;
   provTouched = {};
+  // AND THE DRAFT'S ANSWER GOES WITH THE DRAFT: this is the button in the report - verify A, CANCEL, edit B -
+  // so the line is emptied here rather than trusted to be overwritten by whoever opens next.
+  provCheckReset();
   if (provState) drawProvider(provState);
   else provApplyView();
 }
@@ -2275,6 +2316,8 @@ function drawProvider(state) {
   // **THE LIST IS DRAWN ON EVERY ANSWER**, with the running entry marked: it is the thing a save or a 'use
   // this' has just changed.
   provDrawList(state.saved || [], provRunningName());
+  // THE MARK ON THE ROW A SAVE JUST WROTE IS A REPLY TO THAT PRESS, so it lasts exactly one draw.
+  provJustSaved = null;
   // AND THE FORM, which is filled from the entry the answer NAMES - unless that form is OPEN, in which case it
   // is somebody's draft. That guard is what stops a REFUSED save's own answer from clearing the name and the
   // model the person is in the middle of correcting.
@@ -2337,7 +2380,13 @@ function drawProvider(state) {
  * session rather than by reading a 401 body as JSON - which would turn 'log in again' into 'the server
  * refused'.
  */
-async function provPost(path, body) {
+/**
+ * `at` is WHERE THIS CALL'S OWN FAILURES ARE SAID: the LIST'S line (#provmsg) by default, the FORM'S
+ * (#provcheck) when the press was the form's, and nothing at all (null) when the caller is going to say it
+ * itself - which is what a guarded caller needs, because 'loomd did not answer' for an editor that has
+ * since closed is the same leak in a smaller size.
+ */
+async function provPost(path, body, at) {
   var res;
   try {
     res = await authedFetch(
@@ -2349,7 +2398,7 @@ async function provPost(path, body) {
       },
     );
   } catch {
-    provNote("provmsg", "loomd did not answer", true);
+    if (at !== null) provNote(at || "provmsg", "loomd did not answer", true);
     return null;
   }
   if (res === null) return null;
@@ -2361,18 +2410,20 @@ async function provPost(path, body) {
   }
   return got;
 }
-/** What to say about an answer that is not ok, in one place: the server's reason, or the status. */
-function provFailed(got, what) {
+/** What to say about an answer that is not ok, in one place: the server's reason, or the status - on the
+ *  line that press belongs to (see provPost's own argument for what `at` is). */
+function provFailed(got, what, at) {
   var reason = got && got.reason ? got.reason : "the server refused it";
-  provNote("provmsg", what + " did not work: " + reason, true);
+  provNote(at || "provmsg", what + " did not work: " + reason, true);
 }
-/** 'verified' or 'saved, but not verified: why' - NEVER merely 'saved'. */
+/** 'verified — the model answered: X' or 'not verified: why' - the line it lands on has already said what was
+ *  saved, so this word is about the CALL rather than about the write. */
 function provSaid(got) {
   if (got.status === "verified") {
     return "verified" + (got.said ? " — the model answered: " + got.said : "");
   }
   var why = got.reason || (got.lines && got.lines.length ? got.lines.join(" ") : "no answer");
-  return "saved, but not verified: " + why;
+  return "not verified: " + why;
 }
 /** ONE PRESS: the config, then the key if one was typed, and the LAST live call is the word shown. */
 async function provSave() {
@@ -2384,7 +2435,7 @@ async function provSave() {
   var name = provValue("provname");
   if (!name) {
     provNote(
-      "provmsg",
+      "provcheck",
       "a name is required: it is how this entry is saved, and what the list calls it",
       true,
     );
@@ -2392,7 +2443,7 @@ async function provSave() {
   }
   var model = provValue("provmodel");
   if (!model) {
-    provNote("provmsg", "a model name is required", true);
+    provNote("provcheck", "a model name is required", true);
     return;
   }
   // **THE openai PROTOCOL OWNS NO ENDPOINT, SO THE FORM DEMANDS ONE**. Without this the save writes an entry
@@ -2401,7 +2452,7 @@ async function provSave() {
   // somebody chose. A protocol whose adapter calls its own URL needs nothing here.
   if (provProtocol === "openai" && !provValue("provurl")) {
     provNote(
-      "provmsg",
+      "provcheck",
       "an endpoint is required: the openai protocol owns none, so this entry would have nothing to call - pick a suggestion or type your own",
       true,
     );
@@ -2420,7 +2471,7 @@ async function provSave() {
   var adding = provName === null;
   var renaming = provName !== null && provName !== name;
   var movesDefault = adding || (renaming && provName === provRunningName());
-  provNote("provmsg", "saving…", false);
+  provNote("provcheck", "saving…", false);
   var got = await provPost("/apis/provider", {
     name: name,
     protocol: provProtocol,
@@ -2437,10 +2488,10 @@ async function provSave() {
     // writes the file's default unless it is told otherwise, so the intent travels here rather than being
     // inferred there: adding an entry (or renaming the running one) sends true, an edit sends false.
     setDefault: movesDefault,
-  });
+  }, "provcheck");
   if (!got) return;
   if (!got.ok) {
-    provFailed(got, "the save");
+    provFailed(got, "the save", "provcheck");
     if (got.state) drawProvider(got.state);
     return;
   }
@@ -2458,9 +2509,9 @@ async function provSave() {
     var gone = await provPost("/apis/provider/delete", { name: renamed });
     if (!gone) return;
     if (!gone.ok) {
-      provFailed(gone, "the rename");
+      provFailed(gone, "the rename", "provcheck");
       provNote(
-        "provmsg",
+        "provcheck",
         "the new entry " + name + " is saved; " + renamed + " is still there",
         true,
       );
@@ -2473,22 +2524,40 @@ async function provSave() {
   // entry runs is still marked - the save moved the default only if it was adding one (see movesDefault), so
   // an edit leaves the mark exactly where it was and this draw shows that.
   provFormOpen = false;
+  // THE FORM'S LINE GOES WITH THE FORM, and the answer a save has to give is the LIST'S: what was written,
+  // and what that left running. That is why #provmsg is outside the form (shared/settings_view.ts).
+  provCheckReset();
+  // AND THE ROW IT WROTE IS MARKED, on the one draw that follows. A save that closes the form and changes
+  // nothing visible is a save nobody can tell from one that never happened.
+  provJustSaved = name;
   if (got.state) drawProvider(got.state);
   else provApplyView();
-  // AND WHAT THE SAVE MADE RUNNING IS NAMED, because 'did pressing this change the model I run on' is the
-  // whole question the list exists to answer - and an EDIT says the opposite in the same breath, so nobody
-  // has to work out that the running model did NOT move. The spec is what a NEW session would get, which is
-  // also what was just verified, and a RENAME says which of the two entries it left behind.
+  // **WHAT WAS SAVED IS NAMED FIRST, AND THE ANSWER SAYS WHOSE IT IS.** 'Did my press work' is the question
+  // this line exists for, and the old one never said what had been written - it led with 'verified', about
+  // a model it did not name. Then what that left RUNNING, because 'did pressing this change the model I run
+  // on' is the other half and an EDIT says the opposite in the same breath.
+  // A RENAME IS TWO WRITES - the new entry, then the removal of the old one - and the line says both, because
+  // 'x is gone' is the half a person has to be able to see.
+  var saved = renamed ? "saved " + name + ", and removed " + renamed : "saved " + name;
   var runs = got.spec
     ? (movesDefault
       ? " — new sessions run on " + got.spec
       : " — new sessions still run on " + got.spec)
     : "";
-  provNote(
-    "provmsg",
-    provSaid(got) + runs + (renamed ? " (created " + name + ", removed " + renamed + ")" : ""),
-    got.status !== "verified",
-  );
+  // **AND THE LIVE CALL A SAVE ENDS WITH CHECKS WHAT A NEW SESSION WOULD RUN ON** (provider_api.ts says so
+  // and means it): THIS entry when the save made it the default, and ANOTHER one when it edited an entry
+  // that does not run. So the word 'verified' may only lead when the answer is about the entry just saved;
+  // otherwise it is attributed to the entry it was actually asked of - printing it the other way is the
+  // mistake the verify button was fixed for on 2026-10-16, one route over.
+  // A rig's answer (and an older loomd) may carry no spec at all - then there is nothing to attribute the
+  // answer to but the entry just saved, which is what the line says.
+  var aboutThis = got.spec ? got.spec.indexOf(name + ":") === 0 : true;
+  var word = aboutThis
+    ? provSaid(got)
+    : (got.status === "verified"
+      ? "and that one answered" + (got.said ? ": " + got.said : "")
+      : "and that one did not answer: " + (got.reason || "no answer"));
+  provNote("provmsg", saved + runs + " — " + word, got.status !== "verified");
 }
 /** THE VERIFY BUTTON: the same minimal live call a save ends with, on its own - and for bedrock, the chain
  *  check, which is what 'does this work' means for the one protocol with nothing to type.
@@ -2500,15 +2569,29 @@ async function provSave() {
  *  name box addresses, and writes nothing - a check is not a save, and the config on disk is untouched by it.
  */
 async function provVerify() {
-  provNote("provmsg", "verifying…", false);
+  // **THE PRESS TAKES A NUMBER, AND THE ANSWER MUST COME BACK ON IT.** The bump tells every answer already in
+  // flight that its editor is not the current one - the previous editor's above all - so the result of a check
+  // of A can never be drawn in B's editor, which is the report this whole change exists for. The answer is
+  // drawn into #provcheck, INSIDE the form: it goes when the form goes, without anybody having to remember to
+  // clear it (shared/settings_view.ts says the same thing beside the element).
+  var tick = ++provCheckTick;
+  provNote("provcheck", "verifying…", false);
+  // null says this call reports its OWN failures: 'loomd did not answer' is only true of the editor that is
+  // still on screen, so it is said below, behind the guard, rather than inside provPost.
   var got = await provPost("/apis/provider/verify", {
     name: provValue("provname"),
     protocol: provProtocol,
     model: provValue("provmodel"),
     baseUrl: provValue("provurl"),
     keyEnv: provValue("provenv"),
-  });
-  if (!got) return;
+  }, null);
+  // THE EDITOR THAT ASKED IS GONE (or somebody has pressed again since): this answer belongs to nobody, and
+  // showing it is precisely the leak - so it is DROPPED here, before it can touch a single element.
+  if (tick !== provCheckTick) return;
+  if (!got) {
+    provNote("provcheck", "loomd did not answer", true);
+    return;
+  }
   var lines = got.lines && got.lines.length ? " — " + got.lines.join(" ") : "";
   // **WHICH MODEL ANSWERED IS PART OF THE ANSWER.** The spec the server verified is drawn beside the word,
   // because a result attributed to the wrong entry is exactly what went wrong here: the label is what lets a
@@ -2516,7 +2599,7 @@ async function provVerify() {
   // these boxes, so it says what was called and not what was typed.
   var which = got.spec ? " (" + got.spec + ")" : "";
   provNote(
-    "provmsg",
+    "provcheck",
     got.status === "verified"
       ? "verified" + which + (got.said ? " — the model answered: " + got.said : lines)
       : "not verified" + which + ": " + (got.reason || "no answer") + lines,
@@ -3083,9 +3166,9 @@ if (LOOM_CAPS_DEVICES) {
   }
   /**
    * POST, read as JSON, and never a credential in a URL: the same shape as the model section's provPost, and
-   * SEPARATE FROM IT for exactly one reason - WHERE A REFUSAL IS SHOWN. That helper writes its failures into
-   * #provmsg, which is a line inside the model form, and a revocation reported in the middle of the model's
-   * fields is a message on the wrong half of the page. Everything else about the two is identical on purpose:
+   * SEPARATE FROM IT for exactly one reason - WHERE A REFUSAL IS SHOWN. That helper writes into the MODEL's
+   * two lines (#provmsg by the list, #provcheck in the form), and a revocation reported under the model's
+   * rows is a message on the wrong half of the page. Everything else about the two is identical on purpose:
    * authedFetch first (a 401 IS a lost session, and it is answered by renewing the session and repeating the
    * request -- reading that body as JSON would turn 'log in again' into 'the server refused'), then the
    * parsed object or null, and null when the page is already on its way to the door.
