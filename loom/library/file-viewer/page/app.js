@@ -378,7 +378,6 @@ function openFromTree(path) {
   return sendEvent("open_path", { id: nextId(), path });
 }
 async function draw(d) {
-
   // WHAT WAS WAITING IS NOT WAITING ANY MORE: this draw is it, or something newer (an agent's later show,
   // a reload this page asked for).
   pending = null;
@@ -547,7 +546,6 @@ function paint() {
   el("close").disabled = false;
 }
 
-
 /** `leave` is the Save BUTTON: when the write lands, go back to view mode. Cmd/Ctrl-S stays. */
 function save(force, leave) {
   if (!cur || !cur.editable || mode !== "edit") return;
@@ -687,7 +685,6 @@ el("edit").onclick = pick(() => enterEdit());
 el("save").onclick = () => save(false, true);
 el("cancel").onclick = () => cancel();
 el("close").onclick = pick(() => closeViewer());
-
 
 /**
  * Close: the VIEWER ends — its server exits, its tab leaves the strip, its agent is told. At once, with no

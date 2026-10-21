@@ -654,7 +654,6 @@ el("refresh").addEventListener("click", pick(() => send("refresh")));
 el("back").addEventListener("click", backToList);
 el("close").addEventListener("click", pick(() => send("close")));
 
-
 ws.onmessage = (ev) => {
   const msg = JSON.parse(ev.data);
   const action = msg.action;
