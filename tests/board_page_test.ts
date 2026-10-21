@@ -867,17 +867,53 @@ Deno.test("board page: Refresh and Close are its two BUTTONS, and an unreadable 
   assertStringIncludes(p.els("note").text(), "the Close button");
 });
 
-Deno.test("board page: Refresh and Close are icon buttons with ids and labels, and the two grey lines carry their full text in title", async () => {
-  // The fake DOM does not parse HTML, so the buttons are checked in the markup the browser gets.
+Deno.test("board page: Refresh and Close are the two ROWS of the one header menu, and the two grey lines carry their full text in title", async () => {
+  // THE SHAPE MOVED; THE PROPERTY DID NOT (card t20261020-181818-5573, the viewer tree). These were two icon
+  // buttons in the header. The header is now title + ONE <details>/<summary> menu whose look is the theme's
+  // (.loom-menu/.loom-menu-panel, shared/theme.ts), with the verbs as plain rows inside it. So "a button with
+  // id refresh" is a shape this page no longer has and must not be asserted -- but Refresh and Close still
+  // have to be REACHABLE AND IDENTIFIABLE, and that is what is pinned here: each is a row the ONE menu holds,
+  // with an id, a role that says it is a menu row, its own name as visible text, and the same words in title.
+  // An icon-only button needed aria-label to have a name; a row of words IS its name, so that assertion is
+  // replaced rather than loosened, and the icon is now the TRIGGER's job (asserted below).
+  // The fake DOM does not parse HTML, so the markup the browser gets is what is read here.
   const html = await Deno.readTextFile(LIB + "page/index.html");
+  assertStringIncludes(html, '<details id="menu" class="loom-menu">', "the header has ONE menu");
+  assertStringIncludes(
+    html,
+    '<summary class="loom-icon"',
+    "and the page's icon button is its trigger",
+  );
+  const panel = html.slice(
+    html.indexOf('<div class="loom-menu-panel"'),
+    html.indexOf("</details>"),
+  );
+  assertStringIncludes(panel, 'role="menu"', "the panel is the menu a screen reader is told about");
+  assertEquals(
+    [...panel.matchAll(/<button\b/g)].length,
+    2,
+    "the menu holds exactly the board's two verbs -- a third row is a decision, not a detail",
+  );
   for (const [id, label] of [["refresh", "Refresh"], ["close", "Close"]]) {
-    const m = html.match(new RegExp('<button id="' + id + '"[^>]*>([\\s\\S]*?)</button>'));
-    assert(m, "a button with id " + id);
-    assertStringIncludes(m[0], 'aria-label="' + label + '"');
-    assertStringIncludes(m[0], 'title="' + label + '"');
-    assertStringIncludes(m[1], "<svg", "an inline icon");
-    assert(!/>\s*(Refresh|Close)\s*</.test(m[1]), "no visible text: the icon is the button");
+    const m = panel.match(new RegExp('<button[^>]*id="' + id + '"[^>]*>([\\s\\S]*?)</button>'));
+    assert(m, "a menu row with id " + id);
+    assertStringIncludes(
+      m[0],
+      'role="menuitem"',
+      id + " is a ROW of the menu, not a second header button",
+    );
+    assertStringIncludes(m[0], 'title="' + label + '"', id + " answers the pointer with its name");
+    assertEquals(
+      m[1].trim(),
+      label,
+      id + " names itself: the row's own text is its accessible name",
+    );
+    // AND NOTHING AN ICON-ONLY BUTTON WOULD NEED: no aria-label standing in for missing words, no icon.
+    assert(!m[0].includes("aria-label"), id + " needs no aria-label: it has words");
+    assert(!m[1].includes("<svg"), id + " draws no icon of its own");
   }
+  // CLICKING THEM STILL SENDS THE VERB, which is the other half of "reachable": pinned above, in "Refresh and
+  // Close are its two BUTTONS", where the page is run against the fake DOM and both rows are clicked.
   const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>"));
   assertStringIncludes(css, "text-overflow: ellipsis");
   assertStringIncludes(css, "white-space: nowrap");

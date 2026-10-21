@@ -10,6 +10,10 @@ import { SHELL_CSS } from "../shared/web_shell_css.ts";
 import { PANEL_CSS } from "../shared/web_panel_css.ts";
 import { THEME_CSS, THEME_VARS } from "../shared/theme.ts";
 import { HOME_SRC, PAGE_SCRIPT, SESSION_JS, SESSION_SRC, withoutImports } from "./page_script.ts";
+// WHICH RULES CAN REACH AN ELEMENT OF THIS PAGE, which is what the two sheet assertions below are about:
+// SHELL_CSS interpolates THEME_CSS, so the theme's APP-MENU rules sit in this page's own bytes while this
+// page renders no such menu. See the note on `canReach` in tests/css_rules.ts.
+import { canReach, rulesIn } from "./css_rules.ts";
 // THE REAL BUILDER, for the one test that proves a broken import is a BUILD failure rather than a page
 // that half-works: the same function `tools/page_build.ts` writes the artifact with.
 import { clientBundle } from "../tools/page_build.ts";
@@ -1117,15 +1121,34 @@ Deno.test("web: the lifecycle verbs are behind one trigger, a disabled one LOOKS
     ".sheet { position:absolute",
     "the menu is a popover over the rows below, not another row of buttons",
   );
-  // NO z-index, ANYWHERE, which two comments in the page reason from: the phone bar paints over #panel by
-  // document order, and the app panel wins because it is last in the body. The menu is absolutely positioned,
-  // so it already paints above the in-flow rows under it and needed no exception. If one is ever added, both
-  // of those arguments have to be redone -- which is why this is a test and not another comment.
+  // NO z-index ON ANY RULE THAT CAN REACH AN ELEMENT OF THIS PAGE, which two comments in the page reason
+  // from: the phone bar paints over #panel by document order, and the app panel wins because it is last in
+  // the body. The menu is absolutely positioned, so it already paints above the in-flow rows under it and
+  // needed no exception. If one is ever added, both of those arguments have to be redone -- which is why
+  // this is a test and not another comment.
+  //
+  // REACHING, NOT "IN THE BYTES", and that is the whole of what changed on 2026-10-21: SHELL_CSS interpolates
+  // THEME_CSS (shared/web_shell_css.ts), so the theme's `.loom-menu-panel { z-index: 20 }` is in this page's
+  // own <style> -- and that panel is an APP page's component (the board's and the viewer's one header menu).
+  // This page renders no `.loom-menu-panel` (its menus are `.sheet`/`.acts`), so the theme's number decides
+  // nothing here, and counting it would say this page had redone the stacking argument it has not. The
+  // moment a rule's selector CAN reach an element of this page, its z-index counts again -- the board's
+  // sticky `header { z-index: 2 }` would be red here in a heartbeat, which is how the scan is checked.
+  const sheet = PAGE.slice(PAGE.indexOf("<style>") + "<style>".length, PAGE.indexOf("</style>"));
+  const zindexed: string[] = [];
+  rulesIn(sheet, (sel, body) => {
+    if (!/(^|[;\s])z-index\s*:/.test(body)) return;
+    if (canReach(PAGE, sel)) zindexed.push(sel + " { " + body.trim() + " }");
+  });
   assertEquals(
-    (PAGE.match(/z-index:/g) ?? []).length,
-    0,
-    "nothing on this page sets z-index; document order and position decide, everywhere",
+    zindexed,
+    [],
+    "nothing that can reach an element of this page sets z-index; document order and position decide",
   );
+  // AND THE SCAN IS NOT A BLANKET NO, which would pass the assertion above against any sheet at all: a
+  // selector naming this page's own elements reaches it, and the theme's app-menu panel names nothing here.
+  assert(canReach(PAGE, "button"), "a bare tag reaches this page");
+  assert(!canReach(PAGE, ".loom-menu-panel"), "and the theme's app-menu panel is not on this page");
 
   // THE CLASS THE SCRIPT SETS IS THE CLASS THE STYLESHEET POSITIONS. Only the open row may be a containing
   // block -- a positioned .acts on EVERY row puts the next row's ⋯ on top of this row's menu -- so these two
@@ -1314,7 +1337,14 @@ Deno.test("web: the composer serves no send button, and a disabled button still 
 
   // DISABLED lives on the generic rule, which is correct for it: every button on this page wants the same
   // answer to "cannot be pressed", and there is exactly one of them so the weight cannot be two numbers.
-  const dis = rules.filter((r) => /(^|[ ,])button:disabled$/.test(r.sel));
+  //
+  // AND "ONE" IS COUNTED OVER THE RULES THAT CAN REACH A DISABLED BUTTON HERE. The theme's
+  // `.loom-menu-panel > button:disabled` (inlined through SHELL_CSS) dims a menu ROW by colour where this
+  // page's buttons dim by .45 opacity: two answers, for two sets of elements that do not overlap, and this
+  // page has no `.loom-menu-panel` at all. A rule that reaches a disabled button HERE would be the second
+  // number this assertion exists to catch, and the day this page grows a panel the count goes to two and
+  // the weight has to be DECIDED rather than inherited -- which is the review this line is here to force.
+  const dis = rules.filter((r) => /(^|[ ,])button:disabled$/.test(r.sel) && canReach(PAGE, r.sel));
   assertEquals(
     dis.length,
     1,
