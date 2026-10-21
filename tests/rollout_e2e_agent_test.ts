@@ -533,9 +533,16 @@ Deno.test("e2e: attachments ride into a child — in the task and on stdin — w
       steered && withImage("LOOK2: this one too")(steered),
       "the steer's picture is in the request it causes",
     );
-    // Nothing refused reached the child: not the five, not the missing file.
+    // Nothing refused reached the child: not the five, not the missing file. THE SYSTEM PROMPT IS NOT THE
+    // CONVERSATION: it is in every request, and since ce4e03a it prints each verb's help, which says an
+    // unread path is reported "in `missing`" (verbspecs.ts) -- so a raw-JSON scan answered "yes, it arrived"
+    // about a steer the sender had REFUSED, and this test went red on 2026-10-21 with the send path correct
+    // (the two assertions above prove the refusal happened at the sender). What "reached the child" means is
+    // the messages the two parties exchanged, so the system message is filtered out of the text scanned.
     const kidAll = JSON.stringify(
-      requests.filter((msgs) => JSON.stringify(msgs).includes("KID: describe")),
+      requests
+        .filter((msgs) => JSON.stringify(msgs).includes("KID: describe"))
+        .map((msgs) => msgs.filter((m) => m.role !== "system")),
     );
     assert(!kidAll.includes('"five'), "the over-cap send never arrived");
     assert(!kidAll.includes("missing"), "nor the one naming a missing file");

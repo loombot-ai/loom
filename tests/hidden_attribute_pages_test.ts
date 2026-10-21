@@ -70,27 +70,24 @@
  * rule that reaches the element only through one of those (and therefore cannot beat [hidden]) is reported
  * as if it could -- a red where a person should look, never a quiet pass; a selector the brace scan cannot
  * pair with a body is not seen; and the browser's UA sheet is deliberately not read, since the UA rule is
- * exactly what these four rest on. The measurement above is the evidence; this file is the leash on it.
+ * exactly what these four rest on. THE ANCESTOR CHAIN IS CHECKED, and that is what changed on 2026-10-21: a
+ * rule scoped to a COMPONENT (`shared/theme.ts`'s `.loom-menu-panel > button`) used to be reported against
+ * #back, because only a selector's subject was matched and #back is a button -- one that sits in the header's
+ * search row and not inside any menu panel. The chain is now read from the same markup that already answers
+ * an element's tag and classes, so a rule is reported when it can actually REACH the element. A selector
+ * whose ancestor the page builds at RUNTIME is the shape this still cannot see; none of the four has one.
+ * The measurement above is the evidence; this file is the leash on it.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { rulesIn } from "./css_rules.ts";
+import { elementsIn, type MarkupEl, reaches, rulesIn } from "./css_rules.ts";
 import { THEME_CSS } from "../shared/theme.ts";
 
-interface El {
-  tag: string;
-  id: string;
-  classes: string[];
-}
-
-/** The opening tag carrying id="..." -- the element's OWN bytes, and a throw when the markup lost it. */
-function elementIn(page: string, id: string): El {
-  const at = page.indexOf('id="' + id + '"');
-  if (at < 0) throw new Error("#" + id + " is not in this page's markup any more");
-  const open = page.lastIndexOf("<", at);
-  const tag = page.slice(open + 1).match(/^[a-zA-Z][a-zA-Z0-9-]*/)?.[0];
-  if (tag === undefined) throw new Error("cannot read the tag of #" + id);
-  const cls = page.slice(open, page.indexOf(">", at)).match(/class="([^"]*)"/)?.[1] ?? "";
-  return { tag: tag.toLowerCase(), id, classes: cls.split(" ").filter((c) => c !== "") };
+/** The element carrying id="..." in the page's OWN markup, WITH the chain it sits inside -- and a throw when
+ *  the markup lost it, which is how a deleted id is caught rather than quietly passing. */
+function elementIn(page: string, id: string): MarkupEl {
+  const el = elementsIn(page).find((e) => e.id === id);
+  if (el === undefined) throw new Error("#" + id + " is not in this page's markup any more");
+  return el;
 }
 
 /** The <style> block a page carries, which is where an app page's own rules are. */
@@ -101,26 +98,25 @@ function sheetOf(page: string): string {
 }
 
 /**
- * EVERY DISPLAY DECLARATION IN THE SHEET THAT LANDS ON THIS ELEMENT. The rule's own SUBJECT decides -- its
- * LAST compound, since "#detail dl" is about the dl and not about #detail -- and attribute selectors and
- * pseudo-classes are dropped from that compound first, so #id[hidden] and #id:not([hidden]) both count as
- * being about #id even though neither can beat the user agent's rule. Erring towards the element is
- * deliberate: the day a display reaches one of these six BY TAG OR CLASS (the indirect path this card
- * exists for -- nothing here looks for an assignment, so nothing here depends on the shape of the code),
- * this is where it has to be said, and a red a person looks at is the cheap direction.
+ * EVERY DISPLAY DECLARATION IN THE SHEET THAT REACHES THIS ELEMENT, which is the property this file is for:
+ * #back rests on the user agent's [hidden] rule only while NO author display declaration lands on it. What
+ * decides is the rule's subject (its last compound: "#detail dl" is about the dl, not about #detail) AND the
+ * chain above it -- `.loom-menu-panel > button` is a button whose PARENT is a menu panel, so it says nothing
+ * about a button in the header's search row. Attribute selectors and pseudo-classes are dropped from every
+ * compound before matching (a rule reaching an element only through one of those cannot beat [hidden]
+ * either), and a sibling combinator is taken as satisfied: both are the red-ward direction, a red a person
+ * looks at rather than a quiet pass. The day a display reaches one of these four BY TAG, CLASS OR THE
+ * COMPONENT IT SITS IN -- the indirect path this card exists for -- this is where it is said.
  */
-function displaysOn(sheet: string, el: El): Array<{ sel: string; value: string }> {
+function displaysOn(sheet: string, el: MarkupEl): Array<{ sel: string; value: string }> {
   const out: Array<{ sel: string; value: string }> = [];
   rulesIn(sheet, (sel, body) => {
     const value = displayIn(body);
     if (value === null) return;
     for (const one of sel.split(",")) {
-      const compound = one.trim();
-      if (compound === "") continue;
-      const parts = compound.split(/[>+~]+/).flatMap((p) => p.trim().split(" ")).filter((p) =>
-        p !== ""
-      );
-      if (matchesCompound(parts[parts.length - 1] ?? "", el)) out.push({ sel: compound, value });
+      const part = one.trim();
+      if (part === "") continue;
+      if (reaches(part, el)) out.push({ sel: part, value });
     }
   });
   return out;
@@ -137,22 +133,6 @@ function displayIn(body: string): string | null {
   return null;
 }
 
-/**
- * ONE COMPOUND (no combinator left in it) against one element: tag, #id, .class. A bare * matches, and an
- * attribute-only compound matches too (it is about the element's state, and dropping it is the red-ward
- * direction above).
- */
-function matchesCompound(raw: string, el: El): boolean {
-  const bare = raw.split("[")[0].split(":")[0].trim();
-  if (bare === "" || bare === "*") return true;
-  const ids = [...bare.matchAll(/#[a-zA-Z0-9_-]+/g)].map((m) => m[0].slice(1));
-  if (ids.some((i) => i !== el.id)) return false;
-  const classes = [...bare.matchAll(/\.[a-zA-Z0-9_-]+/g)].map((m) => m[0].slice(1));
-  if (!classes.every((c) => el.classes.includes(c))) return false;
-  const tag = bare.match(/^[a-zA-Z][a-zA-Z0-9-]*/)?.[0].toLowerCase() ?? "";
-  return tag === "" || tag === el.tag;
-}
-
 Deno.test("the board: every element its script hides rests on the user agent's [hidden] rule", async () => {
   const board = await Deno.readTextFile(
     new URL("../loom/library/task-board/page/index.html", import.meta.url),
@@ -165,18 +145,34 @@ Deno.test("the board: every element its script hides rests on the user agent's [
   const SHEETS: Record<string, string> = { board: sheetOf(board) + "\n" + THEME_CSS };
   // ONE PAGE IN THIS TABLE, and it is the only one this file can have: the board's markup is the only page
   // left whose bytes carry any of the four, and `app.js` finds them by id - so the markup is the oracle for
-  // the element's tag and its classes.
+  // the element's tag, its classes AND the chain it sits inside (which is what tells a scoped rule from one
+  // that reaches it: tests/css_rules.ts's `reaches`).
   const MARKUP: Record<string, string> = { board };
 
   // THE CONTROL, and it is what stops this test from passing blind: the same check, on an element of this
   // very page that really does carry one. A checker reading the wrong sheet, or splitting selectors wrong,
   // finds nothing here and fails -- the same trap as a scan of a sheet that is not the one served.
-  const control = displaysOn(SHEETS.board, { tag: "div", id: "", classes: ["rowtop"] })
+  const control = displaysOn(SHEETS.board, { tag: "div", id: "", classes: ["rowtop"], inside: [] })
     .filter((d) => d.value !== "none");
   assert(
     control.length > 0,
     "the checker can see a display rule at all: .rowtop on the board page is display:flex, measured flex " +
       "while hidden in the rig -- a checker that reports nothing here would pass this whole file blind",
+  );
+
+  // THE SECOND CONTROL, for the half that changed: the SAME sheet, an element that IS inside the menu panel,
+  // and the panel's scoped rule reaches it. Without this, `reaches` answering "no" to everything would pass
+  // this whole file -- it would report no display rule on any of the four, which is exactly what it reports
+  // now, and nobody would know the difference.
+  const inPanel = displaysOn(SHEETS.board, {
+    tag: "button",
+    id: "refresh",
+    classes: [],
+    inside: [{ tag: "div", id: "", classes: ["loom-menu-panel"], inside: [] }],
+  }).filter((d) => d.value !== "none");
+  assert(
+    inPanel.some((d) => d.sel === ".loom-menu-panel > button"),
+    "the chain is CHECKED and not a blanket no: a button INSIDE the panel is reached by the panel's rule",
   );
 
   // THE TABLE: the element (found in the markup), the page whose sheets are read for it, and every site that

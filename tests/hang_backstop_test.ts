@@ -1362,7 +1362,14 @@ function stallingRollout(opts: { stallOn: string; seen?: string[]; onCall?: () =
     generate(messages: ChatMessage[], tools: unknown[], o: GenerateOptions = {}) {
       calls++;
       opts.onCall?.();
-      const j = JSON.stringify(messages ?? []);
+      // THE CONVERSATION, NOT THE WHOLE REQUEST. The system prompt is in EVERY call, and since ce4e03a it
+      // prints each verb's own help -- which carries words like FIRST ("a row the ENTRY ranking scored ...
+      // comes FIRST", verbspecs.ts). Scanning the raw JSON therefore stalled on the very FIRST call, before
+      // any repl existed: this test timed out at 15 s with "repls=0 running=false calls=1" on 2026-10-21,
+      // and no timing would have fixed it. A marker is something a PARTY said, so the system message is
+      // dropped from the text scanned here and from what `seen` records -- and from nothing else: the
+      // scripted provider still answers the full messages below.
+      const j = JSON.stringify((messages ?? []).filter((m) => m.role !== "system"));
       opts.seen?.push(j);
       if (j.includes(opts.stallOn) && !j.includes("SECOND")) {
         return new Promise<AssistantTurn>((_res, rej) => {
