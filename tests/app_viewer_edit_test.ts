@@ -40,6 +40,7 @@ import {
   refusalText,
   Refused,
   renderedDir,
+  renderedFile,
   resolveInWorkspace,
   saveAtomic,
   sha256,
@@ -387,12 +388,13 @@ Deno.test("viewer files: a path the tree never rendered is refused, and no page 
     await Deno.mkdir(root + "/src");
     await Deno.mkdir(root + "/other");
     await Deno.writeTextFile(beyond + "/secret.txt", "s");
-    const rendered = new Map([[root + "/src", 1]]);
+    const rendered = new Map([[root + "/src", { dir: true, depth: 1 }]]);
     assertEquals(
       renderedDir(root + "/src", rendered),
       1,
       "what the app rendered opens, at its depth",
     );
+
     const paths = [
       root + "/other",
       root + "/src/../other",
@@ -410,7 +412,21 @@ Deno.test("viewer files: a path the tree never rendered is refused, and no page 
     }
     // AND THE SAME STRING OPENS once the app itself has rendered it: the string is the app's own word for a
     // folder it drew, and that is the whole of what makes it usable.
-    assertEquals(renderedDir(root + "/other", new Map([[root + "/other", 2]])), 2);
+    assertEquals(
+      renderedDir(root + "/other", new Map([[root + "/other", { dir: true, depth: 2 }]])),
+      2,
+    );
+    // **A CLICK ON A FILE IS THE SAME LOOKUP, of the other kind** (`renderedFile`, which is what
+    // `open_path` is checked against): a file the tree drew may be SHOWN, a path it never drew may not, and
+    // the two kinds are not interchangeable — a folder is not shown by a click and a file does not open.
+    const drawn = new Map([[root + "/src/a.ts", { dir: false, depth: 1 }]]);
+    renderedFile(root + "/src/a.ts", drawn);
+    const neverDrawn = assertThrows(() => renderedFile(root + "/other", drawn), Refused);
+    assertStringIncludes(neverDrawn.message, "is not a file this viewer put in its tree");
+    assertStringIncludes(neverDrawn.human, "not one the viewer showed you");
+    const wrongKind = assertThrows(() => renderedFile(root + "/src", rendered), Refused);
+    assertStringIncludes(wrongKind.message, "is a folder, and a click asked for a file");
+    assertThrows(() => renderedDir(root + "/src/a.ts", drawn), Refused);
   } finally {
     for (const d of [root, beyond]) await Deno.remove(d, { recursive: true }).catch(() => {});
   }
@@ -434,13 +450,16 @@ Deno.test("viewer budget: the page, vendored bundle included, fits MAX_APP_BYTES
   // from the page's real size at runtime (`LITE_BYTES`, viewer_mcp.ts) — and 64 KiB left no room for a
   // comment at all: measured 2026-10-09, when app.js gained the markdown-link handler, the margin was 100
   // bytes.
-  // 88 KiB, raised from 80 on 2026-10-20 by THIS PASS: the tree (`#tree` in index.html, `drawTree` in
-  // app.js) cost the page 5,299 bytes and the margin under the old number was 1,801 — so the bound moved
-  // with the page it measures, which is what its own history says (64 KiB left no room for a comment; it
-  // was raised on 2026-10-09 with a margin of 100 bytes). WHAT IT GUARDS IS UNCHANGED and is nowhere near:
-  // the bundle is 752,393 bytes, some 700 KiB above this line, and a VENDORED BLOB inside the page a PDF is
-  // registered in is what it would catch.
-  assert(bundle > 500_000 && total - bundle < 88 * 1024, "page " + total + ", bundle " + bundle);
+  // 100 KiB, raised from 88 on 2026-10-21 by THIS PASS (card t20261020-181818-5573: the six design points
+  // the merged first cut did not meet). MEASURED, before and after, without the bundle: 85,418 bytes
+  // (83.4 KiB: app.js 35,799 + index.html 23,557 + code.js 13,353 + the licence 12,709) against 95,813
+  // (93.6 KiB). The 10,395 bytes are the second screen's layout and Back's history in index.html/app.js, the
+  // one menu button, and the comments that say why each of them is where it is — the same history this line
+  // already carries (64 KiB left no room for a comment, and it was raised on 2026-10-09 with 100 bytes to
+  // spare). WHAT IT GUARDS IS UNCHANGED and is nowhere near: the bundle is 752,393 bytes, some 700 KiB above
+  // this line, and a VENDORED BLOB inside the page a PDF is registered in is what it would catch.
+  assert(bundle > 500_000 && total - bundle < 100 * 1024, "page " + total + ", bundle " + bundle);
+
   const src = await Deno.readTextFile(LIB + "page/codemirror.js");
   assertStringIncludes(src.slice(0, 300), "sh loom/library/file-viewer/vendor/build.sh");
   const lic = await Deno.readTextFile(LIB + "page/codemirror.LICENSE.txt");
@@ -1165,45 +1184,113 @@ Deno.test("viewer server: a click on a #fragment scrolls the page, and a fragmen
  * show again" is addressed to the agent, and the status line it lands on is read by the person who
  * clicked — who cannot run `ls`. The agent's own sentence is unchanged, and this pins BOTH.
  */
-Deno.test("viewer server: the tree arrives with show, and an expand reads ONE level of only what it drew", async () => {
+Deno.test("viewer server: the tree arrives with show — the file's own folder, the file marked — and a click reads ONE level of only what it drew", async () => {
   await withViewer(async (r) => {
     await Deno.mkdir(r.ws + "/src/deep", { recursive: true });
+    await Deno.mkdir(r.ws + "/other", { recursive: true });
     await Deno.writeTextFile(r.ws + "/src/a.ts", "let a = 1;\n");
     await Deno.writeTextFile(r.ws + "/src/deep/b.ts", "let b = 2;\n");
     await Deno.writeTextFile(r.ws + "/top.md", "# t\n");
+    await Deno.writeTextFile(r.ws + "/other/x.md", "# x\n");
     const page = await r.page();
     await r.call({ path: "src/a.ts" });
     const d = await page.next("show");
-    // THE TREE ARRIVES WITH THE FILE'S ANSWER: one level of the workspace, every folder a COLLAPSED node.
+    // **THE TREE STARTS AT THE FOLDER THE SHOWN FILE SITS IN** (card t20261020-181818-5573), ONE level of it,
+    // with a ".." row because it is not the workspace — a tree you cannot walk out of is a decoration.
+    assertEquals(
+      [d.tree.dir, d.tree.display],
+      [r.ws + "/src", "src"],
+      "the tree starts where the file is: " + JSON.stringify(d.tree),
+    );
     assertEquals(
       d.tree.nodes.map((n: Frame) => [n.name, n.dir]),
-      [["src", true], ["top.md", false]],
-      JSON.stringify(d.tree),
+      [["..", true], ["deep", true], ["a.ts", false]],
+      "one level of src/, folders first, and the way out",
     );
-    const src = d.tree.nodes[0];
-    assertEquals(src.path, r.ws + "/src", "and a node carries the realpath the page sends back");
+    // THE FILE ON SHOW IS MARKED, which is what makes the tree say WHERE YOU ARE rather than only what is
+    // beside you. The page could not work this out: it holds the paths it was given and nothing else.
+    assertEquals(
+      d.tree.nodes.filter((n: Frame) => n.current).map((n: Frame) => n.name),
+      ["a.ts"],
+    );
+    const up = d.tree.nodes[0];
+    const deepNode = d.tree.nodes[1];
+    assertEquals(
+      [up.path, deepNode.path],
+      [r.ws, r.ws + "/src/deep"],
+      "a node carries the realpath the page sends back, and the `..` row the parent the server chose",
+    );
+
     // A PATH THE APP NEVER RENDERED IS REFUSED — and this one EXISTS, is a directory, and is in the
     // workspace: the check is the lookup, so nothing off the socket becomes a path.
-    page.send("expand", { id: "e0", path: r.ws + "/src/deep" });
+    page.send("expand", { id: "e0", path: r.ws + "/other" });
     const never = await page.next("children", (g) => g.id === "e0");
     assertEquals(never.children, [], "nothing is read for a folder the tree never drew");
     assertStringIncludes(never.note, "not one the viewer showed you");
-    // …AND THE SAME STRING OPENS once the app ITSELF has rendered it, which is the whole rule.
-    page.send("expand", { id: "e1", path: src.path });
-    const kids = await page.next("children", (g) => g.id === "e1");
+    // THE ".." ROW IS A NODE LIKE ANY OTHER, and the server drew it: clicking it opens the workspace, which
+    // is the only way the top of the tree is ever reached from a file four folders down.
+    page.send("expand", { id: "e1", path: up.path });
+    const root = await page.next("children", (g) => g.id === "e1");
+    assertEquals(
+      root.children.map((n: Frame) => n.name),
+      ["other", "src", "top.md"],
+      "folders first",
+    );
+    // …AND ONE LEVEL OF A FOLDER THE APP ITSELF DREW, which is the whole rule — through the row it drew
+    // for it, and never a path the test worked out on the page's behalf.
+    page.send("expand", { id: "e2", path: deepNode.path });
+    const kids = await page.next("children", (g) => g.id === "e2");
     assertEquals(
       kids.children.map((n: Frame) => n.name),
-      ["deep", "a.ts"],
-      "ONE level, folders first",
+      ["b.ts"],
+      "ONE level: the folder that was clicked, and nothing below it",
     );
-    assertEquals(kids.children.map((n: Frame) => n.dir), [true, false]);
-    assertEquals(kids.children[0].path, r.ws + "/src/deep");
-    assert(!JSON.stringify(kids.children).includes("b.ts"), "the grandchild is not in the answer");
-    page.send("expand", { id: "e2", path: r.ws + "/src/deep" });
-    const deep = await page.next("children", (g) => g.id === "e2");
+    assert(!JSON.stringify(kids).includes("a.ts"), "and no sibling of the folder that was opened");
+    page.send("expand", { id: "e3", path: r.ws + "/src/deep" });
+
+    const deep = await page.next("children", (g) => g.id === "e3");
     assertEquals([deep.note, deep.children.map((n: Frame) => n.name)], ["", ["b.ts"]]);
+    // **A CLICK ON A FILE IS `show` DRIVEN BY THE PAGE** (`open_path`): the same frame an agent's show
+    // makes, carrying `by: "tree"` — and the tree comes with it, for the folder the new file sits in.
+    page.send("open_path", { id: "p1", path: r.ws + "/top.md" });
+    const shown = await page.next("show", (g) => g.by === "tree");
+    assertEquals([shown.path, shown.display], [r.ws + "/top.md", "top.md"]);
+    assertEquals(
+      shown.tree.display,
+      r.ws.split("/").pop(),
+      "at the workspace root the heading is the workspace's own name",
+    );
+
+    assertEquals(
+      shown.tree.nodes.map((n: Frame) => n.name),
+      ["other", "src", "top.md"],
+      "and it is the folder the NEW file sits in, which is the workspace root here",
+    );
+    assertEquals(
+      shown.tree.nodes.filter((n: Frame) => n.current).map((n: Frame) => n.name),
+      ["top.md"],
+      "the file that was just opened is the marked one",
+    );
+    // AND A FILE THE TREE NEVER DREW IS REFUSED, in the human's voice: a click may name only what the app
+    // put in front of the person, and `other/x.md` has never been drawn.
+    page.send("open_path", { id: "p2", path: r.ws + "/other/x.md" });
+    const refused = await page.next("error", (g) => g.id === "p2");
+    assertStringIncludes(refused.reason, "not one the viewer showed you");
+    // **AND A SAVE TO A PAGE-OPENED FILE LANDS**, which is the half of "a click replaces the file the agent
+    // showed" that matters: the click went through `showAbs`, so the file is in `served` with the hash this
+    // frame carried, and the save rule needs no second spelling for it (card t20261020-181818-5573).
+    page.send("save", {
+      id: "s9",
+      path: r.ws + "/top.md",
+      text: "# t\n\nhello\n",
+      base: shown.hash,
+    });
+    const saved = await page.next("saved", (g) => g.id === "s9");
+    assertEquals(saved.path, r.ws + "/top.md");
+    assertEquals(await Deno.readTextFile(r.ws + "/top.md"), "# t\n\nhello\n");
   });
 });
+
 Deno.test("viewer server: a broken link is refused in the human's voice, and the tool still gets the agent's", async () => {
   await withViewer(async (r) => {
     await Deno.writeTextFile(r.ws + "/doc.md", "# T\n\n[gone](nope.md)\n");
@@ -1448,6 +1535,9 @@ interface El {
   style: Record<string, string>;
   children: El[];
   onclick: null | (() => void);
+  /** A menu item that cannot act is DISABLED rather than absent (`paint` in app.js, theme.ts `.loom-menu`). */
+  disabled: boolean;
+
   classList: {
     add(c: string): void;
     remove(c: string): void;
@@ -1505,6 +1595,8 @@ function fakeEl(id: string): El {
     style: {},
     children: [],
     onclick: null,
+    disabled: false,
+
     classList: {
       add: (c) => void classes.add(c),
       remove: (c) => void classes.delete(c),
@@ -1939,17 +2031,30 @@ Deno.test("viewer page: markdown views RENDERED, edits the SOURCE, and Save show
 });
 
 /**
- * READ-ONLY SAYS NOTHING ON SCREEN (Xiaohu, 2026-10-01: "no Edit button is enough"). The server still sends
- * its reason in noEdit — the refusals and the agent's reply use it — so the PAGE is what drops it, keyed on
- * the machine-readable d.readonly. A file that CANNOT be edited (too big, not UTF-8) still says why, because
- * nothing else on screen does. Mutant: app.js back to `d.noEdit || ""` fails the first assertEquals.
+ * **WHY AN EDIT CANNOT HAPPEN IS ON THE PAGE, IN EVERY CASE THAT HAS A REASON** — including read-only, which
+ * used to say NOTHING ("no Edit button is enough", Xiaohu 2026-10-01). THAT RULE DIED WITH THE BUTTON: the
+ * Edit item is inside a CLOSED menu now, so its absence cannot be read off the header and the facts group's
+ * `noedit` line is what carries the meaning (card t20261020-181818-5573: "check it is there in every
+ * read-only case, not just the two today's button covered"). The item itself is drawn DISABLED instead of
+ * being taken away: `paint` sets `disabled` on all four rows of the menu.
+ * Mutant: app.js back to `d.readonly ? "" : d.noEdit || ""` fails the first assertEquals.
  */
-Deno.test("viewer page: read-only has no Edit and no sentence; not-editable says why; neither enters edit mode", async () => {
+Deno.test("viewer page: read-only and not-editable both say WHY, the Edit item is disabled, and neither edits", async () => {
   const p = await runPage();
   const ro = "read-only: the agent showed this file with readonly, so it is not for editing here.";
   await p.push("show", { ...TS, editable: false, noEdit: ro, readonly: true });
   assert(!p.body.classes.has("can-edit"), "read-only offers no Edit");
-  assertEquals(p.el("noedit").textContent, "", "read-only puts no sentence in the header");
+  assertEquals(
+    p.el("noedit").textContent,
+    ro,
+    "read-only says why: inside a closed menu the disabled item cannot",
+  );
+  assertEquals(p.el("edit").disabled, true, "and the Edit item says it too, by being disabled");
+  assertEquals(
+    p.el("refresh").disabled,
+    true,
+    "as does Refresh: it re-reads a file it may not edit",
+  );
   await p.click("edit");
   assertEquals([p.mode(), p.ed.editable], ["view", false]);
 
@@ -2110,10 +2215,19 @@ Deno.test("viewer page: edit mode shows only Save and Cancel — no hint line, C
   const save = /<button[^>]*id="save"[^>]*>/.exec(page);
   assert(save, "no Save button in index.html");
   assertStringIncludes(save[0], "Cmd/Ctrl-S saves and keeps editing");
+  // STRONGER THAN HIDING CLOSE: WHILE EDITING THE MENU IS NOT ON SCREEN AT ALL (card
+  // t20261020-181818-5573). Close, Back, Refresh and Edit are its four rows, so one rule takes the lot —
+  // and no row of it can look available while somebody is typing. Save and Cancel are what takes its place.
   assert(
-    /body\.editing #close\s*\{\s*display:\s*none;?\s*\}/.test(page),
-    "index.html must hide #close while editing",
+    /body\.editing #menu\s*\{\s*display:\s*none;?\s*\}/.test(page),
+    "index.html must take the menu off screen while editing",
   );
+  assert(
+    /body\.editing #save,[\s\S]{0,40}body\.editing #cancel\s*\{\s*display:\s*inline-block;?\s*\}/
+      .test(page),
+    "and Save and Cancel are what the strip holds in edit mode",
+  );
+
   // ONE GROUP, so they wrap together: measured at 390x844 without it, Cancel fell to a row of its own.
   const actions = /<span id="actions"[^>]*>([\s\S]*?)<\/span>/.exec(page);
   assert(actions, "the header buttons must sit in one #actions group");
@@ -2161,6 +2275,13 @@ Deno.test("viewer page: the path is one line cut at the left, and the meta group
     assert(at > 0, "no " + sel + " rule in index.html");
     return page.slice(at, page.indexOf("}", at));
   };
+  /** THE FIRST ROW IS ONE GROUP — title, path, the one menu button — and it takes the whole line, so the
+   * facts are the row UNDER it. `flex: 1 0 100%` and `max-width: 100%` are what that row is made of, and
+   * they moved here from `#path` when the title joined it (card t20261020-181818-5573). */
+  const headCss = ruleBody("#head1");
+  for (const decl of ["display: flex;", "flex: 1 0 100%;", "max-width: 100%;", "min-width: 0;"]) {
+    assertStringIncludes(headCss, decl, "#head1 needs " + decl);
+  }
   const pathCss = ruleBody("#path");
   for (
     const decl of [
@@ -2169,25 +2290,47 @@ Deno.test("viewer page: the path is one line cut at the left, and the meta group
       "text-overflow: ellipsis;",
       "direction: rtl;",
       "text-align: left;",
-      "max-width: 100%;",
+      // THE SPAN THAT GIVES WAY: the title keeps its width, the path shrinks and ellipses, and the one menu
+      // button is never pushed off the row by a long path.
+      "flex: 1 1 0;",
     ]
   ) {
     assertStringIncludes(pathCss, decl, "#path needs " + decl);
   }
+  assertStringIncludes(ruleBody("#title"), "font-weight: 600;", "the TITLE is what is emphasised");
+  assertStringIncludes(ruleBody("#title"), "text-overflow: ellipsis;");
 
-  // THE META GROUP holds the facts, the status and the no-edit reason, IN THE MARKUP BEFORE THE
-  // BUTTONS — asserted as an order, because "left of" is markup order in a flex row.
-  const order = ["meta", "facts", "status", "noedit", "actions"].map((id) =>
-    page.indexOf('id="' + id + '"')
+  // **THE FIRST ROW, AS MARKUP ORDER**: mark, title, path, and the menu group — then the META GROUP under
+  // it, holding the facts, the status and the no-edit reason. "Left of" is markup order in a flex row, so
+  // this is how the header's two rows are asserted without a browser.
+  const order = [
+    "head1",
+    "mark",
+    "title",
+    "path",
+    "actions",
+    "menu",
+    "meta",
+    "facts",
+    "status",
+    "noedit",
+  ]
+    .map((id) => page.indexOf('id="' + id + '"'));
+  assert(
+    order.every((v) => v > 0),
+    "every header element has to be there: " + JSON.stringify(order),
   );
-  assert(order.every((v) => v > 0), "every header span has to be there: " + JSON.stringify(order));
   assert(
     order.every((v, i) => i === 0 || v > order[i - 1]),
-    "meta, then its spans, then the buttons: " + JSON.stringify(order),
+    "title row first, then the meta group: " + JSON.stringify(order),
   );
   assert(
-    page.indexOf('id="actions"') < page.indexOf("</header>"),
-    "the buttons are the last thing in the header",
+    page.indexOf('id="meta"') < page.indexOf("</header>"),
+    "the facts group is the last thing in the header",
+  );
+  assert(
+    page.indexOf('id="menu"') < page.indexOf('id="meta"'),
+    "the one menu button is on the title row, not beside the facts",
   );
 
   // NEVER A THIN COLUMN (Xiaohu, 2026-10-01: a long path in a wide panel squeezed the facts to two words a
@@ -2221,9 +2364,11 @@ Deno.test("viewer page: the path is one line cut at the left, and the meta group
     "a floor here costs the row its buttons: " + narrow,
   );
 
-  // A DIRTY PATH LEAVES ROOM FOR THE DOT: measured, a long path at max-width:100% put the unsaved marker on
-  // a row of its own above it (102px header against 74).
-  assertStringIncludes(ruleBody("body.dirty #path"), "max-width: calc(100% - 1ch - 0.75rem);");
+  // THE UNSAVED MARKER rides on the TITLE now (the path line is the dim one under it, and a "(unsaved)"
+  // inside an ellipsised dim path was the least readable place in the header). The DOT is what the marker
+  // span is for, and it keeps its own 1ch so a long title cannot push it away.
+  assertStringIncludes(ruleBody("body.dirty #title::after"), "color: var(--notice);");
+
   assertStringIncludes(ruleBody("#mark"), "flex: 0 0 1ch;");
 
   // WHEN IT DOES BREAK, ONLY AFTER A SEPARATOR: every space inside a fact AND the one before each "·" is
@@ -2443,8 +2588,11 @@ Deno.test("viewer page: a fragment scrolls `main` — the only scroll container 
   const page = await Deno.readTextFile(LIB + "page/index.html");
   const app = await Deno.readTextFile(LIB + "page/app.js");
   const css = page.slice(page.indexOf("<style"), page.indexOf("</style>"));
-  // ONE LEVEL OF @media is all this sheet has, and nothing under test lives inside it.
-  const flat = css.replace(/@media[^{]*\{[^}]*\}/g, "");
+  // ONE LEVEL OF @media is all this sheet has, and nothing under test lives inside it — AND THE COMMENTS GO
+  // FIRST: the rule parser below reads a selector as everything since the last `}`, which glues the comment
+  // ABOVE a rule onto its selector (that is how `body.screen-file main` arrived looking like a paragraph).
+  const flat = css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/@media[^{]*\{[^}]*\}/g, "");
+
   const rules = [...flat.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => ({
     sel: m[1].trim(),
     body: m[2],
@@ -2455,15 +2603,27 @@ Deno.test("viewer page: a fragment scrolls `main` — the only scroll container 
   assertStringIncludes(bare[0].body, "overflow: auto");
   assertStringIncludes(bare[0].body, "flex: 1");
   assertStringIncludes(bare[0].body, "min-height: 0");
-  // EVERY main RULE IS A SCROLL CONTAINER: auto in the ordinary case, hidden in the two modes whose
-  // content scrolls itself (the CodeMirror editor, the PDF). Never `visible` — which is what makes main
-  // the box a heading can be scrolled to at all.
-  for (const r of mainRules) {
+  // EVERY main RULE THAT MAKES THE BOX IS A SCROLL CONTAINER: auto in the ordinary case, hidden in the two
+  // modes whose content scrolls itself (the CodeMirror editor, the PDF). Never `visible` — which is what
+  // makes main the box a heading can be scrolled to at all.
+  // `body.screen-file main` IS NOT ONE OF THEM: it is the SCREEN TOGGLE (card t20261020-181818-5573), and it
+  // says WHETHER the box is in the layout — the tree is the other screen and only one of the two is up. A
+  // `display` rule is not a box, so the rule this test is about is unchanged.
+  const boxRules = mainRules.filter((r) => r.sel !== "body.screen-file main");
+  assert(
+    boxRules.length >= 1,
+    "the bare main rule has to be here: " + mainRules.map((r) => r.sel).join(" | "),
+  );
+  for (const r of boxRules) {
     assert(
       /overflow: (auto|hidden);/.test(r.body),
       r.sel + " is not a scroll container: " + r.body.trim(),
     );
   }
+  const toggle = mainRules.find((r) => r.sel === "body.screen-file main");
+  assert(toggle, "no screen toggle for main: the tree screen would never give it back");
+  assertStringIncludes(toggle.body, "display: block;");
+
   // AND NO RULE ON AN ANCESTOR OF A HEADING IS A SCROLL CONTAINER OF ITS OWN: the nearest scrollable
   // ancestor of a heading inside `#view` has to be main, or the scroll lands somewhere nobody is looking.
   const near = rules.filter((r) => /#view\b/.test(r.sel));
@@ -2523,24 +2683,45 @@ Deno.test("viewer page: a dropped socket is RETRIED, so a re-registered app neve
 Deno.test("viewer page: the tree draws collapsed, a click asks for ONE level, and the answer opens it", async () => {
   const p = await runPage();
   const TREE = {
+    dir: "/w/src",
+    display: "src",
     nodes: [
+      { name: "..", path: "/w", dir: true, up: true },
       { name: "src", path: "/w/src", dir: true },
-      { name: "a.ts", path: "/w/a.ts", dir: false },
+      { name: "a.ts", path: "/w/a.ts", dir: false, current: true },
     ],
     note: "",
   };
   await p.push("show", { ...TS, tree: TREE });
   const box = p.el("tree");
-  assertEquals(box.classes.has("on"), true, "a show that carries a tree puts the column on");
-  const root = box.children[0];
+  assertEquals(box.classes.has("on"), true, "a show that carries a tree puts the screen on");
+  // THE SCREEN'S HEADING IS THE SERVER'S WORD FOR THE FOLDER, and it is the first thing on the tree screen:
+  // a list of names with no heading does not say which folder you are looking at.
+  assertEquals(
+    box.children[0].textContent,
+    "src",
+    "the heading names the folder the tree started at",
+  );
+  const root = box.children[box.children.length - 1];
   assertEquals(root.id, "<ul>");
   assertEquals(
     root.children.map((li) => [li.textContent, li.getAttribute("data-path")]),
-    [["src/", "/w/src"], ["a.ts", "/w/a.ts"]],
+    [["../", "/w"], ["src/", "/w/src"], ["a.ts", "/w/a.ts"]],
     "the names are the server's, and so is every path this page can send back",
   );
+  // THE FILE ON SHOW IS MARKED: the tree says where you are, and the mark is the server's fact.
+  assertEquals(root.children[2].getAttribute("aria-current"), "page");
+  assertEquals(root.children[0].getAttribute("data-up"), "1");
+
+  assertEquals(
+    root.children.map((li) => [li.textContent, li.getAttribute("data-path")]),
+    [["../", "/w"], ["src/", "/w/src"], ["a.ts", "/w/a.ts"]],
+    "the names are the server's, and so is every path this page can send back",
+  );
+  const src = root.children[1];
+
   // A CLICK ON THE FOLDER sends back the path the node was DRAWN with, and nothing else.
-  await p.clickOn(root.children[0]);
+  await p.clickOn(src);
   assertEquals(p.lastSent("expand")!.path, "/w/src");
   const asked = p.sent.filter((s) => s.event === "expand").length;
   // THE SERVER'S ONE LEVEL ARRIVES, and it is drawn under the node it was asked for.
@@ -2553,12 +2734,12 @@ Deno.test("viewer page: the tree draws collapsed, a click asks for ONE level, an
       { name: "inner.ts", path: "/w/src/inner.ts", dir: false },
     ],
   });
-  const src = root.children[0];
   assertEquals(src.classes.has("open"), true, "the node opens on the answer");
   assertEquals(
     src.children[0].children.map((li) => li.textContent),
     ["deep/", "inner.ts"],
   );
+
   // CLOSING IT AND OPENING IT AGAIN COSTS NO SOCKET: the one level it read is the level it keeps.
   await p.clickOn(src);
   assertEquals(src.classes.has("open"), false);
@@ -2585,4 +2766,80 @@ Deno.test("viewer page: the tree draws collapsed, a click asks for ONE level, an
   // AND AN ANSWER TO ANOTHER PAGE CHANGES NOTHING HERE: the id is what tells the two apart.
   await p.push("children", { id: "not-mine", path: "/w/src/inner.ts", note: "", children: [] });
   assertEquals(src.children[0].children.length, 2, "another page's answer drew nothing");
+
+  // **A CLICK ON A FILE INSIDE AN OPEN FOLDER DOES NOT COLLAPSE THE FOLDER.** It used to: the click was
+  // resolved with `closest("li[data-dir]")`, which walks UP past the file's own row to the folder's, so a
+  // press on `inner.ts` shut `src/` and the file vanished from under the pointer (measured in Chrome on
+  // 2026-10-21). The row that was pressed is the row that answers.
+  const inner = src.children[0].children[1];
+  const expandsBefore = p.sent.filter((s) => s.event === "expand").length;
+  await p.clickOn(inner);
+  assertEquals(
+    src.classes.has("open"),
+    true,
+    "the folder stays open under the file that was pressed",
+  );
+  assertEquals(
+    p.lastSent("open_path")!.path,
+    "/w/src/inner.ts",
+    "and the click asks the server to SHOW that file, by the path the node was drawn with",
+  );
+  assertEquals(
+    p.sent.filter((s) => s.event === "expand").length,
+    expandsBefore,
+    "with no expand sent for the folder BEHIND the file: the call that closed it",
+  );
+
+  // A CLICK ON THE ".." ROW ASKS FOR THE FOLDER THE SERVER DREW: the page works out no parent of its own.
+  await p.clickOn(root.children[0]);
+  assertEquals(
+    p.lastSent("expand")!.path,
+    "/w",
+    "the way out of a tree that is not at the workspace",
+  );
+  assertEquals(root.children[0].classes.has("open"), true);
+});
+
+/**
+ * THE TWO SCREENS (card t20261020-181818-5573): the tree and the file are never on screen together, because
+ * on a 420px panel a column beside the file left 172px for the file — measured. Back is a HISTORY of
+ * screens, not a toggle: the tree is what a `show` puts UNDER the file, and Back returns to it as it was
+ * left (the DOM is not rebuilt, so every folder the person opened is still open).
+ */
+Deno.test("viewer page: the tree and the file are two screens, and Back is the history between them", async () => {
+  const p = await runPage();
+  const TREE = {
+    dir: "/w/src",
+    display: "src",
+    nodes: [
+      { name: "..", path: "/w", dir: true, up: true },
+      { name: "a.ts", path: "/w/src/a.ts", dir: false, current: true },
+    ],
+    note: "",
+  };
+  await p.push("show", { ...TS, tree: TREE });
+  // A SHOW IS THE FILE, because that is what was asked for — and the tree is right behind it.
+  assertEquals(
+    [p.body.classes.has("screen-file"), p.body.classes.has("screen-tree")],
+    [true, false],
+    "a show puts the file screen up",
+  );
+  assertEquals(p.el("back").disabled, false, "and there is somewhere to go back to");
+  await p.click("back");
+  assertEquals(
+    [p.body.classes.has("screen-file"), p.body.classes.has("screen-tree")],
+    [false, true],
+    "Back puts the TREE screen up, and the file is not in the layout beside it",
+  );
+  assertEquals(
+    p.el("back").disabled,
+    true,
+    "at the bottom of the stack there is nowhere further back",
+  );
+  // THE TREE IS STILL THE ONE THE FRAME DREW — the same nodes, not a fresh read.
+  assertEquals(p.el("tree").classes.has("on"), true);
+  // AND A SHOW WITH NO TREE (a viewer with nothing to walk, or a folder the walk refused) DOES NOT PUT AN
+  // EMPTY SCREEN BEHIND THE FILE: Back stays disabled rather than opening a blank one.
+  await p.push("show", { ...TS, tree: undefined });
+  assertEquals(p.el("back").disabled, true, "no tree, so nowhere to go back to");
 });

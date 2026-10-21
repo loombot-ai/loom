@@ -66,29 +66,47 @@
       background: var(--bg, Canvas);
       border-bottom: 1px solid var(--line);
     }
-    /* THE FILE NAME IS ONE LINE, CUT AT THE LEFT (asked for 2026-10-01): a path's TAIL is what names the
-       file, so the ellipsis belongs at the start. direction:rtl is what puts it there — the line is laid out
-       from the right, so what overflows is the left, and text-overflow draws on the overflow side — while
-       text-align:left keeps a SHORT path at the left edge, where it has always been. The characters keep
-       their order: a path is one LTR run, and a run is reordered on the line, never reversed inside.
-       max-width:100% is what stops a long path from pushing the buttons off the row: it takes the line, and
-       the meta group wraps under it. The unsaved marker rides at the END of the text, so it stays visible. */
-    #path {
-      font-weight: 600;
-      /* THE NAME TAKES THE WHOLE FIRST LINE (asked for 2026-10-09): the facts are the second line, not a
-         neighbour. `flex: 1 0 100%` is what puts them there at EVERY width -- the narrow-container rule
-         below only ever described a header too small for both, and the layout in between (a panel a little
-         wider than 32rem) put the facts beside the name instead. The buttons follow the facts on their own
-         row, which is where `margin-left: auto` on #actions has always sent them. */
+    /* THE FIRST ROW IS THE TITLE + THE PATH + THE ONE MENU BUTTON, and it takes the whole first line: the
+       facts are the SECOND row, never a neighbour (asked for 2026-10-09, and `flex: 1 0 100%` is what puts
+       them there at EVERY width -- the narrow-container rule below only ever described a header too small
+       for both, and the layout in between, a panel a little wider than 32rem, put the facts beside the name
+       instead). The name and the path are two spans rather than one string: THE TITLE is what the file is
+       called and THE PATH is where it sits, and a deep path cut at the left still leaves the title
+       readable -- which is the same reason the path is cut at the start. */
+    #head1 {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem 0.6rem;
       flex: 1 0 100%;
       max-width: 100%;
       min-width: 0;
-      direction: rtl;
-      text-align: left;
+    }
+    #title {
+      flex: 0 1 auto;
+      min-width: 0;
+      font-weight: 600;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    /* THE PATH IS ONE LINE, CUT AT THE LEFT (asked for 2026-10-01): a path's TAIL is what names the file, so
+       the ellipsis belongs at the start. direction:rtl is what puts it there -- the line is laid out from the
+       right, so what overflows is the left, and text-overflow draws on the overflow side -- while
+       text-align:left keeps a SHORT path at the left edge, where it has always been. The characters keep
+       their order: a path is one LTR run, and a run is reordered on the line, never reversed inside. It is
+       the span that grows AND the span that gives way (`flex: 1 1 0`), so a long path can never push the one
+       menu button off the row. */
+    #path {
+      flex: 1 1 0;
+      min-width: 0;
+      color: var(--dim);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      direction: rtl;
+      text-align: left;
+    }
+
     /* THE META GROUP is never narrower than its facts line: its floor is its min-content (min-width left
        at auto) and #facts is nowrap, so a row too narrow for it puts it UNDER the path, not in a thin
        column (2026-10-01). Basis 0 keeps the wrapping status out of that; then it grows. */
@@ -126,16 +144,20 @@
     }
     /* An EMPTY header span (no status, nothing unsaved) takes no gap: each one cost 0.75rem
        and, measured at 390x844, the dirty edit header wrapped to a third row for it. The meta group's own
-       spans are one level deeper since 2026-10-01, so the rule names both. */
+       spans are one level deeper since 2026-10-01, so the rule names both -- and `#head1` is the third
+       level, where the unsaved marker lives now that the title row is one group. */
     header > span:empty,
+    #head1 > span:empty,
     #meta > span:empty {
       display: none;
     }
-    /* THE BUTTONS WRAP AS ONE: measured at 390x844 without this, Save stayed on the file line and Cancel
-       fell to a row of its own. Right-aligned, so on a wide panel they sit at the end of the file line.
+
+    /* THE STRIP, and in VIEW MODE IT HOLDS EXACTLY ONE THING: the menu button. Save and Cancel take its
+       place while editing, which is the one mode rule that survived the header's rebuild -- the menu is not
+       on screen then at all, so nothing about it can be disabled-looking while somebody is typing.
 
        THE GAP IS NOT HERE: display:flex and the space between the buttons come from .loom-icons, in
-       loomd/theme.ts. This page carried "gap: 0.4rem" while the board carried "gap: 0.75rem" for the same
+       shared/theme.ts. This page carried "gap: 0.4rem" while the board carried "gap: 0.75rem" for the same
        strip -- 6.4px against 12px, reported 2026-10-09 and measured in a real browser on both pages -- the
        same drift the button's own radius had before that was collected. What is left is this page's own
        LAYOUT: margin-left:auto is how THIS header reaches the right edge (the board does it with a heading
@@ -144,21 +166,20 @@
        sheets). */
     #actions {
       margin-left: auto;
+      flex: 0 0 auto;
+      align-self: center;
     }
-    /* THE UNSAVED MARKER: a dot before the path, in loomd's notice colour. The tab title carries a star.
-       A dirty path gives up its 1ch and the gap, or a long one pushes the dot to a row of its own. */
+    /* THE UNSAVED MARKER: a dot beside the title, in loomd's notice colour. The tab title carries a star. */
     #mark {
       color: var(--notice);
       flex: 0 0 1ch;
     }
-    body.dirty #path {
-      max-width: calc(100% - 1ch - 0.75rem);
-    }
-    body.dirty #path::after {
+    body.dirty #title::after {
       content: " (unsaved)";
       font-weight: 400;
       color: var(--notice);
     }
+
     #status {
       color: var(--dim);
     }
@@ -171,15 +192,19 @@
     #status.bad {
       color: var(--danger-fg);
     }
-    /* Why a text file has no Edit button — too big, or not UTF-8. Never read-only: no Edit says that. */
+    /* WHY THE EDIT ITEM IS DISABLED, and it is ALWAYS here when there is a reason: too big, not UTF-8, or
+       shown `readonly` by the agent. It used NOT to say the read-only case ("no Edit button says that",
+       2026-10-01) -- but the button is inside a CLOSED menu now, where nothing is visible, so the absence of
+       an item cannot be the sentence any more and this line carries it instead (card
+       t20261020-181818-5573, and `draw` in app.js no longer drops it for a readonly show). */
     #noedit {
       color: var(--dim);
       font-size: 12px;
     }
-    /* THE MODE BUTTONS. Edit and Close in view mode; ONLY Save and Cancel in edit mode (Xiaohu, 2026-09-29:
-       the edit header was too busy); none of Edit/Save/Cancel for a PDF or a picture. Close is hidden while
-       editing because leaving edit mode is Save or Cancel, and that is also why a dirty buffer is never on
-       screen with a Close button (app.js closeViewer). */
+    /* THE MODE BUTTONS. VIEW mode is the menu and nothing else: Back, Refresh, Edit and Close are its four
+       rows, each DISABLED rather than absent when it cannot act (theme.ts, `.loom-menu-panel`). EDIT mode is
+       Save and Cancel and no menu at all (Xiaohu, 2026-09-29: the edit header was too busy), which is also
+       why a dirty buffer is never on screen with Close (app.js closeViewer). */
     header button,
     #bar button {
       font: inherit;
@@ -190,24 +215,26 @@
       padding: 0.15rem 0.6rem;
       cursor: pointer;
     }
+
     header button:hover,
     #bar button:hover {
       border-color: var(--line-hover);
     }
-    #edit,
     #save,
     #cancel {
       display: none;
     }
-    body.can-edit:not(.editing) #edit,
-    body.can-edit:not(.editing) #refresh,
+    /* THE MENU IS VIEW MODE'S ONLY CONTROL (the four rows inside it are always in the DOM, and DISABLED
+       rather than hidden when they cannot act), and Save/Cancel REPLACE it while editing. The menu is not
+       on screen in edit mode at all, so no row of it can look available while somebody is typing. */
+    body.editing #menu {
+      display: none;
+    }
     body.editing #save,
     body.editing #cancel {
       display: inline-block;
     }
-    body.editing #close {
-      display: none;
-    }
+
     /* A QUESTION the page is asking — the conflict, a restorable draft, a discard. Inline, because the
        panel frame cannot show a dialog (its sandbox has no allow-modals), and never answered for you. */
     #bar {
@@ -258,33 +285,48 @@
       -webkit-user-select: all;
       overflow-wrap: anywhere;
     }
-    /* THE TREE AND THE FILE SIT SIDE BY SIDE, under the header: #split owns that row and gives the file
-       what the tree does not take. */
+    /* THE TREE IS A SCREEN, AND THE FILE IS ANOTHER ONE (t20261020-181818-5573). NOT a sidebar: on a narrow
+       panel -- the 420px app frame is the normal case, a phone in landscape is wider -- a 14rem column left
+       the file 172px, which is measured (the "before" run of the tree probe: `#view` 172px in a 420px
+       panel). So exactly ONE of the two is on screen, each takes the whole width, and BACK is the way from
+       one to the other. Which one is up is ONE class on the body (`screen-tree` / `screen-file`), because
+       everything else about both screens is already here. */
     #split {
       display: flex;
       flex: 1;
       min-height: 0;
     }
-    /* THE TREE IS THE WORKSPACE, NOT THE FILE. It is OFF until a show draws one — nothing has rendered a
-       tree before the first file arrives — and it is a fixed column that takes a share and never grows.
-       The names it shows are the server's, so this page needs no colour beyond the theme's own. */
+    /* THE TREE SCREEN: the workspace as the server drew it. It is OFF until a `show` draws one -- nothing has
+       rendered a tree before the first file arrives -- and it must not be reachable by Back when it is off
+       (app.js `canBack`). The names it shows are the server's, so this page needs no colour beyond the
+       theme's own; the SIZE is the reading size, because a list of names is read, not glanced at. */
     #tree {
       display: none;
-      flex: 0 0 14rem;
+      flex: 1 1 auto;
       min-width: 0;
       overflow: auto;
-      padding: 0.4rem 0.5rem;
-      background: var(--panel);
-      border-right: 1px solid var(--line);
+      padding: 0.6rem 0.9rem;
       color: var(--dim2);
-      font-size: var(--fs-meta);
+      font-size: var(--fs-ui);
+      line-height: 1.7;
     }
-    #tree.on {
+    /* BOTH CONDITIONS, or the tree is a sidebar again: there has to BE a tree (`.on`, which is also what
+       Back is gated on) AND the tree screen has to be the one up. A tree that exists while the file is on
+       screen is a tree nobody can see — and measured before this line, it took 106px of a 420px panel away
+       from the file it was supposed to be out of the way of. */
+    body.screen-tree #tree.on {
       display: block;
     }
+
+    /* ONE SCREEN AT A TIME: the file is not in the layout at all while the tree is up, so a page never
+       pays for two layouts and a wide file is never squeezed by a column nobody asked to see. */
+    body.screen-file main {
+      display: block;
+    }
+
     #tree ul {
       margin: 0;
-      padding-left: 0.7rem;
+      padding-left: 1rem;
       list-style: none;
     }
     #tree > ul {
@@ -298,24 +340,44 @@
     #tree li.open > ul {
       display: block;
     }
-    #tree li[data-dir] {
+    /* A ROW IS A HIT TARGET: a folder opens, a file is shown, and both are the same width of click. */
+    #tree li {
       cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
-    #tree li[data-dir]:hover {
+    #tree li:hover {
       color: var(--fg);
+    }
+    /* THE FILE ON SHOW, marked by the SERVER (`current` on the node): this is what makes the tree say
+       WHERE YOU ARE, which is the first thing it is for. `aria-current` is the same fact for a reader that
+       is not a pair of eyes. */
+    #tree li[data-current] {
+      color: var(--fg);
+      font-weight: 600;
+    }
+    /* THE ".." ROW, drawn by the server when the tree is not at the workspace root. */
+    #tree li[data-up] {
+      color: var(--dim);
     }
     /* A FOLDER PAST ITS BOUND, or one the server refused, is a SENTENCE where its children would be. */
     #tree .note {
-      margin: 0.2rem 0 0.2rem 0.7rem;
+      margin: 0.2rem 0 0.2rem 1rem;
       color: var(--notice);
       line-height: 1.35;
+      white-space: normal;
+      cursor: default;
     }
     main {
-      flex: 1;
+      display: none;
+      flex: 1 1 auto;
+      min-width: 0;
       min-height: 0;
       overflow: auto;
       padding: 0.75rem;
     }
+
     /* Source and the edit mode: CodeMirror fills the page and scrolls itself. */
     body.cm main {
       overflow: hidden;
@@ -476,45 +538,61 @@
     }
     </style>
   </head>
-  <body>
+  <!-- THE FILE SCREEN IS WHERE A PAGE STARTS: `main { display: none }` and one class per screen means a body
+       with no class would draw NEITHER screen, and "Nothing shown yet" — the sentence this page opens with
+       before the agent shows anything — would be invisible. `draw` replaces it on the first frame. -->
+  <body class="screen-file">
     <header>
-      <span id="mark"></span>
-      <span id="path">viewer</span>
       <!--
-        THE META GROUP, immediately LEFT of the buttons: type, size, lines, the status and the no-edit
-        reason. ONE container (2026-10-01): as loose spans each took a row of its own on a phone.
+        THE HEADER IS THE TITLE + THE PATH + ONE MENU BUTTON, and the facts are the row under it (card
+        t20261020-181818-5573). FOUR BUTTONS WERE TOO MANY: they are one menu now, and the look of its panel
+        is shared/theme.ts's `.loom-menu` rather than a fifth copy of a button face — the same discipline
+        `.loom-icons` already has. The disclosure is NATIVE (`<details>`/`<summary>`): this page writes no
+        menu logic, and the only thing that opens or closes it is the browser.
+      -->
+      <span id="head1">
+        <span id="mark"></span>
+        <span id="title"></span>
+        <span id="path">viewer</span>
+        <span id="actions" class="loom-icons">
+          <details id="menu" class="loom-menu">
+            <summary class="loom-icon" aria-label="Menu" title="Menu">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M4 7h16" />
+                <path d="M4 12h16" />
+                <path d="M4 17h16" />
+              </svg>
+            </summary>
+            <!-- ONE BORDER ON THE PANEL, PLAIN ROWS INSIDE IT (theme.ts, `.loom-menu-panel`): every one of
+                 them is here ALWAYS and is DISABLED when it cannot act, because inside a closed menu the
+                 absence of an item cannot be the sentence it used to be. -->
+            <div class="loom-menu-panel" role="menu">
+              <button type="button" id="back" role="menuitem"
+                title="Back to the tree">Back</button>
+              <button type="button" id="refresh" role="menuitem"
+                title="Read this file from disk again">Refresh</button>
+              <button type="button" id="edit" role="menuitem"
+                title="Edit this file here">Edit</button>
+              <button type="button" id="close" role="menuitem"
+                title="Close the viewer: its tab goes and its agent is told">Close</button>
+            </div>
+          </details>
+          <button type="button" id="save"
+            title="Save and return to the view (Cmd/Ctrl-S saves and keeps editing)">Save</button>
+          <button type="button" id="cancel" title="Leave edit mode without saving">Cancel</button>
+        </span>
+      </span>
+      <!--
+        THE META GROUP, the row under the title: type, size, lines, the status and the no-edit reason. ONE
+        container (2026-10-01): as loose spans each took a row of its own on a phone.
       -->
       <span id="meta">
         <span id="facts"></span>
         <span id="status"></span>
         <span id="noedit"></span>
       </span>
-      <span id="actions" class="loom-icons">
-        <button type="button" id="refresh" class="loom-icon" aria-label="Refresh from disk"
-          title="Read this file from disk again">
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="M21 12a9 9 0 1 1-2.6-6.4" />
-            <path d="M21 3v6h-6" />
-          </svg>
-        </button>
-        <button type="button" id="edit" class="loom-icon" aria-label="Edit"
-          title="Edit this file here">
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="M12 20h9" />
-            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-          </svg>
-        </button>
-        <button type="button" id="save"
-          title="Save and return to the view (Cmd/Ctrl-S saves and keeps editing)">Save</button>
-        <button type="button" id="cancel" title="Leave edit mode without saving">Cancel</button>
-        <button type="button" id="close" class="loom-icon" aria-label="Close"
-          title="Close the viewer: its tab goes and its agent is told">
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
-        </button>
-      </span>
     </header>
+
     <div id="bar" role="alert"></div>
     <div id="notice"></div>
     <!--
@@ -537,7 +615,7 @@
       <code id="hinturl"></code>
     </div>
     <div id="split">
-      <aside id="tree" aria-label="the workspace"></aside>
+      <section id="tree" aria-label="the workspace"></section>
       <main>
         <div id="view" class="empty">
           Nothing shown yet — ask loom to show you a file (it calls <code>show({path})</code>).

@@ -32,36 +32,61 @@ automatically."
 | Cmd/Ctrl-S     | writes and STAYS in edit mode — the mid-edit habit; a run of them is one notice per burst             |
 | **Cancel**     | back to view; with unsaved changes it ASKS inline (Discard / Keep editing) — never a silent discard   |
 
-In edit mode the header holds ONLY **Save** and **Cancel** — no hint line, no Close. Save's tooltip carries
-the Cmd/Ctrl-S fact. **Close** is in view mode only. The buttons are one group (`#actions`) that wraps as a
-unit at the right, and empty header spans take no room.
+In edit mode the header holds ONLY **Save** and **Cancel** — no hint line, no Close, and no menu. Save's
+tooltip carries the Cmd/Ctrl-S fact; empty header spans take no room.
 
-**THE HEADER IS TWO ROWS, AND NEVER THREE** (Xiaohu, 2026-10-15, from a phone screenshot: the fact line
-and the buttons must not take a row each, and the buttons must never be pushed onto a row of their own).
-The path takes the first row ALONE — one line, cut at the LEFT, the full path in its tooltip (`#path` is
-`flex: 1 0 100%` since 2026-10-09) — and the grey `type · size · lines` facts and the buttons share the row
-under it, the buttons right-aligned at the header's edge. A fact never breaks inside itself: the line wraps
-after a `·`, and a header under 32rem is the only place it wraps at all. Nothing becomes a thin column —
-the floor in the WIDE rule is `min-width: auto`, so the group's min-content, which is the whole nowrap
-facts line, is what holds them on one line; the floor in the NARROW (`@container (max-width: 32rem)`) rule
-is `0`, so `#meta` shrinks to what the buttons leave and the facts wrap inside it instead of pushing
-`#actions` onto a row of its own.
+**THE HEADER IS THE TITLE + THE PATH + ONE MENU BUTTON, AND THE FACTS ARE THE ROW UNDER IT** (card
+t20261020-181818-5573; Xiaohu's reason is visual: FOUR BUTTONS IS TOO MANY, and one menu is simpler to look
+at). `#head1` is the first row and takes the whole line (`flex: 1 0 100%`); it holds `#title` (the file's
+NAME, bold), `#path` (the dim path under it, one line cut at the LEFT — `direction: rtl`, the full path in
+its tooltip) and `#actions`, which in view mode holds exactly one thing: a native `<details>` whose
+`<summary>` is the menu button. `#path` is the span that GIVES WAY (`flex: 1 1 0`), so a long path can never
+push the button off the row. The menu holds **Back**, **Refresh**, **Edit** and **Close** — every one of
+them ALWAYS there, DISABLED when it cannot act (`paint` in `page/app.js`) — and the look of the panel is
+`shared/theme.ts`'s `.loom-menu`, not a page's own: ONE border on the panel, plain rows inside it, hover and
+focus as the affordance. `tests/app_icon_test.ts` pins it, exactly as it pins `.loom-icons`.
 
-Measured in real Chrome 155 on 2026-10-15 with
-`~/.loom/library/loomd-page-in-real-chrome/viewer_header_rig.ts` — the rig that replaced the probes this
-file used to name. Four modes (view, read-only, edit clean, edit dirty) × a short path and a 98-character
-one × the 420px panel, a 1000px panel, a top-level page at 1280 and 390x844 — 32 cells, taken either side
-of the fix: **at most TWO rows in every one of them**. The header is 85.08px on a wide header, unchanged
-by the fix, which is the control, and 85.08-88.45px in the 420px panel and at 390x844, where it had been
-90.05-136.44px in three and four bands with the buttons on a row of their own. `#actions` is unchanged in
-width (144 / 92 / 190.67px for view / read-only / edit) and still ends at the header's right edge in every
-cell. The tables are `measure-before.json` and `measure-after.json` in that directory; the arithmetic is
-in the comment on the narrow rule in `page/index.html`.
+Measured in real headless Chrome on 2026-10-21 (`loom.tmpdir/tree_rig.ts`, the loomd stand-in this file's
+own recipe describes: the real `viewer_mcp.ts`, the real page bytes, the real `sandbox` attribute, a real
+mouse click per step): the header is **85.1px — two rows — at the 420px panel, at 1000px and top-level at
+390x844**, where the same facts line took THREE rows at 390 before the menu (144px of buttons is what left
+`#meta` too narrow). ONE EXCEPTION, and it is the trade this card chose: a READ-ONLY file in the 420px panel
+is **123.9px, three rows**, because the reason sentence ("read-only: the agent showed this file with
+readonly, so it is not for editing here.") is now ON the page and wraps inside `#meta`.
 
-PDFs and images have no edit mode. Text that cannot be edited safely is still SHOWN, with the reason where
-Edit would be: over 2 MiB (shown truncated — saving the start would delete the rest), or not valid UTF-8
-(saving would rewrite every byte that did not decode). A file shown with `readonly: true` simply has no
-Edit button and no sentence about it — the missing button says it (Xiaohu, 2026-10-01).
+PDFs and images have no edit mode. Text that cannot be edited safely is still SHOWN, with the reason in the
+facts group's `#noedit` line — over 2 MiB (shown truncated — saving the start would delete the rest), or not
+valid UTF-8 (saving would rewrite every byte that did not decode). **AND A FILE SHOWN `readonly` SAYS SO
+TOO**, which reverses the 2026-10-01 rule ("no Edit button is enough"): the Edit item is inside a CLOSED
+menu now, so its absence cannot be read off the header, and the `#noedit` line is what carries the reason in
+every case that has one.
+
+## The tree: two screens, and one click
+
+`show` also draws a TREE, and the tree is a **SCREEN, not a sidebar**: on the 420px app frame a column
+beside the file left the file 172px of width (measured, the "before" run of the rig below), and a file needs
+the whole width. So exactly one of the two screens is up at a time — `body.screen-file` / `body.screen-tree`
+— and `Back` is the history between them.
+
+    show                     carries ONE LEVEL of THE FOLDER THE SHOWN FILE SITS IN, with that file MARKED
+                             ("where you are") and a `..` row when the folder is not `--root`
+    click a DIRECTORY        asks the app for THAT folder (`expand`, one level) and draws it IN
+    click a FILE             does the same thing `show` does, driven by the page (`open_path`)
+    Back                     pops one screen. The tree you return to is the one you left, folders open
+    Refresh / Edit / Close   act on the file on show; disabled when they cannot act
+
+**A FILE OPENED FROM THE PAGE REPLACES THE ONE THE AGENT SHOWED**, and it is not a turn: nobody is told, and
+the save notice for a file opened this way is the ordinary one — it went through the same `showAbs`, so it
+is in the `served` bookkeeping a save is checked against. The tree does not decide what is showable: it
+lists names and a click gets `files.ts`'s existing refusal sentence. The walk keeps its own bounds —
+`--root` (nothing outside the workspace), `node_modules` and dotfiles skipped, at most `TREE_ENTRIES` (200)
+per folder, and `TREE_DEPTH` (4) levels below the folder the tree started at — and a folder past one of them
+is a SENTENCE where its children would be, never an empty node. Deeper is one `show` away: a file further
+down starts the tree there.
+
+**A CLICK IS NOT A NEW CAPABILITY.** The page sends a path it was GIVEN, and the server LOOKS IT UP in the
+nodes it drew (`files.ts` `renderedDir`, `renderedFile`) — no string off the socket is ever resolved into a
+path, exactly as with a save. So a page can name only what the agent already put in front of it.
 
 ## What you are told, and what to do about it
 
@@ -425,3 +450,15 @@ stdio, and Chrome driven over CDP; it writes one JSON object per cell and a PNG 
 file used to name are GONE** — the directory had been deleted by 2026-10-15 and both paths were dead. The
 rig's README carries the traps: a `beforeunload` dialog stalls `Page.navigate`, every CDP call needs a
 deadline, and a page that connects AFTER a `show` draws a different header (`by: "ready"`, no status line).
+
+**AND THE SAME KIND OF RIG FOR THE TREE, which is the one thing a compiled page cannot show**
+(`tests/app_viewer_edit_test.ts` proves the frames and the DOM; only a browser proves that a CLICK lands on
+what a person sees). It is the same stand-in and the same server, and it does a REAL mouse click per step
+(`Input.dispatchMouseEvent` at the element's centre, after `elementFromPoint` says the pointer is over it):
+`show` a file three folders down → **the file screen, 396px of a 420px panel, the tree 0** (it was 172px
+for the file beside a 224px column) → open the menu (one panel, one border, four plain rows, all
+`0px none`) → Back → **the tree screen, 420px, headed `docs/deep`, `../` plus the level, `inner.md` in
+bold** → click `sub/` → its one level drawn in → click `deepest.md` → **`docs/deep/sub/deepest.md` on
+screen, by the page, with no turn** → Back → the tree for the NEW file's folder, `deepest.md` marked. Every
+step's JSON and PNG is written beside the rig; the numbers above are from the 2026-10-21 run, one object
+per step.

@@ -188,6 +188,73 @@ export const THEME_CSS =
   stroke-linejoin: round;
   pointer-events: none;
 }
+/* THE APP MENU: a SET OF ACTIONS BEHIND ONE BUTTON, and it is here for the same reason the strip above is.
+   A page about to grow a menu had four buttons in its header; loomd's own two menus then disagreed with each
+   other about what a panel looks like (the Apps menu: one rounded box with plain rows; the agent menu: every
+   row its own bordered box), and the third would have picked one at random. So the PANEL is settled here:
+   ONE border on the panel, PLAIN ROWS inside it, and hover/focus as the affordance. A bordered row inside a
+   bordered panel is a box in a box, and it makes a four-item menu read as four buttons.
+
+   THE DISCLOSURE IS NATIVE (<details>/<summary>) so there is no menu logic to write and nothing to drift: what
+   this sheet adds is the LOOK. The summary carries .loom-icon -- one button either way, so a page writes no
+   second button face -- and the marker a browser draws inside a summary is taken back out below.
+   THE TRIGGER IS NOT THIS FILE'S: a label with a caret and an icon button mean different things on purpose
+   ('these are the things this menu names' against 'these are the actions on this row'), and both are ordinary.
+   The panel is the thing that must have one look. */
+.loom-menu {
+  position: relative;
+}
+.loom-menu > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.loom-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.loom-menu[open] > summary {
+  border-color: var(--line-hover);
+}
+.loom-menu-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.4rem);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 9rem;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+}
+.loom-menu-panel > button {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0.35rem 0.6rem;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.loom-menu-panel > button:hover,
+.loom-menu-panel > button:focus-visible {
+  background: var(--line);
+}
+/* AN ACTION THAT CANNOT BE TAKEN IS DISABLED, AND IT STAYS IN THE LIST: inside a closed menu nothing is
+   visible, so the absence of an item can no longer be the sentence -- the item is there, dimmed, and the
+   reason is the page's own line in the facts group (a file shown readonly says why it cannot be edited). */
+.loom-menu-panel > button:disabled {
+  color: var(--dim);
+  background: none;
+  cursor: default;
+}
+
 `;
 /**
  * Every variable the palette defines, read out of the CSS itself so the list cannot drift from it.

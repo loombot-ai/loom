@@ -641,11 +641,19 @@ el("q").addEventListener("input", (e) => {
   query = e.target.value.trim();
   render();
 });
-el("refresh").addEventListener("click", () => send("refresh"));
+// THE MENU'S ITEMS CLOSE THE PANEL FIRST: a native <details> stays open until its summary is pressed again,
+// and an action chosen from it must not leave it hanging over the page behind the change it made. That is
+// the only line of menu logic here — the look and the disclosure are shared/theme.ts's.
+const pick = (fn) => () => {
+  el("menu").open = false;
+  fn();
+};
+el("refresh").addEventListener("click", pick(() => send("refresh")));
 // WIRED ONCE, because this button lives in the header for the life of the page: a listener added per
 // render would stack. (The detail's own button was created fresh each time, so it could not.)
 el("back").addEventListener("click", backToList);
-el("close").addEventListener("click", () => send("close"));
+el("close").addEventListener("click", pick(() => send("close")));
+
 
 ws.onmessage = (ev) => {
   const msg = JSON.parse(ev.data);

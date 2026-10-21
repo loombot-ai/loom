@@ -1529,17 +1529,31 @@ Deno.test("app viewer: a click on a link opens a file of the workspace HERE, and
   );
 });
 
-Deno.test("viewer page: the name takes the first line, and the facts are the second (2026-10-09)", async () => {
+Deno.test("viewer page: the title row takes the first line, and the facts are the second (2026-10-09)", async () => {
   // WHY A SOURCE ASSERTION: the fake DOM has no CSS, so this is the house's way for a layout claim -- the
   // sibling measurement is a REAL page. It was taken on Xiaohu's phone the same evening: he sent a picture
   // of the header with `loom-notes.md` alone on the first line and `Markdown · 1.4 KiB · 19 lines` under it,
   // which is what the file used to put beside the name. THIS IS THE ASSERTION THAT BITES: put the name back
   // on a shared row and the layout goes back to facts-beside-name.
+  //
+  // **THE ROW GREW, THE RULE DID NOT** (card t20261020-181818-5573): it is now the TITLE + the PATH + the one
+  // menu button, so `flex: 1 0 100%` is on `#head1`, the group that holds those three. What must not happen
+  // is unchanged: the facts are the row UNDER it, never a neighbour.
   const html = await Deno.readTextFile(LIB + "page/index.html");
   // The slice ends at `#meta {`: the `#facts, #ver` selector list went with the version span (2026-10-20),
   // and a boundary naming a `#facts` rule whose position is free is a slice that can come back empty.
-  const path = html.slice(html.indexOf("#path {"), html.indexOf("#meta {"));
-  assertStringIncludes(path, "flex: 1 0 100%", "the name takes the whole first line");
+  const head = html.slice(html.indexOf("#head1 {"), html.indexOf("#meta {"));
+  assertStringIncludes(head, "flex: 1 0 100%", "the title row takes the whole first line");
+  for (const id of ["#title", "#path"]) {
+    assert(head.indexOf(id + " {") > 0, "the title row holds " + id);
+  }
+  // (the SUMMARY ELEMENT, not the word: the comment above it names `<details>`/`<summary>` too)
+  const summary = html.indexOf('<summary class="loom-icon"');
+  assert(
+    summary > html.indexOf('id="head1"') && summary < html.indexOf('id="meta"'),
+    "and the one menu button is on the title row",
+  );
+
   const meta = html.slice(html.indexOf("#meta {"), html.indexOf("#facts {"));
   assertStringIncludes(
     meta,
