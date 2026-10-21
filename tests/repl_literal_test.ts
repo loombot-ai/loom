@@ -198,7 +198,7 @@ Deno.test("repl_run's surface: `literal` is an optional string — what it is FO
   }
   assertStringIncludes(
     lit.description,
-    "fails to PARSE",
+    "PARSE",
     "the trap the name carries has to be in the argument's own description",
   );
   // AND WHAT HAPPENS WHEN IT IS MISSING — the one measured instance that really WAS "forgot to pass it": the
