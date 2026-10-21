@@ -1,7 +1,8 @@
 // The JS repl program: one process, one persistent global scope. Its requests and events travel on a
 // WebSocket to the harness's bridge (`js/wire.ts`), NOT on stdio: stdin carries only its init line — the
 // bridge, its credentials and the attachment limits — read before any agent code runs, and stdout is plain output the harness logs
-// (tracking:repl-protocol-shares-stdio). The loop runs only under `import.meta.main`.
+// (tracking:repl-protocol-shares-stdio). The loop runs only under `import.meta.main` — or under the
+// artifact that IMPORTED this bundle, which calls the one export at the bottom (`start`) instead.
 //
 // This backs an AGENT's Repl, and only an agent's. A `ShellWorker` (../worker/shell.ts) is a plain
 // subprocess with nothing injected at all — no `workers`, no `tools`, no verbs, no value contract — which is
@@ -1920,10 +1921,12 @@ attachHelp(
 // DECLARES `literal` itself (`const literal = ...`) is a PARSE error, reported before anything runs: that
 // is the one ergonomic cost of the name, and it is deliberate (a collision you can see beats one you
 // cannot), and it is what the tool description warns about.
-// Deliberately NO exports: this is a program, spawned by `repl.ts`. Importing it no longer RUNS it — the
-// loop below is under `import.meta.main` — but it still installs the repl's globals, so an importer
-// gets a polluted `globalThis` for nothing. (Before, the loop took `Deno.stdin` at module scope, and a
-// test that imported this file read and EXECUTED a repl's requests under `sh("deno task test")`.)
+// ONE export, and no more: `start`, at the bottom of the file. It is a program spawned by `repl.ts`,
+// and since 2026-10-21 also a bundle a compiled loom IMPORTS (`repl/child_host.ts` `runReplChild`) —
+// `import.meta.main` is false for an imported module, so the entry point has to be callable. Importing
+// it does not CONNECT anything by itself, but it does install the repl's globals, so an importer gets
+// a polluted `globalThis` for nothing. (Before, the loop took `Deno.stdin` at module scope, and a test
+// that imported this file read and EXECUTED a repl's requests under `sh("deno task test")`.)
 
 async function exec(id: string, code: string, literal?: string): Promise<void> {
   // Construction is separated from the call so a PARSE failure is distinguishable from a
@@ -2023,7 +2026,14 @@ function onRequest(req: Record<string, unknown>): void {
   }
 }
 
-if (import.meta.main) {
+/**
+ * BECOME THE REPL: connect, then take the resource baseline. THE one export (see the note above `exec`).
+ *
+ * Two callers and one body: this file RUN as a program (a source checkout, `deno run`), and a compiled
+ * artifact that re-exec'd itself and then IMPORTED this bundle — an imported module never sees
+ * `import.meta.main`, so the entry point has to be callable by name.
+ */
+export async function start(): Promise<void> {
   await connect(onRequest, bindLoom);
   // THE BASELINE for the resource report, taken HERE and not one line earlier: `connect` opens the
   // channel, whose socket is a resource like any other, so a baseline taken in `bindLoom` would report
@@ -2031,3 +2041,5 @@ if (import.meta.main) {
   // belongs to the agent.
   knownResources = resourceTable();
 }
+
+if (import.meta.main) await start();

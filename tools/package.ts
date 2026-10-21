@@ -53,9 +53,15 @@
  * SYSTEM LIBRARY out of the binary (its own `.loom/doctor/report.json`, written by `loom --doctor`).
  * The CLI gets TWO MORE, both of which FAIL the build rather than being reported as a caveat: a whole
  * agent turn whose tool call is a repl exec, and `loom --doctor` twice - once on this machine and once
- * with a PATH that holds no `deno`, where it must exit NONZERO naming the requirement. A binary that
- * answers `--version` and cannot run a repl is not a release, and it is silent. A packaging task that
- * produces a binary nobody ran is not done either, so `--no-verify` is the unusual case.
+ * with a PATH that holds no `deno` AT ALL, where it must now SUCCEED and write its evidence (until
+ * 2026-10-21 that run had to FAIL: a release needed a Deno CLI for its repl). A binary that answers
+ * `--version` and cannot run a repl is not a release, and it is silent. A packaging task that produces
+ * a binary nobody ran is not done either, so `--no-verify` is the unusual case.
+ *
+ * THE SECOND RUN ALSO ASSERTS WHAT A COMPILED CHILD CANNOT DO. A re-exec'd child starts with the grant
+ * the binary was built with, and a revoke cannot narrow a permission granted globally at build time
+ * (`repl/child_host.ts`), so the release must SAY that rather than let it be discovered: the run's own
+ * stderr has to carry `BAKED_GRANT_MARK`. A build that drops the sentence fails here.
  *
  * THE KNOBS ARE MEASURED, NOT ASSUMED. `--measure` compiles each variant of one entry point and prints
  * its size AND its start time; REJECTED below names the flags that are not worth their cost, each with a
@@ -71,6 +77,9 @@
 import { copy } from "@std/fs";
 import { dirname, fromFileUrl, join, resolve } from "@std/path";
 import { ENTRY_FILES } from "../loom/entry_files.ts";
+// The sentence a compiled repl child owes a reader, imported rather than restated: the release asserts
+// the artifact says THIS, and a second copy here is how the two come to disagree.
+import { BAKED_GRANT_MARK } from "../loom/repl/child_host.ts";
 
 /** The repo root, from the URL of this file: the task works from any cwd. */
 const ROOT = fromFileUrl(new URL("../", import.meta.url)).replace(/\/$/, "");
@@ -1011,12 +1020,12 @@ async function verifyLoomdBoot(b: Built): Promise<string> {
  * THE REPL, RUN FROM THE ARTIFACT - END TO END, through the agent's own tool path.
  *
  * loom runs its repl as a CHILD PROCESS with permissions of its own (`--allow-read=<workdir>`, ...) and
- * spawns it with the interpreter `repl/deno_cli.ts` decides on. In a compiled artifact that is the Deno CLI
- * on PATH, because `Deno.execPath()` is the ARTIFACT - which for the 2026-09-30 release answered
- * `run --quiet ... js_repl.ts` with `[loom] unknown option --quiet` AND EXITED 0. The turn ended, no file
- * was written, and the model was handed an empty tool result: a shipped loom that looks alive and is
- * useless. This check is that turn, run for real, and it now FAILS the build rather than reporting a
- * limitation. Measured 2026-09-30, both ways, before the fix.
+ * spawns it through `repl/deno_cli.ts` `replChildStart`: from a checkout `deno run`, and from a compiled
+ * artifact - THIS one - the binary re-exec'd with `__repl-child`. Until 2026-10-21 the release spawned
+ * the Deno CLI on PATH instead, because `Deno.execPath()` is the ARTIFACT, which for the 2026-09-30
+ * build answered `run --quiet ... js_repl.ts` with `[loom] unknown option --quiet` AND EXITED 0: the
+ * turn ended, no file was written, and the model was handed an empty tool result. This check is that
+ * turn, run for real, and it FAILS the build rather than reporting a limitation.
  *
  * It is also the only check that exercises the AGENT half of a compiled artifact: a provider is wired, a
  * session is opened, the model's tool call reaches `repl_run`, and the repl's own report comes back. The
@@ -1060,9 +1069,10 @@ async function verifyRepl(b: Built): Promise<string> {
       b.file + ": a whole agent turn ran and the REPL DID NOT (the turn exited " + r.code +
         " having done nothing). repl child stderr: " +
         (why || r.err.split("\n")[0] || "(nothing)") +
-        "\n  A compiled loom runs its repl as a `deno run` child, so it needs the Deno CLI on PATH," +
-        " and the child's bundle has to be copied out of the binary first (RUNTIME_FILES," +
-        " repl/child_snapshot.ts). See `--doctor` below, which fails on the same two things.",
+        "\n  A compiled loom runs its repl by re-execing ITSELF (`repl/deno_cli.ts` `replChildStart`)," +
+        " and the child's bundle has to be copied out of the binary onto real disk first" +
+        " (RUNTIME_FILES, repl/child_snapshot.ts). No Deno CLI is involved. See `--doctor` below," +
+        " which fails on the same two things.",
     );
   } finally {
     await Deno.remove(dir, { recursive: true }).catch(() => {});
@@ -1079,10 +1089,12 @@ async function verifyRepl(b: Built): Promise<string> {
  * reading its own write proves the child could write, and this - stat'ing it from outside - proves it
  * landed where the gate looks. An artifact must not be allowed to grade itself.
  *
- * RUN 2, with a PATH that holds nothing at all: no `deno`, so the repl cannot start. This is the run that
- * would have caught the shipped bug on its own - the requirement must be named on the artifact's own
- * stderr and the exit code must be nonzero. A check that only proved the good case would leave the silent
- * failure exactly where it was.
+ * RUN 2, with a PATH that holds nothing at all: no `deno`, and since 2026-10-21 the repl must still RUN,
+ * because a compiled loom re-execs ITSELF for its child (`repl/deno_cli.ts` `replChildStart`). So this
+ * run asserts the opposite of what it asserted before - exit 0, the RUNTIME row YES, the evidence file
+ * written - and it is the check the shipped 2026-09-30 bug would have been caught by. A check that only
+ * proved the good case would leave the silent failure exactly where it was, so the two runs are kept
+ * and this one now carries the harder claim.
  *
  * WHY THIS SHAPE, chosen over the agent turn above and over a bigger `deno eval` of the internals: it is
  * ONE process, no provider, no session, no model and no network, so it is fast enough to run on every
@@ -1115,37 +1127,50 @@ async function verifyReplCheck(b: Built): Promise<string[]> {
       );
     }
     await Deno.remove(file);
-    // RUN 2: the same command, on a PATH that holds nothing. Nothing here needs another tool, so an
-    // empty directory is a complete stand-in for a machine without a Deno install.
+    // RUN 2: THE SAME COMMAND ON A MACHINE WITH NO DENO AT ALL, and since 2026-10-21 this is the run
+    // that must SUCCEED: a compiled loom re-execs itself for the repl, so an empty PATH changes
+    // nothing. Until then the same run had to FAIL naming the requirement - so this assertion is the
+    // card that changed that decision, and it is the one that would notice it being undone.
     const bare = await Deno.makeTempDir({ prefix: "loom-package-nodeno-" });
     try {
       const no = await run(b.path, ["--doctor"], dir, { PATH: bare });
       const said = no.out + "\n" + no.err;
-      const rewrote = await Deno.stat(file).then(() => true).catch(() => false);
-      if (no.code === 0) {
+      const rewrote = await Deno.stat(file).then((s) => s.isFile).catch(() => false);
+      if (no.code !== 0) {
         throw new Error(
-          b.file +
-            " --doctor exited 0 with NO deno on PATH. A release artifact that reports a" +
-            " working repl it does not have is the failure this whole check exists for. Output: " +
-            JSON.stringify(said.trim()),
+          b.file + " --doctor exited " + no.code +
+            " with NO deno on PATH. A compiled loom runs its" +
+            " repl by re-execing this binary, so nothing about the repl needs a Deno CLI; a release" +
+            " that still fails here is the 2026-09-30 shape in a new costume. Output:\n  " +
+            said.trim().split("\n").join("\n  "),
         );
       }
-      if (!said.includes("Deno CLI on PATH")) {
+      if (!no.out.includes("RUNTIME") || !no.out.includes("YES")) {
         throw new Error(
-          b.file + " --doctor failed without naming the requirement (exit " + no.code +
-            "):\n  " + said.trim().split("\n").join("\n  "),
+          b.file + " --doctor with no deno on PATH exited 0 without a passing RUNTIME row: " +
+            JSON.stringify(no.out.slice(0, 400)),
         );
       }
-      if (rewrote) {
+      if (!rewrote) {
         throw new Error(
-          b.file + " --doctor with no deno on PATH WROTE " + file +
-            ": it did something after all.",
+          b.file + " --doctor with no deno on PATH did not write " + file +
+            ": the RUNTIME row passed without the evidence its own exec was told to write.",
+        );
+      }
+      // AND WHAT THE CHILD CANNOT NARROW IS SAID, on the artifact's own stderr. A re-exec'd child
+      // starts with the build's `--allow-all` and a revoke cannot scope read/write/net
+      // (`repl/child_host.ts`), so the sentence is the difference between a known widening and the
+      // silent one this whole file exists to prevent. A build that drops it fails here.
+      if (!said.includes(BAKED_GRANT_MARK)) {
+        throw new Error(
+          b.file + " --doctor did not say what its compiled repl child cannot narrow (" +
+            BAKED_GRANT_MARK + "). stderr: " + JSON.stringify(no.err.slice(0, 600)),
         );
       }
       return [
         "--doctor: the RUNTIME row passed and wrote .loom/doctor/repl-ran.txt (exit 0)",
-        "--doctor with no deno on PATH: exit " + no.code + ", " +
-        JSON.stringify(said.trim().split("\n")[0]),
+        "--doctor with NO deno on PATH: exit " + no.code + " and the evidence WAS written" +
+        " (the child is this binary, re-exec'd)",
       ];
     } finally {
       await Deno.remove(bare, { recursive: true }).catch(() => {});

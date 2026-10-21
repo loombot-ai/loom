@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **A compiled loom runs its repl with no Deno CLI installed** (card `t20261021-150542-d5ad`, Xiaohu's
+  "option B"). The artifact re-execs ITSELF for the child — `<artifact> __repl-child <bundle>` — instead of
+  spawning `deno run` from PATH, so `PATH=` emptied is now a working machine: `loom --doctor` exits 0 and a
+  repl turn writes its file. The child's first act is `Deno.permissions.revoke`, which takes away what
+  `--allow-all` bakes in beyond `#spawn`'s grant — `ffi`, `sys`, remote `import`, and `run` when the run
+  denies `sh` — and REFUSES TO START if a revoke does not take.
+
+  What it cannot take is the SCOPE: `revoke({path})` on a globally granted read/write/net is a silent no-op
+  (it purges granted descriptors, never `granted_global`), and the ratchet is one-way, so a compiled child
+  can read and write the whole machine where a source child is scoped to its workdir. That is said once per
+  process at the first spawn, and `deno task package` now FAILS a release that stops saying it.
+
 ## 0.3.0 — 2026-10-17
 
 - **The repository has a name, and the boundary has a test.** `xiao-hu/loombot` is `xiao-hu/loom`, and the
