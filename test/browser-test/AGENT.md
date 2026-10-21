@@ -12,8 +12,10 @@ it, and leaves a screenshot of the app panel with the app's own page inside the 
 
     test/browser-test/run.sh --port 7791 --evidence /tmp/rig-evidence
 
-Measured green end to end on 2026-10-21 (`test/browser-test/evidence/report.json` is that run). It takes
-about 75 seconds, most of it `deno`'s own module resolution on a cold cache.
+Measured green end to end on 2026-10-21 (`test/browser-test/evidence/report.json` is that run, and
+`evidence/app-panel.png` is its picture). It takes about 75 seconds, most of it `deno`'s own module
+resolution on a cold cache. Each run also writes `<evidence>/loomd.log` — loomd's own words, with the pairing
+code replaced — which is NOT committed (`.gitignore` holds `*.log`) and is the file to read when a run fails.
 
 **Read this before you debug the rig itself.** Twice tonight a claim about this panel was made from a
 harness that was wrong, and once a bug in loom was reported that was the harness. Every trap below is
