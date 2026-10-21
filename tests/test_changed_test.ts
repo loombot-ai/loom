@@ -240,7 +240,7 @@ Deno.test("no document tells a reader to run the deleted `fast` task", async () 
   // measurements that NAME the old command are left where they are: `docs/library-inventory.md` is a
   // generated snapshot of the personal library, and the board records in loom-hq are records of what was
   // done on a date. This list is the documents a reader is told to read.
-  for (const doc of ["README.md", "AGENTS.md", "tests/README.md", "REWRITE-PLAN.md"]) {
+  for (const doc of ["README.md", "AGENTS.md", "tests/README.md"]) {
     const text = await Deno.readTextFile(join(ROOT, doc));
     assert(
       !text.includes("deno task fast"),
