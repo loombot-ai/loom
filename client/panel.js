@@ -2539,18 +2539,23 @@ async function provSave() {
   // A RENAME IS TWO WRITES - the new entry, then the removal of the old one - and the line says both, because
   // 'x is gone' is the half a person has to be able to see.
   var saved = renamed ? "saved " + name + ", and removed " + renamed : "saved " + name;
-  var runs = got.spec
-    ? (movesDefault
-      ? " — new sessions run on " + got.spec
-      : " — new sessions still run on " + got.spec)
+  // **WHAT A NEW SESSION RUNS ON IS THE STATE'S ANSWER, NOT THE CHECK'S** (Xiaohu, 2026-10-21). This half used
+  // to read `got.spec`, which was only ever right because the save's last call verified the DEFAULT - one field
+  // doing two jobs. The call is now about the ENTRY THIS SAVE WROTE (provider_api.ts `save`), so reading it
+  // here would say 'saved beta — new sessions still run on beta' under a machine that runs alpha: the same
+  // lie, moved to the other half of the sentence. `got.state.running` is the resolver's own answer, so each
+  // half is about what it says it is about. No state (an older loomd, a rig) means no claim about what runs.
+  var live = got.state && got.state.running ? got.state.running.spec : null;
+  var runs = live
+    ? (movesDefault ? " — new sessions run on " + live : " — new sessions still run on " + live)
     : "";
-  // **AND THE LIVE CALL A SAVE ENDS WITH CHECKS WHAT A NEW SESSION WOULD RUN ON** (provider_api.ts says so
-  // and means it): THIS entry when the save made it the default, and ANOTHER one when it edited an entry
-  // that does not run. So the word 'verified' may only lead when the answer is about the entry just saved;
-  // otherwise it is attributed to the entry it was actually asked of - printing it the other way is the
-  // mistake the verify button was fixed for on 2026-10-16, one route over.
-  // A rig's answer (and an older loomd) may carry no spec at all - then there is nothing to attribute the
-  // answer to but the entry just saved, which is what the line says.
+  // **AND THE LIVE CALL A SAVE ENDS WITH CHECKS THE ENTRY IT JUST WROTE** - the same rule the verify button got
+  // on 2026-10-16, one route over - so the word belongs to the entry named first, and `got.spec` is that entry's
+  // spec. THE ATTRIBUTION STAYS for an answer that is NOT about it: an older loomd, whose save still ends on
+  // the file's default, must not have this entry credited with that one's words - which is exactly what it
+  // used to do, and what a person read as 'beta answered'.
+  // A rig's answer may carry no spec at all - then there is nothing to attribute the answer to but the entry
+  // just saved, which is what the line says.
   var aboutThis = got.spec ? got.spec.indexOf(name + ":") === 0 : true;
   var word = aboutThis
     ? provSaid(got)

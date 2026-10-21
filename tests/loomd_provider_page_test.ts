@@ -3503,11 +3503,14 @@ Deno.test("panel: an answer that lands after its editor has CLOSED is DROPPED, n
 });
 
 Deno.test("panel + api: a SAVE closes the editor, says WHAT it saved, and marks that row", async () => {
-  // **A SAVE THAT LANDS RETURNS TO THE VIEW** - the file viewer's own rule - and the two things that were
-  // wrong around it are asserted here: the page used to write its confirmation into a line INSIDE the form it
-  // had just hidden (so a save said nothing at all), and the live call a save ends with checks what a NEW
-  // SESSION would run on, which is another entry when what was edited is not the running one - so the answer
-  // has to be attributed to the entry it was asked of.
+  // **A SAVE THAT LANDS RETURNS TO THE VIEW** - the file viewer's own rule - and the page used to write its
+  // confirmation into a line INSIDE the form it had just hidden, so a save said nothing at all.
+  //
+  // AND THE LINE HAS TWO HALVES THAT ANSWER TWO DIFFERENT QUESTIONS (2026-10-21). The live call a save ends
+  // with checks THE ENTRY IT JUST WROTE (`provider_api.ts` `save`), so beta's confirmation carries beta's own
+  // answer; 'what do new sessions run on' is the STATE's answer, and this save was an edit, so it is still
+  // alpha. Reading either half off the other one's field is what made this page say 'saved beta ... and that
+  // one answered: A-ONE' - alpha's words under beta's row, with beta never called.
   const a = await script("save-closes-a.json", [{ final: "A-ONE" }]);
   const b = await script("save-closes-b.json", [{ final: "B-ONE" }]);
   await withServer(async (c) => {
@@ -3561,22 +3564,133 @@ Deno.test("panel + api: a SAVE closes the editor, says WHAT it saved, and marks 
     assertEquals(rig.byId.get("provform")!.hidden, true, "the editor CLOSED on a save that landed");
     assertEquals(check(), "", "and the editor's own line went with it");
     assertEquals(rowFor("beta").getAttribute("data-saved"), "1", "and the row it wrote is marked");
+    // **EACH HALF IS ABOUT WHAT IT SAYS**: what runs is still ALPHA - this was an edit, so setDefault was
+    // false - and the call was of BETA, the entry this save wrote.
     assertStringIncludes(line(), "new sessions still run on alpha", "and what runs is still named");
-    // **THE ATTRIBUTION**: the check the save ends with was of ALPHA, so beta's confirmation must not credit
-    // beta with alpha's answer - and nothing here should be reading as 'beta answered B-ONE' either.
+    assertStringIncludes(line(), "verified", "and the entry the save wrote answered");
     assertStringIncludes(
       line(),
-      "and that one answered: A-ONE",
-      "attributed to the entry it was asked of",
+      "B-ONE",
+      "credited to BETA - the entry this save wrote, not the default it did not touch",
     );
     assert(
-      line().indexOf("B-ONE") === -1,
-      "and beta is not credited with an answer it never gave: " + line(),
+      line().indexOf("A-ONE") === -1,
+      "and alpha's answer is nowhere in beta's confirmation: " + line(),
+    );
+    assert(
+      line().indexOf("and that one answered") === -1,
+      "nor is the old attribution, which credited beta with ALPHA's words: " + line(),
     );
     assertEquals(
       readConfig({ home: c.home }).providers.beta.maxContext,
       64000,
       "and the write itself landed",
+    );
+  });
+});
+
+Deno.test("provider api: a SAVE verifies the ENTRY IT WROTE — the file's default is not its answer", async () => {
+  // THE CARD'S OWN ACCEPTANCE (t20261021-015002-90a9, 2026-10-21): two configured models, the DEFAULT HEALTHY
+  // and the EDITED ONE BROKEN. Saving the broken one must report a FAILURE THAT NAMES THE BROKEN ONE - not
+  // 'verified', and not an answer from the healthy one.
+  //
+  // WHAT WENT WRONG, because this test exists to hold a half-finished fix shut: `save` ended on
+  // `running(config)`, which is the file's DEFAULT, and reached for the entry it had just written only when
+  // there was no default at all. So with alpha healthy and beta edited, the last step called ALPHA and the
+  // page drew alpha's health under beta's row - 'verified', about a model the person was not editing.
+  // `verifyRoute` was fixed to the form's own entry on 2026-10-16; a write route is the same rule.
+  //
+  // BETA IS BROKEN WITH NO NETWORK: a `scripted:` model is a PATH to a JSON script, and a path with no file
+  // behind it cannot be read - the factory refuses before anything is called, and says which path.
+  const a = await script("save-verifies-a.json", [{ final: "A-ONE" }]);
+  await withServer(async (c) => {
+    const broken = join(c.home, "no-such-script.json");
+    writeConfig({
+      default: "alpha",
+      providers: {
+        alpha: { protocol: "scripted", model: a },
+        beta: { protocol: "scripted", model: broken },
+      },
+    }, { home: c.home });
+
+    // ONE: THE WIRE. An edit of the entry that does not run, sent as the page sends it (setDefault false).
+    const put = await c.req("/apis/provider", {
+      name: "beta",
+      protocol: "scripted",
+      model: broken,
+      setDefault: false,
+    });
+    const answer = put.json as {
+      saved?: boolean;
+      status?: string;
+      spec?: string;
+      said?: string;
+      reason?: string;
+    };
+    assertEquals(put.status, 200, put.body);
+    // A SAVE THAT LANDS IS A SAVE, and a failed check does not undo it - that rule is older than this one.
+    assertEquals(answer.saved, true, "the write landed");
+    assertEquals(answer.status, "unverified", "BETA is what was called, and beta does not work");
+    assertEquals(answer.spec, "beta:" + broken, "and the answer NAMES the entry it is about");
+    assertStringIncludes(answer.reason ?? "", "no-such-script.json", "naming beta's own fault");
+    assert(
+      (answer.said ?? "").indexOf("A-ONE") === -1,
+      "the healthy default was not what answered: " + JSON.stringify(answer),
+    );
+    assertEquals(readConfig({ home: c.home }).default, "alpha", "and the default did not move");
+
+    // TWO: THE PAGE'S SENTENCE, over the same server - 'saved beta' followed by a FAILURE about beta, while
+    // what new sessions run on is still named as alpha.
+    const cookie = await sessionCookie(c.home);
+    const wire = (url: string, init?: { method?: string; body?: string }) =>
+      fetch("http://" + c.base + url, {
+        method: init?.method ?? "GET",
+        headers: {
+          cookie,
+          accept: "application/json",
+          ...(init?.body === undefined ? {} : { "content-type": "application/json" }),
+        },
+        body: init?.body,
+      }).then(async (res) => {
+        let json: unknown = null;
+        try {
+          json = await res.json();
+        } catch {
+          /* the page reads status and reason only */
+        }
+        return { ok: res.ok, status: res.status, json: () => Promise.resolve(json) };
+      });
+    const rig = providerDom();
+    const panel = runPanel(rig, wire);
+    panel.drawProvider((await c.req("/apis/provider")).json);
+    const line = () => rig.byId.get("provmsg")!.textContent;
+    const rowFor = (name: string) =>
+      rig.byId.get("provlist")!.children.find((r) => r.getAttribute("data-name") === name)!;
+    findButton(rowFor("beta"), "edit")!.onclick!();
+    assertEquals(rig.byId.get("provmodel")!.value, broken, "the editor holds the broken model");
+    rig.byId.get("provsave")!.onclick!();
+    await until("the save to land", () => line().indexOf("saved beta") === 0, line, {
+      timeoutMs: 5000,
+    });
+    assertStringIncludes(
+      line(),
+      "not verified",
+      "a save of a broken entry says so in the list's line",
+    );
+    assertStringIncludes(line(), "new sessions still run on alpha", "and what runs is still named");
+    assertStringIncludes(line(), "no-such-script.json", "the failure names beta's own fault");
+    assertStringIncludes(
+      rowText(rowFor("beta")),
+      "no-such-script.json",
+      "and the row the save wrote names the model that entry holds",
+    );
+    assert(
+      line().indexOf("A-ONE") === -1,
+      "and the healthy default's answer is nowhere in it: " + line(),
+    );
+    assert(
+      line().indexOf("and that one answered") === -1,
+      "nor is any answer attributed to another entry: " + line(),
     );
   });
 });
