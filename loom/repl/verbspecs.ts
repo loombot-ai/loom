@@ -325,7 +325,7 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
     z.object({
       cmd: z.string().describe(SH_CMD),
       killAfterSec: z.number().optional().describe(
-        "seconds, after which the command is KILLED — the shell AND every process it started, walked deepest-first — and `timedOut` is set. It bounds the COMMAND, not how long you wait for the result — delivery is decided by promotion.",
+        "seconds, after which the command is KILLED — the shell AND every process it started, walked deepest-first — and `timedOut` is set. It bounds the COMMAND, not how long you wait for the answer. WHERE the answer arrives is a separate matter: a call that outruns the wait reports later, as a `[loom] repl:<name>` message.",
       ),
     }).describe(
       "Run a command LINE and return its decoded output as {code, stdout, stderr, timedOut}. There is no `timeout` binary on macOS — use the option.",
