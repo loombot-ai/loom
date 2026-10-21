@@ -1,6 +1,6 @@
 ---
 name: modes-in-loom
-description: Read before deleting or unifying a loom flag or optional argument that makes one entry point behave two ways - the ranked 12 modes of round 1, from `maxContext ?? 0` compaction and `repl_run({name})` to `--resume`, `allowGlobalUpdate` and `allowSh`, and which 11 are FIXED on which commits.
+description: Read before deleting or unifying a loom flag that makes one entry point behave two ways - eleven of round 1's twelve modes are FIXED (commits and replacements in the body) and only `allowSh` is still live, the one capability no container can outsource.
 as_of: 2026-09-25
 ---
 

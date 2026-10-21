@@ -1,7 +1,7 @@
 ---
 name: library
 description: Read before adding, editing or deleting anything under loom/library/ - the root SKILL.md that every agent's prompt pastes in whole, the three entry file names and the rule that a folder is an entry, the front-matter trap that eats the key after a description while fmt still says Checked, how the prompt and search LIST this tree, the programs beside the entries (the task board, the file viewer, the two browser helpers), and what to run before calling a change here done.
-as_of: 2026-10-19
+as_of: 2026-10-21
 ---
 
 # `loom/library/` — the system library, and the contract it is read through
@@ -14,7 +14,7 @@ Two readers, two different rules, and they are not the same code — get them st
 
 | reader                     | what it sees here                                                                      | today                                                         |
 | -------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| the PROMPT (`listEntries`) | depth 1, DIRECTORIES only, one line per entry file; the root's `SKILL.md` pasted whole | 22 lines, 5,251 description chars, 18,083 B of prompt section |
+| the PROMPT (`listEntries`) | depth 1, DIRECTORIES only, one line per entry file; the root's `SKILL.md` pasted whole | 22 lines, 5,402 description chars, 18,370 B of prompt section |
 | the DOCTOR (`loadEntries`) | depth 1, DIRECTORIES only, counted per root into `report.json`                         | 21 entries                                                    |
 | `search` (`entryOf`)       | any file named SKILL/MEMORY/AGENT.md that OPENS WITH FRONT MATTER, at any depth        | 22 files                                                      |
 
@@ -35,8 +35,8 @@ Two readers, two different rules, and they are not the same code — get them st
   root `SKILL.md` twice. That is why the listing is capped at depth 1: it grows with categories, not with the
   total number of entries.
 - **The standing cost is the DESCRIPTIONS**, not the entries. The 2026-09-22 review measured the tree at 9
-  entries / 998 lines / 59.5 kB / about 1,850 tokens a run; today it is 21 entry folders / 22 entry files / 54
-  files / 1,554,315 B with 5,251 characters of description. **Re-measure, do not quote the old number.**
+  entries / 998 lines / 59.5 kB / about 1,850 tokens a run; today (2026-10-21) it is 21 entry folders / 22
+  entry files / 55 files, with 5,402 characters of description. **Re-measure, do not quote the old number.**
 - **`AGENT.md` sits beside the code it is about** (`loom/entry_files.ts:10`, with SKILL.md and MEMORY.md): it is
   found by `search` and never appears in a library root's listing (`loom/library.ts:101`).
 - **This file's own name is `library` and so is the root `SKILL.md`'s**, so `search({ in: "loom/library",
@@ -200,3 +200,112 @@ scaffolding, landed here because one sentence credits `software-engineering/SKIL
 **`git-add-all-in-a-checkout-shared-with-agents`** (already carried by `parallel-agents-one-repo`,
 which prices `git worktree add` and names `git add -A` as the thing that sweeps a peer's work in), and
 **`sea-visitor-pass`** (a live portal and its rules — task knowledge, not this tree).
+
+## The 2026-10-21 audit of the entries the prompt carries (card `t20261021-021429-f335`)
+
+**The measurement the card was built on is wrong, so it is the first thing to correct.** `libraryContext()`
+on this checkout is **18,408 B and 22 entry lines** (reproduced exactly, 2026-10-21). It splits:
+
+    10,622 B  58%  the root `SKILL.md` pasted whole, plus the two root paths and the section headings
+     6,125 B  33%  the 22 DESCRIPTION lines  — 278 B each, NOT the card's "about 830 bytes each"
+     1,659 B   9%  the 22 absolute PATHS, one line each
+
+So **one entry costs about 350 B of block** (its description plus its path), and **58% of the block is one
+file that is not an entry**. A deletion buys ~350 B; nothing about 22 × 830. If the block's SIZE is what
+matters, the two levers are that pasted `SKILL.md` (its measured sentences are pinned by
+`tests/library_test.ts`, so it is a measurement, not an edit) and printing the system root once instead of
+22 absolute paths (~1.6 kB, a change to `listEntries`), neither of which is an entry.
+
+**Measure it in the checkout the number was taken in**: the same tree read from a worktree is 391 B larger,
+because the 22 absolute paths and the two root lines each carry 11 more characters — 18,761 B there against
+18,370 B here after this audit, 18,799 against 18,408 before it, with identical descriptions.
+
+**Method, and what it does not cover.** All 22 entry files were read and each one's checkable claims were
+verified against this checkout — the file a body cites, the symbol, the flag, the test, the program beside
+it, and (for the browser and web entries) this machine and a live fetch. Prose sentences that assert a
+practice were judged, not measured. **The PERSONAL root was not audited entry by entry**: 404 folders /
+**417 entry files**, and **none of them appear in the prompt block** — only the system tree is listed
+(`loom/library.ts`, `listEntries`) — so none of the block's bytes are theirs. A mechanical pass over them
+(cited loom paths that no longer exist) flagged 200 of 417, which is too noisy to be a verdict: many cite
+`loom-hq`/`relay` paths that were never in this repo. The personal entries this file already records as
+refuted have a `CORRECTED <date>` header in their OWN body, which is where a reader meets it; one of them
+still carried the refuted cure in its imperative lines, and that is fixed below.
+
+**The verdicts.** KEEP = the thing it describes still exists and the entry still tells a reader what to do.
+No entry in this tree earned a DELETE, and that is the finding, not an omission: every one of the 22 has a
+subject that is still in this checkout.
+
+- `a-module-imported-by-url-is-cached` — KEEP. Deno's registry is keyed by URL; no code claim in it to rot,
+  and it is now the authority that REFUTES the query-string cure in the personal entry
+  `long-lived-processes-run-old-code`.
+- `a-raised-timeout-is-a-postponed-failure` — KEEP. `tests/poll.ts` (5,262 B) is still the poll loop it
+  measures; `app_viewer_edit_test.ts` and `rollout_e2e_agent_test.ts` are still the examples.
+- `a-red-gate-is-a-question` — KEEP. Its central claim is a fact about this repo's own commands: `deno task
+  check` is fmt + lint + `check_tree` + test, `deno task test` is the suite alone (`deno.json:11/24`).
+- `briefing-a-subagent` — KEEP. `startWorker.agent(name, dir, task, { loomDir })` is current
+  (`loom/repl/js_repl.ts:1792`, `loom/worker/rollout.ts:357`), including the absolute-only rule it states.
+- `browser-for-online-tasks` (SKILL) — KEEP. Every export the recipe names is in `safari.ts`
+  (`open/newSession/goto/js/text/click/type/shot/close/dispose`) and `chrome.ts`
+  (`launch/attach/goto/ev/wait/shot/close/dispose`).
+- `browser-for-online-tasks` (MEMORY) — KEEP. Its census still describes this machine: Safari 26 +
+  `safaridriver` at `/System/Cryptexes/App/usr/bin/safaridriver`, Chrome installed, no `chromedriver` on
+  PATH. Chrome is now 155.0.8059.85 (it said 154.x on 2026-10-12) and nothing in the entry turns on that.
+  Its three cross-references (`headless-chrome-cdp-page-check`, `safari-rig-blocked-by-a-peer-use-chrome-cdp`,
+  `loopback-is-a-secure-context`) all still exist in the personal root.
+- `building-a-loom-app` — KEEP. `app_mcp.ts` and `channel.ts` are both present and the entry's launch line is
+  the one that works; its `startWorker.mcp` claim is real code (`loom/repl/js_repl.ts:1513` refuses a command
+  ending `.ts`/`.js`/`.mjs`/`.tsx`/`.jsx`), `{ data: true }` → `LOOM_APP_DATA_DIR` is current
+  (`loom/session.ts`), and `tests/app_mcp_test.ts`, `app_e2e_test.ts`, `app_ttt_test.ts` and
+  `channel_test.ts` all exist.
+- `driving-a-browser-over-webdriver` — KEEP. The `execute/sync`-wraps-your-body trap is a property of the
+  protocol, and its positive control is still the right cure.
+- `file-viewer` — KEEP. `viewer_mcp.ts`, `render.ts`, `files.ts` and `page/` are all here, `NOTIFY_WHEN_IDLE`
+  survives only as the history the entry tells, and the rig it cites
+  (`~/.loom/library/loomd-page-in-real-chrome/viewer_header_rig.ts`) is still on disk.
+- `forcing-compaction` — KEEP, still exactly true: `SOFT = 0.7` / `HARD = 0.9` / `MIN_GROWTH = 12`
+  (`loom/worker/agent.ts:426-436`), `SUMMARY_MAX_FRACTION = 0.5` (`loom/compact.ts:203`), `purpose ===
+  "compaction"` answered without a step (`loom/providers/scripted.ts:38`), `--provider` / `--max-context` /
+  `--task-ttl` (`loom/flags.ts:35/51/53`), and the archive at `<run>/root/trace/compacted-<n>.jsonl`
+  (`loom/layout.ts:18`).
+- `modes-in-loom` — **REWRITE, done 2026-10-21.** Eleven of its twelve modes are fixed, which is what its own
+  "Fixed and removed from this list" section records; the one live fact is `allowSh`, still ESSENTIAL and read
+  in more places than when it was filed (`loom/repl/verbs.ts:28` `GATED_VERBS`, `loom/session.ts:697`,
+  `loom/worker/rollout.ts:1238`). The description was a museum label ("the ranked 12 modes of round 1 … and
+  which 11 are FIXED on which commits") and now leads with the live rule; 290 → 252 chars, so the block moved 18,408 → 18,370 B. **Its body is
+  49 kB of which most is the fixed record** — the next pass should decide whether those sections belong in
+  `docs/` rather than here, which is a separate call from this card.
+- `parallel-agents-one-repo` — KEEP. `.loom/` is ignored (`.gitignore:14`) and this very worktree has none, so
+  its central warning and the `git worktree add --detach` recipe are both still true.
+- `prompt-cache-cost-and-ttl` — KEEP, and it matches the code: `cachePositions` (last message, the message
+  before the newest assistant turn, the newest stride multiple) is `loom/providers/cache_points.ts` and both
+  providers put points at those places (`bedrock.ts:453`, `anthropic.ts:294-302`). Its two rigs
+  (`ttl_sim.mjs`, `ttl_live_check.mjs`) are gone and the entry says so in its own last lines.
+- `reading-code` — KEEP.
+- `repeated-work` — KEEP. `sh` reports once when its body ends, a shell worker speaks per line, and `wait` is
+  outside the repl: all three still the case.
+- `software-engineering` — KEEP.
+- `task-board` — KEEP. `tasks.ts` exports `create/list/show/claim/update/readBoard` (VERSION 4) as its
+  invocation says, `board_mcp.ts` + `rules.ts` + `page/` are beside it, and `tests/task_board_test.ts` +
+  `board_page_test.ts` exist.
+- `terse-turns` — KEEP.
+- `test-it-in-a-browser-you-can-see` — KEEP.
+- `web-research` — KEEP, re-probed live 2026-10-21: Wikipedia's `rest_v1` summary answers 200, the YouTube
+  results page (1.4 MB) still carries the `videoRenderer` JSON, and DuckDuckGo's html endpoint answers a
+  challenge page with no result links — a 202, where the entry says 403, and the same outcome it teaches.
+- `writing-a-tool-module` — KEEP. A module's `spec` is typed `Record<string, Omit<ToolSpec, "name" | "server">>`
+  (`loom/repl/js_repl.ts:1106`) exactly as the entry says, and `example.ts` beside it is the module it quotes.
+- `writing-payloads-in-repl-code` — KEEP. `literal` is a formal parameter of the compiled body and per call
+  (`loom/repl/repl.ts`), and `deno task census:repl-payloads` still exists (`deno.json:14`).
+
+**The one change outside this tree (personal root, rewritten and not deleted).**
+`long-lived-processes-run-old-code` was told in a `CORRECTED 2026-10-20` header that its query-string cure is
+refuted, and then still prescribed it in the body ("换一个进程 … 或换一个带查询串的 URL"). The imperative now
+points at the refutation. Nothing was deleted there.
+
+**The honest check on the deletes this audit did not make.** Nothing was deleted, so the check is that the
+topics still land, run 2026-10-21 over both roots (`in: loom.libraries`) — an array of WORDS, not a phrase,
+because an item with spaces in it is matched as a literal:
+`["module","cached","url"]` → `a-module-imported-by-url-is-cached` first, `["compaction","deterministic"]`
+→ `forcing-compaction` first, `["allowSh","mode","flag"]` → `modes-in-loom` first. A REWRITE is the one
+verdict that can lose a topic silently, and that is why the live half (`allowSh`) leads the new description
+rather than sitting in the commit.
