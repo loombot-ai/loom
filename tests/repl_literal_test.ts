@@ -211,7 +211,18 @@ Deno.test("repl_run's surface: `literal` is an optional string — what it is FO
     "Cannot read properties",
     "the error a forgotten payload produces, so the reader is not sent looking in their own line",
   );
-  assertStringIncludes(t.description, "goes in `literal`", "and the tool points at it");
+  // THE POINTER MOVED, and this assertion follows it to where the fact now prints. Yes: 9b46293
+  // shortened `literal`'s description to say this ONCE, in the argument, and the sentence "…goes in
+  // `literal`" left the tool's description there — so this line demanded a phrase no description carried,
+  // and it was RED on `main` when this branch was cut (found 2026-10-21, card t20261021-002200-79a8). What
+  // makes the route discoverable is that `literal` is a PROPERTY of this tool, so it travels with every
+  // request — which is what the two assertions at the top of this test pin. What must not come back is a
+  // SECOND copy in the tool description, which is the drift the shortening removed.
+  assertEquals(
+    t.description.includes("goes in `literal`"),
+    false,
+    "the payload is described once, in the argument",
+  );
   assertStringIncludes(t.description, "\n\n", "paragraph breaks survive");
   assert(bytes(PAYLOAD) > 100, "the payload is not trivially small");
 });

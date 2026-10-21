@@ -1,13 +1,16 @@
 // `help(x)`, the ToolSpec renderer behind it, and the callable an MCP tool arrives as.
 //
 // The seam is "what a surface LOOKS like", against "which surfaces exist" (`namespaces.ts`) and "who
-// starts them" (`../js_repl.ts`). Everything else REGISTERS help by calling `attachHelp`; only this module
-// decides what help reads like, which is what keeps one format for a native verb, an MCP tool and a
-// namespace. `toolFn` is here rather than beside the namespaces because a tool callable IS its own help:
-// it is built from a spec and attaches that spec's rendering to itself.
+// starts them" (`../js_repl.ts`). Everything else REGISTERS help by calling `attachHelp`, and what help
+// READS like is `renderSpec` — moved to `verbspecs.ts` on 2026-10-21, because the system prompt prints the
+// same text and the formatter had to live where BOTH processes could import it. One format for a native
+// verb, an MCP tool and a namespace is still the property that matters.
+//
+// `toolFn` is here rather than beside the namespaces because a tool callable IS its own help: it is built
+// from a spec and attaches that spec's rendering to itself.
 
 import { call } from "./wire.ts";
-import { signature, type ToolSpec } from "../verbspecs.ts";
+import { renderSpec, type ToolSpec } from "../verbspecs.ts";
 
 // ── tools: a nested namespace, inspectable with `help(x)` and Object.keys() ─────
 const INSPECT = Symbol.for("Deno.customInspect");
@@ -100,20 +103,6 @@ export function attachHelp(obj: object, render: () => string): void {
 export function specHelp(get: () => ToolSpec): () => string {
   let cached: string | undefined;
   return () => cached ??= renderSpec(get());
-}
-
-export function renderSpec(t: ToolSpec): string {
-  const lines = [signature(t)];
-  if (t.description) lines.push(`  ${t.description}`);
-  const props = t.inputSchema?.properties ?? {};
-  for (const [k, v] of Object.entries<Record<string, unknown>>(props)) {
-    lines.push(`  ${k}: ${v.type ?? "any"}${v.description ? ` — ${v.description}` : ""}`);
-  }
-  // `@returns` and `@throws`, when the source declares them. Both are things the agent needs BEFORE it
-  // writes the call: what the value is, and the condition that aborts instead of returning.
-  if (t.returns) lines.push(`  returns: ${t.returns}`);
-  if (t.throws) lines.push(`  throws: ${t.throws}`);
-  return lines.join("\n");
 }
 
 /**

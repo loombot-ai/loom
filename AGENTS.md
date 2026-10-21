@@ -199,7 +199,9 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   in-code helper takes positional arguments: rendering `read({ path })` when the call is
   `read(path, {from, to})` advertises a TypeError, which is worse than saying nothing. Names rather
   than a `signature` string, so the parameter list has one source of truth. `renderSpec` was
-  extracted from `toolFn`, so `help(read)` and `help(workers.slack.get_messages)` are the same format.
+  extracted from `toolFn`, so `help(read)` and `help(workers.slack.get_messages)` are the same format —
+  and since 2026-10-21 it lives in `verbspecs.ts` and the SYSTEM PROMPT prints it too (`verbs.ts`
+  `verbHelps`), so the prompt cannot disagree with `help(x)`: there is one text.
   Before this, `read`/`edit`/`img`/`sh`, every `workers` verb, every worker-handle method and
   the old `tools.mount` returned **`undefined`** — `attachHelp` had only ever been called where a namespace was
   BUILT (`buildTools` at three levels, `workers` at one), and `g.read = read` has no such moment.

@@ -654,9 +654,9 @@ Deno.test("prompt: every bound verb is NAMED, since help() needs a name to look 
   for (const name of Object.keys(NATIVE_SPECS)) {
     assert(verbNames({ allowSh: true }).includes(name), `${name} must be listed as a verb`);
   }
-  // The rendered signature carries `await ` for an awaitable verb, so the backtick is no longer
-  // immediately followed by the name — match the name-plus-paren anywhere, and assert the `await`
-  // separately below so this does not go quiet about it.
+  // The signature is the first line of each help block and is NOT backticked (it is `help(verb)`'s own
+  // text, which is what the prompt carries verbatim since 2026-10-21), so match the name-plus-paren
+  // anywhere and assert the `await` separately below so this does not go quiet about it.
   for (const verb of verbNames({ allowSh: true })) {
     assertStringIncludes(p, verb + "(", `the prompt must name ${verb} with its signature`);
   }
@@ -669,7 +669,7 @@ Deno.test("prompt: every bound verb is NAMED, since help() needs a name to look 
   // passing with its name left in, asserting nothing. What each verb IS comes from its own spec, which
   // is the spec the prompt renders.
   for (const verb of verbNames({ allowSh: true }).filter((v) => NATIVE_SPECS[v]?.async)) {
-    assertStringIncludes(p, "`await " + verb + "(", `the prompt must show ${verb} as awaitable`);
+    assertStringIncludes(p, "await " + verb + "(", `the prompt must show ${verb} as awaitable`);
   }
   const sync = verbNames({ allowSh: true }).filter((v) => !NATIVE_SPECS[v]?.async);
   assert(sync.length > 0, "the derivation must find one, or the loop below is vacuous");
@@ -742,120 +742,111 @@ Deno.test("prompt: every bound verb is NAMED, since help() needs a name to look 
   }
 });
 
-// THE TOOL LINE ITSELF, not the verb list: `repl_run`'s own description is what an agent reads while it is
-// CHOOSING the tool, and it is the surface the acceptance criterion of t20261019-055831-dbf5 names. It used
-// to say `await search(query, { in })` — no shell, ranked, line numbers and totals — which named neither
-// what search can be POINTED AT nor where its edge is, and the capability that cost the most was the one it
-// never mentioned: one session ran 44 shell `grep -n PATTERN <one file>` and pointed search at a single file
-// ZERO times. So the four things it takes and the four jobs that are NOT its are both pinned here.
-// MUTANT: take "ONE FILE" out of the tool line in agent.ts:174 and this is red.
-Deno.test("prompt: the repl_run tool line names what search can be pointed at, and the boundary", () => {
+// THE TOOL LINE ITSELF: `repl_run`'s own description is what an agent reads while it is CHOOSING the tool,
+// so what it carries is the POINTER — reach for `search`, and it needs no quoting (t20261019-055831-dbf5
+// measured a session running 44 shell `grep -n PATTERN <one file>` and pointing search at a single file
+// ZERO times).
+//
+// WHAT IT NO LONGER CARRIES, and why. Until 2026-10-21 it also listed the four things search can be
+// pointed at and the four jobs that are not its. Those same eight facts were then in THREE places — this
+// line, the library instruction every prompt carries (`ARM_LS`, tests/library_test.ts) and `help(search)`
+// — and three copies drift. They live in search's own spec, which now reaches the agent TWICE (the
+// prompt's help block, and `help(search)`), so the assertion follows them there.
+Deno.test("prompt: the tool line points at search, and search's own help says what it takes", async () => {
   const line = toolSchemas().find((s) => s.name === "repl_run")!.description;
-  for (
-    const what of ["a literal string across a tree", "ONE FILE", "an array of words", "a RegExp"]
-  ) {
-    assertStringIncludes(line, what, "the tool line must name " + what);
-  }
-  for (const theirs of ["A pipe", "git history", "a repl log", "another checkout"]) {
-    assertStringIncludes(line, theirs, "and must say " + theirs + " is not the file's business");
-  }
+  assertStringIncludes(line, "search(", "the tool line must name the verb to reach for");
+  assertStringIncludes(line, "no shell", "and the one thing that decides it over a grep");
   assertStringIncludes(
     line,
-    "SHELL",
-    "with the owner named: 'go and use the shell' is the whole point",
+    "help(search)",
+    "with its own help named as the place the detail lives",
   );
+
+  const { NATIVE_SPECS, renderSpec } = await import("../loom/repl/verbspecs.ts");
+  const shown = renderSpec(NATIVE_SPECS.search);
+  for (
+    const what of ["a LITERAL", "an array of strings", "a RegExp", "a tree, a folder", "ONE FILE"]
+  ) {
+    assertStringIncludes(shown, what, "help(search) must name " + what);
+  }
+  for (
+    const theirs of ["PIPE", "git history", "a repl log", "another checkout", "SHELL"]
+  ) {
+    assertStringIncludes(shown, theirs, "and must say " + theirs + " is not the file's business");
+  }
 });
 
-Deno.test("prompt: a spec's `note` renders beside its signature — read carries one, no other verb does", async () => {
-  // The one fact about `read` that must be seen before the call: its lines come back NUMBERED, and
-  // written back with `Deno.writeTextFile` they clobber the file (4 cases in ~1,000 reads). Its
-  // parameter prose reaches only `help(read)`, which agents rarely call (0 of 140 in the `sh` hint
-  // experiment), so the note rides the verb list — the surface every prompt carries.
+Deno.test("prompt: each verb's help is the prompt's text, byte for byte", async () => {
+  // XIAOHU'S CALL, 2026-10-21 (t20261021-002200-79a8): print `help(verb)` into the prompt instead of
+  // hand-writing a summary of it. The summary was 941 bytes on ONE line of 1,234 characters; it said less
+  // than the helps do, and every sentence in it paraphrased a fact that lives in `verbspecs.ts` — a
+  // paraphrase that could disagree with `help(read)` while neither side looked wrong. That drift cost this
+  // session four commits.
+  //
+  // What is asserted is the PROPERTY that ends it: for every bound verb, the text the prompt carries
+  // EQUALS what `help(verb)` prints. One function (`verbspecs.ts` `renderSpec`) feeds both, so a second
+  // formatter — the failure mode the whole change removes — fails HERE instead of drifting quietly.
   const { buildSystem } = await import("../loom/worker/agent.ts");
-  const { NATIVE_SPECS, signature } = await import("../loom/repl/verbspecs.ts");
+  const { NATIVE_SPECS, renderLoomHelp, renderSpec } = await import("../loom/repl/verbspecs.ts");
   const { verbNames } = await import("../loom/repl/verbs.ts");
   for (const allowSh of [true, false]) {
     const p = buildSystem({ allowSh });
-    assertStringIncludes(
-      p,
-      "`await read(path, { from?, to?, numbers?, forceTxt? })` (returns NUMBERED lines for text; " +
-        "`numbers: false` for text you will write back or hand on), ",
-      "the read note must render beside its signature",
-    );
-    // And `edit`'s, WORD FOR WORD — because for this note the wording WAS the bug. The first version said
-    // "multi-line text is an ARRAY of lines joined", which reads as "the argument MAY be an array": an agent
-    // passed one, twice on 2026-10-09, and one of those corrupted two lines through the array-coerced write.
-    //
-    // The order, the example and the condition are each load-bearing (reviewed 2026-10-09). WHAT THE ARGUMENT
-    // IS comes first, because that is what was misread; the construction follows, with an example; and the
-    // template literal is a CONDITION rather than a prohibition — it is fine until the bytes carry a backtick
-    // or an interpolation, which is every payload this file exists for.
-    const editNote = String(NATIVE_SPECS.edit.note);
-    assertStringIncludes(
-      p,
-      "`await edit(path, old, new, { all? })` (each argument is ONE string - build multi-line text with " +
-        "an array join, e.g. lines.join('\\n'); a template literal only when the bytes carry no backtick " +
-        "and no interpolation)",
-      "the edit note must say what the argument IS, and how to build one",
-    );
-    assert(
-      editNote.startsWith("each argument is ONE string"),
-      `the note must lead with what the argument IS — the array was passed at THIS sentence: ${editNote}`,
-    );
-    assertStringIncludes(
-      editNote,
-      "a template literal only when the bytes carry no backtick and no interpolation",
-      "and state the template literal's CONDITION rather than an either/or",
-    );
-    assert(
-      !editNote.includes("text is an ARRAY"),
-      `the note must not read as "the argument may be an array": ${editNote}`,
-    );
-    // THE EXAMPLE'S ESCAPE, asserted where the sentence PRINTS — and that is the PROMPT, not `help(edit)`.
-    // MEASURED: `help(edit)` is `renderSpec` (js_repl.ts binds every native verb with
-    // `attachHelp(fn, specHelp(() => spec))`), and renderSpec carries the signature, the parameter lines,
-    // returns and throws — NOT the note. The verb list is this sentence's only print path, so its bytes are
-    // the ones to assert, and they are a different question from the source's own: that `\n` has to be the
-    // two characters backslash + n, since a real newline there splits the sentence where the agent reads it.
-    assertStringIncludes(
-      p,
-      "e.g. lines.join('\\n')",
-      "the example prints with a LITERAL backslash-n",
-    );
-    assert(
-      !p.includes("lines.join('\n')"),
-      "the escape became a real newline in the printed prompt, splitting the sentence",
-    );
-    assert(!editNote.includes("\n"), "and the note is ONE line wherever it prints");
-    // TWO verbs carry a note, and this test keeps it that way deliberately: every note is paid on EVERY
-    // turn of every run, so a third has to be argued for HERE rather than typed into a spec. `read`'s is
-    // the numbered output written back with `Deno.writeTextFile`, which clobbered a file 4 times in ~1,000
-    // reads. `edit`'s (2026-10-09) is how to BUILD a multi-line anchor: the failures it addresses are
-    // hand-typed bytes, and `help(edit)` — the only other surface that would say so — was called 0 times in
-    // 140 trials of the sh-hint experiment. The verb list is the one surface the model ALWAYS reads.
-    const NOTED = ["read", "edit"];
-    // Every other verb renders exactly as before: its signature, then a comma or the closing `and`/`.`;
-    // a note it does not have would show up as a space and a parenthesis, which is why the declaration is
-    // asserted rather than the punctuation.
     for (const v of verbNames({ allowSh })) {
-      const sig = "`" + signature(NATIVE_SPECS[v]) + "`";
-      const at = p.indexOf(sig);
-      assert(at >= 0, `${v} is listed`);
-      const note = NATIVE_SPECS[v].note;
-      if (NOTED.includes(v)) {
-        assert(note !== undefined, `${v} carries a note`);
-        // AND IT RENDERS: a declared note that never reaches the prompt is the failure this test exists to
-        // catch, so what is asserted is the rendered bytes.
-        assertStringIncludes(p, sig + " (" + note, `${v}'s note must render beside its signature`);
-        continue;
-      }
-      assert(
-        ",. ".includes(p[at + sig.length]),
-        `${v} carries no note: ${p.slice(at, at + sig.length + 20)}`,
+      assertStringIncludes(
+        p,
+        renderSpec(NATIVE_SPECS[v]),
+        `the prompt must carry help(${v}) verbatim`,
       );
-      assertEquals(note, undefined, `${v} has no note`);
+    }
+    // `loom` has no signature and no spec: it is a surface whose fields `help(loom)` lists, and the prompt
+    // carried a hand-written clause about them until this change.
+    assertStringIncludes(
+      p,
+      renderLoomHelp(),
+      "and help(loom), which is a surface rather than a verb",
+    );
+    if (!allowSh) {
+      assert(
+        !p.includes(renderSpec(NATIVE_SPECS.sh)),
+        "a denied verb's help must not be printed — the surface told has to equal the surface held",
+      );
     }
   }
+
+  // THE TWO FACTS THAT USED TO RIDE A `note`, asserted where they now print. The `note` field is gone from
+  // `ToolSpec`: it was a surface for facts the signature could not carry, and once the whole help is in the
+  // prompt it is a SECOND wording of the same fact — the defect, not the fix. Both of these cost real time:
+  //  1 `read` returns NUMBERED lines, and written back with `Deno.writeTextFile` that clobbers the file (4
+  //    cases in ~1,000 reads) — so the reason to pass `numbers: false` has to be findable.
+  //  2 `edit`'s arguments are ONE string each: an agent passed an ARRAY twice in one day (2026-10-09) and
+  //    one of those corrupted two lines through the array-coerced write.
+  const p = buildSystem({ allowSh: true });
+  assertStringIncludes(
+    p,
+    "The numbers are for you, not for the file",
+    "read's numbered output, said where the call is read",
+  );
+  assertStringIncludes(
+    p,
+    "Each argument is ONE string",
+    "edit's payload rule, at help(edit)",
+  );
+  // THE ESCAPE, asserted where the sentence PRINTS — and that is the PROMPT, not the spec's source. It has
+  // to be the two characters backslash + n: a real newline there splits the sentence where the agent reads
+  // it and deletes the example.
+  assertStringIncludes(
+    p,
+    "e.g. lines.join('\\n')",
+    "the example prints with a LITERAL backslash-n",
+  );
+  assert(
+    !p.includes("lines.join('\n')"),
+    "the escape became a real newline in the printed prompt, splitting the sentence",
+  );
+  assert(
+    !String(NATIVE_SPECS.edit.description).includes("\n"),
+    "and the sentence is ONE line wherever it prints",
+  );
 });
 
 Deno.test("prompt: every verb that loads or starts is shown as awaitable", async () => {
@@ -1031,11 +1022,13 @@ Deno.test("prompt: the shell behind `sh` is named, or not mentioned at all", asy
   const named = buildSystem({ allowSh: true, shell: "bash 3.2.57" });
   assertStringIncludes(named, "`sh` runs `/bin/sh` (bash 3.2.57).");
 
-  // Unknown: say nothing rather than guess. A wrong claim is worse than no claim.
-  assert(
-    !buildSystem({ allowSh: true }).includes("/bin/sh"),
-    "an undetected shell must not be described",
-  );
+  // Unknown: claim no DIALECT rather than guess. A wrong claim is worse than no claim — and the assertion
+  // is now about the claim the note makes, because since 2026-10-21 the prompt also carries `help(sh)`,
+  // whose text names `/bin/sh -c` whatever `/bin/sh` IS. That is the mechanism (always true), not a
+  // detection: what must not appear is a shell named where none was detected.
+  const unknown = buildSystem({ allowSh: true });
+  assert(!unknown.includes("`sh` runs `/bin/sh`"), "an undetected shell must not be described");
+  assert(!/\((bash|dash|zsh)\b/.test(unknown), "and no dialect may be guessed at");
 
   // And it is pointless where commands cannot be run, so it is not spent there.
   assert(
@@ -4289,11 +4282,18 @@ Deno.test("prod mode: off by default, byte-identical, and on it forbids disclosi
   // And the escape valve, which is what stops the rule reading as "be evasive": describing its own WORK is
   // explicitly still allowed. Without this an agent can refuse to report a test run as internal detail.
   assertStringIncludes(prod, "This is about loom, not about your work");
-  // CLOSING must stay last — it is the stop condition, so a section appended after it would bury the one
-  // instruction that ends a turn.
+  // THE STOP-CONDITION LINE IS GONE, and its absence is pinned: `CLOSING` — "When you are done, reply
+  // with the answer and no tool call." — was the last line of every prompt until 2026-10-21 (Xiaohu's
+  // call, t20261021-002200-79a8). A reply with no tool call IS an assistant message, so it spent the
+  // most-read line of the prompt saying what the message shape already says. What follows from its
+  // removal: nothing has to be last any more, and a built-in section is now the end of a bare prompt.
   assert(
-    prod.trimEnd().endsWith("reply with the answer and no tool call."),
-    "CLOSING has to remain the last thing in the prompt",
+    !prod.includes("reply with the answer and no tool call"),
+    "the stop-condition line stays deleted",
+  );
+  assert(
+    prod.trimEnd().endsWith("would be the wrong trade."),
+    "prod's own section is the last of the built-in ones",
   );
 });
 

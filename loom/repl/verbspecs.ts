@@ -2,11 +2,18 @@
  * The in-repl verbs, specified ONCE.
  *
  * Both the repl and the harness need these. The repl renders `help(read)` from them at runtime; the
- * system prompt needs the SIGNATURES, because a verb the agent knows only by name is a verb it guesses
- * the arguments of. Measured, on SWE-bench `sympy-20916`: the prompt said `read` existed and no more,
- * the model called `read(path, {start, end})` — the range is `{from, to}` — and a silent 8.3 KB whole-file
- * read cost it the task. `help(read)` holds the answer and was called ZERO times across 20 trials, because
- * it costs a turn and guessing is free.
+ * harness prints THE SAME RENDERING into the system prompt (`verbs.ts` `verbHelps`), so a fact stated here
+ * reaches the agent by both routes and there is no second copy to drift. That is why the prompt carries
+ * each verb's whole help rather than a summary of it: the summary was 941 bytes on ONE line of 1,234
+ * characters, it said less than the helps do, and every sentence in it paraphrased one of them — a
+ * paraphrase can disagree with `help(read)` while neither side looks wrong.
+ *
+ * Why the prompt carries them at all. A verb the agent knows only by name is a verb it guesses the
+ * arguments of. Measured on SWE-bench `sympy-20916`: the prompt said `read` existed and no more, the model
+ * called `read(path, {start, end})` — the range is `{from, to}` — and a silent 8.3 KB whole-file read cost
+ * it the task. `help(read)` holds the answer and was called ZERO times across 20 trials, because it costs
+ * a turn and guessing is free. That measurement was taken as an argument for carrying SIGNATURES ONLY; it
+ * is an argument for carrying the help, because the short form is what let the guess through.
  *
  * They live here rather than in `js_repl.ts` because that file is a PROGRAM, not a module to import: it
  * exports nothing on purpose, and although its loop now runs only under `import.meta.main`, importing it
@@ -14,6 +21,7 @@
  * in the harness, a surface that is not the harness's. (Until 2026-09-25 it also took `Deno.stdin` at
  * module scope, so an import hung.) A data module has no side effect, and both processes can import it.
  */
+
 import { z } from "zod";
 import { splitSchema } from "../toolschema.ts";
 
@@ -68,17 +76,6 @@ export interface ToolSpec {
    * Declared, therefore, and checked against the source by `rollout_surface_test.ts`.
    */
   async?: boolean;
-  /**
-   * One clause rendered BESIDE the signature in the prompt's verb list (`verbs.ts` `verbList`), for the
-   * rare fact that must be seen before the first call rather than after a `help()`. Keep it to one clause:
-   * every note is paid on every turn of every run.
-   *
-   * Exists because the prose is unreachable in practice: `help(x)` is the only surface that shows a
-   * parameter's description, and it was called 0 times in 140 trials of the `sh` hint experiment. The
-   * verb list is the one surface the model ALWAYS reads. First user: `read`, whose numbered output
-   * written back with `Deno.writeTextFile` clobbered a file 4 times in ~1,000 reads.
-   */
-  note?: string;
   // deno-lint-ignore no-explicit-any
   inputSchema?: any;
 }
@@ -92,7 +89,6 @@ export function spec(
     returns?: string;
     throws?: string;
     async?: boolean;
-    note?: string;
   } = {},
 ): ToolSpec {
   const { description, schema: inputSchema } = splitSchema(
@@ -125,6 +121,44 @@ export function signature(t: ToolSpec): string {
 }
 
 /**
+ * What `help(verb)` PRINTS — and therefore what the system prompt carries for each verb.
+ *
+ * It lives here, not in `js/help.ts`, since 2026-10-21: the prompt needs this exact rendering, and the one
+ * failure this file exists to prevent is a second formatter that agrees today. `js/help.ts` imports it
+ * back, so both routes — `help(x)` in the repl, `verbHelps` in the prompt — run this one function over
+ * these one specs.
+ */
+export function renderSpec(t: ToolSpec): string {
+  const lines = [signature(t)];
+  if (t.description) lines.push(`  ${t.description}`);
+  const props = t.inputSchema?.properties ?? {};
+  for (const [k, v] of Object.entries<Record<string, unknown>>(props)) {
+    lines.push(`  ${k}: ${v.type ?? "any"}${v.description ? ` — ${v.description}` : ""}`);
+  }
+  // `@returns` and `@throws`, when the source declares them. Both are things the agent needs BEFORE it
+  // writes the call: what the value is, and the condition that aborts instead of returning.
+  if (t.returns) lines.push(`  returns: ${t.returns}`);
+  if (t.throws) lines.push(`  throws: ${t.throws}`);
+  return lines.join("\n");
+}
+
+/**
+ * What `help(loom)` PRINTS — and, for the same reason, what the prompt carries for `loom`.
+ *
+ * Moved here from `js_repl.ts` (2026-10-21). `loom` is a surface and not a verb, so the prompt used to
+ * describe it in a hand-written clause; that clause said a quarter of this and was a second copy of the
+ * field list. The list is `LOOM_FACTS`, which is what it was declared to be.
+ */
+export function renderLoomHelp(): string {
+  const keys = Object.keys(LOOM_FACTS);
+  const w = Math.max(...keys.map((k) => k.length)) + "loom.".length;
+  return [
+    "loom — facts about this run: read-only values, not verbs.",
+    ...keys.map((k) => "  " + ("loom." + k).padEnd(w) + "  " + LOOM_FACTS[k]),
+  ].join("\n");
+}
+
+/**
  * The fields of the repl's read-only `loom` object (js_repl.ts `bindLoom`), each with its `help(loom)` line.
  * Here so the binding, its help and the tests share one list.
  */
@@ -139,6 +173,27 @@ export const LOOM_FACTS: Record<string, string> = {
     "the DIRECT CHILDREN of this repl process, LIVE — one `ps` per read, { pid, command } each, so a server or browser you spawned and lost the pid of is findable again; empty where this repl has no --allow-run",
 };
 
+/**
+ * WHAT A SHELL COMMAND LINE IS, said ONCE.
+ *
+ * Two surfaces ask this question — `sh(cmd)` inside the repl, rendered by `help(sh)`, and the agent's own
+ * `repl_sh` tool schema — and until 2026-10-21 they answered it in two PARAPHRASES of one fact: the
+ * source comment above `repl_sh` said "the same two facts as `sh`'s own `cmd`", while both key sentences
+ * occurred once in `agent.ts` and zero times here. Two paraphrases are worse than two copies: neither
+ * drifts visibly. It is one string now, and `tests/repl_sh_test.ts` pins BOTH print paths.
+ *
+ * The multi-line fact and the exit-code trap, both measured 2026-09-23: `sh("false\ntrue")` returns code
+ * 0 — the failure VANISHES, since the code is the LAST command's — while `set -e` first gives 1, as does
+ * `false && true`, and an explicit `exit 7` propagates. Said here because an agent that reads "line" as a
+ * prohibition writes one call per line and pays a round trip for each. NOT fixed by defaulting to
+ * `set -e`: every deliberately tolerant use (`cmd || true`, a grep that may legitimately find nothing, a
+ * cleanup that runs regardless) would become fatal, and no test would catch it.
+ */
+export const SH_CMD =
+  "a shell command LINE, or a whole multi-line script — `/bin/sh -c` reads a newline as a statement " +
+  "separator. The exit code reported is the LAST command's, so a script whose third line fails still " +
+  "reports 0: start it with `set -e` when every line has to hold.";
+
 export const NATIVE_SPECS: Record<string, ToolSpec> = {
   read: spec(
     "read",
@@ -151,7 +206,8 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
         "last line, inclusive, clamped — TEXT only",
       ),
       numbers: z.boolean().optional().describe(
-        "false for the text alone — TEXT only; default true",
+        "false for the text alone — TEXT only; default true. The numbers are for you, not for the file: " +
+          "pass false for text you will write back or hand on",
       ),
       forceTxt: z.boolean().optional().describe(
         "true to insist on the text path: a file that will not decode is refused and named, " +
@@ -174,8 +230,6 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
       returns: "the numbered lines as a string, or an Attachment when the bytes are not text",
       throws:
         "if the file does not exist, or is past the provider's own size limits (it names the limit)",
-      note:
-        "returns NUMBERED lines for text; `numbers: false` for text you will write back or hand on",
     },
   ),
 
@@ -204,20 +258,20 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
         "wall-clock budget in ms (default 10000). Listing and matching run together, so a search that runs out returns what it found, with `stopped` saying so",
       ),
     }).describe(
-      "Search code or library entries — no shell, so no quoting. EVERY match comes back, as ONE array of rows, " +
-        "`files: [{ path, score?, hits: [{ line, text }], lib }]`: a row is a FILE — `hits` is every matching " +
-        "line in it, in line order, one row per line however many matches that line holds — and each `text` is " +
-        "the line AS read renders it, indentation kept, with only a line past 160 chars cut and marked `…`. " +
-        "`context` adds the lines either side of a hit as hits too. A row the ENTRY ranking scored carries " +
-        "`score` and comes FIRST, by score then path; every other row follows in path order. `lib` is the " +
-        "front matter of a library ENTRY — a SKILL.md, MEMORY.md or AGENT.md WITH front matter wherever it lives, ranked " +
-        "on its front matter and headings (boosted) and body — as { name, description, asOf }, and `null` for " +
-        "a file that is not one: that is how a row says which kind it is, and an entry's own matching lines " +
-        "come back like any file's. `truncated` says when something was left out — the row cap, or the " +
-        "time budget, which `stopped` spells out. Skips .git, .loom/sessions, `_removed/` (the library's " +
-        "retirement folder - a retired entry is read by NO reader), .gitignored, binary and >1 MB files, and " +
-        "follows no symlink. A string that looks like grep syntax (`a|b`, `.*`, `\\d`) and matches " +
-        "nothing as a literal comes back with a `hint`.",
+      "Search code or library entries — no shell, so no quoting. EVERY match comes back, as ONE array of " +
+        "rows, `files: [{ path, score?, hits: [{ line, text }], lib }]`: a row is a FILE — `hits` is every " +
+        "matching line in it, in line order, one row per line however many matches that line holds — and " +
+        "each `text` is the line AS read renders it, indentation kept, with only a line past 160 chars cut " +
+        "and marked `…`. A row the ENTRY ranking scored carries `score` and comes FIRST, by score then " +
+        "path; every other row follows in path order. `lib` is the front matter of a library ENTRY — a " +
+        "SKILL.md, MEMORY.md or AGENT.md WITH front matter wherever it lives, ranked on its front matter " +
+        "and headings (boosted) and body — as { name, description, asOf }, and `null` for a file that is " +
+        "not one: that is how a row says which kind it is, and an entry's own matching lines come back " +
+        "like any file's. A PIPE, git history, a repl log and another checkout are the SHELL's, not this " +
+        "verb's. Skips .git, .loom/sessions, `_removed/` (the library's retirement folder - a retired " +
+        "entry is read by NO reader), .gitignored, binary and >1 MB files, and follows no symlink. A " +
+        "string that looks like grep syntax (`a|b`, `.*`, `\\d`) and matches nothing as a literal comes " +
+        "back with a `hint`.",
     ),
     {
       async: true,
@@ -238,12 +292,6 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
       // reserved word, and the caller passes positionally so the escape must not leak into the help.
       new: z.string().describe("replacement"),
       all: z.boolean().optional().describe("replace EVERY match instead of requiring exactly one"),
-    }).describe("Replace `old` with `new` in a text file."),
-    {
-      async: true,
-      positional: ["path", "old", "new"],
-      returns: "the line numbers it changed",
-      throws: "unless `old` matched exactly once — so a silent no-op is impossible",
       // The Wording IS the fix (2026-10-09), and it took three passes. The first — "multi-line text is an
       // ARRAY of lines joined" — reads as "the parameter MAY be an array", and an agent passed one twice in
       // a day. The second led with the construction and forbade template literals outright: an either/or the
@@ -251,27 +299,31 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
       // interpolation. So: what the ARGUMENT IS, then how to build one (with an example), then the CONDITION
       // for the other form.
       //
+      // It is in the DESCRIPTION since 2026-10-21, and not in a `note` beside the signature. The prompt now
+      // carries `help(edit)` itself, so the description is what the agent reads before the first call; a
+      // note would be a second wording of the same fact, which is what `note` was invented to avoid and
+      // then became.
+      //
       // The `\\n` IN THAT EXAMPLE MUST STAY TWO CHARACTERS. It is prose about code printed on one line of
       // help; a real newline there splits the sentence where it prints and deletes the example. The test
       // asserts the PRINTED bytes for exactly this reason, and the source's own bytes are not that.
-      note: "each argument is ONE string - build multi-line text with an array join, " +
-        "e.g. lines.join('\\n'); a template literal only when the bytes carry no backtick and no " +
-        "interpolation",
+    }).describe(
+      "Replace `old` with `new` in a text file. Each argument is ONE string — build multi-line text with " +
+        "an array join, e.g. lines.join('\\n'); a template literal only when the bytes carry no backtick " +
+        "and no interpolation.",
+    ),
+    {
+      async: true,
+      positional: ["path", "old", "new"],
+      returns: "the line numbers it changed",
+      throws: "unless `old` matched exactly once — so a silent no-op is impossible",
     },
   ),
 
   sh: spec(
     "sh",
     z.object({
-      // The multi-line fact and the exit-code trap, both measured 2026-09-23: `sh("false\ntrue")` returns
-      // code 0 — the failure VANISHES, since the code is the LAST command's — while `set -e` first gives 1,
-      // as does `false && true`, and an explicit `exit 7` propagates. Said here because an agent that reads
-      // "line" as a prohibition writes one call per line and pays a round trip for each. NOT fixed by
-      // defaulting to `set -e`: every deliberately tolerant use (`cmd || true`, a grep that may legitimately
-      // find nothing, a cleanup that runs regardless) would become fatal, and no test would catch it.
-      cmd: z.string().describe(
-        "a shell command LINE, or a whole multi-line script — `/bin/sh -c` reads a newline as a statement separator. `code` is the LAST command's, so a script whose third line fails still reports 0: start it with `set -e` when every line has to hold.",
-      ),
+      cmd: z.string().describe(SH_CMD),
       killAfterSec: z.number().optional().describe(
         "seconds, after which the command is KILLED — the shell AND every process it started, walked deepest-first — and `timedOut` is set. It bounds the COMMAND, not how long you wait for the result — delivery is decided by promotion.",
       ),
@@ -290,7 +342,10 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
     z.object({
       subject: z.unknown().describe("the verb, namespace or tool to describe"),
     }).describe(
-      "What something takes and what it does. Works on anything this repl gave you: a verb (`help(read)`), the workers you have started (`help(workers)`) or the tools you have loaded (`help(tools)`), one of them (`help(workers.slack)`), one tool (`help(workers.slack.get_messages)`), or the verbs that add them (`help(startWorker)`, `help(loadTools)`) — and `help(loom)`, the facts about this run. Returns a string, so `return help(sh)` is how you see it.",
+      "What something takes and what it does — a verb (`help(read)`), a root (`help(workers)`, " +
+        "`help(tools)`), one worker or tool (`help(workers.slack)`, `help(workers.slack.get_messages)`), " +
+        "a verb that adds one (`help(startWorker)`), or `help(loom)`, the facts about this run. Returns " +
+        "a string, so `return help(read)` is how you see it.",
     ),
     {
       positional: ["subject"],
