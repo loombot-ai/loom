@@ -155,6 +155,14 @@ what remains is the barrel, the build's own list, the artifact and the gate.
   code anywhere - it is not a code that went somewhere you cannot see. Opening `GET /pairing` SHOWS the live
   code and never replaces it. A request for `/pairing` may make loomd print on this machine's terminal and
   never into the response.
+- **AND A RESTART DOES NOT PRINT ONE** (2026-10-21, card t20261021-003315-7b45). The session table is
+  memory only, so every open browser arrives at the door as a stranger after a restart; if that were enough
+  to mint, every restart would put six digits under a boot line saying "already paired". `pair_code.ts`
+  `pairShowsCode` is the rule: a request that carries a `next` - a parameter only the guard's `toPairing`
+  and the panel's `leaveForDoor` write - on a machine whose table has a live device is shown nothing and
+  mints nothing, because its key is still in the browser and the page signs it back in. A request with NO
+  `next` is a person at the door and still gets its code, and any request at all on an unpaired machine
+  does too - which is the only way a second device ever gets paired.
 - **`/pairing` is the only name it has.** An unauthenticated BROWSER gets `303 /pairing?next=%2F`; curl, a
   script and a WebSocket upgrade get a plain `401` whose body says where the code is.
 - **ACCOUNT_ORIGIN decides the stack** (default `https://loombot.ai`, read once per server and handed on).

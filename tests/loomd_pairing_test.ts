@@ -558,3 +558,42 @@ Deno.test("pairing: the NAME check reaches the APP socket — an undeclared Host
     await Deno.remove(root, { recursive: true }).catch(() => {});
   }
 });
+
+Deno.test("pairing: the redirect to the door leaves ONE line, naming the path and the next", async () => {
+  // THE GAP THE CARD NAMES (t20261021-003315-7b45): the door's own line said who asked, but nothing said
+  // what PUT the browser there - so an unexpected `GET /pairing` after a restart could only be guessed at,
+  // and the guess about the log's own `device (no device)` was wrong. This is the other end of that story:
+  // the answer the guard actually sends.
+  //
+  // MUTANT: delete the `console.error` above the redirect in `routes.ts`. Fails here.
+  await withServer(async (base) => {
+    const said: string[] = [];
+    const real = console.error;
+    console.error = (...args: unknown[]) => void said.push(args.map(String).join(" "));
+    try {
+      // A PAGE, so a browser: the guard answers a 303 and this is the line that names it.
+      const sent = await req(base, "/a/repo-one", { headers: BROWSER });
+      assertEquals(sent.status, 303);
+      // A NAME WE DELETED lands at the panel rather than at itself, and the line says what the browser will
+      // FOLLOW rather than what it asked for - which is the whole reason it reads the Location back.
+      const gone = await req(base, "/connect", { headers: BROWSER });
+      assertEquals(gone.status, 303);
+      // AND A CALLER THAT IS NOT A BROWSER KEEPS THE 401, with no line at all: nothing was redirected.
+      const api = await req(base, "/apis/sessions");
+      assertEquals(api.status, 401);
+    } finally {
+      console.error = real;
+    }
+
+    const redirects = said.filter((line) => line.startsWith("[loomd] 303 "));
+    assertEquals(
+      redirects,
+      [
+        "[loomd] 303 /a/repo-one -> /pairing (next=/a/repo-one)",
+        "[loomd] 303 /connect -> /pairing (next=/)",
+      ],
+      `one line per redirect, naming where it came from:\n${said.join("\n")}`,
+    );
+    assert(!/code [0-9]{6}/.test(said.join("\n")), "and never a code: this is a log line");
+  });
+});
