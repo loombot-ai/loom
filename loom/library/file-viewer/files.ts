@@ -505,7 +505,14 @@ async function picture(
 /**
  * HOW FAR AND HOW WIDE THE TREE OPENS, and there are TWO bounds because the answer travels over the same
  * socket the file does: a folder holding more than `TREE_ENTRIES` is refused with a sentence rather than
- * sent, and a folder more than `TREE_DEPTH` levels below the root cannot be opened at all.
+ * sent, and a folder more than `TREE_DEPTH` levels below the folder the tree STARTED at cannot be opened.
+ *
+ * AND THE DEPTH IS COUNTED FROM WHERE THE TREE STARTS, which is the folder `show` drew (`viewer_mcp.ts`
+ * `refreshTree`: the folder the shown file sits in), not from `--root`. The tree begins where the person is,
+ * so the bound has to as well — counted from the workspace root, a file six levels down could not draw the
+ * folder it sits in, which is the one thing this tree exists to say; the way deeper is to `show` a file
+ * further down, and the refusal says so. `--root` still bounds the SPACE: a folder outside the workspace is
+ * refused by `listTree` whatever its depth.
  *
  * AND THE BOUND IS WHY ONE LEVEL PER CLICK IS WORTH IT. One level of one folder is small whatever the
  * workspace holds; three levels of it is whatever the folder happens to hold, and it is a second thing to
@@ -528,14 +535,29 @@ export interface TreeNode {
   path: string;
   /** Whether the node opens: a file is the end of the branch. */
   dir: boolean;
+  /**
+   * THE FILE ON SHOW, marked on the node that IS it. This is what makes the tree say WHERE YOU ARE and not
+   * only what is beside you, and the page may not work it out for itself: the paths it holds are the ones it
+   * was given, and which of them the viewer is showing is this server's own fact.
+   */
+  current?: boolean;
+  /**
+   * THE ".." ROW, drawn by the SERVER when the tree is not at the workspace root. It is a node like any
+   * other so that the page never works out a parent path: it sends this node's `path` back like any other
+   * click, and the workspace bound in `listTree` is what says whether it may be opened. A tree you cannot
+   * walk out of is a decoration, which is why the tree that starts at the shown file's folder needs it.
+   */
+  up?: boolean;
 }
 
 /**
  * ONE LEVEL OF ONE FOLDER, which is the only directory read this app does.
  *
- * `depth` is how far BELOW `root` the folder sits (`root` itself is 0), and it comes from the node that
- * was rendered rather than from this call: the bound is the TREE's, not one listing's, so a folder nothing
- * rendered has no depth to hand here — which is exactly what `renderedDir` refuses.
+ * `depth` is how many levels below THE FOLDER THE TREE STARTED AT this one sits (that folder is 0, its
+ * parent -1), and it too comes from the node that was rendered rather than from this call: the bound is
+ * the TREE's, not one listing's, so a folder nothing rendered has no depth to hand here — which is exactly
+ * what `renderedDir` refuses.
+
  *
  * THE POLICY IS THE WALK THIS APP ALREADY HAD (`viewer_mcp.ts` `pageAssets`): dotfiles and `node_modules`
  * are SKIPPED — not listed, not refused, not counted. Every entry is put through `Deno.realPath` and one
@@ -556,12 +578,14 @@ export async function listTree(dir: string, root: string, depth: number): Promis
   }
   if (depth > TREE_DEPTH) {
     throw new Refused(
-      "refused: " + dir + " is " + depth + " levels below " + root + ", and this tree opens " +
-        TREE_DEPTH + ". Restart the app with --root pointing inside that folder to go deeper.",
+      "refused: " + dir + " is " + depth +
+        " levels below the folder this tree started at, and this tree " +
+        "opens " + TREE_DEPTH + ". `show` a file inside that folder to start the tree there.",
       "refused: this folder is " + depth + " levels deep, and the tree opens " + TREE_DEPTH +
         ". Nothing was opened.",
     );
   }
+
   let info: Deno.FileInfo;
   try {
     info = await Deno.stat(dir);
@@ -611,30 +635,72 @@ export async function listTree(dir: string, root: string, depth: number): Promis
 }
 
 /**
+ * WHAT THE TREE DREW, AS ONE MAP: every path a tree frame carried, whether it is a folder, and how many
+ * levels below THE FOLDER THE TREE STARTED AT it sits (that folder is 0; its parent, drawn as the ".." row,
+ * is -1). It is `served`'s twin — the map a SAVE is checked against — with one owner per path and the same
+ * rule: a page's word is COMPARED against what this app produced, never resolved into a path.
+ */
+export interface Rendered {
+  /** Folders open; files are shown. The two are different events, so the kind is part of the lookup. */
+  dir: boolean;
+  /** Levels below the folder the tree started at. See `TREE_DEPTH` for why it is counted from there. */
+  depth: number;
+}
+
+/**
  * THE SECURITY CHECK, AND IT IS ONE LOOKUP: the app opens a folder only if IT put that folder in the tree
  * it rendered, and the page sends back the path it was GIVEN.
  *
- * `rendered` is the map every frame's tree was built from — path to how far below the root that folder
- * sits — so a miss is a path this app never drew, however plausible it looks AND EVEN IF IT EXISTS ON
- * DISK. NO STRING FROM A PAGE IS EVER RESOLVED INTO A PATH HERE. That is the whole of the rule, and the
- * reason the tree hands a browser in an app frame no capability it did not already have: it can name only
- * what the agent already served, and it asks for it again. (`show`'s `served` map, which a save is checked
- * against, is this map's twin — same shape, same rule, one path owner each.)
+ * `rendered` is the map every frame's tree was built from — path to what that node was, and how far below
+ * the folder the tree started at it sits — so a miss is a path this app never drew, however plausible it
+ * looks AND EVEN IF IT EXISTS ON DISK. NO STRING FROM A PAGE IS EVER RESOLVED INTO A PATH HERE. That is the
+ * whole of the rule, and the reason the tree hands a browser in an app frame no capability it did not
+ * already have: it can name only what the agent already served, and it asks for it again. (`show`'s
+ * `served` map, which a save is checked against, is this map's twin — same shape, same rule, one path owner
+ * each.)
  *
  * The depth comes back with the lookup because it is the caller that hands `listTree` its depth: one fact,
  * kept in one place, so a node's depth and the bound cannot be two spellings of one rule.
+ *
+ * AND A CLICK ON A FILE IS THE SAME LOOKUP, WHICH IS WHY IT IS IN THIS FILE: `renderedFile` below answers
+ * "may this page name that file for a show", and the answer is the same map. A file the tree DREW may be
+ * shown — the page's click is the same act as the agent's `show`, and it replaces the file on screen — and
+ * one it did not is refused, so a click can never read a path the person was not already looking at.
  */
-export function renderedDir(path: string, rendered: ReadonlyMap<string, number>): number {
-  const depth = rendered.get(path);
-  if (depth === undefined) {
+export function renderedDir(path: string, rendered: ReadonlyMap<string, Rendered>): number {
+  return nodeAt(path, rendered, true).depth;
+}
+
+/** "May this page show that file": resolved by the same lookup, and it answers with the paths to nothing. */
+export function renderedFile(path: string, rendered: ReadonlyMap<string, Rendered>): void {
+  nodeAt(path, rendered, false);
+}
+
+/**
+ * THE ONE LOOKUP both of the above are: a path this app drew, and of the kind the caller asked for — the
+ * refusal names which. Nothing here touches the filesystem: `path` is a key, not a path being opened.
+ */
+function nodeAt(path: string, rendered: ReadonlyMap<string, Rendered>, dir: boolean): Rendered {
+  const node = rendered.get(path);
+  if (node === undefined) {
     throw new Refused(
       "refused: " + (path || "(no path)") +
-        " is not a folder this viewer put in its tree, so there is nothing to read. The tree opens only " +
-        "the folders it drew for you; `show` a file and the tree that comes with it is what a click can " +
-        "name.",
-      "refused: this folder is not one the viewer showed you, so it cannot be opened here. Nothing was " +
-        "opened.",
+        " is not a " + (dir ? "folder" : "file") +
+        " this viewer put in its tree, so there is nothing " + (dir ? "to read" : "to open") +
+        ". The tree opens only what it drew for you; `show` a file and the tree that comes with it is what " +
+        "a click can name.",
+      "refused: this " + (dir ? "folder is" : "file is") +
+        " not one the viewer showed you, so it cannot be opened here. Nothing was opened.",
     );
   }
-  return depth;
+  if (node.dir !== dir) {
+    throw new Refused(
+      "refused: " + path + " is a " + (node.dir ? "folder" : "file") +
+        ", and a click asked for a " +
+        (dir ? "folder" : "file") + " — nothing was opened.",
+      "refused: that is a " + (node.dir ? "folder" : "file") +
+        ", so there is nothing there to open.",
+    );
+  }
+  return node;
 }

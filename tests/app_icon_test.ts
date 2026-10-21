@@ -121,10 +121,95 @@ Deno.test("theme: the icon strip's gap is defined HERE, once", () => {
 });
 
 /**
+ * **THE APP MENU, AND IT IS THE SAME DISCIPLINE ONE PIECE OF CHROME LATER** (card t20261020-181818-5573).
+ * The viewer's header had four buttons; they became ONE menu button whose panel holds Back, Refresh, Edit and
+ * Close. loomd's own two menus then disagreed about what a panel IS — the Apps menu is one rounded box with
+ * plain rows, the agent menu draws every row as its own bordered box — and a third, written on its own, would
+ * have picked one at random. So the look is here, and what is pinned is the DECISION rather than the pixels:
+ * ONE border on the panel, PLAIN ROWS inside it (a bordered row inside a bordered panel is a box in a box, and
+ * it makes a four-item menu read as four buttons), hover and focus as the affordance, and an action that
+ * cannot be taken drawn DISABLED and dim rather than taken away — because inside a closed menu the absence of
+ * an item can no longer be the sentence it used to be.
+ *
+ * AND THE DISCLOSURE IS NATIVE: `<details>`/`<summary>`, so there is no menu component to drift. The page may
+ * close it (state), not re-implement it.
+ */
+Deno.test("theme: the app menu's panel is defined HERE, once, and a page names it", async () => {
+  for (
+    const piece of [
+      ".loom-menu {",
+      // the panel: one border, and rows that have NONE of their own
+      ".loom-menu-panel {",
+      "border: 1px solid var(--line);",
+      "background: var(--panel);",
+      ".loom-menu-panel > button {",
+      "border: 0;",
+      "background: none;",
+      // the affordance, and the disabled state
+      ".loom-menu-panel > button:hover,",
+      ".loom-menu-panel > button:disabled {",
+      // the disclosure marker a browser draws inside a summary is taken back out
+      ".loom-menu > summary::-webkit-details-marker {",
+    ]
+  ) {
+    assertStringIncludes(THEME_CSS, piece, "the menu's look belongs in shared/theme.ts");
+  }
+  const panel = THEME_CSS.slice(
+    THEME_CSS.indexOf(".loom-menu-panel > button {"),
+    THEME_CSS.indexOf("}", THEME_CSS.indexOf(".loom-menu-panel > button {")),
+  );
+  // A ROW MAY NOT DRAW A BOX OF ITS OWN — IT TAKES ONE AWAY. `border: 0` is the point ("plain rows"): a page's
+  // own `header button` rule gives every button a border, and the panel's rows must not inherit it. Any OTHER
+  // border declaration on a row is the fault: a bordered row inside a bordered panel is what makes a
+  // four-item menu read as four buttons (loomd's own agent menu, 2026-10-20). `border-radius` is not the
+  // fault — it rounds the HOVER HIGHLIGHT, which without it pokes out of the panel's rounded corners.
+  assertEquals(
+    [...panel.matchAll(/(?:^|[;\s])border:\s*([^;]+);/g)].map((m) => m[1].trim()),
+    ["0"],
+    "a menu row draws no border of its own, and no radius is a border: one border on the panel — " +
+      panel,
+  );
+
+  // **BOTH PAGES NAME IT**, which is the whole point of a sheet two apps share: the viewer's header and the
+  // board's row are the SAME chrome now (the card asks for "the same treatment" on both), each a native
+  // disclosure in the theme's class with the theme's panel — and neither writes a look of its own.
+  const ITEMS = {
+    "file-viewer": ["back", "refresh", "edit", "close"],
+    "task-board": ["refresh", "close"],
+  };
+  for (const [name, items] of Object.entries(ITEMS)) {
+    const page = await Deno.readTextFile(PAGES[name as keyof typeof PAGES]);
+    assertStringIncludes(page, 'class="loom-menu"', name + " must name the theme's menu class");
+    assertStringIncludes(page, "<details", name + ": the disclosure is NATIVE, not a component");
+    assertStringIncludes(page, "<summary", name + ": and its trigger is a <summary>");
+    assertStringIncludes(
+      page,
+      'class="loom-menu-panel"',
+      name + ": and the panel is the theme's too",
+    );
+    for (const item of items) {
+      assertStringIncludes(page, 'id="' + item + '"', name + "'s menu holds " + item);
+    }
+    const at = page.indexOf("<style>");
+    const sheet = page.slice(at, page.indexOf("</style>", at));
+    const restyled: string[] = [];
+    rulesIn(sheet, (sel, body) => {
+      assert(
+        !/\bloom-menu\b/.test(sel),
+        name + " may not restyle the menu (" + sel + "): its look is the theme's",
+      );
+      if (/\bloom-menu\b/.test(body)) restyled.push(sel);
+    });
+    assertEquals(restyled, [], name + " may not reach the menu through a body rule either");
+  }
+});
+
+/**
  * WHAT THIS REFUSES, precisely: a rule in either page's own <style> naming the element that carries the
  * theme's .loom-icons class, declaring a gap or a margin. NOT a shape -- the names come from the page's OWN
  * MARKUP, read by the test, so a page that renames its container is still read -- and the two declarations
  * refused are exactly the ones the fault was made of.
+
  *
  * WHAT IT GIVES UP, said out loud: a page could still space its icon buttons with a margin on the BUTTONS, or
  * by wrapping one in an element; an app that links /theme.css may write any gap it likes, and only the two

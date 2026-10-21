@@ -255,11 +255,15 @@ connect();
 //
 // THE WORKSPACE, AS THE SERVER DREW IT: one level, every folder collapsed, and a click sends back the path
 // the node was DRAWN with (`data-path` — the server's own realpath) so the server can open ONE level of it
-// (`children`) or answer with a sentence (`note`). This page never reads a directory and never works out a
-// path: which folders exist, whether a click may open one, and how much of one is listed are all decided
-// on the server (files.ts `listTree`, `renderedDir`). An empty node is not a thing this page can draw.
+// (`children`), SHOW the file (`open_path`) or answer with a sentence (`note`). This page never reads a
+// directory and never works out a path: which folders exist, whether a click may open one, which file is on
+// show, and how much of one is listed are all decided on the server (files.ts `listTree`, `renderedDir`,
+// `renderedFile`). An empty node is not a thing this page can draw.
+//
+// AND IT IS A SCREEN (`body.screen-tree`), not a column beside the file: on a 420px panel a sidebar left the
+// file 172px of width, which is measured. One of the two screens is up at a time and Back goes between them.
 
-/** ONE NODE. A folder is a row that opens; a file is the end of the branch. */
+/** ONE NODE. A folder is a row that opens; a file is a row that SHOWS it; ".." is the way out. */
 function treeItem(n) {
   const li = document.createElement("li");
   li.setAttribute("data-path", n.path);
@@ -267,6 +271,13 @@ function treeItem(n) {
     li.setAttribute("data-dir", "1");
     li.textContent = n.name + "/";
   } else li.textContent = n.name;
+  // THE FILE ON SHOW, as the SERVER marked it: the tree says where you are, and this page could not work
+  // that out for itself (the paths it holds are the ones it was given).
+  if (n.current) {
+    li.setAttribute("data-current", "1");
+    li.setAttribute("aria-current", "page");
+  }
+  if (n.up) li.setAttribute("data-up", "1");
   return li;
 }
 /** A SENTENCE WHERE THE CHILDREN WOULD BE: a folder past its bound is never an empty node. */
@@ -276,17 +287,28 @@ function treeNote(text) {
   p.textContent = text;
   return p;
 }
-/** THE WHOLE TREE, from a `show` frame. No tree at all = nothing has drawn one, and the column goes. */
+/** WHERE THE TREE IS, as the server's own word for that folder — the screen's heading, never a path this
+    page worked out. Rendered text, not a path: it is what the person reads. */
+function treeHead(t) {
+  const p = document.createElement("p");
+  p.setAttribute("id", "treedir");
+  p.textContent = t.display || "";
+  return p;
+}
+/** THE WHOLE TREE, from a `show` frame. No tree at all = nothing has drawn one, and the screen is not
+    reachable (app.js `canBack`), because a back button onto an empty screen is a dead end. */
 function drawTree(t) {
   const box = el("tree");
   box.classList.toggle("on", !!t);
   box.textContent = "";
   if (!t) return;
+  box.appendChild(treeHead(t));
   if (t.note) box.appendChild(treeNote(t.note));
   const ul = document.createElement("ul");
   for (const n of t.nodes || []) ul.appendChild(treeItem(n));
   box.appendChild(ul);
 }
+
 /** THE NODE A PATH NAMES, found in the DOM the server's own frame drew it into. */
 function treeNode(box, path) {
   for (const n of box.children) {
@@ -310,17 +332,71 @@ function openTree(d) {
   for (const n of d.children || []) ul.appendChild(treeItem(n));
   li.appendChild(ul);
 }
+
+// ── the screens ──────────────────────────────────────────────────────────────────────────────────────
+//
+// TWO SCREENS, ONE AT A TIME: the TREE (where the file you are reading sits, and what is beside it) and the
+// FILE (all of the width). A click on a folder opens it IN PLACE on the tree screen — one level, which is
+// what the server sends — and a click on a file puts the FILE screen up. BACK GOES BACK: it is a STACK, not
+// a toggle (card t20261020-181818-5573), so the tree you return to is the tree you left, with every folder
+// you had opened still open, because the DOM is not rebuilt to go back.
+//
+// THE STACK IS NOT PERSISTED and does not need to be: which screen is up is a view of the ONE `show` on the
+// page, and every `show` rebuilds both the tree and the stack.
+let screenNow = "file";
+let stack = [];
+
+/** WHICH SCREEN IS UP, which is ONE class on the body: the CSS does the rest. */
+function showScreen(name) {
+  screenNow = name;
+  body.classList.toggle("screen-tree", name === "tree");
+  body.classList.toggle("screen-file", name === "file");
+  paint();
+}
+/** A `show` starts a fresh stack: the tree (when the frame carried one) under the file it is showing. */
+function startScreens(hasTree) {
+  stack = hasTree ? ["tree", "file"] : ["file"];
+  screenNow = "file";
+  body.classList.toggle("screen-tree", false);
+  body.classList.toggle("screen-file", true);
+}
+/** Is there anything to go back to? ".." is not this: that is the tree, and Back is the history of screens. */
+function canBack() {
+  return stack.length > 1;
+}
+/** BACK: pop one screen. Nothing is discarded — the file is not edited here, and a dirty buffer cannot be
+    on screen with the menu (edit mode has Save and Cancel, and no menu at all). */
+function back() {
+  if (!canBack()) return;
+  stack.pop();
+  showScreen(stack[stack.length - 1]);
+}
+/** A CLICK ON A FILE IN THE TREE: the same act as `show`, driven by the page. The server looks the path up
+    (it may only be one it DREW), and answers with the frame a `show` would make — which is what puts the
+    file screen up, with an updated tree. Nothing is decided here. */
+function openFromTree(path) {
+  return sendEvent("open_path", { id: nextId(), path });
+}
 async function draw(d) {
+
   // WHAT WAS WAITING IS NOT WAITING ANY MORE: this draw is it, or something newer (an agent's later show,
   // a reload this page asked for).
   pending = null;
   if (!d || d.kind === "empty") {
+    // NOTHING IS ON SHOW, so there is no screen to go back to either: the tree went with the file it drew.
     cur = null;
     drawTree(null);
+    startScreens(false);
     return;
   }
+
   cur = d;
   drawTree(d.tree || null);
+  // THE SCREENS ARE STARTED FROM THIS FRAME: the tree, when one came with the file, under the file itself.
+  // A `show` is always the FILE, because that is what the agent (or a click) just asked for; Back is how the
+  // person gets to the tree, and it is the frame's OWN tree they land on.
+  startScreens(!!d.tree);
+
   el("path").textContent = d.display;
   el("path").title = d.path;
   hideBar();
@@ -329,13 +405,19 @@ async function draw(d) {
   // is the whole message, and the sentence was a row of the header (Xiaohu, 2026-10-15, phone screenshot:
   // "为什么有个 shown by the agent？删掉"; measured the same day, it took the 390x844 header from
   // 113.16px to 136.44px). `say("")` leaves the span empty, and `#meta > span:empty { display: none }`
-  // (index.html) is what keeps an empty span from taking a row.
+  // (index.html) is what keeps an empty span from taking a row. A file opened from the TREE (by: tree) says
+  // nothing either: the person clicked it, and the file on the screen is the answer.
   say(d.by === "link" ? "opened from a link" : "");
   // TRUNCATION IS SAID OUT LOUD: the server wrote the sentence, and the page prints it verbatim.
   notice.textContent = d.truncated ? "truncated: " + d.truncated.note : "";
   notice.classList[d.truncated ? "add" : "remove"]("on");
-  // Read-only says nothing: no Edit button is enough (2026-10-01). Too big / not UTF-8 still say why.
-  el("noedit").textContent = d.readonly ? "" : d.noEdit || "";
+  // **WHY THE EDIT ITEM IS DISABLED IS THIS LINE, and it is here in EVERY case that has a reason** — too
+  // big, not UTF-8, or shown `readonly`. It used to be dropped for a readonly show ("no Edit button says
+  // that", 2026-10-01), which was true while the button was ON the header: inside a closed menu nothing is
+  // visible, so the absent item cannot be the sentence any more and this line carries it (card
+  // t20261020-181818-5573).
+  el("noedit").textContent = d.noEdit || "";
+
   body.classList.toggle("can-edit", d.editable === true);
   savedText = null;
   setMode("view");
@@ -451,8 +533,20 @@ function paint() {
   el("mark").textContent = dirty ? "●" : "";
   el("mark").title = dirty ? "unsaved changes" : "";
   const name = cur ? cur.path.slice(cur.path.lastIndexOf("/") + 1) : "";
+  // THE TITLE IS THE NAME and the path line under it is where it sits: two spans, and this only fills the
+  // one it owns (`#path` is set from the frame, by `draw`).
+  el("title").textContent = name;
   document.title = APP + (name ? " • " + name + (dirty ? "*" : "") : "");
+  // **EVERY ROW OF THE MENU IS ALWAYS THERE AND SAYS WHETHER IT CAN ACT** (theme.ts, `.loom-menu-panel`).
+  // Inside a closed menu the ABSENCE of an item cannot be the sentence it used to be, so an action that
+  // cannot run is drawn DISABLED — and the reason an edit cannot run is the facts group's `#noedit` line,
+  // which is why that line is filled in every case that has a reason (see `draw`).
+  el("back").disabled = !canBack();
+  el("refresh").disabled = !cur || cur.editable !== true;
+  el("edit").disabled = !cur || cur.editable !== true;
+  el("close").disabled = false;
 }
+
 
 /** `leave` is the Save BUTTON: when the write lands, go back to view mode. Cmd/Ctrl-S stays. */
 function save(force, leave) {
@@ -580,11 +674,20 @@ function refreshFromDisk() {
   ]);
 }
 
-el("refresh").onclick = () => refreshFromDisk();
-el("edit").onclick = () => enterEdit();
+// EVERY ITEM CLOSES THE MENU FIRST: the panel is over the page, and an action chosen from it must not
+// leave it hanging open behind the change it made. The `<details>` is the state, so this is the only line
+// of menu logic in the page.
+const pick = (fn) => () => {
+  el("menu").open = false;
+  fn();
+};
+el("back").onclick = pick(() => back());
+el("refresh").onclick = pick(() => refreshFromDisk());
+el("edit").onclick = pick(() => enterEdit());
 el("save").onclick = () => save(false, true);
 el("cancel").onclick = () => cancel();
-el("close").onclick = () => closeViewer();
+el("close").onclick = pick(() => closeViewer());
+
 
 /**
  * Close: the VIEWER ends — its server exits, its tab leaves the strip, its agent is told. At once, with no
@@ -644,24 +747,41 @@ function jumpTo(id) {
 }
 
 addEventListener("click", (e) => {
-  // A FOLDER IN THE TREE, first: it is not inside #view, so it can never be a markdown link, and a click
-  // sends back the path the node was DRAWN with and nothing else (viewer_mcp.ts `expand`).
-  const li = e.target && e.target.closest ? e.target.closest("li[data-dir]") : null;
+  const t = e.target;
+  // A CLICK OUTSIDE THE MENU CLOSES IT. A native <details> opens itself and nothing but a second press on
+  // its summary closes it — there is no outside-click behaviour in the element — and a panel left open over
+  // the file is the one annoyance a menu this size can have. Nothing here OPENS it: that is the browser's.
+  if (el("menu").open && !(t && t.closest && t.closest("details"))) el("menu").open = false;
+  // A ROW IN THE TREE, first: it is not inside #view, so it can never be a markdown link, and a click sends
+  // back the path the node was DRAWN with and nothing else (viewer_mcp.ts `expand`, `open_path`).
+  const li = t && t.closest ? t.closest("li") : null;
   if (li) {
-    if (li.classList.contains("open")) {
-      li.classList.remove("open");
+    const path = li.getAttribute("data-path");
+    // **THE FOLDER IS THE ROW ITSELF, NOT AN ANCESTOR THAT HAPPENS TO BE ONE.** This used to resolve the
+    // click with `closest("li[data-dir]")`, which walks UP — so a press on a FILE inside an open folder
+    // found the folder's own row and collapsed it, and the file the person was pointing at vanished from
+    // the tree. Measured in Chrome on 2026-10-21 (headless, a real mouse event on `inner.md`: the folder
+    // `deep/` closed and the page did not move).
+    if (li.getAttribute("data-dir")) {
+      if (li.classList.contains("open")) {
+        li.classList.remove("open");
+        return;
+      }
+      li.classList.add("open");
+      // ALREADY READ: the node keeps its children or its sentence, and re-opening it costs no socket.
+      if (li.getAttribute("data-loaded")) return;
+      if (!sendEvent("expand", { id: nextId(), path })) li.classList.remove("open");
       return;
     }
-    li.classList.add("open");
-    // ALREADY READ: the node keeps its children or its sentence, and re-opening it costs no socket.
-    if (li.getAttribute("data-loaded")) return;
-    if (!sendEvent("expand", { id: nextId(), path: li.getAttribute("data-path") })) {
-      li.classList.remove("open");
-    }
+    // A FILE: the SAME THING `show` DOES, driven by the page (viewer_mcp.ts `open_path`). The path is the
+    // one the node was drawn with, and the server looks it up — which is the whole of what a click may ask.
+    if (!path) return;
+    if (openFromTree(path)) say("opening " + (li.textContent || "") + "…");
     return;
   }
   const a = e.target && e.target.closest ? e.target.closest("a[data-href]") : null;
   if (!a) return;
+
   e.preventDefault();
   const href = a.getAttribute("data-href") || "";
   if (!href) {

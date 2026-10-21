@@ -47,17 +47,26 @@
  *
  * ## The tree, and the one thing a click may name
  *
- * `show` also draws the WORKSPACE as a tree: one level of `--root`, every folder in it a COLLAPSED node
- * carrying its own path. A click on a folder sends that path back (`expand`) and the answer is ONE level
- * of it (`children`) — never a deep eager walk, because the answer travels over the same socket the file
- * does, and one level of one folder is small whatever the folder happens to hold.
+ * `show` also draws a TREE: ONE LEVEL of the folder the shown file sits in, every folder in it a COLLAPSED
+ * node carrying its own path, the shown file MARKED, and a ".." row when that folder is not `--root`. So the
+ * tree is there the moment a file is, and the first thing it says is WHERE YOU ARE.
  *
- * A CLICK IS NOT A NEW CAPABILITY. The page sends a path it was GIVEN and the server compares it against
- * the folders IT rendered (`files.ts` `renderedDir`): no string from a page is ever resolved into a path
- * here, exactly as with a save, so all a browser can name is what the agent already put in front of it. A
- * folder past either bound — `TREE_ENTRIES` at a time, `TREE_DEPTH` deep — is answered with a SENTENCE
- * rather than an empty node, in the human's voice because a human is the one clicking.
+ * A click on a folder sends that path back (`expand`) and the answer is ONE level of it (`children`) — never
+ * a deep eager walk, because the answer travels over the same socket the file does, and one level of one
+ * folder is small whatever the folder happens to hold. A click on a FILE sends its path back (`open_path`)
+ * and the answer is the frame an agent's `show` makes: THE PAGE OPENS THE FILE, the file on screen is
+ * replaced, and the save notice is unchanged — so a page-opened file the person then edits is announced
+ * exactly like one the agent showed.
+ *
+ * A CLICK IS NOT A NEW CAPABILITY. The page sends a path it was GIVEN and the server compares it against the
+ * nodes IT rendered (`files.ts` `renderedDir`, `renderedFile`): no string from a page is ever resolved into
+ * a path here, exactly as with a save, so all a browser can name is what the agent already put in front of
+ * it. A folder past either bound — `TREE_ENTRIES` at a time, `TREE_DEPTH` below the folder the tree started
+ * at — or a click the walk itself refused, is answered with a SENTENCE rather than an empty node, in the
+ * human's voice because a human is the one clicking.
+ *
  * ## A click on a markdown link
+
  *
  * `render.ts` draws every link as `<a data-href="…">` with NO href, and this is the other half of that: a
  * click sends the `href` here (`open`) and the SERVER decides, so one rule has one owner. A relative href is
@@ -85,13 +94,16 @@ import {
   readForShow,
   refusalText,
   Refused,
+  type Rendered,
   renderedDir,
+  renderedFile,
   resolveInWorkspace,
   saveAtomic,
   type TextDoc,
   toBase64,
   type TreeNode,
 } from "./files.ts";
+
 import {
   bridgeFromEnv,
   captureConsole,
@@ -261,32 +273,62 @@ let urlAsset: Record<string, Asset> = {};
  */
 const served = new Map<string, Set<string>>();
 /**
- * THE FOLDERS THE TREE HAS SHOWN, each with how far below `ROOT` it sits — `served`'s twin, and the same
+ * WHAT THE TREE HAS DRAWN — path to what that node was and how deep it sits — `served`'s twin, and the same
  * rule: a page's word is only ever COMPARED against what this app itself produced, never resolved into a
- * path (`files.ts` `renderedDir`). Rebuilt with the tree on every `show`, because the tree a page holds is
- * THAT show's tree — a folder from an older one is not on the page any more.
+ * path (`files.ts` `renderedDir`/`renderedFile`). Rebuilt with the tree on every `show` and grown by every
+ * `expand`, because the tree a page holds is THAT show's tree: a node from an older one is not in front of
+ * the human any more.
  */
-const treeDirs = new Map<string, number>();
-/** The tree the last `show` rendered, and the sentence when the walk ITSELF was refused. */
-let tree: { nodes: TreeNode[]; note: string } = { nodes: [], note: "" };
+const treeNodes = new Map<string, Rendered>();
+/**
+ * The tree the last `show` drew: the folder it STARTED at, that folder's name and display path (the two
+ * things a screen's heading is made of, worked out here because the page has no workspace to read), its one
+ * level, and the sentence the walk itself refused with.
+ */
+let tree: { dir: string; display: string; nodes: TreeNode[]; note: string } = {
+  dir: ROOT,
+  display: "",
+  nodes: [],
+  note: "",
+};
 
 /**
- * THE TREE A `show` CARRIES: one level of `--root`, every folder in it a COLLAPSED node carrying its own
- * path. Rebuilt on every show, because a click may name only the folders the frame in front of the human
- * drew — which is the whole of the security model, not a detail of it (files.ts `renderedDir`).
+ * THE TREE A `show` CARRIES: ONE LEVEL of THE FOLDER THE SHOWN FILE SITS IN — a tree in a viewer is there to
+ * say where the file you are reading IS — with that file marked, and a ".." row when the folder is not
+ * `--root`, because a tree you cannot walk out of is a decoration and a person four folders down could never
+ * reach the workspace.
+ *
+ * Rebuilt on every show, because a click may name only the nodes the frame in front of the human drew —
+ * which is the whole of the security model, not a detail of it (`files.ts` `renderedDir`).
  *
  * A REFUSED WALK IS NOT A REFUSED SHOW. The tree is the page's map of the workspace and the file is the
- * file: a root too big to list (or gone) becomes a sentence in the tree while the file arrives as usual.
+ * file: a folder too big to list (or gone) becomes a sentence in the tree while the file arrives as usual —
+ * and the ".." row is drawn BEFORE the walk, so a folder that cannot be listed can still be left.
  */
-async function refreshTree(): Promise<void> {
-  treeDirs.clear();
-  try {
-    tree = { nodes: await listTree(ROOT, ROOT, 0), note: "" };
-  } catch (e) {
-    tree = { nodes: [], note: refusalText(e, "human") };
+async function refreshTree(shown: string): Promise<void> {
+  const start = shown ? dirOf(shown) : ROOT;
+  treeNodes.clear();
+  const nodes: TreeNode[] = [];
+  if (start !== ROOT) {
+    const up = dirOf(start);
+    nodes.push({ name: "..", path: up, dir: true, up: true });
+    treeNodes.set(up, { dir: true, depth: -1 });
   }
-  for (const node of tree.nodes) if (node.dir) treeDirs.set(node.path, 1);
+  let note = "";
+  try {
+    for (const node of await listTree(start, ROOT, 0)) {
+      nodes.push(shown && node.path === shown ? { ...node, current: true } : node);
+      treeNodes.set(node.path, { dir: node.dir, depth: 1 });
+    }
+  } catch (e) {
+    note = refusalText(e, "human");
+  }
+  // THE HEADING IS THE SERVER'S TOO: the page has no workspace to read, so the folder's own name and the
+  // path a person reads are worked out here. At `--root` the display is the workspace's own name, because
+  // `rel(ROOT)` is its absolute path and a heading that long is a paragraph.
+  tree = { dir: start, display: start === ROOT ? baseName(ROOT) : rel(start), nodes, note };
 }
+
 /**
  * UNSAVED WORK, PER PAGE, AND IT GATES NOTHING. Every frame a page sends carries its `page` id (minted once
  * per page load in app.js); loomd relays browser frames to this player with no identity of its own, so the
@@ -736,9 +778,9 @@ async function onFrame(text: string): Promise<void> {
     // thing that makes the next read happen.
     const path = String(data.path ?? "");
     try {
-      const depth = renderedDir(path, treeDirs);
+      const depth = renderedDir(path, treeNodes);
       const children = await listTree(path, ROOT, depth);
-      for (const child of children) if (child.dir) treeDirs.set(child.path, depth + 1);
+      for (const child of children) treeNodes.set(child.path, { dir: child.dir, depth: depth + 1 });
       ch.toBrowsers("children", { id, path, children, note: "" });
       logLine("expanded", rel(path), children.length + " entries");
     } catch (e) {
@@ -749,6 +791,32 @@ async function onFrame(text: string): Promise<void> {
     }
     return;
   }
+  if (name === "open_path") {
+    // A CLICK ON A FILE IN THE TREE, and it is `show` DRIVEN BY THE PAGE (t20261020-181818-5573): the same
+    // `showAbs` an agent's `show` and a markdown link go through, so the frame, the re-registration and the
+    // `served` bookkeeping a save is checked against are ONE code path and cannot drift apart.
+    //
+    // IT REPLACES THE FILE THE AGENT PUT THERE, which the app's docs say plainly: a click is a person
+    // moving around their own workspace, and it is not a transaction with the agent. Nobody is told — only a
+    // SAVE costs a turn — and the save notice for a file opened this way is the ordinary one, because
+    // `showAbs` served it.
+    //
+    // THE PATH IS LOOKED UP, NEVER RESOLVED (`files.ts` `renderedFile`): the page may name only a file this
+    // app drew in its tree, so a click cannot read a path the person was not already looking at.
+    const path = String(data.path ?? "");
+    try {
+      renderedFile(path, treeNodes);
+      logLine(
+        "opened from the tree:",
+        await showAbs(path, { readonly: false, line: null, by: "tree" }),
+      );
+    } catch (e) {
+      logLine("open refused:", why(e));
+      ch.toBrowsers("error", { id, reason: refusalText(e, "human") });
+    }
+    return;
+  }
+
   if (name === "open") {
     // A CLICK ON A MARKDOWN LINK (t20261009-184950-2ba3), which is the ONE navigation this app has and is
     // not a location: the page stays where it is and a `show` frame arrives instead. Nobody is told — a
@@ -795,7 +863,7 @@ async function onFrame(text: string): Promise<void> {
   ch.toBrowsers("error", {
     id,
     reason: 'unknown event "' + name +
-      '"; this app answers ready, reload, save, dirty, gone, open, expand and close',
+      '"; this app answers ready, reload, save, dirty, gone, open, expand, open_path and close',
   });
 }
 
@@ -915,10 +983,11 @@ async function showAbs(
   }
   // The push goes to every page — WHICH FILE is on show is this app's one thing (see `pageNote` for why
   // the sentence below no longer asks this call whether it landed).
-  // THE TREE IS REBUILT FIRST, and it never throws: a workspace too big to list is a sentence in the tree,
-  // not a failed show.
-  await refreshTree();
+  // THE TREE IS REBUILT FIRST, and it never throws: a folder too big to list is a sentence in the tree, not
+  // a failed show. It is the folder THIS FILE SITS IN (`refreshTree`), so the tree says where the file is.
+  await refreshTree(current.abs);
   ch.toBrowsers("show", showFrame(current, { by: opts.by }));
+
   const facts = [current.kind, kib(current.bytes)];
   if (current.kind === "code" || current.kind === "markdown") facts.push(current.lines + " lines");
   const edit = current.kind === "pdf" || current.kind === "image"

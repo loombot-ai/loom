@@ -393,17 +393,25 @@
       <div class="bar top">
         <h1>Tasks</h1>
         <div class="icons loom-icons">
-          <button id="refresh" class="loom-icon" aria-label="Refresh" title="Refresh">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M20 12a8 8 0 1 1-2.34-5.66" />
-              <path d="M20 4v5h-5" />
-            </svg>
-          </button>
-          <button id="close" class="loom-icon" aria-label="Close" title="Close">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
-          </button>
+          <!-- ONE MENU, THE SAME TREATMENT THE VIEWER'S HEADER GOT (card t20261020-181818-5573): two buttons
+               became one, and the panel's look is shared/theme.ts's `.loom-menu` — one border on the panel,
+               plain rows inside it, hover as the affordance. The disclosure is NATIVE, so this page writes no
+               menu logic; it closes the panel when an item is picked, which is state and not a component.
+               Why it is not a toggle: the same reason the viewer's -- four buttons is too many, and one menu
+               is simpler to look at. -->
+          <details id="menu" class="loom-menu">
+            <summary class="loom-icon" aria-label="Menu" title="Menu">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M4 7h16" />
+                <path d="M4 12h16" />
+                <path d="M4 17h16" />
+              </svg>
+            </summary>
+            <div class="loom-menu-panel" role="menu">
+              <button type="button" id="refresh" role="menuitem" title="Refresh">Refresh</button>
+              <button type="button" id="close" role="menuitem" title="Close">Close</button>
+            </div>
+          </details>
         </div>
       </div>
       <div id="count"></div>
