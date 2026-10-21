@@ -82,8 +82,8 @@ interface Pending {
    * in the INTERIM tree, where the phase is still running and is the only thing on screen that says where
    * the quit is stuck while it is still stuck (`tracking:a-sync-tempdir-delete-blocks-the-quit`).
    *
-   * The ender takes an optional `gaveUp`: a phase whose work was ABANDONED rather than finished, and what
-   * that left behind. See `PhaseEnd`.
+   * The ender takes an optional `gaveUp` — a phase whose work was ABANDONED rather than finished, and what
+   * that left behind — or `handedOff`, for work something outside this process finishes. See `PhaseEnd`.
    *
    * `opts.announce` ALSO prints one line the moment this phase OPENS, which is the only way the order of two
    * phases is a fact while the quit is still running: the interim tree can say where a quit is stuck only if
@@ -115,17 +115,23 @@ export interface PhaseOpts {
 }
 
 /**
- * A phase that STOPPED WITHOUT FINISHING, and the leftover a person can act on.
+ * A phase that STOPPED WITHOUT FINISHING — abandoned, or handed to something outside this process.
  *
  * Optional work gets a budget (`TMP_REMOVE_MS`, `loom/tmpdir.ts`) and the quit stops waiting when it runs
  * out. A report that then said `temp dir 1.0s` and nothing else would imply a success it cannot support,
- * which is the one thing this file refuses to do — so the duration is marked `GAVE UP` and this text says
- * what is still on disk. A PATH, always: a leftover a person can `rm -rf` is a note, and one they cannot
- * find is a leak.
+ * which is the one thing this file refuses to do. So a phase ends in one of two ways and says which:
+ *
+ * GAVE UP — the work is still on disk and `gaveUp` names it. A PATH, always: a leftover a person can
+ * `rm -rf` is a note, and one they cannot find is a leak.
+ *
+ * HANDED OFF — the work left this process and something else finishes it (`handedOff`). That is what a
+ * temp dir too big for any budget a quit can afford does now: a background `rm -rf`, not a leftover.
  */
 interface PhaseEnd {
   /** What was left behind, in the words the report prints — a path, plus what to do with it. */
-  gaveUp: string;
+  gaveUp?: string;
+  /** What took the work over, in the words the report prints. Never set together with `gaveUp`. */
+  handedOff?: string;
 }
 
 /**
@@ -138,6 +144,8 @@ export interface Phase {
   ms?: number;
   /** Set when the work was abandoned at its budget: what is still there. See `PhaseEnd`. */
   gaveUp?: string;
+  /** Set when the work was passed to whatever finishes it after this process: what took it over. */
+  handedOff?: string;
 }
 
 /**
@@ -320,6 +328,7 @@ export class ShutdownReport {
         return (end?: PhaseEnd) => {
           p.ms ??= this.now() - p.startedAt;
           if (end?.gaveUp !== undefined) p.gaveUp ??= end.gaveUp;
+          if (end?.handedOff !== undefined) p.handedOff ??= end.handedOff;
         };
       },
       done: (d: Done) => {
@@ -422,13 +431,17 @@ export class ShutdownReport {
   #phases(e: Entry): string {
     const named = (e.phases ?? [])
       .map((p) => ({ p, ms: p.ms ?? this.now() - p.startedAt }))
-      // A phase that GAVE UP is named however short it was: the floor exists to hide phases nobody needs
-      // to know about, and an abandoned one is the opposite of that — it is the line's whole point.
-      .filter(({ p, ms }) => ms >= PHASE_FLOOR_MS || p.gaveUp !== undefined)
+      // A phase that did not finish cleanly is named however short it was: the floor exists to hide phases
+      // nobody needs to know about, and one that gave the work away is the opposite of that.
+      .filter(({ p, ms }) =>
+        ms >= PHASE_FLOOR_MS || p.gaveUp !== undefined || p.handedOff !== undefined
+      )
       .map(({ p, ms }) =>
         p.name + " " + took(ms) +
         (p.ms === undefined
           ? " so far"
+          : p.handedOff !== undefined
+          ? " handed off — " + p.handedOff
           : p.gaveUp === undefined
           ? ""
           : " GAVE UP — left behind " + p.gaveUp)

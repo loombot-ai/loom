@@ -51,7 +51,7 @@
  */
 import { basename, dirname, join, resolve } from "@std/path";
 import { RUN_START_FILE } from "./layout.ts";
-import { removeWithinBudget } from "./tmpdir.ts";
+import { handOffRemoval, removeWithinBudget } from "./tmpdir.ts";
 import type { FrontEnd } from "./worker/system_prompt.ts";
 
 export const KEEP_NEWEST = 10;
@@ -66,10 +66,16 @@ export const STOP_PRUNE_BUDGET_MS = 250;
  * How long a stop may spend removing the SCRATCH of runs that are over - its own budget rather than a
  * share of the one above, because judging a run is milliseconds and a GB of scratch is not.
  *
- * One second is the number `tmpdir.ts` gives the run's OWN scratch (TMP_REMOVE_MS) and the argument is
- * the same: it is under STALL_MS (2 s, `shutdown.ts`), so a tidy-up can never be what makes a quit print
- * 'still stopping'. MEASURED 2026-10-11 on this machine: 1,065 MB / 13,000 files went in 870 ms, so the
- * case this rule exists for fits; what does not fit is named with its path and taken at the next start.
+ * One second is the number `tmpdir.ts` derives for the run's OWN scratch (`TMP_REMOVE_MS`) and the argument
+ * is the same: it is under STALL_MS (2 s, `shutdown.ts`), so a tidy-up can never be what makes a quit print
+ * 'still stopping'.
+ *
+ * WHAT FITS IN IT WAS OVERSTATED HERE. "1,065 MB / 13,000 files went in 870 ms" (~15,000 entries/s) was big
+ * files in a hot cache; a run's scratch is thousands of TINY ones, which remove at 2,164-2,678 entries/s
+ * (`REMOVE_ENTRIES_PER_S`, measured twice on 2026-10-21). So most of what this pass exists for does NOT fit,
+ * and that is the point of the change: what the budget cannot finish is HANDED to a background `rm -rf`
+ * (`handOffRemoval`) rather than named for the next stop, which only retired the same attempt one process
+ * later - 668 MB and 110 MB of it were still on this machine's disk on 2026-10-21.
  */
 export const SCRATCH_STOP_BUDGET_MS = 1000;
 
@@ -152,6 +158,13 @@ interface PruneResult {
   /** Paths a removal was still walking when its budget ran out: what a person can `rm -rf`. */
   scratchLeft: string[];
   /**
+   * Paths a removal HANDED to a background `rm -rf` instead of leaving on disk: a tree too big for any
+   * budget a stop can afford (13-38 s measured 2026-10-21) which a child finishes after we exit. Not a
+   * leftover - there is nothing to reclaim by hand - but named, because what this process started should
+   * be visible in its own report.
+   */
+  scratchHandedOff: string[];
+  /**
    * Removals still running when this returned - the budget ran out, and the work does not stop for it.
    * Returned so a TEST can await them instead of tripping the op sanitizer (`tmpdir.ts`).
    */
@@ -179,6 +192,12 @@ export interface PruneOptions {
   prune?: boolean;
   /** How long the scratch sweep may take. Defaults to SCRATCH_STOP_BUDGET_MS. */
   scratchBudgetMs?: number;
+  /**
+   * Hand scratch too big for the budget to a background `rm -rf` rather than naming it for the next stop
+   * (default TRUE; never in a dry run, which deletes and starts nothing). False is for a host without `rm`
+   * and for a test that is asserting the leftover report.
+   */
+  scratchHandOff?: boolean;
   /**
    * Liveness of a run's recorded process. Defaults to one ps snapshot, taken only if some run needs it.
    * Answers true when it cannot tell: a run that cannot be proved dead is kept.
@@ -376,6 +395,7 @@ export async function pruneRuns(
     scratchKept: [],
     scratchBytes: 0,
     scratchLeft: [],
+    scratchHandedOff: [],
     scratchRemovals: [],
     scratchBudgetMs: opts.scratchBudgetMs ?? SCRATCH_STOP_BUDGET_MS,
     cutShort: false,
@@ -511,7 +531,8 @@ export async function pruneRuns(
   // It is taken at most once (`alive` keeps its snapshot), so every later removal starts from a full
   // budget minus what the deletions before it spent.
   let until = 0;
-  let spent = false; // the deadline has passed: every later run is REPORTED, none is started
+  let spent = false; // the deadline has passed: every later run is REPORTED, none is started in process
+  const handOff = !opts.dryRun && (opts.scratchHandOff ?? true);
   for (const name of names) {
     const dir = join(folder, name, "tmp");
     // THE CHEAP QUESTION FIRST. Most runs have no scratch at all - their own stop took it - and a run
@@ -528,12 +549,21 @@ export async function pruneRuns(
     }
     if (until === 0) until = Date.now() + scratchBudget;
     if (spent || Date.now() >= until) {
-      // NOT STARTED, and deliberately not started as `removeWithinBudget(dir, 0)`: that races a zero
-      // timer and leaves the removal RUNNING, so a stop with a dozen over-budget runs would launch a
+      // NOT STARTED IN PROCESS, and deliberately not started as `removeWithinBudget(dir, 0)`: that races a
+      // zero timer and leaves the removal RUNNING, so a stop with a dozen over-budget runs would launch a
       // dozen recursive deletes into a process that is about to exit.
+      //
+      // HANDED OFF instead, which is the fix for what this branch used to leak: a tree of 33,509 entries
+      // needs ~13 s and one of 93,778 ~38 s (measured 2026-10-21), so NO budget a stop or a start can
+      // afford would ever remove it, and naming the path for the next stop only retired the same attempt
+      // one process later. `rm -rf` in a child outlives us and finishes; `handOffRemoval` says whether it
+      // was started, and only when it was not does the path come back as a leftover.
       spent = true;
-      out.scratchKept.push({ name, why: "the " + scratchBudget + " ms scratch budget ran out" });
-      out.scratchLeft.push(dir);
+      if (handOff && handOffRemoval(dir)) out.scratchHandedOff.push(dir);
+      else {
+        out.scratchKept.push({ name, why: "the " + scratchBudget + " ms scratch budget ran out" });
+        out.scratchLeft.push(dir);
+      }
       continue;
     }
     if (opts.dryRun) {
@@ -541,10 +571,17 @@ export async function pruneRuns(
       out.scratchBytes += await sizeOf(dir);
       continue;
     }
-    const { finished, removal } = await removeWithinBudget(dir, Math.max(0, until - Date.now()));
+    const { finished, removal, handedOff } = await removeWithinBudget(
+      dir,
+      Math.max(0, until - Date.now()),
+      { handOff },
+    );
     out.scratchRemovals.push(removal);
     if (finished) out.scratchSwept.push(name);
-    else {
+    else if (handedOff) {
+      out.scratchHandedOff.push(dir);
+      out.scratchKept.push({ name, why: "handed to a background rm -rf at the budget" });
+    } else {
       out.scratchLeft.push(dir);
       out.scratchKept.push({ name, why: "still being removed when the budget ran out" });
     }
@@ -560,7 +597,11 @@ export async function pruneRuns(
  */
 export function pruneLine(r: PruneResult): string | undefined {
   const swept = r.scratchSwept.length;
-  if (r.pruned.length === 0 && !r.cutShort && swept === 0 && r.scratchLeft.length === 0) {
+  const handedOff = r.scratchHandedOff.length;
+  if (
+    r.pruned.length === 0 && !r.cutShort && swept === 0 && handedOff === 0 &&
+    r.scratchLeft.length === 0
+  ) {
     return undefined;
   }
   const parts: string[] = [];
@@ -568,6 +609,13 @@ export function pruneLine(r: PruneResult): string | undefined {
     parts.push("pruned " + r.pruned.length + " old run(s) (root archives kept)");
   }
   if (swept) parts.push("removed the scratch (tmp/) of " + swept + " run(s) that are over");
+  if (handedOff) {
+    parts.push(
+      "handed the scratch of " + handedOff +
+        " run(s) to a background rm -rf, which finishes it after " +
+        "this process",
+    );
+  }
   if (r.scratchLeft.length) {
     parts.push(
       "could not remove the scratch of " + r.scratchLeft.length + " run(s) in the " +
@@ -583,7 +631,6 @@ export function pruneLine(r: PruneResult): string | undefined {
   return "[loom] " + r.folder + ": " + parts.join("; ") + " in " + r.elapsedMs + " ms" +
     (r.archived ? "; an ARCHIVED session keeps no run but a live one" : "");
 }
-
 /**
  * THE START SWEEP: the scratch of every run that is over, taken when a session OPENS.
  *

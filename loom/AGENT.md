@@ -38,8 +38,12 @@ run's traces can be uploaded at all:
   in `run.json`**; a pruned run is a folder holding only its `root/trace/compacted-*.jsonl`. A run whose
   `run.json` cannot be read is NEVER touched - "a live run is not moved a byte" outranks reclaiming.
 - **`loom/tmpdir.ts` is a different scratch**: a bare `Rollout` (every test) and the repl child's module
-  snapshot (`child_snapshot.ts`) live under the OS temp root as `loom-run-*`, `TMP_REMOVE_MS` 1000 at quit,
-  stale ones swept at the next start. **A live worker HOLDS the path to its child's snapshot**, so deleting
+  snapshot (`child_snapshot.ts`) live under the OS temp root as `loom-run-*`, `TMP_REMOVE_MS` 1000 at quit
+  — DERIVED from `TMP_REMOVE_ENTRIES` / `REMOVE_ENTRIES_PER_S`, the measured 2,164-2,678 entries/s for the
+  tiny files a run's scratch is made of (2026-10-21; the old "34,000 files/s" was 13x optimistic and left
+  778 MB on disk) — and what the budget cannot finish is handed to a background `rm -rf`
+  (`handOffRemoval`), not named for a later pass that would die the same way. Stale ones are swept at the
+  next start. **A live worker HOLDS the path to its child's snapshot**, so deleting
   one breaks every NEW repl in that process (`Error reading config file …/repl-child/deno.json`) until it is
   restarted. Never clean `loom-run-*` by age.
 - The module header of `tmpdir.ts` was corrected on 2026-10-11 to say that a SESSION no longer uses it - if
