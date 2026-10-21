@@ -7,7 +7,7 @@
 //
 // WHY THE SUBSTITUTION IS THE WHOLE MECHANISM AND NOT A DETAIL. The LOCAL CLIENT may not carry the relay's transport:
 // measured 2026-10-14, `@noble` and the transport came to 62,297 bytes even with the branch cut by a define
-// (`CLIENT-REUSE-PLAN.md` carries those numbers, from that file's comment). `alias` decides what `./platform.js` MEANS before a
+// (`docs/client-reuse-plan.md` carries those numbers, from that file's comment). `alias` decides what `./platform.js` MEANS before a
 // byte is emitted, so the file that reaches the relay is simply not in the LOCAL CLIENT's graph at all.
 //
 // Run it: `deno run -A tools/client_build.ts` - it reports what it built, documents and library both, and
