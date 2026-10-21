@@ -3409,14 +3409,23 @@ function closesDrawer(root) {
   root.onclick = function (e) {
     for (var n = e.target; n && n !== root; n = n.parentNode) {
       if (n.getAttribute && n.getAttribute("href")) {
-        // *** AND THE LINK THE READER JUST PRESSED TURNS GREY AT ONCE (Xiaohu, 2026-10-21). *** `new
-        // session…` is the one control here that LEAVES the page, so it was never disabled: a navigation
-        // needs no second press, and the page is gone before anything could show. Over the relay that is
-        // not true - the navigation takes a second or more - so the only feedback was nothing happening,
-        // and it read as a dead button. `.current` is the dim style the sidebar already gives the page you
-        // are on (`#panel .open.current`), so the press looks like a press and the page that arrives looks
-        // like where you are. Nothing is disabled: a press that does not navigate must still be fixable by
-        // pressing again, which is what removing a disabled state costs.
+        // *** A LINK TO THE PAGE YOU ARE ALREADY ON IS NOT A NAVIGATION (Xiaohu, 2026-10-21). *** He pressed
+        // 'new session…' in the sidebar WHILE ON the session it opens: the page reloaded, reconnected its
+        // socket and rebuilt the transcript, for a page that was already in front of him - the slowest
+        // possible way to do nothing. The page marks the current entry itself: `class="… current"` and
+        // `aria-disabled="true"` (loomd/home_page.ts), which until now was only a look. It is the fact:
+        // pressing the page you are on closes the drawer and sends no request.
+        if (n.classList && n.classList.contains("current")) {
+          setDrawer(false);
+          return;
+        }
+        // AND THE LINK THE READER JUST PRESSED TURNS GREY AT ONCE. `new session…` is the one control here
+        // that LEAVES the page, so it was never disabled: a navigation needs no second press and the page is
+        // gone before anything could show. Over the relay that is not true - the navigation takes a second or
+        // more - so the only feedback was nothing happening, and it read as a dead button. `.current` is the
+        // dim style the sidebar already gives the page you are on (`#panel .open.current`), so the press
+        // looks like a press and the page that arrives looks like where you are. Nothing is disabled: a press
+        // that does not navigate must still be fixable by pressing again.
         if (n.classList) n.classList.add("current");
         setDrawer(false);
         return;
