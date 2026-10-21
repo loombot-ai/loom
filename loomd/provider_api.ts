@@ -47,8 +47,10 @@
 // this file invents a scheme of its own, and `config.ts` owns the 0600 file and its atomic write.
 //
 // SAVING ENDS IN A LIVE CALL (DECIDED 4), so the answer is verified rather than saved. BOTH write routes do
-// it, through the one function, so a key that is wrong is learned while the person is still looking at the
-// page. It is a MINIMAL call - one short user message, no tool schemas, a small output cap - and its failure
+// it, through the one function, and **THE SUBJECT IS THE ENTRY THAT WAS JUST WRITTEN** (2026-10-21) - not the
+// file's default, which is what this used to check and what made a save of beta answer about alpha. So a key
+// that is wrong is learned while the person is still looking at the page, about the entry they are editing.
+// It is a MINIMAL call - one short user message, no tool schemas, a small output cap - and its failure
 // does NOT undo the write: the config is on disk and the response says so, because a machine with no network
 // must still be configurable and 'saved but not verified' is a truthful thing to say.
 //
@@ -632,11 +634,20 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
     // THE REGISTRY IS PROCESS-WIDE (`config.ts`), so what this wrote is not resolvable until it is loaded -
     // and the live call below goes through the very factory a session does.
     loadConfig({ home: o.home });
-    // WHAT GETS VERIFIED IS WHAT A NEW SESSION WOULD RUN ON - the file's default, resolved: checking the
-    // thing the next session gets is the whole point of the last step.
-    const now = running(config);
-    const check = now.ok ? now.spec : callSpec(name, entry);
-    return saved(check, file, await answer(check, entryOf(check, config) ?? entry));
+    // **THE ENTRY THIS SAVE WROTE IS THE ONE VERIFIED** (Xiaohu, 2026-10-21), which is the rule `verifyRoute`
+    // was fixed to on 2026-10-16, one route over. Somebody editing beta is asking whether BETA works: the form
+    // they just filled in is about that entry, and the write above just made it the file's word on it.
+    //
+    // IT USED TO TAKE THE RUNNING MODEL AND FALL BACK TO THIS ONE. `running(config)` is the file's DEFAULT, so
+    // a save of beta answered about alpha whenever a default existed - and the page drew alpha's health under
+    // beta's row, which is why a save could be 'verified' and the next session on beta still fail. The fallback
+    // line was the tell: `callSpec(name, entry)` can answer, and it was only demoted because `running` went
+    // first. A FALLBACK TO THE DEFAULT IS THE BUG, not the safety net.
+    //
+    // THE ENTRY AND NOT A LOOKUP: it is the object this request produced and the write stored, so the answer
+    // is about what was written - not about whatever the file would say after a reload.
+    const check = callSpec(name, entry);
+    return saved(check, file, await answer(check, entry));
   }
 
   // POST /apis/provider/verify - the call both writes end with, on its own
