@@ -25,6 +25,12 @@
            address is kept in step with the selection. It is the one fact this page writes back — read
            "the address" in app.js for what writing an address inside this frame is allowed to be, and for
            the ASSIGNMENT to `location` that is not it (that one reloads the document and loses the board).
+        5. IT SAYS SO WHEN IT IS NOT CONNECTED, because a socket that never opened is NOT an empty board.
+           The header carries the channel's own line (#channel) and the list carries the reason in the place
+           the cards would be; a closed socket is retried by itself, on a ladder, and a page loomd served
+           without a token says that instead of dialing. Read "the socket, and what the page says while it
+           is not open" in app.js for the five states — measured on a phone, where the page once drew its
+           chrome and NOTHING under it.
 
       LOOMD'S PALETTE, in one line: the daemon serves its own variables at /theme.css (loomd/theme.ts).
       An app that writes its own hex codes, or asks the browser which theme it is in, will sometimes
@@ -137,6 +143,33 @@
       color: var(--dim);
     }
     #note.bad {
+      color: var(--danger-fg);
+    }
+    /* THE CHANNEL'S OWN LINE, and it is the one line on this page that says why the list below is empty.
+       HIDDEN the whole time the socket is open — the note says what was read then, and an open channel
+       saying nothing is the healthy case's signature. SEVERAL LINES RATHER THAN ONE, and NO `display`
+       DECLARATION AT ALL: #count/#note/#addr above carry `display: block`, and an author display beats the
+       user agent's own [hidden] rule whatever the specificity — a hidden line that still lays out is the
+       exact trap tests/hidden_attribute_pages_test.ts measured on this page. This one wins by NOT being in
+       that group, so `hidden` is left to the UA rule alone.
+
+       It is red for the two states a person has to act on (a page served without a token, a channel that
+       closed and is retrying) and dim while the page is merely connecting on its own. */
+    #channel {
+      margin: 0.4rem 0 0;
+      font-size: 0.8125rem;
+      line-height: 1.3;
+      color: var(--dim);
+      overflow-wrap: anywhere;
+    }
+    #channel.bad {
+      color: var(--danger-fg);
+    }
+    /* AND THE SAME WORDS WHERE THE CARDS WOULD BE: a list with nothing in it because nothing has been read
+       must not look like a board with nothing on it, so the reason is drawn in the list's own place and is
+       red when it is a fault rather than a moment. It wraps: this is a sentence to read, not a row's facts
+       line to truncate. */
+    #list .meta.bad {
       color: var(--danger-fg);
     }
     /* THE ADDRESS IS QUIETER THAN THE TWO LINES ABOVE IT: it is always there and rarely read, and it is a
@@ -425,6 +458,10 @@
         />
         <button id="back" class="back" hidden>← all tasks</button>
       </div>
+      <!-- THE CHANNEL, BEFORE THE NOTE AND HIDDEN WHENEVER IT IS OPEN: while the socket is not up this is
+           the line that says why, in the panel's own voice, and the list repeats it where the cards would
+           be. app.js's "the socket, and what the page says while it is not open" has the five states. -->
+      <p id="channel" hidden></p>
       <p id="note"></p>
       <!-- THE ADDRESS OF THIS PAGE, which is also the address of the card that is showing: filled by
            app.js from `location`, and TEXT rather than anything clickable — it is a thing to copy. A person

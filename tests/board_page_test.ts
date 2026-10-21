@@ -15,6 +15,11 @@
 //     Back/Forward are followed. The tests below pin both directions, and — measured in a real frame —
 //     the one thing this page may NOT do about an address: assign to `location`, which navigates and takes
 //     the board with it.
+//   * AND IT SAYS WHAT HAPPENED TO ITS OWN SOCKET. A socket may fail; a page may not be SILENT about it —
+//     measured on a phone (2026-10-21), the chrome drew and NOTHING under it did, which is exactly what a
+//     board with nothing on it looks like. `#channel` and the list's placeholder carry the five states
+//     between them (no token, connecting, open, closed, over), a closed one is redialled by itself on a
+//     ladder, and an EMPTY BOARD and a page that never connected never sound alike.
 //
 // READ THE BOARD, not the page, is the design (the record's own words): one parser, no second
 // implementation. `rules.ts` imports `tasks.ts`, and the page has no path, no fetch and no parser at all
@@ -336,18 +341,39 @@ function fakeEl(tag: string): El {
 }
 
 class FakeSocket {
+  // THE BROWSER'S OWN LIFECYCLE, because the page ASKS before it speaks: `send` refuses a socket that is
+  // not OPEN (a Refresh with the channel down says so instead of throwing into a console), and `wake`
+  // leaves a dial that is already CONNECTING alone. A rig with no `readyState` would pass either way.
+  static CONNECTING = 0;
+  static OPEN = 1;
+  static CLOSING = 2;
+  static CLOSED = 3;
+  readyState = FakeSocket.CONNECTING;
   onopen: (() => void) | null = null;
   onmessage: ((e: { data: string }) => void) | null = null;
-  onclose: (() => void) | null = null;
+  onclose: ((e?: { code?: number }) => void) | null = null;
   sent: Array<{ event: string; data: Record<string, unknown> }> = [];
   constructor(public url: string) {
     socket = this;
+    dialed.push(this);
   }
   send(s: string): void {
     this.sent.push(JSON.parse(s));
   }
+  /** THE SOCKET OPENS — the browser's own event, and it is what lets a page send at all. */
+  open(): void {
+    this.readyState = FakeSocket.OPEN;
+    this.onopen?.();
+  }
+  /** AND IT GOES AWAY: a dropped socket is a `1006` in every browser, which is what this page reads. */
+  close(code = 1006): void {
+    this.readyState = FakeSocket.CLOSED;
+    this.onclose?.({ code });
+  }
 }
 let socket: FakeSocket | null = null;
+/** EVERY socket the page has dialed, in order: a retry that never dialed is a page that only SAID "retrying". */
+let dialed: FakeSocket[] = [];
 
 /** One record as `rules.ts` sends it — the synthetic board the page below is drawn from. */
 function rec(over: Record<string, unknown>): Record<string, unknown> {
@@ -481,8 +507,54 @@ function fakeAddress(at: string, onNavigate: () => void) {
   };
 }
 
-/** RUN `page/app.js` against the fake DOM and hand back the one socket it opened, plus its elements. */
-async function runPage(address = "") {
+/**
+ * A CLOCK THE TEST OWNS. The page's retry is a `setTimeout`, and a test that waited for real ones would be
+ * slower than the ladder and flakier than the thing it checks — so the page is HANDED these instead, and a
+ * test says when time passes. `nextIn()` is what the delay IS, which is how the ladder is asserted rather
+ * than slept through.
+ */
+function fakeClock() {
+  let now = 0;
+  let seq = 0;
+  const due = new Map<number, { at: number; fn: () => void }>();
+  return {
+    setTimeout: (fn: () => void, ms?: number): number => {
+      const id = ++seq;
+      due.set(id, { at: now + (ms ?? 0), fn });
+      return id;
+    },
+    clearTimeout: (id?: number): void => void due.delete(Number(id)),
+    /** How long the pending dial waits, in ms, or null when nothing is pending. */
+    nextIn: (): number | null => {
+      const all = [...due.values()];
+      if (all.length === 0) return null;
+      return Math.min(...all.map((t) => t.at)) - now;
+    },
+    /** How many dials are waiting: a background tab should have none. */
+    pending: (): number => due.size,
+    /** TIME PASSES: every timer due within `ms` runs, in the order it was due. */
+    tick(ms: number): void {
+      now += ms;
+      const ready = [...due.entries()]
+        .filter(([, t]) => t.at <= now)
+        .sort((a, b) => a[1].at - b[1].at);
+      for (const [id, t] of ready) {
+        due.delete(id);
+        t.fn();
+      }
+    },
+  };
+}
+
+/** WHAT THE PAGE IS HANDED, where a test has to vary it. */
+interface RunOpts {
+  /** The token loomd splices in — or `null` for a page served WITHOUT one, which is one of the two ways
+   *  this page can end up with no credential at all (the other is `.token` empty). */
+  token?: string | null;
+}
+
+/** RUN `page/app.js` against the fake DOM and hand back the socket it dialed, plus its elements. */
+async function runPage(address = "", opts: RunOpts = {}) {
   const els = new Map<string, El>();
   const byId = (id: string): El => {
     if (!els.has(id)) els.set(id, fakeEl("#" + id));
@@ -492,9 +564,14 @@ async function runPage(address = "") {
   // empty node and asserts nothing about the page.
   const body = fakeEl("body");
   els.set("body", body);
+  // THE TWO FACTS A REAL DOCUMENT GIVES THE PAGE and a fake DOM has to give it too: whether this tab is
+  // HIDDEN (a background tab gets no dial), and the event that says it stopped being one.
+  const docListeners: Record<string, () => void> = {};
   const document = {
     getElementById: byId,
     body,
+    hidden: false,
+    addEventListener: (name: string, fn: () => void) => void (docListeners[name] = fn),
     createElement: (tag: string) => fakeEl("<" + tag + ">"),
     createTextNode: (t: string) => {
       const n = fakeEl("#text");
@@ -504,26 +581,59 @@ async function runPage(address = "") {
   };
   let reloads = 0;
   const addr = fakeAddress(address, () => void reloads++);
-  // THE PAGE'S OWN LISTENERS: `popstate` is how it learns that the human moved, and nothing in a fake DOM
-  // would ever fire one, so the rig has to be able to.
+  // THE PAGE'S OWN LISTENERS: `popstate` is how it learns that the human moved, and `online` is the
+  // network coming back — nothing in a fake DOM would ever fire one, so the rig has to be able to.
   const listeners: Record<string, () => void> = {};
+  const clock = fakeClock();
   socket = null;
+  dialed = [];
+  const token = opts.token === undefined ? "page-token" : opts.token;
   const src = await Deno.readTextFile(LIB + "page/app.js");
-  new Function("document", "location", "history", "WebSocket", "globalThis", src)(
+  // `setTimeout`/`clearTimeout` ARE PARAMETERS, so the page's retry ladder runs on `clock` and no real timer
+  // is ever left pending behind a test (which is also what the op sanitiser would catch).
+  new Function(
+    "document",
+    "location",
+    "history",
+    "WebSocket",
+    "globalThis",
+    "setTimeout",
+    "clearTimeout",
+    src,
+  )(
     document,
     addr.location,
     addr.history,
     FakeSocket,
     {
-      loomApp: { token: "page-token" },
+      ...(token === null ? {} : { loomApp: { token } }),
       addEventListener: (name: string, fn: () => void) => void (listeners[name] = fn),
     },
+    clock.setTimeout,
+    clock.clearTimeout,
   );
-  const ws = socket as unknown as FakeSocket;
+  const sock = () => socket as FakeSocket;
   const head = () => els.get("head");
   return {
     els: byId,
-    ws,
+    // THE SOCKET THAT IS LIVE NOW. A channel that dropped and redialed is a NEW one, so this is read
+    // every time rather than captured — a stale handle would let a page that never redialed pass.
+    get ws(): FakeSocket {
+      return sock();
+    },
+    /** How many sockets the page has dialed: 0 is a page that said something and reached nobody. */
+    dialed: () => dialed.length,
+    /** The clock the page's retry runs on. */
+    clock,
+    /** The network comes back, as a browser says it: `online` on the window. */
+    online: () => void listeners.online?.(),
+    /** The person comes back to the tab: `visibilitychange` at the document, `hidden` false again. */
+    visible() {
+      document.hidden = false;
+      docListeners.visibilitychange?.();
+    },
+    /** The tab goes to the background — iOS suspends one there, so the page dials nothing. */
+    hide: () => void (document.hidden = true),
     reloads: () => reloads,
     /** Where the address is, and every write the page has made to it. */
     address: addr,
@@ -543,8 +653,8 @@ async function runPage(address = "") {
      * opens what the app remembers, because the action that selected it was never replayed to this page.
      */
     connect(over: Record<string, unknown> = {}) {
-      ws.onopen?.();
-      ws.onmessage?.({
+      sock().open();
+      sock().onmessage?.({
         data: JSON.stringify({
           action: "board",
           data: {
@@ -559,8 +669,8 @@ async function runPage(address = "") {
     },
     /** A board the rules could not read at all. */
     fail(reason: string) {
-      ws.onopen?.();
-      ws.onmessage?.({
+      sock().open();
+      sock().onmessage?.({
         data: JSON.stringify({
           action: "board",
           data: {
@@ -1234,6 +1344,149 @@ Deno.test("board page: a card's markdown is DRAWN, and the record's own text is 
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
+});
+
+// ── THE CHANNEL SAYS WHAT HAPPENED ────────────────────────────────────────────────────────────────────
+//
+// THE DEFECT THESE FOUR TESTS EXIST FOR, measured on a phone against a live loomd (2026-10-21): the page
+// drew its chrome — "Tasks", Refresh, Close, the search box — and under them NOTHING. No cards, no error,
+// no "connecting". A wrong or missing `window.loomApp.token`, a loomd that never spliced one in and a
+// worker that is not registered all arrive at that one picture, which is indistinguishable from a board
+// with nothing on it. A socket may fail; the page may not be SILENT about it. So what is pinned here is
+// that each state is SAID, in words, where a person is looking — and that a closed socket is redialled by
+// the page itself without costing the human the cards they can already read.
+
+Deno.test("board page: a page served WITHOUT a token says so, and dials nothing at all", async () => {
+  // BOTH SHAPES OF "NO TOKEN": loomd never spliced `window.loomApp` in at all, and a spliced one whose
+  // `token` is empty. Both are `pageToken === ""`, and both used to produce the same silence — a dial whose
+  // upgrade loomd refuses before it happens, and an empty list under a page that looked fine.
+  for (const token of [null, ""]) {
+    const p = await runPage("", { token });
+    const what = JSON.stringify(token);
+    assertEquals(p.dialed(), 0, what + ": no socket is opened without a credential to present");
+    const channel = p.els("channel");
+    assertEquals(channel.hidden, false, what + ": the line is ON the page, not in a console");
+    assertStringIncludes(channel.text(), "served without a token", what);
+    assertEquals(channel.classList.contains("bad"), true, what + ": and it is drawn as a fault");
+    // AND WHERE THE CARDS WOULD BE, because that is where the person looked and found nothing.
+    assertStringIncludes(p.els("list").text(), "served without a token", what);
+    assertEquals(
+      p.els("list").text().includes("this board is empty"),
+      false,
+      what + ": an empty board is a DIFFERENT claim, and this page has not read one",
+    );
+    // A VERB PRESSED ON A CHANNEL THAT IS NOT OPEN IS SAID, not thrown into nobody's console.
+    p.els("refresh").fire("click");
+    assertStringIncludes(p.els("note").text(), "nothing was sent", what);
+  }
+});
+
+Deno.test("board page: connecting, open, then CLOSED — said in both places, redialled, cards kept", async () => {
+  const p = await runPage();
+  // BEFORE IT OPENS the page knows it is dialing and says so — the state the phone never showed.
+  assertEquals(p.els("channel").hidden, false);
+  assertStringIncludes(p.els("channel").text(), "connecting to loomd");
+  assertStringIncludes(p.els("list").text(), "connecting to loomd");
+  assertEquals(
+    p.els("list").text().includes("this board is empty"),
+    false,
+    "nothing has been read yet, so nothing may be claimed about the board",
+  );
+
+  p.connect();
+  // OPEN: the channel line has NOTHING to say and `#note` says what was read. That silence is the healthy
+  // case's signature, and it is what the empty board below is told apart BY.
+  assertEquals(p.els("channel").hidden, true, "an open channel says nothing about itself");
+  assertEquals(p.els("channel").text(), "");
+  assertEquals(p.rows().length, BOARD.length);
+
+  // AND IT GOES AWAY: a `1006`, which is what every browser reports for a dropped socket.
+  p.ws.close();
+  assertEquals(p.els("channel").hidden, false);
+  assertStringIncludes(p.els("channel").text(), "the channel to loomd closed");
+  assertStringIncludes(p.els("channel").text(), "the connection dropped");
+  assertStringIncludes(p.els("channel").text(), "retrying in 1s");
+  assertEquals(p.els("body").classList.contains("dead"), true);
+  // THE CARDS ARE NOT BLANKED: a reconnect may not cost the human the board they were reading.
+  assertEquals(p.rows().length, BOARD.length, "the last read stays on screen");
+  assertEquals(
+    p.els("list").text().includes("could not be read"),
+    false,
+    "and the list is not a failure's, because there is a board on it",
+  );
+
+  // AND IT DIALS AGAIN BY ITSELF, ON A LADDER THAT DOUBLES UP TO A CEILING — never hammering loomd.
+  const URL = "ws://127.0.0.1:9/a/w1/app/board/ws?cred=page-token";
+  for (const wait of [1000, 2000, 4000, 8000, 15000, 15000]) {
+    assertEquals(p.clock.nextIn(), wait, "the next dial waits " + wait + "ms");
+    const before = p.dialed();
+    p.clock.tick(wait);
+    assertEquals(p.dialed(), before + 1, "the timer dialed");
+    assertEquals(p.ws.url, URL, "on the same channel, with the same credential");
+    assertStringIncludes(p.els("channel").text(), "reconnecting to loomd", "and the page says so");
+    p.ws.close();
+  }
+
+  // A DIAL THAT SUCCEEDS PUTS THE LADDER BACK, and asks for the board again at once: a reconnect re-reads
+  // rather than leaving the human with whatever was on screen when the socket went.
+  p.ws.open();
+  assertEquals(p.els("channel").hidden, true, "open again, and silent about it");
+  assertEquals(p.ws.sent.map((s) => s.event), ["ready"], "and `ready` goes down the new socket");
+  p.ws.close();
+  assertEquals(p.clock.nextIn(), 1000, "the next drop starts the ladder at a second again");
+});
+
+Deno.test("board page: an EMPTY board and a page that never connected do not say the same thing", async () => {
+  const empty = await runPage();
+  empty.connect({ records: [] });
+  assertEquals(empty.els("channel").hidden, true, "an open channel claims nothing about the board");
+  assertStringIncludes(empty.els("list").text(), "this board is empty");
+  assertStringIncludes(empty.els("count").text(), "0 tasks");
+  assertStringIncludes(empty.els("note").text(), "read 2026-10-05 03:00");
+
+  // THE OTHER PAGE, read at the same place in its life: a socket that never opened. Its list must not say
+  // what the empty board's says, and the two pages must not be able to be mistaken for each other.
+  const off = await runPage();
+  off.ws.close();
+  assertStringIncludes(off.els("list").text(), "the board could not be read");
+  assertEquals(off.els("list").text().includes("this board is empty"), false);
+  assertEquals(off.els("channel").hidden, false, "and the header says why, above the list");
+  assert(
+    empty.els("list").text() !== off.els("list").text(),
+    "the two pages cannot say the same words",
+  );
+});
+
+Deno.test("board page: the network back, or the person back at the tab, dials AT ONCE with a fresh ladder", async () => {
+  const p = await runPage();
+  p.connect();
+  p.ws.close();
+  p.clock.tick(1000); // the first retry, a second later
+  p.ws.close(); // and it drops again: the wait has grown
+  assertEquals(p.clock.nextIn(), 2000);
+
+  // THE NETWORK COMES BACK — a NEW reason to try, so the waiting timer is dropped and the dial is NOW.
+  const before = p.dialed();
+  p.online();
+  assertEquals(p.dialed(), before + 1, "the dial happened on the event, not on the old timer");
+  assertEquals(p.clock.pending(), 0, "and the timer that was waiting waited no longer");
+  assertStringIncludes(p.els("channel").text(), "reconnecting to loomd");
+  p.ws.close();
+  assertEquals(p.clock.nextIn(), 1000, "a new reason to try starts the ladder over");
+
+  // AND A TAB NOBODY IS LOOKING AT GETS NO DIAL AT ALL: iOS suspends one mid-dial, so the drop is
+  // REMEMBERED rather than hammered — which is the phone case this page came from.
+  p.ws.open();
+  p.hide();
+  p.ws.close();
+  assertEquals(p.clock.pending(), 0, "a background tab dials nothing");
+  assertEquals(p.els("channel").hidden, false, "but it does not go quiet about it");
+  assertStringIncludes(p.els("channel").text(), "the moment this tab is looked at again");
+  const hiddenAt = p.dialed();
+  p.visible();
+  assertEquals(p.dialed(), hiddenAt + 1, "coming back to the tab dials at once");
+  assertEquals(p.clock.pending(), 0, "and nothing is left waiting behind it");
+  assertStringIncludes(p.els("channel").text(), "reconnecting to loomd");
 });
 
 // ── A DATA CHANGE IS NOT A CODE CHANGE ────────────────────────────────────────────────────────────────
