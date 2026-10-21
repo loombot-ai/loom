@@ -110,7 +110,11 @@ Deno.test("every match, in PATH order then LINE order — no file ranking, no re
   assertEquals(r.files[0].hits!.map((h) => h.line), [1, 2, 3, 4]);
   assertEquals(r.files[1].hits!.map((h) => h.line), [1, 2, 3]);
   assertEquals(r.files.reduce((n, f) => n + f.hits.length, 0), 7);
-  assertEquals(r.truncated, false, "a search has no cap of its own, so nothing was left out");
+  assertEquals(
+    r.truncated,
+    false,
+    "nothing was left out: under `DEFAULTS.rows`, so the cap did not fire",
+  );
   // The per-file marker the ranking carried is gone WITH the ranking: a file is a path and its hits.
   assertEquals(
     Object.keys(r.files[0]).sort(),
@@ -412,7 +416,9 @@ Deno.test("time budget: the walk and the match STREAM, so a stopped search retur
   }
   let t = 0;
   const ticking = makeSearch(() => t++, () => d);
-  const r = await inDir(d, () => ticking("needle", { budgetMs: 40 }));
+  // `limit` is raised out of the way: the default row cap is 100 now, and this test is about the TIME
+  // budget. Without this, `files.length < 300` would pass because the CAP fired, not the budget.
+  const r = await inDir(d, () => ticking("needle", { budgetMs: 40, limit: 1000 }));
   assert(r.stopped, "the budget must run out");
   assertStringIncludes(r.stopped!, "what was found so far is here");
   assert(r.files.length > 0, "a stopped search returns what it found so far: " + r.stopped);
@@ -421,8 +427,8 @@ Deno.test("time budget: the walk and the match STREAM, so a stopped search retur
   // Real time too: an already-passed budget stops, and says so.
   const now = await inDir(d, (search) => search("needle", { budgetMs: -1 }));
   assert(now.stopped?.startsWith("time budget"));
-  // And a generous budget finds everything, with no `stopped`.
-  const full = await inDir(d, (search) => search("needle"));
+  // And a generous budget finds everything, with no `stopped` - and a `limit` out of the way.
+  const full = await inDir(d, (search) => search("needle", { limit: 1000 }));
   assertEquals(full.files.length, 300);
   assertEquals(full.stopped, undefined);
   assertEquals(full.truncated, false, "a search that finished says so the same way");
@@ -663,7 +669,7 @@ Deno.test("search: a retired entry under `_removed/` is neither an entry nor a h
 // LISTING keeps one — a listing of a huge tree cannot be unbounded — and this is the guard that the cap can
 // never be silent: `truncated` says when it cut. MUTANT: drop `res.truncated` from the listing branch and
 // this is red.
-Deno.test("listing: a cap still says it cut — and a SEARCH has none", async () => {
+Deno.test("the same `limit` caps BOTH modes, and both say when they cut", async () => {
   const d = await libTree();
   const all = await inDir(d, (search) => search({}));
   assertEquals(all.files.length, 6, "six files, and nothing was left out");
@@ -675,6 +681,11 @@ Deno.test("listing: a cap still says it cut — and a SEARCH has none", async ()
     true,
     "a cap nobody was told about is the failure this exists to prevent",
   );
+  // ONE RULE FOR BOTH MODES: the same `limit` caps a SEARCH too, and says so the same way. MUTANT: take the
+  // cap off the search half (or stop setting `truncated` there) and the two assertions below are red.
+  const cutSearch = await inDir(d, (search) => search("a", { limit: 2 }));
+  assertEquals(cutSearch.files.length, 2, "a search is capped by the same `limit` as a listing");
+  assertEquals(cutSearch.truncated, true, "and a search says when it cut, exactly like a listing");
 });
 
 // The whole point of the change: one row shape, so no caller branches on "which kind of row is this". A code

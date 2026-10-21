@@ -23,21 +23,24 @@
 // same list, so a hit block is exactly what `read` prints for those lines.
 //
 // THE RESULT CARRIES ONLY WHAT CANNOT BE COMPUTED FROM `files`: `truncated` (something was left out — the
-// listing's cap, or the time budget), `stopped` (the time budget ran out, and what it had searched when it
-// did), `hint` (a string that looks like grep syntax matched nothing as the literal it is) and `missing`
-// (`in` paths that do not exist). The counts `total`/`shown` are GONE: with no count cap they are arithmetic
-// over the array — and with no count cap, a caller reads EVERY match.
+// row cap, or the time budget), `stopped` (the time budget ran out, and what it had searched when it did),
+// `hint` (a string that looks like grep syntax matched nothing as the literal it is) and `missing` (`in`
+// paths that do not exist). The counts `total`/`shown` are GONE: with a cap they would be arithmetic over
+// the array, and a caller can do that sum itself.
 //
 // WHY THE ROWS ARE A FIELD AND NOT THE RETURN VALUE ITSELF. The agreed shape is a bare array, and a bare JS
 // array cannot say a cap happened: `encode` (loom/repl/js/value.ts) stringifies a top-level array ELEMENT BY
 // ELEMENT, so a non-index property (`rows.truncated = true`) is dropped in SILENCE — the very omission
 // `truncated` and `stopped` exist to prevent. So the array is ONE field and the flags sit beside it.
 //
-// WHAT WENT WITH THE COUNTS: the hit-line cap and the ranked-entries cap — the caller is a program and can
-// cut its own result, so a cap that exists to fit a terminal is a category error here — and `limit`'s old
-// three meanings. What STAYS: the TIME bound (`budgetMs`/`stopped`), because it cannot be computed from the
-// result and it says when it happened, and the LISTING's cap, because a listing of a huge tree cannot be
-// unbounded. `truncated` says when either one cut.
+// ONE RULE FOR BOTH MODES, which is why `limit` is simple again: it is the most ROWS returned and it
+// defaults to `DEFAULTS.rows`, whether the call is a search or a listing. The rows are already in the order
+// the caller would have seen them — scored rows first, then path order — so a cut cannot hide the best of
+// them, and `truncated` says when it cut. The hit-line cap, the ranked-entries cap and `limit`'s old three
+// meanings are GONE: the caller is a program and can cut its own result.
+//
+// WHAT ELSE STAYS: the TIME bound (`budgetMs`/`stopped`), because it cannot be computed from the result and
+// it says when it happened.
 //
 // ONE ranking still stays, of library ENTRIES (`rankEntries` below), because the prompt's first instruction
 // leans on it — ranked on the query KIND the line half read the same query with: a literal string matches
@@ -74,8 +77,7 @@ interface SearchOpts {
   in?: string | string[];
   files?: string;
   /**
-   * The most ROWS returned. A search has NO cap of its own — every match comes back, and a caller cuts what
-   * it wants — and a listing is capped (default 50), because a listing of a huge tree cannot be unbounded.
+   * The most ROWS returned, for a search and a listing alike (default `DEFAULTS.rows`), because a result cannot be unbounded.
    */
   limit?: number;
   /** Lines either side of each hit, brought back as further hit entries (default 0: the hit lines alone). */
@@ -115,7 +117,7 @@ export interface Lib {
 interface SearchResult {
   /** THE rows: one array, one shape, one order — see the contract at the top of this file. */
   files: Row[];
-  /** Something was left out (the listing's cap, or the time budget). Never a silent omission. */
+  /** Something was left out (the row cap, or the time budget). Never a silent omission. */
   truncated: boolean;
   stopped?: string;
   /** Set when a string query that looks like grep/regex syntax matched nothing as the literal it is. */
@@ -127,7 +129,7 @@ interface SearchResult {
 const OPTS = ["in", "files", "depth", "limit", "context", "budgetMs"];
 const SIZE_CAP = 1_000_000; // bytes; bigger files are skipped (generated, data, bundles)
 const LINE_CAP = 160; // chars of one hit line
-export const DEFAULTS = { listFiles: 50, budgetMs: 10_000 };
+export const DEFAULTS = { rows: 100, budgetMs: 10_000 };
 
 // ── tokens (library ranking and word queries) ─────────────────────────────────
 const STOP = new Set(
@@ -594,10 +596,10 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
     // ONE number, not a second shape, and ONE meaning: the most ROWS returned. It used to take
     // `{ files, hits, entries }` — a caller had to know WHICH dimension they were capping before they could
     // cap it — and its default capped the hits of EVERY search at 200, which is a terminal's problem and not a
-    // program's. A search now has no cap of its own; a listing has one, because it cannot be unbounded.
+    // program's. One rule for both modes: the most ROWS, default DEFAULTS.rows, and truncated says when it cut.
     if (opts.limit !== undefined && (!Number.isInteger(opts.limit) || opts.limit < 0)) {
       throw new Error(
-        "search: limit is a whole number of rows (0 = none returned) — the most rows returned, or the most files when listing",
+        "search: limit is a whole number of rows (0 = none returned) — the most rows returned, for a search and a listing alike",
       );
     }
     if (opts.context !== undefined && (!Number.isInteger(opts.context) || opts.context < 0)) {
@@ -680,11 +682,9 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
       // the browse view readLib used to append: `search({ in: <entry folder>, depth: 1 })`.
       const all = new Set<string>();
       for (const r of roots) await walk(r, keep, over, stop, (p) => void all.add(p), maxDepth);
-      // THE LISTING IS THE ONE PLACE A COUNT CAP STAYS — a listing of a huge tree cannot be unbounded — and
-      // `truncated` says when it cut, because a cap nobody is told about is the one failure this verb must
-      // not have. A SEARCH has no such cap: every match comes back, and the caller cuts for itself.
+      // THE ROW CAP APPLIES TO BOTH MODES — a result cannot be unbounded — and `truncated` says when it cut, because a cap nobody is told about is the one failure this verb must not have. A search stops at the first `DEFAULTS.rows` rows in the order it would have returned them (scored rows first, then path order), so the cut cannot hide the best of them.
       // The order is the path a CALLER sees, and the cap goes on BEFORE anything is read.
-      const cap = opts.limit ?? DEFAULTS.listFiles;
+      const cap = opts.limit ?? DEFAULTS.rows;
       const listed = [...all].sort((a, b) => byPath(shownPath(a, dir), shownPath(b, dir)));
       const shown = listed.slice(0, cap);
       res.truncated = cap < listed.length;
@@ -809,10 +809,13 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
         }
         return byPath(a.path, b.path);
       });
-      // `limit`, when the caller gives one, is the most rows THEY want — it cuts nothing unless they asked for
-      // it, and `truncated` reports it like any other cut. A search has no cap of its own.
-      if (opts.limit !== undefined && opts.limit < rows.length) {
-        rows = rows.slice(0, opts.limit);
+      // A SEARCH IS CAPPED LIKE A LISTING — ONE RULE FOR BOTH MODES: the most rows returned, default
+      // `DEFAULTS.rows`, and `truncated` says when it cut. The rows are already in the order the caller
+      // would have seen them (scored first, then path order), so a cut cannot hide the best of them,
+      // and a caller who needs every row raises `limit` and asks again.
+      const cap = opts.limit ?? DEFAULTS.rows;
+      if (cap < rows.length) {
+        rows = rows.slice(0, cap);
         res.truncated = true;
       }
       res.files = rows;
