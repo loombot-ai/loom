@@ -166,7 +166,7 @@ export const LOOM_FACTS: Record<string, string> = {
   libraries:
     "your library roots, the ones your prompt lists — pass it as search's in: search(words, { in: loom.libraries }) (a frozen array); WRITABLE — these roots, your workdir and loom.tmpdir are the only writable places",
   workdir:
-    "your workdir, absolute — what relative paths resolve against; WRITABLE — everything but your workdir, loom.libraries and loom.tmpdir is read-only",
+    "your workdir, absolute — what relative paths resolve against; WRITABLE — these roots, your workdir and loom.tmpdir are the only writable places",
   tmpdir:
     "this run's scratch directory, absolute, inside the run's own folder — WRITABLE, swept with the run, a DIFFERENT directory after a session restart, and the only place outside the workdir that read() reads a file back from",
   processes:
@@ -342,7 +342,7 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
     z.object({
       subject: z.unknown().describe("the verb, namespace or tool to describe"),
     }).describe(
-      "What something takes and what it does — a verb (`help(read)`), a root (`help(workers)`, " +
+      "What something takes and what it does — a verb (`help(read)`), a NAMESPACE (`help(workers)`, " +
         "`help(tools)`), one worker or tool (`help(workers.slack)`, `help(workers.slack.get_messages)`), " +
         "a verb that adds one (`help(startWorker)`), or `help(loom)`, the facts about this run. Returns " +
         "a string, so `return help(read)` is how you see it.",
