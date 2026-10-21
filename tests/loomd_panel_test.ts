@@ -3313,3 +3313,16 @@ Deno.test("panel: a model the server refuses is shown in the resolver own words,
     );
   });
 });
+
+Deno.test("panel: the mark that says which page you are on is MOVED, not added", async () => {
+  // MEASURED 2026-10-21 over the relay: press a sidebar link, then close settings, and the sidebar showed
+  // TWO current entries - the one just pressed and the one whose page had been navigated away from. On a
+  // plain navigation the arriving document clears it; over the relay this panel lives in a frame, and a
+  // navigation inside that frame does not replace the sidebar, so a mark that was only ever ADDED stayed.
+  const src = await Deno.readTextFile(new URL("../client/panel.js", import.meta.url));
+  assertStringIncludes(
+    src,
+    'for (const other of document.querySelectorAll("#panel .open.current"))',
+  );
+  assertStringIncludes(src, 'other.classList.remove("current")');
+});

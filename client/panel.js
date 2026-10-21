@@ -3426,7 +3426,17 @@ function closesDrawer(root) {
         // dim style the sidebar already gives the page you are on (`#panel .open.current`), so the press
         // looks like a press and the page that arrives looks like where you are. Nothing is disabled: a press
         // that does not navigate must still be fixable by pressing again.
-        if (n.classList) n.classList.add("current");
+        // AND IT IS THE ONLY ENTRY THAT LOOKS CURRENT: the mark is a statement about one page, so adding it
+        // here must take it off whatever carried it before. On a plain navigation the new document would do
+        // that by arriving; over the relay this panel lives in a frame and a navigation inside it does not
+        // replace the sidebar, so a mark that was only ever ADDED stayed on the old entry and the sidebar
+        // showed two current pages - the one just pressed and the one whose close had just navigated away.
+        if (n.classList) {
+          for (const other of document.querySelectorAll("#panel .open.current")) {
+            if (other !== n) other.classList.remove("current");
+          }
+          n.classList.add("current");
+        }
         setDrawer(false);
         return;
       }
