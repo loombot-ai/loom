@@ -1741,9 +1741,11 @@ Deno.test("delete: the tabs on it are closed AT the delete, not after its agent 
 
 Deno.test("a send to a session that cannot be opened comes BACK to the tab, never dropped in silence", async () => {
   // The socket's message handler re-opens the session per message, and its catch-all swallowed any throw
-  // as "a malformed frame". The page clears the composer when it sends, so the words were simply gone.
-  // Reached here by a delete whose close is still running (the id is out of the registry, the socket not
-  // yet closed); any failing open is the same path.
+  // as "a malformed frame", so the words were simply gone. Reached here by a delete whose close is still
+  // running (the id is out of the registry, the socket not yet closed); any failing open is the same path.
+  // Since 2026-10-21 this frame is also what the page needs to HAVE the words: it holds its composer until
+  // `sent` arrives, and a `refused` is the answer that leaves them there (client/conversation.js).
+
   const fx = await idFixture();
   const { reg, release } = gatedRegistry(fx);
   const s = await serverOver(reg, fx.home);

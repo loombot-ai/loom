@@ -564,8 +564,15 @@ Deno.test("web: a pasted image is a chip with a thumbnail, rides the send, and s
     text: "look at this",
     uploads: ["up1.png"],
   });
-  assertEquals(q.nodes.chips.children.length, 0, "sent: the chip leaves the composer");
+  // THE CHIP LEAVES ON THE MACHINE'S WORD, NOT ON THE SOCKET'S (2026-10-21): until the server says it has
+  // taken the message, the chip is still the person's — a refusal would otherwise find the pictures gone with
+  // the words. `sent` echoes the request back, and that echo is the correlation.
+  assertEquals(q.nodes.chips.children.length, 1, "unconfirmed: the chip is still in the composer");
+  assert(store.get("loom.chips.w") !== undefined, "and still in the draft");
+  q.deliver({ type: "sent", text: "look at this", uploads: ["up1.png"] });
+  assertEquals(q.nodes.chips.children.length, 0, "taken: the chip leaves the composer");
   assertEquals(store.get("loom.chips.w"), undefined, "and the draft");
+  assertEquals(store.get("loom.draft.w"), undefined, "with the words it carried");
 });
 
 /**
@@ -613,9 +620,11 @@ Deno.test("web: a refused paste, the paste past the image cap and a refused send
 
   p.nodes.in.value = "three of them";
   press(p.nodes, "Enter");
-  assertEquals(p.nodes.chips.children.length, 0);
-  // The server refuses (say the run ended under the uploads): nothing was sent, so it comes BACK.
+  // NOTHING HAS LEFT THE COMPOSER YET: a send is unconfirmed until the server answers it (2026-10-21).
+  assertEquals(p.nodes.chips.children.length, 3);
   const ids = JSON.parse(p.sent.at(-1)!).uploads;
+  // The server refuses (say the run ended under the uploads): nothing reached the agent, so the words and the
+  // chips stay exactly where they are and the reason is said beside them.
   p.deliver({
     type: "refused",
     error: "a pasted file is gone — paste it again",
@@ -623,7 +632,7 @@ Deno.test("web: a refused paste, the paste past the image cap and a refused send
     uploads: ids,
   });
   assertEquals(p.nodes.in.value, "three of them");
-  assertEquals(p.nodes.chips.children.length, 3, "the chips are back");
+  assertEquals(p.nodes.chips.children.length, 3, "the chips never left");
   assertStringIncludes(p.nodes.composermsg.textContent, "is gone");
 });
 
@@ -631,12 +640,28 @@ Deno.test("web: a refused send WITHOUT attachments brings back its words and no 
   // A send that cannot reach the agent now comes back as `refused` whatever stopped it (routes.ts), not
   // only for pasted files. The page restored chips from `lastSent`, which only a send WITH chips set - so
   // a refused text-only send brought back the pictures of an earlier message that had already gone.
+  //
+  // AND THE REFUSED ONE HAS TO BE THE SECOND MESSAGE TO BE SENT AT ALL, since 2026-10-21: the composer keeps
+  // an unconfirmed message, so a second Enter while the first is in flight is refused here (send()'s
+  // `sending` guard, asserted in the composer test below). So the first message is CONFIRMED first — the
+  // machine taking it is what clears the chip it carried — and the words-only message after it is the one
+  // that comes back.
   const p = runPage({ here: "w", upload: () => undefined as unknown as Record<string, unknown> });
   p.deliver({ type: "state", items: [], queued: [], maxImages: 4 });
   pasteFiles(p.nodes, ["a.png"]);
   await settled();
   p.nodes.in.value = "with a picture";
   press(p.nodes, "Enter");
+  p.deliver({
+    type: "sent",
+    text: "with a picture",
+    uploads: [JSON.parse(p.sent.at(-1)!).uploads[0]],
+  });
+  assertEquals(
+    p.nodes.chips.children.length,
+    0,
+    "the picture went with the message that was taken",
+  );
   p.nodes.in.value = "words only";
   press(p.nodes, "Enter");
   p.deliver({ type: "refused", error: "no such workspace: w", text: "words only", uploads: [] });
@@ -647,6 +672,99 @@ Deno.test("web: a refused send WITHOUT attachments brings back its words and no 
     "the earlier message's picture is not re-attached",
   );
   assertStringIncludes(p.nodes.composermsg.textContent, "no such workspace");
+});
+
+/**
+ * **THE BOX CLEARS WHEN THE MACHINE HAS TAKEN THE MESSAGE, NOT WHEN THE SOCKET HAS IT** (2026-10-21; the
+ * report: "the input box should clear only after the send SUCCEEDS"). `wsSend` returning means the bytes
+ * reached the socket and nothing more — the server can still refuse the message — so the words stay until
+ * `sent` comes back carrying them, and `refused` leaves them where they are with the reason beside them.
+ *
+ * A SECOND ENTER IS REFUSED HERE, WITH A SENTENCE, and that is asserted below: the confirmation is matched
+ * to its request by the message ECHOED back (the mechanism `refused` already used, and no second one), so two
+ * copies of the same words in flight would be indistinguishable — the first answer would clear a box that
+ * still holds the second message, which is exactly the loss this change is about. Refusing locally costs
+ * nothing real: nothing is cleared until the ack, so the words are still there and the wait is one round trip.
+ *
+ * MUTANTS, each measured failing here: `inp.value = ""` back in send() (the box empties before the ack); the
+ * `sending` guard dropped from send() (the second press puts a second frame on the wire); `sending = null`
+ * dropped from the refused branch (the composer is refused for ever after one refusal).
+ */
+Deno.test("web: the composer clears on the machine's own word, and a second Enter is refused here", () => {
+  const p = runPage({ here: "w" });
+  p.deliver({ type: "state", items: [], queued: [], maxImages: 4 });
+  const sends = () => p.sent.map((s) => JSON.parse(s)).filter((f) => f.type === "send");
+  p.nodes.in.value = "the words";
+  p.nodes.in.oninput!();
+  press(p.nodes, "Enter");
+  assertEquals(sends(), [{ type: "send", text: "the words" }]);
+  assertEquals(p.nodes.in.value, "the words", "the box KEEPS them until the machine answers");
+  assertEquals(p.store.get("loom.draft.w"), "the words", "and the draft still holds them");
+
+  // A CONFIRMATION THAT IS NOT THIS MESSAGE'S touches nothing: the echo IS the correlation, so a frame
+  // naming some other words is one this page knows nothing about.
+  p.deliver({ type: "sent", text: "some other message", uploads: [] });
+  assertEquals(p.nodes.in.value, "the words", "an echo that matches nothing is ignored");
+  assertEquals(sends().length, 1);
+
+  // THE SECOND ENTER: said, not sent.
+  press(p.nodes, "Enter");
+  assertEquals(sends().length, 1, "nothing else reached the socket");
+  assertEquals(p.nodes.in.value, "the words", "and the words are where they were");
+  assertStringIncludes(p.nodes.composermsg.textContent, "still on its way");
+
+  // THE MACHINE TAKES IT: the composer empties and the draft goes with it — everything a send used to do on
+  // the socket's word alone.
+  p.deliver({ type: "sent", text: "the words", uploads: [] });
+  assertEquals(p.nodes.in.value, "", "the box clears on the confirmation");
+  assertEquals(p.store.get("loom.draft.w"), undefined, "and nothing is left as a draft");
+  assertEquals(p.nodes.composermsg.hidden, true, "the wait sentence goes too");
+
+  // A REFUSAL KEEPS THE WORDS, says why, and hands the composer back for the next one.
+  p.nodes.in.value = "refused words";
+  press(p.nodes, "Enter");
+  p.deliver({ type: "refused", error: "no such workspace: w", text: "refused words", uploads: [] });
+  assertEquals(p.nodes.in.value, "refused words", "a refused message keeps its words");
+  assertStringIncludes(p.nodes.composermsg.textContent, "no such workspace");
+  p.nodes.in.value = "next try";
+  press(p.nodes, "Enter");
+  assertEquals(
+    sends().at(-1),
+    { type: "send", text: "next try" },
+    "the composer takes the next one",
+  );
+});
+
+/**
+ * THE WAIT HAS TO END SOMEWHERE, and a socket's death is the only thing that can end it with no answer
+ * (client/conversation.js `onClose`). A frame that HAD left this page can never be answered, so the composer
+ * takes the next message again — the words are still in the box, which is what makes keeping them safe. A
+ * frame still in the page's QUEUE is a different thing: `onOpen` flushes it, its `sent` comes back then, so
+ * the page keeps waiting and a second Enter is still refused here.
+ */
+Deno.test("web: a socket that dies frees a message whose frame had gone, not one still queued", async () => {
+  const timers: (() => void)[] = [];
+  const p = runPage({ here: "w", timers });
+  p.deliver({ type: "state", items: [], queued: [], maxImages: 4 });
+  const sends = () => p.sent.map((s) => JSON.parse(s)).filter((f) => f.type === "send");
+  p.nodes.in.value = "gone with the socket";
+  press(p.nodes, "Enter");
+  assertEquals(sends().length, 1, "it left on the open socket");
+  p.closeSocket();
+  await settled();
+  press(p.nodes, "Enter");
+  assertEquals(
+    sends().length,
+    1,
+    "the next press is QUEUED: the page stopped waiting for the first",
+  );
+  assertEquals(p.nodes.in.value, "gone with the socket", "and the words never left the box");
+  // The queue flushes on the next open, and the message it carries is waiting for its answer again — so a
+  // further press is refused here rather than piling a third copy into the queue.
+  p.openSocket();
+  assertEquals(sends().length, 2, "the queue flushed on the open");
+  press(p.nodes, "Enter");
+  assertEquals(sends().length, 2, "still one message in flight, so nothing else goes out");
 });
 
 /**

@@ -2335,10 +2335,12 @@ export function serveRegistry(
           }
           const isSend = msg.type === "send" && typeof msg.text === "string";
           const ids = isSend && Array.isArray(msg.uploads) ? msg.uploads : [];
-          // A SEND THAT DID NOT REACH THE AGENT GOES BACK TO THE TAB, whatever stopped it. The page has already
-          // cleared its composer, so a throw swallowed below (the catch-all is for malformed frames) lost the
-          // words with no sign: measured, a send while a forget was still closing the agent (the id already out
-          // of the registry, the socket not yet closed) vanished. `refused` puts them back beside the reason.
+          // A SEND THAT DID NOT REACH THE AGENT GOES BACK TO THE TAB, whatever stopped it. A throw swallowed
+          // below (the catch-all is for malformed frames) would otherwise lose the words with no sign:
+          // measured, a send while a forget was still closing the agent (the id already out of the registry,
+          // the socket not yet closed) vanished. `refused` carries the message back beside the reason -- and
+          // since 2026-10-21 the page does NOT clear its composer at the send, so those are the words it is
+          // still holding (client/conversation.js, `sending`).
           const refuse = (e: unknown) =>
             socket.send(JSON.stringify({
               type: "refused",
@@ -2369,6 +2371,13 @@ export function serveRegistry(
               refuse(e);
               return;
             }
+            // **THE MESSAGE REACHED THE AGENT, AND THIS IS THE ONLY FRAME THAT SAYS SO** (2026-10-21). The
+            // page used to empty its composer when `wsSend` returned, which means only that the bytes reached
+            // the socket -- and every `refuse` above happens AFTER that, so the words of a refused message
+            // were already gone from the box. It holds the message now and clears it here. Correlated exactly
+            // as `refused` is, by echoing the request's own `text` and `uploads` back: one scheme, and no id
+            // for the page to mint.
+            socket.send(JSON.stringify({ type: "sent", text: msg.text, uploads: ids }));
             push();
           } else if (msg.type === "interrupt") {
             session.interrupt();

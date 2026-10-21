@@ -834,9 +834,38 @@ function onFrame(ev) {
     refreshTabs();
     return;
   }
-  // A SEND THE SERVER REFUSED (a file past the cap, one gone with its run): nothing reached the agent, so
-  // the message comes back into the composer -- words and chips -- beside the reason.
+  // **THE MACHINE HAS TAKEN THE MESSAGE, AND THIS IS THE FRAME THAT EMPTIES THE COMPOSER** (2026-10-21).
+  // The box used to be cleared when `wsSend` returned, which says only that the bytes reached the socket --
+  // measured, every refusal below happened after the words were already gone. The server answers a send it
+  // ACCEPTED with this one, and it is correlated exactly as `refused` below is: it echoes the request's own
+  // `text` and `uploads` back. Only one message is ever in flight (`sending`), so an echo that matches
+  // nothing is not this page's message -- a frame from before a reload, say -- and is ignored rather than
+  // clearing a box it knows nothing about.
+  if (msg.type === "sent") {
+    if (!sending || msg.text !== sending.text) return;
+    // THE MESSAGE LEAVES, AN EDIT AFTERWARDS DOES NOT: the words stay in the box while this is in flight, so
+    // the person may well have typed over them, and that typing is not this message's to erase.
+    if (inp.value.trim() === sending.text) inp.value = "";
+    // AND ONLY THE CHIPS THAT WENT, on the same ground: one pasted while the message was in flight is not
+    // part of it.
+    chips = chips.filter(function (c) {
+      return sending.uploads.indexOf(c.id) < 0;
+    });
+    sending = null;
+    saveChips();
+    drawChips();
+    say("");
+    // The stored copy goes NOW, because the message has gone: otherwise the next load of this session would
+    // restore a message already on its way to the agent.
+    saveDraft();
+    autoGrow();
+    return;
+  }
+  // A SEND THE SERVER REFUSED (a file past the cap, one gone with its run): nothing reached the agent, so the
+  // words and the chips stay exactly where they are and the reason is said beside them. Nothing is in flight
+  // any more either way, so the composer takes the next message.
   if (msg.type === "refused") {
+    sending = null;
     if (!inp.value.trim()) inp.value = msg.text || "";
     if (!chips.length && lastSent) chips = lastSent.chips;
     saveDraft();
@@ -1130,6 +1159,14 @@ function onClose(e) {
   // STOP TOO. It is enabled by the last frame's busy, and a dead socket leaves that frame standing: the
   // menu offered to stop a turn in a session that may no longer exist. Re-enabled by the next frame.
   setTurnBusy(false);
+  // **A SOCKET THAT DIES TAKES THE ANSWER WITH IT, AND ONLY ONE WAY OF DYING IS RECOVERABLE.** A message
+  // still in `pending` was never handed to any socket: `onOpen` flushes the queue, so it goes out on the next
+  // connection and its `sent` comes back then -- the page keeps waiting for it. One that HAD left this page
+  // can never be answered on the socket that died, so the page stops waiting, and the words stay in the
+  // composer (which is why they are kept) for the next Enter to send again. A message that did arrive may
+  // then be both in the transcript and sent a second time: a duplicate a person can see is the better half
+  // of that pair, because the other half is a message nobody can get back.
+  if (sending && pending.indexOf(sending.wire) < 0) sending = null;
   if (e && e.code === 4404) return deleted();
   status.textContent = "connecting…";
   platform.send(new URL(ws.url).pathname, { cache: "no-store" }).then(
@@ -1155,6 +1192,10 @@ function wsSend(obj) {
   const frame = JSON.stringify(obj);
   if (ws.readyState === WebSocket.OPEN) ws.send(frame);
   else pending.push(frame);
+  // THE STRING COMES BACK, for the one caller that then waits for an answer (send). Whether the frame had
+  // left this page or was still in `pending` is the whole difference between "it goes out on the next open,
+  // keep waiting" and "nothing will ever come back for it" (onClose).
+  return frame;
 }
 // **An INTERRUPT is never queued.** It means "stop the turn I am looking at", which exists only on the
 // socket it was aimed at: queued across a reconnect, it would be flushed into whatever turn the NEXT
@@ -1232,6 +1273,19 @@ var maxImages = 4;
 var uploading = 0;
 // Whatever was last sent with chips, so a message the server REFUSES comes back into the composer whole.
 var lastSent = null;
+/**
+ * THE ONE MESSAGE HANDED TO THE SOCKET AND NOT YET TAKEN BY THE MACHINE (2026-10-21). `wsSend` only means
+ * the bytes left this page: the server can still refuse the message -- no session, a channel already closed,
+ * a pasted file gone with its run -- and the composer used to be cleared the instant it went out, so the
+ * person's words were gone before anything said they had been refused. So a send CLEARS NOTHING now: it
+ * records itself here, the composer empties on the server's own `sent` (onFrame), and a `refused` leaves the
+ * words and the chips where they are.
+ *
+ * `wire` is the exact string `wsSend` produced, because a socket that dies has to tell a frame it never
+ * handed over -- still queued, it goes out on the next open and is still worth waiting for -- from one it
+ * had, whose answer can never come (onClose).
+ */
+var sending = null;
 function uploadUrl(id) {
   return contentBase() + "/upload" + (id ? "/" + encodeURIComponent(id) : "");
 }
@@ -1474,27 +1528,31 @@ function send() {
   if (uploading) return say("still uploading a paste -- send again in a moment");
   // NO SESSION YET: there is nothing for a `send` frame to reach (the argument is at `startSession`).
   if (HERE === "new") return startSession(text);
+  // **ONE MESSAGE IN FLIGHT, AND A SECOND PRESS IS REFUSED HERE WITH A SENTENCE** (2026-10-21). The
+  // confirmation is matched to its request the way `refused` is -- by the message ECHOED back -- and two
+  // copies of the same words in flight would be indistinguishable from one: the first answer would clear a
+  // box that still holds the second message, which is exactly the loss this change is about. Refused
+  // locally it costs nothing real: nothing is cleared until the machine has taken the message, so the words
+  // are still in the box, and the wait is one round trip.
+  if (sending) return say("your last message is still on its way to the machine -- one moment");
   const frame = { type: "send", text };
-  if (chips.length) {
-    frame.uploads = chips.map(function (c) {
-      return c.id;
-    });
-  }
+  const ids = chips.map(function (c) {
+    return c.id;
+  });
+  if (ids.length) frame.uploads = ids;
   // EVERY send, chips or none: a refusal restores THIS message's chips, and one set only by a send with
   // chips handed a refused words-only send the pictures of an earlier message that had already gone.
   lastSent = { text: text, chips: chips };
-  wsSend(frame);
-  inp.value = "";
-  chips = [];
-  saveChips();
-  drawChips();
+  sending = { text: text, uploads: ids, wire: wsSend(frame) };
+  // **NOTHING IS CLEARED, SAVED OR REDRAWN HERE, AND THAT IS THE FIX.** `wsSend` returning means the bytes
+  // reached the socket and nothing more: the server may still refuse the message, and the words used to be
+  // gone from the box by then. The composer empties on `sent` (onFrame) -- the machine's own word that it
+  // took the message -- and a `refused` leaves the words and the chips where they are. Nothing is drawn HERE
+  // either: a message the agent has not read yet comes back in the server's own frame as msg.queued (the
+  // state handler), never as a local copy.
   say("");
-  // The stored copy goes because the message was SENT -- otherwise the next load of this session would
-  // restore a message already on its way to the agent. Nothing is drawn HERE: a message the agent has not
-  // read yet comes back in the server's own frame as msg.queued (the state handler), never as a local copy.
-  saveDraft();
-  autoGrow();
 }
+
 // READLINE KILLS in the input box: Ctrl-W kills the word before the caret, Ctrl-U the line. Asked for by
 // Xiaohu 2026-09-23 — a terminal user reaches for these without thinking, and in a textarea they did
 // whatever the browser does.

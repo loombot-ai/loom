@@ -36,7 +36,12 @@ Deno.test("serve: a message sent MID-TURN is pushed as queued at once, and moves
     const ws = await f.open("held");
     const sock = await authedSocket(`ws://${base}/a/${ws.id}/ws`, SCOPE);
     const frames: { items: WebItem[]; queued?: WebItem[]; busy: boolean }[] = [];
-    sock.addEventListener("message", (e) => frames.push(JSON.parse(String(e.data))));
+    // THE STATE FRAMES ONLY. The socket now also ANSWERS a `send` with `sent` (routes.ts, 2026-10-21), which
+    // carries no items at all, and every assertion here is about what a pushed state frame draws.
+    sock.addEventListener("message", (e) => {
+      const msg = JSON.parse(String(e.data));
+      if (Array.isArray(msg.items)) frames.push(msg);
+    });
     await opened(sock);
     await until("the first frame", () => frames.length > 0, () => "no frames yet", 8000);
     sock.send(JSON.stringify({ type: "send", text: "start-the-long-turn" }));
@@ -656,11 +661,16 @@ Deno.test("web input: the picker draft is not restored into a session", () => {
 });
 Deno.test("web input: a SENT message is not a draft, and a killed word stays killed", () => {
   const store = new Map<string, string>();
-  const { nodes, sent } = runPage({ here: "alpha", store });
+  const { nodes, sent, deliver } = runPage({ here: "alpha", store });
   nodes.in.value = "ship it";
   nodes.in.oninput!();
   press(nodes, "Enter");
   assertEquals(sent.length, 1, "the Enter press really sent");
+  // IT IS STILL THE DRAFT UNTIL THE MACHINE TAKES IT (2026-10-21), and stops being one the moment it does:
+  // the composer holds the words until `sent` arrives, so the page must not restore them as something still
+  // unsent only once they have actually gone.
+  assertEquals(store.get("loom.draft.alpha"), "ship it", "unconfirmed: still the draft");
+  deliver({ type: "sent", text: "ship it", uploads: [] });
   assertEquals(
     store.has("loom.draft.alpha"),
     false,
@@ -703,7 +713,7 @@ Deno.test("web input: Enter that COMMITS an IME composition does not send", () =
   assertEquals(sent.length, 1, "the next, ordinary Enter sends it");
 });
 Deno.test("web input: Ctrl-W kills the word before the caret, Ctrl-U the line, and neither sends", () => {
-  const { nodes, sent } = runPage();
+  const { nodes, sent, deliver } = runPage();
   const inp = nodes.in;
   const draft = (v: string, caret = v.length) => {
     inp.value = v;
@@ -757,7 +767,11 @@ Deno.test("web input: Ctrl-W kills the word before the caret, Ctrl-U the line, a
   assert(press(nodes, "Enter"));
   assertEquals(sent.length, 1);
   assertStringIncludes(sent[0], "ship it");
-  assertEquals(inp.value, "", "send() clears the box");
+  // THE SOCKET DOES NOT CLEAR THE BOX (2026-10-21): the machine's own `sent` does, because `wsSend` returning
+  // says only that the bytes left this page and the server can still refuse the message.
+  assertEquals(inp.value, "ship it", "the words stay until the machine answers");
+  deliver({ type: "sent", text: "ship it", uploads: [] });
+  assertEquals(inp.value, "", "and the confirmation clears the box");
 
   // WHAT THE PAGE MUST NOT TOUCH: an ordinary keypress, and a chord that belongs to the browser. Neither is
   // cancelled and neither edits the draft — "w" without Ctrl is a character you are typing, and Cmd-W is
@@ -868,4 +882,54 @@ Deno.test("web: the page asks its own socket to watch, once per open", () => {
     "the ask, and nothing else, on the socket the page already had",
   );
   assertEquals(page.sockets(), 1, "and no second socket was built to carry it");
+});
+
+/**
+ * **A SEND THE MACHINE TAKES IS ANSWERED, AND THE ANSWER IS THE REQUEST ECHOED BACK** (2026-10-21). The page
+ * keeps its composer until this frame (`client/conversation.js` `sending`), because `wsSend` returning means
+ * only that the bytes reached the socket: without an answer, the words of a message the server refused are
+ * gone. There is one correlation scheme and it is `refused`'s — the frame carries the request's own `text`
+ * and `uploads` back — so a reply is matched to the one message in flight, with no id for the page to mint.
+ *
+ * MUTANT: drop the `sent` frame from the socket handler in routes.ts — the first `until` times out. Send it
+ * from the `refuse` branch as well — the refused message claims to have been taken, and the last assertion
+ * fails.
+ */
+Deno.test("serve: a send the machine takes is answered with `sent`, and a refused one is not", async () => {
+  await withServer(async (base, f) => {
+    const ws = await f.open("ack");
+    const sock = await authedSocket(`ws://${base}/a/${ws.id}/ws`, SCOPE);
+    const answers: { type: string; text?: string; uploads?: string[] }[] = [];
+    sock.addEventListener("message", (e) => {
+      const msg = JSON.parse(String(e.data));
+      if (msg.type === "sent" || msg.type === "refused") answers.push(msg);
+    });
+    await opened(sock);
+    sock.send(JSON.stringify({ type: "send", text: "TAKE-THIS" }));
+    await until(
+      "the machine to say it took the message",
+      () => answers.some((a) => a.type === "sent"),
+      () => JSON.stringify(answers),
+      8000,
+    );
+    assertEquals(answers[0], { type: "sent", text: "TAKE-THIS", uploads: [] });
+
+    // THE ONE IT REFUSES: an upload id nothing minted, so `pastedInput` throws before the agent hears of it.
+    sock.send(JSON.stringify({ type: "send", text: "GONE", uploads: ["nowhere.png"] }));
+    await until(
+      "the refusal",
+      () => answers.some((a) => a.type === "refused"),
+      () => JSON.stringify(answers),
+      8000,
+    );
+    const refused = answers.find((a) => a.type === "refused")!;
+    assertEquals(refused.text, "GONE", "the refused message comes back, so the page can match it");
+    assertEquals(refused.uploads, ["nowhere.png"]);
+    assertEquals(
+      answers.filter((a) => a.type === "sent" && a.text === "GONE").length,
+      0,
+      "and nothing said it was taken",
+    );
+    sock.close();
+  });
 });

@@ -366,7 +366,12 @@ Deno.test("serve: STOP keeps a queued message; CLOSING the workspace hands it ba
       busy: boolean;
       unsent?: { seq: number; texts: string[] };
     }[] = [];
-    sock.addEventListener("message", (e) => frames.push(JSON.parse(String(e.data))));
+    // THE STATE FRAMES ONLY: this socket also ANSWERS a `send` with `sent` (routes.ts, 2026-10-21), which
+    // carries no items — and `drawnCount` below reads `items` off whatever arrived last.
+    sock.addEventListener("message", (e) => {
+      const msg = JSON.parse(String(e.data));
+      if (Array.isArray(msg.items)) frames.push(msg);
+    });
     await opened(sock);
     await until("the first frame", () => frames.length > 0, () => "no frames yet", 8000);
     sock.send(JSON.stringify({ type: "send", text: "go" }));
