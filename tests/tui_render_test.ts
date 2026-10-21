@@ -6,6 +6,8 @@
 // whether or not the frame looked that way, and broke on a refactor that changed nothing on screen.
 import { assert, assertEquals } from "@std/assert";
 import { KEY, openTui, type Tui } from "./tui_rig.ts";
+import { COMMANDS } from "../loom/cli/commands.ts";
+import { display } from "../loom/cli/tui.tsx";
 
 /** A turn that holds its exec open for `ms`, so the frame can be read MID-turn. */
 const slowExec = (ms: number, tail = "") => ({
@@ -328,6 +330,61 @@ Deno.test("tui: the pager is a CONSTANT height, however short the page", async (
     t.type("/jobs" + KEY.enter);
     await t.until("the pager", (t) => t.vt.altScreen && footerRow(t) > 0);
     assertEquals(footerRow(t), ROWS - 2, "the footer sits below a full viewport of slots");
+  } finally {
+    await t.close();
+  }
+});
+
+Deno.test("tui: `/prompt` breaks a long line at a SPACE, and never inside a word", async () => {
+  // THE BUG XIAOHU SAW. A `/prompt` line is one paragraph — a schema description runs to 735 characters
+  // and the prompt's verb tier carries `help(search)`'s 1,260 — and the pager chopped every row at
+  // exactly `cols` code points, mid-word. He read `search(pat` / `tern` in a saved `/prompt` and went
+  // looking for the line-continuation backslash that had "eaten" the newline. Nothing was missing.
+  //
+  // Drawn at 199 columns on purpose: no single token in the page is that wide, so every break has a
+  // space to land on and "a full row ends with a space" is exact rather than approximate.
+  const COLS = 200;
+  const t = await openTui([{ final: "ok" }], { cols: COLS, rows: 20 });
+  try {
+    t.type("/prompt" + KEY.enter);
+    await t.until("the pager", (t) => t.vt.altScreen && footerRow(t) > 0);
+    const cmd = COMMANDS.find((c) => c.name === "prompt")!;
+    const page = (await cmd.run({ session: t.session, arg: "" })).page ?? "";
+    const width = COLS - 1;
+    const lines = page.split("\n");
+    assert(
+      Math.max(...lines.map((l) => [...l].length)) > width,
+      "the page really does hold lines wider than a row",
+    );
+    const { rows: want, startOf } = display(lines, width, "word");
+    // A newline the TEXT carries is not a wrap and is not this function's business — the library's own
+    // SKILL.md is hand-wrapped at ~103 columns, so its prose arrives in the prompt as several lines that
+    // end mid-sentence (at spaces). Only the boundaries BETWEEN those lines are wraps.
+    const textLines = new Set(startOf);
+    for (let i = 0; i < want.length - 1; i++) {
+      if (textLines.has(i + 1)) continue;
+      if ([...want[i]].length === width) {
+        assert(
+          want[i].endsWith(" "),
+          `a full row ends at a space, not mid-word: …${want[i].slice(-24)}`,
+        );
+      }
+      assert(
+        !(/\w$/.test(want[i]) && /^\w/.test(want[i + 1])),
+        `no word is cut in half: …${want[i].slice(-24)} | ${want[i + 1].slice(0, 24)}…`,
+      );
+    }
+    // And this is what the pager DREW: the rows above, not a re-wrap of them.
+    const body = t.vt.screen().slice(1, footerRow(t));
+    assert(
+      want.length >= body.length,
+      "the page overruns one screen, so there is a real break to see",
+    );
+    assertEquals(
+      body.map((l) => l.trimEnd()),
+      want.slice(0, body.length).map((l) => l.trimEnd()),
+      "the screen shows the word-wrapped rows",
+    );
   } finally {
     await t.close();
   }

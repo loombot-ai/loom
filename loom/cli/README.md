@@ -336,6 +336,12 @@ the terminal height ink takes its `outputHeight >= stdout.rows` branch and write
 Rows are padded to a constant count and keyed by **viewport slot**, so scrolling reuses yoga nodes
 instead of freeing and allocating a screenful per keypress.
 
+**Those rows break at WORD boundaries** (`display(lines, cols, "word")`), because they are drawn as
+separate lines: a column-cut row arrives in the scrollback — and in anything a reader copies out —
+as text with a word sliced in half, which does not read as a wrap. Measured on `/prompt` at 203
+columns, the fixed-column break cut 27 words in half; at a word boundary, none, and no row is wider.
+The INPUT BOX keeps the column break: its cursor is `col / width`, which a ragged row would falsify.
+
 **A search marks every occurrence on screen in reverse video**, which is `less`'s default too (`-G`
 turns it off there), and for its reason: landing on a hit tells you which LINE matched, not which
 word, and on a 200-column line of JSON that is most of the work left over. The marking is a pure

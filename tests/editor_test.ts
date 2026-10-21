@@ -280,6 +280,43 @@ Deno.test("pager: scrolls DISPLAY rows, so a long line cannot overflow the viewp
   assertEquals(found.kind === "pager" ? found.top : -1, 2);
 });
 
+Deno.test("pager: a long line wraps at SPACES — no word is cut in half", () => {
+  // `/prompt`'s lines are one paragraph each and run to 1,260 characters (`help(search)`'s
+  // description), and `display` is what puts them on screen. Chopped by column they do not read as a
+  // wrap, they read as text with something missing: Xiaohu saw `search(pat` / `tern` in a saved
+  // `/prompt` and went looking for the line-continuation backslash that had "eaten" the newline. The
+  // text was clean — a 204-column terminal makes `cols` 203, and every row was exactly 203 code points.
+  const cols = 10;
+  const line = "alpha beta gamma delta epsilon zeta eta theta";
+  const { rows } = display([line], cols, "word");
+  assertEquals(rows.join(""), line, "wrapping moves the breaks and drops nothing");
+  assert(rows.every((r) => [...r].length <= cols), "and every row still fits the box");
+  for (const r of rows.slice(0, -1)) {
+    assert(r.endsWith(" "), `a row ends at a space: ${JSON.stringify(r)}`);
+  }
+  assertEquals(
+    rows[0],
+    "alpha ",
+    "the LAST space that fits, not the first: the row is filled, not left short",
+  );
+
+  // A word longer than the window still has to be cut somewhere, or the box overflows and ink re-wraps
+  // it unseen — the height bug wrapping here exists to prevent.
+  const cut = display(["x".repeat(35)], cols, "word").rows;
+  assertEquals(cut, ["x".repeat(10), "x".repeat(10), "x".repeat(10), "x".repeat(5)]);
+
+  // The key handler and the renderer must agree on the row count, or `top` clamps to a number of rows
+  // nobody draws and `G` cannot reach the end.
+  const m: PagerMode = { kind: "pager", title: "t", top: 0, lines: [line] };
+  const g = pagerKey(m, { text: "G" }, 3, cols);
+  assertEquals(g.kind === "pager" ? g.top : -1, Math.max(0, rows.length - 3));
+
+  // The INPUT BOX keeps the column break, and not by inertia: its cursor is `col / width` and
+  // `col - row * width` (see `InputBox`), which a ragged row would falsify.
+  const typed = display(["aaa bbb ccc ddd"], 7).rows;
+  assertEquals(typed, ["aaa bbb", " ccc dd", "d"], "default is still a fixed column");
+});
+
 const picker = (n: number, at = 0) => ({
   kind: "picker" as const,
   title: "t",
