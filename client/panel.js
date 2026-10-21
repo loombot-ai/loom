@@ -2883,7 +2883,22 @@ if (LOOM_SETTINGS_VIEW) {
     // app's own address, which is this same document (one asset, read at two addresses) and a move the browser
     // makes. A `close` that only shut the card would leave a settings address showing the app.
     if (pagePath(location.pathname).indexOf("/settings") === 0) {
-      location.href = deviceMount() + "/client/";
+      // *** AND THE MOVE IS AN ADDRESS CHANGE, NOT A NAVIGATION (2026-10-21). *** This used to be
+      // `location.href = deviceMount() + "/client/"`, which is a real navigation and therefore a real page
+      // load: Xiaohu opened settings from a long conversation, pressed close, and the transcript came back
+      // at the top - he had to scroll a screenful to find where he was. The comment above is right that a
+      // close which only shuts the card would leave a settings address showing the app; the answer to that
+      // is to change the address WITHOUT reloading, which is what `replaceState` is for. The browser's Back
+      // still leaves the app, and the app's Back still reopens settings through the same fragment.
+      settingsShut();
+      try {
+        history.replaceState(null, "", deviceMount() + "/client/");
+      } catch {
+        // A document that cannot rewrite its own address - a hostile embed, a file: page - keeps the
+        // settings address while showing the app. That is the one case where the old line was right, and
+        // it is rarer than losing a reader's place.
+        location.href = deviceMount() + "/client/";
+      }
       return;
     }
     if (settingsWanted()) location.hash = "";
