@@ -1,3 +1,5 @@
+> **History — the design below is built (2026-10-17/18); the record is the commits.**
+
 # 两个客户端共用的代码结构（设计）
 
 2026-10-17。起因：Xiaohu 说 _"两个客户端的代码不要重复，尽量复用，你得设计代码结构看怎么才能复用"_，

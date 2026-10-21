@@ -1,3 +1,5 @@
+> **History — all six steps below landed on 2026-10-17/18; the record is the commits.**
+
 # The remote client: the real one, not a third one
 
 Written 2026-10-17 after Xiaohu said, twice, that the page I built is unusable: _"那个页面根本用不了"_ and
