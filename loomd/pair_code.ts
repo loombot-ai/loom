@@ -26,6 +26,12 @@
 // exactly ONE caller left — the request for the page (`serve.ts` `showPairCode`) — and a second caller
 // is the bug rather than a feature.
 //
+// **AND A SHOWING IS EARNED BY THE REQUEST, NOT BY THE ABSENCE OF A COOKIE** (2026-10-21, card
+// t20261021-003315-7b45). `pairShowsCode` below is the other half of "who may be shown one": a restart
+// empties the session table (`sessions.ts`), so every open browser arrives at the door as a stranger, and
+// the door used to answer that stranger by minting a code - under a boot line already saying this machine
+// was paired. The boot line and the door now ask the same question of the same table.
+//
 // **WHERE A CODE IS SHOWN: stdout, and only when stdout is a real TERMINAL**, because stderr IS loomd's log
 // and a code in a log is a code an agent can read. `serve.ts` is the only printer, and `isTerminal` is handed
 // in — so the branch that REFUSES is reachable from a test — which is what makes "under a service manager,
@@ -140,6 +146,42 @@ export function pairBanner(
   const live = codes.live();
   const code = live ?? codes.mint();
   return { text: codeLine(code.code, opts.at), onStdout: true, minted: live === undefined };
+}
+
+/**
+ * **WHETHER A REQUEST FOR THE DOOR EARNS A SHOWING — AND "HAS IT A SESSION" IS THE WRONG QUESTION**
+ * (2026-10-21, card t20261021-003315-7b45).
+ *
+ * Xiaohu, 2026-10-21: every loomd restart printed a pairing code although the browser was already paired.
+ * The cause is two halves of one feature asking different questions: the START asks THE MACHINE
+ * (`serve.ts` - `devices.list().some(isLive)` - the "already paired" line, which cannot print a code at
+ * all), and the DOOR asked THIS REQUEST, whose only identifier is a session cookie - and the session table
+ * is MEMORY ONLY (`sessions.ts`), so a restart makes every open browser a stranger. The stranger's
+ * navigation then minted and printed a code nobody was going to type, one line under a boot line saying
+ * this machine was paired.
+ *
+ * THE TWO FACTS, and both are needed:
+ *
+ *   sentBack       the request carries `next`. NOTHING BUT THIS SERVER'S OWN TWO REDIRECTS writes that
+ *                  parameter: the guard (`auth.ts` `toPairing`) sends a browser here with the path it asked
+ *                  for, and the panel's `leaveForDoor` builds `doorUrl() + "?next=" + ...` the same way. A
+ *                  request WITHOUT one is a person standing at the door - the address `pairAlreadyLine`
+ *                  names - and that person is the whole reason a code exists.
+ *   machinePaired  a live device is in the table, so this machine already has a way in. THE SAME PREDICATE,
+ *                  on the same table, that the boot line answers `paired` with (`serve.ts`), so the two
+ *                  halves cannot say different things about one machine.
+ *
+ * SO: a request that was SENT here, on a machine that is paired, is shown nothing and mints nothing. That
+ * browser's key is in it, so the page signs it back in and it continues to `next` without anybody reading
+ * six digits (`client/device.js` `signIn`). Everything else keeps what it had: a request from a person, and
+ * ANY request on a machine with no live device - the first device still gets in through the same door.
+ * `minted` is `pairBanner`'s account of what the STORE did; this decides whether it is asked at all.
+ *
+ * BOTH FIELDS FAIL CLOSED WHEN FORGED: a stranger who adds `?next=/` denies THEMSELF a code, and one who
+ * claims a machine is paired has said nothing about the table this process read.
+ */
+export function pairShowsCode(opts: { sentBack: boolean; machinePaired: boolean }): boolean {
+  return !opts.sentBack || !opts.machinePaired;
 }
 
 /**

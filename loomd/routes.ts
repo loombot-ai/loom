@@ -44,8 +44,8 @@ import {
 // THE PHONE'S WAY IN: the one live code, the QR, and the URL the QR carries (`pair_code.ts`). Imported HERE
 // rather than by `auth.ts`, because the PEER ADDRESS — which decides who may be shown a code — is this file's
 // to know, and a page module that read it would need it handed to it anyway.
-import { PairCode } from "./pair_code.ts";
-import { type Device, DeviceRepo } from "./devices.ts";
+import { PairCode, pairShowsCode } from "./pair_code.ts";
+import { type Device, DeviceRepo, isLive } from "./devices.ts";
 import { NonceTable, SessionTable } from "./sessions.ts";
 // THE MODEL ON THIS MACHINE, as four routes that know nothing about a page (`provider_api.ts`): the state,
 // the config, the key, the verify. Mounted here rather than declared in serve.ts because this file is where
@@ -456,9 +456,20 @@ function methodNotAllowed(allow: string): Response {
  * are text other people supplied - a newline in either one would forge a log line.
  */
 function whoAsked(req: Request, device: Device | undefined): string {
-  const referer = (req.headers.get("referer") ?? "").replace(/[\r\n\t]+/g, " ").slice(0, 200);
+  const referer = oneLine(req.headers.get("referer") ?? "");
   const who = device === undefined ? "(no device)" : JSON.stringify(device.label) + " " + device.id;
   return "referer " + (referer === "" ? "(none)" : JSON.stringify(referer)) + ", device " + who;
+}
+
+/**
+ * ONE LOG LINE'S WORTH OF A VALUE SOMEBODY ELSE SUPPLIED: no CR, LF or tab, and capped.
+ *
+ * The `Referer` and the path in a request line are both text another party chose, and a newline in either
+ * forges a line in loomd's log - the rule `whoAsked` already carried, in one place now that the guard's
+ * redirect leaves a line of its own (card t20261021-003315-7b45).
+ */
+function oneLine(text: string, max = 200): string {
+  return text.replace(/[\r\n\t]+/g, " ").slice(0, max);
 }
 
 /**
@@ -1256,7 +1267,20 @@ export function serveRegistry(
       // device the request carried. `deviceOf` is the read-only lookup the guard is built on, so "which
       // device is this" has one answer in this process rather than two (`auth.ts`).
       const held = await deviceOf(req, cookie, { sessions, devices, now: Date.now() });
-      console.error(`[loomd] GET ${PAIRING_PREFIX}: ${whoAsked(req, held)}`);
+      // **THE TWO FACTS A SHOWING TURNS ON, read once here** (2026-10-21, card t20261021-003315-7b45):
+      // whether this request was SENT to the door (it carries a `next`, which only the guard's `toPairing`
+      // and the panel's `leaveForDoor` write) and whether THIS MACHINE is paired - the identical predicate
+      // `serve.ts` answers the boot line `paired` with. `pairShowsCode` is the rule; see `pair_code.ts` for
+      // why a stranger after a restart is not a person asking for a code.
+      const sentBack = url.searchParams.has("next");
+      const machinePaired = devices.list().some((d: Device) => isLive(d, Date.now()));
+      const show = held === undefined && pairShowsCode({ sentBack, machinePaired });
+      // AND THE LINE SAYS SO WHEN NOTHING IS SHOWN, because a page with no code behind it is exactly the
+      // state that took an investigation: the caller is named, and so is the reason there are no digits.
+      console.error(
+        `[loomd] GET ${PAIRING_PREFIX}: ${whoAsked(req, held)}` +
+          (held === undefined && !show ? " — no code: sent here, and this machine is paired" : ""),
+      );
       // **A BROWSER THAT IS ALREADY PAIRED IS SENT IN, NOT SHOWN A CODE BOX** (Xiaohu, 2026-10-06). A live
       // device means this browser came through this door already - a stale tab, a bookmark, somebody typing
       // the address - so a box asking for six digits is pointless and the code printed behind it is worse
@@ -1283,8 +1307,16 @@ export function serveRegistry(
       // the code goes to a terminal rather than into the body, and a caller who is not at this machine gets
       // nothing back it can read. The terminal check is `main`'s - this file is HANDED the call rather than
       // reading stdout itself (`serve.ts` passes `showPairCode`), so there is one decision and one printer.
+      //
+      // **AND THE PAGE IS SERVED EITHER WAY; ONLY THE SHOWING IS DECIDED** (2026-10-21, card
+      // t20261021-003315-7b45). This branch is reached by two callers that look identical from inside a
+      // single request and are not: a PERSON at the door, and a browser that was paired until this process
+      // restarted - a stranger only because the session table is memory (`sessions.ts`) and the device key
+      // never travels on a plain GET. `show` is `pairShowsCode`'s answer on the two facts read above, and
+      // for the second caller it is false: the page's own script signs the device back in and continues to
+      // `next`, so the six digits would be a five-minute way in that nobody is there to type.
       const page = await pairingRoute(req);
-      opts.showPairCode?.();
+      if (show) opts.showPairCode?.();
       return page;
     }
     // **WHO HOLDS THIS PORT** — one field, for exactly one caller: another loomd that has just failed to
@@ -1596,7 +1628,22 @@ export function serveRegistry(
       // because a QR pointed at `https://<host>/?code=<six digits>`, which the guard meets as an unauthenticated
       // browser request for `/`. There is no QR any more (2026-10-05), so there is no such URL and nothing to
       // carry — and the rule is unconditional again instead of having exactly one exception.
-      return wantsHtml(req) ? toPairing(path) : unauthorized();
+      if (!wantsHtml(req)) return unauthorized();
+      // **AND THE REDIRECT NAMES ITSELF IN THE LOG** (2026-10-21, card t20261021-003315-7b45): the door's
+      // own line said who asked, but the request that PUT the browser there left nothing - which is why
+      // "why did /pairing get a request after a restart" cost an investigation and a wrong guess about the
+      // log's own `device (no device)`. ONE line, and it is the redirect as it is sent: the path asked for,
+      // the door, and the `next` a paired browser is coming back to.
+      //
+      // THE FIELDS ARE SANITISED (`oneLine`): the path came off the request line, and a newline in it would
+      // forge a line. `next` is read back OUT OF THE LOCATION rather than recomputed, so this line cannot
+      // disagree with the address the browser actually follows. Nothing here can carry a code - this file
+      // never holds one.
+      const jump = toPairing(path);
+      const query = (jump.headers.get("location") ?? "").split("?", 2)[1] ?? "";
+      const next = new URLSearchParams(query).get("next") ?? "/";
+      console.error(`[loomd] 303 ${oneLine(path)} -> ${PAIRING_PREFIX} (next=${oneLine(next)})`);
+      return jump;
     }
     // THE ALARMING HALF, and the reason this pair is worth two lines: a `/app/.../ws` handshake ADMITTED
     // here is a socket opened by a PERSON'S session, and the tally says so in the words a failure needs

@@ -24,7 +24,7 @@ import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { cookieName } from "../loomd/auth.ts";
 import { b64urlEncode } from "../loomd/b64.ts";
 import { DeviceRepo, devicesPath } from "../loomd/devices.ts";
-import { pairBanner, PairCode, printPairLine } from "../loomd/pair_code.ts";
+import { pairBanner, pairBootLine, PairCode, printPairLine } from "../loomd/pair_code.ts";
 import { Registry } from "../loomd/registry.ts";
 import { SessionTable } from "../loomd/sessions.ts";
 import { serveRegistry } from "../loomd/serve.ts";
@@ -274,5 +274,70 @@ Deno.test("pairing: EVERY request for the door leaves a line saying who asked �
       `THE CODE IS NOT IN THE LOG, and it is the one thing that may never be: ${said.join("\n")}`,
     );
     assert(!/code [0-9]{6}/.test(said.join("\n")), "nor any code-shaped run of digits");
+  });
+});
+
+Deno.test("pairing: a RESTART makes every browser a stranger — and that stranger is shown NO code", async () => {
+  // THE CARD (Xiaohu, 2026-10-21, t20261021-003315-7b45): every restart printed a pairing code although the
+  // browser was already paired. The session table is MEMORY ONLY (`sessions.ts`), so the browser's cookie names
+  // nothing after a restart, the guard turns it back to the door with a `next`, and the door - which asked
+  // THIS REQUEST rather than THE MACHINE - minted and printed one, one line under a boot line saying
+  // "already paired".
+  //
+  // THE FIXTURE IS ALREADY THAT MOMENT: `withServer` enrolls a live device and hands the server a session
+  // table nobody has minted into, which is a fresh process to the letter.
+  //
+  // MUTANT: call `showPairCode` for the stranger's request again, or answer `pairShowsCode` with `true`. The
+  // first half fails on all three of stdout, the log and the store.
+  await withServer(async ({ base, codes, shown }) => {
+    const boot = pairBootLine({ at: AT, isTerminal: true, paired: true });
+    assertEquals(
+      boot.minted,
+      false,
+      "the boot line can never print a code, whatever the table says",
+    );
+    assertStringIncludes(
+      boot.text,
+      "already paired",
+      "and this is the sentence it says for this machine",
+    );
+
+    // THE NAVIGATION THE CARD IS ABOUT: a page behind the guard, from a browser sending no session.
+    const guarded = await req(base, "/settings", { headers: BROWSER });
+    assertEquals(guarded.status, 303, "the guard turns that browser back to the door");
+    const door = guarded.headers.get("location") ?? "";
+    assertEquals(door, "/pairing?next=%2Fsettings", "carrying where it was going");
+
+    const page = await req(base, door, {
+      headers: { ...BROWSER, referer: "http://" + base + "/settings" },
+    });
+    assertEquals(
+      page.status,
+      200,
+      "THE PAGE, and that is right: its script signs the device back in",
+    );
+    assertStringIncludes(page.body, 'id="digits"');
+
+    // **THE ASSERTION THE CARD ASKS FOR.** The door and the boot line now say the same thing about the same
+    // machine: nothing to type, and nobody asked to type it.
+    assertEquals(shown.out, [], "NOTHING reached the terminal: no six digits to read off it");
+    assertEquals(
+      shown.err,
+      [],
+      "and nothing was refused either: the page is served, not a sentence",
+    );
+    assertEquals(codes.live(), undefined, "and the store is empty - nothing was minted");
+
+    // ② AND THE DOOR IS STILL A DOOR. Same machine, same empty session table, and a request nobody SENT
+    // here - which is what a person opening the address `pairAlreadyLine` names looks like. That one still
+    // mints, and it is what keeps "add another device" possible at all.
+    const asked = await req(base, "/pairing", { headers: BROWSER });
+    assertEquals(asked.status, 200);
+    const live = codes.live();
+    assert(
+      live !== undefined,
+      "a request from a person mints one: that is the whole point of the page",
+    );
+    assertEquals(codeIn(shown.out[0]), live.code, "and prints it on the terminal");
   });
 });
