@@ -31,7 +31,7 @@ The 12 are below in report order = ranked order, most worth unifying first. Numb
 | consequence                        | reader                                                                | spelling                                           |
 | ---------------------------------- | --------------------------------------------------------------------- | -------------------------------------------------- |
 | the prompt's wording               | `buildSystem`, `loom/worker/system_prompt.ts`                         | `caps.allowSh !== false`                           |
-| the verb list the prompt shows     | `verbNames` / `verbList`, `loom/repl/verbs.ts`                        | `caps[...] !== false` (fed `run` by `buildSystem`) |
+| the verb help the prompt shows     | `verbNames` / `verbHelps`, `loom/repl/verbs.ts`                       | `caps[...] !== false` (fed `run` by `buildSystem`) |
 | the repl's `--allow-run`           | `Repl`'s spawn, `loom/repl/repl.ts`                                   | `caps?.allowSh === false`                          |
 | `sh` bound in the repl at all      | `loom/repl/js_repl.ts`                                                | `Deno.permissions.querySync({ name: "run" })`      |
 | `startWorker.mcp` with a `command` | `#mountServer`, `loom/session.ts`                                     | `this.opts.allowSh === false`                      |
@@ -67,7 +67,7 @@ if (s.command && this.opts.allowSh === false) {
 if (Deno.permissions.querySync({ name: "run" }).state === "granted") g.sh = sh;
 ```
 
-**The behaviours.** Granted: `sh` is bound, the repl process gets `--allow-run`, `startWorker.mcp` may start a local server, and `startWorker.shell` may start a process. Denied: `sh` is **not in the verb list and not bound at all** (so calling it is a `ReferenceError`). The repl has no `--allow-run`, and a `command` mount and a shell worker are both refused with a message naming the flag. The network is in neither column any more: every repl gets an unrestricted `--allow-net`.
+**The behaviours.** Granted: `sh` is bound, the repl process gets `--allow-run`, `startWorker.mcp` may start a local server, and `startWorker.shell` may start a process. Denied: `sh` is **not in the prompt's verb help and not bound at all** (so calling it is a `ReferenceError`). The repl has no `--allow-run`, and a `command` mount and a shell worker are both refused with a message naming the flag. The network is in neither column any more: every repl gets an unrestricted `--allow-net`.
 
 **What selects.** One tri-state with two spellings. Wherever a PROMPT is built it is written `!== false` (`verbs.ts`, `system_prompt.ts`), and wherever something is REFUSED it is written `=== false` (`repl.ts`, `session.ts`, `rollout.ts`). Undefined means granted everywhere, consistently. One reader is NOT the flag, and it is the better design: the repl child binds `sh` by asking Deno whether it holds the `run` permission, so the binding cannot disagree with the grant. `repl.ts`'s spawn comment records the `LOOM_ALLOW_SH` env var it replaced.
 

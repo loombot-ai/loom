@@ -2,20 +2,20 @@
  * The in-repl VERBS, named once.
  *
  * Two consumers need this list and must not disagree: `js_repl.ts` binds the verbs into the repl's
- * global scope, and `buildSystem` (worker/agent.ts) names them in the system prompt so the agent
- * knows what to call `help()` on. `help()` takes a NAME, so a verb the prompt never names is one the
- * agent can only find by guessing it exists — which is how `readLib` (since removed) shipped fully specced and
- * undiscoverable.
+ * global scope, and `buildSystem` (worker/system_prompt.ts) prints them — with `help(verb)`'s own text,
+ * `verbHelps` below — into the system prompt so the agent knows what it can call. `help()` takes a NAME,
+ * so a verb nothing names is one the agent can only find by guessing it exists — which is how `readLib`
+ * (since removed) shipped fully specced and undiscoverable.
  *
  * Why a third module rather than `agent.ts` importing `js_repl.ts`: that file is a subprocess ENTRY
- * POINT with a top-level `while (true)` stdin loop and no `import.meta.main` guard, so importing it
- * into the harness would start the repl protocol inside the parent process.
+ * POINT with a stdin loop, so importing it into the harness starts the repl protocol — and installs the
+ * repl's globals — inside the parent process.
  *
- * The SIGNATURES come from `verbspecs.ts`, which both sides import — that file exists so they can.
- * `tests/rollout_surface_test.ts` fails if the two lists ever drift.
+ * The SPECS, and the rendering of them, come from `verbspecs.ts`, which both sides import — that file
+ * exists so they can. `tests/rollout_surface_test.ts` fails if the two lists ever drift.
  */
 
-import { NATIVE_SPECS, signature } from "./verbspecs.ts";
+import { NATIVE_SPECS, renderLoomHelp, renderSpec } from "./verbspecs.ts";
 
 /** Verbs every repl has, whatever it was granted. */
 const BASE_VERBS = ["read", "search", "edit", "help"] as const;
@@ -43,24 +43,35 @@ export function verbNames(caps: { allowSh?: boolean } = {}): string[] {
 }
 
 /**
- * The verbs WITH their signatures, as the prompt names them.
+ * EVERY GRANTED VERB'S HELP, exactly as `help(verb)` prints it, then `help(loom)`.
  *
- * Names alone were not enough, and it cost a task. On SWE-bench `sympy-20916` the prompt said `read`
- * existed and nothing more; the model called `read(path, {start, end})` — the range is `{from, to}` —
- * and got the whole 8.3 KB file back silently, fell back to `sed -n` for the range on the next turn,
- * and ran out of budget on a task the same model resolved in 23 turns with a correct call.
+ * This is what the system prompt carries for the repl tier, and on 2026-10-21 it replaced a hand-written
+ * paragraph (Xiaohu's call): `Functions: `await read(…)` and … `help(read)` gives any of them in full …`
+ * — 941 bytes on ONE line of 1,234 characters, which said less than the helps do and restated three facts
+ * that already live here. The prompt is paid on every turn, but it is CACHED, so the marginal cost of
+ * 7,702 bytes of help is near zero; the drift it ends cost four commits in a single session.
  *
- * `help(read)` has the answer and was called ZERO times across 20 trials, against 3 in the run before:
- * it costs a round trip and guessing is free. 135 characters of signature removes the guess.
+ * The measurement that put a verb list in the prompt at all, kept because it is the reason the helps are
+ * here and not just the names. On SWE-bench `sympy-20916` the prompt said `read` existed and nothing more;
+ * the model called `read(path, {start, end})` — the range is `{from, to}` — and got the whole 8.3 KB file
+ * back silently, fell back to `sed -n` for the range on the next turn, and ran out of budget on a task the
+ * same model resolved in 23 turns with a correct call. `help(read)` has the answer and was called ZERO
+ * times across 20 trials: it costs a round trip and guessing is free. 135 characters of signature removed
+ * THAT guess and left the next one, because a signature is a list of parameter names and the help is what
+ * says what they mean.
  *
- * A spec's `note` renders in parentheses after its signature, for any verb that sets one — the same
- * reasoning one step further: a fact that has to be known before the call goes where the call is read.
+ * ONE SOURCE, which is the point of printing it rather than paraphrasing it: `renderSpec` is the function
+ * `help(x)` itself runs, so the prompt cannot disagree with `help(x)` — there is only one text.
+ * `tests/rollout_surface_test.ts` asserts the prompt's block EQUALS `help(verb)` for every bound verb, so
+ * a formatter that grew a second opinion fails there rather than drifting quietly.
+ *
+ * The gate is the one `verbNames` applies, not a second one: a `--no-repl-sh` run is told nothing about
+ * `sh`, because the surface advertised must equal the surface held. `help` and `loom` are always there.
  */
-export function verbList(caps: { allowSh?: boolean } = {}): string {
-  const q = verbNames(caps).map((v) => {
-    const sp = NATIVE_SPECS[v];
-    const sig = "`" + (sp ? signature(sp) : v) + "`";
-    return sp?.note ? `${sig} (${sp.note})` : sig;
-  });
-  return q.slice(0, -1).join(", ") + " and " + q[q.length - 1];
+export function verbHelps(caps: { allowSh?: boolean } = {}): string {
+  const blocks = verbNames(caps).map((v) => renderSpec(NATIVE_SPECS[v]));
+  // `loom` LAST, and it is a surface rather than a verb: no signature, no spec, just the read-only facts
+  // `help(loom)` lists. The prompt used to spend a hand-written clause on them.
+  blocks.push(renderLoomHelp());
+  return blocks.join("\n\n");
 }

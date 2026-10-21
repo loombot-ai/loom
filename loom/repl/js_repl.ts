@@ -26,7 +26,14 @@ import { recordSpawn } from "../spawns.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 // The verb specs are SHARED with the harness, which renders their signatures into the system prompt.
 // See `verbspecs.ts` for why they cannot live in this file.
-import { LOOM_FACTS, NATIVE_SPECS, signature, spec, type ToolSpec } from "./verbspecs.ts";
+import {
+  NATIVE_SPECS,
+  renderLoomHelp,
+  renderSpec,
+  signature,
+  spec,
+  type ToolSpec,
+} from "./verbspecs.ts";
 import type { McpServerSpec } from "../mcp.ts";
 import { makeSearch } from "../search.ts";
 // TYPE-ONLY, so nothing from the harness is loaded into this process: the wire shape of one stdin worker,
@@ -41,7 +48,7 @@ import { TERMINAL_STATUSES, type WorkerInfo } from "../worker/types.ts";
 import { call, connect, emit } from "./js/wire.ts";
 import { Attachment } from "./js/attachment.ts";
 import { encode, type Part, valueError } from "./js/value.ts";
-import { attachHelp, help, renderSpec, specHelp } from "./js/help.ts";
+import { attachHelp, help, specHelp } from "./js/help.ts";
 import {
   buildTools,
   buildWorkers,
@@ -499,21 +506,13 @@ export function bindLoom(hello: { library?: unknown; workdir?: unknown; tmpdir?:
       return directChildren();
     },
   };
-  attachHelp(facts, () => loomHelp());
+  attachHelp(facts, renderLoomHelp);
   Object.defineProperty(g, "loom", {
     value: Object.freeze(facts),
     writable: false,
     enumerable: true,
     configurable: false,
   });
-}
-function loomHelp(): string {
-  const keys = Object.keys(LOOM_FACTS);
-  const w = Math.max(...keys.map((k) => k.length)) + "loom.".length;
-  return [
-    "loom — facts about this run: read-only values, not verbs.",
-    ...keys.map((k) => "  " + ("loom." + k).padEnd(w) + "  " + LOOM_FACTS[k]),
-  ].join("\n");
 }
 g.edit = edit;
 g.help = help;

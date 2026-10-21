@@ -216,9 +216,12 @@ afterwards. No test file calls `Deno.chdir` any more.
   verb whose real function is `(id, patch)` with no `positional` prints a line that hands the whole patch to
   `id` - and the caller sees it one turn later. The test that catches it CALLS what the printed line says
   (`tests/task_board_test.ts`, "the signature help PRINTS for a verb is one you can call").
-- **A spec's `note` prints in the PROMPT, not in `help(x)`**: `renderSpec` (`repl/js/help.ts`) prints the
-  signature, description, parameters, returns and throws, and nothing else. A test pinning a note asserts on
-  `buildSystem(...)`; one pinning an escape inside it asserts on those BYTES.
+- **The PROMPT prints `help(verb)`, byte for byte** (`renderSpec`, `repl/verbspecs.ts`, rendered by
+  `verbs.ts` `verbHelps`; the prompt used to carry a hand-written summary instead — t20261021-002200-79a8).
+  So a fact stated in a spec reaches BOTH surfaces, and there is no `note` field any more: a `note` was a
+  second wording for facts the signature could not carry, which the help now does. A test pinning such a
+  fact asserts on `buildSystem(...)` and is, by construction, asserting on `help(verb)` too — assert the
+  SENTENCE, not its punctuation, since the two only drift if someone re-adds a second formatter.
 - **`edit(path, old, new)` takes two STRINGS.** A multi-line argument is BUILT (`lines.join('\n')`); an ARRAY
   as `old` coerces to a string for the `split` and then splices `old.length` = ONE character, WRITES the
   file and reports the range - silent corruption. `oneString()` (`repl/js/fileverbs.ts:385`) is the wall, and

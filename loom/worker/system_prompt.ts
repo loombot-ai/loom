@@ -14,7 +14,7 @@
 // lives in that tool's `.describe()` in `agent.ts`, beside the handler that implements it, and NOWHERE
 // else — the rule stated at `NATIVE_ARGS` there. A sentence about what `repl_run` does with `create`
 // belongs in that schema, never in a section here; what a section carries is what no single tool owns.
-import { verbList } from "../repl/verbs.ts";
+import { verbHelps } from "../repl/verbs.ts";
 
 /**
  * The action surface the agent is TOLD about must equal the one it has.
@@ -109,13 +109,13 @@ export function buildSystem(
   // Only when it is known AND commands can be run — an unknown shell is better left unsaid than
   // guessed at, and a prompt that cannot run anything has no use for it.
   const shell = run && caps.shell ? ` \`sh\` runs \`/bin/sh\` (${caps.shell}).` : "";
-  // CLOSING goes LAST, after the workdir context.
+  // THE PROMPT ENDS WITH THE WORKDIR CONTEXT since 2026-10-21. `CLOSING` — "When you are done, reply with
+  // the answer and no tool call." — was the last line, and it is gone (Xiaohu's call, card
+  // t20261021-002200-79a8): a reply with no tool call IS an assistant message, so the sentence spent the
+  // most-read line of the prompt saying what the message shape already says. It was last because it was
+  // the stop condition; with it gone nothing has to be last, and the context — which a reader consults
+  // while working — is what the prompt ends on.
   //
-  // It is the stop condition — a turn with no tool call is the only path to a handoff, and for a
-  // task-mode root the only path to finishing at all (`#step`: an empty `toolCalls` falls through to
-  // `read()`, whose flush IS the handoff). Sitting between the capability bullets and the context's
-  // own `# General guidance` heading, it read as a stray line under someone else's section. Last, it
-  // reads as the instruction it is.
   // The extra packages, if any. Told because they are GRANTED: an agent that may read and write
   // another checkout but was never told about it will not go there, so the grant buys nothing —
   // the surface advertised must equal the surface held (AGENTS.md). Absent when there are none, so
@@ -126,9 +126,11 @@ export function buildSystem(
     }. Paths outside these and the workdir are refused by the sandbox, not by policy.`
     : "";
   return [
-    // TIER ONE, the repl: the concept and the traps. Then its two capability-gated bullets, which are
-    // about running COMMANDS from inside it, so they belong to this tier and not to the one below.
-    REPL(verbList({ allowSh: run })),
+    // TIER ONE, the repl: the concept, the traps, and each verb's own help. Then its two
+    // capability-gated bullets, which are about running COMMANDS from inside it, so they belong to this
+    // tier and not to the one below.
+    REPL(verbHelps({ allowSh: run })),
+
     run ? WITH_SH(shell) : NO_SH,
     run ? LONG_COMMAND : "",
     // TIER TWO, the two namespaces: what you LOAD and what you START, then one bullet per verb. The MCP
@@ -140,20 +142,20 @@ export function buildSystem(
     TURNS,
 
     extra,
-    // Before the context and CLOSING: a standing rule, not a step. Absent unless asked for, which is what
+    // Before the context: a standing rule, not a step. Absent unless asked for, which is what
     // keeps a default run's prompt byte-identical.
     caps.prod ? PROD : "",
     // The ROOT's front end, one line of its own. Absent for task mode, tests, harbor and EVERY sub-agent,
     // and then the prompt is byte-identical to one from before it existed (the rule `extra` follows).
     frontEnd ? "\n" + FRONT_END_LINE[frontEnd] : "",
     context,
-    CLOSING,
   ].filter(Boolean).join("\n");
 }
 
-// The verb LIST is capability-dependent for the same reason `NATIVE_SPECS` skips an absent verb
-// (js_repl.ts): the surface named must equal the surface bound, or the agent burns a turn calling
-// something it was denied. `sh` is what `allowSh` gates, so it is named only when granted.
+// The help BLOCK is capability-dependent for the same reason `NATIVE_SPECS` skips an absent verb
+// (js_repl.ts): the surface printed must equal the surface bound, or the agent burns a turn calling
+// something it was denied. `sh` is what `allowSh` gates, so its help is the one that comes and goes;
+// `verbHelps` applies exactly the gate `verbNames` applies and nothing more.
 // **Worked examples earn their tokens, measured:** three of them plus "most turns are ONE LINE" took an
 // investigative turn from 239 characters over 4 lines to 68 over 1, and its output from 178 tokens to 96 —
 // same model, same tools, same task. The prompt paragraph that carried them is gone (`b4adbea`, deleted with
@@ -189,9 +191,15 @@ export function buildSystem(
  *
  * An agent's first action is nearly always a `repl_run` with a read or a grep, so the repl and its in-repl
  * verbs come first; tools and workers are the second thing needed, and the turn-level facts (`[loom]`,
- * `wait`, the budget) last. **The repl tier is SHORT on purpose**: the native tools carry their own
- * schemas, which travel with every request, so the prompt's job here is the CONCEPT and the traps — never
- * the signatures.
+ * `wait`, the budget) last. **This tier now carries each verb's whole help**, and that is not an
+ * exception to "the schemas travel with every request": it is the case the rule does not cover. A NATIVE
+ * tool (`repl_run`, `repl_sh`, `wait`, `repl_stop`, `repl_list`) has a schema in `NATIVE_ARGS` that is
+ * sent with every request, so the prompt says for those only what no single tool owns. `read`, `search`,
+ * `edit`, `sh`, `help` and `loom` are not native tools: they are globals inside the repl SUBPROCESS, and
+ * their only schema is `NATIVE_SPECS` — which reached the agent, until 2026-10-21, as a signature list in
+ * this prompt and nothing else, the full text being one `help(x)` turn away. Measured, that turn was
+ * never spent: 0 `help(x)` calls in 140 trials. So `verbs.ts` `verbHelps` prints the specs here — 7,702
+ * bytes, carried once and CACHED, against a class of error that cost a SWE-bench task.
  *
  * What this fixed, beyond tidiness. The kinds used to be introduced in four different bullets — module
  * where namespaces were explained, mcp in its own, agent under "long or parallel work", shell under "a
@@ -213,16 +221,20 @@ export function buildSystem(
  * (`repl_list is not defined`, agent.ts) — which costs the call it explains. Naming the absence above is
  * what saves it.
  */
-const REPL = (VERBS: string) =>
+const REPL = (HELPS: string) =>
   `You are a code-mode agent. You act by writing JavaScript, not by calling tools \
 directly. \`repl_run\` takes plain JavaScript, NOT TypeScript: no type annotations, no \`!\` \
 non-null assertions, no \`as\` casts — any of them is a SyntaxError and the code never runs.
 
-- **Inside \`repl_run\` these built-ins are already in scope, and exist NOWHERE else** — no \
-import, no prefix. Functions: ${VERBS}. \`help(read)\` gives any of them in full — every parameter \
-with a type, what it returns, what it throws — so reach for it instead of guessing an argument order. \
-\`loom\` holds facts about this run — your workdir, your library roots, this run's tmpdir, the processes this repl has spawned — read-only; \`help(loom)\` lists them. \
-**The other direction: \`repl_run\`, \`repl_sh\`, \`repl_list\`, \`repl_stop\` and \`wait\` are the AGENT's tools, and inside a run NONE of them exists** — a run cannot list repls and cannot wait for you, so the only view of what is running from in there is \`loom.processes\`, the children of THAT repl.
+- **Inside \`repl_run\` these are already in scope, and exist NOWHERE else** — no import, no prefix. \
+Each one's own \`help(x)\` text is printed below — what it takes, what it returns, what it \
+throws — so it is here while the call is being written, not one turn after a guess:
+
+\`\`\`
+${HELPS}
+\`\`\`
+
+- **The other direction: \`repl_run\`, \`repl_sh\`, \`repl_list\`, \`repl_stop\` and \`wait\` are the AGENT's tools, and inside a run NONE of them exists** — a run cannot list repls and cannot wait for you, so the only view of what is running from in there is \`loom.processes\`, the children of THAT repl.
 - **What you \`return\` is the only thing you see** — the \`repl_run\` schema has the contract. If one \
 body has several findings, \`return\` them together or split it into separate calls. Wrap risky steps \
 in \`try/catch\` and return what you have: a throw halfway through means the value never left, and \
@@ -296,14 +308,14 @@ const MCP_BOTH =
   `- \`await startWorker.mcp(name, command)\` — **an MCP server is not running until you start one**: a \
 command spawns one, an \`https://\` url reaches a remote one (you connect to that, and what you stop is \
 your end of it). Nothing is declared in config, so your **library** is what names the servers this \
-machine has It RETURNS the namespace, so one line can start it and use it: \
+machine has. It RETURNS the namespace, so one line can start it and use it: \
 \`(await startWorker.mcp(\"viewer\", \"deno\", [...]\")).show({ path })\`.`;
 
 const MCP_URL_ONLY =
   `- \`await startWorker.mcp(name, url)\` — **an MCP server is not running until you start one**, and this \
 run can only reach a REMOTE one (it cannot SPAWN one: no subprocesses). Nothing is declared in config, so \
-your **library** is what names the servers you have It RETURNS the namespace, so one line can start it and use it: \
-\`(await startWorker.mcp(\"viewer\", \"deno\", [...]\")).show({ path })\`.`;
+your **library** is what names the servers you have. It RETURNS the namespace, so one line can start it and use it: \
+\`(await startWorker.mcp(\"viewer\", \"https://your-server\"\")).show({ path })\`.`;
 
 // Only when subprocesses are available, like `sh` itself: a prompt that cannot run commands must not
 // advertise a kind of worker it cannot start. It is the LAST kind listed because it is the last one reached
@@ -314,7 +326,7 @@ once, when the \`repl_run\` it is inside ends, while a shell worker delivers **e
 message**, even while your turn is over and you are waiting. \`workers.<name>.stdin(text)\` reaches its \
 real stdin, which is how an interactive program is used; its stderr goes only to its log. **It keeps the \
 run alive only while it speaks, exactly like a sub-agent — after your answer the run waits two minutes \
-of silence for it, then ends and stops it**, so \`stopWorker(name)\` one you no longer need.`;
+of silence for it, then ends and stops it**, so \`stopWorker(name)\` it when you no longer need it.`;
 
 // The two capability wordings. State what the agent CAN do: one told only what it cannot
 // still tries it, while a positive statement points it at the path that works.
@@ -362,14 +374,11 @@ is a \`ReferenceError\`, and waiting does not end your turn.
 - You have a **process budget**: every live repl and every live worker costs from it, and \`procs_free\` \
 in each result's \`[meta]\` line tells you what is left. Free room by \`repl_stop\`ping a repl or \`stopWorker\`ing a \
 worker; \`help(startWorker.agent)\` gives the per-child options.`;
-/** The stop condition — a turn with no tool call is the only path to a handoff. It goes LAST, for the
- * reason given where it is assembled in `buildSystem`. */
 /**
  * PROD MODE. Present only when `caps.prod` is set, so the default prompt is unchanged byte for byte.
  *
- * Placed BEFORE the workdir context and `CLOSING`, with the other capability bullets, because it is a
- * standing rule about what to say rather than a step in the task — `CLOSING` has to stay last, since it is
- * the stop condition.
+ * Placed with the other capability bullets rather than after the workdir context, because it is a
+ * standing rule about what to say rather than a step in the task.
  *
  * **Categories, not a list of forbidden words.** An exhaustive list cannot be written (the tool names are in
  * the schemas anyway) and would read as a puzzle to route around. Naming the KINDS of thing lets the model
@@ -388,6 +397,3 @@ own architecture even in general terms.
 - **This is about loom, not about your work.** Describe freely what you DID, what you found, what you \
 changed and why, and the code in front of you — that is the answer, and refusing it in the name of this rule \
 would be the wrong trade.`;
-
-const CLOSING = `
-When you are done, reply with the answer and no tool call.`;

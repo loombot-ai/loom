@@ -525,10 +525,10 @@ Deno.test("grants: an `in` outside --allow-read is REFUSED, and so is a symlink 
 
 Deno.test("the verb is specced for help() and named in the prompt's verb list", async () => {
   const { NATIVE_SPECS, signature } = await import("../loom/repl/verbspecs.ts");
-  const { verbList } = await import("../loom/repl/verbs.ts");
+  const { verbHelps } = await import("../loom/repl/verbs.ts");
   const sig = signature(NATIVE_SPECS.search);
   assertEquals(sig, "await search(pattern?, { in?, files?, depth?, limit?, context?, budgetMs? })");
-  assertStringIncludes(verbList({ allowSh: true }), sig);
+  assertStringIncludes(verbHelps({ allowSh: true }), sig);
   for (const k of ["lib", "score", "hits", "truncated", "stopped", "hint", "missing"]) {
     assertStringIncludes(NATIVE_SPECS.search.returns!, k, "help(search) documents " + k);
   }
