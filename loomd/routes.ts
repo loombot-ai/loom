@@ -64,9 +64,11 @@ import { providerApi } from "./provider_api.ts";
 // section, which was the one slot both stacks shared; the lease is `account.ts`'s per-stack file now, and
 // `forgetAccount` is what takes it away.
 //
-// THE ONE THING THIS FILE TAKES FROM THE CONFIG MODULE is the class its reader throws: a section that will
-// not parse is answered here as a sentence rather than as a 500, because a browser is the caller.
-import { ConfigError } from "../loom/providers/config.ts";
+// THE TWO THINGS THIS FILE TAKES FROM THE CONFIG MODULE: the class its reader throws - a section that will
+// not parse is answered here as a sentence rather than as a 500, because a browser is the caller - and
+// `relayPathOf`, which names this workdir's own credential file in the answer an Unbind gets when the account
+// no longer has this machine (`revokeSelf`).
+import { ConfigError, relayPathOf } from "../loom/providers/config.ts";
 // THE DEVICE PANEL'S ROUTES (loomd/devices_api.ts): what has paired with this machine, and how to take one
 // back. Mounted from here for the same reason the model's are - this file is where the guard is, and a route
 // about THIS MACHINE rather than about one session belongs after it.
@@ -1810,8 +1812,23 @@ export function serveRegistry(
       // the link keeps running, and the line goes on saying "bound to loom: <account>", which is still true.
       const account = await readAccount({ scope: opts.scope, home: found, origin: accountsAt });
       if (account !== null) {
-        const told = await revokeSelf({ account });
+        const told = await revokeSelf({ account, relayPath: relayPathOf(opts.scope) });
         if ("reason" in told) {
+          // **AND WHEN THE ACCOUNT HAS NO SUCH MACHINE, THE ADVICE BELOW IS A DEAD END** (2026-10-21, measured
+          // on a live loomd). Revoking a machine from the account page is what removes it from that page's
+          // machine list, so a person who did that and then pressed Unbind here was told to "remove this
+          // machine from the machine list on your account page" - a list it is not on, emptied of it by the
+          // very act they were being sent to repeat - and to "press Unbind again", which cannot answer
+          // differently. `revokeSelf` says what is true instead and names the one thing left; what is added
+          // here is the state that has NOT changed, because the link is still running off that local file.
+          if (told.gone === true) {
+            return new Response(
+              told.reason +
+                " -- nothing here has changed: the link keeps running, and the line still says bound, " +
+                "because every local file that says so is still there.",
+              { status: 409, headers: { "content-type": "text/plain; charset=utf-8" } },
+            );
+          }
           return new Response(
             told.reason +
               " -- so this machine is still bound to that account. Unbind needs the account to answer: press " +

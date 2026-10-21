@@ -79,9 +79,10 @@ function accountService(
     approveAfter?: number;
     /** The account `POST /device/token` names for this session. */
     account?: string;
-    /** What its one revocation switch answers: 200 as the deployed service does, or the 401 it gives a
-     * credential it will not accept. */
-    revoke?: "ok" | "refused";
+    /** What its one revocation switch answers: 200 as the deployed service does, the 401 it gives a
+     * credential it will not accept, or the 405 it gives for a machine the account no longer has at all - which
+     * is what a machine revoked from the account page gets from its own Unbind (measured 2026-10-21). */
+    revoke?: "ok" | "refused" | "gone";
   },
 ): AccountSvc {
   const svc: AccountSvc = {
@@ -130,6 +131,11 @@ function accountService(
           { status: 401 },
         );
       }
+      // THE MACHINE THIS ACCOUNT NO LONGER HAS: revoking it from the account page is what removed it, and
+      // the service answers that machine's own Unbind with a 405 (the answer measured on a live run).
+      // 405 AND NOT A JSON ERROR BODY, exactly as the deployed service answered the live machine: what it
+      // sends a machine it no longer has is a bare method-not-allowed, and the reason falls back to the STATUS.
+      if (o.revoke === "gone") return new Response("method not allowed", { status: 405 });
       return Response.json({ device_id: o.deviceId, revoked: true });
     }
     return new Response("not found", { status: 404 });
@@ -180,7 +186,7 @@ async function withPanel(
      */
     relaySection?: boolean | "malformed";
     account?: string;
-    revoke?: "ok" | "refused";
+    revoke?: "ok" | "refused" | "gone";
   },
   body: (p: Panel, svc: AccountSvc, deviceId: string) => Promise<void>,
 ): Promise<void> {
@@ -498,6 +504,56 @@ Deno.test("panel: a refused Unbind changes nothing here, and the line still says
     const page = await p.get("/");
     assertStringIncludes(page, "bound to loom: ");
     assertStringIncludes(page, ACCOUNT);
+  });
+});
+
+Deno.test("panel: Unbind of a machine the account no longer has names the local credential, not the machine list", async () => {
+  await withPanel({ intervalSeconds: 1, revoke: "gone" }, async (p, svc, deviceId) => {
+    await p.post("/apis/account/bind");
+    await until(
+      "the machine to be bound",
+      async () => (await readAccount({ scope: p.home, home: p.home, origin: svc.base })) !== null,
+      null,
+      { timeoutMs: 15_000 },
+    );
+    await until("the relay to be on", () => p.box.started === 1, null, { timeoutMs: 15_000 });
+    const leaseKey = await newLeaseKey();
+    const lease = await signLease(leaseKey.jwk, {
+      account: ACCOUNT,
+      deviceId,
+      exp: Date.now() + 3_600_000,
+    });
+    await writeLease(lease, { scope: p.home, home: p.home, origin: svc.base });
+
+    const res = await p.post("/apis/account/unbind");
+    // **THE REFUSAL IS STILL A REFUSAL** (measured on a live loomd, 2026-10-21). The account did not unbind this
+    // machine, so nothing here changed and the 409 is right. What was wrong was the way out it offered:
+    // revoking a machine from the account page is what removed it from that page's machine list, so "remove
+    // this machine from the machine list on your account page" points at a list it is not on, and "press
+    // Unbind again" is the same 405 for ever. The line a person reads has to name what is left instead.
+    assertEquals(res.status, 409);
+    assertStringIncludes(res.contentType ?? "", "text/plain");
+    assertStringIncludes(res.body, "405");
+    assertStringIncludes(res.body, relayPathOf(p.home));
+    assertStringIncludes(res.body, "deleting that file");
+    assert(
+      !res.body.includes("remove this machine from the machine list"),
+      "the dead end is gone: that act is what took this machine off the list",
+    );
+    assert(
+      !res.body.includes("still bound to that account"),
+      "the account no longer has this machine, so saying it is bound to that account is not true",
+    );
+
+    // AND NOTHING HERE CHANGED, which the sentence also says: the link runs on the local file, and every
+    // credential is still on disk.
+    assertStringIncludes(res.body, "the link keeps running");
+    assertEquals(p.box.stopped, 0);
+    assertEquals(await readLease({ scope: p.home, home: p.home, origin: svc.base }), lease);
+    assertEquals(
+      (await readAccount({ scope: p.home, home: p.home, origin: svc.base }))?.account,
+      ACCOUNT,
+    );
   });
 });
 

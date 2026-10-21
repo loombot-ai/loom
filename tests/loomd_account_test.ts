@@ -39,6 +39,7 @@ import {
   renewLease,
   renewLeaseOnFile,
   requestDeviceCode,
+  revokeSelf,
   writeAccount,
   writeLease,
 } from "../loomd/account.ts";
@@ -253,6 +254,52 @@ Deno.test("account: a refusal is a reason in the SERVICE'S words, not a story we
   const down = (() => Promise.reject(new Error("connection refused"))) as unknown as typeof fetch;
   const offline = await renewLease({ account, fetch: down });
   assert("reason" in offline && offline.reason.includes("unreachable"));
+});
+
+Deno.test("account: a machine the account no longer has is sent to the credential it still holds, not to a list", async () => {
+  const account = { origin: "https://account.test", deviceId: "a".repeat(32), session: "s" };
+  const relayPath = "/work/somebody/.loom/relay.json";
+  const answering = (status: number, body: unknown): typeof fetch => () =>
+    Promise.resolve(new Response(JSON.stringify(body), { status }));
+  /** The reason one answer produced: every case here is the `reason` half of the answer. */
+  const reasonFor = async (answering: typeof fetch) => {
+    const told = await revokeSelf({ account, relayPath, fetch: answering });
+    assert("reason" in told, "this is a reason, not a revocation: " + JSON.stringify(told));
+    return told as { reason: string; gone?: boolean };
+  };
+
+  // **THE DEAD END, AND WHERE IT WAS MEASURED** (2026-10-21, a live loomd). Revoking a machine from the
+  // account page is what takes it OFF that account, so that machine's own Unbind is answered 404 or 405 - and
+  // the sentence the caller built on this reason sent the person to "the machine list on your account page",
+  // which no longer holds this machine, and to "press Unbind again", which cannot answer differently. What
+  // these two statuses must say instead is the one thing that IS left: this workdir's own credential, by
+  // path, and that deleting it is how the machine starts over.
+  for (const status of [404, 405]) {
+    const gone = await reasonFor(answering(status, {}));
+    assertEquals(gone.gone, true, "the caller has to tell the no-exit case from a refusal");
+    assertStringIncludes(gone.reason, String(status), "the account's own answer is still quoted");
+    assertStringIncludes(gone.reason, relayPath);
+    assertStringIncludes(gone.reason, "nothing there to unbind");
+    assertStringIncludes(gone.reason, "deleting that file");
+  }
+
+  // AND EVERY OTHER ANSWER IS UNCHANGED, which is what keeps the honest half honest: a service that is not
+  // there must never read as a revocation, and a refusal is still the service's own words with no claim of
+  // ours on top (the rule the test above this one exists for).
+  const refused = await reasonFor(
+    answering(401, { error: "no_session", message: "needs the account's own session" }),
+  );
+  assertEquals(refused.gone, undefined, "a 401 is a refusal, not a machine the account has lost");
+  assertEquals(
+    refused.reason,
+    "the account would not revoke this machine: no_session - needs the account's own session",
+  );
+  const offline = await reasonFor(
+    (() => Promise.reject(new Error("connection refused"))) as unknown as typeof fetch,
+  );
+  assertEquals(offline, {
+    reason: "the account service is unreachable (connection refused)",
+  });
 });
 
 Deno.test("account: a renewal lands in this WORKDIR's own lease file, and a fresh lease is not renewed", async () => {

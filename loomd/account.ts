@@ -647,7 +647,12 @@ export async function renewLease(opts: {
 export async function revokeSelf(opts: {
   readonly account: AccountFile;
   readonly fetch?: typeof fetch;
-}): Promise<{ revoked: true } | { reason: string }> {
+  /**
+   * WHERE THIS WORKDIR'S OWN DEVICE CREDENTIAL LIVES (`relayPathOf`), for the answer a 404 or a 405 gets - see
+   * below. Handed in rather than derived: this module knows an account, and a workdir belongs to the caller.
+   */
+  readonly relayPath?: string;
+}): Promise<{ revoked: true } | { reason: string; gone?: boolean }> {
   const doFetch = opts.fetch ?? fetch;
   try {
     const answer = await doFetch(
@@ -662,10 +667,26 @@ export async function revokeSelf(opts: {
     );
     if (answer.ok) return { revoked: true };
     const body = (await answer.json().catch(() => ({}))) as { error?: string; message?: string };
-    return {
-      reason: "the account would not revoke this machine: " + (body.error ?? answer.status) +
-        (body.message === undefined ? "" : " - " + body.message),
-    };
+    const said = (body.error ?? answer.status) +
+      (body.message === undefined ? "" : " - " + body.message);
+    // **A 404 OR A 405 IS NOT A REFUSAL, IT IS AN ANSWER ABOUT THE ACCOUNT** (2026-10-21, measured on a live
+    // loomd). Somebody revoked this machine from the account page - which is exactly what the sentence the
+    // caller then printed told them to do - so that page's machine list does not hold it any more, "press
+    // Unbind again" gets this same answer for ever, and there is nothing left on the account to unbind. What
+    // IS left is this workdir's own credential, and deleting it is how this machine starts over, so these two
+    // statuses say that. EVERY OTHER ANSWER IS UNTOUCHED: a 500 still reports the service's own words, and a
+    // service that is not there is still "unreachable" and must never be read as a revocation.
+    if (answer.status === 404 || answer.status === 405) {
+      return {
+        gone: true,
+        reason: "the account has no machine of this id any more: " + said +
+          " -- this machine is not on that account's machine list, so there is nothing there to unbind for " +
+          "it, and pressing Unbind again will get this same answer. What is left of the binding here is " +
+          "this workdir's own device key, at " + (opts.relayPath ?? ".loom/relay.json") +
+          ", and deleting that file is how this machine starts over.",
+      };
+    }
+    return { reason: "the account would not revoke this machine: " + said };
   } catch (e) {
     return {
       reason: "the account service is unreachable (" +
