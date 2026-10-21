@@ -939,7 +939,7 @@ export function Menu({ items, at }: { items: { name: string; help: string }[]; a
 export function Pager(
   { mode, rows, cols }: { mode: Extract<Mode, { kind: "pager" }>; rows: number; cols: number },
 ) {
-  const { rows: view } = display(mode.lines, cols);
+  const { rows: view } = display(mode.lines, cols, "word");
   const shown = view.slice(mode.top, mode.top + rows);
   const at = Math.min(mode.top + rows, view.length);
   const find = mode.find;
@@ -1047,20 +1047,56 @@ export function Picker(
  *
  * ponytail: counts characters, not display columns, so a CJK or emoji line wraps late by the number of
  * wide glyphs on it. The transcript is overwhelmingly ASCII; swap in a width function if that changes.
+ *
+ * **A WORD IS NEVER CUT IN HALF in the pager** (`breakAt: "word"`). A `/prompt` line is one paragraph and
+ * runs to 1,260 characters (`help(search)`'s description), and a row chopped by column does not read as a
+ * wrap: it reads as text with something missing. Xiaohu read `search(pat` / `tern` in a saved `/prompt`
+ * and went looking for the line-continuation backslash that had "eaten" the newline — the text was clean,
+ * and this function was the chopper (a 204-column terminal is `cols` 203, so every row was exactly 203
+ * code points, mid-word, 2026-10-21). The input box keeps `breakAt: "column"`, and not by inertia: its
+ * cursor is `col / width` and `col - row * width` (see `InputBox`), which a ragged row would falsify.
  */
-export function display(lines: string[], width: number): { rows: string[]; startOf: number[] } {
+export function display(
+  lines: string[],
+  width: number,
+  /** Where a row may end: `"column"` anywhere, `"word"` after a space when the window holds one. */
+  breakAt: "column" | "word" = "column",
+): { rows: string[]; startOf: number[] } {
   const w = Math.max(1, width);
   const rows: string[] = [];
   const startOf: number[] = [];
   for (const line of lines) {
     startOf.push(rows.length);
-    if (line.length <= w) rows.push(line);
-    else {
-      // By CODE POINT past the fast path, not by index: `slice` at a fixed offset can cut a surrogate
-      // pair in half, and half an emoji is a glyph of unpredictable width — which matters most in the
-      // input box, where a row's width is what keeps the region's height honest.
-      const chars = [...line];
-      for (let i = 0; i < chars.length; i += w) rows.push(chars.slice(i, i + w).join(""));
+    if (line.length <= w) {
+      rows.push(line);
+      continue;
+    }
+    // By CODE POINT past the fast path, not by index: `slice` at a fixed offset can cut a surrogate
+    // pair in half, and half an emoji is a glyph of unpredictable width — which matters most in the
+    // input box, where a row's width is what keeps the region's height honest.
+    const chars = [...line];
+    let i = 0;
+    while (i < chars.length) {
+      // The rest of a logical line is its last row, as it always was.
+      if (chars.length - i <= w) {
+        rows.push(chars.slice(i).join(""));
+        break;
+      }
+      let end = i + w;
+      if (breakAt === "word") {
+        // The LAST space that fits, and the space stays on the row it ends, so a logical line's rows
+        // still concatenate back to it exactly. The search stops at `i + 2` because a row holding
+        // nothing but the leading space is not a break at a word boundary; a word longer than the
+        // window has to be cut somewhere, and `end` — the column — is where.
+        for (let k = end; k > i + 1; k--) {
+          if (chars[k - 1] === " ") {
+            end = k;
+            break;
+          }
+        }
+      }
+      rows.push(chars.slice(i, end).join(""));
+      i = end;
     }
   }
   return { rows, startOf };
@@ -1088,7 +1124,7 @@ export function pagerKey(
     return cur;
   }
 
-  const { rows: view, startOf } = display(m.lines, cols);
+  const { rows: view, startOf } = display(m.lines, cols, "word");
   const last = Math.max(0, view.length - rows);
   const to = (top: number) => ({ ...m, top: Math.max(0, Math.min(last, top)) });
 
