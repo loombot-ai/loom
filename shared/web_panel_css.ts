@@ -371,15 +371,15 @@ export const PANEL_CSS = `
    source - Xiaohu, 2026-10-05). */
 .provfield:disabled { opacity:.5; cursor:not-allowed }
 /* **THE LIST OF CONFIGURED MODELS**, and it is what the page leads with: one row per entry, a heading line
-   that says the name and marks the one that runs, a meta line that says the protocol, the model and the
-   endpoint,
-   and the row's own two verbs. THE RUNNING ROW IS MARKED TWICE - the words 'in use', which are in the markup,
-   so a screen reader hears them, and a brighter border here - because 'which model am I actually on' is the
-   question this list exists to answer, and colour alone is not an answer anybody can read out. */
+   that says the name and marks the default entry - the one a new session would run on - a meta line that
+   says the protocol, the model and the endpoint,
+   and the row's own two verbs. THE DEFAULT ROW IS MARKED TWICE - the words 'default', which are in the markup,
+   so a screen reader hears them, and a brighter border here - because 'which model would a new session run
+   on' is the question this list exists to answer, and colour alone is not an answer anybody can read out. */
 .provlist { display:flex; flex-direction:column; gap:var(--sp-2) }
 .provrow { display:flex; flex-direction:column; gap:var(--sp-1); padding:var(--sp-2) var(--sp-2); border-radius:6px;
   border:1px solid var(--line); background:var(--bg) }
-.provrow.inuse { border-color:var(--fg) }
+.provrow.default { border-color:var(--fg) }
 /* THE ROW THE LAST SAVE WROTE, for the one draw that follows it: the editor closing is what says the save
    happened, and the row it wrote says WHICH one it happened to. The mark is a reply to the press, not a
    status - drawProvider clears it - so it is a border colour here and nothing that has to be timed. */

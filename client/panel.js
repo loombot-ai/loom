@@ -1548,7 +1548,7 @@ function provListable() {
 function provNothingConfigured() {
   return !provListable() && !(provState && provState.running);
 }
-/** The NAME of the entry a new session would run on - the row the list marks 'in use' - or null. */
+/** The NAME of the entry a new session would run on - the row the list marks 'default' - or null. */
 function provRunningName() {
   var spec = provState && provState.running ? provState.running.spec : null;
   if (!spec) return null;
@@ -1912,9 +1912,9 @@ function provBit(cls, text) {
  * ONE ROW OF THE LIST. It says what the answer carries and nothing more: the NAME, the PROTOCOL, the MODEL,
  * and the endpoint when that entry has one. A key is nowhere in it, because a key is nowhere in the answer.
  *
- * THE RUNNING ONE IS MARKED TWICE - the words 'in use' and a class on the row - because colour alone is not
- * something a screen reader can hear, and 'which model am I actually on' is the whole question this list
- * exists to answer.
+ * THE DEFAULT ONE IS MARKED TWICE - the words 'default' and a class on the row - because colour alone is not
+ * something a screen reader can hear, and 'which model would a new session run on' is the whole question this
+ * list exists to answer.
  *
  * THREE VERBS, and every row needs all three: 'use this' makes it the model new sessions run on, 'edit' opens
  * it in the form, and 'delete' removes it - a list you can run from but never correct is a list that makes a
@@ -1923,7 +1923,7 @@ function provBit(cls, text) {
 function provListRow(entry, runningName) {
   var inUse = entry.name === runningName;
   var row = document.createElement("div");
-  row.className = "provrow" + (inUse ? " inuse" : "");
+  row.className = "provrow" + (inUse ? " default" : "");
   row.setAttribute("data-name", entry.name);
   // THE ROW THE LAST SAVE WROTE, for the one draw that follows it (provJustSaved). An ATTRIBUTE rather than another
   // class, because the class says which entry RUNS and this says 'you have just saved this one' - two facts,
@@ -1932,7 +1932,7 @@ function provListRow(entry, runningName) {
   var head = document.createElement("div");
   head.className = "provrowhead";
   head.appendChild(provBit("provrowname", entry.name));
-  if (inUse) head.appendChild(provBit("provrowuse", "in use"));
+  if (inUse) head.appendChild(provBit("provrowuse", "default"));
   row.appendChild(head);
   var meta = document.createElement("div");
   meta.className = "provrowmeta";
@@ -2908,7 +2908,7 @@ if (LOOM_SETTINGS_VIEW) {
   if (settingsDoor) settingsDoor.setAttribute("href", "#settings");
   // **AND NOTHING IS SAID HERE ABOUT A MACHINE THIS PAGE HAS NOT HEARD FROM** (card t20261020-020225-e8ee).
   //
-  // Every sentence in the model section is a fact about the MACHINE - which models it has, which one is in use
+  // Every sentence in the model section is a fact about the MACHINE - which models it has, which one is the default
   // - and THIS HOME IS STATELESS: the relay holds no model list, and a list IT put into these bytes would be
   // one it invented, which is worse than the 404 the address replaced. So the list is read from the machine
   // over the tunnel (`provLoad` -> `provRefresh` -> `GET /apis/provider`, the route this section already

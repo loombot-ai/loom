@@ -60,8 +60,9 @@ export const MODEL_SECTION = `<section id="settingsmodels">
 <div id="provnotices"></div>
 <!-- **THE CONFIGURED MODELS, AND THIS IS WHAT THE SECTION SHOWS FIRST** once there is something to choose
      between: one row per entry, saying the NAME, the PROTOCOL, the MODEL and the endpoint when it has one,
-     MARKING the one that is in use, and carrying the three things a row can do (use it, edit it, remove
-     it). A row says nothing else: the answer carries no key at all, so there is none here to leak. -->
+     MARKING the default one (the entry a new session would run on), and carrying the three things a row can
+     do (use it, edit it, remove it). A row says nothing else: the answer carries no key at all, so there is
+     none here to leak. -->
 <div id="provlistwrap" class="fieldcol">
 <p class="provlab">configured models</p>
 <div id="provlist" class="provlist"></div>

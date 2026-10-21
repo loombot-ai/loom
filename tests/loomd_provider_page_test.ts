@@ -1563,12 +1563,19 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
   );
   assertStringIncludes(rowText(rows[0]), "window 200000 (the default)");
   // WHICH ONE RUNS, marked in two ways: a class on the row and the words in it.
-  assertEquals(rows.map((r) => r.className), ["provrow inuse", "provrow", "provrow"]);
-  assertStringIncludes(rowText(rows[0]), "in use");
+  assertEquals(rows.map((r) => r.className), ["provrow default", "provrow", "provrow"]);
+  // THE WORDS, READ OFF THE MARK ITSELF. `rowText` cannot ask this question any more: every row in this list
+  // also says `window 200000 (the default)` about its own window, so counting rows by the word `default`
+  // counts all three of them. The MARK is the span the panel adds to the default row, and it is that span
+  // whose text says the word a screen reader hears.
+  const mark = rows[0].children[0].children.find((c) => c.className === "provrowuse");
+  assertEquals(mark?.textContent, "default", "the row says the word, for a screen reader");
+  // AND THE CLASS IS WHAT COUNTS THEM: exactly one row carries it.
   assertEquals(
-    rig.byId.get("provlist")!.children.filter((r) => rowText(r).includes("in use")).length,
+    rig.byId.get("provlist")!.children.filter((r) => r.className.split(" ").includes("default"))
+      .length,
     1,
-    "exactly one row is the one in use",
+    "exactly one row is the default one",
   );
 
   // **'USE THIS' ON ANOTHER ROW: ITS OWN ROUTE, AND NOTHING BUT THE NAME** (Xiaohu, 2026-10-05). It used to
@@ -1592,7 +1599,7 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
   assertEquals(rig.byId.get("provlist")!.children.map((r) => r.className), [
     "provrow",
     "provrow",
-    "provrow inuse",
+    "provrow default",
   ]);
   assertEquals(rig.byId.get("provbtn")!.textContent, "model: qwen3");
 
@@ -2141,13 +2148,13 @@ Deno.test("panel + api: TWO configurations COEXIST — the file holds two entrie
       "and the second save is what runs now",
     );
 
-    // **AND THE LIST SHOWS BOTH**, with the one in use marked - which is what makes choosing possible at all.
+    // **AND THE LIST SHOWS BOTH**, with the default one marked - which is what makes choosing possible at all.
     const rows = rig.byId.get("provlist")!.children;
     assertEquals(rows.length, 2, "two rows, one per saved configuration");
     assertEquals(rows.map((r) => r.getAttribute("data-name")), ["model-one", "model-two"]);
     assertEquals(
       rows[1].className,
-      "provrow inuse",
+      "provrow default",
       "the save moved what runs, and the list says so",
     );
     assertEquals(rows[0].className, "provrow");
@@ -2171,7 +2178,7 @@ Deno.test("panel + api: TWO configurations COEXIST — the file holds two entrie
       "provrow",
       "the mark left model-two",
     );
-    assertEquals(rig.byId.get("provlist")!.children[0].className, "provrow inuse");
+    assertEquals(rig.byId.get("provlist")!.children[0].className, "provrow default");
     assertEquals(rig.byId.get("provbtn")!.textContent, "model: model-one");
   });
 });
@@ -2379,7 +2386,7 @@ Deno.test("panel + api: delete removes ONE entry and leaves the others, and take
     assertEquals(rig.byId.get("provlist")!.children.length, 1);
     assertEquals(
       rig.byId.get("provlist")!.children[0].className,
-      "provrow inuse",
+      "provrow default",
       "still the running one",
     );
     assertEquals(rig.byId.get("provbtn")!.textContent, "model: " + a);
@@ -2461,7 +2468,7 @@ Deno.test("panel + api: edit changes an entry IN PLACE and LEAVES WHAT RUNS ALON
     const rows = () =>
       rig.byId.get("provlist")!.children.map((r) => [r.getAttribute("data-name"), r.className]);
     panel.drawProvider((await c.req("/apis/provider")).json);
-    assertEquals(rows(), [["one", "provrow inuse"], ["two", "provrow"]]);
+    assertEquals(rows(), [["one", "provrow default"], ["two", "provrow"]]);
 
     // (A) IN PLACE, AND THE DEFAULT STAYS PUT.
     findButton(rig.byId.get("provlist")!.children[1], "edit")!.onclick!();
@@ -2481,7 +2488,7 @@ Deno.test("panel + api: edit changes an entry IN PLACE and LEAVES WHAT RUNS ALON
     assertEquals(edited.default, "one:" + a, "and what new sessions run on did NOT move");
     assertEquals(
       rows(),
-      [["one", "provrow inuse"], ["two", "provrow"]],
+      [["one", "provrow default"], ["two", "provrow"]],
       "the list still marks one",
     );
     assertStringIncludes(
@@ -2511,7 +2518,7 @@ Deno.test("panel + api: edit changes an entry IN PLACE and LEAVES WHAT RUNS ALON
       "one:" + a,
       "a rename of a row that was NOT running leaves the default alone",
     );
-    assertEquals(rows(), [["one", "provrow inuse"], ["two-renamed", "provrow"]]);
+    assertEquals(rows(), [["one", "provrow default"], ["two-renamed", "provrow"]]);
 
     // (C) RENAMING THE RUNNING ONE: the default follows, or it would name what is about to be removed.
     panel.drawProvider((await c.req("/apis/provider")).json);
@@ -2533,7 +2540,7 @@ Deno.test("panel + api: edit changes an entry IN PLACE and LEAVES WHAT RUNS ALON
     );
     assertEquals(
       rows(),
-      [["one-renamed", "provrow inuse"], ["two-renamed", "provrow"]],
+      [["one-renamed", "provrow default"], ["two-renamed", "provrow"]],
       "and the list still marks the entry that runs",
     );
     assertStringIncludes(
