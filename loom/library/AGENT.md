@@ -99,10 +99,13 @@ Two readers, two different rules, and they are not the same code — get them st
 
 - **They are launched by agents**, from these paths: `viewer_mcp.ts` (the file viewer), the task board's and the
   app server's MCP processes the same way. That is why the path matters more than the prose around it.
-- **On a COMPILED artifact this tree is MIRRORED** to `<home>/.loom/state/system/<version>/` before anything is
-  told where it is (`loom/system_library.ts`): a path inside Deno's embedded filesystem is readable by the
-  artifact's own Deno and by nothing it SPAWNS, so a child `deno run` of `viewer_mcp.ts` died `Module not found`
-  on brew and on the 0.2.4 release. The copy is keyed by a DIGEST of the tree, not by the version string.
+- **On a COMPILED artifact this tree is MIRRORED** onto real disk before anything is told where it is
+  (`loom/system_library.ts`): a path inside Deno's embedded filesystem is readable by the artifact's own Deno
+  and by nothing it SPAWNS, so a child `deno run` of `viewer_mcp.ts` died `Module not found` on brew and on the
+  0.2.4 release. An INSTALLED binary keeps the copy at `<prefix>/share/loom/<version>/`, written by
+  `install.sh` at install time (`loom --install-system-library`); a machine where that cannot be written falls
+  back to `<home>/.loom/state/system/<version>/`, then to the run's temp dir. The copy is keyed by a DIGEST of
+  the tree, not by the version string.
 - **`browser-for-online-tasks/{safari,chrome}.ts` are excluded BY NAME from `deno check`** (plain JavaScript in a
   `.ts` file, which `loadTools` imports dynamically). `tests/check_tree_test.ts` asserts each exclusion still
   exists and still fails `check`; the typecheck that makes every other file a root is `tools/AGENT.md`'s half.

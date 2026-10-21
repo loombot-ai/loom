@@ -19,10 +19,21 @@
 // artifact's own Deno can read" - with `loom/repl/repl.ts` as its caller. Not a second pattern: the same
 // read-then-write, for the same reason, a tree instead of a single file.
 //
-// WHERE IT LANDS, AND WHY NOT $TMPDIR. `<home>/.loom/state/system/<version>/`: the state root `spawns.ts`
-// keeps its records under, persistent, and outside every sweep. A temp dir would be swept by the OS and by
-// this build's own start-time sweep (`loom/tmpdir.ts`) - and the copy has to outlive the process that made
-// it as well as any server started from it.
+// WHERE IT LANDS: BESIDE THE BINARY FIRST, AND ONLY THEN UNDER $HOME. A compiled loom is INSTALLED, and an
+// installation is a prefix with `bin/loom` in it, so its data belongs at `$prefix/share/loom/` - where FHS
+// puts a program's read-only data, and which `Deno.execPath()` names without asking whose HOME happens to
+// be set (`installRoot` below). `install.sh` writes the tree there at INSTALL time (`loom
+// --install-system-library`), so a run only READS it: a machine whose HOME cannot be written - or has no
+// HOME at all - is no longer a machine that has to copy the tree somewhere a sweep will take it. Written
+// at install time and not REQUIRED to be: a binary copied in by hand, or a Homebrew Cellar that `brew
+// upgrade` replaces, gets the same tree the same way, one process earlier, because the address comes from
+// where the binary IS in every one of those cases.
+//
+// WHY NOT $TMPDIR, except last. A temp dir would be swept by the OS and by this build's own start-time
+// sweep (`loom/tmpdir.ts`) - and the copy has to outlive the process that made it as well as any server
+// started from it. `<home>/.loom/state/system/<version>/` is the state root `spawns.ts` keeps its records
+// under, persistent and outside every sweep - the fallback for the one machine a prefix cannot serve: a
+// root-owned install run by an unprivileged user.
 //
 // ONCE PER VERSION, AND ONLY WHILE THE CONTENT MATCHES. The directory is named for `VERSION` and a marker
 // beside the copy records a DIGEST of the tree that was written; a start recomputes that digest from the
@@ -32,12 +43,12 @@
 // The digest is over the paths and the bytes (`node:crypto`, as `loom/shown.ts` does), which costs a couple
 // of milliseconds over the system tree and is the only thing that makes reuse honest.
 //
-// A HOME THAT CANNOT BE WRITTEN falls back to the run's own temp dir - real for the life of the run, which
-// is the life of any server started from it - and SAYS SO once, naming the home and the failure, because
-// where the copy lives is exactly what a person would want to know if this ever misbehaves. With neither,
-// the embedded path comes back unchanged and the failure is LOUD: from there the harness still reads its
-// own library and no `deno run` on the machine ever will.
-import { dirname, join } from "@std/path";
+// A HOME THAT CANNOT BE WRITTEN, WITH NO USABLE INSTALL DIRECTORY EITHER, falls back to the run's own temp
+// dir - real for the life of the run, which is the life of any server started from it - and SAYS SO once,
+// naming the home and the failure, because where the copy lives is exactly what a person would want to know
+// if this ever misbehaves. With neither, the embedded path comes back unchanged and the failure is LOUD:
+// from there the harness still reads its own library and no `deno run` on the machine ever will.
+import { basename, dirname, join } from "@std/path";
 import { createHash } from "node:crypto";
 import { type HomeArg, homeOf } from "./home.ts";
 import { rootPath } from "./root.ts";
@@ -72,6 +83,12 @@ export interface SystemPathOptions {
    * test says which home it means rather than moving the process-wide HOME (`./home.ts`).
    */
   home?: HomeArg;
+  /**
+   * The install directory's share root (`installRoot`): a path, `null` for none, omitted for THIS binary's.
+   * A seam like `home` - the suite must not write beside the `deno` that is running it - and the same
+   * address `loom --install-system-library` writes at install time.
+   */
+  install?: string | null;
   /** The tree's identity: the directory name and the marker's `version`. Defaults to this build's. */
   version?: string;
   /** Where a machine with no writable home puts it. Defaults to this run's temp dir. */
@@ -92,6 +109,8 @@ interface Candidate {
   dir: () => string;
   /** How to name it in a line, to a person. */
   what: string;
+  /** Is this one the run's own temp dir - the case a person is TOLD about, because it goes away? */
+  temporary?: boolean;
 }
 
 /**
@@ -222,12 +241,67 @@ function write(
   }
 }
 
+/** `<prefix>/share`'s name in every Unix layout. */
+const SHARE = "share";
+
+/** The directory name that makes `<prefix>` a prefix. */
+const BIN = "bin";
+
+export interface InstallRootOptions {
+  /** The running program's own path. Defaults to `Deno.execPath()`; a test passes one. */
+  execPath?: string;
+}
+
 /**
- * Where a copy may go, in the order it is tried. The home first - persistent, and outside every sweep - and
- * the run's temp dir second, which is real for as long as anything started from it can be.
+ * THE INSTALL DIRECTORY'S SHARE ROOT: `<prefix>/share/loom` for a binary at `<prefix>/bin/loom`.
+ *
+ * THE ADDRESS IS THE BINARY'S OWN, which is the whole point of it: `Deno.execPath()` is a fact about where
+ * loom IS, while `$HOME` is a fact about who is running it, and the two have nothing to do with each other.
+ * It is also why `install.sh` never computes this path - it runs the binary and the binary answers, so the
+ * installer and every later run resolve the same directory by construction.
+ *
+ * `bin` IS THE TEST FOR A PREFIX. `<prefix>/bin/loom` -> `<prefix>/share/loom` is the layout every Unix
+ * system already has (`/usr/local/bin` -> `/usr/local/share`, `~/.local/bin` -> `~/.local/share`), and the
+ * alternative - treating the parent as a prefix whatever it is called - turns a binary at `~/loom` into
+ * `/Users/share/loom`, which is somebody else's directory. A binary that is not in a `bin` directory has no
+ * install root and falls back to the HOME copy: no guess is better than a wrong one.
+ *
+ * SYMLINKS ARE RESOLVED FIRST, so a link in `~/.local/bin`, or a Homebrew `bin/loom` pointing into its
+ * Cellar, names the directory the bytes really live in - the same answer the installer got, and the one
+ * `brew upgrade` replaces together with the binary. A `realPathSync` that fails (a path that is not there,
+ * or a caller asking hypothetically) keeps the path as given.
+ */
+export function installRoot(opts: InstallRootOptions = {}): string | undefined {
+  let exe: string;
+  try {
+    exe = opts.execPath ?? Deno.execPath();
+  } catch {
+    return undefined; // no exec path at all: nothing to derive, and nothing to guess
+  }
+  try {
+    exe = Deno.realPathSync(exe);
+  } catch { /* not there, or not a link: the path as given is the best answer */ }
+  const bin = dirname(exe);
+  if (basename(bin) !== BIN) return undefined;
+  return join(dirname(bin), SHARE, "loom");
+}
+
+/**
+ * Where a copy may go, in the order it is tried: the INSTALL DIRECTORY first (beside the binary, where an
+ * installer put the tree and where a run needs no HOME to read it), the home second - persistent, and
+ * outside every sweep - and the run's temp dir last, which is real for as long as anything started from it
+ * can be. The install directory goes first because it is the one of the three that a read-only HOME cannot
+ * spoil, and the one whose content was written when nobody was reading it.
  */
 function candidates(opts: SystemPathOptions): Candidate[] {
   const out: Candidate[] = [];
+  const install = opts.install === undefined ? installRoot() : opts.install;
+  if (install) {
+    out.push({
+      dir: () => install,
+      what: "in the install directory (" + install + ")",
+    });
+  }
   const home = homeOf(opts.home);
   if (home !== undefined) {
     out.push({
@@ -240,6 +314,7 @@ function candidates(opts: SystemPathOptions): Candidate[] {
     dir: () => join(fallback(), STATE),
     what: "in this run's temp dir (" +
       (home === undefined ? "there is no HOME" : home + " could not be written") + ")",
+    temporary: true,
   });
   return out;
 }
@@ -257,8 +332,20 @@ function embeddedNote(embedded: string, why: string): string {
     ", which no " +
     "other process can open: this loom still lists the entries, and every `read` of one from a repl, and " +
     "every MCP server under it (the file viewer, the task board, the app server), will fail with " +
-    "NotFound or Module not found for that path. Give loom a writable HOME, or install the BUNDLE " +
-    "(install.sh --flavor=bundle), which carries the tree as real files.";
+    "NotFound or Module not found for that path. Install loom so that the share directory beside the " +
+    "binary can be written (`loom --install-system-library`, which install.sh runs), or give loom a " +
+    "writable HOME, or install the BUNDLE (install.sh --flavor=bundle), which carries the tree as real " +
+    "files.";
+}
+
+/**
+ * The same path inside a mirrored tree, spelled the way `rel` was: a DIRECTORY keeps its trailing slash,
+ * because `BUILTIN_DIR` is a directory and every caller joins onto it. Asked of `join` rather than
+ * assumed - it keeps the separator, so appending another one made `.../loom/library//`.
+ */
+function insideOf(dir: string, rel: string): string {
+  const path = join(dir, rel);
+  return rel.endsWith("/") && !path.endsWith("/") ? path + "/" : path;
 }
 
 /**
@@ -283,15 +370,6 @@ export function systemPath(rel: string, opts: SystemPathOptions = {}): string {
   const embedded = rootPath(tree);
   const say = opts.say ?? ((line: string) => console.error(line));
   const version = opts.version ?? VERSION;
-  /**
-   * The same path inside the mirror, spelled the way `rel` was: a DIRECTORY keeps its trailing slash,
-   * because `BUILTIN_DIR` is a directory and every caller joins onto it. Asked of `join` rather than
-   * assumed - it keeps the separator, so appending another one made `.../loom/library//`.
-   */
-  const inside = (dir: string) => {
-    const path = join(dir, rel);
-    return rel.endsWith("/") && !path.endsWith("/") ? path + "/" : path;
-  };
 
   let files: EmbeddedFile[];
   let digest: string;
@@ -307,18 +385,100 @@ export function systemPath(rel: string, opts: SystemPathOptions = {}): string {
   for (const candidate of candidates(opts)) {
     try {
       const dir = join(candidate.dir(), version);
-      if (current(dir, tree, digest)) return inside(dir);
+      if (current(dir, tree, digest)) return insideOf(dir, rel);
       write(dir, tree, files, version, digest);
       // A FALLBACK IS NOT SILENT: it is a working loom whose system library lives somewhere the OS or the
       // next sweep can take away, and that is a fact about this machine rather than a detail.
-      if (candidate.what.startsWith("in this run's")) {
-        say("[loom] the system library is at " + inside(dir) + " " + candidate.what + ".");
+      if (candidate.temporary) {
+        say("[loom] the system library is at " + insideOf(dir, rel) + " " + candidate.what + ".");
       }
-      return inside(dir);
+      return insideOf(dir, rel);
     } catch (e) {
       failed.push(candidate.what + ": " + reason(e));
     }
   }
   say(embeddedNote(real, "nowhere would take it - " + failed.join("; ")));
   return real;
+}
+
+/** What an install-time write did, or why it could not be done. */
+export interface InstallResult {
+  ok: boolean;
+  /** The share root beside the binary: the directory a version directory goes under. */
+  root?: string;
+  /** The system library as a prompt will advertise it, with `rel`'s trailing slash. */
+  dir?: string;
+  /** True when this call WROTE the tree; false when the one already there is this very tree. */
+  wrote?: boolean;
+  /** Why it could not be done, in one line, when `ok` is false. */
+  why?: string;
+}
+
+/**
+ * WRITE THIS BUILD'S TREE BESIDE THE BINARY - `loom --install-system-library`, and the last step
+ * `install.sh` takes for a compiled artifact.
+ *
+ * IT IS THE SAME MECHANISM A RUN USES, called at the one moment when nobody can be reading. `write` fills a
+ * directory BESIDE its destination and swaps it in with ONE rename, and the marker goes in LAST - so the
+ * tree at `<root>/<version>/` is either absent or whole, never half of one. A directory that already holds
+ * THIS tree is not touched at all (same tree root, same marker digest), which is what makes a second
+ * install of the same version a no-op - and what makes a REBUILT binary with an unchanged version string
+ * re-write it rather than read a tree that is not its own.
+ *
+ * `install.sh` IS WHY IT EXISTS, and it is the whole of the difference from before: the tree is written
+ * once, by the thing that owns it, instead of by every process that starts - which is what a read-only HOME
+ * turns from waste into a failure. The run still calls the same code when the installer did not: a binary
+ * copied in by hand, or a Cellar `brew upgrade` replaced.
+ *
+ * WHY IT RETURNS A REPORT INSTEAD OF THROWING. The installer's job is to install. A prefix it cannot write
+ * to is a WORSE system library and not a broken loom - the run falls back to $HOME exactly as it does
+ * before this existed - so the failure is a value, and the one caller that can act on it says so in a line
+ * rather than failing an install over it.
+ */
+export function installSystemLibrary(
+  opts: { execPath?: string; version?: string } = {},
+): InstallResult {
+  /** The one thing anybody asks for, and the tree root the marker records: the artifact's `loom/`. */
+  const rel = "loom/library/";
+  const tree = treeOf(rel);
+  const root = installRoot({ execPath: opts.execPath });
+  if (root === undefined) {
+    return {
+      ok: false,
+      why:
+        "this binary is not in a `bin` directory, so it names no prefix to put a share directory in",
+    };
+  }
+  const version = opts.version ?? VERSION;
+  const dir = join(root, version);
+  try {
+    pruneStaging(root, version);
+    const files = embeddedTree(rootPath(tree));
+    const digest = digestOf(files);
+    const wrote = !current(dir, tree, digest);
+    if (wrote) write(dir, tree, files, version, digest);
+    return { ok: true, root, dir: insideOf(dir, rel), wrote };
+  } catch (e) {
+    return { ok: false, root, why: reason(e) };
+  }
+}
+
+/**
+ * Remove the `<version>.staging-<pid>` directories a KILLED install left beside its destination.
+ *
+ * Only this caller prunes, and it is the only one that may: `write` cannot, because the staging directory
+ * next to its own is a CONCURRENT writer's work in progress, while an install knows the previous installer
+ * is gone - it either finished or it did not. Without this, an install that was interrupted leaves a copy
+ * of the tree beside the real one for ever.
+ */
+function pruneStaging(root: string, version: string): void {
+  let entries: Deno.DirEntry[];
+  try {
+    entries = [...Deno.readDirSync(root)];
+  } catch {
+    return; // no share directory yet: there is nothing a killed install could have left
+  }
+  for (const e of entries) {
+    if (e.name.startsWith(version + ".staging-")) rm(join(root, e.name));
+  }
 }

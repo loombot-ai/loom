@@ -272,6 +272,32 @@ for name in loom loomd; do
   chmod 0755 "$install_dir/.$name.new"
   mv -f "$install_dir/.$name.new" "$install_dir/$name"
 done
+
+# ---- the system library, written ONCE, here, BESIDE THE BINARY ------------------------------
+# A compiled loom carries its system library INSIDE the binary, and an embedded file can be opened only by
+# that binary's own Deno: every other process - a repl child's `read`, the file viewer, the task board -
+# gets NotFound or Module not found for it. So the tree has to exist on disk as ordinary files, and the only
+# questions are WHO writes it and WHERE.
+#
+# WHO: the binary, because it is the one thing that knows which tree it carries and what version it is. This
+# line says WHEN - at install, once - instead of leaving every process that starts to decide whether its own
+# copy is still current.
+#
+# WHERE: the binary decides that too, from where it now IS. It was just put in a `bin` directory, so the
+# tree goes to that prefix's share directory ($install_dir/../share/loom/<version>): not $HOME, which may be
+# read-only, absent, or somewhere else entirely; not $install_dir, which holds executables; and not a temp
+# directory, which loom's own next start would sweep away. The installer computing the path instead would be
+# a second copy of the rule, and the two would drift.
+#
+# A FAILURE HERE IS A WARNING AND NOT A FAILED INSTALL. A loom that cannot write beside itself still works:
+# it copies the tree under $HOME the first time it runs, and into its own temp dir if HOME cannot be written
+# either. That is worse, not broken - a read-only HOME is the case this prevents, not the case it creates -
+# so it is reported and the install stands.
+if "$install_dir/loom" --install-system-library; then :; else
+  say "  NOTE: the system library was NOT written beside the binary (see above). loom will copy it under" >&2
+  say "        \$HOME the first time it runs; on a machine whose HOME cannot be written, nothing it starts" >&2
+  say "        (a repl's read, the file viewer, the task board) will be able to read the library." >&2
+fi
 fi
 
 case ":$PATH:" in

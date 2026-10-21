@@ -122,12 +122,18 @@ look, because the fast one's answer sets `#answeredThisTurn`. `tests/answered_ru
 - **The same trap caught two more callers**: `child_snapshot.ts` (`deno info`) and `worker/docspec.ts`
   (`deno doc`) - a `deno` subcommand run through the artifact is parsed as a TASK or refused, and the
   artifact may exit 0. Never trust an artifact's exit code for a subcommand it does not own.
+
 - **The SYSTEM library's PROGRAMS needed the same treatment**: `loom/system_library.ts` mirrors the whole
-  `loom/` tree under `~/.loom/state/system/<version>/` (content-digested), because the library's programs
-  import ACROSS it (`file-viewer/render.ts` -> `../../markdown/parse.js`). The mirror's unit is `loom/`, not
-  `loom/library`. `tools/package.ts` `RUNTIME_FILES` is the list, `tests/system_programs_test.ts` walks every
-  `*_mcp.ts`'s VALUE graph (`deno info --json`'s `code` vs `type` edge) against it, and `deno task package`
-  RUNS every shipped `*_mcp.ts` from the path that door's own `--doctor` names.
+  `loom/` tree onto real disk, because the library's programs import ACROSS it (`file-viewer/render.ts` ->
+  `../../markdown/parse.js`). WHERE that copy goes is decided by where the binary IS: an installed one keeps it
+  at `<prefix>/share/loom/<version>/` - the address `Deno.execPath()` names, written at INSTALL time by
+  `install.sh` through `loom --install-system-library` - so a run READS it and writes nothing, which is what
+  makes a read-only (or absent) HOME harmless. A machine where the prefix cannot be written falls back to
+  `~/.loom/state/system/<version>/`, then to the run's temp dir. The mirror's unit is `loom/`, not
+  `loom/library`, and the copy is content-digested, so a rebuilt binary never reads a stale one.
+  `tools/package.ts` `RUNTIME_FILES` is the list, `tests/system_programs_test.ts` walks every `*_mcp.ts`'s
+  VALUE graph (`deno info --json`'s `code` vs `type` edge) against it, and `deno task package` RUNS every
+  shipped `*_mcp.ts` from the path that door's own `--doctor` names.
 - **A CLI scripted turn can never end with a RUNNING viewer**: `worker/bridge.ts` answers `/app/register`
   with 409 `NO_APP_LAYER`, and `viewer_mcp.ts` `Deno.exit(2)`s on a failed registration. The CLI turn's
   success condition is "the server LOADED"; `Connection closed` there is not a regression.

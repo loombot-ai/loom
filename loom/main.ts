@@ -93,6 +93,12 @@ terminal there is nothing to do, which is an error.
                        report is printed and, on every run, written for machines
                        to .loom/doctor/report.json
   --version            print the version and exit 0
+  --install-system-library
+                       write this build's system tree beside the binary, where a
+                       run and every server it starts can read it with no HOME at
+                       all. install.sh runs it at install time; a run of a binary
+                       nobody installed does it itself. A checkout or a bundle
+                       reads its tree in place and writes nothing
   --help               this text
 
 --doctor is how a person asks whether this build can run a repl here: its RUNTIME
@@ -330,6 +336,55 @@ async function main(): Promise<number> {
   // nobody maps would be accepted and dropped.
   if (Deno.args.includes("--version")) {
     console.log(VERSION);
+    return 0;
+  }
+  // `loom --install-system-library` — WRITE THIS BUILD'S SYSTEM TREE BESIDE THE BINARY, ONCE, NOW.
+  // `install.sh` runs it as the last step of a compiled install (`loom/system_library.ts` says where the
+  // tree goes and why that address is the binary's and not $HOME's), and it is answered here for
+  // `--version`'s reason: the machine it has to work on has no HOME to write, no provider and no terminal,
+  // and resolving a provider first would fail before the one thing it was asked for.
+  //
+  // IT IS ALSO WHAT MAKES THE FLAG WORTH HAVING OVER THE IMPLICIT WRITE. `library.ts` resolves
+  // `BUILTIN_DIR` while this file is being imported, so a compiled loom writes its tree out at start
+  // anyway - silently, and whether or not anyone asked. This is that same write made a COMMAND: it can be
+  // run at install time, it says where the tree went on stdout and why if it could not, and its exit code
+  // is the answer - which the installer reports as a warning rather than failing an install over it (a
+  // binary that cannot write beside itself still runs, from the HOME copy).
+  //
+  // TAKES NO OTHER WORD, like `--doctor`: a second argument here would be a flag quietly ignored beside an
+  // action that already happened.
+  if (Deno.args.includes("--install-system-library")) {
+    const rest = Deno.args.filter((a) => a !== "--install-system-library");
+    if (rest.length > 0) {
+      console.error(
+        "loom: --install-system-library writes this build's system tree and starts nothing else, so it " +
+          "takes no other argument; got " + rest.join(" ") + ".",
+      );
+      return 2;
+    }
+    const { installSystemLibrary } = await import("./system_library.ts");
+    if (!Deno.build.standalone) {
+      // A checkout or a bundle has real files already, and copying nothing is the whole of the answer
+      // (`install.sh`'s bundle door does not call this; a person asking gets told why it is empty).
+      const { BUILTIN_DIR } = await import("./library.ts");
+      console.log("system library: read in place at " + BUILTIN_DIR + " (nothing to install)");
+      return 0;
+    }
+    const done = installSystemLibrary();
+    if (!done.ok) {
+      console.error(
+        "[loom] the system library could not be written beside this binary (" + done.why + "). " +
+          "A run of this loom will copy it under $HOME instead, the first time it starts - and a machine " +
+          "whose HOME cannot be written has no copy another process can read, which is what " +
+          "`--install-system-library` exists to prevent. Write to " +
+          (done.root ?? "the install directory") +
+          " and run this again.",
+      );
+      return 1;
+    }
+    console.log(
+      "system library: " + done.dir + (done.wrote ? " (written now)" : " (already this build's)"),
+    );
     return 0;
   }
   // (THE BUILD CHECK ITSELF MOVED UNDER `--doctor` on 2026-10-05. There was a `--check-runtime` flag here,
