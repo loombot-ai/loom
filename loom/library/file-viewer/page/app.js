@@ -200,6 +200,13 @@ const onMessage = (ev) => {
     if (!ours || !cur || d.path !== cur.path) return;
     return jumpTo(d.anchor);
   }
+  if (msg.action === "children") {
+    // ONE LEVEL, decided and read by the server (viewer_mcp.ts `expand`): which folders are in it, and
+    // whether this click may open one, were both settled there. This page only puts the nodes where the
+    // node they were asked for is.
+    if (!ours) return;
+    return openTree(d);
+  }
   if (msg.action === "saved") return saved(d, ours);
   if (msg.action === "save_refused") {
     if (!ours) return;
@@ -244,15 +251,76 @@ connect();
 
 // ── drawing a file ──────────────────────────────────────────────────────────────────────────────────
 
+// ── the tree ─────────────────────────────────────────────────────────────────────────────────────────
+//
+// THE WORKSPACE, AS THE SERVER DREW IT: one level, every folder collapsed, and a click sends back the path
+// the node was DRAWN with (`data-path` — the server's own realpath) so the server can open ONE level of it
+// (`children`) or answer with a sentence (`note`). This page never reads a directory and never works out a
+// path: which folders exist, whether a click may open one, and how much of one is listed are all decided
+// on the server (files.ts `listTree`, `renderedDir`). An empty node is not a thing this page can draw.
+
+/** ONE NODE. A folder is a row that opens; a file is the end of the branch. */
+function treeItem(n) {
+  const li = document.createElement("li");
+  li.setAttribute("data-path", n.path);
+  if (n.dir) {
+    li.setAttribute("data-dir", "1");
+    li.textContent = n.name + "/";
+  } else li.textContent = n.name;
+  return li;
+}
+/** A SENTENCE WHERE THE CHILDREN WOULD BE: a folder past its bound is never an empty node. */
+function treeNote(text) {
+  const p = document.createElement("p");
+  p.className = "note";
+  p.textContent = text;
+  return p;
+}
+/** THE WHOLE TREE, from a `show` frame. No tree at all = nothing has drawn one, and the column goes. */
+function drawTree(t) {
+  const box = el("tree");
+  box.classList.toggle("on", !!t);
+  box.textContent = "";
+  if (!t) return;
+  if (t.note) box.appendChild(treeNote(t.note));
+  const ul = document.createElement("ul");
+  for (const n of t.nodes || []) ul.appendChild(treeItem(n));
+  box.appendChild(ul);
+}
+/** THE NODE A PATH NAMES, found in the DOM the server's own frame drew it into. */
+function treeNode(box, path) {
+  for (const n of box.children) {
+    if (n.getAttribute("data-path") === path) return n;
+    const deeper = treeNode(n, path);
+    if (deeper) return deeper;
+  }
+  return null;
+}
+/** ONE LEVEL ARRIVES: the node opens, and its children (or the sentence) go under it. */
+function openTree(d) {
+  const li = treeNode(el("tree"), d.path);
+  if (!li) return;
+  li.setAttribute("data-loaded", "1");
+  li.classList.add("open");
+  if (d.note) {
+    li.appendChild(treeNote(d.note));
+    return;
+  }
+  const ul = document.createElement("ul");
+  for (const n of d.children || []) ul.appendChild(treeItem(n));
+  li.appendChild(ul);
+}
 async function draw(d) {
   // WHAT WAS WAITING IS NOT WAITING ANY MORE: this draw is it, or something newer (an agent's later show,
   // a reload this page asked for).
   pending = null;
   if (!d || d.kind === "empty") {
     cur = null;
+    drawTree(null);
     return;
   }
   cur = d;
+  drawTree(d.tree || null);
   el("path").textContent = d.display;
   el("path").title = d.path;
   hideBar();
@@ -576,6 +644,22 @@ function jumpTo(id) {
 }
 
 addEventListener("click", (e) => {
+  // A FOLDER IN THE TREE, first: it is not inside #view, so it can never be a markdown link, and a click
+  // sends back the path the node was DRAWN with and nothing else (viewer_mcp.ts `expand`).
+  const li = e.target && e.target.closest ? e.target.closest("li[data-dir]") : null;
+  if (li) {
+    if (li.classList.contains("open")) {
+      li.classList.remove("open");
+      return;
+    }
+    li.classList.add("open");
+    // ALREADY READ: the node keeps its children or its sentence, and re-opening it costs no socket.
+    if (li.getAttribute("data-loaded")) return;
+    if (!sendEvent("expand", { id: nextId(), path: li.getAttribute("data-path") })) {
+      li.classList.remove("open");
+    }
+    return;
+  }
   const a = e.target && e.target.closest ? e.target.closest("a[data-href]") : null;
   if (!a) return;
   e.preventDefault();
