@@ -430,6 +430,25 @@ function mkScratch(run: string, file = "scratch.bin", bytes = 4096): string {
   return join(run, "tmp");
 }
 
+/**
+ * True once `path` is gone, or when the deadline passes and it is still there.
+ *
+ * A DEADLINE, not a sleep: a background `rm` starts in milliseconds and finishes when it finishes, and this
+ * machine has four other agents on it. The point of the wait is to give the child a fair chance, not to
+ * measure it.
+ */
+async function goneBy(path: string, ms = 10_000): Promise<boolean> {
+  const until = Date.now() + ms;
+  for (;;) {
+    try {
+      await Deno.stat(path);
+    } catch {
+      return true;
+    }
+    if (Date.now() >= until) return false;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+}
 interface ScratchFixture {
   folder: string;
   convo: string;
@@ -554,7 +573,15 @@ Deno.test("prune: a LIVE run's scratch is untouched, byte for byte", async () =>
 Deno.test("prune: scratch the budget cannot reach is LEFT on disk, named, and taken next time", async () => {
   const f = await scratchFixture();
   for (const n of [f.rn0, f.middle, f.newest]) mkScratch(join(f.folder, n));
-  const cut = await pruneRuns(f.convo, { now: NOW, budgetMs: 60_000, scratchBudgetMs: -1 });
+  // `scratchHandOff: false` HERE ON PURPOSE: this is the claim for a host that cannot hand a tree to a
+  // background `rm` (no `rm`, a Windows host). With the handoff on - the default, and the fix for the
+  // 1.8 GB left on disk on 2026-10-21 - a spent budget STARTS one instead, which is the test below.
+  const cut = await pruneRuns(f.convo, {
+    now: NOW,
+    budgetMs: 60_000,
+    scratchBudgetMs: -1,
+    scratchHandOff: false,
+  });
   assertEquals(cut.scratchSwept, [], "a spent budget removes NOTHING");
   assertEquals(
     cut.scratchLeft.length,
@@ -575,6 +602,34 @@ Deno.test("prune: scratch the budget cannot reach is LEFT on disk, named, and ta
   assertEquals(next.scratchLeft, []);
 });
 
+Deno.test("prune: a spent budget HANDS the scratch to a background rm -rf instead of naming it", async () => {
+  // THE FIX FOR A REAL LEAK (t20261021-003316). Three trees were measured on this machine on 2026-10-21:
+  // 668 MB / 93,778 entries, 110 MB / 33,509 entries, and 107 MB of a live run's own scratch. At the
+  // measured ~2,500 entries/s the two big ones need ~38 s and ~13 s, against a budget that is one second
+  // because it may not outlast `STALL_MS`. Naming such a path for the next stop retired the same doomed
+  // attempt one process later, and the process that gave up was gone before it finished.
+  //
+  // So: not named, HANDED. `scratchBudgetMs: -1` is a budget already spent, which is the branch that used
+  // to leave every path on disk, and the tree must still go - removed by a child that outlives this call.
+  const f = await scratchFixture();
+  const trees = [f.rn0, f.middle, f.newest].map((n) => mkScratch(join(f.folder, n)));
+  const cut = await pruneRuns(f.convo, { now: NOW, budgetMs: 60_000, scratchBudgetMs: -1 });
+  assertEquals(cut.scratchLeft, [], "nothing is named as a leftover: the work was given away");
+  assertEquals(
+    cut.scratchHandedOff.length,
+    3,
+    "and every path is named as handed off: " + JSON.stringify(cut.scratchHandedOff),
+  );
+  assert(cut.scratchHandedOff.includes(join(f.folder, f.middle, "tmp")));
+  for (const t of trees) {
+    assert(await goneBy(t), "the handed-off tree is removed by the child: " + t);
+  }
+  const line = pruneLine(cut)!;
+  assert(
+    line.includes("handed the scratch of 3 run(s) to a background rm -rf"),
+    line,
+  );
+});
 Deno.test("prune: a DRY RUN takes no scratch and says what it would give back", async () => {
   const f = await scratchFixture();
   for (const n of [f.rn0, f.middle, f.newest]) mkScratch(join(f.folder, n), "blob.bin", 2048);

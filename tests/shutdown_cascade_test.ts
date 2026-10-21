@@ -43,6 +43,25 @@ const provider = {
   },
 } as unknown as Provider;
 
+/**
+ * True once `path` is gone, or false when the deadline passes with it still there.
+ *
+ * A DEADLINE rather than a sleep: a background `rm` finishes when it finishes, and this machine has four
+ * other agents on it. The point of the wait is to give the child a fair chance, not to measure it.
+ */
+async function goneBy(path: string, ms = 15_000): Promise<boolean> {
+  const until = Date.now() + ms;
+  for (;;) {
+    try {
+      await Deno.stat(path);
+    } catch {
+      return true;
+    }
+    if (Date.now() >= until) return false;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+}
+
 /** Is this pid alive? `Deno.kill(pid, "SIGCONT")` throws NotFound when it is not. */
 function alive(pid: number): boolean {
   try {
@@ -491,8 +510,11 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
  *   1. the quit completed while the tree was still there,
  *   2. the phase says GAVE UP rather than implying a success it cannot support,
  *   3. the line names the PATH, which is what makes a leftover a note instead of a leak.
- */
-Deno.test("shutdown: a huge temp dir is ABANDONED at its budget, and the report says where it is", async () => {
+ *
+ * THIS IS THE FALLBACK, and it is kept because a host can refuse the handoff (no `rm`, a sandbox that will
+ * not exec): `tmpHandOff: false` is that host. What a real quit does with a tree this big — hand it to a
+ * child that finishes it — is the test below (`t20261021-003316`).
+ */ Deno.test("shutdown: a huge temp dir is ABANDONED at its budget, and the report says where it is", async () => {
   // 2,000 files measured 189ms of removal on this machine (~34,000 files/s; `rm -rf` no faster), 10x the
   // budget below. The margin is what makes claim 1 structural rather than a race, and it is kept small
   // because this file is in the fast lane: the bug needs 3.86M files, the PROPERTY needs one budget's worth.
@@ -510,6 +532,9 @@ Deno.test("shutdown: a huge temp dir is ABANDONED at its budget, and the report 
       maxContext: DEFAULT_MAX_CONTEXT,
       mode: "interactive",
       tmpRemoveMs: BUDGET_MS,
+      // `tmpHandOff: false` — this test is the FALLBACK's claim, for a host that cannot hand a tree to a
+      // background `rm` (no `rm`). The handoff itself is the test below.
+      tmpHandOff: false,
     });
     tmpDir = rollout.tmpDir;
     const enc = new TextEncoder().encode("x");
@@ -569,6 +594,75 @@ Deno.test("shutdown: a huge temp dir is ABANDONED at its budget, and the report 
   }
 });
 
+/**
+ * AND THE TREE THAT DOES NOT FIT IS HANDED OFF, not abandoned — the other half of the same fix
+ * (t20261021-003316).
+ *
+ * The claim is about the RECORD and the line, not about the tree: the budget is 20 ms and this fixture's
+ * 2,000 files take ~190 ms to remove here, so the in-process walk finishes the tree on its own either way
+ * and "the path is gone" would pass for a handoff that started nothing. What cannot pass by accident is
+ * the phase — `handedOff` set, `gaveUp` NOT set, and a line that says what took the work over. The
+ * handoff's own proof, that a child outlives the process that started it, is in `tests/tmpdir_test.ts`.
+ */
+Deno.test("shutdown: a tree too big for the budget is HANDED OFF to a background rm", async () => {
+  const FILES = 2000;
+  const BUDGET_MS = 20;
+  const dir = await Deno.makeTempDir({ prefix: "loom-shutdown-handoff-" });
+  let tmpDir = "";
+  let removal: Promise<void> | undefined;
+  try {
+    const rollout = new Rollout({
+      task: "",
+      workdir: dir,
+      logDir: join(dir, "logs"),
+      provider,
+      maxContext: DEFAULT_MAX_CONTEXT,
+      mode: "interactive",
+      tmpRemoveMs: BUDGET_MS,
+      // `tmpHandOff` LEFT AT ITS DEFAULT (true) on purpose: that is what a real quit does.
+    });
+    tmpDir = rollout.tmpDir;
+    const enc = new TextEncoder().encode("x");
+    for (let i = 0; i < FILES; i++) Deno.writeFileSync(join(tmpDir, "f" + i), enc);
+
+    const printed: string[] = [];
+    const out = new ShutdownOut("", [(line) => printed.push(line)]);
+    const report = new ShutdownReport();
+    const record = report.run("loom", "loom");
+    const scan = new ProcScan(record);
+    await announceShutdown({
+      out,
+      report,
+      inventory: { runs: 1, agents: 0, repls: 0, shells: 0, mcp: 0 },
+      stallMs: 60_000,
+      close: async () => {
+        try {
+          await rollout.close(scan);
+        } finally {
+          record.done();
+        }
+      },
+    });
+    removal = rollout.tmpRemoval;
+
+    const run = report.entries.find((e) => e.kind === "run")!;
+    const tmp = (run.phases ?? []).find((p) => p.name === "temp dir")!;
+    assert(tmp, "the removal did not record a phase: " + JSON.stringify(run.phases));
+    assertEquals(tmp.gaveUp, undefined, "a handed-off tree is not a leftover: " + tmp.gaveUp);
+    assert(typeof tmp.handedOff === "string", "the phase did not say where the work went");
+    const runLines = printed.filter((l) => l.startsWith("run loom"));
+    const line = runLines[runLines.length - 1]!;
+    assertStringIncludes(line, "temp dir ");
+    assertStringIncludes(line, "handed off — a background rm -rf finishes it after this quit");
+    // AND IT ENDS UP GONE, by whichever of the two removers gets there first. A deadline rather than a
+    // sleep: this machine has four other agents on it, and the claim is the record above, not a duration.
+    await goneBy(tmpDir);
+  } finally {
+    await removal;
+    await Deno.remove(dir, { recursive: true }).catch(() => {});
+    if (tmpDir) await Deno.remove(tmpDir, { recursive: true }).catch(() => {});
+  }
+});
 /**
  * AND THE LEFTOVERS GO AT THE NEXT START, where nobody is waiting at all.
  *

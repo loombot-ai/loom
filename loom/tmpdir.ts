@@ -23,10 +23,12 @@
  * eventually; removing it now keeps a long-lived machine tidy."
  *
  * So: nobody waits for optional tidying.
- *
- * 1. AT THE QUIT the removal gets `TMP_REMOVE_MS` and no more (`removeWithinBudget`). Past that the quit
- *    completes and the report SAYS the dir was left, with its path — see `shutdown.ts`, where a phase that
- *    gave up renders `temp dir 1.0s GAVE UP — left behind <path> (rm -rf to reclaim)`. A path a person can
+ * 1. AT THE QUIT the removal gets `TMP_REMOVE_MS` and no more (`removeWithinBudget`). Past that the tree is
+ *    HANDED to `rm -rf` in a child that outlives the process (`handOffRemoval`): 33,509 entries take ~13 s
+ *    and 93,778 ~38 s (measured 2026-10-21) against a budget that can never exceed 2 s (`STALL_MS`), and an
+ *    in-process removal does not survive that boundary — both doors exit through `Deno.exit`, which runs no
+ *    more ops. Only a host that cannot hand off reports
+ *    `temp dir 1.0s GAVE UP — left behind <path> (rm -rf to reclaim)`, and there a path a person can
  *    `rm -rf` is the difference between a leak and a note.
  * 2. AT THE NEXT START the stale dirs go (`sweepStaleRunDirs`): awaited up to `START_SWEEP_BUDGET_MS`, so a
  *    task run finishes the common small sweep before it exits, then left running in the background, so a
@@ -70,14 +72,39 @@ const RUN_PREFIX = "loom-run-";
 const OWNER_FILE = ".loom-run-owner";
 
 /**
- * How long a quit may spend removing the temp dir before it stops waiting.
+ * The rate a recursive removal ACTUALLY runs at on this machine, in entries per second — files and
+ * directories alike.
  *
- * 1 s buys ~34,000 files at the rate measured above — 4x more than any honest run dir holds (a handful of
- * files, a few ms) — and it is under `STALL_MS` (2 s, `shutdown.ts`), so optional tidying can never be what
- * makes a quit print "still stopping". The pathological 3.86M-file case now costs 1 s instead of 113.9 s
- * and says where the files are.
+ * MEASURED 2026-10-21, twice, on one tree of 35,002 entries: 16,177 ms and 13,071 ms, so 2,164 and 2,678
+ * entries/s. The number this replaces — "~34,000 files/s", from 2,021 files in 189 ms — was measured on
+ * MEDIUM files, and a run's scratch is thousands of TINY ones (board fixtures, `loom-*` dirs, PNG crops):
+ * every entry costs a directory lookup and an unlink, so 668 MB of them (93,778 entries) takes longer than
+ * 1 GB of big files does. A 13x error, in the direction that made a too-small budget look generous — which
+ * is why a "GAVE UP" line was the only sign of it.
+ *
+ * THE SIZING RULE IS THAT DIVISION: the budget in milliseconds is the entries a quit may remove itself
+ * (`TMP_REMOVE_ENTRIES`) over this rate. A tree bigger than that is not abandoned — it is handed to a
+ * removal that outlives the process (`handOffRemoval`).
  */
-export const TMP_REMOVE_MS = 1000;
+export const REMOVE_ENTRIES_PER_S = 2_500;
+
+/**
+ * How many entries a quit removes itself before it hands the rest of the tree on.
+ *
+ * 2,500 at `REMOVE_ENTRIES_PER_S` is the budget below: 1 s, under `STALL_MS` (2 s, `shutdown.ts`), so
+ * optional tidying can never be what makes a quit print "still stopping". An ordinary run dir is a handful
+ * of entries and a few ms; a suite-littered one is tens of thousands and needs 13-38 s, which no budget a
+ * quit can afford would ever clear.
+ */
+export const TMP_REMOVE_ENTRIES = 2_500;
+
+/**
+ * How long a quit may spend removing the temp dir before it stops waiting and hands the tree off.
+ *
+ * DERIVED from the two above, never typed twice: a budget in milliseconds and an allowance in entries that
+ * disagree is exactly how the 34,000-files/s claim survived as long as it did.
+ */
+export const TMP_REMOVE_MS = Math.round((TMP_REMOVE_ENTRIES / REMOVE_ENTRIES_PER_S) * 1000);
 
 /** A dir whose owner pid is provably gone is still left alone for this long. See the header. */
 const MARKED_MIN_AGE_MS = 60_000;
@@ -127,18 +154,66 @@ function osTempRoot(): string {
   return dirname(probe);
 }
 
+/** Where POSIX puts `rm`. Absolute first, so a quit whose PATH a parent mangled still removes its tree. */
+const RM_CANDIDATES = ["/bin/rm", "/usr/bin/rm", "rm"];
+
+/**
+ * Hand a tree to a removal that OUTLIVES this process, and answer whether it was handed over.
+ *
+ * WHY THIS EXISTS. A quit may spend `TMP_REMOVE_MS` on its own scratch, but an in-process `Deno.remove` is
+ * not CANCELLED at that boundary — it is ABANDONED, because both doors leave through `Deno.exit`, which
+ * runs no more ops. A tree of 33,509 entries needs ~13 s and one of 93,778 ~38 s (measured 2026-10-21)
+ * against a budget that can never exceed 2 s (`STALL_MS`, `shutdown.ts`), so the abandoned removal is the
+ * whole removal: nothing holds the directory, the budget is simply too small. Naming the path for a later
+ * pass only retired the same attempt one process later.
+ *
+ * So the tree is given to `rm -rf` in a child nobody waits for: `stdio: null` (no pipe holds anything
+ * alive), `unref()` (neither the event loop nor a test's op sanitizer is held by it), and no `await` on its
+ * status. Starting it is O(1), and the cost of a wrong answer is one retry at the next start, which is
+ * where a leftover goes anyway.
+ *
+ * WHAT IT DOES NOT SURVIVE: a Ctrl-C, which signals the whole foreground process GROUP and so reaches `rm`
+ * too. Partial progress then stays on disk and the next start finishes it (`sweepStaleRunDirs`,
+ * `prune_runs` pass 2).
+ *
+ * `false` when no `rm` could be started — a Windows host, a sandbox that refuses to exec — and the caller
+ * then reports the path the way it used to.
+ */
+export function handOffRemoval(path: string): boolean {
+  for (const rm of RM_CANDIDATES) {
+    try {
+      const child = new Deno.Command(rm, {
+        args: ["-rf", "--", path],
+        stdin: "null",
+        stdout: "null",
+        stderr: "null",
+      }).spawn();
+      // NOTHING WAITS FOR IT, and `unref` is what makes that true of the event loop as well: without it a
+      // test — or a `loomd` that is not quitting yet — would be held open by a process it does not need.
+      child.unref();
+      return true;
+    } catch { /* not here, or not startable: the next candidate, then the caller's report */ }
+  }
+  return false;
+}
+
 /**
  * Remove a tree, waiting AT MOST `budgetMs` for it.
  *
  * The removal is not cancellable and is not cancelled: `finished: false` means we stopped waiting, and the
- * returned `removal` is still running. In production that promise dies with the process — both doors exit
- * through `Deno.exit`, which runs no more ops — and it is returned so a TEST can await the leftover work
- * instead of tripping the op sanitizer with it.
+ * returned `removal` is still running. That promise dies with the process — both doors exit through
+ * `Deno.exit`, which runs no more ops — hence `handOffRemoval`, which takes the tree over at the boundary
+ * unless the caller says otherwise (`handedOff`). A caller that must not spawn a process — a dry run, a
+ * host without `rm`, a test asserting the report — passes `handOff: false` and gets the old answer: the
+ * tree stays where it is, and the caller names it.
+ *
+ * `removal` is still returned so a TEST can await the leftover work instead of tripping the op sanitizer.
  */
 export async function removeWithinBudget(
   path: string,
   budgetMs: number,
-): Promise<{ finished: boolean; removal: Promise<void> }> {
+  opts: { handOff?: boolean } = {},
+): Promise<{ finished: boolean; removal: Promise<void>; handedOff: boolean }> {
   // `.catch` up front: an already-gone dir, or one something still holds, is not an error here, and the
   // promise is handed out to be awaited later — an unhandled rejection would outlive this function.
   const removal = Deno.remove(path, { recursive: true }).catch(() => {});
@@ -149,7 +224,8 @@ export async function removeWithinBudget(
   const finished = await Promise.race([removal.then(() => true), expired]);
   // Always: a pending timer would keep a test alive and a process from exiting.
   clearTimeout(timer);
-  return { finished, removal };
+  const handedOff = finished || opts.handOff === false ? false : handOffRemoval(path);
+  return { finished, removal, handedOff };
 }
 
 interface SweepOpts {

@@ -236,6 +236,13 @@ export interface RolloutOptions {
    * actually finish.
    */
   tmpRemoveMs?: number;
+
+  /**
+   * Hand this run's temp dir to a background `rm -rf` when the budget above runs out (default TRUE). The one
+   * reason to say false is a test asserting what a host with no `rm` reports — see `removeWithinBudget` and
+   * `handOffRemoval` in `loom/tmpdir.ts`.
+   */
+  tmpHandOff?: boolean;
 }
 
 type RunOutcome = "completed" | "refused" | "failed" | "timed_out";
@@ -1650,8 +1657,11 @@ export class Rollout {
    * AND IT IS BOUNDED, because "last" still means the human waits for it. One run dir held 3.86M files
    * left by killed test suites and a Ctrl-C took 113.9s of which 113.8s was this method — nothing blocked,
    * nothing delayed, a person watching a progress-free terminal for two minutes for a tidy-up the comment
-   * itself calls optional. So it gets `TMP_REMOVE_MS` and the quit goes on without it, and the report says
-   * the dir was LEFT and where it is (`PhaseEnd`, `loom/tmpdir.ts`).
+   * itself calls optional. So it gets `TMP_REMOVE_MS` and the quit goes on without it — and what the budget
+   * cannot finish is HANDED to a background `rm -rf` rather than abandoned (`handOffRemoval`,
+   * `loom/tmpdir.ts`): measured 2026-10-21, 33,509 entries need ~13 s and 93,778 ~38 s, so no budget a quit
+   * can afford ever removed a big tree, and the abandoned removal died with the `Deno.exit` right behind
+   * it. A host with no `rm` still reports the dir as LEFT and where it is.
    *
    * IT ANNOUNCES ITSELF AT ITS BOUNDARY (`announce: true`), and it is the only phase that does. The kill wave
    * is already announced by the opening line — "SIGKILL, deepest first" IS the `workers` phase — while this
@@ -1662,17 +1672,27 @@ export class Rollout {
    * WHAT SWEEPS WHAT IS LEFT DEPENDS ON WHICH HOME IT HAD. A `loom-run-…` folder under the OS temp root is
    * swept by the next START (`sweepStaleRunDirs`), where nobody is waiting. A session's `<runDir>/tmp` is
    * swept with its run, by the next stop's `prune_runs` — and until then it is inside the run folder, which
-   * is where a person goes looking for what a dead run left rather than a bare name in the temp root.
+   * is where a person goes looking for what a dead run left rather than a bare name in the temp root. A
+   * tree a handoff started and a Ctrl-C killed is a PARTIAL one, and both sweeps finish it where it stands.
    */
   async #removeTmpDir(record?: ShutdownRecorder): Promise<void> {
     const end = record?.phase?.("temp dir", { announce: true });
-    const { finished, removal } = await removeWithinBudget(
+    const { finished, removal, handedOff } = await removeWithinBudget(
       this.#tmpDir,
       this.opts.tmpRemoveMs ?? TMP_REMOVE_MS,
+      { handOff: this.opts.tmpHandOff !== false },
     );
     this.#tmpRemoval = removal;
-    // The PATH, because that is what makes this a note rather than a leak — and `rm -rf` because a person
-    // reading a shutdown report at 2am should not have to work out that it is safe to.
-    end?.(finished ? undefined : { gaveUp: this.#tmpDir + " (rm -rf to reclaim it)" });
+    end?.(
+      finished
+        ? undefined
+        // HANDED OVER is not the same as ABANDONED: a child `rm -rf` finishes the tree after this quit, so
+        // the phase says where the work went instead of handing a person a path to reclaim by hand.
+        : handedOff
+        ? { handedOff: "a background rm -rf finishes it after this quit" }
+        // The PATH, because that is what makes this a note rather than a leak — and `rm -rf` because a
+        // person reading a shutdown report at 2am should not have to work out that it is safe to.
+        : { gaveUp: this.#tmpDir + " (rm -rf to reclaim it)" },
+    );
   }
 }
