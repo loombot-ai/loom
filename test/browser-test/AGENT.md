@@ -1,0 +1,206 @@
+---
+name: browser-test
+description: "Read before measuring or reporting on loom's app panel through the relay, or before changing this rig — the seven steps that stand up a loomd of its own on a real pty, bind it to the TEST account against PRODUCTION, connect through relay.loombot.ai and open an app in the panel, with the trap each step cost and how to tear all of it down."
+as_of: 2026-10-21
+---
+
+# The app panel, through the real relay, in one command
+
+`test/browser-test/run.sh` stands up the whole path — a `loomd` on a real pty, paired, bound to the **test**
+account on **production**, dialled into `relay.loombot.ai`, with a session and an app — drives Chrome through
+it, and leaves a screenshot of the app panel with the app's own page inside the frame.
+
+    test/browser-test/run.sh --port 7791 --evidence /tmp/rig-evidence
+
+Measured green end to end on 2026-10-21 (`test/browser-test/evidence/report.json` is that run). It takes
+about 75 seconds, most of it `deno`'s own module resolution on a cold cache.
+
+**Read this before you debug the rig itself.** Twice tonight a claim about this panel was made from a
+harness that was wrong, and once a bug in loom was reported that was the harness. Every trap below is
+written as "what the wrong reading looks like", because that is the shape it arrives in.
+
+## What is real and what is not
+
+|         |                                                                                                                                                                                      |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| real    | a `loomd` from this checkout, on a pty, in its own workdir and its own `HOME`                                                                                                        |
+| real    | the deployed account service (`https://loombot.ai`) and the deployed relay (`relay.loombot.ai`)                                                                                      |
+| real    | Chrome 155 over CDP: pairing, the account's approval form, the Connect ticket, the client page, the frame                                                                            |
+| real    | the app: `loom/library/building-a-loom-app/app_mcp.ts` registers itself and loomd serves its bytes                                                                                   |
+| **not** | **the model.** `rig.ts` `startCannedModel` is an OpenAI-compatible endpoint that answers the first request with one `repl_run` tool call and every request after it with a sentence. |
+
+The model is faked for a reason, and it is not laziness: **an app only exists when an agent starts an MCP
+server** (`loomd/registered.ts` — loomd stopped scanning `.loom/apps` on 2026-09-24 and will never find a
+directory of its own), so a session has to exist and an agent has to act in it. Without a provider key on the
+rig's own `loomd` there is no agent turn, hence no app, hence no frame. The canned endpoint is ~90 lines, it
+speaks the protocol `loom/providers/openai.ts` `assembleCompletion` actually reads, and it costs nothing.
+
+If you have a provider key in your environment, pointing the rig at it instead is one field:
+`<rig>/home/.loom/config.json`'s `providers.rig` — but then a run costs a real request, and the rig's
+"which model" line in `loomd.log` is the only record of what answered.
+
+## Nothing of the person's is touched, and how to check
+
+    # A DIFFERENT WORKDIR (the device identity), A DIFFERENT HOME (the session index), A DIFFERENT PORT.
+    <rig>/work   is loomd's cwd, which IS its scope: <rig>/work/.loom/relay.json is the device key
+    <rig>/home   is HOME: <rig>/home/.loom/loomd/sessions.json is the session index
+
+- `--public-host` — NOT OPTIONAL, and loomd says so on its own boot line: without it every request that
+  arrives through the tunnel gets a 403.
+- The workdir is the cwd. `loomd/main.ts` takes **no** `--dir`/`--scope`; it says
+  `[loomd] workdir <path>` on its first line, and the rig **fails the run** if that path is not its own.
+- `HOME` is the other half: a scratch `HOME` also gives a fresh `.loom/devices.json`, so pairing writes a
+  browser credential nobody else reads. Only `{providers, default}` is copied into it — **never the `relay`
+  section**, which in an old home-level `config.json` is somebody's live device key.
+- One device key is one slot on the relay (`relay/`), so a rig whose key collided with the live one would
+  take turns evicting it: `relay: peer=… joined` followed by `replaced by a newer connection`, growing
+  backoff, and a page that is simply "slow". A fresh workdir is what makes that impossible.
+
+## The five steps, what each proves, and what each cost
+
+### 1. A loomd on a real pty
+
+    cd <rig>/work && HOME=<rig>/home script -q /dev/null deno run -A --config <repo>/deno.json \
+      <repo>/loomd/main.ts --port 7791 --public-host 127.0.0.1:7791
+
+- **A PIPE PRINTS NO CODE, BY DESIGN.** `loomd/pair_code.ts`: with no terminal `pairBanner` returns
+  `PAIR_CODE_NEEDS_TTY` and **mints nothing at all** (`tests/loomd_pair_code_test.ts` pins it, three ways).
+  So `loomd | tee log`, `$(...)` or `> file` gives you a server that answers `/pairing` forever and never
+  shows six digits — which reads exactly like "the pairing page is broken".
+- **`script -q /dev/null <cmd>` is the pty on this machine** (macOS, BSD `script`: `script [-aeFkpqr] [-t time]
+  [file [command ...]]`; note there is no `--help`, so `script --help` answers `illegal option`). Verified:
+  `script -q /dev/null /bin/sh -c '[ -t 1 ] && echo IS_TTY'` → `IS_TTY`. Give it `/dev/null` as the file so
+  the transcript — which holds the code — is never written down.
+- The code is printed **on the request**, not at boot: `GET /pairing` prints the live one, and a repeat
+  prints the _same_ six digits (`mint()` replaces, showing does not). The rig reads it from the pty mirror.
+- The rig keeps loomd's words with `code ······` in place of the digits. A log file is forever; a pairing
+  code is a five-minute way in.
+
+### 2. The test user, against production
+
+The password is **`DEV_LOGIN` in `~/.loom.dev.vars`**, the one dev store, whose label says PRODUCTION +
+LOCAL. It is presented to the account's development door, which is POST-only and takes it as a bearer:
+
+    curl -sS -X POST https://loombot.ai/auth/dev -H "authorization: Bearer $DEV_LOGIN" \
+      -H 'content-type: application/json' -d '{}'
+    → 200 {"user":"u_3bb73a9ed61248cf","identity":"dev:agent-test","entitled":true,…}
+    → set-cookie: loom_acct=…
+
+- **`?as=` IS GONE** (`apps/loom-account/src/dev.ts`): one fixed row, `dev:agent-test`, whatever you send.
+  The rig refuses to bind if the identity that comes back is not that one — a rig that signed in as the
+  owner would be the exact thing this card forbids.
+- **THE TWO FILES THAT LOOK LIKE THE ANSWER ARE STALE.** `~/.loom/secrets/account-dev-login.txt` and
+  `account-dev-login-local.txt` exist, are 47–48 bytes, and production answers **`401 bad_dev_password`** to
+  both (measured 2026-10-21). A 401 there is a fact about the value, never about the door.
+- Chrome gets the cookie planted with `Network.setCookie` for `.loombot.ai` before the first request. Same
+  test user, same account — the browser session the approval page and the Connect ticket both need.
+
+### 3. Bind — the machine becomes a relay device of that account
+
+The panel's own control is `<form method="post" action="/apis/account/bind"><button>Bind to loom</button>`,
+from `shared/account_line.ts`. **It is behind the guard**, so it needs a session on _that_ loomd — which is
+what step 1's pairing is for. Pressing it:
+
+1. mints `work/.loom/relay.json` (`relaySectionFor` — a fresh workdir has no key, so this mints one),
+2. asks the account for a device code, logs `a bind for device <id> is waiting…`,
+3. **303s the browser to `https://loombot.ai/device?user_code=NNNNNN`**,
+4. the person approves on that page and the machine finishes its half in the background.
+
+- The approval page's form posts to **`/account/device/approve`**. The rig presses it (a real press) when
+  the page renders it.
+- **NO SCRIPT CAN DO IT FROM INSIDE THAT PAGE**, and that is a measurement: the account's documents carry
+  `content-security-policy: default-src 'none'; …` with **no `connect-src`**, so `fetch()` in that page is
+  refused by the browser and reports `TypeError: Failed to fetch` — which reads like a dead host or a
+  blocked network. A **form POST is a navigation**, so it is allowed; that is why the rig posts the form.
+- Success is loomd's own two lines: `account: bound device <id> to u_…` then `relay: renewed`,
+  `relay: dialing out`, **`relay: connected`**. `relay: connected` is the one to wait for.
+
+### 4. Connect — otherwise the page loads and says nothing is connected
+
+The account's per-machine Connect is `POST /account/devices/<id>/use` **with the account cookie**, and it
+answers `303 Location: https://relay.loombot.ai/?ticket=…`.
+
+- **THE TICKET IS THE LEASE, AND THE LEASE LIVES IN `sessionStorage`** — which is per ORIGIN. So the session
+  page is the relay's own **`/s/<id>`** on the same origin, **in the same tab**: `/client/s/<id>` is not a
+  path, and a fresh tab has no lease and announces `this link has no session`.
+- The evidence that the browser is on the device is loomd's `relay: peer=… joined (N sessions)`. **Its
+  absence while a page says `connecting…` localises the fault to the client half** — do not read the page's
+  own words as the measurement.
+
+### 5. A session, an app, and the panel
+
+- **CONNECTED IS NOT LISTED, AND LISTED IS NOT OPEN.** The relay client's session list is loomd's registry;
+  a session has to exist before the page can show one, and the session page is per session. The rig creates
+  it over `POST /apis/sessions {text}` — the same route the picker's composer uses — _before_ Connect.
+- An app needs an agent: `startWorker.mcp(name, deno, ["run","-A","--config",<repo>/deno.json,
+  loom/library/building-a-loom-app/app_mcp.ts,"--dir",<app>,"--app",rig])`. `app_mcp` registers with
+  `reveal: true` and loomd opens the panel for the FIRST registration — but only on a page that was already
+  watching that session. A page that arrives afterwards shows the strip and a closed panel, and the row is
+  **inside `#appmenu`**, so it has no size until `#appmenubtn` is pressed. A press aimed at a hidden row
+  lands at (0,0) and looks like a dead click. That cost two runs.
+- **THE FRAME'S `src` IS NOT `/a/<session>/app/<name>/`.** The machine path is, and it is the path that must
+  be right — `/app/<name>/` is a 404 and paints Chrome's JSON viewer in the frame, which looks like a broken
+  app. But on the relay, `client/platform.relay.js` `assetUrl` **fetches the machine's path down the page's
+  own tunnel socket** and hands the frame a **`blob:` URL** of the bytes. So `iframe.src` reads
+  `blob:https://relay.loombot.ai/<uuid>` while the fetch was `/d/<device>/a/<session>/app/rig/` inside the
+  tunnel. **A rig that asserts on `src` reports "the frame never loaded" about a frame showing the app
+  perfectly** — that is trap #3 on this list and it cost one run.
+- What proves the frame instead: the app's own words in `contentDocument` (case-insensitively — the page
+  says `RIG APP`), the `window.loomApp.token` loomd spliced into the bytes, and the same path asked of the
+  machine over loopback (`/a/<session>/app/rig/` → 200, token present). `report.json` records all three.
+
+## Tearing it all down
+
+`run.sh` does this itself, in this order, and every part of it has been needed at least once:
+
+1. **Unbind, then revoke at the account.** `POST /apis/account/unbind` on the rig's loomd, then
+   `POST https://loombot.ai/devices/<id>/revoke` with the account cookie. Without the second, **every run
+   leaves one machine row** on the test account — this rig made seven before it was fixed, and all seven were
+   revoked by hand.
+   - **A BUG THIS RIG FOUND, and it is not the rig's:** loomd's Unbind answers
+     **`409 the account has no machine of this id any more: 405`** for a machine that is on the list and
+     whose revoke answers `200` when the rig posts it itself. So the account's revoke route refuses the
+     device's own session with a 405, and loomd reads that as "gone". It is its own card; the rig revokes at
+     the account and says so, rather than pretending the panel's button worked.
+2. **Ctrl-C, not a kill.** The rig writes `^C` to the pty (`loomd` handles SIGINT: it flushes traces and
+   cascades its worker tree). A `SIGKILL` leaves the relay socket and every spawned agent behind; if the ^C
+   does not take within 15s the rig escalates, and says which it did.
+3. **The directories go** — `<rig>/work` and `<rig>/home` hold the lease, the account credential and the
+   browser's key. They are removed unless `--keep` or the evidence is inside them.
+4. **Chrome is stopped** and the canned model shut down.
+
+If you killed a run by hand, check for what it left:
+
+    ps -Ao pid,command | grep 'loomd/main.ts --port 7791'     # a loomd still on the rig's port
+    lsof -nP -iTCP:7791 -sTCP:LISTEN                          # something still holding it
+    ls /var/folders/*/*/T/loom-app-rig-* 2>/dev/null           # rig directories
+
+A `loomd` left running holds the device slot: the next run's `relay: connected` will be fighting it with
+`replaced by a newer connection`. Kill it by pid (it is on its own port and its own workdir — check the
+`workdir` line before you do), or `run.sh --port <a different one>`.
+
+## The gates, and what covers these files
+
+    deno fmt --check     reads these files (and formats `app/index.html` too)
+    deno lint            reads these files
+    deno check test/browser-test/rig.ts test/browser-test/cdp.ts
+    deno task check      the full gate; `tools/check_tree.ts` type-checks EVERY `.ts` the tree owns, these
+                         two included, so they cannot rot outside a compiled tree
+
+**The rig itself is NOT in the suite and must not be**: it needs the network, Chrome, and the test user's
+password, and a gate that depended on those would be red on every other machine (and would write to
+production from CI). What the gate covers is that the files compile and are formatted — which is the part
+that would otherwise rot silently. `run.sh` is the only thing that runs it.
+
+## What I had to guess, and what the repo told me
+
+- **Told:** the pty rule, the missing `--public-host`, `/a/<id>/app/<name>/`, the app layer being passed by
+  loomd per session, the bind/approve paths, the CSP, the `blob:` URL, the Connect route and its ticket,
+  `DEV_PATH`/`APPROVE_PATH`. All of it is in this checkout, one `grep` away.
+- **Guessed, and measured rather than assumed:** that a _canned_ provider is enough to get an app registered
+  (it is — one `repl_run` tool call is the whole of it); that a pty could be created with `script` on this
+  macOS (`a-pty-is-a-real-terminal` in the library corrected an older note that said the opposite);
+  that the approval page's own form would render for a planted cookie (it does).
+- **The one thing that needed a human, and still does:** nothing on this machine's _stack_ — but note what
+  the rig had to fake to get an app: **a provider key**. A run with a real model is one config edit away, and
+  without one the app panel cannot be populated at all, by any rig.

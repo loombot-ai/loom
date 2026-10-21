@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>rig app</title>
+    <!--
+      THE APP'S OWN PAGE, and the whole of what the acceptance is about: this document has to arrive INSIDE
+      the panel's frame, over the relay's tunnel, at /a/<session>/app/<name>/ — not from the app's directory
+      and not from a file:// path. Everything below is drawn by the app, so a screenshot with these words in
+      it cannot be a screenshot of loomd's own chrome.
+
+      It is deliberately not a channel app: no rules.ts, no socket. `app_mcp.ts` calls that a STATIC app —
+      pages and assets, every browser event refused — which is the smallest thing that still proves the
+      frame and the bytes travelled together.
+    -->
+    <style>
+    :root {
+      color-scheme: dark;
+    }
+    body {
+      margin: 0;
+      font: 15px/1.5 ui-sans-serif, system-ui, sans-serif;
+      padding: 28px 24px;
+      background: #101418;
+      color: #e8edf2;
+    }
+    h1 {
+      margin: 0 0 4px;
+      font-size: 22px;
+      letter-spacing: -0.01em;
+    }
+    .tag {
+      color: #7fd1a2;
+      font: 600 11px/1 ui-monospace, monospace;
+      letter-spacing: 0.14em;
+    }
+    p {
+      margin: 18px 0 0;
+      color: #a9b4bf;
+    }
+    dl {
+      margin: 18px 0 0;
+      display: grid;
+      grid-template-columns: max-content 1fr;
+      gap: 6px 16px;
+    }
+    dt {
+      color: #6f7c88;
+      font: 12px/1.5 ui-monospace, monospace;
+    }
+    dd {
+      margin: 0;
+      font: 12px/1.5 ui-monospace, monospace;
+      color: #cdd7e1;
+      word-break: break-all;
+    }
+    .ok {
+      color: #7fd1a2;
+    }
+    .no {
+      color: #e0997f;
+    }
+    </style>
+  </head>
+  <body>
+    <div class="tag">RIG APP</div>
+    <h1>this page came down the tunnel</h1>
+    <p>
+      It is inside the panel's frame, served by a loomd of the rig's own, through <code>relay.loombot.ai</code>.
+    </p>
+    <dl>
+      <dt>path</dt>
+      <dd id="path">…</dd>
+      <dt>frame</dt>
+      <dd id="frame">…</dd>
+      <dt>loomApp token</dt>
+      <dd id="token">…</dd>
+      <dt>opened</dt>
+      <dd id="at">…</dd>
+    </dl>
+    <script>
+    // WHAT THE SERVER SPLICED BECOMES VISIBLE. `appPageSnippet` writes a token into every app page it
+    // serves, so its presence is loomd saying "this is my app page" — a plain file copy has none.
+    document.getElementById("path").textContent = location.pathname;
+    document.getElementById("frame").textContent = window.parent === window
+      ? "top level"
+      : "inside a frame";
+    var tok = window.loomApp && window.loomApp.token;
+    document.getElementById("token").textContent = tok
+      ? "present (" + String(tok).slice(0, 6) + "…)"
+      : "absent — this is not a loomd-served page";
+    document.getElementById("token").className = tok ? "ok" : "no";
+    document.getElementById("at").textContent = new Date().toISOString();
+    </script>
+  </body>
+</html>

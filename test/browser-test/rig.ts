@@ -1,0 +1,862 @@
+#!/usr/bin/env -S deno run -A
+/**
+ * THE APP PANEL, END TO END, ON THE REAL RELAY — one command.
+ *
+ *   deno run -A test/browser-test/rig.ts [--port 7791] [--rig <dir>] [--keep] [--evidence <dir>]
+ *
+ * What it stands up, and why each step is needed, is in `AGENT.md` beside this file. In one breath: a loomd
+ * of its OWN on a REAL pty in a scratch workdir with a scratch HOME; a browser paired to it; the test user
+ * signed in to PRODUCTION; that machine bound to the account and dialled into `relay.loombot.ai`; a session
+ * created on it; the relay client connected through the account's Connect; an app registered on that session
+ * and opened in the panel; and a screenshot of the frame with the app's own page in it.
+ *
+ * NOTHING OF THE PERSON'S IS TOUCHED, and this is the property to check before believing any other one:
+ *
+ *   - `<rig>/work` is loomd's cwd, which IS its scope (`<scope>/.loom/relay.json` and `lease.json`): a fresh
+ *     directory, so a fresh device key, so a fresh machine row on the account and no eviction of the live one.
+ *   - `<rig>/home` is loomd's HOME: the session index (`~/.loom/loomd/sessions.json`), the device table and
+ *     the account credential all live under HOME, so this is the second half of the isolation. Only
+ *     `{providers, default}` is copied into it — NOT the `relay` section, which in an old home-level config
+ *     is somebody's live device key.
+ *   - `--port` must be free, and the rig refuses rather than sharing one.
+ *
+ * THE MODEL IS CANNED, AND THAT IS THE ONE FAKE. An app is registered by an MCP server an AGENT starts
+ * (`loomd/registered.ts`: "loomd does not discover apps"), so a session has to exist and an agent has to act
+ * in it — which needs a provider. `startCannedModel` below is an OpenAI-compatible endpoint that answers the
+ * first request with ONE tool call (`startWorker.mcp` on the library's `app_mcp.ts`) and every request after
+ * it with a sentence. Real loomd, real relay, real Chrome, real app frame; a puppet where the model would be.
+ */
+import {
+  type Chrome,
+  evaluate,
+  fill,
+  launchChrome,
+  navigate,
+  pressSelector,
+  screenshot,
+  setCookie,
+  until,
+} from "./cdp.ts";
+
+const DENO = Deno.execPath();
+/** `test/browser-test/` and the repository root, both as plain paths: `script` and `Deno.Command` want one. */
+const HERE = decodeURIComponent(new URL(".", import.meta.url).pathname);
+const REPO = decodeURIComponent(new URL("../../", import.meta.url).pathname);
+/** The library's own app server: the thing an agent starts, and the only way an app exists. */
+const APP_MCP = REPO + "loom/library/building-a-loom-app/app_mcp.ts";
+
+/** PRODUCTION. The whole point of the card: not a dev rig, the deployed account and the deployed relay. */
+const ORIGIN = Deno.env.get("ACCOUNT_ORIGIN") ?? "https://loombot.ai";
+
+function flag(name: string): string | undefined {
+  const at = Deno.args.indexOf(name);
+  return at < 0 ? undefined : Deno.args[at + 1];
+}
+function has(name: string): boolean {
+  return Deno.args.includes(name);
+}
+
+function message(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+function say(step: string, text: string): void {
+  console.log(`[rig ${step}] ${text}`);
+}
+
+/**
+ * LOOMD'S OWN WORDS, KEPT IN TWO COLUMNS: `raw` is what the process said, `clean` is what this run may leave
+ * on disk.
+ *
+ * **A PAIRING CODE IS A CREDENTIAL AND A LOG FILE IS FOREVER.** Six digits on the pty are a five-minute way
+ * into this machine, so the evidence file the rig keeps has them replaced. `raw` is never printed and never
+ * written; it exists because the pairing step has to read the code the moment it appears.
+ */
+class Transcript {
+  readonly raw: string[] = [];
+  readonly clean: string[] = [];
+  add(line: string): void {
+    const text = line.replace(/\r/g, "");
+    if (text.trim() === "") return;
+    this.raw.push(text);
+    this.clean.push(text.replace(/(code )\d{6}/g, "$1······"));
+  }
+  /** Wait for a line matching `re`, answering the RAW line: the caller decides what is safe to keep. */
+  async wait(re: RegExp, why: string, ms = 60_000): Promise<string> {
+    const deadline = Date.now() + ms;
+    for (;;) {
+      for (const line of this.raw) if (re.test(line)) return line;
+      if (Date.now() > deadline) {
+        throw new Error(
+          `waited ${Math.round(ms / 1000)}s for ${why}, and loomd never said it. Last lines:\n  ` +
+            this.clean.slice(-12).join("\n  "),
+        );
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+  text(): string {
+    return this.clean.join("\n") + "\n";
+  }
+}
+
+/** Read lines out of a piped stdout/stderr into the transcript, forever, and never throw. */
+function pump(stream: ReadableStream<Uint8Array>, into: Transcript): () => void {
+  const dec = new TextDecoder();
+  let buf = "";
+  let open = true;
+  void (async () => {
+    const reader = stream.getReader();
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let nl: number;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          into.add(buf.slice(0, nl));
+          buf = buf.slice(nl + 1);
+        }
+      }
+    } catch {
+      /* the process is gone; what it said is already in the transcript */
+    } finally {
+      open = false;
+      if (buf !== "") into.add(buf);
+    }
+  })();
+  return () => {
+    if (open) return;
+  };
+}
+
+/** A port nothing is listening on, checked rather than assumed: an answering port is a DIFFERENT loomd. */
+async function portFree(port: number): Promise<boolean> {
+  try {
+    const conn = await Deno.connect({ hostname: "127.0.0.1", port });
+    conn.close();
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * THE TEST USER'S PASSWORD, READ THE WAY THE STORE WRITES IT — the value under the key, and the LABEL above it
+ * (the comment lines up to a bare `#`), which is what a refusal has to name.
+ *
+ * `~/.loom.dev.vars` is loom's one dev store and the label on `DEV_LOGIN` says PRODUCTION + LOCAL. The two
+ * files that LOOK like the answer, `~/.loom/secrets/account-dev-login{,-local}.txt`, are stale: measured
+ * 2026-10-21, production answers `401 bad_dev_password` to both.
+ */
+async function devLogin(storePath: string): Promise<{ value: string; label: string; key: string }> {
+  const text = await Deno.readTextFile(storePath).catch(() => "");
+  if (text === "") {
+    throw new Error("no " + storePath + " on this machine, so there is no test user here");
+  }
+  const lines = text.split("\n");
+  const key = "DEV_LOGIN";
+  const at = lines.findIndex((line) => line.startsWith(key + "="));
+  if (at < 0) throw new Error(storePath + " has no " + key + " line");
+  const label: string[] = [];
+  for (let i = at - 1; i >= 0; i--) {
+    if (!lines[i].startsWith("#") || /^#[ \t]*$/.test(lines[i])) break;
+    label.unshift(lines[i].replace(/^#\s?/, ""));
+  }
+  return {
+    key,
+    value: lines[at].slice(key.length + 1).trim().replace(/^["']|["']$/g, ""),
+    label: label.join(" ").trim(),
+  };
+}
+
+/**
+ * THE CANNED MODEL: an OpenAI-compatible `/v1/chat/completions` that answers ONE scripted turn.
+ *
+ * First request → a `repl_run` tool call whose code starts the library's app server with `startWorker.mcp`.
+ * Every request after it → a sentence, so the agent parks instead of calling a tool it does not have.
+ * The shape is `loom/providers/openai.ts` `assembleCompletion`'s contract, read rather than guessed: `delta`
+ * fragments keyed by `index`, a `finish_reason` on the last choice chunk, and `data: [DONE]`.
+ */
+function startCannedModel(opts: { appDir: string; appName: string }): {
+  port: number;
+  requests: number;
+  stop: () => void;
+} {
+  // THE CODE THE AGENT RUNS, built here rather than typed into a prompt: one call, and its arguments are
+  // the library's app server in ITS OWN argv form. A comma-less list is what a hand-built string gets wrong —
+  // measured: the first version joined the argv with newlines and the repl answered "SyntaxError: Unexpected
+  // string", which reads like a loom bug and was a rig bug.
+  const argv = [
+    "run",
+    "-A",
+    "--config",
+    REPO + "deno.json",
+    APP_MCP,
+    "--dir",
+    opts.appDir,
+    "--app",
+    opts.appName,
+  ];
+  const appCode = "const surface = await startWorker.mcp(" +
+    JSON.stringify(opts.appName) +
+    ", " +
+    JSON.stringify(DENO) +
+    ", " +
+    JSON.stringify(argv) +
+    ");\nreturn surface;";
+  const args = JSON.stringify({ code: appCode });
+
+  let requests = 0;
+  const server = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen: () => {} }, (req) => {
+    const url = new URL(req.url);
+    if (!url.pathname.endsWith("/chat/completions")) {
+      return Response.json(
+        { error: { message: "the rig's canned model has no " + url.pathname } },
+        {
+          status: 404,
+        },
+      );
+    }
+    const n = ++requests;
+    const base = {
+      id: "chatcmpl-rig-" + n,
+      object: "chat.completion.chunk",
+      created: Math.floor(Date.now() / 1000),
+      model: "rig-canned",
+    };
+    const chunks: unknown[] = n === 1
+      ? [
+        {
+          ...base,
+          choices: [{
+            index: 0,
+            delta: {
+              role: "assistant",
+              content: null,
+              tool_calls: [{
+                index: 0,
+                id: "call_rig_1",
+                type: "function",
+                function: { name: "repl_run", arguments: args },
+              }],
+            },
+            finish_reason: null,
+          }],
+        },
+        { ...base, choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] },
+      ]
+      : [
+        {
+          ...base,
+          choices: [{
+            index: 0,
+            delta: { role: "assistant", content: "rig: the app is registered." },
+            finish_reason: null,
+          }],
+        },
+        { ...base, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
+        {
+          ...base,
+          choices: [],
+          usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+        },
+      ];
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const chunk of chunks) {
+          controller.enqueue(encoder.encode("data: " + JSON.stringify(chunk) + "\n\n"));
+        }
+        controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+        controller.close();
+      },
+    });
+    return new Response(body, {
+      headers: { "content-type": "text/event-stream", "cache-control": "no-cache" },
+    });
+  });
+  return {
+    port: (server.addr as Deno.NetAddr).port,
+    get requests() {
+      return requests;
+    },
+    stop: () => {
+      void server.shutdown();
+    },
+  };
+}
+
+/** The report the run leaves behind: every step with the evidence it produced, and what it could not do. */
+interface Step {
+  n: number;
+  name: string;
+  ok: boolean;
+  evidence: string[];
+}
+
+async function main(): Promise<void> {
+  const port = Number(flag("--port") ?? 7791);
+  const keep = has("--keep");
+  const rig = flag("--rig") ?? await Deno.makeTempDir({ prefix: "loom-app-rig-" });
+  const realHome = Deno.env.get("HOME") ?? "";
+  const work = rig + "/work";
+  const home = rig + "/home";
+  const evidence = flag("--evidence") ?? rig + "/evidence";
+  const steps: Step[] = [];
+  const step = (n: number, name: string, evidenceLines: string[]): void => {
+    steps.push({ n, name, ok: true, evidence: evidenceLines });
+    say(`${n}/7 ${name}`, "ok — " + evidenceLines.join("; "));
+  };
+
+  await Deno.mkdir(work, { recursive: true });
+  await Deno.mkdir(home + "/.loom", { recursive: true });
+  await Deno.mkdir(evidence, { recursive: true });
+
+  // ── 0. THE GROUND: a port of our own, a config with providers and NO relay section, and a HOME of our own.
+  if (!await portFree(port)) {
+    throw new Error(
+      `port ${port} already answers — another loomd is on it, and this rig will not share one. Pick --port.`,
+    );
+  }
+  const realConfig = JSON.parse(
+    await Deno.readTextFile(realHome + "/.loom/config.json").catch(() => "{}"),
+  ) as { providers?: Record<string, unknown>; default?: string };
+  if (!realConfig.providers || Object.keys(realConfig.providers).length === 0) {
+    throw new Error(
+      realHome +
+        "/.loom/config.json carries no providers, so a session could not start on this rig's loomd",
+    );
+  }
+
+  let chrome: Chrome | undefined;
+  let loomd: Deno.ChildProcess | undefined;
+  // THE PTY'S INPUT SIDE, KEPT: a `WritableStream` has no `write`, and the ^C this rig stops with is bytes
+  // on this writer rather than a signal to `script`.
+  let loomdIn: WritableStreamDefaultWriter<Uint8Array> | undefined;
+  /** The browser's session on the rig's loomd, once it has one: the teardown's Unbind needs it. */
+  let loomdCookieValue = "";
+  /** The test user's account session and the rig's own device id: what the teardown revokes with. */
+  let accountCookie = "";
+  let device = "";
+  let cloud: ReturnType<typeof startCannedModel> | undefined;
+  const transcript = new Transcript();
+
+  const teardown = async (): Promise<void> => {
+    // **THE TIDY STOP IS A CTRL-C, NOT A KILL.** loomd flushes traces and cascades its own worker tree on
+    // SIGINT; what it gets here is the ^C byte written to the pty, which is the same signal a person's
+    // press produces. A SIGKILL would leave the relay socket and every spawned agent behind.
+    // **UNBIND FIRST, OR THE TEST ACCOUNT GAINS A MACHINE ROW PER RUN.** This is an account act (it revokes
+    // the device on the server), so it has to happen while the browser's session on this loomd is still live
+    // and the account is still reachable. Best-effort on purpose: a teardown that fails is worse than an
+    // unbind that could not be sent, and the failure is printed either way.
+    if (loomd && loomdCookieValue !== "") {
+      try {
+        const r = await fetch(`http://127.0.0.1:${port}/apis/account/unbind`, {
+          method: "POST",
+          headers: { cookie: loomdCookieValue },
+          redirect: "manual",
+        });
+        const said = (await r.text()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(
+          0,
+          200,
+        );
+        console.log(`[rig teardown] loomd unbind → ${r.status} ${said}`);
+      } catch (e) {
+        console.log("[rig teardown] loomd unbind failed: " + message(e));
+      }
+    }
+    // **AND THE REVOKE THE ACCOUNT PAGE ITSELF USES.** A machine row left behind is a row PER RUN on the test
+    // account, and the account is the only place it can be removed; the panel's own unbind is reported above
+    // and is not trusted to have done it.
+    if (device !== "" && accountCookie !== "") {
+      try {
+        const r = await fetch(`${ORIGIN}/devices/${encodeURIComponent(device)}/revoke`, {
+          method: "POST",
+          headers: { cookie: accountCookie },
+        });
+        console.log(`[rig teardown] account revoke of ${device} → ${r.status}`);
+      } catch (e) {
+        console.log("[rig teardown] account revoke failed: " + message(e));
+      }
+    }
+    if (loomd) {
+      try {
+        await loomdIn?.write(new TextEncoder().encode("\u0003"));
+      } catch { /* its stdin is already gone */ }
+      const gone = await Promise.race([
+        loomd.status.then(() => true),
+        new Promise<boolean>((r) => setTimeout(() => r(false), 15_000)),
+      ]);
+      if (!gone) {
+        try {
+          loomd.kill("SIGTERM");
+        } catch { /* already gone */ }
+      }
+      await loomd.status.catch(() => {});
+    }
+    cloud?.stop();
+    await chrome?.stop();
+  };
+
+  try {
+    // ── 1. A LOOMD ON A REAL PTY, in its own workdir and its own HOME.
+    const wroteConfig = { providers: realConfig.providers, default: realConfig.default };
+    await Deno.writeTextFile(
+      home + "/.loom/config.json",
+      JSON.stringify(wroteConfig, null, 1) + "\n",
+    );
+
+    cloud = startCannedModel({ appDir: HERE + "app", appName: "rig" });
+    // THE CANNED MODEL IS THE SESSION'S PROVIDER, and `keyEnv` is how loom gets a key: a name, never a value.
+    const cfg = JSON.parse(await Deno.readTextFile(home + "/.loom/config.json")) as Record<
+      string,
+      unknown
+    >;
+    cfg.providers = {
+      rig: {
+        protocol: "openai",
+        model: "rig-canned",
+        baseUrl: `http://127.0.0.1:${cloud.port}/v1`,
+        keyEnv: "RIG_MODEL_KEY",
+        maxContext: 200000,
+      },
+    };
+    cfg.default = "rig";
+    await Deno.writeTextFile(home + "/.loom/config.json", JSON.stringify(cfg, null, 1) + "\n");
+
+    // **`script` IS THE PTY.** A pipe is not a terminal, and a loomd whose stdout is not a terminal MINTS NO
+    // CODE AT ALL (`loomd/pair_code.ts` `PAIR_CODE_NEEDS_TTY`, pinned by `tests/loomd_pair_code_test.ts`).
+    // `script -q /dev/null <cmd>` puts the child on a real pty and throws the transcript away; the mirror on
+    // this process's stdout is where the code is read from, so no file holds it.
+    loomd = new Deno.Command("script", {
+      args: [
+        "-q",
+        "/dev/null",
+        DENO,
+        "run",
+        "-A",
+        "--config",
+        REPO + "deno.json",
+        REPO + "loomd/main.ts",
+        "--port",
+        String(port),
+        // NOT OPTIONAL: without it loomd refuses every request that arrives through the tunnel.
+        "--public-host",
+        `127.0.0.1:${port}`,
+      ],
+      cwd: work,
+      env: {
+        ...Deno.env.toObject(),
+        HOME: home,
+        NO_COLOR: "1",
+        RIG_MODEL_KEY: "rig-canned",
+        ACCOUNT_ORIGIN: ORIGIN,
+      },
+      stdin: "piped",
+      stdout: "piped",
+      stderr: "piped",
+    }).spawn();
+    loomdIn = loomd.stdin.getWriter();
+    pump(loomd.stdout, transcript);
+    pump(loomd.stderr, transcript);
+
+    await transcript.wait(/Listening on/, "the listening line", 120_000);
+    const workdirLine = await transcript.wait(
+      /workdir .* every session may read and write there/,
+      "the workdir line",
+      20_000,
+    );
+    if (!workdirLine.includes(work)) {
+      throw new Error(
+        "loomd took a DIFFERENT workdir than the rig's (" + workdirLine +
+          "), so its device key and its " +
+          "lease would be somebody else's. Nothing further is safe to run.",
+      );
+    }
+    // AND THE PROOF THAT THE MACHINE IS NEW: a fresh workdir has no relay section, so this loomd derives its
+    // own device key and cannot evict the live one.
+    let fresh = true;
+    try {
+      await Deno.stat(work + "/.loom/relay.json");
+      fresh = false;
+    } catch { /* absent, which is the point */ }
+    if (!fresh) {
+      throw new Error(work + "/.loom/relay.json already exists — that is not a fresh workdir");
+    }
+    step(1, "loomd on a real pty, own workdir + own HOME", [
+      workdirLine.trim(),
+      `port ${port}, HOME ${home}, no .loom/relay.json (a new device)`,
+    ]);
+
+    // ── 2. THE TEST USER, AGAINST PRODUCTION.
+    const store = await devLogin(realHome + "/.loom.dev.vars");
+    const login = await fetch(ORIGIN + "/auth/dev", {
+      method: "POST",
+      headers: { authorization: "Bearer " + store.value, "content-type": "application/json" },
+      body: "{}",
+    });
+    const who = await login.json().catch(() => ({})) as {
+      user?: string;
+      identity?: string;
+      entitled?: boolean;
+      error?: string;
+      message?: string;
+    };
+    if (!login.ok || typeof who.user !== "string") {
+      throw new Error(
+        `the development door refused this machine's DEV_LOGIN (${login.status} ${
+          who.error ?? ""
+        }) ` +
+          `${
+            who.message ?? ""
+          }. The store it came from is ${realHome}/.loom.dev.vars, key DEV_LOGIN, ` +
+          `labelled "${store.label}". The files ~/.loom/secrets/account-dev-login{,-local}.txt are NOT ` +
+          `that value (measured: production answers 401 bad_dev_password to both).`,
+      );
+    }
+    const cookie = (login.headers.getSetCookie?.() ?? [])[0] ?? "";
+    const m = cookie.match(/^([^=]+)=([^;]*)/);
+    if (!m) throw new Error("the account service set no session cookie");
+    accountCookie = `${m[1]}=${m[2]}`;
+    // THE COOKIE IS PLANTED BEFORE THE FIRST .loombot.ai REQUEST, so the approval page is a signed-in one:
+    // Chrome is driven from here on, and this is the whole of the rig's use of the test user's session.
+    const view: Chrome = await launchChrome();
+    chrome = view;
+    await setCookie(view, {
+      name: m[1],
+      value: m[2],
+      domain: ".loombot.ai",
+      path: "/",
+      secure: true,
+    });
+    if (who.identity !== "dev:agent-test") {
+      throw new Error(
+        "this session is " + String(who.identity) + ", not the test account — refusing to bind",
+      );
+    }
+    step(2, "signed in as the TEST user against production", [
+      `${ORIGIN}/auth/dev → ${login.status}, identity ${who.identity}, account ${who.user}, ` +
+      `entitled ${String(who.entitled)}`,
+      `cookie ${m[1]} planted for .loombot.ai (Xiaohu's session is never read or used)`,
+    ]);
+
+    // ── 3. PAIR THE BROWSER TO THIS LOOMD: the pty prints the code, the page types it.
+    await navigate(view, `http://127.0.0.1:${port}/pairing`);
+    const codeLine = await transcript.wait(
+      /phone login: code \d{6}/,
+      "the pairing code on the pty",
+      30_000,
+    );
+    const code = codeLine.match(/code (\d{6})/)?.[1];
+    if (!code) throw new Error("the pty printed a pairing line with no six digits: " + codeLine);
+    // **WAIT FOR THE BOX, NOT JUST FOR THE PAGE.** The pairing page runs a sign-in FIRST (it may already hold
+    // a device key) and only reveals the code field when that fails — so at load time `#go` is a 0x0 element
+    // at (0,0), and a press aimed at its centre lands on the top-left corner of the document. Measured: a rig
+    // that presses immediately pairs nothing and looks like a server that refuses its own code.
+    await until(
+      view,
+      `(() => { const g = document.getElementById("go");
+        if (!g) return false;
+        const r = g.getBoundingClientRect();
+        return r.width > 0 && r.height > 0; })()`,
+      { what: "the pairing box", timeoutMs: 20_000 },
+    );
+    await fill(view, "#digits", code);
+    // THE BUTTON IS `#go`, AND ITS CLICK IS A REAL PRESS: the page's script asks for the device's own key
+    // and signs a nonce, which a synthetic `click()` does not forbid but a rig that never presses anything
+    // does not test either.
+    await pressSelector(view, "#go");
+    await until(view, "location.pathname === '/' && !!document.getElementById('in')", {
+      what: "the panel after pairing",
+      timeoutMs: 30_000,
+    });
+    step(3, "paired (the code came off a real pty)", [
+      "the pty printed `phone login: code ······` — a pipe would have printed PAIR_CODE_NEEDS_TTY instead",
+      "the page at /pairing typed it, and the browser landed on the panel at /",
+    ]);
+
+    // ── 4. BIND: the machine becomes a relay device of the test account.
+    await pressSelector(view, 'form[action="/apis/account/bind"] button');
+    await until(view, "location.host === 'loombot.ai'", {
+      what: "the account's approval page",
+      timeoutMs: 30_000,
+    });
+    const approval = await evaluate<{ url: string; form: boolean }>(
+      view,
+      `({ url: location.href, form: !!document.querySelector('form[action="/account/device/approve"]') })`,
+    );
+    const userCode = new URL(approval.url).searchParams.get("user_code") ?? "";
+    if (userCode === "") {
+      throw new Error(
+        "the account's approval page carries no ?user_code= — nothing to approve: " + approval.url,
+      );
+    }
+    // **A PERSON'S HALF, AND THE TWO WAYS IT CAN BE DONE — the page's own form if it is there, and the same
+    // route with the same cookie from here if it is not.**
+    //
+    // THE PAGE CANNOT BE SCRIPTED FROM INSIDE, and that is a measurement rather than a preference: the
+    // account's documents carry `content-security-policy: default-src 'none'` with no `connect-src`, so a
+    // `fetch()` in that page is refused by the browser and reports "TypeError: Failed to fetch" — which
+    // reads exactly like a dead host. A FORM POST is a navigation rather than a fetch, so it is allowed.
+    let approvedBy: string;
+    if (approval.form) {
+      await pressSelector(view, 'form[action="/account/device/approve"] button');
+      approvedBy = "the approval page's own form, pressed in the browser";
+    } else {
+      const r = await fetch(ORIGIN + "/account/device/approve", {
+        method: "POST",
+        headers: {
+          cookie: `${m[1]}=${m[2]}`,
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        body: "user_code=" + encodeURIComponent(userCode),
+        redirect: "manual",
+      });
+      approvedBy =
+        `POST ${ORIGIN}/account/device/approve with the browser's own cookie → ${r.status}`;
+    }
+    await transcript.wait(/account: bound device/, "loomd's bound line", 60_000);
+    await transcript.wait(/relay: connected/, "loomd's relay: connected", 90_000);
+    const section = JSON.parse(await Deno.readTextFile(work + "/.loom/relay.json")) as {
+      url: string;
+    };
+    device = section.url.match(/\/d\/([^/]+)\/device/)?.[1] ?? "";
+    step(4, "bound: this machine is a relay device of the test account", [
+      `approved user_code ${userCode} — ${approvedBy}`,
+      `work/.loom/relay.json device ${device}, work/.loom/account.json + lease.json written`,
+      `work/.loom/lease.json renewed against ${ORIGIN}`,
+      "loomd said `relay: connected`",
+    ]);
+
+    // ── 5. CATCH UP: a session on this loomd, and an app registered on it.
+    //
+    // A session is created by sending a request, and this is what the picker page's composer does. The agent
+    // in it is answered by the canned model, whose first turn starts the library's app server — which is the
+    // ONLY way an app exists (loomd does not scan for them).
+    loomdCookieValue = await (async () => {
+      const r = await view.cdp.send("Network.getCookies", { urls: [`http://127.0.0.1:${port}/`] });
+      const jar = (r.result as { cookies?: Array<{ name: string; value: string }> })?.cookies ?? [];
+      return jar.map((c) => c.name + "=" + c.value).join("; ");
+    })();
+    const loomdCookie = loomdCookieValue;
+    if (loomdCookie === "") {
+      throw new Error("no loomd session cookie in the browser, so the API is closed to us");
+    }
+    const created = await fetch(`http://127.0.0.1:${port}/apis/sessions`, {
+      method: "POST",
+      headers: { cookie: loomdCookie, "content-type": "application/json" },
+      body: JSON.stringify({ text: "start the rig app" }),
+    });
+    const session = await created.json() as { ok?: boolean; id?: string; reason?: string };
+    if (!session.ok || !session.id) {
+      throw new Error("loomd refused a session: " + (session.reason ?? "?"));
+    }
+    const sessionId = session.id;
+    let apps: Array<{ name: string }> = [];
+    for (let i = 0; i < 120; i++) {
+      const got = await fetch(`http://127.0.0.1:${port}/a/${encodeURIComponent(sessionId)}/apps`, {
+        headers: { cookie: loomdCookie },
+      });
+      const body = await got.json().catch(() => ({})) as { apps?: Array<{ name: string }> };
+      if (body.apps && body.apps.length > 0) {
+        apps = body.apps;
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    if (apps.length === 0) {
+      throw new Error(
+        "the session exists but no app registered on it. The canned model was asked " +
+          `${cloud.requests} time(s); loomd's own lines are in ${evidence}/loomd.log`,
+      );
+    }
+    step(5, "a session with a registered app", [
+      `session ${sessionId}, apps: ${apps.map((a) => a.name).join(", ")}`,
+      `registered by app_mcp through the bridge, ${cloud.requests} canned model request(s)`,
+    ]);
+
+    // ── 6. CONNECT: the account mints a client ticket and sends the browser to the relay's own client page.
+    const use = await fetch(`${ORIGIN}/account/devices/${encodeURIComponent(device)}/use`, {
+      method: "POST",
+      headers: { cookie: `loom_acct=${m[2]}` },
+      redirect: "manual",
+    });
+    const ticketUrl = use.headers.get("location") ?? "";
+    if (use.status !== 303 || ticketUrl === "") {
+      throw new Error(`Connect answered ${use.status} with no location — nothing to open`);
+    }
+    await navigate(view, ticketUrl, { timeoutMs: 60_000 });
+    await transcript.wait(/relay: peer=.* joined/, "a peer joining the device", 90_000);
+    step(6, "connected through the relay", [
+      `Connect → ${use.status} → ${ticketUrl.replace(/ticket=[^&]+/, "ticket=…")}`,
+      "loomd said `relay: peer=… joined` — the browser is on the device",
+    ]);
+
+    // ── 7. OPEN THE APP IN THE PANEL, and take the picture.
+    // THE TICKET'S TAB CLAIMS THE LEASE AND KEEPS IT IN sessionStorage, which is per ORIGIN — so the session
+    // page is the relay's own `/s/<id>` on the same origin, in the same tab, not `/client/s/<id>`.
+    const relayOrigin = new URL(ticketUrl).origin;
+    await navigate(view, relayOrigin + "/s/" + encodeURIComponent(sessionId), {
+      timeoutMs: 60_000,
+    });
+    // THE STRIP HAS TO HAVE THE APP IN IT FIRST, and that is a statement about the TUNNEL rather than about
+    // the page: the strip is drawn from loomd's own `/a/<session>/apps`, fetched by this page through the
+    // relay. `body[data-apps="some"]` is that fetch having answered with something.
+    await until(
+      view,
+      `document.body.dataset.apps === "some"`,
+      { what: "the app strip to hold an app", timeoutMs: 45_000 },
+    );
+    // **THE APP DOES NOT OPEN ITSELF ON A PAGE THAT ARRIVES LATE.** `app_mcp` registers with `reveal: true`
+    // and loomd opens the panel for the FIRST registration — but only on a page that was already watching
+    // that session when it happened. This page came afterwards, so the press is the rig's own: the first row
+    // of `#tabs`, which is the control `openApp` is bound to (the `#appmenubtn` menu holds the app's
+    // "open in tab"/"close", not its list).
+    if (!await evaluate<boolean>(view, `document.body.dataset.app === "on"`)) {
+      // **THE APP LIST IS INSIDE THE MENU, SO THE ROW HAS NO SIZE UNTIL THE MENU IS OPEN** — `#tabs` lives in
+      // `#appmenu` ("the app list and its two controls are inside it", client/conversation.js), and a press
+      // aimed at a row of a hidden menu is a press at (0,0). Measured twice on this rig before it was read.
+      await pressSelector(view, "#appmenubtn");
+      await until(
+        view,
+        `(() => { const m = document.getElementById("appmenu"); return !!m && !m.hidden; })()`,
+        {
+          what: "the app menu to open",
+          timeoutMs: 10_000,
+        },
+      );
+      await pressSelector(view, "#tabs a");
+    }
+    // **THE FRAME'S `src` IS NOT THE TUNNEL PATH, AND THAT IS THE TRAP.** `platform.assetUrl` on the relay
+    // FETCHES the machine's path down the tunnel and hands the frame a `blob:` URL of the bytes
+    // (client/platform.relay.js): so `iframe.src` reads `blob:https://relay.loombot.ai/<uuid>` while the
+    // request that filled it was `/d/<device>/a/<session>/app/rig/`. A rig that asserts on `src` therefore
+    // reports "the frame never loaded" about a frame that is showing the app perfectly.
+    const frameInfo = await until<{
+      src: string;
+      text: string;
+      token: string;
+      resources: string[];
+    }>(
+      view,
+      `(() => {
+        const f = document.getElementById("appframe");
+        if (!f || !f.src) return null;
+        let d = null;
+        try { d = f.contentDocument; } catch (e) { return null; }
+        if (!d || d.readyState !== "complete" || !d.body) return null;
+        const text = (d.body.textContent || "").replace(/\\s+/g, " ").trim();
+        // THE APP'S OWN WORDS, CASE-INSENSITIVE: the page says "RIG APP" in its tag line, and an exact
+        // comparison against "rig app" reported "the frame never loaded" about a frame that was showing it.
+        if (text.toLowerCase().indexOf("rig app") < 0) return null;
+        const t = d.getElementById("token");
+        const resources = performance.getEntriesByType("resource")
+          .map((e) => e.name).filter((n) => n.indexOf("/app/") >= 0);
+        return { src: f.src, text: text.slice(0, 160), token: t ? t.textContent : "", resources };
+      })()`,
+      { what: "the app's own page inside the frame", timeoutMs: 45_000 },
+    );
+    await new Promise((r) => setTimeout(r, 500));
+    const shot = evidence + "/app-panel.png";
+    const bytes = await screenshot(view, shot);
+    // AND THE SAME PATH ASKED OF THE MACHINE ITSELF, which is the half a `blob:` URL cannot show: the
+    // app's page at `/a/<session>/app/<name>/` on loomd's own port, with the token spliced into the bytes.
+    const machinePath = `/a/${encodeURIComponent(sessionId)}/app/rig/`;
+    const direct = await fetch(`http://127.0.0.1:${port}${machinePath}`, {
+      headers: { cookie: loomdCookieValue },
+    });
+    const directBody = await direct.text();
+    const spliced = /loomApp\s*=/.test(directBody);
+    step(7, "the app panel open, an app's own page in the frame", [
+      `the machine serves ${machinePath} → ${direct.status}, ` +
+      `${spliced ? "with the token spliced" : "WITH NO TOKEN (not a loomd-served app page)"}`,
+      `the page fetched those bytes over its own tunnel socket and handed the frame ` +
+      `${frameInfo.src.slice(0, 46)}… (a blob: URL — NOT a path, which is the trap)`,
+      `the app's own words in the frame: "${frameInfo.text.slice(0, 60)}…"`,
+      `the token loomd spliced: ${frameInfo.token}`,
+      `screenshot ${shot} (${bytes} bytes)`,
+    ]);
+
+    await Deno.writeTextFile(evidence + "/loomd.log", transcript.text());
+    await Deno.writeTextFile(
+      evidence + "/report.json",
+      JSON.stringify(
+        {
+          port,
+          rig,
+          steps,
+          device,
+          session: sessionId,
+          apps,
+          frame: {
+            src: frameInfo.src,
+            machinePath,
+            directStatus: direct.status,
+            spliced,
+            text: frameInfo.text,
+            token: frameInfo.token,
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    console.log("\nEVIDENCE " + shot);
+    console.log("EVIDENCE " + evidence + "/loomd.log");
+    console.log("EVIDENCE " + evidence + "/report.json");
+  } catch (e) {
+    // **A FAILED RUN LEAVES ITS WORK BEHIND.** The whole point of the log is the run that went wrong, so the
+    // rig directory is kept, its path is printed, and the teardown still happens.
+    // **A FAILED RUN KEEPS A PICTURE OF WHERE IT STOOD.** The page's own words and the pixels are what tell
+    // "the frame never loaded" from "the frame loaded the wrong document", and neither is in a log line.
+    if (chrome) {
+      try {
+        const said = await evaluate<string>(
+          chrome,
+          "document.body ? document.body.innerText.slice(0, 1200) : '(no body)'",
+        );
+        await screenshot(chrome, evidence + "/failure.png");
+        console.error("[rig] the page said: " + said.replace(/\n+/g, " | "));
+        console.error("[rig] a picture of it: " + evidence + "/failure.png");
+      } catch { /* the browser is gone too; the log is what is left */ }
+    }
+    await Deno.writeTextFile(evidence + "/loomd.log", transcript.text()).catch(() => {});
+    await Deno.writeTextFile(
+      evidence + "/report.json",
+      JSON.stringify({ port, rig, steps, failed: message(e) }, null, 2),
+    ).catch(() => {});
+    console.error("\n[rig] FAILED: " + message(e));
+    console.error("[rig] loomd's own words: " + evidence + "/loomd.log");
+    console.error("[rig] rig kept at: " + rig);
+    await teardown();
+    Deno.exit(1);
+  }
+
+  await teardown();
+  if (!keep) {
+    // **THE RIG'S DIRECTORIES WERE THE CREDENTIAL, AND THEY GO.** The lease, the account session and the
+    // browser's own device key lived in them; the unbind and the revoke above are what make removing them a
+    // tidy-up rather than a way to leave a live machine behind. A directory that holds the evidence the run
+    // was asked for is kept and NAMED, because deleting the picture to tidy up would be the one thing worse
+    // than the mess.
+    const inside = (evidence + "/").startsWith(rig + "/");
+    if (inside) {
+      for (const gone of ["/work", "/home"]) {
+        await Deno.remove(rig + gone, { recursive: true }).catch(() => {});
+      }
+      console.log(
+        `[rig] torn down; ${rig}/work and ${rig}/home removed, ${rig} kept because the evidence is in it`,
+      );
+    } else {
+      await Deno.remove(rig, { recursive: true }).catch(() => {});
+      console.log(`[rig] torn down; ${rig} removed, evidence kept at ${evidence}`);
+    }
+  } else {
+    console.log(
+      "[rig] torn down; rig kept at " + rig + " (it holds a live lease — delete it when done)",
+    );
+  }
+}
+
+if (import.meta.main) await main();
