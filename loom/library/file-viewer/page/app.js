@@ -343,12 +343,10 @@ function openTree(d) {
 //
 // THE STACK IS NOT PERSISTED and does not need to be: which screen is up is a view of the ONE `show` on the
 // page, and every `show` rebuilds both the tree and the stack.
-let screenNow = "file";
 let stack = [];
 
 /** WHICH SCREEN IS UP, which is ONE class on the body: the CSS does the rest. */
 function showScreen(name) {
-  screenNow = name;
   body.classList.toggle("screen-tree", name === "tree");
   body.classList.toggle("screen-file", name === "file");
   paint();
@@ -356,7 +354,6 @@ function showScreen(name) {
 /** A `show` starts a fresh stack: the tree (when the frame carried one) under the file it is showing. */
 function startScreens(hasTree) {
   stack = hasTree ? ["tree", "file"] : ["file"];
-  screenNow = "file";
   body.classList.toggle("screen-tree", false);
   body.classList.toggle("screen-file", true);
 }
