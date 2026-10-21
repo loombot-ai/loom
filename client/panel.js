@@ -3409,6 +3409,15 @@ function closesDrawer(root) {
   root.onclick = function (e) {
     for (var n = e.target; n && n !== root; n = n.parentNode) {
       if (n.getAttribute && n.getAttribute("href")) {
+        // *** AND THE LINK THE READER JUST PRESSED TURNS GREY AT ONCE (Xiaohu, 2026-10-21). *** `new
+        // session…` is the one control here that LEAVES the page, so it was never disabled: a navigation
+        // needs no second press, and the page is gone before anything could show. Over the relay that is
+        // not true - the navigation takes a second or more - so the only feedback was nothing happening,
+        // and it read as a dead button. `.current` is the dim style the sidebar already gives the page you
+        // are on (`#panel .open.current`), so the press looks like a press and the page that arrives looks
+        // like where you are. Nothing is disabled: a press that does not navigate must still be fixable by
+        // pressing again, which is what removing a disabled state costs.
+        if (n.classList) n.classList.add("current");
         setDrawer(false);
         return;
       }
