@@ -220,7 +220,12 @@ export async function remoteClient(
   // UNMINIFIED, FOR READING RATHER THAN SHIPPING: a bundle's own names are gone once esbuild minifies,
   // so every `grep` for a source identifier against a shipped asset answers 0 and reads like "not there".
   // Measured 2026-10-18 - three wrong diagnoses in one night came from exactly that.
-  opts: { minify?: boolean } = {},
+  // THE ACCOUNT IS A PARAMETER AND NOT ONLY AN ENVIRONMENT VARIABLE (2026-10-21, card t20261021-061458-4c40):
+  // `BUILT_ACCOUNT_ORIGIN` above is read ONCE, when this module loads, which is right for a build run
+  // from a shell and wrong for a caller that knows a different account than the environment names -
+  // `loom-hq`'s relay build is that caller. One artifact served by two deployments was the thing that
+  // produced the serve-time rewrite and the hole it filled; this is how a deployment builds ITS bytes.
+  opts: { minify?: boolean; accountOrigin?: string } = {},
 ): Promise<RemoteClient> {
   const where = scratch ?? await Deno.makeTempDir({ prefix: "loom-edge-client-" });
   const noble = join(where, "noble.js");
@@ -324,7 +329,7 @@ export async function remoteClient(
   // carries the argument): the script is a hashed file a browser may keep for a year, so it cannot hold a
   // fact that belongs to the deployment. This line is what a deployment standing beside another account
   // rewrites, and it is the only place the origin appears - the test greps the hashed files for it.
-  const origin = accountOriginLine(BUILT_ACCOUNT_ORIGIN);
+  const origin = accountOriginLine(opts.accountOrigin ?? BUILT_ACCOUNT_ORIGIN);
   const before = '<script src="' + libs.katex.url + '"></script>';
   // THE PAGE'S OWN TAG IS KEPT AND GIVEN A `src` (it is `parts.open`, `type="module"` and all),
   // because the type is what makes the page's code run AFTER the document is parsed - which the settings
