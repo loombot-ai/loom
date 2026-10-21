@@ -173,15 +173,7 @@ export const NATIVE_ARGS = {
     // local name (declaring it anyway is a PARSE error, so a common one would break ordinary
     // bodies) and it does not collide with `Deno.env` or with the mounted `tools.payload`.
     literal: z.string().optional().describe(
-      "A text payload whose bytes are awkward INSIDE `code` — a file's contents, a commit message, a brief, " +
-        "anything holding a quote, a backtick, `${...}` or a newline — so that it never passes through a " +
-        "JavaScript string literal, which is where those payloads break. It arrives bound to `literal`, " +
-        "byte-identical, never escaped and never parsed. Do NOT declare `literal` yourself in the body: a " +
-        "parameter cannot be redeclared, so that body fails to PARSE (loudly, in the same call, before " +
-        "anything runs). PER CALL, like every argument: `globalThis.x = literal` is how to keep it. WHEN IT IS " +
-        "MISSING the body is handed `undefined`, so `literal.split(...)` fails with `Cannot read properties " +
-        "of undefined` — an error that names the METHOD and not the argument you forgot. If a body reads " +
-        "`literal`, the call has to pass it.",
+      "A text payload the body reads as `literal`: the bytes arrive byte-identical, never escaped and never parsed. Use it for anything awkward inside `code` — a quote, a backtick, `${...}`, a newline — so the text never passes through a JavaScript string literal, which is where payloads break. Two traps: do NOT declare `literal` in the body (a redeclaration is a PARSE error, before anything runs), and it is PER CALL — `globalThis.x = literal` keeps it. A MISSING one hands the body `undefined`, so `literal.split(...)` fails with `Cannot read properties of undefined` — an error that names the METHOD, not the argument you forgot.",
     ),
     name: NAME_ARG,
     create: z.boolean().optional().describe(
@@ -189,8 +181,6 @@ export const NATIVE_ARGS = {
     ),
   }).describe(
     `Run code in a persistent repl. Deno, and PLAIN JAVASCRIPT — TypeScript type syntax is a SyntaxError. Relative paths resolve against your workdir. To FIND something in code or a library, \`await search(pattern, { in, context })\` — a literal string across a tree, a folder or ONE FILE, an array of words, or a RegExp: every matching line with its number, one row per FILE, a library entry carrying its front matter in \`lib\`, and no shell to quote for. A pipe, git history, a repl log and another checkout belong to the SHELL. \`help(search)\` has it in full.
-
-A payload in TEXT that is awkward to write INSIDE \`code\` — a file's contents, a commit message, a brief, anything holding a backtick, \`\${...}\`, both kinds of quote or a lone backslash — goes in \`literal\`, and the body reads it as \`literal\`. As a TOOL ARGUMENT it never passes through a JavaScript string literal, which is where the measured payload failures are, and the body cannot tell the difference: the value arrives byte-identical.
 
 ASYNCHRONOUS: either the value is this call's result, or the code KEEPS GOING in the background and its value reaches you later as a \`[loom] repl:<name>\` message. Either way the value reaches you exactly once.
 
