@@ -218,11 +218,17 @@ Deno.test("repl_run's surface: `literal` is an optional string — what it is FO
   // makes the route discoverable is that `literal` is a PROPERTY of this tool, so it travels with every
   // request — which is what the two assertions at the top of this test pin. What must not come back is a
   // SECOND copy in the tool description, which is the drift the shortening removed.
-  assertEquals(
-    t.description.includes("goes in `literal`"),
-    false,
-    "the payload is described once, in the argument",
-  );
+  // THE TOOL MAY POINT AT THE ARGUMENT; IT MAY NOT DESCRIBE IT A SECOND TIME. The pointer is what tells a
+  // reader who only sees the tool that the argument exists; the four carriers belong to the argument's own
+  // text, where they are written once (the defect this card started from was that list in two places).
+  assertStringIncludes(t.description, "goes in `literal`", "and the tool points at it");
+  for (const carrier of ["a backtick", "${...}", "a newline"]) {
+    assertEquals(
+      t.description.includes(carrier),
+      false,
+      "the payload is described once, in the argument - the tool only points at it",
+    );
+  }
   assertStringIncludes(t.description, "\n\n", "paragraph breaks survive");
   assert(bytes(PAYLOAD) > 100, "the payload is not trivially small");
 });
