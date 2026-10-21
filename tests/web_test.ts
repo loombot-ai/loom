@@ -1089,19 +1089,22 @@ Deno.test("web: the page draws a tab per app and says when a player has gone", (
   );
   assertStringIncludes(PAGE, ".tab.gone", "and that class is styled rather than merely set");
   assertStringIncludes(PAGE, ".dot.down", "as is the dot's down state");
-  // THE TAB ON SCREEN is marked by a class the page sets (markTabs, driven in
-  // web_app_test.ts "web tabs"), styled from the palette -- the same --you-bg the
-  // workspace panel marks the current workspace with. MUTANT: delete the .tab.here rule. Fails here.
+  // THE TAB ON SCREEN is marked ONE way for all three menus (markTabs sets the attribute, driven in
+  // web_app_test.ts "web tabs"): shared/theme.ts's [aria-current="true"], the same --you-bg the workspace
+  // panel marks the current workspace with. MUTANT: delete that rule. Fails here.
   assertStringIncludes(
     PAGE,
-    ".tab.here { background:var(--you-bg); border-color:var(--you) }",
+    `.loom-menu-panel [aria-current="true"] {
+  background: var(--you-bg);
+}`,
     "the selected tab has a background of its own, from theme variables that exist in both palettes",
   );
-  // Reuses the panel variables and the panel dot, so "something is running" has ONE vocabulary on the page.
+  // AND THE TAB DRAWS NO BOX OF ITS OWN: it is a row of the theme's menu, which is what one look for the three
+  // menus means. Reuses the panel variables and the panel dot, so "something is running" has ONE vocabulary.
   assertStringIncludes(
     PAGE,
-    ".tab { display:flex",
-    "the tab is a full-width menu row now, not an inline chip in a strip",
+    ".tab { position:relative; white-space:normal }",
+    "the tab keeps only what is a TAB's -- where it sits, and a title that wraps instead of widening the menu",
   );
   assertStringIncludes(js, `dot.className = "dot "`, "and it wears the panel dot");
   // An app NAME is a directory name written by an agent, so it reaches the DOM as text and never as markup.
@@ -1113,7 +1116,7 @@ Deno.test("web: the lifecycle verbs are behind one trigger, a disabled one LOOKS
   // is what lives in the stylesheet, where no DOM test can see it.
   assertStringIncludes(
     PAGE,
-    ".acts .act:disabled",
+    ".acts > .act:disabled",
     "a disabled control is DRAWN as disabled -- without this rule the stop control would gray out in name only",
   );
   assertStringIncludes(
@@ -1121,19 +1124,40 @@ Deno.test("web: the lifecycle verbs are behind one trigger, a disabled one LOOKS
     ".sheet { position:absolute",
     "the menu is a popover over the rows below, not another row of buttons",
   );
+  // THE THREE MENUS ARE ONE FAMILY (card t20261021-063446-f637), and these two lines are what is left of this
+  // page's part in it: the row menu NAMES the theme's panel, and the strip's own button face is a CHILD rule,
+  // so it cannot reach a row inside that panel -- a bordered box round every menu item is exactly what the
+  // card was filed about, and a descendant selector drew one.
+  assertStringIncludes(
+    SESSION_JS,
+    `sheet.className = "sheet loom-menu-panel"`,
+    "the row menu wears the theme's panel",
+  );
+  assertStringIncludes(
+    PAGE,
+    ".acts > .act {",
+    "and the strip's face stops at the strip: a CHILD combinator, so a menu row is the theme's",
+  );
+  const rulesOnly = PAGE.slice(PAGE.indexOf("<style>"), PAGE.indexOf("</style>"))
+    .replace(/\/\*[\s\S]*?\*\//g, " ");
+  assert(
+    !/\.acts \.act\b/.test(rulesOnly),
+    "no RULE scopes a face to every .act under the strip: that is the selector that reached into the menu",
+  );
   // NO z-index ON ANY RULE THAT CAN REACH AN ELEMENT OF THIS PAGE, which two comments in the page reason
   // from: the phone bar paints over #panel by document order, and the app panel wins because it is last in
   // the body. The menu is absolutely positioned, so it already paints above the in-flow rows under it and
   // needed no exception. If one is ever added, both of those arguments have to be redone -- which is why
   // this is a test and not another comment.
   //
-  // REACHING, NOT "IN THE BYTES", and that is the whole of what changed on 2026-10-21: SHELL_CSS interpolates
-  // THEME_CSS (shared/web_shell_css.ts), so the theme's `.loom-menu-panel { z-index: 20 }` is in this page's
-  // own <style> -- and that panel is an APP page's component (the board's and the viewer's one header menu).
-  // This page renders no `.loom-menu-panel` (its menus are `.sheet`/`.acts`), so the theme's number decides
-  // nothing here, and counting it would say this page had redone the stacking argument it has not. The
-  // moment a rule's selector CAN reach an element of this page, its z-index counts again -- the board's
-  // sticky `header { z-index: 2 }` would be red here in a heartbeat, which is how the scan is checked.
+  // REACHING, NOT "IN THE BYTES": SHELL_CSS interpolates THEME_CSS (shared/web_shell_css.ts), so a rule
+  // scoped to a component that app pages alone render decides nothing here -- the board's sticky
+  // `header { z-index: 2 }` would be red here in a heartbeat, which is how the scan is checked. AND THE ONE
+  // IT FOUND, on 2026-10-21: when #appmenu took the theme's .loom-menu-panel (card t20261021-063446-f637),
+  // the theme's `z-index: 20` on that panel started reaching this page -- a real red, because the number was
+  // needed only inside an app page's header. It was REMOVED from the theme rather than excused here, and the
+  // render in both pages is what says the panel still paints on top (it is a positioned box in a stacking
+  // context either way).
   const sheet = PAGE.slice(PAGE.indexOf("<style>") + "<style>".length, PAGE.indexOf("</style>"));
   const zindexed: string[] = [];
   rulesIn(sheet, (sel, body) => {
@@ -1148,7 +1172,11 @@ Deno.test("web: the lifecycle verbs are behind one trigger, a disabled one LOOKS
   // AND THE SCAN IS NOT A BLANKET NO, which would pass the assertion above against any sheet at all: a
   // selector naming this page's own elements reaches it, and the theme's app-menu panel names nothing here.
   assert(canReach(PAGE, "button"), "a bare tag reaches this page");
-  assert(!canReach(PAGE, ".loom-menu-panel"), "and the theme's app-menu panel is not on this page");
+  // AND THIS ONE IS THE OPPOSITE OF WHAT IT SAID ON 2026-10-21 MORNING. #appmenu names .loom-menu-panel now
+  // (one look for the three menus, card t20261021-063446-f637), so the theme's rules DO reach this page --
+  // which is exactly why the theme's z-index had to go rather than be excused, and why the scan above is the
+  // thing that said so.
+  assert(canReach(PAGE, ".loom-menu-panel"), "the theme's menu panel IS on this page");
 
   // THE CLASS THE SCRIPT SETS IS THE CLASS THE STYLESHEET POSITIONS. Only the open row may be a containing
   // block -- a positioned .acts on EVERY row puts the next row's ⋯ on top of this row's menu -- so these two
@@ -1335,28 +1363,32 @@ Deno.test("web: the composer serves no send button, and a disabled button still 
     "no rule selects #send any more",
   );
 
-  // DISABLED lives on the generic rule, which is correct for it: every button on this page wants the same
-  // answer to "cannot be pressed", and there is exactly one of them so the weight cannot be two numbers.
+  // DISABLED lives on the generic rule, which is correct for it: every button this page draws wants the same
+  // answer to "cannot be pressed".
   //
-  // AND "ONE" IS COUNTED OVER THE RULES THAT CAN REACH A DISABLED BUTTON HERE. The theme's
-  // `.loom-menu-panel > button:disabled` (inlined through SHELL_CSS) dims a menu ROW by colour where this
-  // page's buttons dim by .45 opacity: two answers, for two sets of elements that do not overlap, and this
-  // page has no `.loom-menu-panel` at all. A rule that reaches a disabled button HERE would be the second
-  // number this assertion exists to catch, and the day this page grows a panel the count goes to two and
-  // the weight has to be DECIDED rather than inherited -- which is the review this line is here to force.
+  // AND THE COUNT IS OVER THE RULES THAT CAN REACH A DISABLED BUTTON HERE — which became TWO on 2026-10-21,
+  // and the decision is written down rather than inherited. This page carries the theme's menu panel now
+  // (#appmenu names .loom-menu-panel, one look for the three menus: card t20261021-063446-f637), so
+  // `.loom-menu-panel button:disabled` reaches a button on this page too. THE TWO CANNOT MEET: the generic
+  // rule dims by opacity every button here, and the theme's dims a MENU ROW by colour and takes its hover
+  // band away -- and the only menu row on this page that could be disabled is #appclose, which nothing
+  // disables (Hide can always act while it is on screen at all). A THIRD answer is what this still refuses,
+  // and a rule reaching a disabled button HERE would be it.
   const dis = rules.filter((r) => /(^|[ ,])button:disabled$/.test(r.sel) && canReach(PAGE, r.sel));
   assertEquals(
-    dis.length,
-    1,
-    "one rule says what a disabled button looks like: " + JSON.stringify(dis),
+    dis.map((r) => r.sel).sort(),
+    [".loom-menu-panel button:disabled", "button:disabled"],
+    "two answers, for two kinds of button, and neither can reach the other's: " +
+      JSON.stringify(dis),
   );
+  const plain = dis.find((r) => r.sel === "button:disabled")!;
   assertStringIncludes(
-    dis[0].body,
+    plain.body,
     "cursor:default",
     "a disabled control does not pretend to be clickable",
   );
   assert(
-    !/cursor:\s*pointer/.test(dis[0].body),
+    !/cursor:\s*pointer/.test(plain.body),
     "and the disabled rule never says cursor:pointer, which is how #stop looked live for months",
   );
   // AND NO RING IS TAKEN AWAY. The keyboard ring is the proof these are real buttons -- `.topbtn:focus-visible`
@@ -1882,9 +1914,9 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
   }[] = [
     {
       id: "appmenu",
-      via: null,
-      by: ["#appmenu", "#appmenu[hidden]"],
-      about: ["#appmenu", "#appmenu[hidden]"],
+      via: ".loom-menu-panel",
+      by: [".loom-menu-panel", "#appmenu[hidden]"],
+      about: ["#appmenu[hidden]"],
       js: SESSION_SRC,
       code: "appMenu.hidden = !on",
     },

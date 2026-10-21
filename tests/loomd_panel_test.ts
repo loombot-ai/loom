@@ -324,7 +324,7 @@ Deno.test("panel: the menu shuts when you click anywhere else", () => {
   drawPanel(ROWS, "api");
   const row = () => byId.get("wslist")!.children[0];
   const strip = () => row().children.find((c) => c.className.split(" ")[0] === "acts")!;
-  const sheet = () => strip().children.find((c) => c.className === "sheet");
+  const sheet = () => strip().children.find((c) => c.className.split(" ").includes("sheet"));
   // BY CLASS, not by position: the strip's first child is the `.fill` anchor that makes its empty left side
   // part of the row's link, and the trigger sits after it.
   const dots = () => strip().children.find((c) => c.className.split(" ").includes("dots"))!;
@@ -400,7 +400,8 @@ Deno.test("panel: a press aimed at the NEXT row's trigger belongs to that trigge
   const strip = (i: number) =>
     byId.get("wslist")!.children[i].children.find((c) => c.className.split(" ")[0] === "acts")!;
   const trigger = (i: number) => strip(i).children.find((c) => c.className.includes("dots"))!;
-  const open = (i: number) => strip(i).children.some((c) => c.className === "sheet");
+  const open = (i: number) =>
+    strip(i).children.some((c) => c.className.split(" ").includes("sheet"));
 
   // A PRESS ON THE ITEM THE SHEET PUTS OVER THE TRIGGER BELOW -- the delete of the row above. The BOX is
   // set with the menu already OPEN, because opening it rebuilds every row (control's own doc says so) and a
@@ -477,7 +478,7 @@ Deno.test("panel: a keyboard user on ⋯ is still on it after the menu opens, an
   (dots() as unknown as { focus: () => void }).focus();
   const before = dots();
   dots().onclick!();
-  assert(strip().children.find((c) => c.className === "sheet"), "the menu opened");
+  assert(strip().children.find((c) => c.className.split(" ").includes("sheet")), "the menu opened");
   assert(dots() !== before, "the trigger was rebuilt");
   assertEquals(
     doc.activeElement,
@@ -485,14 +486,12 @@ Deno.test("panel: a keyboard user on ⋯ is still on it after the menu opens, an
     "and focus is on the NEW trigger, so Tab goes into the menu",
   );
   // A redraw with the menu open and focus on an item keeps it on that item.
-  const forget = strip().children.find((c) => c.className === "sheet")!.children.find((b) =>
-    b.textContent === "delete"
-  )! as unknown as { focus: () => void };
+  const forget = strip().children.find((c) => c.className.split(" ").includes("sheet"))!.children
+    .find((b) => b.textContent === "delete")! as unknown as { focus: () => void };
   forget.focus();
   drawPanel(ROWS, "api");
-  const again = strip().children.find((c) => c.className === "sheet")!.children.find((b) =>
-    b.textContent === "delete"
-  );
+  const again = strip().children.find((c) => c.className.split(" ").includes("sheet"))!.children
+    .find((b) => b.textContent === "delete");
   assert(again !== (forget as unknown), "the item was rebuilt by the redraw");
   assertEquals(doc.activeElement, again, "and keeps the focus");
 });
@@ -656,7 +655,7 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
     c.className.split(" ")[0] === "acts"
   )!;
   assert(
-    reopened.children.some((c) => c.className === "sheet"),
+    reopened.children.some((c) => c.className.split(" ").includes("sheet")),
     "the dots trigger still opens the menu",
   );
 });
@@ -1654,10 +1653,10 @@ function renameDialog(body: ActEl) {
  * about a row that is no longer on the page.
  */
 function control(getRow: () => ActEl, label: string) {
-  if (!dots(getRow()).acts.children.some((c) => c.className === "sheet")) {
+  if (!dots(getRow()).acts.children.some((c) => c.className.split(" ").includes("sheet"))) {
     dots(getRow()).d.onclick!();
   }
-  const sheet = dots(getRow()).acts.children.find((c) => c.className === "sheet");
+  const sheet = dots(getRow()).acts.children.find((c) => c.className.split(" ").includes("sheet"));
   assert(sheet, "the ⋯ trigger opens a menu");
   return sheet.children.find((b) => b.textContent === label);
 }
@@ -1713,7 +1712,7 @@ async function press(getRow: () => ActEl, label: string, on: string): Promise<vo
 
 /** The words on the open menu of one row: for a failure message that says who was not ready. */
 function offeredInMenu(getRow: () => ActEl): string {
-  const sheet = dots(getRow()).acts.children.find((c) => c.className === "sheet");
+  const sheet = dots(getRow()).acts.children.find((c) => c.className.split(" ").includes("sheet"));
   return sheet
     ? sheet.children.map((b) => "'" + b.textContent + "'").join(", ")
     : "(no menu is open)";
@@ -1985,7 +1984,7 @@ Deno.test("panel: the lifecycle verbs live behind one trigger, which toggles and
     const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
     const acts = () => rowOf(c.ws.id).children.find((ch) => ch.className.split(" ")[0] === "acts")!;
     const trigger = () => acts().children.find((ch) => ch.className.includes("dots"))!;
-    const sheet = () => acts().children.find((ch) => ch.className === "sheet");
+    const sheet = () => acts().children.find((ch) => ch.className.split(" ").includes("sheet"));
 
     // SHUT, and nothing but the trigger on the row.
     assertEquals(acts().className, "acts", "shut, the strip carries no menu class");
@@ -2456,7 +2455,8 @@ Deno.test("panel: renaming a session opens a DIALOG over the page — Save and C
     const dialog = () => p.dialog();
     const name = () => c.reg.list().find((r) => r.id === c.ws.id)!.title;
     const key = (k: string) => ({ key: k, preventDefault: () => {} });
-    const sheet = () => dots(open()).acts.children.find((n) => n.className === "sheet");
+    const sheet = () =>
+      dots(open()).acts.children.find((n) => n.className.split(" ").includes("sheet"));
 
     // IT IS IN THE MENU, beside the verbs that end things.
     assert(control(() => open(), "rename"), "a row can be renamed from its menu");
@@ -2671,7 +2671,13 @@ Deno.test("panel: Escape closes only the TOP layer — the drawer stays open und
   // written down, which is exactly what four listeners in three files could not be.
   assertEquals(
     escLayers.map((l: { name: string; rank: number }) => [l.name, l.rank]),
-    [["rename", 100], ["model", 90], ["drawer", 60], ["provmenu", 40], ["provform", 20]],
+    // 70 IS THE AGENT MENU on a workspace row, which joins the table with the other two menus (card
+    // t20261021-063446-f637): it hangs from a row INSIDE the drawer, so it paints over the drawer and Escape
+    // spends itself on it before the drawer goes -- and under the app menu and the two dialogs above it.
+    [["rename", 100], ["model", 90], ["sessionmenu", 70], ["drawer", 60], ["provmenu", 40], [
+      "provform",
+      20,
+    ]],
     "the layers Escape can reach, ranked the way they paint",
   );
 
@@ -2783,7 +2789,9 @@ Deno.test("panel: TWO sessions may share a NAME, and everything still works", as
       assert(control(() => rowOf(id), "rename"), "...and its own rename");
       // Both menus are BUILT from the id, so opening one on a name that also names another row cannot
       // reach the other row's verbs.
-      const sheet = dots(rowOf(id)).acts.children.filter((n) => n.className === "sheet");
+      const sheet = dots(rowOf(id)).acts.children.filter((n) =>
+        n.className.split(" ").includes("sheet")
+      );
       assertEquals(sheet.length, 1, id + " has exactly one menu of its own");
     }
 

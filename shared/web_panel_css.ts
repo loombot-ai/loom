@@ -92,11 +92,17 @@ export const PANEL_CSS = `
    (It was a hand-matched literal until 2026-10-05, when the scale rounded the strip's bottom from 7px to 8px
    and the literal would have left a 1px strip of div.acts uncovered: the original bug, one pixel wide.) */
 .acts .fill { flex:1 1 auto; align-self:stretch; margin:0 0 calc(-1 * var(--sp-2)) calc(-1 * var(--sp-2)); text-decoration:none }
-.acts .act { font:inherit; font-size:var(--fs-ui); padding:var(--sp-1) var(--sp-2); border-radius:5px; cursor:pointer;
+/* THE STRIP'S FACE STOPS AT THE STRIP: a CHILD combinator, not a descendant one (card
+   t20261021-063446-f637). These three buttons are the row's own, and the menu that opens from the same strip
+   is the THEME's (shared/theme.ts, .loom-menu-panel) -- its rows are plain rows with no box of their own. A
+   descendant selector reached INTO that menu and drew a bordered box round every item, which is the "every
+   item sits in its own box" this card was filed about; the fix is that the strip's rule cannot reach them at
+   all, rather than an override that has to win. */
+.acts > .act { font:inherit; font-size:var(--fs-ui); padding:var(--sp-1) var(--sp-2); border-radius:5px; cursor:pointer;
   background:var(--bg); color:var(--dim2); border:1px solid var(--line) }
-.acts .act:hover { color:var(--fg); border-color:var(--line-hover) }
-.acts .act.danger { color:var(--danger-fg); border-color:var(--danger-bg) }
-.acts .act.danger:hover { background:var(--danger-bg); border-color:var(--danger-fg) }
+.acts > .act:hover { color:var(--fg); border-color:var(--line-hover) }
+.acts > .act.danger { color:var(--danger-fg); border-color:var(--danger-bg) }
+.acts > .act.danger:hover { background:var(--danger-bg); border-color:var(--danger-fg) }
 /* THE MENU, and the reason it is a menu rather than three buttons: three verbs open on every row are three
    small targets per workspace, one of them destructive, in the narrowest column on the page. Behind one
    trigger a misclick costs a menu rather than a conversation, and a row is a line shorter.
@@ -106,9 +112,9 @@ export const PANEL_CSS = `
    row is. Adding one looked necessary and would have broken two other pieces of reasoning on this page -- the
    phone bar painting over #panel, and the app panel winning because it is LAST in the body -- both of which
    hold only while nothing here has a z-index. tests/web_test.ts keeps it that way. */
-.acts .dots { line-height:1; letter-spacing:1px; padding:var(--sp-1) var(--sp-2) }
-.acts .act:disabled { opacity:.45; cursor:default }
-.acts .act:disabled:hover { color:var(--dim2); border-color:var(--line) }
+.acts > .dots { line-height:1; letter-spacing:1px; padding:var(--sp-1) var(--sp-2) }
+.acts > .act:disabled { opacity:.45; cursor:default }
+.acts > .act:disabled:hover { color:var(--dim2); border-color:var(--line) }
 /* ONLY the open row is a containing block. Making every .acts relative was the first attempt and a real
    browser showed why it is wrong: positioned boxes paint in tree order, so the NEXT row's ⋯ came out on top
    of this row's open menu, overlapping the word "clear" (photographed, 2026-09-23). Positioned only while
@@ -119,11 +125,15 @@ export const PANEL_CSS = `
    invisible to the DOM tests, obvious in a screenshot. tests/web_test.ts ties this name to the CSS. */
 .acts.menuopen { position:relative }
 /* Hung from the RIGHT edge, because the trigger is on the right: anchoring a menu to the far side of the
-   button it belongs to reads as a menu belonging to something else. */
-.sheet { position:absolute; top:100%; right:0; margin-top:var(--sp-1); padding:var(--sp-1); min-width:132px;
-  display:flex; flex-direction:column; gap:var(--sp-1); border-radius:7px;
-  background:var(--bg); border:1px solid var(--line-hover); box-shadow:0 4px 14px rgba(0,0,0,.18) }
-.sheet .act { text-align:left }
+   button it belongs to reads as a menu belonging to something else.
+
+   AND THE CARD IS THE THEME'S (card t20261021-063446-f637). What was here was the third design of the same
+   control: its own background, its own border colour (--line-hover against the theme's --line), its own radius,
+   its own shadow, its own gap -- and every row inside it was a BORDERED BOX with its own radius, which is what
+   made this menu read as five buttons stacked rather than a list. The element names shared/theme.ts's
+   .loom-menu-panel (client/panel.js, panelSheet) and this rule keeps only where it hangs. Its rows are the
+   theme's rows; .danger on one of them is the warm colour delete has always had. */
+.sheet { position:absolute; top:100%; right:0; margin-top:var(--sp-1) }
 /* WHAT JUST HAPPENED, in the panel rather than in an alert(): the ancestor used alert() for failures, which
    cannot be styled, cannot be read by a test, and stops the page. This line is where an archive path goes,
    and it is the fact that makes clearing safe to offer. */

@@ -195,6 +195,20 @@ export const THEME_CSS =
    ONE border on the panel, PLAIN ROWS inside it, and hover/focus as the affordance. A bordered row inside a
    bordered panel is a box in a box, and it makes a four-item menu read as four buttons.
 
+   THREE MENUS WEAR IT NOW, AND THAT IS THE POINT (the card filed 2026-10-21: three dropdowns, three designs,
+   opened side by side in one browser). The app page's own header menu, loomd's Apps switcher in the top row,
+   and the AGENT MENU on a workspace row: one card, ONE ROW, one spacing scale (this one -- an app page has no
+   --sp rhythm to spend, so a number written here is that number everywhere), ONE way of marking the entry you
+   are already on ([aria-current], below) and one separator. A fourth menu added tomorrow names
+   .loom-menu-panel and inherits all of it; what a page may still write is INFORMATION and nothing else,
+   which is exactly what the live dot, .danger and the current-entry marker are.
+
+   **NO CARD ID IN THIS FILE, AND NO OTHER RUN OF SIX DIGITS.** This sheet is inlined into the pairing page,
+   and a response that carries six digits in a row is refused as possibly carrying the live pairing code
+   (tests/loomd_pair_code_test.ts, noCodeShapeIn). A card id begins with its date as EIGHT digits run
+   together, before the first hyphen, so naming one here turns three tests red -- and the failure reads as a
+   security failure rather than as a comment. Write "the card filed on <date>" instead.
+
    THE DISCLOSURE IS NATIVE (<details>/<summary>) so there is no menu logic to write and nothing to drift: what
    this sheet adds is the LOOK. The summary carries .loom-icon -- one button either way, so a page writes no
    second button face -- and the marker a browser draws inside a summary is taken back out below.
@@ -214,11 +228,15 @@ export const THEME_CSS =
 .loom-menu[open] > summary {
   border-color: var(--line-hover);
 }
+/* THE CARD. NO z-index, and that is a decision rather than an omission: it is a POSITIONED box, so it
+   already paints over the in-flow content of whatever it is dropped into, and the two loomd pages that
+   carry one now (this sheet is inlined into them) reason from "no z-index anywhere on this page" --
+   document order and position decide, and tests/web_test.ts counts the zeroes. On an app page it is inside
+   a positioned header, which is the stacking context that keeps it on top there. */
 .loom-menu-panel {
   position: absolute;
   right: 0;
   top: calc(100% + 0.4rem);
-  z-index: 20;
   display: flex;
   flex-direction: column;
   min-width: 9rem;
@@ -228,8 +246,18 @@ export const THEME_CSS =
   background: var(--panel);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
 }
-.loom-menu-panel > button {
-  display: block;
+/* THE ROW, once, for a button and for a link: an app row in the switcher is a real <a> (cmd-click puts it in
+   its own tab), so the two are one face rather than two that agree by luck. A DESCENDANT combinator and not
+   ">": the switcher's app rows live in #tabs, a column the page script fills, and the wrapper is what keeps
+   "apps, then a rule, then the actions" one order in the document. The row draws NO border of its own -- the
+   panel has the one border -- and box-sizing, because width:100% on an <a> is content-box and would hang
+   1.2rem of padding out of the panel's right edge. */
+.loom-menu-panel button,
+.loom-menu-panel a {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
   width: 100%;
   margin: 0;
   padding: 0.35rem 0.6rem;
@@ -240,19 +268,44 @@ export const THEME_CSS =
   font: inherit;
   text-align: left;
   white-space: nowrap;
+  text-decoration: none;
   cursor: pointer;
 }
-.loom-menu-panel > button:hover,
-.loom-menu-panel > button:focus-visible {
+.loom-menu-panel button:hover,
+.loom-menu-panel button:focus-visible,
+.loom-menu-panel a:hover,
+.loom-menu-panel a:focus-visible {
   background: var(--line);
+  /* RESTATED, and not for tidiness: the page-wide a:hover underline is a later rule of the same weight, so
+     a row left to inherit it would put a line under the label the pointer is on. */
+  text-decoration: none;
 }
 /* AN ACTION THAT CANNOT BE TAKEN IS DISABLED, AND IT STAYS IN THE LIST: inside a closed menu nothing is
    visible, so the absence of an item can no longer be the sentence -- the item is there, dimmed, and the
    reason is the page's own line in the facts group (a file shown readonly says why it cannot be edited). */
-.loom-menu-panel > button:disabled {
+.loom-menu-panel button:disabled {
   color: var(--dim);
   background: none;
   cursor: default;
+}
+/* THE ENTRY YOU ARE ALREADY ON, marked ONE way for all three menus: the accent band the workspace panel and
+   the app switcher both already use for "this is the current one", on the attribute a screen reader reads
+   (markTabs sets aria-current on the app on screen; nothing has to keep a class in step with it). */
+.loom-menu-panel [aria-current="true"] {
+  background: var(--you-bg);
+}
+/* THE DESTRUCTIVE ROW, and it is a COLOUR rather than a box, because that is what it is: information. The
+   team's warm red on the label, and the hover band the other rows have. */
+.loom-menu-panel .danger {
+  color: var(--danger-fg);
+}
+/* THE RULE between "which one" and "what you can do to it" -- one number, so the switcher's separator and
+   any menu that grows later are the same line. */
+.loom-menu-sep {
+  height: 1px;
+  margin: 0.25rem;
+  border: 0;
+  background: var(--line);
 }
 
 `;

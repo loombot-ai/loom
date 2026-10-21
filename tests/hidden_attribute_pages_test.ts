@@ -71,7 +71,7 @@
  * as if it could -- a red where a person should look, never a quiet pass; a selector the brace scan cannot
  * pair with a body is not seen; and the browser's UA sheet is deliberately not read, since the UA rule is
  * exactly what these four rest on. THE ANCESTOR CHAIN IS CHECKED, and that is what changed on 2026-10-21: a
- * rule scoped to a COMPONENT (`shared/theme.ts`'s `.loom-menu-panel > button`) used to be reported against
+ * rule scoped to a COMPONENT (`shared/theme.ts`'s `.loom-menu-panel button`) used to be reported against
  * #back, because only a selector's subject was matched and #back is a button -- one that sits in the header's
  * search row and not inside any menu panel. The chain is now read from the same markup that already answers
  * an element's tag and classes, so a rule is reported when it can actually REACH the element. A selector
@@ -101,7 +101,7 @@ function sheetOf(page: string): string {
  * EVERY DISPLAY DECLARATION IN THE SHEET THAT REACHES THIS ELEMENT, which is the property this file is for:
  * #back rests on the user agent's [hidden] rule only while NO author display declaration lands on it. What
  * decides is the rule's subject (its last compound: "#detail dl" is about the dl, not about #detail) AND the
- * chain above it -- `.loom-menu-panel > button` is a button whose PARENT is a menu panel, so it says nothing
+ * chain above it -- `.loom-menu-panel button` is a button INSIDE a menu panel, so it says nothing
  * about a button in the header's search row. Attribute selectors and pseudo-classes are dropped from every
  * compound before matching (a rule reaching an element only through one of those cannot beat [hidden]
  * either), and a sibling combinator is taken as satisfied: both are the red-ward direction, a red a person
@@ -171,7 +171,7 @@ Deno.test("the board: every element its script hides rests on the user agent's [
     inside: [{ tag: "div", id: "", classes: ["loom-menu-panel"], inside: [] }],
   }).filter((d) => d.value !== "none");
   assert(
-    inPanel.some((d) => d.sel === ".loom-menu-panel > button"),
+    inPanel.some((d) => d.sel === ".loom-menu-panel button"),
     "the chain is CHECKED and not a blanket no: a button INSIDE the panel is reached by the panel's rule",
   );
 

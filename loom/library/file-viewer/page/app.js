@@ -683,6 +683,29 @@ el("save").onclick = () => save(false, true);
 el("cancel").onclick = () => cancel();
 el("close").onclick = pick(() => closeViewer());
 
+// ── THE MENU'S OTHER TWO EXITS ─────────────────────────────────────────────────────────────────────────
+// A native <details> opens itself and closes only when its own summary is pressed AGAIN. The outside press
+// has been here since this page was written (the click handler further down used to carry it); the KEY did
+// not, and neither did the BOARD's page have the press at all -- one menu, three behaviours, until card
+// t20261021-063446-f637. Both exits are here now, in the one place the menu's own logic lives, and the look
+// stays shared/theme.ts's.
+const menu = el("menu");
+// A PRESS ANYWHERE BUT THE MENU SHUTS IT, in the CAPTURE phase so a control that cancels a press cannot keep
+// it open, and by walking the targets a <details> CONTAINS rather than by closest("details") -- closest would
+// also answer yes for a press inside a DIFFERENT disclosure on the page. Nothing here OPENS it: the browser
+// does that, on the summary.
+document.addEventListener("pointerdown", (e) => {
+  if (!menu.open) return;
+  const t = e.target;
+  if (t === menu || (t && menu.contains && menu.contains(t))) return;
+  menu.open = false;
+}, true);
+// AND ESCAPE, which the element does not answer either. Read HERE rather than in loomd's escape stack: this
+// is a separate document, and that stack belongs to the page around it.
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && menu.open) menu.open = false;
+});
+
 /**
  * Close: the VIEWER ends — its server exits, its tab leaves the strip, its agent is told. At once, with no
  * question from THIS page, because this page cannot be dirty while Close is on screen: Close is hidden in
@@ -742,10 +765,9 @@ function jumpTo(id) {
 
 addEventListener("click", (e) => {
   const t = e.target;
-  // A CLICK OUTSIDE THE MENU CLOSES IT. A native <details> opens itself and nothing but a second press on
-  // its summary closes it — there is no outside-click behaviour in the element — and a panel left open over
-  // the file is the one annoyance a menu this size can have. Nothing here OPENS it: that is the browser's.
-  if (el("menu").open && !(t && t.closest && t.closest("details"))) el("menu").open = false;
+  // THE OUTSIDE PRESS LEFT THIS HANDLER: a menu is closed on a pointerdown now, with the key beside it, where
+  // the rest of the menu's logic is (see "THE MENU'S OTHER TWO EXITS" above). One exit, one place, and the
+  // same two lines on the board's page.
   // A ROW IN THE TREE, first: it is not inside #view, so it can never be a markdown link, and a click sends
   // back the path the node was DRAWN with and nothing else (viewer_mcp.ts `expand`, `open_path`).
   const li = t && t.closest ? t.closest("li") : null;

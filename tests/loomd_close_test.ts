@@ -621,7 +621,7 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
   const acts = () =>
     byId.get("wslist")!.children[0].children.find((ch) => ch.className.split(" ")[0] === "acts")!;
   const trigger = () => acts().children.find((ch) => ch.className.includes("dots"))!;
-  const sheet = () => acts().children.find((ch) => ch.className === "sheet")!;
+  const sheet = () => acts().children.find((ch) => ch.className.split(" ").includes("sheet"))!;
   trigger().onclick!();
   const labels = sheet()!.children.map((b) => b.textContent);
   assertEquals(

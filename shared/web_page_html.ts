@@ -223,16 +223,21 @@ export const PAGE = documentShell({
      position:fixed and comes before this, so a menu left up in #top would have opened UNDER the app panel —
      exactly the region it opens over on a desktop. After #app and #scrim, it paints above both.
      It is position:fixed and the page script places it under #appmenubtn on open (placeAppMenu), because
-     from out here there is no positioned ancestor to hang off. -->
-<div id="appmenu" role="menu" hidden>
+     from out here there is no positioned ancestor to hang off.
+     THE LOOK IS THE THEME'S, and the class below is the whole of how (card t20261021-063446-f637): this menu
+     was a rounded box with its own rows, the app pages' header menu was another, and the agent menu on a
+     workspace row was a third that drew every row as its own bordered box. One class name now, and the rows,
+     the separator, the padding and the marker for the app on screen come from shared/theme.ts. What stays
+     here is what is INFORMATION -- the live dot inside an app row, and the two actions' own visibility. -->
+<div id="appmenu" class="loom-menu-panel" role="menu" hidden>
 <div id="tabs"></div>
-<div id="appmenusep" role="separator"></div>
-<button id="appclose" class="appitem" type="button" role="menuitem" title="Hide the panel (the app keeps running)" aria-label="Hide the panel (the app keeps running)">Hide</button>
+<div id="appmenusep" class="loom-menu-sep" role="separator"></div>
+<button id="appclose" type="button" role="menuitem" title="Hide the panel (the app keeps running)" aria-label="Hide the panel (the app keeps running)">Hide</button>
 <!-- A REAL LINK, so cmd-click and middle-click work and it needs no script to follow: the page script sets
      its href to the app on screen (appUrl, the same function the frame uses). It has to live out here and
      not in the app: the frame is sandboxed without allow-popups, so from inside it window.open() returns
      null (measured, 2026-09-24). rel=noopener keeps window.opener off this page. -->
-<a id="appopen" class="appitem" role="menuitem" target="_blank" rel="noopener" title="Open the app in a new browser tab"
+<a id="appopen" role="menuitem" target="_blank" rel="noopener" title="Open the app in a new browser tab"
   aria-label="Open the app in a new browser tab">Open in Tab</a>
 </div>
 <!-- THE SESSION LIST: a column on a desktop, a drawer on a phone (CSS above). After #app and #scrim on

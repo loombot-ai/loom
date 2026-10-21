@@ -680,6 +680,28 @@ const pick = (fn) => () => {
   fn();
 };
 el("refresh").addEventListener("click", pick(() => send("refresh")));
+
+// ── THE MENU'S OTHER TWO EXITS, which the element does not have ────────────────────────────────────────
+// A native <details> opens itself and closes only when its own summary is pressed AGAIN: there is no
+// outside-press behaviour and no Escape on the element, and a menu left hanging over the board is the one
+// annoyance a menu this size can be. The VIEWER's page has had the outside press since it was written and
+// this one did not (card t20261021-063446-f637) -- a press anywhere else left it open, which is what a person
+// means by "it does not collapse when I click elsewhere". The LOOK is shared/theme.ts's and stays there; a
+// stylesheet cannot listen, so these lines are the page's.
+const menu = el("menu");
+// A PRESS ANYWHERE BUT THE MENU SHUTS IT, in the CAPTURE phase so a control that cancels a press cannot keep
+// it open. Nothing here OPENS it: that is the browser's, on the summary.
+document.addEventListener("pointerdown", (e) => {
+  if (!menu.open) return;
+  const t = e.target;
+  if (t === menu || (t && menu.contains && menu.contains(t))) return;
+  menu.open = false;
+}, true);
+// AND ESCAPE, which the element does not answer either. It is read HERE rather than in loomd's escape stack
+// (client/panel.js escLayers): this is a separate document, and that stack belongs to the page around it.
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && menu.open) menu.open = false;
+});
 // WIRED ONCE, because this button lives in the header for the life of the page: a listener added per
 // render would stack. (The detail's own button was created fresh each time, so it could not.)
 el("back").addEventListener("click", backToList);

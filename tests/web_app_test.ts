@@ -12,7 +12,15 @@
 // not there.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { PAGE } from "../loomd/web.ts";
-import { type ClickEv, Doc, El, runPage, textOf } from "./fixtures/loomd_page.ts";
+import {
+  type ClickEv,
+  Doc,
+  El,
+  openMenu,
+  panelRowEl,
+  runPage,
+  textOf,
+} from "./fixtures/loomd_page.ts";
 
 /**
  * THE APP PANEL: a tab opens its app BESIDE the conversation rather than in another browser tab (Xiaohu,
@@ -417,9 +425,11 @@ Deno.test("web reveal: a push that says the human asked mounts an app nobody cli
  * viewers, can we just use a different background colour". His strip read "paper 0 viewers" beside
  * "viewer 1 viewer", styled identically.
  *
- * Selected = the class that carries the background (.tab.here in web.ts) AND aria-current, on at most one
- * tab: the app in the panel, and only while the panel is on screen. It moves on every path that changes
- * what is on screen WITHOUT waiting for a read, and a re-read keeps it.
+ * Selected = aria-current="true", on at most one tab: the app in the panel, and only while the panel is on
+ * screen. ONE MARKER (card t20261021-063446-f637): the "here" class went with the per-menu rule that carried
+ * the background -- shared/theme.ts gives [aria-current="true"] the accent band, so the switcher, the agent
+ * menu on a row and an app's own header menu all say "this is the current one" the same way. It moves on
+ * every path that changes what is on screen WITHOUT waiting for a read, and a re-read keeps it.
  *
  * MUTANTS, each confirmed to fail here: markTabs() dropped from openApp (the open assertion); dropped from
  * foldApp (the fold assertion); dropped from the end of drawTabs (the redraw assertion); "&& appShowing()"
@@ -434,13 +444,13 @@ Deno.test("web tabs: the tab on screen is the selected one — open, switch, fol
   const { nodes, body, nudge } = runPage({ apps });
   await new Promise((r) => setTimeout(r, 0));
   const tabs = () => nodes.tabs.children;
-  // Which tabs say they are selected — and the class and the attribute must never disagree about it.
+  // Which tabs say they are selected — AND NOTHING ELSE DOES. The class that used to carry the background is
+  // gone, so a page that put it back would be a second answer: this is where that shows up.
   const selected = () => {
     for (const t of tabs()) {
-      assertEquals(
-        / here$/.test(t.className),
-        t.getAttribute("aria-current") === "true",
-        "the background and aria-current say the same thing: " + t.className,
+      assert(
+        !/ here$/.test(t.className),
+        "the attribute is the only marker of the tab on screen: " + t.className,
       );
     }
     return tabs().filter((t) => t.getAttribute("aria-current") === "true").map((t) =>
@@ -597,8 +607,8 @@ Deno.test("web tabs: one dot with two states, and a viewed app whose channel is 
   lost.onclick!({ preventDefault: () => {} });
   assertEquals(
     lost.className,
-    "tab gone here",
-    "gone AND selected: the warning is kept, the selection added",
+    "tab gone",
+    "gone, and the selection adds no word to it: aria-current is the marker",
   );
   assertEquals(lost.getAttribute("aria-current"), "true");
   assertEquals(live.getAttribute("aria-current"), null);
@@ -1083,6 +1093,95 @@ Deno.test("web app menu: one button names the app, and the menu closes on every 
  * MUTANT, confirmed to fail: registering the app menu at a rank UNDER the drawer's, which closes the drawer
  * first and leaves the menu hanging over the page it was opened from.
  */
+/**
+ * **ONE MENU AT A TIME, AND A PRESS INSIDE THE APP REACHES WHICHEVER ONE IS OPEN** (card
+ * t20261021-063446-f637: "three dropdown menus, three different designs", and "the menu inside an app does
+ * not collapse when he clicks elsewhere").
+ *
+ * Three menus exist: this page's Apps switcher, the agent menu on a workspace row, and an app's own header
+ * menu in the app's frame. The first two are in THIS document and are two pieces of code in two files, so
+ * "only one is open" and "the press that dismisses lands on the open one" cannot be a rule each of them keeps
+ * by hand -- they register in one place (client/panel.js menuLayer/shutMenu) and this is what that buys.
+ *
+ * AND THE DISMISS THAT ARRIVES AS A MESSAGE, which is the half a fake DOM would never have found: a click in
+ * the app's frame is a pointerdown in a SEPARATE DOCUMENT, so no click of this page's ever fires for it. The
+ * row menu used to be closed by a document click and by nothing else, so while it was open, everything the
+ * person did INSIDE the app left it hanging. It is shut through the same
+ * `{type:"loom/panel-dismiss"}` message the switcher already used -- one mechanism, not a second.
+ *
+ * MUTANTS, each confirmed to fail here: drop `shutMenu("session")` from the row trigger (both menus open at
+ * once); drop `shutMenu("apps")` from setAppMenu (the same, the other way round); put the panel-dismiss
+ * handler back to `if (appMenuOpen()) closeAppMenu()` (the row menu stays open over the app); drop the
+ * sessionmenu escLayer (Escape is eaten by the drawer under it, or by nothing).
+ */
+Deno.test("web menus: one open at a time, Escape shuts the row menu, and a press in the app shuts it too", async () => {
+  const apps = [{ name: "tally", player: true, viewers: 0 }];
+  const { nodes, nudge, fire, win } = runPage({
+    apps,
+    workspaces: [{ id: "a", title: "alpha", where: "work/alpha", status: "idle", running: true }],
+  });
+  await nudge("sessions");
+  const click = (el: El) => el.onclick!({ preventDefault: () => {} });
+  // THE ROW MENU, found the way a person finds it: the ⋯ control on the row, and then the panel it drew.
+  const sheet = () => {
+    let found: El | null = null;
+    const walk = (e: El) => {
+      if (e.className.split(" ").includes("sheet")) found = e;
+      for (const c of e.children) walk(c);
+    };
+    walk(nodes.wslist);
+    return found as El | null;
+  };
+  const rowOpen = () => !!sheet();
+  const appOpen = () => !nodes.appmenu.hidden;
+  assert(panelRowEl(nodes.wslist, "a"), "the panel drew the row its menu belongs to");
+
+  // THE ROW MENU IS THE THEME'S PANEL, not the third design of the same control: one class name, and the
+  // card, the rows, the spacing and the marker for the current entry all come from shared/theme.ts.
+  openMenu(nodes.wslist, "a");
+  assert(rowOpen(), "the ⋯ control opens the row menu");
+  assert(
+    sheet()!.className.split(" ").includes("loom-menu-panel"),
+    "and it names the theme's menu panel: " + sheet()!.className,
+  );
+
+  // ONE AT A TIME, in both directions: they are two files and one registry.
+  click(nodes.appmenubtn);
+  assertEquals(appOpen(), true, "the apps menu opens");
+  assertEquals(rowOpen(), false, "and the row menu that was open is gone");
+  openMenu(nodes.wslist, "a");
+  assertEquals(rowOpen(), true, "the row menu opens again");
+  assertEquals(appOpen(), false, "and takes the apps menu with it");
+  click(nodes.appmenubtn);
+  assertEquals([appOpen(), rowOpen()], [true, false], "and back the other way");
+
+  // ESCAPE, on the one stack, with the row menu as its own layer.
+  openMenu(nodes.wslist, "a");
+  assertEquals([appOpen(), rowOpen()], [false, true], "the row menu is the only thing open");
+  fire("keydown", { key: "Escape" });
+  assertEquals(rowOpen(), false, "Escape shuts it");
+  // AND IT IS NOT A KEY-EATER: a press with nothing open changes nothing.
+  fire("keydown", { key: "Escape" });
+  assertEquals(rowOpen(), false);
+
+  // THE PRESS INSIDE THE APP. The app's own document posts this line on a pointer down (loomd/routes.ts
+  // appPageSnippet); nothing of this page's ever fires for a press in there.
+  const frameWindow = {};
+  nodes.appframe.contentWindow = frameWindow;
+  const HERE = "http://127.0.0.1:1";
+  const dismiss = () =>
+    win("message", { source: frameWindow, origin: HERE, data: { type: "loom/panel-dismiss" } });
+  openMenu(nodes.wslist, "a");
+  assert(rowOpen(), "the row menu is open over the app");
+  dismiss();
+  assertEquals(rowOpen(), false, "a press in the app's document shuts the ROW menu too");
+  // AND THE SWITCHER, which is what the message was wired to first and must stay wired to.
+  click(nodes.appmenubtn);
+  assert(appOpen(), "the apps menu is open over the app");
+  dismiss();
+  assertEquals(appOpen(), false, "and the same message still shuts that one");
+});
+
 Deno.test("web app menu: one Escape closes the app menu and leaves the drawer under it open", async () => {
   const apps = [{ name: "viewer", player: true, viewers: 1 }];
   const { nodes, body, fire } = runPage({ apps, width: 390 });
@@ -1315,13 +1414,13 @@ Deno.test("web top row: open-in-a-new-tab is one real link to the app on screen,
   );
   assertStringIncludes(
     menu,
-    '<a id="appopen" class="appitem" role="menuitem" target="_blank" rel="noopener" title="Open the app in a new browser tab"',
+    '<a id="appopen" role="menuitem" target="_blank" rel="noopener" title="Open the app in a new browser tab"',
     "a real link to a new browser tab, with no window.opener onto this page",
   );
   assertStringIncludes(menu, 'aria-label="Open the app in a new browser tab">Open in Tab</a>');
   assertStringIncludes(
     menu,
-    '<button id="appclose" class="appitem" type="button" role="menuitem" title="Hide the panel (the app keeps running)" aria-label="Hide the panel (the app keeps running)">Hide</button>',
+    '<button id="appclose" type="button" role="menuitem" title="Hide the panel (the app keeps running)" aria-label="Hide the panel (the app keeps running)">Hide</button>',
     "a real button, labelled for the mouse and a screen reader -- and labelled HIDE, because foldApp keeps the app running and connected",
   );
   // MUTANT: the old "Close the app" / multiplication-sign button back in web.ts. It never closed anything.

@@ -860,7 +860,11 @@ function actButton(label, verb, w, danger, title, keepMenu) {
  */
 function panelSheet(w) {
   var sheet = document.createElement("div");
-  sheet.className = "sheet";
+  // THE CARD IS THE THEME'S (card t20261021-063446-f637): "sheet" says WHERE it hangs (PANEL_CSS keeps the
+  // anchoring and nothing else) and .loom-menu-panel says what a menu LOOKS like -- the same answer the Apps
+  // switcher in the top row and an app page's own header menu give. Its rows are the theme's rows, so the
+  // bordered box each item used to draw is gone, and delete's warm colour is .danger.
+  sheet.className = "sheet loom-menu-panel";
   sheet.setAttribute("role", "menu");
   // INTERRUPT, first, and only on the row of the session this page is SHOWING (Xiaohu,
   // 2026-09-29: the composer's stop button moved here to give the input its width). An interrupt travels on
@@ -1140,8 +1144,15 @@ function panelRow(w, here) {
   dots.setAttribute("aria-haspopup", "menu");
   dots.setAttribute("aria-expanded", panelMenuFor === w.id ? "true" : "false");
   dots.onclick = function () {
-    // A TOGGLE, so the same press closes it, and ONE open menu at a time because the state is a single id.
-    panelMenuFor = panelMenuFor === w.id ? null : w.id;
+    // A TOGGLE, so the same press closes it, and ONE open menu at a time because the state is a single id --
+    // AND THE OTHER MENUS IN THIS DOCUMENT GO WITH THEM (shutMenu): the Apps switcher in the top row is a
+    // second piece of code, and a menu opening over a menu is what this card was filed about.
+    //
+    // THE OTHER ONES FIRST, and the order is load-bearing: this menu's own "is it open" answer IS
+    // panelMenuFor, so setting it before asking which menus to shut makes shutMenu see THIS one and stop.
+    var opening = panelMenuFor !== w.id;
+    if (opening) shutMenu("session");
+    panelMenuFor = opening ? w.id : null;
     drawPanel(panelRowsSeen, panelCurrentSeen);
   };
   acts.appendChild(dots);
@@ -1178,6 +1189,47 @@ export function setPanelTurn(t) {
   panelTurn = t;
 }
 /**
+ * THE MENUS, AND THERE IS ONE OPEN AT A TIME -- ONE PLACE THAT SAYS SO (card t20261021-063446-f637).
+ *
+ * There are three menus in this product and they are three pieces of code, in two files: this row menu, the
+ * Apps switcher in the top row (client/conversation.js), and an app page's own header menu in the app's frame
+ * (which is a separate document and answers to its own page -- see the note in the app's app.js). Two of them
+ * live in this document, so "one at a time" and "the press shut whichever was open" cannot be a rule each of
+ * them keeps by hand. They REGISTER here instead: a name, how to ask whether it is open, and how to close it.
+ * Opening one calls shutMenu with its own name; anything else that is open closes first.
+ *
+ * The APP MENU's registration is in PAGE_JS with the rest of it (a name this file does not have on the picker
+ * or /settings must not be reached for), and the ranks are global, like escLayers'.
+ */
+var menus = [];
+export function menuLayer(name, open, close) {
+  menus.push({ name: name, open: open, close: close });
+}
+/** The menu that is open, or null. At most one, because every opener shuts the others first. */
+export function openMenuLayer() {
+  for (var i = 0; i < menus.length; i++) {
+    if (menus[i].open()) return menus[i];
+  }
+  return null;
+}
+/**
+ * Shut whatever menu is open, and say whether there was one. `keep` names the menu that is OPENING, which has
+ * nothing to shut and must not be mistaken for one that does.
+ */
+export function shutMenu(keep) {
+  var m = openMenuLayer();
+  if (!m || m.name === keep) return false;
+  m.close();
+  return true;
+}
+// THE ROW MENU: open exactly while a row's id is held, and closing it is a redraw (the state is the id).
+menuLayer("session", function () {
+  return panelMenuFor !== null;
+}, function () {
+  panelMenuFor = null;
+  drawPanel(panelRowsSeen, panelCurrentSeen);
+});
+/**
  * CLICK ANYWHERE ELSE AND THE MENU SHUTS. Xiaohu asked for this: a popover you can only dismiss by finding
  * its own trigger again is one you have to remember how to close.
  *
@@ -1193,6 +1245,13 @@ export function setPanelTurn(t) {
  *
  * Nothing open means nothing to do -- and returning here matters, because a redraw on every stray click
  * would fight the next redraw for no reason.
+ *
+ * AND IT IS ONE OF TWO CLOSERS, NOT THE ONLY ONE (card t20261021-063446-f637). A click in THIS document never
+ * fires when the press lands in the APP's frame -- a separate document -- so the app page posts a dismiss
+ * message instead (loomd/routes.ts appPageSnippet, client/conversation.js) and that has to reach THIS menu
+ * too, which is what shutMenu() is for. The press itself stays a CLICK rather than a pointerdown on purpose:
+ * a pointerdown closer would destroy the trigger the press was aimed at (drawPanel rebuilds every row), and
+ * pressing another row's dots would stop being the switch it is.
  */
 document.addEventListener("click", function (e) {
   if (panelMenuFor === null) return;
@@ -3500,6 +3559,9 @@ function renameModalOpen() {
 //                          is stored NOWHERE until Save is pressed, so Save and Cancel are the two ways out
 //                          and Escape is spent on it. Both dialogs are appended to <body>, and only one is
 //                          ever up -- opening either one shuts the row menu (runPanelVerb).
+//    70 THE ROW MENU        the agent menu on a workspace row (#wslist, panelSheet). UNDER the app menu and
+//                          OVER the drawer, because on a phone it hangs from a row INSIDE the drawer: it is
+//                          the thing the person opened last, on top of what they were already looking at.
 //    60 THE DRAWER          #scrim and #panel, fixed over the page on a phone.
 //    40 THE ENDPOINT MENU   the service listbox inside the provider form.
 //    20 THE PROVIDER FORM   a draft: Escape is the desktop half of Cancel (the button is the phone's).
@@ -3516,6 +3578,12 @@ escLayer(
   function () {/* the key is spent and nothing is closed */},
 );
 escLayer("model", 90, modelModalOpen, function () {/* the key is spent and nothing is closed */});
+escLayer("sessionmenu", 70, function () {
+  return panelMenuFor !== null;
+}, function () {
+  panelMenuFor = null;
+  drawPanel(panelRowsSeen, panelCurrentSeen);
+});
 escLayer("drawer", 60, function () {
   return document.body.dataset.drawer === "open";
 }, function () {

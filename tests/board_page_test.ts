@@ -237,6 +237,12 @@ Deno.test("board rules: a SELECTION is state — `ready` hands it back, and that
 
 // ── the page, against a fake DOM ─────────────────────────────────────────────────────────────────────
 
+/** The two fields of a document event this page's menu logic reads. */
+interface DocEvent {
+  target?: El;
+  key?: string;
+}
+
 /** One node of the fake DOM: exactly what page/app.js touches, and nothing else. */
 interface El {
   tag: string;
@@ -566,12 +572,15 @@ async function runPage(address = "", opts: RunOpts = {}) {
   els.set("body", body);
   // THE TWO FACTS A REAL DOCUMENT GIVES THE PAGE and a fake DOM has to give it too: whether this tab is
   // HIDDEN (a background tab gets no dial), and the event that says it stopped being one.
-  const docListeners: Record<string, () => void> = {};
+  // THE DOCUMENT'S OWN LISTENERS, typed with the event they are handed: the page listens for `pointerdown`
+  // and `keydown` at the document to close its menu, so the rig has to be able to fire one WITH a target
+  // (card t20261021-063446-f637).
+  const docListeners: Record<string, (e?: DocEvent) => void> = {};
   const document = {
     getElementById: byId,
     body,
     hidden: false,
-    addEventListener: (name: string, fn: () => void) => void (docListeners[name] = fn),
+    addEventListener: (name: string, fn: (e?: DocEvent) => void) => void (docListeners[name] = fn),
     createElement: (tag: string) => fakeEl("<" + tag + ">"),
     createTextNode: (t: string) => {
       const n = fakeEl("#text");
@@ -634,6 +643,8 @@ async function runPage(address = "", opts: RunOpts = {}) {
     },
     /** The tab goes to the background — iOS suspends one there, so the page dials nothing. */
     hide: () => void (document.hidden = true),
+    /** FIRE A DOCUMENT EVENT — `pointerdown`, `keydown` — the way the browser would. */
+    doc: (name: string, e?: DocEvent) => void docListeners[name]?.(e),
     reloads: () => reloads,
     /** Where the address is, and every write the page has made to it. */
     address: addr,
@@ -975,6 +986,50 @@ Deno.test("board page: Refresh and Close are its two BUTTONS, and an unreadable 
   });
   assertEquals(p.els("body").classList.contains("dead"), true);
   assertStringIncludes(p.els("note").text(), "the Close button");
+});
+
+/**
+ * **THE MENU CLOSES ON THE PRESS THAT LANDS ELSEWHERE, AND ON ESCAPE — which a native `<details>` does not
+ * do** (card t20261021-063446-f637: "the menu inside an app does not collapse when he clicks elsewhere"). The
+ * disclosure is still the browser's, and the look is still shared/theme.ts's; these two lines of menu logic
+ * are the page's, because a stylesheet cannot listen. The VIEWER's page has had the outside press since it was
+ * written and this one had neither -- so a press on the card, the search box or the page background left the
+ * menu hanging over the board.
+ *
+ * WHAT A RIG CANNOT ASK, said rather than implied: the fake document has no tree, so `contains` answers
+ * nothing here and a press INSIDE the menu is indistinguishable from one outside it. That half is pinned by
+ * reading the source (`menu.contains`, below) and by eye in a real browser.
+ *
+ * MUTANTS, each confirmed to fail here: the pointerdown listener dropped (the board keeps its menu open over
+ * whatever the person clicks); the Escape listener dropped; the containment test dropped, so a press on a
+ * menu ROW closes the menu before the row's own handler runs.
+ */
+Deno.test("board page: a press anywhere but the menu shuts it, and so does Escape", async () => {
+  const p = await runPage();
+  const menu = p.els("menu");
+  // NOTHING IS OPEN TO BEGIN WITH, and a press must not invent one.
+  p.doc("pointerdown", { target: p.els("q") });
+  assertEquals(menu.open, false, "a press with the menu shut changes nothing");
+
+  // OPENED THE WAY THE BROWSER OPENS IT — the page has no code that opens this menu, on purpose.
+  menu.open = true;
+  p.doc("pointerdown", { target: p.els("q") });
+  assertEquals(menu.open, false, "a press on the search box shuts the menu");
+
+  menu.open = true;
+  p.doc("pointerdown", { target: p.els("body") });
+  assertEquals(menu.open, false, "and one on the page itself");
+
+  // ESCAPE, which the element does not answer either.
+  menu.open = true;
+  p.doc("keydown", { key: "Escape" });
+  assertEquals(menu.open, false, "Escape shuts the menu");
+  p.doc("keydown", { key: "a" });
+  assertEquals(menu.open, false, "and it is not a key-eater: nothing is open, nothing changes");
+
+  // THE HALF THE RIG CANNOT RUN, read out of the source: a press the menu CONTAINS is left to the menu.
+  const src = await Deno.readTextFile(LIB + "page/app.js");
+  assert(src.includes("menu.contains"), "the press that lands INSIDE the menu must not close it");
 });
 
 Deno.test("board page: Refresh and Close are the two ROWS of the one header menu, and the two grey lines carry their full text in title", async () => {

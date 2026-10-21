@@ -284,7 +284,7 @@ strong { font-weight:600 }
 .t-num { color:var(--num) }
 .t-fn  { color:var(--fn) }
 button { background:var(--line); color:var(--fg); border:0; border-radius:4px; padding:var(--sp-2) var(--sp-3); font:inherit; cursor:pointer }
-/* .45, the number .acts .act:disabled already uses, so the page has ONE disabled weight rather than two
+/* .45, the number .acts > .act:disabled already uses, so the page has ONE disabled weight rather than two
    that differ by nothing anybody chose. cursor:default was already right here -- a disabled composer button has
    never shown a pointer. */
 button:disabled { opacity:.45; cursor:default }
@@ -292,7 +292,7 @@ button:disabled { opacity:.45; cursor:default }
    send while the socket is not open is QUEUED rather than lost, and the STOP is in the workspace's own ⋯
    menu (2026-09-29). What a button block here would have to keep in mind: the rest state was generic and
    the four states were named by ID on purpose -- button:enabled:hover is (0,2,1), the exact weight of
-   .acts .act, and being later in this sheet it would win that tie and repaint the panel's action buttons.
+   .acts > .act, and being later in this sheet it would win that tie and repaint the panel's action buttons.
    The button:disabled rule above stays: the panel's action buttons are still buttons. */
 /* ABOVE the prompt, as the CLI has it — not beside it. Sharing the row cost a fixed 120px of width that a
    phone does not have, so the textarea was squeezed by a element that is usually empty. Reserving nothing is
@@ -409,35 +409,34 @@ body[data-apps="some"] #appmenubtn { display:flex }
 /* OPEN, and the button says so to a screen reader too (aria-expanded, set by the page script). */
 #appmenubtn[aria-expanded="true"] { color:var(--fg); border-color:var(--line-hover) }
 /* THE MENU hangs under the button at the row's right edge, so it opens INWARD and cannot leave the screen on
+/* THE MENU hangs under the button at the row's right edge, so it opens INWARD and cannot leave the screen on
    a narrow one. max-height with overflow-y means many apps scroll the menu rather than growing past the
-   viewport. z-index above #app (which is position:fixed) or the panel would cover it. */
-/* POSITION:FIXED and placed by the script (placeAppMenu), because this element sits at the end of the body —
-   after #app — so that document order alone paints it above the app panel, with NO z-index anywhere on this
-   page. Out there it has no positioned ancestor to be absolute against. */
-#appmenu { position:fixed; min-width:180px; max-width:80vw;
-  max-height:min(60vh, 420px); overflow-y:auto; padding:var(--sp-1); box-sizing:border-box;
-  background:var(--bg); border:1px solid var(--line); border-radius:8px;
-  box-shadow:0 6px 18px rgba(0,0,0,.18); display:flex; flex-direction:column; gap:var(--sp-1) }
+   viewport. */
+/* THE CARD IS THE THEME'S NOW (card t20261021-063446-f637): #appmenu names shared/theme.ts's
+   .loom-menu-panel — the same panel, the same rows and the same separator the app pages' header menu and the
+   agent menu on a workspace row wear. One border, one background, one row in the product, rather than three
+   that agreed by luck. What is left here is what is THIS menu's alone: POSITION:FIXED, placed by the script
+   (placeAppMenu), because this element sits at the end of the body — after #app — so that document order
+   alone paints it above the app panel, with NO z-index anywhere on this page; out there it has no positioned
+   ancestor to be absolute against. Its width is the theme's 9rem now rather than 180px of its own, and the
+   maximum is here so a long app title cannot push a phone sideways. */
+#appmenu { position:fixed; max-width:80vw; max-height:min(60vh, 420px); overflow-y:auto; box-sizing:border-box }
 #appmenu[hidden] { display:none }
 /* THE APPS, one per row and full width — a menu, not a strip, so nothing scrolls sideways and a long title
-   wraps its box instead of pushing a control off the row. */
-#tabs { display:flex; flex-direction:column; gap:var(--sp-1); min-width:0 }
-/* THE RULE between switching and doing. Hidden with the two items it separates: with no app on screen there
-   is nothing below it to separate from. */
-#appmenusep { height:1px; margin:var(--sp-1) var(--sp-1); background:var(--line) }
+   wraps its box instead of pushing a control off the row. NO GAP: the theme's rows carry their own padding,
+   which is what makes this menu and the other two space their items by the same number. */
+#tabs { display:flex; flex-direction:column; min-width:0 }
+/* THE RULE between switching and doing is the theme's .loom-menu-sep, named in the markup. Hidden with the
+   two items it separates: with no app on screen there is nothing below it to separate from. */
 /* THE TWO ACTIONS, and they exist only while an app is on screen — Hide and Open in Tab both act on THAT
    app, and with none there is nothing for them to do. Hidden by display, so they leave the Tab order and the
    accessibility tree, which is what "not there" has to mean. */
 #appmenusep, #appclose, #appopen { display:none }
 body[data-app="on"] #appmenusep { display:block }
 body[data-app="on"] #appclose, body[data-app="on"] #appopen { display:flex }
-/* A MENU ITEM: full width, left-aligned text, the same hover as a tab. Not .topbtn — these are rows of
-   words, not 30px icons. */
-.appitem { box-sizing:border-box; width:100%; flex:none; align-items:center; gap:var(--sp-2); padding:var(--sp-2) var(--sp-2);
-  font:inherit; font-size:var(--fs-ui); line-height:1.2; text-align:left; background:none; color:var(--fg);
-  border:1px solid transparent; border-radius:6px; text-decoration:none; cursor:pointer }
-.appitem:hover { border-color:var(--line-hover); background:var(--you-bg); text-decoration:none }
-.appitem:focus-visible { outline:1px solid var(--line-hover); outline-offset:1px }
+/* AND NO .appitem ANY MORE: that class WAS the row face here (its own border, its own radius, its own
+   padding), and a row is the THEME's now -- matched by the panel's own button and link rule. The class is
+   deleted from the markup rather than left naming nothing. */
 /* THE ROW'S ICON BUTTONS: the list (#menu), open-in-a-new-tab (#appopen) and hide (#appclose). One box for
    all three, so the row reads as one control vocabulary; position:relative is what #menubadge sits against. */
 .topbtn { flex:none; position:relative; box-sizing:border-box; width:30px; height:30px; padding:0; display:flex;
@@ -530,24 +529,22 @@ body[data-app="on"] #bar { right:var(--appw-eff) }
   body[data-app="on"] #log { display:none; padding-right:0 }
   body[data-app="on"] #bar { display:none }
 }
-/* A TAB IS A LABEL AND NOTHING ELSE since the per-tab open-in-a-new-tab arrow went (it is #appopen now, one
-   control at the row's end), so there is no reserved arrow slot and every tab is exactly as wide as its words. */
-.tab { display:flex; position:relative; flex:none; align-items:baseline; gap:var(--sp-2);
-  padding:var(--sp-2) var(--sp-2); border:1px solid transparent;
-  border-radius:6px; color:var(--fg); text-decoration:none; font-size:var(--fs-ui) }
+/* A TAB IS A ROW OF THE THEME'S MENU NOW (card t20261021-063446-f637), not a chip of its own: the row's
+   face, its padding, its hover and the marker for the tab on screen all come from shared/theme.ts's
+   .loom-menu-panel, which is what makes this menu and the agent menu and an app's own header menu look like
+   one product. What is left here is the two facts that are a TAB's rather than a row's: its title is written
+   by an app and may be long, so it WRAPS (the theme's rows are nowrap), and a channel that is down is read
+   as a colour. "You are looking at this one" is the theme's [aria-current="true"] -- markTabs sets the
+   attribute, and the class it used to set as well ("here") was deleted with the rule that read it. */
+.tab { position:relative; white-space:normal }
 /* The name may be long; it wraps inside the menu instead of widening the row. */
 .tab > :first-child { min-width:0; overflow-wrap:anywhere }
-/* text-decoration restated: the page-wide a:hover underline (0,1,1) outranks .tab (0,1,0), so hovering a tab
-   underlined the label, which then read as the thing under the pointer. */
-.tab:hover { border-color:var(--line-hover); text-decoration:none }
-/* THE TAB ON SCREEN (markTabs in the page script), in the same pair of variables the workspace panel marks
-   the current workspace with (.wsrow.here), and the accent for its border so it reads at a glance in both
-   palettes. Before .tab.gone on purpose: a viewed tab whose channel is down keeps its warning border. */
-.tab.here { background:var(--you-bg); border-color:var(--you) }
 /* A tab whose CHANNEL IS DOWN does not look normal. The COLOUR says it now -- the status words that used
    to say it went on 2026-10-20 (client/conversation.js) -- and it is the same orange as the dot beside the
    label, so one broken connection is one signal instead of a border and a dot that disagree. It was
    --danger-fg, which is this page's word for "failed": an app whose socket has gone has not failed, it is
+   unreachable, and it comes back on its own when a page dials in again. */
+.tab.gone { color:var(--notice) }
    unreachable, and it comes back on its own when a page dials in again. */
 .tab.gone { border-color:var(--notice); color:var(--notice) }
 /* THE TWO STATES A TAB'S DOT HAS, and they are the CHANNEL's: up while the app has a socket to loomd, down

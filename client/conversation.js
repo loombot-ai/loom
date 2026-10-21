@@ -22,6 +22,7 @@ import {
   keepFocus,
   log,
   logHideRemember,
+  menuLayer,
   onPhone,
   panelCurrentSeen,
   panelFirstPaint,
@@ -34,6 +35,7 @@ import {
   setDrawer,
   setPanelTimer,
   setPanelTurn,
+  shutMenu,
   syncBarSpace,
 } from "./panel.js";
 import * as platform from "./platform.js";
@@ -193,12 +195,17 @@ function drawTabs(apps) {
 // screen. LOADED is not SHOWING (see openedApp): a folded panel keeps its frame, and marking its tab would
 // say you are looking at something you are not. At most one, and called by every path that changes what is
 // on screen -- openApp (open, switch, unfold, reveal), foldApp, and the redraw -- so it moves at once rather
-// than on the next redraw. aria-current is the same fact for a screen reader, which cannot see a background.
+// than on the next redraw.
+//
+// **ONE MARKER, AND IT IS THE ATTRIBUTE** (card t20261021-063446-f637). This used to set a "here" class AND
+// aria-current, with the background on the class -- so "the current one" was drawn differently in each of the
+// three menus. It is aria-current alone now, and shared/theme.ts gives [aria-current="true"] the accent band,
+// which is the same answer the row menu and any menu added later get. The class is gone rather than left
+// unstyled: a class nothing reads is a second answer waiting to be believed.
 function markTabs() {
   for (var tid in tabEls) {
     var t = tabEls[tid];
     var on = tid === openedApp && appShowing();
-    t.className = t.className.replace(/ here$/, "") + (on ? " here" : "");
     if (on) t.setAttribute("aria-current", "true");
     else t.removeAttribute("aria-current");
     if (appLabels[tid]) t.title = tabTip(appLabels[tid], on);
@@ -502,6 +509,10 @@ function placeAppMenu() {
 }
 function setAppMenu(on) {
   if (!appMenu || !appMenuBtn) return;
+  // ONE OPEN MENU AT A TIME (card t20261021-063446-f637): this is the second of the two menus this document
+  // owns, so opening it shuts the row menu -- and every menu added later -- through the one registry in
+  // PANEL_JS rather than by this file knowing about them.
+  if (on) shutMenu("apps");
   // PLACED BEFORE IT IS SHOWN: a menu revealed at last open's coordinates jumps, and on the first open it
   // would flash at 0,0.
   if (on) placeAppMenu();
@@ -527,6 +538,10 @@ if (appMenuBtn) {
 // here because this is the file that knows there is an app menu at all: the picker and /settings inline
 // PANEL_JS with no PAGE_JS, and a name they do not have must not be reached for.
 escLayer("appmenu", 80, appMenuOpen, closeAppMenu);
+// AND THE SAME THREE ANSWERS, IN THE REGISTRY THAT KEEPS ONE MENU OPEN (PANEL_JS menuLayer): a name, whether
+// it is open, how to close it. Registered here for the reason the line above is: this is the file that knows
+// there is an app menu at all.
+menuLayer("apps", appMenuOpen, closeAppMenu);
 // A POINTER DOWN OUTSIDE, listened for in the CAPTURE phase so it runs before a control inside the menu
 // cancels the event; the containment test is what keeps a click on an app row from closing the menu
 // before that row's own handler runs.
@@ -570,7 +585,12 @@ addEventListener("message", (e) => {
   if (e.origin !== location.origin) return;
   var d = e.data;
   if (!d || d.type !== "loom/panel-dismiss") return;
-  if (appMenuOpen()) closeAppMenu();
+  // AND IT SHUTS WHICHEVER MENU IS OPEN, not only this one (card t20261021-063446-f637). The press landed in
+  // the app's own document, so no click of ours ever fires -- a menu over the panel stayed open on the one
+  // gesture a person makes to get rid of it, and the row menu was the one that did. shutMenu is the registry
+  // in PANEL_JS: this message is the ONLY path from a press inside a frame to a menu in this document, and
+  // there is deliberately no second one.
+  shutMenu();
 });
 // AND THE PLACEMENT FOLLOWS THE BUTTON while it is open: a resize (or a phone rotating) moves the row's right
 // edge, and a menu left at the old coordinates would sit away from its own button.

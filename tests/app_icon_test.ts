@@ -142,12 +142,19 @@ Deno.test("theme: the app menu's panel is defined HERE, once, and a page names i
       ".loom-menu-panel {",
       "border: 1px solid var(--line);",
       "background: var(--panel);",
-      ".loom-menu-panel > button {",
+      // ONE ROW, for a BUTTON and for a LINK: the app switcher's app rows are real <a>s (cmd-click puts one
+      // in its own tab), so the two wear one face rather than two that agree by luck.
+      ".loom-menu-panel button,",
+      ".loom-menu-panel a {",
       "border: 0;",
       "background: none;",
       // the affordance, and the disabled state
-      ".loom-menu-panel > button:hover,",
-      ".loom-menu-panel > button:disabled {",
+      ".loom-menu-panel button:hover,",
+      ".loom-menu-panel button:disabled {",
+      // THE MARKER AND THE SEPARATOR, which are what a fourth menu inherits rather than invents
+      '.loom-menu-panel [aria-current="true"] {',
+      ".loom-menu-panel .danger {",
+      ".loom-menu-sep {",
       // the disclosure marker a browser draws inside a summary is taken back out
       ".loom-menu > summary::-webkit-details-marker {",
     ]
@@ -155,8 +162,8 @@ Deno.test("theme: the app menu's panel is defined HERE, once, and a page names i
     assertStringIncludes(THEME_CSS, piece, "the menu's look belongs in shared/theme.ts");
   }
   const panel = THEME_CSS.slice(
-    THEME_CSS.indexOf(".loom-menu-panel > button {"),
-    THEME_CSS.indexOf("}", THEME_CSS.indexOf(".loom-menu-panel > button {")),
+    THEME_CSS.indexOf(".loom-menu-panel button,"),
+    THEME_CSS.indexOf("}", THEME_CSS.indexOf(".loom-menu-panel button,")),
   );
   // A ROW MAY NOT DRAW A BOX OF ITS OWN — IT TAKES ONE AWAY. `border: 0` is the point ("plain rows"): a page's
   // own `header button` rule gives every button a border, and the panel's rows must not inherit it. Any OTHER
