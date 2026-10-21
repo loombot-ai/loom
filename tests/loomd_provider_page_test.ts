@@ -807,6 +807,7 @@ function providerDom() {
       "provkeystate",
       "provbedrock",
       "provmsg",
+      "provcheck",
       "provsave",
       "provverify",
       "provcancel",
@@ -2785,8 +2786,8 @@ Deno.test("panel + api: the settings page SHOWS and EDITS the model window, and 
     await panel.provSave();
     await until(
       "the refusal to land",
-      () => rig.byId.get("provmsg")!.textContent.includes("maxContext must be a whole number"),
-      () => rig.byId.get("provmsg")!.textContent,
+      () => rig.byId.get("provcheck")!.textContent.includes("maxContext must be a whole number"),
+      () => rig.byId.get("provcheck")!.textContent,
       { timeoutMs: 5000 },
     );
     assertEquals(
@@ -3310,11 +3311,11 @@ Deno.test("panel + api: the verify button reports WHAT THE FORM SHOWS, and names
       verifyButton.onclick!();
       await until(
         "the answer to be drawn",
-        () => rig.byId.get("provmsg")!.textContent.indexOf("B-ONE") !== -1,
-        () => rig.byId.get("provmsg")!.textContent,
+        () => rig.byId.get("provcheck")!.textContent.indexOf("B-ONE") !== -1,
+        () => rig.byId.get("provcheck")!.textContent,
         { timeoutMs: 5000 },
       );
-      const saidLine = rig.byId.get("provmsg")!.textContent;
+      const saidLine = rig.byId.get("provcheck")!.textContent;
       assertStringIncludes(
         saidLine,
         "two:" + b,
@@ -3329,7 +3330,7 @@ Deno.test("panel + api: the verify button reports WHAT THE FORM SHOWS, and names
       // answers it.
       typeInto(rig, "provmodel", cScript);
       await panel.provVerify();
-      const editedLine = rig.byId.get("provmsg")!.textContent;
+      const editedLine = rig.byId.get("provcheck")!.textContent;
       assertStringIncludes(editedLine, "C-ONE", "the model the form shows is what answered");
       assertStringIncludes(editedLine, "two:" + cScript, "and it is named");
       assertEquals(
@@ -3349,7 +3350,7 @@ Deno.test("panel + api: the verify button reports WHAT THE FORM SHOWS, and names
       assertEquals(inTheForm.bodies.length, 1, "the form's own endpoint is what answered");
       assertEquals(inTheForm.bodies[0].model, "model-from-the-form", "with the model on screen");
       assertStringIncludes(
-        rig.byId.get("provmsg")!.textContent,
+        rig.byId.get("provcheck")!.textContent,
         "model-from-the-form",
         "named in the line",
       );
@@ -3364,6 +3365,222 @@ Deno.test("panel + api: the verify button reports WHAT THE FORM SHOWS, and names
     await inTheForm.close();
   }
 });
+Deno.test("panel + api: a CHECK DIES WITH THE EDITOR THAT ASKED FOR IT — verify A, cancel, edit B says NOTHING", async () => {
+  // **THE REPORT, AS A TEST** (Xiaohu, 2026-10-21: '每次点击verify之后，点击cancel再点击另一个model的edit，
+  // verify结果会带到另一个model'). One line carried every editor's answer, so the answer outlived the editor it
+  // was asked from. The answer is drawn in #provcheck now - INSIDE the form, so it goes when the form goes -
+  // and the editor's own number (provCheckTick, panel.js) drops an answer that lands after its editor has.
+  //
+  // **REOPENING AN ENTRY SHOWS NOTHING, NOT THAT ENTRY'S EARLIER RESULT**, and that is a decision rather than
+  // an omission: a check is a fact about the credentials THE BOXES HOLD AT THAT MOMENT - a key can be revoked,
+  // an endpoint can move, a model id in a box is not the one that answered five minutes ago - so a remembered
+  // result would be a claim this page cannot support. The list is where a durable fact about an entry lives
+  // (what runs, what it is saved as); the editor only says what it was just told.
+  const a = await script("check-a.json", [{ final: "A-ONE" }]);
+  const b = await script("check-b.json", [{ final: "B-ONE" }]);
+  await withServer(async (c) => {
+    writeConfig({
+      default: "alpha",
+      providers: {
+        alpha: { protocol: "scripted", model: a },
+        beta: { protocol: "scripted", model: b },
+      },
+    }, { home: c.home });
+    const cookie = await sessionCookie(c.home);
+    const wire = (url: string, init?: { method?: string; body?: string }) =>
+      fetch("http://" + c.base + url, {
+        method: init?.method ?? "GET",
+        headers: {
+          cookie,
+          accept: "application/json",
+          ...(init?.body === undefined ? {} : { "content-type": "application/json" }),
+        },
+        body: init?.body,
+      }).then(async (res) => {
+        let json: unknown = null;
+        try {
+          json = await res.json();
+        } catch {
+          /* the page reads status and reason only */
+        }
+        return { ok: res.ok, status: res.status, json: () => Promise.resolve(json) };
+      });
+    const rig = providerDom();
+    const panel = runPanel(rig, wire);
+    panel.drawProvider((await c.req("/apis/provider")).json);
+    const rowFor = (name: string) =>
+      rig.byId.get("provlist")!.children.find((r) => r.getAttribute("data-name") === name)!;
+    const check = () => rig.byId.get("provcheck")!.textContent;
+
+    // (1) ALPHA'S EDITOR, CHECKED. The answer is the FORM's line, and the LIST's line says nothing about it.
+    findButton(rowFor("alpha"), "edit")!.onclick!();
+    rig.byId.get("provverify")!.onclick!();
+    await until("alpha's answer", () => check().indexOf("A-ONE") !== -1, check, {
+      timeoutMs: 5000,
+    });
+    assertEquals(
+      rig.byId.get("provmsg")!.textContent,
+      "",
+      "a check is said inside the editor, not on the list's line",
+    );
+
+    // (2) CANCEL: the editor goes, and the line it owned goes with it.
+    rig.byId.get("provcancel")!.onclick!();
+    assertEquals(rig.byId.get("provform")!.hidden, true, "cancel closes the editor");
+    assertEquals(check(), "", "and A's answer went with it");
+
+    // (3) **THE REPORTED SEQUENCE**: edit B, and there is no result in it.
+    findButton(rowFor("beta"), "edit")!.onclick!();
+    assertEquals(rig.byId.get("provname")!.value, "beta", "the editor is B's");
+    assertEquals(check(), "", "and it carries NO result from A: this is the leak, in a test");
+
+    // (4) B's own check names B, and only B.
+    rig.byId.get("provverify")!.onclick!();
+    await until("beta's answer", () => check().indexOf("B-ONE") !== -1, check, { timeoutMs: 5000 });
+    assert(check().indexOf("A-ONE") === -1, "and A's answer is nowhere in it: " + check());
+
+    // (5) AND GOING BACK TO ALPHA SHOWS NOTHING EITHER - a result is not remembered per row (see the note at
+    // the top). This is the half that says what was CHOSEN rather than what happens to be empty.
+    rig.byId.get("provcancel")!.onclick!();
+    findButton(rowFor("alpha"), "edit")!.onclick!();
+    assertEquals(check(), "", "reopening an entry does not restore its earlier result");
+  });
+});
+
+Deno.test("panel: an answer that lands after its editor has CLOSED is DROPPED, not drawn into the next one", async () => {
+  // THE RESET ALONE IS NOT ENOUGH. A check's answer arrives over the network, so the editor can be GONE before
+  // it lands - and the failure that causes is the reported one, one moment later. This press is held open and
+  // released only after cancel has bumped the editor's number, which is the case provVerify's guard exists for.
+  const a = await script("late-a.json", [{ final: "A-ONE" }]);
+  await withServer(async (c) => {
+    writeConfig({
+      default: "alpha",
+      providers: {
+        alpha: { protocol: "scripted", model: a },
+        beta: { protocol: "scripted", model: a },
+      },
+    }, { home: c.home });
+    const cookie = await sessionCookie(c.home);
+    let release = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const wire = async (url: string, init?: { method?: string; body?: string }) => {
+      if (url.indexOf("/verify") !== -1) await gate;
+      const res = await fetch("http://" + c.base + url, {
+        method: init?.method ?? "GET",
+        headers: {
+          cookie,
+          accept: "application/json",
+          ...(init?.body === undefined ? {} : { "content-type": "application/json" }),
+        },
+        body: init?.body,
+      });
+      let json: unknown = null;
+      try {
+        json = await res.json();
+      } catch {
+        /* the page reads status and reason only */
+      }
+      return { ok: res.ok, status: res.status, json: () => Promise.resolve(json) };
+    };
+    const rig = providerDom();
+    const panel = runPanel(rig, wire);
+    panel.drawProvider((await c.req("/apis/provider")).json);
+    const rowFor = (name: string) =>
+      rig.byId.get("provlist")!.children.find((r) => r.getAttribute("data-name") === name)!;
+    const check = () => rig.byId.get("provcheck")!.textContent;
+
+    findButton(rowFor("beta"), "edit")!.onclick!();
+    const press = panel.provVerify();
+    // THE EDITOR GOES WHILE ITS ANSWER IS STILL OUT, and only then does the answer come back.
+    rig.byId.get("provcancel")!.onclick!();
+    release();
+    await press;
+    assertEquals(check(), "", "the late answer was dropped rather than drawn");
+    assertEquals(rig.byId.get("provform")!.hidden, true, "and the editor stayed closed");
+  });
+});
+
+Deno.test("panel + api: a SAVE closes the editor, says WHAT it saved, and marks that row", async () => {
+  // **A SAVE THAT LANDS RETURNS TO THE VIEW** - the file viewer's own rule - and the two things that were
+  // wrong around it are asserted here: the page used to write its confirmation into a line INSIDE the form it
+  // had just hidden (so a save said nothing at all), and the live call a save ends with checks what a NEW
+  // SESSION would run on, which is another entry when what was edited is not the running one - so the answer
+  // has to be attributed to the entry it was asked of.
+  const a = await script("save-closes-a.json", [{ final: "A-ONE" }]);
+  const b = await script("save-closes-b.json", [{ final: "B-ONE" }]);
+  await withServer(async (c) => {
+    writeConfig({
+      default: "alpha",
+      providers: {
+        alpha: { protocol: "scripted", model: a },
+        beta: { protocol: "scripted", model: b },
+      },
+    }, { home: c.home });
+    const cookie = await sessionCookie(c.home);
+    const wire = (url: string, init?: { method?: string; body?: string }) =>
+      fetch("http://" + c.base + url, {
+        method: init?.method ?? "GET",
+        headers: {
+          cookie,
+          accept: "application/json",
+          ...(init?.body === undefined ? {} : { "content-type": "application/json" }),
+        },
+        body: init?.body,
+      }).then(async (res) => {
+        let json: unknown = null;
+        try {
+          json = await res.json();
+        } catch {
+          /* the page reads status and reason only */
+        }
+        return { ok: res.ok, status: res.status, json: () => Promise.resolve(json) };
+      });
+    const rig = providerDom();
+    const panel = runPanel(rig, wire);
+    panel.drawProvider((await c.req("/apis/provider")).json);
+    const rowFor = (name: string) =>
+      rig.byId.get("provlist")!.children.find((r) => r.getAttribute("data-name") === name)!;
+    const check = () => rig.byId.get("provcheck")!.textContent;
+    const line = () => rig.byId.get("provmsg")!.textContent;
+
+    // AN EDIT OF THE ENTRY THAT DOES NOT RUN, with something already said inside the editor.
+    findButton(rowFor("beta"), "edit")!.onclick!();
+    typeInto(rig, "provmaxctx", "64000");
+    rig.byId.get("provverify")!.onclick!();
+    await until("beta's own check", () => check().indexOf("B-ONE") !== -1, check, {
+      timeoutMs: 5000,
+    });
+
+    rig.byId.get("provsave")!.onclick!();
+    await until("the save to land", () => line().indexOf("saved beta") === 0, line, {
+      timeoutMs: 5000,
+    });
+
+    assertEquals(rig.byId.get("provform")!.hidden, true, "the editor CLOSED on a save that landed");
+    assertEquals(check(), "", "and the editor's own line went with it");
+    assertEquals(rowFor("beta").getAttribute("data-saved"), "1", "and the row it wrote is marked");
+    assertStringIncludes(line(), "new sessions still run on alpha", "and what runs is still named");
+    // **THE ATTRIBUTION**: the check the save ends with was of ALPHA, so beta's confirmation must not credit
+    // beta with alpha's answer - and nothing here should be reading as 'beta answered B-ONE' either.
+    assertStringIncludes(
+      line(),
+      "and that one answered: A-ONE",
+      "attributed to the entry it was asked of",
+    );
+    assert(
+      line().indexOf("B-ONE") === -1,
+      "and beta is not credited with an answer it never gave: " + line(),
+    );
+    assertEquals(
+      readConfig({ home: c.home }).providers.beta.maxContext,
+      64000,
+      "and the write itself landed",
+    );
+  });
+});
+
 Deno.test("provider api: the route that named a key variable is GONE, and its siblings are not", async () => {
   await withServer(async (c) => {
     // THE OWNER'S RULING OF 2026-10-17, kept as a test because this is the kind of deletion that creeps

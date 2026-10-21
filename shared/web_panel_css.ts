@@ -371,6 +371,10 @@ export const PANEL_CSS = `
 .provrow { display:flex; flex-direction:column; gap:var(--sp-1); padding:var(--sp-2) var(--sp-2); border-radius:6px;
   border:1px solid var(--line); background:var(--bg) }
 .provrow.inuse { border-color:var(--fg) }
+/* THE ROW THE LAST SAVE WROTE, for the one draw that follows it: the editor closing is what says the save
+   happened, and the row it wrote says WHICH one it happened to. The mark is a reply to the press, not a
+   status - drawProvider clears it - so it is a border colour here and nothing that has to be timed. */
+.provrow[data-saved] { border-color:var(--ok) }
 .provrowhead { display:flex; align-items:center; gap:var(--sp-2); flex-wrap:wrap }
 .provrowname { color:var(--fg); font-weight:600; overflow-wrap:anywhere }
 .provrowuse { font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase; color:var(--fg) }
