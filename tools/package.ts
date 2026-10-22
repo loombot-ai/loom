@@ -223,14 +223,12 @@ export const PACK_DIR = ".pack";
 /**
  * THE ONE SHIPPED FILE'S NAME: `loom-bundle-<version>.tar.gz`, and nothing about a platform in it.
  *
- * IT CARRIED THE TARGET UNTIL 2026-10-22, because this file used to be cut once per target beside two
- * `deno compile` artifacts that really were platform-specific. The compiled flavour is gone (Xiaohu:
- * "compiled can be deleted - why does it have to become an internal artifact?"), and with it the reason
- * for a per-platform name. MEASURED that day, rather than assumed: two independent stagings of this tree
- * are the same 64 files byte for byte (6,870,279 bytes, 0 differing); tarring ONE stage under two
- * different target names gives the same 64 members byte for byte, with only the leading directory name
- * differing; and no `.js` member contains the host triple. So one file serves every platform, and which
- * platform a machine is decides only which Deno `install.sh` downloads.
+ * A PER-PLATFORM NAME WOULD BE A LIE, and a target in it is what would make one. MEASURED 2026-10-22,
+ * rather than assumed: two independent stagings of this tree are the same 64 files byte for byte
+ * (6,870,279 bytes, 0 differing); tarring ONE stage under two different target names gives the same 64
+ * members byte for byte, with only the leading directory name differing; and no `.js` member contains the
+ * host triple. So one file serves every platform, and which platform a machine is decides only which Deno
+ * `install.sh` downloads.
  *
  * WHAT IT IS NOT: reproducible byte for byte. Two builds a second apart differ - gzip's header carries the
  * wall clock and tar records each member's copy time (measured: identical members, 2,055,897 vs

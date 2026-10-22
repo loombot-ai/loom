@@ -9,17 +9,9 @@
 // `loom-hq/apps/loom-relay/build.ts` runs that and writes the ONE document that edge serves
 // (`assets/client/index.html`, handed out by the Worker through `env.ASSETS`).
 //
-// WHAT WAS HERE UNTIL 2026-10-19, AND WHY IT IS NOT. The PHONE's page: `relay/peer/page.js` was a committed
-// bundle of `relay/peer/main.ts`, `relay/peer_page.ts` inlined it into one document, and this file's
-// `if (import.meta.main)` wrote both the stamp and the file. The relay stopped serving that document on
-// 2026-10-17 and the edge's build stopped writing its asset on 2026-10-19, so nothing produced the page and
-// nothing served it -- and the bundle, the shell module, the size rig beside this file (`peer/shell.ts`), the
-// `bundleArgs` helper the deleted freshness test shared, and the tests that pinned them all went on
-// 2026-10-19. `relay/peer/main.ts` - that page's client - was NOT retired by that change and it SAID so:
-// "retiring the client is a change of its own rather than this one's". It was deleted on 2026-10-19 by the
-// change that one was waiting for (card t20261019-072258-74fb: nothing imported it, nothing loaded it, no
-// route served its document), with its own readers - `peer/dom.ts`, `peer/build_id.ts`, its mutation tables
-// - and never with this file's `denoBundle`, which the relay client's build imports.
+// AND IT WRITES NO FILE. This module is a SEAM (`denoBundle`), not a build: it has no `import.meta.main`
+// and produces no artifact of its own. A bundle written from here would be a second producer beside the edge's
+// build (`loom-hq/apps/loom-relay/build.ts`), and the two could disagree about what the relay client is.
 
 /**
  * ONE `deno bundle`, from an argument list a CALLER names -- so a caller building for another context (a

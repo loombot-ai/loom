@@ -413,9 +413,8 @@ export const PANEL_CSS = `
    alone: it is a child of a column on the spacing scale, which is what stops it sitting flush against the
    element above it. */
 .provadd { align-self:flex-start }
-/* THE PAIRING BOX'S RULES ARE GONE with its markup (2026-10-05): #pairbox, .pairqr, its svg and .paircode
-   styled a box whose script had already been deleted on the server's side of the ruling (POST /pair), so they
-   could only have been revived by a lie. The code is printed by loomd's own terminal. */
+/* THE CODE IS PRINTED BY LOOMD'S OWN TERMINAL, so there is no pairing box to style: a rule for #pairbox or
+   .paircode would style markup no page has, and could only be revived by a lie. */
 
 /* ==================================================================================================
    **THE DEVICES** (loom-hq/docs/remote-access.md 7.6; built 2026-10-06): one row per device this machine has ever

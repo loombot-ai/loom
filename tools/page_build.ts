@@ -11,11 +11,10 @@
 // WHAT THE MOVE BOUGHT (2026-10-15). The client's code is `deno fmt`ed and `deno lint`ed, and its NAMES are
 // checked by the page gate; `deno check` is the one checker it is deliberately kept out of (the files are
 // `.js` -- browser JavaScript with DOM globals and no annotations at all -- and `client/README.md` states
-// the measurement behind that). What the move bought besides that:
-// an import naming something that no longer exists is a BUILD FAILURE where it used to be a ReferenceError
-// in a browser; and two modules that existed only to paste strings together are gone
-// (`loomd/web_parser_js.ts`, and `withoutBootLines`/`stripDevOnly` in `loomd/page_boot.ts`, whose two jobs
-// -- drop the boot lines, cut the dev-only region -- are now what `define` says and what a bundler does).
+// the measurement behind that). The other thing it bought: an import naming something that does not exist
+// is a BUILD FAILURE rather than a ReferenceError in a browser, and nothing has to paste bytes together to
+// get a page's script -- dropping the boot lines is what `define` says, and the dev-only region is a
+// bundler's job.
 //
 // **TWO PASSES, AND THE SECOND IS THE POINT.** With `bundle: true` esbuild gives the code MODULE semantics,
 // and `minify: true` over that renames a page's TOP-LEVEL names -- which this tree has decided to keep: a

@@ -3,17 +3,16 @@
 //
 // WHY IT IS THE SAME WIRE. The relay moves bytes it cannot read (the frames are sealed between the browser
 // and the device), so there is exactly one way for a page at the relay's name to reach the machine behind it:
-// hold a peer session and open streams on it. The phone's page used to do that through a service worker it
-// registered; the RELAY CLIENT does it directly, because its page IS the window (there is no inner document
-// to carry). That phone shell (`relay/peer/main.ts`) was deleted on 2026-10-19, when nothing imported it and
-// no route served its document; THIS FILE is what boots it, so it is the half that survived.
+// hold a peer session and open streams on it. The RELAY CLIENT does that directly, and boots from THIS FILE,
+// because its page IS the window: there is no inner document to carry, so no service worker has to sit
+// between the two.
 //
 // WHAT IS DIFFERENT, and it is only two things:
 //
 //   1. THE ADDRESS. The phone dials `/d/<deviceId>/panel`, because a phone is handed a device id and the
 //      tunnel's path names it. The RELAY CLIENT dials `/client/ws` at the relay's own name (imported, not copied:
-//      `relay/protocol.ts` `CLIENT_SOCKET_PATH` is where that path is defined - it moved there from the Worker's
-//      routing on 2026-10-17, and the edge RE-EXPORTS it for the code that still names it that way) - and the
+//      `relay/protocol.ts` `CLIENT_SOCKET_PATH` is where that path is defined, and the edge RE-EXPORTS it for
+//      the code that still names it that way) - and the
 //      DEVICE IS NOT IN IT. The lease names the machine, and the handshake below is what makes that name a
 //      fact rather than a claim.
 //   2. THE PATHS IT ASKS FOR. A client's calls are LOOMD's OWN (`/apis/sessions`, `/apis/provider`), never a `/d/<id>`
