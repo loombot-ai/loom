@@ -11,9 +11,10 @@
  */
 import { dirname, join } from "@std/path";
 import { gitEnv } from "../../loom/gitenv.ts";
+import { scratchDirSync } from "./scratch.ts";
 
 function tmp(prefix: string): string {
-  return Deno.realPathSync(Deno.makeTempDirSync({ prefix }));
+  return Deno.realPathSync(scratchDirSync(prefix));
 }
 
 function write(path: string, text: string) {

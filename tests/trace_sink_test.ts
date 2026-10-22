@@ -34,6 +34,7 @@ import {
   routePrefixOf,
   traceSinkFor,
 } from "../loom/trace_sink.ts";
+import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 const USER = '{"role":"user","content":"do the thing"}';
 const ASSIST = '{"role":"assistant","content":"done","tool_calls":[]}';
@@ -1183,3 +1184,7 @@ Deno.test({
     }
   },
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

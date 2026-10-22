@@ -9,6 +9,7 @@ import { imageBlock } from "../loom/blocks.ts";
 import { toMessages } from "../loom/providers/openai.ts";
 import { OPENAI_LIMITS } from "../loom/providers/attachment_limits.ts";
 import { js, run } from "./rollout_fixtures.ts";
+import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 Deno.test("openai: a block-array user message becomes text + image_url parts", () => {
   // An exec's output and a handoff both carry `ContentBlock[]`, not a string. loom's image block is
@@ -211,3 +212,7 @@ Deno.test("openai: a document ALREADY in a transcript is stated, not sent as a `
   assertStringIncludes(tool[1].content, '[meta] {"elapsed_ms":5}');
   assertEquals(tool[1].content.trimEnd().endsWith('[meta] {"elapsed_ms":5}'), true, "last line");
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

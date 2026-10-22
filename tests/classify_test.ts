@@ -16,6 +16,7 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { classify, type FileKind } from "../loom/repl/sendable.ts";
 import { agentSaw, js, run } from "./rollout_fixtures.ts";
+import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 const enc = (s: string) => new TextEncoder().encode(s);
 
@@ -199,3 +200,7 @@ Deno.test("forceTxt: insisting on text is refused for anything `classify` does n
   );
   await Deno.remove(workdir, { recursive: true });
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

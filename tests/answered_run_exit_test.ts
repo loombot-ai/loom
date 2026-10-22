@@ -25,6 +25,7 @@ import { fromFileUrl, join } from "@std/path";
 import { childEnv, killTree } from "./spawned.ts";
 import { RoutedProvider, run, type Step, testProvider } from "./rollout_fixtures.ts";
 import { until } from "./poll.ts";
+import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 const root = fromFileUrl(import.meta.resolve("../"));
 
@@ -554,3 +555,7 @@ Deno.test("a SUB-AGENT that never reports is inside the same grace", async () =>
     console.error = real;
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

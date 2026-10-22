@@ -126,8 +126,10 @@ And the log-reading rule, because it cost hours: **`deno test` puts the failure 
   `probe.ts`, `hiddenprobe.ts` - checked 2026-10-19). `tests/loomd_page_assets_test.ts` compares the committed
   `loomd/page_assets.json` byte for byte against a fresh build, so a page edit without `deno task pages:build`
   fails the suite.
-- `tests/fixtures/` (26 modules) is the shared harness: `authed.ts` (`AUTH`, `sessionCookie`,
+- `tests/fixtures/` (27 modules) is the shared harness: `authed.ts` (`AUTH`, `sessionCookie`,
   `enrollDeviceAt(scope)`, `signIn`), `spawned.ts` (`childEnv`), `poll.ts`, `page_script.ts`, `env_window.ts`,
+  `scratch.ts` (`scratchDir` + the `removeScratchAtEnd()` line every file that makes temp dirs ends with —
+  one suite run left 972 of them behind),
   `git_fixture.ts`, `loomd_page.ts` + `loomd_registry.ts` (the fake DOM and the registry fixture),
   `css_size.ts` (the type scale), `pair_code_guard.ts`.
 - **A `_test.ts` imported by another test file REGISTERS that file's tests in the importing run.** A shared

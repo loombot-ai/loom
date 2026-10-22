@@ -177,12 +177,28 @@ answers `303 Location: https://relay.loombot.ai/?ticket=…`.
 3. **The directories go** — `<rig>/work` and `<rig>/home` hold the lease, the account credential and the
    browser's key. They are removed unless `--keep` or the evidence is inside them.
 4. **Chrome is stopped** and the canned model shut down.
+5. **The browser's profile goes** (`chrome.removeProfile()`, after Chrome is closed). It is a
+   `loom-browser-rig-*` temp dir of its own, NOT inside `<rig>`, so step 3 does not reach it — and until
+   2026-10-22 nothing did: **133-146 MB per launch, left for good**. It is deliberately NOT removed on a
+   FAILED run or with `--keep`, which keep everything they stood on; both print the path instead.
+
+**AND WHAT A RIG COSTS IS NOW ~119 MB LESS THAN IT DID.** Two measurements, 2026-10-22, both of them a
+second copy of something already on disk:
+
+- `<rig>/home` was re-downloading the DENO CACHE, because Deno derives it from HOME: `deno run -A
+  loom/main.ts --help` with a scratch HOME took **114,428 KB / 14,567 files / 3,706 ms**, against
+  **0 KB / 0 files / 499 ms** with `DENO_DIR` pointed at the real one. `rig.ts` now sets it (`DENO_CACHE`),
+  and the npm cache is content-addressed by version, so `~/.loom`, the lease and the device key still stay
+  inside the rig's own HOME.
+- the Chrome profile above: **2.2 MB** on an idle `about:blank` profile (measured here), and what a real
+  page leaves is the 133-146 MB in the card.
 
 If you killed a run by hand, check for what it left:
 
     ps -Ao pid,command | grep 'loomd/main.ts --port 7791'     # a loomd still on the rig's port
     lsof -nP -iTCP:7791 -sTCP:LISTEN                          # something still holding it
     ls /var/folders/*/*/T/loom-app-rig-* 2>/dev/null           # rig directories
+    ls /var/folders/*/*/T/loom-browser-rig-* 2>/dev/null       # browser profiles
 
 A `loomd` left running holds the device slot: the next run's `relay: connected` will be fighting it with
 `replaced by a newer connection`. Kill it by pid (it is on its own port and its own workdir — check the

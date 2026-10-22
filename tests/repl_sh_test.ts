@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { agentSaw, js, metaText, run } from "./rollout_fixtures.ts";
+import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 // `repl_sh` is sugar: the handler wraps the command in generated JavaScript and hands it to the same repl.
 // So the tests that matter are the EMBEDDING ones — a command reaching `sh` intact however it is quoted —
@@ -389,3 +390,7 @@ Deno.test("edit refuses a file that is not UTF-8, and keeps a BOM, rather than r
     await Deno.remove(dir, { recursive: true }).catch(() => {});
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

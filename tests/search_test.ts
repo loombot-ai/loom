@@ -16,9 +16,10 @@ import { grepHint, makeSearch } from "../loom/search.ts";
 // verb rather than a copy of its rendering.
 import { read } from "../loom/repl/js/fileverbs.ts";
 import { setChildLimits } from "../loom/repl/sendable.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 async function fixture(): Promise<string> {
-  const d = await Deno.realPath(await Deno.makeTempDir({ prefix: "searchfx-" }));
+  const d = await Deno.realPath(await scratchDir("searchfx-"));
   const w = async (p: string, s: string | Uint8Array) => {
     await Deno.mkdir(join(d, p, ".."), { recursive: true });
     typeof s === "string"
@@ -716,3 +717,7 @@ Deno.test("one row shape: only `lib` and `score` differ between a code row, an e
     assertEquals(list.files.length, 4);
   });
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

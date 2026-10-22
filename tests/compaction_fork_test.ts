@@ -14,6 +14,7 @@ import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import type { AssistantTurn, ChatMessage, GenerateOptions } from "../loom/providers/types.ts";
 import { ttlFloor } from "./rollout_fixtures.ts";
 import { FRONT_END_LINE, type FrontEnd } from "../loom/worker/system_prompt.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** One recorded call, in order: everything a prefix cache is computed from, plus which kind it was. */
 interface Seen {
@@ -37,7 +38,7 @@ async function forkRun(
   // Several compactions fire over a script this long, and only the FIRST is being measured: the rest
   // summarise a transcript that already contains a summary, so their caps are a different question.
   let compacted = 0;
-  const workdir = await Deno.makeTempDir({ prefix: "loom-fork-" });
+  const workdir = await scratchDir("loom-fork-");
   const big = { input: 200_000, output: 10 };
   const small = { input: 10, output: 1 };
   const script: unknown[] = [{ final: "first answer", usage: small }];
@@ -665,3 +666,7 @@ Deno.test("a fork whose provider call FAILS ends the compaction at once, not at 
     await Deno.remove(workdir, { recursive: true }).catch(() => {});
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

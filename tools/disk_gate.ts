@@ -21,6 +21,12 @@
  *
  * THE THRESHOLD is `LOOM_TEST_MIN_FREE_MB`, default 4096 — the same order as the 4.8 GB that had to be
  * freed before the suite would run at all.
+ *
+ * **AND IT IS A FLOOR FOR RUNNING AT ALL, NOT A BUDGET THE SUITE SPENDS.** Measured 2026-10-22: one
+ * `deno test -A tests/` takes **114.8 MB** and `df` moved 5.08 -> 4.41 -> 5.41 GiB while it ran, because
+ * what is on the volume is not what it makes. The refusal sentence below used to say "the suite asks for
+ * 4.0 GiB", and that was quoted as a requirement while an agent hunted for a leak that did not exist: the
+ * volume was nearly full, which is the only thing this gate can see.
  */
 
 /** What a suite run is asked to have free, in MiB, unless the environment says otherwise. */
@@ -68,8 +74,13 @@ const gib = (mb: number) => (mb / 1024).toFixed(1) + " GiB";
 export async function checkDisk(paths: string[], needMb = minFreeMb()): Promise<DiskVerdict> {
   const checked = await Promise.all(paths.map(async (path) => ({ path, mb: await freeMb(path) })));
   const worst = checked.reduce((a, b) => (b.mb < a.mb ? b : a));
-  const head = "disk: " + gib(worst.mb) + " free at " + worst.path + " (the suite asks for " +
-    gib(needMb) + ")";
+  // WHAT THE NUMBER IS NOT, and this line said it wrong for a night (2026-10-22): the second figure is a
+  // FLOOR FOR RUNNING AT ALL, not what a run needs. "the suite asks for 4.0 GiB" reads as a requirement, and
+  // it was quoted as one while `df` moved 5.08 -> 4.41 -> 5.41 GiB during a single 15-minute run of a suite
+  // that had taken 114.8 MB. So it names the VOLUME, which is the thing that was nearly full.
+  const head = "disk: " + gib(worst.mb) + " free at " + worst.path +
+    " — the VOLUME is nearly full; this gate refuses below " + gib(needMb) +
+    ", a floor for running at all (a run itself takes ~115 MB)";
   if (worst.mb >= needMb) return { ok: true, line: head + " — ok" };
   return {
     ok: false,

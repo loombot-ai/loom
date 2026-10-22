@@ -14,6 +14,7 @@ import {
   sweepRunScratch,
 } from "../loom/prune_runs.ts";
 import { Session } from "../loom/session.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const DAY = 86_400_000;
 const NOW = Date.parse("2026-11-01T12:00:00Z");
@@ -25,7 +26,7 @@ function stamp(t: number): string {
 async function folderFor(
   prefix: string,
 ): Promise<{ workdir: string; folder: string; convo: string }> {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-prune-" + prefix + "-" });
+  const workdir = await scratchDir("loom-prune-" + prefix + "-");
   const folder = join(workdir, ".loom", "sessions", "c");
   Deno.mkdirSync(folder, { recursive: true });
   return { workdir, folder, convo: join(folder, "conversation.jsonl") };
@@ -708,3 +709,7 @@ Deno.test("sweep: Session.open runs it, before the run it is starting exists", a
   assertEquals(existsSync(join(folder, killed, "tmp")), false, "gone by the time the run started");
   assert(existsSync(join(folder, killed, "meta.json")), "and its record is still there");
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

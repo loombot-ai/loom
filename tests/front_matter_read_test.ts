@@ -20,6 +20,7 @@ import { parseFrontMatter } from "../loom/doctor_library.ts";
 import { listEntries } from "../loom/library.ts";
 import { create, readBoard } from "../loom/library/task-board/tasks.ts";
 import { search } from "../loom/search.ts";
+import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 /** The front matter block of a fixture, so a case can be asked what YAML itself makes of it. */
 const BLOCK = /^---\r?\n([\s\S]*?)\r?\n---/;
@@ -247,3 +248,7 @@ Deno.test("front matter: what the board's dependency-free reader does NOT read a
     assert(r.board !== r.search, "if the board agrees, this case has stopped being a divergence");
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

@@ -38,6 +38,7 @@ import { projectRich } from "../loomd/web_items.ts";
 import { existsSync } from "@std/fs";
 import { NO_RESULT } from "../loom/providers/rejection.ts";
 import { UsageError } from "../loom/usage_error.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 // The conversation file inside a session folder, spelled out so a layout change breaks a
 // test rather than silently passing against the wrong path.
@@ -738,7 +739,7 @@ function png(tag: string): Uint8Array {
 }
 /** A workspace with a conversation file, and what `snapshotReply` logs, collected. */
 async function shownFixture() {
-  const ws = await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-shown-" }));
+  const ws = await Deno.realPath(await scratchDir("loom-shown-"));
   const file = join(ws, ".loom", "sessions", "loomd", CONVO);
   const log: string[] = [];
   const take = (text: string) =>
@@ -828,7 +829,7 @@ Deno.test("shown: two IDENTICAL replies naming a file that changed between them 
   // it showed when it was written. Also the TMPDIR case: the file lives in the run's TMPDIR (where the prompt
   // says scratch goes), reached through a link in the workspace so the reply can be scripted before TMPDIR
   // exists — its REAL path is in TMPDIR, so only the TMPDIR root admits it — and the run closing removes it.
-  const workdir = await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-shown-run-" }));
+  const workdir = await Deno.realPath(await scratchDir("loom-shown-run-"));
   const script = join(workdir, "script.json");
   const same = "the page now: ![](tmp/page.png)";
   await Deno.writeTextFile(
@@ -954,7 +955,7 @@ Deno.test("archiveSession (the kind a clear used): two clears in one second keep
 Deno.test("archiveSession (the kind a clear used): a conversation named by PATH never deletes a folder loom did not make", async () => {
   // shown/ sat beside the conversation FILE, so --session ./notes.jsonl put it at <workdir>/shown — and
   // /clear removed that recursively, whoever it belonged to. Two .jsonl files in one folder also shared it.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-shownpath-" });
+  const workdir = await scratchDir("loom-shownpath-");
   await Deno.mkdir(join(workdir, "shown"));
   await Deno.writeTextFile(join(workdir, "shown", "mine.txt"), "the user's own file");
   const file = join(workdir, "notes.jsonl");
@@ -965,7 +966,7 @@ Deno.test("archiveSession (the kind a clear used): a conversation named by PATH 
 });
 
 Deno.test("archiveSession (the kind a clear used): two conversations named by path in one folder keep their OWN pictures", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-shownpair-" });
+  const workdir = await scratchDir("loom-shownpair-");
   const img = join(workdir, "p.png");
   await Deno.writeFile(img, png("pair"));
   const a = join(workdir, "a.jsonl"), b = join(workdir, "b.jsonl");
@@ -1290,3 +1291,7 @@ Deno.test("loadTaskConversation: an old-format line is the resume's own refusal,
   assert(e instanceof UnconvertedConversationError, String(e));
   assertEquals(e.line, 3, "the blank line counts: line 3 of the file, not message 2");
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

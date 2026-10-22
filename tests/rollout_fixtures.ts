@@ -22,6 +22,9 @@ import type { MountedTool } from "../loom/worker/bridge.ts";
 import type { Worker } from "../loom/worker/worker.ts";
 import type { AgentWorker } from "../loom/worker/agent.ts";
 import { until } from "./poll.ts";
+// THE WORKDIR DIES AT THE END OF THE FILE THAT CALLED `run()` — see `fixtures/scratch.ts` for why not here:
+// `run()` returns `workdir` because callers assert on files the agent wrote.
+import { scratchDir } from "./fixtures/scratch.ts";
 
 // End-to-end: a real Rollout, real subprocess repls, real bridge. Scripted
 // provider so the assertions are about the harness, not a model.
@@ -98,7 +101,7 @@ export async function run(script: Step[], opts: {
   /** Anything else `Rollout` takes, applied LAST — a test that brings its own provider(s) passes them here. */
   rollout?: Partial<RolloutOptions>;
 } = {}) {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-rollout-" });
+  const workdir = await scratchDir("loom-rollout-");
   for (const [rel, body] of Object.entries(opts.files ?? {})) {
     await Deno.mkdir(join(workdir, rel, ".."), { recursive: true });
     await Deno.writeTextFile(join(workdir, rel), body);

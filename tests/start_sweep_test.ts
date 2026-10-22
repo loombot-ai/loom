@@ -7,6 +7,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { START_SWEEP_BUDGET_MS, sweepStaleRunDirsAtStart, writeOwner } from "../loom/tmpdir.ts";
 import { childEnv } from "./spawned.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { startNotes } from "../loom/start_notes.ts";
 import { notice, resetStore, snapshot } from "../loom/cli/store.ts";
 
@@ -38,8 +39,8 @@ const exists = (p: string) => Deno.stat(p).then(() => true, () => false);
 
 /** A real task run through `loom/main.ts`, scripted provider, with its OWN temp root and HOME. */
 async function taskRun(root: string) {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-startsweep-wd-" });
-  const home = await Deno.makeTempDir({ prefix: "loom-startsweep-home-" });
+  const workdir = await scratchDir("loom-startsweep-wd-");
+  const home = await scratchDir("loom-startsweep-home-");
   const script = join(workdir, "script.json");
   await Deno.writeTextFile(script, JSON.stringify([{ final: "DONE" }]));
   const out = await new Deno.Command(Deno.execPath(), {
@@ -318,3 +319,6 @@ Deno.test("start notes: with no UI attached a note is stderr (task mode, loomd)"
   notes.note("[loom] start-time cleanup could not remove X: denied");
   assertEquals(stderr, ["[loom] start-time cleanup could not remove X: denied"]);
 });
+
+// The fixture workdirs `taskRun()` makes go with this file (`fixtures/scratch.ts`).
+removeScratchAtEnd();

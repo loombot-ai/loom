@@ -22,6 +22,7 @@ import {
   libraryRoots,
   userLibrary,
 } from "../loom/library.ts";
+import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 /** The roots a run on this machine reads: the tree that ships with the code, then the personal library. */
 const roots = () => libraryRoots(BUILTIN_DIR, userLibrary(undefined));
@@ -239,3 +240,7 @@ Deno.test("library front matter: kind and a long description are not required, a
     "the indented key is named: " + frontMatterProblems(swallowed, "SKILL.md").join(" | "),
   );
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

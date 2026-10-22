@@ -6,7 +6,7 @@ as_of: 2026-10-19
 
 # `tests/fixtures/` — the harness the suite spawns
 
-27 files: 26 `.ts` modules plus one data fixture (`notices-stale-20260926.jsonl`, read by
+28 files: 27 `.ts` modules plus one data fixture (`notices-stale-20260926.jsonl`, read by
 `tests/loomd_notices_test.ts`). `tests/AGENT.md` carries the map line for this directory; THIS file is the
 part the map cannot say — who actually uses each file, and which traps have already cost a night.
 

@@ -121,5 +121,16 @@ export async function launch(
       } catch { /* gone */ }
       await proc.status.catch(() => {});
     },
+    // THE PROFILE THIS LAUNCH MADE, removed by the caller AFTER `stop()` (Chrome writes to it until
+    // then). `cdp.ts`'s `Chrome` requires it, and the profile is 133-146 MB on a real page: leaving it
+    // is 130-odd MB per launch that nothing ever reclaims.
+    removeProfile: async () => {
+      try {
+        await Deno.remove(profile, { recursive: true });
+        return true;
+      } catch {
+        return false;
+      }
+    },
   };
 }

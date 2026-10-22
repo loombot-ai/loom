@@ -9,6 +9,7 @@ import { join } from "@std/path";
 import { DEFAULT_MAX_CONTEXT, resolveLoomDir } from "../loom/worker/rollout.ts";
 import { js, run, textOf } from "./rollout_fixtures.ts";
 import { LOOM_FACTS } from "../loom/repl/verbspecs.ts";
+import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 const exists = (p: string) => Deno.stat(p).then(() => true, () => false);
 
@@ -674,3 +675,7 @@ Deno.test("in: loom.libraries is the roots the prompt names — root and sub-age
     }
   });
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

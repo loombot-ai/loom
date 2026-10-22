@@ -40,8 +40,26 @@ import {
 // THE IMAGE-ACROSS-A-REFRESH SCENARIO (card t20261022-030939-c6a3) lives in its own file, because it is a
 // MEASUREMENT rather than a step of the app-panel run: it pastes, refreshes, and records. `--upload` runs it.
 import { uploadAcrossRefresh } from "./upload_repro.ts";
+// THE REAL MODULE CACHE, so the rig's loomd does not build a second copy of it (see `DENO_CACHE` below).
+import { denoCacheDir } from "../../tests/spawned.ts";
 
 const DENO = Deno.execPath();
+/**
+ * **THE DENO CACHE IS NOT PART OF THE ISOLATION, AND COPYING IT WAS THE LARGEST THING IN A RIG.**
+ *
+ * `HOME: home` below is right: the session index, the device table and the account credential all live
+ * under HOME, so a rig with the person's HOME would edit the person's loomd. But Deno derives its module
+ * cache from HOME as well, so a loomd inside a scratch HOME re-downloads and re-compiles the whole npm tree
+ * INSIDE THE RIG. Measured 2026-10-22, with the rig's own HOME and `deno run -A loom/main.ts --help`:
+ *
+ *     HOME=<scratch>                 114,428 KB   14,567 files   3,706 ms
+ *     HOME=<scratch> DENO_DIR=<real>       0 KB        0 files     499 ms
+ *
+ * and 101 MB / 14,557 of those files are `Library/Caches/deno/npm`, a strict SUBSET of the cache already on
+ * disk. The npm cache is content-addressed by version, so pointing at the real one isolates nothing less:
+ * `/tmp/rig/home` still holds everything the isolation is FOR.
+ */
+const DENO_CACHE = denoCacheDir();
 /** `test/browser-test/` and the repository root, both as plain paths: `script` and `Deno.Command` want one. */
 const HERE = decodeURIComponent(new URL(".", import.meta.url).pathname);
 const REPO = decodeURIComponent(new URL("../../", import.meta.url).pathname);
@@ -522,6 +540,7 @@ async function main(): Promise<void> {
       env: {
         ...Deno.env.toObject(),
         HOME: home,
+        DENO_DIR: DENO_CACHE,
         NO_COLOR: "1",
         RIG_MODEL_KEY: "rig-canned",
         ACCOUNT_ORIGIN: ORIGIN,
@@ -944,6 +963,12 @@ async function main(): Promise<void> {
     console.error("[rig] loomd's own words: " + evidence + "/loomd.log");
     console.error("[rig] rig kept at: " + rig);
     await teardown();
+    if (chrome) {
+      console.error(
+        "[rig] and the browser's profile, kept with it (removeProfile is not called on this path): " +
+          chrome.profile,
+      );
+    }
     Deno.exit(1);
   }
 
@@ -1016,6 +1041,21 @@ async function main(): Promise<void> {
   } else {
     console.log(
       "[rig] torn down; rig kept at " + rig + " (it holds a live lease — delete it when done)",
+    );
+  }
+
+  // **AND THE BROWSER'S PROFILE, WHICH IS THE OTHER HALF OF A RIG'S 250 MB.** `<rig>/home` stopped
+  // re-downloading the Deno cache above; this is the 133-146 MB Chrome leaves in `loom-browser-rig-*` and
+  // that NOTHING removed — `launchChrome` makes it, `stop()` only kills the process. It goes here, AFTER
+  // `teardown()` has closed Chrome (the profile is written to until then), and only on the paths that are
+  // not keeping evidence: a FAILED run exits through the `catch` above and keeps it, deliberately, and
+  // `--keep` keeps it too.
+  if (!keep && chrome) {
+    const gone = await chrome.removeProfile();
+    console.log(
+      gone
+        ? "[rig] torn down; the browser's profile removed " + chrome.profile
+        : "[rig] the browser's profile was NOT removed: " + chrome.profile,
     );
   }
 

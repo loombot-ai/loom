@@ -14,6 +14,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { citedFileRepo, gitIn } from "./fixtures/git_fixture.ts";
+import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 const ROOT = fromFileUrl(new URL("..", import.meta.url)).replace(/\/$/, "");
 
@@ -70,3 +71,7 @@ Deno.test("a git fixture cannot reach the repository the run lives in, even with
     "the sentinel's index file was rewritten",
   );
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

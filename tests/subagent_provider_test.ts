@@ -9,6 +9,7 @@ import { makeProvider } from "../loom/providers/factory.ts";
 import type { ChatMessage, GenerateOptions, Provider } from "../loom/providers/types.ts";
 import type { AttachmentLimits } from "../loom/repl/sendable.ts";
 import { js, run, type Step, TEST_LIMITS } from "./rollout_fixtures.ts";
+import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 /** One provider = one "model". Routes by a key in the transcript (first match, in insertion order), so the
  * root, a child and a grandchild each get their own script; records which key asked and whether it was a
@@ -381,3 +382,7 @@ Deno.test("the next turn runs on the model it was handed, and a child spawned in
     "built through the rollout one-per-spec builder",
   );
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

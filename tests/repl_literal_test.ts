@@ -2,6 +2,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { compileBody } from "../loom/repl/js/compile.ts";
 import { agentSaw, run } from "./rollout_fixtures.ts";
+import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 // `repl_run`'s `literal` (card t20261019-151158-4da5, named by Xiaohu 2026-10-19).
 //
@@ -232,3 +233,7 @@ Deno.test("repl_run's surface: `literal` is an optional string — what it is FO
   assertStringIncludes(t.description, "\n\n", "paragraph breaks survive");
   assert(bytes(PAYLOAD) > 100, "the payload is not trivially small");
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

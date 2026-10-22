@@ -6,6 +6,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { moduleGraph } from "./module_graph.ts";
 import { childEnv } from "./spawned.ts";
+import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 const root = fromFileUrl(import.meta.resolve("../"));
 
@@ -431,3 +432,7 @@ Deno.test("flags: --prod and --no-prod LEFT the CLI — prod mode is the environ
     "--help still lists a flag the parser rejects",
   );
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

@@ -21,6 +21,7 @@ import { BedrockProvider, toConverse } from "../loom/providers/bedrock.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
 import { fakeConverse, withFakeAws } from "./fixtures/fake_rejecting_providers.ts";
 import { agentSaw, js, run } from "./rollout_fixtures.ts";
+import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 const sink = () => ({ writeLine: (_: string) => {} });
 const human = (content: unknown): ChatMessage => ({ role: "user", from: "human", content });
@@ -273,3 +274,7 @@ Deno.test("capAttachments: images plus document PAGES stay under 100 — a 3-pag
     "an uncounted PDF spends the whole budget: the older image is left out",
   );
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

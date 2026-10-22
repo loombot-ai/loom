@@ -29,6 +29,22 @@ export interface Chrome {
   readonly profile: string;
   readonly port: number;
   stop: () => Promise<void>;
+  /**
+   * **DELETE THE PROFILE THIS HANDLE MADE — CALL IT AFTER `stop()`, AND ONLY WHERE THE CALLER IS NOT
+   * KEEPING THE TREE.**
+   *
+   * `stop()` does not do it, because Chrome writes to the profile while it runs and a rig that FAILED
+   * deliberately keeps everything it stood on (`rig.ts` keeps its tree on failure, by design). So the
+   * removal is the caller's act, at the point the caller has decided nothing needs looking at.
+   *
+   * It is NOT small: a headless Chrome that has loaded one real page leaves 133-146 MB behind (measured
+   * 2026-10-22 by another lane on a full rig run; 2 MB on an idle `about:blank` profile). Nothing removed
+   * these before, so every launch was a permanent 130-ish MB.
+   *
+   * `true` when the profile is gone, `false` when it was the CALLER's (`opts.profile` — `upload_local.ts`
+   * puts its profile inside its own rig, whose removal is the rig tree's) or could not be removed.
+   */
+  removeProfile: () => Promise<boolean>;
 }
 
 /** A free port on loopback: bind one, read it, and give it up. Chrome gets it in the next instant. */
@@ -50,6 +66,8 @@ export async function launchChrome(
 > {
   const port = freePort();
   const profile = opts.profile ?? await Deno.makeTempDir({ prefix: "loom-browser-rig-" });
+  /** The CALLER's profile or OURS: only the one made here may be deleted by `removeProfile`. */
+  const profileIsOurs = opts.profile === undefined;
   const chrome = new Deno.Command(CHROME, {
     args: [
       "--headless=new",
@@ -141,6 +159,15 @@ export async function launchChrome(
         chrome.kill("SIGTERM");
       } catch { /* already gone */ }
       await chrome.status.catch(() => {});
+    },
+    removeProfile: async () => {
+      if (!profileIsOurs) return false;
+      try {
+        await Deno.remove(profile, { recursive: true });
+        return true;
+      } catch {
+        return false;
+      }
     },
   };
 }

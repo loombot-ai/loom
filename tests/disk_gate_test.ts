@@ -88,3 +88,17 @@ Deno.test("the threshold is LOOM_TEST_MIN_FREE_MB, and nonsense falls back to th
   }
   assertEquals(minFreeMb(), DEFAULT_MIN_FREE_MB);
 });
+
+Deno.test("the second figure is a FLOOR, and the line does not say the suite NEEDS it", async () => {
+  // The line used to read "the suite asks for 4.0 GiB", and that was quoted as a requirement for a night
+  // while `df` moved 5.08 -> 4.41 -> 5.41 GiB around a run that took 114.8 MB — the volume was nearly full
+  // and the sentence sent the next reader looking for a leak. Words are the whole of what this gate delivers,
+  // so they are asserted rather than trusted.
+  const verdict = await checkDisk([HERE], 1);
+  assert(
+    !/the suite asks for/i.test(verdict.line),
+    "the suite does not ask for the space; it takes ~115 MB: " + verdict.line,
+  );
+  assert(/nearly full/i.test(verdict.line), "the line names the VOLUME: " + verdict.line);
+  assert(/floor for running at all/i.test(verdict.line), verdict.line);
+});

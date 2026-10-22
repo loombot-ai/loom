@@ -24,6 +24,7 @@ import { walk } from "@std/fs";
 import { fromFileUrl, join } from "@std/path";
 import { agentSaw, flat, js, run, textOf } from "./rollout_fixtures.ts";
 import { childEnv, scriptedProvider } from "./spawned.ts";
+import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 const root = fromFileUrl(import.meta.resolve("../"));
 
@@ -196,3 +197,7 @@ Deno.test("isolation: `--library` names THE user library - one root, not a third
     }
   });
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();
