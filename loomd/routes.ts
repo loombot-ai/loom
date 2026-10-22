@@ -2412,6 +2412,36 @@ export function serveRegistry(
         headers: { "content-type": type, "cache-control": "no-store" },
       });
     }
+    // **THE PICKER'S OWN SOCKET, WHICH THE MACHINE NEVER HAD** (2026-10-22, card t20261022-043219-09eb).
+    // `client/conversation.js` opens `contentBase() + "/ws"` — `/a/<id>/ws` on a session page, `/client/ws` for
+    // the relay client's picker, and `/ws` for the picker this machine now serves at `/`. Without this route the
+    // page would retry a socket that can never answer, for ever, on the one screen everybody starts from.
+    //
+    // IT IS THE CLIENT CHANNEL, NOT A CONVERSATION'S: this socket takes no message (`onmessage` below is the
+    // same empty function CLIENT_WS has, and for the same reason — a client's ACTIONS are requests with an
+    // answer), and it hears the two events about the MACHINE rather than about a session. It is admitted by
+    // the ORDINARY cookie guard, because it is this machine's own page — which is also WHY IT SITS HERE, below
+    // that guard, and not beside `CLIENT_WS`: `CLIENT_WS` is checked ABOVE it (a phone has no cookie, so that
+    // socket is admitted by the relay's own mark instead), and a `/ws` in that neighbourhood would have handed
+    // the session list to any relayed request that named the path.
+    if (path === "/ws") {
+      if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") {
+        return new Response("this path is the picker's socket", { status: 426 });
+      }
+      const { socket, response } = Deno.upgradeWebSocket(req);
+      socket.onopen = () => {
+        clients.add(socket);
+        // THE STATE IT IS ABOUT TO READ ITSELF, recorded as already sent: the first thing a watching page hears
+        // is a CHANGE, never an echo of what it has just fetched (`pushClients`).
+        clientSent.set(socket, clientProjection(null));
+      };
+      socket.onclose = () => {
+        clients.delete(socket);
+        clientSent.delete(socket);
+      };
+      socket.onmessage = () => {};
+      return response;
+    }
     // A socket for one agent: /a/<id>/ws
     const wsMatch = path.match(/^\/a\/([^/]+)\/ws$/);
     if (wsMatch) {
@@ -2604,12 +2634,12 @@ export function serveRegistry(
      * dev-only close — the dev-only regions cut out BEFORE the bytes leave (`closeable` above).
      *
      * ONE funnel for every document a browser can get, `/a/<id>`, `/` and `/settings`, so a page added later
-     * cannot forget the cut or the minified script.
+     * cannot forget the cut or the minified script. It takes a KIND and nothing else, because since
+     * 2026-10-22 there is no request value in any document but the account line (`page_assets.ts`).
      */
-    const page = async (kind: PageKind, workdir?: string) =>
+    const page = async (kind: PageKind) =>
       html(servedPage({
         kind,
-        workdir,
         rows: registry.list(),
         // WHETHER THIS MACHINE IS SIGNED IN, as of this request: the one place the panel states it
         // (`account_line.ts` `accountBlock`). Read here rather than remembered at boot, so a sign-in or a
@@ -2659,12 +2689,17 @@ export function serveRegistry(
       // so the first paint is already in the order the next read will confirm.
       return page("session");
     }
-    // THE ONE DOOR with no session in it: `/` IS THE NEW-SESSION PAGE, and there is nothing on it to
-    // choose — the session it starts works in the loomd workdir, which is what the page SAYS in one
-    // sentence ("this session may read and write <here>") rather than offering a browser to pick one in.
-    // `/open` used to be a second door and is deliberately NOT redirected here: it falls through to the 404
-    // below, because a second address that still works is the thing this page merge removed.
-    if (path === "/") return page("home", scope);
+    // **THE ONE DOOR WITH NO SESSION IN IT, AND IT IS THE SAME DOCUMENT** (2026-10-22, card
+    // t20261022-043219-09eb). `/` used to be a page of its own — `loomd/home_page.ts` and
+    // `client/pages/home.js` — and the difference that cost was measured rather than argued: the composer there
+    // had no `#chips` element and no paste handler at all, so a screenshot pasted on it was dropped on the
+    // floor, while the SAME client's session page (`client/pages/session.js`) sends text and pictures as one
+    // message on both homes. Two pickers, one of them unable to attach, is a difference with no case behind it.
+    //
+    // So `/` is the session document with `HERE === "new"` (`client/panel.js` reads it off the path), which is
+    // exactly what the relay client serves at `/client/` — one document, one script, every picker in the
+    // system. `/open` is still not a second door: it falls through to the 404 below.
+    if (path === "/") return page("session");
     // THE SETTINGS PAGE, at its own URL: the model, in the right-hand column. A LOCATION rather than a dialog,
     // so it survives a paste, a reload and Back with no client-side history code at all - and the section's
     // name is the same page, so a link can point at it.

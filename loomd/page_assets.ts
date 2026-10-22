@@ -37,8 +37,13 @@ import {
   SIGNED_OUT,
 } from "../shared/account_line.ts";
 
-/** The three documents that carry a script of their own. The connect page (`auth.ts`) is not one of them. */
-export type PageKind = "session" | "home" | "settings";
+/** The two documents that carry a script of their own. The connect page (`auth.ts`) is not one of them.
+ *
+ * TWO SINCE 2026-10-22, and the page that went is the one this list was three for: `/` used to be `home`, a
+ * document of its own with a script of its own, until it was measured dropping a pasted screenshot on the
+ * floor while the session document beside it sent the same picture with the same message. One picker now, and
+ * it is `session` with no session in it (card t20261022-043219-09eb, `routes.ts` at `/`). */
+export type PageKind = "session" | "settings";
 
 /** One served file: its bytes and the hash of them that its URL carries. */
 export interface Asset {
@@ -51,7 +56,7 @@ export interface Asset {
 export interface Skeleton {
   /** Everything before the style. */
   head: string;
-  /** From after the style to the script's opening tag; the home page's directory is `WORKDIR_SLOT` here. */
+  /** From after the style to the script's opening tag: the account line and the panel's first paint live here. */
   between: string;
   /** The script's opening tag: `<script>` or `<script type="module">`. */
   open: string;
@@ -94,9 +99,6 @@ export interface PageAssets {
   pages: Record<PageKind, Skeleton>;
 }
 
-/** Where the home page's directory goes in its skeleton: a character no markup or path contains. */
-export const WORKDIR_SLOT = "\u0000workdir\u0000";
-
 const ASSETS = ARTIFACT as PageAssets;
 
 /**
@@ -105,8 +107,7 @@ const ASSETS = ARTIFACT as PageAssets;
  * is not a file this daemon can serve, and pretending otherwise is how a 404 becomes a mystery -- and it is
  * not fatal either: the document loads nothing, the page degrades to the LaTeX source on screen, and the
  * page-script gate names the use of the name (`scriptsBefore` below). It is also what lets the BUILD import
- * this module: `tools/page_build.ts` writes the artifact, and it reads `PageAssets` and `WORKDIR_SLOT` from
- * here.
+ * this module: `tools/page_build.ts` writes the artifact, and it reads `PageAssets` from here.
  */
 const LIBS: Record<string, LibAsset> = ASSETS.libs ?? {};
 
@@ -126,7 +127,6 @@ export const INLINE: Record<string, string> = Object.fromEntries(
  */
 export const ENTRIES: Record<PageKind, string> = {
   session: "client/pages/session.js",
-  home: "client/pages/home.js",
   settings: "client/pages/settings.js",
 };
 
@@ -177,7 +177,7 @@ for (const [name, lib] of Object.entries(LIBS)) {
  * here and the tag leaves the document, the declaration leaves the gate's input, and the gate names the use
  * of it. `tests/page_script_names_test.ts` proves that by taking it away.
  */
-const BEFORE: Record<PageKind, string[]> = { session: ["katex"], home: [], settings: [] };
+const BEFORE: Record<PageKind, string[]> = { session: ["katex"], settings: [] };
 
 /** One file a page loads before its own script: the URL a document names, and the bytes at it. */
 export interface PreScript {
@@ -256,12 +256,10 @@ export interface ServeOptions {
   provider: unknown;
   /** True when this loomd has the dev-only `/apis/close`, so the dev-only script stays. */
   closeable: boolean;
-  /** The directory the home page names; the one request value that lives in the markup. */
-  workdir?: string;
   /**
    * WHAT THIS MACHINE'S ACCOUNT IS, for the one line the panel states it in (`accountBlock`). Omitted is
    * `SIGNED_OUT`: a caller that knows nothing about an account is a machine that is not signed in, which is
-   * the state `homePage` renders for a one-argument call too - the two cannot disagree.
+   * the state the document states for itself too - the two cannot disagree.
    */
   account?: AccountView;
   /**
@@ -282,7 +280,7 @@ export interface ServeOptions {
  * the tests import.
  */
 /**
- * THE TWO STRINGS A SKETCH ASKS FOR.
+ * THE ONE STRING A SKETCH ASKS FOR.
  *
  * `servedPage` below substitutes them into the document it sends, and that is the only caller left: it used
  * to be one of TWO, because the edge's worker asked this machine for them over the tunnel (`routes.ts`
@@ -291,33 +289,22 @@ export interface ServeOptions {
  * went with it: an edge that rendered its own account line could disagree with this one invisibly on the
  * machine and visibly on a phone.
  *
- * `workdir` is undefined for every page but the home page -- which is to say, for every page whose sketch has
- * no `WORKDIR_SLOT`. A caller substitutes each value only where its own copy of the artifact HAS the hole, and
- * `between` below is where this side decides that.
+ * IT WAS TWO UNTIL 2026-10-22: the home page's sketch had a hole for the directory this loomd works in
+ * (`WORKDIR_SLOT`), and it went with the page, because the session document that replaced it is the same
+ * document the relay client serves and that one has no directory to name.
  */
-export function pageSlots(o: { workdir?: string; account?: AccountView; onRelay?: boolean }): {
-  workdir: string | null;
-  account: string;
-} {
-  return {
-    workdir: o.workdir ?? null,
-    account: accountBlock(o.account ?? SIGNED_OUT, o.onRelay === true),
-  };
+export function pageSlots(o: { account?: AccountView; onRelay?: boolean }): { account: string } {
+  return { account: accountBlock(o.account ?? SIGNED_OUT, o.onRelay === true) };
 }
 
 export function servedPage(o: ServeOptions): string {
   const skeleton = ASSETS.pages[o.kind];
   const script = ASSETS.scripts[o.kind][o.closeable ? "dev" : "release"];
   const boot = panelBootLine(o.rows) + "\n" + providerBootLine(o.provider) + "\n";
-  // THE SKETCH'S TWO HOLES, and each is filled only where a page has one: the home page's directory
-  // (`WORKDIR_SLOT`) and its account line (`ACCOUNT_SLOT`, `account_line.ts`). Every other page carries
-  // neither, so both replaces are no-ops there. THE VALUES COME FROM `pageSlots` ABOVE, whose comment says
-  // why no other page is answered with them.
+  // THE SKETCH'S ONE HOLE: the account line (`ACCOUNT_SLOT`, `account_line.ts`), filled per request because
+  // which account a machine holds is not a fact of the build. THE VALUE COMES FROM `pageSlots` ABOVE.
   const slots = pageSlots(o);
-  const named = o.workdir === undefined
-    ? skeleton.between
-    : skeleton.between.replace(WORKDIR_SLOT, () => slots.workdir!);
-  const between = named.replace(ACCOUNT_SLOT, () => slots.account);
+  const between = skeleton.between.replace(ACCOUNT_SLOT, () => slots.account);
   const link = '<link rel="stylesheet" href="' + assetPath("shell", ASSETS.css, "css") + '">';
   const src = ' src="' + assetPath(o.kind, script, "js") + '" onerror="loomScriptFailed(this)">';
   // THE LIBRARIES, AHEAD OF THE PAGE'S SCRIPT (`BEFORE` above says which and why the order is load-bearing)

@@ -82,18 +82,17 @@ Deno.test("slots: the strings loomd's own document carries are the ones pageSlot
   // the phone's panel would say different things — and only the phone's would be wrong, in front of someone
   // who cannot see the machine to compare.
   const view = { signedIn: true, deviceId: "a".repeat(32), relayOn: true };
-  const slots = pageSlots({ workdir: "/tmp/a-workdir", account: view });
+  const slots = pageSlots({ account: view });
   const document = servedPage({
-    kind: "home",
-    workdir: "/tmp/a-workdir",
+    kind: "session",
     rows: [],
     account: view,
     provider: { configured: false, entries: [] } as never,
     closeable: false,
   });
   assert(
-    document.includes(slots.workdir!),
-    "the document does not carry the directory the route answers",
+    document.includes(slots.account),
+    "the document does not carry the account line the route answers with",
   );
   assert(
     document.includes(slots.account),

@@ -1,7 +1,7 @@
 // THE ACCOUNT, AS THE PANEL STATES IT: one line in the sidebar saying whether this machine is BOUND to an
 // account and whether remote access is on, with the one control that changes it. THE CONTROL IS A FORM,
-// POSTED, and nothing here fetches: a press is answered by a 303, so the home page needs no script of its own
-// to bind or unbind -- the shape the account service's own pages already use.
+// POSTED, and nothing here fetches: a press is answered by a 303, so no page needs a script of its own to
+// bind or unbind -- the shape the account service's own pages already use.
 //
 // **BIND, NOT "SIGN IN"** (Xiaohu, 2026-10-15). The button posts to `/apis/account/bind` and its job IS "ask for a
 // device code and add this machine to the account", so Bind is the truthful word: signing IN happens in a
@@ -14,10 +14,10 @@
 // which Unbind removes.
 //
 // ITS OWN SMALL MODULE, for the reason `page_boot.ts` is one: BOTH SIDES need it, and they may not be the
-// same module. The BUILD writes the hole into the sketch (`tools/page_build.ts` through `home_page.ts`) and
-// the DAEMON fills it on every request (`page_assets.ts` `servedPage`) -- and `page_assets.ts` may not import
-// `home_page.ts`, because the whole authored `PANEL_JS` would come into the daemon with it, which is exactly
-// what `page_assets.ts` exists to keep out.
+// same module. The BUILD writes the hole into the sketch (`shared/web_page_html.ts`, through
+// `tools/page_build.ts`) and the DAEMON fills it on every request (`page_assets.ts` `servedPage`) -- and
+// `page_assets.ts` may not import the authoring module, because the whole authored `PANEL_JS` would come into
+// the daemon with it, which is exactly what `page_assets.ts` exists to keep out.
 //
 // THE STATE IS RENDERED, NOT SCRIPTED. A page that carried both states and a script to choose between them
 // would say something untrue until that script ran, and this line is about the one thing a person came here to
@@ -55,9 +55,8 @@ export interface AccountView {
 export const SIGNED_OUT: AccountView = { signedIn: false, relayOn: false };
 
 /**
- * WHERE THE LINE GOES IN THE SKETCH. `servedPage` replaces it with the request's own view, exactly as it
- * replaces the home page's directory (`WORKDIR_SLOT`): a skeleton is built ONCE, at build time, and the state
- * of a machine's account is not a fact of the build.
+ * WHERE THE LINE GOES IN THE SKETCH. `servedPage` replaces it with the request's own view: a skeleton is
+ * built ONCE, at build time, and the state of a machine's account is not a fact of the build.
  */
 export const ACCOUNT_SLOT = "\u0000account\u0000";
 

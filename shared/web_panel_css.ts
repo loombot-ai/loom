@@ -6,10 +6,10 @@
 // only thing it can swallow is itself, and TypeScript reports the fault in THIS file. When PANEL_CSS,
 // PANEL_JS and the page all shared web.ts, the same stray character produced errors in unrelated files.
 /**
- * The WORKSPACE PANEL, on every page loomd serves: `/` (HOME in home_page.ts, the welcome and the picker) and
- * the conversation page (PAGE in web.ts), which is why it lives here as a string rather than in either of them.
- * The markup those two pages interpolate is ONE string too -- panelHtml, in web.ts -- so the panel cannot be
- * drawn two ways any more than it can be styled two ways.
+ * The WORKSPACE PANEL, on every page loomd serves: the conversation page, the picker at / and /settings.
+ * ALL OF THOSE ARE ONE DOCUMENT NOW (2026-10-22, card t20261022-043219-09eb -- / was a page of its own until
+ * it was measured dropping a pasted picture), which is why this lives here as a string and why the markup it
+ * dresses is one string too: panelHtml, in web_page_html.ts.
  *
  * One implementation, because two would drift: the panel is how you read every workspace's state at a
  * glance, and a home page that said `parked` where the conversation page said `idle` would make the panel
@@ -264,8 +264,8 @@ export const PANEL_CSS = `
    offsets it depends on: the panel is a fixed box rooted at --tabsh, and a breakpoint in this file could
    only describe it as something else.
    ONE WAY INTO THE LIST, and no second one: #menu is it, a drawer on a phone and a column on a desktop, so
-   the home page and the conversation page reach the same list the same way and the two pages cannot come to
-   disagree about what a workspace is. tests/loomd_panel_test.ts pins the absence of anything else -- a banner,
+   every page reaches the same list the same way and no two pages can come to disagree about what a workspace
+   is. tests/loomd_panel_test.ts pins the absence of anything else -- a banner,
    or an attribute on the panel saying whether it is open -- in both this stylesheet and the markup. */
 
 /* THE MODEL'S DOOR, in the panel because a first-run user has no session to press: its label is the state

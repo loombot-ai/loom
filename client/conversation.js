@@ -249,6 +249,9 @@ function tabTip(app, on) {
   return who + (on ? " \u00b7 on screen" : " \u00b7 click to show");
 }
 async function refreshTabs() {
+  // NO SESSION, NO TAB STRIP: `/` is the picker (`HERE === "new"`), and `/a/new/apps` was a 404 on every
+  // picker load — a request nobody could answer, made by the one page that has no apps to name.
+  if (HERE === "new") return;
   try {
     var res = await authedFetch("/a/" + encodeURIComponent(HERE) + "/apps");
     // Same reasoning as the panel's own read: a 401 is a lost cookie, and authedFetch renews the session

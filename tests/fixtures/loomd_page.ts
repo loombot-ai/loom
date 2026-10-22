@@ -406,6 +406,13 @@ export function runPage(
     /** What GET /workspaces answers (the panel poll), as registry.list() rows. Absent, the old non-array
      * answer, which the panel ignores. */
     workspaces?: Record<string, unknown>[];
+    /**
+     * WHAT `POST /apis/sessions` ANSWERS, when a test starts a session from the page. `{ok: true, id, held:
+     * true}` is this machine; `{ok: true, id}` with NO `held` is an older one, and the difference is the
+     * deploy-order fallback (`handOver`, client/conversation.js). Omitted, the page is answered as a machine
+     * with no session route at all.
+     */
+    started?: Record<string, unknown>;
     /** The viewport width the page sees as innerWidth: 1280 (a desktop) unless given. 720 and under is
      * the phone layout, where the workspace list is a drawer. */
     width?: number;
@@ -454,6 +461,12 @@ export function runPage(
   focused: El[];
   /** The names of the files the page UPLOADED, in order — a paste refused at the page is not in here. */
   uploads: string[];
+  /**
+   * THE BODIES OF EVERY `POST /apis/sessions` this load sent, in order: what the picker asked the machine
+   * for. `{text}` alone is the plain start; `{text, hold: true}` is the first message that has PICTURES in it,
+   * and it is the difference between a machine that can take them with the words and one that cannot.
+   */
+  starts: unknown[];
   /** Close the current socket, as a server going away does — or, with a code, as loomd closing it does. */
   closeSocket: (code?: number) => void;
   /** Fire the CURRENT socket's onopen, as a reconnect that succeeded does -- the page flushes its queue. */
@@ -710,6 +723,7 @@ export function runPage(
   // now both reached the REAL global and tried 127.0.0.1:1 on every runPage() — an actual network attempt in
   // a unit test, invisible only because a failed poll is caught and ignored. Faking it also makes the strip
   // and the panel testable at all, since a tab only exists once a poll has returned one.
+  const starts: unknown[] = [];
   const fetchFake = (url: string, init?: { method?: string; headers?: Record<string, string> }) => {
     // THE QUESTION A CLOSED SOCKET ASKS: a plain GET of the socket's own path (loomd/routes.ts answers 404
     // for a workspace that is not registered, 426 for one that is).
@@ -733,6 +747,14 @@ export function runPage(
             opts.upload?.(name, n) ?? { ok: true, id: `up${n}.png`, kind: "image", name, size: 70 },
           ),
       });
+    }
+    // THE FIRST REQUEST OF A SESSION, when a test asks for one: what comes back decides which of the two
+    // first-message paths the page takes — `held: true` is THIS machine's answer (hold the row and let the
+    // ordinary send carry the words with the pictures), and no `held` at all is an OLDER machine, which has
+    // already delivered the text and leaves the pictures to the composer.
+    if (url === "/apis/sessions" && init?.method === "POST") {
+      (starts as unknown[]).push(JSON.parse((init as { body?: string }).body ?? "{}"));
+      return Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve(opts.started) });
     }
     return Promise.resolve({
       status: 200,
@@ -889,6 +911,8 @@ export function runPage(
       for (const [t, fn] of winListeners) if (t === type) fn(e);
     },
     deliver: (payload: unknown) => sock.onmessage?.({ data: JSON.stringify(payload) }),
+    /** The bodies of every `POST /apis/sessions` this load sent — what the picker asked the machine for. */
+    starts,
     sent,
     scrolls,
     scrollY: (y: number) => void (pageScrollY = y),

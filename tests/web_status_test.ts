@@ -618,6 +618,116 @@ Deno.test("web: a pasted image is BYTES in the draft, and is uploaded only when 
 });
 
 /**
+ * **THE PICKER AT `/` PASTES, AND THAT IS THE POINT OF STEP 3** (card t20261022-043219-09eb): `/` is the
+ * session document with no session in it, not a page of its own. What this asserts is exactly what the test
+ * above asserts of a conversation -- a chip, a key in the draft and not one request -- because the whole
+ * reason the second page was deleted is that it could not do any of it: measured in a browser first, a paste
+ * on `/` produced no chip, no draft entry and `p.uploads` stayed empty while the picture went nowhere.
+ *
+ * MUTANT, and it is the one this card exists for: serve `loomd/home_page.ts` at `/` again and every
+ * assertion below fails at once, because that page has no `#chips` element for the paste to land in.
+ */
+Deno.test("web: the PICKER at `/` pastes a picture — a chip, a draft entry, and not one request", async () => {
+  const store = new Map<string, string>();
+  const draft = new Map<string, unknown>();
+  const p = runPage({ store, draft, path: "/" });
+  assertEquals(p.page.here, "new", "/ is the picker: no session id in the address");
+  const e = pasteFiles(p.nodes, ["shot.png"]);
+  assert(e.prevented, "a paste with a file in it is the page's, not the textarea's");
+  await settled();
+  // NOT ONE REQUEST, exactly as on a conversation: the machine is told at the SEND, and the send needs a
+  // session id that does not exist yet -- which is what the `hold` path of the first message is for.
+  assertEquals(p.uploads, [], "a paste is not an upload");
+  assertEquals(p.nodes.chips.children.length, 1);
+  assertEquals(p.nodes.chips.hidden, false);
+  // A KEY AND TWO WORDS IN THE PICKER'S OWN SLOT, `loom.chips.new`, and the bytes under that key.
+  const list = JSON.parse(store.get("loom.chips.new")!);
+  assertEquals(list.length, 1);
+  assertEquals(list[0].id, undefined, "no pointer to a file on the machine");
+  assertEquals(list[0].kind, "image");
+  assertEquals(list[0].name, "shot.png");
+  assertEquals(draft.size, 1, "the bytes are in the draft, in IndexedDB");
+  const blob = draft.get(list[0].key) as Blob;
+  assert(blob instanceof Blob, "and they are bytes: " + String(blob));
+  assertEquals(blob.size, 12, "the file the paste carried, whole");
+  // AND THE THUMBNAIL IS THOSE BYTES, drawn with no fetch behind it.
+  const img = byTag(p.nodes.chips, "img")[0];
+  assert(img.src.startsWith("blob:rig/"), "the thumbnail is an object URL: " + img.src);
+  assertEquals(p.urls.get(img.src), blob, "of exactly the bytes the draft holds");
+});
+
+/**
+ * **THE FIRST MESSAGE WITH A PICTURE, ON `/`** (2026-10-22, card t20261022-043219-09eb). A picture cannot be
+ * uploaded before the session it belongs to exists, so the press is: create the row and NOTHING ELSE (`hold`),
+ * upload under its id, then send words and pictures as ONE ordinary message. That path is
+ * `startWithPictures` in `client/conversation.js`, and it is what makes `/` behave like a conversation's own
+ * composer instead of dropping the file on the floor.
+ *
+ * MUTANT: drop `hold` from the request and the machine delivers the words before the ids come back, which is
+ * the fault the card was filed for — the first assertion fails.
+ */
+Deno.test("web: a first message with a picture asks for the ROW first, then uploads, then sends both", async () => {
+  const store = new Map<string, string>();
+  const draft = new Map<string, unknown>();
+  const p = runPage({
+    store,
+    draft,
+    path: "/",
+    started: { ok: true, id: "20261022T210000", held: true },
+  });
+  pasteFiles(p.nodes, ["shot.png"]);
+  await settled();
+  p.nodes.in.value = "look at this";
+  p.nodes.in.oninput!();
+  press(p.nodes, "Enter");
+  await settled();
+  // ONE REQUEST, AND IT ASKS FOR THE ROW AND NOTHING MORE: no text delivered, no picture anywhere yet.
+  assertEquals(p.starts, [{ text: "look at this", hold: true }]);
+  // THE UPLOAD NAMES THE SESSION THE ROW GAVE IT — the machine's own address, which is the second half of the
+  // fault (a picker used to POST to `/client/upload`, a path the machine answers 404 for).
+  assertEquals(p.uploads, ["shot.png"]);
+  // AND THE MESSAGE IS HELD AS TEXT AND IDS, in sessionStorage, for the page that opens next to send.
+  const held = JSON.parse(store.get("loom.first.20261022T210000")!);
+  assertEquals(held.text, "look at this");
+  assertEquals(held.uploads.length, 1, "one id, not the bytes: " + JSON.stringify(held.uploads));
+  assert(
+    !JSON.stringify(held).includes("data:"),
+    "nothing about the picture is in the stored message",
+  );
+});
+
+/**
+ * **AND THE DEPLOY-ORDER BRANCH IS STILL THERE** (the brief's condition 2). `/` is served to machines of every
+ * age, and one that has never heard of `hold` answers `{ok, id}` with no `held` — because it has ALREADY
+ * delivered the text itself, exactly as every machine did before 2026-10-22. The pictures cannot join a
+ * message that has gone, so they go where the page used to put them: the composer of the session this page is
+ * moving to (`handOver`), where one Enter sends them.
+ *
+ * MUTANT: delete the `!made.held` branch and this test fails on `p.uploads` — the page would upload against a
+ * message it cannot change, and the person would lose the picture with no sign of it.
+ */
+Deno.test("web: an OLDER machine that answers without `held` gets the pictures in the session's COMPOSER", async () => {
+  const store = new Map<string, string>();
+  const draft = new Map<string, unknown>();
+  // NO `held` IN THE ANSWER: a machine from before this card, which delivered the words as it always had.
+  const p = runPage({ store, draft, path: "/", started: { ok: true, id: "20261022T210001" } });
+  pasteFiles(p.nodes, ["shot.png"]);
+  await settled();
+  p.nodes.in.value = "look at this";
+  p.nodes.in.oninput!();
+  press(p.nodes, "Enter");
+  await settled();
+  assertEquals(p.starts, [{ text: "look at this", hold: true }], "the page still ASKS for the row");
+  assertEquals(p.uploads, ["shot.png"], "and still uploads, so nothing is lost");
+  // THE FALLBACK: the chips are written into THAT SESSION's composer key, by ID.
+  const carried = JSON.parse(store.get("loom.chips.20261022T210001")!);
+  assertEquals(carried.length, 1);
+  assert(carried[0].id, "an id the machine already has: " + JSON.stringify(carried[0]));
+  // AND NOT HELD AS A FIRST MESSAGE, because there is nothing left to hold: the words are the agent's already.
+  assertEquals(store.has("loom.first.20261022T210001"), false);
+});
+
+/**
  * The refusals are WORDS IN THE COMPOSER — and SINCE CARD t20261022-030939-c6a3 ONE OF THEM HAS MOVED. The
  * COUNT cap is still refused at the paste (this page's own arithmetic, nobody to ask). The SIZE and the TYPE
  * are refused at the SEND, because a paste is bytes in this browser now and at the paste there is no server

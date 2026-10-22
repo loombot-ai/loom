@@ -180,12 +180,15 @@ Deno.test("compress: a real loomd encodes its documents, its files and its own d
     // THE FILE THE DOCUMENT NAMES, which is 81,625 characters today: the hash in the URL
     // is a hash of the bytes (page_assets.ts), so the artifact says what the answer must be - the only
     // witness here that does not come from the server under test.
-    // The document names two files under /assets/: the sheet in a <link>, and the script this test follows.
+    // The document names THREE files under /assets/ since 2026-10-22 (the sheet, the library the page loads
+    // AHEAD of its script, and the script itself), and it is the LAST of them this test follows: that is the
+    // page's own script, and the one the artifact has the bytes of.
     const url = document.split("/assets/").slice(1)
       .map((rest) => "/assets/" + rest.slice(0, rest.indexOf('"')))
-      .find((u) => u.endsWith(".js"));
+      .filter((u) => u.endsWith(".js"))
+      .pop();
     assert(url !== undefined, "the document names its script");
-    const variants = [ASSETS.scripts.session, ASSETS.scripts.home, ASSETS.scripts.settings]
+    const variants = [ASSETS.scripts.session, ASSETS.scripts.settings]
       .flatMap((v) => [v.dev, v.release]);
     const named = variants.find((a) => url.includes(a.hash));
     assert(named !== undefined, "a URL this build serves: " + url);

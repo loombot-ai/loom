@@ -187,13 +187,13 @@ Deno.test("the home-screen icon is the landing page's file, loomd declares no ap
   }
 });
 
-Deno.test("the four heads carry the same icon line, and they carry it from one place", async () => {
-  // Four heads, three of them built in their own file and the door's in auth.ts. A page that forgot the icon
+Deno.test("the three heads carry the same icon line, and they carry it from one place", async () => {
+  // Three heads, two of them built in their own file and the door's in auth.ts. (`home_page.ts` was the
+  // third until 2026-10-22: `/` is the session document now, so its head is `web_page_html.ts`'s.) A page that forgot the icon
   // would still WORK - the browser asks for /favicon.ico by itself and loomd answers its 204 - so the miss
   // would be invisible, which is what this test is for.
   const heads = {
-    "shared/web_page_html.ts": "the session page",
-    "loomd/home_page.ts": "the home page",
+    "shared/web_page_html.ts": "the page at / and at /a/<id>",
     "loomd/settings_page.ts": "the settings page",
     "loomd/auth.ts": "the door's pairing page",
   };
@@ -243,7 +243,7 @@ Deno.test("the list control wears the mark instead of the ☰, and the button st
   // FOUR ATTRIBUTES ARE THE CONTROL'S WHOLE EXPLANATION NOW, one prop at a time because each does a different
   // job: the mouse, the screen reader, what it operates, and its state. The page script keeps the label and
   // the expanded state in step (drawMenu, client/panel.js); none of the four may be dropped in markup.
-  const pages = ["shared/web_page_html.ts", "loomd/home_page.ts", "loomd/settings_page.ts"];
+  const pages = ["shared/web_page_html.ts", "loomd/settings_page.ts"];
   for (const path of pages) {
     const src = await read(path);
     const at = src.indexOf('<button id="menu"');
@@ -263,8 +263,8 @@ Deno.test("the list control wears the mark instead of the ☰, and the button st
   assertEquals(door.includes("${menuMark()}"), false, "the pairing page keeps its own shape");
 });
 
-Deno.test("the brand is the product's name again, and it is the same span on all three pages", async () => {
-  for (const path of ["shared/web_page_html.ts", "loomd/home_page.ts", "loomd/settings_page.ts"]) {
+Deno.test("the brand is the product's name again, and it is the same span on both pages", async () => {
+  for (const path of ["shared/web_page_html.ts", "loomd/settings_page.ts"]) {
     assertStringIncludes(
       await read(path),
       '<span id="brand">loom</span>',

@@ -55,26 +55,12 @@ export const PANEL_JS = withoutExports(
  */
 export const SESSION_SRC = sources(ENTRIES.session);
 
-/** THE HOME PAGE'S MODULE SOURCES, the same concatenation, for the picker's own code (`client/pages/home.js`). */
-export const HOME_SRC = sources(ENTRIES.home);
-
 /** A page's modules, concatenated, dependencies first. */
 function sources(entryPoint: string): string {
   return pageModules(entryPoint)
     .map((path) => Deno.readTextFileSync(new URL("../" + path, import.meta.url)))
     .join("\n");
 }
-
-/**
- * THE NEW-SESSION PAGE'S SCRIPT (`client/pages/home.js`): the panel, plus the picker's own four things --
- * what starts a session, the draft slot, the picker's own list. `/settings` is the same panel with a
- * different page around it, and no test drives it alone.
- */
-export const HOME_JS = await clientBundle({
-  entry: entry(ENTRIES.home),
-  devOnly: true,
-  minify: false,
-});
 
 /**
  * THE PAGE'S MARKUP AND ITS SCRIPT SOURCE, which are two different objects now: the document carries an

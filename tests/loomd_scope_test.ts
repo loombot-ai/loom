@@ -160,16 +160,22 @@ Deno.test("scope: loomd serves the folder it was STARTED IN, and every session W
     assert(await upWithin(port, deviceId), "loomd came up and answered an authenticated request");
     const cookie = await signIn("http://127.0.0.1:" + port, deviceId);
 
-    // THE SENTENCE, ON THE PAGE A SESSION STARTS FROM. The grant is stated once, where a person starts one,
-    // and there is nothing on that page to choose.
+    // THE WORKDIR, ASKED THE WAY A PAGE ASKS IT NOW. The grant used to be stated on `/` in one sentence
+    // (`#grant`) and stopped on 2026-10-22, when `/` became the session document — the same document the relay
+    // client serves, which has no directory of this machine to name. `GET /apis/instance` still answers
+    // `scope` to a loopback caller, which is what a page reads it from.
     const page = await get(port, "/", cookie);
     assertEquals(page.status, 200);
-    assertStringIncludes(
-      String(page.json.raw),
-      real,
-      "the page names the directory a session works in",
+    assert(
+      !String(page.json.raw).includes("new folder"),
+      "the picker asks nothing about a directory",
     );
-    assert(!String(page.json.raw).includes("new folder"), "and asks nothing about a directory");
+    const info = await get(port, "/apis/instance", cookie);
+    assertEquals(
+      info.json.scope,
+      real,
+      "and the scope it serves is the directory it was started in",
+    );
 
     // A PATH IN THE BODY IS NOT READ. This is what replaced the confinement check: there is no path to
     // confine, so a body naming HOME starts a session in the WORKDIR, and the row says so.
@@ -528,11 +534,13 @@ Deno.test("scope: the INSTALLED loomd scopes itself to the CALLER cwd, not the r
       "the installed loomd came up: " + said.trim().slice(0, 600),
     );
     const cookie = await signIn("http://127.0.0.1:" + port, deviceId);
-    // WHAT THE WORKDIR IS, asked the only way a browser can ask it now: the new-session page says it (no
-    // id, no picker) and a session made from scratch is listed as working THERE.
-    const page = await get(port, "/", cookie);
-    assertStringIncludes(
-      String(page.json.raw),
+    // WHAT THE WORKDIR IS, asked the way a page can still ask it: `GET /apis/instance` answers `scope` to a
+    // loopback caller. The page at `/` used to SAY it (`#grant`, "this session may read and write X") and
+    // stopped on 2026-10-22, when `/` became the session document — the same document the relay client
+    // serves, which has no directory of this machine to name.
+    const info = await get(port, "/apis/instance", cookie);
+    assertEquals(
+      info.json.scope,
       real,
       "the workdir is the directory the COMMAND was run in",
     );

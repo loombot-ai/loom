@@ -113,11 +113,12 @@ And the log-reading rule, because it cost hours: **`deno test` puts the failure 
 
 ## The rigs, and the ones the client split broke
 
-- **`tests/page_script.ts` is THE page rig**, and 8 files drive it: `SESSION_JS`/`PANEL_JS`/`HOME_JS` are
+- **`tests/page_script.ts` is THE page rig**, and the files named here drive it: `SESSION_JS`/`PANEL_JS` are
   built by the builder that writes the served bytes (`tools/page_build.ts`), `minify: false` so a NAME
   survives (`new Function("document", "innerWidth", PANEL_JS + "; return { drawPanel };")`), `devOnly: true`
-  is the superset, and `SESSION_SRC`/`HOME_SRC` are the modules concatenated for a test that reads a name
-  rather than runs it.
+  is the superset, and `SESSION_SRC` is the modules concatenated for a test that reads a name rather than runs
+  it. THERE WERE THREE (`HOME_JS`/`HOME_SRC`) until 2026-10-22: `/` is the session document with no session in
+  it, so a test that drove the picker drives `SESSION_JS` at `path: "/"` (`tests/fixtures/loomd_page.ts`).
 - **The page scripts are real modules under `client/` and `shared/` now** (`client/panel.js`,
   `client/pages/session.js`, `shared/theme.ts`, `shared/web_page_html.ts`, `shared/web_shell_css.ts`,
   `shared/brand_icon.ts`). `loomd/web_panel_js.ts`, `loomd/web_page_html.ts`, `loomd/web_shell_css.ts`,

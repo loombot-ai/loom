@@ -4,16 +4,17 @@
  *
  * THE OTHER HALF OF `first_message_repro.ts`. That file drives the RELAY client at the edge, where the picker
  * is `client/pages/session.js` (the conversation module, with the chips and the upload phase) reached at
- * `/client/`. This one drives the MACHINE's own picker — `/` on a loomd of THIS checkout — which is a DIFFERENT
- * DOCUMENT (`loomd/home_page.ts`) running a DIFFERENT SCRIPT (`client/pages/home.js`).
+ * `/client/`. This one drives the MACHINE's own picker — `/` on a loomd of THIS checkout.
  *
- * SO THE POINT OF THIS FILE IS THE DIFFERENCE, not a second copy of the fault:
+ * **THE TWO WERE DIFFERENT DOCUMENTS UNTIL 2026-10-22, AND THIS FILE IS WHY THEY ARE NOT.** Measured here
+ * first: `/` was `loomd/home_page.ts` running `client/pages/home.js`, with no `#chips` element and no paste
+ * handler, so a screenshot pasted on it went nowhere while the same machine's session page (`/a/<id>`) took
+ * the same paste and sent text and picture as ONE message. `/` is now that same session document with no
+ * session in it, so the three readings below are readings of ONE page:
  *
- *   1. can the local picker carry a picture at all? (a paste, and what the page did with it)
- *   2. what does a first message cost on the local picker — requests, and where the page lands?
- *   3. THE CONTROL THAT MAKES (1) A READING RATHER THAN A GAP: the SAME machine's SESSION page (`/a/<id>`,
- *      `client/pages/session.js`) takes the same paste and sends text and picture as ONE message. Same client
- *      directory, same bundle tool, same browser — only the PAGE differs.
+ *   1. can the picker carry a picture at all? (a paste, and what the page did with it) — it could not; it can
+ *   2. what does a first message cost on it — requests, and where the page lands?
+ *   3. and the same paste on `/a/<id>`, which was the control that made (1) a reading rather than a gap.
  *
  * Nothing here touches production: own port, own workdir, own HOME, a canned model, a pairing code off a pty.
  *

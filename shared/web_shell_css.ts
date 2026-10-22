@@ -21,18 +21,16 @@ import { PANEL_CSS } from "../shared/web_panel_css.ts";
  * visible on screen and only the smallest part of it was cosmetic. One string is what makes the two pages
  * share a theme, a panel and a chrome by construction rather than by discipline.
  *
- * **The trade, stated where it is paid AND MEASURED.** A handful of rules below name elements only the
- * conversation page has (#log, #bar, #app, #tabs, the markdown output) and a handful name only the home
- * page's (main, #home, .welcome). A browser skips a rule whose selector matches nothing, so none of it is
- * behaviour — it is bytes, and the home page now pays them: / serves 69.7KB of CSS where its own sheet was
- * 13.5KB, and 23.9KB gzipped where that was 5.4KB (taken 2026-10-05). The sheet is inline, so that is paid
- * on every navigation and there is no cached copy to save it.
+ * **The trade is over, because the second page is** (2026-10-22, card t20261022-043219-09eb). When / was a
+ * page of its own it served this sheet and matched only part of it: 69.7KB where its own sheet had been
+ * 13.5KB, 23.9KB gzipped where that was 5.4KB (taken 2026-10-05), paid inline on every navigation. / is now
+ * the SESSION document with no session in it, so the sheet and the page that matches it are the same size
+ * again, and the rules that were only the picker's — #home, .welcome -- went with the page.
  *
- * Against that: a second sheet is a second place a theme variable, a panel width, a breakpoint or a focus
- * ring gets decided, and the two pages had already drifted with one. Splitting it again later (a per-page
- * sheet, one build) is a PERF question and not a correctness one, and the numbers above are what such a
- * change would be judged on. The moment the two pages need to DISAGREE about an element they SHARE, that is
- * not a split but a parameter — and there is no such element today.
+ * What is still true and still the reason for ONE sheet: a second sheet is a second place a theme variable, a
+ * panel width, a breakpoint or a focus ring gets decided, and the two pages had already drifted with one.
+ * Splitting it per page later (one build) is a PERF question and not a correctness one, judged on numbers
+ * like those above.
  *
  * **Order inside this file.** This is the first template literal and `PAGE` is the last, which is the rule
  * every `web_*.ts` file beside this one keeps: a stray backtick in a literal can only swallow its way to
@@ -126,8 +124,8 @@ body { margin:0; font-size:var(--fs-body); line-height:1.5; font-family:ui-monos
    turn stopped at the column edge; Xiaohu asked for the user's turn to be banded across the window. So the
    log is full width, '.item' is the band, and '.inner' is the column every item shares with the input row
    below it -- and both read the one --lane in theme.ts, so they cannot drift apart. */
-/* sp-keep: the 96px is the room a fixed input bar occupies at the bottom of the log, not a rhythm - #home
-   below reserves the same number for the same reason. */
+/* sp-keep: the 96px is the room a fixed input bar occupies at the bottom of the log, not a rhythm - it is
+   chrome measured, not a step of the scale. */
 #log { padding:var(--sp-4) 0 96px; margin:0 }
 .item { margin:0; padding:var(--sp-2) 0; white-space:pre-wrap; overflow-wrap:anywhere }
 .inner { max-width:var(--lane); margin:0 auto; padding:0 var(--sp-4) }
@@ -191,7 +189,7 @@ img { max-width:100%; border:1px solid var(--img-line); border-radius:4px; displ
 #bar { position:fixed; bottom:0; left:0; right:0; background:var(--panel); border-top:1px solid var(--line); padding:var(--sp-3) }
 #row { max-width:var(--lane); margin:0 auto; display:flex; gap:var(--sp-2); align-items:flex-end }
 #chips { max-width:var(--lane); margin:0 auto var(--sp-2); display:flex; flex-wrap:wrap; gap:var(--sp-2) }
-#chips[hidden], #composermsg[hidden], #startmsg[hidden] { display:none }
+#chips[hidden], #composermsg[hidden] { display:none }
 .chip { display:inline-flex; align-items:center; gap:var(--sp-2); border:1px solid var(--line); border-radius:6px;
   padding:var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-1); background:var(--bg); font-size:var(--fs-meta); color:var(--dim2); max-width:220px }
 .chip img { width:48px; height:48px; object-fit:cover; border-radius:4px; display:block }
@@ -200,9 +198,9 @@ img { max-width:100%; border:1px solid var(--img-line); border-radius:4px; displ
 .chipkind { font-weight:600; padding:0 var(--sp-1) }
 .chipname { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .chipx { background:none; border:0; color:var(--dim2); cursor:pointer; font-size:var(--fs-ui); padding:0 var(--sp-1) }
-/* #startmsg is the same line on the home page: the reason a start was refused, printed above the box that
-   refused it, in the words and the place a session's own refusal uses. */
-#composermsg, #startmsg { max-width:var(--lane); margin:0 auto var(--sp-2); font-size:var(--fs-meta); color:var(--busy) }
+/* The reason a message or a start was refused, printed above the box that refused it. ONE line for every
+   refusal on every page: / is the same document as a session (2026-10-22), so there is no second one. */
+#composermsg { max-width:var(--lane); margin:0 auto var(--sp-2); font-size:var(--fs-meta); color:var(--busy) }
 /* A TEXTAREA, not an input: a long message must wrap rather than scroll sideways, which is unreadable and
    hides the start of what you typed. 'resize:none' because the height is driven by content (see autoGrow);
    'max-height' stops a pasted essay from covering the conversation, and it scrolls past that. */

@@ -237,6 +237,30 @@ Deno.test("routes: GET /apis/sessions is the panel and POST creates a NEW row ea
   });
 });
 
+Deno.test("routes: `/` IS the session document, so the picker can attach a picture too", async () => {
+  // THE FAULT THIS REPLACED, measured before it was fixed (card t20261022-043219-09eb): the page at `/` was a
+  // document of its own whose composer had NO `#chips` element and no paste handler, so a screenshot pasted
+  // on it was dropped on the floor while the SAME client's session page sent text and pictures as one
+  // message. Two pickers, one of them unable to attach, is a difference with no case behind it — and `/` is
+  // now the session document with no session in it, which is also what the relay client serves at `/client/`.
+  await withServer(async (c) => {
+    const root = await (await fetch("http://" + c.base + "/", { headers: HEAD })).text();
+    const session =
+      await (await fetch("http://" + c.base + "/a/20260101T000000", { headers: HEAD }))
+        .text();
+    // ONE DOCUMENT, ONE SCRIPT: the two addresses load the same bundle, which is what makes the picker able
+    // to paste at all (`#chips`, and the upload path that names the session it is going to make).
+    const script = (html: string) => (html.match(/src="\/assets\/[^"]+\.js"/) ?? [""])[0];
+    assertEquals(script(root), script(session), "the picker and a conversation are one page");
+    assertStringIncludes(root, 'id="chips"', "the picker's composer can hold an attachment");
+    assertStringIncludes(root, 'id="composermsg"', "and it has one line for a refusal");
+    // AND THE OLD PAGE'S OWN ELEMENTS WENT WITH IT: they are `loomd/home_page.ts`'s, and nothing serves it.
+    for (const gone of ['id="startmsg"', 'id="grant"', 'class="welcome"', 'id="home"']) {
+      assertEquals(root.includes(gone), false, "the picker no longer carries " + gone);
+    }
+  });
+});
+
 Deno.test("routes: the page names the directory a session works in, and /dirs is not a route", async () => {
   // **A SESSION DOES NOT CHOOSE A DIRECTORY.** The boundary is the loomd WORKDIR, fixed when the process
   // starts, so a browser has nothing to ask for and a route that answered would be an answer to a question
@@ -453,13 +477,6 @@ async function page(base: string, path: string): Promise<{ status: number; body:
   return { status: res.status, body: await res.text() };
 }
 
-/** The text a person would read out of one element, with the markup taken out. */
-function textOf(html: string, tag: string): string {
-  const m = html.match(new RegExp("<" + tag + "[^>]*>([\\s\\S]*?)</" + tag + ">"));
-  return (m?.[1] ?? "").replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]*>/g, " ")
-    .replace(/\s+/g, " ").trim();
-}
-
 Deno.test("routes: the browser's OWN /favicon.ico request is answered, not refused", async () => {
   // EVERY BROWSER ASKS FOR /favicon.ico on its own, whether or not a page mentions one. Until 2026-10-01 the
   // answer was a 401 before login and the 404 below it after: one meaningless line in every console, on a
@@ -491,32 +508,21 @@ Deno.test("routes: the browser's OWN /favicon.ico request is answered, not refus
   });
 });
 
-Deno.test("routes: / is the page a session STARTS from — the welcome, the workdir, and /open gone", async () => {
-  // THE FLOW, not the wording (Xiaohu, 2026-09-23). `/` was a welcome AND a directory picker on one page;
-  // the picker is gone (2026-10-01) and the question it asked is answered once, when loomd starts, so the
-  // page keeps the greeting and gains the one thing a person needs before typing: WHERE the session will
-  // work — and one box and one button to start it with.
+Deno.test("routes: `/` is the page a session STARTS from — one composer, one list, and /open gone", async () => {
+  // THE FLOW, not the wording (Xiaohu, 2026-09-23) — and the page is the SESSION document since 2026-10-22
+  // (card t20261022-043219-09eb). `/` was a welcome with a directory picker; the picker went on 2026-10-01,
+  // and the welcome, the workdir sentence (`#grant`) and the page's own refusal line (`#startmsg`) went with
+  // the page, because the document that replaced it is the one a conversation uses and the one the relay
+  // client serves at `/client/`.
   //
-  // WOULD BREAK: a page that does not say the workdir (the question nobody can ask any more), a page with
-  // nothing to type into, a link to a second page, and `/open` answering with a page OR a redirect.
+  // WHAT IS LEFT TO ASSERT IS THE FLOW, which is what this test was ever about: somewhere to type, the list
+  // beside it, no second door — and now also the composer's own machinery, because a picker that cannot
+  // attach a picture is the bug this replaced.
   await withServer(async (c) => {
     await c.mkws("work/api");
 
     const home = await page(c.base, "/");
     assertEquals(home.status, 200);
-    // A WELCOME: prose in the main element, naming the thing you have arrived at. Its length is the
-    // assertion, not its wording — one sentence rots slower than the sentence itself.
-    const welcome = textOf(home.body, "main");
-    assert(welcome.length > 20, "the home page says something: " + JSON.stringify(welcome));
-    assertStringIncludes(welcome.toLowerCase(), "loom", "and names what you have arrived at");
-    // THE BOUNDARY, IN ONE SENTENCE, where a session starts: the directory loomd was started in, which is
-    // the read/write grant of every agent this process starts.
-    assertStringIncludes(
-      home.body,
-      c.home,
-      "the page names the directory a session may read and write",
-    );
-    assertStringIncludes(home.body, 'id="grant"', "and it is the one sentence about the boundary");
     // THE BOX AND THE BUTTON: starting IS sending, so there is one place to type and one control to press.
     assertStringIncludes(home.body, 'id="in"', "there is somewhere to type the first request");
     // AND NO BUTTON: a session's composer has none, so this box has none either — Enter starts, on the same
@@ -532,14 +538,12 @@ Deno.test("routes: / is the page a session STARTS from — the welcome, the work
     assertStringIncludes(bar, 'id="row"', "and the input row rides inside it");
     assertStringIncludes(
       bar,
-      'id="startmsg"',
+      'id="composermsg"',
       "with the refusal line above the box, as a composer's is",
     );
-    assertStringIncludes(
-      home.body,
-      'id="home"',
-      "on the main element that reserves the bar's room",
-    );
+    // AND THE CHIP STRIP IS THE COMPOSER'S OWN, which is the whole point of serving this document at `/`:
+    // a picture pasted here is attached before the first message exists, and the machine is told at the SEND.
+    assertStringIncludes(home.body, 'id="chips"', "the picker can attach a picture");
     // AND NOTHING BROWSES ANYTHING: no directory listing, no folder maker, no path box, no route named.
     for (const gone of ['id="dirs"', 'id="mkdir"', 'id="newname"', 'id="here"', '"/dirs"']) {
       assert(!home.body.includes(gone), "the picker is gone, so nothing mentions " + gone);
@@ -560,11 +564,9 @@ Deno.test("routes: / is the page a session STARTS from — the welcome, the work
       "the model door and the disabled new-session door, and nothing else: " +
         JSON.stringify(homeLinks),
     );
-    assertStringIncludes(
-      home.body,
-      'class="open current"',
-      "and that row is the DISABLED one, not the live door on the page it points at",
-    );
+    // AND THE NEW-SESSION DOOR IS THE LIVE ONE HERE, not a greyed copy: `/` is the same document every page
+    // is, so a press on it is a refresh of what you are already looking at, and one markup serves both.
+    assertStringIncludes(home.body, '<a class="open" href="/">new session', "the live door");
 
     // `/open` is DELETED, not redirected. `redirect: "manual"` so a 303 is visible as itself rather than
     // followed to a 200 that would look like success: a redirect is a second address that still works.
@@ -755,7 +757,7 @@ Deno.test("routes: /settings is a DOCUMENT of its own — the model, at a real U
   });
 });
 
-Deno.test("routes: both pages reach the list the SAME way — a real button, a drawer on a phone, no banner", async () => {
+Deno.test("routes: `/` and `/a/<id>` are ONE page — the same top row, the same panel, no banner", async () => {
   // THE UNIFICATION (2026-09-30), and this test's subject changed with it. It used to pin the HOME page's
   // BANNER -- a second vocabulary for the same list, a control that uncollapsed the panel in place, and the
   // markup attribute that said whether it was open. All of it is DELETED, not hidden: `/` now ships the
@@ -764,9 +766,8 @@ Deno.test("routes: both pages reach the list the SAME way — a real button, a d
   //
   // WOULD BREAK: a banner or the old attribute back on `/` (a second way into the same list); a div with a
   // click handler instead of a button (unreachable by keyboard); aria-expanded missing at rest; a control
-  // naming something the page does not have; #where, #tabs or an app control appearing on `/`, which has no
-  // current workspace, no conversation and no app; and the two pages' panels drifting apart, which the
-  // byte-comparison below is what notices.
+  // naming something the page does not have; and the two addresses' panels drifting apart, which the
+  // byte-comparison below is what notices -- it is now a comparison of ONE document served twice.
   await withServer(async (c) => {
     const opened = await post(c.base, "/apis/sessions", { text: "hello" });
     assertEquals(opened.status, 200, JSON.stringify(opened.json));
@@ -784,10 +785,14 @@ Deno.test("routes: both pages reach the list the SAME way — a real button, a d
     );
     assert(!home.includes("panelbar"), "the banner is gone from the markup, not hidden");
     assert(!/data-open/.test(home), "and so is the attribute that used to drive it");
+    // AND THE REST OF THE ROW IS THERE TOO, which is what changed on 2026-10-22: `/` used to be a page
+    // without them (no current session, no app), and it is now the same document as a conversation, so it
+    // carries the same controls -- `#where` is where you are, and on the picker that is "new session".
     for (const id of ["where", "tabs", "appopen", "appclose"]) {
-      assert(
-        !home.includes('id="' + id + '"'),
-        "/ has no #" + id + ": there is nothing here for it",
+      assertStringIncludes(
+        home,
+        'id="' + id + '"',
+        "/ carries #" + id + ", as a conversation does",
       );
     }
     assert(!/<body[^>]*data-drawer/.test(home), "and nothing in the markup opens the drawer");
@@ -818,16 +823,17 @@ Deno.test("routes: both pages reach the list the SAME way — a real button, a d
     // for "where am I". So `/` shows the same door, greyed and not pressable, instead of no row at all.
     // BOTH ENDS ARE ASSERTED, so neither "removed again" nor "live on the page that is already open" can
     // come back by accident.
-    const DISABLED_DOOR =
-      '<a class="open current" href="/" aria-current="page" aria-disabled="true" tabindex="-1">new session…</a>';
+    // AND NOW THERE IS NO DIFFERENCE AT ALL, NOT EVEN THE DOOR (2026-10-22): `/` used to draw the new-session
+    // row DISABLED, because it was the page that row pointed at. It is now the same document, served twice,
+    // so the two panels are byte-identical -- and that is a stronger claim than the one it replaces.
     assertEquals(
       panelOf(home),
-      panelOf(conv).replace('<a class="open" href="/">new session…</a>', DISABLED_DOOR),
-      "the same panel, and the opener differs only in state: greyed on `/`, live on a conversation",
+      panelOf(conv),
+      "the same panel, byte for byte, on the picker and on a conversation",
     );
     assert(
-      panelOf(home).includes(DISABLED_DOOR),
-      "`/` really carries the disabled door, not something else",
+      panelOf(home).includes('<a class="open" href="/">new session…</a>'),
+      "with the live new-session door on both",
     );
   });
 });
