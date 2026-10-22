@@ -357,16 +357,6 @@ async function copyTree(from: string, to: string): Promise<void> {
  * debugger socket so the asks that reach IT can be counted too.
  */
 
-/** The listener that turns the worker's asks into a list: installed in a page BEFORE its frame loads. */
-const ASK_COUNTER = `(() => {
-  window.__asks = [];
-  navigator.serviceWorker.addEventListener("message", (event) => {
-    const data = event.data;
-    if (data && data.loom === "carry") window.__asks.push(String(data.path));
-  });
-  return true;
-})()`;
-
 /** One frame's requests, from the frame's own point of view. */
 const FRAME_PERF = `(() => {
   const f = document.getElementById("appframe");
@@ -512,7 +502,10 @@ interface Tab {
 }
 
 async function openTab(view: Chrome2, url: string): Promise<Tab> {
-  const created = await view.cdp.send("Target.createTarget", { url });
+  // BLANK FIRST: a tab created AT the address has already run its own scripts before a socket exists to
+  // inject into, and this page redirects itself when it has no lease - which is exactly the case being
+  // measured. The counter goes in for every document it will ever load, then it is sent to the address.
+  const created = await view.cdp.send("Target.createTarget", { url: "about:blank" });
   const made = created.result as { targetId?: string } | undefined;
   const id = String(made?.targetId ?? "");
   if (id === "") throw new Error("Chrome opened no second tab");
@@ -558,11 +551,19 @@ async function openTab(view: Chrome2, url: string): Promise<Tab> {
     const result = message.result as { result?: { value?: unknown } } | undefined;
     return result?.result?.value;
   };
-  for (let i = 0; i < 100; i++) {
+  await send("Page.enable");
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: ASK_COUNTER_IF_ABSENT });
+  await send("Page.navigate", { url });
+  for (let i = 0; i < 150; i++) {
     if (await evaluateIn("document.readyState") === "complete") break;
     await new Promise((r) => setTimeout(r, 200));
   }
-  await evaluateIn(ASK_COUNTER);
+  // AND WHAT THE TAB IS: a page the worker may ask must be one it CONTROLS, and a redirect out of the origin
+  // is the difference between two tabs and one.
+  const where = await evaluateIn(
+    'location.href + " | controlled: " + String(!!navigator.serviceWorker.controller)',
+  );
+  console.log("[rig] second tab at " + String(where));
   return {
     id,
     evaluate: evaluateIn,
