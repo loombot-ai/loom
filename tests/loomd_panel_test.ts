@@ -6,24 +6,15 @@
 // went with this change is recorded in the commit message, because Playwright is not part of the suite.
 import { assert, assertEquals, assertNotEquals, assertStringIncludes } from "@std/assert";
 import { PAGE, PANEL_CSS } from "../loomd/web.ts";
-import { homePage } from "../loomd/home_page.ts";
 import { parseLoomdArgv, serveRegistry, sessionOptionsFor } from "../loomd/serve.ts";
 import { Registry } from "../loomd/registry.ts";
 import { join } from "@std/path";
 import { appendSession, readName } from "../loom/sessions.ts";
 import { existsSync } from "@std/fs";
 import { AUTH, sessionCookie } from "./authed.ts";
-import { HOME_JS, PANEL_JS, servedScript, SESSION_JS } from "./page_script.ts";
+import { PANEL_JS, servedScript, SESSION_JS } from "./page_script.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { clearProviderRegistry, writeConfig } from "../loom/providers/config.ts";
-
-/**
- * THE NEW-SESSION PAGE, as this file's style and markup tests want it. One argument — the workdir every
- * session works in — because there is nothing else to say about it: no id (the session does not exist
- * until the first request), no directory to choose, and one sentence about the boundary.
- */
-const HOME = homePage("/w");
-
 /**
  * Enough DOM for the panel and the picker: elements with children, text and the handful of properties
  * these scripts touch. Deliberately not a DOM implementation — `document` is not global in Deno, and the
@@ -666,8 +657,9 @@ Deno.test("new session: the page starts one WITH the first request, and says why
   // typed into a session — LAZILY, so no id exists here until the first send, which is why there is no
   // address to be at and why two tabs left open on this page make two sessions.
   //
-  // THE SCRIPT IS FETCHED, not reached for: it lives in the `homePage` template literal, so this runs the
-  // page a browser is actually served.
+  // THE SCRIPT IS FETCHED, not reached for: it lives in `shared/web_page_html.ts`, so this runs the page a
+  // browser is actually served — and since 2026-10-22 that page is the SESSION document with no session in
+  // it, the same bytes `/a/<id>` gets.
   const dir = await Deno.makeTempDir({ prefix: "loomd-newsession-" });
   const reg = new Registry({
     indexFile: join(dir, "sessions.json"),
@@ -691,23 +683,18 @@ Deno.test("new session: the page starts one WITH the first request, and says why
     const html = await get("/");
     const script = await servedScript(html, get);
     // WHAT THE PAGE SAYS, before anything is typed: the boundary in one sentence, and no picker.
-    assertStringIncludes(html, dir, "the page names the directory a session may read and write");
+    // THE SESSION DOCUMENT, which is the whole point of serving it at `/` (2026-10-22): the composer's chip
+    // strip and its own refusal line are here, so a pasted picture can attach before the first message.
+    assertStringIncludes(html, 'id="chips"', "the picker can attach: it has the chip strip");
+    assertStringIncludes(html, 'id="composermsg"', "and one line for a refusal");
     assert(!html.includes('id="dirs"'), "there is no directory browser on it");
     assert(!html.includes('id="newname"'), "and no folder maker");
 
     const { document, byId, make } = fakeDom();
-    for (
-      const id of [
-        "menu",
-        "scrim",
-        "panel",
-        "wsbody",
-        "wslist",
-        "panelmsg",
-        "in",
-        "startmsg",
-      ]
-    ) {
+    // THE PAGE'S OWN ELEMENTS, from the bytes just fetched: a browser hands the script exactly the ids the
+    // document carries, so this rig cannot drift from the page (it listed them by hand until 2026-10-22,
+    // when `/` stopped being a page with eight elements).
+    for (const id of [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])) {
       byId.set(id, make("div"));
     }
     // EVERY REQUEST, with its method — because the panel's read is a GET of the same path this page POSTs
@@ -772,8 +759,14 @@ Deno.test("new session: the page starts one WITH the first request, and says why
     await tick();
     assertEquals(location.href, "", "a refusal navigates nowhere");
     assertEquals(box.value, "try again", "and leaves what you typed where it is");
-    assertStringIncludes(byId.get("startmsg")!.textContent, "type something", "and says why");
-    assertEquals(byId.get("startmsg")!.className, "err", "in the page's own error style");
+    assertStringIncludes(byId.get("composermsg")!.textContent, "type something", "and says why");
+    // THE COMPOSER'S LINE, not a page of its own: `#startmsg` went with the deleted page, and `say()` shows
+    // this one by taking the `hidden` off it.
+    assertEquals(
+      (byId.get("composermsg") as unknown as { hidden?: boolean }).hidden,
+      false,
+      "and the line is shown, not merely written",
+    );
     // NOTHING IS LEFT DISABLED: the box holds no state of its own, and the Enter below proves it is live by
     // sending what is in it.
 
@@ -804,211 +797,6 @@ Deno.test("new session: the page starts one WITH the first request, and says why
     await reg.closeAll();
     await Deno.remove(dir, { recursive: true }).catch(() => {});
   }
-});
-/**
- * THE NEW-SESSION PAGE'S OWN SCRIPT, RUN THE WAY A BROWSER RUNS IT.
- *
- * The page at / loads PANEL_JS and its picker and no PAGE_JS at all, so this is the only place the picker's half of
- * the composer can be driven: the box grows and keeps a draft because the SHARED string carries that
- * behaviour (Xiaohu, 2026-10-06), not because this page holds a copy of it.
- *
- * A FRESH FAKE DOM AND A FRESH EVALUATION PER CALL, with the storage PASSED IN: two calls sharing one Map is
- * what leaving the page and coming back is, because each load is its own document and the textarea is a new,
- * empty element every time.
- */
-function runHome(
-  opts: {
-    store?: Map<string, string>;
-    /** What POST /apis/sessions answers; the default starts a session. */
-    answer?: unknown;
-  } = {},
-) {
-  const store = opts.store ?? new Map<string, string>();
-  const { document, byId, make } = fakeDom();
-  // A TEXTAREA WITH LAYOUT, which is what the page measures: style is where autoGrow writes the height,
-  // scrollHeight is what it grows by, and the bar has a REAL height because what the page reserves under its
-  // content is the bar's own height rather than a guess.
-  const box = Object.assign(make("div"), { style: {} as Record<string, string>, scrollHeight: 21 });
-  const bar = Object.assign(make("div"), { offsetHeight: 62 });
-  const home = Object.assign(make("main"), { style: {} as Record<string, string> });
-  byId.set("in", box);
-  byId.set("bar", bar);
-  byId.set("home", home);
-  for (const id of ["menu", "scrim", "panel", "wsbody", "wslist", "panelmsg", "startmsg"]) {
-    byId.set(id, make("div"));
-  }
-  const calls: { url: string; method: string; body?: unknown }[] = [];
-  let answer: unknown = opts.answer ?? { ok: true, id: "20261006T044503" };
-  const fakeFetch = (url: string, init?: { method?: string; body?: string }) => {
-    calls.push({
-      url,
-      method: init?.method ?? "GET",
-      body: init?.body ? JSON.parse(init.body) : undefined,
-    });
-    return Promise.resolve({
-      status: 200,
-      json: () => Promise.resolve(url === "/apis/sessions" ? answer : []),
-    });
-  };
-  const location = { pathname: "/", href: "" };
-  // THE PAGE'S BYTES, from the bundler: the document carries an empty script element and a `src`
-  // (`loomd/page_assets.ts`), so there is nothing in `HOME` to run.
-  const script = HOME_JS;
-  // ONE EVALUATION OF THE PAGE A BROWSER IS SERVED. The panel's chrome resolves addEventListener and
-  // setTimeout from Deno's own globals, exactly as the tests above do; everything the picker itself
-  // reaches for is handed in, including scrollTo -- which syncBarSpace calls, because the box grows into the
-  // room the page reserves under it.
-  const run = new Function(
-    "document",
-    "innerWidth",
-    "innerHeight",
-    "fetch",
-    "location",
-    "setInterval",
-    "localStorage",
-    "scrollTo",
-    script,
-  );
-  run(document, 1280, 800, fakeFetch, location, () => 0, {
-    getItem: (k: string) => store.get(k) ?? null,
-    setItem: (k: string, v: string) => void store.set(k, v),
-    removeItem: (k: string) => void store.delete(k),
-  }, () => {});
-  return {
-    byId,
-    box,
-    bar,
-    home,
-    location,
-    calls,
-    store,
-    answer: (v: unknown) => void (answer = v),
-  };
-}
-
-/**
- * THE BOX GROWS ON THE NEW-SESSION PAGE TOO (Xiaohu, 2026-10-06: "on the new session page the composer
- * height is FIXED - it does not grow when I type several lines").
- *
- * WHY IT WAS FIXED, which is the half that must not come back: the height is written by autoGrow, and
- * autoGrow lived in PAGE_JS, a string this page never loads. Nothing else sets a height, and the sheet only
- * bounds one (max-height:40vh, web_shell_css.ts), so the box kept the height of its rows=1 attribute and
- * longer text scrolled inside it.
- *
- * NOT A PIXEL VALUE A BROWSER WOULD GIVE: what five lines MEASURE is a font metric, and pinning it here would
- * be an assertion about the fake. What is asserted is the whole of autoGrow's arithmetic -- it follows the
- * text, and it stops at 40% of the viewport -- plus the reservation under the page that goes with the bar's
- * real height. MUTANT: take the composer out of PANEL_JS and the first assertion fails.
- */
-Deno.test("new session: the box grows with the text and stops at the sheet own ceiling", () => {
-  const p = runHome();
-  assertEquals(p.box.style.height, "21px", "the box comes up sized to its text, not to rows=1");
-  p.box.scrollHeight = 105;
-  p.box.oninput!();
-  assertEquals(p.box.style.height, "105px", "several lines make it taller");
-  assertEquals(
-    p.home.style.paddingBottom,
-    "86px",
-    "and the page reserves the bar real height, not 96px",
-  );
-  p.box.scrollHeight = 5000;
-  p.box.oninput!();
-  assertEquals(
-    p.box.style.height,
-    "320px",
-    "a pasted essay stops at 40% of the viewport (800 here)",
-  );
-  // AND A SHRINK IS FOLLOWED TOO, or the box keeps the height of text that is no longer in it.
-  p.box.scrollHeight = 42;
-  p.box.oninput!();
-  assertEquals(p.box.style.height, "42px", "and it comes back down");
-});
-
-/**
- * THE PICKER'S DRAFT, AND THE SLOT IT GETS (Xiaohu, 2026-10-06: "if I type something on the new session
- * page and then open an existing session, what I typed is GONE, although the conversation page remembers its
- * unfinished message").
- *
- * The conversation keeps two sessions apart with one slot each. This page has no session at all, so it needs a
- * slot no session can have: "loom.draft.new". An id cannot be "new" -- ids are run stamps, 20261006T044503 and
- * then -2 (registry.ts) -- and that is what makes the name safe rather than merely unused today.
- *
- * Three loads sharing one storage, because leaving the page and coming back IS three documents here: every
- * page is its own URL.
- */
-Deno.test("new session: a draft typed here survives leaving and coming back, in a slot of its own", () => {
-  const store = new Map<string, string>();
-  const first = runHome({ store });
-  first.box.value = "half a first message";
-  first.box.oninput!();
-  assertEquals(
-    store.get("loom.draft.new"),
-    "half a first message",
-    "the picker has a slot of its own",
-  );
-
-  // AWAY TO A SESSION AND BACK: a new document against the same storage, and the text is in the BOX -- not
-  // merely in storage, which is the weaker claim a storage-only assertion would make.
-  const back = runHome({ store });
-  assertEquals(back.box.value, "half a first message", "and it is back in the box");
-
-  // A SESSION'S DRAFT IS NOT THIS PAGE'S. The key is per conversation, so what is half-written in one
-  // is never offered as the first message of a new one.
-  store.set("loom.draft.20260923T101112", "a session own half-written message");
-  assertEquals(runHome({ store }).box.value, "half a first message", "and not a session draft");
-
-  // THE SENT CASE IS WHY THE SLOT IS DROPPED RATHER THAN KEPT (see the test below), and this is the other
-  // half of the same rule: an EMPTY box drops the key instead of storing an empty string.
-  const emptied = runHome({ store });
-  emptied.box.value = "";
-  emptied.box.oninput!();
-  assertEquals(store.has("loom.draft.new"), false, "an emptied box leaves nothing to restore");
-});
-
-/**
- * A MESSAGE THAT STARTED A SESSION IS NOT A DRAFT -- the rule the conversation page's send() already follows,
- * in its own words: "a message already on its way to the agent must not be restored as something still
- * unsent". The picker drops its slot as it moves to the session it just made. Undo that and the words come
- * back on the next visit, offering to send the same first message twice.
- */
-Deno.test("new session: what STARTED a session is not left behind as a draft", async () => {
-  const store = new Map<string, string>();
-  const p = runHome({ store });
-  p.box.value = "fix the flaky test";
-  p.box.oninput!();
-  assertEquals(store.has("loom.draft.new"), true, "typed, so it is kept while it is unsent");
-  const press = () =>
-    p.box.onkeydown!({ key: "Enter", isComposing: false, keyCode: 13, preventDefault() {} });
-  press();
-  // A click handler returns nothing: the test has to let the microtasks behind fetch and .json() run.
-  await new Promise((r) => setTimeout(r, 0));
-  await new Promise((r) => setTimeout(r, 0));
-  assertEquals(
-    p.location.href,
-    "/a/20261006T044503",
-    "the page moves to the session that came back",
-  );
-  assertEquals(
-    store.has("loom.draft.new"),
-    false,
-    "and the words are the session now, not a draft",
-  );
-  assertEquals(runHome({ store }).box.value, "", "so the picker comes back empty");
-
-  // AN ENTER INSIDE A COMPOSITION IS THE IME'S, not a start. That guard is shared now (imeEnter, PANEL_JS),
-  // and this is the page that used to spell it out for itself.
-  const q = runHome({ store });
-  q.box.value = "nihao";
-  q.box.oninput!();
-  q.box.onkeydown!({ key: "Enter", isComposing: true, keyCode: 229, preventDefault() {} });
-  await new Promise((r) => setTimeout(r, 0));
-  assertEquals(
-    q.calls.filter((c) => c.method === "POST").length,
-    0,
-    "an IME own Enter starts nothing",
-  );
-  assertEquals(q.location.href, "", "and navigates nowhere");
-  assertEquals(store.get("loom.draft.new"), "nihao", "the half-composed text stays where it was");
 });
 Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR -- and there is no timer to stop", async () => {
   // The failure any expiring credential brings eventually: the cookie stops being accepted — it expired, a
@@ -1058,20 +846,11 @@ Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR -- an
     const script = await servedScript(page, get);
 
     const { document, byId, make } = fakeDom();
-    // THE NEW-SESSION PAGE'S OWN ELEMENTS, which its script wires at load: the box and the line a refusal
-    // goes in (`homePage`) — no button, because Enter is the send there exactly as it is on a composer. The
-    // panel's are here too, because PANEL_JS runs first.
+    // THE PAGE'S OWN ELEMENTS, taken from the document that was just served rather than listed here: what a
+    // browser hands the script is exactly the ids the document carries, so a page that loses an element it
+    // wires (or gains one) changes this rig by itself.
     for (
-      const id of [
-        "menu",
-        "scrim",
-        "panel",
-        "wsbody",
-        "wslist",
-        "panelmsg",
-        "in",
-        "startmsg",
-      ]
+      const id of [...page.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])
     ) {
       byId.set(id, make("div"));
     }
@@ -1209,60 +988,6 @@ function prop(css: string, selector: string, name: string): string | null {
   }
   return value;
 }
-
-Deno.test("panel: ONE sheet — both pages ship the same CSS, and the panel's own rules hold at any width", () => {
-  // THE TWO PROPERTIES THE BANNER'S TEST WAS REPLACED WITH (decisions 5 and 1): the panel's own sheet has no
-  // phone layout left in it at all, and `/` and `/a/<id>` are styled by the same bytes -- one sheet is what
-  // stops the two pages drifting, and the drift is exactly what the banner was.
-  //
-  // WOULD BREAK: a second sheet reopened on either page (the byte comparison below is what notices); the
-  // panel's own sheet regaining a breakpoint, which would give a phone a layout nothing else knows about;
-  // the banner or the attribute that drove it coming back into the CSS.
-  const phone = cssAt(PANEL_CSS, 390);
-  const desk = cssAt(PANEL_CSS, 1200);
-  assertEquals(prop(phone, "#panel", "position"), "fixed", "the panel is one box at every width");
-  assertEquals(prop(phone, "#panel", "width"), "248px", "and a phone sees that same box");
-  assertEquals(prop(desk, "#panel", "position"), "fixed", "a desktop's column, unchanged");
-  assertEquals(
-    prop(desk, "#panel h2", "display"),
-    null,
-    "the heading is never hidden for a banner",
-  );
-  assertEquals(prop(phone, "#panel h2", "display"), null, "at either width");
-  assert(!/@media/.test(PANEL_CSS), "no breakpoint is left in the panel's own sheet");
-  assert(
-    !/panelbar|data-open/.test(PANEL_CSS),
-    "and no trace of the banner or of the attribute that used to drive it",
-  );
-
-  // BYTE FOR BYTE, one <style> block on both pages: the theme, the panel, the chrome, and each page's own
-  // rules. A second sheet anywhere makes these differ, which is the assertion the drift cannot survive.
-  const styleOf = (html: string) =>
-    html.slice(html.indexOf("<style>") + 7, html.indexOf("</style>"));
-  assert(styleOf(PAGE).length > 1000, "the conversation page has a style block to compare");
-  assertEquals(styleOf(HOME), styleOf(PAGE), "one sheet, served by both pages");
-  // AND THE RULES EACH PAGE ACTUALLY NEEDS ARE IN IT: one only `/` matches, one only the conversation page
-  // matches. Without this, "the same sheet" could be satisfied by a sheet that had dropped one of them.
-  assertStringIncludes(
-    styleOf(HOME),
-    "main { padding:var(--sp-5) var(--sp-4) var(--sp-5) 264px }",
-    "the home page's column (the 264px is the one sp-keep offset)",
-  );
-  assertStringIncludes(styleOf(HOME), ".welcome {", "and its greeting");
-  assertStringIncludes(styleOf(HOME), "#log { padding-left:264px }", "the transcript's column");
-  assertStringIncludes(styleOf(HOME), "#top { position:fixed", "and the one row both pages have");
-  // AND THE SHEET PARSES AS A WHOLE, which is not paranoia: a stray closing brace costs MORE than the rule it
-  // follows. Chrome's error recovery ends the rule list there, so every rule after it silently stops applying
-  // -- measured 2026-09-30 in headless Chrome, where one `}` left behind by the banner's deletion took #log's
-  // 264px column with it (computed padding-left: 0px) and NOTHING in the suite noticed, because no test can
-  // see a stylesheet from here. Two counts are the cheapest thing that can.
-  const sheet = styleOf(HOME).replace(/\/\*[\s\S]*?\*\//g, "");
-  assertEquals(
-    (sheet.match(/\{/g) ?? []).length,
-    (sheet.match(/\}/g) ?? []).length,
-    "the sheet's braces balance: one left over silently kills every rule after it",
-  );
-});
 Deno.test("panel: PANEL_JS alone is a working list — ☰ works the drawer, and the scrim, a row and Esc close it", () => {
   // THE HOME PAGE'S CONTRACT (decisions 7 and 10) AND THE PHONE'S BEHAVIOUR, in one test: `/` loads PANEL_JS
   // and its own picker and NOTHING ELSE, so everything the list needs -- the control, the drawer state, the
@@ -2141,23 +1866,12 @@ async function servedPages(
  * That is the whole point: whatever is on screen when this returns was drawn without a single answer from
  * the server, which is the state a browser is in for the length of one round trip after a navigation.
  */
-function paintWithNoAnswers(script: string) {
+function paintWithNoAnswers(script: string, html: string) {
   const { document, byId, make } = fakeDom();
-  for (
-    const id of [
-      "panel",
-      // The list control the chrome wires at load, and the scrim that closes the phone drawer.
-      "menu",
-      "scrim",
-      "wsbody",
-      "wslist",
-      "panelmsg",
-      // The new-session page's own: the box and the refusal line. They are wired at load, so a rig without
-      // them would run the panel but throw before drawing anything.
-      "in",
-      "startmsg",
-    ]
-  ) {
+  // THE ELEMENTS THE DOCUMENT HAS, read out of the document: since `/` is the session document (2026-10-22)
+  // the page wires two dozen elements at load, and a hand-written list here would be a second copy of the
+  // markup that goes stale silently. A browser hands the script exactly what the document carries.
+  for (const id of [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])) {
     byId.set(id, make("div"));
   }
   const asked: string[] = [];
@@ -2196,7 +1910,7 @@ Deno.test("panel: a served page carries its workspaces and paints them before an
     }
     // AND THE PAGE DRAWS THEM WITH NOTHING ANSWERED. `asked` proves the read still went out: this replaces
     // who does the FIRST paint, not who keeps the panel current.
-    const painted = paintWithNoAnswers(await servedScript(home, get));
+    const painted = paintWithNoAnswers(await servedScript(home, get), home);
     assertEquals(
       painted.list().children.length,
       2,
@@ -2246,7 +1960,7 @@ Deno.test("panel: a session's NAME cannot close the script tag or break the pars
     }
     // MUTANT: replace the escaping in `scriptSafeJson` (loomd/page_boot.ts) with a plain JSON.stringify and this test fails on the
     // served page rather than in a browser — the `</script>` in the label ends the page's only script tag.
-    const painted = paintWithNoAnswers(await servedScript(home, get));
+    const painted = paintWithNoAnswers(await servedScript(home, get), home);
     assertEquals(painted.list().children.length, 2, "both rows drawn from the embedded list");
     assertStringIncludes(
       painted.list().text(),
@@ -2422,7 +2136,7 @@ Deno.test("panel: the list is a pushed column on a desktop and a drawer with a s
   // AND NEITHER PAGE HAS THE OLD CONTROLS: the rail and its mark went on 2026-09-27, the banner on
   // 2026-09-30, and the banner was the last of the three to exist on `/` only. A page that grew one back
   // would be a second way into the same list, which is the whole complaint this unification answers.
-  for (const html of [["/", HOME], ["/a/<id>", PAGE]] as const) {
+  for (const html of [["/", PAGE], ["/a/<id>", PAGE]] as const) {
     for (const id of ["sidetoggle", "sidemark", "panelbar"]) {
       assert(!html[1].includes('id="' + id + '"'), html[0] + " has no " + id + " any more");
     }

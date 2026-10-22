@@ -61,7 +61,15 @@ Deno.test("the inline page scripts: the gate names a name the page does not have
 Deno.test("the inline page scripts: a library the page loads first is a reference, and its absence is a fault", async () => {
   const report = await checkPageScripts();
   const cross = report.cross.filter((c) => c.name === "katex");
-  assertEquals(cross.length, 1, "\n" + formatReport(report));
+  // TWO PAGES SINCE 2026-10-22, and that is the whole of step 3: `/` is the session document served with no
+  // session in it, so the library ahead of its script is ahead of the picker's too. Before that, `/` was a
+  // page of its own that loaded no library — which is one of the differences that made a pasted picture land
+  // nowhere on it.
+  assertEquals(
+    cross.map((c) => c.page).sort(),
+    ["/", "/a/<id>"],
+    "\n" + formatReport(report),
+  );
   assertEquals(cross[0].page, "/a/<id>", "katex is the session page's dependency");
   assert(
     cross[0].declaredBy.includes("katex.min.js") && cross[0].declaredBy.includes("its own script"),
@@ -78,8 +86,9 @@ Deno.test("the inline page scripts: a library the page loads first is a referenc
     "the fault belongs to the page that loads the string using it: " + named[0].where,
   );
   assertEquals(
-    gone.cross.filter((c) => c.name === "katex").length,
-    0,
-    "and it is no longer a reference",
+    gone.cross.filter((c) => c.name === "katex").map((c) => c.page),
+    ["/"],
+    "and it is no longer a reference where it was taken away -- while the OTHER page that loads it, `/`, " +
+      "still is: the fault belongs to the page that lost the file",
   );
 });

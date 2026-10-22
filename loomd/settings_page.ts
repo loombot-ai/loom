@@ -20,7 +20,7 @@ import { menuMark } from "../shared/brand_icon.ts";
 import { documentShell } from "../shared/document_shell.ts";
 import { MODEL_SECTION } from "../shared/settings_view.ts";
 
-/** One head, one body - the same head `home_page.ts` writes, so a viewport tag cannot exist on one page
+/** One head, one body - the same head `web_page_html.ts` writes, so a viewport tag cannot exist on one page
  *  and not another. */
 const shell = (title: string, body: string) => documentShell({ title, css: SHELL_CSS, body });
 
@@ -121,8 +121,8 @@ ${MODEL_SECTION}
      either page, so document order is what paints the scrim over the content and the panel over the scrim.
      THE MODEL'S DOOR IS DRAWN HERE, GREYED (Xiaohu, 2026-10-11: "同理，设置页面也可以保留按钮，只是变灰就好"). It
      used to be left out, because a link to the page you are already on appears to do nothing -- but
-     omitting it cost the sidebar the one row that says WHERE you are, which is the same complaint the home
-     page fixed the same way. The new-session link stays the real one: a session starts on the home page. -->
+     omitting it cost the sidebar the one row that says WHERE you are. The new-session link stays the real one:
+     a session starts at /. -->
 <div id="scrim"></div>
 ${panelHtml('<a class="open" href="/">new session\u2026</a>', "here")}
 <!-- THE SCRIPT ELEMENT IS A SEAM NOW AND NOT A PLACE FOR CODE (2026-10-15). This page's script is a

@@ -73,3 +73,26 @@ no-picture control, and the page after a three-press retry.
   again", one row `20261022T202440`; pressed AGAIN — still that one row; the file removed and pressed a third
   time — the same row, and the words go through the ordinary send. Three presses, ONE session (the deployed
   client made two, with the words delivered twice).
+
+## After unification — `/` is the session document, measured in a real browser (2026-10-22, step 3)
+
+    deno run -A test/browser-test/picker_local.ts \
+      --checkout /Users/xxie/Workspace/loom-wt-first-message \
+      --rig /tmp/rig-picker --evidence /tmp/rig-picker/evidence
+
+`unified-report.json` is that run; `unified-01-picker-pasted.png` is `/` with the chip in it, and
+`unified-02-session-sent.png` is the session that press made.
+
+- `/` loads `session.5a44007e76592279.js` **and the katex file ahead of it** — the same three files `/a/<id>`
+  loads, because it is the same document. `home.84a255fca58d8b72.js` is gone with the page it built.
+- **IT HAS `#chips`: true.** The paste says `pasted local-first-message.png (10842 bytes)`, the page holds one
+  chip drawn from `blob:http://127.0.0.1:…/01f4d62f-…` at its natural 420×300, and **not one request names
+  `/upload`** — the same reading the session page has always given, on the page that used to drop the picture.
+  The report's `before.reqs` for `/` are two `GET /apis/sessions` and nothing else: the picker no longer asks
+  `/a/new/apps` either, which was a 404 on every load.
+- The press: one session (`20261022T210537`), one turn.
+- `/a/20261022T210537` loads the SAME script and the same paste asks `POST /a/<id>/upload → 200`.
+
+So the two clients' pickers are one page now, and the difference this README opened with — a picker that
+cannot attach — no longer exists on either of them. The edge's half still has its own work to do (the tunnel,
+the device mount), which is what the `after-report.json` above measures.

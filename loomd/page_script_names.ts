@@ -52,7 +52,6 @@
 NaN;
 
 import { PAGE } from "../shared/web_page_html.ts";
-import { homePage } from "./home_page.ts";
 import { settingsPage } from "./settings_page.ts";
 import { pairingRoute } from "./auth.ts";
 // THE FILES A PAGE LOADS BEFORE ITS OWN SCRIPT, from the runtime module that writes them into the
@@ -330,7 +329,9 @@ function deviceParts(at: string, body: string, from: string): ScriptChunk[] {
 }
 
 /**
- * Every page loomd serves, built by the code that serves it.
+ * Every page loomd serves, built by the code that serves it. `/` is not a third one: it is the SESSION
+ * document with no session in it (2026-10-22, card t20261022-043219-09eb), so the page this gate walks for
+ * `/a/<id>` is the page it walks for `/`.
  *
  * The list of PAGES is written here, and it has to be: nothing enumerates the route table for a reader.
  * What is NOT written here is what a page's script is MADE OF -- that comes from each page's entry point,
@@ -346,10 +347,13 @@ export async function pages(): Promise<Page[]> {
       from: "shared/web_page_html.ts own script",
     },
     {
+      // `/` IS THE SESSION DOCUMENT (2026-10-22, card t20261022-043219-09eb): the same bytes, the same
+      // script, and no session in it. The entry stays because the ADDRESS stays -- a browser asks for `/`,
+      // and a gate that stopped walking it would stop seeing a fault on the one screen everybody starts at.
       at: "/",
-      kind: "home" as PageKind,
-      html: homePage("/tmp/loom-page-script-gate"),
-      from: "loomd/home_page.ts own script",
+      kind: "session" as PageKind,
+      html: PAGE,
+      from: "shared/web_page_html.ts own script, served at / with no session",
     },
     {
       at: "/settings",

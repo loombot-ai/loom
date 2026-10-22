@@ -104,12 +104,14 @@ Deno.test("loomd/web.ts: the files that take ONLY TYPES from the barrel do not g
   // THE SCAN ITSELF FIRST: a list nobody can compute is a list that passes for the wrong reason, and the
   // files that import the barrel by value are what makes the empty set below meaningful rather than
   // empty-handed. THE FLOOR IS A LIE DETECTOR, NOT A COUNT OF THE REPO - so it moves when a legitimate
-  // importer is DELETED, and only then: it was 10 while the repo had 13, and it is 9 since the phone-page
-  // layer was deleted (e253e28, 2026-10-19) took a test that imported the barrel by value with it.
+  // importer is DELETED, and only then: it was 10 while the repo had 13, 9 since the phone-page layer was
+  // deleted (e253e28, 2026-10-19) took a test with it, and 8 since `loomd/home_page.ts` was deleted
+  // (2026-10-22, card t20261022-043219-09eb) - that page was the last importer of `panelHtml` and
+  // `SHELL_CSS` beside the settings page, and `/` is the session document now.
   // A count that is lower than this floor for any OTHER reason is the scan going quiet, which is what
   // the message says.
   assert(
-    byValue.length >= 9,
+    byValue.length >= 8,
     "only " + byValue.length + " files import " + WEB +
       " by value: the scan is broken, not the repo",
   );

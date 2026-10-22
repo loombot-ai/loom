@@ -30,7 +30,6 @@
 import * as esbuild from "esbuild";
 import { dirname, resolve } from "@std/path";
 import { PAGE } from "../shared/web_page_html.ts";
-import { homePage } from "../loomd/home_page.ts";
 import { settingsPage } from "../loomd/settings_page.ts";
 import {
   type Asset,
@@ -38,7 +37,6 @@ import {
   type PageAssets,
   type PageKind,
   type Skeleton,
-  WORKDIR_SLOT,
 } from "../loomd/page_assets.ts";
 // THE ONE LIBRARY A PAGE LOADS BESIDE ITS OWN SCRIPT, built into the artifact as a file of its own: it is
 // read here (this module is the only build-time half) and served by `loomd/page_assets.ts`, which says
@@ -53,9 +51,9 @@ import { DEVICE_SIG_PREFIX } from "../loomd/device_auth.ts";
 /** Where the artifact is written, relative to the repo root. */
 export const ARTIFACT_PATH = new URL("../loomd/page_assets.json", import.meta.url);
 
-/** A page as authored, by the kind the server asks for. The home page's directory is a request value. */
+/** A page as authored, by the kind the server asks for. */
 function documents(): Record<PageKind, string> {
-  return { session: PAGE, home: homePage(WORKDIR_SLOT), settings: settingsPage() };
+  return { session: PAGE, settings: settingsPage() };
 }
 
 /** A document cut at its one style and its one script; the pieces are what lies between. */

@@ -42,9 +42,9 @@ what remains is the barrel, the build's own list, the artifact and the gate.
   point reaches and reports a name no module declares. A page can also load a module another page does not
   - that is the second thing it checks.
 - **What is STILL a template literal, and what that costs**: `PAGE` in `shared/web_page_html.ts` is
-  `String.raw` (a backslash reaches the browser verbatim); `loomd/home_page.ts`'s own shell is a PLAIN
-  literal, so one escape level is eaten there; `loomd/settings_page.ts` and `serve.ts`'s `USAGE` are
-  literals too. A backtick or a `${` inside any of them - **in a comment as much as in code** - ends the
+  `String.raw` (a backslash reaches the browser verbatim) and it is the page at `/`, at `/a/<id>` and at the
+  relay client's `/client/` — one document since 2026-10-22, when `loomd/home_page.ts` was deleted;
+  `loomd/settings_page.ts` and `serve.ts`'s `USAGE` are literals too. A backtick or a `${` inside any of them - **in a comment as much as in code** - ends the
   string. And `deno check loomd/main.ts` does NOT see them: `page_assets.ts` ships the built bytes, so the
   sources are outside the daemon's module graph. `deno fmt <file>` fails loudly, a test does too; the type
   checker does not. A check OVER one of these reads the served string and never a rendered grep line - the

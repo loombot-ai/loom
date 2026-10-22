@@ -21,7 +21,7 @@
  * and the routes, and the socket is a real WebSocket carrying that mark as a header - the same shape the door
  * stamps onto a request that comes down the link (`relay/door.ts` `TunnelStamp`).
  */
-import { assertEquals, assertStringIncludes } from "@std/assert";
+import { assertEquals, assertNotEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { VIA_RELAY_HEADER } from "../loomd/auth.ts";
 import { Registry } from "../loomd/registry.ts";
@@ -34,7 +34,7 @@ import {
 } from "../loomd/routes.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { CLIENT_SOCKET_PATH } from "../relay/protocol.ts";
-import { AUTH } from "./authed.ts";
+import { AUTH, sessionCookie } from "./authed.ts";
 
 /** This process's own value, as `serve.ts` mints one: it is called a mark and it is a secret. */
 const MARK = "boot-secret";
@@ -50,7 +50,7 @@ const RELAYED: Record<string, string> = { [VIA_RELAY_HEADER]: MARK };
  * the strip's nudge is one of the two this file is about (2026-10-19, card t20261019-213042-a6d0).
  */
 async function withLoomd(
-  what: (base: string, reg: Registry) => Promise<void>,
+  what: (base: string, reg: Registry, home: string) => Promise<void>,
 ): Promise<void> {
   const root = await Deno.makeTempDir({ prefix: "client_socket_" });
   const home = join(root, "home");
@@ -82,7 +82,7 @@ async function withLoomd(
   });
   const base = "127.0.0.1:" + (server.addr as Deno.NetAddr).port;
   try {
-    await what(base, reg);
+    await what(base, reg, home);
   } finally {
     await server.shutdown();
     await reg.closeAll();
@@ -146,6 +146,45 @@ function nextPageEvent(socket: WebSocket, ms = 5000): Promise<unknown> {
     socket.addEventListener("message", on);
   });
 }
+
+Deno.test("client socket: the PICKER's socket is /ws — this machine's own page, and the cookie is the key", async () => {
+  // `/` IS THE SESSION DOCUMENT NOW (2026-10-22, card t20261022-043219-09eb), so the page served at `/`
+  // opens `contentBase() + "/ws"` — nothing in front of it. Before that route existed the picker retried a
+  // socket that could never answer, for ever, on the one screen everybody starts from.
+  //
+  // AND IT IS NOT `CLIENT_WS` WITH ANOTHER SPELLING. That one is admitted by the RELAY's mark and lives ABOVE
+  // the cookie guard, because a phone holds no cookie; this one is the machine's own page and sits BELOW it.
+  // Both of those are asserted here, because the difference is what keeps the session list off a stranger's
+  // screen: a `/ws` above the guard would have described every session to any relayed request naming the path.
+  await withLoomd(async (base, _reg, home) => {
+    const cookie = await sessionCookie(home);
+    // A PLAIN GET OF A SOCKET'S PATH IS NOT A WAY TO ASK WHETHER THE SOCKET IS HERE: 426, everywhere.
+    const plain = await fetch("http://" + base + "/ws", { headers: { cookie } });
+    assertEquals(plain.status, 426);
+    await plain.body?.cancel();
+    // NO COOKIE, NO SOCKET — and not the same answer, because it is the guard that refuses it.
+    const anon = await fetch("http://" + base + "/ws", { headers: { upgrade: "websocket" } });
+    assertNotEquals(anon.status, 426, "the guard answers this path, not the socket branch");
+    await anon.body?.cancel();
+    // AND WITH THE COOKIE IT OPENS, and it is a CLIENT socket: a change to the machine's sessions is pushed
+    // to it as the bare word, exactly as it is to the relay client's.
+    const socket = new WebSocket("ws://" + base + "/ws", { headers: { cookie } });
+    await new Promise<void>((resolve, reject) => {
+      socket.onopen = () => resolve();
+      socket.onerror = () => reject(new Error("the picker's handshake was refused"));
+      setTimeout(() => reject(new Error("the picker's socket never opened")), 5000);
+    });
+    const waited = nextEvent(socket);
+    const made = await fetch("http://" + base + "/apis/sessions", {
+      method: "POST",
+      headers: { ...RELAYED, "content-type": "application/json" },
+      body: JSON.stringify({ text: "a session the machine's own page started" }),
+    });
+    assertEquals(made.status, 200, await made.clone().text());
+    assertEquals(await waited, { event: CLIENT_EVENT_SESSIONS });
+    socket.close();
+  });
+});
 
 /** Whether anything arrives at all over the next `ms`. */
 function saidSomething(socket: WebSocket, ms = 700): Promise<boolean> {

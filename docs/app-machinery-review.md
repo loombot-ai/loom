@@ -183,7 +183,7 @@ estimate whose parts do not sum to it. COUNTED, before and after this pass, per 
     client/conversation.js     18 ->  6      loomd/routes.ts             16 -> 10
     client/panel.js            27 ->  3      loomd/AGENT.md               5 ->  3
     client/pages/home.js        2 ->  1      loomd/page_boot.ts           3 ->  0
-    client/AGENT.md             2 ->  0      loomd/home_page.ts           1 ->  0
+    client/AGENT.md             2 ->  0      loomd/home_page.ts           1 ->  0   (both deleted 2026-10-22)
     client/README.md            1 ->  0      loomd/settings_page.ts       2 ->  0
     client/boot.js              1 ->  0      loomd/registry.ts            3 ->  0
     client/device.js            3 ->  0      loomd/registered.ts          2 ->  0
@@ -193,8 +193,8 @@ estimate whose parts do not sum to it. COUNTED, before and after this pass, per 
     tests/loomd_panel_test.ts        36 ->  3
 
 **WHAT IS LEFT, LINE BY LINE, IS THE HISTORY OR A DIFFERENT MECHANISM.** `client/`: the two long notes
-("THE 3-SECOND POLL IS GONE FROM THIS PAGE" and the home page's twin) with the cost measurements they
-carry - which is the whole point of this row, the notes stay - plus `panel.js`'s setter doc saying that no
+("THE 3-SECOND POLL IS GONE FROM THIS PAGE" and the picker's twin it used to share with the deleted
+`client/pages/home.js`) with the cost measurements they carry - which is the whole point of this row, the notes stay - plus `panel.js`'s setter doc saying that no
 page here starts a timer any more, and the 2026-10-06 note that says WHEN the poll was what met the 401.
 `loomd/`: `routes.ts` and `AGENT.md` still name the 250 ms push-loop timer and loomd's own log line about
 the polling secret, `routes.ts:890` and `:930` say what the apps nudge replaced, and the device-token flow

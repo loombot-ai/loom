@@ -3,10 +3,12 @@
  * A FIRST MESSAGE WITH A PICTURE, ON THE EDGE'S NEW-SESSION PAGE (card t20261022-043219-09eb).
  *
  * THE PAGE THIS MEASURES IS THE RELAY CLIENT AT `/client/` — `HERE === "new"` in `client/conversation.js`,
- * because the page's path is neither `/a/<id>` nor `/s/<id>`. There is NO LOCAL EQUIVALENT: on the machine the
- * picker is `/` and it is served `client/pages/home.js`, which has no chips at all (`loomd/home_page.ts`). So
- * the fault this file exists for can only be produced through the edge, which is why the rig has to pair, bind
- * and Connect first (`rig.ts` steps 1-6) and why this file starts AFTER them.
+ * because the page's path is neither `/a/<id>` nor `/s/<id>`. When this file was written there was NO LOCAL
+ * EQUIVALENT: the machine's picker was `/` served by `client/pages/home.js`, which had no chips at all, so the
+ * fault could only be produced through the edge — which is why the rig pairs, binds and Connect first
+ * (`rig.ts` steps 1-6) and why this file starts AFTER them. Since 2026-10-22 `/` IS this same document with no
+ * session in it (`picker_local.ts` measures that side), so what is left here is the EDGE's half: the tunnel,
+ * the device mount and the relay's own admission.
  *
  * THE QUESTION, TURN BY TURN: a person lands on the picker, pastes a screenshot, types words and presses
  * Enter. An upload needs a session id and a session id does not exist until `POST /apis/sessions` answers — and

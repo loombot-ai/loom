@@ -9,7 +9,7 @@ import { settingsPage } from "../loomd/settings_page.ts";
 import { SHELL_CSS } from "../shared/web_shell_css.ts";
 import { PANEL_CSS } from "../shared/web_panel_css.ts";
 import { THEME_CSS, THEME_VARS } from "../shared/theme.ts";
-import { HOME_SRC, PAGE_SCRIPT, SESSION_JS, SESSION_SRC, withoutImports } from "./page_script.ts";
+import { PAGE_SCRIPT, SESSION_JS, SESSION_SRC, withoutImports } from "./page_script.ts";
 // WHICH RULES CAN REACH AN ELEMENT OF THIS PAGE, which is what the two sheet assertions below are about:
 // SHELL_CSS interpolates THEME_CSS, so the theme's APP-MENU rules sit in this page's own bytes while this
 // page renders no such menu. See the note on `canReach` in tests/css_rules.ts.
@@ -1659,7 +1659,7 @@ Deno.test("web css: the type scale is three named sizes, and the status row abov
  */
 Deno.test("web css: every space in the page sheets is a step of the scale, or says why it is not", () => {
   // THE SCALE ITSELF: five steps, in the sheet EVERY page interpolates, which is what makes it one rhythm -
-  // settings_page.ts and home_page.ts both carry this string rather than a sheet of their own.
+  // settings_page.ts and web_page_html.ts both carry this string rather than a sheet of their own.
   for (const v of ["--sp-1:4px", "--sp-2:8px", "--sp-3:12px", "--sp-4:16px", "--sp-5:24px"]) {
     assertStringIncludes(SHELL_CSS, v);
   }
@@ -1950,14 +1950,6 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
       about: ["#menubadge[hidden]"],
       js: SESSION_SRC,
       code: "mark.hidden = !said.length",
-    },
-    {
-      id: "startmsg",
-      via: null,
-      by: ["#startmsg[hidden]"],
-      about: ["#startmsg[hidden]"],
-      js: HOME_SRC,
-      code: "m.hidden = !text",
     },
     {
       id: "provform",

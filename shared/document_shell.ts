@@ -1,5 +1,5 @@
 /**
- * ONE HEAD, FOUR PAGES. `home_page.ts`, `settings_page.ts`, `web_page_html.ts` and `auth.ts` each build
+ * ONE HEAD, THREE PAGES. `settings_page.ts`, `web_page_html.ts` and `auth.ts` each build
  * a whole document, and until now each built its own head: three of them as byte-identical copies and
  * the fourth (`auth.ts`) as a near copy that had drifted twice - no `lang`, no `interactive-widget`.
  *

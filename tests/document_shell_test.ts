@@ -1,6 +1,6 @@
 /**
- * THE HEAD EXISTS ONCE. `loomd` serves four kinds of page - the welcome/home page, the settings page, the
- * session page (`shared/web_page_html.ts` PAGE) and the door's pairing page (`auth.ts`) - and until 2026-10-16
+ * THE HEAD EXISTS ONCE. `loomd` serves three pages - the session page (`shared/web_page_html.ts` PAGE, which
+ * is also `/` and a client's picker), the settings page and the door's pairing page (`auth.ts`) - and until 2026-10-16
  * three of them built the head as a byte-identical copy and the fourth (`auth.ts`) had drifted: no `lang`,
  * and no `interactive-widget=resizes-content`, so the pairing page was the one page whose input bar the
  * phone keyboard could push off the screen.
@@ -13,7 +13,7 @@
  */
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { documentShell, head } from "../shared/document_shell.ts";
-import { homePage } from "../loomd/home_page.ts";
+import { PAGE } from "../shared/web_page_html.ts";
 
 const HEAD_OF = (t: string) => head(t);
 
@@ -41,18 +41,19 @@ Deno.test("document_shell: the head is one string, and it carries the language a
 });
 
 Deno.test("document_shell: a REAL page carries that head, not a copy of it", () => {
-  // THE POINT OF THE WHOLE FILE: `homePage` builds a whole document, and its head must BE `head()`'s
-  // output - not a string that looks like it. The title is the only thing that may differ.
-  const page = homePage("/tmp/somewhere");
+  // THE POINT OF THE WHOLE FILE: a page builds a whole document, and its head must BE `head()`'s output -
+  // not a string that looks like it. The title is the only thing that may differ. (`/` used to be the page
+  // this test read; since 2026-10-22 it is the SAME document as a session, so the session's is the real one.)
+  const page = PAGE;
   assert(
     page.startsWith('<!doctype html>\n<html lang="en"><head>'),
-    "the real home page does not open with the shared head: " + page.slice(0, 80),
+    "the real page does not open with the shared head: " + page.slice(0, 80),
   );
   assert(
     page.includes(
       '<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">',
     ),
-    "the real home page lost the viewport tag",
+    "the real page lost the viewport tag",
   );
   assertEquals((page.match(/<meta charset=/g) ?? []).length, 1, "exactly one head on a real page");
   assertEquals((page.match(/rel="icon"/g) ?? []).length, 1, "exactly one rel=icon on a real page");

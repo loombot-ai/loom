@@ -164,10 +164,12 @@ that exists only at the edge, and the page the machine serves in its place:
   two paths asked directly with the browser's cookie. It then presses again (the words go a SECOND time,
   because `HERE` is still `"new"`) and finishes with the control that must not change: a first message with
   no picture, from an empty composer.
-- **`picker_local.ts`** (standalone) — the same paste on the MACHINE's picker (`/`, `client/pages/home.js`)
-  and then on the same machine's session page (`/a/<id>`, `client/pages/session.js`). Own port, own workdir,
-  own HOME, a pairing code off a pty, a canned model; nothing of production's is touched. It exists because
-  the two clients are two pages here and one page at the edge, and only a browser can show that.
+- **`picker_local.ts`** (standalone) — the same paste on the MACHINE's picker (`/`) and then on that machine's
+  session page (`/a/<id>`). Own port, own workdir, own HOME, a pairing code off a pty, a canned model; nothing
+  of production's is touched. **IT MEASURED A DIFFERENCE UNTIL 2026-10-22** — `/` was `loomd/home_page.ts` with
+  no `#chips` and no paste handler, and this harness is where that was found — and the two addresses are one
+  document now, so the two halves of its report are the same readings of one page (the second is kept because
+  "the same paste on a session page" is what makes the first a reading rather than a gap).
 - **`cdp.ts` exposes `on`**, the CDP event stream, which `cdp_events.ts` had grown a second launcher for.
   Nothing uses it yet; it is what a rig needs to ANSWER the browser (`Fetch.requestPaused`) rather than ask it.
 - **THE PAGE'S REQUESTS DO NOT ALL RIDE `fetch`.** On the machine `client/platform.js`'s `send` IS `fetch`, so

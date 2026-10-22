@@ -11,7 +11,6 @@ import {
 import { ASSET_PREFIX, assetResponse, type PageAssets, servedPage } from "../loomd/page_assets.ts";
 import { PAGE } from "../shared/web_page_html.ts";
 import { KATEX_JS, KATEX_PATH } from "../loomd/web_katex_js.ts";
-import { homePage } from "../loomd/home_page.ts";
 import { settingsPage } from "../loomd/settings_page.ts";
 import { Registry } from "../loomd/registry.ts";
 import { serveRegistry } from "../loomd/serve.ts";
@@ -19,7 +18,9 @@ import { AUTH, sessionCookie } from "./authed.ts";
 import { servedScript } from "./page_script.ts";
 
 const committed = JSON.parse(await Deno.readTextFile(ARTIFACT_PATH)) as PageAssets;
-const PAGES = [["session", PAGE], ["home", homePage("/w")], ["settings", settingsPage()]] as const;
+// ONE SKETCH FOR `/` AND `/a/<id>` (2026-10-22): the picker is the session document with no session in it,
+// so the two rows here are the two DOCUMENTS, not the three pages they serve.
+const PAGES = [["session", PAGE], ["settings", settingsPage()]] as const;
 
 Deno.test("page assets: the committed artifact is the bytes the sources make, or this test fails", async () => {
   const rebuilt = renderJson(await renderAssets());
@@ -57,7 +58,7 @@ Deno.test("page assets: every file's URL carries the hash of its own bytes", asy
   await res?.body?.cancel();
   assertEquals(assetResponse(ASSET_PREFIX + "settings.0000000000000000.js"), null);
   assertEquals(
-    assetResponse(ASSET_PREFIX + "shell." + committed.scripts.home.dev.hash + ".css"),
+    assetResponse(ASSET_PREFIX + "shell." + committed.scripts.settings.dev.hash + ".css"),
     null,
   );
 });
@@ -109,13 +110,7 @@ Deno.test("page assets: the build keeps what the page calls by name, drops the b
 
 Deno.test("page assets: a direct request links the files and the document stays small and uncached-as-immutable", () => {
   for (const [kind] of PAGES) {
-    const html = servedPage({
-      kind,
-      workdir: kind === "home" ? "/w" : undefined,
-      rows: [],
-      provider: null,
-      closeable: false,
-    });
+    const html = servedPage({ kind, rows: [], provider: null, closeable: false });
     const file = committed.scripts[kind].release;
     assertStringIncludes(html, 'href="' + ASSET_PREFIX + "shell." + committed.css.hash + '.css"');
     assertStringIncludes(html, 'src="' + ASSET_PREFIX + kind + "." + file.hash + '.js"');
@@ -171,13 +166,7 @@ Deno.test("page assets: every document ends with exactly ONE </body></html>, and
     );
     assertEquals(countOf(markup, "</body>"), 1, kind + ": the authored document closes twice");
     assertEquals(countOf(markup, "</html>"), 1, kind + ": the authored document closes twice");
-    const served = servedPage({
-      kind,
-      workdir: kind === "home" ? "/w" : undefined,
-      rows: [],
-      provider: null,
-      closeable: false,
-    });
+    const served = servedPage({ kind, rows: [], provider: null, closeable: false });
     assertEquals(countOf(served, "</body>"), 1, kind + ": </body> is written more than once");
     assertEquals(countOf(served, "</html>"), 1, kind + ": </html> is written more than once");
     assert(
@@ -253,13 +242,16 @@ Deno.test("page assets: served over HTTP - the files are immutable, the document
       assertEquals(doc.headers.get("cache-control"), "no-store");
       const html = await doc.text();
       const files = [...html.matchAll(/(?:href|src)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
-      // A SHEET, A SCRIPT, AND -- for the conversation page only -- the library ahead of it (`BEFORE` in
-      // loomd/page_assets.ts). Every one of them is a hashed, immutable file, and the files are the same
-      // three whether the request came through the relay or straight to this daemon.
+      // A SHEET, A SCRIPT, AND THE LIBRARY AHEAD OF IT (`BEFORE` in loomd/page_assets.ts) -- and since
+      // 2026-10-22 that is true of ALL THREE ADDRESSES, because `/` is the session document with no session
+      // in it. It used to be two files on `/` and three on a conversation. Every one of them is a hashed,
+      // immutable file, and the files are the same whether the request came through the relay or straight to
+      // this daemon. A page that stops loading the library (or starts) changes this number, which is what it
+      // is for.
       assertEquals(
         files.length,
-        path === "/a/anything" ? 3 : 2,
-        path + " names a sheet and its scripts",
+        path === "/settings" ? 2 : 3,
+        path + " names a sheet, its scripts and the library",
       );
       for (const f of files) {
         const res = await get(f);
@@ -288,15 +280,14 @@ Deno.test("page assets: served over HTTP - the files are immutable, the document
 });
 
 function files0(a: PageAssets): string {
-  return ASSET_PREFIX + "home." + a.scripts.home.release.hash + ".js";
+  return ASSET_PREFIX + "session." + a.scripts.session.release.hash + ".js";
 }
 
-Deno.test("page assets: the daemon's markup has every element the authored page has, and the home page's directory", () => {
+Deno.test("page assets: the daemon's markup has every element the authored page has, and no unfilled slot", () => {
   const ids = (html: string) => [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]).sort();
   for (const [kind, doc] of PAGES) {
     const served = servedPage({
       kind,
-      workdir: kind === "home" ? "/w" : undefined,
       rows: [],
       provider: null,
       closeable: false,
@@ -311,7 +302,6 @@ Deno.test("page assets: the daemon's markup has every element the authored page 
     const rest = (html: string) => ids(html).filter((id) => id !== "acctline");
     assertEquals(rest(served), rest(authored.head + authored.between + authored.tail));
     assert(served.includes('id="acctline"'), "the account line is in what the daemon serves");
-    assertEquals(served.includes("/w</code>"), kind === "home");
     assert(!served.includes("\u0000"), "the slot is filled");
   }
 });
