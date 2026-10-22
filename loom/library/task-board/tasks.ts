@@ -15,6 +15,24 @@
 // behind in the folder the record just left. There is NO shared index file: one file per task is
 // the whole point, and an index is the thing that would corrupt.
 //
+// A `release` VERB, ADDITIVE, because a claim that cannot be given up has no exit: `claim` refuses
+// a second claimer and `update` never took an owner, so an agent that failed to start, died or was
+// stopped left a card saying it was being worked on for ever — and the workaround (move it to
+// another state and back) reorders the notes (t20261022-050953-eb3b). release(id, { owner })
+// renames the record back into open/, clears owner and worktree, and keeps the notes in order; only
+// the name the record HOLDS may do it. `claim`'s signature is unchanged, on purpose: three agents
+// were claiming live when this landed.
+//
+// THE OWNER OF A CLAIM IS THE WORKER'S NAME, AND THAT IS A BRIEF RATHER THAN CODE. A `claim` call
+// cannot tell whether its caller is a sub-agent or the orchestrator, so nothing here infers it:
+// whoever hands work to a worker claims UNDER THE WORKER'S NAME, and claims only once that worker
+// exists so a failed start leaves no claim behind; the orchestrator claims in its own name only for
+// work it does itself. Four cards read `owner: loom` while four sub-agents were doing the work, and
+// a LATER run called loom read `loom` as itself — which is the failure this paragraph prevents, by
+// being a paragraph. The convention is also in this entry's SKILL.md, where an agent starting work
+// reads it, and in `claim`'s own help text, where the caller is.
+
+//
 // A VERB REFUSES A FIELD IT DOES NOT KNOW, by name, listing the ones it does take: update(id,
 // {notes: "..."}) — the field is `note` — was accepted, rewrote the record with a fresh `updated` and
 // put the paragraph nowhere, which is the one failure a caller cannot see. The list is the verb's own
@@ -28,7 +46,7 @@
 // (t20261009-203105-2327). A shape that cannot be what the caller meant is refused at the edge, by
 // name — as every field above already is.
 //
-// THE MIRROR OF THAT, AND THE WORSE HALF — it is not even empty: the five verbs take an OPTIONS BAG and
+// THE MIRROR OF THAT, AND THE WORSE HALF — it is not even empty: the six verbs take an OPTIONS BAG and
 // nothing positional, so `list(dir)`, the way anyone would spell `list({ dir })`, had its argument
 // IGNORED and read DEFAULT_DIR: the caller was answered about a DIFFERENT board, with no error. The same
 // seam one shape over was merely loud — `create(dir)` came back as "create does not take 0, 1, 2, ...",
@@ -96,7 +114,8 @@ function sleep(ms: number): Promise<void> {
 
 // Every refusal carries a machine-readable code, so a caller can tell "already claimed" from
 // "not found" instead of reading prose: ALREADY_CLAIMED, NOT_FOUND, EXISTS, CORRUPT,
-// BUSY, INVALID, and FMT — fmt could not be run, or refused the record, and nothing was written.
+// BUSY, INVALID, NOT_CLAIMED, NOT_OWNER, and FMT — fmt could not be run, or it refused the record and
+// nothing was written.
 function err(code: string, message: string, id?: string): Error {
   const e = new Error(message) as Error & { code: string; taskId?: string };
   e.code = code;
@@ -811,7 +830,7 @@ export function readBoard(dir: string): any[] {
  * The board DIRECTORY a bare-string reader was handed — the edge where a wrong SHAPE is refused rather
  * than swallowed.
  *
- * `readBoard` takes a PATH and the five verbs take a BAG, so the two are one mistake apart and the
+ * `readBoard` takes a PATH and the six verbs take a BAG, so the two are one mistake apart and the
  * mistake is INVISIBLE: `String({ dir })` is `"[object Object]"`, which names a directory the filesystem
  * is happy to be asked about — every state folder under it answers NotFound — and the caller is told the
  * board is empty. Measured 2026-10-09 on this repo's board: 142 records for `readBoard(dir)`, 0 for
@@ -837,8 +856,12 @@ function boardDir(dir: any): string {
 }
 
 // ---------------------------------------------------------------------------------------------------
-// THE FIVE VERBS. There is no sixth: create, list, show, claim, update. Anything else a caller wants
-// is a shell command over the same folder, which is what one file per task buys.
+// THE SIX VERBS: create, list, show, claim, release, update. Anything else a caller wants is a
+// shell command over the same folder, which is what one file per task buys. `release` is the one
+// exception to "no sixth": a claim with no exit tells the board a lie it cannot correct itself
+// (t20261022-050953-eb3b), and it was added additively so the agents claiming live were not
+// disturbed.
+
 // ---------------------------------------------------------------------------------------------------
 
 /**
@@ -1083,7 +1106,7 @@ async function acquire(dir: string, id: string, holder: string): Promise<string>
   }
 }
 
-async function release(lock: string): Promise<void> {
+async function releaseLock(lock: string): Promise<void> {
   try {
     await Deno.remove(lock);
   } catch {
@@ -1199,8 +1222,16 @@ export async function show(id: string, opts?: any): Promise<any> {
 /**
  * `claim` — take an open task, and be the ONLY one who can. Under the lock the record is renamed
  * into `claimed/` with owner and worktree set; a second claimer meets the state the folder now
- * says and is refused with ALREADY_CLAIMED. The lock is released in a `finally`, so a refusal never
+ * says and is refused with ALREADY_CLAIMED — naming the owner and since when, so a person can decide
+ * whether to wait or to `release` it. The lock is released in a `finally`, so a refusal never
  * wedges the board.
+ *
+ * THE OWNER IS THE WORKER WHO DOES THE WORK. A brief that starts a sub-agent claims under the
+ * WORKER's name, and claims only once that worker exists, so `list` answers "who is doing this"
+ * rather than "who dispatched it" and a failed start leaves no claim behind. The orchestrator
+ * claims in its own name only for work it does itself. Nothing here infers that from the call — a
+ * `claim` cannot see its caller — which is why it is written down instead. A claim taken and then
+ * not wanted is given back with `release(id, { owner })`, and the notes survive it.
  * THE ID IS A STRING AND THE BAG IS THE SECOND ARGUMENT: `claim({ dir }, { owner })` — the bag in the
  * id's place — is refused by name, and no lock is taken to say so.
  */
@@ -1225,7 +1256,8 @@ export async function claim(id: string, opts?: any): Promise<any> {
     if (found.state !== "open") {
       throw err(
         "ALREADY_CLAIMED",
-        "task " + rec.id + " is " + found.state + ", owner " + (rec.owner || "nobody"),
+        "task " + rec.id + " is " + found.state + ", owner " + (rec.owner || "nobody") +
+          " since " + rec.updated + " — release it if that owner is gone",
         rec.id,
       );
     }
@@ -1234,7 +1266,7 @@ export async function claim(id: string, opts?: any): Promise<any> {
     rec.updated = iso();
     return await place(dir, rec, "claimed", found.path);
   } finally {
-    await release(lock);
+    await releaseLock(lock);
   }
 }
 
@@ -1291,13 +1323,91 @@ export async function update(id: string, patch?: any): Promise<any> {
     rec.updated = iso();
     return await place(dir, rec, nextState === "" ? found.state : nextState, found.path);
   } finally {
-    await release(lock);
+    await releaseLock(lock);
   }
 }
 
 /**
- * The module documents itself. `spec` is not a sixth verb: it is the surface, and it is here rather
- * than derived from JSDoc so that a loaded module always reports its five verbs with their arguments.
+
+/**
+ * `release` — give a claim up: the card goes back into `open/` for whoever takes it next.
+ *
+ * A CLAIM THAT CANNOT BE RELEASED IS A LIE WITH NO EXIT. `claim` refuses a second claimer and
+ * `update` never took an owner, so a card claimed by an agent that never started, died or was
+ * stopped said it was being worked on for ever; the only way out was to move it to another state
+ * and back, which reorders the notes (t20261022-050953-eb3b). Rather than widen `claim` — three
+ * agents were using it live — this is ADDITIVE, and `claim` keeps its signature.
+ *
+ * WHAT IT DOES, in one write under the same lock `claim` takes: the record is renamed into
+ * `open/`, its `owner` and `worktree` are CLEARED (an open card that still names an owner lies
+ * about who is on it), and the notes KEEP THEIR ORDER and gain ONE BULLET at the end saying who
+ * released it. The release is history the board can still show; nothing is rewritten.
+ *
+ * WHO MAY DO IT IS THE WHOLE SAFETY: `owner` is REQUIRED and must be the name the record holds, or
+ * the call is refused with NOT_OWNER. Without that, one agent could free another's card and a
+ * second claimer would start the same work twice.
+ *
+ * A card nobody claimed is refused with NOT_CLAIMED rather than "freed": `open` is already the
+ * state a release asks for, and answering `ok` to a call that changed nothing is the silence this
+ * module refuses everywhere else.
+ *
+ * THE ID IS A STRING AND THE BAG IS THE SECOND ARGUMENT, as it is for claim: `release({ dir },
+ * { owner })` — the bag in the id's place — is refused by name, and no lock is taken to say so.
+ */
+export async function release(id: string, opts?: any): Promise<any> {
+  const o = optsBag(
+    "release",
+    opts,
+    "release(id, { owner, dir })",
+    "The id is the string that comes first.",
+  );
+  onlyFields("release", o);
+  const dir = dirOf("release", o);
+  const owner = req(o.owner, "owner");
+  const wanted = taskId("release", id, "release(id, { owner, dir })");
+  // NOT_FOUND before any lock is taken, exactly as claim does it: a release of a task nobody wrote
+  // makes nothing.
+  await locate(dir, wanted);
+  const lock = await acquire(dir, wanted, "release " + owner);
+  try {
+    // Found again UNDER the lock: the record may have been retitled, moved on or released between
+    // the locate above and this one.
+    const found = await locate(dir, wanted);
+    const rec = await readAt(found.path, found.state);
+    if (found.state !== "claimed") {
+      throw err(
+        "NOT_CLAIMED",
+        "task " + rec.id + " is " + found.state + ", owner " + (rec.owner || "nobody") +
+          ": there is no claim to release",
+        rec.id,
+      );
+    }
+    if (rec.owner !== owner) {
+      throw err(
+        "NOT_OWNER",
+        "task " + rec.id + " is claimed by " + (rec.owner || "a record with no owner") +
+          " since " + rec.updated + ", and only that owner may release it: " + owner +
+          " did not claim it",
+        rec.id,
+      );
+    }
+    rec.owner = "";
+    rec.worktree = "";
+    rec.notes = (rec.notes || []).concat([
+      noteOf(iso(), owner, "released the claim; the card is open again", true),
+    ]);
+    rec.updated = iso();
+    return await place(dir, rec, "open", found.path);
+  } finally {
+    await releaseLock(lock);
+  }
+}
+
+/**
+ * The module documents itself. `spec` is not a seventh verb: it is the surface, and it is here
+ * rather than derived from JSDoc so that a loaded module always reports its six verbs with their
+ * arguments.
+
  *
  * NO `positional` NAMES THE OPTIONS BAG. A positional name is an argument of its own — `["id"]` for
  * `show(id, opts)` — and the bag is the object the braces render, so its members are the fields and its
@@ -1392,7 +1502,7 @@ export const spec = {
   },
   claim: {
     description:
-      "Take an open task ATOMICALLY: the record is renamed into claimed/ with owner and worktree set, and of two concurrent claimers exactly one wins.",
+      "Take an open task ATOMICALLY: the record is renamed into claimed/ with owner and worktree set, and of two concurrent claimers exactly one wins. OWNER IS THE WORKER'S NAME and not the orchestrator's — whoever hands the work to a sub-agent claims under THAT name, and loom claims only for work it does itself — because the board's job is to answer who is doing this.",
     positional: ["id"],
     returns: "the claimed record",
     throws:
@@ -1409,6 +1519,28 @@ export const spec = {
       required: ["id", "owner"],
     },
   },
+  release: {
+    description:
+      "Give a claim up: the record is renamed back into open/, owner and worktree are cleared, and the notes keep their order and gain one note saying who released it. Only the owner the record holds may release it, and the card is then claimable by anyone.",
+    positional: ["id"],
+    returns: "the released record, back in open/",
+    throws:
+      "NOT_CLAIMED when the record is not in claimed/; NOT_OWNER when owner is not the owner the record holds; NOT_FOUND; BUSY when another writer holds <dir>/.claim/<id>.lock; INVALID without an owner, or for a field it does not take; INVALID for an id that is not a string",
+    async: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "the id, as create returned it" },
+        owner: {
+          type: "string",
+          description: "the owner the record holds, which is the only name that may release it",
+        },
+        dir: { type: "string" },
+      },
+      required: ["id", "owner"],
+    },
+  },
+
   update: {
     description:
       "Change what has changed: any front matter field, a state among open/claimed/done/deferred/dropped (which RENAMES the record into that folder), and a note appended under ## Notes. The file name follows a retitle.",

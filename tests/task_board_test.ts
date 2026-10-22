@@ -274,7 +274,7 @@ Deno.test("task board: claim is atomic with MANY racers — still exactly one wi
   });
 });
 
-Deno.test("task board: the module exports FIVE verbs and no sixth", async () => {
+Deno.test("task board: the module exports SIX verbs and no seventh", async () => {
   const mod = await import("../loom/library/task-board/tasks.ts");
   const names = Object.keys(mod).sort();
   assertEquals(names, [
@@ -284,10 +284,16 @@ Deno.test("task board: the module exports FIVE verbs and no sixth", async () => 
     "create",
     "list",
     "readBoard",
+    "release",
     "show",
     "spec",
     "update",
   ]);
+  // SIX AND NOT FIVE SINCE 2026-10-21: `release` is the way OUT of a claim. `claim` refuses a second
+  // claimer and `update` never took an owner, so a card claimed by an agent that failed to start, died
+  // or was stopped said it was being worked on for ever, and the workaround - move it to another state
+  // and back - reorders the notes. A claim with no exit is not a claim, it is a lock nobody holds the key
+  // to. This assertion still earns its place: a seventh verb should be a deliberate decision, not drift.
   // `readBoard` IS NOT A VERB. The five verbs are async, and a RULES MODULE cannot await one:
   // `app_mcp.ts` calls `rules.event(...)` without an await, so an app whose rules READ a board would
   // otherwise have to reimplement the record grammar — which is the second parser this module exists
@@ -295,7 +301,7 @@ Deno.test("task board: the module exports FIVE verbs and no sixth", async () => 
   const verbs = names.filter((name) =>
     typeof (mod as Record<string, unknown>)[name] === "function" && name !== "readBoard"
   );
-  assertEquals(verbs, ["claim", "create", "list", "show", "update"]);
+  assertEquals(verbs, ["claim", "create", "list", "release", "show", "update"]);
   assertEquals(
     Object.keys(mod.spec).sort(),
     verbs,
