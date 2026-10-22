@@ -1,12 +1,10 @@
 /**
  * THE VOCABULARY OF AN APP: what a name may be, what a file key may be, and what a file is served as.
  *
- * **loomd does not discover apps any more, and that is what this file used to be about.** Until
- * 2026-09-24 an app WAS a directory: `AppStore` joined `<workspace>/.loom/apps/<name>`, `list()` read
- * that folder on every tab-strip request, `file()` read a file on every asset request, and `.player` was
- * a 32-hex credential this process minted into it at 0600. All of it is deleted. An app is an MCP server
- * that REGISTERS itself (`loomd/registered.ts`, `tracking:apps-register-themselves`), loomd holds the
- * bytes it was handed, and the app goes when the server stops. Xiaohu, 2026-09-24: "delete the scan."
+ * **loomd does not discover apps: an app is an MCP server that REGISTERS itself** (`loomd/registered.ts`,
+ * `tracking:apps-register-themselves`; Xiaohu, 2026-09-24: "delete the scan"). loomd holds the bytes it was
+ * handed and the app goes when the server stops. Nothing here joins `<workspace>/.loom/apps/<name>`, lists
+ * a folder for the tab strip or reads a file for an asset — an app is not a directory.
  *
  * Two answers to "what apps exist" is the defect that deletion fixes. A scanned directory outlives the
  * process behind it, so it renders a live-looking page that answers nothing — and the credential had to
@@ -31,11 +29,10 @@
  * DERIVED from its path (`slug`) and one that is not in the index resolves to nothing, while an app name
  * comes from the AGENT.
  *
- * **The PATH reasons are vestigial and the URL reason is the whole of it now.** This used to be a path
- * segment as well — `..` walked out of `.loom/apps` and a `/` made a nested directory — and since the scan
- * went (2026-09-24) a name reaches no filesystem at all: it is the segment in `/a/<id>/app/<name>` and the
- * key of a registration. Every rule below is still exactly right for that job, which is why the code did
- * not change when its reason did; a name that needs percent-encoding, or that a route would refuse, must be
+ * **THE URL IS THE WHOLE REASON NOW.** A name reaches no filesystem at all: it is the segment in
+ * `/a/<id>/app/<name>` and the key of a registration. Every rule below is exactly right for that job, and
+ * the code does not change when the reason does; a name that needs percent-encoding, or that a route would
+ * refuse, must be
  * turned down where the app hands it over rather than becoming a tab that 400s when clicked.
  */
 export function badAppName(name: string): string {
@@ -92,10 +89,10 @@ export function badFileName(file: string): string {
   if (file.startsWith("/") || file.includes(String.fromCharCode(92))) {
     return "a file name cannot be an absolute or windows path";
   }
-  // **NO DOTFILES, and the reason is now the URL rather than the secret.** `.player` used to live in the
-  // directory this route served, so a dotted key was a GET away from the credential — that file is gone
-  // (loomd mints the player token in memory, `registered.ts`) and loomd reads no directory at all. What
-  // stands is that a key is a URL PATH: `.git`-shaped and `.env`-shaped keys are never part of a page, and
+  // **NO DOTFILES, and the reason is the URL rather than a secret.** loomd reads no directory at all — the
+  // player token is minted in memory (`registered.ts`) — so a dotted key cannot be a credential one GET
+  // reaches. What stands is that a key is a URL PATH: `.git`-shaped and `.env`-shaped keys are never part of
+  // a page, and
   // refusing them keeps the route's answers boring — an app that hands one over is told so at registration
   // instead of finding out on a click. Checked per SEGMENT so `sub/.hidden` is refused too, and stated as
   // its own rule rather than folded into the `..` one above: they are different mistakes and the message

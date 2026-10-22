@@ -59,7 +59,7 @@ const PUB_MAX_BYTES = 200;
  *
  * It is the identity half of the same decision the relay section got: a device row is what a workdir PAIRED
  * (a browser that typed that workdir's code), so two workdirs on one machine have two tables and revoking one
- * leaves the other alone. It used to be `~/.loom/devices.json`, one table for every workdir under a HOME.
+ * leaves the other alone — which one table under a HOME could not do.
  */
 export function devicesPath(scope: string): string {
   return scope.replace(/[/]+$/, "") + "/.loom/devices.json";

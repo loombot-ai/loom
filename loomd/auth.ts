@@ -173,9 +173,9 @@ export function viaRelay(req: Request, mark: string | undefined): boolean {
  * for one release — a browser still holding one presents nothing as far as this loop is concerned, which is
  * the fail-closed direction. A `?token=` or `?code=` in the query is not a credential either.
  *
- * **The query string is not consulted, deliberately.** It used to be, as a one-time exchange; it is gone
- * with the login page (see the header comment) because a token in a URL is a token in the history, the
- * `Referer` and the logs. The cookie is the only credential this server reads.
+ * **The query string is not consulted, deliberately.** A token in a URL is a token in the history, the
+ * `Referer` and the logs, so there is no one-time exchange to make there (see the header comment). The
+ * cookie is the only credential this server reads.
  */
 function presented(req: Request, cookie: string): string | undefined {
   const cookies = req.headers.get("cookie") ?? "";
@@ -421,8 +421,8 @@ export function safeNext(next: string | null | undefined): string {
  *
  * IT IS INLINE AND MUST BE: /pairing is answered before a session exists, and every file under /assets is
  * behind the same door as the pages, so a `<script src>` here would be a 401 on the one page that opens
- * the door. The door's own path is a build-time constant now (`LOOM_DOOR`, `tools/page_build.ts`), which
- * is why this is a read rather than the call with an argument this used to be.
+ * the door. The door's own path is a build-time constant (`LOOM_DOOR`, `tools/page_build.ts`), which is
+ * why this is a read of the built value rather than a call that must be told which door to serve.
  */
 const DEVICE_SCRIPT = INLINE.device;
 

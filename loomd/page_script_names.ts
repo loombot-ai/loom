@@ -168,11 +168,10 @@ export function pageModules(entry: string): string[] {
     for (const spec of specifiers(text)) {
       // A BARE SPECIFIER IS NOT A MODULE OF OURS: everything the client imports is a relative path.
       if (!spec.startsWith(".")) continue;
-      // EVERY MODULE THIS WALK REACHES IS A `client/` `.js` FILE. It used to stop at a `.ts` boundary -- the
-      // RELAY CLIENT's half imported the relay's own transport VERBATIM (`client/remote.js`, since deleted) -- and no
-      // module under `client/` imports a `.ts` one any more (measured 2026-10-17: not one specifier in
-      // `client/` ends in `.ts`). A `.ts` specifier here would be a module this gate cannot read as
-      // JavaScript, and it would be a change worth noticing rather than skipping quietly.
+      // EVERY MODULE THIS WALK REACHES IS A `client/` `.js` FILE: no module under `client/` imports a `.ts`
+      // one (measured 2026-10-17: not one specifier in `client/` ends in `.ts`). A `.ts` specifier here would
+      // be a module this gate cannot read as JavaScript, and it would be a change worth noticing rather than
+      // skipping quietly.
       visit(join(path, spec));
     }
     out.push(path);

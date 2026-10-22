@@ -767,9 +767,9 @@ export class Registry {
       // AFTER the close, deliberately: the stop's own prune of the live conversation has run by then, and no
       // handoff is left to land a save over the file being archived.
       archived = archiveSession(this.conversationFile(sess), "deleted");
-      // THE HARNESS NOTICES GO WITH IT, exactly as `clear` used to move them: they are anchored to the
-      // transcript this just archived, so a notices file left behind would describe a conversation that is
-      // no longer there — and nothing would ever sweep it.
+      // THE HARNESS NOTICES GO WITH IT: they are anchored to the transcript this just archived, so a
+      // notices file left behind would describe a conversation that is no longer there — and nothing would
+      // ever sweep it.
       clearNotices(noticesFile(this.conversationFile(sess)), archived);
       this.noticeCache.delete(id);
     } finally {

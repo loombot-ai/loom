@@ -18,11 +18,9 @@
 //   POST /apis/provider/delete  remove an entry, and the default with it when the default names it
 //   POST /apis/provider/verify  the minimal live call, on demand
 //
-// **AND A SIXTH ROUTE WAS DELETED ON 2026-10-17** - `POST /apis/provider/key`, which named the environment
-// variable a key lives in. Nothing in the tree called it: its only mentions were this list, `routes.ts`'s
-// allow-list and its own handler here, and the reader it was written for is the client page the relay
-// rewrite builds. The owner's ruling for a route with no caller today: delete it, and add it back when a
-// caller exists - 'a route that nothing calls is not a seam, it is a surface with nobody looking at it'.
+// **THOSE FIVE ARE THE WHOLE SURFACE, AND A ROUTE WITH NO CALLER IS NOT A SEAM** (the owner's ruling,
+// 2026-10-17: 'a route that nothing calls is not a seam, it is a surface with nobody looking at it'). A
+// sixth one is added when a caller exists, not before.
 //
 // TWO OF THEM DELIBERATELY END IN NO LIVE CALL: /apis/provider/delete and /apis/provider/default. Removing an entry
 // changes nothing to verify, and POINTING the default at an entry is a pointer write - the entry is untouched,
@@ -616,9 +614,8 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
     // remembers what it was last saved with (a memory, not a decision: the SPEC is still what runs).
     entry.model = model;
     // **THE KEY IS NOT WRITTEN THROUGH THIS DOOR, AND AN EXISTING ONE SURVIVES IT** (it came in with
-    // `existing` above). Nothing here writes key material and there is no route that would: `POST
-    // /apis/provider/key` was deleted on 2026-10-17 (see the header), so a save writes a NAME and a spec and
-    // there is nowhere in loomd a key VALUE could arrive.
+    // `existing` above). Nothing here writes key material and there is no route that would: a save writes
+    // a NAME and a spec, so there is nowhere in loomd a key VALUE could arrive.
     config.providers[name] = entry;
     // **THE DEFAULT MOVES ONLY WHEN THIS SAVE IS MAKING AN ENTRY THE RUNNING ONE** (Xiaohu, 2026-10-05):
     // `setDefault: false` is how the page says 'this is an EDIT of an entry that already

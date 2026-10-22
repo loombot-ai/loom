@@ -1161,11 +1161,10 @@ export function serveRegistry(
    * WHETHER THIS ID IS A SESSION AT ALL — the only thing an app route needs from the filesystem side,
    * and it needs it to say "no such session" rather than "no such app".
    *
-   * There was an `AppStore` per session here, built per request, because an app WAS a directory under
-   * `.loom/apps`: it listed the folder for the tab strip and read a file for every asset. Deleted on
-   * 2026-09-24 with the scan (`tracking:apps-register-themselves`) — an app is a registration now
-   * (`registry.registered`), held in memory and gone when its MCP server stops, so the routes below read
-   * no directory at all and an app's own files are nobody's business but the app's.
+   * AN APP IS A REGISTRATION (`registry.registered`, `tracking:apps-register-themselves`), held in
+   * memory and gone when its MCP server stops — not a directory under `.loom/apps` that a route could
+   * list for the tab strip or read an asset out of. So the routes below read no directory at all, and an
+   * app's own files are nobody's business but the app's.
    */
   const hasSession = (id: string) => registry.sessions.has(id);
 
@@ -1232,11 +1231,10 @@ export function serveRegistry(
       // THE LAST VIEWER LEFT, so nobody is looking at this app any more. Closing the remaining sockets is
       // how the owning app learns, and a clean 1000 is the whole of that signal: the channel redials
       // straight back in, so the human who comes back finds the app they left. NOTHING ELSE TRAVELS WITH
-      // IT — no notification to the agent (the `app/idle` notice was deleted on 2026-10-20, because no
-      // shipped app ever asked for one) and, since the card after that one, no CALL into the app either:
-      // the parameter a caller used to be handed here is deleted with the refusal it backed up
-      // (`channel.ts`, `ChannelInit`). loomd cannot kill an agent and should not; the only honest signal it
-      // has is the channel ending, with whatever the panel said about why.
+      // IT — no notification to the agent (no shipped app ever asked for one) and no CALL into the app:
+      // there is no callback here, because a page's state gates nothing (`channel.ts`, `ChannelInit`).
+      // loomd cannot kill an agent and should not; the only honest signal it has is the channel ending,
+      // with whatever the panel said about why.
       //
       // "Last" means no BROWSER is left. The player's own channel does not count, or two participants
       // would keep each other alive forever.
@@ -1964,9 +1962,8 @@ export function serveRegistry(
       // to a day - a machine that unbound, and is still reachable (2026-10-12, the reason this step is here at
       // all). BOTH LIVE IN THIS WORKDIR - `<scope>/.loom/account.json` and `<scope>/.loom/lease.json` beside it
       // - and each carries the stack it belongs to, so what goes is this stack's pair and never another's: a
-      // dev unbind leaves a prod credential and a prod lease exactly as it found them. (Those two were named
-      // `~/.loom/accounts/<stack>.json` and the `.lease.json` beside it until 2026-10-20, a directory neither
-      // file has been written to since 2026-10-18.) The legacy single slot goes too, but only when
+      // dev unbind leaves a prod credential and a prod lease exactly as it found them. The legacy single
+      // slot goes too, but only when
       // its own file names THIS origin (`account.ts` `retireLegacySlot`).
       await forgetAccount({ scope: opts.scope, home: found, origin: accountsAt });
       console.error("[loomd] account: this machine is unbound, and its credential is gone");
@@ -2134,10 +2131,9 @@ export function serveRegistry(
       // path that does not decode was refused at the top of the handler.
       const file = rest === "" ? "index.html" : decodeURIComponent(rest);
       // **AN APP IS SERVED FROM MEMORY, and there is nothing to fall through to.** A name nothing
-      // registered is a 404 even when a directory of that name is sitting in the session's directory — that
-      // fallthrough existed until 2026-09-24 and is the deleted scan: one page assembled from two versions
-      // is the drift ruling 1 exists to prevent, and a directory with no process behind it is a tab that
-      // opens onto a live-looking app answering nothing.
+      // registered is a 404 even when a directory of that name is sitting in the session's directory: one
+      // page assembled from two versions is the drift ruling 1 exists to prevent, and a directory with no
+      // process behind it is a tab that opens onto a live-looking app answering nothing.
       const reg = registry.registered.get(id, name);
       if (!reg) {
         return new Response(`no such app: ${name}`, { status: 404 });

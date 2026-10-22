@@ -207,8 +207,7 @@ export function pairShowsCode(opts: { browserKnown: boolean }): boolean {
  *
  * **AND IT TAKES NO CODE STORE.** That is the rule as a signature: a boot line with no `PairCode` in reach
  * cannot mint one, so "nothing at boot prints a code" is a property of what this function CAN do rather than a
- * promise about today's body. The store it used to take was the second caller of `pairBanner`, and it is
- * gone with the boot code.
+ * promise about today's body.
  */
 export function pairBootLine(
   opts: { at: string; isTerminal: boolean; paired: boolean },

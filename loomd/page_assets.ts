@@ -312,7 +312,7 @@ export function servedPage(o: ServeOptions): string {
   // THE SKETCH'S TWO HOLES, and each is filled only where a page has one: the home page's directory
   // (`WORKDIR_SLOT`) and its account line (`ACCOUNT_SLOT`, `account_line.ts`). Every other page carries
   // neither, so both replaces are no-ops there. THE VALUES COME FROM `pageSlots` ABOVE, whose comment says
-  // who else used to be answered with them and why nobody is now.
+  // why no other page is answered with them.
   const slots = pageSlots(o);
   const named = o.workdir === undefined
     ? skeleton.between

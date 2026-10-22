@@ -87,12 +87,12 @@ const MALFORMED_SECTION_REMEDY =
  * relay section in this workdir (…), so there is no device key to bind with. Add one (url and
  * deviceKey), then press Bind again” - and NOTHING CAN ADD ONE. A device key is the base64url of 32
  * random bytes, the DEVICE ID IS DERIVED FROM IT (`deviceIdOfKey`), and it is a secret a machine
- * generates for itself. The creation path was removed with the machine-level read and never replaced
- * (2026-10-18, card t20261018-201256-0912: `writeRelaySection`'s callers were all in `tests/`, measured).
- * A sentence whose next action cannot be taken is not a message, it is a hole.
+ * generates for itself. There is no path that can add one (2026-10-18, card t20261018-201256-0912:
+ * `writeRelaySection`'s callers were all in `tests/`, measured). A sentence whose next action cannot be
+ * taken is not a message, it is a hole.
  *
- * ONE FUNCTION, TWO CALLERS: the panel's Bind POST (`routes.ts`) and `loom account login` (below). Both
- * used to READ the section and refuse; both call this. THERE IS NO MINT ON THE DIAL PATH, deliberately:
+ * ONE FUNCTION, TWO CALLERS: the panel's Bind POST (`routes.ts`) and `loom account login` (below).
+ * THERE IS NO MINT ON THE DIAL PATH, deliberately:
  * `relayConfigOf` is untouched, so a workdir that has never bound still dials nothing - a boot that minted
  * would give every directory a device, and a relay holds ONE SLOT PER DEVICE.
  *
@@ -210,10 +210,10 @@ export function leasePathOf(scope: string): string {
 }
 
 /**
- * THIS WORKDIR'S LEASE, AND NOTHING ELSE (Xiaohu, 2026-10-18). The lease used to be one per STACK under the
- * HOME; it carries the device id it was issued to, so with one device per workdir it can only belong to one of
- * them. There is no legacy path here and no migration - a once-only move is code nothing ever tests, and there
- * is no release to be compatible with. A caller that names no workdir has no lease, which is the honest answer.
+ * THIS WORKDIR'S LEASE, AND NOTHING ELSE (Xiaohu, 2026-10-18). It carries the device id it was issued to, and
+ * with one device per workdir it can only belong to one of them. There is no legacy path here and no migration -
+ * a once-only move is code nothing ever tests, and there is no release to be compatible with. A caller that
+ * names no workdir has no lease, which is the honest answer.
  */
 export function leasePath(deps: AccountDeps): string | null {
   return deps.scope === undefined ? null : leasePathOf(deps.scope);
@@ -355,15 +355,11 @@ export async function writeLease(lease: string, deps: AccountDeps): Promise<void
  * read (`readLeaseFile` below) - so a dev loomd on a machine whose prod session sits in the config does not
  * dial on prod's lease.
  *
- * THE MACHINE-LEVEL CARRIERS ARE GONE, and they are named here only so that a reader does not go looking:
- * this function used to fall back, in order, to the stack's own file under `~/.loom/accounts` and to the
- * legacy `config.relay.lease` slot, and neither is read, moved or written any more (2026-10-18, card
- * t20261018-201256-0912). This paragraph described them as slots 1 and 2 until 2026-10-19, three lines above
- * the code that says they are not read.
+ * THERE IS NO FALLBACK (card t20261018-201256-0912): this one file is the whole answer, and a caller with no
+ * workdir is answered null rather than sent looking in a machine-level slot.
  */
 export async function readLease(deps: AccountDeps): Promise<string | null> {
-  // ONE FILE, AND IT IS THE WORKDIR'S. The machine-level carriers this used to fall back to (the stack's file
-  // under `~/.loom/accounts`, the legacy `relay.lease` slot) are not read, not moved and not mentioned.
+  // ONE FILE, AND IT IS THE WORKDIR'S. Nothing else is read, moved or written here.
   return await readLeaseFile(leasePath(deps), deps.origin);
 }
 
@@ -729,9 +725,8 @@ export async function revokeSelf(opts: {
  * RENEW AND PUT IT WHERE THIS STACK READS IT. The lease is this machine's FOR ONE STACK, and it goes to THE
  * WORKDIR's own file - `<scope>/.loom/lease.json` (`leasePathOf` above), which carries `deps.origin`, the
  * environment's answer - so a renewal aimed at the dev account writes a lease the prod stack will not read,
- * and this function is a second answer to "where does a lease live" no longer: it named
- * `~/.loom/accounts/<stack>.lease.json` until 2026-10-20, a slot `writeLease` stopped writing on 2026-10-18
- * and `readLease` (below) has not read since.
+ * and there is exactly one answer to "where does a lease live": `writeLease` writes it and `readLease`
+ * (below) reads it.
  *
  * NOTHING HERE WRITES `~/.loom/config.json`. A renewal is not a config edit, and on a stack that did not ask
  * for it a renewal that edited the config would be the sharing this storage exists to prevent: the relay
