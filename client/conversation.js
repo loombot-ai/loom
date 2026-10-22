@@ -47,13 +47,12 @@ import { chipRecord, delBlob, getBlob, loadable, looksOf, putBlob, takenChips } 
 // The SESSION this page IS, read off the URL rather than passed in: the server renders one PAGE for every
 // session, so the only thing that distinguishes this tab is its address.
 // HERE (the id this page is about, and "new" on the page with no session yet) is in PANEL_JS, because the
-// draft slot is keyed on it and BOTH pages key a draft. It used to be derived here as well.
+// draft slot is keyed on it and BOTH pages key a draft: one derivation, so the two pages cannot disagree.
 // ONE TAB PER APP, AND THE STRIP IS PUSHED, NOT POLLED (2026-10-19, card t20261019-213042-a6d0): loomd
 // sends `{"event":"apps"}` on the socket this page already holds and `refreshTabs` is what reads it, so a
-// tab appears as the app registers rather than a tick later. THE WORDS THAT WERE HERE ARGUED THE OPPOSITE --
-// that this strip was polled on the panel clock, deliberately, because a push through the wrong socket
-// fails silently -- and that argument stopped being true the day the page was given the push it needed:
-// "THE 3-SECOND POLL IS GONE FROM THIS PAGE", further down, is the account of it.
+// tab appears as the app registers rather than a tick later. A PUSH IS ONLY USABLE THROUGH A SOCKET THE
+// PAGE ALREADY HOLDS: through any other one it fails silently, which is why the strip waits for this
+// socket rather than for a clock.
 function tabEl(app) {
   var a = document.createElement("a");
   // THE ID IS WHAT THE URL USES, THE NAME IS WHAT A HUMAN READS, and they differ for exactly one reason:
@@ -844,7 +843,7 @@ function onFrame(ev) {
   // An event carries nothing but its name, so what arrives here is "something changed, look": the list it
   // names is re-read from the server WHOLE, and nothing is ever patched out of a frame. An event this page
   // does not know — a page left open across a deploy that adds one, or `provider`, which nothing here draws —
-  // falls past these two and is ignored, exactly as it was before the poll was removed.
+  // falls past these two and is ignored.
   //
   // A page that is NOT on a session gets only the first of them: the client socket has no strip behind it
   // (`loomd/routes.ts` `pushClients` says why), so `apps` never arrives and nothing here has to ask whether
@@ -977,10 +976,10 @@ function onFrame(ev) {
     // where the root's own answer is "idle", and registry (loomd/registry.ts stalled) exists because "idle"
     // alone was the lie.
     //
-    // WHAT IT NO LONGER TAKES IS THE REASON. Until 2026-10-19 this slot said "parked — <the notice, cut at"
-    // "72 characters>", so the ONE line that stays on screen spent its width on a TRUNCATED copy of a
-    // sentence the transcript already draws in full (.notice.harness, web_shell_css.ts) — Xiaohu's report was
-    // the page showing one interrupt sentence twice, and the row's half ending "...say wha".
+    // IT TAKES THE STATE, NOT THE REASON. The row is the ONE line that stays on screen, so a TRUNCATED copy
+    // of a sentence the transcript already draws in full (.notice.harness, web_shell_css.ts) spends its
+    // width on the same interrupt said twice — Xiaohu's report was exactly that, the page showing one
+    // sentence twice and the row's half ending "...say wha".
     // So: the state, and how long it has been that way, belong to the row; the sentence belongs to the
     // transcript; and the WHOLE notice stays one hover away in `title` below. A POPUP with room for the
     // reason is a different surface and still gets it — the agent card, drawAgents.

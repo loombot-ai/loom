@@ -541,8 +541,8 @@ function blockEl(b) {
     // deliberate order, and the text around it points at those numbers, so drawing it 1. 2. 3. makes the page
     // point at the wrong item. But a list written ALL 1s is the lazy convention and numbering it is exactly
     // what its writer wanted. So all 1s is left to the browser (which numbers 1..n), and ANY other numbering
-    // is kept verbatim with li@value -- which also replaces the start= this used to set, since value on the
-    // first item says where the list begins, which was the 2026-10-06 fixs reason.
+    // is kept verbatim with li@value -- value on the first item says where the list begins, which is the
+    // whole of what a start= would have said (the 2026-10-06 fix).
     // parseInt stops at the marker punctuation, so no regex is needed in this template literal.
     var markers = [];
     var numbered = true;

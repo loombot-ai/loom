@@ -1,12 +1,10 @@
 // THE PLATFORM A CLIENT PAGE RUNS ON - AND THIS IS THE LOCAL CLIENT'S.
 //
 // There has always been exactly one client page, and the design gave it a second home (`docs/client-split.md`,
-// 2026-10-13): the same source, served by loomd as the LOCAL CLIENT in one build and by the relay as the RELAY CLIENT in another. What used to carry
-// that second identity was `client/remote.js` - a whole remote half substituted for `client/remote.local.js`,
-// two files that had to agree about an interface nobody had written down. BOTH WENT with the old client
-// (2026-10-17), and the seam they were reaching for is the build's now: this file for the LOCAL CLIENT,
-// `client/platform.relay.js` for the RELAY CLIENT, chosen by `tools/client_build.ts` below. This is that interface, written
-// down, and it is small because a MEASUREMENT says it is: the only things a page does that differ between
+// 2026-10-13): the same source, served by loomd as the LOCAL CLIENT in one build and by the relay as the
+// RELAY CLIENT in another. The seam between them is the BUILD's, chosen by `tools/client_build.ts` below:
+// this file for the LOCAL CLIENT, `client/platform.relay.js` for the RELAY CLIENT. This is that interface,
+// written down, and it is small because a MEASUREMENT says it is: the only things a page does that differ between
 // its two homes are (1) where a request goes and (2) what happens when the server says the session is over.
 // `location`, `localStorage`, `sessionStorage` and the DOM are the browser's, and are the same in both.
 //

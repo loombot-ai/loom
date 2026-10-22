@@ -2592,8 +2592,8 @@ async function provSave() {
   if (got.state) drawProvider(got.state);
   else provApplyView();
   // **WHAT WAS SAVED IS NAMED FIRST, AND THE ANSWER SAYS WHOSE IT IS.** 'Did my press work' is the question
-  // this line exists for, and the old one never said what had been written - it led with 'verified', about
-  // a model it did not name. Then what that left RUNNING, because 'did pressing this change the model I run
+  // this line exists for, and a line leading with 'verified' about a model it does not name answers a
+  // different one. Then what that left RUNNING, because 'did pressing this change the model I run
   // on' is the other half and an EDIT says the opposite in the same breath.
   // A RENAME IS TWO WRITES - the new entry, then the removal of the old one - and the line says both, because
   // 'x is gone' is the half a person has to be able to see.
@@ -2796,8 +2796,7 @@ if (provCancelButton) {
 }
 // AND ESC IS THE DESKTOP'S HALF OF THE SAME THING - registered as a LAYER at the end of this script, not as a
 // listener here. Escape is decided in ONE place (escLayers), and this form ranks UNDER the drawer and under
-// the endpoint menu. The check that used to stand here ("stands down while the DRAWER is open") said the same
-// thing in its own words, and it is the shape of the bug the stack replaced: one key, two listeners, two files,
+// the endpoint menu. A per-form check would be the bug the stack replaced: one key, two listeners, two files,
 // and no order between them except the order they happened to be added in.
 // EVERY FIELD A PROTOCOL WOULD CLEAR IS WATCHED, once, here: that flag is the whole of 'untouched follows
 // the protocol' - without it a protocol button could not clear a field nobody had typed in.
@@ -3786,24 +3785,15 @@ export function readerScrollTo(y) {
   if (readerParent) readerParent.scrollTo(0, y);
   else scrollTo(0, y);
 }
-// **NOTHING REMEMBERS THE READER'S PLACE ACROSS DOCUMENTS, BECAUSE NOTHING MAKES A SECOND ONE (2026-10-20).**
-// This file used to keep a note in sessionStorage ("loom.reader." + the page's own name, HERE) so that a
-// reader who was mid-history stayed there when the RELAY SHELL wrote the page over the one on screen
-// (document.open(), marking each write with document.body.dataset.relayWrites -- above 1 meant "replaced
-// under a reader who never left", 1 or nothing meant a document the BROWSER had loaded, where the reader
-// is ARRIVING and the newest message is what they came back for).
-//
-// THE SHELL AND ITS MARK ARE GONE (board t20261019-100130-7e52). relay/peer/main.ts was the only writer of
-// that mark anywhere in the tree, and it was deleted 2026-10-19; nothing writes a document over a live one
-// any more, so readerWrittenOver() could only ever answer false, the note was written on every scroll and
-// read by nothing, and the restore it guarded (readerRestore) was a no-op every time it was called. The
-// note, its format and its offset parser, the mark's name, the gate and the restore all went with the shell.
-// What a reader comes back to is decided in ONE place and is unchanged: the first frame's
+// **NOTHING HAS TO REMEMBER THE READER'S PLACE ACROSS DOCUMENTS, BECAUSE NOTHING MAKES A SECOND ONE**
+// (board t20261019-100130-7e52). No code in the tree writes a document over a live one, so a note about
+// "replaced under a reader who never left" could only ever answer false, be written on every scroll and be
+// read by nothing. What a reader comes back to is decided in ONE place: the first frame's
 // `if (atBottom) readerScrollTo(readerHeight())` (client/conversation.js), which is true in a fresh
 // document and so lands on the newest message.
 //
 // A MARK NOTHING SETS IS NOT WORTH READING, and the reverse holds too: if a document is ever written over a
-// live one again, the WRITER has to exist first, and this note has to come back with it.
+// live one again, the WRITER has to exist first, and a note like this has to come back with it.
 // WHERE THE LOG WAS WHEN IT WENT BEHIND THE APP PANEL, taken by openApp (PAGE_JS) BEFORE the panel hides it:
 // on a phone body[data-app=on] #log is display:none, and a box that is not rendered has no scroll position
 // at all. foldApp is the other end of this.
