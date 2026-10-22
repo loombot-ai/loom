@@ -11,6 +11,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import {
+  namedIn,
   REMOVE_ENTRIES_PER_S,
   removeWithinBudget,
   TMP_REMOVE_ENTRIES,
@@ -116,4 +117,32 @@ Deno.test("tmpdir: the quit budget is DERIVED from the measured removal rate", (
     REMOVE_ENTRIES_PER_S <= 3000,
     "sized from the measured 2,164-2,678 entries/s, not the retired 34,000 files/s",
   );
+});
+
+// THE PREFIX TRAP, and it had no test until 2026-10-21 - the comment above `namedIn` said "caught by the
+// test" while nothing caught it, which is worse than saying nothing at all.
+//
+// Temp dir names share a prefix, so a live repl holding `/T/loom-run-legacy-in-argv` made
+// `/T/loom-run-legacy` look protected and the sweep skipped it for ever. The comparison has to end the
+// path or continue it with a separator; `argv.includes(dir)` does neither. FALSIFIED: change `namedIn` to
+// `argv.includes(dir)` and the first case below goes red.
+Deno.test("tmpdir: a prefix is not a name - a sibling's argv must not protect another run", () => {
+  const dir = "/T/loom-run-legacy";
+  assertEquals(
+    namedIn("/T/loom-run-legacy-in-argv", dir),
+    false,
+    "a longer sibling name is not a hit",
+  );
+  assertEquals(
+    namedIn("/T/loom-run-legacy-old --flag", dir),
+    false,
+    "a hyphenated sibling is not a hit",
+  );
+  assertEquals(namedIn("deno run /T/loom-run-legacy", dir), true, "the exact path is a hit");
+  assertEquals(
+    namedIn("deno run /T/loom-run-legacy/file.txt", dir),
+    true,
+    "a file INSIDE it is a hit",
+  );
+  assertEquals(namedIn("nothing here", dir), false);
 });

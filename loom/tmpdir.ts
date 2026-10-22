@@ -376,7 +376,7 @@ function failureLine(r: Pick<SweepResult, "failures">): string | undefined {
  * silently skipped it forever. A hit has to END the path — or continue it with a separator, because a repl
  * names a file INSIDE the run dir and that is the run dir in use.
  */
-function namedIn(argv: string, dir: string): boolean {
+export function namedIn(argv: string, dir: string): boolean {
   for (let i = argv.indexOf(dir); i >= 0; i = argv.indexOf(dir, i + 1)) {
     const next = argv[i + dir.length];
     if (next === undefined || !/[0-9A-Za-z._-]/.test(next)) return true;
