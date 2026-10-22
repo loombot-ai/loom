@@ -40,6 +40,9 @@ import {
 // THE IMAGE-ACROSS-A-REFRESH SCENARIO (card t20261022-030939-c6a3) lives in its own file, because it is a
 // MEASUREMENT rather than a step of the app-panel run: it pastes, refreshes, and records. `--upload` runs it.
 import { uploadAcrossRefresh } from "./upload_repro.ts";
+// A FIRST MESSAGE WITH A PICTURE, ON THE EDGE'S NEW-SESSION PAGE (card t20261022-043219-09eb): the one page
+// in this system that exists only at the edge, and the only place an upload has no session id to be made under.
+import { firstMessageOnPicker, serveClientFromTree } from "./first_message_repro.ts";
 // THE REAL MODULE CACHE, so the rig's loomd does not build a second copy of it (see `DENO_CACHE` below).
 import { denoCacheDir } from "../../tests/spawned.ts";
 
@@ -202,6 +205,14 @@ async function devLogin(storePath: string): Promise<{ value: string; label: stri
 function startCannedModel(opts: { appDir: string; appName: string }): {
   port: number;
   requests: number;
+  /**
+   * **WHAT THE AGENT WAS ACTUALLY GIVEN**, which no reading on the page can answer: every request body this
+   * endpoint received, in order. A message that carried a picture reaches here as a `content` ARRAY with an
+   * `image_url` part; words alone arrive as a string (`loom/providers/openai.ts`). Recorded because card
+   * t20261022-043219-09eb is about the difference between the two, and the page's own words are not evidence
+   * of it.
+   */
+  bodies: () => Array<Record<string, unknown>>;
   stop: () => void;
 } {
   // THE CODE THE AGENT RUNS, built here rather than typed into a prompt: one call, and its arguments are
@@ -229,7 +240,8 @@ function startCannedModel(opts: { appDir: string; appName: string }): {
   const args = JSON.stringify({ code: appCode });
 
   let requests = 0;
-  const server = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen: () => {} }, (req) => {
+  const bodies: Array<Record<string, unknown>> = [];
+  const server = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen: () => {} }, async (req) => {
     const url = new URL(req.url);
     if (!url.pathname.endsWith("/chat/completions")) {
       return Response.json(
@@ -240,6 +252,14 @@ function startCannedModel(opts: { appDir: string; appName: string }): {
       );
     }
     const n = ++requests;
+    // THE BODY IS READ BEFORE ANYTHING ELSE: a refusal here would be the rig reporting its own silence as
+    // "the agent was given nothing".
+    const raw = await req.text();
+    try {
+      bodies.push(JSON.parse(raw) as Record<string, unknown>);
+    } catch {
+      bodies.push({ unparsed: raw.slice(0, 400) });
+    }
     const base = {
       id: "chatcmpl-rig-" + n,
       object: "chat.completion.chunk",
@@ -302,10 +322,58 @@ function startCannedModel(opts: { appDir: string; appName: string }): {
     get requests() {
       return requests;
     },
+    bodies: () => bodies,
     stop: () => {
       void server.shutdown();
     },
   };
+}
+
+/**
+ * ONE FIRST MESSAGE ON A SESSION'S SOCKET, answered by the machine's own `sent` frame rather than by a sleep.
+ * The socket closes; the agent it started does not — a conversation socket is one tab's view.
+ */
+async function sendFirstMessage(
+  port: number,
+  cookie: string,
+  id: string,
+  text: string,
+): Promise<void> {
+  const socket = new WebSocket(
+    `ws://127.0.0.1:${port}/a/${encodeURIComponent(id)}/ws`,
+    { headers: { cookie } },
+  );
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("the session's socket never opened")), 10_000);
+    socket.onopen = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    socket.onerror = () => {
+      clearTimeout(timer);
+      reject(new Error("the session's socket was refused"));
+    };
+  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error("the first message was never taken")),
+        60_000,
+      );
+      socket.onmessage = (e) => {
+        let frame: { type?: string } = {};
+        try {
+          frame = JSON.parse(String(e.data)) as { type?: string };
+        } catch { /* a frame that is not JSON is not the answer */ }
+        if (frame.type !== "sent" && frame.type !== "refused") return;
+        clearTimeout(timer);
+        resolve();
+      };
+      socket.send(JSON.stringify({ type: "send", id: "rig-first", text }));
+    });
+  } finally {
+    socket.close();
+  }
 }
 
 /** The report the run leaves behind: every step with the evidence it produced, and what it could not do. */
@@ -759,6 +827,12 @@ async function main(): Promise<void> {
       throw new Error("loomd refused a session: " + (session.reason ?? "?"));
     }
     const sessionId = session.id;
+    // **AND THE FIRST MESSAGE IS SENT THE WAY A PAGE SENDS ONE** (2026-10-22, card t20261022-043219-09eb).
+    // `POST /apis/sessions` creates the row and delivers nothing now — that is what lets a first message carry a
+    // picture — so the turn that registers the app is started on the session's own socket, with the cookie the
+    // browser already holds. Waiting for an app after only the POST waits for a turn nobody asked for: measured
+    // here, `the canned model was asked 0 time(s)`.
+    await sendFirstMessage(port, loomdCookie, sessionId, "start the rig app");
     let apps: Array<{ name: string }> = [];
     for (let i = 0; i < 120; i++) {
       const got = await fetch(`http://127.0.0.1:${port}/a/${encodeURIComponent(sessionId)}/apps`, {
@@ -798,6 +872,66 @@ async function main(): Promise<void> {
       `Connect → ${use.status} → ${ticketUrl.replace(/ticket=[^&]+/, "ticket=…")}`,
       "loomd said `relay: peer=… joined` — the browser is on the device",
     ]);
+
+    // ── 6b. A FIRST MESSAGE WITH A PICTURE, ON THE EDGE'S PICKER (card t20261022-043219-09eb). Opt-in,
+    // because it is a different question from the app panel's. The tab is ON THE PICKER at this moment —
+    // Connect landed it there and step 7 is what sends it on to a session — so this is the one window in
+    // which the page has no session in it, which is exactly the state the card is about.
+    let firstMessage: Record<string, unknown> | null = null;
+    let servedClient: Record<string, unknown> | null = null;
+    if (has("--first-message")) {
+      // **A DEPLOYED CLIENT IS NOT THE TREE'S CLIENT, AND THE GAP IS THE POINT OF THIS SWITCH** (2026-10-22):
+      // the edge serves the bundle it was released with, so `--first-message` measures what a person is running
+      // TODAY and `--first-message-tree` serves this checkout's bundle in its place (CDP `Fetch`), which is how
+      // a change under `client/` is measured end to end BEFORE anybody deploys it.
+      let substituted: (() => number) | null = null;
+      if (has("--first-message-tree")) {
+        const served = await serveClientFromTree(view, REPO);
+        servedClient = { url: served.url, bytes: served.bytes };
+        substituted = served.served;
+      }
+      const repro = await firstMessageOnPicker({
+        chrome: view,
+        relay: new URL(ticketUrl).origin,
+        work,
+        home,
+        port,
+        loomdCookie: loomdCookieValue,
+        evidence,
+        modelBodies: () => cloud?.bodies() ?? [],
+      });
+      firstMessage = repro.readings as Record<string, unknown>;
+      // **HOW MANY SCRIPTS THE BROWSER ACTUALLY TOOK FROM THIS TREE**, read AFTER the scenario: zero would mean
+      // the run measured the DEPLOYED client while believing it measured the tree's, which is the one thing this
+      // switch must not do.
+      if (servedClient !== null) {
+        servedClient.substituted = substituted?.() ?? 0;
+      }
+      const readings = repro.readings as {
+        machine?: { newSessions?: string[] };
+        agent?: { turnsCarryingTheProbe?: Array<Record<string, unknown>> };
+        control?: Record<string, unknown>;
+      };
+      const turns = readings.agent?.turnsCarryingTheProbe ?? [];
+      steps.push({
+        n: 61,
+        name: "a first message with a picture, on the edge's new-session page",
+        ok: repro.ok,
+        evidence: [
+          `the picker pasted and pressed: session(s) ${
+            JSON.stringify(readings.machine?.newSessions ?? [])
+          }`,
+          `what the AGENT was given, carrying the probe: ${JSON.stringify(turns)}`,
+          `the no-picture control: ${JSON.stringify(readings.control?.requests ?? null)}`,
+          ...repro.evidence,
+        ],
+      });
+      say(
+        "6b/8 a picture pasted on the new-session page",
+        `session(s) ${JSON.stringify(readings.machine?.newSessions ?? [])}; the agent was handed ` +
+          `${turns.length} turn(s) carrying the probe: ${JSON.stringify(turns)}`,
+      );
+    }
 
     // ── 7. OPEN THE APP IN THE PANEL, and take the picture.
     // THE TICKET'S TAB CLAIMS THE LEASE AND KEEPS IT IN sessionStorage, which is per ORIGIN — so the session
@@ -922,6 +1056,8 @@ async function main(): Promise<void> {
           session: sessionId,
           apps,
           upload: uploadReadings,
+          firstMessage,
+          servedClient,
           frame: {
             src: frameInfo.src,
             machinePath,

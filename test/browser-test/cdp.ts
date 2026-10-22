@@ -26,6 +26,13 @@ export interface Cdp {
 
 export interface Chrome {
   readonly cdp: Cdp;
+  /**
+   * **THE EVENT STREAM, WHICH `send` CANNOT STAND IN FOR.** A rig that has to answer the browser rather than
+   * ask it — `Fetch.requestPaused`, to serve a locally built bundle in place of the deployed one — needs the
+   * events, and `cdp_events.ts` grew its own launcher only because this one did not expose them.
+   * Subscribing is what `launchChrome` already does internally for `Page.loadEventFired`.
+   */
+  readonly on: (method: string, fn: (p: Record<string, unknown>) => void) => () => void;
   readonly profile: string;
   readonly port: number;
   stop: () => Promise<void>;
@@ -151,6 +158,7 @@ export async function launchChrome(
 
   return {
     cdp,
+    on,
     profile,
     port,
     stop: async () => {

@@ -151,6 +151,32 @@ answers `303 Location: https://relay.loombot.ai/?ticket=…`.
   says `RIG APP`), the `window.loomApp.token` loomd spliced into the bytes, and the same path asked of the
   machine over loopback (`/a/<session>/app/rig/` → 200, token present). `report.json` records all three.
 
+## Two more scenarios, both about ONE page: the new-session page
+
+`run.sh` grew one opt-in step and there is one standalone rig beside it. Between them they measure the page
+that exists only at the edge, and the page the machine serves in its place:
+
+- **`run.sh --first-message`** (`first_message_repro.ts`) — after Connect the tab is ON the edge's picker
+  (`/client/`, `HERE === "new"`), and this pastes a picture, presses Enter, and records the press from four
+  sides: the page (chips, drafts, the sentence under the composer), the machine (loomd's session index, the
+  session's `conversation.jsonl`, `uploads/` on disk), the MODEL (the canned endpoint here records every
+  request body, which is the only place "what the agent was given" is a fact), and the machine's own answer to
+  two paths asked directly with the browser's cookie. It then presses again (the words go a SECOND time,
+  because `HERE` is still `"new"`) and finishes with the control that must not change: a first message with
+  no picture, from an empty composer.
+- **`picker_local.ts`** (standalone) — the same paste on the MACHINE's picker (`/`, `client/pages/home.js`)
+  and then on the same machine's session page (`/a/<id>`, `client/pages/session.js`). Own port, own workdir,
+  own HOME, a pairing code off a pty, a canned model; nothing of production's is touched. It exists because
+  the two clients are two pages here and one page at the edge, and only a browser can show that.
+- **`cdp.ts` exposes `on`**, the CDP event stream, which `cdp_events.ts` had grown a second launcher for.
+  Nothing uses it yet; it is what a rig needs to ANSWER the browser (`Fetch.requestPaused`) rather than ask it.
+- **THE PAGE'S REQUESTS DO NOT ALL RIDE `fetch`.** On the machine `client/platform.js`'s `send` IS `fetch`, so
+  wrapping `window.fetch` sees `/apis/sessions` and `/a/<id>/upload`. Through the relay `platform.relay.js`
+  `send` is a call on the tunnel's socket, and those frames are ENCRYPTED — wrapping `fetch` there sees
+  NOTHING, which reads exactly like "the page asked the machine for nothing". Read that page's evidence off
+  the machine instead (its index, its transcripts, its `uploads/`), and ask the machine a path directly to
+  find out whether a route exists.
+
 ## Tearing it all down
 
 `run.sh` does this itself, in this order, and every part of it has been needed at least once:

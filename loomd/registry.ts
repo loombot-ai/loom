@@ -30,6 +30,7 @@ import {
   listSessions,
   loadSession,
   type NameFrom,
+  readName,
   renameSession,
   sessionName,
   stamp,
@@ -1067,15 +1068,24 @@ export class Registry {
         // cannot disagree about what a session is called. A LIVE transcript is passed in rather than
         // letting it read the file, which lags a turn behind; a closed session is answered from the
         // listing, which read the file once already and derived the same name from it.
-        const name = (live ? sessionName(this.conversationFile(sess), live)?.name : info?.name) ??
+        // **A ROW CREATED AND NOT YET SPOKEN IN STILL HAS ITS NAME** (2026-10-22, card
+        // t20261022-043219-09eb). Creation and the first message are two events now (see
+        // `routes.ts` POST /apis/sessions), so for as long as a picture takes to upload the row has a name
+        // file and no conversation — and `listSessions` skips a folder with no conversation, so `info` is
+        // undefined and the title would read "(unnamed)" until the message landed. The name file is one small
+        // read, taken ONLY for a row that has no conversation (the branch above uses `info.name` otherwise).
+        const stored = info === undefined ? readName(this.conversationFile(sess)) : undefined;
+        const name = (live
+          ? sessionName(this.conversationFile(sess), live)?.name
+          : (info?.name ?? stored?.name)) ??
           "";
         return {
           id: sess.id,
           // NO "(nothing said yet)" ANY MORE, and its absence is part of the change rather than tidying:
-          // a session is LAZY — it comes into existence with its first request — so there is no row
-          // without content to have that name. What is left is the two real failures: a transcript that
-          // cannot be read (a torn line, an old-format file), which says so, and a folder with a
-          // conversation in it and no human message yet.
+          // what is left is the two real failures: a transcript that cannot be read (a torn line, an
+          // old-format file), which says so, and a folder with a conversation in it and no human message
+          // yet. (A row with NO conversation is not a failure — it is the space between creating a session
+          // and sending its first message — and it answers with the name its request gave it.)
           title: name || unreadable || UNNAMED,
           last: (live ? lastRequest(live) : info?.last) ?? "",
           path: sess.path,

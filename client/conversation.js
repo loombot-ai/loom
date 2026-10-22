@@ -1261,6 +1261,10 @@ function onOpen() {
   // the set once, and the answer to `watch` is nothing at all; the two reads below are the answer.
   wsSend({ type: "watch" });
   while (pending.length) ws.send(pending.shift());
+  // **THE FIRST MESSAGE OF THIS SESSION, IF THE PICKER HANDED ONE OVER** (2026-10-22, card
+  // t20261022-043219-09eb): the record is read and removed here, everything queued before the link came up has
+  // gone, and this is the ordinary send — one frame, words and picture ids together.
+  sendHeld();
   // **AN OPEN SOCKET IS THE CATCH-UP PROTOCOL** (2026-10-19, card t20261019-213042-a6d0). A RECONNECT is
   // where a nudge really can be missed: the socket was closed, the server's per-socket record died with it,
   // and whatever moved in the meantime was announced to nobody. So both lists are asked for again here — the
@@ -1470,7 +1474,13 @@ function armSendTimeout(id) {
   }, SEND_TIMEOUT_MS);
 }
 function uploadUrl(id) {
-  return contentBase() + "/upload" + (id ? "/" + encodeURIComponent(id) : "");
+  // **A CHIP'S OWN BYTES ARE UNDER THE ROW THAT OWNS THEM, and on a picker that row is not this page**
+  // (2026-10-22, card t20261022-043219-09eb): `contentBase()` on `/client/` is `/client`, so a chip drawn
+  // from its id asked the edge for `/client/upload/<id>`. Every chip on a session page keeps exactly the
+  // address it always had.
+  var held = HERE === "new" ? heldRow() : null;
+  var base = held === null ? contentBase() : platform.sessionAddress(held.id);
+  return base + "/upload" + (id ? "/" + encodeURIComponent(id) : "");
 }
 
 /**
@@ -1488,7 +1498,7 @@ function uploadUrl(id) {
  *
  * A CHIP FROM BEFORE THIS CHANGE ALREADY HAS ITS ID (a pointer) and is not uploaded again.
  */
-async function uploadChips(list) {
+async function uploadChips(list, to) {
   var ids = [];
   for (var i = 0; i < list.length; i++) {
     var c = list[i];
@@ -1500,11 +1510,22 @@ async function uploadChips(list) {
       continue;
     }
     // The name travels percent-encoded: a header is bytes, and a filename with an accent would make fetch throw.
-    var r = await platform.machineFetch(uploadUrl(), {
-      method: "POST",
-      body: c.blob,
-      headers: { "x-loom-name": encodeURIComponent(c.name) },
-    });
+    //
+    // **THE URL COMES FROM THE SESSION'S OWN ADDRESS, NOT FROM THIS PAGE'S MOUNT** (2026-10-22, card
+    // t20261022-043219-09eb). `uploadUrl()` is `contentBase() + "/upload"`, which is right on a session page
+    // and WRONG on a picker: the edge's picker is `/client/`, so the POST went to `/client/upload` and the
+    // machine answered 404 — "the machine would not take <file>" about a file it never saw — and on the
+    // machine's picker the mount is `""`, which builds `/upload`. `platform.sessionAddress` is the one
+    // spelling of a session that each home maps to its own path (`/a/<id>` on the machine, `/s/<id>` at the
+    // edge, where `machinePath` turns it back into `/a/<id>` inside the tunnel).
+    var r = await platform.machineFetch(
+      to ? platform.sessionAddress(to) + "/upload" : uploadUrl(),
+      {
+        method: "POST",
+        body: c.blob,
+        headers: { "x-loom-name": encodeURIComponent(c.name) },
+      },
+    );
     var j = null;
     try {
       j = await r.json();
@@ -1826,6 +1847,29 @@ loadChips();
  * impossible to miss -- a silent loss is the shape this replaces.
  */
 var starting = false;
+/**
+ * **A FIRST MESSAGE IS A REQUEST, NOT A FRAME — AND WITH A PICTURE IT IS TWO STEPS AND ONE MESSAGE**
+ * (2026-10-22, card t20261022-043219-09eb).
+ *
+ * A page with no session in it is what the RELAY CLIENT serves at `/client/` and at its own root (the edge
+ * 307s `/` to `/client/`), so `HERE` is "new" and the socket this page holds is the edge's CLIENT socket, not
+ * a conversation's: `wsSend` would arrive at `loomd/routes.ts` CLIENT_WS, whose handler is
+ * `socket.onmessage = () => {}`. (On the machine this page does not exist at all — the picker there is
+ * `client/pages/home.js` — which is why the fault could only ever be measured through the edge.)
+ *
+ * AND IT MUST NOT BE THE CREATION REQUEST'S TEXT EITHER, which is what this page used to do. Uploading needs
+ * the session's id, the id exists only after `POST /apis/sessions` answers, and that route used to hand the
+ * text to the agent BEFORE it answered — so a picture pasted here could never ride the message it was pasted
+ * for. Measured on the deployed client: the words went to the agent alone, the upload went to
+ * `/client/upload` and the machine answered 404, the pictures stayed in the browser, and a second press made
+ * a SECOND session with the same words.
+ *
+ * SO THE ROW AND THE MESSAGE ARE TWO EVENTS: the route creates the row and names it and delivers nothing
+ * (`loomd/routes.ts`), the pictures are uploaded under that row's own address, and the message is written
+ * down (`holdFirst`) for the conversation page that is about to open — which sends it as the ORDINARY frame,
+ * words and ids together, one turn, exactly like every later message. A first message with nothing attached
+ * never touches any of it: one request, one turn, no added wait.
+ */
 async function startSession(text) {
   // ENTER TWICE IS ONE SESSION: the guard is set before the request and cleared on every way out.
   if (starting) return;
@@ -1833,20 +1877,42 @@ async function startSession(text) {
   // SOMETHING ON SCREEN AT THE PRESS: a link that is not up yet answers nothing at all, and a key that
   // produces no visible change is what the silent loss looked like from the outside.
   say("starting a session...");
+  // **A ROW THIS PAGE ALREADY MADE IS THE ROW THIS MESSAGE BELONGS TO**, whatever is attached to it now
+  // (2026-10-22): a press that failed at the upload leaves a row holding nothing, and the next press — after a
+  // file the machine would not take has been REMOVED, say — must not make a second one. So the held row puts
+  // every later press on the holding path, chips or none.
+  if (chips.length || heldRow() !== null) return await startWithPictures(text);
+  // NOTHING TO CARRY AND NOTHING HELD: what this page has always done, unchanged down to the requests it makes
+  // — one POST that creates the row and delivers it, and the page moves when it answers.
+  var made = await createRow(text, false);
+  if (made === null) return;
+  // THE DRAFT GOES WITH THE WORDS, for the reason `pages/home.js` states: a message that is on its way must not
+  // be restored as something still unsent the next time the page is opened.
+  inp.value = "";
+  saveDraft();
+  location.href = platform.sessionAddress(made.id);
+}
+
+/**
+ * ONE ROW, MADE: `POST /apis/sessions` creates it, names it from this text, and delivers nothing (the route's
+ * own note says why). Every way it can fail says so under the composer and answers null, leaving the words in
+ * the box — which is what makes a lost message impossible to miss.
+ */
+async function createRow(text, hold) {
   var res;
   try {
     res = await authedFetch("/apis/sessions", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text: text }),
+      body: JSON.stringify(hold ? { text: text, hold: true } : { text: text }),
     });
   } catch (e) {
     starting = false;
     say("could not start a session: " + (e && e.message ? e.message : e));
-    return;
+    return null;
   }
-  // A 401 THAT COULD NOT BE RENEWED. `null` means the page is leaving for the door (`authedFetch`) -- on
-  // the machine there is one and this message goes with it, and at the edge there is no door to leave by
+  // A 401 THAT COULD NOT BE RENEWED. `null` means the page is leaving for the door (`authedFetch`) — on the
+  // machine there is one and this message goes with it, and at the edge there is no door to leave by
   // (`platform.doorUrl` is null), which is the one case with nothing else to say.
   if (res === null) {
     starting = false;
@@ -1855,7 +1921,7 @@ async function startSession(text) {
         ? "this page has lost its link to the machine: open your loom link again"
         : "",
     );
-    return;
+    return null;
   }
   var r = null;
   try {
@@ -1863,56 +1929,142 @@ async function startSession(text) {
   } catch { /* not JSON: the reason below is then the status alone */ }
   if (!r || r.ok !== true || typeof r.id !== "string") {
     starting = false;
-    // THE SERVER'S OWN SENTENCE WHEN THERE IS ONE: it says why a session could not start (no model, a
-    // refused first request), and the status is a poor second best.
+    // THE SERVER'S OWN SENTENCE WHEN THERE IS ONE: it says why a session could not start, and the status is a
+    // poor second best.
     say((r && r.reason) || ("that did not start a session (HTTP " + res.status + ")"));
     inp.focus();
-    return;
+    return null;
   }
-  // THE SESSION EXISTS AND ITS CONVERSATION IS ALREADY RUNNING -- the server handed it the text before it
-  // answered -- so this is a move to look at it. The draft goes with the words, for the reason
-  // `pages/home.js` states: a message that is on its way must not be restored as still unsent.
-  inp.value = "";
-  saveDraft();
-  // **THE PICTURES ARE UPLOADED AFTER THE ID EXISTS, AND THE SESSION THEY ARE LEFT IN SENDS THEM** (2026-10-22).
-  // There is no other order: an upload is staged under the SESSION's own run directory (loomd/uploads.ts), so
-  // before the id there is nowhere to put one -- which is why this used to refuse the paste instead ("a new
-  // session starts with words: remove the file and send again"). And they cannot ride the words' own message
-  // either: `POST /apis/sessions` hands that text to the agent BEFORE it answers, so by the time a session
-  // exists to put bytes under, the message it would have carried has gone.
-  //
-  // SO THEY ARE UPLOADED NOW AND LEFT IN THE COMPOSER OF THE SESSION THIS PAGE IS MOVING TO (`handOver`): the
-  // ids under that session's own chip key, which is the record drawChips and uploadChips already understand, so
-  // the person lands on a chip they can see and one Enter finishes the message. Nothing waits on a socket this
-  // page is about to throw away, and nothing is left staged on the machine that no message names.
-  if (chips.length) {
-    try {
-      await uploadChips(chips);
-    } catch (e) {
-      // THE WORDS ARE IN THE SESSION EITHER WAY (the route sent them before it answered) and the pictures are
-      // still here, so this says which half went and leaves the other where the person can see it.
-      starting = false;
-      say(
-        "the session started, but the pictures did not go: " + (e && e.message ? e.message : e) +
-          " -- remove them to start another, or send them in this one",
-      );
-      return;
-    }
-  }
-  handOver(chips, r.id);
-  chips = [];
-  saveChips();
-  drawChips();
-  autoGrow();
-  say("");
-  location.href = platform.sessionAddress(r.id);
+  // `held` is the machine SAYING IT HELD THE MESSAGE BACK. A machine that does not say so is one that delivered
+  // it (the contract before 2026-10-22), and the pictures can then only follow the way they used to.
+  return { id: r.id, held: r.held === true };
 }
 
 /**
- * THE PICTURES A FIRST MESSAGE COULD NOT CARRY, handed to the session this page is moving to: their uploaded
- * ids written under THAT session's own chip key, so the page on the other side of the move restores them as
- * chips (a record with an id and no key -- client/draft.js `loadable`), draws them from the machine, and sends
- * them with the next Enter. Their bytes are dropped here FIRST, because the machine already has them.
+ * THE ROW, THEN THE PICTURES, THEN THE MESSAGE — and a press after a failure is the SAME message, not a
+ * second session.
+ *
+ * THE RETRY RULE IS HERE BECAUSE OF A MEASUREMENT: on the deployed client a press that failed at the upload
+ * made `20261022T193823`, and pressing again — the instinct a refusal invites — made `20261022T193826` with
+ * the same words, delivered to the agent twice. So the row this page made is REMEMBERED (`loom.creating`, this
+ * tab's own), and a press with the same words reuses it: no second row, no second turn. The ids of pictures
+ * already uploaded stay on their chips and `uploadChips` skips a chip that has one, so a retry stages nothing
+ * twice either.
+ *
+ * THE WORDS CAN CHANGE BETWEEN PRESSES, and then the row is dropped and another is made from the text that is
+ * actually going: a row is NAMED from its request, and a name that does not match the message is worse than a
+ * second row. Nothing is lost by the delete — an unsent row has no conversation.
+ */
+async function startWithPictures(text) {
+  var held = heldRow();
+  if (held !== null && held.text !== text) {
+    try {
+      await authedFetch("/a/" + encodeURIComponent(held.id) + "/delete", { method: "POST" });
+    } catch { /* it was never spoken in, and the next row is what matters */ }
+    forgetRow();
+    held = null;
+  }
+  var made = held === null ? await createRow(text, true) : { id: held.id, held: true };
+  if (made === null) return;
+  var id = made.id;
+  if (held === null && made.held) holdRow({ id: id, text: text });
+  var ids;
+  try {
+    ids = await withDeadline(uploadChips(chips, id));
+  } catch (e) {
+    // THE ROW STAYS, AND SO DO THE WORDS AND THE PICTURES: this is the state a retry resumes from, and the row
+    // is not litter — it is holding the message that could not go, and the refusal is about to be said in it.
+    starting = false;
+    say("not sent yet: " + (e && e.message ? e.message : e) + " -- press again");
+    return;
+  }
+  if (!made.held) {
+    // **AN OLDER MACHINE ALREADY DELIVERED THESE WORDS.** It has no idea what `hold` means, so it handed the
+    // text to the agent before answering — the fault this card is about, on a deployment where the machine got
+    // ahead of the page. The pictures cannot join a message that has gone, so they go where the page used to put
+    // them: the composer of the session this page is moving to, where one Enter sends them. Nothing is said
+    // about it here because a sentence under THIS composer dies with the page; what the person lands on — a
+    // picture in the box and the words above it in the conversation — is the whole of the news.
+    handOver(chips, id);
+    forgetBytes(chips);
+    chips = [];
+    saveChips();
+    drawChips();
+    inp.value = "";
+    saveDraft();
+    autoGrow();
+    location.href = platform.sessionAddress(id);
+    return;
+  }
+  holdFirst({ text: text, uploads: ids }, id);
+  forgetRow();
+  // THE BYTES ARE ON THE MACHINE AND THE MESSAGE IS WRITTEN DOWN, so the draft goes: it is not unsent any
+  // more, and what is left on this page must not be restored as though it were.
+  forgetBytes(chips);
+  chips = [];
+  saveChips();
+  drawChips();
+  inp.value = "";
+  saveDraft();
+  autoGrow();
+  say("");
+  location.href = platform.sessionAddress(id);
+}
+
+/**
+ * THE PAGE'S OWN MEMORY OF A SEND THAT HAS NOT LANDED, in `sessionStorage` because it is THIS TAB's business:
+ * a draft that has not been sent is the browser's to hold (Xiaohu, 2026-10-22), and two tabs on the picker are
+ * two presses, not one shared draft. It survives the move to the session page — same tab, same origin,
+ * measured — which is the one property the handover needs.
+ *
+ * TWO RECORDS AND NO BYTES. `loom.creating` is the row this page made (its id and the words it was made from);
+ * `loom.first.<id>` is the message the conversation page must send (the words and the ids of the pictures).
+ * THE BYTES stay in IndexedDB until they are uploaded (`client/draft.js`) — sessionStorage cannot hold them and
+ * does not need to: measured, 4 MB of string stored and 5 MB refused, and the default provider's image cap is
+ * 3,750,000 bytes, which is 5,000,004 base64 characters.
+ */
+var ROW_KEY = "loom.creating";
+var FIRST_KEY = "loom.first.";
+function remember(key, value) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(value));
+  } catch { /* no storage: the words and the pictures stay in the box */ }
+}
+function recall(key) {
+  try {
+    var raw = sessionStorage.getItem(key);
+    return raw === null ? null : JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+function dropStored(key) {
+  try {
+    sessionStorage.removeItem(key);
+  } catch { /* nothing to drop */ }
+}
+function heldRow() {
+  var r = recall(ROW_KEY);
+  return r && typeof r.id === "string" && typeof r.text === "string" ? r : null;
+}
+function holdRow(rec) {
+  remember(ROW_KEY, rec);
+}
+function forgetRow() {
+  dropStored(ROW_KEY);
+}
+/** The message the page that opens `to` must send: its words, and the ids of the pictures already uploaded. */
+function holdFirst(msg, to) {
+  remember(FIRST_KEY + to, msg);
+}
+/**
+ * THE PICTURES A MESSAGE COULD NOT CARRY, handed to the session this page is moving to: their uploaded ids
+ * written under THAT session's own chip key, so the page on the other side of the move restores them as chips
+ * (a record with an id and no key — `client/draft.js` `loadable`), draws them from the machine, and sends them
+ * with the next Enter. Their bytes are dropped here FIRST, because the machine already has them.
+ *
+ * IT IS ONLY FOR A MACHINE THAT DELIVERS THE TEXT ITSELF (see `startWithPictures`): one that answers `held`
+ * gets `holdFirst` instead, and the pictures ride the message they were pasted for.
  */
 function handOver(list, to) {
   if (!list.length) return;
@@ -1923,6 +2075,22 @@ function handOver(list, to) {
   try {
     localStorage.setItem(CHIP_KEY + to, JSON.stringify(records));
   } catch { /* no localStorage: they are on the machine, and the words are in the session */ }
+}
+
+/**
+ * **A FIRST MESSAGE IS SENT HERE, BY THE PAGE THAT CAN** — the record `holdFirst` left, READ AND REMOVED in
+ * one call so a reconnect cannot send it twice — as ONE frame carrying the words and the ids, which is exactly
+ * the frame every later message is. The socket may still be connecting: `wsSend` queues it and `onOpen` flushes
+ * the queue before this is called.
+ */
+function sendHeld() {
+  var key = FIRST_KEY + HERE;
+  var held = recall(key);
+  if (held === null) return;
+  dropStored(key);
+  if (typeof held.text !== "string" || !held.text) return;
+  var ids = Array.isArray(held.uploads) ? held.uploads : [];
+  sendFrame(held.text, [], ids);
 }
 /**
  * **THE BYTES GO UP HERE, BECAUSE THIS IS THE MOMENT THEY BECOME A MESSAGE** (2026-10-22, card
@@ -1961,7 +2129,7 @@ function send() {
   // box that stayed live while a picture went up would take a second message against the file.
   setComposerBusy(true);
   say("");
-  uploadThenSend(text, mine);
+  uploadThenSend(text, mine, HERE);
 }
 
 /**
@@ -1969,10 +2137,10 @@ function send() {
  * words and the pictures where they were, and the machine's own sentence under them -- because a paste the
  * machine will not take is now discovered HERE rather than beside the paste (see this file's chips header).
  */
-async function uploadThenSend(text, mine) {
+async function uploadThenSend(text, mine, to) {
   let ids;
   try {
-    ids = await withDeadline(uploadChips(mine));
+    ids = await withDeadline(uploadChips(mine, to));
   } catch (e) {
     goingUp = false;
     setComposerBusy(false);

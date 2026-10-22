@@ -147,19 +147,28 @@ async function get(base: string, path: string): Promise<{ status: number; json: 
 // A CONVERSATION'S PATH: the id IS the folder name, which is what lets two sessions share a directory.
 const convo = (dir: string, id: string) => join(dir, ".loom", "sessions", id, "conversation.jsonl");
 
-Deno.test("routes: GET /apis/sessions is the panel and POST starts a NEW session each time, named by its request", async () => {
+Deno.test("routes: GET /apis/sessions is the panel and POST creates a NEW row each time, named by its request and delivering nothing", async () => {
   // The two calls the page makes on every load and on start. **POST TAKES NO PATH ANY MORE AND IS NOT
-  // IDEMPOTENT** (2026-10-01): a session comes into existence WITH its first request, in the loomd WORKDIR,
-  // and it has a conversation file of its own — so a second request is a second session, and there is no
-  // directory for the body to name.
+  // IDEMPOTENT** (2026-10-01): a session comes into existence in the loomd WORKDIR, and it has a conversation
+  // file of its own — so a second request is a second session, and there is no directory for the body to name.
+  //
+  // **AND SINCE 2026-10-22 IT DELIVERS NOTHING** (card t20261022-043219-09eb): the row is created and named
+  // from this text, and the text reaches the agent through the ORDINARY send, made by the page that can make
+  // it. That is what lets a first message carry a picture: an upload needs the session's id, and the words
+  // used to be in the conversation before the id came back — measured on the deployed client, they went
+  // without their pictures. So what is pinned here is a ROW WITH A NAME AND NO TURN.
   //
   // WOULD BREAK: an id derived from a path (there is no path), a blank request accepted (a session with
   // nothing in it is exactly what lazy creation refuses), a refusal with no reason (the page could only say
-  // 400), two requests sharing an id, or a name that is not the first request.
+  // 400), two requests sharing an id, a name that is not the first request, or a turn sent from HERE (a page
+  // cannot add its pictures to a message that has already gone).
   await withServer(async (c) => {
     assertEquals(await get(c.base, "/apis/sessions"), { status: 200, json: [] }, "no sessions yet");
 
-    const first = await post(c.base, "/apis/sessions", { text: "fix the parser\n  please" });
+    const first = await post(c.base, "/apis/sessions", {
+      text: "fix the parser\n  please",
+      hold: true,
+    });
     assertEquals(first.status, 200, JSON.stringify(first.json));
     assertEquals(first.json.ok, true);
     const id = String(first.json.id);
@@ -170,18 +179,26 @@ Deno.test("routes: GET /apis/sessions is the panel and POST starts a NEW session
       "the first request IS the name, normalized",
     );
 
-    // THE ROW: the name as its text, the WORKDIR as its path (the body asked for nothing and nothing was
-    // read from it), and the session is open, because creating one is what opened it.
+    // THE ROW: the name as its text — read from the NAME FILE, because there is no conversation yet — the
+    // WORKDIR as its path (the body asked for nothing and nothing was read from it), and CLOSED, because
+    // creating a row is not opening a session any more.
     const rows = (await get(c.base, "/apis/sessions")).json as Array<Record<string, unknown>>;
     assertEquals(rows.length, 1);
     assertEquals(rows[0].id, id);
-    assertEquals(rows[0].title, "fix the parser please");
+    assertEquals(rows[0].title, "fix the parser please", "named before anything is said in it");
     assertEquals(rows[0].path, c.home, "the loomd workdir");
-    assertEquals(rows[0].open, true, "and the first request opened it");
+    assertEquals(rows[0].open, false, "a row, not a running session: the first send opens it");
+    // AND NOTHING WAS SAID: no turn, no preview, and no conversation file — the state a first message is
+    // created into, which is the whole point of the route having stopped sending.
+    assertEquals(rows[0].turns, 0, "the request names the row and does not send it");
+    assertEquals(rows[0].last, "", "and there is nothing to preview");
 
     // A SECOND REQUEST IS A SECOND SESSION, wearing the same name — the invariant, all the way from the
     // route: nothing keys on a name, and nothing refuses a duplicate either.
-    const second = await post(c.base, "/apis/sessions", { text: "fix the parser\n  please" });
+    const second = await post(c.base, "/apis/sessions", {
+      text: "fix the parser\n  please",
+      hold: true,
+    });
     assertEquals(second.status, 200);
     assert(String(second.json.id) !== id, "two requests, two ids: " + JSON.stringify(second.json));
     assertEquals(second.json.name, "fix the parser please", "and one name between them");
@@ -207,6 +224,16 @@ Deno.test("routes: GET /apis/sessions is the panel and POST starts a NEW session
       2,
       "no row for a refusal",
     );
+
+    // **AND THE CONTRACT BEFORE 2026-10-22 STILL STANDS**, because a page that was open across the deploy sends
+    // this and means it: with no `hold` in the body the machine opens the session and delivers the text exactly
+    // as it always did. Deploying loomd under a live tab must not swallow its first message.
+    const legacy = await post(c.base, "/apis/sessions", { text: "the old way of asking" });
+    assertEquals(legacy.status, 200, JSON.stringify(legacy.json));
+    const legacyRow = ((await get(c.base, "/apis/sessions")).json as Array<Record<string, unknown>>)
+      .find((row) => row.id === legacy.json.id)!;
+    assertEquals(legacyRow.open, true, "no hold: the machine opened it, as before");
+    assert(Number(legacyRow.turns) >= 1, "and the words went to the agent, as before");
   });
 });
 
