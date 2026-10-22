@@ -530,41 +530,55 @@ function tableEl(b) {
   return wrap;
 }
 
+/**
+ * A LIST, AND EVERY LIST INSIDE IT. The parser is the one place indentation becomes depth (`nestItems` in
+ * loom/markdown/parse.js), so an item's `items` are a list of the same kind appended INSIDE its `<li>` --
+ * and that nesting is the whole of what indents it, because the browser's own `ol { padding-left: 40px }`
+ * gives each level another step. **Never compare indents here**: two renderers that each did is exactly
+ * what flattened a three-level document into seventeen siblings.
+ *
+ * THE NUMBERING RULE IS PER LEVEL. A NUMBER THE MODEL CHOSE IS A REFERENCE, NOT A STYLE (Xiaohu,
+ * 2026-10-12). A list written 1. 4. 2. is a deliberate order, and the text around it points at those
+ * numbers, so drawing it 1. 2. 3. makes the page point at the wrong item. But a list written ALL 1s is the
+ * lazy convention and numbering it is exactly what its writer wanted: so all 1s is left to the browser
+ * (which numbers 1..n), and ANY other numbering is kept verbatim with li@value -- value on the first item
+ * says where the list begins, which is the whole of what a start= would have said (the 2026-10-06 fix).
+ * Each nested level is its own list, so four `1.`s written under a parent number 1..4 THERE, instead of
+ * continuing the outer count -- which is exactly what their author meant by all 1s.
+ *
+ * parseInt stops at the marker punctuation, so no regex is needed in this template literal.
+ */
+function listEl(items, ordered) {
+  var list = document.createElement(ordered ? "ol" : "ul");
+  list.className = "md";
+  var markers = [];
+  var numbered = true;
+  var allOne = true;
+  for (var k = 0; k < items.length; k++) {
+    var m = parseInt(items[k].marker, 10);
+    if (isNaN(m)) {
+      numbered = false;
+      break;
+    }
+    markers.push(m);
+    if (m !== 1) allOne = false;
+  }
+  var keep = numbered && !allOne;
+  for (var i = 0; i < items.length; i++) {
+    var li = document.createElement("li");
+    if (keep) li.setAttribute("value", String(markers[i]));
+    inlineInto(li, items[i].children);
+    if (items[i].items) li.appendChild(listEl(items[i].items, ordered));
+    list.appendChild(li);
+  }
+  return list;
+}
+
 function blockEl(b) {
   if (b.type === "code") return codeBlock(b.text, b.lang);
   if (b.type === "table") return tableEl(b);
   if (b.type === "rule") return document.createElement("hr");
-  if (b.type === "list") {
-    var list = document.createElement(b.ordered ? "ol" : "ul");
-    list.className = "md";
-    // A NUMBER THE MODEL CHOSE IS A REFERENCE, NOT A STYLE (Xiaohu, 2026-10-12). A list written 1. 4. 2. is a
-    // deliberate order, and the text around it points at those numbers, so drawing it 1. 2. 3. makes the page
-    // point at the wrong item. But a list written ALL 1s is the lazy convention and numbering it is exactly
-    // what its writer wanted. So all 1s is left to the browser (which numbers 1..n), and ANY other numbering
-    // is kept verbatim with li@value -- value on the first item says where the list begins, which is the
-    // whole of what a start= would have said (the 2026-10-06 fix).
-    // parseInt stops at the marker punctuation, so no regex is needed in this template literal.
-    var markers = [];
-    var numbered = true;
-    var allOne = true;
-    for (var k = 0; k < b.items.length; k++) {
-      var m = parseInt(b.items[k].marker, 10);
-      if (isNaN(m)) {
-        numbered = false;
-        break;
-      }
-      markers.push(m);
-      if (m !== 1) allOne = false;
-    }
-    var keep = numbered && !allOne;
-    for (var i = 0; i < b.items.length; i++) {
-      var li = document.createElement("li");
-      if (keep) li.setAttribute("value", String(markers[i]));
-      inlineInto(li, b.items[i].children);
-      list.appendChild(li);
-    }
-    return list;
-  }
+  if (b.type === "list") return listEl(b.items, b.ordered);
   var el;
   if (b.type === "heading") {
     el = document.createElement("h" + b.level);

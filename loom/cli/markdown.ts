@@ -28,7 +28,7 @@
 // `visibleWidth` explains what the hand-written range table got wrong in both directions.
 
 import { unicodeWidth } from "@std/cli/unicode-width";
-import { type Block, type Inline, parse } from "../markdown/parse.js";
+import { type Block, type Inline, type ListItem, parse } from "../markdown/parse.js";
 
 /**
  * Off-codes, not `\x1b[0m`: a blanket reset would end an enclosing style too.
@@ -391,6 +391,30 @@ function inlineAnsi(
   return out;
 }
 
+/**
+ * A list's items as the lines they draw, ONE LEVEL AT A TIME. The parser is the one place indentation
+ * becomes depth (`nestItems`), so a sub-item is drawn from its parent's `items`, and **the indent stays
+ * the SOURCE's** (`it.indent`) -- the terminal is line-for-line with the file, and the source already
+ * aligned a sub-item under its parent.
+ *
+ * THE NUMBERING IS PER LEVEL: CommonMark numbers a list from its FIRST item and ignores every number
+ * written after it (6.3: the numbers are irrelevant), so `1.` on every line is 1., 2., 3. Printing each
+ * item its OWN marker is what made a numbered reply read 1. 1. 1. (Xiaohu, 2026-10-06). Reading the list
+ * flat made it worse the other way: seventeen items numbered 1..17 across three authored groups, so a
+ * nested level restarts from its own first marker.
+ */
+function listLines(items: ListItem[], ordered: boolean, style: boolean): string[] {
+  const n = Number.parseInt(items[0]?.marker ?? "1", 10);
+  const start = Number.isNaN(n) ? 1 : n;
+  return items.flatMap((it, i) => {
+    const mark = ordered ? `${start + i}.` : "•";
+    const pad = " ".repeat(it.indent);
+    const lead = " ".repeat(it.indent + mark.length + 1);
+    const line = `${pad}${style ? on("bold", mark) : mark} ${inlineAnsi(it.children, style, lead)}`;
+    return it.items ? [line, ...listLines(it.items, ordered, style)] : [line];
+  });
+}
+
 /** One block as the lines it draws. */
 function blockLines(b: Block, style: boolean): string[] {
   switch (b.type) {
@@ -420,19 +444,8 @@ function blockLines(b: Block, style: boolean): string[] {
       const bar = `${style ? on("dim", "│") : ">"} `;
       return [bar + inlineAnsi(b.children, style, bar)];
     }
-    case "list": {
-      // CommonMark numbers a list from its FIRST item and ignores every number written after it
-      // (6.3: the numbers are irrelevant), so 1. on every line is 1., 2., 3. Printing each item
-      // its OWN marker is what made a numbered reply read 1. 1. 1. (Xiaohu, 2026-10-06).
-      const n = Number.parseInt(b.items[0]?.marker ?? "1", 10);
-      const start = Number.isNaN(n) ? 1 : n;
-      return b.items.map((it, i) => {
-        const mark = b.ordered ? `${start + i}.` : "•";
-        const pad = " ".repeat(it.indent);
-        const lead = " ".repeat(it.indent + mark.length + 1);
-        return `${pad}${style ? on("bold", mark) : mark} ${inlineAnsi(it.children, style, lead)}`;
-      });
-    }
+    case "list":
+      return listLines(b.items, b.ordered, style);
     case "rule": {
       const bar = "─".repeat(width());
       return [style ? on("dim", bar) : bar];
