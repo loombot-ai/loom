@@ -11,7 +11,12 @@
 // browser, and the two functions below were extracted for exactly this (the same move `renewalGuard` made).
 // The module is imported DYNAMICALLY, after the names a build replaces are on `globalThis`: a static import is
 // hoisted above them, and an evaluation that threw is cached for the life of the process.
+//
+// **THE SECOND HALF OF THE CARD IS IN THE SECOND HALF OF THIS FILE** (2026-10-22): the draft holds the BYTES
+// of a pasted picture, and `client/draft.js` is what the page and this file agree about. That module needs no
+// build defines and touches no DOM at load, so it is imported STATICALLY, at the top, like any other.
 import { assert, assertEquals, assertMatch } from "@std/assert";
+import { chipRecord, loadable, looksOf, takenChips } from "../client/draft.js";
 
 /** The page's own module, loaded the way a build delivers it: the defines are properties, then import. */
 async function platform(): Promise<{
@@ -69,4 +74,98 @@ Deno.test("a picture whose bytes did not come down the tunnel is NEVER named on 
   // And the successful side is passed through untouched: this function decides a failure, not a success.
   const blob = "blob:https://relay.loom.bot/da6f920f-7a81-4992-b846-b0431b7f25b1";
   assertEquals(assetSrc(blob), blob);
+});
+
+// ── THE SECOND HALF: THE DRAFT HOLDS THE BYTES, AND THE MACHINE IS TOLD AT THE SEND ─────────────────────────
+//
+// A pasted image used to be a POST at the moment of the paste, with the draft keeping {id, kind, name} — a
+// POINTER to a file on the machine. Xiaohu pasted one, sent nothing, pressed refresh, and got his words back
+// without the picture: a restored pointer can only re-GET a path, and the file it named was on the machine
+// belonging to no message at all. The browser measurement of the fix is the rig
+// (`test/browser-test/upload_local.ts`: no request at the paste, an 8121-byte blob in IndexedDB, a refresh
+// drawn from a `blob:` with zero requests, one POST at the send, no bytes after `sent`). What a test in here
+// can hold is the DECISION, which is `client/draft.js`.
+
+Deno.test("the draft keeps a KEY and two words for a picture, and never a pointer to the machine", () => {
+  const chip = {
+    key: "k-1",
+    id: "8e4ab7a9-0000-4000-8000-000000000000.png",
+    kind: "image",
+    name: "shot.png",
+    blob: {},
+  };
+  // (The module is plain browser JavaScript, so its exports are `any` here: the SHAPE is what is asserted.)
+  const kept = chipRecord(chip) as Record<string, unknown>;
+  // THE POINTER IS THE BUG: an id names a file the machine holds, and a draft that keeps one is a draft whose
+  // picture dies with the run it was pasted into.
+  assertEquals(
+    "id" in kept,
+    false,
+    "an id in the draft is a pointer, and a pointer is what this removes",
+  );
+  assertEquals(kept, { kind: "image", name: "shot.png", key: "k-1" });
+  // AND NOT THE BYTES EITHER: localStorage is where the draft lives, and a couple of megabytes of base64 is
+  // over the quota of the whole origin. The key is what finds the blob in IndexedDB.
+  assert(!("blob" in kept), "the bytes are IndexedDB's, not the draft's own record");
+  // A CHIP PASTED BEFORE THIS CHANGE HAS NO KEY AND IS STILL A POINTER. A page left open across the deploy must
+  // not lose somebody's in-flight paste, so it is written back as what it is.
+  assertEquals(
+    chipRecord({ id: "old.png", kind: "image", name: "old.png" }) as Record<string, unknown>,
+    {
+      kind: "image",
+      name: "old.png",
+      id: "old.png",
+    },
+  );
+});
+
+Deno.test("a stored chip is loadable only when something can be drawn and sent", () => {
+  assert(loadable({ key: "k-1", kind: "image", name: "a.png" }), "bytes under a key");
+  assert(
+    loadable({ id: "up.png", kind: "image", name: "a.png" }),
+    "a pointer from before the change",
+  );
+  // A RECORD WITH NOTHING TO LOAD IS DROPPED rather than drawn: a chip that could only fail is worse than no
+  // chip — there would be nothing to show and nothing to put in a message.
+  assertEquals(loadable({ kind: "image", name: "a.png" }), false, "no key and no id");
+  assertEquals(loadable({ key: "k-1", kind: "image" }), false, "no name to show");
+  assertEquals(loadable(null), false);
+  assertEquals(loadable("[]"), false);
+});
+
+Deno.test("a picture's bytes go when the machine TAKES the message, and stay when it refuses it", () => {
+  const chips = [
+    { key: "k-1", id: "a.png", kind: "image", name: "a.png" },
+    { key: "k-2", id: "b.png", kind: "image", name: "b.png" },
+    { key: "k-3", kind: "image", name: "pasted-in-flight.png" },
+  ];
+  const keys = (list: unknown[]) => (list as { key: string }[]).map((c) => c.key);
+  assertEquals(keys(takenChips(chips, ["a.png", "b.png"])), ["k-1", "k-2"]);
+  // A PICTURE STILL GOING UP IS NOT TAKEN BY A MESSAGE IT WAS NOT PART OF.
+  assertEquals(keys(takenChips(chips, ["a.png"])), ["k-1"]);
+  // AND AN ID NOTHING IN THE COMPOSER HOLDS TAKES NOTHING: a refusal carries the ids it was given, and a
+  // refusal is not a `sent` — nothing here may delete a picture the machine never accepted, because a refusal
+  // means the person may press send again.
+  assertEquals(takenChips(chips, ["nowhere.png"]), []);
+  assertEquals(takenChips(chips, []), []);
+});
+
+Deno.test("what a pasted file looks like is read from its first bytes, for the chip's own drawing", () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+  const gif = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
+  const webp = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]);
+  const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31]);
+  const text = new TextEncoder().encode("this is not an attachment");
+  assertEquals([png, jpeg, gif, webp].map((b) => looksOf(b)), ["image", "image", "image", "image"]);
+  assertEquals(looksOf(pdf), "pdf");
+  // THE BROWSER HAS NO SERVER TO ASK, so anything it cannot NAME is still a chip — drawn without a picture and
+  // refused, in the machine's own words, when the message goes.
+  assertEquals(looksOf(text), "");
+  assertEquals(looksOf(new Uint8Array(0)), "");
+  // A RIFF THAT IS NOT WEBP IS NOT AN IMAGE (a .wav is RIFF too, and the bytes at 8 are what say which).
+  assertEquals(
+    looksOf(new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x41, 0x56, 0x45])),
+    "",
+  );
 });

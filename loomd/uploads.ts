@@ -1,10 +1,17 @@
 // PASTED FILES: the staging area between a paste in loomd's composer and the message that carries it
 // (tracking:images-attach-in-markdown-out, build step 3).
 //
-// **Upload on PASTE, not on send**, so a refusal sits next to the paste that caused it. The bytes go to
-// `<run>/uploads/`, which is STAGING only: the sent message stores the image as a BLOCK in the transcript
-// (`imageBlock`, through `inputOf`), so the file is removed once that block exists. A draft keeps the
-// upload's ID, never its bytes, which is what lets a chip survive a reload.
+// **THE UPLOAD HAPPENS AT THE SEND** (2026-10-22, card t20261022-030939-c6a3), one POST per attachment, and it
+// used to happen at the PASTE so that a refusal sat next to the paste that caused it. That cost more than it
+// bought: an image a person pasted and did not send was a file on this machine belonging to no message at all,
+// and the draft kept a POINTER to it, so a refresh restored a chip that could only re-GET a path (Xiaohu's
+// report). Now the draft holds the bytes IN THE BROWSER (`client/draft.js`) and nothing reaches this machine
+// until somebody has decided to send it — which also means these refusals are SAID AT THE SEND, in this
+// module's words, because at the paste there is no server to ask.
+//
+// The bytes go to `<run>/uploads/`, which is STAGING only: the sent message stores the image as a BLOCK in the
+// transcript (`imageBlock`, through `inputOf`), so the file is removed once that block exists. A page keeps the
+// upload's id until its `sent`, and no longer.
 //
 // **The BYTES decide** what a paste is, never the name or the browser's content-type: an image (the four
 // every provider takes) or a PDF, and anything else is refused here, visibly, naming what it looks like.

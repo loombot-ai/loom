@@ -503,28 +503,50 @@ Deno.test("web images: an item that opens with an image keeps its turn marker", 
 });
 
 /**
- * PASTE (tracking:images-attach-in-markdown-out, step 3): a pasted image becomes a CHIP with a thumbnail,
- * rides the send frame as an upload id, and a draft holding one survives a reload — the draft stores the
- * id, and the thumbnail is fetched back by it, so no bytes live in localStorage.
+ * **PASTE (tracking:images-attach-in-markdown-out, step 3), REWRITTEN FOR CARD t20261022-030939-c6a3: THE
+ * DRAFT HOLDS THE BYTES, AND NOTHING IS UPLOADED UNTIL THE MESSAGE IS SENT.** Xiaohu pasted an image, did not
+ * send it, pressed refresh, and got the words back without the picture — because the draft had kept a POINTER
+ * (`{id}` naming a file on the machine) and a restored pointer can only re-GET a path. So a paste is now:
+ * a `Blob` into IndexedDB, a `key` into the draft beside the words, and a thumbnail that is `URL.createObjectURL`
+ * of those bytes. The machine is told at the SEND, once per attachment, and the ids go into `frame.uploads`.
  *
- * MUTANTS, each measured failing here: drop `frame.uploads = ...` from send() — the frame carries no
- * upload; `void savedChips.filter(` for the restore — the reloaded page has no chip.
+ * MEASURED IN A REAL BROWSER as well (`test/browser-test/upload_local.ts`): a paste makes no request at all,
+ * the draft holds an 8121-byte `image/png` blob under a key, a REFRESH draws the picture 400x300 from a
+ * `blob:` with zero requests, the send makes exactly one POST, and `sent` leaves no bytes behind.
+ *
+ * MUTANTS, each measured failing here: POSTing the file in `attachOne` again (the paste uploads, and `p.uploads`
+ * is not empty); storing `{id}` in `saveChips` (the draft names the machine again, and the reload finds a
+ * pointer); drawing the picture from `assetUrl` instead of the blob (no `blob:` src, and a request at the
+ * paste); dropping `frame.uploads` from `sendFrame` (the frame carries no id); keeping the bytes after `sent`
+ * (the object URL and the record survive, and a message that has gone is still in the draft).
  */
-Deno.test("web: a pasted image is a chip with a thumbnail, rides the send, and survives a reload", async () => {
+Deno.test("web: a pasted image is BYTES in the draft, and is uploaded only when the message is sent", async () => {
   const store = new Map<string, string>();
-  const p = runPage({ store, here: "w" });
+  // THE BYTES OUTLIVE THE LOAD too, as a browser's do: without this map a "reload" would be a page with an
+  // empty IndexedDB, which is not a refresh but a cleared browser.
+  const draft = new Map<string, unknown>();
+  const p = runPage({ store, draft, here: "w" });
   const e = pasteFiles(p.nodes, ["shot.png"]);
   assert(e.prevented, "a paste with a file in it is the page's, not the textarea's");
   await settled();
-  assertEquals(p.uploads, ["shot.png"], "uploaded AT THE PASTE");
+  // **NOT ONE REQUEST**, which is the reading this whole card is about: before it, the paste itself was a POST.
+  assertEquals(p.uploads, [], "a paste is not an upload: the machine is told at the SEND");
   assertEquals(p.nodes.chips.children.length, 1);
   assertEquals(p.nodes.chips.hidden, false);
+  // THE DRAFT IS A KEY AND TWO WORDS, and the bytes are under that key.
+  const list = JSON.parse(store.get("loom.chips.w")!);
+  assertEquals(list.length, 1);
+  assertEquals(list[0].id, undefined, "no pointer to a file on the machine");
+  assertEquals(list[0].kind, "image");
+  assertEquals(list[0].name, "shot.png");
+  assertEquals(draft.size, 1, "the bytes are in the draft, in IndexedDB");
+  const blob = draft.get(list[0].key) as Blob;
+  assert(blob instanceof Blob, "and they are bytes: " + String(blob));
+  assertEquals(blob.size, 12, "the file the paste carried, whole");
+  // AND THE THUMBNAIL IS THOSE BYTES, with no fetch behind it.
   const img = byTag(p.nodes.chips, "img")[0];
-  assertEquals(
-    img.src,
-    "/a/w/upload/up1.png",
-    "the thumbnail is the upload, fetched back by its id",
-  );
+  assert(img.src.startsWith("blob:rig/"), "the thumbnail is an object URL: " + img.src);
+  assertEquals(p.urls.get(img.src), blob, "of exactly the bytes the draft holds");
   assertStringIncludes(
     p.nodes.chips.children[0].textContent +
       JSON.stringify(p.nodes.chips.children[0].children.map((c) => c.textContent)),
@@ -535,20 +557,28 @@ Deno.test("web: a pasted image is a chip with a thumbnail, rides the send, and s
   p.nodes.in.value = "look at this";
   (p.nodes.in as unknown as { oninput: () => void }).oninput();
 
-  // RELOAD: a new page over the same storage.
-  const q = runPage({ store, here: "w" });
+  // ── THE REFRESH: a new page over the same words AND the same bytes, which is what a browser does.
+  const q = runPage({ store, draft, here: "w" });
+  await settled();
   assertEquals(q.nodes.in.value, "look at this", "the words came back");
-  assertEquals(q.nodes.chips.children.length, 1, "and so did the chip");
-  // A CHIP'S PICTURE IS DRAWN ASYNCHRONOUSLY (2026-10-18): `assetUrl` returns a promise - the path on the
-  // machine, the bytes through the relay - so the src of a chip restored from the draft is empty for a
-  // turn. Wait on the CONDITION, not on a number of turns: how long that chain is is not this test's business.
-  for (let i = 0; i < 50 && byTag(q.nodes.chips, "img")[0]?.src === ""; i++) {
-    await new Promise((r) => setTimeout(r, 0));
-  }
-  assertEquals(byTag(q.nodes.chips, "img")[0].src, "/a/w/upload/up1.png");
+  assertEquals(
+    q.nodes.chips.children.length,
+    1,
+    "and so did the chip — from BYTES, not from a path",
+  );
+  // DRAWN FROM THE STORED BYTES, and the reload asked the machine for NOTHING — which is the difference
+  // between a picture that survives a refresh and a chip that can only re-GET a path.
+  const back = byTag(q.nodes.chips, "img")[0];
+  assert(back.src.startsWith("blob:rig/"), "an object URL of the stored bytes: " + back.src);
+  assertEquals(back.src === img.src, false, "a fresh URL for this load, not the last page's");
+  assertEquals(q.urls.get(back.src), blob, "over the very blob the first page kept");
+  assertEquals(q.uploads, [], "and nothing was asked of the machine to draw it");
+  // THE BYTES ARE NOT IN localStorage, which is the quota argument for IndexedDB (`client/draft.js`) and the
+  // reason a few megabytes cannot break the panel's own session.
   assert(
-    !JSON.stringify([...store.values()]).includes("base64"),
-    "the draft holds a reference, not bytes",
+    !JSON.stringify([...store.values()]).includes("base64") &&
+      store.get("loom.chips.w")!.length < 200,
+    "the draft holds a key, not bytes: " + store.get("loom.chips.w"),
   );
   // The budget is the SERVER's (`--max-inline-imgs` in the state frame), not a number the page assumes.
   // MUTANT: drop the page's `maxImages = msg.maxImages` — the second image attaches.
@@ -559,11 +589,15 @@ Deno.test("web: a pasted image is a chip with a thumbnail, rides the send, and s
   assertStringIncludes(q.nodes.composermsg.textContent, "--max-inline-imgs 1");
 
   press(q.nodes, "Enter");
+  // THE UPLOAD IS PART OF THE SEND NOW, so the frame waits for it: this is the one place a send is not in the
+  // same tick as the keypress, and `settled` is what a real round trip would have taken.
+  await settled();
+  assertEquals(q.uploads, ["shot.png"], "the POST happens at the SEND, one per attachment");
   const chipFrame = JSON.parse(q.sent.at(-1)!);
   assertEquals(
     { type: chipFrame.type, text: chipFrame.text, uploads: chipFrame.uploads },
     { type: "send", text: "look at this", uploads: ["up1.png"] },
-    "the words and the chip ride one frame",
+    "the words and the ids of what just went up ride one frame",
   );
   assertEquals(typeof chipFrame.id, "string", "and it names itself, so the answer can be its own");
   // THE CHIP LEAVES ON THE MACHINE'S WORD, NOT ON THE SOCKET'S (2026-10-21): until the server says it has
@@ -575,17 +609,29 @@ Deno.test("web: a pasted image is a chip with a thumbnail, rides the send, and s
   assertEquals(q.nodes.chips.children.length, 0, "taken: the chip leaves the composer");
   assertEquals(store.get("loom.chips.w"), undefined, "and the draft");
   assertEquals(store.get("loom.draft.w"), undefined, "with the words it carried");
+  await settled();
+  assertEquals(
+    draft.size,
+    0,
+    "AND THE BYTES GO: the machine holds the picture now, and `sent` is the frame",
+  );
 });
 
 /**
- * The refusals are WORDS IN THE COMPOSER: a file the server refused (a text file), the paste past
- * `--max-inline-imgs`, and a send the server refused — which comes back into the composer whole.
+ * The refusals are WORDS IN THE COMPOSER — and SINCE CARD t20261022-030939-c6a3 ONE OF THEM HAS MOVED. The
+ * COUNT cap is still refused at the paste (this page's own arithmetic, nobody to ask). The SIZE and the TYPE
+ * are refused at the SEND, because a paste is bytes in this browser now and at the paste there is no server
+ * to ask: the machine answers the upload with its own sentence and `send` says it under the composer.
  *
- * MUTANTS, each measured failing here: `if (!r.ok) return;` (the refusal not said) — no words for the text
- * file; `> maxImages` for `>=` — a fifth chip; the `refused` branch removed from onFrame — the message is
- * not restored; a chip's remove button doing nothing — the count stays.
+ * A `refused` send — the socket's answer, after the pictures went up — comes back into the composer WHOLE,
+ * and its bytes stay with it: that is what "a refusal means the person may press send again" means.
+ *
+ * MUTANTS, each measured failing here: `if (!r.ok) return;` in `uploadChips` (the machine's refusal not said,
+ * and a frame sent carrying an id nothing minted); `> maxImages` for `>=` — a fifth chip; the `refused` branch
+ * removed from onFrame — the message is not restored; `forgetBytes` in the refusal — the person cannot send
+ * the picture again; a chip's remove button doing nothing — the count stays.
  */
-Deno.test("web: a refused paste, the paste past the image cap and a refused send are all said in the composer", async () => {
+Deno.test("web: the count cap is refused at the paste, the machine's refusal at the send, and a refused send comes back whole", async () => {
   const p = runPage({
     here: "w",
     upload: (name) =>
@@ -598,35 +644,61 @@ Deno.test("web: a refused paste, the paste past the image cap and a refused send
         : undefined as unknown as Record<string, unknown>,
   });
   p.deliver({ type: "state", items: [], queued: [], maxImages: 4 });
+  // A FILE THE MACHINE WILL NOT TAKE IS STILL A PASTE SOMEBODY MADE: it becomes a chip (nothing has been asked,
+  // and nothing could be), and the machine says its own words when the message goes.
   pasteFiles(p.nodes, ["notes.txt"]);
   await settled();
-  assertEquals(p.nodes.chips.children.length, 0, "no chip for a refused file");
-  assertEquals(p.nodes.composermsg.hidden, false);
-  assertStringIncludes(p.nodes.composermsg.textContent, "notes.txt was not attached");
-
-  pasteFiles(p.nodes, ["a.png", "b.png", "c.png", "d.png", "e.png"]);
-  await settled();
-  assertEquals(p.nodes.chips.children.length, 4, "four attach");
   assertEquals(
-    p.uploads,
-    ["notes.txt", "a.png", "b.png", "c.png", "d.png"],
-    "the fifth is never uploaded",
+    p.nodes.chips.children.length,
+    1,
+    "the paste is kept: there is no server here to refuse it",
   );
+  assertEquals(p.uploads, [], "and nothing was uploaded to find out");
+  assertEquals(p.nodes.composermsg.hidden, true, "the pasting person has nothing to be told yet");
+
+  pasteFiles(p.nodes, ["a.png", "b.png", "c.png"]);
+  await settled();
+  assertEquals(
+    p.nodes.chips.children.length,
+    4,
+    "four attach, the text file counting against the cap",
+  );
+  pasteFiles(p.nodes, ["e.png"]);
+  await settled();
+  assertEquals(p.uploads, [], "and the fifth is refused here, without asking anybody");
   assertStringIncludes(p.nodes.composermsg.textContent, "e.png was not attached");
   assertStringIncludes(p.nodes.composermsg.textContent, "--max-inline-imgs 4");
 
-  // A chip is removable before send.
+  // THE MACHINE REFUSES THE ONE IT WAS GIVEN AT THE SEND, in its own words, and the chip and its bytes stay.
+  press(p.nodes, "Enter");
+  await settled();
+  assertEquals(p.uploads, ["notes.txt"], "the send is what asks the machine");
+  assertEquals(
+    p.nodes.chips.children.length,
+    4,
+    "nothing left the composer: the message did not go",
+  );
+  assertEquals(p.bytes.size, 4, "and every picture is still here to try again");
+  assertStringIncludes(p.nodes.composermsg.textContent, "notes.txt was not attached");
+  // A chip is removable before send, and its bytes go with it.
   const x = p.nodes.chips.children[0].children.at(-1) as unknown as { onclick: () => void };
   x.onclick();
+  await settled();
   assertEquals(p.nodes.chips.children.length, 3);
+  assertEquals(p.bytes.size, 3, "a removed chip takes its bytes with it");
 
   p.nodes.in.value = "three of them";
   press(p.nodes, "Enter");
+  await settled();
   // NOTHING HAS LEFT THE COMPOSER YET: a send is unconfirmed until the server answers it (2026-10-21).
   assertEquals(p.nodes.chips.children.length, 3);
   const ids = JSON.parse(p.sent.at(-1)!).uploads;
+  assertEquals(ids.length, 3, "three pictures went up, and their ids are what the frame carries");
+  const bytesBefore = p.bytes.size;
+  const uploadsBefore = p.uploads.length;
   // The server refuses (say the run ended under the uploads): nothing reached the agent, so the words and the
-  // chips stay exactly where they are and the reason is said beside them.
+  // chips stay exactly where they are and the reason is said beside them — AND SO DO THE BYTES, because the
+  // next press would otherwise have nothing to upload.
   p.deliver({
     type: "refused",
     error: "a pasted file is gone — paste it again",
@@ -635,7 +707,14 @@ Deno.test("web: a refused paste, the paste past the image cap and a refused send
   });
   assertEquals(p.nodes.in.value, "three of them");
   assertEquals(p.nodes.chips.children.length, 3, "the chips never left");
+  assertEquals(p.bytes.size, bytesBefore, "and neither did their bytes");
   assertStringIncludes(p.nodes.composermsg.textContent, "is gone");
+  // AND THE NEXT PRESS SENDS THEM AGAIN, REUSING WHAT ALREADY WENT UP: the ids are kept on the chips, so a
+  // person who presses send twice does not wait for the same megabytes a second time.
+  press(p.nodes, "Enter");
+  await settled();
+  assertEquals(p.uploads.length, uploadsBefore, "no second upload of the same bytes");
+  assertEquals(JSON.parse(p.sent.at(-1)!).uploads, ids, "the same ids go in the frame");
 });
 
 Deno.test("web: a refused send WITHOUT attachments brings back its words and no earlier message's chips", async () => {
@@ -654,11 +733,14 @@ Deno.test("web: a refused send WITHOUT attachments brings back its words and no 
   await settled();
   p.nodes.in.value = "with a picture";
   press(p.nodes, "Enter");
+  // THE PICTURE'S BYTES GO UP FIRST, so the frame is one turn behind the keypress (2026-10-22).
+  await settled();
   p.deliver({
     type: "sent",
     text: "with a picture",
     uploads: [JSON.parse(p.sent.at(-1)!).uploads[0]],
   });
+  await settled();
   assertEquals(
     p.nodes.chips.children.length,
     0,

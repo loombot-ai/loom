@@ -92,6 +92,28 @@ throughout. Do not read that as "the read is slow": the first read is the first 
    `apps/loom-relay/assets/client/index.html`, and it now CARRIES the settings view as well as the panel.
    There is no picker page on the edge, which is why a session has to start from the composer there.
 
+## A pasted picture is BYTES IN THE BROWSER until the message is sent (2026-10-22, c6a3)
+
+`client/draft.js` is the draft's half of an attachment, and it exists because the other half is in a browser
+that no test can stand in for. What a change here has to keep:
+
+- **NOTHING IS UPLOADED AT THE PASTE.** The old composer POSTed to `/a/<session>/upload` the moment a file was
+  pasted and kept `{id, kind, name}` — a pointer — so an image nobody sent was a file on the machine that no
+  message named, and a refresh restored a chip that could only re-GET a path (Xiaohu's report). The blob goes
+  into IndexedDB under a key the page mints, the draft keeps that key beside the words, and the thumbnail is
+  `URL.createObjectURL` of the bytes: no request at all.
+- **THE SIZE AND TYPE REFUSALS ARE SAID AT THE SEND**, not at the paste, because at the paste there is no server
+  to ask (`loomd/uploads.ts` states the same fact from its side). The count cap stays at the paste: it is this
+  page's own arithmetic.
+- **`sent` DELETES THE BYTES, `refused` KEEPS THEM.** A refusal means the person may press send again, and the
+  ids stay on the chips, so pressing it twice does not put the same megabytes up twice.
+- **A FIRST MESSAGE CANNOT CARRY THEM**: `POST /apis/sessions` hands the words to the agent before it answers, so
+  `startSession` uploads after the id and hands the ids to the session it is leaving for (`handOver`).
+- **MEASURE IT IN A BROWSER, NOT IN THE RIG IN `tests/`**, for the readings that matter:
+  `deno run -A test/browser-test/upload_local.ts --checkout <tree> --rig <dir>` runs a loomd of that tree in its
+  own workdir and HOME and drives the real page over CDP — the paste, the draft, a refresh, the send and the two
+  refusals, with the disk checked for an orphaned upload at each step.
+
 ## In flight tonight - cards, not facts (a fact written while it moves is a fact deleted tomorrow)
 
 - **`5925a79` LANDED (merged, 2026-10-19).** The relay client's `HERE === "new"` composer POSTs

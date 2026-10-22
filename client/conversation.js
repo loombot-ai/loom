@@ -40,6 +40,9 @@ import {
 } from "./panel.js";
 import * as platform from "./platform.js";
 import { NL, textNodes } from "./markdown.js";
+// WHAT THE DRAFT KEEPS OF A PICTURE, and the four decisions a test can hold without a browser
+// (client/draft.js states the whole of it).
+import { chipRecord, delBlob, getBlob, loadable, looksOf, putBlob, takenChips } from "./draft.js";
 
 // The SESSION this page IS, read off the URL rather than passed in: the server renders one PAGE for every
 // session, so the only thing that distinguishes this tab is its address.
@@ -867,10 +870,13 @@ function onFrame(ev) {
     // the person may well have typed over them, and that typing is not this message's to erase.
     if (inp.value.trim() === sending.text) inp.value = "";
     // AND ONLY THE CHIPS THAT WENT, on the same ground: one pasted while the message was in flight is not
-    // part of it.
+    // part of it. THEIR BYTES GO NOW TOO: the machine holds the picture in the transcript, so a copy here
+    // would be the draft keeping a message that has already gone (takenChips, client/draft.js).
+    const went = takenChips(chips, sending.uploads);
     chips = chips.filter(function (c) {
-      return sending.uploads.indexOf(c.id) < 0;
+      return went.indexOf(c) < 0;
     });
+    forgetBytes(went);
     sending = null;
     setComposerBusy(false);
     saveChips();
@@ -885,6 +891,11 @@ function onFrame(ev) {
   // A SEND THE SERVER REFUSED (a file past the cap, one gone with its run): nothing reached the agent, so the
   // words and the chips stay exactly where they are and the reason is said beside them. Nothing is in flight
   // any more either way, so the composer takes the next message.
+  //
+  // AND SO DO THE PICTURES' BYTES, which is the whole of what "a refusal means the person may press send
+  // again" asks for (2026-10-22): the upload happened a moment ago and the machine refused the message, so the
+  // only copy of the picture is the blob in IndexedDB. Nothing here deletes it -- `sent` is the only frame that
+  // does.
   //
   // AN ANSWER TO SOMETHING ELSE IS NOT ONE. A refusal carries the id of the send it refused, and a refusal
   // that is not ours belongs to an earlier message: acting on it would hand back a composer whose message
@@ -1291,19 +1302,40 @@ function remeasureComposer() {
 // has -- the socket, the chips, the renderer, the app panel -- and the calls into those functions (onFrame,
 // send, killRange).
 // ATTACHMENT CHIPS: an image (or a PDF) pasted or dropped into the composer, removable before send
-// (tracking:images-attach-in-markdown-out, build step 3). The bytes go up AT THE PASTE, to the run own
-// uploads/ (loomd/uploads.ts), so a refusal -- not an image, too big, one past the cap -- is said right
-// here, beside the paste that caused it, and never discovered at the send. A chip holds the server id and
-// nothing else; the thumbnail is fetched back by that id, which is what lets a chip restored from the draft
-// after a reload draw its picture while the draft stores no bytes (loom.chips. + HERE, beside loom.draft.).
+// (tracking:images-attach-in-markdown-out, build step 3).
+//
+// **A PASTE IS BYTES IN THIS BROWSER, AND THE MACHINE IS NOT TOLD UNTIL THE MESSAGE IS SENT** (2026-10-22,
+// card t20261022-030939-c6a3). It used to POST at the paste and keep {id, kind, name} -- a POINTER -- and
+// Xiaohu's report is exactly what that costs: paste an image, send NOTHING, press refresh, and the words come
+// back while the picture cannot, because a restored pointer can only re-GET a path. The file was on the
+// machine the whole time, belonging to no message at all.
+//
+// So the draft holds the BLOB (IndexedDB, "client/draft.js": a few MB of base64 would be over sessionStorage's
+// quota, and that is the same origin the panel's session lives on), the chip's thumbnail is
+// URL.createObjectURL of those bytes with NO FETCH in it, and POST /a/<session>/upload happens AT THE SEND --
+// one per attachment, with the ids going into frame.uploads where the machine always expected them.
+//
+// **THE ONE COST, ACCEPTED KNOWINGLY: THE SIZE AND TYPE REFUSALS MOVE FROM THE PASTE TO THE SEND.** At the
+// paste there is no server to ask, so a file the machine will not take becomes a chip that draws happily and
+// is refused when the message goes; the machine's own sentence then arrives as the socket's "refused", and
+// the bytes are KEPT, because a refusal means the person may press send again. What IS still refused at the
+// paste is the count cap below, which is this page's own arithmetic and needs nobody to ask.
 var chipsEl = document.getElementById("chips");
 var composerMsg = document.getElementById("composermsg");
-var CHIPS = "loom.chips." + HERE;
+// THE DRAFT KEY: the words are in PANEL_JS's own draft and the list of pictures is here, both under one
+// prefix, so a session's composer is one slot a person can lose in one way (client/panel.js DRAFT).
+var CHIP_KEY = "loom.chips.";
+var CHIPS = CHIP_KEY + HERE;
 var chips = [];
-// The one image budget, --max-inline-imgs, as the server reports it in every state frame. The send checks
-// it again: this copy only lets the refusal land at the paste.
+// The one image budget, --max-inline-imgs, as the server reports it in every state frame. The send checks it
+// again (the machine refuses there): this copy only stops the fifth paste becoming a sixth chip.
 var maxImages = 4;
-var uploading = 0;
+// HOW MANY PASTES ARE STILL BEING READ. A file's first bytes are awaited to know how to DRAW it, and its bytes
+// are awaited into IndexedDB, so the cap has to count them beside the chips already made.
+var attaching = 0;
+// THE DRAFT IS READ BEFORE ANYTHING MAY BE SENT: a chip whose bytes have not arrived yet has nothing to put
+// in a message, and a send in that window would carry the words alone.
+var chipsLoading = true;
 // Whatever was last sent with chips, so a message the server REFUSES comes back into the composer whole.
 var lastSent = null;
 /**
@@ -1331,6 +1363,12 @@ var lastSent = null;
  * had, whose answer can never come (onClose).
  */
 var sending = null;
+/**
+ * THE UPLOAD PHASE OF A SEND: the window between the press and the frame, and the only part of a send that is
+ * not on the socket yet. `sending` cannot cover it -- it means "a message is on the wire, waiting for its
+ * answer", and setting it earlier would hand a half-made send to `answersOurSend` and to `onClose`.
+ */
+var goingUp = false;
 
 /**
  * HOW LONG A SEND MAY GO UNACKNOWLEDGED BEFORE IT IS DECLARED FAILED, and it must never be absent again.
@@ -1378,16 +1416,23 @@ function answersOurSend(msg) {
  * nothing said about the network. In flight and nothing else: this is not the turn's busy state (`busy`
  * in the server's frames, which lasts as long as the agent is thinking), it is the round trip of one send.
  *
- * THE CARET HAS TO BE PUT BACK BY HAND. A browser BLURS an element the moment it is disabled, so a composer
- * that were merely re-enabled would need a click before it took a keystroke -- which is a worse bug than the
- * one being fixed, and invisible in a test that only reads `disabled`. Focus is restored only where it
- * actually was, so nothing here steals it from a menu someone is reading.
+ * THE CARET HAS TO BE PUT BACK BY HAND, AND FOCUS ALONE IS NOT ENOUGH. A browser BLURS an element the moment
+ * it is disabled, so a composer that were merely re-enabled would need a click before it took a keystroke --
+ * which is a worse bug than the one being fixed, and invisible in a test that only reads `disabled`. And
+ * `focus()` puts the caret at the END of the box, so a person who had edited the middle of a long message
+ * while it was still theirs to edit would come back to a caret in the wrong place: the selection is kept with
+ * the focus and put back with it. Focus is restored only where it actually was, so nothing here steals it from
+ * a menu someone is reading.
  */
 var composerBusy = false;
 var composerHadFocus = false;
+var composerCaret = null;
 function setComposerBusy(b) {
   if (b === composerBusy) return;
-  if (b) composerHadFocus = document.activeElement === inp;
+  if (b) {
+    composerHadFocus = document.activeElement === inp;
+    composerCaret = composerHadFocus ? [inp.selectionStart, inp.selectionEnd] : null;
+  }
   composerBusy = b;
   inp.disabled = b;
   if (!b && composerHadFocus) {
@@ -1396,7 +1441,15 @@ function setComposerBusy(b) {
     // enough for the person to have opened the session's ⋯ menu, and pulling the caret out of it would be
     // its own bug. Body (or nothing) is where the browser leaves it when it blurs a control itself.
     var now = document.activeElement;
-    if (!now || now === document.body || now === inp) inp.focus();
+    if (!now || now === document.body || now === inp) {
+      inp.focus();
+      if (composerCaret) {
+        try {
+          inp.setSelectionRange(composerCaret[0], composerCaret[1]);
+        } catch { /* a value that got shorter: the end is where the browser leaves it */ }
+      }
+    }
+    composerCaret = null;
   }
 }
 
@@ -1420,6 +1473,76 @@ function armSendTimeout(id) {
 function uploadUrl(id) {
   return contentBase() + "/upload" + (id ? "/" + encodeURIComponent(id) : "");
 }
+
+/**
+ * THE UPLOADS ONE MESSAGE NEEDS, MADE NOW: one POST per chip, in the order they are shown, and each answers
+ * with the id the machine will look for when the frame arrives.
+ *
+ * THROWS WITH THE MACHINE'S OWN SENTENCE, which is what "the refusal words moved to the send" means: not an
+ * image, past the provider's cap, past --max-inline-imgs -- all of them fail here, on the way to the machine,
+ * and the caller puts the chips back and says it. The size and the type can only be checked there: there is no
+ * server at a paste to ask.
+ *
+ * THE ID IS KEPT ON THE CHIP AND NOT IN THE DRAFT (`chipRecord`): it names a staged file on the machine, and it
+ * means something only between this upload and the answer that takes it. Keeping it on the chip is what makes
+ * "send again" after a failure reuse what was already uploaded instead of staging the same bytes twice.
+ *
+ * A CHIP FROM BEFORE THIS CHANGE ALREADY HAS ITS ID (a pointer) and is not uploaded again.
+ */
+async function uploadChips(list) {
+  var ids = [];
+  for (var i = 0; i < list.length; i++) {
+    var c = list[i];
+    // AN ID MEANS THESE BYTES ARE ALREADY STAGED ON THE MACHINE: a chip sent once and refused has one, and so
+    // does one handed over from the new-session page (`handOver`). Uploading again would stage the same file
+    // twice and leave the first copy named by nothing.
+    if (typeof c.id === "string") {
+      ids.push(c.id);
+      continue;
+    }
+    // The name travels percent-encoded: a header is bytes, and a filename with an accent would make fetch throw.
+    var r = await platform.machineFetch(uploadUrl(), {
+      method: "POST",
+      body: c.blob,
+      headers: { "x-loom-name": encodeURIComponent(c.name) },
+    });
+    var j = null;
+    try {
+      j = await r.json();
+    } catch {
+      j = null;
+    }
+    if (!j || j.ok !== true) {
+      throw new Error((j && j.error) || ("the machine would not take " + c.name));
+    }
+    c.id = j.id;
+    if (j.kind) c.kind = j.kind;
+    if (typeof j.name === "string" && j.name) c.name = j.name;
+    ids.push(j.id);
+  }
+  return ids;
+}
+
+/**
+ * THE WAIT FOR THE UPLOADS, BOUNDED BY THE SAME CONSTANT AS THE WAIT FOR THE ANSWER, and for the reason
+ * `SEND_TIMEOUT_MS` states at length: a link that goes silent has to hand the composer back. It bounds the
+ * WAIT and not the bytes -- the request that was given up on may still land, which is why an id already minted
+ * is kept on its chip and the next press reuses it rather than staging the file a second time.
+ */
+function withDeadline(promise) {
+  return new Promise(function (resolve, reject) {
+    var timer = setTimeout(function () {
+      reject(new Error("no answer from the machine while the files went up"));
+    }, SEND_TIMEOUT_MS);
+    promise.then(function (v) {
+      clearTimeout(timer);
+      resolve(v);
+    }, function (e) {
+      clearTimeout(timer);
+      reject(e);
+    });
+  });
+}
 // A refusal is WORDS IN THE COMPOSER, not a console line: the person pasting is the one who has to act.
 function say(text) {
   if (!composerMsg) return;
@@ -1427,11 +1550,53 @@ function say(text) {
   composerMsg.hidden = !text;
   syncBarSpace();
 }
+// THE LIST, NOT THE BYTES: what a chip needs to be drawn again is a key and two words, and the bytes are in
+// IndexedDB under that key (client/draft.js). A POINTER IS NEVER WRITTEN HERE - an id names a file on the
+// machine, and a draft holding one is exactly the fault this change removes.
 function saveChips() {
   try {
-    if (chips.length) localStorage.setItem(CHIPS, JSON.stringify(chips));
+    var kept = chips.map(chipRecord).filter(function (r) {
+      return r.key !== undefined || r.id !== undefined;
+    });
+    if (kept.length) localStorage.setItem(CHIPS, JSON.stringify(kept));
     else localStorage.removeItem(CHIPS);
   } catch { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
+}
+
+/**
+ * THE OBJECT URL FOR ONE CHIP'S BYTES, MADE ONCE. drawChips rebuilds every element on every change (a chip
+ * added, one removed, a message sent), so an object URL made per draw would leak one per redraw until the tab
+ * went away: it is kept on the chip and revoked where the chip is dropped (forgetBytes).
+ *
+ * A BROWSER THAT WILL NOT MAKE ONE leaves the chip with no picture rather than an exception: the name is still
+ * there, and the send is unaffected - it is the BYTES that are the attachment, not the thumbnail.
+ */
+function chipUrl(c) {
+  if (!c.url) {
+    try {
+      c.url = URL.createObjectURL(c.blob);
+    } catch {
+      c.url = "";
+    }
+  }
+  return c.url;
+}
+
+/** A CHIP'S BYTES ARE NOBODY'S NOW: the object URL goes, and so does the record in IndexedDB. */
+function forgetBytes(list) {
+  list.forEach(function (c) {
+    if (c.url) {
+      try {
+        URL.revokeObjectURL(c.url);
+      } catch { /* whatever is still holding it keeps it */ }
+      c.url = "";
+    }
+    if (c.key) {
+      delBlob(c.key).catch(function () {
+        /* a record that will not go is a record nothing refers to any more */
+      });
+    }
+  });
 }
 function drawChips() {
   if (!chipsEl) return;
@@ -1443,24 +1608,42 @@ function drawChips() {
     if (c.kind === "image") {
       var img = document.createElement("img");
       img.alt = c.name;
-      // A 404 is an upload that no longer exists -- the run it was pasted into has ended. Said on the chip,
-      // so it is removed rather than sent and refused.
+      // TWO DIFFERENT FAILURES, SAID DIFFERENTLY. Nothing here is a 404 any more: a pointer is fetched inside
+      // the page (platform.assetUrl answers data:, never the machine's path, since 93c56c2), and a blob is
+      // local bytes, so the element's own `error` is what fires and what it means depends on what it was given.
       img.onerror = function () {
         el.className = "chip gone";
-        el.title = c.name + " is gone: remove it and paste it again";
+        el.title = c.blob
+          // THE BROWSER WILL NOT DECODE THESE BYTES (a .png that is not one - the paste had no server to ask).
+          // The machine still has the last word at the send, and its refusal is the sentence a person sees then.
+          ? c.name + " will not open in this browser; the machine reads it when you send"
+          // A CHIP FROM BEFORE THIS CHANGE: a pointer whose upload is gone with the run it was pasted into.
+          // Remove it rather than send it and be refused.
+          : c.name + " is gone: remove it and paste it again";
       };
-      // THE THUMBNAIL IS THE MACHINE OWN BYTES, so it is asked for the way every other machine path is
-      // (platform.assetUrl): on the machine the path itself answers, through the relay the bytes come down
-      // the tunnel and the element is handed a blob. The onerror above still means what it says - an
-      // upload the machine no longer has is a chip that is gone.
-      platform.assetUrl(uploadUrl(c.id)).then(function (u) {
-        img.src = u;
-      });
+      if (c.blob) {
+        // **THE THUMBNAIL IS THIS BROWSER'S OWN BYTES**: an object URL of the blob the draft holds, so there is
+        // no request at all - measured (test/browser-test/upload_local.ts): after a refresh, 400x300 drawn and
+        // zero requests naming /upload.
+        var mine = chipUrl(c);
+        if (mine) img.src = mine;
+      } else if (c.id) {
+        // AND A CHIP PASTED BEFORE THIS CHANGE IS STILL A POINTER, drawn the way every chip used to be: the
+        // machine's bytes by their id, down the tunnel at the edge and off the machine at home.
+        platform.assetUrl(uploadUrl(c.id)).then(function (u) {
+          img.src = u;
+        });
+      } else {
+        el.className = "chip gone";
+        el.title = c.name + " is gone: remove it and paste it again";
+      }
       el.appendChild(img);
     } else {
       var k = document.createElement("span");
       k.className = "chipkind";
-      k.textContent = "PDF";
+      // THE KIND IS THE BYTES' OWN (client/draft.js looksOf), and anything this page cannot name is still a
+      // file somebody pasted: the machine is the one that says no, at the send.
+      k.textContent = c.kind === "pdf" ? "PDF" : "FILE";
       el.appendChild(k);
     }
     var nm = document.createElement("span");
@@ -1472,7 +1655,9 @@ function drawChips() {
     x.textContent = "×";
     x.title = "remove " + c.name;
     x.onclick = function () {
-      chips.splice(i, 1);
+      // A REMOVED CHIP'S BYTES GO WITH IT: a draft that keeps megabytes nobody can reach is a browser asked to
+      // hold something no message will ever name, which is the same fault as the file left on the machine.
+      forgetBytes(chips.splice(i, 1));
       saveChips();
       drawChips();
       say("");
@@ -1483,38 +1668,60 @@ function drawChips() {
   chipsEl.hidden = !chips.length;
   syncBarSpace();
 }
-function attachOne(file) {
+/**
+ * ONE PASTED FILE, KEPT HERE AND NOWHERE ELSE. Its first bytes are read to know how to DRAW it, its bytes go
+ * into IndexedDB under a key this page mints, and the local draft records that key. NOTHING LEAVES THE
+ * BROWSER: there is no request in this function, and that is the whole of what this change is for.
+ *
+ * IT IS ASYNC BECAUSE THE BYTES ARE, and `attaching` is what keeps the count cap honest while they land.
+ */
+async function attachOne(file) {
   var name = file.name || "the pasted image";
-  if (chips.length + uploading >= maxImages) {
+  // THE COUNT CAP IS THIS PAGE'S OWN ARITHMETIC (--max-inline-imgs, as the server reports it): it needs nobody
+  // to ask, so it stays said at the paste. The SIZE and the TYPE do not - there is no server here to know
+  // them - and their refusals happen at the send, in the machine's own words.
+  if (chips.length + attaching >= maxImages) {
     say(
       name + " was not attached: one message carries at most " + maxImages +
         " attachments (--max-inline-imgs " + maxImages + ")",
     );
     return;
   }
-  uploading++;
-  // The name travels percent-encoded: a header is bytes, and a filename with an accent would make fetch throw.
-  // THE UPLOAD IS A POST, so it cannot be a navigation and the browser cannot be sent on it: it goes
-  // through the platform, which is a plain fetch on the machine and a request inside the tunnel through
-  // the relay (platform.machineFetch).
-  platform.machineFetch(uploadUrl(), {
-    method: "POST",
-    body: file,
-    headers: { "x-loom-name": encodeURIComponent(name) },
-  })
-    .then(function (r) {
-      return r.json();
-    })
-    .then(function (r) {
-      uploading--;
-      if (!r.ok) return say(r.error);
-      chips.push({ id: r.id, kind: r.kind, name: r.name });
-      saveChips();
-      drawChips();
-    }, function (e) {
-      uploading--;
-      say(name + " was not attached: the upload failed (" + e + ")");
-    });
+  attaching++;
+  var kind = "";
+  try {
+    kind = looksOf(new Uint8Array(await file.slice(0, 12).arrayBuffer()));
+  } catch { /* a file whose own bytes will not be read is still a file somebody pasted */ }
+  var key = newChipKey();
+  var kept = false;
+  if (typeof indexedDB !== "undefined") {
+    try {
+      await putBlob(key, file);
+      kept = true;
+    } catch (e) {
+      // THE BROWSER WOULD NOT KEEP IT (its quota, a mode that forbids storage). Said here rather than found at
+      // the send, where there would be nothing to send and the words would go alone.
+      attaching--;
+      say(name + " was not attached: this browser would not keep it (" + e + ")");
+      return;
+    }
+  }
+  attaching--;
+  // `key: null` WHEN THERE IS NO INDEXEDDB (the DOM rig in tests/, a browser that forbids storage): the bytes
+  // live in this page and this load only, which is enough for the message being written now, and `chipRecord`
+  // does not write a record that a reload could only resurrect as nothing.
+  chips.push({ key: kept ? key : null, kind: kind, name: name, blob: file });
+  saveChips();
+  drawChips();
+}
+
+/** A KEY FOR ONE CHIP'S BYTES: this page's own, so nothing on the machine and no other tab can collide. */
+function newChipKey() {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return newSendId() + "." + Date.now().toString(36);
+  }
 }
 // Files, from a paste or a drop. A clipboard with no file in it is an ordinary text paste, left alone.
 function filesOf(dt) {
@@ -1538,7 +1745,7 @@ function attachFrom(e, dt) {
   if (!files.length) return;
   e.preventDefault();
   // A NEW paste clears the last refusal; a success in it does not, so a refusal in the same paste (the one
-  // past the cap) stays said while its siblings finish uploading.
+  // past the cap, or a browser that will not keep the bytes) stays said while its siblings are stored.
   say("");
   for (var i = 0; i < files.length; i++) attachOne(files[i]);
 }
@@ -1556,15 +1763,44 @@ if (bar) {
     attachFrom(e, e.dataTransfer);
   };
 }
-try {
-  var savedChips = JSON.parse(localStorage.getItem(CHIPS) || "[]");
-  if (Array.isArray(savedChips)) {
-    chips = savedChips.filter(function (c) {
-      return c && typeof c.id === "string" && typeof c.name === "string";
-    });
+/**
+ * THE DRAFT'S PICTURES COME BACK AS BYTES. The LIST is in localStorage beside the words; the BYTES are in
+ * IndexedDB under the keys it names; they are joined here, and a record whose bytes are gone is DROPPED - a
+ * chip that could only fail is worse than no chip, because there would be nothing to draw and nothing to send.
+ *
+ * A RECORD WITH AN ID AND NO KEY IS A CHIP PASTED BEFORE THIS CHANGE (or one handed over from the new-session
+ * page, which can upload but cannot carry them): it is a POINTER, drawn and sent by its id, which is what every
+ * chip used to be. `chipsLoading` is false only once this has finished, because a send before then would carry
+ * the words alone and leave its pictures behind.
+ */
+async function loadChips() {
+  var saved = [];
+  try {
+    saved = JSON.parse(localStorage.getItem(CHIPS) || "[]");
+  } catch { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
+  if (!Array.isArray(saved)) saved = [];
+  var back = [];
+  for (var i = 0; i < saved.length; i++) {
+    var rec = saved[i];
+    if (!loadable(rec)) continue;
+    if (typeof rec.key !== "string") {
+      back.push({ id: rec.id, kind: rec.kind, name: rec.name });
+      continue;
+    }
+    var blob = null;
+    try {
+      blob = await getBlob(rec.key);
+    } catch {
+      blob = null;
+    }
+    if (blob) back.push({ key: rec.key, kind: rec.kind, name: rec.name, blob: blob });
   }
-} catch { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
-drawChips();
+  chips = back;
+  chipsLoading = false;
+  saveChips();
+  drawChips();
+}
+loadChips();
 /**
  * **A FIRST MESSAGE ON THE NEW-SESSION PAGE IS A REQUEST, NOT A FRAME -- AND UNTIL 2026-10-19 IT WAS A FRAME.**
  *
@@ -1594,11 +1830,6 @@ var starting = false;
 async function startSession(text) {
   // ENTER TWICE IS ONE SESSION: the guard is set before the request and cleared on every way out.
   if (starting) return;
-  if (chips.length) {
-    // THE ROUTE TAKES WORDS AND NOTHING ELSE (`POST /apis/sessions`), and a chip is bytes the machine
-    // already holds for THIS run -- of which there is none yet. Said, not dropped.
-    return say("a new session starts with words: remove the file and send again");
-  }
   starting = true;
   // SOMETHING ON SCREEN AT THE PRESS: a link that is not up yet answers nothing at all, and a key that
   // produces no visible change is what the silent loss looked like from the outside.
@@ -1643,20 +1874,74 @@ async function startSession(text) {
   // answered -- so this is a move to look at it. The draft goes with the words, for the reason
   // `pages/home.js` states: a message that is on its way must not be restored as still unsent.
   inp.value = "";
+  saveDraft();
+  // **THE PICTURES ARE UPLOADED AFTER THE ID EXISTS, AND THE SESSION THEY ARE LEFT IN SENDS THEM** (2026-10-22).
+  // There is no other order: an upload is staged under the SESSION's own run directory (loomd/uploads.ts), so
+  // before the id there is nowhere to put one -- which is why this used to refuse the paste instead ("a new
+  // session starts with words: remove the file and send again"). And they cannot ride the words' own message
+  // either: `POST /apis/sessions` hands that text to the agent BEFORE it answers, so by the time a session
+  // exists to put bytes under, the message it would have carried has gone.
+  //
+  // SO THEY ARE UPLOADED NOW AND LEFT IN THE COMPOSER OF THE SESSION THIS PAGE IS MOVING TO (`handOver`): the
+  // ids under that session's own chip key, which is the record drawChips and uploadChips already understand, so
+  // the person lands on a chip they can see and one Enter finishes the message. Nothing waits on a socket this
+  // page is about to throw away, and nothing is left staged on the machine that no message names.
+  if (chips.length) {
+    try {
+      await uploadChips(chips);
+    } catch (e) {
+      // THE WORDS ARE IN THE SESSION EITHER WAY (the route sent them before it answered) and the pictures are
+      // still here, so this says which half went and leaves the other where the person can see it.
+      starting = false;
+      say(
+        "the session started, but the pictures did not go: " + (e && e.message ? e.message : e) +
+          " -- remove them to start another, or send them in this one",
+      );
+      return;
+    }
+  }
+  handOver(chips, r.id);
   chips = [];
   saveChips();
   drawChips();
-  saveDraft();
   autoGrow();
   say("");
   location.href = platform.sessionAddress(r.id);
 }
+
+/**
+ * THE PICTURES A FIRST MESSAGE COULD NOT CARRY, handed to the session this page is moving to: their uploaded
+ * ids written under THAT session's own chip key, so the page on the other side of the move restores them as
+ * chips (a record with an id and no key -- client/draft.js `loadable`), draws them from the machine, and sends
+ * them with the next Enter. Their bytes are dropped here FIRST, because the machine already has them.
+ */
+function handOver(list, to) {
+  if (!list.length) return;
+  forgetBytes(list);
+  var records = list.map(function (c) {
+    return { id: c.id, kind: c.kind, name: c.name };
+  });
+  try {
+    localStorage.setItem(CHIP_KEY + to, JSON.stringify(records));
+  } catch { /* no localStorage: they are on the machine, and the words are in the session */ }
+}
+/**
+ * **THE BYTES GO UP HERE, BECAUSE THIS IS THE MOMENT THEY BECOME A MESSAGE** (2026-10-22, card
+ * t20261022-030939-c6a3). One POST per attachment, then the frame with their ids in `frame.uploads` -- the
+ * same frame the machine has always taken, so nothing on its side changed.
+ *
+ * THE SEND STATE MACHINE IS NOT TOUCHED: one message in flight, correlated by an id this page mints, armed the
+ * moment the frame reaches the socket (`sending` is set there, and that is exactly what it has always meant).
+ * What is new is a phase BEFORE it, and it is bounded by the same constant for the same reason -- a link that
+ * goes silent mid-upload must hand the composer back, not wedge it (`withDeadline`).
+ */
 function send() {
   const text = inp.value.trim();
   // An image with no words is a message too (paste a screenshot, press Enter): the input message then
   // carries its blocks alone -- no empty text part (render() in agent.ts).
   if (!text && !chips.length) return;
-  if (uploading) return say("still uploading a paste -- send again in a moment");
+  if (attaching) return say("still reading the paste -- send again in a moment");
+  if (chipsLoading) return say("still opening the draft -- send again in a moment");
   // NO SESSION YET: there is nothing for a `send` frame to reach (the argument is at `startSession`).
   if (HERE === "new") return startSession(text);
   // **ONE MESSAGE IN FLIGHT, AND THE COMPOSER IS DISABLED WHILE IT IS** (2026-10-22). This guard is the
@@ -1664,20 +1949,59 @@ function send() {
   // is nothing to say to a person about a control that is visibly unavailable. It stays because the send
   // path is reachable from more than a key (a chip's own press, a caller in a test) and two frames in
   // flight would each be waiting for an answer that only one of them can be about.
-  if (sending) return;
-  const ids = chips.map(function (c) {
-    return c.id;
-  });
+  if (sending || goingUp) return;
+  // THE CHIPS THIS MESSAGE CARRIES, TAKEN NOW: one pasted while it is going up is not part of it, and the
+  // answer that empties the composer must not take a picture it never saw.
+  const mine = chips.slice();
+  // A MESSAGE WITH NOTHING TO UPLOAD LEAVES IN THIS SAME TICK, exactly as every message did before there was
+  // an upload phase: no bytes, no wait, and the words on the wire before this function returns. That is the
+  // common path (typing, and Enter) and it is deliberately not made to wait for a promise it does not need.
+  if (!mine.length) return sendFrame(text, mine, []);
+  goingUp = true;
+  // THE COMPOSER GOES UNAVAILABLE AT THE PRESS, not at the frame: the upload is part of sending now, and a
+  // box that stayed live while a picture went up would take a second message against the file.
+  setComposerBusy(true);
+  say("");
+  uploadThenSend(text, mine);
+}
+
+/**
+ * THE UPLOAD PHASE OF ONE SEND, then the frame. Its failures all end the same way -- the composer back, the
+ * words and the pictures where they were, and the machine's own sentence under them -- because a paste the
+ * machine will not take is now discovered HERE rather than beside the paste (see this file's chips header).
+ */
+async function uploadThenSend(text, mine) {
+  let ids;
+  try {
+    ids = await withDeadline(uploadChips(mine));
+  } catch (e) {
+    goingUp = false;
+    setComposerBusy(false);
+    saveChips();
+    drawChips();
+    say("not sent: " + (e && e.message ? e.message : e));
+    return;
+  }
+  goingUp = false;
+  sendFrame(text, mine, ids);
+}
+
+/**
+ * THE FRAME ITSELF, and the state that waits for its answer -- one message in flight, correlated by the id
+ * this page mints, armed the moment the bytes reach the socket. Nothing here is new: it is what `send` did
+ * inline before the upload phase existed, lifted out whole so both ways into it share one body.
+ */
+function sendFrame(text, mine, ids) {
   const id = newSendId();
   const frame = { type: "send", id: id, text: text };
   if (ids.length) frame.uploads = ids;
   // EVERY send, chips or none: a refusal restores THIS message's chips, and one set only by a send with
   // chips handed a refused words-only send the pictures of an earlier message that had already gone.
-  lastSent = { text: text, chips: chips };
+  lastSent = { text: text, chips: mine };
   sending = { id: id, text: text, uploads: ids, wire: wsSend(frame) };
   // THE COMPOSER GOES UNAVAILABLE FOR THE ROUND TRIP AND KEEPS WHAT IT HOLDS: nothing is cleared, saved or
-  // redrawn here -- the box empties on `sent` -- and the wait ends three ways, each of which hands it back:
-  // `sent`, `refused`, and the timeout (`armSendTimeout`).
+  // redrawn from here -- the box empties on `sent` -- and the wait ends three ways, each of which hands it
+  // back: `sent`, `refused`, and the timeout (`armSendTimeout`).
   setComposerBusy(true);
   armSendTimeout(id);
   // Nothing is DRAWN here either: a message the agent has not read yet comes back in the server's own frame

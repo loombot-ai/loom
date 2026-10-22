@@ -354,6 +354,9 @@ export interface PageReads {
 const READS =
   "\n; return { here: HERE, onSettings: provOnSettings, base: contentBase, appUrl: appUrl };";
 
+/** The object URL sequence, module-wide: see `createObjectURL` in runPage. */
+let urlCount = 0;
+
 export function runPage(
   opts: {
     execCommand?: true | false | "throw";
@@ -385,8 +388,15 @@ export function runPage(
     /** A storage that OUTLIVES the load, so a switch away and back can be tested: three loads sharing
      * one Map is what a browser does, and one runPage call cannot show it. */
     store?: Map<string, string>;
-    /** What POST /a/<id>/upload answers for a pasted file of this name; the default is a chip. */
+    /** What POST /a/<id>/upload answers for a PICTURE ON ITS WAY OUT -- at the send, since 2026-10-22 -- and
+     * refused with any other cause: the composer says the machine's own sentence. The default is a chip. */
     upload?: (name: string, n: number) => Record<string, unknown>;
+    /**
+     * THE DRAFT'S BYTES (IndexedDB), keeping what the page put there across loads the way `store` keeps
+     * localStorage: a chip is a `Blob` under a key this page minted, and a reload is only worth testing if it
+     * finds the same bytes. Absent, this load gets its own, which is what a browser does NOT do.
+     */
+    draft?: Map<string, unknown>;
     /** What a plain GET of the page's own /ws path answers once its socket has closed — the question the
      * page asks before retrying. A status, or `"unreachable"` for a server that is not there (a restart). */
     probe?: number | "unreachable";
@@ -426,6 +436,10 @@ export function runPage(
   sent: string[];
   body: { dataset: Record<string, string>; scrollHeight: number };
   store: Map<string, string>;
+  /** THE BYTES THE PAGE KEPT, by chip key: IndexedDB, the draft's half that is not in localStorage. */
+  bytes: Map<string, unknown>;
+  /** Every object URL the page made and has not revoked, with the blob behind it. */
+  urls: Map<string, unknown>;
   /**
    * THE SERVER SAYING A LIST MOVED, which is what the page's own 3 s poll used to be: loomd nags the socket
    * and the page re-reads. This is the ONLY way a SECOND answer reaches drawTabs or the panel now (2026-10-19,
@@ -741,7 +755,58 @@ export function runPage(
     setItem: (k: string, v: string) => void store.set(k, v),
     removeItem: (k: string) => void store.delete(k),
   };
-  // THE WINDOW'S LISTENERS, kept. They used to be dropped on the floor (`() => {}`), which made every
+  // ── THE DRAFT'S BYTES (card t20261022-030939-c6a3). A pasted picture lives in IndexedDB until the message it
+  // belongs to is SENT, and a rig without one cannot tell "the draft holds the bytes" from "the draft holds
+  // nothing at all" -- which is the whole subject. As much of the API as client/draft.js uses and no more.
+  //
+  // EVERY ANSWER IS ON A MICROTASK, never inside the call: the page awaits these, and a fake that answered
+  // synchronously would hide exactly the window `chipsLoading` exists for.
+  const bytes = opts.draft ?? new Map<string, unknown>();
+  const requested = (fn: () => unknown) => {
+    const req: Record<string, unknown> = { result: undefined };
+    Promise.resolve().then(() => {
+      req.result = fn();
+      (req.onsuccess as (() => void) | null)?.();
+    });
+    return req;
+  };
+  const fakeIndexedDB = {
+    open() {
+      const db = {
+        // ONE STORE, made on demand: `createObjectStore` is what the page's upgrade handler calls, and there
+        // is nothing else a database here can hold.
+        objectStoreNames: { contains: () => true },
+        createObjectStore: () => undefined,
+        close: () => undefined,
+        transaction: () => ({
+          objectStore: () => ({
+            put: (v: unknown, k: unknown) => requested(() => void bytes.set(String(k), v)),
+            get: (k: unknown) => requested(() => bytes.get(String(k))),
+            delete: (k: unknown) => requested(() => void bytes.delete(String(k))),
+          }),
+        }),
+      };
+      const req: Record<string, unknown> = { result: db };
+      Promise.resolve().then(() => (req.onsuccess as (() => void) | null)?.());
+      return req;
+    },
+  };
+  // AND `URL.createObjectURL`, which is how a chip's own bytes become a thumbnail with no request in it. The
+  // names it hands out are recorded with the blob behind them, so a test can say WHICH bytes a picture came
+  // from rather than merely that something was drawn.
+  const objectUrls = new Map<string, unknown>();
+  const UrlGlobal = function (u: string, base?: string) {
+    return new URL(u, base);
+  } as unknown as Record<string, unknown>;
+  UrlGlobal.createObjectURL = (blob: unknown) => {
+    // COUNTED ACROSS EVERY LOAD, not per load: two pages in one test are two loads of one browser, and a URL
+    // that repeated would let a test "prove" a reload drew from the OLD page's bytes.
+    const name = "blob:rig/" + ++urlCount;
+    objectUrls.set(name, blob);
+    return name;
+  };
+  UrlGlobal.revokeObjectURL = (name: string) => void objectUrls.delete(name);
+  // THE WINDOW'S LISTENERS, kept.
   // window-level behaviour on this page untestable — the app menu's Escape and its click-anywhere-else
   // dismiss are two, and both are real exits a menu has to have.
   const winListeners: [string, (e: unknown) => void][] = [];
@@ -761,6 +826,11 @@ export function runPage(
     // fails in a way no assertion sees -- the page's own try/catch turns a missing global into "no
     // note", which is exactly the state a test would then assert as correct.
     "sessionStorage",
+    // THE DRAFT'S BYTES ARE INDEXEDDB, and the thumbnail is an object URL of them (client/draft.js). Both are
+    // browser globals the page reads by name, so a rig that left them out would take the "no storage" branch
+    // and assert the opposite of what shipped.
+    "indexedDB",
+    "URL",
     "setInterval",
     "clearInterval",
     "setTimeout",
@@ -790,6 +860,8 @@ export function runPage(
     fetchFake,
     storage,
     storage,
+    fakeIndexedDB,
+    UrlGlobal,
     (fn: () => void) => {
       tick = fn;
       return 1;
@@ -822,6 +894,10 @@ export function runPage(
     scrollY: (y: number) => void (pageScrollY = y),
     body: doc.body,
     store,
+    /** THE BYTES THE PAGE KEPT, by chip key (IndexedDB). A reload finds them when the caller shares `draft`. */
+    bytes,
+    /** Every object URL the page made and has not revoked, with the blob behind it. */
+    urls: objectUrls,
     nudge: async (event: "sessions" | "apps" = "apps") => {
       sock.onmessage?.({ data: JSON.stringify({ event }) });
       // One macrotask drains every microtask the read chains: fetch, json, drawTabs, and the leaving note
@@ -972,11 +1048,26 @@ export async function settled(): Promise<void> {
   for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
 }
 
-/** A paste event carrying files, as a browser fires it. `prevented` says whether the page took it. */
+/**
+ * A paste event carrying files, as a browser fires it. `prevented` says whether the page took it.
+ *
+ * THE FILES CARRY REAL BYTES (2026-10-22, card t20261022-030939-c6a3): a chip is now a `Blob` in the draft
+ * rather than an id from a server, so a paste of `{ name }` would be a paste of nothing -- the page could not
+ * read a kind from its first bytes, there would be no size to store, and a test could not tell a draft holding
+ * a picture from one holding a word. An IMAGE NAME gets the eight bytes of a PNG header, anything else a few
+ * bytes of text, so `client/draft.js` `looksOf` decides about them the way it decides about a person's file.
+ */
+const PNG_HEAD = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
 export function pasteFiles(nodes: Record<string, El>, names: string[]): { prevented: boolean } {
   const e = {
     prevented: false,
-    clipboardData: { files: names.map((name) => ({ name })) },
+    clipboardData: {
+      files: names.map((name) =>
+        /[.](png|jpe?g|gif|webp)$/i.test(name)
+          ? new File([PNG_HEAD], name, { type: "image/png" })
+          : new File([new TextEncoder().encode("not an attachment")], name, { type: "text/plain" })
+      ),
+    },
     preventDefault() {
       e.prevented = true;
     },
