@@ -79,7 +79,7 @@ import { parse } from "@std/yaml";
 import { type HomeArg, homeOf } from "./home.ts";
 import { frontMatter as readFrontMatter } from "./front_matter.ts";
 import { join, resolve } from "@std/path";
-import { systemPath } from "./system_library.ts";
+import { rootPath } from "./root.ts";
 
 /** A tree's own entry, pasted (the system tree) or named (the other two). A tree explains itself as a SKILL. */
 const ROOT = SKILL_FILE;
@@ -106,19 +106,22 @@ const DEFAULT_USER_LIBRARY_NOTE = "~/.loom/library";
 /**
  * The system root, as it lies in THIS build — the default for `--library`.
  *
- * It lives under `loom/` so it travels with the code: `deno install` reads it in place and the Harbor
- * adapter uploads that directory, so a container needs no separate seeding step. Nothing copies it.
+ * It lives under `loom/` so it travels with the code, and every layout reads it IN PLACE: a checkout,
+ * `deno install`, and the shipped bundle, whose tarball carries `loom/library/` with the files the
+ * tree's PROGRAMS need beside it (`tools/package.ts` `RUNTIME_FILES`). Nothing copies it and nothing
+ * writes beside it.
  *
- * **EXCEPT WHEN IT IS EMBEDDED, AND THEN IT IS COPIED** (`./system_library.ts`). A compiled artifact
- * embeds the tree at its absolute BUILD path, where only the artifact's own Deno can read it - fine for
- * this harness, fatal for the PROGRAMS in the tree, which an agent starts as a child `deno run`: the file
- * viewer, the task board and the app server all died with `Module not found` on brew and on the 0.2.4
- * release, and the path this constant handed the prompt was a directory on the build machine. So a
- * compiled loom writes the tree out under its state root and THIS is the copy: a real path, read by the
- * repl child's `read`, by `search`, and by every server the agent launches from it. Off a compiled
- * artifact there is nothing to do and this is exactly the path it has always been, as before.
+ * THAT IS THE WHOLE REQUIREMENT, and it is not a detail: the tree holds PROGRAMS — an agent starts
+ * `loom/library/file-viewer/viewer_mcp.ts` with `deno run`, and the task board's and the app server's
+ * the same way — and a child process can only open paths that are real on disk. A path inside a `deno
+ * compile`d artifact's embedded filesystem is readable by the artifact's own Deno and by nothing it
+ * SPAWNS, which is what once cost the file viewer and both servers a `Module not found` on a release,
+ * and why this constant used to travel through `./system_library.ts` to name a copy written at install
+ * time. No artifact of that shape ships (`docs/release.md`), so this is the path on disk — and it must
+ * stay one: a build that puts the tree where a second process cannot open it breaks every server the
+ * agent launches, silently.
  */
-export const BUILTIN_DIR = systemPath("loom/library/");
+export const BUILTIN_DIR = rootPath("loom/library/");
 
 /**
  * The personal root: every workdir on this machine sees it, and it is the ONE library an entry is kept

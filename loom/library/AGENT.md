@@ -99,14 +99,13 @@ Two readers, two different rules, and they are not the same code — get them st
 
 - **They are launched by agents**, from these paths: `viewer_mcp.ts` (the file viewer), the task board's and the
   app server's MCP processes the same way. That is why the path matters more than the prose around it.
-- **On a COMPILED artifact this tree is MIRRORED** onto real disk before anything is told where it is
-  (`loom/system_library.ts`): a path inside Deno's embedded filesystem is readable by the artifact's own Deno
-  and by nothing it SPAWNS, so a child `deno run` of `viewer_mcp.ts` died `Module not found` on brew and on the
-  0.2.4 release. An INSTALLED binary keeps the copy at `<prefix>/share/loom/<version>/`, written ONCE at
-  install time by `loom --install-system-library` (`install.sh` and the brew formula both run it); a RUN only
-  looks, and a binary that finds nothing beside itself reads its embedded files and says nothing, with
-  `loom --doctor`'s SYSTEM row the one place it is mentioned. The copy is keyed by a DIGEST of the tree, not
-  by the version string.
+- **The trees are read IN PLACE, on every layout**: a checkout, `deno install` and the shipped bundle's
+  tarball all carry `loom/library/` as real files, beside the rest of `loom/` that these programs import
+  from. That on-disk-ness is load-bearing: an agent starts `viewer_mcp.ts` with `deno run`, and a child
+  process can only open real paths - a path inside a `deno compile`d artifact's embedded filesystem is
+  readable by the artifact's own Deno and by nothing it SPAWNS, which cost the viewer and both servers a
+  `Module not found` on a release before that flavour was deleted (`docs/release.md`). Nothing copies this
+  tree, and nothing may: `tools/package.ts` `RUNTIME_FILES` is the list of what ships.
 
 - **`browser-for-online-tasks/{safari,chrome}.ts` are excluded BY NAME from `deno check`** (plain JavaScript in a
   `.ts` file, which `loadTools` imports dynamically). `tests/check_tree_test.ts` asserts each exclusion still
@@ -148,7 +147,7 @@ Two readers, two different rules, and they are not the same code — get them st
   tables are not what it produces — a commit that skips this is either refused or rewritten under you.
 - `deno fmt --check` and `deno lint` over the tree.
 - **The named tests**, by what you touched: loader, listing and front matter —
-  `deno test -A tests/library_test.ts tests/front_matter_read_test.ts tests/library_read_test.ts tests/system_library_test.ts tests/doctor_library_test.ts`;
+  `deno test -A tests/library_test.ts tests/front_matter_read_test.ts tests/library_read_test.ts tests/doctor_library_test.ts`;
   the board — `deno test -A tests/task_board_test.ts tests/board_page_test.ts`; the two browser helpers —
   `deno test -A tests/check_tree_test.ts`.
 - **The read-back**: `search({ in: "loom/library", depth: 1 })` returns the changed file as an ENTRY with a name

@@ -2,9 +2,10 @@
 //
 // The child is a `deno run` program whose FIRST act is to read its init line and open its channel, so a
 // child that never attached ran no line of agent code. `Repl.neverCameUp` carries the sentence for that
-// case, `worker/agent.ts` rethrows it as a `ReplUnavailableError`, and the CLI exits 1 with it. The
-// COMPILED half of this is proven by `tools/package.ts` (which runs the artifact with a PATH holding no
-// deno and requires a nonzero exit); this file proves the classification on a real child, from source:
+// case, `worker/agent.ts` rethrows it as a `ReplUnavailableError`, and the CLI exits 1 with it. A machine
+// with no deno at all is `packaging/loom.sh`'s refusal, made before this process exists and naming the
+// supported range (`tests/deno_cli_test.ts` says why there is no second copy of it here); this file
+// proves the classification above on a real child:
 //
 //   * a real denial  - a published channel that is CLOSED before the child dials: the child cannot
 //                      connect, exits, and the exec's error is the loud message rather than `repl died`.

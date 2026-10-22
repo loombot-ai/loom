@@ -3,9 +3,8 @@
 # shipped path.
 #
 # WHAT IT IS FOR. `deno task install` writes two ~165-byte launchers into ~/.deno/bin, each running
-# `deno run --allow-all --config <checkout>/deno.json <checkout>/main.ts`: that needs the DENO RUNTIME and
-# the CHECKOUT on disk, forever. `deno task package` compiles a standalone binary instead, which needs
-# neither and costs ~104 MB. This is the middle path (Xiaohu, 2026-10-15): the same two programs, already
+# THE CHECKOUT on disk, forever. What ships instead (Xiaohu, 2026-10-15) is the same two programs,
+# already bundled by `deno bundle` (one JavaScript file each, every module and npm package inside it),
 # bundled by `deno bundle` (one JavaScript file each, every module and npm package inside it), run by a
 # Deno THE USER INSTALLS - built and verified against one version, named once in the repository's
 # DENO_VERSION file and shipped beside this script, and runnable on that version or any newer 2.x.

@@ -1,12 +1,11 @@
-// `loom --doctor` — the machine question the packaging step runs on a compiled CLI, and the commands that
-// must keep working when there is no deno to run a repl with.
+// `loom --doctor` - the machine question a release build runs against the bytes it just made, and the
+// commands that must keep working when there is no deno to run a repl with.
 //
-// The REAL verification of the loud half needs a compiled artifact (a unit test cannot make
-// `Deno.build.standalone` true), so `tools/package.ts` runs the artifact twice on every release build and
-// the task report carries both runs' exact output. What is here is what a source checkout can prove: the
-// check RUNS a repl (one exec, the evidence on disk under .loom/doctor/, the value back), the exit code is
-// the RUNTIME row's and nothing else's, and NO command that does not spawn a repl depends on `deno` being
-// on PATH at all.
+// The REAL verification of the loud half happens on a PACKAGED tarball: `tools/package.ts` unpacks the
+// release, runs its own `bin/loom` and requires the report the task prints. What is here is what a source
+// checkout can prove: the check RUNS a repl (one exec, the evidence on disk under .loom/doctor/, the value
+// back), the exit code is the RUNTIME row's and nothing else's, and NO command that does not spawn a repl
+// depends on `deno` being on PATH at all.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 
@@ -78,7 +77,7 @@ Deno.test("cli: from source the repl needs NOTHING on PATH — it uses the runti
   try {
     // The same run as above with a PATH that holds nothing: from a checkout `Deno.execPath()` is the
     // runtime already running loom, so this MUST still pass. A development path that grew a dependency on
-    // what happens to be on PATH would fail here first (deno_cli.ts `interpreterFor`).
+    // what happens to be on PATH would fail here first (deno_cli.ts `denoCommand`).
     //
     // AND NOTHING ELSE MAY DECIDE THE EXIT CODE UNDER THAT PATH: the process scan resolves `ps` through
     // PATH and the roots ask `git`, so with neither on PATH the report must DEGRADE — a row that says so —

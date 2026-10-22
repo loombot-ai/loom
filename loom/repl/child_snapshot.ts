@@ -48,10 +48,10 @@ function configFor(entry: string): string {
 
 /** Every `file:` module in `entry`'s static graph, as absolute paths — `deno info --json`. */
 function localGraph(entry: string, config: string): string[] {
-  // NOT `Deno.execPath()`: inside a compiled artifact that is the ARTIFACT, which does not know `info`,
-  // answers `[loom] unknown option --json` and exits 0 - so this threw a misleading "deno info failed"
-  // instead of saying that no Deno could be found. A standalone harness does not reach here at all
-  // (snapshotBundled below), but one that reaches it through a FALLBACK gets the truth.
+  // `denoCommand()`, not `Deno.execPath()` written out a second time: which Deno a child gets is ONE
+  // decision (`../deno_cli.ts`), and the reason is a trap worth reading once — an interpreter that is
+  // not a deno CLI answers `unknown option --json` AND EXITS 0, so this would report `deno info failed`
+  // and name nothing that was wrong.
   const out = new Deno.Command(denoCommand(), {
     args: ["info", "--json", "--config", config, entry],
     stdin: "null",
@@ -110,17 +110,16 @@ export function snapshotChild(entry: string, dest: string = makeRunTmpDir()): Ch
 }
 
 /**
- * THE BUNDLED CHILD, copied out of the artifact onto real disk - and it is not optional.
+ * THE BUNDLED CHILD, copied out of the harness's own tree onto real disk — and it is not optional.
  *
- * A compiled artifact has no checkout beside it, and the path of its child (`loom/repl/js_repl.js` under
- * the root, `../root.ts`) is inside Deno's EMBEDDED filesystem, which only the artifact's own Deno can
- * read; the `deno` a repl is spawned with is the one on PATH, and answers "Module not found" for it. So
- * the file is written to the run's temp directory first, and that copy is what every repl runs.
+ * In a bundle there is no checkout beside it: the harness is ONE file, in which `js_repl.ts` is not a
+ * module of its own (root.ts says how the tree is laid out), and the child ships as its own bundle,
+ * `loom/repl/js_repl.js` (`tools/package.ts` `CHILD_BUNDLE`), staged beside the harness. Copying that
+ * one file is what gives every repl of this process the same child the harness was built with, so a
+ * merge cannot reach a running repl — the skew rule the source case below follows.
  *
- * One file and no config. The child is its own `deno bundle` (`tools/package.ts`), with zod, the std
- * path library and everything it imports across `loom/` inside it, so there is no import map to find, no
- * lock to pin and no module graph to copy: the skew the copy exists to prevent is closed the same way it
- * is for a source run.
+ * One file and no config. That bundle already holds zod, the std libraries and everything the child
+ * imports across `loom/`, so there is no import map to find, no lock to pin and no module graph to copy.
  */
 export function snapshotBundled(entry: string, dest: string = makeRunTmpDir()): ChildSnapshot {
   const t0 = performance.now();
@@ -132,7 +131,7 @@ export function snapshotBundled(entry: string, dest: string = makeRunTmpDir()): 
   } catch (e) {
     throw new Error(
       entry + " could not be read (" + (e as Error).message +
-        "); was this artifact built without " +
+        "); was this build shipped without " +
         "the bundled child beside it?",
     );
   }

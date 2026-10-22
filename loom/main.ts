@@ -93,19 +93,12 @@ terminal there is nothing to do, which is an error.
                        report is printed and, on every run, written for machines
                        to .loom/doctor/report.json
   --version            print the version and exit 0
-  --install-system-library
-                       write this build's system tree beside the binary, where a
-                       run and every server it starts can read it with no HOME at
-                       all. install.sh runs it at install time; a run of a binary
-                       nobody installed does it itself. A checkout or a bundle
-                       reads its tree in place and writes nothing
   --help               this text
 
 --doctor is how a person asks whether this build can run a repl here: its RUNTIME
 row is that question and its exit code is that row's answer. It takes no other
 flag - the report is PRINTED, and .loom/doctor/report.json is written on every
-run for machines. --version, --help and every command that spawns no repl run
-without a deno on PATH.
+run for machines.
 
 loom-hq/docs/runner.md §A is this list with the reasons: what each flag is FOR, and
 why a value is refused.
@@ -336,54 +329,6 @@ async function main(): Promise<number> {
   // nobody maps would be accepted and dropped.
   if (Deno.args.includes("--version")) {
     console.log(VERSION);
-    return 0;
-  }
-  // `loom --install-system-library` — WRITE THIS BUILD'S SYSTEM TREE BESIDE THE BINARY, ONCE, NOW.
-  // `install.sh` runs it as the last step of a compiled install (`loom/system_library.ts` says where the
-  // tree goes and why that address is the binary's and not $HOME's), and it is answered here for
-  // `--version`'s reason: the machine it has to work on has no HOME to write, no provider and no terminal,
-  // and resolving a provider first would fail before the one thing it was asked for.
-  //
-  // IT IS THE ONLY WRITE THERE IS (Xiaohu, 2026-10-21: "I do not like the write at startup. Remove it; keep
-  // only the install-time write"). `library.ts` resolves `BUILTIN_DIR` while this file is being imported and
-  // now only LOOKS, so this command is the one thing that puts the tree where another process can read it -
-  // it says where the tree went on stdout and why if it could not, and its exit code is the answer: `brew`'s
-  // `system` and `install.sh` both fail an install whose prefix could not take it.
-  //
-  // TAKES NO OTHER WORD, like `--doctor`: a second argument here would be a flag quietly ignored beside an
-  // action that already happened.
-  if (Deno.args.includes("--install-system-library")) {
-    const rest = Deno.args.filter((a) => a !== "--install-system-library");
-    if (rest.length > 0) {
-      console.error(
-        "loom: --install-system-library writes this build's system tree and starts nothing else, so it " +
-          "takes no other argument; got " + rest.join(" ") + ".",
-      );
-      return 2;
-    }
-    const { installSystemLibrary } = await import("./system_library.ts");
-    if (!Deno.build.standalone) {
-      // A checkout or a bundle has real files already, and copying nothing is the whole of the answer
-      // (`install.sh`'s bundle door does not call this; a person asking gets told why it is empty).
-      const { BUILTIN_DIR } = await import("./library.ts");
-      console.log("system library: read in place at " + BUILTIN_DIR + " (nothing to install)");
-      return 0;
-    }
-    const done = installSystemLibrary();
-    if (!done.ok) {
-      console.error(
-        "[loom] the system library could NOT be written beside this binary (" + done.why + "). " +
-          "Nothing else writes it - a run only looks - so every launch from here reads loom's own embedded " +
-          "files, and no other process can open those: a repl's `read` of a library entry, and the servers " +
-          "under it (the file viewer, the task board, the app server), will fail. Write to " +
-          (done.root ?? "the install directory") +
-          " and run this again.",
-      );
-      return 1;
-    }
-    console.log(
-      "system library: " + done.dir + (done.wrote ? " (written now)" : " (already this build's)"),
-    );
     return 0;
   }
   // (THE BUILD CHECK ITSELF MOVED UNDER `--doctor` on 2026-10-05. There was a `--check-runtime` flag here,
@@ -857,11 +802,10 @@ if (import.meta.main) {
       console.error(`[loom] ${e.message}`);
       Deno.exit(2);
     }
-    // THE INSTALL CANNOT RUN A REPL (`deno_cli.ts`): one line, the requirement named, exit 1 - and no
-    // stack, because the message IS the whole finding and a frame list buries it. This is the shape a
-    // compiled loom with no Deno CLI on PATH meets at its first repl: without this branch the same
-    // message arrives as a `harness fault` stack, which reads as a bug in loom rather than a missing
-    // prerequisite.
+    // A REPL THAT NEVER CAME UP (`deno_cli.ts` `childNeverCameUp`, rethrown by `worker/agent.ts`): one
+    // line with the child's own stderr quoted, exit 1, and no stack - the message IS the whole finding and
+    // a frame list buries it. Without this branch the same message arrives as a `harness fault` stack,
+    // which reads as a bug in loom rather than as the fault it is: the repl never became a repl.
     if (e instanceof ReplUnavailableError) {
       console.error(e.message);
       Deno.exit(1);

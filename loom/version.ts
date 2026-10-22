@@ -7,10 +7,10 @@
 // so the number below in deno.json is DECLARED, at 0.1.0 rather than 1.0.0: nothing has been
 // released, and calling an unreleased build 1.0.0 would be a claim about stability nobody has made.
 //
-// WHY A JSON IMPORT AND NOT `Deno.readTextFile("deno.json")`: a compiled binary has no checkout
-// beside it, and a statically imported JSON module is EMBEDDED in the artifact (verified: a
-// `deno compile`d probe printed the version from an imported .json and `Deno.build.standalone`
-// was true). A runtime read would find nothing to read, and the binary could not say what it is.
+// WHY A JSON IMPORT AND NOT `Deno.readTextFile("deno.json")`: the shipped loom is a bundle with no
+// checkout beside it, and `deno bundle` compiles an imported JSON module INTO it (measured 2026-10-22:
+// a module importing `d.json` and reading `c.version` bundled to 89 B and printed 1.2.3). A runtime
+// read would find nothing to read, and the artifact could not say what it is.
 import config from "../deno.json" with { type: "json" };
 
 /** The release version, as `deno.json` declares it. */

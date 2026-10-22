@@ -106,35 +106,35 @@ Reproduce a hung end in ~7 s rather than 126: at the CLI nothing shortens `REPL_
 or `REPL_WAIT_MS` (**5 s**) (`repl.ts`), but **two execs in ONE turn** promotes the slow one at the first
 look, because the fast one's answer sets `#answeredThisTurn`. `tests/answered_run_exit_test.ts` is that test.
 
-## A compiled loom needs the Deno CLI on PATH
+## WHICH DENO RUNS A CHILD, AND WHERE THE TREE'S PROGRAMS LIVE
 
-- `Deno.execPath()` is the RIGHT interpreter from a checkout and the WRONG one inside a `deno compile`d
-  artifact (it IS the artifact). **One decision, in one file**: `loom/deno_cli.ts` `interpreterFor` (inputs
-  as ARGUMENTS, so a test drives a stubbed lookup) and `denoCommand()`. Nothing resolves an interpreter at
-  STARTUP - `--version`, `--help` and every command that spawns no repl work with no deno on PATH.
-- **The repl child's source is not on disk in an artifact**: it is in Deno's embedded filesystem, readable
-  only by the artifact's own Deno. So the build `--include loom/` and the harness unpacks that tree onto real
-  disk before spawning (`child_snapshot.ts` `snapshotBundled`), with the unpacked `deno.json` as `--config`
-  (`repl.ts:73`, `:577`). Unpacking costs ~60 ms once per start.
-- **The failure is loud and fatal, never a tool result**: a missing interpreter throws `ReplUnavailableError`
-  and `worker/agent.ts` rethrows a child that died BEFORE connecting (`Repl.neverCameUp`). A child that came
-  up and then exited keeps the old `repl died` tool result - three tests hold that difference.
-- **The same trap caught two more callers**: `child_snapshot.ts` (`deno info`) and `worker/docspec.ts`
-  (`deno doc`) - a `deno` subcommand run through the artifact is parsed as a TASK or refused, and the
-  artifact may exit 0. Never trust an artifact's exit code for a subcommand it does not own.
-
-- **The SYSTEM library's PROGRAMS needed the same treatment**: `loom/system_library.ts` mirrors the whole
-  `loom/` tree onto real disk, because the library's programs import ACROSS it (`file-viewer/render.ts` ->
-  `../../markdown/parse.js`). WHERE that copy goes is decided by where the binary IS: an installed one keeps it
-  at `<prefix>/share/loom/<version>/` - the address `Deno.execPath()` names, written at INSTALL time by
-  `install.sh` through `loom --install-system-library` - so a run READS it and writes nothing, which is what
-  makes a read-only (or absent) HOME irrelevant: $HOME is not an address this uses at all. There is no
-  fallback either - a run only LOOKS, and a binary that finds nothing beside itself reads its embedded files
-  and says nothing (the one report of it is `loom --doctor`'s SYSTEM row). The mirror's unit is `loom/`, not
-  `loom/library`, and the copy is content-digested, so a rebuilt binary never reads a stale one.
-
+- **`Deno.execPath()` is the interpreter for every child that is itself a Deno program**, and it is right
+  on BOTH layouts because both are `deno run`: `<checkout>/loom/main.ts` from a checkout, and the shipped
+  bundle that `packaging/loom.sh` execs as `deno run <root>/loom.js` with the Deno this release was
+  verified against. **One decision, in one file**: `loom/deno_cli.ts` `denoCommand()`. Nothing resolves an
+  interpreter at STARTUP, and nothing looks at PATH - "no deno on this machine" is `packaging/loom.sh`'s
+  sentence, said before this process exists, and it names the supported RANGE.
+- **The shape that made that a decision rather than a reflex**: a `deno compile`d artifact, where
+  `execPath()` is the ARTIFACT - it answers `unknown option --quiet` AND EXITS 0, so a repl child died
+  with nothing written and nothing said. No compiled artifact ships any more (`docs/release.md`), and
+  `tests/deno_cli_test.ts` is where the rule is stated so nobody reintroduces it. Never trust an
+  interpreter's exit code for a subcommand it does not own: `child_snapshot.ts` (`deno info`) and
+  `worker/docspec.ts` (`deno doc`) are the other two callers, and all three ask `denoCommand()`.
+- **The repl child is copied before it is spawned**: the child is its own bundle,
+  `loom/repl/js_repl.js` (`tools/package.ts` `CHILD_BUNDLE`), staged beside the harness, and
+  `child_snapshot.ts` `snapshotBundled` copies that one file into the run dir - so a merge reaches only
+  the NEXT process (`repl.ts` `replChild`).
+- **The failure is loud and fatal, never a tool result**: a child that died BEFORE connecting throws
+  `ReplUnavailableError` (`worker/agent.ts` rethrows it from `Repl.neverCameUp`) and the CLI exits 1 with
+  the child's own stderr quoted. A child that came up and then exited keeps the old `repl died` tool
+  result - three tests hold that difference.
+- **The tree's PROGRAMS need real files on disk, and every layout has them**: `loom/library/` holds MCP
+  servers an agent starts with `deno run`, and they import ACROSS the tree (`file-viewer/render.ts` ->
+  `../../markdown/parse.js`), so a copy of `loom/library` alone is not a copy of what they need. A
+  bundle's tarball carries all of it (`--doctor` counts 21 of 21 entries from the unpacked tree),
   `tools/package.ts` `RUNTIME_FILES` is the list, `tests/system_programs_test.ts` walks every `*_mcp.ts`'s
   VALUE graph (`deno info --json`'s `code` vs `type` edge) against it, and `deno task package` RUNS every
+  shipped `*_mcp.ts` from the path that build's own `--doctor` names.
   shipped `*_mcp.ts` from the path that door's own `--doctor` names.
 - **A CLI scripted turn can never end with a RUNNING viewer**: `worker/bridge.ts` answers `/app/register`
   with 409 `NO_APP_LAYER`, and `viewer_mcp.ts` `Deno.exit(2)`s on a failed registration. The CLI turn's
@@ -299,9 +299,11 @@ afterwards. No test file calls `Deno.chdir` any more.
   requires every hit to be in it - an unlisted key is one a repl child inherits. The scrub of `LOOM_*` from
   every child an agent runs lives in `repl/proc.ts`; it does NOT break `LOOM_PROD`, because loomd resolves
   that in its own process and hands it on as a session option.
-- `--prod` / `--no-prod` were DELETED (2026-10-02). `resolveProd(env, standalone)`: `"1"` -> true,
-  present-but-not-`"1"` -> false, absent + compiled -> true, absent + source -> `undefined` (not false, which
-  keeps the default prompt byte-identical). `docs/runner.md` still documents the flag.
+- `--prod` / `--no-prod` were DELETED (2026-10-02). `resolveProd(env)`: `"1"` -> true,
+  present-but-not-`"1"` -> false, absent -> `undefined` (not false, which keeps the default prompt
+  byte-identical). There is NO compiled-artifact default any more: `Deno.build.standalone` is false on
+  every path this repo runs, so a rule keyed on it could only ever be reached by a test. `docs/runner.md`
+  still documents the flag.
 - **A message a person sees has a shape** (Xiaohu's rule): name the ACCEPTED form in one line, two or three
   real examples, STOP - no "used to be", no re-education, and a retired spelling only as the sentence's
   SUBJECT. `notATypeMessage`/`unknownNameMessage`/`noProviderMessage` live in `providers/config.ts`, the

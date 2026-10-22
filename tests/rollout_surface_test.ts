@@ -4330,38 +4330,28 @@ Deno.test("prod mode reaches a SUB-AGENT and the compactor, not just the root", 
 });
 
 /**
- * PROD MODE: the environment decides, and a COMPILED artifact defaults ON.
+ * PROD MODE: the environment decides, and silence means nothing happened.
  *
  * Xiaohu 2026-10-02 (Xiaohu, 2026-10-02, board): the `--prod` FLAG is deleted, so there
  * is no precedence between a flag and the environment to pin any more. The two rules left are the
- * EXTRACTION (only the exact string `"1"`) and the DEFAULT (a source run that sets nothing is unchanged; a
- * release is prod without being asked). `--no-prod` used to be how a host exporting `LOOM_PROD=1` was
- * debugged; `LOOM_PROD=0` is now.
+ * EXTRACTION (only the exact string `"1"`) and the DEFAULT (a run that sets nothing changes nothing).
+ * `--no-prod` used to be how a host exporting `LOOM_PROD=1` was debugged; `LOOM_PROD=0` is now.
  */
-Deno.test('prod mode: only "1" enables it, and a COMPILED artifact defaults ON', async () => {
+Deno.test('prod mode: only "1" enables it, and silence means nothing happened', async () => {
   const { resolveProd } = await import("../loom/main.ts");
-  // The exact string, in both worlds. The second argument is the standalone bit, a PARAMETER so a source run
-  // — where it is always false — can still exercise the defaulting rule.
-  assertEquals(resolveProd("1", false), true);
-  assertEquals(resolveProd("1", true), true);
-  // NOTHING set in a source run: undefined, not false — a default run's options are unchanged.
+  assertEquals(resolveProd("1"), true);
+  // NOTHING set: undefined, not false - a default run's options are unchanged. There is no third answer:
+  // a `deno compile`d artifact used to default to prod (`Deno.build.standalone`), and no artifact of that
+  // shape ships, so the bit is false on every path this repo runs (`docs/release.md`).
   assertEquals(
-    resolveProd(undefined, false),
+    resolveProd(undefined),
     undefined,
-    "a source run that sets nothing must change nothing",
+    "a run that sets nothing must change nothing",
   );
-  // NOTHING set in a COMPILED artifact: prod, because that is what a release is.
-  assertEquals(
-    resolveProd(undefined, true),
-    true,
-    "a standalone artifact must default to prod mode",
-  );
-  // Anything PRESENT that is not "1" is OFF, in an artifact too: `LOOM_PROD=0` in front of a compiled loom is
-  // the escape hatch for someone debugging a release. A truthiness test would turn all of these ON, which is
-  // the opposite of what someone writing LOOM_PROD=0 means.
+  // Anything PRESENT that is not "1" is OFF. A truthiness test would turn all of these ON, which is the
+  // opposite of what someone writing LOOM_PROD=0 means.
   for (const off of ["0", "no", "false", "", "yes", "true"]) {
-    assertEquals(resolveProd(off, false), false, `LOOM_PROD=${off} must not enable prod mode`);
-    assertEquals(resolveProd(off, true), false, `LOOM_PROD=${off} must turn a release OFF`);
+    assertEquals(resolveProd(off), false, `LOOM_PROD=${off} must not enable prod mode`);
   }
 });
 

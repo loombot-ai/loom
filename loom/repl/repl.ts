@@ -67,9 +67,10 @@ let child: { entry: string; config?: string; ms?: number } | undefined;
 export function replChild(): { entry: string; config?: string; ms?: number } {
   if (child) return child;
   try {
-    // BUNDLED: there is no checkout, and when compiled the child's path is inside the binary's embedded
-    // filesystem - so the one file is copied onto real disk before any `deno run` could read it
-    // (`snapshotBundled`). From source: the child's local module graph, copied off disk.
+    // BUNDLED: there is no checkout, and the child is its OWN bundle beside the harness (`js_repl.js`,
+    // `tools/package.ts`) - so the one file is copied onto real disk before any `deno run` reads it,
+    // the same skew rule as the source case (`snapshotBundled`). From source: the child's local module
+    // graph, copied off disk.
     const s = BUNDLED ? snapshotBundled(REPL_SRC) : snapshotChild(REPL_SRC);
     child = { entry: s.entry, config: s.config, ms: s.ms };
     // Best-effort tidy at a clean exit; a killed process leaves a marked run dir the next sweep reclaims.
@@ -84,13 +85,7 @@ export function replChild(): { entry: string; config?: string; ms?: number } {
       `[loom] could not snapshot the repl child (${
         (e as Error).message
       }); spawning from ${REPL_SRC}, ` +
-        (Deno.build.standalone
-          // COMPILED, and this is not a skew risk but a dead end: the fallback path is inside the
-          // binary's embedded filesystem, which no `deno run` can read. Said plainly, because the next
-          // thing that happens is a child that dies at once (`../deno_cli.ts` childNeverCameUp).
-          ? "which a compiled loom CANNOT run a child from - nothing was unpacked, so no repl will " +
-            "start. Was this artifact built without the bundled child beside it?"
-          : "so a merge while this process runs can reach its repls"),
+        "so a merge while this process runs can reach its repls",
     );
     child = { entry: REPL_SRC };
   }
@@ -679,7 +674,6 @@ export class Repl {
       // saying `repl died` for it is the silence this whole change is about.
       if (!this.#cameUp) {
         this.#fatal = childNeverCameUp({
-          standalone: Deno.build.standalone,
           exitCode: this.#proc.exitCode,
           firstStderr: this.#firstStderr,
         });

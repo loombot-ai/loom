@@ -88,9 +88,9 @@ export async function runtimeCheck(workdir: string): Promise<CheckResult> {
       waitMs: 250,
       maxWaitMs: 30_000,
     });
-    // THE CHILD DIED BEFORE IT BECAME A REPL. Its own message names the requirement (deno_cli.ts), so
-    // it is passed through untouched — this is the case the packaging step's second run reproduces with
-    // a PATH that holds no `deno`.
+    // THE CHILD DIED BEFORE IT BECAME A REPL. Its own message quotes the child's stderr (`deno_cli.ts`
+    // `childNeverCameUp`), so it is passed through untouched: the row says what the child said rather
+    // than a guess about why.
     const fatal = repl.neverCameUp;
     if (fatal) return { ok: false, why: fatal };
     if (!out.finished) {
@@ -132,7 +132,8 @@ export async function runtimeCheck(workdir: string): Promise<CheckResult> {
       note: "repl: ran — the child wrote " + EVIDENCE + " and returned " + JSON.stringify(said),
     };
   } catch (e) {
-    // A `ReplUnavailableError` from the spawn lands here: no Deno on PATH, so there is no repl at all.
+    // A `ReplUnavailableError` from the spawn lands here: the child never came up, so there is no repl
+    // to check and nothing was proved about this build.
     return { ok: false, why: message(e) };
   } finally {
     await repl?.close().catch(() => {});

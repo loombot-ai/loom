@@ -626,11 +626,12 @@ function fmtArgs(dir: string): string[] {
 }
 
 async function formatRecord(dir: string, text: string): Promise<string> {
-  // WHICH DENO. From a checkout it is the runtime running this module. Inside a `deno compile`d
-  // loom `Deno.execPath()` is the ARTIFACT, which has no `fmt` subcommand — the same trap `deno
-  // doc` hit (loom/deno_cli.ts) — so a standalone binary asks PATH instead. Both answers are
-  // CHECKED below, so a wrong one refuses the write rather than landing bytes nothing formatted.
-  const deno = Deno.build.standalone ? "deno" : Deno.execPath();
+  // WHICH DENO: the runtime running this module. From a checkout that is the checkout's deno; a
+  // shipped loom is a bundle `packaging/loom.sh` execs as `deno run <root>/loom.js`, so it is the
+  // pinned CLI. Never a PATH lookup, and never a `deno compile`d artifact's own path, which has no
+  // `fmt` subcommand - the same trap `deno doc` hit (loom/deno_cli.ts). The answer is CHECKED below,
+  // so a wrong one refuses the write rather than landing bytes nothing formatted.
+  const deno = Deno.execPath();
   let child: Deno.ChildProcess;
   try {
     child = new Deno.Command(deno, {

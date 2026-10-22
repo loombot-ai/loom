@@ -117,31 +117,25 @@ export type LoomArgs = ReturnType<typeof parseFlags>;
 const num = (v: string | undefined) => v === undefined ? undefined : Number(v);
 
 /**
- * PROD MODE: the environment, plus the one default a COMPILED artifact gets.
+ * PROD MODE: the environment, and nothing else.
  *
- * Its own function because the EXTRACTION and the DEFAULT are the part worth testing and it was a ternary
- * inside an options literal, where nothing could reach it. Three rules, and the middle one is the one that
- * gets written backwards:
+ * Its own function because the EXTRACTION is the part worth testing and it was a ternary inside an options
+ * literal, where nothing could reach it. Two rules, and the second is the one that gets written backwards:
  *
  *   - **Only the exact string `"1"` enables it.** `LOOM_PROD=0`, `LOOM_PROD=false` and `LOOM_PROD=` all mean
  *     off, which is what someone writing `LOOM_PROD=0` to disable it expects — and a truthiness test would
  *     have turned all three ON. A value that is PRESENT and not `"1"` returns `false` rather than
  *     `undefined`: `LOOM_PROD=0` is a decision someone made, while only silence is "nothing happened".
- *   - **Unset + a SOURCE run returns `undefined`, not `false`.** `Caps.prod` is optional, and returning
- *     `false` would still be a change to every default run's options — the prompt is byte-identical either
- *     way, but "off means nothing happened" is easier to keep true when nothing is set.
- *   - **Unset + `standalone` returns `true`.** A compiled artifact is prod by DEFAULT, so a release needs
- *     no variable set; `LOOM_PROD=0` in front of the command is the escape hatch for someone debugging one.
+ *   - **Absent returns `undefined`, not `false`.** `Caps.prod` is optional, and returning `false` would
+ *     still be a change to every default run's options — the prompt is byte-identical either way, but "off
+ *     means nothing happened" is easier to keep true when nothing is set.
  *
- * `standalone` is a PARAMETER defaulting to `Deno.build.standalone`, so the defaulting rule is reachable
- * from a source run — where the real bit is always `false` — and a test can exercise both worlds.
+ * AND NO THIRD RULE. A `deno compile`d artifact used to default to PROD (`Deno.build.standalone`), so a
+ * release needed no variable set. No artifact of that shape ships (`docs/release.md`), the bit is false on
+ * every path this repo runs, and a default nothing can reach is a rule only a test could exercise.
  */
-export function resolveProd(
-  env: string | undefined,
-  standalone: boolean = Deno.build.standalone,
-): boolean | undefined {
-  if (env !== undefined) return env === "1";
-  return standalone ? true : undefined;
+export function resolveProd(env: string | undefined): boolean | undefined {
+  return env === undefined ? undefined : env === "1";
 }
 
 /**

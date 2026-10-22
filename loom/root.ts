@@ -27,8 +27,8 @@ import { fromFileUrl } from "@std/path";
 // `building-a-loom-app/app_mcp.ts` imports `../../proctree.ts`. A program that runs as a CHILD process
 // resolves those against the path it
 // is on, in a checkout or a bundle - which is why every test passed from the checkout - so what it needs
-// is for the files to be THERE, which is `RUNTIME_FILES` in `tools/package.ts` and, under a compiled
-// artifact, `./system_library.ts` writing the tree where a child can read it.
+// is for the files to be THERE, which is what `RUNTIME_FILES` in `tools/package.ts` stages beside a
+// bundle. A layout where they are not on real disk is a build fault, not a special case.
 
 /** Is this running as a bundle (one file, in the root) rather than from the checkout's sources? */
 export const BUNDLED: boolean = !import.meta.url.endsWith("/loom/root.ts");
