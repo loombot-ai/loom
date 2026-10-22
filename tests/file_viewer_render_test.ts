@@ -1,6 +1,6 @@
 // The file viewer's markdown renderer (loom/library/file-viewer/render.ts), as a unit. tests/app_viewer_test.ts
 // mounts the whole app; this is the renderer alone, for rules that need a table of inputs.
-import { assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { headingIds, markdownHtml } from "../loom/library/file-viewer/render.ts";
 import { EMPHASIS_EXAMPLES } from "./fixtures/commonmark_emphasis.ts";
 
@@ -166,6 +166,44 @@ Deno.test("file viewer: a blank line between list items is still one ordered lis
   assertEquals(
     markdownHtml("1. a\n\ntext\n\n1. b"),
     "<ol>\n<li>a</li>\n</ol>\n<p>text</p>\n<ol>\n<li>b</li>\n</ol>",
+  );
+});
+
+/**
+ * A NESTED LIST IS DRAWN INSIDE THE PARENT'S `<li>`, and each level restarts at 1.
+ *
+ * **What indents it is the browser, not this page**: `page/index.html` has no `ul`/`ol` rule at all, so
+ * the step comes from Chrome's own `ol { padding-left: 40px }` applying once more to a list nested in an
+ * `li`. Measured 2026-10-22 in Chrome: flat, all seventeen items of the outline sat at 52px, no list
+ * inside any li, drawn 1..17 -- so no CSS could have fixed it and none was needed once the tree nested.
+ *
+ * THE NUMBERING IS PER LEVEL: the four `1.`s a document writes under a parent restart at 1 there, because
+ * every level is its own `ol` and CommonMark numbers a list from its first item.
+ */
+Deno.test("file viewer: a nested list sits inside the parent li, and each level restarts at 1", () => {
+  assertEquals(
+    markdownHtml("1. top\n   1. sub\n   1. sub\n2. second"),
+    "<ol>\n<li>top\n<ol>\n<li>sub</li>\n<li>sub</li>\n</ol>\n</li>\n<li>second</li>\n</ol>",
+  );
+  // THREE LEVELS, each one inside the item above it -- the outline that was flattened.
+  const deep = markdownHtml("1. top\n   1. sub\n      1. deep\n2. second");
+  assert(
+    deep.includes("<li>sub\n<ol>\n<li>deep</li>\n</ol>\n</li>"),
+    "the third level is inside the second item: " + deep,
+  );
+  assertEquals(deep.split("<ol>").length - 1, 3, "three lists, one per level");
+  assertEquals(deep.split("<li>").length - 1, 4, "and four items in all");
+  // A nested list keeps the numbering rules of its OWN level, and leaves the outer list alone.
+  assert(
+    markdownHtml("1. top\n   3. sub\n   4. sub").includes(
+      '<ol start="3">\n<li>sub</li>\n<li>sub</li>\n</ol>',
+    ),
+    "start belongs to the level that wrote it",
+  );
+  // A WRAPPED PARAGRAPH under an item is that item's text: no list, no indent, no extra li.
+  assertEquals(
+    markdownHtml("1. a wrapped\n   continuation\n1. second"),
+    "<ol>\n<li>a wrapped continuation</li>\n<li>second</li>\n</ol>",
   );
 });
 

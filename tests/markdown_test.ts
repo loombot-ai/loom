@@ -192,6 +192,20 @@ Deno.test("markdown: a blank line between items does not restart the numbering",
   assertEquals(plain("1. a\n\nTail."), "1. a\n\nTail.");
 });
 
+/**
+ * A NESTED LEVEL RESTARTS ITS NUMBERING, and the indent stays the SOURCE's. The same outline as the parser
+ * and page tests, through the terminal: read flat, seventeen items numbered 1..17 across three authored
+ * groups (2026-10-22). Keeping `it.indent` is what keeps the terminal line-for-line with the file.
+ */
+Deno.test("markdown: a nested list restarts at 1 under its parent, and keeps the source indent", () => {
+  assertEquals(
+    plain("1. top\n   1. sub a\n   1. sub b\n      1. deep\n2. second"),
+    "1. top\n   1. sub a\n   2. sub b\n      1. deep\n2. second",
+  );
+  // A wrapped paragraph is the item's OWN line, drawn under the item's text -- not a sub-item.
+  assertEquals(plain("1. a wrapped\n   continuation"), "1. a wrapped\n   continuation");
+});
+
 // ── tables ───────────────────────────────────────────────────────────────────────────────────
 // The bug these fix: a table fell through to the inline path, so `|---|---|` and every pipe
 // printed literally and nothing lined up. A table is the one construct here that cannot reflow,

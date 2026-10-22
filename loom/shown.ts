@@ -52,12 +52,14 @@ export function shownDir(conversationFile: string): string {
 }
 
 type Inline = { type: string; href?: string; text?: string; children?: Inline[] };
+/** One list item and the list under it: the parser nests by indent, so this is a tree, not a run. */
+type Item = { children: Inline[]; items?: Item[] };
 type Block = {
   type: string;
   children?: Inline[];
   head?: Inline[][];
   rows?: Inline[][][];
-  items?: { children: Inline[] }[];
+  items?: Item[];
 };
 
 /**
@@ -72,11 +74,21 @@ function imageHrefs(text: string): string[] {
       walk(n.children);
     }
   };
+  // AN IMAGE IN A SUB-ITEM IS STILL AN IMAGE. A nested item is a LIST under its parent's `items` (the
+  // parser nests by indent), so this walk follows the same tree the page draws. Without the recursion the
+  // picture is not attached and the reply shows the literal markdown -- silently, which is why this has
+  // its own test in tests/sessions_test.ts and not one folded into the list-rendering ones.
+  const walkItems = (items: Item[] | undefined) => {
+    for (const it of items ?? []) {
+      walk(it.children);
+      walkItems(it.items);
+    }
+  };
   for (const b of (parse(text) as { children: Block[] }).children) {
     walk(b.children);
     for (const cell of b.head ?? []) walk(cell);
     for (const row of b.rows ?? []) for (const cell of row) walk(cell);
-    for (const it of b.items ?? []) walk(it.children);
+    walkItems(b.items);
   }
   return out;
 }

@@ -19,7 +19,7 @@
  * **One import: the shared markdown parser** (`loom/markdown/parse.js`, by relative path — Xiaohu,
  * 2026-09-25). The TUI and loomd's page walk the same tree; this file is its HTML output.
  */
-import { type Block, type Inline, parse, plainText } from "../../markdown/parse.js";
+import { type Block, type Inline, type ListItem, parse, plainText } from "../../markdown/parse.js";
 
 /** HTML text escape. `&` first, or the others' ampersands get double-escaped. */
 export function escapeHtml(s: string): string {
@@ -149,6 +149,33 @@ function slug(text: string, doc: Doc): string {
   return id;
 }
 
+/**
+ * A LIST, AND EVERY LIST INSIDE IT. The parser is the one place indentation becomes depth (`nestItems`),
+ * so an item's `items` are a list of the SAME KIND drawn INSIDE its `<li>` -- which is the whole of what
+ * indents a sub-item here: this page styles no `ul`/`ol` at all, so the step comes from the browser's own
+ * `ol { padding-left: 40px }` and a list nested in an `li` gets one more of them (measured in Chrome,
+ * 2026-10-22: seventeen items flat were all at 52px, and `page/index.html` has no list rule to fix).
+ *
+ * THE NUMBERING IS PER LEVEL. CommonMark numbers a list from its FIRST item and ignores every number
+ * after it, and an HTML ol starts at 1 -- so a list written 3. 4. 5. drew as 1. 2. 3. without this
+ * (Xiaohu, 2026-10-06). Only a start other than 1 is emitted, which is what the spec reference renderer
+ * does, and a start of 0 is not dropped along with it. Each nested list gets its own `start`, so the four
+ * `1.`s a document writes under a parent restart there at 1 instead of continuing the outer count.
+ */
+function listHtml(items: ListItem[], ordered: boolean): string {
+  const tag = ordered ? "ol" : "ul";
+  let start = "";
+  if (ordered) {
+    const n = Number.parseInt(items[0]?.marker ?? "1", 10);
+    if (!Number.isNaN(n) && n !== 1) start = ' start="' + n + '"';
+  }
+  const lis = items.map((it) =>
+    "<li>" + inlineHtml(it.children) + (it.items ? "\n" + listHtml(it.items, ordered) + "\n" : "") +
+    "</li>"
+  );
+  return ["<" + tag + start + ">", ...lis, "</" + tag + ">"].join("\n");
+}
+
 /** One block as HTML. `doc` is the slug memory, so two headings with one text get two ids. */
 function blockHtml(b: Block, doc: Doc): string {
   switch (b.type) {
@@ -167,20 +194,8 @@ function blockHtml(b: Block, doc: Doc): string {
       return "<hr />";
     case "quote":
       return "<blockquote>" + inlineHtml(b.children) + "</blockquote>";
-    case "list": {
-      const tag = b.ordered ? "ol" : "ul";
-      // CommonMark numbers a list from its FIRST item and ignores every number after it, and an
-      // HTML ol starts at 1 -- so a list written 3. 4. 5. drew as 1. 2. 3. without this
-      // (Xiaohu, 2026-10-06). Only a start other than 1 is emitted, which is what the spec
-      // reference renderer does, and a start of 0 is not dropped along with it.
-      let start = "";
-      if (b.ordered) {
-        const n = Number.parseInt(b.items[0]?.marker ?? "1", 10);
-        if (!Number.isNaN(n) && n !== 1) start = ' start="' + n + '"';
-      }
-      const items = b.items.map((it) => "<li>" + inlineHtml(it.children) + "</li>");
-      return ["<" + tag + start + ">", ...items, "</" + tag + ">"].join("\n");
-    }
+    case "list":
+      return listHtml(b.items, b.ordered);
     case "table": {
       const cell = (tag: string, c: Inline[], k: number): string => {
         const a = b.align[k] ? ' style="text-align:' + b.align[k] + '"' : "";

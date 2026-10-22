@@ -225,13 +225,15 @@ Deno.test("parse: a blank line between list items does not end the list", () => 
   // Several blank lines in a row are still one item boundary, not several.
   assertEquals(parse("1. a\n\n\n1. b").children.map((x) => x.type), ["list"]);
 
-  // A MORE-INDENTED item after the blank stays in the list. CommonMark nests it inside the first item;
-  // this parser reads no nested block, so it is the next item, indented, and still ONE list.
+  // A MORE-INDENTED item after the blank stays in the list, and it is a CHILD of the item above it --
+  // CommonMark's nesting, which this parser reads since 2026-10-22 (`nestItems`). Still ONE list: the
+  // child is an item of the parent, not a second block.
   const f = parse("1. a\n\n   1. b");
   assertEquals(f.children.map((x) => x.type), ["list"]);
   const lf = f.children[0];
   assert(lf.type === "list" && lf.ordered);
-  assertEquals(lf.items.map((i) => i.indent), [0, 3]);
+  assertEquals(lf.items.map((i) => i.indent), [0], "one item at the left margin");
+  assertEquals(lf.items[0].items?.map((i) => i.indent), [3], "with the more-indented one under it");
 
   // So is an item at a SHALLOWER indent: an outdented item continues this list rather than opening a
   // second one. That was a guess when this test was first written, and the reference says it is wrong.
@@ -240,6 +242,48 @@ Deno.test("parse: a blank line between list items does not end the list", () => 
   const lg = g.children[0];
   assert(lg.type === "list" && lg.ordered);
   assertEquals(lg.items.map((i) => i.indent), [2, 0]);
+});
+
+/**
+ * THE INDENT IS DEPTH, AND IT IS READ IN EXACTLY ONE PLACE (`nestItems`). A three-level outline written the
+ * way a person and a model both write one -- every sub-item `1.` -- arrived as SEVENTEEN SIBLINGS: the item
+ * loop recorded each item's indent and compared it to nothing, so the file viewer drew 1..17 and the
+ * terminal, reading the same flat list, numbered them the same way (2026-10-22, board
+ * t20261022-194318-a30f). Every output walks this tree, so the nesting belongs here and no renderer is
+ * allowed to compare an indent of its own.
+ */
+Deno.test("parse: a list nests by indent, three levels deep, and an item's own text is not a list", () => {
+  const doc = parse("1. top\n   1. sub a\n   1. sub b\n      1. deep\n2. second\n   1. sub c");
+  const l = doc.children[0];
+  assert(l.type === "list" && l.ordered);
+  assertEquals(l.items.map((i) => i.marker), ["1.", "2."], "two items at the left margin");
+  assertEquals(l.items.map((i) => plainText(i.children)), ["top", "second"]);
+  assertEquals(l.items[0].items?.length, 2, "two items under the first");
+  assertEquals(
+    l.items[0].items?.[1].items?.map((i) => plainText(i.children)),
+    ["deep"],
+    "and a third level under one of those",
+  );
+  assertEquals(
+    l.items[1].items?.map((i) => plainText(i.children)),
+    ["sub c"],
+    "each parent gets its OWN level: the second one does not continue the first's",
+  );
+  assertEquals(doc.children.length, 1, "still one block, whatever its depth");
+
+  // THE CASE NESTING IS MOST LIKELY TO BREAK: an INDENTED LINE WITH NO MARKER is the item's own text -- a
+  // wrapped paragraph -- and NOT a child list. `startsBlock` counts only an ITEM marker as a block start,
+  // so the item loop's continuation rule already took this line and `nestItems` never sees it.
+  const wrapped = parse("1. a wrapped\n   paragraph continues here\n1. second");
+  const w = wrapped.children[0];
+  assert(w.type === "list" && w.ordered);
+  assertEquals(w.items.length, 2, "two items, not three");
+  assertEquals(w.items.map((i) => i.items), [undefined, undefined], "and neither has a child list");
+  assertEquals(
+    plainText(w.items[0].children),
+    "a wrapped paragraph continues here",
+    "the continuation is the item's own inline text, joined across the line break",
+  );
 });
 
 Deno.test("parse: a blank line still ends the list when what follows is not the same item", () => {

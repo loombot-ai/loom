@@ -15,8 +15,9 @@
 // What it reads, deliberately a subset of CommonMark + GFM that degrades to plain text, never garbage:
 //
 //   blocks   paragraph, ATX heading, fenced code, GFM table, blockquote (one level, inline content),
-//            list (items with their indent; a more-indented line continues an item, and a blank line
-//            between items does not end the list), thematic rule
+//            list — items carrying their source indent and NESTED BY IT (an item's `items` are the
+//            list written under it; a more-indented line continues an item, and a blank line between
+//            items does not end the list) — thematic rule
 //   inlines  code span (CommonMark 6.1, any backtick run, across lines), emphasis and strong
 //            (6.2's delimiter-run algorithm), ~~strike~~, [label](href "title"), ![alt](src "title")
 //            (6.4, the same destination rule as a link; the description may be empty), math -- four
@@ -24,7 +25,14 @@
 //            backslash-bracket each side display -- soft line break
 //
 // Not read: backslash escapes except the escaped dollar, raw HTML, autolinks, reference links, setext
-// headings, nested blocks inside a quote or item, hard line breaks. Each one stays text.
+// headings, hard line breaks.
+//
+// WHAT MAY SIT INSIDE A QUOTE OR AN ITEM IS EXACTLY ONE THING: A LIST (2026-10-22, `nestItems` below).
+// Every other nested block stays what it was: an indented line that starts no item is the item's own
+// inline text — a wrapped paragraph, not a block — and a fence, heading, quote or table written under
+// an item ends the list there and becomes a block of its own at the left margin. A nested list of a
+// DIFFERENT KIND (a bullet under an `1.`, an `1.` under a `-`) ends the list and starts another rather
+// than becoming a child, because a block is one kind throughout.
 
 /**
  * @typedef {{ type: "text", text: string }
@@ -40,9 +48,11 @@
  */
 /** @typedef {"left" | "right" | "center" | null} Align */
 /**
- * @typedef {{ indent: number, marker: string, children: Inline[] }} ListItem
+ * @typedef {{ indent: number, marker: string, children: Inline[], items?: ListItem[] }} ListItem
  *   `indent` is the columns of whitespace before the marker; `marker` is the source's own (`-`, `*`,
  *   `+`, `3.`, `3)`), so an output can number or bullet as it likes.
+ *   `items` is the list written UNDER this item — same kind, because a block is one kind throughout —
+ *   nested by `nestItems`. An output draws these inside the parent's item.
  */
 /**
  * Every block carries `line` and `end`: the 0-based source line it starts on and the one after it
@@ -743,6 +753,41 @@ function alignments(line) {
 }
 
 /**
+ * ONE LIST, FLAT IN SOURCE ORDER, BECOMES A TREE — and this is the ONLY place an indent is read as depth.
+ * The item loop above collects every item of one list in source order with the columns of whitespace
+ * before its marker; nothing there compares one item's indent to another's, which is why a document
+ * written "1." on every line arrived as seventeen siblings and drew 1..17.
+ *
+ * The rule is CommonMark's own: an item belongs to the last item it is MORE indented than, and an item at
+ * the same or a shallower indent closes every deeper one. That is a stack, so this is one pass.
+ *
+ * **No output may re-derive this.** Three of them walk the tree (TUI, file viewer, the page) and each one
+ * that compared indents of its own is how the flattening would come back; they draw `items` or they draw
+ * nothing.
+ *
+ * An item indented DEEPER THAN ITS PARENT WITH NO MARKER IS NOT A LIST ITEM AT ALL: it never reaches here,
+ * because `startsBlock` counts only an ITEM marker as a block start, so the continuation loop in the item
+ * loop already took it as the parent's inline text. A wrapped paragraph therefore stays a paragraph.
+ *
+ * @param {ListItem[]} items
+ * @returns {ListItem[]}
+ */
+function nestItems(items) {
+  /** @type {ListItem[]} */
+  const roots = [];
+  /** @type {{ indent: number, item: ListItem }[]} */
+  const open = [];
+  for (const item of items) {
+    while (open.length > 0 && open[open.length - 1].indent >= item.indent) open.pop();
+    const parent = open[open.length - 1];
+    if (parent) (parent.item.items ??= []).push(item);
+    else roots.push(item);
+    open.push({ indent: item.indent, item });
+  }
+  return roots;
+}
+
+/**
  * Markdown source as a document tree.
  *
  * @param {string} src
@@ -895,7 +940,7 @@ export function parse(src) {
           item = null;
         }
       }
-      blocks.push({ type: "list", ordered, items, line: start, end: i });
+      blocks.push({ type: "list", ordered, items: nestItems(items), line: start, end: i });
       continue;
     }
 

@@ -122,6 +122,50 @@ Deno.test("web markdown: a list keeps the numbers it was written with, and all-1
   assertEquals(byTag(ul, "ul")[0].getAttribute("start"), null);
 });
 
+/**
+ * A NESTED LIST IS A LIST INSIDE AN `<li>` -- the page appends it to the item, which is why one more
+ * `ol` in the source draws one more step of the browser's own `padding-left: 40px`. There is no list CSS
+ * in the page or the app to do it (measured in Chrome 2026-10-22).
+ *
+ * THE ALL-1s RULE IS PER LEVEL, which is why this is worth pinning through the DOM: the outer items are
+ * written 1. 2., so they keep li@value; the four `1.`s a document writes under a parent are ALL 1s, so
+ * that nested list claims no numbers at all and the browser counts it 1..n from its own start.
+ */
+Deno.test("web markdown: a nested list is drawn inside its parent li, and all-1s restarts per level", () => {
+  const doc = renderMd("1. top\n   1. sub a\n   1. sub b\n2. second\n   1. sub c");
+  assertEquals(byTag(doc, "ol").length, 3, "the outer list and one per parent");
+  const outer = byTag(doc, "ol")[0];
+  const items = outer.children.filter((c) => c.tag === "li");
+  assertEquals(
+    items.length,
+    2,
+    "two items at the outer level, and the sub-items are not among them",
+  );
+  const nested = items[0].children.filter((c) => c.tag === "ol");
+  assertEquals(nested.length, 1, "the sub-items are INSIDE the first li, not beside it");
+  assertEquals(nested[0].children.map((c) => textOf(c)), ["sub a", "sub b"]);
+  assertEquals(
+    items[1].children.filter((c) => c.tag === "ol").length,
+    1,
+    "and one under the second",
+  );
+  // The all-1s rule, level by level: the outer list is not all 1s, so its items keep their numbers...
+  assertEquals(items.map((li) => li.getAttribute("value")), ["1", "2"]);
+  // ...while each nested level IS all 1s, so it claims nothing and the browser numbers it from 1 there.
+  assertEquals(
+    nested[0].children.filter((li) => (li.getAttribute("value") ?? "") !== "").length,
+    0,
+    "all 1s under a parent: the browser numbers 1..n THERE, not the outer count continued",
+  );
+  // A WRAPPED PARAGRAPH stays one item's text: no list under it.
+  const wrapped = renderMd("1. a wrapped\n   continuation\n1. second");
+  assertEquals(byTag(wrapped, "ol").length, 1, "one list, no nest");
+  assertEquals(byTag(wrapped, "li").length, 2, "two items");
+  // A soft break is kept as the NEWLINE it was in the DOM (a browser draws it as a space, which is
+  // why the file viewer's own output joins it): the point here is that no list was made of it.
+  assertEquals(textOf(byTag(wrapped, "li")[0]), "a wrapped\ncontinuation");
+});
+
 Deno.test("web markdown: bold, italic, strike and links", () => {
   const node = renderMd("**b** and *i* and ~~s~~ and [t](https://e.com/x)");
   assertEquals(byTag(node, "strong").length, 1);

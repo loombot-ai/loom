@@ -1185,6 +1185,31 @@ function refusal(load: () => unknown): string {
 
 const H_REQUEST = { role: "user", from: "human", content: "now also add a test" };
 
+/**
+ * AN IMAGE INSIDE A SUB-ITEM IS STILL ATTACHED. This is a REGRESSION the nesting change (2026-10-22)
+ * introduced, not an old gap: before it, every item of a list was a top-level item, so `walk(it.children)`
+ * reached every one. Now a sub-item is a LIST under its parent's `items`, and a walk that reads only a
+ * block's own items stops at the parent -- and nothing says so: the page draws the literal markdown, the
+ * log stays quiet, and the picture simply is not there. Its own test, on purpose: the list-rendering tests
+ * would not fail for it.
+ */
+Deno.test("shown: an image in a NESTED list item is still snapshotted", async () => {
+  const f = await shownFixture();
+  const bytes = png("nested");
+  await Deno.writeFile(join(f.ws, "nested.png"), bytes);
+  const shown = f.take("- a\n  - ![nested](nested.png)\n- b");
+  assert(shown, "the image in the sub-item is snapshotted: " + JSON.stringify(f.log));
+  assertEquals(Object.keys(shown), ["nested.png"], "keyed by its href as written");
+  const snap = readSnapshot(f.file, shown["nested.png"]);
+  assert(snap, "and it is readable back");
+  assertEquals(snap.bytes, bytes, "holding the bytes that were shown");
+  assertEquals(
+    f.take("1. a\n   1. ![deep](nested.png)"),
+    { "nested.png": shown["nested.png"] },
+    "the same picture under an ordered list's sub-item resolves to the same snapshot",
+  );
+});
+
 Deno.test("loadTaskConversation: a paired conversation loads as written; its LAST message is the request", () => {
   // MUTANT: `seed: msgs` (keep the request in the seed) — the request would be sent twice.
   assertEquals(historyOf([H_USER, H_CALL, H_RESULT, "", H_REPLY, H_REQUEST])(), {
