@@ -26,6 +26,7 @@
  * side is the canned model's request bodies, recorded by `rig.ts`.
  */
 import { type Chrome, evaluate, fill, navigate, screenshot, until } from "./cdp.ts";
+import { encodeBase64 } from "@std/encoding/base64";
 
 /** The words typed on the picker: unique enough to find in the model's request bodies afterwards. */
 export const PROBE = "rig: what is in this screenshot, and in how many words?";
@@ -102,6 +103,18 @@ const INSTRUMENT = `(() => {
   window.WebSocket = W;
   // A REAL PNG, PASTED: the composer has no file input (inp.onpaste is the only way in) and a
   // ClipboardEvent's clipboardData has to be DEFINED on the event rather than passed to its constructor.
+  window.pasteText = function (name) {
+    const f = new File([new TextEncoder().encode("this is not something a model can read")], name, {
+      type: "text/plain",
+    });
+    const dt = new DataTransfer(); dt.items.add(f);
+    const ev = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, "clipboardData", { value: dt });
+    const box = document.getElementById("in");
+    if (!box) return "no #in on this page";
+    box.dispatchEvent(ev);
+    return "pasted " + name;
+  };
   window.pastePng = function (name, w, h) {
     const c = document.createElement("canvas"); c.width = w; c.height = h;
     const g = c.getContext("2d");
@@ -337,6 +350,66 @@ async function pressAndWatch(
 }
 
 /**
+ * **THE TREE'S OWN CLIENT, SERVED IN PLACE OF THE DEPLOYED ONE.**
+ *
+ * The edge serves the bundle it was released with, so a change under `client/` is invisible to this rig until
+ * somebody deploys it — which would make "measured through the deployed client" a thing nobody can check
+ * BEFORE a release. CDP's `Fetch` domain answers the browser instead of the network: the DOCUMENT is still the
+ * edge's own, the lease, the relay link and loomd are all real, and only the script's BYTES are this tree's.
+ *
+ * What it does NOT prove is that anything is deployed. That is the other half of the report: `remoteClient()`
+ * builds `session.<hash>.js` from this tree, and the edge's document names one — the two names are equal
+ * exactly when the deployment IS this tree. Both are in the report, so the reading says which artifacts were
+ * compared rather than asserting it.
+ */
+export async function serveClientFromTree(
+  chrome: Chrome,
+  tree: string,
+): Promise<{ url: string; bytes: number; served: () => number }> {
+  // DYNAMIC, so a run against the DEPLOYED client never drags esbuild into the rig's graph.
+  const { remoteClient } = await import(`file://${tree}/tools/client_build.ts`) as {
+    remoteClient: () => Promise<{ files: { script: { url: string; text: string } } }>;
+  };
+  const built = await remoteClient();
+  const body = encodeBase64(new TextEncoder().encode(built.files.script.text));
+  let served = 0;
+  chrome.on("Fetch.requestPaused", (p) => {
+    const requestId = String(p.requestId ?? "");
+    served++;
+    void chrome.cdp.send("Fetch.fulfillRequest", {
+      requestId,
+      responseCode: 200,
+      responseHeaders: [
+        { name: "content-type", value: "text/javascript; charset=utf-8" },
+        { name: "cache-control", value: "no-store" },
+      ],
+      body,
+    });
+  });
+  // **A SCRIPT THE BROWSER ALREADY HAS IS NEVER REQUESTED, SO IT IS NEVER INTERCEPTED.** The ticket's own
+  // navigation has loaded this page once, its script is served `cache-control: immutable`, and the next
+  // navigation is answered from the cache with no request at all — measured: the substitution below fired zero
+  // times while the page went on showing the DEPLOYED client's words. So the cache is EMPTIED once, here, and
+  // the fulfilled answer says `no-store` so it does not go back in.
+  //
+  // AND IT IS EMPTIED RATHER THAN DISABLED: `Network.setCacheDisabled` and `Network.setBypassServiceWorker` are
+  // session-wide, and with either one on, this rig's LATER steps stopped loading the app inside the panel's
+  // frame ("timed out waiting for the app's own page inside the frame", measured on a run whose first eight
+  // steps are green without them). One cache to empty, nothing else switched off.
+  await chrome.cdp.send("Network.clearBrowserCache", {}).catch(() => {});
+  // ANY NAME THE DOCUMENT ASKS FOR: the edge's document names ITS hash and this tree's build has its own, so a
+  // substitution has to match the URL inside the bytes that are already deployed.
+  await chrome.cdp.send("Fetch.enable", {
+    patterns: [{ urlPattern: "*/client/session.*.js", requestStage: "Request" }],
+  });
+  return {
+    url: built.files.script.url,
+    bytes: built.files.script.text.length,
+    served: () => served,
+  };
+}
+
+/**
  * THE SCENARIO: the picture, then what it cost, then the control that must not change.
  */
 export async function firstMessageOnPicker(
@@ -465,7 +538,99 @@ export async function firstMessageOnPicker(
 
   // ── F. THE CONTROL: a first message with NO picture, from a composer with nothing in it.
   readings.control = await noPictureControl({ chrome, relay, work, home, evidence });
+
+  // ── G. THE RETRY: what a second press does after a refusal, which is the worst part of the old fault.
+  readings.retry = await retryAfterRefusal({ chrome, relay, work, home, evidence });
   return { ok: true, evidence: shots, readings };
+}
+
+/**
+ * **A PRESS AFTER A REFUSAL MUST NOT MAKE A SECOND SESSION** — measured, because the old client made one
+ * (`20261022T193823`, then `20261022T193826` with the same words delivered twice) and pressing again is exactly
+ * what a refusal invites.
+ *
+ * THE REFUSAL IS A REAL ONE, from the MACHINE: a `.txt` is something a model cannot read, so the upload is
+ * answered with the machine's own sentence (415) and the press ends in "not sent yet". Then:
+ *
+ *   1. press again, same words  → still ONE row, still nothing sent
+ *   2. remove the file, press again → the SAME row, and the words go through the ordinary send
+ *
+ * A row made and then abandoned would show up here as a second id — and the last reading, `uploads/`, is empty
+ * only if every staged file was named by a message.
+ */
+async function retryAfterRefusal(
+  deps: { chrome: Chrome; relay: string; work: string; home: string; evidence: string },
+): Promise<Record<string, unknown>> {
+  const { chrome, relay, work, home, evidence } = deps;
+  // CLEAR THE STORAGE, THEN NAVIGATE — never `location.reload()` inside an evaluate: it returns before the
+  // document is replaced, so the wait beside it resolves against the OLD document and the paste that follows
+  // lands on a page that is being torn down (measured: "the pasted file's chip" waited 30s for a chip that the
+  // new page never had).
+  // **THE LEASE IS IN `sessionStorage` TOO** (measured: `loom.client.lease`, and clearing the whole store sent the
+  // next navigation to the account page with "the relay sent you here because that browser held no session for
+  // the machine"). So only THIS change's own keys are dropped, never the store.
+  await evaluate(
+    chrome,
+    `(() => {
+      for (const k of Object.keys(sessionStorage)) {
+        if (k === "loom.creating" || k.indexOf("loom.first.") === 0) sessionStorage.removeItem(k);
+      }
+      localStorage.removeItem("loom.chips.new");
+      return true;
+    })()`,
+  );
+  await openPicker(chrome, relay);
+  await until(
+    chrome,
+    `(() => { const el = document.getElementById("chips"); return !!el && el.children.length === 0; })()`,
+    { what: "an empty composer on the picker", timeoutMs: 20_000 },
+  );
+
+  const before = await sessionIds(home);
+  const pasted = await evaluate<string>(chrome, `pasteText("rig-notes.txt")`);
+  await until(chrome, HAS_CHIP, { what: "the pasted file's chip", timeoutMs: 30_000 });
+  const text = "rig retry: this message survives a refusal";
+
+  const first = await pressAndWatch(chrome, text);
+  await new Promise((r) => setTimeout(r, 1500));
+  const afterFirst = await sessionIds(home);
+  const madeByFirst = afterFirst.filter((id) => !before.includes(id));
+
+  const second = await pressAndWatch(chrome, text);
+  await new Promise((r) => setTimeout(r, 1500));
+  const afterSecond = await sessionIds(home);
+  const madeBySecond = afterSecond.filter((id) => !before.includes(id));
+
+  // THE FILE GOES, THE WORDS STAY, AND THE PRESS BELONGS TO THE ROW THAT IS ALREADY HOLDING THEM.
+  await evaluate(
+    chrome,
+    `(() => { const x = document.querySelector("#chips .chipx"); if (x) x.click(); return !!x; })()`,
+  );
+  await until(
+    chrome,
+    `(() => { const el = document.getElementById("chips"); return !!el && el.children.length === 0; })()`,
+    { what: "the chip to go", timeoutMs: 15_000 },
+  );
+  const third = await pressAndWatch(chrome, text);
+  await new Promise((r) => setTimeout(r, 3000));
+  const afterThird = await sessionIds(home);
+  const made = afterThird.filter((id) => !before.includes(id));
+  const landing = third.outcome.path ?? "";
+  const id = landing.indexOf("/s/") === 0
+    ? decodeURIComponent(landing.slice(3))
+    : (made[0] ?? null);
+  const shot = evidence + "/first-message-07-after-retry.png";
+  await screenshot(chrome, shot);
+  return {
+    pasted,
+    first: { elapsedMs: first.elapsedMs, outcome: first.outcome, rows: madeByFirst },
+    second: { elapsedMs: second.elapsedMs, outcome: second.outcome, rows: madeBySecond },
+    third: { elapsedMs: third.elapsedMs, outcome: third.outcome, rows: made },
+    rowsForThisMessage: made,
+    transcript: id ? await conversation(work, id) : null,
+    uploadsOnDisk: await uploadsOnDisk(work),
+    screenshot: shot,
+  };
 }
 
 /**
@@ -481,14 +646,8 @@ async function noPictureControl(
   // A COMPOSER WITH NOTHING IN IT: the picture from the first half is still a chip in this page's draft, and a
   // control that carried it would be measuring the same fault twice. The key is the page's own (CHIP_KEY +
   // HERE), and dropping it is what the chip's own remove control does (`saveChips` writes it back).
-  await evaluate(
-    chrome,
-    `(() => { localStorage.removeItem("loom.chips.new"); location.reload(); return true; })()`,
-  );
-  await until(chrome, `!!document.getElementById("in")`, {
-    what: "the picker after dropping the display's draft",
-    timeoutMs: 45_000,
-  });
+  await evaluate(chrome, `(() => { localStorage.removeItem("loom.chips.new"); return true; })()`);
+  await openPicker(chrome, relay);
   await until(
     chrome,
     `(() => { const el = document.getElementById("chips"); return !!el && el.children.length === 0; })()`,

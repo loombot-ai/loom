@@ -50,3 +50,26 @@ The press, in order:
 So the machine's SESSION page does exactly what the card asks for; its PICKER is a different page that cannot
 ask. The edge's picker is the session page's own module (`HERE === "new"`) with a first-message upload that
 names a path the machine does not have.
+
+## After the fix — the same rig, the tree's own bundle (2026-10-22)
+
+    ./test/browser-test/run.sh --port 7799 --first-message --first-message-tree \
+      --rig /tmp/rig-fm --evidence /tmp/rig-fm/evidence --keep
+
+`after-report.json` is that run; the four pictures are its picker, the session the press landed on, the
+no-picture control, and the page after a three-press retry.
+
+- **THE BROWSER TOOK THIS TREE'S SCRIPT 7 TIMES** (`servedClient.substituted: 7`, `session.a20b3972b285dfe2.js`
+  while the edge's document names `session.df439dfc2b21d349.js`): the document, the lease, the relay link and
+  loomd are the edge's and this machine's, and only the bundle's bytes are the tree's. That is also the
+  deployment gap, stated as two names in one report.
+- a picture pasted and Enter: **418 ms → `/s/20261022T202429`**. ONE session. The transcript's first message is
+  ONE message of `["text","image"]` (13,456 chars), and the model was sent `["text","image_url"]`, 1 image
+  (13,194 chars) — the words and the picture in one turn, with no second message to follow.
+- `<session>/run-*/uploads/` afterwards: **empty** — the staged file was consumed by the message that named it.
+- the no-picture control: **216 ms**, one session, one text message, no upload (before the fix it was 217 ms:
+  no round trip was added).
+- **the retry**: a `.txt` (which only the MACHINE can refuse) is pasted and pressed — "not sent yet: … press
+  again", one row `20261022T202440`; pressed AGAIN — still that one row; the file removed and pressed a third
+  time — the same row, and the words go through the ordinary send. Three presses, ONE session (the deployed
+  client made two, with the words delivered twice).

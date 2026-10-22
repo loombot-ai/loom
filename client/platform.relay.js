@@ -1058,9 +1058,13 @@ export function sessionAddress(id) {
  * the prefix back, and it is THE ONE PLACE that knows which paths belong to the machine.
  */
 function machinePath(path) {
-  const mine = /^\/s\/([^/]+)/.exec(location.pathname);
-  if (mine === null || path.indexOf("/s/" + mine[1]) !== 0) return path;
-  return "/a/" + mine[1] + path.slice(("/s/" + mine[1]).length);
+  // **ANY SESSION'S ADDRESS, NOT ONLY THIS PAGE'S** (2026-10-22, card t20261022-043219-09eb). The rule used to
+  // be "rewrite the page's own session", which is every path a SESSION page asks for — but the picker uploads a
+  // picture under the row it has just made, and that row is not the page it is standing on: the request would
+  // have gone down the tunnel still spelled `/s/<id>/upload`, which is an address loomd does not have.
+  const mine = /^\/s\/([^/]+)(\/.*)?$/.exec(path);
+  if (mine === null) return path;
+  return "/a/" + mine[1] + (mine[2] ?? "");
 }
 
 /**

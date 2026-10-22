@@ -107,8 +107,17 @@ that no test can stand in for. What a change here has to keep:
   page's own arithmetic.
 - **`sent` DELETES THE BYTES, `refused` KEEPS THEM.** A refusal means the person may press send again, and the
   ids stay on the chips, so pressing it twice does not put the same megabytes up twice.
-- **A FIRST MESSAGE CANNOT CARRY THEM**: `POST /apis/sessions` hands the words to the agent before it answers, so
-  `startSession` uploads after the id and hands the ids to the session it is leaving for (`handOver`).
+- **A FIRST MESSAGE _CAN_ CARRY THEM NOW** (2026-10-22, card t20261022-043219-09eb). It could not before:
+  `POST /apis/sessions` handed the words to the agent BEFORE it answered, and an upload needs the id that answer
+  brings — so a picture pasted on the new-session page could never ride the message it was pasted for. Measured
+  through the deployed client: the words went alone, the upload went to `/client/upload` (404 — a picker's own
+  mount is not a session's address), the pictures stayed in the browser, and a second press made a SECOND
+  session with the same words. The route now takes `hold: true` and does the ROW AND NAME ONLY; the page uploads
+  under `platform.sessionAddress(id)`, writes the message down (`holdFirst`, sessionStorage — text and ids,
+  never bytes), and the conversation page sends it as the ordinary frame when its socket opens (`sendHeld`). A
+  press after a refusal REUSES the row this page made (`loom.creating`), which is why three presses in a row
+  make one session. `handOver` survives for one case only: a machine that answers WITHOUT `held` is an older
+  loomd that already delivered the text, and there the pictures still go to the composer.
 - **MEASURE IT IN A BROWSER, NOT IN THE RIG IN `tests/`**, for the readings that matter:
   `deno run -A test/browser-test/upload_local.ts --checkout <tree> --rig <dir>` runs a loomd of that tree in its
   own workdir and HOME and drives the real page over CDP — the paste, the draft, a refresh, the send and the two

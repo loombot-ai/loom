@@ -1985,25 +1985,35 @@ export function serveRegistry(
       return Response.json(registry.list());
     }
 
-    // NEW SESSION: POST /apis/sessions with {text} — THE FIRST REQUEST, which creates the session and names it.
+    // NEW SESSION: POST /apis/sessions with {text} — IT CREATES THE ROW AND NAMES IT, AND DELIVERS NOTHING.
     //
-    // **NO PATH IN THE BODY**, and that is the whole of "the boundary is the loomd workdir": every session
-    // works in the directory loomd was started in, so there is nothing to ask for and nothing to confine per
-    // request. This route was the last place a session could CHOOSE a directory; the picker page and
-    // `GET /dirs` went with it, since neither has a question left to ask.
+    // **THE TEXT IS THE ROW'S NAME HERE AND ITS FIRST MESSAGE LATER, AND THE TWO ARE NOT THE SAME EVENT**
+    // (2026-10-22, card t20261022-043219-09eb). This route used to hand the text to the agent before it
+    // answered, which made the ORDER of a first message unsolvable: an upload needs the session id, the id
+    // exists only after this call, and the words were already in the conversation by then — so a picture
+    // pasted on the picker could never ride the message it was pasted for. Measured through the deployed
+    // client: `/client/upload` answered 404 (the picker's own mount is not a session's), the words went, the
+    // pictures stayed in the browser, and a second press made a SECOND session with the same words.
     //
-    // **LAZY CREATION IS THIS ROUTE.** A session does not exist until the first request, so this call IS the
-    // first request: it creates the row, hands the text to the agent, and answers with the id — and the page
-    // that sent it goes to /a/<id>, where the conversation it just started is already running. Nothing is
-    // created by sitting on the new-session page, which is why two tabs left open there make two sessions
-    // rather than one shared row: acceptable, and the alternative is a row with nothing said in it.
+    // So the FIRST SEND is the ordinary one — the conversation socket's `send` frame, the same
+    // `pastedInput` + `session.send` every later message takes — and text and pictures ride ONE message.
+    // What this route keeps is everything that belongs to CREATION: the row, and its name.
+    //
+    // **LAZY CREATION IS STILL THIS ROUTE, and the invariant it protects is restated rather than dropped.**
+    // A session does not exist until somebody asks for one: nothing is created by sitting on the
+    // new-session page, so two tabs left open there still make two sessions rather than one shared row. What
+    // used to be "a row with nothing said in it does not exist" is now "a row with nothing to come back to
+    // does not exist": the caller is the picker, which creates the row as the first half of a send it is
+    // about to make, and a row whose send is refused holds the refused words in that session's draft — which
+    // is why a refusal does NOT put the row back any more (see the note on `registry.nameFrom` below).
     //
     // **AND IT IS NAMED HERE, ONCE**, from this text, through the one mechanism both front ends read
     // (`sessions.ts`): `registry.nameFrom` stores the derived name beside the conversation with
     // `from: "derived"`, which is the field a user's rename — and the summarizer that is coming — writes
     // over. It is stored rather than left to be derived at read time because a queued message is not in the
-    // live transcript for a tick, and a row reading "(unnamed)" for a second after you pressed send is
-    // exactly the flicker that would cause.
+    // live transcript for a tick, and a row reading "(unnamed)" between the create and the send is exactly
+    // the flicker that would cause — so `registry.list()` reads this name file for a row that has no
+    // conversation yet.
     if (path === "/apis/sessions" && req.method === "POST") {
       let body: unknown;
       try {
@@ -2021,26 +2031,33 @@ export function serveRegistry(
           { status: 400 },
         );
       }
+      // **`hold` IS OPT-IN, AND THAT IS WHAT MAKES THIS DEPLOYABLE** (2026-10-22). A page open before this
+      // shipped still sends `{text}` and still means "create it and deliver it", so that is still what happens:
+      // deploying loomd under a live tab must not swallow its first message. The new page asks for `hold` and
+      // gets a row with no turn, which is the only shape a picture can ride.
+      const hold = (body as { hold?: unknown } | null)?.hold === true;
       const r = registry.create();
       if (!r.ok) return Response.json(r, { status: 400 });
+      if (hold) {
+        // THE ROW AND ITS NAME, AND NOTHING ELSE (see the note above). The provider is resolved by the FIRST
+        // SEND, which is also where a refusal goes back to the composer it belongs in — the page is standing on
+        // that session by then. `held: true` is the answer's own word for it, and the page READS it: a machine
+        // that does not say it is one that has already delivered the text.
+        const name = registry.nameFrom(r.sess.id, text);
+        return Response.json({ ok: true, id: r.sess.id, name, held: true });
+      }
+      // THE CONTRACT BEFORE THIS CHANGE, unchanged: create, open, deliver, and put the row back if the send
+      // throws. Nothing keeps a page that predates `hold` from doing exactly what it did yesterday.
       try {
         const session = await registry.open(r.sess.id);
-        // ONE path, pasted files or none, exactly as the socket's send is: `pastedInput` with no uploads is
-        // that path with no blocks, so a first message and a later one are sent the same way.
         session.send(text, []);
       } catch (e) {
-        // A REFUSAL PUTS THE ROW BACK. The send is the second half of creation, and a session with no
-        // request in it is exactly the row lazy creation exists to not have — so the row is deleted (it has
-        // no conversation to archive) and the reason goes to the page, which keeps the text in its box.
         await registry.delete(r.sess.id);
         return Response.json(
           { ok: false, reason: e instanceof Error ? e.message : String(e) },
           { status: 400 },
         );
       }
-      // THE NAME, RECORDED WITH THE REQUEST THAT MADE THE SESSION — and AFTER the send, because a send
-      // that threw puts the row back (`delete` above) and a name file left in a folder with no
-      // conversation in it would be a record of a session that never existed.
       const name = registry.nameFrom(r.sess.id, text);
       return Response.json({ ok: true, id: r.sess.id, name });
     }
@@ -2321,7 +2338,21 @@ export function serveRegistry(
       } catch { /* a malformed name is only a label: go without it */ }
       const declared = Number(req.headers.get("content-length") ?? 0);
       const label = name || "the pasted file";
-      const session = await registry.open(id);
+      // **A SESSION THAT CANNOT OPEN IS THE PAGE'S SENTENCE, NOT A THROW** (2026-10-22). The provider used to
+      // be resolved by `POST /apis/sessions`, so this line could not be the first thing to fail; now that
+      // creation resolves nothing, a machine with no model reaches HERE first whenever the first message has
+      // a picture — and a thrown error would leave the composer saying "the machine would not take <file>"
+      // about a file the machine never looked at.
+      let session;
+      try {
+        session = await registry.open(id);
+      } catch (e) {
+        await req.body?.cancel().catch(() => {});
+        return Response.json(
+          { ok: false, error: e instanceof Error ? e.message : String(e) },
+          { status: 409 },
+        );
+      }
       // THE SESSION'S PROVIDER's limits, the ones `imageBlock` enforces at the send — so this refusal and that
       // one are one number (`Provider.attachmentLimits`). From the provider, not the root: the provider
       // exists from `Session.open`, so a paste before the root does is held to the same limits.

@@ -42,7 +42,7 @@ import {
 import { uploadAcrossRefresh } from "./upload_repro.ts";
 // A FIRST MESSAGE WITH A PICTURE, ON THE EDGE'S NEW-SESSION PAGE (card t20261022-043219-09eb): the one page
 // in this system that exists only at the edge, and the only place an upload has no session id to be made under.
-import { firstMessageOnPicker } from "./first_message_repro.ts";
+import { firstMessageOnPicker, serveClientFromTree } from "./first_message_repro.ts";
 // THE REAL MODULE CACHE, so the rig's loomd does not build a second copy of it (see `DENO_CACHE` below).
 import { denoCacheDir } from "../../tests/spawned.ts";
 
@@ -327,6 +327,53 @@ function startCannedModel(opts: { appDir: string; appName: string }): {
       void server.shutdown();
     },
   };
+}
+
+/**
+ * ONE FIRST MESSAGE ON A SESSION'S SOCKET, answered by the machine's own `sent` frame rather than by a sleep.
+ * The socket closes; the agent it started does not — a conversation socket is one tab's view.
+ */
+async function sendFirstMessage(
+  port: number,
+  cookie: string,
+  id: string,
+  text: string,
+): Promise<void> {
+  const socket = new WebSocket(
+    `ws://127.0.0.1:${port}/a/${encodeURIComponent(id)}/ws`,
+    { headers: { cookie } },
+  );
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("the session's socket never opened")), 10_000);
+    socket.onopen = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    socket.onerror = () => {
+      clearTimeout(timer);
+      reject(new Error("the session's socket was refused"));
+    };
+  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error("the first message was never taken")),
+        60_000,
+      );
+      socket.onmessage = (e) => {
+        let frame: { type?: string } = {};
+        try {
+          frame = JSON.parse(String(e.data)) as { type?: string };
+        } catch { /* a frame that is not JSON is not the answer */ }
+        if (frame.type !== "sent" && frame.type !== "refused") return;
+        clearTimeout(timer);
+        resolve();
+      };
+      socket.send(JSON.stringify({ type: "send", id: "rig-first", text }));
+    });
+  } finally {
+    socket.close();
+  }
 }
 
 /** The report the run leaves behind: every step with the evidence it produced, and what it could not do. */
@@ -780,6 +827,12 @@ async function main(): Promise<void> {
       throw new Error("loomd refused a session: " + (session.reason ?? "?"));
     }
     const sessionId = session.id;
+    // **AND THE FIRST MESSAGE IS SENT THE WAY A PAGE SENDS ONE** (2026-10-22, card t20261022-043219-09eb).
+    // `POST /apis/sessions` creates the row and delivers nothing now — that is what lets a first message carry a
+    // picture — so the turn that registers the app is started on the session's own socket, with the cookie the
+    // browser already holds. Waiting for an app after only the POST waits for a turn nobody asked for: measured
+    // here, `the canned model was asked 0 time(s)`.
+    await sendFirstMessage(port, loomdCookie, sessionId, "start the rig app");
     let apps: Array<{ name: string }> = [];
     for (let i = 0; i < 120; i++) {
       const got = await fetch(`http://127.0.0.1:${port}/a/${encodeURIComponent(sessionId)}/apps`, {
@@ -825,7 +878,18 @@ async function main(): Promise<void> {
     // Connect landed it there and step 7 is what sends it on to a session — so this is the one window in
     // which the page has no session in it, which is exactly the state the card is about.
     let firstMessage: Record<string, unknown> | null = null;
+    let servedClient: Record<string, unknown> | null = null;
     if (has("--first-message")) {
+      // **A DEPLOYED CLIENT IS NOT THE TREE'S CLIENT, AND THE GAP IS THE POINT OF THIS SWITCH** (2026-10-22):
+      // the edge serves the bundle it was released with, so `--first-message` measures what a person is running
+      // TODAY and `--first-message-tree` serves this checkout's bundle in its place (CDP `Fetch`), which is how
+      // a change under `client/` is measured end to end BEFORE anybody deploys it.
+      let substituted: (() => number) | null = null;
+      if (has("--first-message-tree")) {
+        const served = await serveClientFromTree(view, REPO);
+        servedClient = { url: served.url, bytes: served.bytes };
+        substituted = served.served;
+      }
       const repro = await firstMessageOnPicker({
         chrome: view,
         relay: new URL(ticketUrl).origin,
@@ -837,6 +901,12 @@ async function main(): Promise<void> {
         modelBodies: () => cloud?.bodies() ?? [],
       });
       firstMessage = repro.readings as Record<string, unknown>;
+      // **HOW MANY SCRIPTS THE BROWSER ACTUALLY TOOK FROM THIS TREE**, read AFTER the scenario: zero would mean
+      // the run measured the DEPLOYED client while believing it measured the tree's, which is the one thing this
+      // switch must not do.
+      if (servedClient !== null) {
+        servedClient.substituted = substituted?.() ?? 0;
+      }
       const readings = repro.readings as {
         machine?: { newSessions?: string[] };
         agent?: { turnsCarryingTheProbe?: Array<Record<string, unknown>> };
@@ -987,6 +1057,7 @@ async function main(): Promise<void> {
           apps,
           upload: uploadReadings,
           firstMessage,
+          servedClient,
           frame: {
             src: frameInfo.src,
             machinePath,
