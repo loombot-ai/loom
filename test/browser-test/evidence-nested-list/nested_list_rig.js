@@ -345,7 +345,7 @@ function metrics(cdp, w, h) {
 }
 
 const PATHS = [
-  { kind: "nested", id: "loom/tmp-viewer-nested-list.md" },
+  { kind: "nested", id: "test/browser-test/evidence-nested-list/fixture.md" },
 ];
 // --paths short,long  restricts the run to one half of the matrix (the other half already measured).
 const ONLY = flag("paths", "");
