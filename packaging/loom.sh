@@ -68,12 +68,12 @@ root=$(CDPATH= cd -- "$(dirname -- "$self")/.." && pwd)
 
 pin_file=$root/DENO_VERSION
 if [ ! -f "$pin_file" ]; then
-  printf 'loom: %s is missing, so the Deno version this bundle needs cannot be checked.\n  This unpacked bundle is incomplete: unpack the tarball again, or reinstall it with install.sh\n  (LOOM_FLAVOR=bundle), which is the path that ships a bundle with its DENO_VERSION in it.\n' "$pin_file" >&2
+  printf 'loom: %s is missing, so the Deno version this bundle needs cannot be checked.\n  This unpacked bundle is incomplete: unpack the tarball again, or reinstall it with install.sh\n , which is the path that ships a bundle with its DENO_VERSION in it.\n' "$pin_file" >&2
   exit 1
 fi
 want=$(head -n 1 "$pin_file" | tr -d ' \t\r')
 if [ -z "$want" ]; then
-  printf 'loom: %s is empty: it holds the Deno version this bundle is built against, one line, like 2.9.7.\n  Reinstall the bundle (install.sh LOOM_FLAVOR=bundle).\n' "$pin_file" >&2
+  printf 'loom: %s is empty: it holds the Deno version this bundle is built against, one line, like 2.9.7.\n  Reinstall the bundle (install.sh).\n' "$pin_file" >&2
   exit 1
 fi
 
@@ -130,7 +130,7 @@ split_version() {
 }
 
 if ! split_version "$want"; then
-  printf 'loom: %s holds "%s", which is not a plain X.Y.Z version (like 2.9.7), so which Deno this\n  bundle accepts cannot be worked out. Reinstall the bundle (install.sh LOOM_FLAVOR=bundle).\n' "$pin_file" "$want" >&2
+  printf 'loom: %s holds "%s", which is not a plain X.Y.Z version (like 2.9.7), so which Deno this\n  bundle accepts cannot be worked out. Reinstall the bundle (install.sh).\n' "$pin_file" "$want" >&2
   exit 1
 fi
 want_major=$v_major

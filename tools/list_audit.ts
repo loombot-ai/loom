@@ -397,6 +397,16 @@ export const LEDGER: Record<string, Judgment> = {
     why:
       "TWO TOOLS, THE SAME TWO NAMES, AND NO EDGE BETWEEN THEM: tools/check_tree.ts walks a tree and tools/prose_paths.ts scans a report, each answering for its own config (both have their own exclude). The idea is the same and the decision is not - neither tool reads the other, and a future third name belongs in whichever tool needs it first (card t20261019-120110).",
   },
+  "duplicate: id, owner": {
+    verdict: "distinct",
+    why:
+      "THE SAME TWO NAMES ON BOTH SIDES OF ONE QUESTION. `claim(id, {owner})` records who holds a card " +
+      "(`loom/library/task-board/tasks.ts:1238`) and `release(id, {owner})` refuses unless the caller IS " +
+      "the recorded owner (`tasks.ts:1357`) - so the pair is not two answers to two questions, it is one " +
+      "question asked twice, and the names agreeing is the INVARIANT. A shared type would not remove the " +
+      "duplicate: both take the module's loose `opts?: any` and validate at runtime, so naming the shape " +
+      "would have been an alias nobody could check, which is why the attempt was reverted.",
+  },
   "duplicate: model, arm, kind": {
     verdict: "derived",
     why:
