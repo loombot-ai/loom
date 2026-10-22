@@ -28,6 +28,10 @@
  */
 import { evaluate, fill, navigate, pressSelector, screenshot, setCookie, until } from "./cdp.ts";
 import { type Chrome2, launch as launchChrome } from "./cdp_events.ts";
+// THE REAL MODULE CACHE beside the rig HOME (see `DENO_DIR` at the spawn below): the rig's loomd
+// otherwise builds a SECOND copy of the Deno cache inside `<rig>/home` — 101 MB / 14,557 files, a subset
+// of the cache already on disk, measured 2026-10-22.
+import { denoCacheDir } from "../../tests/spawned.ts";
 
 const DENO = Deno.execPath();
 /** `test/browser-test/` and the repository root, both as plain paths: `script` and `Deno.Command` want one. */
@@ -547,6 +551,9 @@ async function main(): Promise<void> {
       env: {
         ...Deno.env.toObject(),
         HOME: home,
+        // Deno derives its cache from HOME, so without this line the isolation buys a re-download of the
+        // whole npm tree inside the rig: measured 114,428 KB / 14,567 files without it, 0 KB with it.
+        DENO_DIR: denoCacheDir(),
         NO_COLOR: "1",
         RIG_MODEL_KEY: "rig-canned",
         ACCOUNT_ORIGIN: ORIGIN,
@@ -1105,6 +1112,187 @@ async function main(): Promise<void> {
     });
     // AND THE SAME PATH ASKED OF THE MACHINE ITSELF, which is the half a `blob:` URL cannot show: the
     // app's page at `/a/<session>/app/<name>/` on loomd's own port, with the token spliced into the bytes.
+    // ── 7d. THE RELAY'S ONE PROPERTY, PUT IN FRONT OF THIS SAME PAGE, IN THIS SAME BROWSER.
+    //
+    // WHY THIS IS HERE, AND WHAT IT IS NOT. The panel leg above is the real path only when the relay serves a
+    // client that gives the app page a REAL address (the service worker, `da7490e`). MEASURED 2026-10-22:
+    // the deployed client at relay.loombot.ai still hands the frame a `blob:` URL, so the app's own `app.js`
+    // never loads, its socket is never dialled, and `#list` reads 0 through the panel - a reading that cannot
+    // say anything about a socket. So the `#list` count this card is about has to come from a page whose own
+    // JavaScript IS running, and the ONE thing the relay changes for that page's socket is the TYPE of the
+    // frame: the wire carries payload bytes and nothing else (`relay/protocol.ts`: "the payload is never a
+    // string"), while loomd writes text.
+    //
+    // So: a bridge that serves LOOMD'S OWN BYTES for the page - fetched from the machine with this rig's
+    // session cookie, the spliced script included, so this is not a copy of the page but the page - proxies
+    // its stylesheet and its module, and carries the socket both ways with the relay's one property: every
+    // frame from the machine reaches the page as a BINARY message. Nothing else differs from the machine's
+    // own origin: same loomd, same registration, same page token, same board, same `app.js`, same browser.
+    // REAL: loomd, the page, the module, the app process, the socket, the frames. NOT REAL: the relay hop.
+    const BRIDGE_PREFIX = `/a/${encodeURIComponent(sessionId)}/app/board`;
+    const bridgeToken = frameInfo.token;
+    if (!/^[0-9a-f]{32}$/.test(bridgeToken)) {
+      throw new Error(
+        `the bridge needs the page token the frame carried, and it read "${bridgeToken}"`,
+      );
+    }
+    let bridgeMode: "bytes" | "text" = "bytes";
+    let bridgeMutant = false;
+    const enc8 = new TextEncoder();
+    const decodeLine = /if \(data instanceof ArrayBuffer\) return [^;]+;/;
+    const bridge = Deno.serve(
+      { port: 0, hostname: "127.0.0.1", onListen: () => {} },
+      async (req) => {
+        const url = new URL(req.url);
+        if (url.pathname === BRIDGE_PREFIX + "/ws") {
+          // THE EDGE'S SOCKET, admitted here and carried toward the page as BYTES.
+          console.log(`[bridge] upgrade ${url.pathname}`);
+          const up = Deno.upgradeWebSocket(req);
+          const Ctor = WebSocket as unknown as new (
+            url: string,
+            opts?: { headers?: Record<string, string> },
+          ) => WebSocket;
+          const peer = new Ctor(
+            `ws://127.0.0.1:${port}${BRIDGE_PREFIX}/ws?cred=${encodeURIComponent(bridgeToken)}`,
+            { headers: { cookie: loomdCookieValue } },
+          );
+          // A FRAME FROM THE PAGE BEFORE THE MACHINE'S SOCKET IS OPEN IS HELD, NOT DROPPED: the page speaks
+          // the moment ITS socket opens (it sends `ready`), and the bridge's own dial to loomd is a round trip
+          // behind — MEASURED 2026-10-22, and without this queue the very first frame is lost and the board
+          // never answers, which reads exactly like a broken socket.
+          const held: string[] = [];
+          up.socket.onmessage = (e) => {
+            const data = e.data as string;
+            console.log(`[bridge] page -> machine ${String(data).slice(0, 70)}`);
+            if (peer.readyState === 1) {
+              try {
+                peer.send(data);
+              } catch { /* the machine's socket is already gone */ }
+            } else held.push(data);
+          };
+          peer.onmessage = (e) => {
+            const text = typeof e.data === "string" ? e.data : "";
+            // THE ONE DIFFERENCE, and it is the relay's own: `bytes` is what the edge does with a frame.
+            console.log(`[bridge] machine -> page ${text.slice(0, 70)}`);
+            up.socket.send(bridgeMode === "text" ? text : enc8.encode(text));
+          };
+          peer.onopen = () => {
+            console.log("[bridge] machine socket OPEN");
+            for (const data of held) peer.send(data);
+            held.length = 0;
+          };
+          peer.onerror = () => {
+            console.log("[bridge] machine socket ERROR");
+            try {
+              up.socket.close();
+            } catch { /* already closed */ }
+          };
+          peer.onclose = (e) => {
+            console.log(`[bridge] machine socket CLOSED ${e.code} ${e.reason ?? ""}`);
+            try {
+              up.socket.close();
+            } catch { /* already closed */ }
+          };
+          return up.response;
+        }
+        // THE PAGE AND ITS TWO ASSETS, STRAIGHT FROM LOOMD.
+        const answer = await fetch(`http://127.0.0.1:${port}${url.pathname}`, {
+          headers: { cookie: loomdCookieValue },
+        });
+        const type = answer.headers.get("content-type") ?? "application/octet-stream";
+        const bytes = new Uint8Array(await answer.arrayBuffer());
+        if (url.pathname === BRIDGE_PREFIX + "/" && bridgeMutant) {
+          // THE MUTANT: the same bytes with THE DECODE TAKEN OUT and nothing else — the page as it stood before
+          // this card. It is here so the reading above is a measurement and not a claim: a harness that cannot
+          // see the fault cannot see the fix either.
+          const text = new TextDecoder().decode(bytes);
+          const cut = text.replace(decodeLine, "if (data instanceof ArrayBuffer) return null;");
+          if (cut === text) {
+            throw new Error("the decode line was not found, so the mutant is not a mutant");
+          }
+          return new Response(cut, { headers: { "content-type": type } });
+        }
+        return new Response(bytes, { headers: { "content-type": type } });
+      },
+    );
+    const bridgePort = (bridge.addr as Deno.NetAddr).port;
+    const bridgeUrl = `http://127.0.0.1:${bridgePort}${BRIDGE_PREFIX}/`;
+    /** ONE READING of the same page, at another origin, with the transport chosen. */
+    const readBridge = async (label: string, shot?: string) => {
+      const before = consoleText.length;
+      await navigate(view, bridgeUrl, { timeoutMs: 30_000 });
+      await new Promise((r) => setTimeout(r, 2500));
+      const page = await evaluate<Record<string, unknown>>(view, DIRECT);
+      const said = consoleText.slice(before);
+      const syntax = said.filter((t) => t.indexOf("SyntaxError") >= 0).length;
+      if (shot) await screenshot(view, shot);
+      // WHAT THE PAGE ITSELF SAYS, and then A SOCKET OF THE PROBE'S OWN to the same address: the page's own
+      // dial is one fact and the hop is another, and "no rows" must not be allowed to blur the two.
+      const seen = await evaluate<Record<string, unknown>>(
+        view,
+        `(async () => {
+          const out = {
+            said: (document.body.innerText || "").slice(0, 200).replace(/\\s+/g, " "),
+            opened: false,
+            frames: 0,
+            first: "",
+            err: "",
+          };
+          try {
+            const ws = new WebSocket(${
+          JSON.stringify(`ws://127.0.0.1:${bridgePort}${BRIDGE_PREFIX}/ws?cred=${bridgeToken}`)
+        });
+            await new Promise((done) => {
+              const stop = setTimeout(() => done(null), 4000);
+              ws.onopen = () => {
+                out.opened = true;
+                ws.send(JSON.stringify({ event: "ready", data: {} }));
+              };
+              ws.onmessage = (e) => {
+                out.frames++;
+                if (!out.first) out.first = String(e.data).slice(0, 90);
+                clearTimeout(stop);
+                done(null);
+              };
+              ws.onclose = (e) => {
+                out.err = "closed " + e.code;
+                clearTimeout(stop);
+                done(null);
+              };
+              ws.onerror = () => {
+                out.err = "error";
+              };
+            });
+            ws.close();
+          } catch (e) {
+            out.err = String((e && e.message) || e);
+          }
+          return out;
+        })()`,
+      );
+      const line = `[rig bridge] ${label}: #list children ${String(page.listChildren)}, ` +
+        `rows ${String(page.rows)}, SyntaxErrors ${syntax}; PROBE opened ${String(seen.opened)}, ` +
+        `frames ${String(seen.frames)}, first "${String(seen.first)}", err "${
+          String(seen.err)
+        }", ` +
+        `page said "${String(seen.said)}"`;
+      console.log(line);
+      return { label, page, syntax, said: said.slice(0, 6), seen };
+    };
+    const bridged = await readBridge(
+      "loomd's own page bytes, every frame to the page BINARY (the relay's transport)",
+      evidence + "/board-bridged-bytes.png",
+    );
+    bridgeMutant = true;
+    const bridgedMutant = await readBridge(
+      "MUTANT: the same bytes with the decode removed, BINARY frames",
+    );
+    bridgeMutant = false;
+    bridgeMode = "text";
+    const bridgedText = await readBridge("the same page bytes, TEXT frames");
+    bridgeMode = "bytes";
+    await bridge.shutdown();
+
     const machinePath = `/a/${encodeURIComponent(sessionId)}/app/board/`;
     const direct = await fetch(`http://127.0.0.1:${port}${machinePath}`, {
       headers: { cookie: loomdCookieValue },
@@ -1192,6 +1380,18 @@ async function main(): Promise<void> {
       `THE CONTROL — the same page at ${machineUrl} (no tunnel, no blob:), 1400x900 → ` +
       `${shotMachine}: ${digest(machinePage)}`,
       `THE CONTROL at 390x844 → ${shotMachinePhone}: ${digest(machinePagePhone)}`,
+      // ── THE THREE READINGS THAT SETTLE THIS CARD, and the first of them is the `#list` count this card
+      // is about: the same page, the same board, the same browser, off the machine's own origin and through
+      // the relay's transport (bytes), and then the same bytes with the decode taken out.
+      `THE RELAY'S TRANSPORT — loomd's own page bytes at ${bridgeUrl} (another origin: no cookie, the page`,
+      `token only), every frame to the page as BINARY ('relay/protocol.ts') → ${
+        digest(bridged.page)
+      }, ` +
+      `SyntaxErrors ${bridged.syntax}`,
+      `AND WITHOUT THE DECODE — the SAME bytes, a MUTANT with the decode removed, same bridge, same browser → ` +
+      `${digest(bridgedMutant.page)}, SyntaxErrors ${bridgedMutant.syntax}`,
+      `AND WITH TEXT FRAMES — the machine's own origin's transport, through the same hop → ` +
+      `${digest(bridgedText.page)}, SyntaxErrors ${bridgedText.syntax}`,
     ]);
     step(8, "what the frame's own styles are, and what it said in the console", [
       `document.styleSheets ${JSON.stringify(fm.styleSheets)}`,

@@ -164,6 +164,17 @@ function isSpeculative(headers: Headers): boolean {
  *      half had none, so a dropped socket was the human's problem — "the channel closed. Reload when loom
  *      is back." — in EVERY app at once. loomd already writes into every app page here, so the fix for all
  *      of them is here, and no app's own `app.js` changes for it.
+ *   4. THE FRAMES, AS TEXT — through the relay this page is a document at the EDGE's origin and its socket
+ *      is admitted by the edge, which forwards the BYTES loomd sent: the wire carries payload bytes and
+ *      never a string (`relay/protocol.ts`), so `ev.data` arrives as an ArrayBuffer (or a Blob) and every
+ *      page in the library — all of them do `JSON.parse(ev.data)` — throws `SyntaxError` in its own
+ *      `onmessage` and draws nothing. Measured 2026-10-22 (card t20261022-040459-37bd): the task board
+ *      showed 1 child in `#list` through the relay and 5 on the machine's own origin, same run. On
+ *      loomd's own origin the frame is ALREADY text (this is the same code path, a different transport),
+ *      so the decode is here, in one line written into every app page, and neither branch may touch the
+ *      other: a text frame is passed through untouched, and a binary one is decoded once (`frames`,
+ *      below). `binaryType` is set so the bytes are readable synchronously — a Blob cannot be decoded in
+ *      the same turn, and an app that asked for one anyway still gets text (its bytes are read async).
  *
  * NO TOKEN IS EVER IN A URL THE HUMAN SEES: this is in the page's memory and on the socket loomd's own
  * route answers. It is not in the registration response either, so an agent cannot read the page's
@@ -191,15 +202,73 @@ export function appPageSnippet(token: string): string {
     "     the APP SOCKET is redialled whenever it drops: a ladder of six dials over about a minute, then",
     "     -- and only then -- the page's own close handler runs, which is where 'reload when loom is back'",
     "     is said. Coming back to the tab, or the network coming back, dials at once with a fresh ladder.",
-    "     Nothing an app has to do or know. */",
+    "     Nothing an app has to do or know.",
+    "",
+    "     every frame from this page's socket is handed to the app as TEXT, whatever the transport",
+    "     carried. Through the RELAY the wire carries bytes and nothing else (`relay/protocol.ts`) and the",
+    "     frame is decoded here, before the app's own handler sees it; on the machine's own origin loomd",
+    "     speaks TEXT already and nothing is decoded twice. Every page in the library does",
+    "     `JSON.parse(ev.data)`, and none of them changes for this. */",
     "(function () {",
     "  window.loomApp = { token: " + JSON.stringify(token) + " };",
     "  addEventListener('pointerdown', function () {",
     "    if (parent !== window) parent.postMessage({ type: 'loom/panel-dismiss' }, '*');",
     "  }, true);",
+    frames(),
     redial(),
     "})();",
     "</script>",
+  ].join("\n");
+}
+
+/**
+ * JOB 4: THE FRAME, AS TEXT — the same frame loomd sent, whatever the transport did to it.
+ *
+ * THE TWO TRANSPORTS, and they disagree about nothing but their type. On the machine's own origin
+ * (`/a/<session>/app/<name>/`) the page's socket IS loomd's socket, loomd writes text, and `ev.data` is
+ * already a string. Through the relay the page is a document at the EDGE's origin, its socket is admitted
+ * and terminated by the edge, and what crosses the wire to the machine is BYTES — `relay/protocol.ts` says
+ * a frame is a header and a payload of bytes, and "the payload is never a string". So the browser hands
+ * the page an ArrayBuffer (or a Blob, with the default `binaryType`), and every page in this library does
+ * `JSON.parse(ev.data)`. That was the measured fault: `SyntaxError` inside `onMessage` through the relay,
+ * the board's `#list` holding 1 child against 5 on the machine's own origin, in the same run.
+ *
+ * WHY THE DECODE IS HERE AND NOT IN AN APP: there are several apps (`task-board`, `file-viewer`, the
+ * library's two examples, anything published before today), the rule is identical in all of them, and an
+ * app that was already published cannot be changed at all. This is the one place loomd writes into every
+ * app page it serves, which is what makes one edit all of them. A page served on loomd's own origin gets
+ * this too, and for it the function below is the IDENTITY: a string is passed through as the SAME event
+ * object, so the machine's path is not "also works" but untouched — no re-decode, no copy.
+ *
+ * WHAT IS DECODED, and why `binaryType` is set first: `JSON.parse` needs a string in THIS turn, and only
+ * an ArrayBuffer can be read synchronously — a Blob needs a promise and would hand the app its frame after
+ * its own handler returned. So `redial` sets `binaryType = 'arraybuffer'` on every socket it wires. An app
+ * that asks for `blob` anyway is not lied to (the setting is passed through and reads back as it asked):
+ * its bytes are read with `Blob.text()` and delivered in arrival order, which for a text channel is the
+ * only order there is. Anything that is neither a string, bytes, nor a Blob is handed over as it arrived —
+ * this decides the TYPE of a frame, not what a page may receive.
+ */
+function frames(): string {
+  return [
+    "  // ---- job 4: the frame as text, whichever transport carried it ----------------------------",
+    "  var UTF8 = new TextDecoder();",
+    "",
+    "  // A string comes back AS ITSELF, and that identity is the machine's own origin: the page was handed",
+    "  // text already, so nothing is decoded twice and the event it gets is the one the browser made.",
+    "  function asText(data) {",
+    "    if (typeof data === 'string') return data;",
+    "    if (data instanceof ArrayBuffer) return UTF8.decode(new Uint8Array(data));",
+    "    if (ArrayBuffer.isView && ArrayBuffer.isView(data)) return UTF8.decode(data);",
+    "    return null;",
+    "  }",
+    "",
+    "  // THE EVENT THE APP SEES, built with the frame as text. Everything else about it is the browser's:",
+    "  // `type` is what a handler switches on, and `target` is the socket it came from.",
+    "  function asMessage(ev, text) {",
+    "    var m = { type: 'message', data: text, target: ev.target };",
+    "    try { m.origin = ev.origin; m.lastEventId = ev.lastEventId; m.ports = ev.ports; } catch (e) {}",
+    "    return m;",
+    "  }",
   ].join("\n");
 }
 
@@ -286,6 +355,7 @@ function redial(): string {
     "    var closing = false;",
     "    var handlers = Object.create(null);",
     "    var listeners = [];",
+    "    var wraps = [];",
     "    var props = {};",
     "    var self = new Proxy(Object.create(Native.prototype), {",
     "      get: function (t, k) {",
@@ -296,13 +366,13 @@ function redial(): string {
     "        };",
     "        if (k === 'addEventListener') return function (type, fn, opts) {",
     "          listeners.push([type, fn, opts]);",
-    "          cur.addEventListener(type, fn, opts);",
+    "          attach(type, fn, opts);",
     "        };",
     "        if (k === 'removeEventListener') return function (type, fn, opts) {",
     "          for (var i = 0; i < listeners.length; i++) {",
     "            if (listeners[i][0] === type && listeners[i][1] === fn) listeners.splice(i--, 1);",
     "          }",
-    "          cur.removeEventListener(type, fn, opts);",
+    "          detach(type, fn, opts);",
     "        };",
     "        if (k in handlers) return handlers[k];",
     "        var v = cur[k];",
@@ -324,12 +394,59 @@ function redial(): string {
     "      if (typeof fn === 'function') fn.call(self, ev);",
     "    }",
     "",
+    "    // THE FRAME, AS TEXT, for both halves of the WebSocket surface an app may use: `onmessage` and",
+    "    // `addEventListener('message')` are different doors into the same socket, and a page that took the",
+    "    // second would otherwise see raw bytes while the first saw text.",
+    "    function deliver(fn, ev) {",
+    "      var data = ev ? ev.data : null;",
+    "      // NO FRAME AND TEXT ARE THE SAME ANSWER: the event goes over as the browser made it. That second",
+    "      // case is loomd's own origin, where the frame was never binary and must not be touched.",
+    "      if (data === null || data === undefined || typeof data === 'string') return fn.call(self, ev);",
+    "      var text = asText(data);",
+    "      if (text !== null) return fn.call(self, asMessage(ev, text));",
+    "      // A BLOB is what `binaryType = 'blob'` buys, and only an app that asked for it gets here. Its",
+    "      // bytes are read asynchronously, so that frame arrives a turn later than the others — in",
+    "      // arrival order, which is the whole order a text channel has.",
+    "      if (typeof data.text === 'function') {",
+    "        ev.data.text().then(function (t) { fn.call(self, { type: 'message', data: t, target: self }); });",
+    "        return;",
+    "      }",
+    "      // ANYTHING ELSE IS NOT A FRAME THIS KNOWS, and it is handed over as it arrived rather than eaten.",
+    "      fn.call(self, ev);",
+    "    }",
+    "",
+    "    function onMessage(m) { fire('onmessage', m); }",
+    "",
+    "    // The wrapper is what is attached for a message listener, so removal has to find it again by the",
+    "    // pair it was added with: an app removing its own listener must not leave a wrapper behind.",
+    "    function wrapOf(fn) {",
+    "      for (var i = wraps.length - 1; i >= 0; i--) if (wraps[i][0] === fn) return wraps[i][1];",
+    "      return fn;",
+    "    }",
+    "    function attach(type, fn, opts) {",
+    "      if (type !== 'message') return cur.addEventListener(type, fn, opts);",
+    "      var wrap = function (ev) { deliver(fn, ev); };",
+    "      wraps.push([fn, wrap]);",
+    "      cur.addEventListener(type, wrap, opts);",
+    "    }",
+    "    function detach(type, fn, opts) {",
+    "      var wrap = type === 'message' ? wrapOf(fn) : fn;",
+    "      for (var i = wraps.length - 1; i >= 0; i--) if (wraps[i][0] === fn) wraps.splice(i, 1);",
+    "      cur.removeEventListener(type, wrap, opts);",
+    "    }",
+    "",
     "    function wire() {",
+    "      // BYTES ARE ONLY SYNC-READABLE AS AN ARRAYBUFFER: through the relay this socket delivers the",
+    "      // frame as binary, and `JSON.parse` needs a string in this turn. On loomd's own origin the",
+    "      // frame is text, `binaryType` is never consulted, and nothing below decodes anything. An app",
+    "      // that sets `binaryType` itself is applied here, after this line, and is not overruled.",
+    "      cur.binaryType = 'arraybuffer';",
+    "      wraps = [];",
     "      for (var k in props) cur[k] = props[k];",
     "      for (var i = 0; i < listeners.length; i++) {",
-    "        cur.addEventListener(listeners[i][0], listeners[i][1], listeners[i][2]);",
+    "        attach(listeners[i][0], listeners[i][1], listeners[i][2]);",
     "      }",
-    "      cur.onmessage = function (ev) { fire('onmessage', ev); };",
+    "      cur.onmessage = function (ev) { deliver(onMessage, ev); };",
     "      // A FAILED DIAL IS OURS: the browser fires error and then close, and the app hears neither until",
     "      // this has run out of dials.",
     "      cur.onerror = function () {};",

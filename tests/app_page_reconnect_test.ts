@@ -49,6 +49,8 @@ class FakeSocket {
   onmessage: ((ev: unknown) => void) | null = null;
   onclose: ((ev: unknown) => void) | null = null;
   onerror: ((ev: unknown) => void) | null = null;
+  /** THE BROWSER'S OWN DEFAULT, and it is why a binary frame arrives as a Blob unless the page says so. */
+  binaryType: "blob" | "arraybuffer" = "blob";
 
   constructor(url: string, protocols?: unknown) {
     this.url = String(url);
@@ -79,6 +81,19 @@ class FakeSocket {
     this.onerror?.({ type: "error" });
     this.onclose?.({ type: "close", code });
   }
+  /**
+   * A FRAME ARRIVES, the way a browser delivers one: the socket's own handler AND every `message` listener,
+   * each with the same event. `data` is a STRING on loomd's own origin and the relay's BYTES
+   * (`relay/protocol.ts`: a frame on the wire is a header and a payload of bytes) through the tunnel — and
+   * that type is the whole of what the page can tell apart. Returns the event, so a test can say that the
+   * text case was passed through AS ITSELF.
+   */
+  deliver(data: string | ArrayBuffer | Blob): { type: string; data: unknown; target: unknown } {
+    const ev = { type: "message", data, target: this };
+    this.onmessage?.(ev);
+    for (const l of this.listeners) if (l.type === "message") l.fn(ev);
+    return ev;
+  }
 }
 
 /** What the app's own code may do with what it was handed — the surface the wrapper has to answer. */
@@ -87,6 +102,8 @@ interface Sock {
   onmessage: ((ev: unknown) => void) | null;
   onclose: ((ev: unknown) => void) | null;
   readyState: number;
+  /** A message listener AND `onmessage` are both part of the surface the page's wrapper has to answer. */
+  binaryType: "blob" | "arraybuffer";
   send(data: string): void;
   close(code?: number, reason?: string): void;
   addEventListener(type: string, fn: (ev: unknown) => void, opts?: unknown): void;
@@ -344,6 +361,102 @@ Deno.test("app page: an app that redials on its own is not joined by a second so
     2,
     "and nothing joined it: one socket to this channel at a time",
   );
+});
+
+// THROUGH THE RELAY THE FRAME IS BYTES, AND EVERY PAGE IN THE LIBRARY DOES `JSON.parse(ev.data)`.
+//
+// Measured in a browser on the real relay (card t20261022-040459-37bd): `SyntaxError` inside the board's
+// `onMessage`, thrown from this page's own `fire`, and `#list` holding 1 child against 5 on the machine's
+// own origin in the same run. No app changes for it — several apps, one line — so this is that line:
+// driven with BOTH transports, because the same wrapper is handed a string on loomd's own origin.
+Deno.test("app page: a binary frame from the relay reaches the app as text, and a text frame is untouched", () => {
+  const page = runPage();
+  const { ws } = app(page);
+  page.now().open();
+  const events: { data: unknown }[] = [];
+  ws.onmessage = (ev) => void events.push(ev as { data: unknown });
+
+  // THE RELAY: the wire carries payload bytes and never a string, so the browser hands the page binary.
+  const frame = JSON.stringify({ action: "board", data: { tasks: [1, 2, 3, 4, 5] } });
+  page.now().deliver(new TextEncoder().encode(frame).buffer as ArrayBuffer);
+  assertEquals(events.length, 1, "the app's own onmessage ran");
+  assertEquals(typeof events[0].data, "string", "and `JSON.parse` was handed a string, not bytes");
+  assertEquals(events[0].data, frame, "the frame loomd sent, byte for byte");
+  assertEquals(
+    (JSON.parse(String(events[0].data)) as { action: string }).action,
+    "board",
+    "so the app's own parse works and its rows can be drawn",
+  );
+
+  // AND THE SOCKET WAS TOLD WHAT TO HAND OVER: a Blob cannot be read in the turn `JSON.parse` runs in, so
+  // the page asks for the one binary type that is readable synchronously.
+  assertEquals(page.now().binaryType, "arraybuffer", "`binaryType` is set on the real socket");
+
+  // THE MACHINE'S OWN ORIGIN, on the same page and through the same wrapper: loomd speaks TEXT there, and
+  // the frame arrives as the VERY EVENT the browser made — not decoded, not re-encoded, not copied.
+  const text = JSON.stringify({ action: "board", data: { tasks: [] } });
+  const made = page.now().deliver(text);
+  assertEquals(events.length, 2);
+  assertEquals(
+    events[1],
+    made,
+    "a text frame is the event the browser made, passed through as itself",
+  );
+  assertEquals(events[1].data, text, "and its text is unchanged");
+});
+
+// THE OTHER DOOR INTO THE SAME SOCKET: `onmessage` is what all four pages in the library use, but
+// `addEventListener("message")` is part of the surface and a page that takes it must see text too — and
+// keep seeing it on the socket a redial opens, and be removable again.
+Deno.test("app page: a message listener sees text on every socket, and can be removed", () => {
+  const page = runPage();
+  const { ws } = app(page);
+  page.now().open();
+  const got: unknown[] = [];
+  const fn = (ev: unknown) => void got.push((ev as { data: unknown }).data);
+  ws.addEventListener("message", fn);
+
+  const one = JSON.stringify({ action: "board", data: { tasks: [1] } });
+  page.now().deliver(new TextEncoder().encode(one).buffer as ArrayBuffer);
+  assertEquals(got, [one], "bytes, decoded for the listener");
+
+  // A REDIAL RE-ATTACHES IT TO THE NEW SOCKET, and the new socket decodes too.
+  page.now().drop();
+  page.runTimers();
+  const two = JSON.stringify({ action: "board", data: { tasks: [] } });
+  page.now().deliver(new TextEncoder().encode(two).buffer as ArrayBuffer);
+  assertEquals(got, [one, two], "the listener is on the socket that is open now, and it decodes");
+
+  // REMOVED IS REMOVED: the wrapper the socket holds is found again by the pair it was added with, so an
+  // app that removes its own listener does not leave one behind.
+  ws.removeEventListener("message", fn);
+  assertEquals(page.now().listeners.length, 0, "the wrapper is off the socket");
+  page.now().deliver(
+    new TextEncoder().encode(JSON.stringify({ action: "late" })).buffer as ArrayBuffer,
+  );
+  assertEquals(got.length, 2, "and nothing ran after it");
+});
+
+// AN APP THAT ASKED FOR BLOBS IS NOT OVERRULED: it is told the truth about `binaryType`, and its frame is
+// still text — read when the Blob's bytes arrive, which is the only moment they exist.
+Deno.test("app page: an app that asked for Blobs still gets its frame as text", async () => {
+  const page = runPage();
+  const { ws } = app(page);
+  page.now().open();
+  ws.binaryType = "blob";
+  assertEquals(page.now().binaryType, "blob", "the app's own setting reaches the socket");
+  const got: unknown[] = [];
+  ws.onmessage = (ev) => void got.push((ev as { data: unknown }).data);
+
+  const frame = JSON.stringify({ action: "board", data: { tasks: [1] } });
+  page.now().deliver(new Blob([frame]));
+  assertEquals(
+    got,
+    [],
+    "a Blob is not readable in the turn the frame arrives, so it is not handed over yet",
+  );
+  await new Promise((r) => setTimeout(r, 0));
+  assertEquals(got, [frame], "and its bytes arrive as text");
 });
 
 Deno.test("app page: a listener added with addEventListener is on the socket that is open now", () => {
