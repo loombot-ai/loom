@@ -1,7 +1,12 @@
-# RELEASING LOOM: push a tag whose name is a version, and this builds every platform, RUNS what it can run,
-# checksums it and attaches it to a GitHub Release. The `package` task does the work; this file only decides
-# WHERE each target is built, because that is what decides whether the artifact can be VERIFIED — a binary
-# nobody ran is not a release (tools/package.ts says so, and skips a cross target for the same reason).
+# RELEASING LOOM: push a tag whose name is a version, and this builds THE artifact, RUNS it, checksums it
+# and attaches it to a GitHub Release. The `package` task does the work; this file only decides where it runs.
+#
+# ONE JOB, NOT FOUR (2026-10-22). There used to be a matrix with a runner per target, because each job
+# compiled a binary for ITS platform and only that platform could run it. The release is now one .tar.gz
+# whose payload carries no platform-specific bytes at all - two JavaScript bundles and one sh script,
+# measured byte for byte identical across stagings and across target names - so a second runner would build
+# a second copy of the same file. Which platform a USER is on decides only which Deno `install.sh`
+# downloads, and that is not this file's business.
 name: release
 
 on:
@@ -15,41 +20,23 @@ permissions:
 
 jobs:
   build:
-    strategy:
-      # One platform failing must not cancel the others: a release with three of four artifacts is salvageable,
-      # one where the fourth was killed by a sibling is not.
-      fail-fast: false
-      matrix:
-        include:
-          # RUNNERS, checked against actions/runner-images on 2026-09-30 rather than remembered: macos-13 is
-          # RETIRED, and macos-15-intel is the Intel macOS runner. The host target is the one that gets run, and
-          # deno task package verifies exactly that one — so each row below chooses a machine that can run what
-          # it builds.
-          - target: x86_64-apple-darwin
-            os: macos-15-intel
-          - target: aarch64-apple-darwin
-            os: macos-15
-          - target: x86_64-unknown-linux-gnu
-            os: ubuntu-latest
-          - target: aarch64-unknown-linux-gnu
-            os: ubuntu-24.04-arm
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      # THE PIN IS READ, NOT RESTATED. A compiled binary embeds the runtime that built it and a bundle
-      # refuses to run on anything but the pin, so WHICH DENO is a property of the artifacts this job
-      # produces - and it is declared ONCE, in DENO_VERSION at the repo root, which the launcher inside
-      # the tarball also reads and refuses on. The literal that used to sit here (v2.9.7) was a second
-      # place for the same fact; this step is what makes the file the only one.
+      # THE PIN IS READ, NOT RESTATED. A bundle's launcher refuses a Deno outside the range it was built for,
+      # so WHICH DENO is a property of the artifact this job produces - and it is declared ONCE, in
+      # DENO_VERSION at the repo root, which the launcher inside the tarball also reads and refuses on. The
+      # literal that used to sit here (v2.9.7) was a second place for the same fact; this step is what makes
+      # the file the only one.
       - name: the pinned Deno version, from DENO_VERSION
         run: echo "DENO_VERSION=$(cat DENO_VERSION)" >> "$GITHUB_ENV"
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v${{ env.DENO_VERSION }}
       # THE TAG IS THE VERSION, and this is the only place the two can disagree. deno.json declares it, the
-      # binary prints what it embedded, and the artifact's name comes from it — so a tag that says v0.2.0 over
-      # a deno.json at 0.1.0 would ship a file called 0.2.0 whose --version says 0.1.0. Fail instead.
+      # tarball is named from it, and `--version` prints it - so a tag that says v0.2.0 over a deno.json at
+      # 0.1.0 would ship a file called 0.2.0 whose --version says 0.1.0. Fail instead.
       - name: the tag and deno.json must agree
         run: |
           declared=$(deno eval 'import c from "./deno.json" with { type: "json" }; console.log(c.version)')
@@ -59,14 +46,17 @@ jobs:
             exit 1
           }
           echo "building $tag"
+      # THE BUILD RUNS WHAT IT SHIPS: the tarball is unpacked and run through its own launcher, including a
+      # real repl exec, every shipped program started, a loomd boot and the refusal a machine with no Deno
+      # gets. It needs no service, no network and no model - the provider in that turn is scripted.
       - name: build, verify and checksum
-        run: deno task package --target ${{ matrix.target }} --out dist
-      # The per-target SHA256SUMS is deliberately NOT uploaded: the publish job writes one file over every
-      # platform, and four files with one name would silently keep the last.
+        run: deno task package --out dist
+      # The build's own SHA256SUMS is NOT uploaded: the publish job writes one over everything in the
+      # release, so two files with one name would silently keep the last.
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.target }}
-          path: dist/loom*
+          name: loom-bundle
+          path: dist/loom-bundle-*.tar.gz
           if-no-files-found: error
 
   publish:
@@ -79,10 +69,10 @@ jobs:
         with:
           path: release
           merge-multiple: true
-      # The LICENCE travels WITH the artifact, not only with the repository: a binary downloaded from a
-      # release page and nothing else should still say what it may be used for. Copied before the sums, so it
-      # is covered by them.
-      - name: the licence travels with the artifacts
+      # The LICENCE travels WITH the artifact, not only with the repository: a file downloaded from a release
+      # page and nothing else should still say what it may be used for. Copied before the sums, so it is
+      # covered by them.
+      - name: the licence travels with the artifact
         run: cp LICENSE NOTICE release/
       - name: one SHA256SUMS over every artifact
         run: cd release && sha256sum * > SHA256SUMS && cat SHA256SUMS

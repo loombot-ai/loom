@@ -1,71 +1,64 @@
 #!/usr/bin/env -S deno run -A
 /**
- * THE RELEASE BUILDER - `deno task package`.
+ * THE RELEASE BUILDER - `deno task package`, and there is ONE artifact: a bundle.
  *
  * WHAT IT IS FOR. `deno task install` writes two ~165-byte sh launchers into ~/.deno/bin, each of which
  * runs `deno run --allow-all --config ... <checkout>/main.ts`: that needs the DENO RUNTIME and THIS
- * CHECKOUT on disk, forever. This task turns the same two entry points into standalone executables, so an
- * artifact needs neither - and into ONE .tar.gz per target holding the same bundles, for a user who
- * already HAS Deno: a few MB instead of ~104 MB, at the price of a runtime we pin (DENO_VERSION). The
- * checkout launcher stays, for development. docs/release.md says which path is which, and why.
+ * CHECKOUT on disk, forever. That is the development path. The released path is one .tar.gz holding the
+ * same two programs as JavaScript bundles, the launcher that runs them, every file they read at run time,
+ * and the pinned Deno version - a few MB, for a machine whose Deno `install.sh` put there.
+ *
+ * THE COMPILED FLAVOUR IS GONE (2026-10-22, Xiaohu: "compiled can be deleted - why does it have to become
+ * an internal artifact?"). It was two ~104 MB standalone binaries per target, built by `deno compile` with
+ * permissions baked in, and it was deleted for reasons that were measured rather than argued:
+ *
+ *  - it existed on LINUX ONLY (`install.sh` refused Darwin), so half the platforms never had that door;
+ *  - BOTH flavours needed Deno anyway, because a repl child is a spawned `deno` process
+ *    (`loom/deno_cli.ts`), so "needs neither Deno nor a checkout" was true of `--version` and false of
+ *    every conversation;
+ *  - it was the only thing that made the 2026-10-21 bug possible, where a compiled loom re-execed ITSELF
+ *    for the repl child and its baked-in `--allow-all` could not be narrowed by `Deno.permissions.revoke`;
+ *  - and the bundle's payload does not depend on the target at all (see `tarballName` for the byte
+ *    comparison), so the per-target machinery was cutting the same file once per platform.
  *
  * HOW. Each entry point is `deno bundle`d (minified, one JavaScript file with every module and every npm
- * package it reaches inside it) and the bundle is what `deno compile` embeds. The repl child is a bundle
- * of its own. Everything the programs read that is not an import - the library, the compactor's
- * instruction, the child - sits beside the bundles at the path it has in the checkout, and
- * `loom/root.ts` is the one place that turns "the root" into a location, so source and bundle find the
- * same files (`stageBundles`, `RUNTIME_FILES`).
- *
- * ONE ARTIFACT PER ENTRY POINT PER TARGET, permissions BAKED IN (`--allow-all`, exactly what the launchers
- * pass), and the entry points are READ FROM THE INSTALL TASK ITSELF: `installedEntryPoints` parses the
- * install task out of deno.json and `main` REFUSES to build when its own ENTRIES disagree with it. Two
- * paths that ship the same programs cannot be allowed to drift; tests/package_test.ts asserts the same
- * invariant from the other side.
+ * package it reaches inside it). The repl child is a bundle of its own. Everything the programs read that
+ * is not an import - the library, the compactor's instruction, the child - sits beside the bundles at the
+ * path it has in the checkout, and `loom/root.ts` is the one place that turns "the root" into a location,
+ * so source and bundle find the same files (`stageBundles`, `RUNTIME_FILES`).
  *
  * WHAT IT PRODUCES, in `dist/`:
- *     loom-<version>-<target>           the CLI (the doctor is `loom --doctor`)
- *     loomd-<version>-<target>          the daemon
- *     loom-bundle-<version>-<target>.tar.gz   THE SHIPPED BUNDLE: both programs, the files they read at
- *                                       run time, the launcher and DENO_VERSION, in one tar.gz
- *     SHA256SUMS                        one sha256 per file above, in the format `shasum -a 256 -c`
- *                                       reads - the .tar.gz included, because THAT is what is downloaded
- *     bundle/                           the stage: what the compiled artifacts were compiled from, and
- *                                       what the tarball holds (the tarball adds only its top directory)
  *
- * ONE STAGE, TWO SHIPPED SHAPES, and neither is derived from the other's source: the bundles in `bundle/`
- * are compiled into the binaries AND tarred into the .tar.gz, so a file left out of RUNTIME_FILES is
- * missing from both at once. The tarball carries the target in its name and its top directory even though
- * its payload is JavaScript and one shell script - the same payload on every platform - because the
- * release layout, `install.sh`'s URL and the SHA256SUMS in the bucket are all per target, and a name
- * that is uniform across the flavors is what keeps that one rule rather than three.
+ *     loom-bundle-<version>.tar.gz   THE SHIPPED FILE: both programs, the files they read at run time,
+ *                                    bin/loom and bin/loomd, and DENO_VERSION
+ *     SHA256SUMS                     one line per file above - the bytes a reader downloads
+ *     bundle/                        the stage: what the tarball holds inside its top directory
+ *
+ * ONE STAGE, ONE SHIPPED SHAPE: the shelf the tarball holds IS the stage, so a file left out of
+ * RUNTIME_FILES is missing from the release rather than from one of two doors.
  *
  * THE VERSION comes from deno.json "version", the ONE place that declares it. loom/version.ts imports
- * that same file, so what `--version` prints and what an artifact is NAMED cannot disagree, in the
- * checkout or inside a compiled binary.
+ * that same field, so `loom --version` and the name of the file say the same number, and one test asserts
+ * it for every entry point.
  *
- * THE DENO VERSION comes from DENO_VERSION at the repo root, the ONE place that declares it, and it is
- * checked twice: this task refuses to BUILD a release with a runtime that is not the pin (a compiled
- * binary embeds the runtime that built it, so the pin binds that path too), and the launcher in the
- * tarball refuses to RUN on any other. `--list` and `--measure` are exempt: they ship nothing.
+ * THE DENO VERSION comes from DENO_VERSION at the repo root, the ONE place that declares it, and it
+ * travels INSIDE the tarball, so a mismatch is a refusal with a sentence rather than a stack trace out of
+ * a minified file nobody can read. Which Deno a machine ends up with is `install.sh`'s business: it
+ * downloads that exact version from dl.deno.land when the machine has none (or a different one).
  *
- * VERIFICATION IS PART OF THE BUILD. Every host artifact is RUN before this exits 0: `--version` for
- * both, a real boot of loomd on a free port asked for `/` (which must answer its 401), and a read of the
- * SYSTEM LIBRARY out of the binary (its own `.loom/doctor/report.json`, written by `loom --doctor`).
- * The CLI gets TWO MORE, both of which FAIL the build rather than being reported as a caveat: a whole
- * agent turn whose tool call is a repl exec, and `loom --doctor` twice - once on this machine and once
- * with a PATH that holds no `deno`, where it must exit NONZERO naming the requirement. A binary that
- * answers `--version` and cannot run a repl is not a release, and it is silent. A packaging task that
- * produces a binary nobody ran is not done either, so `--no-verify` is the unusual case.
+ * VERIFICATION IS PART OF THE BUILD. The tarball is unpacked into a temp directory and RUN through its
+ * own launcher before this exits 0: `--version`, the system library counted against the checkout, every
+ * shipped `*_mcp.ts` program started, a `loomd` boot that must answer 401 on `/`, `--doctor`'s RUNTIME row
+ * (a real repl exec) with its evidence file, and a PATH with no `deno` on it, where the launcher must
+ * refuse and name the version. `--no-verify` is for the unusual case; a build nobody ran is not a release.
  *
- * THE KNOBS ARE MEASURED, NOT ASSUMED. `--measure` compiles each variant of one entry point and prints
- * its size AND its start time; REJECTED below names the flags that are not worth their cost, each with a
- * reason. The numbers are what `deno task package --measure` prints, on this machine.
+ * THE PIN IS ENFORCED. Building on a Deno that is not DENO_VERSION is refused, because a release built and
+ * verified on one runtime and run on another is not the release that was tested (`LOOM_ANY_DENO=1` builds
+ * anyway, says so, and then does not run the tarball).
  *
  * USAGE
- *     deno task package                       the host target, release options, verified
- *     deno task package --target aarch64-apple-darwin
- *     deno task package --list                the plan and the rejected knobs, building nothing
- *     deno task package --measure             the variant table: size and start time per knob
+ *     deno task package                       release options, verified
+ *     deno task package --list                the plan, building nothing
  *     deno task package --out dist --version 0.2.0
  */
 import { copy } from "@std/fs";
@@ -76,7 +69,6 @@ import { ENTRY_FILES } from "../loom/entry_files.ts";
 const ROOT = fromFileUrl(new URL("../", import.meta.url)).replace(/\/$/, "");
 
 export type Entry = { name: string; source: string };
-
 /**
  * THE TWO ENTRY POINTS, and they are the ones `deno task install` installs - see
  * `installedEntryPoints` and the check in `main`. Adding a third here without adding it there (or the
@@ -87,17 +79,6 @@ export const ENTRIES: readonly Entry[] = [
   { name: "loom", source: "loom/main.ts" },
   { name: "loomd", source: "loomd/main.ts" },
 ];
-
-/**
- * WHAT THE LAUNCHERS ALREADY GRANT, baked into the artifact: `--allow-all`.
- *
- * Not narrowed here, and that is deliberate: the launcher this replaces passes `-A`, and an artifact that
- * granted LESS would be a different security posture from the thing it stands in for - silently, because
- * nothing in the argv tells you which door you came through. A narrower release is a real proposal (the
- * repl needs subprocesses for `sh`, so it cannot be dropped without dropping a documented verb), and it
- * belongs in its own change with its own measurement, not smuggled into the packaging step.
- */
-const PERMISSIONS = ["--allow-all"];
 
 /**
  * THE INSTALL TASK OWN `-n NAME SRC` PAIRS, as data.
@@ -133,11 +114,6 @@ export function versionFrom(config: unknown): string {
   return v;
 }
 
-/** One artifact file name: the entry point, the version and the target, and nothing else. */
-export function artifactName(entry: string, version: string, target: string): string {
-  return entry + "-" + version + "-" + target;
-}
-
 /**
  * One line of SHA256SUMS: the hex digest, TWO spaces, the file name.
  *
@@ -168,10 +144,10 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
  * it used to carry in .github/workflows/release.yml is gone). A one-line text file is what all four can
  * read with nothing installed, and a test asserts nobody has quietly restated the number somewhere else.
  *
- * WHAT THE PIN IS FOR, in one sentence: a bundle is JavaScript and a compiled binary embeds a runtime, so
- * "which Deno" is a property of every artifact we ship - and it is shipped INSIDE the tarball
- * (`DENO_VERSION`, beside the bundles), which is what makes a mismatch a refusal with a sentence rather
- * than a stack trace out of a minified file nobody can read.
+ * WHAT THE PIN IS FOR, in one sentence: a bundle is JavaScript, so "which Deno" is a property of the one
+ * artifact we ship - and it is shipped INSIDE the tarball (`DENO_VERSION`, beside the bundles), which is
+ * what makes a mismatch a refusal with a sentence rather than a stack trace out of a minified file nobody
+ * can read. It is also the version `install.sh` downloads for the machine it is installing on.
  */
 export const DENO_PIN_FILE = "DENO_VERSION";
 
@@ -217,9 +193,9 @@ export function denoVersionRefusal(running: string, pin: string): string | null 
   return "package: this tree is pinned to Deno " + pin + " (" + DENO_PIN_FILE + ") and this is " +
     running +
     ".\n" +
-    "  The pin is a property of the artifacts: a compiled binary embeds the runtime that built it, and\n" +
-    "  the launcher a bundle ships refuses to run on any other, so a release built here would not be the\n" +
-    "  release. Build it with the pinned runtime:\n" +
+    "  The pin is a property of the artifact: the launcher a bundle ships refuses a Deno outside the\n" +
+    "  range it was built for, and install.sh downloads exactly this version, so a release built here\n" +
+    "  would not be the release. Build it with the pinned runtime:\n" +
     "    deno upgrade --version " + pin + "\n" +
     "  (the release workflow installs it with denoland/setup-deno, from this same file.)\n" +
     "  To build anyway, knowing the artifacts are not the release:\n" +
@@ -245,58 +221,39 @@ export const BIN_DIR = "bin";
 export const PACK_DIR = ".pack";
 
 /**
- * THE ONE SHIPPED BUNDLE'S FILE NAME: `loom-bundle-<version>-<target>.tar.gz`.
+ * THE ONE SHIPPED FILE'S NAME: `loom-bundle-<version>.tar.gz`, and nothing about a platform in it.
+ *
+ * IT CARRIED THE TARGET UNTIL 2026-10-22, because this file used to be cut once per target beside two
+ * `deno compile` artifacts that really were platform-specific. The compiled flavour is gone (Xiaohu:
+ * "compiled can be deleted - why does it have to become an internal artifact?"), and with it the reason
+ * for a per-platform name. MEASURED that day, rather than assumed: two independent stagings of this tree
+ * are the same 64 files byte for byte (6,870,279 bytes, 0 differing); tarring ONE stage under two
+ * different target names gives the same 64 members byte for byte, with only the leading directory name
+ * differing; and no `.js` member contains the host triple. So one file serves every platform, and which
+ * platform a machine is decides only which Deno `install.sh` downloads.
+ *
+ * WHAT IT IS NOT: reproducible byte for byte. Two builds a second apart differ - gzip's header carries the
+ * wall clock and tar records each member's copy time (measured: identical members, 2,055,897 vs
+ * 2,055,894 bytes when the two copies land in different seconds). So a digest belongs to ONE RELEASE:
+ * `install.sh` verifies the bytes it downloaded against the SHA256SUMS published beside them, and nothing
+ * may predict the number in advance.
  *
  * tar AND gzip, in ONE file (Xiaohu, 2026-10-15), `gzip -9` measured that day on the compiled binaries:
- * 109,469,888 bytes in, 35,704,683 out. One file because the payload is a DIRECTORY - the two bundles,
- * the launcher and every RUNTIME_FILES entry - and because SHA256SUMS has to cover the bytes that are
- * DOWNLOADED, which is the .tar.gz and not its members; `install.sh` verifies the digest and only then
- * unpacks, exactly as it verifies the two binaries before writing them. The targets are macOS and Linux
- * only, so tar.gz is a format every one of them reads with the tar already installed; Windows (which has
- * no tar in the box, and which this release does not target anyway) is not a case this name has to carry.
+ * 109,469,888 bytes in, 35,704,683 out. One file because the payload is a DIRECTORY - two bundles, the
+ * launcher, the pinned Deno version and every RUNTIME_FILES entry - and because SHA256SUMS has to cover
+ * the bytes that are DOWNLOADED, which is the .tar.gz and not its members. Windows has no tar in the box
+ * and is not a platform this release targets, so tar.gz is a format every platform it does target reads.
  *
- * `loom-bundle-` rather than `loom-` because the file holds BOTH programs: the compiled artifacts are
- * named for their one entry point, and a tarball that held loomd under a name that says loom would be a
- * file whose name is wrong about half of itself.
+ * `loom-bundle-` rather than `loom-` because the file holds BOTH programs: a tarball that held loomd
+ * under a name that says loom would be a file whose name is wrong about half of itself.
  */
-export function tarballName(version: string, target: string): string {
-  return "loom-bundle-" + version + "-" + target + ".tar.gz";
+export function tarballName(version: string): string {
+  return "loom-bundle-" + version + ".tar.gz";
 }
 
 /** The directory that name unpacks to: the same name without the suffix. */
-export function tarballRoot(version: string, target: string): string {
-  return tarballName(version, target).replace(/\.tar\.gz$/, "");
-}
-
-/**
- * WHAT DENO 2.9.7 ACCEPTS for `--target`, in its own words: `deno compile --target bogus` refuses and
- * lists them. Kept here so a typo is refused by US with the list in front of you, and so `--list` can say
- * which targets the release is for without reaching into the runtime.
- */
-export const TARGETS: readonly string[] = [
-  "x86_64-unknown-linux-gnu",
-  "aarch64-unknown-linux-gnu",
-  "x86_64-pc-windows-msvc",
-  "aarch64-pc-windows-msvc",
-  "x86_64-apple-darwin",
-  "aarch64-apple-darwin",
-];
-
-/**
- * THE FOUR WORTH SHIPPING. No Windows artifact: nothing in the source blocks it (there is no
- * `Deno.build.os` branch under loom/ that would refuse), but nobody has ever run loom there, and a release
- * asset is a claim that it works. Build one when someone has.
- */
-export const RELEASE_TARGETS: readonly string[] = [
-  "aarch64-apple-darwin",
-  "x86_64-apple-darwin",
-  "x86_64-unknown-linux-gnu",
-  "aarch64-unknown-linux-gnu",
-];
-
-/** The host triple, from deno itself rather than from a hand-written table of os/arch pairs. */
-export function hostTarget(): string {
-  return Deno.build.target;
+export function tarballRoot(version: string): string {
+  return tarballName(version).replace(/\.tar\.gz$/, "");
 }
 
 /** The system library, which is why it is one of the files a bundle carries beside it. */
@@ -355,11 +312,11 @@ export const RUNTIME_FILES: readonly string[] = [
  * `react-devtools-core`, an optional peer that this repo does not depend on, and ink loads that file
  * only when `DEV=true` AND `import.meta.resolve("react-devtools-core")` succeeds. `deno bundle` fails on
  * the unresolvable import, so it is passed `--external`; that leaves a STATIC `import x from
- * "react-devtools-core"` at the top of the bundle, which `deno compile` then refuses to embed (and an
- * unembedded one would make the artifact fail to load on every run, DEV or not).
+ * "react-devtools-core"` at the top of the bundle, and a static import of a package that is not a
+ * dependency fails to RESOLVE when the bundle runs, on every run, DEV or not.
  *
  * `dropDevtools` rewrites that one import into `var x=void 0;`. Nothing else changes: the
- * `import.meta.resolve` guard stays and throws in a compiled binary (measured: "Import
+ * `import.meta.resolve` guard stays and answers "not a dependency" (measured: "Import
  * "react-devtools-core" not a dependency"), so with `DEV=true` ink behaves exactly as on a machine
  * without the package - it skips devtools - and the binding that would hold the module is never read.
  * THROWS when the bundle names the package in any other shape, because a changed ink would otherwise
@@ -389,117 +346,7 @@ export const BUNDLE_FLAGS: readonly string[] = ["--platform", "deno", "--minify"
 /** The external a bundle that reaches ink is passed (see `DEVTOOLS`). */
 export const DEVTOOLS_EXTERNAL: readonly string[] = ["--external", DEVTOOLS];
 
-/**
- * WHAT A RELEASE COMPILE PASSES, on top of `PERMISSIONS`: one `--include` per file the bundle reads at
- * run time (`RUNTIME_FILES`). A compiled binary's embedded filesystem holds the entry and what is
- * included, and `loom/root.ts` resolves those paths beside the bundle, so a file that is not
- * listed is simply not there. Each flag's size is in the table `deno task package --measure` prints.
- */
-export const RELEASE_FLAGS: readonly string[] = RUNTIME_FILES.flatMap((f) => ["--include", f]);
-
-/**
- * REJECTED, each with the reason. These are data so `--list` can print them, and so nobody has to
- * rediscover why the flag that sounds like free size is not free.
- */
-export const REJECTED: readonly { flag: string; why: string }[] = [
-  {
-    flag: "--engine=quickjs",
-    why:
-      "smaller and experimental, and its own help says it does not receive the same security updates" +
-      " as v8. This artifact runs an agent that fetches code and executes a great deal of it; a JS engine" +
-      " that is not patched on the same schedule is not a size decision.",
-  },
-  {
-    flag: "deno compile --bundle / --minify",
-    why:
-      "deno compile's own experimental bundling of the entrypoint. It bundles ONE entry, and this" +
-      " release needs two bundles per program (the harness and the repl child, whose loop runs only as" +
-      " an entry) plus the react-devtools-core handling above, none of which it has a place for." +
-      " `deno bundle` is run here directly, per entry, and `deno compile` embeds the result.",
-  },
-  {
-    flag: "--self-extracting",
-    why:
-      "extracts the embedded filesystem to disk on first run. It trades the one thing a standalone" +
-      " artifact is for (it can be run from a read-only path, a mount, a container image layer) for a" +
-      " first-run write and a second copy of the binary on disk.",
-  },
-  {
-    flag: "--no-code-cache",
-    why:
-      "measured 2026-10-15 (`deno task package --measure`): identical bytes with and without it for a bundled entry, and no" +
-      " faster start (slower in both runs, within what load explains), so it is not on the release line.",
-  },
-];
-
-/** One row of the `--measure` table: a name, what to compile, the flags beyond PERMISSIONS, a note. */
-type Variant = {
-  name: string;
-  /** Compile the bundle (true) or the entry's sources from the checkout (false). */
-  bundled: boolean;
-  flags: readonly string[];
-  note: string;
-};
-
-/**
- * THE VARIANTS `--measure` COMPILES. The first row is the sources compiled as they are, with the npm
- * snapshot and the module graph embedded: it is here as the thing the bundle is measured AGAINST, and it
- * is not a release - its repl cannot start (a source child needs a checkout to copy, and there is none),
- * so it is built for its size and its `--version` only. The others are bundles.
- */
-const VARIANTS: readonly Variant[] = [
-  {
-    name: "sources",
-    bundled: false,
-    flags: [
-      "--include",
-      LIBRARY,
-      "--include",
-      "loom/",
-      "--include",
-      "deno.json",
-      "--include",
-      "deno.lock",
-    ],
-    note: "compiled from the checkout, npm snapshot and all: size and --version only, no repl",
-  },
-  { name: "bundle", bundled: true, flags: [], note: "the release: bundled, RELEASE_FLAGS" },
-  {
-    name: "bundle+no-code-cache",
-    bundled: true,
-    flags: ["--no-code-cache"],
-    note: "no V8 code cache: does it buy size or start time?",
-  },
-];
-
-// ── the build ────────────────────────────────────────────────────────────────────────────────────────
-
-type Built = {
-  target: string;
-  entry: Entry;
-  path: string;
-  file: string;
-  bytes: number;
-  ms: number;
-};
-type BuildOpts = {
-  /** Where the artifact lands: absolute, or resolved against `cwd`. */
-  out: string;
-  version: string;
-  flags: readonly string[];
-  suffix?: string;
-  /** The directory to compile FROM: the repo root for sources, the stage for a bundle. */
-  cwd?: string;
-  /** What to compile, relative to `cwd`: the bundle's file name. Defaults to the entry's sources. */
-  input?: string;
-  /**
-   * Skip type-checking. TRUE ONLY FOR A BUNDLE: what `deno compile` would check is minified JavaScript,
-   * which has no types to find wrong, so the check proves nothing the sources' own check
-   * (`deno task check`, and `deno bundle` reading them) has not.
-   */
-  noCheck?: boolean;
-};
-
+/** MiB, to one decimal: the number every size in the build log is printed in. */
 function mib(bytes: number): string {
   return (bytes / 1048576).toFixed(1);
 }
@@ -536,15 +383,13 @@ async function bundle(source: string, to: string, external: boolean): Promise<vo
 /**
  * THE STAGE: the root a release runs in (`loom/root.ts`). One bundle per entry point beside the repl
  * child's bundle and `RUNTIME_FILES`, at the same paths they have in the checkout, plus the launcher and
- * the pinned Deno version. Built once per run, compiled for every target and tarred for every target: a
- * bundle does not depend on the target. The directory is emptied first so a file from an earlier build
- * cannot be embedded by accident.
+ * the pinned Deno version. Built ONCE per run, for no target in particular: the bundles are JavaScript and
+ * the launcher is sh (see `tarballName` for the byte comparison that settles it). The directory is
+ * emptied first so a file from an earlier build cannot be shipped by accident.
  *
  * THE LAUNCHER AND THE PIN ARE STAGED HERE rather than added to the tarball afterwards, so there is ONE
- * layout: `dist/bundle/` IS what a bundle tarball holds inside its top directory, and `--measure` and
- * tests/bundle_release_test.ts run against the same tree the tarball ships. The compiled artifacts read
- * only their entry and their `--include`d files, so two extra files in the working directory they are
- * compiled from are ignored - which is why this is not a second stage.
+ * layout: `dist/bundle/` IS what the tarball holds inside its top directory, and tests/
+ * bundle_release_test.ts runs against the same tree the tarball ships.
  */
 export async function stageBundles(out: string): Promise<Staged> {
   const t0 = performance.now();
@@ -584,13 +429,11 @@ export async function stageBundles(out: string): Promise<Staged> {
   return { dir, bundles, ms: performance.now() - t0 };
 }
 
-/** What packing one target produced, and both sizes - the bytes that are downloaded and the bytes they hold. */
+/** What packing produced, and both sizes - the bytes that are downloaded and the bytes they hold. */
 type Packed = {
-  /** `loom-bundle-<version>-<target>.tar.gz`: the name in SHA256SUMS and in the bucket. */
+  /** `loom-bundle-<version>.tar.gz`: the name in SHA256SUMS and in the bucket. */
   file: string;
   path: string;
-  /** The target in the name and the top directory. The payload is not platform-specific; the NAME is. */
-  target: string;
   /** The bytes on disk. This is what a digest is over and what a reader downloads. */
   bytes: number;
   /** The sum of the members' sizes: the bundle as it sits on disk, before gzip. */
@@ -637,31 +480,31 @@ async function treeBytes(dir: string): Promise<number> {
 }
 
 /**
- * THE SHIPPED BUNDLE: one .tar.gz per target, holding the whole stage - both bundles, the launcher, the
- * pinned Deno version and every RUNTIME_FILES entry at the path it expects - under ONE top directory.
+ * THE SHIPPED FILE: one .tar.gz, holding the whole stage - both bundles, the launcher, the pinned Deno
+ * version and every RUNTIME_FILES entry at the path it expects - under ONE top directory.
  *
  * WHY A COPY RATHER THAN TARRING THE STAGE ITSELF: tar has no portable way to rename the leading path
  * (`--transform` is GNU tar's, `-s` is bsdtar's, and this runs on both), and a tarball whose members are
  * bare file names spills into whatever directory it is unpacked in. So the stage is copied under the name
- * the tarball unpacks to, tarred from there, and the copy is removed: the stage itself is what the
- * compiled artifacts are compiled from and must not move.
+ * the tarball unpacks to, tarred from there, and the copy is removed: the stage itself is what `--out`'s
+ * bundle/ keeps, and a build must not rearrange it.
  *
  * WHAT IT DOES NOT DO: no `--exclude` list, no filtering. The stage holds exactly the files a bundle
  * needs (that is what `stageBundles` and RUNTIME_FILES are), so the tarball cannot hold a stale extra -
  * and a file the bundles DO need cannot be left out of the tarball by an exclusion nobody updated.
  */
 export async function packBundle(
-  opts: { staged: Staged; out: string; version: string; target: string },
+  opts: { staged: Staged; out: string; version: string },
 ): Promise<Packed> {
   const t0 = performance.now();
-  const top = tarballRoot(opts.version, opts.target);
+  const top = tarballRoot(opts.version);
   const packRoot = join(opts.out, PACK_DIR);
   const dir = join(packRoot, top);
   await Deno.remove(dir, { recursive: true }).catch(() => {});
   await Deno.mkdir(dir, { recursive: true });
   await copy(opts.staged.dir, dir, { overwrite: true });
   const unpacked = await treeBytes(dir);
-  const file = tarballName(opts.version, opts.target);
+  const file = tarballName(opts.version);
   const path = join(opts.out, file);
   await Deno.remove(path).catch(() => {});
   let r: Deno.CommandOutput;
@@ -675,8 +518,8 @@ export async function packBundle(
   } catch (cause) {
     throw new Error(
       "tar could not be run (" + (cause as Error).message +
-        "): a bundle is shipped as ONE .tar.gz per" +
-        " target, and tar is in the box on both platforms this release targets. Install it, or take" +
+        "): a release is shipped as ONE .tar.gz, and tar is in the box on every platform this" +
+        " runs on. Install it, or take" +
         " " + join(opts.out, STAGE_DIR) + " and tar it up yourself.",
     );
   }
@@ -688,46 +531,8 @@ export async function packBundle(
   const bytes = (await Deno.stat(path)).size;
   await Deno.remove(dir, { recursive: true });
   await Deno.remove(packRoot).catch(() => {});
-  return { file, path, target: opts.target, bytes, unpacked, ms: performance.now() - t0 };
+  return { file, path, bytes, unpacked, ms: performance.now() - t0 };
 }
-
-/** One `deno compile`. Loud on failure: the tail of the deno report, then a non-zero exit. */
-async function compile(entry: Entry, target: string, opts: BuildOpts): Promise<Built> {
-  // `input` and every `--include` in `opts.flags` are relative to the working directory, so that is the
-  // stage for a release and the repo root for the sources. Resolved here so a relative `out` still lands
-  // in the checkout rather than inside the stage.
-  const cwd = opts.cwd ?? ROOT;
-  const outDir = resolve(cwd, opts.out);
-  const file = artifactName(entry.name, opts.version, target) + (opts.suffix ?? "");
-  const path = join(outDir, file);
-  await Deno.mkdir(outDir, { recursive: true });
-  const args = ["compile", ...PERMISSIONS, ...opts.flags];
-  if (opts.noCheck) args.push("--no-check");
-  if (target !== hostTarget()) args.push("--target", target);
-  // A bundle is compiled WITHOUT the repo's config: the config's lock and import map are what make
-  // `deno compile` embed the npm snapshot, and a bundle has no specifiers left to resolve with them.
-  if (!opts.input) args.push("-c", "deno.json");
-  args.push("-o", path, opts.input ?? entry.source);
-  const cross = target === hostTarget() ? "" : "cross ";
-  console.log("  " + entry.name + " -> " + file + "  [" + cross + target + "]");
-  const t0 = Date.now();
-  const r = await new Deno.Command(Deno.execPath(), {
-    args,
-    cwd,
-    stdout: "piped",
-    stderr: "piped",
-  }).output();
-  const ms = Date.now() - t0;
-  if (!r.success) {
-    const err = new TextDecoder().decode(r.stderr);
-    console.error("\ndeno compile failed for " + entry.source + ":\n" + err.slice(-4000));
-    Deno.exit(1);
-  }
-  const bytes = (await Deno.stat(path)).size;
-  return { target, entry, path, file, bytes, ms };
-}
-
-// ── verification: RUN the artifact ────────────────────────────────────────────────────────────────────
 
 /** A port nothing is listening on: bound to 0, read, closed. A small race, and better than a fixed one. */
 function freePort(): number {
@@ -741,36 +546,15 @@ async function run(
   bin: string,
   args: string[],
   cwd = ROOT,
-  // MERGED over this process's environment, not a replacement: the one caller that passes anything
-  // passes a PATH with no `deno` in it (`verifyReplCheck`), and HOME, TMPDIR and the rest must stay
-  // exactly as a person's shell would give them.
+  // MERGED over this process's environment, not a replacement: callers pass a PATH (one with no `deno`
+  // in it, for the refusal check), and HOME, TMPDIR and the rest must stay exactly as a person's shell
+  // would give them.
   env?: Record<string, string>,
 ): Promise<{ code: number; out: string; err: string }> {
   const r = await new Deno.Command(bin, { args, cwd, env, stdout: "piped", stderr: "piped" })
     .output();
   const dec = new TextDecoder();
   return { code: r.code, out: dec.decode(r.stdout).trim(), err: dec.decode(r.stderr).trim() };
-}
-
-/**
- * THE VERSION AN ARTIFACT CLAIMS, which must be the version it is NAMED for.
- *
- * This is what the naming scheme rests on: an artifact called 0.1.0 that answers 0.2.0 is a release nobody
- * can describe. EVERY artifact answers `--version` now: `loom-doctor` was the one that had none (it
- * answered a question about the machine, not about a build) and it is `loom --doctor` since 2026-10-05.
- */
-async function verifyVersion(b: Built, version: string): Promise<string> {
-  const args = ["--version"];
-  const r = await run(b.path, args);
-  if (r.code !== 0) {
-    throw new Error(b.file + " " + args.join(" ") + " exited " + r.code + "\n" + (r.err || r.out));
-  }
-  if (r.out !== version) {
-    throw new Error(
-      b.file + " " + args.join(" ") + " printed " + JSON.stringify(r.out) + ", not " + version,
-    );
-  }
-  return "--version: " + r.out;
 }
 
 /** How many entries the SYSTEM library has ON DISK, by the rule the listing itself uses: a folder holding
@@ -793,9 +577,8 @@ async function systemEntriesOnDisk(): Promise<number> {
 }
 
 /**
- * THE SYSTEM LIBRARY INSIDE THE ARTIFACT, counted against the checkout - asked of a compiled binary AND
- * of the launcher in the tarball, because both read a library BESIDE themselves and both can be built
- * without one.
+ * THE SYSTEM LIBRARY INSIDE THE RELEASE, counted against the checkout - asked of the launcher in the
+ * tarball, because a bundle reads a library BESIDE itself and can be built without one.
  *
  * THE FACTS COME OUT OF THE FILE THE DOCTOR WRITES, not out of its stdout (2026-10-05): every run of
  * `loom --doctor` leaves `<workdir>/.loom/doctor/report.json` - the roots, and the entries in each - and
@@ -806,8 +589,8 @@ async function systemEntriesOnDisk(): Promise<number> {
  * derived system root is LISTED whether or not it exists (it is built from the module URL), so without
  * that a binary with NO library at all would pass.
  *
- * MEASURED 2026-09-30, which is why it is written this way: with the include, 12 entries against the
- * checkout 12; compiled without it, 0 (14 both ways on 2026-10-05, the day of the merge).
+ * MEASURED 2026-09-30, which is why it is written this way: staged with the library, 12 entries against
+ * the checkout 12; staged without it, 0 (14 both ways on 2026-10-05, the day of the merge).
  */
 async function verifyLibrary(
   bin: string,
@@ -837,8 +620,8 @@ async function verifyLibrary(
       throw new Error(
         label + " carries " + n + " system library entries, and the checkout has " + want +
           " (system root " + (system ? system.dir : "(none listed)") +
-          "). Everything it reads at run time has to sit beside it - in the compiled artifact by" +
-          " --include, in a bundle by being tarred in (RUNTIME_FILES, packBundle).",
+          "). Everything it reads at run time has to sit beside it, which is what RUNTIME_FILES and" +
+          " packBundle are: a file missing from the list is missing from the tarball.",
       );
     }
     if (!system.dir) {
@@ -874,12 +657,8 @@ async function verifyLibrary(
  * arguments a child is run with, and each must reach the refusal it prints when it has no bridge
  * (`LOOM_BRIDGE_URL`). That sentence is only reachable once the WHOLE module graph has resolved, so a file
  * missing from the build fails here - and it fails for a file nobody thought to list, which is the half a
- * list cannot do. `root` is the path the harness hands the agent (the doctor's own answer for a binary, the
- * unpacked tree for a bundle), so the layout verified is the layout a user gets.
- *
- * A separate, smaller question is asked of a compiled artifact by `loom/system_library.ts`: a binary's
- * files are inside its own embedded filesystem, so it writes the tree out and the path the agent is handed
- * is that copy. This check reads the path the binary itself names, which is how the two meet.
+ * list cannot do. `root` is the path the harness hands the agent (the doctor's own answer, from the
+ * unpacked tree), so the layout verified is the layout a user gets.
  */
 async function verifySystemPrograms(root: string, label: string): Promise<string> {
   const programs = await mcpPrograms(root);
@@ -913,8 +692,8 @@ async function verifySystemPrograms(root: string, label: string): Promise<string
         throw new Error(
           label + " cannot start " + program + " from " + root + ": " + missing[0] +
             "\n  A module a shipped program imports is not in the build. It is either missing from " +
-            "RUNTIME_FILES (so no door carries it) or outside the tree a compiled artifact writes out " +
-            "(loom/system_library.ts).\n  " + said.trim().split("\n")[0].slice(0, 300),
+            "RUNTIME_FILES, so the tarball does not carry it.\n  " +
+            said.trim().split("\n")[0].slice(0, 300),
         );
       }
       if (!said.includes("LOOM_BRIDGE_URL")) {
@@ -958,10 +737,14 @@ async function mcpPrograms(root: string): Promise<string[]> {
  * The scope is a TEMP DIRECTORY, never the checkout: loomd writes <scope>/.loom/loomd/workspaces.json and
  * leaves a run dir under TMPDIR, and a packaging task must not write into the repo it was run in.
  */
-async function verifyLoomdBoot(b: Built): Promise<string> {
+async function verifyLoomdBoot(
+  bin: string,
+  label: string,
+  env?: Record<string, string>,
+): Promise<string> {
   const port = freePort();
   const scope = await Deno.makeTempDir({ prefix: "loom-package-scope-" });
-  const child = new Deno.Command(b.path, {
+  const child = new Deno.Command(bin, {
     args: [
       "--port",
       String(port),
@@ -969,6 +752,7 @@ async function verifyLoomdBoot(b: Built): Promise<string> {
     // THE SCOPE IS THE CWD, and the model comes out of this HOME's config file: a loomd flag list holds
     // neither. The temp dir is also what keeps the run out of the repo it was started in.
     cwd: scope,
+    env,
     stdout: "piped",
     stderr: "piped",
   }).spawn();
@@ -989,11 +773,11 @@ async function verifyLoomdBoot(b: Built): Promise<string> {
       }
     }
     if (status === 0) {
-      throw new Error(b.file + " never answered " + url + " within 30s (" + lastError + ")");
+      throw new Error(label + " never answered " + url + " within 30s (" + lastError + ")");
     }
     if (status !== 401) {
       throw new Error(
-        b.file + " answered " + url + " with " + status +
+        label + " answered " + url + " with " + status +
           ", not the 401 it owes an unauthenticated request",
       );
     }
@@ -1007,203 +791,44 @@ async function verifyLoomdBoot(b: Built): Promise<string> {
   }
 }
 
-/**
- * THE REPL, RUN FROM THE ARTIFACT - END TO END, through the agent's own tool path.
- *
- * loom runs its repl as a CHILD PROCESS with permissions of its own (`--allow-read=<workdir>`, ...) and
- * spawns it with the interpreter `repl/deno_cli.ts` decides on. In a compiled artifact that is the Deno CLI
- * on PATH, because `Deno.execPath()` is the ARTIFACT - which for the 2026-09-30 release answered
- * `run --quiet ... js_repl.ts` with `[loom] unknown option --quiet` AND EXITED 0. The turn ended, no file
- * was written, and the model was handed an empty tool result: a shipped loom that looks alive and is
- * useless. This check is that turn, run for real, and it now FAILS the build rather than reporting a
- * limitation. Measured 2026-09-30, both ways, before the fix.
- *
- * It is also the only check that exercises the AGENT half of a compiled artifact: a provider is wired, a
- * session is opened, the model's tool call reaches `repl_run`, and the repl's own report comes back. The
- * scripted provider is fixed turns, no network and no model.
- */
-async function verifyRepl(b: Built): Promise<string> {
-  const dir = await Deno.makeTempDir({ prefix: "loom-package-repl-" });
-  try {
-    const script = join(dir, "script.json");
-    await Deno.writeTextFile(
-      script,
-      JSON.stringify([
-        {
-          tool: "repl_run",
-          args: { code: "await Deno.writeTextFile('repl-ran.txt', 'yes'); return 42" },
-        },
-        { final: "the repl was asked" },
-      ]),
-    );
-    const r = await run(b.path, ["--provider", "scripted:" + script, "compute it"], dir);
-    const ran = await Deno.stat(join(dir, "repl-ran.txt")).then(() => true).catch(() => false);
-    if (ran) return "REPL (agent turn): ran - repl-ran.txt was written by the child process";
-    // The child stderr, when the run got far enough to leave one: it names the reason exactly.
-    const children = async (p: string): Promise<string[]> => {
-      const names: string[] = [];
-      try {
-        for await (const e of Deno.readDir(p)) names.push(e.name);
-      } catch { /* no session or run dir: the run died before it left one */ }
-      return names;
-    };
-    let why = "";
-    for (const sessionName of await children(join(dir, ".loom", "sessions"))) {
-      const session = join(dir, ".loom", "sessions", sessionName);
-      for (const runName of await children(session)) {
-        const stderr = join(session, runName, "root", "repl", "default", "stderr");
-        const first = (await Deno.readTextFile(stderr).catch(() => "")).trim().split("\n")[0];
-        if (first) why = first;
-      }
-    }
-    throw new Error(
-      b.file + ": a whole agent turn ran and the REPL DID NOT (the turn exited " + r.code +
-        " having done nothing). repl child stderr: " +
-        (why || r.err.split("\n")[0] || "(nothing)") +
-        "\n  A compiled loom runs its repl as a `deno run` child, so it needs the Deno CLI on PATH," +
-        " and the child's bundle has to be copied out of the binary first (RUNTIME_FILES," +
-        " repl/child_snapshot.ts). See `--doctor` below, which fails on the same two things.",
-    );
-  } finally {
-    await Deno.remove(dir, { recursive: true }).catch(() => {});
-  }
-}
-
-/**
- * `loom --doctor` ON THE ARTIFACT - twice, and the second run is the loud half.
- *
- * RUN 1, with the machine's own PATH: the report, whose exit code is the RUNTIME row's alone. That row is
- * one exec through the same `Repl` the agent drives, which writes `.loom/doctor/repl-ran.txt`, reads it
- * back and returns the value. THE FILE IS CHECKED HERE AND NOT REPORTED BY THE CHILD, which is why the
- * evidence path is stable and inside the workdir: the exec runs with the CHILD's grants, so a child
- * reading its own write proves the child could write, and this - stat'ing it from outside - proves it
- * landed where the gate looks. An artifact must not be allowed to grade itself.
- *
- * RUN 2, with a PATH that holds nothing at all: no `deno`, so the repl cannot start. This is the run that
- * would have caught the shipped bug on its own - the requirement must be named on the artifact's own
- * stderr and the exit code must be nonzero. A check that only proved the good case would leave the silent
- * failure exactly where it was.
- *
- * WHY THIS SHAPE, chosen over the agent turn above and over a bigger `deno eval` of the internals: it is
- * ONE process, no provider, no session, no model and no network, so it is fast enough to run on every
- * artifact of every target, and it fails with a sentence rather than a transcript. The agent turn is kept
- * as well because it proves the OTHER half - that a compiled artifact can open a session and dispatch a
- * tool call at all - and the two take a few seconds together.
- */
-async function verifyReplCheck(b: Built): Promise<string[]> {
-  const dir = await Deno.makeTempDir({ prefix: "loom-package-runtimecheck-" });
-  try {
-    const ok = await run(b.path, ["--doctor"], dir);
-    const file = join(dir, ".loom", "doctor", "repl-ran.txt");
-    const wrote = await Deno.stat(file).then((s) => s.isFile).catch(() => false);
-    if (ok.code !== 0) {
-      throw new Error(
-        b.file + " --doctor exited " + ok.code + ":\n  " +
-          (ok.err || ok.out).trim().split("\n").join("\n  "),
-      );
-    }
-    if (!ok.out.includes("RUNTIME") || !ok.out.includes("YES")) {
-      throw new Error(
-        b.file + " --doctor exited 0 without a passing RUNTIME row: " +
-          JSON.stringify(ok.out.slice(0, 400)),
-      );
-    }
-    if (!wrote) {
-      throw new Error(
-        b.file + " --doctor exited 0 and " + file +
-          " is not there: the check passed without the evidence its own exec was told to write.",
-      );
-    }
-    await Deno.remove(file);
-    // RUN 2: the same command, on a PATH that holds nothing. Nothing here needs another tool, so an
-    // empty directory is a complete stand-in for a machine without a Deno install.
-    const bare = await Deno.makeTempDir({ prefix: "loom-package-nodeno-" });
-    try {
-      const no = await run(b.path, ["--doctor"], dir, { PATH: bare });
-      const said = no.out + "\n" + no.err;
-      const rewrote = await Deno.stat(file).then(() => true).catch(() => false);
-      if (no.code === 0) {
-        throw new Error(
-          b.file +
-            " --doctor exited 0 with NO deno on PATH. A release artifact that reports a" +
-            " working repl it does not have is the failure this whole check exists for. Output: " +
-            JSON.stringify(said.trim()),
-        );
-      }
-      if (!said.includes("Deno CLI on PATH")) {
-        throw new Error(
-          b.file + " --doctor failed without naming the requirement (exit " + no.code +
-            "):\n  " + said.trim().split("\n").join("\n  "),
-        );
-      }
-      if (rewrote) {
-        throw new Error(
-          b.file + " --doctor with no deno on PATH WROTE " + file +
-            ": it did something after all.",
-        );
-      }
-      return [
-        "--doctor: the RUNTIME row passed and wrote .loom/doctor/repl-ran.txt (exit 0)",
-        "--doctor with no deno on PATH: exit " + no.code + ", " +
-        JSON.stringify(said.trim().split("\n")[0]),
-      ];
-    } finally {
-      await Deno.remove(bare, { recursive: true }).catch(() => {});
-    }
-  } finally {
-    await Deno.remove(dir, { recursive: true }).catch(() => {});
-  }
-}
-// ── the plan, printed ────────────────────────────────────────────────────────────────────────────────
-
 const USAGE = [
-  "usage: deno task package [options] [target...]",
+  "usage: deno task package [options]",
   "",
-  "  --out DIR          where the artifacts go (default: dist)",
-  "  --target T         a deno compile target, repeatable. Default: the HOST only, and the",
-  "                     word host means the triple of this machine.",
+  "  --out DIR          where the artifact goes (default: dist)",
   "  --version V        build as version V instead of the one deno.json declares",
-  "  --list             print what would be built, the release flags and the REJECTED knobs; build nothing",
-  "  --measure          compile the variants for --measure-entry; print size and start time for each",
-  "  --measure-entry E  which entry point --measure compiles (default: loom)",
-  "  --no-verify        skip running the artifacts. A build nobody ran is not a release, so this is",
-  "                     the unusual case; a cross-target build is skipped automatically (it cannot run here)",
+  "  --list             print what would be built and the pin; build nothing",
+  "  --no-verify        skip running the artifact. A build nobody ran is not a release, so this is",
+  "                     the unusual case.",
   "  -h, --help         this",
   "",
-  "Every run also writes one " + tarballName("<version>", "<target>") +
-  " per target: the same bundles,",
-  "the launcher and the pinned Deno version, in ONE file, for a user who already has Deno. The pin is",
-  DENO_PIN_FILE + " at the repo root, and this task refuses to BUILD with a runtime that is not it",
-  "(" + ANY_DENO_ENV + "=1 builds anyway, and says so).",
-  "",
-  "The version is deno.json version. Cross-targeting downloads a RUNTIME for that target into $DENO_DIR",
-  "on first use, which is why it is never implied: name the target and you have opted in.",
-  "",
-  "Release targets: " + RELEASE_TARGETS.join(" "),
+  "Every run writes ONE " + tarballName("<version>") + ": both programs as JavaScript bundles,",
+  "the launcher, every file they read at run time and the pinned Deno version, in one file - and one",
+  "file for every platform, because its payload is JavaScript and one sh script. Which Deno runs it is",
+  "install.sh's business, from " + DENO_PIN_FILE +
+  " at the repo root, and this task refuses to BUILD with a",
+  "runtime that is not it (" + ANY_DENO_ENV + "=1 builds anyway, and says so).",
 ].join("\n");
 
 // ── main ─────────────────────────────────────────────────────────────────────────────────────────────
 
 type Options = {
   out: string;
-  targets: string[];
   version?: string;
   list: boolean;
-  measure: boolean;
-  measureEntry: string;
   verify: boolean;
 };
 
 /**
- * THE SHIPPED BUNDLE, UNPACKED AND RUN - the acceptance this whole path exists for, done by the build.
+ * THE SHIPPED FILE, UNPACKED AND RUN - the acceptance this whole path exists for, done by the build.
  *
  * WHAT IT PROVES, and each one is a thing that would otherwise be found by a USER: the tarball unpacks;
  * both launchers are executable; the DENO_VERSION inside it is the tree's pin; the launcher runs the
  * bundle on the Deno it finds on PATH; `--version` is the version the file is NAMED for; `loom --doctor`
  * passes its RUNTIME row and writes the repl's evidence file (a real repl exec, one process, no model);
- * the system library the bundle sees is the checkout's own count; and with NO deno on PATH the launcher
- * refuses, ON STDERR, naming the version the bundle is pinned to - which is the one sentence a user with
- * no runtime must be handed.
+ * the system library the bundle sees is the checkout's own count; every shipped `*_mcp.ts` program
+ * starts; `loomd` boots and answers 401 on `/`; and with NO deno on PATH the launcher refuses, ON
+ * STDERR, naming the version the bundle is pinned to - which is the one sentence a user with no runtime
+ * must be handed.
  *
  * IT RUNS THE LAUNCHER, NOT `deno run <bundle>.js`, and that is the point: the launcher is the thing that
  * resolves the program from its own name and the bundle root from its own path, and it is the thing that
@@ -1222,7 +847,7 @@ async function verifyTarball(p: Packed, version: string, pin: string): Promise<s
     if (unpack.code !== 0) {
       throw new Error(p.file + " did not unpack: " + (unpack.err || unpack.out));
     }
-    const root = join(dir, tarballRoot(version, p.target));
+    const root = join(dir, tarballRoot(version));
     for (const name of LAUNCHER_NAMES) {
       const bin = join(root, BIN_DIR, name);
       const stat = await Deno.stat(bin).catch(() => null);
@@ -1233,24 +858,19 @@ async function verifyTarball(p: Packed, version: string, pin: string): Promise<s
         );
       }
       if ((stat.mode ?? 0) & 0o111) continue;
-      throw new Error(
-        bin + " is not executable in " + p.file + ": the launcher is the only way in.",
-      );
+      throw new Error(bin + " is not executable: a launcher that does not run is not a launcher.");
     }
-    const shippedPin = await Deno.readTextFile(join(root, DENO_PIN_FILE)).catch(() => "");
-    if (parseDenoPin(shippedPin, p.file + " -> " + DENO_PIN_FILE) !== pin) {
-      throw new Error(
-        p.file + " carries " + DENO_PIN_FILE + " " + JSON.stringify(shippedPin.trim()) +
-          " and this tree is pinned to " + pin +
-          ": the number a bundle refuses on is not the number" +
-          " this release was built with.",
-      );
-    }
-
-    const bin = join(root, BIN_DIR, "loom");
     const notes: string[] = [];
 
-    // 1. the version, through the launcher, on the pinned runtime.
+    // 1. the pin the tarball carries, and the version it answers with.
+    const shipped = (await Deno.readTextFile(join(root, DENO_PIN_FILE))).trim();
+    if (shipped !== pin) {
+      throw new Error(
+        p.file + " carries Deno " + JSON.stringify(shipped) + " and the tree is pinned to " + pin,
+      );
+    }
+    notes.push("carries " + DENO_PIN_FILE + ": " + shipped);
+    const bin = join(root, BIN_DIR, LAUNCHER_NAMES[0]);
     const v = await run(bin, ["--version"], work, { PATH: path });
     if (v.code !== 0 || v.out !== version) {
       throw new Error(
@@ -1286,7 +906,12 @@ async function verifyTarball(p: Packed, version: string, pin: string): Promise<s
       "--doctor: RUNTIME row passed and wrote .loom/doctor/repl-ran.txt (a real repl exec)",
     );
 
-    // 3. the refusal a user with no runtime must read: no deno on PATH, and the launcher says so.
+    // 3. the daemon: booted from the release's own launcher and asked for `/`, which must be a 401.
+    // This was asked of a compiled artifact until 2026-10-22; it is asked here now because a booted
+    // loomd is the one thing a `--version` check cannot notice, and the bundle is the only door left.
+    notes.push(await verifyLoomdBoot(join(root, BIN_DIR, "loomd"), p.file, { PATH: path }));
+
+    // 4. the refusal a user with no runtime must read: no deno on PATH, and the launcher says so.
     const no = await run(bin, ["--version"], work, { PATH: await pathWithoutDeno() });
     const said = (no.err || no.out).trim();
     if (no.code === 0) {
@@ -1315,10 +940,7 @@ async function verifyTarball(p: Packed, version: string, pin: string): Promise<s
 function parseArgv(argv: string[]): Options {
   const opts: Options = {
     out: "dist",
-    targets: [],
     list: false,
-    measure: false,
-    measureEntry: "loom",
     verify: true,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -1329,23 +951,19 @@ function parseArgv(argv: string[]): Options {
       return v;
     };
     if (arg === "--out") opts.out = value();
-    else if (arg === "--target") opts.targets.push(value());
     else if (arg === "--version") opts.version = value();
     else if (arg === "--list") opts.list = true;
-    else if (arg === "--measure") opts.measure = true;
-    else if (arg === "--measure-entry") opts.measureEntry = value();
     else if (arg === "--no-verify") opts.verify = false;
     else if (arg === "-h" || arg === "--help") {
       console.log(USAGE);
       Deno.exit(0);
-    } else if (arg.startsWith("-")) {
-      console.error("package: unknown option " + arg + "\n\n" + USAGE);
+    } else {
+      console.error("package: unexpected argument " + arg + "\n\n" + USAGE);
       Deno.exit(2);
-    } else opts.targets.push(arg);
+    }
   }
   return opts;
 }
-
 /** The install task and this file must name the same programs. Refused, not warned about. */
 function checkEntryPoints(installed: Entry[]): void {
   const key = (e: Entry) => e.name + " " + e.source;
@@ -1364,71 +982,6 @@ function checkEntryPoints(installed: Entry[]): void {
   }
 }
 
-/**
- * THE VARIANT TABLE. Every knob compiled, sized and STARTED, because a smaller binary that takes four
- * times as long to answer is not a smaller binary - it is a different trade, and the table is where you
- * see which one you are making. Three runs, the fastest kept: a first run pays for the page cache.
- */
-async function measure(opts: Options, version: string): Promise<void> {
-  const entry = ENTRIES.find((e) => e.name === opts.measureEntry);
-  if (!entry) {
-    console.error("package: no entry point called " + opts.measureEntry);
-    Deno.exit(2);
-  }
-  console.log(
-    "measuring " + entry.source + " on " + hostTarget() + ", deno " + Deno.version.deno +
-      ". The sources row type-checks (deno default), the bundle rows do not (nothing to check).",
-  );
-  const rows: { name: string; bytes: number; ms: number; startMs: number; note: string }[] = [];
-  const out = resolve(ROOT, opts.out);
-  const staged = await stageBundles(out);
-  for (const variant of VARIANTS) {
-    const built = await compile(entry, hostTarget(), {
-      out: join(out, "measure"),
-      version,
-      flags: [...(variant.bundled ? RELEASE_FLAGS : []), ...variant.flags],
-      // A name of its own, so a variant can never be mistaken for the release artifact.
-      suffix: "-" + variant.name.replace(/[^A-Za-z0-9.+-]/g, ""),
-      ...(variant.bundled ? { cwd: staged.dir, input: entry.name + ".js", noCheck: true } : {}),
-    });
-    const startArgs = ["--version"];
-    let startMs = Number.POSITIVE_INFINITY;
-    for (let i = 0; i < 3; i++) {
-      const t0 = performance.now();
-      await run(built.path, startArgs);
-      startMs = Math.min(startMs, performance.now() - t0);
-    }
-    rows.push({
-      name: variant.name,
-      bytes: built.bytes,
-      ms: built.ms,
-      startMs,
-      note: variant.note,
-    });
-    // Each artifact is 80-140 MiB and only its size and start were wanted.
-    await Deno.remove(built.path);
-  }
-  const base = rows[0];
-  console.log("");
-  console.log(
-    "  " + "variant".padEnd(44) + "MiB".padStart(7) + "bytes".padStart(12) +
-      "vs base".padStart(10) +
-      "build s".padStart(9) + "start ms".padStart(10) + "  note",
-  );
-  for (const r of rows) {
-    const delta = (((r.bytes - base.bytes) / base.bytes) * 100).toFixed(1) + "%";
-    console.log(
-      "  " + r.name.padEnd(44) + mib(r.bytes).padStart(7) + String(r.bytes).padStart(12) +
-        delta.padStart(10) + (r.ms / 1000).toFixed(1).padStart(9) +
-        r.startMs.toFixed(0).padStart(10) +
-        "  " + r.note,
-    );
-  }
-  console.log(
-    "\nstart ms is the FASTEST of three runs of that artifact on this machine, and build s is one compile.",
-  );
-}
-
 async function main(): Promise<number> {
   const opts = parseArgv(Deno.args);
   const config = JSON.parse(await Deno.readTextFile(join(ROOT, "deno.json"))) as {
@@ -1442,15 +995,15 @@ async function main(): Promise<number> {
   const version = opts.version ?? versionFrom(config);
   checkEntryPoints(installedEntryPoints(config.tasks?.install ?? ""));
 
-  // THE PIN, BEFORE ANY WORK IS DONE. A compiled binary embeds the runtime that built it and a bundle is
-  // refused by its launcher on anything but the pin, so a build on a different Deno is a release that is
-  // not the release - refused, rather than discovered by a user.
-  // The --list and --measure paths are exempt because they ship nothing: one is a printout, the other is a
-  // measurement OF the runtime you are on. The escape hatch exists because a throwaway build for a test
-  // is a real thing to want; it says so in the log, and the tarball is then NOT run (nothing here can).
+  // THE PIN, BEFORE ANY WORK IS DONE. A bundle's launcher refuses a Deno outside the range it was built
+  // for, and install.sh downloads exactly this version, so a build on a different Deno is a release that
+  // is not the release - refused here, rather than discovered by a user.
+  // `--list` is exempt because it ships nothing. The escape hatch exists because a throwaway build for a
+  // test is a real thing to want; it says so in the log, and the tarball is then NOT run (nothing here
+  // can).
   const pin = denoPin();
   const anyDeno = Deno.env.get(ANY_DENO_ENV) === "1";
-  if (!opts.list && !opts.measure) {
+  if (!opts.list) {
     const refusal = denoVersionRefusal(Deno.version.deno, pin);
     if (refusal !== null) {
       if (!anyDeno) {
@@ -1462,76 +1015,40 @@ async function main(): Promise<number> {
     }
   }
 
-  const targets = opts.targets.length
-    ? opts.targets.map((t) => (t === "host" ? hostTarget() : t))
-    : [hostTarget()];
-  for (const t of targets) {
-    if (!TARGETS.includes(t)) {
-      console.error(
-        "package: " + t + " is not a target deno compile accepts.\n  " + TARGETS.join("\n  "),
-      );
-      return 2;
-    }
-  }
-
   if (opts.list) {
     console.log("package: version " + version + " (deno.json), deno " + Deno.version.deno);
     console.log("  out:      " + opts.out);
-    console.log("  targets:  " + targets.join(" "));
-    console.log("  perms:    " + PERMISSIONS.join(" "));
-    console.log("  flags:    " + RELEASE_FLAGS.join(" "));
     console.log(
       "  pin:      " + pin + " (" + DENO_PIN_FILE + ", the runtime this is built and run with)",
     );
-    console.log(
-      "  stage:    " + join(opts.out, STAGE_DIR) + "  (bundled, then compiled and tarred from)",
-    );
+    console.log("  stage:    " + join(opts.out, STAGE_DIR) + "  (bundled, then tarred)");
     console.log(
       "  bundle:   deno bundle " + BUNDLE_FLAGS.join(" ") + " (+ " + DEVTOOLS_EXTERNAL.join(" ") +
         ")",
     );
     for (const e of ENTRIES) {
-      console.log("  artifact: " + artifactName(e.name, version, targets[0]) + "  <- " + e.source);
+      console.log("  program:  " + e.name + ".js  <- " + e.source);
     }
-    for (const t of targets) {
-      console.log(
-        "  bundle:   " + tarballName(version, t) + "  <- " + STAGE_DIR + "/ (both bundles, the" +
-          " launchers, " + DENO_PIN_FILE + " and " + RUNTIME_FILES.length + " runtime path(s))",
-      );
-    }
+    console.log("  child:    " + CHILD_BUNDLE + "  <- loom/repl/js_repl.ts");
+    console.log(
+      "  file:     " + tarballName(version) + "  <- " + STAGE_DIR + "/ (" + ENTRIES.length +
+        " bundles, the launchers, " + DENO_PIN_FILE + " and " + RUNTIME_FILES.length +
+        " runtime path(s))",
+    );
     console.log(
       "  verify:   " +
         (opts.verify
-          ? "run every host artifact (--version, loomd booted and asked for /, the system library" +
-            " read), and the bundle tarball unpacked and run through its own launcher"
+          ? "the tarball unpacked and run through its own launcher (--version, the library, every" +
+            " shipped program, --doctor, a loomd boot, and the refusal with no deno on PATH)"
           : "SKIPPED (--no-verify)"),
     );
-    console.log("\nREJECTED, and why each one is not here:");
-    for (const r of REJECTED) console.log("  " + r.flag + "\n    " + r.why);
-    return 0;
-  }
-
-  if (opts.measure) {
-    await measure(opts, version);
     return 0;
   }
 
   const out = resolve(ROOT, opts.out);
-  console.log(
-    "packaging loom " + version + " for " + targets.join(", ") + " into " + opts.out + "\n",
-  );
-  const crossing = targets.filter((t) => t !== hostTarget());
-  if (crossing.length) {
-    console.log(
-      "  CROSS-COMPILING to " + crossing.join(", ") +
-        ": deno compile downloads and caches a RUNTIME for a",
-      "  target that is not this machine on first use (tens of MB under $DENO_DIR), and the result cannot be",
-      "  RUN here, so it is built and hashed but NOT verified. Naming the target is the opt-in; a bare",
-      "  deno task package never does this.\n",
-    );
-  }
+  console.log("packaging loom " + version + " into " + opts.out + "\n");
 
-  // THE STAGE, BUNDLED BEFORE ANYTHING IS COMPILED (see `stageBundles`), and compiled FROM.
+  // THE STAGE (see `stageBundles`): the bundles, everything they read, the launchers and the pin.
   const staged = await stageBundles(out);
   for (const [file, bytes] of Object.entries(staged.bundles)) {
     console.log("  bundle:   " + file.padEnd(24) + mib(bytes).padStart(6) + " MiB");
@@ -1541,137 +1058,47 @@ async function main(): Promise<number> {
       " runtime path(s) beside the bundles, " + staged.ms.toFixed(0) + " ms",
   );
 
-  const built: Built[] = [];
-  for (const target of targets) {
-    for (const entry of ENTRIES) {
-      built.push(
-        await compile(entry, target, {
-          out,
-          version,
-          flags: RELEASE_FLAGS,
-          cwd: staged.dir,
-          input: entry.name + ".js",
-          noCheck: true,
-        }),
-      );
-    }
-  }
+  // THE SHIPPED FILE, and the only one: the whole stage inside its own top directory.
+  const p = await packBundle({ staged, out, version });
+  console.log(
+    "  tarball:  " + p.file + "  " + mib(p.bytes).padStart(6) + " MiB  " + p.bytes +
+      " bytes  <- " + mib(p.unpacked).padStart(6) + " MiB / " + p.unpacked + " bytes unpacked (" +
+      (p.unpacked / p.bytes).toFixed(1) + "x), " + (p.ms / 1000).toFixed(1) + " s",
+  );
 
-  // THE SHIPPED BUNDLES, one .tar.gz per target, all of them from the ONE stage: the compiled artifacts,
-  // the tarballs and dist/bundle hold the same bundles, so a file missing from RUNTIME_FILES is missing
-  // from every door at once and cannot be fixed in one and forgotten in another.
-  const packed: Packed[] = [];
-  for (const target of targets) {
-    packed.push(await packBundle({ staged, out, version, target }));
-  }
-  for (const p of packed) {
-    console.log(
-      "  tarball:  " + p.file + "  " + mib(p.bytes).padStart(6) + " MiB  " + p.bytes +
-        " bytes  <- " + mib(p.unpacked).padStart(6) + " MiB / " + p.unpacked + " bytes unpacked (" +
-        (p.unpacked / p.bytes).toFixed(1) + "x), " + (p.ms / 1000).toFixed(1) + " s",
-    );
-  }
-
-  // SHA256SUMS over everything built in this run - the compiled artifacts AND the bundle tarballs.
-  // install.sh picks one of the two doors by flavor and verifies what it downloaded against its OWN line
-  // here, and the tarball is the file that carries every byte a bundle user gets. Written BEFORE
+  // SHA256SUMS over the bytes a reader DOWNLOADS - the tarball alone, which is the whole release now.
+  // install.sh looks up its own line here and verifies before it writes anything. Written BEFORE
   // verification, so the checksum exists even when a verification fails, which is exactly when it is
   // wanted.
-  const products = [
-    ...built.map((b) => ({ file: b.file, path: b.path, bytes: b.bytes, kind: "artifact" })),
-    ...packed.map((p) => ({ file: p.file, path: p.path, bytes: p.bytes, kind: "tarball" })),
-  ];
-  products.sort((a, c) => a.file.localeCompare(c.file));
-  const lines: string[] = [];
-  const digests = new Map<string, string>();
-  for (const p of products) {
-    const hex = await sha256Hex(await Deno.readFile(p.path));
-    digests.set(p.file, hex);
-    lines.push(sha256Line(hex, p.file));
-  }
+  const hex = await sha256Hex(await Deno.readFile(p.path));
   const sums = join(out, "SHA256SUMS");
-  await Deno.writeTextFile(sums, lines.join("\n") + "\n");
+  await Deno.writeTextFile(sums, sha256Line(hex, p.file) + "\n");
 
-  // The size table, which is the other half of what we shipped: bytes, MiB, and the digest it will be
-  // checked against by whoever downloads it.
   console.log("");
+  console.log("  " + "file".padEnd(48) + "MiB".padStart(7) + "bytes".padStart(12) + "  sha256");
   console.log(
-    "  " + "artifact".padEnd(48) + "MiB".padStart(7) + "bytes".padStart(12) + "  sha256",
+    "  " + p.file.padEnd(48) + mib(p.bytes).padStart(7) + String(p.bytes).padStart(12) + "  " +
+      hex.slice(0, 16) + "  (tar.gz, the bytes downloaded)",
   );
-  for (const p of products) {
-    console.log(
-      "  " + p.file.padEnd(48) + mib(p.bytes).padStart(7) + String(p.bytes).padStart(12) + "  " +
-        (digests.get(p.file) ?? "").slice(0, 16) +
-        (p.kind === "tarball" ? "  (tar.gz, the bytes downloaded)" : ""),
-    );
-  }
-  console.log("  " + sums.replace(ROOT + "/", "") + ", " + lines.length + " line(s)");
+  console.log("  " + sums.replace(ROOT + "/", "") + ", 1 line");
 
   if (!opts.verify) {
     console.log("\nverified: NO (--no-verify). An artifact nobody ran is not a release.");
     return 0;
   }
+  if (anyDeno) {
+    console.log(
+      "\nverified: NO - this machine's Deno is " + Deno.version.deno +
+        ", the launcher refuses a Deno outside the range this release was built for (" + pin +
+        "), and " + ANY_DENO_ENV + "=1 said to build anyway. The tarball is built and hashed, and" +
+        " nobody has run it.",
+    );
+    return 0;
+  }
   console.log("\nverifying by RUNNING what was built:");
-  let ran = 0;
   try {
-    for (const b of built) {
-      if (b.target !== hostTarget()) {
-        console.log(
-          "  " + b.file + "  SKIPPED: a " + b.target + " binary cannot run on " + hostTarget() +
-            ".",
-        );
-        continue;
-      }
-      ran++;
-      const notes = [await verifyVersion(b, version)];
-      if (b.entry.name === "loomd") notes.push(await verifyLoomdBoot(b));
-      // ONLY `loom` CAN BE ASKED WHAT LIBRARY IT CARRIES, and every artifact carries the same include.
-      // The question was `loom-doctor --library --json` while the doctor was an artifact of its own; the
-      // same facts are the report.json `loom --doctor` writes now (2026-10-05).
-      if (b.entry.name === "loom") {
-        const lib = await verifyLibrary(b.path, b.file);
-        notes.push(lib.note);
-        // THE PROGRAMS, from the path this artifact itself hands an agent - which for a compiled loom is
-        // the tree it wrote out, and not the embed it was built from.
-        notes.push(await verifySystemPrograms(lib.root, b.file));
-      }
-      // The REPL, twice over, and only on `loom`: all three share the spawn path, so a third run of
-      // the same thing on another artifact would prove nothing. BOTH now FAIL the build rather than
-      // being reported as a limitation - a compiled loom whose repl does not run is not a release, and
-      // saying so while exiting 0 is how the 2026-09-30 artifact shipped.
-      if (b.entry.name === "loom") {
-        notes.push(await verifyRepl(b));
-        notes.push(...await verifyReplCheck(b));
-      }
-      for (const note of notes) console.log("  " + b.file + "  " + note);
-    }
-    // THE BUNDLE TARBALL, TOO, AND IT IS THE ONE THAT RUNS EVEN FOR A CROSS TARGET: nothing inside it is a
-    // binary for a platform (two JavaScript files and one sh script), so the only reason to run one of
-    // them is that a second run of the same payload proves nothing - and the reason to run the FIRST is
-    // that everything a bundle user will get is in it.
-    const toRun = packed.find((p) => p.target === hostTarget()) ?? packed[0];
-    for (const p of packed) {
-      if (anyDeno) {
-        console.log(
-          "  " + p.file + "  NOT RUN: this machine's Deno is " + Deno.version.deno +
-            " and the launcher refuses anything but the pin (" + pin +
-            "). The tarball is built and" +
-            " hashed, and nobody has run it.",
-        );
-        continue;
-      }
-      if (p !== toRun) {
-        console.log(
-          "  " + p.file +
-            "  NOT RUN AGAIN: the same stage tarred under a different top directory," +
-            " so the payload is byte-for-byte the one just run.",
-        );
-        continue;
-      }
-      ran++;
-      for (const note of await verifyTarball(p, version, pin)) {
-        console.log("  " + p.file + "  " + note);
-      }
+    for (const note of await verifyTarball(p, version, pin)) {
+      console.log("  " + p.file + "  " + note);
     }
   } catch (e) {
     console.error(
@@ -1679,22 +1106,12 @@ async function main(): Promise<number> {
     );
     return 1;
   }
-  if (ran === 0) {
-    console.log(
-      "\npackaged: " + built.length + " artifact(s) and " + packed.length +
-        " bundle tarball(s), NONE of them run here, so none verified.",
-    );
-    return 0;
-  }
   console.log(
-    "\npackaged and verified: " + built.length + " artifact(s) and " + packed.length +
-      " bundle tarball(s), " + targets.join(", ") +
-      " - including a real repl exec from the CLI, a loomd boot, the system library read out of each," +
-      " and the bundle unpacked and run through its own launcher.",
+    "\npackaged and verified: " + p.file +
+      " - unpacked and run through its own launcher, including a real repl exec, every shipped" +
+      " program started, a loomd boot on a free port, and the refusal a machine with no deno gets.",
   );
   return 0;
 }
 
-if (import.meta.main) {
-  Deno.exit(await main());
-}
+if (import.meta.main) Deno.exit(await main());

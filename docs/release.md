@@ -64,7 +64,7 @@ really were platform-specific. Three measurements, 2026-10-22, on `aarch64-apple
 
 | what was compared                                 | result                                                     |
 | ------------------------------------------------- | ---------------------------------------------------------- |
-| two independent stagings of the same tree         | **64 files, 0 differing**, 6,868,910 bytes                 |
+| two independent stagings of the same tree         | **64 files, 0 differing**, 6,870,279 bytes                 |
 | one stage tarred under two different target names | **64 members, 0 differing**; only the top directory's name |
 | the host triple inside every `.js` member         | **0 occurrences** in all 8 script members                  |
 
@@ -72,7 +72,7 @@ So the file names no platform, and `install.sh` is the only thing that decides w
 
 It is **not** reproducible byte for byte, and a release must not pretend otherwise: two builds a second apart
 differ (gzip's header carries the wall clock, and tar records each member's copy time — measured as
-2,055,590 vs 2,055,584 bytes for identical content). A digest therefore belongs to ONE release, and the
+2,055,897 vs 2,055,894 bytes for identical content). A digest therefore belongs to ONE release, and the
 Homebrew formula's `sha256` has to be copied from that release rather than predicted.
 
 ## Sizes, measured 2026-10-15 and 2026-10-22

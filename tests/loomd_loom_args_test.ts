@@ -504,10 +504,14 @@ Deno.test("loomd --help: TLS goes IN FRONT of the port, and the warning says wha
       "and the refusal names what was typed: " + refused.message,
     );
   }
-  const packaging = await Deno.readTextFile(new URL("../tools/package.ts", import.meta.url));
+  // THE ONE PLACE THE SHIPPED PATH GRANTS IT is the launcher a bundle carries: it runs both programs with
+  // `--allow-all`, exactly as the checkout launcher does, so a released loomd behind one login is the thing
+  // not to expose. (It was the `deno compile` line in tools/package.ts until the compiled flavour was deleted
+  // on 2026-10-22; there is no baked-in grant left anywhere.)
+  const launcher = await Deno.readTextFile(new URL("../packaging/loom.sh", import.meta.url));
   assertStringIncludes(
-    packaging,
-    '["--allow-all"]',
+    launcher,
+    "run --allow-all",
     "the grant the warning is about, in the one place that gives it",
   );
   // 6. AND THE HELP DOES NOT OFFER THE SHAPE. `--host` is gone and a non-loopback bind is unrepresentable;

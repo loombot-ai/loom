@@ -1,54 +1,51 @@
 #!/bin/sh
-# loom: one script, no package manager, no root -- and TWO DOORS, picked by LOOM_FLAVOR.
+# loom: one script, no package manager, no root, and ONE command.
 #
-# THE TWO DOORS, and why there are two (Xiaohu, 2026-10-15 -- "让用户安装 deno，我们指定版本就好", 走1:
-# the pinned Deno plus a bundle, gzipped):
+# WHAT IT INSTALLS, and it is one thing: a bundle - `loom` and `loomd` as JavaScript bundles, the files
+# they read at run time, the sh launcher that runs them, and the Deno version this release was built and
+# verified against. A few MB, and it runs on any machine that has that Deno.
 #
-#   LOOM_FLAVOR=compiled   THE DEFAULT, and what every existing user already gets. Two standalone
-#                          binaries -- `loom` and `loomd` -- that need neither Deno nor a checkout on
-#                          the machine. ~104 MB each to download.
-#   LOOM_FLAVOR=bundle     ONE .tar.gz holding the same two programs as JavaScript bundles, the files
-#                          they read at run time, a launcher and the PINNED Deno version. A few MB,
-#                          and it needs that exact Deno version on PATH -- which the launcher refuses
-#                          to run without, naming the version and how to get it.
+# DENO COMES WITH IT, PINNED. loom cannot run without a Deno CLI (every repl is a child process), so this
+# script does not ask the user to go and find one: it downloads the EXACT version the release's bundles were
+# built with, from `https://dl.deno.land/release/v<version>/deno-<target>.zip`, checks the digest Deno
+# publishes beside it, and unpacks it to `$LOOM_DENO_DIR/<version>/deno` (default
+# `~/.loom/deno/<version>/deno`). The launchers it writes name that file, so an installed loom keeps
+# running the runtime it was verified on however the machine's PATH changes afterwards.
 #
-# Nothing about the compiled door changed on 2026-10-15: unset LOOM_FLAVOR and this script does exactly
-# what it did before, artifact for artifact.
+# WHY THAT URL AND NOT `https://deno.land/install.sh`: that script takes NO version argument - it reads
+# `dl.deno.land/release-latest.txt` and installs whatever is newest - so it cannot honour a pin, which is
+# the whole point of shipping one. The versioned zip path is what it resolves to, one level down.
 #
 # WHAT IT DOES, in this order, and it stops at the first thing that is not true:
-#   1. reads the kernel and the machine (`uname -s`, `uname -m`). Both doors accept Linux on x86_64 or
-#      aarch64; the BUNDLE door also accepts macOS, because what it installs is a bundle and a shell
-#      script rather than a binary for a platform. macOS + the compiled door still says: use Homebrew.
-#   2. downloads, from one versioned directory over HTTPS: the release's SHA256SUMS, and then the two
-#      binaries (compiled) or the one bundle tarball (bundle).
-#   3. checks EACH downloaded file against its OWN line in SHA256SUMS -- for the bundle that is the
-#      .tar.gz's digest, over the bytes that were downloaded, before anything is unpacked.
-#   4. only then writes anything: the binaries into ~/.local/bin by rename (compiled), or the tarball
-#      unpacked into ~/.loom/bundle/<version> plus two two-line launchers in ~/.local/bin (bundle),
-#      each of which execs the bundle's own launcher. Every file is at its final path already complete
-#      or not at all.
-#   5. and, if ~/.local/bin is not on PATH, prints the one line that puts it there.
+#   1. reads the kernel and the machine (`uname -s`, `uname -m`). Linux and macOS on x86_64 or aarch64;
+#      those are the four platforms Deno publishes a zip for, so they are exactly where this can run.
+#      Nothing is downloaded before this check.
+#   2. downloads, from one versioned directory over HTTPS: the release's SHA256SUMS and the one bundle
+#      tarball, and checks the tarball against its OWN line in SHA256SUMS.
+#   3. reads the pinned Deno version OUT of the verified tarball (`tar -xzO`, nothing unpacked yet), then
+#      decides about the runtime: if `deno` on PATH is already exactly that version, it is used and nothing
+#      more is downloaded; otherwise the pinned one is downloaded and its digest checked too.
+#   4. ONLY THEN writes anything, each piece complete or not at all: the pinned Deno by rename into
+#      `$LOOM_DENO_DIR/<version>/`, the tarball unpacked into `$LOOM_BUNDLE_DIR/<version>` through a
+#      staging directory and ONE rename, and `loom`/`loomd` into `$LOOM_INSTALL_DIR` by rename.
+#   5. and, if `$LOOM_INSTALL_DIR` is not on PATH, prints the one line that puts it there.
 #
-# WHAT A FAILED CHECK DOES: nothing is installed, and it exits non-zero. Every digest is compared
-# before the first write, so there is no partial install -- including the case where one file is good
-# and the other is not.
+# WHAT A FAILED CHECK DOES: nothing is installed, and it exits non-zero. Every digest is compared before
+# the first write, so there is no partial install - including a machine whose bundle verifies and whose
+# Deno download does not.
 #
-# WHAT IT CANNOT DO, and no installer of this shape can: SHA256SUMS arrives over TLS from the same
-# host as the artifacts, so this catches a truncated download, a corrupted mirror and a file swapped
-# on that host -- and it does NOT catch the host itself being compromised, because whoever controls
-# the bytes controls the digests. Homebrew's formula has the same limit.
+# WHAT IT CANNOT DO, and no installer of this shape can: SHA256SUMS arrives over TLS from the same host as
+# the artifact, so this catches a truncated download, a corrupted mirror and a file swapped on that host -
+# and it does NOT catch the host itself being compromised, because whoever controls the bytes controls the
+# digests. Homebrew's formula has the same limit.
 #
 # WHAT WE PUBLISH IS THE ONE LINE, and it is one line because that is what people run:
 #     curl -fsSL https://downloads.loombot.dev/install.sh | sh
-#     curl -fsSL https://downloads.loombot.dev/install.sh | LOOM_FLAVOR=bundle sh
 # THE TWO-STEP FORM IS THE SAME SCRIPT, READ FIRST - the thing `curl | sh` cannot give you is a look at
-# this file before it runs. It is the careful version of the same install, not a different one, and it
-# lives here rather than on the page because the page gets one line per platform:
+# this file before it runs. It is the careful version of the same install, not a different one:
 #     curl -fsSLO https://downloads.loombot.dev/install.sh && less install.sh && sh install.sh
 #
 # KNOBS (environment, all optional):
-#     LOOM_FLAVOR       compiled (default) or bundle -- see the two doors above. Anything else is
-#                       refused before a byte is downloaded.
 #     LOOM_VERSION      an ESCAPE HATCH: testing, and going back to an older release. Left unset, the
 #                       version comes from the bucket's own pointer ($LOOM_BASE_URL/current), which is
 #                       what publishing a release moves. The built-in default is only the fallback for
@@ -57,10 +54,13 @@
 #     LOOM_INSTALL_DIR  where the launchers go            (default: $HOME/.local/bin)
 #     LOOM_BUNDLE_DIR   where the bundle is unpacked, under $LOOM_BUNDLE_DIR/<version>
 #                                                         (default: $HOME/.loom/bundle)
+#     LOOM_DENO_DIR     where the pinned Deno is unpacked, under $LOOM_DENO_DIR/<version>
+#                                                         (default: $HOME/.loom/deno)
+#     LOOM_DENO         a Deno to use INSTEAD of the one this script provides. It is passed through to the
+#                       launcher, which still refuses a version outside the range the release was built for.
 #
-# PUBLISHING THIS FILE. It is served at the version-INDEPENDENT key
-# https://downloads.loombot.dev/install.sh -- the root of the `loom-downloads` R2 bucket, while the
-# artifacts it fetches live under v<version>/. Change it here, in the repository, and publish the
+# PUBLISHING THIS FILE. It is served at the version-INDEPENDENT key `install.sh` at the bucket root, so an
+# installer of any age reads the release the `current` pointer names. Publish it by hand, and only the
 # bytes that were reviewed:
 #     npx wrangler r2 object put loom-downloads/install.sh --file install.sh --remote
 # `--remote` is not optional: without it wrangler writes to its LOCAL simulated bucket and still
@@ -70,42 +70,35 @@ set -eu
 
 base="${LOOM_BASE_URL:-https://downloads.loombot.dev}"
 [ -n "${HOME:-}" ] || { printf "%s\n" "install.sh: HOME is not set" >&2; exit 1; }
-flavor="${LOOM_FLAVOR:-compiled}"
 install_dir="${LOOM_INSTALL_DIR:-$HOME/.local/bin}"
 bundle_root="${LOOM_BUNDLE_DIR:-$HOME/.loom/bundle}"
+deno_root="${LOOM_DENO_DIR:-$HOME/.loom/deno}"
 # The staging directory the bundle is unpacked into, beside its destination so the last step is a
-# rename. Empty until the bundle door gets that far, and the trap below has to be able to read it.
+# rename. Empty until this gets that far, and the trap below has to be able to read it.
 staging=""
+# The Deno this install will run on, once it is known: a path, and the directory the launchers put in front
+# of PATH. Empty means "whatever `deno` the launcher finds on PATH", which is only true when the machine
+# already has exactly the pin.
+deno_bin=""
+deno_dir=""
 
 say() { printf "%s\n" "$*"; }
 die() { printf "install.sh: %s\n" "$*" >&2; exit 1; }
 
-case "$flavor" in
-  compiled|bundle) ;;
-  *) die "LOOM_FLAVOR is '$flavor', and it is 'compiled' (the two standalone binaries) or 'bundle' (the .tar.gz for a machine that already has the pinned Deno). Nothing was downloaded and nothing was installed." ;;
-esac
-
 # ---- the platform, first: a refusal here costs no download --------------------------------
+# ONE thing about this machine matters: which Deno zip is for it. The bundle itself is JavaScript and one
+# sh script, so there is no "build for a platform" to be missing.
 os=$(uname -s)
 arch=$(uname -m)
 target=""
 case "$os:$arch" in
   Linux:x86_64|Linux:amd64) target="x86_64-unknown-linux-gnu" ;;
   Linux:aarch64|Linux:arm64) target="aarch64-unknown-linux-gnu" ;;
+  Darwin:x86_64) target="x86_64-apple-darwin" ;;
+  Darwin:arm64|Darwin:aarch64) target="aarch64-apple-darwin" ;;
 esac
-if [ -z "$target" ] && [ "$flavor" = "bundle" ]; then
-  # macOS, and only for the bundle: what this door installs is JavaScript and one sh script, so there
-  # is no binary "for a platform" to be missing. The compiled door's answer for a mac is still Homebrew.
-  case "$arch" in
-    x86_64) target="x86_64-apple-darwin" ;;
-    arm64|aarch64) target="aarch64-apple-darwin" ;;
-  esac
-fi
 if [ -z "$target" ]; then
-  if [ "$flavor" = "compiled" ] && [ "$os" = "Darwin" ]; then
-    die "this installer's compiled door is for Linux and this is $os; on macOS use: brew install loombot-ai/tap/loom -- or the bundle door: LOOM_FLAVOR=bundle sh install.sh"
-  fi
-  die "no build for $os/$arch: the released Linux targets are x86_64 and aarch64, and the bundle door also ships macOS on x86_64 and arm64"
+  die "loom runs wherever Deno runs, and this installer knows Linux (x86_64, aarch64) and macOS (Intel, Apple silicon). This machine is $os/$arch. Nothing was downloaded and nothing was installed."
 fi
 
 # ---- how to fetch, and how to digest, using what is already there --------------------------
@@ -135,8 +128,7 @@ trap 'rm -rf "$tmp"; rm -f "$install_dir/.loom.new" "$install_dir/.loomd.new"; i
 # carries a version-independent plain-text object, `current`, holding one line: the release to install.
 # Publishing moves that pointer LAST, after the artifacts are up -- so a reader sees either the old
 # version with its files there, or the new one with its files there, never a pointer at an empty
-# directory. Before this, the default below was the only place the version lived, and a release that
-# forgot to edit it handed every new Linux user the OLD version, silently.
+# directory.
 #
 # NOTHING HERE IS ALLOWED TO FAIL, and that is why it does not use `fetch` directly: a bucket with no
 # pointer yet (404), an empty body, a proxy's HTML error page, a body that is not a version -- every one
@@ -163,143 +155,145 @@ fi
 case "$version" in v*) ;; *) version="v$version" ;; esac
 
 url_prefix="$base/$version"
-say "loom $version for $target, $flavor"
+say "loom $version for $os/$arch"
 say "  from $url_prefix/"
 
 fetch "$url_prefix/SHA256SUMS" "$tmp/SHA256SUMS" || die "could not download $url_prefix/SHA256SUMS"
 
-if [ "$flavor" = "bundle" ]; then
-  # ---- the bundle door: ONE file, verified before anything is unpacked ----------------------
-  artifact="loom-bundle-${version#v}-$target.tar.gz"
-  top="loom-bundle-${version#v}-$target"
-  fetch "$url_prefix/$artifact" "$tmp/$artifact" || die "could not download $url_prefix/$artifact"
-  expected=$(awk -v want="$artifact" '{ n = $2; sub(/^\*/, "", n); if (n == want) { print $1; exit } }' "$tmp/SHA256SUMS")
-  [ -n "$expected" ] || die "$artifact is not listed in SHA256SUMS: nothing is installed"
-  actual=$(digest "$tmp/$artifact")
-  if [ "$actual" != "$expected" ]; then
-    say "" >&2
-    say "  $artifact" >&2
-    say "    expected sha256  $expected" >&2
-    say "    downloaded       $actual" >&2
-    die "checksum mismatch: this file is not the one the release published. Nothing was installed."
-  fi
-  say "  $artifact"
-  say "    sha256 ok  $actual"
+# ---- the one artifact, verified before anything is unpacked --------------------------------
+artifact="loom-bundle-${version#v}.tar.gz"
+top="loom-bundle-${version#v}"
+fetch "$url_prefix/$artifact" "$tmp/$artifact" || die "could not download $url_prefix/$artifact"
+expected=$(awk -v want="$artifact" '{ n = $2; sub(/^\*/, "", n); if (n == want) { print $1; exit } }' "$tmp/SHA256SUMS")
+[ -n "$expected" ] || die "$artifact is not listed in SHA256SUMS: nothing is installed"
+actual=$(digest "$tmp/$artifact")
+if [ "$actual" != "$expected" ]; then
+  say "" >&2
+  say "  $artifact" >&2
+  say "    expected sha256  $expected" >&2
+  say "    downloaded       $actual" >&2
+  die "checksum mismatch: this file is not the one the release published. Nothing was installed."
+fi
+say "  $artifact"
+say "    sha256 ok  $actual"
 
-  # ---- the pinned runtime, read OUT of the verified tarball, before anything is written -----
-  # The pin travels INSIDE the file, so what is checked here is the number the released bundles were
-  # built with and not a copy of it that can go stale -- and `tar -O` writes one member to stdout, so
-  # nothing has been unpacked yet. (This is the same order as the binaries above: verify, then write.)
-  want_deno=$(tar -xzOf "$tmp/$artifact" "$top/DENO_VERSION" 2>/dev/null | head -n 1 | tr -d ' \t\r')
-  case "$want_deno" in
-    [0-9]*.[0-9]*.[0-9]*) ;;
-    *) die "$artifact does not carry a usable $top/DENO_VERSION (got '$want_deno'): this release does not say which Deno its bundles need, so nothing was installed" ;;
-  esac
-  if ! command -v deno >/dev/null 2>&1; then
-    say "" >&2
-    say "  LOOM_FLAVOR=bundle needs Deno $want_deno on PATH, and there is no 'deno' at all." >&2
-    say "  install that version:  curl -fsSL https://deno.land/install.sh | sh -s v$want_deno" >&2
-    say "  or, if you would rather not install Deno:" >&2
-    say "    LOOM_FLAVOR=compiled sh install.sh   # the ~104 MB binaries, which need no Deno" >&2
-    die "nothing was installed"
-  fi
-  have_deno=$(deno --version 2>/dev/null | head -n 1)
-  have_deno=${have_deno#deno }
-  have_deno=${have_deno%% *}
-  if [ "$have_deno" != "$want_deno" ]; then
-    say "" >&2
-    say "  LOOM_FLAVOR=bundle needs Deno $want_deno and this machine has $have_deno." >&2
-    say "  get the pinned one:     deno upgrade --version $want_deno" >&2
-    say "  or install it fresh:    curl -fsSL https://deno.land/install.sh | sh -s v$want_deno" >&2
-    say "  or take the other door: LOOM_FLAVOR=compiled sh install.sh   # the binaries, no Deno needed" >&2
-    die "nothing was installed"
-  fi
-  say "  deno $have_deno on PATH: the version this bundle is pinned to"
+# ---- the pinned runtime, read OUT of the verified tarball, before anything is written -----
+# The pin travels INSIDE the file, so what is checked here is the number the released bundles were
+# built and verified with and not a copy of it that can go stale -- and `tar -O` writes one member to
+# stdout, so nothing has been unpacked yet.
+want_deno=$(tar -xzOf "$tmp/$artifact" "$top/DENO_VERSION" 2>/dev/null | head -n 1 | tr -d ' \t\r')
+case "$want_deno" in
+  [0-9]*.[0-9]*.[0-9]*) ;;
+  *) die "$artifact does not carry a usable $top/DENO_VERSION (got '$want_deno'): this release does not say which Deno its bundles need, so nothing was installed" ;;
+esac
 
-  # ---- unpack beside the destination, then ONE rename ---------------------------------------
-  mkdir -p "$bundle_root" || die "could not create $bundle_root"
-  staging="$bundle_root/.${version#v}.$$"
-  rm -rf "$staging"
-  mkdir -p "$staging" || die "could not create $staging"
-  tar -xzf "$tmp/$artifact" -C "$staging" || die "$artifact did not unpack: nothing was installed"
-  [ -x "$staging/$top/bin/loom" ] || die "the unpacked bundle has no executable bin/loom: nothing was installed"
-  # THIS version's directory is replaced; any OTHER version's is left alone, so a loomd that is
-  # running keeps running, and going back is one LOOM_VERSION away.
-  rm -rf "$bundle_root/${version#v}"
-  mv "$staging/$top" "$bundle_root/${version#v}" || die "could not move the bundle into $bundle_root/${version#v}"
-  rmdir "$staging" 2>/dev/null || true
-  staging=""
-  say "  unpacked   $bundle_root/${version#v}"
-
-  # ---- the launchers, by rename, like the binaries above ------------------------------------
-  # Two lines each, and the logic lives in the bundle: one copy of it, whether you run bin/loom from
-  # the unpacked tarball or the launcher this puts on your PATH.
-  mkdir -p "$install_dir" || die "could not create $install_dir"
-  for name in loom loomd; do
-    {
-      printf '#!/bin/sh\n'
-      printf '# install.sh %s: the bundle is in %s, and its launcher decides which Deno runs it.\n' "$version" "$bundle_root/${version#v}"
-      printf 'exec "%s" "$@"\n' "$bundle_root/${version#v}/bin/$name"
-    } > "$install_dir/.$name.new" || die "could not write into $install_dir"
-    chmod 0755 "$install_dir/.$name.new"
-    mv -f "$install_dir/.$name.new" "$install_dir/$name"
-  done
+# THE RUNTIME THIS INSTALL WILL USE. A `deno` on PATH that is EXACTLY the pin is used as it is - that is the
+# one case where nothing has to be downloaded, and it is a comparison against a number this script already
+# read, not the launcher's version RANGE (that policy lives in one place, inside the bundle). Anything else -
+# older, newer, or missing - gets the pinned one, unpacked under $deno_root/$want_deno. A newer Deno on the
+# machine is NOT an argument for using it and NOT a reason to refuse: the release was built and verified on
+# this one, and the pinned copy is what makes that true tomorrow as well.
+use_machine_deno=no
+if [ -n "${LOOM_DENO:-}" ]; then
+  say "  LOOM_DENO is set, so the launcher will use $LOOM_DENO and this script will not provide a Deno"
+  say "    (the release was built and verified on Deno $want_deno, and the launcher refuses anything outside its range)"
+elif command -v deno >/dev/null 2>&1; then
+  have=$(deno --version 2>/dev/null | head -n 1)
+  have=${have#deno }
+  have=${have%% *}
+  if [ "$have" = "$want_deno" ]; then
+    use_machine_deno=yes
+    say "  deno $have on PATH: the version this release is pinned to"
+  else
+    say "  deno ${have:-?} on PATH, and this release is pinned to $want_deno: installing the pinned one"
+  fi
 else
+  say "  no deno on PATH: installing the pinned one, Deno $want_deno"
+fi
 
-# ---- every digest is checked BEFORE anything is written to $install_dir --------------------
-for name in loom loomd; do
-  artifact="$name-${version#v}-$target"
-  fetch "$url_prefix/$artifact" "$tmp/$artifact" || die "could not download $url_prefix/$artifact"
-  expected=$(awk -v want="$artifact" '{ n = $2; sub(/^\*/, "", n); if (n == want) { print $1; exit } }' "$tmp/SHA256SUMS")
-  [ -n "$expected" ] || die "$artifact is not listed in SHA256SUMS: nothing is installed"
-  actual=$(digest "$tmp/$artifact")
-  if [ "$actual" != "$expected" ]; then
-    say "" >&2
-    say "  $artifact" >&2
-    say "    expected sha256  $expected" >&2
-    say "    downloaded       $actual" >&2
-    die "checksum mismatch: this file is not the one the release published. Nothing was installed."
+if [ "$use_machine_deno" = "no" ] && [ -z "${LOOM_DENO:-}" ]; then
+  # A PINNED COPY ALREADY HERE IS ASKED WHAT IT IS, and a 40 MB download is skipped if it answers right.
+  # That is not trust in a file written earlier: it is the same question the launcher asks at every start.
+  deno_dir="$deno_root/$want_deno"
+  deno_bin="$deno_dir/deno"
+  have_pinned=no
+  if [ -x "$deno_bin" ]; then
+    pv=$("$deno_bin" --version 2>/dev/null | head -n 1)
+    pv=${pv#deno }
+    pv=${pv%% *}
+    [ "$pv" = "$want_deno" ] && have_pinned=yes
   fi
-  say "  $artifact"
-  say "    sha256 ok  $actual"
-done
 
-# ---- install, by rename, so each file appears complete or not at all -----------------------
+  if [ "$have_pinned" = "yes" ]; then
+    say "  pinned Deno   $deno_bin (already installed)"
+  else
+    deno_url="https://dl.deno.land/release/v$want_deno/deno-$target.zip"
+    command -v unzip >/dev/null 2>&1 ||
+      die "unzip is not on PATH, and it is needed to unpack the pinned Deno $want_deno from $deno_url. Install unzip and run this again. Nothing was installed."
+    fetch "$deno_url" "$tmp/deno.zip" || die "could not download $deno_url - nothing was installed"
+    # DENO'S OWN DIGEST, published beside every release file, checked against the bytes we got.
+    fetch "$deno_url.sha256sum" "$tmp/deno.sha256" ||
+      die "could not download $deno_url.sha256sum, so the runtime cannot be verified. Nothing was installed."
+    want_sum=$(awk '{ print $1; exit }' "$tmp/deno.sha256")
+    got_sum=$(digest "$tmp/deno.zip")
+    if [ -z "$want_sum" ] || [ "$want_sum" != "$got_sum" ]; then
+      say "" >&2
+      say "  $deno_url" >&2
+      say "    expected sha256  ${want_sum:-(none published)}" >&2
+      say "    downloaded       $got_sum" >&2
+      die "checksum mismatch on the Deno download. Nothing was installed."
+    fi
+    say "  deno-$target.zip"
+    say "    sha256 ok  $got_sum"
+    # Unpacked in the temporary directory first: a partly-unpacked runtime must never appear under its
+    # final name.
+    rm -rf "$tmp/unzip"
+    mkdir -p "$tmp/unzip"
+    unzip -q "$tmp/deno.zip" -d "$tmp/unzip" ||
+      die "deno-$target.zip did not unpack: nothing was installed"
+    [ -f "$tmp/unzip/deno" ] || die "deno-$target.zip holds no 'deno' file: nothing was installed"
+    mkdir -p "$deno_dir" || die "could not create $deno_dir"
+    cp "$tmp/unzip/deno" "$deno_dir/.deno.new" || die "could not write into $deno_dir"
+    chmod 0755 "$deno_dir/.deno.new"
+    mv -f "$deno_dir/.deno.new" "$deno_bin" || die "could not move the Deno into $deno_dir"
+    say "  pinned Deno   $deno_bin"
+  fi
+fi
+
+mkdir -p "$bundle_root" || die "could not create $bundle_root"
+staging="$bundle_root/.${version#v}.$$"
+rm -rf "$staging"
+mkdir -p "$staging" || die "could not create $staging"
+tar -xzf "$tmp/$artifact" -C "$staging" || die "$artifact did not unpack: nothing was installed"
+[ -x "$staging/$top/bin/loom" ] || die "the unpacked bundle has no executable bin/loom: nothing was installed"
+# THIS version's directory is replaced; any OTHER version's is left alone, so a loomd that is
+# running keeps running, and going back is one LOOM_VERSION away.
+rm -rf "$bundle_root/${version#v}"
+mv "$staging/$top" "$bundle_root/${version#v}" || die "could not move the bundle into $bundle_root/${version#v}"
+rmdir "$staging" 2>/dev/null || true
+staging=""
+installed="$bundle_root/${version#v}"
+say "  unpacked      $installed"
+
+# ---- the launchers, by rename -------------------------------------------------------------
+# The logic lives in the bundle: one copy of it, whether you run bin/loom from the unpacked tarball or the
+# launcher this puts on your PATH. What this adds is WHERE the runtime is, in the one place the bundle's
+# launcher looks for it (LOOM_DENO) - so an installed loom does not quietly change runtime the day the
+# user's PATH does.
 mkdir -p "$install_dir" || die "could not create $install_dir"
 for name in loom loomd; do
-  artifact="$name-${version#v}-$target"
-  cp "$tmp/$artifact" "$install_dir/.$name.new" || die "could not write into $install_dir"
+  {
+    printf '#!/bin/sh\n'
+    printf '# install.sh %s: the bundle is in %s, and its launcher decides which Deno runs it.\n' "$version" "$installed"
+    if [ -n "$deno_bin" ]; then
+      printf 'LOOM_DENO=%s\n' "$(printf "'%s'" "$deno_bin")"
+      printf 'export LOOM_DENO\n'
+    fi
+    printf 'exec "%s" "$@"\n' "$installed/bin/$name"
+  } > "$install_dir/.$name.new" || die "could not write into $install_dir"
   chmod 0755 "$install_dir/.$name.new"
   mv -f "$install_dir/.$name.new" "$install_dir/$name"
 done
-
-# ---- the system library, written ONCE, here, BESIDE THE BINARY ------------------------------
-# A compiled loom carries its system library INSIDE the binary, and an embedded file can be opened only by
-# that binary's own Deno: every other process - a repl child's `read`, the file viewer, the task board -
-# gets NotFound or Module not found for it. So the tree has to exist on disk as ordinary files, and the only
-# questions are WHO writes it and WHERE.
-#
-# WHO: the binary, because it is the one thing that knows which tree it carries and what version it is. This
-# line says WHEN - at install, once - instead of leaving every process that starts to decide whether its own
-# copy is still current.
-#
-# WHERE: the binary decides that too, from where it now IS. It was just put in a `bin` directory, so the
-# tree goes to that prefix's share directory ($install_dir/../share/loom/<version>): not $HOME, which may be
-# read-only, absent, or somewhere else entirely; not $install_dir, which holds executables; and not a temp
-# directory, which loom's own next start would sweep away. The installer computing the path instead would be
-# a second copy of the rule, and the two would drift.
-#
-# A FAILURE HERE FAILS THE INSTALL (Xiaohu, 2026-10-21), and it is one that cannot normally happen - and that
-# question is the one that settled it: if the prefix were unwritable, how did the binary just get written into
-# it? There is no fallback any more either: no run copies this tree, anywhere, so a prefix that will not take
-# it is an install that did not finish rather than one with a worse system library.
-if "$install_dir/loom" --install-system-library; then :; else
-  say "  ERROR: the system library was NOT written beside the binary (see above)." >&2
-  say "         loom writes that tree once, here; a run only reads it. Nothing it starts - a repl's read of a" >&2
-  say "         library entry, the file viewer, the task board - can open it until the prefix takes it." >&2
-  exit 1
-fi
-fi
 
 case ":$PATH:" in
   *":$install_dir:"*) ;;
@@ -315,8 +309,9 @@ esac
 
 say ""
 say "loom $version installed: $install_dir/loom and $install_dir/loomd"
-if [ "$flavor" = "bundle" ]; then
-  say "  the bundle is $bundle_root/${version#v}, and it runs on Deno $want_deno (the version it is pinned to)"
+say "  the bundle is $installed, and it runs on Deno $want_deno (the version it is pinned to)"
+if [ -n "$deno_bin" ]; then
+  say "  that Deno is $deno_bin, named by the launchers, so it is used whatever your PATH says"
 fi
 say "  loom --version    what was installed"
 say "  loom              a conversation, in the directory you are in"
