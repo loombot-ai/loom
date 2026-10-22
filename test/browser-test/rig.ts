@@ -40,6 +40,9 @@ import {
 // THE IMAGE-ACROSS-A-REFRESH SCENARIO (card t20261022-030939-c6a3) lives in its own file, because it is a
 // MEASUREMENT rather than a step of the app-panel run: it pastes, refreshes, and records. `--upload` runs it.
 import { uploadAcrossRefresh } from "./upload_repro.ts";
+// A FIRST MESSAGE WITH A PICTURE, ON THE EDGE'S NEW-SESSION PAGE (card t20261022-043219-09eb): the one page
+// in this system that exists only at the edge, and the only place an upload has no session id to be made under.
+import { firstMessageOnPicker } from "./first_message_repro.ts";
 // THE REAL MODULE CACHE, so the rig's loomd does not build a second copy of it (see `DENO_CACHE` below).
 import { denoCacheDir } from "../../tests/spawned.ts";
 
@@ -202,6 +205,14 @@ async function devLogin(storePath: string): Promise<{ value: string; label: stri
 function startCannedModel(opts: { appDir: string; appName: string }): {
   port: number;
   requests: number;
+  /**
+   * **WHAT THE AGENT WAS ACTUALLY GIVEN**, which no reading on the page can answer: every request body this
+   * endpoint received, in order. A message that carried a picture reaches here as a `content` ARRAY with an
+   * `image_url` part; words alone arrive as a string (`loom/providers/openai.ts`). Recorded because card
+   * t20261022-043219-09eb is about the difference between the two, and the page's own words are not evidence
+   * of it.
+   */
+  bodies: () => Array<Record<string, unknown>>;
   stop: () => void;
 } {
   // THE CODE THE AGENT RUNS, built here rather than typed into a prompt: one call, and its arguments are
@@ -229,7 +240,8 @@ function startCannedModel(opts: { appDir: string; appName: string }): {
   const args = JSON.stringify({ code: appCode });
 
   let requests = 0;
-  const server = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen: () => {} }, (req) => {
+  const bodies: Array<Record<string, unknown>> = [];
+  const server = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen: () => {} }, async (req) => {
     const url = new URL(req.url);
     if (!url.pathname.endsWith("/chat/completions")) {
       return Response.json(
@@ -240,6 +252,14 @@ function startCannedModel(opts: { appDir: string; appName: string }): {
       );
     }
     const n = ++requests;
+    // THE BODY IS READ BEFORE ANYTHING ELSE: a refusal here would be the rig reporting its own silence as
+    // "the agent was given nothing".
+    const raw = await req.text();
+    try {
+      bodies.push(JSON.parse(raw) as Record<string, unknown>);
+    } catch {
+      bodies.push({ unparsed: raw.slice(0, 400) });
+    }
     const base = {
       id: "chatcmpl-rig-" + n,
       object: "chat.completion.chunk",
@@ -302,6 +322,7 @@ function startCannedModel(opts: { appDir: string; appName: string }): {
     get requests() {
       return requests;
     },
+    bodies: () => bodies,
     stop: () => {
       void server.shutdown();
     },
@@ -799,6 +820,49 @@ async function main(): Promise<void> {
       "loomd said `relay: peer=… joined` — the browser is on the device",
     ]);
 
+    // ── 6b. A FIRST MESSAGE WITH A PICTURE, ON THE EDGE'S PICKER (card t20261022-043219-09eb). Opt-in,
+    // because it is a different question from the app panel's. The tab is ON THE PICKER at this moment —
+    // Connect landed it there and step 7 is what sends it on to a session — so this is the one window in
+    // which the page has no session in it, which is exactly the state the card is about.
+    let firstMessage: Record<string, unknown> | null = null;
+    if (has("--first-message")) {
+      const repro = await firstMessageOnPicker({
+        chrome: view,
+        relay: new URL(ticketUrl).origin,
+        work,
+        home,
+        port,
+        loomdCookie: loomdCookieValue,
+        evidence,
+        modelBodies: () => cloud?.bodies() ?? [],
+      });
+      firstMessage = repro.readings as Record<string, unknown>;
+      const readings = repro.readings as {
+        machine?: { newSessions?: string[] };
+        agent?: { turnsCarryingTheProbe?: Array<Record<string, unknown>> };
+        control?: Record<string, unknown>;
+      };
+      const turns = readings.agent?.turnsCarryingTheProbe ?? [];
+      steps.push({
+        n: 61,
+        name: "a first message with a picture, on the edge's new-session page",
+        ok: repro.ok,
+        evidence: [
+          `the picker pasted and pressed: session(s) ${
+            JSON.stringify(readings.machine?.newSessions ?? [])
+          }`,
+          `what the AGENT was given, carrying the probe: ${JSON.stringify(turns)}`,
+          `the no-picture control: ${JSON.stringify(readings.control?.requests ?? null)}`,
+          ...repro.evidence,
+        ],
+      });
+      say(
+        "6b/8 a picture pasted on the new-session page",
+        `session(s) ${JSON.stringify(readings.machine?.newSessions ?? [])}; the agent was handed ` +
+          `${turns.length} turn(s) carrying the probe: ${JSON.stringify(turns)}`,
+      );
+    }
+
     // ── 7. OPEN THE APP IN THE PANEL, and take the picture.
     // THE TICKET'S TAB CLAIMS THE LEASE AND KEEPS IT IN sessionStorage, which is per ORIGIN — so the session
     // page is the relay's own `/s/<id>` on the same origin, in the same tab, not `/client/s/<id>`.
@@ -922,6 +986,7 @@ async function main(): Promise<void> {
           session: sessionId,
           apps,
           upload: uploadReadings,
+          firstMessage,
           frame: {
             src: frameInfo.src,
             machinePath,

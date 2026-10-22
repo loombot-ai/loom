@@ -1,0 +1,980 @@
+{
+  "port": 7792,
+  "rig": "/Users/xxie/Workspace/rig-fm-before2",
+  "steps": [
+    {
+      "n": 1,
+      "name": "loomd on a real pty, own workdir + own HOME",
+      "ok": true,
+      "evidence": [
+        "[loomd] workdir /Users/xxie/Workspace/rig-fm-before2/work — every session may read and write there, and no session chooses another",
+        "port 7792, HOME /Users/xxie/Workspace/rig-fm-before2/home, no .loom/relay.json (a new device)"
+      ]
+    },
+    {
+      "n": 2,
+      "name": "signed in as the TEST user against production",
+      "ok": true,
+      "evidence": [
+        "https://loombot.ai/auth/dev → 200, identity dev:agent-test, account u_3bb73a9ed61248cf, entitled true",
+        "cookie loom_acct planted for .loombot.ai (Xiaohu's session is never read or used)",
+        "the account lists 3 live machine(s) before this run"
+      ]
+    },
+    {
+      "n": 3,
+      "name": "paired (the code came off a real pty)",
+      "ok": true,
+      "evidence": [
+        "the pty printed `phone login: code ······` — a pipe would have printed PAIR_CODE_NEEDS_TTY instead",
+        "the page at /pairing typed it, and the browser landed on the panel at /"
+      ]
+    },
+    {
+      "n": 4,
+      "name": "bound: this machine is a relay device of the test account",
+      "ok": true,
+      "evidence": [
+        "approved user_code 847850 — the approval page's own form, pressed in the browser",
+        "work/.loom/relay.json device 7b7c2c130d628c058f38909b1e584ab9, work/.loom/account.json + lease.json written",
+        "work/.loom/lease.json renewed against https://loombot.ai",
+        "the account lists 4 live machine(s), 7b7c2c130d628c058f38909b1e584ab9 among them",
+        "loomd said `relay: connected`"
+      ]
+    },
+    {
+      "n": 5,
+      "name": "a session with a registered app",
+      "ok": true,
+      "evidence": [
+        "session 20261022T193819, apps: rig",
+        "registered by app_mcp through the bridge, 2 canned model request(s)"
+      ]
+    },
+    {
+      "n": 6,
+      "name": "connected through the relay",
+      "ok": true,
+      "evidence": [
+        "Connect → 303 → https://relay.loombot.ai/?ticket=…",
+        "loomd said `relay: peer=… joined` — the browser is on the device"
+      ]
+    },
+    {
+      "n": 61,
+      "name": "a first message with a picture, on the edge's new-session page",
+      "ok": true,
+      "evidence": [
+        "the picker pasted and pressed: session(s) [\"20261022T193823\"]",
+        "what the AGENT was given, carrying the probe: [{\"blocks\":[\"(a string)\"],\"images\":0,\"imageChars\":0},{\"blocks\":[\"(a string)\"],\"images\":0,\"imageChars\":0}]",
+        "the no-picture control: null",
+        "/Users/xxie/Workspace/rig-fm-before2/evidence/first-message-01-picker-pasted.png",
+        "/Users/xxie/Workspace/rig-fm-before2/evidence/first-message-02-after-enter.png",
+        "/Users/xxie/Workspace/rig-fm-before2/evidence/first-message-03-pressed-again.png"
+      ]
+    },
+    {
+      "n": 7,
+      "name": "the app panel open, an app's own page in the frame",
+      "ok": true,
+      "evidence": [
+        "the machine serves /a/20261022T193819/app/rig/ → 200, with the token spliced",
+        "the page fetched those bytes over its own tunnel socket and handed the frame https://relay.loombot.ai/d/7b7c2c130d628c058f3… (a blob: URL — NOT a path, which is the trap)",
+        "the app's own words in the frame: \"RIG APP this page came down the tunnel It is inside the pane…\"",
+        "the token loomd spliced: present (729b07…)",
+        "screenshot /Users/xxie/Workspace/rig-fm-before2/evidence/app-panel.png (104305 bytes)"
+      ]
+    },
+    {
+      "n": 8,
+      "name": "unbound AS THE DEVICE: the machine left the account's list",
+      "ok": true,
+      "evidence": [
+        "the account listed 3 live machine(s) before the run: 12921b41622a95fe3757f98b3dad8275, 5c26699d052f2a67bfca0184c0828f55, 551016910c9384f21d1dc623cf1c0368",
+        "POST /apis/account/unbind on the rig's own loomd → 303",
+        "the account lists 3 live machine(s) afterwards, and 7b7c2c130d628c058f38909b1e584ab9 is NOT among them"
+      ]
+    }
+  ],
+  "device": "7b7c2c130d628c058f38909b1e584ab9",
+  "session": "20261022T193819",
+  "apps": [
+    {
+      "name": "rig",
+      "id": "rig",
+      "agent": "root",
+      "version": 1,
+      "reveal": 1,
+      "registered": true,
+      "player": true,
+      "viewers": 0
+    }
+  ],
+  "upload": null,
+  "firstMessage": {
+    "picker": "/client/",
+    "pasteSaid": "pasted rig-first-message.png (9878 bytes)",
+    "afterPaste": {
+      "path": "/client/",
+      "chips": [
+        {
+          "cls": "chip",
+          "name": "rig-first-message.png",
+          "title": "rig-first-message.png",
+          "src": "blob:https://relay.loombot.ai/2ff8a292-ba43-4454-a69b-7aaf37a1a055",
+          "natural": "420x300"
+        }
+      ],
+      "store": {
+        "loom.chips.new": "[{\"kind\":\"image\",\"name\":\"rig-first-message.png\",\"key\":\"720c945e-9aaa-4e75-83a3-7e770b9d5f91\"}]"
+      },
+      "box": {
+        "value": "",
+        "disabled": false
+      },
+      "msg": "",
+      "start": "",
+      "reqs": [],
+      "out": [
+        {
+          "dir": "out",
+          "t": 1792697903756,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903759,
+          "bytes": 260,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903760,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903761,
+          "bytes": 135,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903762,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903762,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903763,
+          "bytes": 135,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903763,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903764,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903764,
+          "bytes": 135,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903765,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903765,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903765,
+          "bytes": 132,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903765,
+          "bytes": 30,
+          "text": null
+        }
+      ],
+      "outBytes": 1067,
+      "incoming": 1,
+      "incomingBytes": 99
+    },
+    "sessionsBefore": [
+      "20261022T193819"
+    ],
+    "press": {
+      "elapsedMs": 412,
+      "outcome": {
+        "kind": "said",
+        "msg": "the session started, but the pictures did not go: the machine would not take rig-first-message.png -- remove them to start another, or send them in this one",
+        "path": "/client/"
+      }
+    },
+    "afterEnter": {
+      "path": "/client/",
+      "chips": [
+        {
+          "cls": "chip",
+          "name": "rig-first-message.png",
+          "title": "rig-first-message.png",
+          "src": "blob:https://relay.loombot.ai/2ff8a292-ba43-4454-a69b-7aaf37a1a055",
+          "natural": "420x300"
+        }
+      ],
+      "store": {
+        "loom.chips.new": "[{\"kind\":\"image\",\"name\":\"rig-first-message.png\",\"key\":\"720c945e-9aaa-4e75-83a3-7e770b9d5f91\"}]"
+      },
+      "box": {
+        "value": "",
+        "disabled": false
+      },
+      "msg": "the session started, but the pictures did not go: the machine would not take rig-first-message.png -- remove them to start another, or send them in this one",
+      "start": "",
+      "reqs": [],
+      "out": [
+        {
+          "dir": "out",
+          "t": 1792697903756,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903759,
+          "bytes": 260,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903760,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903761,
+          "bytes": 135,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903762,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903762,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903763,
+          "bytes": 135,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903763,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903764,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903764,
+          "bytes": 135,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903765,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903765,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903765,
+          "bytes": 132,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903765,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903861,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903861,
+          "bytes": 135,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903862,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903862,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903862,
+          "bytes": 132,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903862,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903863,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903864,
+          "bytes": 192,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903864,
+          "bytes": 96,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903864,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903899,
+          "bytes": 52,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903899,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903899,
+          "bytes": 135,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903899,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903900,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903900,
+          "bytes": 132,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697903900,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697904016,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697904017,
+          "bytes": 225,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697904018,
+          "bytes": 9908,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697904018,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697904092,
+          "bytes": 30,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697904092,
+          "bytes": 135,
+          "text": null
+        },
+        {
+          "dir": "out",
+          "t": 1792697904092,
+          "bytes": 30,
+          "text": null
+        }
+      ],
+      "outBytes": 12629,
+      "incoming": 36,
+      "incomingBytes": 5981
+    },
+    "machine": {
+      "sessionsAfterPress": [
+        "20261022T193819",
+        "20261022T193823"
+      ],
+      "newSessions": [
+        "20261022T193823"
+      ],
+      "default_when_delivered": [
+        {
+          "id": "20261022T193823"
+        }
+      ],
+      "uploads": []
+    },
+    "transcripts": {
+      "20261022T193823": [
+        {
+          "i": 0,
+          "role": "user",
+          "from": "human",
+          "blocks": [
+            "(a string)"
+          ],
+          "images": 0,
+          "chars": 55,
+          "words": "rig: what is in this screenshot, and in how many words?"
+        },
+        {
+          "i": 1,
+          "role": "assistant",
+          "from": "agent",
+          "blocks": [
+            "(a string)"
+          ],
+          "images": 0,
+          "chars": 27,
+          "words": "rig: the app is registered."
+        }
+      ]
+    },
+    "machinePaths": [
+      {
+        "target": "/client/upload",
+        "status": 404,
+        "body": "not found"
+      },
+      {
+        "target": "/a/20261022T193823/upload",
+        "status": 415,
+        "body": "{\"ok\":false,\"error\":\"probe.png was not attached: a paste must be an image (PNG, JPEG, GIF, WebP) or a PDF, and its bytes are not a format a model can read\"}"
+      }
+    ],
+    "pressAgain": {
+      "pressed": true,
+      "elapsedMs": 411,
+      "outcome": {
+        "kind": "said",
+        "msg": "the session started, but the pictures did not go: the machine would not take rig-first-message.png -- remove them to start another, or send them in this one",
+        "path": "/client/"
+      },
+      "sessionsAfter": [
+        "20261022T193819",
+        "20261022T193823",
+        "20261022T193826"
+      ],
+      "newSinceFirst": [
+        "20261022T193826"
+      ],
+      "page": {
+        "path": "/client/",
+        "chips": [
+          {
+            "cls": "chip",
+            "name": "rig-first-message.png",
+            "title": "rig-first-message.png",
+            "src": "blob:https://relay.loombot.ai/2ff8a292-ba43-4454-a69b-7aaf37a1a055",
+            "natural": "420x300"
+          }
+        ],
+        "store": {
+          "loom.chips.new": "[{\"kind\":\"image\",\"name\":\"rig-first-message.png\",\"key\":\"720c945e-9aaa-4e75-83a3-7e770b9d5f91\"}]"
+        },
+        "box": {
+          "value": "",
+          "disabled": false
+        },
+        "msg": "the session started, but the pictures did not go: the machine would not take rig-first-message.png -- remove them to start another, or send them in this one",
+        "start": "",
+        "reqs": [],
+        "out": [
+          {
+            "dir": "out",
+            "t": 1792697903756,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903759,
+            "bytes": 260,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903760,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903761,
+            "bytes": 135,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903762,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903762,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903763,
+            "bytes": 135,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903763,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903764,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903764,
+            "bytes": 135,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903765,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903765,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903765,
+            "bytes": 132,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903765,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903861,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903861,
+            "bytes": 135,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903862,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903862,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903862,
+            "bytes": 132,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903862,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903863,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903864,
+            "bytes": 192,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903864,
+            "bytes": 96,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903864,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903899,
+            "bytes": 52,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903899,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903899,
+            "bytes": 135,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903899,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903900,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903900,
+            "bytes": 132,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697903900,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697904016,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697904017,
+            "bytes": 225,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697904018,
+            "bytes": 9908,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697904018,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697904092,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697904092,
+            "bytes": 135,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697904092,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697906835,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697906836,
+            "bytes": 192,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697906836,
+            "bytes": 96,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697906836,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697906961,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697906961,
+            "bytes": 225,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697906962,
+            "bytes": 9908,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697906962,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697907075,
+            "bytes": 30,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697907076,
+            "bytes": 135,
+            "text": null
+          },
+          {
+            "dir": "out",
+            "t": 1792697907076,
+            "bytes": 30,
+            "text": null
+          }
+        ],
+        "outBytes": 23365,
+        "incoming": 46,
+        "incomingBytes": 7565
+      }
+    },
+    "landing": {
+      "id": null,
+      "chips": [
+        {
+          "cls": "chip",
+          "name": "rig-first-message.png",
+          "title": "rig-first-message.png",
+          "src": "blob:https://relay.loombot.ai/2ff8a292-ba43-4454-a69b-7aaf37a1a055",
+          "natural": "420x300"
+        }
+      ]
+    },
+    "agent": {
+      "turnsCarryingTheProbe": [
+        {
+          "blocks": [
+            "(a string)"
+          ],
+          "images": 0,
+          "imageChars": 0
+        },
+        {
+          "blocks": [
+            "(a string)"
+          ],
+          "images": 0,
+          "imageChars": 0
+        }
+      ]
+    },
+    "control": {
+      "text": "rig control: a first message with no picture at all",
+      "elapsedMs": 217,
+      "outcome": {
+        "kind": "session",
+        "path": "/s/20261022T193831"
+      },
+      "newSessions": [
+        "20261022T193831"
+      ],
+      "uploadRequests": 0,
+      "framesSent": 21,
+      "wireBytesOut": 1541,
+      "session": "20261022T193831",
+      "transcript": [
+        {
+          "i": 0,
+          "role": "user",
+          "from": "human",
+          "blocks": [
+            "(a string)"
+          ],
+          "images": 0,
+          "chars": 51,
+          "words": "rig control: a first message with no picture at all"
+        },
+        {
+          "i": 1,
+          "role": "assistant",
+          "from": "agent",
+          "blocks": [
+            "(a string)"
+          ],
+          "images": 0,
+          "chars": 27,
+          "words": "rig: the app is registered."
+        }
+      ],
+      "uploadsOnDisk": [],
+      "screenshot": "/Users/xxie/Workspace/rig-fm-before2/evidence/first-message-06-no-picture.png"
+    }
+  },
+  "frame": {
+    "src": "https://relay.loombot.ai/d/7b7c2c130d628c058f38909b1e584ab9/a/20261022T193819/app/rig/",
+    "machinePath": "/a/20261022T193819/app/rig/",
+    "directStatus": 200,
+    "spliced": true,
+    "text": "RIG APP this page came down the tunnel It is inside the panel's frame, served by a loomd of the rig's own, through relay.loombot.ai. path /d/7b7c2c130d628c058f3",
+    "token": "present (729b07…)"
+  },
+  "unbind": {
+    "unbind": "303",
+    "liveAfter": [
+      "12921b41622a95fe3757f98b3dad8275",
+      "5c26699d052f2a67bfca0184c0828f55",
+      "551016910c9384f21d1dc623cf1c0368"
+    ],
+    "gone": true,
+    "leftBehind": false,
+    "liveBefore": [
+      "12921b41622a95fe3757f98b3dad8275",
+      "5c26699d052f2a67bfca0184c0828f55",
+      "551016910c9384f21d1dc623cf1c0368"
+    ]
+  }
+}
