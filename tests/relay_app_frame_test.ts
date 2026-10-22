@@ -6,7 +6,12 @@
 // in a worker, so a test is the only place the pair can be tried against each other (card
 // t20261022-032133-ed06, and the same reason `tests/client_renewal_gate_test.ts` exists for `renewalGuard`).
 import { assert, assertEquals } from "@std/assert";
-import { CARRIED_FRAME, PATIENCE_MS, SERVICE_WORKER_PATH } from "../relay/peer/sw_source.ts";
+import {
+  CARRIED_FRAME,
+  PATIENCE_MS,
+  SERVICE_WORKER_PATH,
+  SERVICE_WORKER_SOURCE,
+} from "../relay/peer/sw_source.ts";
 
 const DEVICE = "0123456789abcdef0123456789abcdef";
 const SESSION = "20261002T033536";
@@ -73,14 +78,17 @@ Deno.test("the worker's regex gives the page exactly the path the page will carr
   // spelling, which is what the tunnel answers (`loomd/routes.ts` `^/a/([^/]+)/app/([^/]+)(?:/(.*))?$`).
   const found = CARRIED_FRAME.exec(new URL("https://relay.test" + address).pathname);
   assert(found !== null, "the worker did not recognise the address the page builds");
-  assertEquals(found[1], "/a/" + SESSION + "/app/board/");
-  assertEquals(carriedPath(found[1]), "/a/" + SESSION + "/app/board/");
+  // THE FIRST CAPTURE IS THE DEVICE, which the worker keeps to put a machine path back on this origin
+  // (`onThisOrigin`); the second is what the page is asked to carry.
+  assertEquals(found[1], DEVICE);
+  assertEquals(found[2], "/a/" + SESSION + "/app/board/");
+  assertEquals(carriedPath(found[2]), "/a/" + SESSION + "/app/board/");
   // AND A SUBRESOURCE IS THE SAME SHAPE, one segment further, with a query: `app.js` is the file whose absence
   // was half the measured fault.
   const script = CARRIED_FRAME.exec("/d/" + DEVICE + "/a/" + SESSION + "/app/board/app.js?v=3");
   assert(script !== null);
-  assertEquals(script[1], "/a/" + SESSION + "/app/board/app.js?v=3");
-  assertEquals(carriedPath(script[1]), "/a/" + SESSION + "/app/board/app.js?v=3");
+  assertEquals(script[2], "/a/" + SESSION + "/app/board/app.js?v=3");
+  assertEquals(carriedPath(script[2]), "/a/" + SESSION + "/app/board/app.js?v=3");
 });
 
 Deno.test("everything the frame asks for that is NOT an app path is left to the network", async () => {
@@ -114,7 +122,7 @@ Deno.test("the app's OWN SOCKET is not the worker's business, and cannot be: no 
   // `registered.verdict("page", ...)`). A worker that tried to answer it would be answering a handshake it
   // cannot build.
   assertEquals(
-    CARRIED_FRAME.exec("/d/" + DEVICE + "/a/" + SESSION + "/app/board/ws")?.[1],
+    CARRIED_FRAME.exec("/d/" + DEVICE + "/a/" + SESSION + "/app/board/ws")?.[2],
     "/a/" + SESSION + "/app/board/ws",
   );
 });
@@ -128,4 +136,305 @@ Deno.test("the worker is served at the origin root, so its scope covers what a f
     PATIENCE_MS >= 1000,
     "a worker that gives up in under a second cannot carry a cold tunnel",
   );
+});
+
+/**
+ * ── AND THE WORKER ITSELF, RUN. ──────────────────────────────────────────────────────────────────────────
+ *
+ * Everything above checks the AGREEMENT between two spellings. This half runs the bytes that ship: the
+ * string `apps/loom-relay/build.ts` writes to `assets/sw.js` is evaluated here against a fake `self`, a fake
+ * `clients` and pages that answer the way `platform.relay.js` `carryFor` does - so the fetch handler's own
+ * decisions are measured rather than read. Two of them were wrong until Xiaohu's review (2026-10-22): it
+ * copied EVERY header the machine answered with, and it asked EVERY top-level page for every asset.
+ *
+ * THE SCOPE IS FAKE AND THE WORKER IS REAL - `new Function` rather than an import, because the file is a
+ * string by design (it must be standalone: it imports nothing at runtime).
+ */
+
+/** The origin the worker is served from, which is the only origin it answers for. */
+const ORIGIN = "https://relay.test";
+/** One machine path, spelled the way the page carries it (`carriedPath`). */
+const BOARD = "/a/" + SESSION + "/app/board/";
+
+/** What a page answers with: the shape `platform.relay.js` `carryFor` posts back. */
+interface Carried {
+  loom: string;
+  status?: number;
+  reason?: string;
+  headers?: [string, string][];
+  body?: Uint8Array;
+}
+
+/** An answer that IS the machine's: bytes, a type, and the three headers a page must keep. */
+function carriedAnswer(text: string, extra: [string, string][] = []): Carried {
+  return {
+    loom: "carried",
+    status: 200,
+    headers: [
+      ["content-type", "text/html; charset=utf-8"],
+      [
+        "cache-control",
+        "no-cache",
+      ],
+      ["etag", '"e1"'],
+      ...extra,
+    ],
+    body: new TextEncoder().encode(text),
+  };
+}
+
+/**
+ * A PAGE THE WORKER CAN ASK: a window client with an id and a frame type, which records every path it was
+ * asked to carry and answers over the port it was handed - exactly the protocol `carryFor` speaks.
+ */
+class FakePage {
+  readonly id: string;
+  readonly frameType: string;
+  readonly asks: string[] = [];
+  private readonly reply: (path: string) => Carried;
+  constructor(id: string, frameType: string, reply: (path: string) => Carried) {
+    this.id = id;
+    this.frameType = frameType;
+    this.reply = reply;
+  }
+  postMessage(message: { loom?: string; path?: string }, ports: MessagePort[]): void {
+    if (!message || message.loom !== "carry") return;
+    const asked = String(message.path);
+    this.asks.push(asked);
+    const port = ports[0];
+    if (!port) return;
+    const answer = this.reply(asked);
+    queueMicrotask(() => port.postMessage(answer));
+  }
+}
+
+/** One evaluation of the shipped source, and the fetch handler it registered. */
+function worker() {
+  const handlers = new Map<string, (event: unknown) => unknown>();
+  const pages: FakePage[] = [];
+  const scope = {
+    location: { origin: ORIGIN },
+    addEventListener: (name: string, fn: (event: unknown) => unknown) => {
+      handlers.set(name, fn);
+    },
+    skipWaiting: () => {},
+    clients: {
+      claim: () => Promise.resolve(),
+      matchAll: () => Promise.resolve(pages.slice()),
+      get: (id: string) => Promise.resolve(pages.find((page) => page.id === id)),
+    },
+  };
+  new Function("self", SERVICE_WORKER_SOURCE)(scope);
+  const fetch = handlers.get("fetch");
+  assert(fetch !== undefined, "the worker registered no fetch handler");
+  return { pages, fetch };
+}
+
+/**
+ * ONE REQUEST THROUGH THE WORKER, and the answer the frame would be handed - or null when the worker
+ * RETURNED, which is how it says "not mine, let the network have it". `clientId`/`resultingClientId` are the
+ * event's own two ids, and what the owner lookup reads.
+ */
+async function through(
+  scope: { fetch: (event: unknown) => unknown },
+  url: string,
+  ids: { clientId?: string; resultingClientId?: string; method?: string } = {},
+): Promise<Response | null> {
+  let responded: Promise<Response> | null = null;
+  await scope.fetch({
+    request: new Request(ORIGIN + url, { method: ids.method ?? "GET" }),
+    clientId: ids.clientId ?? "",
+    resultingClientId: ids.resultingClientId ?? "",
+    respondWith: (answer: Promise<Response>) => {
+      responded = answer;
+    },
+  });
+  // NOT ANSWERED MEANS NOT TOUCHED: the worker returning is the whole of what leaves a path to the network.
+  return responded === null ? null : await responded;
+}
+
+Deno.test("a machine's answer keeps three headers and drops every other one", async () => {
+  const scope = worker();
+  // THE COOKIE IS THE HAZARD THE REVIEW NAMED: set on THIS origin it would be the relay's credential, not the
+  // machine's. The rest are the headers that cannot be true here - a `content-encoding` the door already
+  // undid by asking for `identity`, a `content-length` for a body rebuilt in the worker's own scope, and a
+  // policy written for the machine's origin, which would refuse the app's own socket in the frame.
+  const answer = carriedAnswer("<h1>Tasks</h1>", [
+    ["set-cookie", "loom.session=secret; Path=/; HttpOnly"],
+    ["content-encoding", "gzip"],
+    ["content-length", "18473"],
+    ["content-security-policy", "default-src 'self'"],
+    ["server", "loomd"],
+  ]);
+  scope.pages.push(new FakePage("page-a", "top-level", () => answer));
+  const response = await through(scope, "/d/" + DEVICE + BOARD);
+  assert(response !== null, "the worker left an app page to the network");
+  assertEquals(response.status, 200);
+  assertEquals(await response.text(), "<h1>Tasks</h1>");
+  assertEquals(response.headers.get("content-type"), "text/html; charset=utf-8");
+  assertEquals(response.headers.get("cache-control"), "no-cache");
+  assertEquals(response.headers.get("etag"), '"e1"');
+  assertEquals(
+    response.headers.get("set-cookie"),
+    null,
+    "a machine cookie reached the relay's origin",
+  );
+  assertEquals(response.headers.get("content-encoding"), null);
+  assertEquals(response.headers.get("content-length"), null);
+  assertEquals(response.headers.get("content-security-policy"), null);
+  assertEquals(response.headers.get("server"), null);
+});
+
+Deno.test("the page that owns the frame is asked ONCE, and the other tab is not asked at all", async () => {
+  const scope = worker();
+  // THE OTHER TAB FIRST IN THE LIST, so an answer that came from a fan-out would show up as an ask here.
+  const other = new FakePage("page-b", "top-level", () => carriedAnswer("other"));
+  const owner = new FakePage("page-a", "top-level", () => carriedAnswer("mine"));
+  scope.pages.push(other, owner);
+  // THE FRAME'S DOCUMENT IS NAVIGATED BY THE PAGE THAT SET THE `src`, so `clientId` names it and
+  // `resultingClientId` names the frame it is about to create.
+  const document = await through(scope, "/d/" + DEVICE + BOARD, {
+    clientId: "page-a",
+    resultingClientId: "frame-1",
+  });
+  assert(document !== null);
+  assertEquals(await document.text(), "mine");
+  assertEquals(owner.asks, [BOARD], "the owner was not asked exactly once");
+  assertEquals(other.asks, [], "a tab that does not own this frame was asked");
+  // AND THE FRAME'S OWN REQUESTS COST ONE ASK TOO: `app.js` is made by the FRAME's client, whose carrier the
+  // document taught the worker. This is the line the fan-out was costing N tunnel round trips for.
+  const script = await through(scope, "/d/" + DEVICE + BOARD + "app.js", { clientId: "frame-1" });
+  assert(script !== null);
+  assertEquals(await script.text(), "mine");
+  assertEquals(owner.asks, [BOARD, BOARD + "app.js"]);
+  assertEquals(other.asks, [], "a frame's own request was fanned out to another tab");
+});
+
+Deno.test("a frame's own files go to the page that carried its document, even with no client id to go on", async () => {
+  const scope = worker();
+  const owner = new FakePage("page-a", "top-level", () => carriedAnswer("mine"));
+  const other = new FakePage("page-b", "top-level", () => carriedAnswer("other"));
+  scope.pages.push(other, owner);
+  // THE DOCUMENT NAMES NOBODY: a frame restored on load, or an engine that withholds `clientId`. The fan-out
+  // is what happens, and the answer teaches the worker the app's carrier.
+  const document = await through(scope, "/d/" + DEVICE + BOARD);
+  assert(document !== null);
+  assertEquals(owner.asks.length + other.asks.length, 2, "with no owner, both pages must be asked");
+  const carried = (await document.text()) === "mine" ? owner : other;
+  const idle = carried === owner ? other : owner;
+  // AND THIS IS THE LINE THE TWO-TAB MEASUREMENT WAS COSTING: `app.js` names a client the worker has never
+  // seen (a nested frame's), so `resultingClientId` cannot help - the app's own hint is the only thing that
+  // can, and it turns a fan-out into one ask, to the page that actually owns the frame.
+  const script = await through(scope, "/d/" + DEVICE + BOARD + "app.js", {
+    clientId: "frame-unknown",
+  });
+  assert(script !== null);
+  assertEquals(await script.text(), carried === owner ? "mine" : "other");
+  assertEquals(
+    idle.asks,
+    [BOARD],
+    "the tab that does not carry this app was asked for a file of it",
+  );
+});
+
+Deno.test("with no owner known every page is asked, and a refusal never wins over bytes", async () => {
+  const scope = worker();
+  // THE TWO ANSWERS ARE THE ARGUMENT: a page with no lease refuses in a sentence, and a page that can carry
+  // answers with bytes. The first version settled on whichever arrived first, so the refusal was what the
+  // frame showed whenever the lease-less tab was quicker - and the bytes were downloaded anyway, and thrown
+  // into a port nobody read.
+  const noLease = new FakePage("page-a", "top-level", () => ({
+    loom: "refused",
+    status: 502,
+    reason: "the machine did not answer",
+  }));
+  const carries = new FakePage("page-b", "top-level", () => carriedAnswer("mine"));
+  scope.pages.push(noLease, carries);
+  // NO clientId: a frame nothing initiated, which is the one case the fan-out is for.
+  const response = await through(scope, "/d/" + DEVICE + BOARD);
+  assert(response !== null);
+  assertEquals(
+    await response.text(),
+    "mine",
+    "a refusal was shown while a page could carry the bytes",
+  );
+  assertEquals(noLease.asks, [BOARD]);
+  assertEquals(carries.asks, [BOARD]);
+});
+
+Deno.test("a page with no lease is refused in a sentence, and never with a stand-in document", async () => {
+  const scope = worker();
+  // NOTHING IS OPEN: the frame shows this worker's own words rather than a blank page or a blob.
+  const empty = await through(scope, "/d/" + DEVICE + BOARD);
+  assert(empty !== null);
+  assertEquals(empty.status, 503);
+  assertEquals(empty.headers.get("content-type"), "application/json; charset=utf-8");
+  assertEquals(await empty.json(), {
+    ok: false,
+    reason: "no page on this origin is open to carry the machine's bytes",
+  });
+  // AND A PAGE THAT REFUSES CARRIES ITS OWN REFUSAL: the machine's 404 is a truthful answer, so the worker
+  // does not replace it with words of its own.
+  scope.pages.push(
+    new FakePage("page-a", "top-level", () => ({
+      loom: "refused",
+      status: 404,
+      reason: "no such app: board",
+    })),
+  );
+  const refused = await through(scope, "/d/" + DEVICE + BOARD);
+  assert(refused !== null);
+  assertEquals(refused.status, 404);
+  assertEquals((await refused.json()).reason, "no such app: board");
+});
+
+Deno.test("a redirect the machine answers is put back on this origin", async () => {
+  const scope = worker();
+  // `loomd/routes.ts` answers a bare app path with `path + "/"` - the MACHINE's spelling. This edge routes
+  // `/d/<id>/...` and nothing else (`routing.ts` `routeOf`), so a frame handed `/a/<s>/app/board/` would be
+  // asking for a path this origin cannot route: the edge's 404, from an answer that is right on the machine.
+  scope.pages.push(
+    new FakePage("page-a", "top-level", () => ({
+      loom: "carried",
+      status: 301,
+      headers: [["location", BOARD], ["content-type", "text/plain"]],
+      body: new Uint8Array(0),
+    })),
+  );
+  // A PATH THE WORKER DOES CLAIM, carrying a Location in the MACHINE'S spelling - which is the shape any
+  // future machine redirect would have. (The bare `/d/<device>/a/<s>/app/<n>` - the one `loomd` redirects
+  // today - is not claimed at all: `CARRIED_FRAME` requires the trailing slash, and the frame is always given
+  // an address that has it, so that answer never reaches this function. The test below says so.)
+  const response = await through(scope, "/d/" + DEVICE + BOARD + "index.html");
+  assert(response !== null);
+  assertEquals(response.status, 301);
+  assertEquals(response.headers.get("location"), "/d/" + DEVICE + BOARD);
+});
+
+Deno.test("every other path on the origin is left to the network, and a POST is not the worker's", async () => {
+  const scope = worker();
+  scope.pages.push(new FakePage("page-a", "top-level", () => carriedAnswer("mine")));
+  for (
+    const outside of [
+      "/",
+      "/client/",
+      "/client/ws",
+      "/theme.css",
+      "/s/" + SESSION,
+      "/settings",
+      "/d/" + DEVICE + "/device",
+      "/a/" + SESSION + "/apps",
+      // THE BARE APP PATH: `CARRIED_FRAME` wants the slash after the app name, so the 301 `loomd`
+      // answers for it is never this worker's - the frame is always given `.../board/`.
+      "/d/" + DEVICE + "/a/" + SESSION + "/app/board",
+    ]
+  ) {
+    assertEquals(await through(scope, outside), null, outside + " was answered by the worker");
+  }
+  // THE SURFACE MATTERS AS MUCH AS THE MATCH: this worker claims scope `/`, so anything it answers is an
+  // answer nobody else can give. `skipWaiting()` and `clients.claim()` make that true for every tab at once.
+  assertEquals(await through(scope, "/d/" + DEVICE + BOARD, { method: "POST" }), null);
+  // AND THE APP'S OWN SOCKET IS MATCHED BY THE PATTERN AND NEVER SEEN BY THIS HANDLER: an engine hands a
+  // WebSocket handshake to nothing here (`tests` above hold the pattern match, and the edge admits it).
+  assertEquals(scope.pages[0].asks, [], "the worker asked a page for a path it does not carry");
 });

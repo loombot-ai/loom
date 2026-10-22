@@ -31,18 +31,40 @@
 // page it controls for the bytes, down the tunnel that page already has (`relay/peer_http.ts`, admitted by
 // the lease at the edge and by the machine's door mark at the far end). That is why a request with no lease
 // is REFUSED IN JSON rather than answered with a stand-in blob.
+//
+// WHICH PAGE, AND WHY IT IS ONE AND NOT ALL OF THEM (2026-10-22, same card, from Xiaohu's review). The first
+// version asked EVERY top-level page at once and took the first answer, which is N tunnel round trips per
+// asset with N tabs open - N-1 of them wasted, and every one of them a full download of the file on a phone's
+// link. A frame is owned: it was navigated by ONE page, and every request inside it is made by a CLIENT that
+// belongs to that page's frame tree. So the worker reads `event.clientId`, and when the request comes from a
+// nested frame it looks up the page that carried that frame's DOCUMENT (`event.resultingClientId`, recorded
+// at the one moment the two ids are visible together). The owner is asked ALONE; the fan-out happens only
+// when there is no owner or the owner could not answer, which is also what the fan-out was for.
+//
+// AND THE MACHINE'S ANSWER IS FILTERED, NOT COPIED (same review). `content-type` is the point of carrying
+// anything at all, and `cache-control`/`etag` are the machine's own freshness policy, which this worker has
+// no business improving on. The rest is dropped BY CONSTRUCTION rather than by luck: a `set-cookie` from the
+// machine would be set on the RELAY's origin and would be a credential of the relay's, not of the machine
+// (loomd sends one today on its pairing route - a POST - and none on an app page: measured, `auth.ts:954` is
+// the only `set-cookie` in loomd), `content-encoding` cannot be right here because the door asks the machine
+// for `identity` and already handed this end plain bytes, `content-length` describes a body that is rebuilt
+// in this scope, and a `content-security-policy` written for the machine's origin would refuse the relay's
+// own socket in the frame. `location` IS kept, REWRITTEN onto this origin: the machine answers a bare app
+// path with a 301 to `path + "/"` (`loomd/routes.ts`), and `/a/...` is not a path this edge routes at all -
+// so the frame would be sent to the edge's 404 by an answer that is correct on the machine.
 
 /** WHERE THE EDGE SERVES THIS FILE FROM: the asset layer, at the origin root, so its scope is `/`. */
 export const SERVICE_WORKER_PATH = "/sw.js";
 
 /**
- * THE ADDRESS THIS WORKER ANSWERS FOR, and the capture is the MACHINE'S OWN PATH: `/d/<device>` is the
- * relay's routing prefix and everything after it is loomd's spelling, which is what the page then asks the
- * tunnel for. One regex, here, so the address the client builds (`client/platform.relay.js`
- * `appFrameAddress`) and the shape the worker accepts cannot drift apart: `tests/relay_sw_source_test.ts`
- * holds both.
+ * THE ADDRESS THIS WORKER ANSWERS FOR, and the two captures are the DEVICE (which this worker must keep, to
+ * put a machine path back on this origin) and the MACHINE'S OWN PATH, which is what the page then asks the
+ * tunnel for. `/d/<device>` is the relay's routing prefix and everything after it is loomd's spelling. One
+ * regex, here, so the address the client builds (`client/platform.relay.js` `appFrameAddress`) and the shape
+ * the worker accepts cannot drift apart: `tests/relay_app_frame_test.ts` holds both, and
+ * `tests/relay_sw_source_test.ts` RUNS the worker below against this pattern.
  */
-export const CARRIED_FRAME = /^\/d\/[^/]+(\/a\/[^/]+\/app\/[^/]+\/.*)$/;
+export const CARRIED_FRAME = /^\/d\/([^/]+)(\/a\/[^/]+\/app\/[^/]+\/.*)$/;
 
 /** How long the worker waits for a page to answer before it says so. A person is looking at the frame. */
 export const PATIENCE_MS = 20_000;
@@ -52,18 +74,40 @@ export const PATIENCE_MS = 20_000;
  * protocol, and every byte of it is about which requests it does NOT touch. `apps/loom-relay/build.ts`
  * writes it to `assets/sw.js` - the same way `theme.css` and `404.html` are written - so a deploy and the
  * local dev stack serve one set of bytes.
+ *
+ * IT IS RUN, NOT MERELY READ, BY A TEST: `tests/relay_sw_source_test.ts` evaluates this string against a
+ * fake `self`, a fake `clients` and fake pages, and asserts on the bytes and headers the frame would be
+ * handed - including that a `set-cookie` from the machine never reaches it, and that ONE request makes ONE
+ * ask when the page that owns the frame is known. A worker this size that only a browser can exercise is a
+ * worker whose fetch handler is tested by looking at it.
  */
 export const SERVICE_WORKER_SOURCE =
   `// THE PAGE'S OWN SERVICE WORKER. Written by loom (relay/peer/sw_source.ts), shipped by the edge's build
 // (apps/loom-relay/build.ts) and served at /sw.js. Do not edit this copy: edit the source.
 //
 // IT ANSWERS ONE SHAPE - /d/<device>/a/<session>/app/<name>/... - and it answers it by ASKING THE PAGE THAT
-// CONTROLS IT for the bytes, down the tunnel that page already holds. Nothing is cached, nothing is decided,
-// and no credential is stored here: a worker with no page, or a page with no lease, gets a JSON refusal,
-// which is what the frame then shows.
-const CARRIED = /^\\/d\\/[^/]+(\\/a\\/[^/]+\\/app\\/[^/]+\\/.*)$/;
+// OWNS THE FRAME for the bytes, down the tunnel that page already holds. Nothing is cached, nothing is
+// decided, and no credential is stored here: a worker with no page, or a page with no lease, gets a JSON
+// refusal, which is what the frame then shows.
+const CARRIED = /^\\/d\\/([^/]+)(\\/a\\/[^/]+\\/app\\/[^/]+\\/.*)$/;
 const PATIENCE_MS = 20000;
+// WHAT A MACHINE'S ANSWER MAY KEEP. See the long note in the source (relay/peer/sw_source.ts) for why each
+// of these is here and why nothing else is: a set-cookie would be the RELAY's credential, content-encoding
+// cannot be true after the door asked for identity, content-length describes a body rebuilt here, and a
+// content-security-policy written for the machine's origin would refuse the app's own socket.
+const KEPT = ["content-type", "cache-control", "etag"];
+// THE MOST FRAMES THIS WORKER REMEMBERS THE CARRIER OF, so a long-lived tab cannot grow this without end.
+const MAX_REMEMBERED = 64;
 let asked = 0;
+// TWO KINDS OF MEMORY, and the second is what makes an APP's own files cost one ask each: the FRAME a
+// client id belongs to (from a navigation's resultingClientId), and the PAGE that last carried an app, by
+// the app's own path prefix. The second is a HINT about who to ASK, never about what to answer: a page
+// that cannot carry is still fallen back from, so a wrong hint costs one ask and can never serve a byte the
+// machine did not just give.
+const carrierOf = new Map();
+const appCarrier = new Map();
+// AN APP'S PREFIX: the part of its path that does not change from file to file, /a/<session>/app/<name>/.
+const PREFIX = /^(\\/a\\/[^/]+\\/app\\/[^/]+\\/)/;
 
 self.addEventListener("install", function () {
   // A worker that waits for every tab to close is a worker that cannot answer the frame in front of you.
@@ -87,37 +131,145 @@ self.addEventListener("fetch", function (event) {
   // NOT THIS WORKER'S: the relay's own document, /theme.css, /s/<session>, every other path on this origin.
   // Returning rather than answering is what leaves them to the network, which is where they are answered.
   if (found === null) return;
-  event.respondWith(carried(found[1] + url.search));
+  event.respondWith(carried(found[1], found[2] + url.search, event));
 });
 
-/** One machine path, over the tunnel of whichever page controls this worker. */
-async function carried(path) {
-  const pages = (await self.clients.matchAll({ type: "window", includeUncontrolled: false }))
-    .filter((page) => page.frameType === "top-level");
-  if (pages.length === 0) {
+/** One machine path, over the tunnel of the page that owns the frame it was asked for by. */
+async function carried(device, path, event) {
+  const found = PREFIX.exec(path);
+  const app = device + (found === null ? "" : found[1]);
+  const answer = await askSomePage(path, app, event);
+  if (answer.page === null && answer.answer === null) {
     return refused(503, "no page on this origin is open to carry the machine's bytes");
   }
-  const id = ++asked;
-  const answer = await first(pages.map((page) => ask(page, id, path)));
-  if (answer === null) return refused(504, "the page carrying this frame answered nothing");
+  if (answer.answer === null) {
+    return refused(504, "the page carrying this frame answered nothing");
+  }
   // THE MACHINE'S OWN REFUSAL IS CARRIED AS IT IS: a 404, a 401 and a 500 are answers, and a frame that
   // shows them is telling the truth. Only "there was no answer at all" becomes this worker's own words.
-  if (answer.loom !== "carried") {
-    return refused(answer.status || 503, answer.reason || "the tunnel refused it");
+  if (answer.answer.loom !== "carried") {
+    return refused(answer.answer.status || 503, answer.answer.reason || "the tunnel refused it");
   }
-  const headers = new Headers();
-  for (const pair of answer.headers || []) headers.set(pair[0], pair[1]);
-  return new Response(answer.body, { status: answer.status, headers: headers });
+  // THE FRAME'S CARRIER IS NOW KNOWN, which is what makes its NEXT request a single ask (remember).
+  remember(event, answer.page, app);
+  return carriedResponse(device, answer.answer);
+}
+
+/**
+ * ASK ONE PAGE WHEN ONE PAGE OWNS THE FRAME, and fall back to asking them all when none does. This is the
+ * whole of the fan-out decision: with N tabs open, N asks per asset was N-1 wasted tunnel round trips and
+ * N-1 wasted downloads of a file nobody would ever use.
+ */
+async function askSomePage(path, app, event) {
+  const owner = await ownerOf(event, app);
+  const id = ++asked;
+  if (owner !== null) {
+    const mine = await ask(owner, id, path);
+    if (mine.answer !== null && mine.answer.loom === "carried") return mine;
+    // THE OWNER COULD NOT ANSWER IT - a tab whose lease is gone, a page reloading under us - so the others
+    // are asked after all, in parallel, and the first page that CARRIES the bytes wins. A refusal is only
+    // the answer when nobody could carry them, and then the owner's own words are the truthful ones.
+    const others = (await topLevel()).filter((page) => page.id !== owner.id);
+    const their = await first(others.map((page) => ask(page, id, path)));
+    if (their.answer !== null && their.answer.loom === "carried") return their;
+    if (mine.answer !== null) return mine;
+    return their;
+  }
+  // NO OWNER IS KNOWN (a frame restored on load, a navigation nothing initiated): every page is asked, as
+  // this worker always did. One frame pays for it once - the answer teaches the next request its owner.
+  return await first((await topLevel()).map((page) => ask(page, id, path)));
+}
+
+/** The pages on this origin that could carry anything: top-level, and controlled by this worker. */
+async function topLevel() {
+  const pages = await self.clients.matchAll({ type: "window", includeUncontrolled: false });
+  return pages.filter((page) => page.frameType === "top-level");
+}
+
+/**
+ * THE PAGE THAT OWNS THE REQUEST, or null when the worker cannot say.
+ *
+ * 'event.clientId' is the client that made the request, and there are exactly two shapes it arrives in:
+ * the frame's DOCUMENT is navigated by the page that set the 'src', so the client IS that page; and
+ * everything the frame then asks for (app.js, a picture) is made by the FRAME's own client, whose carrier
+ * was recorded when its document came through ('remember'). The second is the one that costs money and the
+ * second is the one this lookup exists for.
+ */
+async function ownerOf(event, app) {
+  const id = event.clientId;
+  if (!id) {
+    // NOTHING NAMES THE REQUESTER (an engine that withholds clientId for a subresource): the app's own
+    // hint is still worth one ask, and it is checked like any other candidate.
+    return await livePage(appCarrier.get(app));
+  }
+  // (1) THE FRAME'S OWN REQUESTS FIRST, by the id the frame's document recorded, and WITHOUT asking
+  // 'clients.get' about the frame: an id this worker labelled is enough, and a nested client that an engine
+  // declines to list must not be able to turn a single ask back into a fan-out.
+  const carrier = carrierOf.get(id);
+  if (carrier !== undefined) {
+    const page = await livePage(carrier);
+    if (page !== null) return page;
+    // A CARRIER THAT HAS GONE TAKES ITS MEMORY WITH IT, so the next request falls back to the fan-out rather
+    // than to a page that is not there.
+    carrierOf.delete(id);
+  }
+  // AND THE APP'S HINT, which is how a frame's OWN FILES stop being asked of every tab: the page that
+  // carried this app's document is the page that owns the frame it drew.
+  const hinted = await livePage(appCarrier.get(app));
+  if (hinted !== null) return hinted;
+  // (2) THE REQUEST WAS MADE BY A PAGE ITSELF: the frame's document is navigated by the page that set the
+  // 'src', so the request's own client IS the owner.
+  const page = await pageFor(id);
+  if (page !== null && page.frameType === "top-level") return page;
+  return null;
+}
+
+/** 'clients.get' for an id that may be empty, stale or another origin's - a null answer, never a throw. */
+async function pageFor(id) {
+  if (!id) return null;
+  try {
+    const client = await self.clients.get(id);
+    return client || null;
+  } catch (err) {
+    return null;
+  }
+}
+
+/**
+ * REMEMBER WHICH PAGE CARRIED A FRAME, at the one moment both ids are visible: a navigation's request
+ * carries the id of the client it is ABOUT TO CREATE in \'resultingClientId\', and that id is what the
+ * frame's own subresource requests will name in their \'clientId\'.
+ */
+function remember(event, page, app) {
+  if (!page) return;
+  remember1(carrierOf, event.resultingClientId, page.id);
+  if (app !== "") remember1(appCarrier, app, page.id);
+}
+
+/** One entry, and the OLDEST evicted: a Map iterates in insertion order, and losing an entry costs one fan-out. */
+function remember1(where, key, pageId) {
+  if (!key) return;
+  if (where.size >= MAX_REMEMBERED && !where.has(key)) {
+    const oldest = where.keys().next().value;
+    if (oldest !== undefined) where.delete(oldest);
+  }
+  where.set(key, pageId);
+}
+
+/** A remembered page id, as a page - or null when that page is gone. */
+async function livePage(id) {
+  const page = await pageFor(id);
+  return page !== null && page.frameType === "top-level" ? page : null;
 }
 
 /** Ask ONE page, over a channel of its own, and answer whatever it says - or nothing. */
 function ask(page, id, path) {
   return new Promise((resolve) => {
     let done = false;
-    const finish = (value) => {
+    const finish = (answer) => {
       if (done) return;
       done = true;
-      resolve(value);
+      resolve({ page: page, answer: answer });
     };
     const channel = new MessageChannel();
     channel.port1.onmessage = (event) => finish(event.data);
@@ -126,23 +278,67 @@ function ask(page, id, path) {
   });
 }
 
-/** The FIRST answer, and a wait that ends: two pages may hold a lease and one of them may be reloading. */
-function first(answers) {
+/**
+ * THE FIRST ANSWER THAT CARRIES THE BYTES, and a wait that ends: two pages may hold a lease and one of them
+ * may be reloading. A page that answered with a REFUSAL is kept only so its words can be used when nobody
+ * carries anything - it must never win over a page that could.
+ */
+function first(questions) {
   return new Promise((resolve) => {
+    if (questions.length === 0) {
+      resolve({ page: null, answer: null });
+      return;
+    }
     let done = false;
-    let left = answers.length;
+    let left = questions.length;
+    let refusal = null;
     const settle = (value) => {
       if (done) return;
       done = true;
       resolve(value);
     };
-    for (const one of answers) {
-      one.then((value) => {
-        if (value !== null) settle(value);
-        else if (--left === 0) settle(null);
+    for (const question of questions) {
+      question.then((got) => {
+        if (done) return;
+        if (got.answer !== null && got.answer.loom === "carried") {
+          settle(got);
+          return;
+        }
+        if (got.answer !== null && refusal === null) refusal = got;
+        if (--left === 0) settle(refusal === null ? { page: null, answer: null } : refusal);
       });
     }
   });
+}
+
+/**
+ * THE MACHINE'S ANSWER AS THE FRAME GETS IT: the allow-list, a redirect put back on this origin, and a body
+ * built here rather than trusted. A status that cannot carry one is built with none - the fetch spec refuses
+ * a body on a 304 - so an answer this worker does not understand cannot become an exception in the frame.
+ */
+function carriedResponse(device, answer) {
+  const came = new Map();
+  for (const pair of answer.headers || []) came.set(String(pair[0]).toLowerCase(), String(pair[1]));
+  const headers = new Headers();
+  for (const name of KEPT) {
+    const value = came.get(name);
+    if (value !== undefined) headers.set(name, value);
+  }
+  const location = came.get("location");
+  if (location !== undefined) headers.set("location", onThisOrigin(device, location));
+  const status = Number(answer.status) || 502;
+  const body = status === 304 || status === 204 || status === 205 ? null : answer.body;
+  return new Response(body, { status: status, headers: headers });
+}
+
+/**
+ * A REDIRECT'S PATH, PUT BACK ON THIS ORIGIN. \'loomd/routes.ts\' answers a bare app path with a 301 to
+ * \'path + "/"\' - the machine's own spelling, which this edge does not route at all (\'routeOf\' reads
+ * \'/d/<id>\' and nothing else), so a frame given that Location would land on the edge's 404. A relative
+ * Location is left alone: it resolves against the frame's own address, which already carries the prefix.
+ */
+function onThisOrigin(device, location) {
+  return location.charAt(0) === "/" ? "/d/" + device + location : location;
 }
 
 /** WHAT A FRAME SHOWS WHEN NOTHING COULD CARRY IT: JSON, in a sentence - never a stand-in document. */
