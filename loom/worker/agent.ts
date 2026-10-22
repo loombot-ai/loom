@@ -314,9 +314,9 @@ Each command is its own subprocess, so \`cd\` and \`export\` last one call — c
 
     grep -rn "parse_dates" src/`,
   ),
-  // NO `file_write` HERE, and it is not coming back: deleted 2026-10-19 (Xiaohu's call, card
-  // t20261019-151158-4da5). Where its handler was — below `repl_sh` — is what each use becomes and the
-  // one capability that went with it.
+  // NO `file_write`: writing a file is `repl_run`'s `literal` argument, and reading one is `read` (Xiaohu's
+  // call, card t20261019-151158-4da5). A third door would be a second way to do it, with its own schema to
+  // keep true.
   repl_stop: z.object({ name: NAME_ARG }).describe(
     `Kill a repl, discarding its variables. The workdir is untouched, and it works on a wedged or busy one. A NAMED repl then holds nothing, so restarting it is \`repl_run\` with \`create: true\`; '${DEFAULT_REPL}' comes back on the next exec, since it is the repl you get by not asking for one.`,
   ),
@@ -1035,11 +1035,10 @@ export class AgentWorker extends Worker {
    * Saying "interrupted" when an exec kept running would be a lie, so the caller gets the truth and
    * can say it.
    *
-   * NOT a missing "cancel verb in the repl protocol", which is what this comment used to claim and
-   * what the bug doc then cited. A repl is a SUBPROCESS holding a live namespace, so there is nothing
-   * finer to implement: the only way to end an exec is to end the process, which is `stopRepl` —
-   * `repl_stop`, the AGENT's, and since 2026-09-24 the only one: the human spelling `/kill` was
-   * removed (Xiaohu: "you can use a subagent to do it"). So this really does return
+   * IT IS NOT A MISSING "cancel verb in the repl protocol". A repl is a SUBPROCESS holding a live
+   * namespace, so there is nothing finer to implement: the only way to end an exec is to end the process,
+   * which is `stopRepl` — `repl_stop` (the AGENT's spelling; a human drives it through a subagent,
+   * Xiaohu 2026-09-24). So this really does return
    * `execRunning: true` and leave the subprocess running, and the way out is to say "stop that repl",
    * which promotes the exec within ~5s and lets the agent do it. The cost is always the variables
    * (tracking:an-exec-can-hang-for-hours-unseen-and-unkillable).
@@ -2565,14 +2564,11 @@ export class AgentWorker extends Worker {
     const secs = Math.min(MAX_WAIT_SEC, Math.max(0, seconds ?? MAX_WAIT_SEC));
     // **`wait()` IS `wait(MAX_WAIT_SEC)`. Nothing here tests whether anything is running.**
     //
-    // There used to be such a test: a bare `wait()` with no busy repl and no live child returned 0ms
-    // saying "nothing of yours is running". Xiaohu removed it, for the good reason — `wait` cannot
-    // actually tell. "Nothing running" was `hasLiveWork`, which for an agent is only
-    // `repls.values().some(r => r.busy)` plus a non-terminal child. It knows nothing about a process
-    // started outside a repl, a sibling about to post, or work whose message is already in flight. So a
-    // PARTIAL signal was choosing between returning at once and parking for ten minutes, and a partial
-    // signal with a 600x consequence is worse than none: one call did two very different things for
-    // reasons the caller could not see.
+    // A `hasLiveWork` test CANNOT ANSWER IT, which is why there is none. For an agent that would be only
+    // `repls.values().some(r => r.busy)` plus a non-terminal child, and it knows nothing about a process
+    // started outside a repl, a sibling about to post, or work whose message is already in flight. A
+    // PARTIAL signal choosing between returning at once and parking for ten minutes is worse than none: one
+    // call doing two very different things for reasons the caller cannot see.
     //
     // What replaces it was always true anyway — ANY queued message ends the wait, and so does a
     // `repl_run` in this turn answering. With nothing of yours running, nothing arrives and the ceiling

@@ -348,9 +348,9 @@ button:disabled { opacity:.45; cursor:default }
    imply the rows could differ. Its own class rather than .earlier, whose name is about the rows the card
    does not draw; it spans the grid like that one and introduces nothing of its own. */
 #agentcard .model { grid-column:1 / -1; color:var(--dim2); white-space:normal }
-/* THE APP TABS: one per app registered with this workspace, above the transcript that produced them. It
-   was one per directory under .loom/apps until 2026-09-24; an app is an MCP server that hands loomd its
-   bytes now, so a tab means a process is running behind it. Plain links,
+/* THE APP TABS: one per app registered with this workspace, above the transcript that produced them. An
+   app is an MCP server that hands loomd its bytes, so a tab means a process is running behind it -- never
+   a directory somebody made. Plain links,
    because that is what a tab is here — loom OFFERS an app and the person clicks it, so a tab that could not
    be middle-clicked into its own window would be a button pretending to be a link. The colours are the
    panel variables and the dot is the panel dot: an app with a live player must read the same as a workspace

@@ -900,9 +900,8 @@ export function serveRegistry(
    *
    * WHAT IT DOES WHEN THE APPROVAL LANDS, in this order: the session is written where a credential belongs -
    * `<scope>/.loom/account.json`, mode 0600, carrying the origin it belongs to (`loomd/account.ts`
-   * `accountPathOf`); this named `~/.loom/accounts/<stack>.json` until 2026-10-20, which nothing has written
-   * to since 2026-10-18 -
-   * and then the relay is started through THE SAME CALL BOOT MAKES (`start` on the box) - so the lease is
+   * `accountPathOf`) - and then the relay is started through THE SAME CALL BOOT MAKES (`start` on the
+   * box) - so the lease is
    * renewed from the account this machine now has, and there is one policy
    * about when a machine dials rather than two.
    *
@@ -1560,9 +1559,9 @@ export function serveRegistry(
     // only thing it could have presented through the guard below is the loomd token — a credential for
     // EVERY session, handed to something whose whole job is one app. So it presents that app's own
     // secret instead: the one loomd MINTED when the app registered and handed back in the response,
-    // compared CONSTANT-TIME (`tracking:loom-apps-as-mcp`, `tracking:apps-register-themselves`). It was a
-    // `.player` file at 0600 in the app's directory until 2026-09-24, which is the secret-on-disk this
-    // design retired along with the scan.
+    // compared CONSTANT-TIME (`tracking:loom-apps-as-mcp`, `tracking:apps-register-themselves`). It is
+    // never a file on disk: a `.player` at 0600 in the app's directory is the secret-on-disk shape this
+    // design exists to avoid.
     //
     // **`?player` COMMITS you to that credential**, rather than being a hint that falls back to the
     // cookie. A wrong token that then got a second chance as a logged-in browser would make the refusal
@@ -2049,9 +2048,8 @@ export function serveRegistry(
     //
     // A projection of the registrations plus the live peer sets, with nothing kept between requests: an
     // app is an MCP server that handed loomd its bytes, so `startWorker.mcp` is how one appears and
-    // stopping that server is how one goes. It was a projection of `.loom/apps` as well until 2026-09-24
-    // — `mkdir` made a tab — and that half is deleted: a directory nobody is running is exactly the tab
-    // that opens onto a live-looking page with nothing behind it.
+    // stopping that server is how one goes. NO DIRECTORY IS A TAB: one nobody is running is exactly the
+    // tab that opens onto a live-looking page with nothing behind it.
     //
     // `player` and `viewers` are both here, and NOT because a tab prints them: since 2026-10-20 the strip
     // draws ONE dot with two states — the app's channel is up or it is not, from `player` alone — and no
@@ -2074,8 +2072,8 @@ export function serveRegistry(
     // holds (`registered.ts`) and out of nothing else. The id is in the URL because two directories may
     // each hold an app of one name, and because a registration belongs to ONE session's agent.
     //
-    // It read `<dir>/.loom/apps/<name>/<file>` per request until 2026-09-24. The bytes are in memory
-    // now, which is what makes them impossible to drift from the process that answers the page's socket.
+    // The bytes are IN MEMORY, which is what makes them impossible to drift from the process that answers
+    // the page's socket: nothing reads `<dir>/.loom/apps/<name>/<file>` per request.
     //
     // The auth check above covers these, which is the reason it lives there and not at each route.
     const appMatch = path.match(/^\/a\/([^/]+)\/app\/([^/]+)(?:\/(.*))?$/);

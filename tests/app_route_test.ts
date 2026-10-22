@@ -713,13 +713,13 @@ Deno.test("app: a ?player for a workspace that does not exist is a 401, not a 40
   });
 });
 
-// DELETED, 2026-09-24: "app: .player is NOT downloadable through the file route". It served an app out of
-// `.loom/apps/<name>`, where the credential file lived, so `.player`, `./.player`, `sub/.player`, `%2Eplayer`
-// and `.player?x=1` each had to be refused by the dotfile rule in `badFileName` or the secret was one GET
-// away. There is no file and no directory to serve, so the hole cannot exist; the RULE still exists, applies
-// to a registration's manifest keys, and is asserted where those are screened — `tests/app_register_test.ts`,
-// "what the app layer refuses", which registers a `.player` key and gets "a file name cannot start with a
-// dot". The test above ("a DIRECTORY under .loom/apps is not an app") is what now pins the stronger claim.
+// NO `.player` IS DOWNLOADABLE THROUGH A FILE ROUTE, because there is no file and no directory to serve: the
+// secret is minted in memory (`routes.ts`). The RULE that would have covered it still exists and still
+// matters — `.player`, `./.player`, `sub/.player`, `%2Eplayer` and `.player?x=1` are all one GET from a
+// secret when a directory IS served — so it applies to a registration's manifest keys and is asserted where
+// those are screened: `tests/app_register_test.ts`, "what the app layer refuses", which registers a
+// `.player` key and gets "a file name cannot start with a dot". The test above ("a DIRECTORY under
+// .loom/apps is not an app") is what pins the stronger claim.
 
 Deno.test("app: a browser is admitted by the PAGE's token alone, and a cookie alone is NOT enough", async () => {
   await withServer(async (base, app) => {
