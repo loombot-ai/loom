@@ -24,6 +24,7 @@
     "test": "deno task disk && DENO_V8_FLAGS=--no-concurrent-recompilation deno test -A --parallel",
     "test:live": "deno test -A tests/live/anthropic.ts tests/live/openai.ts",
     "test:changed": "deno run -A tools/test_changed.ts",
+    "test:range": "deno run -A tools/deno_range.ts",
     "loom": "deno run -A loom/main.ts",
     "loomd": "deno run -A loomd/main.ts",
     "pages:build": "deno run -A tools/page_build.ts",

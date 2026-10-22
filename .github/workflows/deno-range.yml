@@ -1,0 +1,60 @@
+# THE DENO RANGE, RUN: the launcher accepts every Deno from DENO_VERSION up to the next major
+# (2026-10-22), so SOMETHING HAS TO RUN THIS TREE ON A 2.x THAT IS NOT THE PIN. Accepting a runtime
+# nobody ever ran is a promise with no evidence behind it, and the first person to find the difference
+# would be a user, looking at a stack trace from inside a bundle.
+#
+# WHY THIS IS NOT IN THE PUSH GATE. `deno task check` runs on every push, must stay minutes-long and must
+# work with no network; this has to download a runtime (~41 MB the first time it sees a version). So it is
+# a separate, SCHEDULED job: weekly, plus a push that touches the files which decide which runtimes are
+# accepted. A red run here is a Monday-morning task, not a blocked push.
+#
+# WHAT IT RUNS. `deno task test:range` stages the REAL bundles with the release's own `stageBundles`, puts
+# the launcher and DENO_VERSION beside them, and starts them on the other runtime - through the launcher
+# and directly. `--pin` adds the pinned runtime as the baseline, so a red run says WHICH axis is red: a
+# 2.10 that fails where the pin passes is a real minor regression; both failing is this tree.
+name: deno-range
+
+on:
+  schedule:
+    # Mondays, 04:17 UTC. The minute is arbitrary; the point is that it is not a time anybody pushes.
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - DENO_VERSION
+      - packaging/loom.sh
+      - tools/deno_range.ts
+      - tests/package_test.ts
+      - install.sh
+      - .github/workflows/deno-range.yml
+
+# One at a time per ref: a second run of the same commit can only say what the first one said.
+concurrency:
+  group: deno-range-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  range:
+    runs-on: ubuntu-latest
+    # Two suites of ~11 minutes plus two runtime downloads is ~25; 60 is the ceiling that stops a hung
+    # run from holding a runner all day, not an estimate.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      # THE PIN IS READ, NOT RESTATED - the same step release.yml runs, from the same file.
+      - name: the pinned Deno version, from DENO_VERSION
+        run: echo "DENO_VERSION=$(cat DENO_VERSION)" >> "$GITHUB_ENV"
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v${{ env.DENO_VERSION }}
+      # THE CHEAP HALF, on every trigger: the bundle starts on the newest published 2.x, through the
+      # launcher and directly, and the pin is the baseline beside it. About a minute, plus the download.
+      - name: the launcher accepts the newest 2.x, and the bundle RUNS on it
+        run: deno task test:range -- --pin
+      # THE DUTY THAT COMES WITH ACCEPTING A VERSION: the whole test suite on that runtime, weekly (or
+      # when asked for). `deno task test`, not `deno task check`: fmt and lint do not depend on which Deno
+      # runs them, and the suite is the part that finds a changed `Deno.*` API.
+      - name: the whole suite on the newest 2.x
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: deno task test:range -- --suite

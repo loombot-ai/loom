@@ -1,163 +1,178 @@
-# Releasing loom: three doors, one stage
+# Releasing loom: one artifact, and it is a bundle
 
 Written 2026-10-15, the day the bundle door was built (`走1`, Xiaohu: "我其实觉得应该让用户安装 deno，我们指定
-版本就好" and "指定版本 Deno ＋ bundle。即使这样，bundle 还是应该走 gzip 对吧。"). Everything here was measured
-on that day unless it says otherwise, on `x86_64-apple-darwin`, deno 2.9.7.
+版本就好" and "指定版本 Deno ＋ bundle。即使这样，bundle 还是应该走 gzip 对吧。"). Rewritten 2026-10-22, the
+day the other door was deleted (Xiaohu: "compiled can be deleted - why does it have to become an internal
+artifact?"). Everything here was measured on this machine unless it says otherwise, on `x86_64-apple-darwin`,
+deno 2.9.7.
 
-## The three doors
+## Two doors, and only one of them is a release
 
-| door                                            | who it is for                                    | needs                                       | what it costs                                                                           |
-| ----------------------------------------------- | ------------------------------------------------ | ------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `deno task install`                             | developing loom itself                           | the Deno runtime and THIS CHECKOUT, forever | two ~165-byte sh launchers in `~/.deno/bin`                                             |
-| `install.sh LOOM_FLAVOR=bundle`                 | anyone who has, or will install, the pinned Deno | the pinned Deno (see below)                 | one `.tar.gz`, **1,965,523 bytes** on this machine                                      |
-| `install.sh` (default) and the Homebrew formula | anyone, with nothing installed                   | nothing                                     | two standalone binaries, **84,806,688** + **85,163,200 bytes** here, ~104 MiB for Linux |
+| door                | who it is for          | needs                                       | what it costs                                      |
+| ------------------- | ---------------------- | ------------------------------------------- | -------------------------------------------------- |
+| `deno task install` | developing loom itself | the Deno runtime and THIS CHECKOUT, forever | two ~165-byte sh launchers in `~/.deno/bin`        |
+| `install.sh`        | anyone                 | nothing - it downloads the pinned Deno      | one `.tar.gz`, **2,056,152 bytes** on this machine |
 
-All three run the SAME two programs — `loom` and `loomd`, named by `ENTRIES` in `tools/package.ts` and by the
+Both run the SAME two programs — `loom` and `loomd`, named by `ENTRIES` in `tools/package.ts` and by the
 `install` task in `deno.json`, and `tools/package.ts` refuses to build when the two lists disagree
 (`installedEntryPoints`, `checkEntryPoints`).
 
+**There is no compiled flavour any more.** It was two standalone binaries per target, built by
+`deno compile` with `--allow-all` baked in, and it was deleted for reasons that were measured rather than
+argued:
+
+- it existed on **Linux only** — `install.sh` refused Darwin and said `brew install loombot`;
+- **both flavours needed Deno anyway**: every repl is a child `deno` process, so "needs neither Deno nor a
+  checkout" was true of `--version` and false of every conversation;
+- it was the only thing that made the 2026-10-21 bug possible, where a compiled loom re-execed **itself** for
+  the repl child and its baked-in `--allow-all` could not be narrowed by `Deno.permissions.revoke`;
+- and its per-target machinery was cutting **the same file** once per platform (see below).
+
 ## The pin: `DENO_VERSION`
 
-One line at the repo root, `2.9.7`. It is the version every artifact from this tree is **built and run**
-with, and it is a file rather than a constant or a `deno.json` field because four consumers in three
-languages read it and none of them may restate it:
+One line at the repo root, `2.9.7`. It is the version every release is **built and verified** with, and it is
+a file rather than a constant or a `deno.json` field because four consumers in three languages read it and
+none of them may restate it:
 
-- `tools/package.ts` — refuses to BUILD with a different runtime (a compiled binary embeds the runtime that
-  built it; `LOOM_ANY_DENO=1` overrides, says so, and the tarball is then not run).
+- `tools/package.ts` — refuses to BUILD with a different runtime (`LOOM_ANY_DENO=1` overrides, says so, and
+  then does not run the tarball).
 - the launcher inside every bundle (`packaging/loom.sh`, POSIX sh) — reads `DENO_VERSION` beside itself and
-  refuses to RUN on anything else, naming the version and how to get it.
-- `install.sh` (POSIX sh) — reads it out of the **verified** tarball with `tar -O`, before unpacking, and
-  refuses to install a bundle this machine cannot run. A JSON parser is not something an installer may
-  assume, which is the other reason it is not a field in `deno.json`.
-- `.github/workflows/release.yml` — `deno-version: v${{ env.DENO_VERSION }}`, read from the file. The
-  literal (`v2.9.7`) that used to sit there was a second declaration, in the one file that decides what the
-  released binaries embed.
-
-How to get that version: `deno upgrade --version 2.9.7`, or
-`curl -fsSL https://deno.land/install.sh | sh -s v2.9.7`. Both are in the refusal sentences, and both were
-run before being written down (`deno upgrade --version 2.9.6 --dry-run` was accepted; deno.land's script
-takes the version as its positional argument).
+  accepts every Deno from that version up to the next major, refusing the rest by name.
+- `install.sh` (POSIX sh) — reads it out of the **verified** tarball with `tar -O`, before unpacking, and uses
+  it to decide which Deno to download. A JSON parser is not something an installer may assume, which is the
+  other reason it is not a field in `deno.json`.
+- `.github/workflows/release.yml` — `deno-version: v${{ env.DENO_VERSION }}`, read from the file.
 
 ## What a build produces
 
-`deno task package` (host target by default, `--target` to name others, `--list` to print the plan without
-building anything):
+`deno task package` (`--list` prints the plan without building anything):
 
 ```
 dist/
-  loom-<version>-<target>                    the CLI, compiled (the doctor is `loom --doctor`)
-  loomd-<version>-<target>                   the daemon, compiled
-  loom-bundle-<version>-<target>.tar.gz      THE SHIPPED BUNDLE - see below
-  SHA256SUMS                                 one line per file above, the .tar.gz included
-  bundle/                                    the stage: what both shapes are cut from
+  loom-bundle-<version>.tar.gz   THE RELEASE - see below
+  SHA256SUMS                     one line: the .tar.gz's digest, over the bytes a reader downloads
+  bundle/                        the stage: what the tarball holds inside its top directory
 ```
 
-ONE STAGE, TWO SHAPES, and neither is derived from the other's source: the bundles in `bundle/` are compiled
-into the binaries AND tarred into the `.tar.gz`, so a file missing from `RUNTIME_FILES` is missing from both
-at once. The tarball's payload is not platform-specific (two JavaScript files, one sh launcher, the library
-and two more text files), but its NAME carries the target, because the release layout, `install.sh`'s URL and
-the bucket are all per target.
+ONE STAGE, ONE SHIPPED SHAPE: the tarball holds the stage, so a file missing from `RUNTIME_FILES` is missing
+from the release rather than from one of two doors.
 
-The tarball holds everything under ONE top directory (`loom-bundle-<version>-<target>/`) with the layout the
-bundles expect at run time (`loom/root.ts`): `loom.js`, `loomd.js`, `bin/loom`, `bin/loomd`, `DENO_VERSION`,
-`loom/library/`, `loom/worker/compactor.md`, `loom/repl/js_repl.js`. Unpacked by hand it is usable as it is:
+### The name carries no platform, and that was measured
 
-```sh
-tar -xzf loom-bundle-0.2.2-x86_64-apple-darwin.tar.gz
-./loom-bundle-0.2.2-x86_64-apple-darwin/bin/loom --version
-```
+The tarball used to be `loom-bundle-<version>-<target>.tar.gz`, cut once per target beside two binaries that
+really were platform-specific. Three measurements, 2026-10-22, on `aarch64-apple-darwin`:
 
-## Sizes, measured 2026-10-15
+| what was compared                                 | result                                                     |
+| ------------------------------------------------- | ---------------------------------------------------------- |
+| two independent stagings of the same tree         | **64 files, 0 differing**, 6,868,910 bytes                 |
+| one stage tarred under two different target names | **64 members, 0 differing**; only the top directory's name |
+| the host triple inside every `.js` member         | **0 occurrences** in all 8 script members                  |
 
-| what                                           | bytes      | note                                                          |
-| ---------------------------------------------- | ---------- | ------------------------------------------------------------- |
-| `loom-bundle-0.2.2-x86_64-apple-darwin.tar.gz` | 1,965,523  | 1.9 MiB, the number a bundle user downloads                   |
-| the same stage, unpacked                       | 6,612,870  | 3.4x, what is on disk after unpacking                         |
-| the same tar through `gzip -9`                 | 1,960,047  | 5,476 bytes (0.28%) smaller, so the build uses tar's own `-z` |
-| `loom-0.2.2-x86_64-apple-darwin`               | 84,806,688 | 80.9 MiB, compiled and RUN in the same build                  |
-| `loomd-0.2.2-x86_64-apple-darwin`              | 85,163,200 | 81.2 MiB                                                      |
+So the file names no platform, and `install.sh` is the only thing that decides which Deno a machine gets.
 
-For the Linux release, Xiaohu measured the compiled binaries on 2026-10-15 as 109,116,168 / 109,469,888 bytes
-and 35,637,753 / 35,704,683 at `gzip -9` — the numbers this whole path is compared against. A bundle is
-about **43x** smaller than the compiled `loom` on this machine, at the price of a runtime the user installs.
+It is **not** reproducible byte for byte, and a release must not pretend otherwise: two builds a second apart
+differ (gzip's header carries the wall clock, and tar records each member's copy time — measured as
+2,055,590 vs 2,055,584 bytes for identical content). A digest therefore belongs to ONE release, and the
+Homebrew formula's `sha256` has to be copied from that release rather than predicted.
 
-`gzip`, not `xz`: tar + gzip is one file, both platforms this release targets read it with the tar already
+## Sizes, measured 2026-10-15 and 2026-10-22
+
+| what                                        | bytes      | note                                                        |
+| ------------------------------------------- | ---------- | ----------------------------------------------------------- |
+| `loom-bundle-<version>.tar.gz`              | 2,056,152  | 2.0 MiB, the number a user downloads                        |
+| the same stage, unpacked                    | 6,870,900  | 3.3x, what is on disk after unpacking                       |
+| `deno-<target>.zip` (the runtime)           | ~40 MB     | downloaded once per machine, into `~/.loom/deno/<version>/` |
+| a compiled `loom`, for comparison (deleted) | 84,806,688 | 80.9 MiB, and one per target per program                    |
+
+`gzip`, not `xz`: tar + gzip is one file, every platform this release targets reads it with the tar already
 in the box, and the installer verifies the digest of the bytes it DOWNLOADED before it unpacks anything -
 which is only possible because the payload is one file.
 
 ## Verification: every build runs what it ships
 
-`deno task package` refuses to be a build that produces an artifact nobody ran, and the bundle is no
-exception. On the host target it runs, and any failure fails the build:
+`deno task package` refuses to be a build that produces an artifact nobody ran. The tarball is **unpacked
+into a temp directory and run through its own launcher**, and any failure fails the build:
 
-- each compiled artifact: `--version`, a `loomd` boot on a free port asked for `/` (which must answer 401),
-  the system library counted against the checkout, a whole agent turn whose tool call is a repl exec, and
-  `loom --doctor` twice — the second time with no `deno` on PATH, where it must exit non-zero naming the
-  requirement;
-- the tarball: **unpacked into a temp directory and run through its own `bin/loom`** — `--version`, the
-  system library read back (18 entries, the checkout's own count, from the unpacked tree), a `--doctor`
-  whose RUNTIME row is a real repl exec, `DENO_VERSION` inside it compared with the tree's pin, both
-  launchers present AND executable, and a PATH with no `deno` on it, where the launcher must refuse and name
-  the version.
+- `DENO_VERSION` inside it is the tree's pin, and `bin/loom --version` is the version the file is named for;
+- the system library it reads is the checkout's own count (21 entries on 2026-10-22), from the unpacked tree;
+- every shipped `*_mcp.ts` program is started and must reach its own bridge refusal — the check that catches
+  a file missing from `RUNTIME_FILES` whose absence only a user's first `startWorker.mcp` would have found;
+- `loom --doctor` passes its RUNTIME row (a real repl exec, one process, no model) and writes its evidence
+  file, which the build — not the artifact — then checks;
+- `loomd` boots on a free port and must answer **401** on `/`;
+- and with **no `deno` on PATH at all** the launcher must refuse, on stderr, naming the version range.
 
-## Installing: `install.sh`, two doors
+## Installing: `install.sh`, one command
 
 ```
-curl -fsSL https://downloads.loombot.dev/install.sh | sh                          # compiled (the default)
-curl -fsSL https://downloads.loombot.dev/install.sh | LOOM_FLAVOR=bundle sh       # the bundle
+curl -fsSL https://downloads.loombot.dev/install.sh | sh
 ```
 
-Both read the version from the bucket's `current` pointer (`LOOM_VERSION` overrides it), download
-`SHA256SUMS`, and check EVERY file they downloaded against its OWN line **before anything is written** — for
-the bundle that is the `.tar.gz`'s digest, over the bytes that were downloaded. `LOOM_FLAVOR=bundle`:
+There is no flavour to pick. It reads the version from the bucket's `current` pointer (`LOOM_VERSION`
+overrides it), downloads `SHA256SUMS` and the one tarball, and:
 
-1. downloads the one tarball and verifies it;
-2. reads the pin out of it (`tar -xzOf <file> <top>/DENO_VERSION` — nothing is unpacked yet) and refuses,
-   before writing anything, if the machine has no `deno` or a different one;
-3. unpacks it into `$LOOM_BUNDLE_DIR/<version>` (default `~/.loom/bundle/<version>`) via a staging
-   directory and ONE rename, so the bundle appears complete or not at all;
-4. writes `~/.local/bin/loom` and `~/.local/bin/loomd` (`$LOOM_INSTALL_DIR`), two three-line scripts that
-   exec the bundle's own `bin/loom`/`bin/loomd`, each by rename. The version check, the `--allow-all` grant
-   and the `--no-config` decision live in ONE place — the launcher inside the bundle — so a hand-unpacked
-   tarball and an installed one behave identically.
+1. checks the platform (`uname -s`, `uname -m`): Linux and macOS on x86_64 or aarch64 — the four platforms
+   Deno publishes a zip for. **Nothing is downloaded before this check;**
+2. verifies the tarball's digest **before anything is written**;
+3. reads the pin out of the verified tarball (`tar -xzO <file> <top>/DENO_VERSION` — nothing unpacked yet);
+4. decides about the runtime: a `deno` on PATH that is exactly the pin is used as it is (nothing more is
+   downloaded); anything else — older, newer, or missing — gets the pinned one,
+   `https://dl.deno.land/release/v<version>/deno-<target>.zip`, verified against the `.sha256sum` Deno
+   publishes beside it, unpacked to `$LOOM_DENO_DIR/<version>/deno` (default `~/.loom/deno/<version>/deno`);
+5. **only then** writes: the Deno by rename, the tarball unpacked into `$LOOM_BUNDLE_DIR/<version>` (default
+   `~/.loom/bundle/<version>`) through a staging directory and ONE rename, and `loom`/`loomd` into
+   `$LOOM_INSTALL_DIR` (default `~/.local/bin`) by rename;
+6. writes launchers that name that Deno (`LOOM_DENO`), so an installed loom keeps the runtime it was verified
+   on however the machine's PATH changes.
+
+Measured end to end on 2026-10-22 against a local HTTP fixture, with `PATH=/usr/bin:/bin` (no deno anywhere):
+the installer downloaded and verified Deno 2.9.7, unpacked the bundle, and `~/.local/bin/loom --version`
+printed `0.3.1`. On a machine whose `deno` is already the pin it downloads no runtime at all; on one that
+already has the pinned copy it says so and downloads nothing.
 
 Why `~/.loom/bundle/<version>`: a version's directory is replaced in place, any OTHER version's is left
-alone, so a `loomd` that is running keeps running and going back is one `LOOM_VERSION` away. `LOOM_DENO`
-names the interpreter to run (the check still applies to what it names).
-
-Nothing about the compiled door changed: unset `LOOM_FLAVOR` and the script does exactly what it did
-before, artifact for artifact. macOS on the compiled door still says `brew install loombot-ai/tap/loom`; the
-bundle door also accepts macOS, because what it installs is JavaScript and a shell script rather than a
-binary for a platform.
+alone, so a `loomd` that is running keeps running and going back is one `LOOM_VERSION` away.
 
 ## Publishing
 
-1. `.github/workflows/release.yml`, on a `v*` tag: one job per target runs `deno task package --target …`
-   and attaches `dist/loom*` to the GitHub Release — which now includes the tarballs, unchanged, because
-   the glob already matched them. The PUBLISH job then writes ONE `SHA256SUMS` over everything.
-2. `deno task release:r2 --version vX.Y.Z` copies the release's files into the `loom-downloads` bucket
-   under `vX.Y.Z/` and moves the `current` pointer LAST. Every file, `SHA256SUMS` and the `.tar.gz`
-   included, is re-fetched from the public host and compared.
+1. `.github/workflows/release.yml`, on a `v*` tag: ONE job (the artifact is the same on every platform) runs
+   `deno task package --out dist` and attaches `dist/loom-bundle-*.tar.gz` to the GitHub Release. The PUBLISH
+   job then adds `LICENSE`, `NOTICE` and one `SHA256SUMS`.
+2. `deno task release:r2 --version vX.Y.Z` copies the release's files into the `loom-downloads` bucket under
+   `vX.Y.Z/` and moves the `current` pointer LAST. Every file, `SHA256SUMS` and the `.tar.gz` included, is
+   re-fetched from the public host and compared.
 3. `install.sh` itself is a repository file at the bucket ROOT, published by hand (see its header).
+
+## The Homebrew formula
+
+`github.com/loombot-ai/homebrew-tap`, `Formula/loom.rb`. Since 2026-10-22 it installs THE BUNDLE: one url and
+one `sha256` for every platform, the bundle into `libexec/bundle`, the pinned Deno as a `resource` (four
+per-platform urls, digests from `dl.deno.land`'s own `.sha256sum`), and two three-line launchers on PATH that
+name the runtime through `LOOM_DENO`.
+
+- It does **not** `depends_on "deno"`: brew's Deno is whatever is newest, and the launcher refuses anything
+  outside the range the release was verified for — a `deno` minor bump would break every loom installed by
+  the formula, in the way that looks like a loom bug.
+- Its `sha256` must be copied from the release's `SHA256SUMS`, and this repository cannot predict it.
+
+**Careful with the name.** `brew info loom` resolves to `homebrew/cask/loom` — Loom.com's screen recorder
+(checked 2026-10-22: `brew info --json=v2 loom` returns the cask, and warns "Treating loom as a cask"). The
+formula is only reachable as `loombot-ai/tap/loom`, and `brew install --formula loom` finds nothing. Anything
+that tells a person to install `loom` with brew is telling them to install somebody else's product.
 
 ## What is NOT verified here, and where to look first
 
-- **The Homebrew formula** (`github.com/loombot-ai/homebrew-tap`, `Formula/loom.rb`): there is no `brew` on
-  the machine this was built on, so nothing about it was run. It installs the compiled pair; if it should
-  offer the bundle, it needs the tarball's URL and digest, which are in the release's `SHA256SUMS`.
+- **A `brew install` of the new formula.** `ruby -c` passes, `brew style` reports no offenses, and
+  `brew info --formula --json=v2 loombot-ai/tap/loom` loads it and reports version `0.3.1` with the bundle's
+  url — but nothing was installed: its `sha256` is a placeholder until a release carrying
+  `loom-bundle-<version>.tar.gz` is published, and installing would write into the system prefix.
 - **Any platform other than `x86_64-apple-darwin`**: the tarball is built and RUN on this one only. Its
-  payload is not platform-specific, and `install.sh`'s bundle door was exercised end to end on macOS against
-  a local HTTP fixture; the Linux rows of the matrix are built by CI and nobody here has run them.
-- **The INTERACTIVE path of a compiled binary.** `tools/package.ts` verifies `--version`, `--doctor`, a real
-  repl exec and a `loomd` boot on every artifact it builds — and every one of those is a path that never
-  loads the TUI. A source run and a compiled run can therefore disagree about `loom` alone in a terminal,
-  and nothing here would say so. Measured 2026-10-15, after a cycle in the value-import graph
-  (`cli/tui.tsx` -> `cli/mod.ts` -> `cli/tui.tsx`) shipped in 0.2.0 through 0.2.4: the source run printed
-  the welcome and the frame, and the compiled binary printed **85 bytes** and hung forever at module
-  instantiation — no session was created, no output at all, while `--doctor`, task mode and `loomd` stayed
-  fine. Breaking the cycle took the same binary to **395 bytes** with the frame. What a check would cost:
-  an interactive run needs a pty (`script -q /dev/null <bin>`), so it is a small harness rather than a
-  flag. `tests/import_cycle_test.ts` now fails on a VALUE-import cycle anywhere under `loom/`, which is the
-  cheap half of it and the half that would have caught this one.
-- **GitHub Actions itself**: the workflow change (reading the pin from the file) parses as YAML and its
-  `env` context is standard, but it was not run — the first tagged release after this change is the test.
+  payload carries no platform-specific bytes (measured above, 64/64 members identical), and the four Deno zips
+  `install.sh` downloads were checked to exist with the digests they are verified against — but the Linux
+  paths have not been exercised.
+- **The INTERACTIVE path.** Nothing in the build loads the TUI: `--version`, `--doctor`, the library count,
+  the shipped programs, the loomd boot and the no-Deno refusal are all paths that never start it. A value
+  import cycle once made `loom` in a terminal print 85 bytes and hang (0.2.0–0.2.4) while every automated
+  check stayed green; `tests/import_cycle_test.ts` now fails on such a cycle, which is the cheap half of it.
+- **GitHub Actions itself**: the workflow change (one job instead of four) parses as YAML, but it was not
+  run — the first tagged release after this change is the test.

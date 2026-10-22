@@ -21,6 +21,7 @@ through**.
     check          deno fmt --check && deno lint && deno run -A tools/check_tree.ts && deno task test
     typecheck      deno run -A tools/check_tree.ts          [--explain | --list]
     test:changed   tools/test_changed.ts        audit:lists   tools/list_audit.ts
+    test:range     tools/deno_range.ts           (the newest published 2.x: sections above, `--help`)
     paths:prose    tools/prose_paths.ts         disk          tools/disk_gate.ts
     library:plan|tree|inventory                 traces:audit|segments|upload   tools/trace_*.ts
     census:repl-payloads  census:state-lines     pages:build   tools/page_build.ts
