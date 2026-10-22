@@ -13,17 +13,17 @@
   person can act on. Measured end to end by `test/browser-test`, which grew an eighth step for it: bind,
   unbind as the device, read the account's list. The machine leaves it, and the rig no longer revokes by hand.
 
-- **A compiled loom runs its repl with no Deno CLI installed** (card `t20261021-150542-d5ad`, Xiaohu's
-  "option B"). The artifact re-execs ITSELF for the child — `<artifact> __repl-child <bundle>` — instead of
-  spawning `deno run` from PATH, so `PATH=` emptied is now a working machine: `loom --doctor` exits 0 and a
-  repl turn writes its file. The child's first act is `Deno.permissions.revoke`, which takes away what
-  `--allow-all` bakes in beyond `#spawn`'s grant — `ffi`, `sys`, remote `import`, and `run` when the run
-  denies `sh` — and REFUSES TO START if a revoke does not take.
-
-  What it cannot take is the SCOPE: `revoke({path})` on a globally granted read/write/net is a silent no-op
-  (it purges granted descriptors, never `granted_global`), and the ratchet is one-way, so a compiled child
-  can read and write the whole machine where a source child is scoped to its workdir. That is said once per
-  process at the first spawn, and `deno task package` now FAILS a release that stops saying it.
+- **REVERTED: `4dbbc78`, "a compiled loom re-execs itself for its repl child"** (card
+  `t20261021-150542-d5ad`). It worked: with `PATH=` emptied, `loom --doctor` exited 0 and a repl turn wrote
+  its file, and the child revoked `ffi`, `sys`, remote `import` and `run` — every grant that CAN be narrowed
+  at runtime. What it could not do is the thing the card was for: `Deno.permissions.revoke({path})` on a
+  globally granted read/write/net is a silent no-op, because it purges granted DESCRIPTORS and never
+  `granted_global`, which is non-empty under `--allow-all`. So the child was the artifact itself and could
+  read and write THE WHOLE MACHINE, where the release before it spawned a real `deno` with
+  `--allow-read=<workdir>` and stayed inside the workdir. Measured, then reverted: a shipped loom's repl
+  being scoped is worth more than a Deno CLI not being needed. The grant is the thing; the dependency is
+  the price. `tests/deno_cli_test.ts` still pins what a compiled loom requires, and the mechanism is
+  recorded in the library so the next attempt starts from the measurement rather than from the hope.
 
 ## 0.3.0 — 2026-10-17
 

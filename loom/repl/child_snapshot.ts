@@ -11,10 +11,8 @@
 // picks up the new code — the same rule the harness itself has always followed.
 import { basename, dirname, fromFileUrl, join, relative, resolve } from "@std/path";
 import { makeRunTmpDir } from "../tmpdir.ts";
-// `deno info` - WHICH DENO RUNS A SUBCOMMAND, never the repl child. Since 2026-10-21 a compiled loom starts
-// its child by re-execing itself (`replChildStart`, ../child_host.ts), so the only caller left here is
-// `localGraph` below - a question about SOURCE, reached only from a checkout, where a fallback to the
-// artifact's own path would answer `unknown option --json` and exit 0 (../deno_cli.ts has that measurement).
+// The one place that decides WHICH DENO runs a child: from a checkout the runtime running loom, from a
+// compiled artifact the Deno CLI on PATH (../deno_cli.ts has the reason and the failure mode).
 import { denoCommand } from "../deno_cli.ts";
 
 interface ChildSnapshot {

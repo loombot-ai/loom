@@ -9,13 +9,10 @@
 // its own input queue (loom-design §5: all output goes one way).
 import { basename, dirname, isAbsolute, join, resolve } from "@std/path";
 import { Proc, type WireEvent } from "./proc.ts";
-// WHICH DENO runs the child, and HOW, and what to say when one never comes up. All of it lives in one
-// module with the reason attached (../deno_cli.ts): from a checkout the runtime that runs loom, with
-// `deno run`; from a compiled artifact THIS BINARY, re-exec'd (`replChildStart`), because a release has
-// no Deno CLI to spawn. The grant a compiled child starts with is the build's own, and `child_host.ts`
-// is where it is narrowed - and where `bakedGrantNote` comes from, which is what it owes a reader.
-import { childNeverCameUp, replChildStart } from "../deno_cli.ts";
-import { bakedGrantNote } from "./child_host.ts";
+// WHICH DENO runs the child, and what to say when one never comes up. Both decisions live in one
+// module with the reason attached (../deno_cli.ts): from a checkout the runtime that runs loom, from a
+// compiled artifact the Deno CLI on PATH - which is the ONLY difference a release makes here.
+import { childNeverCameUp, denoCommand } from "../deno_cli.ts";
 import { channelsAt, privateChannels } from "./channel.ts";
 import type { ProcScan } from "../proctree.ts";
 // The spawn record's directory — the child WRITES the record (`../spawns.ts`), so the child is what has
@@ -42,24 +39,6 @@ import {
 import { type Part, valueError } from "./js/value.ts";
 import { snapshotBundled, snapshotChild } from "./child_snapshot.ts";
 import { BUNDLED, rootPath } from "../root.ts";
-
-/**
- * THE ONE SENTENCE A COMPILED LOOM MUST NOT SKIP, said once per process at the first spawn.
- *
- * A compiled child starts with the grant the binary was built with, and `Deno.permissions.revoke`
- * cannot narrow a permission granted globally at build time (`child_host.ts` holds the measurement), so
- * its read/write/net are the whole machine where a source run's are scoped. That is a real widening,
- * and the one thing that must not happen is that it happens QUIETLY - which is the bug the 2026-10-21
- * card exists to prevent. Stderr, once, so a CLI user and a loomd log both carry it;
- * `tools/package.ts` asserts a release artifact says it, so a build cannot drop the sentence either.
- */
-let bakedSaid = false;
-function sayBakedGrantOnce(): void {
-  if (bakedSaid) return;
-  bakedSaid = true;
-  const note = bakedGrantNote();
-  if (note) console.error(note);
-}
 
 /**
  * The child ON DISK. Never spawned directly — see `replChild`.
@@ -536,17 +515,17 @@ export class Repl {
   }
 
   #spawn(): void {
-    // THE FLAGS FIRST, and before anything is opened or sent: `grantList` may refuse, and a refusal must
-    // leave no channel server, no credential and no child behind. WHICH Deno runs the child, and how, is
-    // `replChildStart`'s decision (../deno_cli.ts) and is taken below, still before anything is opened.
+    // THE INTERPRETER, resolved BEFORE anything is opened or sent. A refusal must leave no channel
+    // server, no credential and no child behind, which is why this is the first statement here. It
+    // THROWS when a compiled loom has no Deno CLI on PATH (../deno_cli.ts): a command that cannot work
+    // must not be attempted, and a fallback to the artifact's own path is the bug that started this.
+    const denoCmd = denoCommand();
     const { workdir, bridgeUrl, token } = this.opts;
     // The spawn CWD is the resolved workdir, so `Deno.cwd()` inside the repl agrees with the grant
     // (`bothSpellings` grants both, but a process has one cwd and the resolved one is what it reports).
     const [real] = bothSpellings(workdir);
-    // The child's bundle, ONCE: `replChild` caches, and both the flag list and the start name it.
-    const child = replChild();
-    const allowRun = this.opts.caps?.allowSh !== false;
-    const runArgs = [
+    // The flags FIRST: `grantList` may refuse, and a refusal must leave no channel server or credential open.
+    const args = [
       "run",
       "--quiet",
       `--allow-read=${grantList("--allow-read", readScope(this.opts))}`,
@@ -578,17 +557,10 @@ export class Repl {
         ]
         : []),
       "--allow-env",
-      // The network is granted UNCONDITIONALLY, and `--allow-run` is the one grant that is CONFIG.
-      // `--allow-run` is an ESCALATION primitive (a child process runs outside the permission model, so
-      // `sh -c` steps around every other flag), so it is what decides whether the read/write scopes
-      // above are a real boundary or only a guardrail. See §8.
-      //
-      // IN A COMPILED CHILD IT IS ALSO A GRANT CONFIG CAN STILL TAKE AWAY (2026-10-21), which is the
-      // opposite of what this comment assumed for years: the child starts with the build's `--allow-all`
-      // and its first act is `Deno.permissions.revoke`, which DOES work for a boolean grant. So
-      // `allowSh: false` is honoured by dropping `run` inside the child (`child_host.ts`; measured -
-      // the state becomes `prompt` and `new Deno.Command` is refused). The scope of read/write/net is
-      // what a revoke cannot take, and that is what `bakedGrantNote` says out loud at the first spawn.
+      // The network is granted UNCONDITIONALLY, and `--allow-run` is the one grant that is
+      // config. `--allow-run` is an ESCALATION primitive (a child process runs outside the
+      // permission model, so `sh -c` steps around every other flag), so it is what decides
+      // whether the read/write scopes above are a real boundary or only a guardrail. See §8.
       //
       // There used to be a narrowing here — `--allow-net=127.0.0.1:<bridge port>` under
       // `--no-repl-net`, wide enough for the bridge, since cutting HTTP off entirely takes
@@ -601,28 +573,12 @@ export class Repl {
       // one), so a container denying process creation would stop the harness too. That asymmetry
       // is why one of the two flags survived.
       "--allow-net",
-      ...(allowRun ? ["--allow-run"] : []),
+      ...(this.opts.caps?.allowSh === false ? [] : ["--allow-run"]),
       // The SNAPSHOT, never the file on disk — see `replChild`. `--config` names the copied config, the one
       // deno would have discovered beside the original; its lock beside it pins every remote version.
-      ...(child.config ? ["--config", child.config] : []),
+      ...(replChild().config ? ["--config", replChild().config!] : []),
+      replChild().entry,
     ];
-    // WHICH DENO RUNS THE CHILD, AND HOW — the one decision, in `../deno_cli.ts` `replChildStart`.
-    // From a checkout: `Deno.execPath()` and the flags above. From a compiled artifact: THIS BINARY,
-    // re-exec'd with the hidden `__repl-child` word and the child's bundle, because a release has no
-    // Deno CLI to spawn - every flag above is a `deno run` flag, and an artifact would answer one as a
-    // TASK. `runArgs` is passed rather than rebuilt so that flag list still has exactly one author.
-    const start = replChildStart({
-      standalone: Deno.build.standalone,
-      execPath: Deno.execPath(),
-      entry: child.entry,
-      runArgs,
-      allowRun,
-    });
-    // A COMPILED CHILD CANNOT BE SCOPED: `Deno.permissions.revoke` will not narrow a permission granted
-    // globally at build time (`child_host.ts` has the measurement), so its read/write/net are the whole
-    // machine where a source run's are scoped. The child drops what it can; the rest must not be SILENT,
-    // which is the bug this whole path exists to prevent. Said once per process, on stderr.
-    if (start.grant === "baked") sayBakedGrantOnce();
     // The frames travel on the run's bridge (./channel.ts), found by the URL this repl was handed. A
     // Repl built with no bridge behind that URL — only tests do it — gets a channel server of its own.
     let channels = channelsAt(bridgeUrl);
@@ -641,8 +597,8 @@ export class Repl {
       if (yes) this.#cameUp = true;
     });
     this.#proc = new Proc(
-      start.cmd,
-      start.args,
+      denoCmd,
+      args,
       {
         cwd: real,
         // NO bridge URL or token in here: every process the agent spawns inherits this environment,

@@ -2228,11 +2228,9 @@ export class AgentWorker extends Worker {
     try {
       ({ repl, fresh } = this.#repl(name, create === true));
     } catch (e) {
-      // A repl that cannot be spawned AT ALL is not an answer to this call. The cases (`deno_cli.ts`,
-      // `repl/child_host.ts`): a compiled child that could not narrow the grant its binary carries, a
-      // child bundle that would not load or has no `start()` - and, before 2026-10-21, a compiled loom
-      // with no Deno CLI on PATH. No repl will ever exist, so a tool result saying so invites the model
-      // to call again while the run ends 0 having done nothing.
+      // A repl that cannot be spawned AT ALL is not an answer to this call. The one case
+      // (`deno_cli.ts`): a compiled loom with no Deno CLI on PATH, where no repl will ever exist, so a
+      // tool result saying so invites the model to call again while the run ends 0 having done nothing.
       // It is a fault of the installation, so it fails the worker: the CLI exits 1 with one line and
       // loomd logs it and parks the workspace. Everything else - the budget, a name already taken - is
       // genuinely an answer to this call and stays one.

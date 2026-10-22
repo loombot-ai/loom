@@ -106,45 +106,22 @@ Reproduce a hung end in ~7 s rather than 126: at the CLI nothing shortens `REPL_
 or `REPL_WAIT_MS` (**5 s**) (`repl.ts`), but **two execs in ONE turn** promotes the slow one at the first
 look, because the fast one's answer sets `#answeredThisTurn`. `tests/answered_run_exit_test.ts` is that test.
 
-## A compiled loom runs its repl by re-execing ITSELF
+## A compiled loom needs the Deno CLI on PATH
 
 - `Deno.execPath()` is the RIGHT interpreter from a checkout and the WRONG one inside a `deno compile`d
-  artifact (it IS the artifact). **One decision, in one file**: `loom/deno_cli.ts` `replChildStart` - from
-  a checkout `deno run <scoped flags> <entry>`, from an artifact `<this binary> __repl-child <entry>`
-  (`--version`, `--help` and every command that spawns no repl never resolve anything at STARTUP, and a
-  compiled release has needed no `deno` at all since 2026-10-21 - `PATH` emptied, `--doctor` exit 0).
-- **`__repl-child` is the whole mechanism**: `main.ts` answers that first word before `--version`, and
-  `repl/child_host.ts` narrows the grant and then `import()`s the child bundle. A compiled artifact CAN
-  `import()` a real file (measured, deno 2.9.7); `import.meta.main` is FALSE for an imported module, which
-  is why `js_repl.ts` exports `start()` and calls it only when it IS the program.
-- **The child then NEVER RETURNS**: `start()` connects and comes back, while `main.ts` is
-  `Deno.exit(await main())`. Measured the first time it ran: the child handshook, exited 0 20 ms later and
-  `--doctor` said `repl died`. The child now awaits a promise that never resolves, exactly the life it has
-  as a program.
-- **A compiled child starts with the BUILD's grant and can only lose it.** `deno compile` bakes
-  `--allow-all` in (`tools/package.ts` PERMISSIONS), so its first act is `Deno.permissions.revoke`: `ffi`,
-  `sys` and remote `import` always, and `run` when the run denies `sh` — all of them boolean grants, where a
-  revoke is real (state `prompt`, and the operation is refused). What it CANNOT do is narrow the SCOPE of
-  read/write/net: `revoke({path})` on a globally granted permission is a silent no-op (it purges granted
-  descriptors and never touches `granted_global`), and the ratchet is one-way - `request({path})` after a
-  global revoke answers `denied` with no tty, and a child's stdin is the wire. So a compiled repl child can
-  read and write the WHOLE MACHINE, `bakedGrantNote()` says so once per process at the first spawn, and
-  `tools/package.ts` FAILS the build if a release stops saying it. `tests/deno_cli_test.ts` pins the same
-  measurement in a subprocess; if a future Deno narrows a global grant, that test fails and the child can be
-  scoped properly.
-- **The failure is loud and fatal, never a tool result**: `ReplUnavailableError` - a revoke that did not
-  take, a child bundle that will not load, a missing `start()` - is printed as one line and exits 1, and
-  `worker/agent.ts` rethrows a child that died BEFORE connecting (`Repl.neverCameUp`). A child that came up
-  and then exited keeps the old `repl died` tool result - three tests hold that difference.
-- **`deno info` and `deno doc` are the one thing that still needs a real Deno CLI**:
-  `child_snapshot.ts` (`deno info`, a checkout only) and `worker/docspec.ts` (`deno doc`, and a mount
-  without types is not a reason to refuse the mount) still go through `denoCommand()`, which asks PATH and
-  otherwise throws naming the requirement. A `deno` subcommand run through the artifact is parsed as a TASK
-  or refused, and the artifact may exit 0 - never trust its exit code for a subcommand it does not own.
+  artifact (it IS the artifact). **One decision, in one file**: `loom/deno_cli.ts` `interpreterFor` (inputs
+  as ARGUMENTS, so a test drives a stubbed lookup) and `denoCommand()`. Nothing resolves an interpreter at
+  STARTUP - `--version`, `--help` and every command that spawns no repl work with no deno on PATH.
 - **The repl child's source is not on disk in an artifact**: it is in Deno's embedded filesystem, readable
-  only by the artifact's own Deno. So the build `--include loom/` and the harness unpacks it onto real disk
-  before anything imports it (`child_snapshot.ts` `snapshotBundled`) - one file, no config, nothing to
-  resolve. Unpacking costs ~60 ms once per start.
+  only by the artifact's own Deno. So the build `--include loom/` and the harness unpacks that tree onto real
+  disk before spawning (`child_snapshot.ts` `snapshotBundled`), with the unpacked `deno.json` as `--config`
+  (`repl.ts:73`, `:577`). Unpacking costs ~60 ms once per start.
+- **The failure is loud and fatal, never a tool result**: a missing interpreter throws `ReplUnavailableError`
+  and `worker/agent.ts` rethrows a child that died BEFORE connecting (`Repl.neverCameUp`). A child that came
+  up and then exited keeps the old `repl died` tool result - three tests hold that difference.
+- **The same trap caught two more callers**: `child_snapshot.ts` (`deno info`) and `worker/docspec.ts`
+  (`deno doc`) - a `deno` subcommand run through the artifact is parsed as a TASK or refused, and the
+  artifact may exit 0. Never trust an artifact's exit code for a subcommand it does not own.
 
 - **The SYSTEM library's PROGRAMS needed the same treatment**: `loom/system_library.ts` mirrors the whole
   `loom/` tree onto real disk, because the library's programs import ACROSS it (`file-viewer/render.ts` ->

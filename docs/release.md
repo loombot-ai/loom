@@ -92,12 +92,8 @@ exception. On the host target it runs, and any failure fails the build:
 
 - each compiled artifact: `--version`, a `loomd` boot on a free port asked for `/` (which must answer 401),
   the system library counted against the checkout, a whole agent turn whose tool call is a repl exec, and
-  `loom --doctor` twice — the second time with **no `deno` on PATH at all**, where it must now SUCCEED and
-  write its evidence, because a compiled loom's repl child is the binary re-exec'd (`__repl-child`). Until
-  2026-10-21 that run had to fail naming the requirement; the assertion is reversed, not dropped. The same
-  run also fails the build unless the artifact says, on stderr, what its compiled child cannot narrow —
-  `read`/`write`/`net` are the whole machine, because a revoke cannot scope a permission granted globally
-  at build time (`loom/repl/child_host.ts`);
+  `loom --doctor` twice — the second time with no `deno` on PATH, where it must exit non-zero naming the
+  requirement;
 - the tarball: **unpacked into a temp directory and run through its own `bin/loom`** — `--version`, the
   system library read back (18 entries, the checkout's own count, from the unpacked tree), a `--doctor`
   whose RUNTIME row is a real repl exec, `DENO_VERSION` inside it compared with the tree's pin, both

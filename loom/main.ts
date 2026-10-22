@@ -45,7 +45,7 @@ import { DEFAULT_MAX_INLINE_IMAGES } from "./worker/output.ts";
 import { BEDROCK_DEFAULT_MAX_TOKENS as BEDROCK_MAX_TOKENS } from "./providers/bedrock_limits.ts";
 import { VERSION } from "./version.ts";
 // The one error a run cannot answer as a tool result: the installation cannot run a repl at all.
-import { CHILD_MARKER, ReplUnavailableError } from "./deno_cli.ts";
+import { ReplUnavailableError } from "./deno_cli.ts";
 // The wizard's IO shapes. TYPE-ONLY, so this adds no edge to the startup graph (`wizard.ts` is loaded
 // dynamically, when a bare `loom` finds nothing configured).
 
@@ -330,19 +330,6 @@ function flushOnSignal(session: Session): () => void {
 type Args = LoomArgs;
 
 async function main(): Promise<number> {
-  // THE HIDDEN FIRST WORD, ANSWERED BEFORE EVERYTHING ELSE: a compiled loom re-execs ITSELF for every
-  // repl child, because a release has no `deno` on PATH to spawn (`deno_cli.ts` `replChildStart`).
-  // `repl/child_host.ts` narrows the grant the binary was compiled with and then runs the child
-  // program, and NOTHING below this line happens in a child: no parse, no provider, no session, no
-  // library resolution. The child is a repl, not a second CLI.
-  //
-  // It is answered here rather than as a flag in `flags.ts` for `--version`'s reason and one more: this
-  // word is not a command a person has any use for, and a spec shared with `loomd` would accept it
-  // there too and drop it.
-  if (Deno.args[0] === CHILD_MARKER) {
-    const { runReplChild } = await import("./repl/child_host.ts");
-    return await runReplChild(Deno.args.slice(1));
-  }
   // ANSWERED BEFORE THE PARSE, and before anything else can fail: `--version` must work on a machine
   // with no HOME, no provider and no terminal, which is the state a release artifact is first run in.
   // It is not a declared flag in `flags.ts` because that spec is shared with `loomd`, where a flag
@@ -871,12 +858,11 @@ if (import.meta.main) {
       console.error(`[loom] ${e.message}`);
       Deno.exit(2);
     }
-    // THE INSTALL CANNOT RUN A REPL (`deno_cli.ts`): one line, the reason named, exit 1 - and no
-    // stack, because the message IS the whole finding and a frame list buries it. Two throws land
-    // here: the harness when a child died before it became a repl (`childNeverCameUp` quoted its own
-    // stderr), and a COMPILED CHILD that could not narrow the grant its binary carries
-    // (`repl/child_host.ts` `narrowSpawnGrant`) - the same message in both, because both are the
-    // installation refusing to run this repl rather than an answer to the exec.
+    // THE INSTALL CANNOT RUN A REPL (`deno_cli.ts`): one line, the requirement named, exit 1 - and no
+    // stack, because the message IS the whole finding and a frame list buries it. This is the shape a
+    // compiled loom with no Deno CLI on PATH meets at its first repl: without this branch the same
+    // message arrives as a `harness fault` stack, which reads as a bug in loom rather than a missing
+    // prerequisite.
     if (e instanceof ReplUnavailableError) {
       console.error(e.message);
       Deno.exit(1);
