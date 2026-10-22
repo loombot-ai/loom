@@ -160,6 +160,25 @@ const waiting = [];
  * other end; `toResponse` turns the answer back into a real `Response`, so the CALLER cannot tell the
  * difference between this and `fetch` - which is the whole point of the seam being here and not in the page.
  */
+/**
+ * WHETHER A REQUEST MAY GO DOWN THE TUNNEL *NOW* (2026-10-21, card t20261022-030939-c6a3).
+ *
+ * "THERE IS A CLIENT" IS NOT THE QUESTION, AND THAT MISREADING IS A BUG A PERSON CAN SEE. `startRemote` assigns
+ * `client` BEFORE the handshake that makes it usable, so for the first second of every page load there is a
+ * client and no link. `send` used to queue only while `client === null`, so a request made in that window went
+ * straight into `call` -> `PeerHttp.request` -> `openStream` -> `!ready` -> `linkGone("there is no handshaken
+ * link to ask on")`: it FAILED instead of waiting. MEASURED, in a real browser through the real relay: a
+ * pasted image's chip is drawn during that window after a REFRESH, its thumbnail fetch was rejected, and
+ * `assetUrl` below fell back to the machine's path - which is the 404 on the relay's edge the card is about.
+ * (`relay/peer.ts` `openStream` and `relay/peer_http.ts:161` are the two lines that decide it.)
+ *
+ * A FUNCTION OF ITS OWN because this is a decision, and this page is otherwise only reachable from a browser:
+ * `tests/upload_across_refresh_test.ts` drives it, the way `renewalGuard` is driven by its own.
+ */
+export function tunnelUp(held) {
+  return held !== null && held !== undefined && held.ready === true;
+}
+
 export function send(url, init) {
   return new Promise((resolve, reject) => {
     const up = () => {
@@ -175,8 +194,10 @@ export function send(url, init) {
         (e) => reject(new Error(String((e && e.message) || e))),
       );
     };
-    if (client === null) {
+    if (!tunnelUp(client)) {
       // NOT CONNECTED YET is not a failure: the page asks as it loads, and the link takes a moment. Queue it.
+      // `tunnelUp` rather than `client === null`, because the client object exists before its link does and a
+      // request in that gap is REFUSED, not queued (the note on `tunnelUp` is the measurement).
       waiting.push(up);
       return;
     }
@@ -667,15 +688,41 @@ export function openConversationSocket(path) {
  * never asks which home it is in): a path under this page own mount becomes the machine path, and
  * anything else is asked for as it stands.
  */
+export const MISSING_ASSET = "data:,";
+
+/**
+ * WHAT AN ELEMENT IS HANDED WHEN THE MACHINE'S BYTES COULD NOT BE FETCHED: `MISSING_ASSET`, and NEVER `path`
+ * (2026-10-21, card t20261022-030939-c6a3).
+ *
+ * THE FALLBACK USED TO BE `path`, AND ON THIS HOME THAT PATH IS AN ADDRESS THIS EDGE DOES NOT HAVE. `path` is
+ * the MACHINE's own spelling (`/a/<session>/upload/<id>`, rewritten by `machinePath` above) and the page's
+ * mount on this home is the RELAY's (`/s/<session>/...`); the relay's own router answers anything that is not
+ * the document or a `/d/<id>/...` socket with `routeOf` -> null -> 404 "this relay routes by device id and
+ * this URL names none". MEASURED (rig run 2026-10-21, deployed edge): the <img> got exactly that URL, the edge
+ * answered 404 67 bytes, and the machine - asked the same path with its own cookie, at the same moment -
+ * answered 200 with the PNG. So the fallback bought nothing and cost two things: a bounce off the edge for
+ * every failed picture, and a console 404 in a place no person looks.
+ *
+ * WHAT `MISSING_ASSET` BUYS IS THE CALLER'S OWN ERROR PATH: an <img> given bytes that are not an image FIRES
+ * `error`, so `conversation.js` `drawChips`'s handler runs and the chip becomes `chip gone` - the picture
+ * dropped (`.chip.gone img { display:none }`) and the name struck through, which is what "the image is gone"
+ * looks like on this page. A `blob:` URL of a transparent pixel would draw an empty square and say nothing.
+ *
+ * A FUNCTION OF ITS OWN for the same reason `tunnelUp` is: this is the decision, and a test can hold it.
+ */
+export function assetSrc(came) {
+  return came === null ? MISSING_ASSET : came;
+}
+
 export function assetUrl(path) {
   const asked = machinePath(path);
   return send(asked, { cache: "no-store" }).then(function (res) {
-    if (!res || !res.ok) return path;
+    if (!res || !res.ok) return assetSrc(null);
     return res.blob().then(function (blob) {
-      return URL.createObjectURL(blob);
+      return assetSrc(URL.createObjectURL(blob));
     });
   }, function () {
-    return path;
+    return assetSrc(null);
   });
 }
 

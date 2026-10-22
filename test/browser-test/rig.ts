@@ -37,6 +37,9 @@ import {
   setCookie,
   until,
 } from "./cdp.ts";
+// THE IMAGE-ACROSS-A-REFRESH SCENARIO (card t20261022-030939-c6a3) lives in its own file, because it is a
+// MEASUREMENT rather than a step of the app-panel run: it pastes, refreshes, and records. `--upload` runs it.
+import { uploadAcrossRefresh } from "./upload_repro.ts";
 
 const DENO = Deno.execPath();
 /** `test/browser-test/` and the repository root, both as plain paths: `script` and `Deno.Command` want one. */
@@ -862,6 +865,32 @@ async function main(): Promise<void> {
       `screenshot ${shot} (${bytes} bytes)`,
     ]);
 
+    // ── 7b. AN IMAGE PASTED, THEN THE CLIENT REFRESHED (card t20261022-030939-c6a3). Opt-in, because it is a
+    // different question from the app panel's and it waits a minute to ask half of it.
+    let uploadReadings: unknown = null;
+    if (has("--upload")) {
+      const repro = await uploadAcrossRefresh({
+        chrome: view,
+        sessionId,
+        port,
+        loomdCookie: loomdCookieValue,
+        evidence,
+        rig,
+      });
+      uploadReadings = repro.readings;
+      steps.push({
+        n: 70,
+        name: "an image pasted, then the page REFRESHED: the picture still came down the tunnel",
+        ok: repro.ok,
+        evidence: repro.evidence,
+      });
+      say(
+        "7b/8 image pasted, then refreshed",
+        (repro.ok ? "ok — " : "FAILED — ") +
+          (String(repro.readings.why ?? "the picture came down the tunnel")),
+      );
+    }
+
     await Deno.writeTextFile(evidence + "/loomd.log", transcript.text());
     await Deno.writeTextFile(
       evidence + "/report.json",
@@ -873,6 +902,7 @@ async function main(): Promise<void> {
           device,
           session: sessionId,
           apps,
+          upload: uploadReadings,
           frame: {
             src: frameInfo.src,
             machinePath,
