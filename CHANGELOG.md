@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Unbind revokes again: loomd was asking a path the account service does not own** (card
+  `t20261021-185514-a6a4`). `revokeSelf` posted to `<account>/apis/devices/<id>/revoke` — commit `99f7d23`
+  moved every one of LOOMD'S OWN actions under `/apis` and swept an EXTERNAL URL up with them — so the POST
+  landed on the web site, which answers a page path with **405 and an empty body**. Nothing was ever revoked:
+  seven rig runs left seven machine rows on the test account, each reported as `409 the account has no machine
+  of this id any more`. The path is the account's `/devices/<id>/revoke` again, and the no-such-machine answer
+  is now reached by the account's own word (`404 no_such_device`) rather than by a status number — every other
+  4xx, a 405 and a body that is not JSON included, is reported as THE ACCOUNT'S REFUSAL, which is the fact a
+  person can act on. Measured end to end by `test/browser-test`, which grew an eighth step for it: bind,
+  unbind as the device, read the account's list. The machine leaves it, and the rig no longer revokes by hand.
+
 - **A compiled loom runs its repl with no Deno CLI installed** (card `t20261021-150542-d5ad`, Xiaohu's
   "option B"). The artifact re-execs ITSELF for the child — `<artifact> __repl-child <bundle>` — instead of
   spawning `deno run` from PATH, so `PATH=` emptied is now a working machine: `loom --doctor` exits 0 and a

@@ -268,20 +268,58 @@ Deno.test("account: a machine the account no longer has is sent to the credentia
     return told as { reason: string; gone?: boolean };
   };
 
-  // **THE DEAD END, AND WHERE IT WAS MEASURED** (2026-10-21, a live loomd). Revoking a machine from the
-  // account page is what takes it OFF that account, so that machine's own Unbind is answered 404 or 405 - and
-  // the sentence the caller built on this reason sent the person to "the machine list on your account page",
-  // which no longer holds this machine, and to "press Unbind again", which cannot answer differently. What
-  // these two statuses must say instead is the one thing that IS left: this workdir's own credential, by
-  // path, and that deleting it is how the machine starts over.
-  for (const status of [404, 405]) {
-    const gone = await reasonFor(answering(status, {}));
-    assertEquals(gone.gone, true, "the caller has to tell the no-exit case from a refusal");
-    assertStringIncludes(gone.reason, String(status), "the account's own answer is still quoted");
-    assertStringIncludes(gone.reason, relayPath);
-    assertStringIncludes(gone.reason, "nothing there to unbind");
-    assertStringIncludes(gone.reason, "deleting that file");
-  }
+  // **THE ONE ANSWER THAT IS ABOUT THE ACCOUNT** (2026-10-21, card t20261021-185514-a6a4). Revoking a machine
+  // from the account page is what takes it OFF that account - `revokeDevice` matches only a row whose
+  // `revoked_at IS NULL` - so that machine's own Unbind is answered `404 no_such_device`. The sentence the
+  // caller built on that reason used to send the person to "the machine list on your account page", which no
+  // longer holds this machine, and to "press Unbind again", which cannot answer differently. What it says
+  // instead is the one thing that IS left: this workdir's own credential, by path, and that deleting it is how
+  // the machine starts over.
+  //
+  // AND IT IS THE ACCOUNT'S WORD, NOT A STATUS: this branch used to fire on any 404 OR 405, which is how a
+  // revoke that never happened at all was reported as a machine the account had lost.
+  const gone = await reasonFor(
+    answering(404, {
+      error: "no_such_device",
+      message: "no live machine with that id belongs to this account",
+    }),
+  );
+  assertEquals(gone.gone, true, "the caller has to tell the no-exit case from a refusal");
+  assertStringIncludes(gone.reason, "no_such_device", "the account's own answer is still quoted");
+  assertStringIncludes(gone.reason, relayPath);
+  assertStringIncludes(gone.reason, "nothing there to unbind");
+  assertStringIncludes(gone.reason, "deleting that file");
+
+  // **A 405 IS A REFUSAL, AND MISTAKING IT FOR THAT ANSWER IS THE BUG THIS CARD EXISTS FOR.** 405 is what the
+  // web site answers a POST to a page path: loomd asked `/apis/devices/<id>/revoke`, which the account service
+  // does not own, so nothing was revoked, the machine stayed on the account's list, and this file told the
+  // person it was gone - for seven rig runs. A 405 from anywhere is reported in the answer's own words.
+  const methodNotAllowed = await reasonFor(
+    answering(405, {
+      error: "method_not_allowed",
+      message: "POST is not a method this path answers",
+    }),
+  );
+  assertEquals(methodNotAllowed.gone, undefined, "a 405 is not a machine the account has lost");
+  assertEquals(
+    methodNotAllowed.reason,
+    "the account would not revoke this machine: method_not_allowed - POST is not a method this path answers",
+  );
+
+  // A BODY THAT WILL NOT PARSE IS A FACT ABOUT WHO ANSWERED. Every answer this service gives on its own routes
+  // is JSON (`src/http.ts` `failure`), so a page or an empty body on that path means something else is standing
+  // there - which is exactly what the `/apis` path got - and it is said rather than flattened into a number.
+  const page = await reasonFor(() => Promise.resolve(new Response("", { status: 405 })));
+  assertEquals(page.gone, undefined);
+  assertStringIncludes(page.reason, "the account would not revoke this machine: 405");
+  assertStringIncludes(page.reason, "not JSON");
+
+  // AND A 404 THAT IS THE ROUTE'S ABSENCE IS ALSO A REFUSAL: a path this service does not know answers
+  // `not_found`, and that must never be read as "this account has no such machine".
+  const noPath = await reasonFor(
+    answering(404, { error: "not_found", message: "no such path on the account service" }),
+  );
+  assertEquals(noPath.gone, undefined, "a wrong path is not a machine the account has lost");
 
   // AND EVERY OTHER ANSWER IS UNCHANGED, which is what keeps the honest half honest: a service that is not
   // there must never read as a revocation, and a refusal is still the service's own words with no claim of
@@ -300,6 +338,39 @@ Deno.test("account: a machine the account no longer has is sent to the credentia
   assertEquals(offline, {
     reason: "the account service is unreachable (connection refused)",
   });
+});
+
+Deno.test("account: revoking self posts to the ACCOUNT's own path, with no /apis on it, as the device's bearer", async () => {
+  const seen: { url?: string; method?: string; authorization?: string; cookie?: string } = {};
+  const spy: typeof fetch = (input, init) => {
+    seen.url = String(input);
+    seen.method = init?.method;
+    const headers = new Headers(init?.headers);
+    seen.authorization = headers.get("authorization") ?? undefined;
+    seen.cookie = headers.get("cookie") ?? undefined;
+    return Promise.resolve(
+      Response.json({ device_id: "a".repeat(32), revoked: true }),
+    );
+  };
+  const account = { origin: "https://account.test", deviceId: "a".repeat(32), session: "s3" };
+  // **A DEVICE SESSION'S OWN REVOKE IS A SUCCESS** - `revokeMachine` reads a browser cookie first and, with
+  // none, the machine's own device session, so this is the machine taking ITSELF off the list.
+  assertEquals(await revokeSelf({ account, fetch: spy }), { revoked: true });
+  // **AND THE PATH IS THE ACCOUNT'S, WHICH HAS NO `/apis` ON IT** (card t20261021-185514-a6a4). loomd's own
+  // actions live under `/apis`; this URL is the account service's, and a prefix here sends the POST to the web
+  // site, which answers 405 with a body that is not JSON - seven machine rows on the test account, one per rig
+  // run, is what that cost.
+  assertEquals(
+    seen.url,
+    "https://account.test/devices/" + "a".repeat(32) + "/revoke",
+  );
+  assertEquals(seen.method, "POST");
+  assertEquals(
+    seen.authorization,
+    "Bearer s3",
+    "the machine's own device session is the authority",
+  );
+  assertEquals(seen.cookie, undefined, "the device session is not carried as a cookie");
 });
 
 Deno.test("account: a renewal lands in this WORKDIR's own lease file, and a fresh lease is not renewed", async () => {

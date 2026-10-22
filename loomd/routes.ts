@@ -1798,11 +1798,13 @@ export function serveRegistry(
     }
 
     if (path === "/apis/account/unbind" && req.method === "POST") {
-      // ① THE ACCOUNT IS TOLD FIRST, AND THIS TIME ITS ANSWER IS THE ANSWER. `POST /apis/devices/<id>/revoke` is
+      // ① THE ACCOUNT IS TOLD FIRST, AND THIS TIME ITS ANSWER IS THE ANSWER. `POST /devices/<id>/revoke` is
       // the one revocation switch the service has, and it takes a MACHINE'S OWN device session as well as the
       // account's cookie (`account` `flow.ts` `revokeMachine`): a device session may revoke exactly the
-      // device it is for and nothing else, which is precisely "unbind this machine". Read in that service's
-      // source, and measured against the deployed one, on 2026-10-15.
+      // device it is for and nothing else, which is precisely "unbind this machine". Measured against the
+      // deployed service on 2026-10-21, by posting that path with a device's own token (`account.ts`
+      // `revokeSelf`), which is also where the `/apis` that used to be in front of it is written down: loomd's
+      // own routes live under `/apis` and the account's do not.
       //
       // UNBIND IS NOT BEST EFFORT, AND THAT IS WHERE IT PARTS COMPANY WITH THE SIGN-OUT IT REPLACES.
       // Forgetting a credential is a LOCAL act, and it is right to do it with the account service down.

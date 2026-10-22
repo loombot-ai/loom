@@ -295,6 +295,22 @@ interface Step {
   evidence: string[];
 }
 
+/**
+ * WHAT THE TEARDOWN MEASURED, so the run can report the account's answer instead of assuming it. `gone` is
+ * the only one that is a verdict: loomd's own 409 used to say "the account has no machine of this id any
+ * more" while the row was still there (card t20261021-185514-a6a4), so the panel's word is not evidence.
+ */
+interface Teardown {
+  /** loomd's Unbind answer: the status, or why it was not attempted. */
+  unbind: string;
+  /** The account's live machine ids after it, or null when the list could not be read. */
+  liveAfter: string[] | null;
+  /** Whether THIS run's machine is off that list - null when it could not be read. */
+  gone: boolean | null;
+  /** A row that had to be revoked here because the unbind did not: the run FAILED if this is true. */
+  leftBehind: boolean;
+}
+
 async function main(): Promise<void> {
   const port = Number(flag("--port") ?? 7791);
   const keep = has("--keep");
@@ -306,7 +322,7 @@ async function main(): Promise<void> {
   const steps: Step[] = [];
   const step = (n: number, name: string, evidenceLines: string[]): void => {
     steps.push({ n, name, ok: true, evidence: evidenceLines });
-    say(`${n}/7 ${name}`, "ok — " + evidenceLines.join("; "));
+    say(`${n}/8 ${name}`, "ok — " + evidenceLines.join("; "));
   };
 
   await Deno.mkdir(work, { recursive: true });
@@ -339,17 +355,52 @@ async function main(): Promise<void> {
   /** The test user's account session and the rig's own device id: what the teardown revokes with. */
   let accountCookie = "";
   let device = "";
+  /** The account's LIVE machine list before this run bound anything: what the teardown compares against. */
+  let liveBefore: string[] | null = null;
   let cloud: ReturnType<typeof startCannedModel> | undefined;
   const transcript = new Transcript();
 
-  const teardown = async (): Promise<void> => {
+  /**
+   * THE ACCOUNT'S LIVE MACHINES, read with the test user's own cookie. `GET /devices` answers EVERY row the
+   * account has ever held, each with its `revoked` flag, and the page draws only the live ones (`account`
+   * `src/flow.ts` `listDevices`) - so "live" is filtered here rather than assumed to be the whole answer.
+   *
+   * THIS IS THE LIST THE CARD IS ABOUT: it is what a person reads to decide whether their machines are safe,
+   * and a row left on it is a row left on it. So it is measured before the run and again after the unbind,
+   * rather than trusting the panel's word for what happened.
+   */
+  const liveMachines = async (): Promise<string[]> => {
+    const r = await fetch(ORIGIN + "/devices", { headers: { cookie: accountCookie } });
+    const body = await r.json().catch(() => ({})) as {
+      devices?: Array<{ id: string; revoked?: boolean }>;
+      error?: string;
+    };
+    if (!r.ok) {
+      throw new Error(
+        `the account would not list its machines: ${r.status} ${body.error ?? ""}`,
+      );
+    }
+    return (body.devices ?? []).filter((d) => d.revoked !== true).map((d) => d.id);
+  };
+
+  const teardown = async (): Promise<Teardown> => {
     // **THE TIDY STOP IS A CTRL-C, NOT A KILL.** loomd flushes traces and cascades its own worker tree on
     // SIGINT; what it gets here is the ^C byte written to the pty, which is the same signal a person's
     // press produces. A SIGKILL would leave the relay socket and every spawned agent behind.
+    const measured: Teardown = {
+      unbind: "not attempted",
+      liveAfter: null,
+      gone: null,
+      leftBehind: false,
+    };
     // **UNBIND FIRST, OR THE TEST ACCOUNT GAINS A MACHINE ROW PER RUN.** This is an account act (it revokes
     // the device on the server), so it has to happen while the browser's session on this loomd is still live
     // and the account is still reachable. Best-effort on purpose: a teardown that fails is worse than an
     // unbind that could not be sent, and the failure is printed either way.
+    //
+    // AND IT IS THE ACT UNDER TEST, NOT A FORMALITY: loomd's Unbind asks the account to revoke this machine
+    // with the machine's OWN device session, and the row going away is the whole of what a working Unbind
+    // means. Card t20261021-185514-a6a4 is what happens when it is only assumed - seven rows, one per run.
     if (loomd && loomdCookieValue !== "") {
       try {
         const r = await fetch(`http://127.0.0.1:${port}/apis/account/unbind`, {
@@ -359,25 +410,43 @@ async function main(): Promise<void> {
         });
         const said = (await r.text()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(
           0,
-          200,
+          300,
         );
+        measured.unbind = String(r.status);
         console.log(`[rig teardown] loomd unbind → ${r.status} ${said}`);
       } catch (e) {
+        measured.unbind = "threw: " + message(e);
         console.log("[rig teardown] loomd unbind failed: " + message(e));
       }
     }
-    // **AND THE REVOKE THE ACCOUNT PAGE ITSELF USES.** A machine row left behind is a row PER RUN on the test
-    // account, and the account is the only place it can be removed; the panel's own unbind is reported above
-    // and is not trusted to have done it.
+    // **AND THEN THE ONLY ANSWER THAT COUNTS: THE ACCOUNT'S OWN LIST.** The panel's word is not evidence - the
+    // bug this rig found was loomd answering `409 the account has no machine of this id any more` while
+    // leaving the row on the list - so what is asked here is whether THIS device is off that account's live
+    // list. A row still there FAILS the run (and is reported), and is then removed here as a safety net: the
+    // account's list is production, and a failing run must not leak a row into it.
     if (device !== "" && accountCookie !== "") {
       try {
-        const r = await fetch(`${ORIGIN}/devices/${encodeURIComponent(device)}/revoke`, {
-          method: "POST",
-          headers: { cookie: accountCookie },
-        });
-        console.log(`[rig teardown] account revoke of ${device} → ${r.status}`);
+        measured.liveAfter = await liveMachines();
+        measured.gone = !measured.liveAfter.includes(device);
+        if (measured.gone) {
+          console.log(
+            `[rig teardown] ${device} is off the account's list (${measured.liveAfter.length} live)`,
+          );
+        } else {
+          measured.leftBehind = true;
+          console.error(
+            `[rig teardown] THE UNBIND LEFT ${device} ON THE ACCOUNT'S LIST ` +
+              `(${measured.liveAfter.length} live) — loomd's unbind answered ${measured.unbind}`,
+          );
+          // THE SAME CALL THE ACCOUNT PAGE'S OWN BUTTON MAKES. It is the safety net, not the act under test.
+          const r = await fetch(`${ORIGIN}/devices/${encodeURIComponent(device)}/revoke`, {
+            method: "POST",
+            headers: { cookie: accountCookie },
+          });
+          console.error(`[rig teardown] took the row off at the account instead → ${r.status}`);
+        }
       } catch (e) {
-        console.log("[rig teardown] account revoke failed: " + message(e));
+        console.log("[rig teardown] could not read the account's machine list: " + message(e));
       }
     }
     if (loomd) {
@@ -397,6 +466,7 @@ async function main(): Promise<void> {
     }
     cloud?.stop();
     await chrome?.stop();
+    return measured;
   };
 
   try {
@@ -535,10 +605,14 @@ async function main(): Promise<void> {
         "this session is " + String(who.identity) + ", not the test account — refusing to bind",
       );
     }
+    // **THE LIST BEFORE THE RUN**, read with that cookie: what the teardown compares against, and what makes
+    // "the machine left the list" a measurement rather than a claim.
+    liveBefore = await liveMachines();
     step(2, "signed in as the TEST user against production", [
       `${ORIGIN}/auth/dev → ${login.status}, identity ${who.identity}, account ${who.user}, ` +
       `entitled ${String(who.entitled)}`,
       `cookie ${m[1]} planted for .loombot.ai (Xiaohu's session is never read or used)`,
+      `the account lists ${liveBefore.length} live machine(s) before this run`,
     ]);
 
     // ── 3. PAIR THE BROWSER TO THIS LOOMD: the pty prints the code, the page types it.
@@ -622,10 +696,20 @@ async function main(): Promise<void> {
       url: string;
     };
     device = section.url.match(/\/d\/([^/]+)\/device/)?.[1] ?? "";
+    // AND THE ROW IS ON THE ACCOUNT'S LIST NOW, which is the state the teardown has to undo: the same read
+    // as before, so a machine that never made it there is a failed bind rather than a failed unbind.
+    const afterBind = await liveMachines();
+    if (!afterBind.includes(device)) {
+      throw new Error(
+        `the bind said bound, but ${device} is not on the account's live list ` +
+          `(${afterBind.length} live): ${afterBind.join(", ")}`,
+      );
+    }
     step(4, "bound: this machine is a relay device of the test account", [
       `approved user_code ${userCode} — ${approvedBy}`,
       `work/.loom/relay.json device ${device}, work/.loom/account.json + lease.json written`,
       `work/.loom/lease.json renewed against ${ORIGIN}`,
+      `the account lists ${afterBind.length} live machine(s), ${device} among them`,
       "loomd said `relay: connected`",
     ]);
 
@@ -833,7 +917,54 @@ async function main(): Promise<void> {
     Deno.exit(1);
   }
 
-  await teardown();
+  // **8. THE MEASUREMENT THIS CARD IS ABOUT, MADE END TO END AND LAST.** The teardown unbinds through the
+  // panel's own route with the machine's own device session, and then reads the account's list: this step is
+  // not a claim that the button was pressed, it is whether the machine left the list a person reads.
+  const torn = await teardown();
+  const before = liveBefore === null
+    ? "the account's live machine list before the run: NOT READ"
+    : `the account listed ${liveBefore.length} live machine(s) before the run` +
+      (liveBefore.length === 0 ? "" : ": " + liveBefore.join(", "));
+  const after = torn.gone === null
+    ? "the account's list could not be read afterwards, so this is UNMEASURED"
+    : `the account lists ${
+      torn.liveAfter?.length ?? "?"
+    } live machine(s) afterwards, and ${device} is ` +
+      (torn.gone ? "NOT among them" : "STILL AMONG THEM");
+  steps.push({
+    n: 8,
+    name: "unbound AS THE DEVICE: the machine left the account's list",
+    ok: torn.gone === true,
+    evidence: [
+      before,
+      `POST /apis/account/unbind on the rig's own loomd → ${torn.unbind}`,
+      after,
+      ...(torn.leftBehind
+        ? [
+          "THE UNBIND FAILED: the row was taken off at the account as a safety net, so production is clean " +
+          "and this run still FAILED",
+        ]
+        : []),
+    ],
+  });
+  say(
+    "8/8 unbound AS THE DEVICE: the machine left the account's list",
+    torn.gone === true
+      ? `ok — ${device} is off the list, ${torn.liveAfter?.length ?? "?"} live`
+      : `FAILED — the account still lists ${device} (loomd's unbind answered ${torn.unbind})`,
+  );
+  // AND THE REPORT IS REWRITTEN, because step 8 happens after the file was first written: one that stopped
+  // at step 7 would be a report that never says whether the row went away.
+  const reportPath = evidence + "/report.json";
+  const reportText = await Deno.readTextFile(reportPath).catch(() => "{}");
+  let report: Record<string, unknown> = {};
+  try {
+    report = JSON.parse(reportText) as Record<string, unknown>;
+  } catch { /* an empty report is still better than a missing one */ }
+  report.steps = steps;
+  report.unbind = { ...torn, liveBefore };
+  await Deno.writeTextFile(reportPath, JSON.stringify(report, null, 2)).catch(() => {});
+
   if (!keep) {
     // **THE RIG'S DIRECTORIES WERE THE CREDENTIAL, AND THEY GO.** The lease, the account session and the
     // browser's own device key lived in them; the unbind and the revoke above are what make removing them a
@@ -856,6 +987,17 @@ async function main(): Promise<void> {
     console.log(
       "[rig] torn down; rig kept at " + rig + " (it holds a live lease — delete it when done)",
     );
+  }
+
+  // **A ROW THAT HAD TO BE REMOVED HERE IS A FAILED RUN, WHATEVER ELSE IT SHOWED.** The panel's Unbind is the
+  // act under test; if it did not take the machine off the account's list, the account was cleaned up by the
+  // safety net and this rig still exits non-zero - which is how the seven rows before it went unnoticed.
+  if (torn.leftBehind) {
+    console.error(
+      "\n[rig] FAILED: the panel's Unbind did not take this machine off the account's list — card " +
+        "t20261021-185514-a6a4. The row was removed at the account so production is not left with it.",
+    );
+    Deno.exit(1);
   }
 }
 

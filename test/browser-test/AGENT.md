@@ -1,6 +1,6 @@
 ---
 name: browser-test
-description: "Read before measuring or reporting on loom's app panel through the relay, or before changing this rig — the seven steps that stand up a loomd of its own on a real pty, bind it to the TEST account against PRODUCTION, connect through relay.loombot.ai and open an app in the panel, with the trap each step cost and how to tear all of it down."
+description: "Read before measuring or reporting on loom's app panel through the relay, or before changing this rig — the steps that stand up a loomd of its own on a real pty, bind it to the TEST account against PRODUCTION, connect through relay.loombot.ai, open an app in the panel and then UNBIND it again, proving the machine left the account's own machine list, with the trap each step cost and how to tear all of it down."
 as_of: 2026-10-21
 ---
 
@@ -155,15 +155,22 @@ answers `303 Location: https://relay.loombot.ai/?ticket=…`.
 
 `run.sh` does this itself, in this order, and every part of it has been needed at least once:
 
-1. **Unbind, then revoke at the account.** `POST /apis/account/unbind` on the rig's loomd, then
-   `POST https://loombot.ai/devices/<id>/revoke` with the account cookie. Without the second, **every run
-   leaves one machine row** on the test account — this rig made seven before it was fixed, and all seven were
-   revoked by hand.
-   - **A BUG THIS RIG FOUND, and it is not the rig's:** loomd's Unbind answers
-     **`409 the account has no machine of this id any more: 405`** for a machine that is on the list and
-     whose revoke answers `200` when the rig posts it itself. So the account's revoke route refuses the
-     device's own session with a 405, and loomd reads that as "gone". It is its own card; the rig revokes at
-     the account and says so, rather than pretending the panel's button worked.
+1. **Unbind AS THE DEVICE, and then read the account's own list.** `POST /apis/account/unbind` on the rig's
+   loomd — the panel's own button, taking the machine off with its own device session — and then
+   `GET https://loombot.ai/devices` with the account cookie, whose `revoked: false` rows are the list a person
+   reads. **Step 8 of the report is that measurement**: the account's live ids before the run, loomd's answer,
+   and the same ids after. A run whose machine is still on that list **FAILS**, and the row is then revoked at
+   the account as a safety net, so production is never left with it.
+   - **THE BUG STEP 8 EXISTS FOR** (card `t20261021-185514-a6a4`, fixed 2026-10-21): this rig used to unbind
+     and _then always_ revoke by hand at the account, because loomd's Unbind answered **`409 the account has
+     no machine of this id any more: 405`** for a machine that was plainly on the list. The 405 was never the
+     account's. `revokeSelf` posted to `<account>/apis/devices/<id>/revoke` — loomd's own `/apis` prefix,
+     swept onto an external URL by commit `99f7d23` — and no zone route carries `/apis/*` to that service, so
+     the **web site** answered it `405` with an **empty body**; the account's own `/devices/<id>/revoke`
+     answers `401 no_session` to a bogus token and revokes on a real device session. Seven rig runs left seven
+     rows. Two rules out of it: **a machine row is gone only when the LIST says so** (never when a button says
+     so), and **an answer whose body is not JSON is not the account's words** — the empty 405 was the tell.
+
 2. **Ctrl-C, not a kill.** The rig writes `^C` to the pty (`loomd` handles SIGINT: it flushes traces and
    cascades its worker tree). A `SIGKILL` leaves the relay socket and every spawned agent behind; if the ^C
    does not take within 15s the rig escalates, and says which it did.

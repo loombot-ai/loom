@@ -469,8 +469,8 @@ export async function deviceFlow(opts: {
  * THE SERVICE SAYS THE SESSION IS FOR**. The account is in the answer already (`POST /device/token` carries
  * it beside the token), and it is carried out of these two functions rather than dropped because the moment a
  * machine learns who it belongs to is the moment it is bound - and there is nowhere else it can learn it from
- * without asking again: the credential is offline, and `GET /apis/devices` wants a browser's session, which a
- * machine does not have. `account` is absent only if a service does not say.
+ * without asking again: the credential is offline, and the account's `GET /devices` wants a browser's
+ * session, which a machine does not have. `account` is absent only if a service does not say.
  */
 export interface DeviceLogin {
   readonly session: string;
@@ -631,32 +631,46 @@ export async function renewLease(opts: {
 }
 
 /**
- * **TELL THE ACCOUNT THIS MACHINE IS LEAVING** - `POST /apis/devices/<id>/revoke`, the one revocation switch the
+ * **TELL THE ACCOUNT THIS MACHINE IS LEAVING** - `POST /devices/<id>/revoke`, the one revocation switch the
  * service has (`account` `flow.ts` `revokeMachine`). It is BEST EFFORT, and the answer is a REASON rather
  * than an exception: a machine that has decided to forget its session must not stay signed in because the
  * account service was unreachable, and the caller prints this line instead of propagating it.
  *
- * THE SESSION LOOMD HOLDS IS THE MACHINE'S, AND THIS ROUTE ASKS FOR THE ACCOUNT'S. `revokeMachine` reads its
- * caller with `accountOf` - a browser's account cookie - so a device session earns 401 `no_session` there
- * (read in that service's source, 2026-10-12; the deployed `https://loombot.ai` answers 405 to every one of
- * these paths, so nothing live was asked). What this call can do is send the credential this machine has, in
- * the form every other machine call uses (`authorization: Bearer`, like `renewLease`), and report what came
- * back: the account's own words are the only ones worth printing, and the phone's list keeps saying what it
- * says until the account service answers a device session here.
+ * **THE PATH HAS NO `/apis` ON IT, AND THAT IS A BUG THIS FILE SHIPPED** (2026-10-21, card
+ * t20261021-185514-a6a4, after it had left seven machine rows on the test account). Commit 99f7d23 moved
+ * every one of LOOMD'S OWN actions under `/apis` and swept this URL up with them, so this function had been
+ * posting to `https://loombot.ai/apis/devices/<id>/revoke` - a path the account service does not own. No zone
+ * route carries `/apis/*` to it (its `wrangler.toml` names the eleven patterns: `account*`, `auth/*`,
+ * `client/*`, `device*`, `devices*`, `lease*`, `operator*`, `signin*`, and three for `traces`), so the
+ * request landed on the web site, which answers a POST to a page path with **405 and an EMPTY body**. Two
+ * probes, one host, one bogus id, the same POST twice: `/apis/devices/<id>/revoke` → `405`, no content-type,
+ * no body; `/devices/<id>/revoke` → `401 {"error":"no_session","message":"revoking a machine needs the
+ * account's own session, or that machine's own device session"}`. So every Unbind revoked nothing at the
+ * account and the row stayed, and the 405 - read below as "that machine is gone" - told a person the
+ * opposite of what was true.
+ *
+ * AND THE DEVICE SESSION IS EXACTLY WHAT THAT ROUTE WANTS, which is what makes this call the right one.
+ * `revokeMachine` reads a browser's account cookie first and, with none, the machine's OWN device session
+ * (`readDeviceSession`: the sealed `dev` token, carrying the device id and the user), and a device session
+ * may revoke the one machine it is for and no other - precisely "unbind this machine". That branch has been
+ * in that service's source since 2026-10-12 and the deployed service answers it today; an earlier version of
+ * this comment said the route read `accountOf` only and 401'd a device, which was read off the source without
+ * ever asking the service.
  */
 export async function revokeSelf(opts: {
   readonly account: AccountFile;
   readonly fetch?: typeof fetch;
   /**
-   * WHERE THIS WORKDIR'S OWN DEVICE CREDENTIAL LIVES (`relayPathOf`), for the answer a 404 or a 405 gets - see
-   * below. Handed in rather than derived: this module knows an account, and a workdir belongs to the caller.
+   * WHERE THIS WORKDIR'S OWN DEVICE CREDENTIAL LIVES (`relayPathOf`), for the answer a machine the account no
+   * longer has gets - see below. Handed in rather than derived: this module knows an account, and a workdir
+   * belongs to the caller.
    */
   readonly relayPath?: string;
 }): Promise<{ revoked: true } | { reason: string; gone?: boolean }> {
   const doFetch = opts.fetch ?? fetch;
   try {
     const answer = await doFetch(
-      opts.account.origin + "/apis/devices/" + opts.account.deviceId + "/revoke",
+      opts.account.origin + "/devices/" + opts.account.deviceId + "/revoke",
       {
         method: "POST",
         headers: {
@@ -666,27 +680,43 @@ export async function revokeSelf(opts: {
       },
     );
     if (answer.ok) return { revoked: true };
-    const body = (await answer.json().catch(() => ({}))) as { error?: string; message?: string };
-    const said = (body.error ?? answer.status) +
-      (body.message === undefined ? "" : " - " + body.message);
-    // **A 404 OR A 405 IS NOT A REFUSAL, IT IS AN ANSWER ABOUT THE ACCOUNT** (2026-10-21, measured on a live
-    // loomd). Somebody revoked this machine from the account page - which is exactly what the sentence the
-    // caller then printed told them to do - so that page's machine list does not hold it any more, "press
-    // Unbind again" gets this same answer for ever, and there is nothing left on the account to unbind. What
-    // IS left is this workdir's own credential, and deleting it is how this machine starts over, so these two
-    // statuses say that. EVERY OTHER ANSWER IS UNTOUCHED: a 500 still reports the service's own words, and a
-    // service that is not there is still "unreachable" and must never be read as a revocation.
-    if (answer.status === 404 || answer.status === 405) {
+    // A BODY THAT WILL NOT PARSE IS A FACT, NOT A FAILURE TO SWALLOW: every answer this service gives on its
+    // own routes is JSON (`account` `src/http.ts` `failure`), so `null` here means something else is answering
+    // that path - a proxy, or the site at a path the service does not own, which is exactly the shape of the
+    // bug above. A bare status must never be printed as though the account had said it.
+    const body = (await answer.json().catch(() => null)) as
+      | { error?: string; message?: string }
+      | null;
+    const said = (body?.error ?? answer.status) +
+      (body?.message === undefined ? "" : " - " + body.message);
+    const notJson = body === null
+      ? " -- and that answer was not JSON (content-type " +
+        (answer.headers.get("content-type") ?? "absent") +
+        "), so it is not this service's own words: something else answers that path"
+      : "";
+    // **ONE ANSWER IS ABOUT THE ACCOUNT, EVERY OTHER ONE IS A REFUSAL, AND THE STATUS ALONE DECIDES NEITHER**
+    // (2026-10-21). `404 no_such_device` is the account saying it holds no LIVE machine of that id for that
+    // user (`revokeDevice` matches `revoked_at IS NULL`), and that is what a machine somebody removed from the
+    // account page gets on its own Unbind. It is the dead end the sentence below exists for: "remove this
+    // machine from the machine list" would send the person back to the act that took it off, and "press
+    // Unbind again" cannot answer differently. What IS left is this workdir's own credential, and deleting it
+    // is how the machine starts over.
+    if (answer.status === 404 && body?.error === "no_such_device") {
       return {
         gone: true,
-        reason: "the account has no machine of this id any more: " + said +
+        reason: "the account has no live machine of this id any more: " + said +
           " -- this machine is not on that account's machine list, so there is nothing there to unbind for " +
           "it, and pressing Unbind again will get this same answer. What is left of the binding here is " +
           "this workdir's own device key, at " + (opts.relayPath ?? ".loom/relay.json") +
           ", and deleting that file is how this machine starts over.",
       };
     }
-    return { reason: "the account would not revoke this machine: " + said };
+    // EVERYTHING ELSE IS THE ACCOUNT REFUSING *THIS DEVICE*, AND THAT IS NOT THE SAME FACT. A 401, a 403 or a
+    // 405 means the account would not take this revocation and may still be listing this machine; reporting
+    // it as "no machine of this id any more" claims a row is gone that is not there - which is how a revoke
+    // that never happened went unnoticed for seven runs. A 4xx without an `error` of its own, and a 5xx, get
+    // the same treatment: the number, and whatever else was in the answer.
+    return { reason: "the account would not revoke this machine: " + said + notJson };
   } catch (e) {
     return {
       reason: "the account service is unreachable (" +

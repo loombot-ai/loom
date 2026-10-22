@@ -67,10 +67,15 @@ interface AccountSvc {
 /**
  * A STAND-IN ACCOUNT SERVICE. `approveAfter` polls is what lets a test watch loomd ANSWER before anybody
  * approved anything, and its two answers are the two the REAL service gives, MEASURED AGAINST THE DEPLOYED
- * ONE ON 2026-10-15: `POST /device/token` names the account beside the token, and `POST /apis/devices/<id>/revoke`
+ * ONE ON 2026-10-15: `POST /device/token` names the account beside the token, and `POST /devices/<id>/revoke`
  * takes A MACHINE'S OWN DEVICE SESSION - which may revoke exactly the device it is for (`account` `flow.ts`
  * `revokeMachine`). `refused` is the other answer the service really gives: a credential it no longer
  * accepts.
+ *
+ * AND THAT PATH HAS NO `/apis` ON IT (2026-10-21, card t20261021-185514-a6a4). loomd had `origin +
+ * "/apis/devices/<id>/revoke"` here, which is a path the account service does not own: the web site
+ * answers it 405 with an empty body, and the stand-in used to be written to answer the same way, so this
+ * file agreed with a bug for four days. The path asserted below is the deployed service's.
  */
 function accountService(
   o: {
@@ -80,8 +85,8 @@ function accountService(
     /** The account `POST /device/token` names for this session. */
     account?: string;
     /** What its one revocation switch answers: 200 as the deployed service does, the 401 it gives a
-     * credential it will not accept, or the 405 it gives for a machine the account no longer has at all - which
-     * is what a machine revoked from the account page gets from its own Unbind (measured 2026-10-21). */
+     * credential it will not accept, or the `404 no_such_device` it gives for a machine the account no longer
+     * has - which is what a machine revoked from the account page gets from its own Unbind. */
     revoke?: "ok" | "refused" | "gone";
   },
 ): AccountSvc {
@@ -119,7 +124,7 @@ function accountService(
           account: o.account ?? ACCOUNT,
         });
     }
-    if (path === "/apis/devices/" + o.deviceId + "/revoke") {
+    if (path === "/devices/" + o.deviceId + "/revoke") {
       if ((o.revoke ?? "ok") === "refused") {
         return Response.json(
           {
@@ -131,11 +136,19 @@ function accountService(
           { status: 401 },
         );
       }
-      // THE MACHINE THIS ACCOUNT NO LONGER HAS: revoking it from the account page is what removed it, and
-      // the service answers that machine's own Unbind with a 405 (the answer measured on a live run).
-      // 405 AND NOT A JSON ERROR BODY, exactly as the deployed service answered the live machine: what it
-      // sends a machine it no longer has is a bare method-not-allowed, and the reason falls back to the STATUS.
-      if (o.revoke === "gone") return new Response("method not allowed", { status: 405 });
+      // THE MACHINE THIS ACCOUNT NO LONGER HAS: revoking it from the account page is what removed it, and the
+      // service says so in its own words - `404 no_such_device` (`account` `flow.ts` `revokeMachine`, whose
+      // write matches `revoked_at IS NULL`). IT IS NOT A 405: that number was the web site answering loomd's
+      // wrong path, and a stand-in that answers 405 here is a stand-in that agrees with the bug.
+      if (o.revoke === "gone") {
+        return Response.json(
+          {
+            error: "no_such_device",
+            message: "no live machine with that id belongs to this account",
+          },
+          { status: 404 },
+        );
+      }
       return Response.json({ device_id: o.deviceId, revoked: true });
     }
     return new Response("not found", { status: 404 });
@@ -434,7 +447,9 @@ Deno.test("panel: Unbind tells the account with the machine's own session, forge
 
     // 1 THE ACCOUNT WAS TOLD, IN THE ONE FORM THIS MACHINE HAS: ITS OWN DEVICE SESSION as a bearer token.
     // That is the act under test - the service lets a device session revoke exactly the device it is for.
-    const at = svc.calls.indexOf("POST /apis/devices/" + deviceId + "/revoke");
+    // AND THE PATH IS THE ACCOUNT SERVICE'S, WITH NO `/apis` ON IT: loomd's own routes begin with that prefix
+    // and this URL is not one of them, which is the whole of card t20261021-185514-a6a4.
+    const at = svc.calls.indexOf("POST /devices/" + deviceId + "/revoke");
     assert(at >= 0, "the account was not told: " + JSON.stringify(svc.calls));
     assertEquals(svc.auth[at], "Bearer sealed-session");
 
@@ -526,14 +541,16 @@ Deno.test("panel: Unbind of a machine the account no longer has names the local 
     await writeLease(lease, { scope: p.home, home: p.home, origin: svc.base });
 
     const res = await p.post("/apis/account/unbind");
-    // **THE REFUSAL IS STILL A REFUSAL** (measured on a live loomd, 2026-10-21). The account did not unbind this
-    // machine, so nothing here changed and the 409 is right. What was wrong was the way out it offered:
-    // revoking a machine from the account page is what removed it from that page's machine list, so "remove
-    // this machine from the machine list on your account page" points at a list it is not on, and "press
-    // Unbind again" is the same 405 for ever. The line a person reads has to name what is left instead.
+    // **THE ACCOUNT HAS NO LIVE MACHINE OF THIS ID, AND THE SENTENCE SAYS SO** (2026-10-21). The account did
+    // not unbind this machine - it had nothing to unbind - so nothing here changed and the 409 is right. What
+    // was wrong was the way out it offered: revoking a machine from the account page is what removed it from
+    // that page's machine list, so "remove this machine from the machine list on your account page" points at
+    // a list it is not on, and "press Unbind again" cannot answer differently. The line a person reads names
+    // what is left instead - and it is reached by the account's OWN word (`no_such_device`), never by a status
+    // number: a 405 here is not this fact, it is the web site answering a path the service does not own.
     assertEquals(res.status, 409);
     assertStringIncludes(res.contentType ?? "", "text/plain");
-    assertStringIncludes(res.body, "405");
+    assertStringIncludes(res.body, "no_such_device");
     assertStringIncludes(res.body, relayPathOf(p.home));
     assertStringIncludes(res.body, "deleting that file");
     assert(
