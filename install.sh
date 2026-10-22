@@ -289,14 +289,15 @@ done
 # directory, which loom's own next start would sweep away. The installer computing the path instead would be
 # a second copy of the rule, and the two would drift.
 #
-# A FAILURE HERE IS A WARNING AND NOT A FAILED INSTALL. A loom that cannot write beside itself still works:
-# it copies the tree under $HOME the first time it runs, and into its own temp dir if HOME cannot be written
-# either. That is worse, not broken - a read-only HOME is the case this prevents, not the case it creates -
-# so it is reported and the install stands.
+# A FAILURE HERE FAILS THE INSTALL (Xiaohu, 2026-10-21), and it is one that cannot normally happen - and that
+# question is the one that settled it: if the prefix were unwritable, how did the binary just get written into
+# it? There is no fallback any more either: no run copies this tree, anywhere, so a prefix that will not take
+# it is an install that did not finish rather than one with a worse system library.
 if "$install_dir/loom" --install-system-library; then :; else
-  say "  NOTE: the system library was NOT written beside the binary (see above). loom will copy it under" >&2
-  say "        \$HOME the first time it runs; on a machine whose HOME cannot be written, nothing it starts" >&2
-  say "        (a repl's read, the file viewer, the task board) will be able to read the library." >&2
+  say "  ERROR: the system library was NOT written beside the binary (see above)." >&2
+  say "         loom writes that tree once, here; a run only reads it. Nothing it starts - a repl's read of a" >&2
+  say "         library entry, the file viewer, the task board - can open it until the prefix takes it." >&2
+  exit 1
 fi
 fi
 

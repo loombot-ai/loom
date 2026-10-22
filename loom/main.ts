@@ -344,12 +344,11 @@ async function main(): Promise<number> {
   // `--version`'s reason: the machine it has to work on has no HOME to write, no provider and no terminal,
   // and resolving a provider first would fail before the one thing it was asked for.
   //
-  // IT IS ALSO WHAT MAKES THE FLAG WORTH HAVING OVER THE IMPLICIT WRITE. `library.ts` resolves
-  // `BUILTIN_DIR` while this file is being imported, so a compiled loom writes its tree out at start
-  // anyway - silently, and whether or not anyone asked. This is that same write made a COMMAND: it can be
-  // run at install time, it says where the tree went on stdout and why if it could not, and its exit code
-  // is the answer - which the installer reports as a warning rather than failing an install over it (a
-  // binary that cannot write beside itself still runs, from the HOME copy).
+  // IT IS THE ONLY WRITE THERE IS (Xiaohu, 2026-10-21: "I do not like the write at startup. Remove it; keep
+  // only the install-time write"). `library.ts` resolves `BUILTIN_DIR` while this file is being imported and
+  // now only LOOKS, so this command is the one thing that puts the tree where another process can read it -
+  // it says where the tree went on stdout and why if it could not, and its exit code is the answer: `brew`'s
+  // `system` and `install.sh` both fail an install whose prefix could not take it.
   //
   // TAKES NO OTHER WORD, like `--doctor`: a second argument here would be a flag quietly ignored beside an
   // action that already happened.
@@ -373,10 +372,10 @@ async function main(): Promise<number> {
     const done = installSystemLibrary();
     if (!done.ok) {
       console.error(
-        "[loom] the system library could not be written beside this binary (" + done.why + "). " +
-          "A run of this loom will copy it under $HOME instead, the first time it starts - and a machine " +
-          "whose HOME cannot be written has no copy another process can read, which is what " +
-          "`--install-system-library` exists to prevent. Write to " +
+        "[loom] the system library could NOT be written beside this binary (" + done.why + "). " +
+          "Nothing else writes it - a run only looks - so every launch from here reads loom's own embedded " +
+          "files, and no other process can open those: a repl's `read` of a library entry, and the servers " +
+          "under it (the file viewer, the task board, the app server), will fail. Write to " +
           (done.root ?? "the install directory") +
           " and run this again.",
       );

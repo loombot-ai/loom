@@ -44,6 +44,9 @@
 import { descendants, killAll } from "./proctree.ts";
 import { dirname, isAbsolute, join, resolve } from "@std/path";
 import { BUILTIN_DIR, ensureUserLibrary, globalDir } from "./library.ts";
+// THE SYSTEM TREE, LOOKED FOR AND NEVER WRITTEN: what an installer left beside the binary is what a run
+// reads, so a binary with none has a row here and no other way of saying so (`./system_library.ts`).
+import { systemLibrary, type SystemLibraryStatus } from "./system_library.ts";
 import { type LibRoot, loadEntries } from "./doctor_library.ts";
 import { gitEnv } from "./gitenv.ts";
 // TYPE-ONLY: what the RUNTIME row answers, and the one sentence that says what it is (./runtime_check.ts).
@@ -464,6 +467,26 @@ function entry(f: Finding): string[] {
 }
 
 /**
+ * THE ONE LINE ABOUT THE SYSTEM LIBRARY, and it appears only when there is nothing to read there.
+ *
+ * A compiled loom WRITES this tree at install time and only READS it at run time (`./system_library.ts`),
+ * so the empty case is a binary nobody installed - a developer running an artifact in place, which is not a
+ * user's machine. It earns one row and no other handling: a run with the embedded tree keeps running,
+ * because a loom that refused to start over its own library would be worse than one whose library's
+ * servers cannot be launched. That is why `loom --doctor` is where this is said, and `--install-system-library`
+ * is one command away from fixing it.
+ *
+ * The shape is the LIBRARY row's: label, `NOT INSTALLED`, and the reason - which names the ADDRESS the
+ * installer writes, so the fix has an object. `undefined` means nothing is wrong, and then the report says
+ * nothing at all.
+ */
+export function systemRow(status: SystemLibraryStatus): string | undefined {
+  if (status.installed) return undefined;
+  return "SYSTEM    NOT INSTALLED — " + (status.why ?? "no copy beside this binary") +
+    "; run loom --install-system-library";
+}
+
+/**
  * The report: FIVE ROWS and nothing else that argues (Xiaohu, 2026-10-05: "can loom --doctor not just
  * print these?"). Each row is ONE line saying what a verdict IS, followed by the entries it holds:
  * RUNTIME, ORPHANED, PARKED, UNKNOWN, LIVE.
@@ -476,6 +499,7 @@ function entry(f: Finding): string[] {
  * PERSON can type in the terminal that still owns it. `sweepDeadRuns` is the one sweep in this file, and
  * loom runs it on its own dead runs at startup - its comment is where that is justified.
  */
+
 export function render(
   findings: Finding[],
   opts: {
@@ -486,6 +510,8 @@ export function render(
     library?: string;
     /** `.loom/doctor/report.json`, when it could NOT be written - the other row a good run never prints. */
     machine?: string;
+    /** The SYSTEM row, whole (`systemRow`), when this binary has no tree an installer wrote beside it. */
+    system?: string;
   },
 ): string {
   const out: string[] = [];
@@ -510,6 +536,9 @@ export function render(
     for (const line of (rt.ok ? rt.note : rt.why).split("\n")) out.push("  " + line.trim());
   }
   if (opts.library !== undefined) out.push("LIBRARY   NOT WRITABLE — " + opts.library);
+  // THE SYSTEM TREE, AND ONLY WHEN IT IS NOT THERE. A checkout, a bundle and an installed binary print
+  // nothing here; `systemRow` says why a bare artifact is the case that does.
+  if (opts.system !== undefined) out.push(opts.system);
   // ONE ROW, AND ONLY WHEN IT WENT WRONG: the machine-readable file is written on every run, and a run
   // that could not leave one says so rather than printing a clean page over nothing.
   if (opts.machine !== undefined) out.push("MACHINE   " + opts.machine);
@@ -659,6 +688,10 @@ export async function doctorCommand(argv: string[]): Promise<number> {
   // writable user library, so this is a can-I-run-here answer rather than a library audit. A HEALTHY
   // library prints NOTHING - the five rows `render` prints are what a person sees.
   const writable = ensureUserLibrary(user);
+  // LOOKED FOR, NEVER WRITTEN (Xiaohu, 2026-10-21): a start no longer mirrors the tree anywhere, so an
+  // installed copy is the only one a second process can read, and a binary with none is one row of THIS
+  // report - there is no startup message to carry it any more.
+  const system = systemRow(systemLibrary());
   const workdir = cwd;
   // THE MACHINE QUESTION BEFORE THE WALK, not after: the check starts a repl child of its own, and a
   // snapshot taken while that child is alive would report it as a live process of ours.
@@ -727,6 +760,7 @@ export async function doctorCommand(argv: string[]): Promise<number> {
       runtime,
       library: writable.ok ? undefined : writable.message,
       machine: notWritten,
+      system,
     }),
   );
   // THE EXIT CODE IS THE RUNTIME ROW'S ALONE (Xiaohu, 2026-10-05). A report that exited nonzero for an

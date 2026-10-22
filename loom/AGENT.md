@@ -128,9 +128,11 @@ look, because the fast one's answer sets `#answeredThisTurn`. `tests/answered_ru
   `../../markdown/parse.js`). WHERE that copy goes is decided by where the binary IS: an installed one keeps it
   at `<prefix>/share/loom/<version>/` - the address `Deno.execPath()` names, written at INSTALL time by
   `install.sh` through `loom --install-system-library` - so a run READS it and writes nothing, which is what
-  makes a read-only (or absent) HOME harmless. A machine where the prefix cannot be written falls back to
-  `~/.loom/state/system/<version>/`, then to the run's temp dir. The mirror's unit is `loom/`, not
+  makes a read-only (or absent) HOME irrelevant: $HOME is not an address this uses at all. There is no
+  fallback either - a run only LOOKS, and a binary that finds nothing beside itself reads its embedded files
+  and says nothing (the one report of it is `loom --doctor`'s SYSTEM row). The mirror's unit is `loom/`, not
   `loom/library`, and the copy is content-digested, so a rebuilt binary never reads a stale one.
+
   `tools/package.ts` `RUNTIME_FILES` is the list, `tests/system_programs_test.ts` walks every `*_mcp.ts`'s
   VALUE graph (`deno info --json`'s `code` vs `type` edge) against it, and `deno task package` RUNS every
   shipped `*_mcp.ts` from the path that door's own `--doctor` names.

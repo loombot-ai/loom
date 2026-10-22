@@ -19,21 +19,26 @@
 // artifact's own Deno can read" - with `loom/repl/repl.ts` as its caller. Not a second pattern: the same
 // read-then-write, for the same reason, a tree instead of a single file.
 //
-// WHERE IT LANDS: BESIDE THE BINARY FIRST, AND ONLY THEN UNDER $HOME. A compiled loom is INSTALLED, and an
+// WHERE IT LANDS: BESIDE THE BINARY, WHICH IS THE ONLY ADDRESS. A compiled loom is INSTALLED, and an
 // installation is a prefix with `bin/loom` in it, so its data belongs at `$prefix/share/loom/` - where FHS
 // puts a program's read-only data, and which `Deno.execPath()` names without asking whose HOME happens to
-// be set (`installRoot` below). `install.sh` writes the tree there at INSTALL time (`loom
-// --install-system-library`), so a run only READS it: a machine whose HOME cannot be written - or has no
-// HOME at all - is no longer a machine that has to copy the tree somewhere a sweep will take it. Written
-// at install time and not REQUIRED to be: a binary copied in by hand, or a Homebrew Cellar that `brew
-// upgrade` replaces, gets the same tree the same way, one process earlier, because the address comes from
-// where the binary IS in every one of those cases.
+// be set (`installRoot` below). Nothing else is looked in: not `$HOME`, whose writability has nothing to do
+// with where the binary is, and not a temp directory, which this build's own start-time sweep
+// (`loom/tmpdir.ts`) takes away along with the process that made it.
 //
-// WHY NOT $TMPDIR, except last. A temp dir would be swept by the OS and by this build's own start-time
-// sweep (`loom/tmpdir.ts`) - and the copy has to outlive the process that made it as well as any server
-// started from it. `<home>/.loom/state/system/<version>/` is the state root `spawns.ts` keeps its records
-// under, persistent and outside every sweep - the fallback for the one machine a prefix cannot serve: a
-// root-owned install run by an unprivileged user.
+// IT IS WRITTEN BY THE INSTALLER, ONCE, AND BY NOTHING ELSE (Xiaohu, 2026-10-21: "I do not like the write
+// at startup. Remove it; keep only the install-time write"). `installSystemLibrary` is that write, run by
+// `loom --install-system-library` - the last step of `install.sh` on a compiled artifact, and of the brew
+// formula - and a RUN ONLY LOOKS. The version before this one mirrored the tree on every start, 6.8 MB
+// under TMPDIR measured, into a directory a sweep owns, and grew two fallback copies to make that look
+// tidy; the write and both copies are gone rather than kept as legacy reads ("do not carry history: we do
+// a clean implementation only").
+//
+// AN INSTALL THAT CANNOT WRITE ITS PREFIX FAILS, AND NOBODY NEEDS A FALLBACK: if the prefix were unwritable,
+// how did the binary get written into it? It cannot happen. So a run that finds no tree beside its binary
+// does not copy, complain or fall back - it reads its own embedded tree and keeps going, which is a
+// developer who downloaded an artifact and ran it in place, and no user's machine does that. Nothing is
+// printed at startup. The one place it is SAID is `loom --doctor`, in one row (`systemRow`).
 //
 // ONCE PER VERSION, AND ONLY WHILE THE CONTENT MATCHES. The directory is named for `VERSION` and a marker
 // beside the copy records a DIGEST of the tree that was written; a start recomputes that digest from the
@@ -42,24 +47,14 @@
 // binary would read the previous build's library and a FIXED library would measure as unfixed, in silence.
 // The digest is over the paths and the bytes (`node:crypto`, as `loom/shown.ts` does), which costs a couple
 // of milliseconds over the system tree and is the only thing that makes reuse honest.
-//
-// A HOME THAT CANNOT BE WRITTEN, WITH NO USABLE INSTALL DIRECTORY EITHER, falls back to the run's own temp
-// dir - real for the life of the run, which is the life of any server started from it - and SAYS SO once,
-// naming the home and the failure, because where the copy lives is exactly what a person would want to know
-// if this ever misbehaves. With neither, the embedded path comes back unchanged and the failure is LOUD:
-// from there the harness still reads its own library and no `deno run` on the machine ever will.
+// what `install.sh` and the brew formula both run.
 import { basename, dirname, join } from "@std/path";
 import { createHash } from "node:crypto";
-import { type HomeArg, homeOf } from "./home.ts";
 import { rootPath } from "./root.ts";
 import { VERSION } from "./version.ts";
-import { makeRunTmpDir } from "./tmpdir.ts";
 
 /** The marker beside a mirrored tree: its presence is what says the copy is COMPLETE. */
 const MARKER = ".loom-system.json";
-
-/** The state root's own subdirectory, beside `spawns/` (`./spawns.ts`). */
-const STATE = "system";
 
 /** One file of the embedded tree: where it sits, and its bytes. */
 interface EmbeddedFile {
@@ -79,38 +74,19 @@ interface Marker {
 
 export interface SystemPathOptions {
   /**
-   * Whose HOME to write under - a path, `null` for none, omitted for this process's. A `HomeArg`, so a
-   * test says which home it means rather than moving the process-wide HOME (`./home.ts`).
-   */
-  home?: HomeArg;
-  /**
    * The install directory's share root (`installRoot`): a path, `null` for none, omitted for THIS binary's.
-   * A seam like `home` - the suite must not write beside the `deno` that is running it - and the same
+   * A seam like `execPath` - the suite must not look beside the `deno` that is running it - and the same
    * address `loom --install-system-library` writes at install time.
    */
   install?: string | null;
   /** The tree's identity: the directory name and the marker's `version`. Defaults to this build's. */
   version?: string;
-  /** Where a machine with no writable home puts it. Defaults to this run's temp dir. */
-  fallbackRoot?: () => string;
-  /** Where the lines go when it cannot be done quietly. Defaults to `console.error`. */
-  say?: (line: string) => void;
   /**
    * Is the tree readable ONLY by this process's own Deno? Defaults to `Deno.build.standalone`, which is the
    * exact test for "the tree is embedded-only" - and it is an OPTION only so a test can reach the arm, which
    * no source run on a developer machine can.
    */
   embeddedOnly?: boolean;
-}
-
-/** A candidate root, resolved only if it is reached: making the temp dir for nothing leaves it behind. */
-interface Candidate {
-  /** The directory the version directory goes under. */
-  dir: () => string;
-  /** How to name it in a line, to a person. */
-  what: string;
-  /** Is this one the run's own temp dir - the case a person is TOLD about, because it goes away? */
-  temporary?: boolean;
 }
 
 /**
@@ -206,9 +182,9 @@ function current(dir: string, tree: string, digest: string): boolean {
 /**
  * Write the tree to `dir`, and NEVER to the path a reader already has: everything goes into a directory
  * beside it and the swap is ONE rename, so the copy is either absent or whole. The marker goes in LAST, and
- * a process killed mid-write therefore leaves a directory the next start REPLACES rather than trusts.
+ * a process killed mid-write therefore leaves a directory the next INSTALL REPLACES rather than trusts.
  *
- * The rename can lose a race with a second loom writing the same version - two processes, one version and
+ * The rename can lose a race with a second install writing the same version - two processes, one version and
  * different content is a development machine only, but losing it must not lose the library: if what landed
  * is this tree after all, it is the answer.
  */
@@ -263,8 +239,8 @@ export interface InstallRootOptions {
  * `bin` IS THE TEST FOR A PREFIX. `<prefix>/bin/loom` -> `<prefix>/share/loom` is the layout every Unix
  * system already has (`/usr/local/bin` -> `/usr/local/share`, `~/.local/bin` -> `~/.local/share`), and the
  * alternative - treating the parent as a prefix whatever it is called - turns a binary at `~/loom` into
- * `/Users/share/loom`, which is somebody else's directory. A binary that is not in a `bin` directory has no
- * install root and falls back to the HOME copy: no guess is better than a wrong one.
+ * `/Users/share/loom`, which is somebody else's directory. A binary that is not in a `bin` directory names
+ * no prefix at all, and that is the honest answer to it: no guess is better than a wrong one.
  *
  * SYMLINKS ARE RESOLVED FIRST, so a link in `~/.local/bin`, or a Homebrew `bin/loom` pointing into its
  * Cellar, names the directory the bytes really live in - the same answer the installer got, and the one
@@ -286,56 +262,82 @@ export function installRoot(opts: InstallRootOptions = {}): string | undefined {
   return join(dirname(bin), SHARE, "loom");
 }
 
-/**
- * Where a copy may go, in the order it is tried: the INSTALL DIRECTORY first (beside the binary, where an
- * installer put the tree and where a run needs no HOME to read it), the home second - persistent, and
- * outside every sweep - and the run's temp dir last, which is real for as long as anything started from it
- * can be. The install directory goes first because it is the one of the three that a read-only HOME cannot
- * spoil, and the one whose content was written when nobody was reading it.
- */
-function candidates(opts: SystemPathOptions): Candidate[] {
-  const out: Candidate[] = [];
-  const install = opts.install === undefined ? installRoot() : opts.install;
-  if (install) {
-    out.push({
-      dir: () => install,
-      what: "in the install directory (" + install + ")",
-    });
+/** WHAT A RUN CAN SAY ABOUT THE SYSTEM TREE: where it looked, and whether it found one. */
+export interface SystemLibraryStatus {
+  /**
+   * The path a caller gets: the install copy's `rel` when there is one, and the EMBEDDED path otherwise -
+   * which is the answer a checkout, a bundle and a compiled loom that was never installed all get.
+   */
+  dir: string;
+  /** Is there a tree a run can read - read in place where it lies, or written beside the binary? */
+  installed: boolean;
+  /** The directory the installer writes, WHETHER OR NOT ANYTHING IS THERE, so a failure can name it. */
+  address?: string;
+  /** Why `installed` is false, in one clause that names `address`. Absent when it is true. */
+  why?: string;
+}
+
+/** Is there a marker at all in `dir`? The difference between "never installed" and "another build's". */
+function marked(dir: string): boolean {
+  try {
+    return Deno.statSync(join(dir, MARKER)).isFile;
+  } catch {
+    return false;
   }
-  const home = homeOf(opts.home);
-  if (home !== undefined) {
-    out.push({
-      dir: () => join(home, ".loom", "state", STATE),
-      what: "under " + join(home, ".loom", "state"),
-    });
-  }
-  const fallback = opts.fallbackRoot ?? makeRunTmpDir;
-  out.push({
-    dir: () => join(fallback(), STATE),
-    what: "in this run's temp dir (" +
-      (home === undefined ? "there is no HOME" : home + " could not be written") + ")",
-    temporary: true,
-  });
-  return out;
 }
 
 /**
- * WHAT A PERSON IS TOLD when the tree is where no other process can read it. It names the EMBEDDED path,
- * because that is the path the prompt is about to advertise and the path in the failure they will see, and
- * it says what will not work rather than leaving a launch to die with `Module not found` and nobody to
- * explain it. The precedent for saying it in one line, at the moment it is known, with the compiled case
- * called out as a dead end, is `loom/repl/repl.ts` and the child it cannot spawn.
+ * WHERE THE TREE IS LOOKED FOR, AND WHETHER IT IS THERE: the INSTALL DIRECTORY beside the binary, and nowhere
+ * else (`installRoot`). A run never writes it - `installSystemLibrary` does, once, at install time.
+ *
+ * IT WAS THREE PLACES, AND THE LOOP MIRRORED INTO WHICHEVER WOULD TAKE IT. A compiled loom therefore wrote
+ * itself out on every start - 6.8 MB under TMPDIR, measured, into a directory a sweep owns - and the two
+ * fallback copies existed to make that look tidy. Xiaohu removed the write on 2026-10-21 ("I do not like the
+ * write at startup. Remove it; keep only the install-time write") and then the copies ("do not carry
+ * history: we do a clean implementation only"), so `$HOME/.loom/state/system` and this run's temp dir are
+ * GONE rather than kept as legacy reads.
+ *
+ * A COMPILED LOOM THAT WAS NEVER INSTALLED finds nothing here and gets NO SPECIAL HANDLING: it reads its own
+ * embedded filesystem and keeps going, silently. That is a developer who downloaded an artifact and ran it
+ * in place - no user's machine does it - and the one thing that mentions it is `loom --doctor`.
  */
-function embeddedNote(embedded: string, why: string): string {
-  return "[loom] the system library could not be written out to a real directory (" + why + "). " +
-    "A COMPILED loom reads it ONLY through its own embedded filesystem, at " + embedded +
-    ", which no " +
-    "other process can open: this loom still lists the entries, and every `read` of one from a repl, and " +
-    "every MCP server under it (the file viewer, the task board, the app server), will fail with " +
-    "NotFound or Module not found for that path. Install loom so that the share directory beside the " +
-    "binary can be written (`loom --install-system-library`, which install.sh runs), or give loom a " +
-    "writable HOME, or install the BUNDLE (install.sh --flavor=bundle), which carries the tree as real " +
-    "files.";
+export function systemLibrary(
+  rel = "loom/library/",
+  opts: SystemPathOptions = {},
+): SystemLibraryStatus {
+  /** What a checkout or a bundle answers with, and the last honest answer here. */
+  const real = rootPath(rel);
+  if (!(opts.embeddedOnly ?? Deno.build.standalone)) return { dir: real, installed: true };
+
+  const tree = treeOf(rel);
+  const version = opts.version ?? VERSION;
+  const install = opts.install === undefined ? installRoot() : opts.install;
+  if (install === undefined || install === null) {
+    return {
+      dir: real,
+      installed: false,
+      why: "this binary is not in a `bin` directory, so it names no prefix to install into",
+    };
+  }
+  const dir = join(install, version);
+  let digest: string;
+  try {
+    digest = digestOf(embeddedTree(rootPath(tree)));
+  } catch (e) {
+    return {
+      dir: real,
+      installed: false,
+      address: dir,
+      why: "its own tree could not be read: " + reason(e),
+    };
+  }
+  if (current(dir, tree, digest)) return { dir: insideOf(dir, rel), installed: true, address: dir };
+  return {
+    dir: real,
+    installed: false,
+    address: dir,
+    why: marked(dir) ? "the tree at " + dir + " belongs to another build" : "no tree at " + dir,
+  };
 }
 
 /**
@@ -352,53 +354,19 @@ function insideOf(dir: string, rel: string): string {
  * THE SYSTEM LIBRARY, as a path other processes can read. `rel` is a path from the artifact's root that must
  * live under `loom/` - in practice `loom/library/`, the one thing anybody asks for.
  *
- * A checkout or a bundle already has a real one, so that is what comes straight back and nothing is copied.
- * A COMPILED artifact does not, so its `loom/` tree is mirrored under the state root and the same `rel`
- * INSIDE THE COPY comes back: the path the prompt names, the path `search` is pointed at, and the path an
- * agent hands a `deno run`.
+ * A checkout or a bundle already has a real one, so that is what comes straight back. A COMPILED artifact
+ * gets the same path INSIDE the copy its installer wrote beside it - the path the prompt names, the path
+ * `search` is pointed at, and the path an agent hands a `deno run` - because that copy is the one address a
+ * second process can open.
  *
- * Never throws. A tree that cannot be written out is a loom whose own reading still works, which is
- * strictly better than refusing to start - and the line it prints is the difference between that and a
- * launch that dies for no stated reason.
+ * NEVER THROWS, NEVER WRITES AND NEVER SAYS ANYTHING (Xiaohu, 2026-10-21). A run that finds no copy reads its
+ * own embedded tree and keeps going: the cost of that is a launch which dies `Module not found`, never a loom
+ * that refuses to start, and the ONE place such a machine is told about is `loom --doctor` (`./doctor.ts`,
+ * `systemRow`). `systemLibrary` is the same answer with the address and the reason attached, which is what
+ * that row needs and what a test can assert on.
  */
 export function systemPath(rel: string, opts: SystemPathOptions = {}): string {
-  if (!(opts.embeddedOnly ?? Deno.build.standalone)) return rootPath(rel);
-  const tree = treeOf(rel);
-  /** What a checkout or a bundle would answer with: the path the prompt advertises, before any of this. */
-  const real = rootPath(rel);
-  /** The tree the artifact carries, and the thing that gets mirrored. */
-  const embedded = rootPath(tree);
-  const say = opts.say ?? ((line: string) => console.error(line));
-  const version = opts.version ?? VERSION;
-
-  let files: EmbeddedFile[];
-  let digest: string;
-  try {
-    files = embeddedTree(embedded);
-    digest = digestOf(files);
-  } catch (e) {
-    say(embeddedNote(real, "its own tree could not be read: " + reason(e)));
-    return real;
-  }
-
-  const failed: string[] = [];
-  for (const candidate of candidates(opts)) {
-    try {
-      const dir = join(candidate.dir(), version);
-      if (current(dir, tree, digest)) return insideOf(dir, rel);
-      write(dir, tree, files, version, digest);
-      // A FALLBACK IS NOT SILENT: it is a working loom whose system library lives somewhere the OS or the
-      // next sweep can take away, and that is a fact about this machine rather than a detail.
-      if (candidate.temporary) {
-        say("[loom] the system library is at " + insideOf(dir, rel) + " " + candidate.what + ".");
-      }
-      return insideOf(dir, rel);
-    } catch (e) {
-      failed.push(candidate.what + ": " + reason(e));
-    }
-  }
-  say(embeddedNote(real, "nowhere would take it - " + failed.join("; ")));
-  return real;
+  return systemLibrary(rel, opts).dir;
 }
 
 /** What an install-time write did, or why it could not be done. */
@@ -425,15 +393,17 @@ export interface InstallResult {
  * install of the same version a no-op - and what makes a REBUILT binary with an unchanged version string
  * re-write it rather than read a tree that is not its own.
  *
- * `install.sh` IS WHY IT EXISTS, and it is the whole of the difference from before: the tree is written
- * once, by the thing that owns it, instead of by every process that starts - which is what a read-only HOME
- * turns from waste into a failure. The run still calls the same code when the installer did not: a binary
- * copied in by hand, or a Cellar `brew upgrade` replaced.
+ * `install.sh` AND THE BREW FORMULA ARE WHY IT EXISTS, and it is the whole of the difference from before:
+ * the tree is written once, by the thing that owns it, instead of by every process that starts. A RUN NEVER
+ * CALLS IT (Xiaohu, 2026-10-21: "keep only the install-time write"), so a binary whose install step never
+ * ran has no copy until somebody runs `loom --install-system-library` - and until then it reads its own
+ * embedded files, silently, which is a developer running an artifact in place.
  *
- * WHY IT RETURNS A REPORT INSTEAD OF THROWING. The installer's job is to install. A prefix it cannot write
- * to is a WORSE system library and not a broken loom - the run falls back to $HOME exactly as it does
- * before this existed - so the failure is a value, and the one caller that can act on it says so in a line
- * rather than failing an install over it.
+ * WHY IT RETURNS A REPORT INSTEAD OF THROWING. The installer's job is to install, and the caller is the one
+ * that knows what a failure means: `loom --install-system-library` exits 1 with `why` on stderr, which is
+ * what makes `brew`'s `system` fail the install and `install.sh` stop at the same line. So the failure is a
+ * value here and a failed install there - never a quiet one, because a prefix that cannot take the tree is
+ * a loom whose library nothing it starts can read.
  */
 export function installSystemLibrary(
   opts: { execPath?: string; version?: string } = {},
