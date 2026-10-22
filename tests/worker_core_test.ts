@@ -116,10 +116,9 @@ Deno.test("OutputBuffer: an empty buffer yields empty blocks", () => {
 });
 
 Deno.test("OutputBuffer: every write is a complete payload — nothing is held back", () => {
-  // This replaces two tests ("holds a partial line until its newline arrives" and "flush(final)
-  // promotes a trailing unterminated line"). Both described a buffer fed a subprocess's stdout byte
-  // by byte, and that caller no longer exists: every writer now hands over whole text, so holding a
-  // fragment could only lose the last line of something already finished.
+  // ONE PUSH, NOT A BUFFER: every writer hands over whole text, so there is no caller feeding a buffer a
+  // subprocess's stdout byte by byte, and holding a fragment could only lose the last line of something
+  // already finished.
   const buf = new OutputBuffer();
   buf.write({ type: "text", text: "no trailing newline" });
   assertEquals(buf.flush().blocks, [{ type: "text", text: "no trailing newline" }]);

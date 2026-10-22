@@ -123,11 +123,10 @@ Deno.test("status: context is a magnitude, never an exact count", () => {
   assertEquals(ctx(240_000), "240k/120k", "past the mark is worth seeing, not clamping");
 });
 
-// REMOVED: "no compaction mark means no denominator to invent". It built `contextLimit: 0` by hand, a
-// value only `--max-context 0` could produce — the never-compact mode, deleted in audit item 9. Every
-// producer of a `SystemStatus` reads `Session.contextLimit`, which cannot be 0 now, so the state it
-// asserted on is unreachable and the two branches in `formatStatus` that served it are gone. The row
-// with its mark is pinned above ("context is a magnitude"), and the door's refusal in `compact_test.ts`.
+// THERE IS NO "NO DENOMINATOR" STATE: every producer of a `SystemStatus` reads `Session.contextLimit`,
+// which cannot be 0 (audit item 9), so the row always carries its mark and `formatStatus` needs no branch
+// for one that does not. The row with its mark is pinned above ("context is a magnitude"), and the door's
+// refusal in `compact_test.ts`.
 
 Deno.test("status: waiting beats running, because a wait is not work", () => {
   // Inside a `wait()` call a tool call is open, so `busy` is set — but nothing is being computed.

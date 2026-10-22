@@ -1,7 +1,6 @@
 // THE PHONE'S CREDENTIAL, WITHOUT A BROWSER: the store, the ticket, the renewal and the kick.
 //
-// This is the module the CLIENT boots with - it was `relay/peer/main.ts`, the superseded phone shell, until
-// that was deleted on 2026-10-19, and it is `client/platform.relay.js` now - and every part of it takes its
+// This is the module the CLIENT boots with (`client/platform.relay.js`), and every part of it takes its
 // storage, its fetch and its clock as arguments precisely so that this file can drive it with a Map and a
 // scripted fetcher. What it pins:
 // a ticket is spent ONCE and only ever exchanged once; what is KEPT is the credential and never the ticket; a

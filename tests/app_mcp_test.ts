@@ -982,13 +982,13 @@ Deno.test("app_mcp: the agent's tool call reaches the browser, and the rules fol
   }));
 
 /**
- * THE NOTICE IS GONE, AND THIS IS WHAT STOPS IT COMING BACK BY ACCIDENT.
+ * NO APP IS TOLD WHEN THE LAST BROWSER LEAVES, AND THIS IS WHAT STOPS IT COMING BACK BY ACCIDENT.
  *
- * `notifications/app/idle` was opt-in per app as `export const notifyWhenIdle = true`, and it was deleted on
- * 2026-10-20: measured then, NO shipped app had ever turned it on — the file viewer asked for one day in
- * 2026-09-24 and Xiaohu killed it with "or the fileview still notifies the agent when no-one is viewing? If
- * so, why do we want the file viewer to notify?" A flag with no user is exactly what comes back in a copied
- * app or in an "obviously the viewer wants this" edit, and this test is what makes that edit fail.
+ * An `export const notifyWhenIdle = true` is what such a notice needs, and NO shipped app has ever turned it
+ * on: the file viewer asked for one day in 2026-09-24 and Xiaohu killed it with "or the fileview still
+ * notifies the agent when no-one is viewing? If so, why do we want the file viewer to notify?" A flag with no
+ * user is exactly what comes back in a copied app or in an "obviously the viewer wants this" edit, and this
+ * test is what makes that edit fail.
  *
  * MUTANTS: declare the flag in any rules module, or give the viewer a fresh answer of its own, and this
  * fails naming it.

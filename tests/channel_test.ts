@@ -230,12 +230,11 @@ async function rig(
  * channel that took 1000 as "do not dial back in" sat there dead, so the next page load got a
  * working-LOOKING app whose clicks reached nobody.
  *
- * AND NOTHING ELSE HAPPENS AT THAT MOMENT. `notifications/app/idle` was deleted on 2026-10-20 (opt-in per
- * app, and NO shipped app ever asked for one), and the CALL that moment was handed to the caller — the
- * parameter `notifyWhenIdle`, which the viewer used to drop a stale per-page dirty flag — went with it on
- * the same day, in the card that deleted the `show` refusal that flag backed up. So what is left of a
- * departure is the log line, which carries loomd's `reason` VERBATIM: a deliberate panel switch is the one
- * cause anything can honestly name, and the line says so rather than inventing one.
+ * AND NOTHING ELSE HAPPENS AT THAT MOMENT: no notification goes to the agent (NO shipped app ever asked for
+ * one), and nothing is called back into the app — a page's state gates nothing (SKILL.md, the page contract,
+ * rule 6). So what is left of a departure is the log line, which carries loomd's `reason` VERBATIM: a
+ * deliberate panel switch is the one cause anything can honestly name, and the line says so rather than
+ * inventing one.
  */
 Deno.test("channel: a CLEAN close is the last browser leaving — one line in the log, and it dials back in", async () => {
   const r = await rig();
@@ -320,15 +319,13 @@ Deno.test("channel: `watching` is a page's word, then loomd's — and unknown un
 /**
  * THE RECONNECT IS NOT CONDITIONAL ON ANY OF IT, AND THE DEPARTURE IS REPORTED WHERE IT MATTERS.
  *
- * loomd's panel shows ONE app at a time, so every tab switch closes an app's socket — three notifications
- * reached one agent in one evening because a human was reading files in one app and playing a game in
- * another, each one a turn spent to learn that somebody changed tabs. That is why the notification was
- * deleted on 2026-10-20, and why the CALL that moment was handed to the caller went with it (the card
- * after that one): what a departure produces now is ONE LINE IN THE LOG, and the app comes back on its own.
+ * loomd's panel shows ONE app at a time, so every tab switch closes an app's socket: three notifications
+ * once reached one agent in one evening because a human was reading files in one app and playing a game in
+ * another, each one a turn spent to learn that somebody changed tabs. What a departure produces is ONE LINE
+ * IN THE LOG, and the app comes back on its own.
  *
- * (This file used to carry a second test for "a caller that passes no `notifyWhenIdle`" — the parameter's
- * own optionality. There is no parameter, so there is nothing to pass: its unique claim, the log line with
- * loomd's reason VERBATIM, is asserted here and in the clean-close test above.)
+ * The log line with loomd's reason VERBATIM is the whole of what a caller is told, and it is asserted here
+ * and in the clean-close test above.
  */
 Deno.test("channel: a departure is reported in the log, hands the app nothing, and the channel comes back", async () => {
   const r = await rig();

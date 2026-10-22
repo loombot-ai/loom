@@ -69,8 +69,8 @@ function pageToken(html: string, what: string): string {
  *                                          while the channel held its own state, and step 6 below
  *                                          provoked both at once. The referee moved out to a library
  *                                          example on 2026-09-22, so what that block asserts now is the
- *                                          absence: loomd writes no state at all, and a formerly-reserved
- *                                          `move` frame is RELAYED to the app’s own rules.
+ *                                          absence: loomd writes no state at all, and a `move` frame is
+ *                                          RELAYED to the app’s own rules.
  */
 
 /** The measured floor for one model round trip. A click that costs one is a turn boundary, not a rule. */
@@ -661,8 +661,8 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
 Deno.test("app e2e: a returning browser finds the app alive, and the agent can still answer it", async () => {
   await withRig(
     (c) => [
-      // THE AGENT WRITES THE SHIPPED EXAMPLE, UNEDITED — there is no opt-in left to flip: the notice it
-      // used to turn on was deleted on 2026-10-20, because no shipped app had ever asked for it.
+      // THE AGENT WRITES THE SHIPPED EXAMPLE, UNEDITED — there is no opt-in to flip: a departure notice is
+      // not offered at all, because no shipped app ever asked for one.
       js(writeApp()),
       { final: "WRITTEN: the app directory is written" },
       js(startWorkerCode(c)),

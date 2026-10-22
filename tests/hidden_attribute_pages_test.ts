@@ -2,18 +2,11 @@
  * THE SITES A SHAPE SCAN COULD ONLY FLAG, IN THE PAGES THAT STILL EXIST: the board's #q/#back/#list/
  * #detail (loom/library/task-board/page/app.js). Card t20261009-221539-9107.
  *
- * EVERY OTHER SUBJECT THIS FILE WAS WRITTEN FOR IS GONE, EACH ONE WITH THE CODE THAT MADE IT. #loom-form was
- * deleted from the phone page's markup on 2026-10-13 and #loom-unpaired replaced it; #loom-banner stood in
- * that markup too - all three were elements of `relay/peer_page.ts`'s shell, shipped as the committed bundle
- * `relay/peer/page.js`. The relay retired that document on 2026-10-17, the layer (module, bundle, rig) was
- * deleted on 2026-10-19, and the CLIENT that appended #loom-banner onto the panel page it wrote
- * (`relay/peer/main.ts`, `installPage`) was deleted in the pass that closed card t20261019-072258-74fb:
- * nothing imported that file, nothing loaded it, and no route served the document it belonged to - the edge's
- * page is the client at `/client/`, built from `client/pages/session.js`. A banner appended by a client that
- * does not exist is not a subject, so the board's four ids are what is left.
+ * THE EDGE'S PAGE IS THE CLIENT AT `/client/` (`client/pages/session.js`), so a subject has to be an element
+ * a page served today actually draws: the board's four ids are what is left.
  *
- * THE TABLES BELOW ARE WHAT WAS MEASURED ON 2026-10-09 and say so: the retired page's own rendering is
- * evidenced in the card rather than re-run through this rig.
+ * THE TABLES BELOW ARE THE 2026-10-09 MEASUREMENT, and the retired page's own rendering is evidenced in the
+ * card rather than re-run through this rig.
  *
  * It comes out of d485, whose lesson was that a scan by SHAPE misses the INDIRECT path: #provkeys was
  * hidden by provShow(id, shown) rather than by an assignment, so a grep for el.hidden = never saw it, and

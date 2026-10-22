@@ -40,11 +40,10 @@ const INTERFACE = [
   "relay/lease_issue.ts",
 ];
 
-// THE NAMED EXCEPTION IS GONE, AND IT WENT WITH ITS FILE (2026-10-19). `relay/peer_page.ts` was the one
-// name under `relay/` that was not a fact about the wire - A PAGE THIS MACHINE SERVED - and it was named
-// here because its closure leaves `relay/` on purpose (`../loom/root.ts`). The relay retired the document
-// it built on 2026-10-17, and the module, its bundle and its rig were deleted on 2026-10-19, so the
-// sixteen files above are the whole set: a NEW top-level name here is a decision somebody has to make.
+// THE SIXTEEN FILES ABOVE ARE THE WHOLE SET, and every one of them is a fact about the wire. A name under
+// `relay/` whose closure leaves `relay/` on purpose (`../loom/root.ts`) is the case that has to be said
+// out loud, because it is no longer a fact about the wire — so a NEW top-level name here is a decision
+// somebody has to make.
 
 /** Every module `deno info` found for one entry, as paths relative to the repository. */
 async function graphOf(entry: string): Promise<string[]> {

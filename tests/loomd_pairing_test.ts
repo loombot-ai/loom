@@ -288,9 +288,8 @@ Deno.test("pairing: a fetch, a JSON client and the SOCKET keep the plain-text 40
 });
 
 Deno.test("pairing: a token in the URL does not authenticate anything any more", async () => {
-  // It used to: one click from the startup line, accepted once, exchanged for a cookie. Deleted on
-  // 2026-09-22 rather than deprecated — a secret in a URL is in the address bar, the history, the Referer of
-  // every link on the page and any access log in front of us.
+  // A `?token=` is NOT a credential, and it is not deprecated into one: a secret in a URL is in the address
+  // bar, the history, the Referer of every link on the page and any access log in front of us.
   //
   // MUTANT: restore the query branch in `presented()`. Fails here.
   await withServer(async (base) => {

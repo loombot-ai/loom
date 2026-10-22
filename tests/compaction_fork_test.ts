@@ -594,9 +594,8 @@ Deno.test("/jobs shows a running compactor under its agent, marked as not a chil
 /**
  * A budget-1 agent can STILL COMPACT, which is the property that made the compactor parentless.
  *
- * Preserved from `compaction_durable_test.ts`, deleted on 2026-09-21 with the durable half it tested.
- * That file asserted this alongside "and its compactor can still write an entry"; the writing is gone but
- * the availability is the load-bearing half and belongs here.
+ * A compaction entry is not written by the compactor any more, but the AVAILABILITY is the load-bearing half
+ * and belongs here.
  *
  * The objection this answers, recorded in the module the fork replaced: "a direct provider call costs no
  * process budget, so a budget-1 worker can still compact, which a spawn could not do." True of a SPAWN —

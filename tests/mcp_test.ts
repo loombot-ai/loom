@@ -796,12 +796,12 @@ Deno.test("mcp: NO name is reserved any more — a server called `mount` mounts 
 /**
  * What bounds a mount now, and why the old answer could not survive option A.
  *
- * The deleted test said: mounting a DECLARED server is ungated, because the bound is who WROTE
- * `<entry>/mcp.json` rather than what it runs. That rule needed a declared set to be about, and there
- * is none — every command reaches the harness because agent code named it. So the exemption is gone and
- * the bound is uniform: a `command` needs `allowSh` because the harness spawns it at `-A`, and a `url`
+ * A DECLARED server would be exempt if the bound were who WROTE `<entry>/mcp.json` rather than what it runs.
+ * That rule needs a declared set to be about, and there is none — every command reaches the harness because
+ * agent code named it — so the bound is uniform: a `command` needs `allowSh` because the harness spawns it
+ * at `-A`, and a `url`
  * does not, because there is no network capability to gate — network denial is the container's job,
- * not loom's, since `--no-repl-net` was removed on 2026-09-22.
+ * not loom's.
  *
  * That is a REGRESSION in reach and it is deliberate: a `--no-repl-sh` run can no longer start a local
  * server at all. The three tests below pin all three halves — refused, allowed, and the remote path that
@@ -918,10 +918,9 @@ async function scriptFile(dir: string, steps: unknown[]): Promise<string> {
 }
 
 Deno.test("mcp: an inline URL is NOT gated — the gate is about SPAWNING, by decision", async () => {
-  // Xiaohu's call, asked and answered while there were two capability flags: `--no-repl-net` blocked
-  // `fetch` and let MCP through, because taking the network down must not take an app's tools with
-  // it. That flag was removed on 2026-09-22 — a run that must not reach the network
-  // is confined by its container — and the decision it was about outlives it: `allowSh` gates a
+  // Xiaohu's call: taking the network down must not take an app's tools with it, and a run that must
+  // not reach the network is confined by its CONTAINER rather than by a flag here. So the decision
+  // stands on its own: `allowSh` gates a
   // `command` because the HARNESS spawns one at `-A`, and a `url` is not spawned, so nothing gates
   // it. The mutation this defends against is "tidy the condition to cover `url` as well", which
   // would deny a remote server to exactly the runs that most want tools without subprocesses.
@@ -1164,17 +1163,14 @@ Deno.test("mcp: help(startWorker) names EVERY verb, and the mcp one describes MC
 });
 
 Deno.test("caps: --no-repl-sh stops execution, and the repl's network is UNRESTRICTED", async () => {
-  // The pair of facts the docs now state, tested together because the POINT is the contrast — and the
-  // contrast changed on 2026-09-22, when `--no-repl-net` was removed. There used to be two flags, one
-  // a guardrail with a documented way past it (`fetch` denied while the harness still fetched a
-  // mounted `url`) and one a boundary. What is left is the boundary, plus the positive fact the
-  // removal creates: **the repl gets a plain `--allow-net`**, so a `fetch` to an arbitrary host
-  // succeeds even in the most restricted run loom can still produce.
+  // The pair of facts the docs state, tested together because the POINT is the contrast. There is one
+  // capability flag and it is a boundary: `allowSh`. The network is not a flag at all, so
+  // **the repl gets a plain `--allow-net`**, and a `fetch` to an arbitrary host succeeds even in the
+  // most restricted run loom can still produce.
   //
-  // That second half is this test's reason to exist. The grant used to be narrowed to
-  // `--allow-net=127.0.0.1:<bridge port>` whenever the network was denied, so re-introducing the
-  // narrowing makes THIS fetch — a live listener on a different loopback port, which the bridge's
-  // allowance never covered — fail with `NotCapable`. Asserting the permission through a real fetch
+  // That second half is this test's reason to exist. A narrowing to
+  // `--allow-net=127.0.0.1:<bridge port>` — the shape a per-port grant would take — makes THIS fetch, a
+  // live listener on a different loopback port, fail with `NotCapable`. Asserting the permission through a real fetch
   // rather than by reading the argv is deliberate: argv is a copy of the rule, and the OS is the rule.
   //
   // Stating a capability in prose and not testing it is how the `allowSh` comment came to describe a
@@ -1353,12 +1349,11 @@ Deno.test("mcp: the DEFAULT handshake bound is short enough to read as an error"
 });
 
 Deno.test("mcp: a url that REFUSES the handshake is reported, with no second transport tried", async () => {
-  // Deleting the SSE fallback is only safe if the refusal it used to swallow is reported WELL, so this
-  // pins the report. An endpoint answering the handshake POST with 405 is what a plain web server does,
-  // and what a server speaking only the deprecated HTTP+SSE transport does — the case the fallback
-  // existed for. It also pins the fallback's ABSENCE: with it, this failure arrived as whatever the SSE
-  // attempt threw, after a second handshake. A suite cannot see 15 wasted seconds; it can see the
-  // wording and the clock.
+  // With no SSE fallback the refusal it would have swallowed has to be reported WELL, so this pins the
+  // report. An endpoint answering the handshake POST with 405 is what a plain web server does, and what a
+  // server speaking only the deprecated HTTP+SSE transport does. It also pins the fallback's ABSENCE: with
+  // one, this failure arrives as whatever the SSE attempt threw, after a second handshake. A suite cannot
+  // see 15 wasted seconds; it can see the wording and the clock.
   const refuser = Deno.serve(
     { port: 0, onListen: () => {} },
     () => new Response("nope", { status: 405 }),

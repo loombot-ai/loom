@@ -969,11 +969,9 @@ Deno.test("viewer server: a stale dirty flag does not stop a file that is NOT on
 /**
  * A PAGE THAT VANISHED MID-EDIT CANNOT LOCK ANYTHING OUT — and NOT because something clears its flag.
  *
- * This is the `notifyWhenIdle` BACKSTOP's test, as what is left of it. loomd closes the player socket when
- * the last browser leaves; until 2026-10-20 the channel CALLED the app at that moment, and the viewer's hook
- * cleared `dirtyPages` there — the backstop that kept a page which had crashed without sending `gone` from
- * refusing the agent's `show` for ever. The call is deleted with the refusal it existed to back up
- * (SKILL.md, the page contract, rule 6). So this is what is true instead, and each half is measured:
+ * loomd closes the player socket when the last browser leaves, and nothing is called into the app at that
+ * moment — a page's state gates nothing (SKILL.md, the page contract, rule 6), so a page that crashed without
+ * sending `gone` cannot lock anything out and `dirtyPages` needs no one to clear it. Each half is measured:
  *
  *   - the flag SURVIVES the departure (nothing clears it, and the `*` in the tab title says so);
  *   - the show LANDS anyway — this is the assertion that must fail if the refusal comes back;

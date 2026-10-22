@@ -370,9 +370,9 @@ Deno.test("cli: --help shows the ENTRY form, the two overrides, and neither reti
   assertEquals(code, 0);
   assertStringIncludes(text, "--provider NAME");
   assertStringIncludes(text, "--model ID");
-  // ONE OVERRIDE FLAG, NOT TWO (2026-10-05): `--api-base` was removed because pointing at another
-  // endpoint means using another service, which is an ENTRY. The one-off spec keeps its `@URL`, so the
-  // throwaway case is still covered; the help must not offer a flag the parser rejects.
+  // ONE OVERRIDE FLAG, NOT TWO (Xiaohu, 2026-10-05): pointing at another endpoint means using another
+  // service, which is an ENTRY. The one-off spec keeps its `@URL`, so the throwaway case is still
+  // covered; the help must not offer a flag the parser rejects.
   assertEquals(text.includes("--api-base"), false, "--help still lists the retired --api-base");
   // THE SURFACE TOLD EQUALS THE SURFACE HELD: two flags retired on 2026-10-05, and the help must not still
   // offer them - `--help` listing a flag the parser rejects is the failure this asserts against.

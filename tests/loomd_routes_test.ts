@@ -26,9 +26,9 @@ import { Session } from "../loom/session.ts";
 /**
  * The token this file's servers run with, presented as the cookie a logged-in browser would send.
  *
- * It used to be "", which meant auth was off. `serveRegistry` throws on an empty token since 2026-09-22:
- * there is no unauthenticated mode, so every request here carries the cookie that `POST /login` plants. The
- * login flow itself is `tests/loomd_pairing_test.ts`; this file is about the routes behind it.
+ * There is no unauthenticated mode — `serveRegistry` throws on an empty token — so every request here
+ * carries the cookie that `POST /login` plants. The login flow itself is `tests/loomd_pairing_test.ts`; this
+ * file is about the routes behind it.
  */
 /**
  * MINTED, not spelled (2026-09-22): the cookie is a signature over a timestamp keyed by the token, so it is
@@ -367,9 +367,9 @@ Deno.test("routes: /a/<id>/app/<name> serves the app in THAT session", async () 
   // loomd workdir is the ordinary case rather than a contrived one. WOULD BREAK: one app store for the whole
   // server, and opening chess in one session serves the other session's board.
   //
-  // The fixture is a REGISTRATION, the way an MCP server makes one (`loomd/registered.ts`); it was
-  // `mkdir .loom/apps/chess` plus an `index.html` until the scan was deleted on 2026-09-24
-  // (`tracking:apps-register-themselves`). The route is the same route; only how an app comes to exist moved.
+  // The fixture is a REGISTRATION, the way an MCP server makes one (`loomd/registered.ts`,
+  // `tracking:apps-register-themselves`): an app exists because it registered, not because a directory
+  // appeared. The route is the same route either way.
   await withServer(async (c) => {
     const one = String((await post(c.base, "/apis/sessions", { text: "one" })).json.id);
     const two = String((await post(c.base, "/apis/sessions", { text: "two" })).json.id);

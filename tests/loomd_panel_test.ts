@@ -1970,9 +1970,9 @@ Deno.test("panel: the landing page DRAWS the notice it arrived with, and takes i
 Deno.test("panel: the lifecycle verbs live behind one trigger, which toggles and survives the redraw", async () => {
   // TWO OPEN CONTROLS PER ROW -- one of them destructive -- in the narrowest column on the page is a
   // misclick waiting to happen, and it cost every row a line of height. One trigger opens them instead.
-  // There were three until 2026-10-01 and there are three again: `clear` went with the model it belonged
-  // to, `delete` absorbed what `forget` used to do, and `rename` arrived — the first of the three, because
-  // it is the only one that changes the NAME rather than the life of the session.
+  // THE THREE are `rename`, `clear` and `delete`, and `rename` comes first because it is the only one that
+  // changes the NAME rather than the life of the session. `delete` is the one verb that ends a session;
+  // there is no fourth.
   //
   // WOULD BREAK: verbs left sitting open on the row, a trigger that opens but cannot shut, and the subtle
   // one -- an open menu held as DOM state, which a redraw would wipe while you read it,

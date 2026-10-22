@@ -599,9 +599,8 @@ Deno.test("prompt: a DENIED capability is never advertised, and the network is n
   // capability-dependent has to stay generated, and this is what fails if a sentence is moved that
   // should not have been.
   //
-  // It used to run over the 2x2 of subprocesses and network. `allowNet` was removed on 2026-09-22 —
-  // network denial belongs to the container, which the prompt cannot see — so the axis that is left
-  // is `allowSh`, and the network half becomes the opposite assertion: `fetch` is promised in BOTH
+  // The axis is `allowSh`: network denial belongs to the container, which the prompt cannot see, so the
+  // network half is the opposite assertion — `fetch` is promised in BOTH
   // wordings, because it now works in both. That is the same rule, not a weaker one: a prompt that
   // stayed silent about `fetch` under `--no-repl-sh` would understate the surface the agent holds,
   // and an agent told only what it cannot do still spends a turn trying it.
@@ -748,11 +747,11 @@ Deno.test("prompt: every bound verb is NAMED, since help() needs a name to look 
 // measured a session running 44 shell `grep -n PATTERN <one file>` and pointing search at a single file
 // ZERO times).
 //
-// WHAT IT NO LONGER CARRIES, and why. Until 2026-10-21 it also listed the four things search can be
-// pointed at and the four jobs that are not its. Those same eight facts were then in THREE places — this
-// line, the library instruction every prompt carries (`ARM_LS`, tests/library_test.ts) and `help(search)`
-// — and three copies drift. They live in search's own spec, which now reaches the agent TWICE (the
-// prompt's help block, and `help(search)`), so the assertion follows them there.
+// WHAT IT DOES NOT CARRY: the four things search can be pointed at, and the four jobs that are not its.
+// Carrying them here puts the same eight facts in THREE places — this line, the library instruction every
+// prompt carries (`ARM_LS`, tests/library_test.ts) and `help(search)` — and three copies drift. They live
+// in search's own spec, which reaches the agent TWICE (the prompt's help block, and `help(search)`), so
+// the assertion follows them there.
 Deno.test("prompt: the tool line points at search, and search's own help says what it takes", async () => {
   const line = toolSchemas().find((s) => s.name === "repl_run")!.description;
   assertStringIncludes(line, "search(", "the tool line must name the verb to reach for");
@@ -1038,8 +1037,7 @@ Deno.test("prompt: the shell behind `sh` is named, or not mentioned at all", asy
   );
 
   // A second, different shell string: the note carries what was DETECTED rather than a remembered
-  // "bash". (It also used to prove the note reached both `sh`-carrying wordings, net+run and
-  // run-only; `--no-repl-net` was removed on 2026-09-22 and there is one such wording left.)
+  // "bash". There is one `sh`-carrying wording left, so this is the only one the note has to reach.
   assertStringIncludes(
     buildSystem({ allowSh: true, shell: "POSIX sh, not bash" }),
     "(POSIX sh, not bash).",
@@ -3232,10 +3230,10 @@ Deno.test("a live exec's AGE is visible to the agent and to a human, and stopRep
         });
       }
       // THE HUMAN'S TURN, mid-turn: `/jobs` to see it. Inside `generate` because that is a moment when
-      // the agent is busy and the exec is live — the shape of the incident. `/kill` was driven from here
-      // too until 2026-09-24, when it was removed (Xiaohu: "Remove it, you can use a subagent to do
-      // it"). A human has no lever any more, so what is exercised here is the mechanism that stays —
-      // `AgentWorker.stopRepl`, which the agent's `repl_stop` calls — against the fixture that is
+      // the agent is busy and the exec is live — the shape of the incident. A human has no lever over a
+      // running exec (Xiaohu, 2026-09-24: "you can use a subagent to do it"), so what is exercised here is
+      // the mechanism that exists — `AgentWorker.stopRepl`, which the agent's `repl_stop` calls — against
+      // the fixture that is
       // expensive to build: a genuinely promoted, genuinely hung exec. The tool route over it is
       // covered by "repl_stop on a busy repl reports the exec as unfinished, not successful" below and
       // by rollout_e2e_agent_test's wedged-repl test.
@@ -4143,7 +4141,8 @@ Deno.test("value: img and show are GONE, with no hint and no alias — a plain R
     provider: new ScriptedProvider([
       { tool: "repl_run", args: { code: "return ['old:', img('f.png')]" } },
       { tool: "repl_run", args: { code: "return ['new:', await read('f.png')]" } },
-      // `show`, its name until 2026-09-25, is gone by the same rule: not bound at all.
+      // Neither `show` nor `attach` is bound at all: `read` is the verb, and a stale name in a repl is not
+      // a compatibility surface.
       {
         tool: "repl_run",
         args: { code: "return 'show is ' + typeof show + ', attach is ' + typeof attach" },

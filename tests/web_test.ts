@@ -856,8 +856,7 @@ Deno.test("the log's bottom padding tracks the bar instead of being a fixed gues
   assertStringIncludes(script, 'addEventListener("resize", syncBarSpace)');
 });
 
-// THE APP TABS. One tab per app registered with this workspace (one per DIRECTORY under `.loom/apps` until
-// the scan was deleted on 2026-09-24), and the thing worth pinning is not that they
+// THE APP TABS. One tab per app registered with this workspace, and the thing worth pinning is not that they
 // render — it is that a tab whose player has GONE says so. A tab that looked normal with nothing behind it
 // is the 401-freeze defect in a new costume: a page that keeps polling a door nobody is answering while
 // showing its last good draw. Asserted against the page SOURCE, because there is no DOM here; the server

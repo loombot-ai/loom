@@ -537,10 +537,9 @@ Deno.test("account: a write that FAILS does not lose the old credential - the ma
 // the same consequence the lease already has, and the reason `forgetAccount` is guarded by the origin recorded
 // inside the file. Repairing this test would mean re-asserting a property the design deliberately gave up.
 
-// DELETED 2026-10-18 (card t20261018-222852-14a1): "the legacy single slot is adopted for its own origin"
-// pinned that `~/.loom/accounts/<stack>.json` is read as a FALLBACK. Nothing outside the workdir is read at
-// all now (the hard cut the relay section and the lease already took), so there is nothing to adopt: a workdir
-// with no `.llom/account.json` reads as not signed in.
+// NOTHING OUTSIDE THE WORKDIR IS READ (card t20261018-222852-14a1): the relay section and the lease took the
+// same hard cut, so there is no fallback slot to adopt and a workdir with no `.loom/account.json` reads as
+// not signed in.
 
 Deno.test("account: the config's lease slot is NOT a source any more, hand-pasted or not", async () => {
   await withHome(async (home) => {

@@ -896,8 +896,7 @@ Deno.test("devices: a revocation the FILE would not take is a refusal, not a rev
 /**
  * THE PHONE'S OWN WAY IN, WHICH IS NOT A SESSION (2026-10-13).
  *
- * A phone holds NO keypair (the paste box and its store went on 2026-10-13, and the shell that held the box,
- * `relay/peer/main.ts`, was deleted on 2026-10-19: a lease's credential is all a phone carries), so it is never `who`
+ * A phone holds NO keypair — a lease's credential is all it carries — so it is never `who`
  * for these routes: `who` answers undefined for every request it makes. Answering 401 to that is not a
  * stricter surface - it is the panel sending ITSELF to the door (`client/panel.js` `authedFetch` ->
  * `leaveForDoor`), ON the page the person is already looking at, which is the failure these two tests exist

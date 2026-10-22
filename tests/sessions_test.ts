@@ -421,10 +421,9 @@ Deno.test("sessions: listSessions describes each conversation well enough to pic
 });
 
 Deno.test("sessionPath: there is no bad usage left to turn into one line", () => {
-  // The two throws this function had are the two behaviours that were REMOVED: "nothing to resume"
-  // (now the default's first run) and "that name does not exist" (now how you start one). Their ABSENCE
-  // is the contract — main.ts dropped the try/catch that existed for them, so a new throw here would
-  // reach the user as a stack trace.
+  // THIS FUNCTION THROWS FOR NOTHING. "Nothing to resume" is now the default's first run and "that name
+  // does not exist" is now how you start one, and main.ts has no try/catch around this call — so a new
+  // throw here reaches the user as a stack trace.
   const ws = Deno.makeTempDirSync({ prefix: "loom-usage-" });
   // `""` IS IN HERE DELIBERATELY: it is the BARE flag, a value this function handles rather than an empty
   // name to be refused. Every one of them resolves to a path, and none of them throws.

@@ -156,8 +156,8 @@ Deno.test("the encoding is the cheaper of the two, and this is what keeps it tha
 });
 
 Deno.test("the home-screen icon is the landing page's file, loomd declares no apple-touch-icon, and there is no PNG pipeline", async () => {
-  // THE APPLE-TOUCH LINE WAS REMOVED FROM ICON_LINKS ON 2026-10-16, and this is the measurement that did it:
-  // Safari prefers a DECLARED apple-touch-icon for the TAB as well as the home screen, so declaring one made
+  // NO apple-touch-icon IS DECLARED, and this is the measurement behind that: Safari prefers a DECLARED
+  // apple-touch-icon for the TAB as well as the home screen, so declaring one made
   // every loomd page wear that raster instead of the SVG the icon file answers the scheme with. iOS reads
   // /apple-touch-icon.png at the root BY CONVENTION, so iOS is unaffected. Xiaohu's two-tab screenshot
   // (2026-10-16) shows BOTH tabs as the tile - which is what a declaration buys.

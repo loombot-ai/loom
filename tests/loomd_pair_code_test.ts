@@ -978,9 +978,8 @@ Deno.test("pairing: the OLD door names are not doors - an old name cannot sign a
     }
     const live = codes.mint();
     // A LIVE PATH, deliberately: this pair of assertions is about the QUERY being dropped and the path
-    // surviving, and it used an old door name as its sample until 2026-10-05 — when the old names stopped
-    // being carried (they land at `/`, because a name we deleted is not where anybody lands). The sample
-    // moved to a real page so the property is still the thing under test.
+    // surviving, and an old door name lands at `/` — a name that is not carried is not where anybody lands —
+    // so the sample has to be a real page or the property stops being the thing under test.
     const withCode = await req(base, "/settings?next=%2F&code=" + live.code, { headers: BROWSER });
     assertEquals(withCode.status, 303, "the query, which could carry a code, is not carried");
     assertEquals(
