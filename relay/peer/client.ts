@@ -111,7 +111,15 @@ export class LoomClient {
         deviceIdOf: browserDeviceIdOfKey,
       }),
       handler: this.tunnel,
-      onLinkLost: (why) => this.tunnel.lost(why),
+      onLinkLost: (why) => {
+        this.tunnel.lost(why);
+        // AND THE PAGE IS TOLD AT ONCE, not on its next tick. `onStatus` is otherwise written by `tick()`
+        // alone, once a second - which would make the relay's answer wait up to a second for a reader, and
+        // "the redirect happens ON the answer" (card t20261022-032215-74eb) is the property being kept. The
+        // status is this peer's own state at the moment the link was declared lost, so it is exactly the
+        // fact the caller would have read a moment later.
+        this.onStatus?.(this.peer.status());
+      },
       log: (line) => this.write(line),
       now: opts.now,
       random: opts.random,

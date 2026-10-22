@@ -269,6 +269,14 @@ export interface Failure {
   readonly why: string;
   /** True when the account said this PHONE was kicked, which is the one refusal with nothing to retry. */
   readonly revoked: boolean;
+  /**
+   * THE ACCOUNT'S OWN STATUS, WHEN THE ACCOUNT ANSWERED: 401 and 403 are the two refusals of a credential,
+   * and they are the difference between "the account would not take this credential" and "the account could
+   * not be reached". `client/platform.relay.js` reads exactly this to decide that a page has to go to the
+   * account rather than wait (card t20261022-032215-74eb) - the SENTENCE is for a person and is not a fact
+   * anything may branch on. Absent when no answer came back at all (a fetch that threw).
+   */
+  readonly status?: number;
 }
 
 export type Claimed = { readonly ok: true; readonly credential: Credential } | {
@@ -283,12 +291,21 @@ function failureFrom(status: number, body: Answer): Failure {
     return {
       why: said === "" ? "the account does not know this browser: sign in there once" : said,
       revoked: false,
+      status: status,
     };
   }
   if (status === 403) {
-    return { why: said === "" ? "the account refused this phone" : said, revoked: true };
+    return {
+      why: said === "" ? "the account refused this phone" : said,
+      revoked: true,
+      status: status,
+    };
   }
-  return { why: said === "" ? "the account answered " + status : said, revoked: false };
+  return {
+    why: said === "" ? "the account answered " + status : said,
+    revoked: false,
+    status: status,
+  };
 }
 
 function credentialFrom(body: Answer, deviceIdFallback: string): Credential | null {

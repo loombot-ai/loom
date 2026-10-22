@@ -27,6 +27,7 @@ import {
   type ConnectionState,
   DEVICE_GONE_CLOSE,
   HEARTBEAT_MS,
+  NO_DEVICE_CLOSE,
   NonceWindow,
   Reconnect,
   RelayProtocolError,
@@ -335,6 +336,20 @@ export class PeerClient implements PeerSocketEvents {
     this.conn = null;
     this.session = null;
     this.streams = null;
+    // NO MACHINE, AND THAT IS AN ANSWER RATHER THAN A FAILURE TO RETRY (card t20261022-032215-74eb). The relay
+    // accepted this page's socket, then said the one thing it knows and this page cannot work out for itself:
+    // there is no device here. The difference from `DEVICE_GONE_CLOSE` twenty lines down is the whole point -
+    // that one is a device that will be back, and this one is a device that is not there - so the reconnect
+    // STOPS rather than dialling again, and the sentence travels in `why` for the caller to act on. A client
+    // page that dialled again is a page at `connecting...` over a machine nobody is running, which is the
+    // complaint this code exists to answer.
+    if (code === NO_DEVICE_CLOSE.code) {
+      this.reconnect.stop();
+      this.waitingSince = this.clock.read();
+      this.why = NO_DEVICE_CLOSE.reason;
+      this.onLinkLost(this.why);
+      return;
+    }
     // THE DEVICE WENT AWAY AND THE RELAY SAYS SO: that is not this phone's link failing, and the machine is
     // back in a moment, so the redial is at once and is not counted. Any other close is a failure.
     if (code === DEVICE_GONE_CLOSE.code && this.why === null) {

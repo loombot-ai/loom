@@ -35,6 +35,7 @@ import {
   writeCredential,
 } from "../relay/peer/credential.ts";
 import { tunnelWebSocket } from "../relay/peer_ws.ts";
+import { NO_DEVICE_CLOSE } from "../relay/protocol.ts";
 
 // WHERE THIS PAGE'S ACCOUNT IS, READ FROM THE DOCUMENT. See the note above the imports for why it is
 // not a constant of the build any more; `relay/peer/account_origin.ts` carries the whole argument, and
@@ -273,7 +274,11 @@ export async function renew() {
     // a credential, then reported as success. Measured 2026-10-18: the page said ok, held an empty lease,
     // took the no-lease branch on its own re-entry, and never dialled again - a silent dead end that is
     // worse than a refusal, because nothing tells the person to reload. A plain-JS file, so no type caught it.
-    if (!next.ok) return { ok: false, why: next.failure.why };
+    // THE STATUS TRAVELS WITH THE SENTENCE, because the caller above branches on WHICH refusal it was a
+    // credential (401/403 - go to the account) and which was anything else (stay and say so).
+    if (!next.ok) {
+      return { ok: false, why: next.failure.why, status: next.failure.status };
+    }
     // `Claimed` IS AN ENVELOPE: the credential is `next.credential`, and writing the envelope itself
     // stored a record with no lease while reporting success (measured 2026-10-18 - the second half of
     // the same mistake the envelope caused in `claim`).
@@ -341,6 +346,135 @@ export const capabilities = {
 };
 
 /**
+ * ========================== THE THREE STATES THAT LEAVE ==========================
+ *
+ * There is nothing this page can say about a machine it cannot reach. It holds a credential and a link and
+ * nothing else - no machine list, no pairing state, no agent state - while a person watching it needs the one
+ * fact it does not have. THE ACCOUNT HAS ALL OF THEM: its machine list is the surface that answers "which
+ * machines are online, and why is this one not".
+ *
+ * SO NO STATE ON THIS PAGE IS ONE TO WAIT IN (Xiaohu, 2026-10-22, card t20261022-032215-74eb): "when there is
+ * no permission, or when the credential has expired, must not sit at `connecting...`. It should redirect to
+ * the account page immediately" - and then, correcting the design: "the third case, a credential accepted and
+ * the machine genuinely absent, should ALSO redirect, so the person can see which machines are online and
+ * which are not." THREE ANSWERS, THREE REASONS, and each one is concluded from an ANSWER rather than from an
+ * interval:
+ *
+ *   NO_CREDENTIAL  no lease in this tab and no ticket on the address. Nothing is in flight and nothing will be,
+ *                  so there is no answer to wait for either: this one leaves on a fact it already has.
+ *   REFUSED        the account would not take this browser's credential - a claim of a spent or made-up ticket,
+ *                  a renewal of an expired or revoked one (401/403). It leaves ON THAT ANSWER.
+ *   NO_MACHINE     the credential is good and the relay took it; the relay then said the one thing it knows and
+ *                  this page cannot work out for itself - no device is connected (`NO_DEVICE_CLOSE` in
+ *                  `relay/protocol.ts`). It leaves ON THAT ANSWER, which arrives as a close on a socket this
+ *                  page already opened.
+ *
+ * AND THE ONE WAIT THAT STAYS IS NONE OF THE THREE: `startRemote` assigns `client` before the link is ready,
+ * and `tunnelUp` above exists for exactly that window. It is the handshake of a working pair in flight - the
+ * credential is fine and the machine is answering - so it is a second, not a state, and nothing leaves during
+ * it.
+ *
+ * THE REASON IS A FIXED WORD AND NEVER A SENTENCE. It travels in a URL and the account draws its own words
+ * from it; a sentence here would be this page's prose inside another page's document, arriving from whoever
+ * typed the address.
+ */
+const NO_CREDENTIAL = "no-credential";
+const REFUSED = "refused";
+const NO_MACHINE = "no-machine";
+
+/** The account's machine list: the one surface that can say which machines are online and why one is not. */
+const ACCOUNT_PAGE_PATH = "/account";
+
+/**
+ * WHERE THIS PAGE SENDS A PERSON IT CANNOT SERVE, and the two facts it carries.
+ *
+ * `device` IS WHAT MAKES IT "BACK WHERE THEY WERE" RATHER THAN "THE ACCOUNT'S FRONT PAGE" (deliverable 3 of the
+ * card): the account marks that row, says why it cannot be connected to, and holds the Connect button - which
+ * is the ONLY way back here, because the ticket this visit had is single-use and spent, and a session on this
+ * page comes from the account minting a new one. A redirect to the bare list would have dropped the one thing
+ * the person was trying to reach.
+ *
+ * AND NO PART OF THIS IS A URL THIS PAGE WAS HANDED. The origin is the document's own line (`ACCOUNT_ORIGIN`),
+ * the path is the one constant above, and `device` is an id out of a credential or a session record. A caller
+ * cannot aim this at another origin and no field here is filled by a stranger's link.
+ */
+export function accountAddress(reason, device, accountOrigin) {
+  const query = ["why=" + encodeURIComponent(reason)];
+  if (device) query.push("device=" + encodeURIComponent(device));
+  return String(accountOrigin).replace(/\/$/, "") + ACCOUNT_PAGE_PATH + "?" +
+    query.join("&");
+}
+
+// THE PAGE HAS LEFT ONCE, OR NOT AT ALL. Two of the three states can be concluded twice from the same link -
+// a claim refusal and a status callback, or two status callbacks - and a second navigation is a second render
+// on the account that nobody asked for.
+let left = false;
+
+/**
+ * GO, ONCE, AND STOP THE LINK ON THE WAY OUT.
+ *
+ * `replace` RATHER THAN `assign`, on purpose: a Back button that returns to a page whose only act is to leave
+ * again is a loop a person would read as a browser that cannot make up its mind.
+ */
+function leave(reason) {
+  if (left) return;
+  left = true;
+  const to = accountAddress(reason, deviceHeld(), ACCOUNT_ORIGIN);
+  try {
+    globalThis.__leave = { reason: reason, to: to };
+  } catch { /* probe only */ }
+  try {
+    if (client !== null && typeof client.stop === "function") client.stop();
+  } catch { /* a link that refuses to close must not keep a person here */ }
+  location.replace(to);
+}
+
+/**
+ * ================ THE THREE DECISIONS, WHICH ARE FUNCTIONS ON PURPOSE ================
+ *
+ * A FUNCTION OF ITS OWN FOR THE SAME REASON `tunnelUp` AND `renewalGuard` ARE: this page is only ever run by a
+ * browser, so a decision left inside `startRemote` or a status callback is a decision nothing can hold still.
+ * These three ARE the page's answers to the three states, and `tests/client_redirect_test.ts` drives each one
+ * with the operands the page hands it.
+ */
+
+/**
+ * WHAT THIS PAGE DOES WITH NO LEASE: claim a ticket, or go. There is no third answer, because a page holding no
+ * credential and no ticket has nothing in flight and nothing to wait for - and waiting for a session that
+ * nothing is going to mint is exactly the state this card is about.
+ */
+export function openingMove(ticket) {
+  return ticket === null ? NO_CREDENTIAL : "claim";
+}
+
+/**
+ * WHAT A STATUS MEANS FOR THIS PAGE, when it is not `ready`: one of the reason words, or null to stay.
+ *
+ * IT READS `why` AND NOT `phase` ALONE. The relay's "there is no machine here" arrives as a STOPPED phase with
+ * that sentence on it (`relay/peer.ts`), and `stopped` is also what `client.stop()` produces - the first is an
+ * answer to act on and the second is this page cleaning up after itself. Matching the sentence is matching WHAT
+ * THE RELAY SAID, and the constant is imported rather than spelled again.
+ */
+export function leavingFor(status) {
+  if (!status) return null;
+  if (status.phase === "ready") return null;
+  if (status.why === NO_DEVICE_CLOSE.reason) return NO_MACHINE;
+  return null;
+}
+
+/**
+ * WHICH REFUSALS SEND A PERSON TO THE ACCOUNT, AND WHICH KEEP THE PAGE WHERE IT IS.
+ *
+ * 401 and 403 are the account saying it will not take this credential - expired, revoked, or a browser it does
+ * not know - and NO renewal can fix any of them from here. Everything else (a fetch that threw, a 500, a
+ * timeout) is a failure to ASK, and reporting that as a taken-away credential would be the page inventing the
+ * one fact it must not: a network that dropped is not an account that said no.
+ */
+export function refusedByCredential(status) {
+  return status === 401 || status === 403;
+}
+
+/**
  * THE TUNNEL, STARTED ONCE. The transport is driven by its caller, so a page that never ticks is a page whose
  * heartbeat, idle timeout and reconnect never happen - hence `setTimeout(tick, TICK_MS)` below, and the same
  * shape the tested page uses (`loom-hq/apps/loom-relay/tests/relay_client_transport_test.ts`).
@@ -380,17 +514,20 @@ export function startRemote() {
       };
     } catch { /* probe only */ }
     if (lease === "") {
-      // NO LEASE IS A STATE THIS PAGE MUST SHOW, NOT ONE IT MAY HIDE. Claiming a ticket is what a first visit
-      // does, and it needs the account; a page that cannot get one has to say what to do instead.
-      if (ticket !== null) {
+      // NO LEASE IS A STATE THIS PAGE CANNOT EXPLAIN, SO IT DOES NOT STAY TO TRY (card t20261022-032215-74eb).
+      // It used to announce a sentence and hold the page there; the sentence was true and useless, because
+      // this page has no machine list, no pairing state and no agent state to put beside it - the ACCOUNT is
+      // the only surface that can say why nothing is happening (`accountAddress` below carries the argument).
+      //
+      // A TICKET IS THE ONE THING THAT STILL GOES OUT FIRST: a first visit arrives holding one, and the claim
+      // is what turns it into a credential. Its refusal is the next state, a page away from here.
+      const move = openingMove(ticket);
+      if (move === "claim") {
         try {
           globalThis.__dial.claimed = true;
         } catch { /* probe only */ }
         void claim(ticket);
-      } else {announce({
-          ok: false,
-          why: "this link has no session: open the link you were sent, again",
-        });}
+      } else leave(move);
       return;
     }
     client = new LoomClient({
@@ -423,6 +560,21 @@ export function startRemote() {
         if (status && status.phase === "ready") {
           saidWhy = false;
           announce({ ok: true });
+        } else if (leavingFor(status) === NO_MACHINE) {
+          // ================= THE CREDENTIAL WAS ACCEPTED AND THERE IS NO MACHINE (Xiaohu's third case) =================
+          //
+          // The relay took this page's lease, and the object behind the device id answered in the one way a
+          // browser can read: it accepted the socket and closed it with `NO_DEVICE_CLOSE` (`relay/peer.ts`
+          // stops the reconnect on that code). `phase` is `stopped` for it, which is why this branch has to be
+          // read BEFORE the general one below - that one would say "the link to that machine dropped" about a
+          // machine that was never there.
+          //
+          // AND IT LEAVES RATHER THAN WAITING FOR THE MACHINE TO APPEAR. That is Xiaohu's correction of the
+          // design and it is the whole of the third state: a person whose machine is asleep has no way to know
+          // it from a page, and the account is where they can see which machines are online and which are
+          // not. Nothing is in flight here - the answer has arrived - so this is not a timeout, it is the
+          // relay's own sentence acted on.
+          leave(NO_MACHINE);
         } else if (status && status.phase === "stopped") {
           if (!saidWhy) announce({ ok: false, why: "the link to that machine dropped" });
         } else if (
@@ -459,6 +611,15 @@ export function startRemote() {
             // announces its own general sentence - so announcing first left the page saying
             // "the link to that machine dropped" instead of the reason the renewal gave (measured
             // 2026-10-18). Last writer wins, so the specific sentence has to be the last one.
+            // A REFUSED CREDENTIAL IS ONE OF THE THREE STATES, AND THE ACCOUNT JUST NAMED IT (401/403): this
+            // page's credential has expired or been revoked, nothing here can renew it, and a person is owed
+            // the machine list rather than a sentence and a dead page. Any OTHER failure - the account could
+            // not be reached, it answered 500 - is not that, and the page keeps its own sentence for it: a
+            // network that dropped must not be reported as a credential that was taken away.
+            if (refusedByCredential(r.status)) {
+              leave(REFUSED);
+              return;
+            }
             saidWhy = true;
             if (client !== null && typeof client.stop === "function") client.stop();
             announce({ ok: false, why: r.why });
@@ -519,7 +680,12 @@ async function claim(ticket) {
       try {
         globalThis.__sr.claim = "refused: " + String(got.failure && got.failure.why);
       } catch { /* probe only */ }
-      announce({ ok: false, why: got.failure.why });
+      // THE ACCOUNT SAID NO TO THE TICKET, AND THAT IS THE WHOLE ANSWER: a ticket that was already spent, one
+      // that never existed, and an account that will not take this browser all leave the same way, because
+      // this page can do nothing with any of them and the account can say which one it was. It is concluded
+      // ON THE ANSWER - `claimTicket` has returned a failure - and not after waiting for a credential that is
+      // never coming.
+      leave(REFUSED);
       return;
     }
     const credential = got.credential;

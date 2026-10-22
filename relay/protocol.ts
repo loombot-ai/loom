@@ -1306,6 +1306,31 @@ export const DEVICE_GONE_CLOSE = {
 } as const;
 
 /**
+ * THE CLOSE THE RELAY SENDS A CLIENT PAGE'S SOCKET WHEN THERE IS NO MACHINE TO PUT IT THROUGH, and it is a
+ * DIFFERENT FACT from `DEVICE_GONE_CLOSE` even though both are about an absent device.
+ *
+ * `DEVICE_GONE_CLOSE` IS A DEVICE THAT WAS THERE AND WENT: the browser is held, the device is back in a
+ * moment, and the right thing for it to do is dial again at once. THIS CODE IS A DEVICE THAT IS NOT THERE
+ * WHEN THE BROWSER ARRIVES, and the relay's object can see that before it accepts anything
+ * (`apps/loom-relay/object.ts` `clientArrives`): that browser is not held, it is TOLD. A client page that
+ * dialled again would be a page sitting at `connecting...` over a machine nobody is running - which is
+ * Xiaohu's complaint of 2026-10-22, card t20261022-032215-74eb - and the answer to it is not a retry but the
+ * account, the one surface that can say which machines are online and which are not.
+ *
+ * AND IT HAS TO BE A CLOSE RATHER THAN A REFUSAL, which is the whole reason this constant exists. A browser
+ * whose WebSocket handshake is refused is told NOTHING it can read: no status, no body, no reason, just a
+ * socket that failed - so a relay that refused this would leave the page unable to tell it from a network
+ * that dropped. Accepting and then saying this is the one shape a page can act on without a timer of its own.
+ *
+ * A private-use code (4000-4999) for the same reason `DEVICE_GONE_CLOSE` is one: no standard code says this,
+ * and a client must not parse prose to decide what happened.
+ */
+export const NO_DEVICE_CLOSE = {
+  code: 4003,
+  reason: "no machine is connected to the relay for this credential",
+} as const;
+
+/**
  * How long a connection must STAY up before the backoff forgets the failures before it.
  *
  * Not "a connect resets it", which is the version with a bug: a relay that accepts every connection and

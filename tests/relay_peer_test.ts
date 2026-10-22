@@ -18,7 +18,7 @@
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { hkdfKey, runtimeAead } from "../relay/crypto.ts";
-import { DEVICE_GONE_CLOSE } from "../relay/protocol.ts";
+import { DEVICE_GONE_CLOSE, NO_DEVICE_CLOSE } from "../relay/protocol.ts";
 import { deviceSessions } from "../relay/device.ts";
 import { countingBytes, hex } from "./fixtures/relay_fakes.ts";
 import { PeerClient, peerSessions, webSocketTransport } from "../relay/peer.ts";
@@ -125,6 +125,38 @@ Deno.test("peer: 'the device went away' is redialled at once and is NOT counted 
   r.device().attach();
   r.pipe.drop(1006, "");
   assertEquals(r.client.failures, 1);
+});
+
+Deno.test("peer: NO DEVICE is a settled answer - the link STOPS instead of redialling for a machine nobody is running", () => {
+  // CARD t20261022-032215-74eb, and the difference from the test above is the whole point of the second code.
+  // `DEVICE_GONE_CLOSE` is a machine that WAS there and will be back, so it is redialled at once and counted as
+  // nothing. `NO_DEVICE_CLOSE` is a machine that is NOT there when the browser arrives: the relay's object can
+  // see that before it accepts anything, and what the page has to do is stop and tell a person - not dial again
+  // at a machine nobody is running. So the state is TERMINAL and the sentence is the relay's own.
+  const r = peerRig();
+  r.client.connect();
+  r.pipe.open();
+  r.pipe.drop(NO_DEVICE_CLOSE.code, NO_DEVICE_CLOSE.reason);
+
+  assertEquals(r.client.phase, "stopped", "the phase a page draws as finished");
+  assertEquals(r.client.state, "stopped");
+  assertEquals(
+    r.client.status().why,
+    NO_DEVICE_CLOSE.reason,
+    "the relay's own sentence reaches the page",
+  );
+
+  // AND IT DOES NOT DIAL AGAIN - not on the next tick, and not on a tick an hour later. This is the assertion
+  // that would have caught the shape the card is about: a page sitting at "connecting..." over an absent
+  // machine is a page whose link keeps redialling and never says anything.
+  r.tick(1_000);
+  r.tick(3_600_000);
+  assertEquals(
+    r.pipe.dials.length,
+    1,
+    "the peer dialled again after being told there is no device",
+  );
+  assertEquals(r.client.phase, "stopped");
 });
 
 Deno.test("peer: a replayed hello is refused, and the next connection is a fresh one", () => {
