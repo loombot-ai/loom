@@ -1,0 +1,525 @@
+{
+  "port": 7793,
+  "rig": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/loom-app-rig-21761c825217cba5",
+  "boardDir": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/loom-app-rig-21761c825217cba5/board",
+  "steps": [
+    {
+      "n": 1,
+      "name": "loomd on a real pty, own workdir + own HOME",
+      "ok": true,
+      "evidence": [
+        "[loomd] workdir /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/loom-app-rig-21761c825217cba5/work — every session may read and write there, and no session chooses another",
+        "port 7793, HOME /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/loom-app-rig-21761c825217cba5/home, no .loom/relay.json (a new device)"
+      ]
+    },
+    {
+      "n": 2,
+      "name": "signed in as the TEST user against production",
+      "ok": true,
+      "evidence": [
+        "http://localhost:61509/auth/dev → 200, identity dev:agent-test, account u_f29fd1c8bac01536, entitled true",
+        "cookie loom_acct planted for localhost (Xiaohu's session is never read or used)",
+        "the account lists 2 live machine(s) before this run"
+      ]
+    },
+    {
+      "n": 3,
+      "name": "paired (the code came off a real pty)",
+      "ok": true,
+      "evidence": [
+        "the pty printed `phone login: code ······` — a pipe would have printed PAIR_CODE_NEEDS_TTY instead",
+        "the page at /pairing typed it, and the browser landed on the panel at /"
+      ]
+    },
+    {
+      "n": 4,
+      "name": "bound: this machine is a relay device of the test account",
+      "ok": true,
+      "evidence": [
+        "approved user_code 607164 — the approval page's own form, pressed in the browser",
+        "work/.loom/relay.json device 4900aa9c5f4627bd63c08ea9e3578c0c, work/.loom/account.json + lease.json written",
+        "work/.loom/lease.json renewed against http://localhost:61509",
+        "the account lists 3 live machine(s), 4900aa9c5f4627bd63c08ea9e3578c0c among them",
+        "loomd said `relay: connected`"
+      ]
+    },
+    {
+      "n": 5,
+      "name": "a session with a registered app",
+      "ok": true,
+      "evidence": [
+        "session 20261022T035039, apps: board",
+        "registered by app_mcp through the bridge, 2 canned model request(s)"
+      ]
+    },
+    {
+      "n": 6,
+      "name": "connected through the relay",
+      "ok": true,
+      "evidence": [
+        "Connect → 303 → http://localhost:61509/?ticket=…",
+        "loomd said `relay: peer=… joined` — the browser is on the device"
+      ]
+    },
+    {
+      "n": 7,
+      "name": "the board app in the panel, and the bytes it was given",
+      "ok": true,
+      "evidence": [
+        "the file on disk: 18473 bytes, <style> at byte 2847",
+        "the machine serves /a/20261022T035039/app/board/ → 200: 24924 bytes, <style> present, identical to the file: false",
+        "the frame's own copy (read back off its blob: URL): 24924 bytes, <style> present, identical to the file: false",
+        "the frame's src http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e35… — the token the spliced script set: 40629fa6f9f57880079d271e34d406e4",
+        "desktop 1400x900 → /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-desktop-1400x900.png (69097 bytes)",
+        "phone 390x844 → /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-phone-390x844.png (45203 bytes)",
+        "THE CONTROL — the same page at http://127.0.0.1:7793/a/20261022T035039/app/board/ (no tunnel, no blob:), 1400x900 → /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-machine-1400x900.png: {\"sheets\":[{\"href\":\"http://127.0.0.1:7793/theme.css\",\"owner\":\"LINK\",\"rules\":17},{\"href\":null,\"owner\":\"STYLE\",\"rules\":60}],\"h1\":{\"font-family\":\"system-ui, sans-serif\",\"font-size\":\"16px\",\"font-weight\":\"600\"},\"list\":5,\"rows\":5}",
+        "THE CONTROL at 390x844 → /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-machine-390x844.png: {\"sheets\":[{\"href\":\"http://127.0.0.1:7793/theme.css\",\"owner\":\"LINK\",\"rules\":17},{\"href\":null,\"owner\":\"STYLE\",\"rules\":60}],\"h1\":{\"font-family\":\"system-ui, sans-serif\",\"font-size\":\"16px\",\"font-weight\":\"600\"},\"list\":5,\"rows\":5}"
+      ]
+    },
+    {
+      "n": 8,
+      "name": "what the frame's own styles are, and what it said in the console",
+      "ok": true,
+      "evidence": [
+        "document.styleSheets [{\"href\":\"http://localhost:61509/theme.css\",\"owner\":\"LINK\",\"rules\":17},{\"href\":null,\"owner\":\"STYLE\",\"rules\":60}]",
+        "<style> elements (chars of CSS each) [12954]",
+        "h1 {\"font-family\":\"system-ui, sans-serif\",\"font-size\":\"16px\",\"font-weight\":\"600\",\"margin-top\":\"0px\"}",
+        "button {\"font-family\":\"system-ui, sans-serif\",\"font-size\":\"15px\",\"background-color\":\"rgba(0, 0, 0, 0)\",\"border-top-width\":\"0px\",\"padding\":\"5.6px 9.6px\"}",
+        "body {\"font-family\":\"system-ui, sans-serif\",\"background-color\":\"rgb(17, 19, 26)\",\"color\":\"rgb(221, 221, 238)\",\"margin-top\":\"0px\"}",
+        "#list children 1, #channel \"\"",
+        "frame resources [\"http://localhost:61509/theme.css :: link\",\"http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/app.js :: script\"]",
+        "console/Log entries kept: 5; responses seen: 10"
+      ]
+    },
+    {
+      "n": 8,
+      "name": "unbound AS THE DEVICE: the machine left the account's list",
+      "ok": true,
+      "evidence": [
+        "the account listed 2 live machine(s) before the run: 4a57db21145e2d760a6d6eb212d31032, ed7d5d073b464114db60b8ac2ddbe79c",
+        "POST /apis/account/unbind on the rig's own loomd → 303",
+        "the account lists 2 live machine(s) afterwards, and 4900aa9c5f4627bd63c08ea9e3578c0c is NOT among them"
+      ]
+    }
+  ],
+  "device": "4900aa9c5f4627bd63c08ea9e3578c0c",
+  "session": "20261022T035039",
+  "apps": [
+    {
+      "name": "board",
+      "id": "board",
+      "agent": "root",
+      "version": 1,
+      "reveal": 1,
+      "registered": true,
+      "player": true,
+      "viewers": 0
+    }
+  ],
+  "frame": {
+    "src": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/",
+    "machinePath": "/a/20261022T035039/app/board/",
+    "directStatus": 200,
+    "spliced": true,
+    "text": "Tasks Refresh Close ← all tasks address http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/ connecting to loomd… and this lis",
+    "token": "40629fa6f9f57880079d271e34d406e4"
+  },
+  "bytes": {
+    "file": {
+      "path": "/Users/xxie/Workspace/loom/loom/library/task-board/page/index.html",
+      "bytes": 18473,
+      "hasStyleBlock": true,
+      "styleOpenAt": 2847,
+      "styleCloseAt": 15808,
+      "hasAppScript": true,
+      "hasThemeLink": true
+    },
+    "machine": {
+      "status": 200,
+      "bytes": 24924,
+      "hasStyleBlock": true,
+      "equalsFile": false,
+      "spliced": true,
+      "difference": {
+        "at": 41,
+        "served": "<script data-loom=\"page-contract\">\n/* lo",
+        "file": "\n    <meta charset=\"utf-8\" />\n    <!-- A"
+      }
+    },
+    "frameServed": {
+      "status": 200,
+      "bytes": 24924,
+      "chars": 24894,
+      "hasStyleBlock": true,
+      "styleOpenAt": 9298,
+      "styleCloseAt": 22259,
+      "hasLinkTheme": true,
+      "hasListElement": true,
+      "hasAppScript": true,
+      "firstBytes": "<!DOCTYPE html>\n<html lang=\"en\">\n  <head><script data-loom=\"page-contract\">\n/* l"
+    },
+    "frameEqualsFile": false,
+    "frameEqualsMachine": true,
+    "frameDifference": {
+      "at": 41,
+      "served": "<script data-loom=\"page-contract\">\n/* lo",
+      "file": "\n    <meta charset=\"utf-8\" />\n    <!-- A"
+    }
+  },
+  "measured": {
+    "desktop": {
+      "src": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/",
+      "readyState": "complete",
+      "served": {
+        "status": 200,
+        "bytes": 24924,
+        "chars": 24894,
+        "hasStyleBlock": true,
+        "styleOpenAt": 9298,
+        "styleCloseAt": 22259,
+        "hasLinkTheme": true,
+        "hasListElement": true,
+        "hasAppScript": true,
+        "firstBytes": "<!DOCTYPE html>\n<html lang=\"en\">\n  <head><script data-loom=\"page-contract\">\n/* l"
+      },
+      "viewport": {
+        "top": "1400x900",
+        "frame": "420x858"
+      },
+      "styleElements": [
+        12954
+      ],
+      "styleSheets": [
+        {
+          "href": "http://localhost:61509/theme.css",
+          "owner": "LINK",
+          "rules": 17
+        },
+        {
+          "href": null,
+          "owner": "STYLE",
+          "rules": 60
+        }
+      ],
+      "links": [
+        "http://localhost:61509/theme.css"
+      ],
+      "headings": [
+        "Tasks"
+      ],
+      "computed": {
+        "h1": {
+          "font-family": "system-ui, sans-serif",
+          "font-size": "16px",
+          "font-weight": "600",
+          "margin-top": "0px"
+        },
+        "button": {
+          "font-family": "system-ui, sans-serif",
+          "font-size": "15px",
+          "background-color": "rgba(0, 0, 0, 0)",
+          "border-top-width": "0px",
+          "padding": "5.6px 9.6px"
+        },
+        "body": {
+          "font-family": "system-ui, sans-serif",
+          "background-color": "rgb(17, 19, 26)",
+          "color": "rgb(221, 221, 238)",
+          "margin-top": "0px"
+        },
+        "details": {
+          "display": "block",
+          "border-top-width": "0px"
+        },
+        "summary": {
+          "list-style-type": "none",
+          "display": "grid"
+        }
+      },
+      "listChildren": 1,
+      "listText": "connecting to loomd… and this list fills in by itself when the app answers.",
+      "channel": "",
+      "loomAppToken": "40629fa6f9f57880079d271e34d406e4",
+      "resources": [
+        "http://localhost:61509/theme.css :: link",
+        "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/app.js :: script"
+      ],
+      "domTextLength": 25234
+    },
+    "phone": {
+      "src": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/",
+      "readyState": "complete",
+      "served": {
+        "status": 200,
+        "bytes": 24924,
+        "chars": 24894,
+        "hasStyleBlock": true,
+        "styleOpenAt": 9298,
+        "styleCloseAt": 22259,
+        "hasLinkTheme": true,
+        "hasListElement": true,
+        "hasAppScript": true,
+        "firstBytes": "<!DOCTYPE html>\n<html lang=\"en\">\n  <head><script data-loom=\"page-contract\">\n/* l"
+      },
+      "viewport": {
+        "top": "390x844",
+        "frame": "389x802"
+      },
+      "styleElements": [
+        12954
+      ],
+      "styleSheets": [
+        {
+          "href": "http://localhost:61509/theme.css",
+          "owner": "LINK",
+          "rules": 17
+        },
+        {
+          "href": null,
+          "owner": "STYLE",
+          "rules": 60
+        }
+      ],
+      "links": [
+        "http://localhost:61509/theme.css"
+      ],
+      "headings": [
+        "Tasks"
+      ],
+      "computed": {
+        "h1": {
+          "font-family": "system-ui, sans-serif",
+          "font-size": "16px",
+          "font-weight": "600",
+          "margin-top": "0px"
+        },
+        "button": {
+          "font-family": "system-ui, sans-serif",
+          "font-size": "15px",
+          "background-color": "rgba(0, 0, 0, 0)",
+          "border-top-width": "0px",
+          "padding": "5.6px 9.6px"
+        },
+        "body": {
+          "font-family": "system-ui, sans-serif",
+          "background-color": "rgb(17, 19, 26)",
+          "color": "rgb(221, 221, 238)",
+          "margin-top": "0px"
+        },
+        "details": {
+          "display": "block",
+          "border-top-width": "0px"
+        },
+        "summary": {
+          "list-style-type": "none",
+          "display": "grid"
+        }
+      },
+      "listChildren": 1,
+      "listText": "connecting to loomd… and this list fills in by itself when the app answers.",
+      "channel": "",
+      "loomAppToken": "40629fa6f9f57880079d271e34d406e4",
+      "resources": [
+        "http://localhost:61509/theme.css :: link",
+        "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/app.js :: script"
+      ],
+      "domTextLength": 25234
+    },
+    "machine": {
+      "where": "http://127.0.0.1:7793/a/20261022T035039/app/board/",
+      "title": "task board",
+      "viewport": "1400x900",
+      "styleSheets": [
+        {
+          "href": "http://127.0.0.1:7793/theme.css",
+          "owner": "LINK",
+          "rules": 17
+        },
+        {
+          "href": null,
+          "owner": "STYLE",
+          "rules": 60
+        }
+      ],
+      "styleElements": [
+        12954
+      ],
+      "computed": {
+        "h1": {
+          "font-family": "system-ui, sans-serif",
+          "font-size": "16px",
+          "font-weight": "600"
+        },
+        "button": {
+          "font-family": "system-ui, sans-serif",
+          "font-size": "15px",
+          "background-color": "rgba(0, 0, 0, 0)",
+          "border-top-width": "0px",
+          "padding": "5.6px 9.6px"
+        },
+        "body": {
+          "font-family": "system-ui, sans-serif",
+          "background-color": "rgb(17, 19, 26)",
+          "color": "rgb(221, 221, 238)"
+        },
+        "summary": {
+          "list-style-type": "none",
+          "display": "grid"
+        }
+      },
+      "listChildren": 5,
+      "listText": "open (3)A real person's session through the NEW relay page (Phase 5's missing measurement)measurement,relay,needs-xiaohut20261020-191849-8a8b · unowned · updated 2026-10-21 03:53Switching pages over t",
+      "channel": "",
+      "resources": [
+        "http://127.0.0.1:7793/theme.css :: link",
+        "http://127.0.0.1:7793/a/20261022T035039/app/board/app.js :: script",
+        "http://127.0.0.1:7793/favicon.ico :: other"
+      ],
+      "rows": 5
+    },
+    "machinePhone": {
+      "where": "http://127.0.0.1:7793/a/20261022T035039/app/board/",
+      "title": "task board",
+      "viewport": "390x844",
+      "styleSheets": [
+        {
+          "href": "http://127.0.0.1:7793/theme.css",
+          "owner": "LINK",
+          "rules": 17
+        },
+        {
+          "href": null,
+          "owner": "STYLE",
+          "rules": 60
+        }
+      ],
+      "styleElements": [
+        12954
+      ],
+      "computed": {
+        "h1": {
+          "font-family": "system-ui, sans-serif",
+          "font-size": "16px",
+          "font-weight": "600"
+        },
+        "button": {
+          "font-family": "system-ui, sans-serif",
+          "font-size": "15px",
+          "background-color": "rgba(0, 0, 0, 0)",
+          "border-top-width": "0px",
+          "padding": "5.6px 9.6px"
+        },
+        "body": {
+          "font-family": "system-ui, sans-serif",
+          "background-color": "rgb(17, 19, 26)",
+          "color": "rgb(221, 221, 238)"
+        },
+        "summary": {
+          "list-style-type": "none",
+          "display": "grid"
+        }
+      },
+      "listChildren": 5,
+      "listText": "open (3)A real person's session through the NEW relay page (Phase 5's missing measurement)measurement,relay,needs-xiaohut20261020-191849-8a8b · unowned · updated 2026-10-21 03:53Switching pages over t",
+      "channel": "",
+      "resources": [
+        "http://127.0.0.1:7793/theme.css :: link",
+        "http://127.0.0.1:7793/a/20261022T035039/app/board/app.js :: script",
+        "http://127.0.0.1:7793/favicon.ico :: other"
+      ],
+      "rows": 5
+    }
+  },
+  "console": [
+    "Log.entryAdded :: {\"entry\":{\"source\":\"security\",\"level\":\"warning\",\"text\":\"An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.\",\"timestamp\":1792641040988.775,\"url\":\"about:blank\"}}",
+    "Log.entryAdded :: {\"entry\":{\"source\":\"security\",\"level\":\"warning\",\"text\":\"An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.\",\"timestamp\":1792641041097.45,\"url\":\"about:blank\"}}",
+    "Log.entryAdded :: {\"entry\":{\"source\":\"security\",\"level\":\"warning\",\"text\":\"An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.\",\"timestamp\":1792641041297.806,\"url\":\"about:blank\"}}",
+    "Log.entryAdded :: {\"entry\":{\"source\":\"security\",\"level\":\"warning\",\"text\":\"An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.\",\"timestamp\":1792641042839.326,\"url\":\"http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/\"}}",
+    "Runtime.exceptionThrown :: {\"timestamp\":1792641042901.547,\"exceptionDetails\":{\"exceptionId\":1,\"text\":\"Uncaught\",\"lineNumber\":0,\"columnNumber\":1,\"scriptId\":\"19\",\"url\":\"http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/\",\"stackTrace\":{\"callFrames\":[{\"functionName\":\"onMessage\",\"scriptId\":\"18\",\"url\":\"http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/app.js\",\"lineNumber\":710,\"columnNumber\":19},{\"functionName\":\"fire\",\"scriptId\":\"17\",\"url\":\"http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/\",\"lineNumber\":96,\"columnNumber\":39},{\"functionName\":\"cur.onmessage\",\"scriptId\":\"17\",\"url\":\"http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/\",\"lineNumber\":104,\"columnNumber\":38}]},\"exception\":{\"type\":\"object\",\"subtype\":\"error\",\"className\":\"SyntaxError\",\"description\"…"
+  ],
+  "responses": [
+    {
+      "url": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/",
+      "status": 200,
+      "mimeType": "text/html",
+      "contentLength": null
+    },
+    {
+      "url": "http://localhost:61509/theme.css",
+      "status": 200,
+      "mimeType": "text/css",
+      "contentLength": null
+    },
+    {
+      "url": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/app.js",
+      "status": 200,
+      "mimeType": "text/javascript",
+      "contentLength": null
+    },
+    {
+      "url": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/",
+      "status": 200,
+      "mimeType": "text/html",
+      "contentLength": null
+    },
+    {
+      "url": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/",
+      "status": 200,
+      "mimeType": "text/html",
+      "contentLength": null
+    },
+    {
+      "url": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/",
+      "status": 200,
+      "mimeType": "text/html",
+      "contentLength": null
+    },
+    {
+      "url": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/",
+      "status": 200,
+      "mimeType": "text/html",
+      "contentLength": null
+    },
+    {
+      "url": "http://127.0.0.1:7793/a/20261022T035039/app/board/",
+      "status": 200,
+      "mimeType": "text/html",
+      "contentLength": null
+    },
+    {
+      "url": "http://127.0.0.1:7793/theme.css",
+      "status": 200,
+      "mimeType": "text/css",
+      "contentLength": null
+    },
+    {
+      "url": "http://127.0.0.1:7793/a/20261022T035039/app/board/app.js",
+      "status": 200,
+      "mimeType": "text/javascript",
+      "contentLength": null
+    }
+  ],
+  "screenshots": {
+    "desktop": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-desktop-1400x900.png",
+    "phone": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-phone-390x844.png",
+    "control1400": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-machine-1400x900.png",
+    "control390": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-machine-390x844.png",
+    "controlBytes": [
+      122154,
+      234252
+    ]
+  },
+  "unbind": {
+    "unbind": "303",
+    "liveAfter": [
+      "4a57db21145e2d760a6d6eb212d31032",
+      "ed7d5d073b464114db60b8ac2ddbe79c"
+    ],
+    "gone": true,
+    "leftBehind": false,
+    "liveBefore": [
+      "4a57db21145e2d760a6d6eb212d31032",
+      "ed7d5d073b464114db60b8ac2ddbe79c"
+    ]
+  }
+}

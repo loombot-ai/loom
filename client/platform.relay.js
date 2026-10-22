@@ -23,6 +23,7 @@
 import { documentAccountOrigin } from "../relay/peer/account_origin.ts";
 import { LoomClient } from "../relay/peer/client.ts";
 import { toResponse } from "../relay/peer_http.ts";
+import { SERVICE_WORKER_PATH } from "../relay/peer/sw_source.ts";
 import { parseClientLease } from "../relay/lease.ts";
 import {
   claimTicket,
@@ -714,7 +715,154 @@ export function assetSrc(came) {
   return came === null ? MISSING_ASSET : came;
 }
 
+/**
+ * THE ADDRESS AN APP PAGE IS LOADED FROM ON THIS HOME, WHEN IT CAN BE ONE: a REAL URL on the relay's own
+ * origin, `/d/<device>` + the machine's own path (2026-10-22, card t20261022-032133-ed06).
+ *
+ * WHY THE DEVICE IS IN IT. Two things inside an app page are resolved by the BROWSER and cannot be answered by
+ * anything unless they land on an address someone serves: the app's own socket, which it derives from
+ * `location` (`loom/library/task-board/page/app.js`: scheme + host + pathname + `/ws`), and the root-absolute
+ * `/theme.css` it links. The socket lands on whatever origin the document is at, at the document's own path
+ * plus `/ws` - so the document's path has to be ONE THIS EDGE ROUTES, and `/d/<id>/...` is the only shape it
+ * routes by (`apps/loom-relay/routing.ts` `routeOf`). The edge admits that socket as the class's fourth
+ * member and the machine admits it by the page token spliced into its own bytes.
+ *
+ * WHY NOT A LEASE IN THE ADDRESS, which is the obvious place to put one: a navigation has no header to carry a
+ * credential, and a query is not inherited by a subresource - so `app.js` would arrive with nothing at all. The
+ * credential rides the PAGE's socket instead, and `frameTransport` below is how a frame's requests get there.
+ *
+ * NULL MEANS "THIS IS NOT AN APP PAGE, OR THIS PAGE KNOWS NO DEVICE": an upload and a shown picture keep the
+ * blob path, because an `<img>` is not a document and has no base URL to get wrong.
+ */
+export function appFrameAddress(path) {
+  const device = deviceHeld();
+  if (device === "") return null;
+  const asked = machinePath(path);
+  if (!APP_PAGE.test(asked)) return null;
+  return "/d/" + encodeURIComponent(device) + asked;
+}
+
+/** The machine's own spelling of an app page and everything under it, one regex, named once. */
+const APP_PAGE = /^\/a\/[^/]+\/app\/[^/]+\//;
+
+/**
+ * IS `path` A PATH THIS PAGE WILL CARRY TO THE MACHINE FOR A FRAME? The service worker sends what it took off
+ * the frame's address - which is already the machine's spelling, because `/d/<device>` is a prefix and not a
+ * translation - and this is the page's half of that agreement (`relay/peer/sw_source.ts` `CARRIED_FRAME` is
+ * the other half; `tests/relay_app_frame_test.ts` holds the two against each other).
+ */
+export function carriedPath(path) {
+  const asked = String(path || "");
+  return APP_PAGE.test(asked) ? asked : null;
+}
+
+/** The worker this page registers, and the one promise about whether a frame can be given a real address. */
+let transport = null;
+
+/**
+ * WHETHER THE FRAME'S REQUESTS CAN BE CARRIED, asked once and remembered: the service worker registered, and
+ * THIS PAGE CONTROLLED BY IT (`clients.claim()` makes that true without a reload, which is why the frame can be
+ * a real address on the first open rather than the second).
+ *
+ * FALSE IS A REAL ANSWER AND IT IS NOT AN ERROR: a browser that refuses service workers, a page that is not a
+ * secure context, and a registration that never arrives all mean the frame has no same-origin address to be
+ * given - and the blob path below is what it gets then, which is what this page did before any of this
+ * existed. What must NOT happen is a blob standing in for a REFUSAL the machine made: a machine's 401 is
+ * carried into the frame as a 401, by the worker, and never turned into a stand-in document here.
+ */
+export function frameTransport() {
+  if (transport !== null) return transport;
+  if (typeof navigator === "undefined" || !navigator.serviceWorker) {
+    transport = Promise.resolve(false);
+    return transport;
+  }
+  const workers = navigator.serviceWorker;
+  workers.addEventListener("message", function (event) {
+    carryFor(event);
+  });
+  transport = workers.register(SERVICE_WORKER_PATH).then(function () {
+    return workers.ready;
+  }).then(function () {
+    if (workers.controller !== null) return true;
+    return new Promise(function (resolve) {
+      const at = setTimeout(function () {
+        resolve(false);
+      }, 5000);
+      workers.addEventListener("controllerchange", function () {
+        clearTimeout(at);
+        resolve(workers.controller !== null);
+      });
+    });
+  }).catch(function () {
+    return false;
+  });
+  return transport;
+}
+
+/**
+ * THE PAGE'S HALF OF A CARRIED REQUEST: the worker asks, this answers, and the answer is the machine's own
+ * response - status, headers and bytes - over a port of its own.
+ *
+ * IT IS `send`, AND THAT IS THE ENTITLEMENT ARGUMENT (`apps/loom-relay/index.ts` `clientSocket`): the bytes
+ * travel down the ONE socket this page opened, which the edge admitted on a client lease and which the
+ * machine's own door mark admits at the far end. Nothing here reads a credential and nothing here can invent
+ * one - so a page with no lease answers in a sentence, and the frame shows that sentence.
+ */
+export function carryFor(event) {
+  const data = event && event.data;
+  if (!data || data.loom !== "carry") return;
+  const port = event.ports && event.ports[0];
+  if (!port) return;
+  const asked = carriedPath(data.path);
+  if (asked === null) {
+    port.postMessage({
+      loom: "refused",
+      status: 403,
+      reason: "this page carries app pages, and that path is not one",
+    });
+    return;
+  }
+  send(asked, { cache: "no-store" }).then(function (res) {
+    if (!res) {
+      port.postMessage({
+        loom: "refused",
+        status: 502,
+        reason: "the machine did not answer",
+      });
+      return;
+    }
+    return res.arrayBuffer().then(function (body) {
+      const headers = [];
+      res.headers.forEach(function (value, name) {
+        headers.push([name, value]);
+      });
+      port.postMessage(
+        { loom: "carried", status: res.status, headers: headers, body: body },
+        [body],
+      );
+    });
+  }, function (e) {
+    port.postMessage({
+      loom: "refused",
+      status: 503,
+      reason: String((e && e.message) || e),
+    });
+  });
+}
+
 export function assetUrl(path) {
+  const frame = appFrameAddress(path);
+  // AN APP PAGE, WHEN THIS PAGE CAN HAND THE FRAME A REAL ADDRESS: no fetch, no blob, no opaque base.
+  if (frame !== null) {
+    return frameTransport().then(function (up) {
+      return up ? frame : blobUrl(path);
+    });
+  }
+  return blobUrl(path);
+}
+
+/** THE MACHINE'S BYTES AS A `blob:` URL - what an `<img>` is handed, and the frame's own fallback. */
+function blobUrl(path) {
   const asked = machinePath(path);
   return send(asked, { cache: "no-store" }).then(function (res) {
     if (!res || !res.ok) return assetSrc(null);
