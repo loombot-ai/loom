@@ -2290,16 +2290,23 @@ export class AgentWorker extends Worker {
     this.init.onProgress?.();
     const meta: Record<string, unknown> = {
       elapsed_ms: ms,
-      // NO `workers` COUNT, deliberately — and the word being live again does not bring it back. It was
-      // `this.children.filter((c) => !c.terminal).length` and it was wrong three ways at once: it counted
-      // only the agent and shell CHILDREN while an MCP connection spends the same process budget it sat
-      // beside — so `workers: 1, procs_free: 19` could not say what was holding a slot — the question it
-      // answered is already answered twice and better, by the status row (`cli/status.ts`, live every
-      // turn) and by `help(workers)` on demand, and this was the one place paying for it on EVERY result.
+      // NO `workers` COUNT, deliberately — and the word being live again does not bring it back.
       //
-      // Counting every kind would be HONEST and still wrong to keep: a per-exec cost for a "what is
-      // happening" question two other surfaces answer better, when the number that decides a refusal is
-      // `procs_free` — which already moves for all of them.
+      // THE REASON IS ONE AND IT IS NOT ABOUT MCP. That part of this comment used to say an MCP
+      // connection "spends the same process budget it sat beside", and Xiaohu corrected it on 2026-10-21:
+      // **MCP IS A WORKER NOW** (`help(workers)` lists one as `mcp`, and `workers.board` is one), so a
+      // count over every kind of worker DOES account for it. Two limbs of the old three-way argument were
+      // therefore about a shape that no longer exists, and a stale reason is worse than no reason: it is
+      // the kind of line a later reader trusts.
+      //
+      // What the old field actually was, as HISTORY rather than as an argument: `this.children.filter((c)
+      // => !c.terminal).length`, which counted a subset because `children` held only what that code
+      // spawned. A count today would be honest.
+      //
+      // THE REASON IT IS STILL NOT HERE: this is a per-exec cost on EVERY result for a "what is
+      // happening" question that two other surfaces answer better — the status row (`cli/status.ts`,
+      // live every turn) and `help(workers)` on demand — and the number that decides a spawn refusal is
+      // `procs_free`, which already moves for every kind of worker there is.
       // Process budget left, so a spawn refusal is never a surprise. It is the one
       // number that makes the limit legible from inside, and it is local: it moves
       // only because of what THIS agent spent.
