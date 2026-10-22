@@ -104,6 +104,91 @@ const DEFAULT_REPL = "default";
 const MAX_WAIT_SEC = 600;
 
 /**
+ * `procs_free` BELOW this — and only then — the metadata line also says how much of what is spent is
+ * PARKED.
+ *
+ * The two questions a running-out budget raises are "is there room" and "what would make room", and
+ * they have OPPOSITE answers: `procs_free: 0` while the machine works means WAIT, and `procs_free: 0`
+ * with nothing working means RECLAIM. One number answered both, so it answered neither. Measured
+ * 2026-10-21: `procs_free: 0` refused every new worker for hours while TWENTY-ONE finished agents sat
+ * idle holding slots at 97-99% context, seven of them from earlier sessions and never stopped.
+ * Stopping them took `procs_free` from 0 to 21 — the machine had been idle the whole time.
+ *
+ * A THRESHOLD rather than a field on every result, which is the half of the old decision that stands
+ * (see the comment at the meta object below): the count is a per-exec cost on EVERY result, and the
+ * common result has nothing to say here. Below the threshold, the result that is about to refuse
+ * something is exactly the result that should explain why.
+ */
+export const PARKED_REPORT_BELOW_FREE = 3;
+
+/**
+ * How long a worker must have been idle before its slots count as PARKED.
+ *
+ * Idle is `status === "idle"` — nothing in its subtree can progress without new input — so the number
+ * is a grace period, not a diagnosis: a child that has just reported is about to be given its next
+ * instruction, and counting it would make every delegation look like a leak for a moment.
+ *
+ * TWO MINUTES, and the reason it can be this short is the status test beside it. `quietForSec` alone
+ * would NOT be safe: it measures since the last HANDOFF, and an agent doing two hours of reading
+ * between reports measures as two hours quiet while working (measured 2026-10-19 — the record says so
+ * because the mistake cost a sub-agent its work). `idle` is what excludes that case; this only has to
+ * outlast a turn boundary.
+ */
+export const PARKED_IDLE_SEC = 120;
+
+/**
+ * One worker's claim on the process budget, reduced to the four facts that decide whether it is parked.
+ *
+ * A plain shape rather than a `Worker`, because the count is arithmetic and a test of it must not have
+ * to spawn anything: the state is numbers here, so a test constructs a parked agent, a parked shell and
+ * a live one out of literals.
+ */
+export interface ParkedClaim {
+  /** Its WHOLE reserved budget — what stopping it hands back, per `Worker.procSpent`'s one summation. */
+  slots: number;
+  /** Nothing under it can progress without new input, i.e. it will sit there until somebody acts. */
+  idle: boolean;
+  /** Seconds since it last handed off; `undefined` before its first, where "how long quiet" has no meaning. */
+  quietForSec?: number;
+  /** `true` once it has finished AND been stopped. */
+  terminal: boolean;
+}
+
+/**
+ * The slots held by workers that will not move again on their own.
+ *
+ * THREE EXCLUSIONS, each one a case that would otherwise report a reclaimable slot that is not one:
+ *
+ * - **`terminal`** — its budget is ALREADY back (`Worker.procSpent` skips a terminal child), so it
+ *   cannot be part of a low `procs_free` and counting it would name a reclaim that buys nothing.
+ *   The twenty-one agents above were not terminal: a worker that has reported is still `parked` or
+ *   `idle` and still holding, which is exactly why stopping them freed the budget.
+ * - **not `idle`** — `running`/`thinking`/`waiting` is somebody working, and `parked` is a worker whose
+ *   DESCENDANTS are working. Both must read as WAIT, not RECLAIM.
+ * - **quiet for less than `PARKED_IDLE_SEC`** — see the constant; it is the turn-boundary grace.
+ */
+export function countParkedSlots(claims: ParkedClaim[]): number {
+  let n = 0;
+  for (const c of claims) {
+    if (c.terminal || !c.idle) continue;
+    if (c.quietForSec === undefined || c.quietForSec < PARKED_IDLE_SEC) continue;
+    n += c.slots;
+  }
+  return n;
+}
+
+/**
+ * The field, or nothing at all — the WHOLE of the cost decision, in one place a test can pin both ways.
+ *
+ * `0` is still emitted below the threshold, deliberately: "nothing is parked" is the answer to "what
+ * would make room" when the answer is "nothing — the slots are your own repls", and omitting the field
+ * there would leave a reader unable to tell that from a run that never counted.
+ */
+export function parkedMeta(procFree: number, parked: number): { procs_parked?: number } {
+  return procFree < PARKED_REPORT_BELOW_FREE ? { procs_parked: parked } : {};
+}
+
+/**
  * The native surface, DECLARED. A schema says what a tool is, what it returns and when — the prose
  * prompt then carries only what no single tool owns (the capability wordings, the `[loom]` boundary,
  * the process budget, the stop condition), and technique lives in the library.
@@ -1124,6 +1209,35 @@ export class AgentWorker extends Worker {
    * (loom-design §4 — one budget covering repls and children alike). */
   override get replCount(): number {
     return this.#repls.size;
+  }
+
+  /**
+   * The slots I am spending on workers that will not move again on their own — the number behind
+   * `procs_parked`, and asked for only when `procs_free` is low enough for it to be worth reading.
+   *
+   * EVERY KIND, and the sum has `procSpent`'s shape on purpose: my own live MCP servers cost a slot
+   * each, and every child costs its whole RESERVED budget. The two therefore agree, so what this
+   * reports as parked is exactly what stopping those things gives back — a count that missed one
+   * kind would be the stale shape this replaces, and one that double-counted would promise a refund
+   * that does not arrive.
+   *
+   * A child's OWN repls and servers are inside its budget and are not counted again: they are its
+   * business, and it is the whole child you would stop.
+   *
+   * MCP is the one kind with no idleness to read. `McpLayer` offers `count` and a status BY NAME, and
+   * the names cannot be enumerated; `McpConnection` carries no timestamp at all. So every LIVE server
+   * counts — it holds a slot and produces nothing until it is called, which is the only sense of
+   * parked a server has. An ENDED one does not: it has already given its slot back.
+   */
+  get parkedSlots(): number {
+    return countParkedSlots(
+      this.children.map((c) => ({
+        slots: c.procBudget,
+        idle: c.status === "idle",
+        quietForSec: c.quietForSec,
+        terminal: c.terminal,
+      })),
+    ) + (this.mcp?.count(this) ?? 0);
   }
 
   /**
@@ -2307,10 +2421,23 @@ export class AgentWorker extends Worker {
       // happening" question that two other surfaces answer better — the status row (`cli/status.ts`,
       // live every turn) and `help(workers)` on demand — and the number that decides a spawn refusal is
       // `procs_free`, which already moves for every kind of worker there is.
+      //
+      // WHAT THE PARKED COUNT CHANGED ON 2026-10-22, WITHOUT UNDOING ANY OF THAT (card
+      // t20261022-045021-eaaf): what is UNCONDITIONAL is still absent, and that is the whole of the
+      // old decision. `procs_parked` arrives through `parkedMeta`, which returns an EMPTY OBJECT on a
+      // healthy result — so the common path pays exactly what it paid before, and it is a test
+      // (`tests/procs_parked_test.ts`) rather than this comment that keeps it that way. What the
+      // threshold buys is the one thing `procs_free` cannot say on its own: whether a budget that is
+      // about to refuse something means WAIT (it is working) or RECLAIM (the slots are parked). See
+      // `PARKED_REPORT_BELOW_FREE` for the measurement that made that difference worth a field.
       // Process budget left, so a spawn refusal is never a surprise. It is the one
       // number that makes the limit legible from inside, and it is local: it moves
       // only because of what THIS agent spent.
       procs_free: this.procFree,
+      // ABSENT unless `procs_free` is under the threshold, and the condition lives in `parkedMeta`
+      // rather than inline here, so that the one place deciding the cost is also the one place a
+      // test can reach — `parkedMeta` is pinned both ways in tests/procs_parked_test.ts.
+      ...parkedMeta(this.procFree, this.parkedSlots),
     };
     if (logged) meta.logged = logged;
     // What the harness did to me during this exec — an eviction, today. Drained so a second exec does
