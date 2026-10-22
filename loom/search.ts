@@ -44,9 +44,9 @@
 //
 // ONE ranking still stays, of library ENTRIES (`rankEntries` below), because the prompt's first instruction
 // leans on it — ranked on the query KIND the line half read the same query with: a literal string matches
-// entries as the literal it is, and only an array of WORDS is tokenized. The file-level BM25 a word array
-// used to rank files by is GONE, with the reorder it caused: it was the only reason the order was ever
-// unpredictable (measured: one word in one file came back 474, 772, 1).
+// entries as the literal it is, and only an array of WORDS is tokenized. There is no file-level BM25: it
+// was the one reason the order was ever unpredictable (measured: one word in one file came back 474, 772,
+// 1), and a file list is read in path order.
 //
 // Decisions it carries (Xiaohu, 2026-09-27/28/29): `in` takes PATHS only and defaults to the workdir — no
 // keyword: this agent's library roots are the value `loom.libraries`, passed like any array of paths
@@ -679,7 +679,7 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
       // LIST: ONE row per file, in path order — an entry file carrying its front matter in `lib`, every other
       // file with `lib: null` — and no ranking, so no `score`, and no lines to show, so `hits: []` (the shape
       // does not change with the mode: an empty array is a value, a missing field would be a branch). This is
-      // the browse view readLib used to append: `search({ in: <entry folder>, depth: 1 })`.
+      // the browse view: `search({ in: <entry folder>, depth: 1 })`.
       const all = new Set<string>();
       for (const r of roots) await walk(r, keep, over, stop, (p) => void all.add(p), maxDepth);
       // THE ROW CAP APPLIES TO BOTH MODES — a result cannot be unbounded — and `truncated` says when it cut, because a cap nobody is told about is the one failure this verb must not have. A search stops at the first `DEFAULTS.rows` rows in the order it would have returned them (scored rows first, then path order), so the cut cannot hide the best of them.

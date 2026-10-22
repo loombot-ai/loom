@@ -2,10 +2,10 @@
  * `loom --doctor`: which loom-related processes are on this machine, which of them nobody owns any
  * more, and — for the ones that are merely PARKED — how to get them back.
  *
- * A FLAG OF `loom` AGAIN since 2026-10-05 (Xiaohu: merge it in, and keep only the report). It was
- * `loom --doctor` until 2026-09-23, then a binary of its own, and the merge is nearly free because `loom`
- * already imports THIS FILE for its startup sweep. A report about processes needs no provider, no session
- * and no terminal, which is exactly why it is dispatched before the parse (`loom/main.ts`).
+ * A FLAG OF `loom` (Xiaohu, 2026-10-05: merge it in, and keep only the report), and the merge is nearly
+ * free because `loom` already imports THIS FILE for its startup sweep. A report about processes needs no
+ * provider, no session and no terminal, which is exactly why it is dispatched before the parse
+ * (`loom/main.ts`).
  *
  * WHY THIS EXISTS, measured 2026-09-23 on one laptop: six abandoned processes from TEST and TOOL runs,
  * 1.35 GB resident between them. The largest by far was a headless Chrome from a browser check — 13

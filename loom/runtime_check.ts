@@ -1,8 +1,8 @@
 // THE RUNTIME CHECK — PROOF THAT THIS BUILD CAN RUN A REPL: one exec, no model, no network.
 //
 // ONE DOOR, ONE IMPLEMENTATION: `loom --doctor` reports it as the RUNTIME row, and that row's answer IS the
-// report's exit code. A `loom --check-runtime` flag stood beside it until 2026-10-05; it is an unknown
-// option now, and the line beside `loom --help`'s flag list says where the question moved.
+// report's exit code. It has no flag of its own, and the line beside `loom --help`'s flag list says where
+// the question is answered.
 //
 // WHERE THE EVIDENCE GOES, and why it is not a temp dir (Xiaohu, 2026-10-05). The exec writes
 // `.loom/doctor/repl-ran.txt` INSIDE THE WORKDIR it is handed: `.loom/` is loom's own dotfolder there

@@ -32,9 +32,9 @@ import type { AwsTarget } from "./aws_creds.ts";
 /**
  * Provider spec -> Provider.
  *
- * **Fenced `repl_run` blocks were REMOVED, 2026-09-20.** They existed because nested code inside a tool
- * call looked like an escaping hazard. Measured across 100 eval trials, it is not one: of **1847 native
- * tool calls — 719 carrying a backtick, 376 carrying `${...}` — ZERO had unparseable arguments.** Providers
+ * **NATIVE TOOL CALLS NEED NO FENCE.** A fenced block would exist because nested code inside a tool call
+ * looks like an escaping hazard; measured across 100 eval trials, it is not one: of **1847 native tool
+ * calls — 719 carrying a backtick, 376 carrying `${...}` — ZERO had unparseable arguments.** Providers
  * escape JSON string payloads correctly.
  *
  * TWO LAYERS, AND CONFUSING THEM IS THE EASY MISTAKE: THE MODEL WRITES ITS TEMPLATE'S FORMAT - which is why
@@ -205,7 +205,7 @@ async function awsTarget(entry: ProviderEntry, specUrl?: string): Promise<AwsTar
   const aws: AwsTarget = {};
   if (entry.region) aws.region = entry.region;
   // The spec's URL first: it is the more specific of the two - the `@URL` a ONE-OFF spec carries for this
-  // run beats the file, and there is no flag for it any more (`--api-base` was removed 2026-10-05).
+  // run beats the file, and no flag sets it.
   const endpoint = specUrl || entry.baseUrl;
   if (endpoint) aws.endpoint = endpoint;
   if (entry.profile) {

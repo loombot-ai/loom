@@ -1,10 +1,9 @@
 // MCP servers, mounted into a ToolBridge so the agent reaches them as `tools.<server>.<tool>(...)`.
 //
-// The client is the official SDK's. This file used to contain a hand-rolled one: newline-delimited
-// JSON-RPC 2.0 framing, an id→resolver map, per-call timeouts, and a `ponytail:` admitting it covered
-// stdio and `tools/*` only. That was the clearest reinvented wheel in the repo, and the argument that
-// justified it — "it would add a dependency" — expired when zod arrived for the tool schemas, since
-// zod is the SDK's only substantial dep.
+// The client is the official SDK's, because the alternative is a hand-rolled one: newline-delimited
+// JSON-RPC 2.0 framing, an id→resolver map, per-call timeouts, and support for stdio and `tools/*` only.
+// "It would add a dependency" does not answer that here: zod arrived for the tool schemas, and zod is the
+// SDK's only substantial dep.
 //
 // What the swap bought, beyond deleting ~140 lines: **a remote server can be mounted at all.** A
 // `url` speaks Streamable HTTP, where before loom could only spawn a local process. Protocol version
@@ -404,7 +403,7 @@ export async function mountMcpServer(
     /** Override `HANDSHAKE_MS` for the CONNECT: the spawn and the `initialize` that follows it. A TEST
      * SEAM, like `replMaxWaitMs`: an honest test of the deadline otherwise costs 15s of wall clock, and a
      * test that shortens it is testing the real path. IT DOES NOT BOUND `tools/list` — that is
-     * `listToolsMs`, and the two were one knob until 2026-10-09 (see `mcp_test`'s deaf case). */
+     * `listToolsMs`, a separate knob (see `mcp_test`'s deaf case). */
     handshakeMs?: number;
     /** Override `HANDSHAKE_MS` for the `tools/list` that hands the tools over. A SEPARATE SEAM ON PURPOSE,
      * because it is a different wait: this one is a server that already answered `initialize` and then

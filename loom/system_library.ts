@@ -29,10 +29,9 @@
 // IT IS WRITTEN BY THE INSTALLER, ONCE, AND BY NOTHING ELSE (Xiaohu, 2026-10-21: "I do not like the write
 // at startup. Remove it; keep only the install-time write"). `installSystemLibrary` is that write, run by
 // `loom --install-system-library` - the last step of `install.sh` on a compiled artifact, and of the brew
-// formula - and a RUN ONLY LOOKS. The version before this one mirrored the tree on every start, 6.8 MB
-// under TMPDIR measured, into a directory a sweep owns, and grew two fallback copies to make that look
-// tidy; the write and both copies are gone rather than kept as legacy reads ("do not carry history: we do
-// a clean implementation only").
+// formula - and a RUN ONLY LOOKS. Mirroring the tree on every start means 6.8 MB under TMPDIR, measured,
+// into a directory a sweep owns, plus two fallback copies to make that look tidy; none of it is worth
+// carrying ("do not carry history: we do a clean implementation only").
 //
 // AN INSTALL THAT CANNOT WRITE ITS PREFIX FAILS, AND NOBODY NEEDS A FALLBACK: if the prefix were unwritable,
 // how did the binary get written into it? It cannot happen. So a run that finds no tree beside its binary

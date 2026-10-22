@@ -154,10 +154,9 @@ export const UNCONVERTED_LABEL =
  * old files") — a permanent prefix-reading fallback is the bug this field removes, and silently misfiling
  * every old message is worse than not opening.
  *
- * The one-shot converter (`deno task convert-conversations`) this used to name is DELETED (round-2 D7,
- * Xiaohu 2026-09-28): 0 of 13 conversations on this machine needed it. So the message says what the file
- * is and what the person can do — the file is left exactly as it was, and is plain JSON lines — and names
- * no command that no longer exists.
+ * The message says what the file is and what the person can do — the file is left exactly as it was, and
+ * is plain JSON lines — and it names no command: converting is not something these files need, which is
+ * what 0 of 13 conversations on this machine wanting it measured (round-2 D7, Xiaohu 2026-09-28).
  *
  * A `UsageError` (exit 2, one line, no stack — `main.ts`): input the user can act on, not a harness fault.
  */

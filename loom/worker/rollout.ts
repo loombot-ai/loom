@@ -404,16 +404,15 @@ export function resolveLoomDir(loomDir: unknown, parent: string, granted: string
 /**
  * Defaults the CLI's `--help` also quotes, so they are declared ONCE.
  *
- * The help text used to restate each as a literal, which is a second source of truth for a number a
- * reader will trust — and nothing checked the two agreed. `main.ts` interpolates these instead.
+ * One declaration only: a second one is a second source of truth for a number a reader will trust, and
+ * nothing checks that the two agree. `main.ts` interpolates these.
  */
-export const DEFAULT_MAX_PROCESSES = 32; // 24 until 2026-10-09, 64 until 2026-10-17, Xiaohu's calls: the
-// number is the AGENTS' OWN quota rather than this host's capacity (the long note at `procBudget` below), so
-// what it decides is how much concurrency an agent may CHOOSE. 24 was reached the first day three sub-agents
-// and their repls ran together — the budget, not the machine, was what refused the next one. And 64 came
-// back down to 32 on 2026-10-17 for the opposite reason: so many slots let an agent leave twenty sub-agents
-// IDLE rather than stop them, because nothing forced the choice. A quota large enough that nobody spends it
-// is not generous, it is unspent attention — and `idle` is not `done`: a finished worker still holds a slot.
+export const DEFAULT_MAX_PROCESSES = 32; // The AGENTS' OWN quota rather than this host's capacity (the long
+// note at `procBudget` below), so what it decides is how much concurrency an agent may CHOOSE. It has to clear
+// 24: three sub-agents and their repls ran together on the first day, and the budget rather than the machine
+// refused the next one. It must not go much higher: more slots let an agent leave twenty sub-agents IDLE
+// rather than stop them, because nothing forces the choice — a quota large enough that nobody spends it is not
+// generous, it is unspent attention, and `idle` is not `done`: a finished worker still holds a slot.
 /**
  * The two products loom is, under ONE pair of names.
  *
@@ -688,11 +687,9 @@ export class Rollout {
    * THE LIBRARY SECTION AND THE ROOTS IT NAMES - ONE string and ONE list for the whole rollout, computed
    * once on first use (2026-10-05).
    *
-   * It used to be per (workdir, loom folder), because `--library` opened a root that depended on the
-   * loom folder a sub-agent was given. There is no such root any more: the user library is a property of
-   * the RUN, not of the workdir, so every worker in the tree gets the same two roots and the same
-   * sentence - which also removes the class of bug where a child was handed its parent's relative line
-   * and named a directory it did not have.
+   * The user library is a property of the RUN, not of the workdir: every worker in the tree gets the same
+   * two roots and the same sentence. A per-(workdir, loom folder) answer is the class of bug where a child
+   * is handed its parent's relative line and names a directory it does not have.
    */
   #lib?: { context: string; grant: string[]; roots: string[] };
   #library(): { context: string; grant: string[]; roots: string[] } {
@@ -1393,11 +1390,10 @@ export class Rollout {
       // reserved out of it.
       //
       // **`maxProcesses` is the AGENTS' quota, not the host's capacity** — Xiaohu's definition,
-      // 2026-09-21, and it is what makes the number honest. This comment used to claim it was "a number a
-      // gym can size a host from", and that was false: a compacting agent's compactor is harness-owned and
-      // parentless (which is what lets a `procBudget: 1` agent still compact at all), so its repl is a
-      // real OS process that no budget reserves. Under the old wording that was a silent violation; under
-      // this one it is simply outside the quota, by design.
+      // 2026-09-21, and it is what makes the number honest: a compacting agent's compactor is harness-owned
+      // and parentless (which is what lets a `procBudget: 1` agent still compact at all), so its repl is a
+      // real OS process that no budget reserves. It sits outside the quota by design, which is why a host
+      // cannot be sized from this number alone.
       //
       // **So a host is sized as `maxProcesses` PLUS the system processes**, and the only system process
       // today is the compactor's repl — at most one per compacting agent, bounded by `#compaction`
@@ -1557,9 +1553,8 @@ export class Rollout {
     };
   }
 
-  /** Every AGENT's transcript, root first — what writeTraces() dumps. The `kind` filter came back on
-   * 2026-09-11 with `ShellWorker`: a process has no transcript, and the comment here used to say
-   * "with code workers gone every worker has a transcript", which stopped being true. */
+  /** Every AGENT's transcript, root first — what writeTraces() dumps. The `kind` filter is why: a process
+   * worker has no transcript, so not every worker contributes one. */
   agentTraces(): AgentTrace[] {
     const live = [...this.workers.values()]
       .filter((w): w is AgentWorker => w.kind === "agent")
@@ -1576,11 +1571,10 @@ export class Rollout {
    * the worker's snapshot — so updating the snapshot alone leaves running repls stale, and pushing
    * alone leaves the next repl stale.
    *
-   * **THE BROADCAST IS GONE (2026-09-22).** This used to compute `bridge.catalogue()` once and hand the
-   * same list to every agent, which is the deeper half of the per-agent registry: a child was told it
-   * could call servers whose pushes it would never receive, and a sibling's `tally` was reachable under
-   * the name its owner chose. Still a loop over every agent, because a mount can change what a PARENT
-   * sees too (its own server) — what changed is that each one is asked for its own list.
+   * **EACH AGENT IS ASKED FOR ITS OWN LIST.** One shared `bridge.catalogue()` handed to every agent tells
+   * a child it can call servers whose pushes it would never receive, and lets a sibling's `tally` be
+   * reached under the name its owner chose. Still a loop over every agent, because a mount can change what
+   * a PARENT sees too (its own server) — what matters is that each one is asked for its own list.
    *
    * A child does NOT inherit its parent's servers, deliberately: call-but-not-be-notified is exactly
    * the asymmetry that made the old behaviour confusing. A child mounts what it needs and its brief
@@ -1665,8 +1659,9 @@ export class Rollout {
    *
    * IT ANNOUNCES ITSELF AT ITS BOUNDARY (`announce: true`), and it is the only phase that does. The kill wave
    * is already announced by the opening line — "SIGKILL, deepest first" IS the `workers` phase — while this
-   * one runs after every kill is done and is the last thing the quit does, and a person used to get no word
-   * about it at all until it was over. It also makes the ORDER readable without a clock: the phase sequence
+   * one runs after every kill is done and is the last thing the quit does, so without the announcement a
+   * person gets no word about it until it is over. It also makes the ORDER readable without a clock: the
+   * phase sequence
    * is `workers` opening, then `temp dir` opening, on a fast machine and a loaded one alike.
    *
    * WHAT SWEEPS WHAT IS LEFT DEPENDS ON WHICH HOME IT HAD. A `loom-run-…` folder under the OS temp root is

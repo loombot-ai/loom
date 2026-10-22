@@ -233,10 +233,9 @@ export function formatStatus(s: SystemStatus): string {
     parts.push(s.compacting === 1 ? "compacting" : `${s.compacting} compacting`);
   }
   parts.push(`procs ${s.procsUsed}/${s.procBudget}`);
-  // ALWAYS with its denominator, because `contextLimit` is `Session.contextLimit` and a session cannot
-  // be opened without a positive window (`rollout.ts` refuses one). The two branches that used to drop
-  // it existed for `--max-context 0`, the never-compact mode, which no longer exists — and a row
-  // reading `ctx 48.0k` with no mark was the only visible sign a run had it.
+  // ALWAYS with its denominator: `contextLimit` is `Session.contextLimit`, and a session cannot be
+  // opened without a positive window (`rollout.ts` refuses one), so there are never two shapes of this
+  // row to keep apart - `ctx 48.0k` alone is not a thing a reader can be shown.
   //
   // NO PERCENTAGE (Xiaohu, 2026-10-10): the pair says it, and the row reads faster without it. The
   // page's row dropped its own in the same change, so the two still read alike.

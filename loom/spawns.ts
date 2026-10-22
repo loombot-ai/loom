@@ -167,10 +167,10 @@ export function readRecords(dir?: string): SpawnRecord[] {
  * Drop the entries of ONE file that are over — the same rule the writer applies, for the sweep's side of
  * it, where the owner is gone and nothing will rewrite the file again.
  *
- * **THE FILE GOES ONLY WHEN ITS ENTRIES DO, which is not what this used to do**: a file was removed whole
- * because ONE of its lines named a pid that was gone, and a record for a process still RUNNING went with
- * it — the one thing that could have reclaimed that process later. `forget` is for pids this run just
- * killed, which `ps` may still show as a zombie.
+ * **THE FILE GOES ONLY WHEN ITS ENTRIES DO.** Removing a file whole because ONE of its lines names a pid
+ * that is gone takes a record for a process still RUNNING with it — the one thing that could have
+ * reclaimed that process later. `forget` is for pids this run just killed, which `ps` may still show as
+ * a zombie.
  */
 export function pruneSpawnFile(file: string, forget?: Iterable<number>): void {
   const gone = new Set(forget ?? []);

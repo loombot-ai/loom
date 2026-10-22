@@ -398,8 +398,8 @@ export abstract class Worker {
    * — `undefined` before the first handoff, by design, because 'how long quiet' has no meaning yet. 'How
    * long it had been going' does.
    *
-   * A GETTER rather than a wire field, deliberately. `ageSec` was once emitted into `meta.json`, where it
-   * was read by nothing and deleted on 2026-09-23; the reader it lacked is this one.
+   * A GETTER rather than a wire field, deliberately: nothing on the wire reads it, and this reader is the
+   * only one it has.
    */
   get aliveForSec(): number {
     return (Date.now() - this.#startedAt) / 1000;

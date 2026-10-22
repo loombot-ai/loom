@@ -7,19 +7,16 @@
 // has nothing to ride back on. Nor can it be written TO: `sh` has no handle, so an interactive
 // program (ssh, a language repl, a debugger) cannot be driven at all.
 //
-// It is a re-introduction, and worth being honest about that: `CodeWorker`, deleted on 2026-09-10 with
-// `spawn_deno`/`spawn_exec`, was almost exactly this class. What is different is the thing that makes
-// it useful — **lines reach the parent as they arrive**, not batched into a handoff when the process
-// exits. The old one buffered into `this.output` and flushed at handoff, which for a ten-minute
-// scheduler means the agent hears the first tick when the process dies.
+// **LINES REACH THE PARENT AS THEY ARRIVE**, not batched into a handoff when the process exits: a worker
+// that buffers delivers a ten-minute scheduler's first tick when the process dies.
 //
-// What is deliberately NOT brought back:
+// What it deliberately does NOT do:
 //
-//  - **`exec_file` + argv.** A command LINE, like `sh`, because that is what was measured to be used:
-//    `spawn_deno` (file + argv, confined) was called zero times across every benchmark trace.
-//  - **A sandbox of its own.** It inherits, exactly like `sh`, and is gated by the same `allowSh`. The
-//    old class's whole reason for a `cmd`/`args` split was that `spawn_deno` built a confined argv,
-//    and that verb is gone.
+//  - **`exec_file` + argv.** A command LINE, like `sh`, because that is the shape measured to be used: a
+//    confined file-plus-argv spawn was called zero times across every benchmark trace.
+//  - **A sandbox of its own.** It inherits, exactly like `sh`, and is gated by the same `allowSh`. A
+//    `cmd`/`args` split would exist only to build a confined argv, and there is no confined spawn path
+//    to build one for.
 import { descendants, killAll, type ProcScan } from "../proctree.ts";
 import { endingFor } from "../shutdown.ts";
 import { join } from "@std/path";

@@ -17,9 +17,8 @@ import type { ContentBlock } from "./worker/types.ts";
 /**
  * What `imageBlock` builds: the block a model reads a FILE as — `text` (a file whose bytes are text,
  * sent whole; the formats that MUST go this way are `PLAIN_TEXT_FORMATS`), `image`, or `document` (a
- * format that needs parsing). It was "everything but a
- * text block" until 2026-10-05, and that is exactly the shape an OpenAI-compatible endpoint refuses
- * for the whole conversation. A REFUSAL is still `null`, never a block.
+ * format that needs parsing). "Everything but a text block" is exactly the shape an OpenAI-compatible
+ * endpoint refuses for the whole conversation. A REFUSAL is still `null`, never a block.
  */
 export type FileBlock = ContentBlock;
 import {
@@ -80,9 +79,9 @@ export function realInRoots(abs: string, roots: string[]): string | "outside" | 
  * caller decides what a `null` means for its hop; none of them turns it into a chatty message.
  *
  * Checked on the REAL path (`realInRoots`), not on the text: a symlink in the workdir pointing out of it
- * is refused, and a link that stays inside is followed. It was the text until 2026-09-25 — the same hole
- * `--allow-read` itself has (loom-hq/docs/loom-design.md §8) — and a backstop that inherits its sandbox's hole
- * backstops nothing.
+ * is refused, and a link that stays inside is followed. Checking the text would inherit the same hole
+ * `--allow-read` itself has (loom-hq/docs/loom-design.md §8), and a backstop that inherits its sandbox's
+ * hole backstops nothing.
  */
 export function imageBlock(
   path: string,

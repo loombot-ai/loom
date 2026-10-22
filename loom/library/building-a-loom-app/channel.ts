@@ -155,18 +155,15 @@ export function bridgeFromEnv(): Bridge {
 
 // ── the notifications this protocol owns ─────────────────────────────────────────────────────────────
 
-// ONE NOTIFICATION NOW: an app being OVER. `notifications/app/idle` — "the last browser left and
-// the channel is still up" — was deleted on 2026-10-20, and the measurement is why: it was OPT-IN per app
-// and NO SHIPPED APP EVER ASKED FOR IT (all four shipped rules modules said no, the viewer's own
-// `NOTIFY_WHEN_IDLE` included; Xiaohu, 2026-09-24: "why do we want the file viewer to notify?"), so
-// the push reached nobody at all.
+// ONE NOTIFICATION: an app being OVER, and nothing else. An idle notification ("the last browser left and
+// the channel is still up") is not offered, because it is OPT-IN per app and NO SHIPPED APP EVER ASKED
+// FOR ONE (all four shipped rules modules said no, the viewer's own `NOTIFY_WHEN_IDLE` included; Xiaohu,
+// 2026-09-24: "why do we want the file viewer to notify?"), so a push there reaches nobody at all.
 //
-// AND THE CALL THAT MOMENT WAS HUNG ON IS DELETED TOO (2026-10-20, the card after that one). The parameter
-// named `notifyWhenIdle` outlived the push by a day for one reason: the file viewer's hook cleared a
-// remembered "a page is dirty" in it, a BACKSTOP for the refusal that turned the agent's `show` away while
-// any page held unsaved work. That refusal is deleted — a page's state gates nothing (SKILL.md, the page
-// contract, rule 6) — so there is nothing left for a backstop to back up. The parameter, the call, its
-// `ChannelInit` entry and `idleHint` all go, and what a departure produces is one line in the log.
+// AND NOTHING IS ASKED OF THE CALLER AT THAT MOMENT. There is no callback to hang it on, because a page's
+// state gates nothing (SKILL.md, the page contract, rule 6): a page that dies without saying `gone` leaves
+// nothing the agent is turned away by, so there is nothing for a backstop to back up. What a departure
+// produces is one line in the log.
 /**
  * THE APP IS OVER, and `by` says who ended it. ONE method and ONE shape for every app, so an agent reads
  * the same sentence whichever app it started (`tracking:closing-an-app`):
@@ -317,16 +314,11 @@ export interface ChannelInit {
    * when nobody is watching — a tab switch, a folded panel, a reload, a person walking away are one event —
    * the channel redials at once, and the departure produces ONE LINE IN THE LOG.
    *
-   * It used to produce a CALL: the parameter `notifyWhenIdle`, a boolean or a thunk, whose answer decided
-   * whether loomd pushed `notifications/app/idle`. That push was deleted on 2026-10-20 (measured: no
-   * shipped app had ever asked for one), and the CALL survived one card longer only because the file
-   * viewer's hook cleared a remembered "a page is dirty" in it — a backstop for a `show` that was refused
-   * while any page held unsaved work. **That refusal is deleted, so the call is** (the same day): a page's
-   * state gates nothing (`building-a-loom-app/SKILL.md`, the page contract, rule 6), and a page that dies
-   * without saying `gone` can no longer leave anything the agent is turned away by.
+   * Nothing is asked of the caller at that moment: there is no callback, because a page's state gates
+   * nothing (`building-a-loom-app/SKILL.md`, the page contract, rule 6) — a page that dies without saying
+   * `gone` cannot leave anything the agent is turned away by.
    *
-   * A caller that passes nothing is now the ONLY caller — and it was never `go away`: THE RECONNECT IS NOT
-   * CONDITIONAL ON ANY OF THIS, and never was.
+   * THE RECONNECT IS NOT CONDITIONAL ON ANY OF THIS.
    */
   closedText?: (f: ClosedFacts) => string;
   /** Defaults to the environment loom mounted this server with. */

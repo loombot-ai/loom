@@ -562,16 +562,14 @@ export class Repl {
       // permission model, so `sh -c` steps around every other flag), so it is what decides
       // whether the read/write scopes above are a real boundary or only a guardrail. See §8.
       //
-      // There used to be a narrowing here — `--allow-net=127.0.0.1:<bridge port>` under
-      // `--no-repl-net`, wide enough for the bridge, since cutting HTTP off entirely takes
-      // `tools.*` and `workers.*` down with it. That flag was removed on 2026-09-22: it was
-      // maintained for benchmarks alone, and a benchmark that may not reach the network denies it
-      // at the CONTAINER, where the denial is airtight. The narrowing never was — with
-      // `--allow-run` on, `curl` reached any host, and even without it the harness would still
-      // fetch a `url` handed to `startWorker.mcp` on the repl's behalf. `--allow-run` cannot be
-      // delegated outwards the same way, because loom spawns its own subprocesses (every repl is
-      // one), so a container denying process creation would stop the harness too. That asymmetry
-      // is why one of the two flags survived.
+      // A NARROWING OF `--allow-net` WOULD NOT BE A BOUNDARY, so there is none: cutting HTTP off
+      // entirely takes `tools.*` and `workers.*` down with it, and a narrower grant buys nothing —
+      // with `--allow-run` on, `curl` reached any host, and even without it the harness would still
+      // fetch a `url` handed to `startWorker.mcp` on the repl's behalf. A run that must not reach
+      // the network is denied it at the CONTAINER, where the denial is airtight. `--allow-run` cannot
+      // be delegated outwards the same way, because loom spawns its own subprocesses (every repl is
+      // one), so a container denying process creation would stop the harness too. That asymmetry is
+      // why it is the one of the two grants a flag still governs.
       "--allow-net",
       ...(this.opts.caps?.allowSh === false ? [] : ["--allow-run"]),
       // The SNAPSHOT, never the file on disk — see `replChild`. `--config` names the copied config, the one

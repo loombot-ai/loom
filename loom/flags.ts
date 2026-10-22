@@ -37,10 +37,10 @@ export function parseFlags(argv: string[]) {
       // and an endpoint, each beating the entry for this run.
       "model",
       // THE SESSION TO RESUME, and it TAKES AN ID: the id names the conversation FOLDER
-      // (`<workdir>/.loom/sessions/<id>/conversation.jsonl`). It used to be spelled `--session`, and a
-      // session now has a display NAME as well as an id — two sessions may share a name, so a flag named
-      // after "the session" would suggest the name is what it takes. The old spelling is GONE rather than
-      // aliased: an unknown flag is this CLI standing answer to a rename (`main.ts`).
+      // (`<workdir>/.loom/sessions/<id>/conversation.jsonl`). A session has a display NAME as well as an
+      // id, and two sessions may share a name, so a flag spelled `--session` would suggest the name is
+      // what it takes. It is not aliased: an unknown flag is this CLI's standing answer to a rename
+      // (`main.ts`).
       //
       // IT MAY BE BARE, which parses as the empty string and means "the LAST session here" — see
       // `sessionPath`. That is why this is a `string` and not a boolean-and-value pair: the difference

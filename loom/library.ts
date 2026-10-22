@@ -7,11 +7,11 @@ import { parse } from "@std/yaml";
 //   <system>/SKILL.md          loom's own, or ASD's CANDIDATE — addressed by path, never copied
 //   ~/.loom/library/SKILL.md   the user's, across every workdir. Starts EMPTY.
 //
-// **A THIRD DEFAULT ROOT — `<workdir>/.loom/library` — was deleted on 2026-10-01** (Xiaohu; the spec is
+// **THERE IS NO PER-WORKDIR ROOT** (Xiaohu, 2026-10-01; the spec is
 // `tracking:one-library-and-sessions-instead-of-workspaces`). The library is
 // KNOWLEDGE, and knowledge compounds only when a fact learned in one project is there for the next: five
-// clones of related repos gave five divergent libraries, while the benefit that justified the split — a
-// project's own knowledge committed with the project — was largely theoretical, since this repo
+// clones of related repos gave five divergent libraries, while the benefit that would justify such a
+// root — a project's own knowledge committed with the project — is not available here, since this repo
 // GITIGNORES `.loom/` entirely.
 //
 // **THE USER LIBRARY IS THE ONE WRITABLE ROOT, AND `--library` NAMES IT** (Xiaohu, 2026-10-05). There
@@ -72,11 +72,10 @@ import { parse } from "@std/yaml";
 // prompt carries paths, and the agent reads a root and follows it to whichever child it names. So the
 // section's length does not depend on how many skills exist, and adding one needs no harness change.
 //
-// **There is no verbatim memory section.** `.loom/MEMORY.md` used to be pasted into every prompt on
-// the grounds that "always relevant" distinguished it from a skill. It does not: a memory is chosen the
-// same way a skill is, by reading a description that says when it matters. Pasting also made the one
-// unbounded thing in the prompt the thing nobody could see growing — paid on every request, forever,
-// and stale in silence. Memory is now an entry like any other, found and read.
+// **THERE IS NO VERBATIM MEMORY SECTION.** "Always relevant" does not distinguish a memory from a
+// skill: a memory is chosen the same way a skill is, by reading a description that says when it matters.
+// Pasting one also makes the unbounded thing in the prompt the thing nobody can see growing — paid on
+// every request, forever, and stale in silence. Memory is an entry like any other, found and read.
 import { type HomeArg, homeOf } from "./home.ts";
 import { frontMatter as readFrontMatter } from "./front_matter.ts";
 import { join, resolve } from "@std/path";
@@ -185,10 +184,9 @@ interface EntryLine {
  * `loom/front_matter.ts`): `@std/yaml`, plus the two things YAML does not do, finding the block and
  * putting a scalar back as the one line a listing has room for.
  *
- * This used to say "not a YAML parser, because a dependency to read two fields would be the tail
- * wagging the dog". That was a fair call while this was the only reader. It is not one any more: the
- * same bytes are read here, by `search` and by `--doctor`, and with escapes in a quoted value the three
- * disagreed — the backslashes stayed in. One parser is the tail; three is the dog.
+ * A YAML PARSER IS THE DEPENDENCY WORTH HAVING, because the same bytes are read here, by `search` and by
+ * `--doctor`: with escapes in a quoted value, three hand-rolled readers disagreed — the backslashes stayed
+ * in. One parser is the tail; three is the dog.
  */
 function frontMatter(body: string): { name?: string; description?: string } {
   const fm = readFrontMatter(body) ?? {};
@@ -391,9 +389,9 @@ export function libraryFrontMatterProblems(roots: readonly string[]): FrontMatte
  * The root itself is excluded by starting one level down: the system root is already pasted into the
  * prompt, and what the agent needs from this is the CHILDREN it has not been told about.
  *
- * **Depth 1, deliberately — it used to walk the whole tree.** Listing every leaf made the section
- * grow with the TOTAL number of skills: four skills is eight lines, fifty is a hundred, in every
- * request, forever. Capped here it grows with CATEGORIES instead, and a category's own `SKILL.md`
+ * **Depth 1, deliberately.** Listing every leaf makes the section grow with the TOTAL number of skills:
+ * four skills is eight lines, fifty is a hundred, in every request, forever. Capped here it grows with
+ * CATEGORIES instead, and a category's own `SKILL.md`
  * names its children — which is what "a skill is a folder, all the way down" was always for, and it
  * scales the way a directory scales.
  *
@@ -453,19 +451,18 @@ export function listEntries(dir: string): EntryLine[] {
  * Empty when there is nothing at all to say, so a workdir using none of this produces a
  * byte-identical prompt to one from before any of it existed.
  */
-// `readLib` — the verb that returned an entry's text plus a freshly scanned listing of the entries inside
-// it — was REMOVED on 2026-09-28 (tracking:search-verb). `read(path)` reads an entry, and
-// `search({ in: <its folder>, depth: 1 })` lists it and the entries directly under it, derived from the
-// filesystem per call for the reason readLib's listing was: a list written into a file goes stale silently
+// READING AND LISTING AN ENTRY ARE TWO VERBS, NOT ONE TOOL (tracking:search-verb). `read(path)` reads an
+// entry, and `search({ in: <its folder>, depth: 1 })` lists it and the entries directly under it. Both
+// derive the listing from the filesystem per call, because a list written into a file goes stale silently
 // (measured 2026-09-15: an entry sat unlisted for two and a half hours in its root's hand-written index).
-// Both are verbs rather than mountable tools for readLib's other measured reason: a lister the agent had
-// to mount went uncalled across four GAIA trials, and loading one from outside the sandbox was denied.
+// Verbs rather than mountable tools for a second measured reason: a lister the agent had to mount went
+// uncalled across four GAIA trials, and loading one from outside the sandbox was denied.
 
 /**
  * THE PERSONAL DEFAULT, as a sentence rather than a switch - the doc for `globalDir` above carries the
- * argument. `--no-global-update` and `--global-update` RETIRED on 2026-10-05 (Xiaohu: "我觉得不需要做隔离"):
- * a run that must not touch the machine's library names its own with `--library`, which REPLACES this
- * path rather than sitting beside it, so there is nothing left for a grant/deny switch to decide.
+ * argument (Xiaohu: "我觉得不需要做隔离"). A run that must not touch the machine's library names its own with
+ * `--library`, which REPLACES this path rather than sitting beside it, so a grant/deny switch over this
+ * one would have nothing to decide.
  */
 
 /**
@@ -550,10 +547,9 @@ export function ensureUserLibrary(
  * THIS agent's library roots - the ones its prompt names, in the prompt's order: the system tree (when
  * it exists) and the user library (when there is one). The repl binds this as `loom.libraries`.
  *
- * TWO ROOTS, AND THE FLAG MOVES THE SECOND ONE. It used to be three, with `--library` opening a
- * workdir-scoped one beside the personal root; since 2026-10-05 the named path IS the user library, so
- * there is nothing left for a third root to mean. A sub-agent inherits its parent's, which is to say it
- * runs on the same two.
+ * TWO ROOTS, AND THE FLAG MOVES THE SECOND ONE. The named path IS the user library (Xiaohu, 2026-10-05),
+ * not a workdir-scoped root beside the personal one, so there is nothing a third root could mean. A
+ * sub-agent inherits its parent's, which is to say it runs on the same two.
  */
 export function libraryRoots(system: string = BUILTIN_DIR, user?: string): string[] {
   return [
@@ -671,10 +667,9 @@ you are working.`,
   // workdir root is added — because that root alone is not a section worth paying for. It names a path
   // the agent could construct, with no preloaded text and no personal root to reach.
   //
-  // This guard used to read `!roots.length && !memory` and sit above, where `memory` was the verbatim
-  // paste. Deleting the paste made it fire before these two pushes, so a run with no system tree got
-  // no library section at all — caught by "an absent SYSTEM root is not named, but the two writable
-  // ones always are".
+  // IT SITS BELOW THE TWO PUSHES, not above them: a run with no system tree still has the two writable
+  // roots named, and a guard above would return "" and drop the section entirely — "an absent SYSTEM root
+  // is not named, but the two writable ones always are".
   if (!roots.length) return "";
   // WHERE TO WRITE, and it is ONE root: the user library, which every run is told to write to and
   // `ensureUserLibrary` has already proved writable. There is no denial to describe any more — the way

@@ -50,16 +50,15 @@ const CONVO = "conversation.jsonl";
  * that ambiguity the CLI's problem — it would address whichever of the two it found first. The flag takes
  * the id, which is the folder, which is unique by construction.
  *
- * **NO `mode` PARAMETER ANY MORE**, because the mode no longer decides anything here: a task run and an
- * interactive one both start fresh when nothing was asked, and a task run that explicitly asks for a
- * session gets it. That asymmetry existed only because an absent flag meant "the newest", and its old
- * reason goes with it — a gym now gets a clean slate by DEFAULT rather than by having no way to ask.
+ * **NO `mode` PARAMETER**, because the mode decides nothing here: a task run and an interactive one both
+ * start fresh when nothing was asked, and a task run that explicitly asks for a session gets it. The
+ * alternative — an absent flag meaning "the newest" — makes a clean slate something a caller obtains by
+ * having no way to ask for it.
  *
  * A session is a **folder** — `<id>/conversation.jsonl` — so that a run's traces and logs sit beside the
- * conversation they belong to (see `runDir`). That is the ONLY layout: the flat `<id>.jsonl` files from
- * before it were read for a while so a layout change would not strand a conversation somebody was in, and
- * Xiaohu ended that on 2026-09-23 — "we don't need to support legacy layout". Verified empty first: zero
- * flat files anywhere under his home, against 22 folder sessions.
+ * conversation they belong to (see `runDir`). That is the ONLY layout: a flat `<id>.jsonl` is not read
+ * (Xiaohu, 2026-09-23: "we don't need to support legacy layout"), and his home was verified empty of them
+ * first — zero flat files against 22 folder sessions.
  */
 export function sessionPath(spec: string | undefined, workdir: string): string {
   const dir = join(workdir, DIR);

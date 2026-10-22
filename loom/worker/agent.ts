@@ -2404,20 +2404,11 @@ export class AgentWorker extends Worker {
     this.init.onProgress?.();
     const meta: Record<string, unknown> = {
       elapsed_ms: ms,
-      // NO `workers` COUNT, deliberately — and the word being live again does not bring it back.
+      // NO `workers` COUNT, deliberately. MCP IS A WORKER NOW (`help(workers)` lists one as `mcp`, and
+      // `workers.board` is one), so a count over every kind of worker would account for it and would be
+      // honest — the reason it is absent is the one below, and it is not about MCP.
       //
-      // THE REASON IS ONE AND IT IS NOT ABOUT MCP. That part of this comment used to say an MCP
-      // connection "spends the same process budget it sat beside", and Xiaohu corrected it on 2026-10-21:
-      // **MCP IS A WORKER NOW** (`help(workers)` lists one as `mcp`, and `workers.board` is one), so a
-      // count over every kind of worker DOES account for it. Two limbs of the old three-way argument were
-      // therefore about a shape that no longer exists, and a stale reason is worse than no reason: it is
-      // the kind of line a later reader trusts.
-      //
-      // What the old field actually was, as HISTORY rather than as an argument: `this.children.filter((c)
-      // => !c.terminal).length`, which counted a subset because `children` held only what that code
-      // spawned. A count today would be honest.
-      //
-      // THE REASON IT IS STILL NOT HERE: this is a per-exec cost on EVERY result for a "what is
+      // THIS IS A PER-EXEC COST ON EVERY RESULT for a "what is
       // happening" question that two other surfaces answer better — the status row (`cli/status.ts`,
       // live every turn) and `help(workers)` on demand — and the number that decides a spawn refusal is
       // `procs_free`, which already moves for every kind of worker there is.
@@ -2513,16 +2504,14 @@ export class AgentWorker extends Worker {
   /**
    * Kill a repl by name: the subprocess dies, its slot comes back, its variables are gone.
    *
-   * PUBLIC, and it stays public though only `repl_stop` calls it now: `/kill` was a human's route to
-   * this same method — one meaning of "stop", not two — and was removed on 2026-09-24 (Xiaohu: "you can
-   * use a subagent to do it"). Keeping the method separate from the tool body is what made that a
-   * one-entry deletion, and what a future lever would come back through
-   * (tracking:an-exec-can-hang-for-hours-unseen-and-unkillable, defect 2, partly regressed by that
-   * removal — its State block says what is left).
+   * PUBLIC, though only `repl_stop` calls it: keeping the method separate from the tool body is what
+   * makes a lever on it a one-entry change, and a future one comes back through this method
+   * (tracking:an-exec-can-hang-for-hours-unseen-and-unkillable, defect 2 — its State block says what is
+   * left).
    *
-   * `busyForSec` in the return has no consumer since `/kill`: the tool below discards it. It is kept
-   * because the age is unreadable after the fact — the repl is gone — so anything that ever reports a
-   * cancellation needs it, and it is pinned in tests/rollout_surface_test.ts.
+   * `busyForSec` in the return is discarded by the tool below, and is kept because the age is unreadable
+   * after the fact — the repl is gone — so anything that ever reports a cancellation needs it, and it is
+   * pinned in tests/rollout_surface_test.ts.
    *
    * **THIS IS THE CANCEL, and a finer one cannot exist.** A repl is a SUBPROCESS holding a live JS
    * namespace, so "abandon this exec but keep the variables" is not a thing to implement: the body owns

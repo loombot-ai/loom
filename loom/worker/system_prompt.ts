@@ -32,10 +32,9 @@ export interface Caps {
   /**
    * Subprocesses: `Deno.Command` and `sh` in the REPL.
    *
-   * The only capability here, since `allowNet` was removed on 2026-09-22. It was maintained for
-   * benchmarks alone, and a benchmark that may not reach the network denies it at the container —
-   * where the denial is airtight rather than a guardrail. Subprocesses cannot be delegated the same
-   * way, because loom spawns its own (every repl is one), so a container that denied process
+   * The only capability here. The network is not one: a benchmark that may not reach it denies it at the
+   * container, where the denial is airtight rather than a guardrail. Subprocesses cannot be delegated the
+   * same way, because loom spawns its own (every repl is one), so a container that denied process
    * creation would stop the harness with the agent.
    */
   allowSh?: boolean;
@@ -331,11 +330,10 @@ of silence for it, then ends and stops it**, so \`stopWorker(name)\` it when you
 // The two capability wordings. State what the agent CAN do: one told only what it cannot
 // still tries it, while a positive statement points it at the path that works.
 //
-// There were FOUR until `allowNet` was removed on 2026-09-22 — the 2x2 of subprocesses and network.
-// The two that promised no network are gone with the flag, because a prompt must not advertise a
-// distinction the harness no longer has: every repl now gets an unrestricted `--allow-net`, and a run
-// that must not reach the internet is denied it by its container, which the prompt cannot see and
-// must not pretend to describe.
+// A prompt must not advertise a distinction the harness does not have: every repl gets an unrestricted
+// `--allow-net`, and a run that must not reach the internet is denied it by its container, which the
+// prompt cannot see and must not pretend to describe. So the network is not one of these wordings — there
+// is no 2x2 of subprocesses and network to write.
 const WITH_SH = (SHELL_NOTE: string) =>
   `- \`fetch\` works, and so do local commands. Easiest is \`sh\`, which takes a command LINE and \
 returns decoded text: \`const r = await sh("cd src && pytest -x"); return r.stdout\` (also \

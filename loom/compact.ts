@@ -57,7 +57,7 @@ function isSelfContained(transcript: ChatMessage[], i: number): boolean {
 /**
  * How much of the window a compaction aims to LEAVE BEHIND, in TOKENS.
  *
- * The cut used to be `floor(length * 0.6)` — a fraction of the MESSAGE COUNT — and messages are wildly
+ * The cut is not a fraction of the MESSAGE COUNT (`floor(length * 0.6)`), because messages are wildly
  * uneven: one file read or test log outweighs a dozen turns of prose, so a fixed fraction of them is only
  * loosely related to the thing that matters, and what it does changes completely with the window. Measured
  * over ten real compactions in this machine's traces:
