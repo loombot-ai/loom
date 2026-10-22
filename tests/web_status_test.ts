@@ -559,11 +559,13 @@ Deno.test("web: a pasted image is a chip with a thumbnail, rides the send, and s
   assertStringIncludes(q.nodes.composermsg.textContent, "--max-inline-imgs 1");
 
   press(q.nodes, "Enter");
-  assertEquals(JSON.parse(q.sent.at(-1)!), {
-    type: "send",
-    text: "look at this",
-    uploads: ["up1.png"],
-  });
+  const chipFrame = JSON.parse(q.sent.at(-1)!);
+  assertEquals(
+    { type: chipFrame.type, text: chipFrame.text, uploads: chipFrame.uploads },
+    { type: "send", text: "look at this", uploads: ["up1.png"] },
+    "the words and the chip ride one frame",
+  );
+  assertEquals(typeof chipFrame.id, "string", "and it names itself, so the answer can be its own");
   // THE CHIP LEAVES ON THE MACHINE'S WORD, NOT ON THE SOCKET'S (2026-10-21): until the server says it has
   // taken the message, the chip is still the person's — a refusal would otherwise find the pictures gone with
   // the words. `sent` echoes the request back, and that echo is the correlation.
@@ -675,64 +677,91 @@ Deno.test("web: a refused send WITHOUT attachments brings back its words and no 
 });
 
 /**
- * **THE BOX CLEARS WHEN THE MACHINE HAS TAKEN THE MESSAGE, NOT WHEN THE SOCKET HAS IT** (2026-10-21; the
- * report: "the input box should clear only after the send SUCCEEDS"). `wsSend` returning means the bytes
- * reached the socket and nothing more — the server can still refuse the message — so the words stay until
- * `sent` comes back carrying them, and `refused` leaves them where they are with the reason beside them.
+ * **THE COMPOSER IS DISABLED WHILE A MESSAGE IS IN FLIGHT, AND KEEPS ITS TEXT** (2026-10-22, card
+ * t20261022-030129-84c5, Xiaohu's own words: "the input not be CLEARED before the message has finished
+ * sending — just DISABLE it until then"). What it used to do instead is asserted nowhere now, because it is
+ * gone: a second Enter printed "your last message is still on its way to the machine", a sentence nobody
+ * asked for, and — with the send state still stuck — it went on printing it for ever.
  *
- * A SECOND ENTER IS REFUSED HERE, WITH A SENTENCE, and that is asserted below: the confirmation is matched
- * to its request by the message ECHOED back (the mechanism `refused` already used, and no second one), so two
- * copies of the same words in flight would be indistinguishable — the first answer would clear a box that
- * still holds the second message, which is exactly the loss this change is about. Refusing locally costs
- * nothing real: nothing is cleared until the ack, so the words are still there and the wait is one round trip.
+ * THE CONFIRMATION IS MATCHED BY THE REQUEST ID the page mints and the server echoes back (`answersOurSend`).
+ * The message ECHOED back was the correlation before, and it is a correlation with no owner: two copies of
+ * one message are one string. An answer with somebody else's id is not this message's, and an answer with NO
+ * id — a loomd older than the page, which the edge client can meet because it is deployed separately from
+ * the machine — is still matched on the words.
  *
- * MUTANTS, each measured failing here: `inp.value = ""` back in send() (the box empties before the ack); the
- * `sending` guard dropped from send() (the second press puts a second frame on the wire); `sending = null`
- * dropped from the refused branch (the composer is refused for ever after one refusal).
+ * MUTANTS, each measured failing here: `inp.value = ""` back in send() (the box empties before the ack);
+ * the `sending` guard dropped from send() (the second press puts a second frame on the wire); the box left
+ * ENABLED in flight (the second press reaches the handler at all); matching on `msg.text` instead of the id
+ * (the foreign-id echo below clears a box whose message is still on its way); `setComposerBusy(false)`
+ * dropped from the sent branch (the composer never takes another message).
  */
-Deno.test("web: the composer clears on the machine's own word, and a second Enter is refused here", () => {
+Deno.test("web: the composer is disabled in flight and keeps its words; the machine's id clears it", () => {
   const p = runPage({ here: "w" });
   p.deliver({ type: "state", items: [], queued: [], maxImages: 4 });
   const sends = () => p.sent.map((s) => JSON.parse(s)).filter((f) => f.type === "send");
   p.nodes.in.value = "the words";
   p.nodes.in.oninput!();
+  // THE CARET IS IN THE BOX, as it is when a person presses Enter in it — which is what makes "the caret
+  // comes back" a question with an answer rather than a coincidence.
+  p.nodes.in.focus();
   press(p.nodes, "Enter");
-  assertEquals(sends(), [{ type: "send", text: "the words" }]);
+
+  const frame = sends().at(-1)!;
+  assertEquals(sends().length, 1);
+  assertEquals(frame.text, "the words");
+  assertEquals(typeof frame.id, "string", "the page mints a request id and puts it on the wire");
+  assert(frame.id !== "", "and it is not empty");
   assertEquals(p.nodes.in.value, "the words", "the box KEEPS them until the machine answers");
+  assertEquals(p.nodes.in.disabled, true, "and the composer is UNAVAILABLE while it waits");
+  assertEquals(p.nodes.composermsg.hidden, true, "with nothing said about the network");
   assertEquals(p.store.get("loom.draft.w"), "the words", "and the draft still holds them");
 
-  // A CONFIRMATION THAT IS NOT THIS MESSAGE'S touches nothing: the echo IS the correlation, so a frame
-  // naming some other words is one this page knows nothing about.
-  p.deliver({ type: "sent", text: "some other message", uploads: [] });
-  assertEquals(p.nodes.in.value, "the words", "an echo that matches nothing is ignored");
-  assertEquals(sends().length, 1);
-
-  // THE SECOND ENTER: said, not sent.
+  // A SECOND PRESS: nothing reaches the socket, and nothing is said. In a browser it cannot even arrive —
+  // a disabled textarea takes no keydown, and Enter is this page's only send control — so the guard in
+  // send() is what this half pins.
   press(p.nodes, "Enter");
   assertEquals(sends().length, 1, "nothing else reached the socket");
   assertEquals(p.nodes.in.value, "the words", "and the words are where they were");
-  assertStringIncludes(p.nodes.composermsg.textContent, "still on its way");
+  assertEquals(p.nodes.composermsg.hidden, true, "no sentence about the wait");
 
-  // THE MACHINE TAKES IT: the composer empties and the draft goes with it — everything a send used to do on
-  // the socket's word alone.
+  // AN ANSWER WITH ANOTHER ID IS NOT THIS MESSAGE'S, even carrying these very words: that is the whole
+  // point of an id, and the echo below deliberately says exactly what was sent.
+  p.deliver({ type: "sent", id: "not-this-one", text: "the words", uploads: [] });
+  assertEquals(p.nodes.in.value, "the words", "an echo with another id is ignored");
+  assertEquals(p.nodes.in.disabled, true, "and the composer is still waiting");
+
+  // AN OLD DAEMON'S ECHO HAS NO ID AT ALL, and that is still this message's — matched on the words, the way
+  // every page matched before the id existed.
   p.deliver({ type: "sent", text: "the words", uploads: [] });
   assertEquals(p.nodes.in.value, "", "the box clears on the confirmation");
-  assertEquals(p.store.get("loom.draft.w"), undefined, "and nothing is left as a draft");
-  assertEquals(p.nodes.composermsg.hidden, true, "the wait sentence goes too");
+  assertEquals(p.nodes.in.disabled, false, "and the composer takes the next message");
+  assertEquals(p.store.get("loom.draft.w"), undefined, "with nothing left as a draft");
+  assertEquals(p.nodes.composermsg.hidden, true, "and nothing said");
+  assertEquals(
+    p.focused.at(-1),
+    p.nodes.in,
+    "and the caret is back in the box it was taken out of",
+  );
 
   // A REFUSAL KEEPS THE WORDS, says why, and hands the composer back for the next one.
   p.nodes.in.value = "refused words";
   press(p.nodes, "Enter");
-  p.deliver({ type: "refused", error: "no such workspace: w", text: "refused words", uploads: [] });
+  assertEquals(p.nodes.in.disabled, true, "in flight again");
+  p.deliver({
+    type: "refused",
+    id: sends().at(-1)!.id,
+    error: "no such workspace: w",
+    text: "refused words",
+    uploads: [],
+  });
   assertEquals(p.nodes.in.value, "refused words", "a refused message keeps its words");
+  assertEquals(p.nodes.in.disabled, false, "and hands the composer straight back");
   assertStringIncludes(p.nodes.composermsg.textContent, "no such workspace");
   p.nodes.in.value = "next try";
   press(p.nodes, "Enter");
-  assertEquals(
-    sends().at(-1),
-    { type: "send", text: "next try" },
-    "the composer takes the next one",
-  );
+  const next = sends().at(-1)!;
+  assertEquals(next.text, "next try", "the composer takes the next one");
+  assertEquals(next.id === frame.id, false, "with an id of its own");
 });
 
 /**
@@ -750,9 +779,12 @@ Deno.test("web: a socket that dies frees a message whose frame had gone, not one
   p.nodes.in.value = "gone with the socket";
   press(p.nodes, "Enter");
   assertEquals(sends().length, 1, "it left on the open socket");
+  assertEquals(p.nodes.in.disabled, true, "and the composer waits with it");
   p.closeSocket();
   await settled();
+  assertEquals(p.nodes.in.disabled, false, "a dead socket hands the composer back");
   press(p.nodes, "Enter");
+  assertEquals(p.nodes.in.disabled, true, "the queued one is waiting again");
   assertEquals(
     sends().length,
     1,
@@ -763,8 +795,69 @@ Deno.test("web: a socket that dies frees a message whose frame had gone, not one
   // further press is refused here rather than piling a third copy into the queue.
   p.openSocket();
   assertEquals(sends().length, 2, "the queue flushed on the open");
+  assertEquals(p.nodes.in.disabled, true, "and its answer is still owed");
   press(p.nodes, "Enter");
   assertEquals(sends().length, 2, "still one message in flight, so nothing else goes out");
+});
+
+/**
+ * **NOTHING IN THIS STATE MACHINE MAY WAIT FOR EVER** (2026-10-22, card t20261022-030129-84c5; Xiaohu:
+ * "you did not set a timeout"). The ack is one local round trip. A link that goes silent — a suspended
+ * phone, a tunnel peer gone without a close frame, a NAT that dropped the flow — leaves the socket OPEN from
+ * the page's side: `send()` succeeds, no close arrives, and no answer ever does. Measured in the rig
+ * (`test/browser-test`, 2026-10-22) against the code before this: the composer refused every later message
+ * for as long as the page was open, saying "still on its way" each time.
+ *
+ * So a send not acknowledged in `SEND_TIMEOUT_MS` FAILS: visibly, with its words still in the box, and with
+ * the composer handed back so the next Enter can send them again.
+ *
+ * AND A TIMER FROM AN EARLIER SEND CANNOT DISTURB A LATER MESSAGE: the callback carries the id it was armed
+ * for and does nothing unless that id is still the one in flight. That is why there is no `clearTimeout` —
+ * the guard is the cancellation. MUTANT: drop the id check and firing the first send's clock below clears
+ * the second message's wait.
+ */
+Deno.test("web: a send the machine never answers fails visibly and gives the composer back", () => {
+  const timers: (() => void)[] = [];
+  const p = runPage({ here: "w", timers });
+  p.deliver({ type: "state", items: [], queued: [], maxImages: 4 });
+  const sends = () => p.sent.map((s) => JSON.parse(s)).filter((f) => f.type === "send");
+
+  // THE FIRST SEND IS ANSWERED NORMALLY, and leaves a clock behind it that has not fired.
+  p.nodes.in.value = "answered";
+  press(p.nodes, "Enter");
+  p.deliver({ type: "sent", id: sends().at(-1)!.id, text: "answered", uploads: [] });
+  assertEquals(sends().length, 1);
+  const firstClock = timers.length;
+  assertEquals(firstClock, 1, "the send armed exactly one clock");
+
+  // THE SECOND SEND'S LINK GOES SILENT: nothing is delivered, and nothing closes.
+  p.nodes.in.value = "no answer";
+  p.nodes.in.focus();
+  press(p.nodes, "Enter");
+  assertEquals(p.nodes.in.disabled, true, "waiting");
+  assertEquals(timers.length, 2, "and its own clock armed");
+
+  // THE FIRST SEND'S CLOCK FIRES LATE: it is not this message's, and it must do nothing.
+  timers[0]();
+  assertEquals(
+    p.nodes.in.disabled,
+    true,
+    "a stale clock cannot hand back a composer that is still waiting",
+  );
+  assertEquals(p.nodes.in.value, "no answer", "nor touch the words");
+
+  // THIS MESSAGE'S CLOCK FIRES: the wait ends, visibly.
+  timers[1]();
+  assertEquals(p.nodes.in.disabled, false, "the composer comes back");
+  assertEquals(p.nodes.in.value, "no answer", "with the words still in it");
+  assertStringIncludes(p.nodes.composermsg.textContent, "no answer from the machine");
+  assertEquals(p.store.get("loom.draft.w"), "no answer", "and the draft is untouched");
+
+  // AND THE NEXT ENTER SENDS THEM AGAIN.
+  press(p.nodes, "Enter");
+  assertEquals(sends().length, 3, "the message the machine never took goes out again");
+  assertEquals(sends().at(-1)!.text, "no answer");
+  assertEquals(p.nodes.in.disabled, true, "and it is in flight again");
 });
 
 /**

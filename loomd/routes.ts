@@ -2337,6 +2337,12 @@ export function serveRegistry(
           }
           const isSend = msg.type === "send" && typeof msg.text === "string";
           const ids = isSend && Array.isArray(msg.uploads) ? msg.uploads : [];
+          // **THE PAGE'S OWN REQUEST ID, HANDED BACK WITH THE ANSWER** (2026-10-22, card
+          // t20261022-030129-84c5). The page makes it and only ever compares it with an id it made, so this
+          // is a correlation by identity rather than by the words: two copies of one message are one string,
+          // and an echo that differs by a character used to leave the page waiting for ever. Bounded because
+          // it is a client's own string and it is about to be echoed back: nothing this side ever reads it.
+          const rid = isSend && typeof msg.id === "string" && msg.id.length <= 64 ? msg.id : "";
           // A SEND THAT DID NOT REACH THE AGENT GOES BACK TO THE TAB, whatever stopped it. A throw swallowed
           // below (the catch-all is for malformed frames) would otherwise lose the words with no sign:
           // measured, a send while a forget was still closing the agent (the id already out of the registry,
@@ -2346,6 +2352,11 @@ export function serveRegistry(
           const refuse = (e: unknown) =>
             socket.send(JSON.stringify({
               type: "refused",
+              // THE REQUEST IT ANSWERS, when the page named one (2026-10-22). The page correlates its send
+              // state on this rather than on the words, so an answer that is not its own cannot hand back a
+              // composer whose message is still on its way. Absent from a page that sends none, and then the
+              // echoed `text` is the only correlation there is -- which is what that page falls back to.
+              ...(rid ? { id: rid } : {}),
               error: e instanceof Error ? e.message : String(e),
               text: msg.text,
               uploads: ids,
@@ -2376,10 +2387,17 @@ export function serveRegistry(
             // **THE MESSAGE REACHED THE AGENT, AND THIS IS THE ONLY FRAME THAT SAYS SO** (2026-10-21). The
             // page used to empty its composer when `wsSend` returned, which means only that the bytes reached
             // the socket -- and every `refuse` above happens AFTER that, so the words of a refused message
-            // were already gone from the box. It holds the message now and clears it here. Correlated exactly
-            // as `refused` is, by echoing the request's own `text` and `uploads` back: one scheme, and no id
-            // for the page to mint.
-            socket.send(JSON.stringify({ type: "sent", text: msg.text, uploads: ids }));
+            // were already gone from the box. It holds the message now and clears it here. Correlated by the
+            // request's own `id` (2026-10-22), the same scheme `refused` above uses, with `text` and
+            // `uploads` still carried because they are what the page clears and what a refusal hands back.
+            socket.send(
+              JSON.stringify({
+                type: "sent",
+                ...(rid ? { id: rid } : {}),
+                text: msg.text,
+                uploads: ids,
+              }),
+            );
             push();
           } else if (msg.type === "interrupt") {
             session.interrupt();

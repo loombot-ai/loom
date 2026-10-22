@@ -124,6 +124,7 @@ export class El {
   blurCalls = 0;
   blur(): void {
     this.blurCalls++;
+    if (focusedEl === this) focusedEl = null;
   }
   /**
    * THE CARET. A real text control always has one, and the page's kill keys (Ctrl-W, Ctrl-U) read it — so a
@@ -179,13 +180,19 @@ export class El {
   oninput?: () => void;
 
   /**
-   * FOCUS, RECORDED RATHER THAN MODELLED. The fake has no focus model and pretending to have one would be
-   * the fiction; what IS assertable is whether the page ever ASKED for the caret, and for the app panel the
-   * answer has to be never — a reveal that mounted an app and stole focus would eat the next thing typed
-   * into the composer. Every call lands in `focusCalls`, which `runPage` hands back.
+   * FOCUS, RECORDED RATHER THAN MODELLED. There is no focus RING and no key routing, and pretending to have
+   * them would be the fiction; what IS assertable is whether the page ever ASKED for the caret, and for the
+   * app panel the answer has to be never — a reveal that mounted an app and stole focus would eat the next
+   * thing typed into the composer. Every call lands in `focusCalls`, which `runPage` hands back.
+   *
+   * IT ALSO OWNS THE CARET (`focusedEl`, which the fake document answers as `activeElement`), because a
+   * browser BLURS a control the moment it is disabled: the page asks "was the caret in the box?" before it
+   * disables it, to know whether to put it back (2026-10-22, `setComposerBusy`). Without that, the branch
+   * is unreachable here and a test asserting "the caret came back" asserts nothing.
    */
   focus(): void {
     focusCalls.push(this);
+    focusedEl = this;
   }
 
   get lastChild(): El {
@@ -284,6 +291,9 @@ export class FakeDOMParser {
 
 /** Every element the page called focus() on, newest last. Cleared by each runPage(). */
 export const focusCalls: El[] = [];
+
+/** The element that holds the caret — `document.activeElement`, which the fake document answers with. */
+export let focusedEl: El | null = null;
 
 export function textOf(e: El): string {
   return e.textContent + e.children.map(textOf).join("");
@@ -472,6 +482,7 @@ export function runPage(
   // did NOT send the draft — silence is the property, and a no-op send() cannot show it.
   const sent: string[] = [];
   focusCalls.length = 0;
+  focusedEl = null;
   // THE POLL CLOCK, faked. The page polls /workspaces and /a/<id>/apps on a 3s interval and a test cannot
   // wait three seconds — so the callback is captured and fired by hand. Everything drawTabs does on a
   // SECOND answer (a reveal, new bytes under an open app, an app that has gone) is unreachable without it,
@@ -554,6 +565,11 @@ export function runPage(
     // carries what a real one would report -- otherwise every run of this rig prints its warning.
     compatMode: "CSS1Compat",
     getElementById: (id: string) => nodes[id],
+    // WHICH CONTROL HAS THE CARET. A browser blurs a control the moment it is disabled, so this is what a
+    // page reads to know whether re-enabling one should put the caret back (see `El.focus` above).
+    get activeElement() {
+      return focusedEl;
+    },
     createElement: (t: string) => new El(t),
     // The panel's click-anywhere-else dismiss registers here AT LOAD, so this must exist for the same
     // reason `appframe` does: one missing member and the whole script throws before a test runs. Recorded

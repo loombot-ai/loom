@@ -857,12 +857,12 @@ function onFrame(ev) {
   // **THE MACHINE HAS TAKEN THE MESSAGE, AND THIS IS THE FRAME THAT EMPTIES THE COMPOSER** (2026-10-21).
   // The box used to be cleared when `wsSend` returned, which says only that the bytes reached the socket --
   // measured, every refusal below happened after the words were already gone. The server answers a send it
-  // ACCEPTED with this one, and it is correlated exactly as `refused` below is: it echoes the request's own
-  // `text` and `uploads` back. Only one message is ever in flight (`sending`), so an echo that matches
-  // nothing is not this page's message -- a frame from before a reload, say -- and is ignored rather than
+  // ACCEPTED with this one, and since 2026-10-22 it echoes the request's own `id` back (`answersOurSend`).
+  // Only one message is ever in flight (`sending`), so an answer to anything else is not this page's
+  // message -- a frame from before a reload, say, or an older message's -- and is ignored rather than
   // clearing a box it knows nothing about.
   if (msg.type === "sent") {
-    if (!sending || msg.text !== sending.text) return;
+    if (!answersOurSend(msg)) return;
     // THE MESSAGE LEAVES, AN EDIT AFTERWARDS DOES NOT: the words stay in the box while this is in flight, so
     // the person may well have typed over them, and that typing is not this message's to erase.
     if (inp.value.trim() === sending.text) inp.value = "";
@@ -872,6 +872,7 @@ function onFrame(ev) {
       return sending.uploads.indexOf(c.id) < 0;
     });
     sending = null;
+    setComposerBusy(false);
     saveChips();
     drawChips();
     say("");
@@ -884,8 +885,15 @@ function onFrame(ev) {
   // A SEND THE SERVER REFUSED (a file past the cap, one gone with its run): nothing reached the agent, so the
   // words and the chips stay exactly where they are and the reason is said beside them. Nothing is in flight
   // any more either way, so the composer takes the next message.
+  //
+  // AN ANSWER TO SOMETHING ELSE IS NOT ONE. A refusal carries the id of the send it refused, and a refusal
+  // that is not ours belongs to an earlier message: acting on it would hand back a composer whose message
+  // is still on its way, and the words of THAT message would then be sitting behind another message's
+  // error. With nothing in flight a refusal is answered into the box as it always was.
   if (msg.type === "refused") {
+    if (sending && !answersOurSend(msg)) return;
     sending = null;
+    setComposerBusy(false);
     if (!inp.value.trim()) inp.value = msg.text || "";
     if (!chips.length && lastSent) chips = lastSent.chips;
     saveDraft();
@@ -1186,7 +1194,12 @@ function onClose(e) {
   // composer (which is why they are kept) for the next Enter to send again. A message that did arrive may
   // then be both in the transcript and sent a second time: a duplicate a person can see is the better half
   // of that pair, because the other half is a message nobody can get back.
-  if (sending && pending.indexOf(sending.wire) < 0) sending = null;
+  if (sending && pending.indexOf(sending.wire) < 0) {
+    sending = null;
+    // AND THE COMPOSER COMES BACK WITH IT. It was disabled for a message nothing can now answer; the
+    // words never left the box, which is what makes handing it back safe rather than a loss.
+    setComposerBusy(false);
+  }
   if (e && e.code === 4404) return deleted();
   status.textContent = "connecting…";
   platform.send(new URL(ws.url).pathname, { cache: "no-store" }).then(
@@ -1301,11 +1314,109 @@ var lastSent = null;
  * records itself here, the composer empties on the server's own `sent` (onFrame), and a `refused` leaves the
  * words and the chips where they are.
  *
+ * **IT IS CORRELATED BY `id`, WHICH THIS PAGE MINTS** (2026-10-22, card t20261022-030129-84c5). It used to
+ * be correlated by the message ECHOED back, and that is a correlation with no owner: two copies of the same
+ * words are one string, so an answer could not say which of them it was, and any difference at all between
+ * what went out and what came back -- one character, one normalisation, a daemon that rewrote what it
+ * stored -- left `sending` set with nothing able to clear it. The consequence was not subtle: the composer
+ * refused every later message for good. An id cannot be ambiguous and cannot drift, because the page makes
+ * it and the server hands the same string back.
+ *
+ * Measured in the rig (`test/browser-test`): on a clean link the old echo was byte-identical to what was
+ * sent, so this was never a mismatch on the happy path -- what hangs the composer is an answer that never
+ * comes at all, which is why `SEND_TIMEOUT_MS` below is the other half of this fix.
+ *
  * `wire` is the exact string `wsSend` produced, because a socket that dies has to tell a frame it never
  * handed over -- still queued, it goes out on the next open and is still worth waiting for -- from one it
  * had, whose answer can never come (onClose).
  */
 var sending = null;
+
+/**
+ * HOW LONG A SEND MAY GO UNACKNOWLEDGED BEFORE IT IS DECLARED FAILED, and it must never be absent again.
+ *
+ * The ack is a LOCAL act with no model time in it: loomd opens the session's agent if it is not running
+ * (the one slow part -- a process spawn), hands it the message and answers on the same socket. Measured on
+ * loopback, `send` out to `sent` back, in 10-30 ms; a page on the relay adds a round trip, a few hundred.
+ * 15 s is far above the worst of that and still a wait a person will sit through before being told.
+ *
+ * WHAT IT EXISTS FOR, measured in the rig on 2026-10-22: a link that goes silent -- a suspended phone, a
+ * tunnel peer that left without a close frame, a NAT that dropped the flow -- leaves the socket OPEN from
+ * this page's side. `send()` succeeds, nothing ever comes back, and no close arrives to end the wait. With
+ * no timeout, that composer was stuck for good: the next Enter said "still on its way" and every Enter
+ * after it said the same thing, for as long as the page was open.
+ */
+var SEND_TIMEOUT_MS = 15000;
+
+/** A request id: unique to one send, made here rather than asked of anybody. */
+function newSendId() {
+  return Date.now().toString(36) + "." + Math.random().toString(36).slice(2, 10);
+}
+
+/**
+ * IS THIS ANSWER TO THE MESSAGE IN FLIGHT? By `id` when the server echoes one -- everything since
+ * 2026-10-22 -- and by the words when it does not, which is a loomd older than the page: the edge client is
+ * DEPLOYED SEPARATELY from the machine it talks to, so a page can meet a daemon that has never heard of an
+ * id, and a page that refused its answers would hang on the first send.
+ */
+function answersOurSend(msg) {
+  if (!sending) return false;
+  if (typeof msg.id === "string" && msg.id !== "") return msg.id === sending.id;
+  return msg.text === sending.text;
+}
+
+/**
+ * THE COMPOSER IS DISABLED WHILE A MESSAGE IS IN FLIGHT, AND KEEPS ITS TEXT (2026-10-22).
+ *
+ * Asked for in Xiaohu's own words: "the input not be CLEARED before the message has finished sending --
+ * just DISABLE it until then", and the sentence this page used to print instead ("your last message is
+ * still on its way to the machine") was never asked for and is gone with it.
+ *
+ * Disabling the BOX is the whole of the refusal, and it is exact: Enter is this page's only send control
+ * (there is deliberately no button, `shared/web_page_html.ts`), and a disabled textarea receives no keydown
+ * at all -- so a second message cannot be typed, let alone sent, for as long as one is in flight, with
+ * nothing said about the network. In flight and nothing else: this is not the turn's busy state (`busy`
+ * in the server's frames, which lasts as long as the agent is thinking), it is the round trip of one send.
+ *
+ * THE CARET HAS TO BE PUT BACK BY HAND. A browser BLURS an element the moment it is disabled, so a composer
+ * that were merely re-enabled would need a click before it took a keystroke -- which is a worse bug than the
+ * one being fixed, and invisible in a test that only reads `disabled`. Focus is restored only where it
+ * actually was, so nothing here steals it from a menu someone is reading.
+ */
+var composerBusy = false;
+var composerHadFocus = false;
+function setComposerBusy(b) {
+  if (b === composerBusy) return;
+  if (b) composerHadFocus = document.activeElement === inp;
+  composerBusy = b;
+  inp.disabled = b;
+  if (!b && composerHadFocus) {
+    composerHadFocus = false;
+    // UNLESS SOMETHING ELSE HAS THE CARET NOW: an ack slow enough to be worth waiting for is also slow
+    // enough for the person to have opened the session's ⋯ menu, and pulling the caret out of it would be
+    // its own bug. Body (or nothing) is where the browser leaves it when it blurs a control itself.
+    var now = document.activeElement;
+    if (!now || now === document.body || now === inp) inp.focus();
+  }
+}
+
+/**
+ * THE WAIT ENDS WHATEVER THE NETWORK DOES. A send not acknowledged within `SEND_TIMEOUT_MS` FAILS: the words
+ * are still in the box, the composer is handed back, and the reason is said beside them.
+ *
+ * It carries the send's OWN id and does nothing unless that id is still the one in flight, so a timer from
+ * an earlier send cannot disturb a later message -- and that is why there is no `clearTimeout` to forget:
+ * the guard IS the cancellation, and a callback that fires late is a no-op rather than a bug.
+ */
+function armSendTimeout(id) {
+  setTimeout(function () {
+    if (!sending || sending.id !== id) return;
+    sending = null;
+    setComposerBusy(false);
+    saveDraft();
+    say("no answer from the machine -- your message is still in the box, and Enter sends it again");
+  }, SEND_TIMEOUT_MS);
+}
 function uploadUrl(id) {
   return contentBase() + "/upload" + (id ? "/" + encodeURIComponent(id) : "");
 }
@@ -1548,28 +1659,29 @@ function send() {
   if (uploading) return say("still uploading a paste -- send again in a moment");
   // NO SESSION YET: there is nothing for a `send` frame to reach (the argument is at `startSession`).
   if (HERE === "new") return startSession(text);
-  // **ONE MESSAGE IN FLIGHT, AND A SECOND PRESS IS REFUSED HERE WITH A SENTENCE** (2026-10-21). The
-  // confirmation is matched to its request the way `refused` is -- by the message ECHOED back -- and two
-  // copies of the same words in flight would be indistinguishable from one: the first answer would clear a
-  // box that still holds the second message, which is exactly the loss this change is about. Refused
-  // locally it costs nothing real: nothing is cleared until the machine has taken the message, so the words
-  // are still in the box, and the wait is one round trip.
-  if (sending) return say("your last message is still on its way to the machine -- one moment");
-  const frame = { type: "send", text };
+  // **ONE MESSAGE IN FLIGHT, AND THE COMPOSER IS DISABLED WHILE IT IS** (2026-10-22). This guard is the
+  // belt to that brace: a disabled box takes no keystroke, so a second Enter cannot even arrive, and there
+  // is nothing to say to a person about a control that is visibly unavailable. It stays because the send
+  // path is reachable from more than a key (a chip's own press, a caller in a test) and two frames in
+  // flight would each be waiting for an answer that only one of them can be about.
+  if (sending) return;
   const ids = chips.map(function (c) {
     return c.id;
   });
+  const id = newSendId();
+  const frame = { type: "send", id: id, text: text };
   if (ids.length) frame.uploads = ids;
   // EVERY send, chips or none: a refusal restores THIS message's chips, and one set only by a send with
   // chips handed a refused words-only send the pictures of an earlier message that had already gone.
   lastSent = { text: text, chips: chips };
-  sending = { text: text, uploads: ids, wire: wsSend(frame) };
-  // **NOTHING IS CLEARED, SAVED OR REDRAWN HERE, AND THAT IS THE FIX.** `wsSend` returning means the bytes
-  // reached the socket and nothing more: the server may still refuse the message, and the words used to be
-  // gone from the box by then. The composer empties on `sent` (onFrame) -- the machine's own word that it
-  // took the message -- and a `refused` leaves the words and the chips where they are. Nothing is drawn HERE
-  // either: a message the agent has not read yet comes back in the server's own frame as msg.queued (the
-  // state handler), never as a local copy.
+  sending = { id: id, text: text, uploads: ids, wire: wsSend(frame) };
+  // THE COMPOSER GOES UNAVAILABLE FOR THE ROUND TRIP AND KEEPS WHAT IT HOLDS: nothing is cleared, saved or
+  // redrawn here -- the box empties on `sent` -- and the wait ends three ways, each of which hands it back:
+  // `sent`, `refused`, and the timeout (`armSendTimeout`).
+  setComposerBusy(true);
+  armSendTimeout(id);
+  // Nothing is DRAWN here either: a message the agent has not read yet comes back in the server's own frame
+  // as msg.queued (the state handler), never as a local copy.
   say("");
 }
 

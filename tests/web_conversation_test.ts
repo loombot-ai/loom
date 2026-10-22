@@ -888,18 +888,23 @@ Deno.test("web: the page asks its own socket to watch, once per open", () => {
  * **A SEND THE MACHINE TAKES IS ANSWERED, AND THE ANSWER IS THE REQUEST ECHOED BACK** (2026-10-21). The page
  * keeps its composer until this frame (`client/conversation.js` `sending`), because `wsSend` returning means
  * only that the bytes reached the socket: without an answer, the words of a message the server refused are
- * gone. There is one correlation scheme and it is `refused`'s — the frame carries the request's own `text`
- * and `uploads` back — so a reply is matched to the one message in flight, with no id for the page to mint.
+ * gone.
+ *
+ * **BOTH ANSWERS CARRY THE REQUEST'S OWN `id` BACK WHEN IT SENT ONE** (2026-10-22, card
+ * t20261022-030129-84c5), and the page matches on that rather than on the words: a request with no id — an
+ * older page, or an older machine — is answered exactly as it was before, with `text` and `uploads` only,
+ * because the two ends are deployed separately and neither may insist the other has changed.
  *
  * MUTANT: drop the `sent` frame from the socket handler in routes.ts — the first `until` times out. Send it
  * from the `refuse` branch as well — the refused message claims to have been taken, and the last assertion
- * fails.
+ * fails. Echo the id on `sent` but not on `refused` — the page then waits for ever on a refusal it cannot
+ * place, which the id-on-a-refusal assertion below is here to catch.
  */
 Deno.test("serve: a send the machine takes is answered with `sent`, and a refused one is not", async () => {
   await withServer(async (base, f) => {
     const ws = await f.open("ack");
     const sock = await authedSocket(`ws://${base}/a/${ws.id}/ws`, SCOPE);
-    const answers: { type: string; text?: string; uploads?: string[] }[] = [];
+    const answers: { type: string; text?: string; uploads?: string[]; id?: string }[] = [];
     sock.addEventListener("message", (e) => {
       const msg = JSON.parse(String(e.data));
       if (msg.type === "sent" || msg.type === "refused") answers.push(msg);
@@ -930,6 +935,32 @@ Deno.test("serve: a send the machine takes is answered with `sent`, and a refuse
       0,
       "and nothing said it was taken",
     );
+
+    // THE SAME TWO ANSWERS, WITH THE PAGE'S OWN REQUEST ID ON THEM: it goes out and comes back, which is
+    // what the page correlates on now.
+    sock.send(JSON.stringify({ type: "send", id: "req-7", text: "WITH-AN-ID" }));
+    await until(
+      "the machine to take the named message",
+      () => answers.some((a) => a.type === "sent" && a.text === "WITH-AN-ID"),
+      () => JSON.stringify(answers),
+      8000,
+    );
+    const named = answers.find((a) => a.type === "sent" && a.text === "WITH-AN-ID")!;
+    assertEquals(named.id, "req-7", "the request's own id, back on the confirmation");
+
+    // AND ON A REFUSAL, which is the other way the wait ends: a refusal the page cannot place would leave
+    // its composer disabled until the timeout fired.
+    sock.send(
+      JSON.stringify({ type: "send", id: "req-8", text: "GONE-NAMED", uploads: ["nowhere.png"] }),
+    );
+    await until(
+      "the named refusal",
+      () => answers.some((a) => a.type === "refused" && a.text === "GONE-NAMED"),
+      () => JSON.stringify(answers),
+      8000,
+    );
+    const namedRefusal = answers.find((a) => a.type === "refused" && a.text === "GONE-NAMED")!;
+    assertEquals(namedRefusal.id, "req-8", "and on the refusal, the same id");
     sock.close();
   });
 });
