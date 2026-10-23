@@ -19,6 +19,7 @@ import {
   panelRowEl,
   press,
   runPage,
+  settled,
   textOf,
 } from "./fixtures/loomd_page.ts";
 import { drawnCount, HOLD, SCOPE, withServer } from "./fixtures/loomd_registry.ts";
@@ -93,13 +94,27 @@ Deno.test("serve: a message sent MID-TURN is pushed as queued at once, and moves
       ["text", "image"],
       "the words and the picture",
     );
+    // AND THE PICTURE IS A KEY THE MACHINE WROTE, not bytes in the frame: `queued()` projects through the
+    // same `projectRich` with the same picture store (`registry.ts`), so a message that is queued and the
+    // item it becomes name ONE file (card t20261023-035736-5d77).
+    const pic = mid.queued![0].blocks[1];
+    assert(pic.kind === "image" && "key" in pic, "the queued picture arrives as a snapshot key");
     const page = runPage({ here: ws.id });
     page.deliver(mid);
+    await settled();
     const drawn = page.log.children.at(-1)!;
     assertStringIncludes(drawn.className, "queued");
     const thumb = byTag(drawn, "img");
     assertEquals(thumb.length, 1, "the queued message draws its thumbnail");
-    assertStringIncludes(thumb[0].src, "data:image/png;base64,");
+    assertEquals(
+      thumb[0].src,
+      "/a/" + ws.id + "/shown/" + pic.key,
+      "fetched from the snapshot route",
+    );
+    assert(
+      !JSON.stringify(mid.items).includes("iVBORw0KGgo"),
+      "and the frame carries no picture bytes at all",
+    );
     assert(!JSON.stringify(mid.items).includes("QUEUED-WORDS"), "and not yet in the transcript");
 
     await Deno.writeTextFile(join(ws.path, "gate"), "");

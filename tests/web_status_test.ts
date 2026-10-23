@@ -7,6 +7,8 @@
 // worlds — the registry projects the items and the page draws them — and a page file must not select
 // the disk tests, so what needs the page lives with the page.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { join } from "@std/path";
+import { shownDir } from "../loom/shown.ts";
 import { PAGE } from "../loomd/web.ts";
 import { projectRich, type WebItem } from "../loomd/web_items.ts";
 import {
@@ -70,12 +72,34 @@ Deno.test("registry+web: a picture lands on the machinery that made it, not an e
 
     // And the page, because an item is only ever drawn where the payload puts it: the <img> is inside the
     // machinery node of the turn that made it, and nowhere else.
-    const { log, deliver } = runPage();
+    //
+    // THE PICTURE IS A KEY AND A FILE, NOT BYTES IN THE FRAME (card t20261023-035736-5d77). The item
+    // carries a content-hash name, the page asks the snapshot route for it, and the bytes are in `shown/`
+    // beside the conversation — where `readSnapshot` will find them. All three are asserted, because "by
+    // reference" fails in three separate ways: a data URL left in the frame, a key that names no file, or a
+    // page that builds the URL from something else.
+    const pic = items[4].blocks.find((b) => b.kind === "image");
+    assert(pic, "the machinery carries a picture");
+    assert("key" in pic, "as a KEY — a block with no key draws a sentence instead of a picture");
+    assertEquals(
+      JSON.stringify(items).includes("iVBORw0KGgo"),
+      false,
+      "and not one byte of the picture is in the payload every socket is sent",
+    );
+    const file = join(shownDir(f.reg.conversationFile(ws)), pic.key);
+    assert(Deno.statSync(file).size > 0, "the key names the file the route serves: " + file);
+
+    const { log, deliver } = runPage({ here: "ws" });
     deliver({ type: "state", items, busy: false });
+    await settled();
     assertEquals(log.children.length, 6, "one node per item");
     const shown = byTag(log.children[4], "img");
     assertEquals(shown.length, 1, "the picture is drawn in the turn that made it");
-    assertStringIncludes(shown[0].src, "data:image/png;base64,");
+    assertEquals(
+      shown[0].src,
+      "/a/ws/shown/" + pic.key,
+      "fetched from the snapshot route, at the key",
+    );
     assertEquals(
       byTag(log.children[1], "img").length,
       0,
@@ -442,8 +466,8 @@ Deno.test("web images: a reply draws its snapshot from the route, an unsnapshott
   assertEquals(byTag(renderMd(text), "img").length, 0);
 });
 
-Deno.test("web images: a tool-result image draws FOLDED in the machine lane and expands on click", () => {
-  const { log, deliver } = runPage();
+Deno.test("web images: a tool-result image draws FOLDED in the machine lane and expands on click", async () => {
+  const { log, deliver } = runPage({ here: "ws" });
   deliver({
     type: "state",
     items: [{
@@ -451,13 +475,19 @@ Deno.test("web images: a tool-result image draws FOLDED in the machine lane and 
       count: 1,
       blocks: [{ kind: "text", text: "repl_run" }, {
         kind: "image",
-        dataUrl: "data:image/png;base64,AAAA",
+        key: "ab12.png",
       }],
     }],
     busy: false,
   });
+  await settled();
   const [img] = byTag(log.children[0], "img");
   assert(img, "the image is drawn");
+  assertEquals(
+    img.src,
+    "/a/ws/shown/ab12.png",
+    "from the snapshot route — the frame carried the key, not the bytes",
+  );
   assertEquals(img.className, "thumb", "folded to a thumbnail");
   const click = (img as unknown as { onclick: () => void }).onclick;
   assert(
@@ -474,12 +504,76 @@ Deno.test("web images: a tool-result image draws FOLDED in the machine lane and 
 });
 
 /**
+ * A PICTURE THE MACHINE NO LONGER HAS IS SAID, NOT DRAWN BROKEN.
+ *
+ * This is the one thing going by reference ADDS, and it is why the fault has a failure mode at all: while
+ * the bytes were inlined in the frame they could not be missing, and now `readSnapshot` answers 404 for a
+ * key it cannot read (`routes.ts`) — a session folder deleted and replaced, a run directory swept, the
+ * `shown/` folder with them. A browser's own answer to a 404 in an `<img>` is a broken-image glyph and no
+ * explanation, which is the state this test exists to forbid.
+ *
+ * MUTANT: drop the `img.onerror` assignment in `conversation.js` and the note never replaces the picture;
+ * drop the `!b.key` branch and a frame with `missing` draws no note either. Both were measured by doing it.
+ */
+Deno.test("web images: a picture whose snapshot 404s is replaced by a sentence", async () => {
+  const { log, deliver } = runPage({ here: "ws" });
+  deliver({
+    type: "state",
+    items: [{
+      kind: "machine",
+      count: 1,
+      blocks: [{ kind: "image", key: "ab12.png" }],
+    }],
+    busy: false,
+  });
+  await settled();
+  const [img] = byTag(log.children[0], "img");
+  assert(img, "the page asks for the picture first — the key exists, so it tries");
+  assertEquals(img.src, "/a/ws/shown/ab12.png");
+
+  // THE 404, as the browser reports it: the bytes are gone under a page that was told they exist.
+  img.onerror?.();
+  const said = textOf(log.children[0]);
+  assertStringIncludes(said, "a picture here is not shown");
+  assertStringIncludes(said, "no longer on this machine", "and WHY, rather than a broken glyph");
+  assertEquals(
+    byTag(log.children[0], "img").length,
+    0,
+    "the broken img is replaced, not left failing",
+  );
+});
+
+/**
+ * AND THE OTHER HALF: a block the machine could not snapshot at all. It never gets a key, so no request is
+ * made — the sentence is drawn from the frame alone, which is the cheap half of the same behaviour.
+ */
+Deno.test("web images: a block with no key says why, and asks for nothing", async () => {
+  const { log, deliver } = runPage({ here: "ws" });
+  deliver({
+    type: "state",
+    items: [{
+      kind: "machine",
+      count: 1,
+      blocks: [{ kind: "image", missing: "the machine could not write the snapshot" }],
+    }],
+    busy: false,
+  });
+  await settled();
+  assertEquals(
+    byTag(log.children[0], "img").length,
+    0,
+    "no request is made for a picture with no key",
+  );
+  assertStringIncludes(textOf(log.children[0]), "the machine could not write the snapshot");
+});
+
+/**
  * AN IMAGE-ONLY TURN STILL HAS ITS MARKER. "» " is a ".you .inner > :first-child::before" rule and an <img> draws
  * no ::before, so a pasted picture sent with no words had no marker at all. The page puts an empty .para in
  * front of an opening image for the rule to land on; the agent lane has no marker, so it gets none.
  */
 Deno.test("web images: an item that opens with an image keeps its turn marker", () => {
-  const img = { kind: "image", dataUrl: "data:image/png;base64,AAAA" };
+  const img = { kind: "image", key: "ab12.png" };
   const first = (kind: string) => {
     const { log, deliver } = runPage();
     deliver({ type: "state", items: [{ kind, count: 1, blocks: [img] }], busy: false });

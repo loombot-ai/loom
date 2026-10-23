@@ -291,11 +291,13 @@ Deno.test("notices: a notice is drawn where it ARRIVED, by TIME, and the `[loom]
     { role: "user", from: "human", content: "two", at: 2500 },
     { role: "assistant", from: "agent", content: "second answer", at: 2600 },
   ];
-  const items = projectRich(messages, [
-    { at: 1000, text: "[loom] provider error: 429 slow down" },
-    { at: 2000, text: "[loom] interrupted by you before that turn finished." },
-    { at: 3000, text: "[loom] compaction failed" },
-  ]);
+  const items = projectRich(messages, {
+    notices: [
+      { at: 1000, text: "[loom] provider error: 429 slow down" },
+      { at: 2000, text: "[loom] interrupted by you before that turn finished." },
+      { at: 3000, text: "[loom] compaction failed" },
+    ],
+  });
   assertEquals(items.map((i) => i.kind), [
     "machine",
     "you",
@@ -324,7 +326,7 @@ Deno.test("notices: a notice is drawn where it ARRIVED, by TIME, and the `[loom]
   // A NOTICE OLDER THAN EVERY STAMPED MESSAGE — the compaction case: it happened inside what the summary
   // now stands for. It sits after the summary and above everything newer; by index it was drawn LAST, as
   // the newest thing on the page (2026-09-28).
-  const old = projectRich(messages, [{ at: 500, text: "[loom] interrupted by you" }]);
+  const old = projectRich(messages, { notices: [{ at: 500, text: "[loom] interrupted by you" }] });
   assertEquals(old.map((i) => i.kind), ["machine", "notice", "you", "agent", "you", "agent"]);
 });
 
@@ -347,10 +349,12 @@ Deno.test("notices: a compaction buries the notices of the turns it summarized a
     { role: "user", from: "human", content: "one", at: 900 },
     { role: "assistant", from: "agent", content: "first answer", at: 1000 },
   ];
-  const items = projectRich(messages, [
-    { at: 500, text: "[loom] provider error: 400 Only text and image_url are supported." },
-    { at: 1000, text: "[loom] interrupted by you before that turn finished." },
-  ]);
+  const items = projectRich(messages, {
+    notices: [
+      { at: 500, text: "[loom] provider error: 400 Only text and image_url are supported." },
+      { at: 1000, text: "[loom] interrupted by you before that turn finished." },
+    ],
+  });
   assertEquals(items.map((i) => i.kind), ["machine", "you", "agent", "notice"]);
   assertEquals(harnessNotices(items).length, 1, JSON.stringify(items));
   assertStringIncludes(textOf(harnessNotices(items)[0]), "interrupted by you");
@@ -376,10 +380,12 @@ Deno.test("notices: a compaction with no date of its own buries nothing, on purp
     },
     { role: "user", from: "human", content: "one", at: 900 },
   ];
-  const items = projectRich(messages, [{
-    at: 500,
-    text: "[loom] provider error: Connection error.",
-  }]);
+  const items = projectRich(messages, {
+    notices: [{
+      at: 500,
+      text: "[loom] provider error: Connection error.",
+    }],
+  });
   assertEquals(harnessNotices(items).length, 1, "an undated compaction hides nothing");
   // MUTANT: derive the floor from the next stamped message instead of leaving it alone - this test reds,
   // and the notice it hides would be the one explaining why the agent is not answering.

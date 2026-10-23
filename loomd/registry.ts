@@ -37,10 +37,11 @@ import {
   writeName,
 } from "../loom/sessions.ts";
 import { pruneLine, pruneRuns } from "../loom/prune_runs.ts";
+import { shownDir, writeSnapshot } from "../loom/shown.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
 import { lastRequest, requestCount, UnconvertedConversationError } from "../loom/provenance.ts";
 import type { WorkerStatus } from "../loom/worker/types.ts";
-import { projectRich, type WebItem, welcomeItem } from "./web_items.ts";
+import { type ImageSnapshots, projectRich, type WebItem, welcomeItem } from "./web_items.ts";
 import {
   appendNotices,
   clearNotices,
@@ -579,6 +580,16 @@ export class Registry {
     { file: string; key: string; items: WebItem[] }
   >();
 
+  /**
+   * conversation FILE -> WHERE A PICTURE IN THAT CONVERSATION GOES.
+   *
+   * One sink per file, held for the life of the process, and the IDENTITY matters rather than the
+   * behaviour: `web_items.ts` memoises a picture's key against the sink it was resolved with, so a fresh
+   * closure per frame would decode and hash every picture four times a second and buy nothing. A file's
+   * `shown/` folder is a function of the file, so one entry cannot come to mean another conversation's.
+   */
+  private readonly pictureSinks = new Map<string, ImageSnapshots>();
+
   /** `notices` memo, on the file's own identity exactly as `diskProjection` is. See `notices`. */
   private readonly noticeCache = new Map<
     string,
@@ -972,6 +983,30 @@ export class Registry {
 
   conversationFile(sess: { id: string; path: string }): string {
     return join(sess.path, SESSIONS_DIR, sess.id, CONVO_DIR_MARKER);
+  }
+
+  /**
+   * WHERE THIS CONVERSATION'S PICTURES GO, as `projectRich` asks for them — the same `shown/` folder a
+   * reply's `![alt](path)` snapshot lands in (`loom/shown.ts`), so a page fetches a picture from ONE
+   * address whichever way the picture reached the transcript.
+   *
+   * The bytes come from the BLOCK rather than from its `path`: by the time a resumed conversation is
+   * drawn, the file an `attach()` block names can be gone (TMPDIR is swept at the end of a run), while the
+   * base64 in the block is the copy loom kept. Content-addressed, so projecting the same transcript twice
+   * writes one file and names it the same both times.
+   */
+  private pictures(sess: { id: string; path: string }): ImageSnapshots {
+    const file = this.conversationFile(sess);
+    let sink = this.pictureSinks.get(file);
+    if (!sink) {
+      const dir = shownDir(file);
+      sink = (bytes: Uint8Array) => {
+        const r = writeSnapshot(dir, bytes);
+        return "name" in r ? { key: r.name } : { missing: r.reason };
+      };
+      this.pictureSinks.set(file, sink);
+    }
+    return sink;
   }
 
   /**
@@ -1494,7 +1529,10 @@ export class Registry {
     if (!sess) return [];
     const s = sess.agent;
     if (!s) return this.diskItems(id);
-    const items = projectRich(s.rollout.root?.transcript ?? [], this.notices(id));
+    const items = projectRich(s.rollout.root?.transcript ?? [], {
+      notices: this.notices(id),
+      pictures: this.pictures(sess),
+    });
     if (items.length) return items;
     return [welcomeItem({
       provider:
@@ -1519,9 +1557,13 @@ export class Registry {
    * Empty for a closed session: nothing is queued where nothing is running.
    */
   queued(id: string): WebItem[] {
-    const root = this.sessions.get(id)?.agent?.rollout.root;
-    if (!root || root.terminal) return [];
-    return projectRich(root.queuedInputs);
+    const sess = this.sessions.get(id);
+    const root = sess?.agent?.rollout.root;
+    if (!sess || !root || root.terminal) return [];
+    // NO NOTICES HERE, on purpose: a queued message is drawn under the log rather than among it, and the
+    // notices in this frame are already drawn by `items`. A picture it carries still needs somewhere to go,
+    // which is the same folder the item it becomes will use.
+    return projectRich(root.queuedInputs, { pictures: this.pictures(sess) });
   }
 
   /** The root's queued human words and how long its transcript was, taken at one instant. */
@@ -1592,7 +1634,10 @@ export class Registry {
     if (hit && hit.file === file && hit.key === key) return hit.items;
     let items: WebItem[];
     try {
-      items = projectRich(loadSession(file), this.notices(id));
+      items = projectRich(loadSession(file), {
+        notices: this.notices(id),
+        pictures: this.pictures(sess),
+      });
     } catch (e) {
       // A file from before authorship was a field is REFUSED, and the page says so — naming the file and
       // what the file is — rather than drawing a blank history or guessing who wrote what.

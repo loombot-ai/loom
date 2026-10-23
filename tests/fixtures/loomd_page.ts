@@ -177,6 +177,14 @@ export class El {
   /** Assigned by the page for the tab strip and the fold button, and CALLED by the tests: a click is only
    * testable by driving the page's own handler. */
   onclick?: (e: ClickEv) => void;
+  /**
+   * The picture's load failure, assigned by the page on a transcript image and CALLED by the tests.
+   *
+   * A browser fires this for a 404, and a 404 is now a real state: a picture is fetched by reference, so the
+   * bytes can be gone under a page (card t20261023-035736-5d77). Without this property the page's
+   * `img.onerror = ...` is not observable here and the sentence it draws could not be tested at all.
+   */
+  onerror?: () => void;
   /** The frame's load, which is when its document EXISTS from: the hook the page attaches the app-panel
    * dismiss on, because every navigation replaces that document. */
   onload?: () => void;

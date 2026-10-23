@@ -8,16 +8,61 @@
 //
 // `web.ts` re-exports every name here for the tests; the registry imports THIS module, because `web.ts` also
 // re-exports the page scripts and the daemon has no use for their source (`page_assets.ts`).
+import { decodeBase64 } from "@std/encoding/base64";
 import { projectWithSources } from "../loom/cli/transcript.ts";
 import type { NoticeRecord } from "./notices.ts";
 import { aboutWorker } from "../loom/provenance.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
 import type { ContentBlock } from "../loom/worker/types.ts";
 
-/** A block as the browser needs it: text as text, an image as a data URL it can put in `src`. */
+/**
+ * A block as the browser needs it: text as text, and a picture BY REFERENCE.
+ *
+ * **A PICTURE'S BYTES NEVER CROSS THIS FRAME** (2026-10-23, card t20261023-035736-5d77). A block used to
+ * carry a `dataUrl` of the whole picture, base64 inlined — and every `state` frame
+ * carries EVERY item, so one 3.75 MB screenshot (the provider's own cap, so a legal one) became 5,000,004
+ * characters re-sent on every frame of every turn: measured, 65 MB for ONE frame of a 500-item session and
+ * 261 MB for the four frames one turn sends (see the report on that card). Base64 of an already-compressed
+ * image does not compress, so no amount of `permessage-deflate` could have saved a byte of it.
+ *
+ * What a block carries instead is the snapshot's own NAME — a content hash — and the page fetches
+ * `/a/<id>/shown/<key>` (`loom/shown.ts`, `routes.ts`): content-addressed, served
+ * `private, max-age=31536000, immutable`, so a browser asks for those bytes ONCE and never again. That is
+ * the same address, and the same cache entry, a reply's `![alt](path)` picture already uses
+ * (`client/markdown.js`), so one mechanism serves both and a picture shown twice is fetched once.
+ *
+ * `missing` is the OTHER half, and it is not decoration: a snapshot can go away under a page — a session
+ * folder deleted and replaced, a run directory swept — where an inlined picture could not, because it WAS
+ * the frame. A block that cannot name a picture says why, and the page prints that sentence instead of
+ * drawing a broken image with no explanation.
+ */
 export type WebBlock =
   | { kind: "text"; text: string }
-  | { kind: "image"; dataUrl: string };
+  | { kind: "image"; key: string }
+  | { kind: "image"; missing: string };
+
+/**
+ * WHERE A PICTURE'S BYTES GO, and the key they are served under.
+ *
+ * The daemon's answer writes them beside the conversation (`loom/shown.ts` `writeSnapshot`, into the same
+ * `shown/` a reply's snapshot goes to) and answers the content hash; a caller that has no such place
+ * answers `missing` instead. **There is no third answer that inlines the bytes** — that is the whole point
+ * of the type, and the reason it is a required argument in spirit: `projectRich` without one draws no
+ * picture rather than a 5 MB frame.
+ */
+export type ImageSnapshots = (bytes: Uint8Array) => { key: string } | { missing: string };
+
+/**
+ * The options `projectRich` is asked with.
+ *
+ * `pictures` is OPTIONAL only so that a caller which has no transcript pictures to draw (a unit test, a
+ * path with no session behind it) need not invent one. Omitting it does NOT fall back to inlining: every
+ * image block then says `missing`, which is visible on the page and costs nothing on the wire.
+ */
+export interface Projection {
+  notices?: readonly NoticeRecord[];
+  pictures?: ImageSnapshots;
+}
 
 /** One thing on screen, with content blocks intact. `project`'s `Item` flattened to a string. */
 export interface WebItem {
@@ -96,8 +141,9 @@ function stripImagePlaceholders(text: string): string {
 
 export function projectRich(
   messages: ChatMessage[],
-  notices: readonly NoticeRecord[] = [],
+  opts: Projection = {},
 ): WebItem[] {
+  const notices = opts.notices ?? [];
   // Each item WITH the messages it was built from, from `project`'s own walk. This file used to
   // re-derive them — a `speaking` list and a `machinery` list mirroring `project`'s rules, walked with
   // two cursors — and the mirror drifted three times (an assistant message with only tool calls, an
@@ -115,7 +161,7 @@ export function projectRich(
       const run = sources[k];
       const imgs: WebBlock[] = [];
       for (const m of run) {
-        for (const b of blocksOf(m.content)) if (b.kind === "image") imgs.push(b);
+        for (const b of blocksOf(m.content, opts.pictures)) if (b.kind === "image") imgs.push(b);
       }
       // The tail is written for the TERMINAL, where `[attachment 1](image)` is the only way to say an image was
       // there. Here the image itself is rendered right below it, so the placeholder is the same thing said
@@ -176,7 +222,7 @@ export function projectRich(
       : undefined;
     return {
       kind: it.kind,
-      blocks: m ? blocksOf(m.content) : [{ kind: "text" as const, text: it.text }],
+      blocks: m ? blocksOf(m.content, opts.pictures) : [{ kind: "text" as const, text: it.text }],
       ...(pics ? { shown: pics } : {}),
     };
   });
@@ -261,24 +307,17 @@ function withNotices(
   return out;
 }
 
-function blocksOf(content: unknown): WebBlock[] {
+function blocksOf(content: unknown, pictures?: ImageSnapshots): WebBlock[] {
   if (typeof content === "string") return [{ kind: "text", text: content }];
   if (!Array.isArray(content)) return [];
   const out: WebBlock[] = [];
   for (const b of content as ContentBlock[]) {
     if (b?.type === "text") out.push({ kind: "text", text: String(b.text ?? "") });
     else if (b?.type === "image") {
-      // The block already carries base64 and a media type — this is the whole reason no new tool is
-      // needed. A data URL is what an `<img src>` takes, so the browser needs nothing else.
       // Fields verified against `repl.ts:459`, which is the only place an image block is built:
       // `{type, media_type, data, path}`, `data` already base64. Not guessed — a wrong field name here
       // would render a broken image with no error, which is the failure this step exists to catch.
-      if (b.data) {
-        out.push({
-          kind: "image",
-          dataUrl: `data:${b.media_type ?? "image/png"};base64,${b.data}`,
-        });
-      }
+      if (b.data) out.push(pictureBlock(b, pictures));
     } else if (b?.type === "document") {
       // A PASTED PDF (or an attached document) is not drawn — a browser has no thumbnail of one to give —
       // but it is NAMED, as the same placeholder the terminal draws (`textOf`), so a sent message never
@@ -287,6 +326,50 @@ function blocksOf(content: unknown): WebBlock[] {
     }
   }
   return out;
+}
+
+/**
+ * ONE image block as the browser needs it: a snapshot KEY, or the reason there is none.
+ *
+ * THE RESOLUTION IS MEMOISED ON THE BLOCK ITSELF, and that is a cost argument rather than a flourish:
+ * `registry.items()` is called for every watching socket on every 250 ms tick (`routes.ts` `push`), so
+ * without this a session with a dozen screenshots would decode and hash tens of megabytes of base64 four
+ * times a second to arrive at the same dozen names. The cache is a `WeakMap` keyed by the block object,
+ * so it dies with the message: a transcript that is dropped or re-read (`loadSession`, a resume) starts
+ * from nothing and cannot hand back a stale name. THE SINK IS PART OF THE ENTRY because two sessions — or
+ * two tests — can project the same message objects into different folders and must not share an answer.
+ */
+const pictureCache = new WeakMap<object, { by: ImageSnapshots | undefined; block: WebBlock }>();
+
+function pictureBlock(
+  b: Extract<ContentBlock, { type: "image" }>,
+  pictures: ImageSnapshots | undefined,
+): WebBlock {
+  const hit = pictureCache.get(b);
+  if (hit && hit.by === pictures) return hit.block;
+  const block = resolvePicture(b, pictures);
+  pictureCache.set(b, { by: pictures, block });
+  return block;
+}
+
+function resolvePicture(
+  b: Extract<ContentBlock, { type: "image" }>,
+  pictures: ImageSnapshots | undefined,
+): WebBlock {
+  // A PICTURE WITH NOBODY TO STORE IT IS DRAWN AS MISSING, never inlined. The one thing this module must
+  // not be able to do again is put a picture's bytes back in a frame, and a fallback here would bring the
+  // whole fault back for whatever caller forgot the sink — silently, and only on the wire.
+  if (!pictures) return { kind: "image", missing: "no picture store was given to the projection" };
+  let bytes: Uint8Array;
+  try {
+    bytes = decodeBase64(String(b.data));
+  } catch {
+    // `data` is `encodeBase64`'s output (`loom/blocks.ts:143`), so this is a block written by something
+    // else — a hand-edited file, a provider that returned a broken part. Said, not drawn.
+    return { kind: "image", missing: "the picture's bytes are not base64" };
+  }
+  const got = pictures(bytes);
+  return "key" in got ? { kind: "image", key: got.key } : { kind: "image", missing: got.missing };
 }
 
 /**

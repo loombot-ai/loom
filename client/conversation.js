@@ -40,7 +40,7 @@ import {
   syncBarSpace,
 } from "./panel.js";
 import * as platform from "./platform.js";
-import { NL, textNodes } from "./markdown.js";
+import { BLANK_PIXEL, NL, shownUrl, textNodes } from "./markdown.js";
 // WHAT THE DRAFT KEEPS OF A PICTURE, and the four decisions a test can hold without a browser
 // (client/draft.js states the whole of it).
 import { chipRecord, delBlob, getBlob, loadable, looksOf, putBlob, takenChips } from "./draft.js";
@@ -725,6 +725,25 @@ status.textContent = "connecting…";
 // atBottom, and the scroll listener that keeps it current, are in PANEL_JS beside the bar whose height they
 // are about: the picker box grows into the same room, so the question is not the conversation own.
 
+/**
+ * A PICTURE THAT IS NOT THERE, said in words.
+ *
+ * Two ways a page learns it: the frame's block carried no key (the machine could not snapshot the bytes,
+ * and said why), or the key's URL answered 404 — a session folder replaced, a run directory swept, and
+ * the snapshot with it. Before a picture's bytes were carried BY REFERENCE it could not be missing, so
+ * this sentence had no reason to exist; now it is the difference between a reader who knows why the
+ * picture is gone and one who sees a broken-image icon and guesses.
+ *
+ * A `.para`, because that is the block every other literal lane draws and it already has the margins.
+ * No new class: the stylesheet is not this card's to change.
+ */
+function goneNote(why) {
+  var note = document.createElement("div");
+  note.className = "para";
+  note.appendChild(document.createTextNode("(a picture here is not shown: " + why + ")"));
+  return note;
+}
+
 // ONE item, built from its payload and nothing else. Lifted out of the message handler unchanged so
 // that the only new thing below is WHEN it is called.
 function renderItem(it) {
@@ -773,8 +792,36 @@ function renderItem(it) {
     // and the markdown one read b.text, so this is the single place it has to happen.
     if (typeof b.text === "string") b.text = stripControls(b.text);
     if (b.kind === "image") {
+      // A PICTURE IS FETCHED, NEVER CARRIED (2026-10-23, card t20261023-035736-5d77). A block holds the
+      // snapshot's content-hash NAME and the bytes come from `/shown/<key>` — the address a reply's
+      // picture already uses, served `max-age=31536000, immutable` — so a picture is fetched ONCE and
+      // then comes out of the browser's cache, and no frame after the first carries it again. It used to
+      // be a data URL in the block itself, which every frame of every turn re-sent.
+      //
+      // A BLOCK THAT CANNOT NAME ONE IS SAID, NOT DRAWN: the machine can be missing the bytes (a swept
+      // run, a replaced session folder) in a way an inlined picture never could.
+      if (!b.key) {
+        inner.appendChild(goneNote(b.missing || "the machine did not say where it is"));
+        continue;
+      }
       const img = document.createElement("img");
-      img.src = b.dataUrl;
+      // THE BLANK GOES IN FIRST, so no browser request is made for the unmapped path — the same rule
+      // markdown.js follows, and the reason it matters: through the relay the address is resolved before
+      // it exists, and a browser that asked early would ask the edge for a picture it does not have.
+      img.src = BLANK_PIXEL;
+      shownUrl(b.key).then(function (u) {
+        img.src = u;
+      });
+      // AND IF THE BYTES ARE GONE ANYWAY, SAY IT. `readSnapshot` answers 404 for a key it cannot read, and
+      // that 404 is the one thing this change makes possible: the bytes used to BE the frame. A broken
+      // image icon with no explanation is what this replaces.
+      img.onerror = function () {
+        try {
+          inner.replaceChild(goneNote("it is no longer on this machine"), img);
+        } catch (_) {
+          // A re-render already replaced this node; the item's own note is the current one.
+        }
+      };
       // A TOOL-RESULT image FOLDS to a thumbnail and expands on click (Xiaohu, 2026-09-25): it is what the
       // agent saw, kept for the audit trail, but a debugging turn with ten screenshots must not drown the
       // one picture meant for the human -- which is drawn full size from the reply. Size says who it is for.
