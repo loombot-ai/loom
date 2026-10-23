@@ -152,6 +152,18 @@ export function assetUrl(path) {
 }
 
 /**
+ * WHERE THIS PAGE'S OWN APP IS, for a move that leaves a settings ADDRESS (the sheet's `close` there is a
+ * navigation, because the address is a place: `client/panel.js` `settingsViewClose`).
+ *
+ * ON THIS HOME IT IS THE ROOT, and the argument is ignored because there is nothing to compose: loomd serves
+ * `/` and the page was reached at `/settings`, so the way back is one character. THE EDGE'S ANSWER IS ITS
+ * ONE DOCUMENT UNDER THE DEVICE (`platform.relay.js`), and it takes the mount this page was served under.
+ */
+export function appAddress(_mount) {
+  return "/";
+}
+
+/**
  * WHERE A SESSION IS ADDRESSED ON THIS HOME: the machine own page. A row links here, and a browser sent
  * here gets the page loomd serves for that session - which is why this home needs no click handling at
  * all (the RELAY CLIENT answers /s/<id> and takes the click itself; platform.relay.js).

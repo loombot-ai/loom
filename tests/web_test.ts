@@ -5,8 +5,8 @@
 // projection contract, and the one behavioural difference from the terminal.
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { PAGE, projectRich, welcomeItem } from "../loomd/web.ts";
-import { settingsPage } from "../loomd/settings_page.ts";
 import { SHELL_CSS } from "../shared/web_shell_css.ts";
+import { MACHINE_SETTINGS_VIEW } from "../shared/settings_view.ts";
 import { PANEL_CSS } from "../shared/web_panel_css.ts";
 import { THEME_CSS, THEME_VARS } from "../shared/theme.ts";
 import { PAGE_SCRIPT, SESSION_JS, SESSION_SRC, withoutImports } from "./page_script.ts";
@@ -1661,7 +1661,7 @@ Deno.test("web css: the type scale is three named sizes, and the status row abov
  */
 Deno.test("web css: every space in the page sheets is a step of the scale, or says why it is not", () => {
   // THE SCALE ITSELF: five steps, in the sheet EVERY page interpolates, which is what makes it one rhythm -
-  // settings_page.ts and web_page_html.ts both carry this string rather than a sheet of their own.
+  // shared/settings_view.ts and web_page_html.ts both carry this string rather than a sheet of their own.
   for (const v of ["--sp-1:4px", "--sp-2:8px", "--sp-3:12px", "--sp-4:16px", "--sp-5:24px"]) {
     assertStringIncludes(SHELL_CSS, v);
   }
@@ -1842,7 +1842,10 @@ Deno.test("a tool result cannot carry control sequences into the page", () => {
   );
 });
 
-const SETTINGS_HTML = settingsPage();
+// THE SHEET'S MARKUP, WHICH USED TO BE THE SETTINGS PAGE'S (2026-10-23): the ids below are the same ids, and
+// they now live in the one document (`shared/settings_view.ts` `MACHINE_SETTINGS_VIEW`) rather than in a page
+// of their own. Kept as a separate constant so a test can name the sheet without the document around it.
+const SETTINGS_HTML = MACHINE_SETTINGS_VIEW;
 
 /** The opening tag that carries one id, as the markup writes it: tolerant of attribute ORDER, so a test can
  *  ask what an element IS without pinning the order somebody happened to write it in. */

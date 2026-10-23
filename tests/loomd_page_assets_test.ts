@@ -10,17 +10,19 @@ import {
 } from "../tools/page_build.ts";
 import { ASSET_PREFIX, assetResponse, type PageAssets, servedPage } from "../loomd/page_assets.ts";
 import { PAGE } from "../shared/web_page_html.ts";
+import { MACHINE_SETTINGS_VIEW, VIEW_STATE_SLOT } from "../shared/settings_view.ts";
 import { KATEX_JS, KATEX_PATH } from "../loomd/web_katex_js.ts";
-import { settingsPage } from "../loomd/settings_page.ts";
 import { Registry } from "../loomd/registry.ts";
 import { serveRegistry } from "../loomd/serve.ts";
 import { AUTH, sessionCookie } from "./authed.ts";
 import { servedScript } from "./page_script.ts";
 
 const committed = JSON.parse(await Deno.readTextFile(ARTIFACT_PATH)) as PageAssets;
-// ONE SKETCH FOR `/` AND `/a/<id>` (2026-10-22): the picker is the session document with no session in it,
-// so the two rows here are the two DOCUMENTS, not the three pages they serve.
-const PAGES = [["session", PAGE], ["settings", settingsPage()]] as const;
+// ONE DOCUMENT, ONE SKETCH (2026-10-23, card t20261022-t20261023-024629-d583): `/`, `/a/<id>` and the three
+// settings addresses are this one page, so there is nothing here to loop over and `PAGES` is gone. The tests
+// below that walked the loop now walk the document, and the ones about the SHEET are in
+// `tests/settings_sheet_test.ts`.
+const DOC = "session";
 
 Deno.test("page assets: the committed artifact is the bytes the sources make, or this test fails", async () => {
   const rebuilt = renderJson(await renderAssets());
@@ -50,15 +52,18 @@ Deno.test("page assets: every file's URL carries the hash of its own bytes", asy
     assert(!/<\/script|<\/style|<!--/i.test(a.text), "a file could end or reopen its element");
   }
   const res = assetResponse(
-    ASSET_PREFIX + "settings." + committed.scripts.settings.release.hash + ".js",
+    ASSET_PREFIX + "session." + committed.scripts.session.release.hash + ".js",
   );
   assertEquals(res?.status, 200);
   assertEquals(res?.headers.get("cache-control"), "public, max-age=31536000, immutable");
   assertStringIncludes(res?.headers.get("content-type") ?? "", "text/javascript");
   await res?.body?.cancel();
+  assertEquals(assetResponse(ASSET_PREFIX + "session.0000000000000000.js"), null);
+  // A FILE THIS BUILD NO LONGER MAKES: the settings page's own bundle, whose name a browser may still have in
+  // a tab from before 2026-10-23. It must be a 404 rather than "the current file".
   assertEquals(assetResponse(ASSET_PREFIX + "settings.0000000000000000.js"), null);
   assertEquals(
-    assetResponse(ASSET_PREFIX + "shell." + committed.scripts.settings.dev.hash + ".css"),
+    assetResponse(ASSET_PREFIX + "shell." + committed.scripts.session.dev.hash + ".css"),
     null,
   );
 });
@@ -109,30 +114,36 @@ Deno.test("page assets: the build keeps what the page calls by name, drops the b
 });
 
 Deno.test("page assets: a direct request links the files and the document stays small and uncached-as-immutable", () => {
-  for (const [kind] of PAGES) {
-    const html = servedPage({ kind, rows: [], provider: null, closeable: false });
-    const file = committed.scripts[kind].release;
+  {
+    const html = servedPage({ rows: [], provider: null, closeable: false });
+    const file = committed.scripts.session.release;
     assertStringIncludes(html, 'href="' + ASSET_PREFIX + "shell." + committed.css.hash + '.css"');
-    assertStringIncludes(html, 'src="' + ASSET_PREFIX + kind + "." + file.hash + '.js"');
+    assertStringIncludes(html, 'src="' + ASSET_PREFIX + "session." + file.hash + '.js"');
     // AND THE LIBRARY, ON THE ONE PAGE THAT NEEDS IT -- BEFORE its own script. The order is the whole
     // reason this is a tag and not an import: the page's script is a module and runs after the document is
     // parsed, and this is the file that defines the name `katex` it reads.
     const lib = '<script src="' + ASSET_PREFIX + "katex." + committed.libs.katex.asset.hash +
       '.js"></script>';
-    assertEquals(html.includes(lib), kind === "session", kind + " loads the library: " + html);
-    if (kind === "session") {
-      assert(
-        html.indexOf(lib) < html.indexOf('src="' + ASSET_PREFIX + kind),
-        "the library must be named BEFORE the page's script, not after it",
-      );
-    }
-    assert(html.length < 20_000, kind + " document is " + html.length + " bytes");
+    assertEquals(html.includes(lib), true, "the document loads the library: " + html);
+    assert(
+      html.indexOf(lib) < html.indexOf('src="' + ASSET_PREFIX + "session"),
+      "the library must be named BEFORE the page's script, not after it",
+    );
+    // **THE DOCUMENT GREW BY THE SHEET** (card t20261022-t20261023-024629-d583): the settings markup is in it
+    // whether the sheet is open or shut, because that is what "the sheet wins everywhere" costs - and the number
+    // is here so the cost is a number rather than a feeling. Measured at the change, on the same machine before
+    // and after: 5,967 bytes for `/` with no model configured (the old build, and the empty state was NOT
+    // visible in it) and 10,359 after (the sheet open in the bytes, the empty state readable with no script).
+    // The sheet's share is the 4,413 bytes `tests/settings_sheet_test.ts` counts for the markup.
+    // The SAME bytes are served at `/`, `/a/<id>` and the three settings addresses.
+    assert(html.length < 20_000, "the document is " + html.length + " bytes");
     assert(!html.includes("<style"), "no inline sheet");
     assert(!html.includes("<!--"), "no comments");
     assertStringIncludes(html, "var PANEL_BOOT = []");
     assertStringIncludes(html, "loomScriptFailed", "a script that did not load says so");
-    // The script element keeps the type its source had: the session page is a module, the others are not.
-    assertEquals(/<script type="module" src=/.test(html), kind === "session");
+    // THE SCRIPT ELEMENT IS A MODULE, which is what makes the page's code run after the document is parsed -
+    // and the sheet's markup is in the document before that.
+    assertEquals(/<script type="module" src=/.test(html), true);
   }
 });
 
@@ -146,7 +157,9 @@ Deno.test("page assets: every document ends with exactly ONE </body></html>, and
   // is written against what the daemon SERVES rather than against the sources, so it holds for a tail
   // that moves into `servedPage` as much as for one that came back into a page's body.
   const countOf = (s: string, needle: string) => s.split(needle).length - 1;
-  for (const [kind, authored] of PAGES) {
+  {
+    const kind = DOC;
+    const authored = PAGE;
     // THE BUILDER'S OWN DOCUMENT, which is the half `servedPage` cannot speak for: `servedPage` reads
     // `ASSETS`, the COMMITTED artifact, so a builder that started doubling the tail again would leave the
     // served-document assertions above GREEN -- measured, not guessed: with the tail doubled inside
@@ -166,7 +179,7 @@ Deno.test("page assets: every document ends with exactly ONE </body></html>, and
     );
     assertEquals(countOf(markup, "</body>"), 1, kind + ": the authored document closes twice");
     assertEquals(countOf(markup, "</html>"), 1, kind + ": the authored document closes twice");
-    const served = servedPage({ kind, rows: [], provider: null, closeable: false });
+    const served = servedPage({ rows: [], provider: null, closeable: false });
     assertEquals(countOf(served, "</body>"), 1, kind + ": </body> is written more than once");
     assertEquals(countOf(served, "</html>"), 1, kind + ": </html> is written more than once");
     assert(
@@ -177,7 +190,7 @@ Deno.test("page assets: every document ends with exactly ONE </body></html>, and
     // this is where a tail that is not even the right SHAPE (not just a doubled one) fails, and where the
     // artifact the deploy uploads is checked rather than only the document built from it.
     assertEquals(
-      committed.pages[kind].tail,
+      committed.pages.session.tail,
       "</body></html>",
       kind + ": the artifact tail is wrong",
     );
@@ -186,9 +199,8 @@ Deno.test("page assets: every document ends with exactly ONE </body></html>, and
 Deno.test("page assets: the rows are written in escaped", () => {
   const rows = [{ title: "a</script><!--\u2028x" }];
   const html = servedPage({
-    kind: "session",
     rows,
-    provider: { a: "</script>" },
+    provider: { a: "</script>", empty: "</script>" },
     closeable: true,
   });
   const line = html.split("\n").find((l) => l.startsWith("var PANEL_BOOT = "))!;
@@ -243,16 +255,12 @@ Deno.test("page assets: served over HTTP - the files are immutable, the document
       const html = await doc.text();
       const files = [...html.matchAll(/(?:href|src)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
       // A SHEET, A SCRIPT, AND THE LIBRARY AHEAD OF IT (`BEFORE` in loomd/page_assets.ts) -- and since
-      // 2026-10-22 that is true of ALL THREE ADDRESSES, because `/` is the session document with no session
-      // in it. It used to be two files on `/` and three on a conversation. Every one of them is a hashed,
+      // 2026-10-23 that is true of EVERY ADDRESS, `/settings` included: it used to be the settings page's own
+      // document, which loaded no library and named a different script. Every one of them is a hashed,
       // immutable file, and the files are the same whether the request came through the relay or straight to
       // this daemon. A page that stops loading the library (or starts) changes this number, which is what it
       // is for.
-      assertEquals(
-        files.length,
-        path === "/settings" ? 2 : 3,
-        path + " names a sheet, its scripts and the library",
-      );
+      assertEquals(files.length, 3, path + " names a sheet, its script and the library");
       for (const f of files) {
         const res = await get(f);
         assertEquals(res.status, 200, f);
@@ -285,23 +293,43 @@ function files0(a: PageAssets): string {
 
 Deno.test("page assets: the daemon's markup has every element the authored page has, and no unfilled slot", () => {
   const ids = (html: string) => [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]).sort();
-  for (const [kind, doc] of PAGES) {
+  {
     const served = servedPage({
-      kind,
       rows: [],
       provider: null,
       closeable: false,
     });
-    const authored = splitDocument(doc);
+    const authored = splitDocument(PAGE);
     // THE ACCOUNT BLOCK IS THE ONE THING THE SKETCH CANNOT KNOW: it states whether THIS MACHINE is
     // signed in, which is a fact of the request (shared/account_line.ts). So the ids are compared with the
     // account line held out, and then asserted to be PRESENT in what the daemon serves -- which is the
     // property this test is actually about: the daemon adds the request's own markup and LOSES nothing the
     // authored page had. (Before 2026-10-14 the line lived on the home page and the equality held only
     // because both sides happened to render the signed-out shape.)
-    const rest = (html: string) => ids(html).filter((id) => id !== "acctline");
+    //
+    // AND THE SHEET IS THE SECOND THING IT ADDS (2026-10-23): its markup is inserted by the BUILD
+    // (`tools/page_build.ts`, `MACHINE_SETTINGS_VIEW`), so it is in the artifact's `between` and not in
+    // `PAGE`. The equality therefore holds once the sheet's own ids are held out as well - and those are
+    // asserted to be there, so "held out" cannot become "lost" quietly.
+    const sheetIds = new Set(ids(withoutComments(MACHINE_SETTINGS_VIEW)));
+    assert(sheetIds.has("settingsview") && sheetIds.has("devlist") && sheetIds.has("provempty"));
+    const rest = (html: string) => ids(html).filter((id) => id !== "acctline" && !sheetIds.has(id));
     assertEquals(rest(served), rest(authored.head + authored.between + authored.tail));
     assert(served.includes('id="acctline"'), "the account line is in what the daemon serves");
     assert(!served.includes("\u0000"), "the slot is filled");
+    // **AND THE SLOT THE SHEET'S OPEN STATE GOES IN IS FILLED**, in both directions: shut with a model
+    // configured, open without one. A document that shipped the raw slot would be a card with a class of
+    // "viewscrim{{settings-view-state}}", which is neither.
+    assert(!served.includes(VIEW_STATE_SLOT), "the sheet's state slot is filled");
+    assertStringIncludes(
+      servedPage({ rows: [], provider: { empty: "no model" }, closeable: false }),
+      '<div id="settingsview" class="viewscrim">',
+      "no model configured: the sheet is OPEN in the bytes, which is the first picture",
+    );
+    assertStringIncludes(
+      served,
+      '<div id="settingsview" class="viewscrim shut">',
+      "a machine with a model draws the sheet shut",
+    );
   }
 });

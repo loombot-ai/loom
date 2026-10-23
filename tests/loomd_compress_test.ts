@@ -188,8 +188,7 @@ Deno.test("compress: a real loomd encodes its documents, its files and its own d
       .filter((u) => u.endsWith(".js"))
       .pop();
     assert(url !== undefined, "the document names its script");
-    const variants = [ASSETS.scripts.session, ASSETS.scripts.settings]
-      .flatMap((v) => [v.dev, v.release]);
+    const variants = [ASSETS.scripts.session].flatMap((v) => [v.dev, v.release]);
     const named = variants.find((a) => url.includes(a.hash));
     assert(named !== undefined, "a URL this build serves: " + url);
 

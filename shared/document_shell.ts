@@ -1,7 +1,8 @@
 /**
- * ONE HEAD, THREE PAGES. `settings_page.ts`, `web_page_html.ts` and `auth.ts` each build
- * a whole document, and until now each built its own head: three of them as byte-identical copies and
- * the fourth (`auth.ts`) as a near copy that had drifted twice - no `lang`, no `interactive-widget`.
+ * ONE HEAD, TWO PAGES. `web_page_html.ts` and `auth.ts` each build a whole document, and until now each
+ * built its own head: the copies were byte-identical and `auth.ts` was a near one that had drifted twice -
+ * no `lang`, no `interactive-widget`. It was THREE until 2026-10-23, when `loomd/settings_page.ts` went:
+ * the settings form is a sheet inside the one document now (card t20261022-t20261023-024629-d583).
  *
  * `brand_icon.ts` already says what this is for, at the constant that names the icon:
  *   "there are FOUR heads ... a page that forgot them would still WORK ... so the miss would be
@@ -49,7 +50,7 @@ ${ICON_LINKS}
 export const documentShell = (o: { title: string; css: string; body: string }): string => {
   // THE TAIL IS THIS FUNCTION'S TOO, AND A BODY THAT WRITES ONE IS REFUSED (2026-10-19).
   //
-  // `web_page_html.ts` PAGE and `settings_page.ts` each ended their own body with `</body></html>` as
+  // `web_page_html.ts` PAGE and the retired `settings_page.ts` each ended their own body with `</body></html>` as
   // well as handing the body over, so two of the four pages ended
   // `</script></body></html></body></html>` -- 14 bytes, and they reached `loomd/page_assets.json` and,
   // through the same PAGE, the relay client's committed document. A browser repairs a doubled tail, which

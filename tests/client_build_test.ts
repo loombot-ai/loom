@@ -223,7 +223,7 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
   // assertion above names the whole opening tag rather than the id alone.
   const viewAt = doc.indexOf('<div id="settingsview"');
   // THE MODEL SECTION IN IT IS THE ONE THE MACHINE'S OWN SETTINGS PAGE CARRIES, byte for byte: one
-  // definition, in `shared/settings_view.ts`, interpolated by `loomd/settings_page.ts` on the local side
+  // definition, in `shared/settings_view.ts`, interpolated by `tools/page_build.ts` on the local side
   // and by this build here. A second copy of that markup is how the two homes would come to disagree about
   // what a provider form is. (The comments are stripped on both paths - `withoutComments` - so the bytes
   // compared here are the ones a browser gets.)
@@ -236,6 +236,15 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
   // paired device is the MACHINE's act, and this build has no device UI at all - `LOOM_CAPS_DEVICES` folds
   // the whole section out of the bundle, so what `settingsdevices` names here is a CSS rule and not a
   // control. The route is unreachable from this page's bytes rather than merely undrawn.
+  // **AND THE WAY OUT OF THAT SHEET IS THIS EDGE'S OWN ADDRESS** (`platform.relay.js` `appAddress`): closing a
+  // settings ADDRESS is a navigation, because the address is a place, and `/client/` is this host's one
+  // document - `/\` is the MACHINE's answer and the machine is not this client (`platform.js`). The string is
+  // in the served bytes, which is where a person's click would land.
+  assertStringIncludes(
+    script.text,
+    "/client/",
+    "the relay client's bundle does not know where its own app is",
+  );
   for (const gone of ['id="settingsdevices"', 'id="devlist"', "/apis/devices"]) {
     assertEquals(
       doc.includes(gone) || script.text.includes(gone),

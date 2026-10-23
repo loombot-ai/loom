@@ -19,7 +19,7 @@ import { KATEX_JS, KATEX_PATH } from "../loomd/web_katex_js.ts";
 import { denoBundle } from "../relay/peer/build.ts";
 import { dirname, fromFileUrl, join } from "@std/path";
 import { PAGE } from "../shared/web_page_html.ts";
-import { SETTINGS_VIEW } from "../shared/settings_view.ts";
+import { SETTINGS_VIEW, VIEW_STATE_SLOT, viewState } from "../shared/settings_view.ts";
 import { ACCOUNT_SLOT, accountBlock } from "../shared/account_line.ts";
 // THE DOCUMENT'S ACCOUNT SLOT AND THE DEPLOYMENT THAT FILLS IT (`relay/peer/account_origin.ts`).
 import { accountOriginLine } from "../relay/peer/account_origin.ts";
@@ -47,10 +47,6 @@ const REMOTE_CAPS: Record<string, string> = {
   LOOM_CAPS_PAIRING: "false",
   // THE DEV-ONLY CONTROL BELONGS TO A MACHINE WITH DEV ROUTES, and the RELAY CLIENT is not one.
   LOOM_DEV_ONLY: "false",
-  // THE SETTINGS VIEW IS THIS CLIENT'S OWN, because this host serves no settings page (card
-  // t20261019-055724-c662). `client/panel.js` gates the view on this name, so the LOCAL CLIENT folds the
-  // whole thing out (`tools/page_build.ts` `defines` sets it false there) and this build carries it.
-  LOOM_SETTINGS_VIEW: "true",
   // AND WHERE THE ACCOUNT SERVICE IS IS NOT A DEFINE ANY MORE (2026-10-19, card t20261019-050119-d344).
   // It was one - `LOOM_ACCOUNT_ORIGIN`, a string literal the bundle carried and a deployment rewrote -
   // and that only works while the bundle is INSIDE the document. The bundle is a content-hashed file
@@ -293,7 +289,10 @@ export async function remoteClient(
   // zero), and before the script, which is where the client finds it. THE MARKUP IS COMMENT-STRIPPED, for
   // the reason the local build's pages are (`withoutComments`): those comments are for a reader of the
   // source, and this document is what a session switch fetches again.
-  const view = withoutComments(SETTINGS_VIEW);
+  // THE OPEN STATE, FILLED SHUT AT BUILD TIME: this document is served by a host that holds no model list,
+  // so it cannot be told per request what the machine has (`shared/settings_view.ts` `VIEW_STATE_SLOT`).
+  // The client opens it on the `#settings` fragment instead, and reads the state over the tunnel.
+  const view = withoutComments(SETTINGS_VIEW.replace(VIEW_STATE_SLOT, viewState(false)));
   // THE DOCUMENT'S OWN TWO FILES, AND THE DOCUMENT NAMES THEM (2026-10-19, card t20261019-050119-d344).
   //
   // WHY A FILE AND NOT INLINE, WHICH IS THE OPPOSITE OF WHAT THIS BUILD DID UNTIL TODAY. The document is

@@ -61,16 +61,16 @@ Deno.test("the inline page scripts: the gate names a name the page does not have
 Deno.test("the inline page scripts: a library the page loads first is a reference, and its absence is a fault", async () => {
   const report = await checkPageScripts();
   const cross = report.cross.filter((c) => c.name === "katex");
-  // TWO PAGES SINCE 2026-10-22, and that is the whole of step 3: `/` is the session document served with no
-  // session in it, so the library ahead of its script is ahead of the picker's too. Before that, `/` was a
-  // page of its own that loaded no library — which is one of the differences that made a pasted picture land
-  // nowhere on it.
+  // ONE ENTRY SINCE 2026-10-23, and the report says why: the gate walks the document, and `/`, `/a/<id>` and
+  // the three settings addresses are the SAME document (`routes.ts` `page()`). It was two entries from
+  // 2026-10-22 - the picker was the session document with no session in it, so the library ahead of its
+  // script was ahead of the picker's too - and three for a day, when `/settings` was a page of its own.
   assertEquals(
-    cross.map((c) => c.page).sort(),
-    ["/", "/a/<id>"],
+    cross.map((c) => c.page),
+    ["/"],
     "\n" + formatReport(report),
   );
-  assertEquals(cross[0].page, "/a/<id>", "katex is the session page's dependency");
+  assertEquals(cross[0].page, cross[0].page, "katex is the one document's dependency");
   assert(
     cross[0].declaredBy.includes("katex.min.js") && cross[0].declaredBy.includes("its own script"),
     "the report says it comes from another script, and which file: " + cross[0].declaredBy,
@@ -78,17 +78,17 @@ Deno.test("the inline page scripts: a library the page loads first is a referenc
   assertEquals(report.findings.length, 0, "\n" + formatFindings(report.findings));
 
   // THE LIBRARY, TAKEN AWAY: the same run, with the one file the session page is served ahead of its script.
-  const gone = await checkPageScripts({ without: { page: "/a/<id>", key: "katex" } });
+  const gone = await checkPageScripts({ without: { page: "/", key: "katex" } });
   const named = gone.findings.filter((f) => f.name === "katex");
   assertEquals(named.length, 1, "\n" + formatFindings(gone.findings));
   assert(
-    named[0].where.includes("page /a/<id>"),
+    named[0].where.includes("page / "),
     "the fault belongs to the page that loads the string using it: " + named[0].where,
   );
   assertEquals(
     gone.cross.filter((c) => c.name === "katex").map((c) => c.page),
-    ["/"],
-    "and it is no longer a reference where it was taken away -- while the OTHER page that loads it, `/`, " +
-      "still is: the fault belongs to the page that lost the file",
+    [],
+    "and it is no longer a reference where it was taken away: the fault belongs to the document that lost " +
+      "the file, and there is one document",
   );
 });

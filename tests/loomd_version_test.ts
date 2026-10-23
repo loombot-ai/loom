@@ -84,7 +84,6 @@ Deno.test("slots: the strings loomd's own document carries are the ones pageSlot
   const view = { signedIn: true, deviceId: "a".repeat(32), relayOn: true };
   const slots = pageSlots({ account: view });
   const document = servedPage({
-    kind: "session",
     rows: [],
     account: view,
     provider: { configured: false, entries: [] } as never,

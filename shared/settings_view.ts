@@ -1,56 +1,23 @@
-// THE SETTINGS VIEW'S MARKUP, IN ONE PLACE, AND THE TWO THINGS THAT CARRY IT.
+// THE SETTINGS VIEW'S MARKUP, IN ONE PLACE, AND THE ONE THING THAT CARRIES IT.
 //
-// ONE SOURCE, TWO HOMES, and this file is what keeps them from being two copies:
+// ONE SOURCE, ONE HOME, SINCE 2026-10-23 (card t20261022-t20261023-024629-d583). This file used to argue
+// about TWO homes - a PAGE loomd served at /settings and a VIEW the relay client carried in its one
+// document - and the difference was one nobody chose: the same machine showed the model two ways depending
+// on whether you were sitting at it or reaching it from a phone, and the page cost a document navigation,
+// a second bundle and a socket replay to reach a form that the other half of the product already had.
 //
-//   - `MODEL_SECTION` is the model section ITSELF - the list, the form, the verbs - and it is what the
-//     LOCAL CLIENT's `/settings` document carries, inlined into `loomd/settings_page.ts`. It was lifted out
-//     of that file and not rewritten, so the served bytes of that page are byte for byte what they were
-//     (`tests/loomd_page_assets_test.ts` compares the artifact, and it stays green only while that holds).
-//   - `SETTINGS_VIEW` is that same section inside the view the RELAY CLIENT carries in its ONE document,
-//     shut until the model control opens it.
+// XIAOHU'S CALL: unify DOWN, the sheet wins everywhere. So `/settings` is now the SAME DOCUMENT as `/`
+// (loomd/routes.ts answers all four addresses with one page), the model control is an anchor to the
+// `#settings` fragment on both homes, and this markup is what opens.
 //
-// WHY THE RELAY NEEDS A VIEW OF ITS OWN AT ALL (card t20261019-055724-c662, Xiaohu 2026-10-19: 那个 model
-// 控件打开客户端自己的设置视图,由这些端点喂 = the model control opens THE CLIENT'S OWN SETTINGS VIEW, fed by
-// the endpoints the client already has). The relay's sidebar drew `#provbtn` as an anchor to `/settings`,
-// but this edge routes by device id and serves one asset: `/settings` is a 404 there whose whole body is
-// "this relay routes by device id and this URL names none", and the client document - session list,
-// transcript, composer - is GONE with it. The local client was never broken: loomd SERVE a settings page
-// and the control is a real link to it.
-//
-// SO WHAT THE SETTINGS VIEW IS DIFFERS BY HOME, and that is the decision rather than a compromise:
-//
-//   the LOCAL CLIENT   a PAGE loomd serves (`/settings`, `/settings/models`, `/settings/devices`), which is
-//                      what the link goes to. Untouched, and still the only place the DEVICES are managed.
-//   the RELAY CLIENT   THIS VIEW, drawn inside the one document the edge serves, opened by the same control
-//                      (a `#settings` fragment on this page rather than a walk to another document), and fed
-//                      by the endpoints the client ALREADY talks to: GET /apis/provider, POST
-//                      /apis/provider, /apis/provider/default, /apis/provider/delete, /apis/provider/verify
-//                      - every one of them already made from `client/panel.js` in this build, down the
-//                      tunnel. Nothing new is asked of the machine.
-//
-// THE SECTIONS IT DOES NOT CARRY, AND THAT IS DELIBERATE. Devices are the one part of a settings page that
-// belongs to the machine (`LOOM_CAPS_DEVICES` folds that code out of the relay client's bytes entirely), and
-// the daemon's own control is dev-only. What both homes can act on is the PROVIDER configuration - "the
-// same on both sides" in Xiaohu's words - so the view carries the model section and nothing else. The local
-// page keeps its device panel and its `/settings/devices` address.
-//
-// NOT A SECOND DOCUMENT, AND THAT IS A HARD CONSTRAINT rather than a preference: the edge's asset layer
-// holds one document plus the libraries that document names, and `loom-hq/apps/loom-relay/tests/relay_assets_test.ts`
-// refuses a second `.html` there. A view inside the one document is the only shape the host allows.
+// WHAT THE SECTIONS COST, because the markup is in EVERY document whether the sheet is open or not
+// (`docs/client-split.md`): the model section, and - on the machine only - the daemon pair and the
+// DEVICES, which a phone cannot act on (LOOM_CAPS_DEVICES folds that code out of the relay client's
+// bundle, so the edge's document does not carry them). `tests/settings_sheet_test.ts` measures both.
 //
 // THE COMMENTS BELOW ARE SERVED TO NOBODY: `withoutComments` strips HTML comments from markup as it is
-// built (`tools/page_build.ts`), on both paths - the local skeleton, and the relay view this build inserts.
+// built (`tools/page_build.ts`), on both paths - loomd's skeleton, and the relay view this build inserts.
 
-/**
- * THE MODEL SECTION: one section, the machine's provider configuration, and every element the provider
- * script binds to. The ids are the contract with `client/panel.js` (`provValue`, `provShow`, `provSet`,
- * `provDrawList`, `provApplyView` and the rest read them by name), which is why this is markup in one place
- * and not a description two renderers walk.
- *
- * IT IS THE LOCAL SETTINGS PAGE'S OWN BYTES: `loomd/settings_page.ts` interpolates this where it used to
- * hold these lines, and the artifact that page is built into is compared byte for byte by
- * `tests/loomd_page_assets_test.ts`.
- */
 export const MODEL_SECTION = `<section id="settingsmodels">
 <h2>model</h2>
 <!-- THE EMPTY STATE, FIRST AND PLAIN: the one thing a person with nothing configured needs to read. The
@@ -167,28 +134,123 @@ export const MODEL_SECTION = `<section id="settingsmodels">
 </section>`;
 
 /**
- * THE RELAY CLIENT'S SETTINGS VIEW: the same section, in a card, SHUT until the model control opens it.
- *
- * THE SCREEN IS THE ADDRESS. `#settingsview` is opened by the client when this page's fragment is
- * `#settings` (`client/panel.js`, LOOM_SETTINGS_VIEW), and the model control on this build is an anchor to
- * exactly that fragment - so a press is an in-page move, and Back, reload, a bookmark and cmd-click all
- * mean what they say without one line of handler. There is no `/settings` on this origin to walk to.
- *
- * `.shut` IS THE CLOSED STATE and not the `hidden` attribute, for the reason `.modelscrim` states: these
- * rules are `display:flex`, which outranks the user agent's own `[hidden]` one.
- *
- * THE CLOSE CONTROL IS HERE RATHER THAN ONLY IN THE SCRIPT because a phone has no Escape, which is the same
- * argument the rename dialog and the provider form make in their own words.
- *
- * IT IS APPENDED AFTER THE PANEL AND THE SCRIM BY THE BUILD, so document order paints it over both - this
- * page sets no z-index anywhere and `tests/web_test.ts` pins that zero.
+ * THE MACHINE'S OWN CONTROL, IN A PLACE OF ITS OWN (Xiaohu, 2026-10-05): stopping loomd is a fact about the
+ * DAEMON, not about the model and not about any session, so it is neither in the model form nor among the
+ * session rows. The line above the button says what pressing it does - filled by the same script that fills
+ * the button, in a DEV checkout only, so a release ships an invisible empty pair (stripDevOnly): a
+ * release's lifecycle belongs to whatever supervises it.
+ * **AND THE PAIR NEEDS A SECTION BECAUSE OF THE MEASURE** (reported by Xiaohu 2026-10-05, and his guess was
+ * right): directly in a column it inherited no width at all - the column is set on the sections - so the
+ * note, which is white-space:pre-wrap and therefore keeps its long line whole, ran past the column to the
+ * viewport's edge. In a named section it is in the column at every width, and PANEL_CSS names this id
+ * beside the model's for exactly that reason.
+ * IT TAKES THE COLUMN AND NOT THE SEPARATOR: the two elements below are filled by a dev-only script and are
+ * an empty, invisible pair in a release, and a rule over nothing is a line with no thing under it.
  */
-export const SETTINGS_VIEW = `<div id="settingsview" class="viewscrim shut">
-<div class="viewcard" role="dialog" aria-modal="true" aria-label="settings">
-<div class="viewtitle">settings</div>
-${MODEL_SECTION}
+export const DAEMON_SECTION = `<section id="settingsdaemon">
+<p id="provdaemonnote" class="provnote" hidden></p>
+<div id="provdaemon" class="provdaemon"></div>
+</section>`;
+
+/**
+ * **THE DEVICES: WHAT HAS PAIRED WITH THIS MACHINE, AND HOW TO TAKE ONE BACK**
+ * (loom-hq/docs/remote-access.md 7.6, built 2026-10-06, asked for by Xiaohu as "build the device panel
+ * first"). Until this section existed there was NO WAY to revoke a lost phone anywhere in the product: the
+ * pairing half had been live for a day, the design had been on paper since section 7.6, and a phone you
+ * could pair was a phone you could never take back except by hand-editing a JSON file.
+ *
+ * IT IS THE MACHINE'S AND NOT THE PHONE'S (2026-10-19, card t20261019-055724-c662): the relay client's
+ * bundle folds this code out entirely (`LOOM_CAPS_DEVICES`), so its document carries none of this markup.
+ * A phone cannot revoke the phone it is being read on, and "impossible by construction" beats "hidden".
+ *
+ * **THE FIRST PARAGRAPH IS NOT A HINT AND IS NOT SCRIPTED**: it is in the served bytes, un-hidden, because
+ * the one thing a person must not get wrong here is what pressing revoke did and did not do - it revokes a
+ * KEY (a row in this machine's table), not access to a MACHINE.
+ * THE LIST DRAWS ITSELF ONCE, from GET /apis/devices: unlike the panel's session list this is not re-read
+ * on a clock, and unlike the model's state it is not embedded - it changes when somebody acts on this
+ * sheet, and the answer to every write here carries the new list so the client cannot draw a list the
+ * server does not agree with.
+ */
+export const DEVICE_SECTION = `<section id="settingsdevices">
+<h2>devices</h2>
+<p id="devwhat" class="provnote">What revoking does: it removes that device's key from this machine's own table, and the door closes at once - no restart, and any session that device is holding ends with it (this one included, if you revoke the device you are reading this on).</p>
+<p class="provnote">What it does NOT do: it takes nothing back. It does not change what that phone can already reach over the network - the relay half of remote access is not built yet, so nothing here switches a machine off. Revoking takes away a KEY, not a machine: the phone can pair again with a fresh code printed by the terminal loomd is running in.</p>
+<!-- HIDDEN IN THE SERVED BYTES, unlike the model's empty state: whether any device has ever paired is only
+     known once the fetch answers, and a 'nothing has ever paired' that flashes wrong on a machine with three
+     phones is worse than a beat of an empty list. -->
+<p id="devempty" class="provnote" hidden></p>
+<p id="devwarn" class="provnote bad" hidden></p>
+<!-- THE LIST AND ITS ONE VERB, in a column on the shared spacing scale: the label names what the rows are,
+     the rows are one device each, and 'revoke all' is the strip under them. It is DISABLED IN THE BYTES and
+     enabled by the answer that counts the live devices - a control whose answer is not in yet must not look
+     pressable, and with no script at all this sheet cannot revoke anything anyway. -->
+<div id="devwrap" class="fieldcol">
+<p class="provlab">paired with this machine</p>
+<div id="devlist" class="devlist"></div>
 <div class="actrow">
-<button id="viewclose" class="btn" type="button">close</button>
+<button id="devrevokeall" class="btn devrevokeall" type="button" disabled>revoke all</button>
 </div>
 </div>
+<p id="devmsg" class="provnote" role="status"></p>
+</section>`;
+
+/**
+ * WHERE THE SHEET'S OPEN STATE GOES, per request, and it is a HOLE rather than a second piece of markup.
+ *
+ * THE EMPTY STATE MUST BE VISIBLE BEFORE THE SCRIPT RUNS (card t20261022-t20261023-024629-d583, requirement
+ * 3): a machine with no model sends a document whose card is already OPEN, from the same `provider.state()`
+ * projection the boot line is written from - so a page with JavaScript off, or a phone whose script has not
+ * arrived, still reads "No model is configured yet". With one configured it is shut, which is what the
+ * script's own `#settings` fragment does on a press.
+ *
+ * A SLOT RATHER THAN TWO STRINGS because the artifact holds this markup ONCE: `loomd/page_assets.ts`
+ * `servedPage` fills it per request (`viewState`), and the relay build fills it shut at build time
+ * (`tools/client_build.ts`) - one template, two moments, no chance of the two spellings of the card
+ * disagreeing about .shut.
+ */
+export const VIEW_STATE_SLOT = "{{settings-view-state}}";
+
+/** The class suffix the slot becomes: " shut" behind a closed sheet, and nothing behind an open one. */
+export function viewState(open: boolean): string {
+  return open ? "" : " shut";
+}
+
+/**
+ * THE CARD, with the sections a HOME can act on. `machine` is the machine's own document - the one loomd
+ * serves - and it carries the daemon's pair and the device list as well as the model. The edge's document
+ * asks for the model alone, because revoking a device is the machine's act and this client holds no
+ * credential that could authorise one (`LOOM_CAPS_DEVICES`, `shared/account_line.ts`).
+ *
+ * THE SCREEN IS THE ADDRESS. `#settingsview` is opened by the client when the fragment is `#settings` OR
+ * when the path is a settings address (`client/panel.js` `settingsWanted`) - and the model control is an
+ * anchor to exactly that fragment, so a press is an in-page move: Back, reload, a bookmark and cmd-click all
+ * mean what they say without one line of handler, and the conversation's socket is not dropped to change a
+ * model.
+ *
+ * .shut IS THE CLOSED STATE and not the `hidden` attribute, for the reason .modelscrim states: these rules
+ * are `display:flex`, which outranks the user agent's own `[hidden]` one.
+ *
+ * THE CLOSE CONTROL IS IN THE TITLE ROW, AND THAT IS A MEASUREMENT RATHER THAN A STYLE (2026-10-23): it used to
+ * be the last thing in the card, which was right while the card held one section - and on the machine, where it
+ * holds the model, the daemon pair and the devices, it was a full screen of scrolling away from a phone with no
+ * Escape key. The title row is where a person looks for the way out of a screen, and `.viewtitle` is a flex row
+ * with the button at its end (`web_panel_css.ts`). It is HERE and not only in the script because a phone has no
+ * Escape, which is the same argument the rename dialog and the provider form make in their own words.
+ *
+ * IT IS THE LAST THING BEFORE THE SCRIPT ON BOTH PATHS, so document order paints it over the panel and the
+ * scrim - neither page sets a z-index anywhere and `tests/web_test.ts` pins that zero.
+ */
+export function settingsView(o: { machine?: boolean } = {}): string {
+  return `<div id="settingsview" class="viewscrim${VIEW_STATE_SLOT}">
+<div class="viewcard" role="dialog" aria-modal="true" aria-label="settings">
+<div class="viewtitle">settings<button id="viewclose" class="btn" type="button">close</button></div>
+${MODEL_SECTION}
+${o.machine ? DAEMON_SECTION + "\n" + DEVICE_SECTION : ""}</div>
 </div>`;
+}
+
+/** THE RELAY CLIENT'S DOCUMENT: the model section in a card, shut, filled in by `tools/client_build.ts`. */
+export const SETTINGS_VIEW = settingsView();
+
+/** THIS MACHINE'S DOCUMENT: the same card, with the daemon pair and the devices under the model. */
+export const MACHINE_SETTINGS_VIEW = settingsView({ machine: true });

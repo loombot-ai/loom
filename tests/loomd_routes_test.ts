@@ -16,7 +16,6 @@ import { serveRegistry } from "../loomd/serve.ts";
 import { appendSession, loadSession } from "../loom/sessions.ts";
 import { snapshotReply } from "../loom/shown.ts";
 import { AUTH, authedSocket, opened, sessionCookie } from "./authed.ts";
-import { servedScript } from "./page_script.ts";
 import { until } from "./poll.ts";
 import { encodeBase64 } from "@std/encoding/base64";
 import { childEnv } from "./spawned.ts";
@@ -663,28 +662,63 @@ Deno.test("routes: the welcome is on the picker ALWAYS — no session at all, an
   });
 });
 
-Deno.test("routes: /settings is a DOCUMENT of its own — the model, at a real URL", async () => {
-  // A LOCATION AND NOT A DIALOG (Xiaohu, 2026-10-05): the model used to be a sheet over whatever page you were
-  // on, and a sheet cannot be pasted, reloaded, bookmarked or reached by Back. So the configuration is a page
-  // with an address, and the sidebar's control is a plain link to it.
+Deno.test("routes: /settings is the SAME DOCUMENT as / — the sheet, at a real URL", async () => {
+  // **THE TWO CLIENTS' SETTINGS VIEWS ARE ONE, AND THE MACHINE'S IS THE SHEET** (card
+  // t20261022-t20261023-024629-d583). Xiaohu: unify DOWN, the sheet wins everywhere.
   //
-  // WOULD BREAK: the form going back into a dialog (the panel pages must carry no sheet), the form's own ids
-  // leaving the served bytes (a page that needs script to have a form is a page that shows nothing when the
-  // script does not run), and /settings/models ceasing to be the same document as /settings - a link may
-  // point at it.
+  // WHAT WAS HERE BEFORE, because the assertions below are the same questions with a different answer: this
+  // test pinned a DOCUMENT of its own at /settings (`loomd/settings_page.ts`) - its own `<main id="settings">`,
+  // its own greyed `#provhere` row, its own bundle with two calls in it and no timer. The page is DELETED; the
+  // section ids, the form's controls and the two paragraphs about revoking are all still in the served bytes,
+  // inside the sheet, because a person whose script never runs still has to read what pressing revoke does.
+  //
+  // A LOCATION AND NOT A DIALOG is still the property being kept (Xiaohu, 2026-10-05): /settings can be
+  // pasted, reloaded, bookmarked and reached by Back - it is an ADDRESS, and the client opens the sheet on it
+  // (`client/panel.js` `settingsWanted`).
+  //
+  // WOULD BREAK: the three settings addresses ceasing to be the same bytes as `/` (the whole change); the
+  // form's ids leaving the served bytes (a sheet that needs script to have a form is one that shows nothing
+  // when the script does not run); the greyed `#provhere` row coming back (there is no second document to be
+  // standing on); and /settings/phone answering again.
   await withServer(async (c) => {
+    // THE SESSION EXISTS BEFORE ANY COMPARISON: every document embeds the registry's rows, so a session
+    // created halfway through would make two documents differ for a reason this test is not about.
+    const conv = await post(c.base, "/apis/sessions", { text: "hello" });
+    assertEquals(conv.status, 200, JSON.stringify(conv.json));
     const one = await page(c.base, "/settings");
-    assertEquals(one.status, 200, "the settings page is served");
-    assertStringIncludes(one.body, 'id="settings"', "with a main element of its own");
-    assertStringIncludes(one.body, 'id="settingsmodels"', "the model half is on it");
-    // THE ROW THAT SAYS WHERE YOU ARE (Xiaohu, 2026-10-11): /settings keeps the model row and grey
-    // it, rather than leaving it out, so the sidebar never loses the line that says where you are.
-    assertStringIncludes(one.body, 'id="provhere"', "the greyed model row is on it");
-    assertStringIncludes(one.body, 'aria-disabled="true"', "and it is not pressable");
+    assertEquals(one.status, 200, "the settings address is served");
+    // THE SHEET, IN THE BYTES, WITH THE MODEL SECTION INSIDE IT.
+    assertStringIncludes(one.body, 'id="settingsview"', "the sheet is in the document");
+    assertStringIncludes(one.body, 'id="settingsmodels"', "and the model half is inside it");
+    // **AND IT IS OPEN IN THE BYTES ON A MACHINE WITH NO MODEL** (requirement 3): this server has none
+    // configured, so `servedPage` fills the slot open rather than shut - which is what makes the empty state
+    // the first picture, with no script at all.
+    assertStringIncludes(
+      one.body,
+      '<div id="settingsview" class="viewscrim">',
+      "no model configured: the sheet arrives OPEN, from the server's own projection",
+    );
+    assertStringIncludes(
+      one.body,
+      "No model is configured yet",
+      "and the sentence a person reads before any script runs is in it",
+    );
+    // **AND THE GREYED ROW IS GONE WITH THE PAGE IT WAS DRAWN FOR**: it existed because `/settings` was a
+    // document you could be standing on, and a door to the place you are is drawn greyed rather than left
+    // out. There is one document now, the door is a plain anchor, and the script turns it into the fragment.
+    assert(
+      !one.body.includes('id="provhere"'),
+      "the greyed model row is gone with the second document",
+    );
+    assertStringIncludes(
+      one.body,
+      'id="provbtn" class="open" href="/settings"',
+      "the door is one anchor, on every address",
+    );
     // **THE DAEMON'S NOTE AND BUTTON ARE IN A SECTION OF THEIR OWN, WHICH IS A WIDTH FIX AND NOT A TIDY-UP**
-    // (Xiaohu, 2026-10-05): loose in <main> they were outside the page's own 34rem column (PANEL_CSS puts it
-    // on the sections), and the note - white-space:pre-wrap, so its long line is kept whole - ran to the
-    // viewport's edge. Read off the SERVED bytes, because the section is what the column is keyed on.
+    // (Xiaohu, 2026-10-05): loose in a column they were outside the 34rem column (PANEL_CSS puts it on the
+    // sections), and the note - white-space:pre-wrap, so its long line is kept whole - ran to the viewport's
+    // edge. Read off the SERVED bytes, because the section is what the column is keyed on.
     const daemon = one.body.slice(
       one.body.indexOf('<section id="settingsdaemon">'),
       one.body.indexOf("</section>", one.body.indexOf('<section id="settingsdaemon">')),
@@ -695,13 +729,19 @@ Deno.test("routes: /settings is a DOCUMENT of its own — the model, at a real U
       '<div id="provdaemon"',
       "and so is the box the button is drawn into",
     );
+    // **AND THE DEVICE SECTION IS IN IT** (loom-hq/docs/remote-access.md 7.4d names `/settings/devices` as its
+    // address): the machine's sheet carries the one place a lost phone is revoked from, and the two
+    // paragraphs that say what revoking does and does not do are MARKUP, not script.
+    assertStringIncludes(one.body, 'id="settingsdevices"', "the device section is on it");
+    assertStringIncludes(one.body, 'id="devlist"', "with the list the answer fills");
+    assertStringIncludes(one.body, 'id="devwhat"', "and the sentence about what revoking does");
     // **AND THE PHONE'S HALF IS GONE, NAME AND ALL** (Xiaohu, 2026-10-05): the section had come down to one
     // paragraph the pairing page now says for itself, so the markup AND the /settings/phone address went with
     // it. An ABSENCE is the change here, asserted the way this repo pins a deleted door: a name that is still
     // a path is a door nobody meant to leave open.
     assert(
       !one.body.includes('id="settingsphone"'),
-      "the settings page still carries the section that was deleted",
+      "the settings sheet still carries the section that was deleted",
     );
     // THE FORM'S OWN CONTROLS ARE IN THE BYTES: ids the script binds, present before any script has run.
     for (
@@ -715,15 +755,13 @@ Deno.test("routes: /settings is a DOCUMENT of its own — the model, at a real U
         'id="provverify"',
       ]
     ) {
-      assertStringIncludes(one.body, id, "the settings page carries " + id);
+      assertStringIncludes(one.body, id, "the settings sheet carries " + id);
     }
     // AND NO CONTROL FOR A ROUTE THAT IS GONE (Xiaohu, 2026-10-05): the pairing panel went with POST /pair,
     // and the code is printed by loomd's own terminal - so a 'show a code' button here could only ever 404.
-    // ITS SECTION WENT LATER THE SAME DAY (asserted as an absence above), and this is the other half of that
-    // deletion: neither the control nor the address may come back.
     assert(
       !one.body.includes('id="pairbtn"'),
-      "the settings page still offers the button whose route was deleted",
+      "the settings sheet still offers the button whose route was deleted",
     );
     // AND THE MODEL'S LABELS ARE THE CONFIG FILE'S OWN FIELDS, lowercase, one short line each (Xiaohu,
     // 2026-10-05): the only vocabulary a person has to learn is the one the file uses.
@@ -736,83 +774,36 @@ Deno.test("routes: /settings is a DOCUMENT of its own — the model, at a real U
         "the form asks for " + key + " by the name the file gives it",
       );
     }
-    // **AND ITS SIDEBAR IS THE SAME ONE, AND IT IS BOOTED** (reported by Xiaohu 2026-10-05: /settings showed
-    // the new-session link and NO session list). The markup is `panelHtml`, which every page interpolates, so
-    // the halves cannot drift - but THE LIST IS PAINTED BY SCRIPT, and a page that interpolates PANEL_JS
-    // without CALLING it ships an empty #wslist. Read off the SERVED bytes, because the missing calls are
-    // exactly what the page was missing.
-    assertStringIncludes(one.body, 'id="wsbody"', "the settings page carries the list's own body");
-    // The script is the file the document links, minified: the calls are the same, the spacing is not.
-    const script = await servedScript(
+    // **AND THE SIDEBAR IS THE SAME ONE, WHICH IS THE POINT OF ONE DOCUMENT**: the settings address carries the
+    // panel, with the list's body in it, because the bytes are `/`'s bytes.
+    assertStringIncludes(
       one.body,
-      async (p) => await (await fetch("http://" + c.base + p, { headers: HEAD })).text(),
-    );
-    for (const line of ["panelFirstPaint(null)", "refreshPanel(null)"]) {
-      assertStringIncludes(script, line, "the settings page boots the panel: " + line);
-    }
-    // **AND IT STARTS NO TIMER AT ALL** (2026-10-20, card t20261020-015916-ab90), which is the other half of
-    // the same claim. The page used to start the panel's three-second poll here, through the setter the bytes
-    // carried (an imported binding cannot be assigned, hence the setter), and THE POLL IS DELETED, NOT
-    // CONVERTED: /settings is a form, and every event a person causes on it already re-reads - the load above,
-    // a SAVE (a rename, a status change and a model change each end in `refreshPanel`, PANEL_JS), and a
-    // navigation, which is a document load. This is the pin that keeps it gone: a page polling a list it is
-    // not about is the defect, so the bytes that would bring it back fail right here.
-    assert(
-      !script.includes("setInterval(function(){refreshPanel(null)}"),
-      "the settings page starts no timer: the panel's 3 s poll is deleted, not converted",
+      'id="wsbody"',
+      "the settings address carries the list's own body",
     );
 
-    // NO SHEET ANYWHERE: the panel's markup is the sidebar only, so the conversation page has no dialog on it.
+    // **THE FOUR ADDRESSES ARE ONE DOCUMENT, BYTE FOR BYTE** - asserted on the BYTES, because "the same page"
+    // is the whole claim, and a second document is exactly what this change deleted.
     const home = await page(c.base, "/");
-    assert(
-      !home.body.includes('id="provscrim"') && !home.body.includes("provcard"),
-      "the panel pages carry no modal",
-    );
-    assertStringIncludes(
-      home.body,
-      'id="provbtn" class="open" href="/settings"',
-      "the sidebar's model control is a link to this page, with no target (a new tab is not what it means)",
-    );
-    assert(
-      !home.body.includes('id="connectlink"'),
-      "and the separate phone link is gone from the sidebar",
-    );
-    // **AND THE LAUNCHER'S POLL IS GONE TOO, WITH A RE-READ IN ITS PLACE** (2026-10-20, card
-    // t20261020-015916-ab90). THE TWO PAGES ARE NOT ONE CHANGE, and this is why: this one draws the session
-    // list, and it CANNOT HEAR THE NUDGE the session page hears - that nudge is a frame on a socket this page
-    // does not open (and the panel it imports opens none either, so hearing one would mean a NEW connection).
-    // The poll is therefore replaced by the session page's OWN FALLBACK, on the same two events: a tab that
-    // comes back to being visible, and a window that takes focus. Asserted on the SERVED bytes, both halves -
-    // the timer's call is gone, and the fallback's own event name is there.
-    const homeScript = await servedScript(
-      home.body,
-      async (p) => await (await fetch("http://" + c.base + p, { headers: HEAD })).text(),
-    );
-    assert(
-      !homeScript.includes("setInterval(function(){refreshPanel(null)}"),
-      "the home page starts no timer: its 3 s poll is deleted and a re-read took its place",
-    );
-    assertStringIncludes(
-      homeScript,
-      '"visibilitychange"',
-      "and the re-read rides the event that means somebody is looking at the tab again",
-    );
-    // **THE TWO ADDRESSES THAT REMAIN ARE THE SAME PAGE, AND THE THIRD IS NOT A PAGE AT ALL** (Xiaohu,
-    // 2026-10-05). /settings/phone named the section that was deleted, so it must 404 - the way /open does,
-    // by falling through to the handler's own 'not found', rather than being answered with the page (a name
-    // kept alive) or with a redirect (a name kept alive with a hop).
+    assertEquals(home.body, one.body, "/ is the same document as /settings");
     const models = await page(c.base, "/settings/models");
     assertEquals(models.status, 200, "/settings/models is served");
-    assertEquals(models.body, one.body, "and it is the same document as /settings, byte for byte");
-    // **AND THE THIRD ADDRESS IS THE DEVICE PANEL** (loom-hq/docs/remote-access.md 7.4d names it, and is explicit that
-    // it is an address under /settings rather than a second door: the panel needs a session). The rule is the
-    // one /settings/models already follows - the section's own name is a page, so a link can point at the
-    // device list without a second document, a second script and a second sidebar to keep in step - and that
-    // the three are ONE document is asserted on the BYTES, because "the same page" is the whole claim.
+    assertEquals(models.body, one.body, "and it is the same document, byte for byte");
     const devices = await page(c.base, "/settings/devices");
     assertEquals(devices.status, 200, "/settings/devices is served");
-    assertEquals(devices.body, one.body, "and it is the same document as /settings, byte for byte");
-    assertStringIncludes(one.body, 'id="settingsdevices"', "with the device section on it");
+    assertEquals(devices.body, one.body, "and it is the same document, byte for byte");
+    // AND A SESSION PAGE IS THE SAME DOCUMENT: the row the session adds is in both documents' first paint,
+    // which is why this is compared AFTER the session exists rather than before it.
+    const at = await page(c.base, "/a/" + encodeURIComponent(String(conv.json.id)));
+    assertEquals(
+      at.body,
+      (await page(c.base, "/")).body,
+      "and so is a session page: one asset, whatever was in the registry",
+    );
+
+    // NO SECOND DOCUMENT SURVIVES UNDER /settings: /settings/phone named the section that was deleted, so it
+    // must 404 - the way /open does, by falling through to the handler's own 'not found', rather than being
+    // answered with the page (a name kept alive) or with a redirect (a name kept alive with a hop).
     const gone = await page(c.base, "/settings/phone");
     assertEquals(
       gone.status,

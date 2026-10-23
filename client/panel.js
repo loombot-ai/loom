@@ -1599,14 +1599,6 @@ function provOnSettings() {
 function provListable() {
   return !!(provState && provState.saved && provState.saved.length);
 }
-/**
- * NOTHING IS CONFIGURED AT ALL: no entry in the file, and no spec resolving either. This is the ONE state
- * that navigates to /settings (see provLoad) and the state the settings page opens on the form in, because
- * there is no list yet.
- */
-function provNothingConfigured() {
-  return !provListable() && !(provState && provState.running);
-}
 /** The NAME of the entry a new session would run on - the row the list marks 'default' - or null. */
 function provRunningName() {
   var spec = provState && provState.running ? provState.running.spec : null;
@@ -2695,31 +2687,18 @@ function provLoad() {
     return;
   }
   drawProvider(providerBoot);
-  // **THE FIRST RUN IS A NAVIGATION AND NOT A DIALOG**: an answer with no saved entry AND nothing resolving
-  // is a machine that cannot start a session, so the page SENDS the person to /settings rather than opening
-  // something over what they were reading. It happens from the EMBEDDED state at first paint, so it is the
-  // first thing they see rather than the third, and /settings is not sent to itself.
-  if (provNothingConfigured() && !provOnSettings()) {
-    // THE DEVICE THIS PAGE IS SERVED UNDER, so the move stays inside it (deviceMount, below): a prefixed
-    // page sent to a root-absolute /settings lands on the ORIGIN's settings -- another Worker's path --
-    // where the person is not on their own machine's page at all.
-    //
-    // NOT `base`, WHICH IS NOT THE SAME STRING: base is the page's own MOUNT (`/a/<id>`, what its socket
-    // and uploads hang off) and it is declared at the BOTTOM of this module, while provLoad runs AT LOAD
-    // -- a const read there is a ReferenceError in a module, and the bundler prints `var`, where it is the
-    // silent `undefined` that sent a first run to "undefined/settings" (measured 2026-10-14, two failures
-    // in tests/loomd_provider_page_test.ts). `deviceMount` is a function, so it hoists, and it reads the
-    // address when it is CALLED rather than when this file was loaded.
-    var to = deviceMount() + "/settings";
-    if (location.replace) location.replace(to);
-    else location.href = to;
-    return;
-  }
-  // AND THE ANSWER IS CONFIRMED ON THE PAGE THAT LIVES OFF IT: the tab may have been open across a save in
-  // another one, and somebody who came here to change the model is entitled to see the model as it is NOW.
-  // A load of any OTHER page still makes no request for this: the answer it shows is the one the server
-  // embedded, and nothing on that page can change it without a save.
-  if (provOnSettings()) provRefresh();
+  // **THE FIRST RUN IS NOTHING THIS SCRIPT DOES ANY MORE** (card t20261022-t20261023-024629-d583). It used
+  // to NAVIGATE: an answer with no saved entry and nothing resolving is a machine that cannot start a
+  // session, so the page sent the browser to /settings - which was a page then, and is THIS document now,
+  // served already OPEN from this same state (`provider_api.ts` `NO_MODEL_YET` -> `loomd/page_assets.ts`
+  // `servedPage` -> `shared/settings_view.ts` `VIEW_STATE_SLOT`). The empty state is therefore the first
+  // picture even with this file not running, and a script that navigated would be a second, racing answer
+  // to a question the document has already settled.
+  //
+  // AND NO CONFIRMING READ HERE EITHER: the settings address used to be a page, and a page re-read the model
+  // on load because it was born with the state the server had. The sheet does that on every OPEN
+  // (`settingsOpenNow`), including the one a settings address causes at load - so a read here would be the
+  // same read twice.
 }
 /**
  * THE SAME QUESTION ASKED AGAIN, from /settings: that page carries the state the server had when it was
@@ -2861,163 +2840,163 @@ if (LOOM_DEV_ONLY) daemonBind();
 provLoad();
 
 // ---------------------------------------------------------------------------------------------------
-// THE SETTINGS VIEW, ON THE ONE HOME WHOSE SETTINGS VIEW IS THIS PAGE'S OWN (card t20261019-055724-c662).
+// THE SETTINGS VIEW, IN THIS DOCUMENT (card t20261022-t20261023-024629-d583).
 //
-// WHAT WAS WRONG. `#provbtn` is drawn as an ANCHOR to `/settings` - in `shared/web_page_html.ts`, for BOTH
-// builds, because that is the address loomd serves its settings page at. On the RELAY CLIENT's origin there
-// is no such page and there cannot be one: the edge routes by device id, holds ONE asset, and answers
-// `/settings` with a 404 whose whole body is "this relay routes by device id and this URL names none" -
-// measured on the deployed client 2026-10-19, where the press REPLACED the whole client (session list,
-// transcript, composer) with that line.
+// WHAT WAS WRONG. The model control's settings view DIFFERED BY HOME, and nobody chose that: on the machine
+// `#provbtn` was an anchor to `/settings` - a document of its own, with a bundle of its own - so changing a
+// model replaced the whole page and dropped the conversation's socket; on the edge the same control opened
+// `#settingsview`, a sheet inside the one document, fed by the routes this file already calls. Two ways to
+// change one setting, and which one you got depended on where you were sitting.
 //
-// WHAT XIAOHU DECIDED, 2026-10-19: 那个 model 控件打开客户端自己的设置视图,由这些端点喂 - the model
-// control opens THE CLIENT'S OWN SETTINGS VIEW, fed by the endpoints the client already has; and the pages
-// that are not used go away. So:
+// XIAOHU'S CALL: unify DOWN, the sheet wins everywhere. loomd answers `/settings` with the bytes `/` gets,
+// the markup is inserted into the one document by `tools/page_build.ts` (`shared/settings_view.ts`
+// MACHINE_SETTINGS_VIEW), and this block is what opens it. ON BOTH HOMES, so there is no `define` left for
+// the bundler to cut and no second build of this file to keep in step: what still differs by home is
+// CAPABILITY (`LOOM_CAPS_DEVICES`, the relay has no device list) and the platform seam.
 //
-//   - ON THIS BUILD the view is a VIEW: `#settingsview`, carried by the one document the edge serves
-//     (`tools/client_build.ts` inserts it, `shared/settings_view.ts` holds it), opened by the door.
-//   - ON THE LOCAL CLIENT nothing changed: loomd SERVES a settings page, the door is a plain link to it,
-//     and `LOOM_SETTINGS_VIEW` is false - so this whole section, markup and all, is folded out of that
-//     build's bytes rather than shipped dead. A build-time constant and not a runtime flag, for the reason
-//     the device list gives above: bytes are the point.
-//   - AND NOTHING NEW IS ASKED OF THE MACHINE. The view is the model section, and every route it uses is a
-//     route this file ALREADY calls in both builds (GET /apis/provider, POST /apis/provider,
-//     /apis/provider/default, /apis/provider/delete, /apis/provider/verify) - here they ride the tunnel
-//     (`client/platform.relay.js` `send`). The section's code above binds to the elements by id and never
-//     asks which page it is on, which is why the view needed no second copy of any of it.
-//   - WHAT IT DOES NOT CARRY IS THE DEVICES, and that is the answer to the one caveat in the decision:
-//     revoking a paired device is the MACHINE's act, `LOOM_CAPS_DEVICES` folds that code out of these bytes
-//     entirely, and this build therefore has no device control to fold away. It is impossible in the view
-//     rather than merely hidden from it.
+// WHAT IT COSTS IS MEASURED RATHER THAN ASSERTED (the card's report; `tests/settings_sheet_test.ts`): the
+// markup sits in every document whether the sheet is open or not, so the only thing a lazy import could ever
+// remove is this block's own code - and that number is smaller than the round trip it would cost on a phone.
 //
-// THE FRAGMENT IS THE STATE, AND THAT IS WHY THE DOOR CAN STAY AN ANCHOR. `href="#settings"` is set below,
-// so a press is a move the BROWSER makes inside this document: no click handler, and Back, reload, a
-// bookmark, cmd-click and middle-click all mean what they say - the properties the settings document was
-// built as a page for in the first place (`loomd/settings_page.ts`). It costs one document navigation less
-// than the link did, and on this build the link could only ever have 404ed.
+// THE FRAGMENT IS THE STATE, AND THAT IS WHY THE DOOR CAN STAY AN ANCHOR. `href="#settings"` is set below, so
+// a press is a move the BROWSER makes inside this document: no click handler, and Back, reload, a bookmark,
+// cmd-click and middle-click all mean what they say. THE ADDRESS `/settings` IS THE SAME PLACE, which is why
+// `settingsWanted` reads both.
 //
-// NOTHING IN HERE IS DECLARED WITH `var`, AND THAT IS THE POINT OF THE `let`s BELOW. The LOCAL CLIENT,
-// where `LOOM_SETTINGS_VIEW` is false, must keep NO trace of this block - and a `var` survives the fold as
-// a hoisted BINDING whether or not its branch is emitted: measured 2026-10-19, three of them left `var
-// settingsViewEl,settingsDoor,settingsCloseBtn,` (50 bytes) in every one of the local bundles, while a
-// block-scoped declaration goes with the block. The view's Escape layer is registered from a block of its
-// own at the bottom, reading the element rather than a shared name, for the same reason.
-if (LOOM_SETTINGS_VIEW) {
-  const settingsViewEl = document.getElementById("settingsview");
-  // WHETHER THIS PAGE IS ON THE SETTINGS PLACE, WHICH THIS HOME NOW SPELLS TWICE (card t20261020-020225-e8ee).
-  //
-  // THE FRAGMENT IS A PRESS: the door is an anchor to `#settings`, so a press is an in-page move with no
-  // handler of ours, and Back, a reload and the `close` control all mean what they say.
-  //
-  // THE PATH IS AN ARRIVAL, and it exists because THE RELAY SERVES THIS DOCUMENT AT `/settings` - the address
-  // the markup's own `href` names (`apps/loom-relay/routing.ts` `SETTINGS_PATH`). A person who pasted,
-  // bookmarked or was sent that address must land on the SETTINGS PAGE rather than on the app with the
-  // settings shut, because a place that opens nothing is the one way this address could be worse than the 404
-  // it replaced. THE PREFIX IS LOOMD'S OWN RULE (`provOnSettings` reads the same three characters), so the two
-  // homes agree about what the address means.
-  function settingsWanted() {
-    if (location.hash === "#settings") return true;
-    return pagePath(location.pathname).indexOf("/settings") === 0;
+// NOTHING DECLARED HERE IS A TOP-LEVEL `var` any more, and it does not need to be: the block used to be
+// inside `if (LOOM_SETTINGS_VIEW)` and a `var` would have survived that fold as a hoisted binding (measured
+// 2026-10-19: 50 bytes of residue in every local bundle). The fold is gone, so what is left is ordinary
+// `const`s - one element, one door, one close button.
+const settingsViewEl = document.getElementById("settingsview");
+// WHETHER THIS PAGE IS ON THE SETTINGS PLACE, WHICH **BOTH** HOMES NOW SPELL TWICE (cards
+// t20261020-020225-e8ee and t20261022-t20261023-024629-d583).
+//
+// THE FRAGMENT IS A PRESS: the door is an anchor to `#settings`, so a press is an in-page move with no
+// handler of ours, and Back, a reload and the `close` control all mean what they say. That is now the
+// MACHINE's door as well as the relay's: the divergence this file used to carry - a page at `/settings` on
+// the machine, a sheet on the edge - is gone, so a press costs no navigation and no socket.
+//
+// THE PATH IS AN ARRIVAL, and it is the same rule on both homes because both serve THIS document at
+// `/settings`: loomd answers `/settings`, `/settings/models` and `/settings/devices` with the bytes `/`
+// gets (`loomd/routes.ts`), and the edge routes by device id. A person who pasted, bookmarked or was sent
+// one of those addresses must land on the settings SHEET rather than on the app with the settings shut,
+// because a place that opens nothing is the whole reason this sheet exists.
+function settingsWanted() {
+  if (location.hash === "#settings") return true;
+  // ONE RULE FOR THE ADDRESS, NOT TWO: `provOnSettings` is this page's own reading of "this address is the
+  // settings place" (`pagePath` takes the edge's `/d/<device>` prefix off first), and it is the same three
+  // characters the fragment is spelled from - so a build that answered `/settings` with a different document
+  // could not quietly disagree with this one about what the address means.
+  return provOnSettings();
+}
+function settingsShut() {
+  if (settingsViewEl) settingsViewEl.className = "viewscrim shut";
+}
+// OPENING IT CLOSES THE DRAWER, for the reason every dialog in this file shuts the row menu: the drawer
+// IS the panel and the view comes up OVER it, and on a phone the door is IN the drawer - so this is the
+// common path rather than the odd one. Two things open at once is one Escape key deciding for both.
+function settingsOpenNow() {
+  if (!settingsViewEl) return;
+  setDrawer(false);
+  settingsViewEl.className = "viewscrim";
+  // CONFIRMED AGAINST THE MACHINE ON EVERY OPEN, which is what a settings page did when it was served: the
+  // tab may have been open across a save in another one, and somebody who came here to change the model
+  // is entitled to see the model as it is now rather than as it was when this tab was opened - which for a
+  // sheet read at load is every time it is opened.
+  provRefresh();
+  // AND THE DEVICES, ONCE, WHEN THE SHEET IS FIRST ASKED FOR: they are in this document now (the machine's
+  // build carries that section), so a fetch at load would be a read nobody asked for on every session page
+  // and on the picker. `devRefresh` is null on the relay build, where the whole device section is folded out.
+  if (devWhenOpen) devWhenOpen();
+}
+// THE ADDRESS IS THE STATE, so closing is a move back to no fragment - and that leaves the browser's own
+// Back to reopen the view, which is the symmetry a fragment buys and a class cannot.
+function settingsViewClose() {
+  // ON THE SETTINGS ADDRESS THE ADDRESS IS THE STATE, so there is no fragment to drop: the way out is the
+  // app's own address, which is this same document (one asset, read at two addresses) and a move the browser
+  // makes. A `close` that only shut the card would leave a settings address showing the app.
+  if (pagePath(location.pathname).indexOf("/settings") === 0) {
+    // *** A SETTINGS ADDRESS IS A PLACE, SO LEAVING IT IS A NAVIGATION AND THAT IS THE POINT (2026-10-21). ***
+    // It was a dialog over the transcript, and a dialog's close must not reload - which is why this line
+    // was briefly a `replaceState`. As a place it is the opposite: the way back is a NEW navigation,
+    // and the browser's own Back then restores the conversation AT THE SCROLL POSITION it was left at,
+    // which a `replaceState` cannot do. The comment above still governs why a close may not merely shut
+    // the card: a settings address showing the app is a lie.
+    //
+    // WHERE THAT PLACE IS DIFFERS BY HOME AND NOWHERE ELSE DOES (`client/platform.js` / `platform.relay.js`
+    // `appAddress`): the machine's app is at `/`, and the edge's is the one document at `/client/`, under
+    // the device this page was served for. This line was `deviceMount() + "/client/"` for both, which on the
+    // machine left the person on a 404 the moment the sheet became its own address there.
+    location.href = platform.appAddress(deviceMount());
+    return;
   }
-  function settingsShut() {
-    if (settingsViewEl) settingsViewEl.className = "viewscrim shut";
-  }
-  // OPENING IT CLOSES THE DRAWER, for the reason every dialog in this file shuts the row menu: the drawer
-  // IS the panel and the view comes up OVER it, and on a phone the door is IN the drawer - so this is the
-  // common path rather than the odd one. Two things open at once is one Escape key deciding for both.
-  function settingsOpenNow() {
-    if (!settingsViewEl) return;
-    setDrawer(false);
-    settingsViewEl.className = "viewscrim";
-    // CONFIRMED AGAINST THE MACHINE ON EVERY OPEN, which is what the settings PAGE does when it loads: the
-    // tab may have been open across a save in another one, and somebody who came here to change the model
-    // is entitled to see the model as it is now rather than as it was when this tab was opened.
-    provRefresh();
-  }
-  // THE ADDRESS IS THE STATE, so closing is a move back to no fragment - and that leaves the browser's own
-  // Back to reopen the view, which is the symmetry a fragment buys and a class cannot.
-  function settingsViewClose() {
-    // ON THE SETTINGS ADDRESS THE ADDRESS IS THE STATE, so there is no fragment to drop: the way out is the
-    // app's own address, which is this same document (one asset, read at two addresses) and a move the browser
-    // makes. A `close` that only shut the card would leave a settings address showing the app.
-    if (pagePath(location.pathname).indexOf("/settings") === 0) {
-      // *** SETTINGS IS A SCREEN NOW, SO LEAVING IT IS A NAVIGATION AND THAT IS THE POINT (2026-10-21). ***
-      // It was a dialog over the transcript, and a dialog's close must not reload - which is why this line
-      // was briefly a `replaceState`. As a screen it is the opposite: the way back is a NEW navigation,
-      // and the browser's own Back then restores the conversation AT THE SCROLL POSITION it was left at,
-      // which a `replaceState` cannot do. The comment above still governs why a close may not merely shut
-      // the card: a settings address showing the app is a lie.
-      location.href = deviceMount() + "/client/";
-      return;
-    }
-    if (settingsWanted()) location.hash = "";
-    else settingsShut();
-  }
-  function settingsFromAddress() {
-    if (settingsWanted()) settingsOpenNow();
-    else settingsShut();
-  }
-  addEventListener("hashchange", settingsFromAddress);
-  // THE DOOR'S ADDRESS, SET ONCE: a press stays on this page and opens the view over it, which is what this
-  // home's door has done since c662 and what the address `/settings` above is for separately (a pasted link,
-  // a bookmark, a reload). THE LABEL AND THE TITLE STAY `drawProvider`'s BUSINESS - it writes them on every
-  // answer, by id, and the element is still the one the markup drew.
-  const settingsDoor = document.getElementById("provbtn");
-  if (settingsDoor) settingsDoor.setAttribute("href", "#settings");
-  // **AND NOTHING IS SAID HERE ABOUT A MACHINE THIS PAGE HAS NOT HEARD FROM** (card t20261020-020225-e8ee).
-  //
-  // Every sentence in the model section is a fact about the MACHINE - which models it has, which one is the default
-  // - and THIS HOME IS STATELESS: the relay holds no model list, and a list IT put into these bytes would be
-  // one it invented, which is worse than the 404 the address replaced. So the list is read from the machine
-  // over the tunnel (`provLoad` -> `provRefresh` -> `GET /apis/provider`, the route this section already
-  // speaks), and until an answer arrives the slot holds the markup's own sentence - LOOMD's, where the server
-  // wrote it FROM the state it embedded ("No model is configured yet - choose a protocol and a model below,
-  // then Save"), and on THIS home a CLAIM: a machine that has a model and is merely away would be described as
-  // a machine with none. The label beside the door has the same problem in three words ('add model').
-  //
-  // SO THE SLOT SAYS WHAT THIS PAGE KNOWS UNTIL THEN, and says why when there is not going to be an answer,
-  // in the link's own words (`announce`, `client/platform.relay.js`: 'this link has no session...', 'the link
-  // to that machine dropped'). Nothing in either sentence is a claim about what the machine has.
-  //
-  // IT IS NOT A TIMER, AND IT ASKS NOTHING TWICE: this runs once at load, `whenCarried` fires on the LINK
-  // rather than on a clock, and the answer's own draw overwrites both places (`drawProvider` writes
-  // `#provempty` and the label). The one thing that asks again is OPENING THE VIEW, which is a press. What is
-  // being avoided is card a6d0's shape: a form nobody looks at twice must not cost a Worker invocation an
-  // hour, let alone a clock.
-  if (!provState) {
+  if (settingsWanted()) location.hash = "";
+  else settingsShut();
+}
+function settingsFromAddress() {
+  if (settingsWanted()) settingsOpenNow();
+  else settingsShut();
+}
+addEventListener("hashchange", settingsFromAddress);
+// THE DOOR'S ADDRESS, SET ONCE, AND ON BOTH HOMES: the markup draws `href="/settings"` (the address a person
+// can copy, and the one a script-less page still has), and here it becomes the FRAGMENT - a press stays on
+// this page and opens the sheet over it, with no navigation and no socket. THE LABEL AND THE TITLE STAY
+// `drawProvider`'s BUSINESS - it writes them on every answer, by id, and the element is still the one the
+// markup drew.
+const settingsDoor = document.getElementById("provbtn");
+if (settingsDoor) settingsDoor.setAttribute("href", "#settings");
+// **AND NOTHING IS SAID HERE ABOUT A MACHINE THIS PAGE HAS NOT HEARD FROM** (card t20261020-020225-e8ee).
+//
+// Every sentence in the model section is a fact about the MACHINE - which models it has, which one is the
+// default - and THE EDGE'S HOME IS STATELESS: the relay holds no model list, and a list IT put into these
+// bytes would be one it invented. So there the list is read from the machine over the tunnel (`provLoad` ->
+// `provRefresh` -> `GET /apis/provider`, the route this section already speaks), and until an answer
+// arrives the slot holds the markup's own sentence. On the MACHINE this whole branch is dead by VALUE rather
+// than by build (`PROVIDER_BOOT` is always written by `servedPage`), so there is no second build of this
+// file to keep in step - which is the point of removing the define.
+//
+// SO THE SLOT SAYS WHAT THIS PAGE KNOWS UNTIL THEN, and says why when there is not going to be an answer,
+// in the link's own words (`announce`, `client/platform.relay.js`: 'this link has no session...', 'the link
+// to that machine dropped'). Nothing in either sentence is a claim about what the machine has.
+//
+// IT IS NOT A TIMER, AND IT ASKS NOTHING TWICE: this runs once at load, `whenCarried` fires on the LINK
+// rather than on a clock, and the answer's own draw overwrites both places (`drawProvider` writes
+// `#provempty` and the label). The one thing that asks again is OPENING THE VIEW, which is a press. What is
+// being avoided is card a6d0's shape: a form nobody looks at twice must not cost a Worker invocation an
+// hour, let alone a clock.
+if (!provState) {
+  provNote(
+    "provempty",
+    "the model list lives on your machine, not on this relay: this page reads it from the machine " +
+      "while the link is up",
+    false,
+  );
+  if (settingsDoor) settingsDoor.textContent = "model: not read";
+}
+whenCarried(function (what) {
+  // THE ANSWER WINS, ALWAYS: it is drawn by `drawProvider`, and a redraw of these words over it would be
+  // this block arguing with the machine.
+  if (provState) return;
+  if (what && what.ok === false) {
     provNote(
       "provempty",
-      "the model list lives on your machine, not on this relay: this page reads it from the machine " +
-        "while the link is up",
+      "the model list lives on your machine, not on this relay, and the link to the machine is not " +
+        "up" + (typeof what.why === "string" ? ": " + what.why : ""),
       false,
     );
-    if (settingsDoor) settingsDoor.textContent = "model: not read";
   }
-  whenCarried(function (what) {
-    // THE ANSWER WINS, ALWAYS: it is drawn by `drawProvider`, and a redraw of these words over it would be
-    // this block arguing with the machine.
-    if (provState) return;
-    if (what && what.ok === false) {
-      provNote(
-        "provempty",
-        "the model list lives on your machine, not on this relay, and the link to the machine is not " +
-          "up" + (typeof what.why === "string" ? ": " + what.why : ""),
-        false,
-      );
-    }
-    if (settingsDoor) settingsDoor.textContent = "model: not read";
-  });
-  const settingsCloseBtn = document.getElementById("viewclose");
-  if (settingsCloseBtn) {
-    keepFocus(settingsCloseBtn);
-    settingsCloseBtn.onclick = function () {
-      settingsViewClose();
-    };
-  }
-  // AND A PAGE THAT ARRIVED ON THE FRAGMENT OPENS THE VIEW: a pasted link, a bookmark, a reload and the
-  // cmd-click of the door all land here, before anything is pressed.
-  settingsFromAddress();
+  if (settingsDoor) settingsDoor.textContent = "model: not read";
+});
+const settingsCloseBtn = document.getElementById("viewclose");
+if (settingsCloseBtn) {
+  keepFocus(settingsCloseBtn);
+  settingsCloseBtn.onclick = function () {
+    settingsViewClose();
+  };
 }
+// AND A PAGE THAT ARRIVED ON THE FRAGMENT OPENS THE VIEW: a pasted link, a bookmark, a reload and the
+// cmd-click of the door all land here, before anything is pressed.
+settingsFromAddress();
 
 // THE DEVICE LIST'S THREE NAMES, DECLARED OUT HERE AND ASSIGNED INSIDE THE BRANCH BELOW.
 //
@@ -3033,6 +3012,11 @@ if (LOOM_SETTINGS_VIEW) {
 var drawDevices = null;
 var devRevoke = null;
 var devRevokeAll = null;
+// AND THE SHEET'S OWN DOOR TO THE LIST: null on the relay build, where the whole section is folded out, and
+// `devRefresh` on the machine. `settingsOpenNow` calls it on every open, which is the only thing that ever
+// asks for the devices - the list is in this document now, so its PRESENCE no longer says "you are on the
+// settings page" and a fetch at load would be a read nobody asked for on every session page.
+var devWhenOpen = null;
 if (LOOM_CAPS_DEVICES) {
   // THE DEVICE LIST AND TAKING ONE BACK ARE THE LOCAL BUILD'S, AND THIS IS HOW THEY ARE ABSENT FROM THE
   // OTHER ONE: a BUILD-TIME constant, so the bundler DELETES the branch and these lines are not in the
@@ -3321,14 +3305,19 @@ if (LOOM_CAPS_DEVICES) {
     );
   };
   /**
-   * **AT LOAD, AND ONLY WHERE THERE IS SOMETHING TO FILL**: a page with no #devlist is not the settings page,
-   * and this returns without touching the network. That guard is what keeps PANEL_JS loadable - fetch-free -
-   * on the home page and on every conversation page, which is a contract two tests hold it to.
+   * **AT LOAD, AND ONLY WHILE THE SHEET IS SHOWING** - which is what keeps PANEL_JS loadable, fetch-free, on
+   * every conversation page and on the picker (a contract two tests hold it to). THE GUARD USED TO BE THE
+   * ELEMENT'S PRESENCE: #devlist existed on one page, so "is there something to fill" and "are we on the
+   * settings page" were the same question. Since 2026-10-23 the sheet is in the ONE document, so the element
+   * is always there and the question is the sheet's own state: a settings ADDRESS opens it before this runs
+   * (`settingsFromAddress`, above), and a press opens it through `settingsOpenNow`, which asks itself.
    */
   function devLoad() {
-    if (!document.getElementById("devlist")) return;
+    var view = document.getElementById("settingsview");
+    if (!view || view.className.split(" ").indexOf("shut") >= 0) return;
     devRefresh();
   }
+  devWhenOpen = devRefresh;
   /**
    * ASK ONCE, and say so when the ask fails. A failure is NOT drawn as an empty list: 'this machine has never
    * paired with anything' and 'loomd did not answer' are different facts, and the first one is the version a
@@ -3564,10 +3553,9 @@ function renameModalOpen() {
 //    60 THE DRAWER          #scrim and #panel, fixed over the page on a phone.
 //    40 THE ENDPOINT MENU   the service listbox inside the provider form.
 //    20 THE PROVIDER FORM   a draft: Escape is the desktop half of Cancel (the button is the phone's).
-//    10 THE SETTINGS VIEW   the RELAY CLIENT's own view (LOOM_SETTINGS_VIEW): every layer above it is a
-//                          thing INSIDE it or OVER it - the form, the endpoint menu, the drawer - so the
-//                          view is spent on Escape only when none of them is open. Registered in the
-//                          branch that carries it, since the LOCAL CLIENT's build has no such view.
+//    10 THE SETTINGS VIEW   the sheet, on BOTH homes since 2026-10-23: every layer above it is a thing
+//                          INSIDE it or OVER it - the form, the endpoint menu, the drawer - so the view is
+//                          spent on Escape only when none of them is open, and then it means `close`.
 // (80, THE APP MENU, is registered from PAGE_JS with this same function: it exists on one of the two pages
 // that inline this script, and PAGE_JS is the file that knows about it. Ranks are global, not per file.)
 escLayer(
@@ -3594,18 +3582,16 @@ escLayer("provform", 20, function () {
 }, provCancel);
 // THE VIEW'S OWN LAYER, and it is registered HERE rather than beside the view because this is the one place
 // the ranks are: `escLayers` is assigned a few lines above, and a call before it would be `undefined.push`.
-// IT READS THE ELEMENT RATHER THAN A NAME FROM THE VIEW'S OWN BLOCK, so that the block can be folded out of
-// the LOCAL CLIENT's bytes without leaving a declaration behind (see the view's own note).
-if (LOOM_SETTINGS_VIEW) {
-  escLayer("settingsview", 10, function () {
-    var el = document.getElementById("settingsview");
-    return !!el && el.className.split(" ").indexOf("shut") < 0;
-  }, function () {
-    // THE ADDRESS IS THE STATE: dropping the fragment is what shuts it, and the view's own listener does
-    // the drawing. Escape on a view that is open is therefore the same move as pressing `close`.
-    location.hash = "";
-  });
-}
+// IT READS THE ELEMENT RATHER THAN A CLOSED-OVER NAME, which is what a block-scoped `const` would have cost.
+escLayer("settingsview", 10, function () {
+  var el = document.getElementById("settingsview");
+  return !!el && el.className.split(" ").indexOf("shut") < 0;
+}, function () {
+  // ESCAPE IS THE `close` CONTROL, and that is one rule now rather than two: `settingsViewClose` drops the
+  // fragment, and on a settings ADDRESS - where there is no fragment to drop - it leaves for the app's own
+  // address. Dropping the fragment alone was enough only while an address could not open the sheet.
+  settingsViewClose();
+});
 // A window resized across the line keeps a label that is true for the layout it is in now.
 addEventListener("resize", drawMenu);
 var sideSaved = null;

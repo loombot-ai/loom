@@ -1,6 +1,6 @@
 ---
 name: client
-description: Read before changing anything under client/ - loom's browser code, ONE source built TWICE (the LOCAL CLIENT loomd serves, the RELAY CLIENT the relay serves), and the seam between them is where every client bug of 2026-10-14..19 was found. Carries the four facts that have each cost a bug - a switch is a DOCUMENT NAVIGATION, the empty sidebar after one is loomd's boot line, the model control's settings view DIFFERS by home (a page locally, the client's own view on the relay, gated by LOOM_SETTINGS_VIEW), and katex travels as a hashed file the edge serves - and what to run before calling a change here done.
+description: Read before changing anything under client/ - loom's browser code, ONE source built TWICE (the LOCAL CLIENT loomd serves, the RELAY CLIENT the relay serves), and the seam between them is where every client bug of 2026-10-14..19 was found. Carries the four facts that have each cost a bug - a switch is a DOCUMENT NAVIGATION, the empty sidebar after one is loomd's boot line, the settings view is ONE SHEET on both homes (it was a page locally until 2026-10-23), and katex travels as a hashed file the edge serves - and what to run before calling a change here done.
 as_of: 2026-10-19
 ---
 
@@ -57,26 +57,27 @@ throughout. Do not read that as "the read is slow": the first read is the first 
 
 ## The seam's live differences - each one is a bug waiting for its next reader
 
-1. **THE MODEL CONTROL OPENS A SETTINGS VIEW THAT DIFFERS BY HOME - and that is the decision, not a bug.**
-   It was ONE anchor to `/settings` for both builds, and on the relay's origin the root belongs to the
-   relay: the press navigated the whole browser to a 404 whose body (`this relay routes by device id and
-   this URL names none`) REPLACED the client - measured on production 2026-10-19, card c662. Xiaohu's
-   decision the same day (那个 model 控件打开客户端自己的设置视图,由这些端点喂):
-   - **LOCAL** - a PAGE loomd serves (`/settings`, `/settings/models`, `/settings/devices`), and the door
-     is a plain `<a href="/settings">` to it. Unchanged, and still where DEVICES are managed.
-   - **RELAY** - the CLIENT'S OWN VIEW: `#settingsview`, carried by the ONE document the edge serves
-     (`shared/settings_view.ts`, inserted by `tools/client_build.ts`), opened by the same control as an
-     in-page `#settings` fragment. Fed by the routes this client already calls in both builds (GET
-     `/apis/provider`, `/apis/provider/default|delete|verify`), which ride the tunnel here. The model
-     section's code binds by id and never asks which page it is on, so there is ONE copy of it.
-     **`LOOM_SETTINGS_VIEW` is the gate** (a BUILD-TIME constant, like `LOOM_CAPS_DEVICES`): false is the
-     local build, where the whole view - markup and code - is absent from the bytes, and true is the relay's.
-     **THE RELAY CLIENT CANNOT KICK A PAIRED DEVICE**, and it is impossible rather than permitted: the view
-     carries the model section only, `LOOM_CAPS_DEVICES` folds the device code out, and no `/apis/devices`
-     call is in its document or its bundle (`tests/client_build_test.ts` pins both).
-     **`/settings` ON THE EDGE IS STILL A 404**, deliberately: the URL rule routes by device id, and the
-     client no longer needs a page there. `tests/relay_settings_view_test.ts` is the rig; the deployed
-     measurement and screenshots are in `relay-client-settings-view` in the library.
+1. **THE SETTINGS VIEW IS ONE SHEET, ON BOTH HOMES** (card t20261022-t20261023-024629-d583). It
+   used to DIFFER by home - a page loomd served at `/settings` locally and `#settingsview` on the relay, gated
+   by the build-time constant `LOOM_SETTINGS_VIEW` - and that difference was nobody's decision: the same
+   machine showed the model two ways depending on where you were sitting, and on the machine a press was a
+   DOCUMENT NAVIGATION (the conversation's socket died with the page). Xiaohu: unify DOWN, the sheet wins
+   everywhere. So:
+   - **THE MECHANISM is the same on both**: `#settingsview`, inserted into the one document by the build
+     (`shared/settings_view.ts`; `tools/page_build.ts` for loomd, `tools/client_build.ts` for the edge), opened
+     by `client/panel.js` when the fragment is `#settings` OR the path is a settings address
+     (`settingsWanted`). A press is an in-page move on both homes, and Back, reload, a bookmark and cmd-click
+     all keep working.
+   - **WHAT STILL DIFFERS IS CAPABILITY, and each is chosen**: `LOOM_CAPS_DEVICES` (the edge's bytes carry no
+     device code at all, so a phone cannot kick the phone it is read on) and the platform seam
+     (`platform.js` / `platform.relay.js`), which is now also where the app's own address comes from
+     (`appAddress` - `/` on the machine, `/client/` under the device on the edge) for the one move that leaves
+     a settings ADDRESS.
+   - **THE MACHINE'S DOCUMENT SERVES ALL FOUR ADDRESSES** (`/`, `/a/<id>`, and the three settings ones) with
+     the same bytes, and the sheet arrives OPEN when nothing is configured - from the server's own
+     `provider.state()` - so the empty state is readable before the script runs.
+   - **`/settings` ON THE EDGE IS STILL A 404**, deliberately: the URL rule routes by device id, and the
+     client needs no page there. `tests/settings_sheet_test.ts` is the rig.
 2. **KATEX IS NAMED BESIDE THE RELAY'S DOCUMENT AND SERVED BY THE EDGE (ef88, fixed 2026-10-19).** It used
    to be in NEITHER the document nor the bundle: `client/katex.js` is
    `typeof katex === "undefined" ? null : katex`, the local document loads the vendored library as its own

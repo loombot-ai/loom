@@ -1041,6 +1041,19 @@ function blobUrl(path) {
 }
 
 /**
+ * WHERE THIS PAGE'S OWN APP IS, for a move that leaves a settings ADDRESS: the sheet's `close` there is a
+ * navigation rather than a fragment drop, because the address is a place (`client/panel.js`
+ * `settingsViewClose`).
+ *
+ * ON THIS HOME IT IS `/client/` UNDER THE DEVICE THE PAGE WAS SERVED FOR - `mount` is `deviceMount()`, the
+ * `/d/<device>` prefix the edge puts every page under, and the one thing this home has to add to the answer
+ * the machine gives (`platform.js` `appAddress` returns `/` flat, where there is no prefix to keep).
+ */
+export function appAddress(mount) {
+  return String(mount || "") + "/client/";
+}
+
+/**
  * WHERE A SESSION IS ADDRESSED HERE: the RELAY address. /a/<id> names nothing on this edge - its root
  * serves the RELAY CLIENT's document and a session is that same document at another address - and the machine is
  * asked /a/<id> once the request is inside the tunnel (one path at two layers, as everywhere else).

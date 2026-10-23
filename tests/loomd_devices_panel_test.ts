@@ -560,13 +560,21 @@ type Panel = {
   devRevokeAll(): Promise<void>;
 };
 
-/** The ids the settings page carries that the panel's script binds or writes to. */
+/**
+ * The ids the sheet carries that the panel's script binds or writes to.
+ *
+ * `settingsview` IS IN THIS LIST SINCE 2026-10-23 (card t20261022-t20261023-024629-d583): the devices are a
+ * SECTION OF THE SHEET now, in the one document, so "the panel asked for the list at load" is the same
+ * question as "was the sheet open at load". Without the element this rig would be a page that cannot open
+ * the sheet, and every assertion about the load would pass for the wrong reason.
+ */
 const PANEL_IDS = [
   "panel",
   "menu",
   "scrim",
   "wslist",
   "panelmsg",
+  "settingsview",
   "devlist",
   "devempty",
   "devmsg",
@@ -614,7 +622,19 @@ Deno.test("devices panel: one row each, no button on a revoked row, and revoke a
   // THE LOAD ASKS ONCE, AND FOR THE ONE THING THIS SECTION SHOWS. The counterfactual is asserted right under
   // it: on a page with no #devlist the script asks for nothing at all, which is what lets PANEL_JS load on the
   // home page and on every conversation page (two other tests hold it to exactly that).
-  assertEquals(asked, ["/apis/devices"], "loading /settings/devices asks for the list once");
+  //
+  // THE OTHER READ IN `asked` IS THE MODEL'S, and it belongs to the same arrival: a settings ADDRESS opens the
+  // sheet, and an open sheet confirms the model against the machine (`settingsOpenNow`) and then reads the
+  // devices - one each, neither on a clock. What this test is about is the device read, so it is selected
+  // rather than counted.
+  const deviceAsks = asked.filter((u) => u.startsWith("/apis/devices"));
+  assertEquals(deviceAsks, ["/apis/devices"], "loading /settings/devices asks for the list once");
+  assertEquals(
+    asked.length,
+    2,
+    "and the only other read at load is the model's, from the sheet opening: " +
+      JSON.stringify(asked),
+  );
   {
     const bare = fakeDom();
     for (const id of ["panel", "menu", "scrim", "wslist", "panelmsg"]) {
@@ -735,9 +755,17 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
     return true;
   });
   // LET THE LOAD SETTLE FIRST, then clear the ledger: what is under test below is what a PRESS sends.
+  //
+  // TWO CALLS AT LOAD AND THEY ARE THE SHEET'S (2026-10-23): a settings address opens it, and an open sheet
+  // confirms the model and reads the device list - one each. What is asserted here is the DEVICE one, because
+  // that is this section's, and the count is pinned so a third load-time read has to be argued for.
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assertEquals(calls.length, 1, "the page asked for the list at load");
-  assertEquals(calls[0].url, "/apis/devices");
+  assertEquals(calls.length, 2, "the sheet's two reads at load: " + JSON.stringify(calls));
+  assertEquals(
+    calls.map((c) => c.url).sort(),
+    ["/apis/devices", "/apis/provider"],
+    "the model and the devices, once each",
+  );
   assertEquals(d.byId.get("devlist")!.children.length, 1, "and drew what the server holds");
   calls.length = 0;
 

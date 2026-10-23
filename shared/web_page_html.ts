@@ -52,17 +52,18 @@ import { documentShell } from "../shared/document_shell.ts";
  * up: two copies of a panel is how two pages come to disagree about what a session row is, and the panel
  * is the one place you read every session's state from.
  *
- * TWO THINGS DIFFER, so both are arguments rather than second copies:
+ * ONE THING DIFFERS, so it is an argument rather than a second copy:
  *
  *   - THE `new session…` LINK. The conversation page needs it, because that is how you get back to the
- *     picker. The home page must NOT have it — `/` IS the picker, so a link from it to itself is a control
- *     that appears to do nothing, and `tests/loomd_routes_test.ts` checks that the home page's body links
- *     nowhere at all. Passing "" is a real answer, not an oversight.
- *   - THE MODEL'S DOOR. It is a link to `/settings`. On `/settings` itself it is LEFT OUT no longer: it is
- *     drawn as the place you ARE -- greyed, not pressable, taking no focus (Xiaohu, 2026-10-11: "同理，设置页面
- *     也可以保留按钮，只是变灰就好"). The argument is the home page's, one line up: removing the row loses
- *     the one line that says where you are, and a greyed control says it without doing anything. That is why
- *     this takes a flag rather than one boolean.
+ *     picker; and `/` IS the picker, so a link from it to itself is a control that appears to do nothing.
+ *
+ * AND THE MODEL'S DOOR IS NO LONGER ONE OF THEM (card t20261022-t20261023-024629-d583). It used to take a
+ * third value, `"here"`, which drew the door greyed on `/settings` because that page was a document of its
+ * own (Xiaohu, 2026-10-11: 同理，设置页面也可以保留按钮，只是变灰就好). There is no such page now: the
+ * settings sheet is in THIS document, over this panel, and its door is one plain anchor to `#settings` on
+ * every address the document answers - the client turns it into the fragment (`client/panel.js`), and a
+ * script-less page still has a real `/settings` link. So the parameter that chose between the three is gone
+ * rather than left at its default.
  *
  * NO `data-open` AND NO BANNER: the phone's list is a DRAWER on `body[data-drawer="open"]` (SHELL_CSS), the
  * same attribute the conversation page's phone layout uses, so the panel carries no state of its own and
@@ -71,25 +72,17 @@ import { documentShell } from "../shared/document_shell.ts";
  * Two nested divs close at the end on purpose: `#panel` and `#wsbody`, exactly as they nest on the
  * conversation page, because `#wsbody` is what the panel's own code clears and redraws.
  */
-export const panelHtml = (openLink: string, showModel: boolean | "here" = true) => {
-  // THE MODEL'S DOOR, AND IT IS AN ANCHOR: /settings is a real document with a real URL, so the browser
-  // navigates to it like any other link - no handler of its own, no target="_blank" (a second tab is not
-  // what a settings link means), and cmd-click, middle-click and 'copy link address' all work. It carries
-  // the same class the `new session…` link does, which is what makes the sidebar's two buttons one shape
-  // at one width with one gap.
-  // THE GREYED FORM CARRIES NO id ON PURPOSE. The panel script looks this control up by `#provbtn` in two
-  // places and handles null in both -- which is exactly what it does on /settings today, where the door is
-  // not drawn at all. So the row appears with no script behaviour changing: no label writer, no handler,
-  // nothing to press, and a page that IS /settings is never navigated to itself.
-  const model = showModel === false
-    ? ""
-    : showModel === "here"
-    ? '<a id="provhere" class="open current" href="/settings" aria-current="page" aria-disabled="true" tabindex="-1"' +
-      ' title="The model every new session runs on"' +
-      ' aria-label="The model every new session runs on">model</a>'
-    : '<a id="provbtn" class="open" href="/settings"' +
-      ' title="The model every new session runs on: press to change it"' +
-      ' aria-label="The model every new session runs on">add model</a>';
+export const panelHtml = (openLink: string) => {
+  // THE MODEL'S DOOR, AND IT IS AN ANCHOR: /settings is a real address on both hosts, so the browser can
+  // follow it like any other link - no handler of its own, no target="_blank" (a second tab is not what a
+  // settings link means), and cmd-click, middle-click and 'copy link address' all work. The script then
+  // points it at the `#settings` FRAGMENT, which is the same place without the navigation
+  // (`client/panel.js`), and a page whose script never runs still has a working link to the sheet's address.
+  // It carries the same class the `new session…` link does, which is what makes the sidebar's two buttons one
+  // shape at one width with one gap.
+  const model = '<a id="provbtn" class="open" href="/settings"' +
+    ' title="The model every new session runs on: press to change it"' +
+    ' aria-label="The model every new session runs on">add model</a>';
   return `<div id="panel">
 <h2>sessions</h2>
 <!-- THE MODEL, FIRST UNDER THE TITLE, because a first-run user has no session row to press: the empty

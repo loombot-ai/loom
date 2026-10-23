@@ -228,7 +228,12 @@ export const PANEL_CSS = `
   width:min(92vw,34rem); max-height:min(88vh,44rem); overflow:auto; padding:var(--sp-3); border-radius:8px;
   background:var(--bg); color:var(--fg); border:1px solid var(--line-hover);
   box-shadow:0 10px 30px rgba(0,0,0,.35); font-size:var(--fs-ui) }
-.viewtitle { font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase; color:var(--dim) }
+/* THE TITLE ROW CARRIES THE WAY OUT (shared/settings_view.ts, settingsView): a flex row, so the sheet's close
+   control sits at the far end of the same line as its name instead of at the bottom of three sections.
+   NO BACKTICKS ABOVE OR BELOW: this comment is inside the sheet's own template literal, where one would end
+   the string and make everything after it unparseable. */
+.viewtitle { font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase; color:var(--dim);
+  display:flex; align-items:center; justify-content:space-between; gap:var(--sp-2) }
 .modelcard { display:flex; flex-direction:column; gap:var(--sp-2); box-sizing:border-box;
   min-width:18rem; max-width:min(90vw,30rem); padding:var(--sp-3); border-radius:8px;
   background:var(--bg); color:var(--fg); border:1px solid var(--line-hover);
@@ -313,7 +318,7 @@ export const PANEL_CSS = `
   margin-top:var(--sp-5); padding-top:var(--sp-5); border-top:1px solid var(--line)
 }
 /* THE DAEMON'S PAIR KEEPS THE SPACE AND DROPS THE LINE: it is the machine's own control rather than a third
-   thing to configure, and in a RELEASE the pair is there but EMPTY (settings_page.ts says why), so the rule
+   thing to configure, and in a RELEASE the pair is there but EMPTY (settings_view.ts says why), so the rule
    above would draw a hairline over nothing. It is out of that selector and carries the SAME STEP as its
    margin-top, so two sections are one rhythm apart either way - and 0 would put the note flush against the
    form's own save/verify strip. */

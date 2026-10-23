@@ -18,15 +18,15 @@ at the bottom.
 The single most disorienting fact about this directory: the modules most prose names here are gone, and
 what remains is the barrel, the build's own list, the artifact and the gate.
 
-| prose (and older comments) may name it as                     | where it is                                                                                                           | 2026-10-19   |
-| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------ |
-| `loomd/web_page_html.ts`                                      | `shared/web_page_html.ts` - `PAGE` (`String.raw`) and `panelHtml`                                                     | moved        |
-| `loomd/web_panel_css.ts`, `web_shell_css.ts`                  | `shared/` - `PANEL_CSS`, `SHELL_CSS`                                                                                  | moved        |
-| `loomd/theme.ts`                                              | `shared/theme.ts` - `THEME_CSS`, `themeResponse`                                                                      | moved        |
-| `loomd/web_page_js.ts`, `web_panel_js.ts`, `web_parser_js.ts` | `client/conversation.js`, `client/panel.js`, `client/markdown.js`                                                     | deleted here |
-| `loomd/page_assets.json`                                      | still here, **committed** - the page scripts as BYTES                                                                 | 722 KB       |
-| `loomd/web.ts`                                                | still here - the BARREL everything else imports                                                                       |              |
-| `loomd/page_assets.ts`                                        | still here - `ENTRIES` names `client/pages/{session,home,settings}.js`, and the served URLs are hashed from the bytes |              |
+| prose (and older comments) may name it as                     | where it is                                                                                                                           | 2026-10-19   |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| `loomd/web_page_html.ts`                                      | `shared/web_page_html.ts` - `PAGE` (`String.raw`) and `panelHtml`                                                                     | moved        |
+| `loomd/web_panel_css.ts`, `web_shell_css.ts`                  | `shared/` - `PANEL_CSS`, `SHELL_CSS`                                                                                                  | moved        |
+| `loomd/theme.ts`                                              | `shared/theme.ts` - `THEME_CSS`, `themeResponse`                                                                                      | moved        |
+| `loomd/web_page_js.ts`, `web_panel_js.ts`, `web_parser_js.ts` | `client/conversation.js`, `client/panel.js`, `client/markdown.js`                                                                     | deleted here |
+| `loomd/page_assets.json`                                      | still here, **committed** - the page scripts as BYTES                                                                                 | 722 KB       |
+| `loomd/web.ts`                                                | still here - the BARREL everything else imports                                                                                       |              |
+| `loomd/page_assets.ts`                                        | still here - `ENTRIES` names `client/pages/session.js` (ONE document since 2026-10-23), and the served URLs are hashed from the bytes |              |
 
 - **`loomd/web.ts` is one door with two kinds of thing in it**, and the comment in the file is the whole
   argument. A caller that needs only a TYPE can write `import type { WebItem } from "./web.ts"` and load
@@ -43,8 +43,9 @@ what remains is the barrel, the build's own list, the artifact and the gate.
   - that is the second thing it checks.
 - **What is STILL a template literal, and what that costs**: `PAGE` in `shared/web_page_html.ts` is
   `String.raw` (a backslash reaches the browser verbatim) and it is the page at `/`, at `/a/<id>` and at the
-  relay client's `/client/` — one document since 2026-10-22, when `loomd/home_page.ts` was deleted;
-  `loomd/settings_page.ts` and `serve.ts`'s `USAGE` are literals too. A backtick or a `${` inside any of them - **in a comment as much as in code** - ends the
+  relay client's `/client/`, and at `/settings` — one document since 2026-10-22, when `loomd/home_page.ts` was
+  deleted, and the only one since 2026-10-23, when `loomd/settings_page.ts` went the same way;
+  `serve.ts`'s `USAGE` is a literal too. A backtick or a `${` inside any of them - **in a comment as much as in code** - ends the
   string. And `deno check loomd/main.ts` does NOT see them: `page_assets.ts` ships the built bytes, so the
   sources are outside the daemon's module graph. `deno fmt <file>` fails loudly, a test does too; the type
   checker does not. A check OVER one of these reads the served string and never a rendered grep line - the
@@ -53,7 +54,8 @@ what remains is the barrel, the build's own list, the artifact and the gate.
 ## The documents: one funnel, two boot lines, one slot per request fact
 
 - **`servedPage` (`page_assets.ts`) is the ONE funnel for every document a browser can get** - `/`,
-  `/a/<id>`, `/settings` - so a page added later cannot forget the dev-only cut or the minified script.
+  `/a/<id>` and the three settings addresses, which are the SAME document since 2026-10-23 - so a page added
+  later cannot forget the dev-only cut or the minified script. It takes no kind: there is one.
   `compress.ts` decides gzip by the request's `accept-encoding` and the answer's own bytes.
 - **The server writes the first paint INTO the document as a classic script**: `var PANEL_BOOT = [...]`
   and `var PROVIDER_BOOT = {...}` (`page_boot.ts`), and the page draws from them before any fetch. The
@@ -185,8 +187,9 @@ what remains is the barrel, the build's own list, the artifact and the gate.
 
 ## The model and the provider surface
 
-- **It is not a sheet and there are no presets.** The form is the page `/settings` (reached as
-  `/settings`, `/settings/models`, `/settings/devices`), and the vocabulary is the CONFIG FILE's:
+- **It is a SHEET in the one document (2026-10-23), and there are no presets.** The form is `#settingsview`,
+  opened by the model control, and reachable as a PLACE at `/settings`, `/settings/models` and
+  `/settings/devices` - three addresses that answer with `/`'s bytes. The vocabulary is the CONFIG FILE's:
   `protocol` (never `kind` - a file still spelling it is rewritten once by `migrateConfigFile`), `baseUrl`,
   `keyEnv`. `PROTOCOL_SERVICES` in `loom/providers/config.ts` is the one table of services; the field
   order is the coupling's (endpoint before key variable) and the markup is `shared/settings_view.ts` while

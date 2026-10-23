@@ -188,13 +188,13 @@ Deno.test("the home-screen icon is the landing page's file, loomd declares no ap
 });
 
 Deno.test("the three heads carry the same icon line, and they carry it from one place", async () => {
-  // Three heads, two of them built in their own file and the door's in auth.ts. (`home_page.ts` was the
-  // third until 2026-10-22: `/` is the session document now, so its head is `web_page_html.ts`'s.) A page that forgot the icon
-  // would still WORK - the browser asks for /favicon.ico by itself and loomd answers its 204 - so the miss
-  // would be invisible, which is what this test is for.
-  const heads = {
-    "shared/web_page_html.ts": "the page at / and at /a/<id>",
-    "loomd/settings_page.ts": "the settings page",
+  // TWO HEADS, AND THAT IS THE WHOLE TREE NOW: the page at `/`, `/a/<id>` and the three settings addresses is
+  // one file, and the door's pairing page is the other. It was three until 2026-10-23 - `loomd/settings_page.ts`
+  // built a head of its own for a settings PAGE that the sheet replaced (card t20261022-t20261023-024629-d583),
+  // and four before that. A page that forgot the icon would still WORK - the browser asks for /favicon.ico by
+  // itself and loomd answers its 204 - so the miss would be invisible, which is what this test is for.
+  const heads: Record<string, string> = {
+    "shared/web_page_html.ts": "the page at /, /a/<id> and the three settings addresses",
     "loomd/auth.ts": "the door's pairing page",
   };
   for (const [path, what] of Object.entries(heads)) {
@@ -243,7 +243,10 @@ Deno.test("the list control wears the mark instead of the ☰, and the button st
   // FOUR ATTRIBUTES ARE THE CONTROL'S WHOLE EXPLANATION NOW, one prop at a time because each does a different
   // job: the mouse, the screen reader, what it operates, and its state. The page script keeps the label and
   // the expanded state in step (drawMenu, client/panel.js); none of the four may be dropped in markup.
-  const pages = ["shared/web_page_html.ts", "loomd/settings_page.ts"];
+  //
+  // ONE PAGE SINCE 2026-10-23: the settings address is this document, and the row was its own copy of the
+  // control until the sheet replaced it (card t20261022-t20261023-024629-d583).
+  const pages = ["shared/web_page_html.ts"];
   for (const path of pages) {
     const src = await read(path);
     const at = src.indexOf('<button id="menu"');
@@ -264,7 +267,9 @@ Deno.test("the list control wears the mark instead of the ☰, and the button st
 });
 
 Deno.test("the brand is the product's name again, and it is the same span on both pages", async () => {
-  for (const path of ["shared/web_page_html.ts", "loomd/settings_page.ts"]) {
+  // "BOTH PAGES" IS ONE PAGE NOW, and the second entry is a header rather than a placeholder: the settings
+  // address carries this same span because it carries this same document.
+  for (const path of ["shared/web_page_html.ts"]) {
     assertStringIncludes(
       await read(path),
       '<span id="brand">loom</span>',

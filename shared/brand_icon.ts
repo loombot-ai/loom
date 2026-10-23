@@ -183,8 +183,9 @@ export function menuMark(): string {
   return '<span aria-hidden="true">' + navMark() + "</span>";
 }
 // THE ART, LAST: a file like this one is a stray backtick away from being unparseable, and a stray backtick ends
-// the string and makes everything after it dead (`home_page.ts` and `settings_page.ts` keep their big literal
-// last for the same reason). Copy loom-hq's file byte for byte; the functions above and
+// the string and makes everything after it dead (`shared/settings_view.ts` keeps its big literals last for the
+// same reason, and `loomd/settings_page.ts` did until it was deleted on 2026-10-23). Copy loom-hq's file byte
+// for byte; the functions above and
 // `tests/brand_icon_test.ts` are what tell you whether you did.
 export const LOOMBOT_SVG = String
   .raw`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" style="color:var(--loombot-icon-fg,#141414)" role="img" aria-labelledby="ttl">

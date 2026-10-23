@@ -166,6 +166,15 @@ function fakeDom() {
   return { document, byId, make, fire };
 }
 
+/**
+ * WHERE A RIG SAYS IT IS. `PANEL_JS` reads `location` at LOAD since 2026-10-23, and it is the settings sheet's
+ * rule: the fragment `#settings` or a settings ADDRESS opens it (`settingsWanted`), so a rig that passed no
+ * location would be running the page with a name the browser always has. These rigs are not about the sheet,
+ * so they stand on a session page and the sheet stays shut; `tests/settings_sheet_test.ts` is where the
+ * sheet's own openings are.
+ */
+const AT = { href: "", pathname: "/a/s1", search: "", hash: "" };
+
 // `running` is left OUT, so every test drawing these rows draws ONE group and counts rows without a divider
 // in them; the divider has its own test below, which sets it.
 const ROWS = [
@@ -206,8 +215,13 @@ Deno.test("panel: a line between the running and the closed workspaces, and only
   byId.set("wslist", make("div"));
   // `innerWidth` is a PARAMETER, not a global: Deno has no window, and the chrome PANEL_JS now carries
   // asks how wide the viewport is (onPhone) before it decides whether the list is a drawer or a column.
-  const run = new Function("document", "innerWidth", PANEL_JS + "; return { drawPanel };");
-  const { drawPanel } = run(document, 1280);
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "location",
+    PANEL_JS + "; return { drawPanel };",
+  );
+  const { drawPanel } = run(document, 1280, AT);
   const row = (id: string, running: boolean) => ({
     ...ROWS[0],
     id,
@@ -248,8 +262,13 @@ Deno.test("panel: one row per workspace, the current one marked, the status legi
   // `document` is not global in Deno and a parameter shadows what is.
   // `innerWidth` is a PARAMETER, not a global: Deno has no window, and the chrome PANEL_JS now carries
   // asks how wide the viewport is (onPhone) before it decides whether the list is a drawer or a column.
-  const run = new Function("document", "innerWidth", PANEL_JS + "; return { drawPanel };");
-  const { drawPanel } = run(document, 1280);
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "location",
+    PANEL_JS + "; return { drawPanel };",
+  );
+  const { drawPanel } = run(document, 1280, AT);
 
   drawPanel(ROWS, "api");
   const list = byId.get("wslist")!;
@@ -310,8 +329,13 @@ Deno.test("panel: the menu shuts when you click anywhere else", () => {
   byId.set("wslist", make("div"));
   // `innerWidth` is a PARAMETER, not a global: Deno has no window, and the chrome PANEL_JS now carries
   // asks how wide the viewport is (onPhone) before it decides whether the list is a drawer or a column.
-  const run = new Function("document", "innerWidth", PANEL_JS + "; return { drawPanel };");
-  const { drawPanel } = run(document, 1280);
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "location",
+    PANEL_JS + "; return { drawPanel };",
+  );
+  const { drawPanel } = run(document, 1280, AT);
   drawPanel(ROWS, "api");
   const row = () => byId.get("wslist")!.children[0];
   const strip = () => row().children.find((c) => c.className.split(" ")[0] === "acts")!;
@@ -457,8 +481,13 @@ Deno.test("panel: a keyboard user on ⋯ is still on it after the menu opens, an
   byId.set("wslist", make("div"));
   // `innerWidth` is a PARAMETER, not a global: Deno has no window, and the chrome PANEL_JS now carries
   // asks how wide the viewport is (onPhone) before it decides whether the list is a drawer or a column.
-  const run = new Function("document", "innerWidth", PANEL_JS + "; return { drawPanel };");
-  const { drawPanel } = run(document, 1280);
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "location",
+    PANEL_JS + "; return { drawPanel };",
+  );
+  const { drawPanel } = run(document, 1280, AT);
   drawPanel(ROWS, "api");
   const strip = () =>
     byId.get("wslist")!.children[0].children.find((c) => c.className.split(" ")[0] === "acts")!;
@@ -564,8 +593,13 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
   byId.set("wslist", make("div"));
   // `innerWidth` is a PARAMETER, not a global: Deno has no window, and the chrome PANEL_JS now carries
   // asks how wide the viewport is (onPhone) before it decides whether the list is a drawer or a column.
-  const run = new Function("document", "innerWidth", PANEL_JS + "; return { drawPanel };");
-  const { drawPanel } = run(document, 1280);
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "location",
+    PANEL_JS + "; return { drawPanel };",
+  );
+  const { drawPanel } = run(document, 1280, AT);
   drawPanel(ROWS, "api");
   const all = <T extends { children: T[] }>(e: T): T[] => [e, ...e.children.flatMap(all)];
   const row = byId.get("wslist")!.children[0];
@@ -1053,10 +1087,11 @@ Deno.test("panel: PANEL_JS alone is a working list — ☰ works the drawer, and
   const run = new Function(
     "document",
     "innerWidth",
+    "location",
     "localStorage",
     PANEL_JS + "; return { drawPanel };",
   );
-  const { drawPanel } = run(document, 390, storage); // a phone: the list is a DRAWER, not a column
+  const { drawPanel } = run(document, 390, AT, storage); // a phone: the list is a DRAWER, not a column
   const menu = byId.get("menu")!;
   const body = document.body;
 
@@ -1134,10 +1169,11 @@ Deno.test("panel: PANEL_JS alone is a working list — ☰ works the drawer, and
   const deskRun = new Function(
     "document",
     "innerWidth",
+    "location",
     "localStorage",
     PANEL_JS + "; return { drawPanel };",
   );
-  deskRun(desk.document, 1280, storage);
+  deskRun(desk.document, 1280, AT, storage);
   assertEquals(desk.document.body.dataset.side, "open", "shown by default on a desktop");
   desk.byId.get("menu")!.onclick!();
   assertEquals(desk.document.body.dataset.side, "hidden", "the control hides the column");
@@ -1154,7 +1190,12 @@ Deno.test("panel: PANEL_JS alone is a working list — ☰ works the drawer, and
   for (const id of ["menu", "panel", "scrim", "wslist", "panelmsg"]) {
     again.byId.set(id, again.make("div"));
   }
-  new Function("document", "innerWidth", "localStorage", PANEL_JS)(again.document, 1280, storage);
+  new Function("document", "innerWidth", "location", "localStorage", PANEL_JS)(
+    again.document,
+    1280,
+    AT,
+    storage,
+  );
   assertEquals(again.document.body.dataset.side, "hidden", "a reload keeps the column you hid");
 });
 // ---------------------------------------------------------------------------------------------------------
@@ -2374,10 +2415,11 @@ Deno.test("panel: Escape closes only the TOP layer — the drawer stays open und
   const run = new Function(
     "document",
     "innerWidth",
+    "location",
     "localStorage",
     PANEL_JS + "; return { drawPanel, escLayers };",
   );
-  const { drawPanel, escLayers } = run(document, 390, storage); // a phone: the list is a DRAWER
+  const { drawPanel, escLayers } = run(document, 390, AT, storage); // a phone: the list is a DRAWER
   const body = document.body;
   const dialog = () => renameDialog(body as unknown as ActEl);
 
@@ -2388,10 +2430,13 @@ Deno.test("panel: Escape closes only the TOP layer — the drawer stays open und
     // 70 IS THE AGENT MENU on a workspace row, which joins the table with the other two menus (card
     // t20261021-063446-f637): it hangs from a row INSIDE the drawer, so it paints over the drawer and Escape
     // spends itself on it before the drawer goes -- and under the app menu and the two dialogs above it.
+    // **AND 10 IS THE SETTINGS SHEET, ON THIS BUILD TOO** (card t20261022-t20261023-024629-d583): the sheet's
+    // layer used to be registered only where the client carried the view, and both homes carry it now - so it
+    // is in the table here, at the bottom, where every layer above it is a thing inside it or over it.
     [["rename", 100], ["model", 90], ["sessionmenu", 70], ["drawer", 60], ["provmenu", 40], [
       "provform",
       20,
-    ]],
+    ], ["settingsview", 10]],
     "the layers Escape can reach, ranked the way they paint",
   );
 

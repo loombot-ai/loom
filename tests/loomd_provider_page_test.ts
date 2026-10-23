@@ -154,10 +154,12 @@ Deno.test("provider api: the state offers the protocols the factory dispatches o
   });
 });
 
-Deno.test("provider api: with nothing configured the PAGE works, the empty state is IN it, and the form is at /settings", async () => {
+Deno.test("provider api: with nothing configured the PAGE works, the empty state is IN it, and the form is in the sheet", async () => {
   await withServer(async (c) => {
-    // THE PAGE, and it is the SIDEBAR ONLY: the model's control is an ANCHOR to /settings and the FORM IS NOT
-    // IN THESE BYTES AT ALL - a session page carries the state and the way to fix it, not the fix itself.
+    // THE FORM IS IN THE SAME DOCUMENT NOW (card t20261022-t20261023-024629-d583), inside the sheet, and the
+    // sheet arrives OPEN on a machine with no model - which is why the empty state is the FIRST PICTURE and
+    // not something a script has to reveal. Before the unification it was a page of its own at /settings, and
+    // a session page carried the state and the way to fix it but not the fix itself.
     const page = await c.req("/");
     assertEquals(page.status, 200);
     assertStringIncludes(page.body, NO_MODEL_YET);
@@ -167,9 +169,15 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
       "the control is a link to the page the form lives on",
     );
     assertStringIncludes(page.body, ">add model</a>", "and it reads what pressing it does");
-    assert(
-      !page.body.includes('id="provform"'),
-      "the form is not on a session page: /settings is a document of its own",
+    assertStringIncludes(
+      page.body,
+      '<div id="settingsview" class="viewscrim">',
+      "the sheet is OPEN in the served bytes, from the server's own projection",
+    );
+    assertStringIncludes(
+      page.body,
+      'id="provform"',
+      "and the form is inside it: the fix is in this document, not on a page of its own",
     );
     assertStringIncludes(
       page.body,
@@ -179,12 +187,15 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
     assertStringIncludes(page.body, "var PROVIDER_BOOT = ");
     assertStringIncludes(page.body, '"configured":false');
 
-    // **AND THE FORM IS A PAGE, at its own URL** - which is why it survives a paste, a reload and Back. The
-    // fields are the config file's own, in its own order, and the KEY is ONE BOX - the variable's name -
-    // with one line under it (Xiaohu, 2026-10-05: a key VALUE is not stored in the config, so there is nothing
-    // for a paste box or a radio to choose between).
+    // **AND THE FORM IS AT AN ADDRESS** - which is why it survives a paste, a reload and Back. It is the SAME
+    // bytes as `/` (asserted byte for byte in tests/loomd_routes_test.ts); what the address adds is the
+    // client's own rule that a settings address opens the sheet. The fields are the config file's own, in its
+    // own order, and the KEY is ONE BOX - the variable's name - with one line under it (Xiaohu, 2026-10-05: a
+    // key VALUE is not stored in the config, so there is nothing for a paste box or a radio to choose
+    // between).
     const settings = await c.req("/settings");
     assertEquals(settings.status, 200);
+    assertEquals(settings.body, page.body, "and it is the document `/` is served, byte for byte");
     assertStringIncludes(settings.body, 'id="provform"');
     assertStringIncludes(settings.body, 'id="provname"');
     assertStringIncludes(settings.body, 'id="provprotocols"');
@@ -243,11 +254,16 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
       !settings.body.includes('class="provacts"'),
       "the strip that had no space above it is back: the verbs are .actrow now",
     );
-    // AND /settings DOES NOT LINK TO ITSELF: a link to where you already are is a control that does nothing.
+    // **AND THE DOOR IS ONE ANCHOR ON EVERY ADDRESS** (card t20261022-t20261023-024629-d583). `/settings` used
+    // to be a document of its own and drew the door greyed as `#provhere`, because a link to the page you are
+    // standing on is a control that does nothing. There is one document now and the door opens a SHEET over
+    // it, so the same anchor is right everywhere: the script points it at `#settings`, and a page with no
+    // script still has a working link.
     assert(
-      !settings.body.includes('id="provbtn"'),
-      "the model's own door is left out of the settings page",
+      !settings.body.includes('id="provhere"'),
+      "the greyed row is gone with the second document",
     );
+    assertStringIncludes(settings.body, 'id="provbtn" class="open" href="/settings"');
     // **AND THE PHONE'S HALF IS GONE ENTIRELY, WORDS AND ALL** (Xiaohu, 2026-10-05): the deletion took POST
     // /pair, the QR and 'show a code' with it, and then took the section itself - which had come down to one
     // paragraph saying the code is printed in the terminal. THE PAIRING PAGE SAYS THAT ITSELF NOW, and
@@ -784,6 +800,11 @@ function runPanel(
 /** The ids the settings page is built from, and the state provider_api.ts answers with, in its two shapes. */
 function providerDom() {
   const rig = fakeDom();
+  // **THE SHEET, WHICH IS IN THE SERVED DOCUMENT ON BOTH HOMES SINCE 2026-10-23**: `settingsOpenNow` reads it
+  // by id, and a rig without it would be a page that cannot open the sheet - so leaving it out would make
+  // every assertion about opening pass for the wrong reason.
+  rig.byId.set("settingsview", rig.make("div"));
+  rig.byId.get("settingsview")!.className = "viewscrim shut";
   for (
     const id of [
       "provbtn",
@@ -902,10 +923,13 @@ const CONFIGURED_STATE = {
   bedrock: null,
 };
 
-Deno.test("panel: nothing configured SENDS the page to /settings; a configured machine stays where it is", async () => {
-  // Xiaohu, 2026-10-05: "空状态自己弹出是对的" - a first run has to be told how to fix itself, and the fix is a
-  // PAGE now, so the empty state NAVIGATES rather than opening anything over what the person was reading. What
-  // he did not want is that happening to a machine that is ALREADY SET UP, and that half is asserted too.
+Deno.test("panel: nothing configured STAYS on the page the server served, and so does a configured machine", async () => {
+  // **THE FIRST RUN NO LONGER NAVIGATES** (card t20261022-t20261023-024629-d583). Xiaohu, 2026-10-05: "空状态自己
+  // 弹出是对的" - a first run has to be told how to fix itself. It used to be told by a NAVIGATION to /settings,
+  // which was a document of its own; the sheet is in this document now and THE SERVER SENDS IT OPEN
+  // (`provider_api.ts` `NO_MODEL_YET` -> `page_assets.ts` `servedPage`), so a script that also navigated would
+  // be a second answer to a question the bytes have already settled. What this test pins is that neither the
+  // empty machine nor the configured one moves - and that the empty state is still legible where it stands.
   const atEmpty = rigAt();
   const nothing = providerDom();
   const asked: string[] = [];
@@ -917,8 +941,9 @@ Deno.test("panel: nothing configured SENDS the page to /settings; a configured m
     },
     { boot: EMPTY_STATE, at: atEmpty },
   );
-  assertEquals(atEmpty.hops, ["/settings"], "the empty state goes to the settings page");
-  assertEquals(asked, [], "and asks the server nothing: the answer it needed was embedded");
+  assertEquals(atEmpty.hops, [], "nothing configured does not navigate: the sheet is already open");
+  assertEquals(atEmpty.href, "", "and nothing is written to the address");
+  assertEquals(asked, [], "and it asks the server nothing: the answer it needed was embedded");
   assertEquals(nothing.byId.get("provbtn")!.textContent, "add model");
   assertEquals(nothing.byId.get("provhint")!.hidden, false, "the one line says what is missing");
   assertEquals(nothing.byId.get("provlistwrap")!.hidden, true, "there is nothing to list yet");
@@ -929,18 +954,9 @@ Deno.test("panel: nothing configured SENDS the page to /settings; a configured m
     "and Save is one of the controls on screen",
   );
 
-  // A BROWSER WITH NO location.replace IS SENT THE SAME WAY, by the fallback the script carries for it.
-  const atNoReplace = rigAt("", false);
-  runPanel(
-    providerDom(),
-    () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(EMPTY_STATE) }),
-    { boot: EMPTY_STATE, at: atNoReplace },
-  );
-  assertEquals(atNoReplace.hops, [], "there is no replace() to call");
-  assertEquals(atNoReplace.href, "/settings", "so the address is assigned instead");
-
-  // **AND ON /settings ITSELF NOTHING MOVES**: that is the page the person was already sent to, so sending it
-  // to itself would be a load that does nothing - and the answer is CONFIRMED with one GET instead.
+  // **AND A SETTINGS ADDRESS CONFIRMS THE STATE ONCE**: arriving at /settings means the sheet is open, and an
+  // open sheet re-reads the model - the tab may have been open across a save in another one. ONE GET, and it
+  // is the same answer the bytes were served with.
   const atHere = rigAt("/settings");
   const here = providerDom();
   const confirms: string[] = [];
@@ -952,18 +968,19 @@ Deno.test("panel: nothing configured SENDS the page to /settings; a configured m
     },
     { boot: EMPTY_STATE, at: atHere },
   );
-  assertEquals(atHere.hops, [], "the settings page does not send itself to itself");
-  await until("the confirm to land", () => confirms.length === 1, () => JSON.stringify(confirms), {
+  assertEquals(atHere.hops, [], "a settings address does not send itself to itself");
+  await until("both reads to land", () => confirms.length === 2, () => JSON.stringify(confirms), {
     timeoutMs: 5000,
   });
   assertEquals(
     confirms,
-    ["/apis/provider"],
-    "one GET, and the same answer the bytes were served with",
+    ["/apis/provider", "/apis/devices"],
+    "TWO READS AND NO MORE: the model, confirmed against the machine, and the device list - which is in this " +
+      "document now and is read once, when the sheet is asked for. Nothing polls, and neither read repeats.",
   );
 
-  // AND A MACHINE THAT IS ALREADY SET UP IS NOT SENT ANYWHERE: no navigation, no confirm, and the list is what
-  // the sidebar is holding.
+  // AND A MACHINE THAT IS ALREADY SET UP IS NOT SENT ANYWHERE EITHER: no navigation, no confirm, and the list
+  // is what the sidebar is holding.
   const atSet = rigAt();
   const set = providerDom();
   const setAsked: string[] = [];
