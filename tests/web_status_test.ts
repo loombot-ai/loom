@@ -19,6 +19,7 @@ import {
   textOf,
 } from "./fixtures/loomd_page.ts";
 import { fixture, PICTURE_HIST, writeCliSession } from "./fixtures/loomd_registry.ts";
+import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 /**
  * A picture is rendered in the turn that MADE it, in the projection and on the page.
@@ -1179,3 +1180,7 @@ Deno.test("web: the agent card names the session model ONCE, above the cache-hit
     "the model sits directly above the cache-hit line it is about",
   );
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

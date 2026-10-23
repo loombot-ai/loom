@@ -21,6 +21,7 @@ import { fromFileUrl, join } from "@std/path";
 import { frontMatter } from "../loom/front_matter.ts";
 import { frontMatterProblems, libraryFrontMatterProblems } from "../loom/library.ts";
 import { withSpawned } from "./spawned.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const REPO = fromFileUrl(new URL("..", import.meta.url)).replace(/\/+$/, "");
 const CONFIG = join(REPO, "deno.json");
@@ -46,7 +47,7 @@ async function tool(
 
 /** A scratch HOME, removed afterwards: `~/.loom/library` under it is the only personal library these see. */
 async function scratch<T>(fn: (home: string) => Promise<T>): Promise<T> {
-  const home = await Deno.realPath(await Deno.makeTempDir({ prefix: "fmfix-" }));
+  const home = await Deno.realPath(await scratchDir("fmfix-"));
   try {
     return await fn(home);
   } finally {
@@ -247,3 +248,7 @@ Deno.test("entry front matter: a finding says WHICH root read it and whether it 
     );
   });
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

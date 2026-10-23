@@ -18,6 +18,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { ptySupport } from "./fixtures/tui_pty.ts";
 import { driveSuspend, type SuspendReport } from "./fixtures/tui_suspend_pty.ts";
+import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 /** A pty to drive and a bash to drive it with, or nothing to run this on. Reported, not skipped. */
 async function missingTools(): Promise<string | null> {
@@ -88,3 +89,7 @@ Deno.test({
     assertEquals(convo(r.after_q), convo(r.stopped), "`q` after a suspend lost conversation rows");
   },
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

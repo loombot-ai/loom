@@ -29,7 +29,7 @@ import {
   untilTerminal,
   waitFor,
 } from "./rollout_fixtures.ts";
-import { removeScratchAtEnd } from "./fixtures/scratch.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 Deno.test("e2e: a second repl runs in parallel with a busy one", async () => {
   const { result } = await run([
@@ -300,7 +300,7 @@ Deno.test("e2e: a resumed root replays the conversation under a REBUILT system p
 });
 
 Deno.test("e2e: a sub-agent is opaque — the parent sees its response, not its work", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-sub-" });
+  const workdir = await scratchDir("loom-sub-");
   const rollout = new Rollout({
     // Required, and INVISIBLE to the compiler here: this literal is cast `as any` (the fixture
     // provider does not implement `Provider`), so nothing checked it and the missing window only
@@ -365,7 +365,7 @@ Deno.test("e2e: stdin to a SUB-AGENT is a new REQUEST, and the schema says so", 
   // Both halves in one test, because either alone rots. The text must name both kinds; the delivery must
   // really happen — and the child must end on the STEER rather than on its own next step, which is what
   // `KID FINISHED ON ITS OWN` is here to detect.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-steer-" });
+  const workdir = await scratchDir("loom-steer-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -447,7 +447,7 @@ Deno.test("e2e: attachments ride into a child — in the task and on stdin — w
   // naming the number, a missing file at read() itself — and none of them reaches the child.
   const png =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8AAAwAB/AF+8wUGAAAAAElFTkSuQmCC";
-  const workdir = await Deno.makeTempDir({ prefix: "loom-attach-kid-" });
+  const workdir = await scratchDir("loom-attach-kid-");
   for (const n of ["a", "b", "c", "d", "e"]) {
     await Deno.writeFile(
       join(workdir, n + ".png"),
@@ -558,7 +558,7 @@ Deno.test("e2e: sending to a finished AGENT errors instead of vanishing", async 
   // any more, so a park here finds the tree quiescent and ends the run before the send. A `ttlSec` clock
   // plus `untilTerminal` is the only way left to reach a terminal AGENT deliberately, and the poll is
   // what makes it deliberate: the send has to happen AFTER the ending, not 50 ms after the spawn.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-dead-" });
+  const workdir = await scratchDir("loom-dead-");
   const rollout = new Rollout({
     // Required, and INVISIBLE to the compiler here: this literal is cast `as any` (the fixture
     // provider does not implement `Provider`), so nothing checked it and the missing window only
@@ -604,7 +604,7 @@ Deno.test("e2e: an unexpected throw in the loop fails the worker instead of hang
     // deno-lint-ignore no-explicit-any
     generate: () => Promise.resolve({ text: "", toolCalls: null } as any),
   };
-  const workdir = await Deno.makeTempDir({ prefix: "loom-crash-" });
+  const workdir = await scratchDir("loom-crash-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -662,7 +662,7 @@ Deno.test("e2e: rolloutTtlSec is the root's backstop and defaults to an hour", a
     attachmentLimits: TEST_LIMITS,
     generate: () => Promise.resolve({ text: "", toolCalls: [] }),
   };
-  const workdir = await Deno.makeTempDir({ prefix: "loom-ttl-" });
+  const workdir = await scratchDir("loom-ttl-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -722,7 +722,7 @@ Deno.test("e2e: a worker's children cannot outlive it", async () => {
   // `{ final: "waiting" }` park this test used to have, the root was never woken by `mid` ending and sat
   // out the whole hang backstop (measured: 5m0s). `#armTtl` says a TTL-stopped child "can be read by its
   // parent ... the same shape as any other ending"; it cannot. Polling is what an agent must do today.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-orphan-" });
+  const workdir = await scratchDir("loom-orphan-");
   const rollout = new Rollout({
     // Required, and INVISIBLE to the compiler here: this literal is cast `as any` (the fixture
     // provider does not implement `Provider`), so nothing checked it and the missing window only
@@ -805,7 +805,7 @@ Deno.test("e2e: a provider error parks a conversation instead of killing it", as
       return Promise.resolve({ text: "recovered", toolCalls: [] });
     },
   };
-  const workdir = await Deno.makeTempDir({ prefix: "loom-flaky-" });
+  const workdir = await scratchDir("loom-flaky-");
   const handoffs: string[] = [];
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
@@ -837,7 +837,7 @@ Deno.test("e2e: opening a conversation and quitting without typing is not an err
   //   TypeError: Cannot read properties of undefined (reading 'steps')
   // `send()` starts the root lazily, so this only broke when nothing was ever sent. A rollout
   // that never started is a legitimate one with nothing in it.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-empty-" });
+  const workdir = await scratchDir("loom-empty-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -860,7 +860,7 @@ Deno.test("e2e: Deno.makeTempFile() works in a repl, and lands outside the workd
   // It failed with `NotCapable: Requires write access to <TMP>` — the most ordinary scratch
   // idiom in Deno. Fixed with a per-run temp dir rather than by granting all of /tmp, so the
   // grant stays narrow and the OS still reclaims the space.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-tmp-e2e-" });
+  const workdir = await scratchDir("loom-tmp-e2e-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -892,7 +892,7 @@ Deno.test("e2e: the agent can open a SYSTEM skill, which lives outside the workd
   // the installation, not in the workdir — so the repl needs that directory granted, or the agent
   // sees the path in its prompt and gets NotCapable when it opens it. This is the test that fails if
   // `readAlso` forgets `libraryDir`.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-system-e2e-" });
+  const workdir = await scratchDir("loom-system-e2e-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -928,7 +928,7 @@ Deno.test("e2e: the agent can open a SYSTEM skill, which lives outside the workd
 Deno.test("e2e: the loop compacts when context passes the threshold", async () => {
   // Loop-triggered, not agent-triggered: the agent is never told compaction exists (no fifth
   // native verb yet), so the harness must do it or a long run dies at the context limit.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-compact-" });
+  const workdir = await scratchDir("loom-compact-");
   // `usage` in a scripted step drives the trigger with no real model.
   const big = { input: 200_000, output: 10 };
   const script = [];
@@ -993,7 +993,7 @@ Deno.test("e2e: no compaction while the run still fits its window", async () => 
   // FRACTION of the window, so a run reporting a lot of tokens against a big enough window must leave
   // the transcript alone. 900k against 2M is 45%, well under SOFT (0.7) — and this is the assertion a
   // mutant that compacted unconditionally would fail.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-nocompact-" });
+  const workdir = await scratchDir("loom-nocompact-");
   const rollout = new Rollout({
     maxContext: 2_000_000,
     workdir,
@@ -1016,7 +1016,7 @@ Deno.test("e2e: a SUB-AGENT compacts too, with its own archive", async () => {
   // "Recursive, just like the main agent." Compaction lives in AgentWorker and every agent is one,
   // so this should already hold — but a shared setting that silently reaches only the root is an
   // easy mistake, and the archive path must not collide between workers.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-subcompact-" });
+  const workdir = await scratchDir("loom-subcompact-");
   const big = { input: 200_000, output: 10 };
   // One provider serves every worker, so it branches on what it is being asked, not on a counter.
   const provider: Provider = {
@@ -1182,7 +1182,7 @@ Deno.test("e2e: ending a turn with a child still running PARKS and is woken", as
   // Measured on SWE-bench Verified: 13 of 89 turns polled the worker listing, 23 tailed a log, and it
   // created repls named `mon`, `poll` and `wait2` — roughly a third of the run hand-rolling a wait.
   // The harness already parks and wakes; the prompt just never said so. This pins the behaviour.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-park-" });
+  const workdir = await scratchDir("loom-park-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -1306,7 +1306,7 @@ Deno.test("e2e: a skill listed in the prompt can be READ straight from its path"
   // What is left has no verb of its own: the prompt carries the path, and the agent uses the `read`
   // it already has. This proves the path in the prompt is one a repl can actually open — the tree
   // lives outside the workdir, so it is also the read-grant check.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-read-e2e-" });
+  const workdir = await scratchDir("loom-read-e2e-");
   const code = [
     `const body = await read(${JSON.stringify(BUILTIN_DIR + "web-research/SKILL.md")});`,
     'return "chars:" + body.length + " mentions-captcha:" + body.includes("CAPTCHA");',
@@ -1336,7 +1336,7 @@ Deno.test("e2e: loadTools() namespaces a file's exports, and re-reads it after a
   // specifier resolves against the SESSION module rather than the working directory, and Deno caches
   // by specifier — so an edited file re-imports as the old one, which is the "my fix did not take"
   // confusion. Both matter more now that a skill's own tools are code the agent wrote and will edit.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-load-" });
+  const workdir = await scratchDir("loom-load-");
   await Deno.writeTextFile(`${workdir}/tool.ts`, "export const greet = () => 'first';");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
@@ -1370,7 +1370,7 @@ Deno.test("e2e: loadTools() namespaces a file's exports, and re-reads it after a
 Deno.test("e2e: wait() returns as soon as a child reports, and does NOT hand off", async () => {
   // What `wait` is for. Ending the turn also waits, but the flush IS the handoff — so a sub-agent
   // with nothing to say would wake its parent to read nothing. `wait` keeps the turn open instead.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-wait-" });
+  const workdir = await scratchDir("loom-wait-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -1455,7 +1455,7 @@ Deno.test("e2e: a report QUEUED before wait() is called ends it at once, and is 
   // The root's `wait` is answered 1500ms after the spawn, the kid reports at ~500ms: queued, not yet drained.
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
-    workdir: await Deno.makeTempDir({ prefix: "loom-wait-queued-" }),
+    workdir: await scratchDir("loom-wait-queued-"),
     task: "ROOT: delegate",
     rolloutTtlSec: ttlFloor(30),
     provider: reportRace(1500, [{ tool: "wait", args: { seconds: 10 } }]),
@@ -1479,7 +1479,7 @@ Deno.test("e2e: a report already DELIVERED before wait() is called does not end 
   // transcript and the root's next request carries it. A model that then calls `wait` has read the report.
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
-    workdir: await Deno.makeTempDir({ prefix: "loom-wait-delivered-" }),
+    workdir: await scratchDir("loom-wait-delivered-"),
     task: "ROOT: delegate",
     rolloutTtlSec: ttlFloor(30),
     provider: reportRace(0, [

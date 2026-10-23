@@ -9,7 +9,7 @@ import { imageBlock } from "../loom/blocks.ts";
 import { toMessages } from "../loom/providers/openai.ts";
 import { OPENAI_LIMITS } from "../loom/providers/attachment_limits.ts";
 import { js, run } from "./rollout_fixtures.ts";
-import { removeScratchAtEnd } from "./fixtures/scratch.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 Deno.test("openai: a block-array user message becomes text + image_url parts", () => {
   // An exec's output and a handoff both carry `ContentBlock[]`, not a string. loom's image block is
@@ -136,7 +136,7 @@ Deno.test("openai: an attached .md goes as TEXT — no part of any other type is
   // OpenAI-compatible endpoint answers `Only text and image_url are supported.` — for that turn AND for
   // every later one, since the block rides in the history. Whole conversations died that way, and the
   // message asking for the fix was refused too.
-  const dir = await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-openai-md-" }));
+  const dir = await Deno.realPath(await scratchDir("loom-openai-md-"));
   try {
     const prose =
       "# Voice mode\n\nA .md is text, and the document block is for formats a model parses.\n";

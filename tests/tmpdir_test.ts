@@ -17,6 +17,7 @@ import {
   TMP_REMOVE_ENTRIES,
   TMP_REMOVE_MS,
 } from "../loom/tmpdir.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const repo = fromFileUrl(import.meta.resolve("../"));
 
@@ -56,7 +57,7 @@ Deno.test("tmpdir: a removal handed off OUTLIVES the process that started it", a
   // does. So it is made the only way it can be — a CHILD is started, it hands the tree off and exits at
   // once, and the tree must disappear afterwards. If the removal died with the child, this test hangs on
   // the deadline.
-  const root = await Deno.makeTempDir({ prefix: "loom-handoff-" });
+  const root = await scratchDir("loom-handoff-");
   const tree = join(root, "tree");
   Deno.mkdirSync(tree, { recursive: true });
   fill(tree, 30);
@@ -88,8 +89,8 @@ Deno.test("tmpdir: a removal handed off OUTLIVES the process that started it", a
 });
 
 Deno.test("tmpdir: the budget's boundary HANDS the tree on, and says whether it did", async () => {
-  const handed = await Deno.makeTempDir({ prefix: "loom-budget-handed-" });
-  const kept = await Deno.makeTempDir({ prefix: "loom-budget-kept-" });
+  const handed = await scratchDir("loom-budget-handed-");
+  const kept = await scratchDir("loom-budget-kept-");
   fill(handed, 100);
   fill(kept, 100);
   // A ZERO BUDGET, so expiry is certain and nothing here measures this machine's speed.
@@ -146,3 +147,7 @@ Deno.test("tmpdir: a prefix is not a name - a sibling's argv must not protect an
   );
   assertEquals(namedIn("nothing here", dir), false);
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

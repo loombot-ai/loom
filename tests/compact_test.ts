@@ -30,6 +30,7 @@ import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { sendAndSettle, testProvider } from "./rollout_fixtures.ts";
 import { until } from "./poll.ts";
+import { removeScratchAtEnd, scratchDir, scratchDirSync } from "./fixtures/scratch.ts";
 
 /** A transcript with a tool-call turn at `callAt`, answered at `callAt + 1`. */
 function withCall(n: number, callAt: number): ChatMessage[] {
@@ -393,7 +394,7 @@ function bulkHistory(chars: number): ChatMessage[] {
  * history — and it is deliberately NOT 4, because 4 is the number the implementation must not hardcode.
  */
 async function bandRun(maxContext: number, charsPerToken: number) {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-band-" });
+  const workdir = await scratchDir("loom-band-");
   // The real system block is 13,928 chars (tools/cache_prefix_diff.ts, deleted; git show e1c75e5:tools/cache_prefix_diff.ts). Passed explicitly so every
   // fraction below is computed rather than estimated.
   const system = "SYSTEM PROMPT. ".repeat(929).slice(0, 13_928);
@@ -593,7 +594,7 @@ Deno.test("summaryCap: the cap quoted to the compactor is the cap the splice app
 // ── the session file across a compaction ──────────────────────────────────────
 
 Deno.test("writeSession: replaces the file atomically and leaves no temp behind", () => {
-  const dir = Deno.makeTempDirSync({ prefix: "loom-ws-" });
+  const dir = scratchDirSync("loom-ws-");
   const file = `${dir}/deep/conversation.jsonl`;
   writeSession(file, [
     { role: "user", content: "one", from: "human" },
@@ -618,7 +619,7 @@ Deno.test("compaction rewrites the session file, so a resume loads the compacted
   // `slice(saved)` came out empty, nothing was appended, and the mark quietly reset — leaving the
   // file holding the FULL uncompacted history. A resume then reloaded all of it and undid the
   // compaction, and a long enough session could no longer be resumed at all.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-session-compact-" });
+  const workdir = await scratchDir("loom-session-compact-");
   const file = `${workdir}/.loom/sessions/s1/conversation.jsonl`;
   const big = { input: 200_000, output: 10 };
   // First turn answers immediately, so a handoff writes the file and moves `saved` up. Without
@@ -687,7 +688,7 @@ Deno.test("a resumed transcript is measured before it is sent", async () => {
   // it was 0, and the first call sent the whole restored history. Expensive when it fits, fatal when
   // it does not: a context-length error is not transient, so retry cannot help and compaction never
   // gets its measurement. Seeding an estimate is what makes an oversized session resumable.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-resume-measure-" });
+  const workdir = await scratchDir("loom-resume-measure-");
   const resume = [];
   for (let i = 0; i < 40; i++) {
     resume.push({ role: "user", content: `question ${i} ${"x".repeat(200)}` });
@@ -722,7 +723,7 @@ Deno.test("compaction: the HARD mark is not starved by MIN_GROWTH", async () => 
   // transcript then carries no summary and this fails.
   //
   // Four turns is well under MIN_GROWTH = 12 even counting tool results.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-hard-mark-" });
+  const workdir = await scratchDir("loom-hard-mark-");
   const huge = { input: 95_000, output: 10 }; // 0.95 of the window below
   const script = [
     { tool: "repl_run", args: { code: 'return "one"' }, usage: huge },
@@ -765,7 +766,7 @@ Deno.test("compaction: the DEFAULT window compacts, because no run is allowed no
   //
   // Shape borrowed from the HARD-mark test above: two turns reporting usage past 0.9 of the window, and
   // a task padded so the summary is smaller than the slice it replaces (`fitSummary`'s rule).
-  const workdir = await Deno.makeTempDir({ prefix: "loom-default-window-" });
+  const workdir = await scratchDir("loom-default-window-");
   const past = { input: Math.round(DEFAULT_MAX_CONTEXT * 0.98), output: 10 };
   const rollout = new Rollout({
     workdir,
@@ -800,7 +801,7 @@ Deno.test("compaction: a window of 0 is refused, at both doors", async () => {
   // NaN is here for the same reason `Number.isFinite` is in the guard: `Number("abc")` — which is how a
   // number arrives from a flag or a JSON config — is not nullish, so it sailed past `?? 0` and then made
   // every threshold comparison false. Compaction off again, by a route no message would have named.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-window-refused-" });
+  const workdir = await scratchDir("loom-window-refused-");
   const provider = new ScriptedProvider([{ final: "never reached" }]);
   for (const bad of [0, -1, Number("abc")]) {
     assertThrows(
@@ -834,7 +835,7 @@ Deno.test("compaction: a window of 0 is refused, at both doors", async () => {
  * turn with usage past the hard mark, and parks the compactor fork's call on a gate.
  */
 async function heldCompaction() {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-queued-compact-" });
+  const workdir = await scratchDir("loom-queued-compact-");
   let release!: () => void;
   const gate = new Promise<void>((r) => (release = r));
   let compacting = false;
@@ -945,7 +946,7 @@ Deno.test("a root that ENDS between the drain and the append still reports the m
  * recorded, and each reports usage past the hard mark; `fork` answers the compactor.
  */
 async function hardResume(fork: (m: ChatMessage[]) => Promise<AssistantTurn>, chars = 9000) {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-hard-resume-" });
+  const workdir = await scratchDir("loom-hard-resume-");
   const resume: ChatMessage[] = [{ role: "user", content: "TASK" }];
   for (let i = 0; i < 40; i++) {
     resume.push({ role: "assistant", content: "a" + i + " " + "x".repeat(chars) });
@@ -1035,7 +1036,7 @@ Deno.test("a swap is not followed by a second compaction on the measurement it m
   // fix: two fork calls, the second on the compacted transcript, with no provider call between the swap and
   // it to say the context was still big.
   // MUTANT: make `#contextTokens` return `lastInput` unconditionally. Two forks.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-stale-swap-" });
+  const workdir = await scratchDir("loom-stale-swap-");
   const resume: ChatMessage[] = [{ role: "user", content: "TASK" }];
   for (let i = 0; i < 15; i++) {
     resume.push({ role: "assistant", content: "a" + i + " " + "x".repeat(4000) });
@@ -1140,7 +1141,7 @@ Deno.test("a compaction requested while one RUNS does not start a second compact
   // rewrite the same prefix. Shape: a SOFT compaction held open in its provider call while the loop goes on
   // taking turns that each measure past SOFT with MIN_GROWTH already met, so every boundary asks again.
   // MUTANT: delete the `if (this.#compaction.is === "running") return;` guard. Two forks.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-reentrant-compact-" });
+  const workdir = await scratchDir("loom-reentrant-compact-");
   let release!: () => void;
   const p = measuring(75_000, new Promise<void>((r) => (release = r)));
   const rollout = stateRollout(workdir, p.provider, thirtyOld());
@@ -1196,7 +1197,7 @@ Deno.test("a compaction with NO SAFE CUT returns to idle, so a later one still r
   // result cannot be kept without its call — so it forks nothing. Later turns grow past MIN_GROWTH at
   // SOFT, a boundary appears after the pair, and that compaction must run.
   // MUTANT: make that `.finally` a no-op. No fork ever happens.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-nocut-compact-" });
+  const workdir = await scratchDir("loom-nocut-compact-");
   const p = measuring(75_000);
   const rollout = stateRollout(workdir, p.provider, [
     {
@@ -1238,7 +1239,7 @@ Deno.test("a compaction that cannot ARCHIVE leaves the transcript alone, and the
   // MUTANT: move `traceDirOf` back above the try. The run then rejects before the archive logic, and the
   // "could not archive" assertion fails (the start-site catch keeps the process alive, but that is the
   // backstop, not this path). With that catch removed too, `unhandled` is non-empty.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-noarchive-compact-" });
+  const workdir = await scratchDir("loom-noarchive-compact-");
   const unhandled: string[] = [];
   const record = (e: PromiseRejectionEvent) => {
     unhandled.push(String(e.reason));
@@ -1278,3 +1279,7 @@ Deno.test("a compaction that cannot ARCHIVE leaves the transcript alone, and the
     await Deno.remove(workdir, { recursive: true }).catch(() => {});
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

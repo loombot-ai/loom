@@ -30,6 +30,7 @@ import {
   summarize,
   verifyAccount,
 } from "../loom/segments.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const ON: Consent = { upload: true, at: "2026-10-18T00:00:00Z" };
 const OFF: Consent = { upload: false };
@@ -45,7 +46,7 @@ async function put(run: string, rel: string, body: string): Promise<void> {
 
 /** A run folder with the real layout, and exactly the awkward cases in it. */
 async function fixture(): Promise<string> {
-  const run = await Deno.makeTempDir({ prefix: "loom-segments-" });
+  const run = await scratchDir("loom-segments-");
   await put(run, "run.json", "{}");
   await put(run, "prompt/system-deadbeef.md", "you are loom\n");
   // the archives: one with messages, one zero bytes, one nothing but blank lines
@@ -267,7 +268,7 @@ Deno.test("segments: the account can be re-proved from the raw traces, and a cha
 });
 
 Deno.test("segments: a path argument may be a run, a session, or a whole sessions root", async () => {
-  const root = await Deno.makeTempDir({ prefix: "loom-sessions-" });
+  const root = await scratchDir("loom-sessions-");
   try {
     const session = join(root, "20261018T000000-abcd");
     const run = join(session, "run-20261018T000001");
@@ -331,3 +332,7 @@ function decisions(
 ) {
   return segs.map((s) => decideSegment(s, consent));
 }
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

@@ -14,6 +14,7 @@ import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { TraceFile, writeTraces } from "../loom/traces.ts";
 import { sha8 } from "../loom/layout.ts";
 import { js, RoutedProvider, ttlFloor } from "./rollout_fixtures.ts";
+import { removeScratchAtEnd, scratchDir, scratchDirSync } from "./fixtures/scratch.ts";
 
 const ls = (dir: string) => [...Deno.readDirSync(dir)].map((e) => e.name).sort();
 const lines = (path: string) =>
@@ -29,7 +30,7 @@ const lines = (path: string) =>
  * with traces, and the compaction test below drives a real Session.
  */
 async function layoutRun() {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-layout-" });
+  const workdir = await scratchDir("loom-layout-");
   const runDir = join(workdir, "run-20260922T012838");
   const rollout = new Rollout({
     workdir,
@@ -246,7 +247,7 @@ Deno.test("layout: an MCP server's stderr lands in the mounting agent's mcp/<nam
   // spawned with `stderr: "ignore"`, so a server that complained on startup did it into the void. A
   // folder to drain into is what makes piping safe (a pipe nobody drains fills and blocks the child),
   // so the layout and the capture are the same change.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-layout-mcp-" });
+  const workdir = await scratchDir("loom-layout-mcp-");
   const server = fromFileUrl(new URL("./fixtures/mini_mcp_server.ts", import.meta.url));
   // A WRAPPER, so the fixture stays what it is: one line on stderr, then the real server. This is the
   // startup diagnostic every real server writes and loom used to drop.
@@ -309,7 +310,7 @@ Deno.test("layout: the compaction archive is the agent's own, and its POINTER re
   // The single most valuable end-to-end assertion in this change. A human reading a compacted history
   // follows that pointer, and a path that is nearly right reads as "the archive was lost" — so this
   // takes the path out of the message the agent was actually handed and stats it.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-layout-compact-" });
+  const workdir = await scratchDir("loom-layout-compact-");
   const big = { input: 200_000, output: 10 };
   // The shape `compact_test.ts` uses: one cheap turn so there is a head to replace, then turns that
   // report a context over the HARD mark, which compacts synchronously instead of racing the script.
@@ -426,7 +427,7 @@ Deno.test("layout: a sub-agent STOPPED with stopWorker still gets its trace at c
   // tracking:session-review-2026-09 item 2. `purge` (what `stopWorker` does) deleted the record, and
   // `agentTraces()` reads the records — so the conversation of every stopped child was never written.
   // WOULD BREAK: dropping the `#retiredTraces` push in `purge` (the mutant) — no trace/ in the kid folder.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-layout-" });
+  const workdir = await scratchDir("loom-layout-");
   const runDir = join(workdir, "run-20260928T000000");
   const rollout = new Rollout({
     workdir,
@@ -484,7 +485,7 @@ const sys = { role: "system", content: "PROMPT" };
 const turnMsg = (i: number) => ({ role: i % 2 ? "assistant" : "user", content: "m" + i });
 
 Deno.test("trace file: a save APPENDS only the new messages — same inode, earlier bytes untouched", () => {
-  const dir = Deno.makeTempDirSync();
+  const dir = scratchDirSync("run-layout-test-sync-");
   const f = new TraceFile(dir);
   const t: unknown[] = [sys, turnMsg(1)];
   assert(f.save(t));
@@ -509,7 +510,7 @@ Deno.test("trace file: a save APPENDS only the new messages — same inode, earl
 });
 
 Deno.test("trace file: a compaction or quarantine REWRITES it to the current transcript", () => {
-  const dir = Deno.makeTempDirSync();
+  const dir = scratchDirSync("run-layout-test-sync-");
   const f = new TraceFile(dir);
   const t: unknown[] = [sys, turnMsg(1), turnMsg(2), turnMsg(3)];
   f.save(t);
@@ -527,7 +528,7 @@ Deno.test("trace file: a compaction or quarantine REWRITES it to the current tra
 });
 
 Deno.test("trace file: a failed write never throws, is reported ONCE, and the next save heals it", () => {
-  const dir = Deno.makeTempDirSync();
+  const dir = scratchDirSync("run-layout-test-sync-");
   const errors: unknown[] = [];
   const f = new TraceFile(dir, (e) => errors.push(e));
   const t: unknown[] = [sys, turnMsg(1)];
@@ -551,7 +552,7 @@ Deno.test("trace file: a failed write never throws, is reported ONCE, and the ne
 
 /** A root that spawns a kid and waits; both have finished turns before anything closes. */
 async function twoAgents() {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-traceturn-" });
+  const workdir = await scratchDir("loom-traceturn-");
   const runDir = join(workdir, "run-x");
   const rollout = new Rollout({
     workdir,
@@ -619,7 +620,7 @@ Deno.test("every agent's trace is on disk BEFORE close, and close does not rewri
 });
 
 Deno.test("a trace with no file of its own is still written whole at close", async () => {
-  const run = await Deno.makeTempDir();
+  const run = await scratchDir("run-layout-test-");
   const dir = join(run, "root");
   await writeTraces(run, {
     finalText: "",
@@ -637,7 +638,7 @@ Deno.test("a trace with no file of its own is still written whole at close", asy
  * by turn. It must be every agent's whole transcript, the root's already rewritten by its compaction.
  */
 Deno.test("a SIGKILLed run leaves every agent's transcript on disk, up to its last completed turn", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-crash-" });
+  const workdir = await scratchDir("loom-crash-");
   const logDir = join(workdir, "run");
   const fixture = fromFileUrl(new URL("./fixtures/trace_crash_run.ts", import.meta.url));
   const child = new Deno.Command(Deno.execPath(), {
@@ -700,3 +701,7 @@ Deno.test("a SIGKILLed run leaves every agent's transcript on disk, up to its la
     await Deno.remove(workdir, { recursive: true }).catch(() => {});
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

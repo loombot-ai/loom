@@ -38,7 +38,7 @@ import { projectRich } from "../loomd/web_items.ts";
 import { existsSync } from "@std/fs";
 import { NO_RESULT } from "../loom/providers/rejection.ts";
 import { UsageError } from "../loom/usage_error.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { removeScratchAtEnd, scratchDir, scratchDirSync } from "./fixtures/scratch.ts";
 
 // The conversation file inside a session folder, spelled out so a layout change breaks a
 // test rather than silently passing against the wrong path.
@@ -59,7 +59,7 @@ Deno.test("trim REPAIRS a tool-call turn whose results never landed — nothing 
   // reader: a history with a user message and a reply after the orphan came back as ONE message. The
   // missing result is now supplied — the words the send-time pairing guard uses (`NO_RESULT`) — right
   // after the results that did land, so the file, the model's context and the wire all agree.
-  const dir = Deno.makeTempDirSync({ prefix: "loom-trim-" });
+  const dir = scratchDirSync("loom-trim-");
   const file = join(dir, CONVO);
   const later = [{ role: "user", content: "then this", from: "human" }, {
     role: "assistant",
@@ -106,7 +106,7 @@ Deno.test("trim leaves a transcript with no tool calls alone", () => {
 });
 
 Deno.test("append then load round-trips, images and all", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-sessions-" });
+  const dir = await scratchDir("loom-sessions-");
   const file = join(dir, "s.jsonl");
   // Missing file is empty, not an error — that is what makes one flag mean both "save
   // here" and "resume if it exists".
@@ -135,7 +135,7 @@ Deno.test("a conversation from before authorship was a field is REFUSED, naming 
   // D7), so the refusal says what the file is and what can be done, and names no command.
   // Falsified by removing `assertAuthored` from `loadSession`: the load succeeds. MUTANT, measured failing:
   // the message naming `deno task convert-conversations` again.
-  const ws = await Deno.makeTempDir({ prefix: "loom-refuse-" });
+  const ws = await scratchDir("loom-refuse-");
   const file = join(ws, ".loom", "sessions", "old", CONVO);
   await Deno.mkdir(join(file, ".."), { recursive: true });
   await Deno.writeTextFile(
@@ -163,7 +163,7 @@ Deno.test("a conversation from before authorship was a field is REFUSED, naming 
 });
 
 Deno.test("sessionPath: one rule — a name resumes if it exists and starts if it does not", async () => {
-  const ws = await Deno.makeTempDir({ prefix: "loom-sessions-" });
+  const ws = await scratchDir("loom-sessions-");
   const dir = join(ws, ".loom", "sessions");
 
   // No flag: a FRESH id, in every mode — see the test below for why that is the default now.
@@ -208,7 +208,7 @@ Deno.test("sessionPath: NO flag is a NEW conversation, and a BARE --resume is th
   // that conversation and went on polluting it, with nothing on the screen saying so. A fresh start is the
   // conventional default, and the empty string (how a flag with no value arrives from `parseArgs`) is now
   // the only way to ask for the last one.
-  const ws = await Deno.makeTempDir({ prefix: "loom-default-" });
+  const ws = await scratchDir("loom-default-");
   const dir = join(ws, ".loom", "sessions");
 
   // Nothing saved yet: a new one either way, and nothing throws.
@@ -236,7 +236,7 @@ Deno.test("sessionPath: the bare --resume is the one you were last IN, not the o
   // you just left. Ordering by creation would send you to one you happened to start later in the day and
   // had already finished with. (It used to be the DEFAULT, and `--resume last` was the spelling that was
   // deleted: the value is gone because the bare flag says it.)
-  const ws = Deno.makeTempDirSync({ prefix: "loom-last-" });
+  const ws = scratchDirSync("loom-last-");
   const dir = join(ws, ".loom", "sessions");
   const a = join(dir, "20260101T000000-aaaa", CONVO);
   const b = join(dir, "20260102T000000-bbbb", CONVO);
@@ -267,13 +267,13 @@ Deno.test("sessionPath: nothing to resume is not an error — it starts one", as
   // INVERTED on 2026-09-22, and still true under the new default: a first run in a workdir has nothing to
   // resume, and asking for the last one must not turn that into bad usage. The refusals are gone from this
   // function entirely — it cannot throw — and `main.ts` dropped the try/catch that existed for them.
-  const ws = await Deno.makeTempDir({ prefix: "loom-nolast-" });
+  const ws = await scratchDir("loom-nolast-");
   const first = sessionPath("", ws);
   assert(first.startsWith(join(ws, ".loom", "sessions")), first);
   assertEquals(loadSession(first).length, 0, "nothing is written just by resolving a path");
 });
 Deno.test("runDir: per run, and beside the conversation when there is one", async () => {
-  const ws = await Deno.makeTempDir({ prefix: "loom-rundir-" });
+  const ws = await scratchDir("loom-rundir-");
   const convo = sessionPath(join(ws, ".loom", "sessions", "work", CONVO), ws);
 
   const a = runDir(convo, ws);
@@ -331,7 +331,7 @@ Deno.test("name: normalized, then clamped — 48 chars or 7 words, at a boundary
 });
 
 Deno.test("name: the first request is the name, stored WITH its source, and a rename wins over it", async () => {
-  const ws = await Deno.makeTempDir({ prefix: "loom-name-" });
+  const ws = await scratchDir("loom-name-");
   const file = join(ws, ".loom", "sessions", "20261001T035309", CONVO);
   const msgs = [
     { role: "user" as const, from: "human" as const, content: "  fix the flaky\n test  " },
@@ -366,7 +366,7 @@ Deno.test("name: the first request is the name, stored WITH its source, and a re
   await Deno.remove(ws, { recursive: true });
 });
 Deno.test("sessions: listSessions describes each conversation well enough to pick", async () => {
-  const ws = await Deno.makeTempDir({ prefix: "loom-list-" });
+  const ws = await scratchDir("loom-list-");
   const dir = `${ws}/.loom/sessions`;
   await Deno.mkdir(dir, { recursive: true });
 
@@ -417,14 +417,14 @@ Deno.test("sessions: listSessions describes each conversation well enough to pic
   assertEquals(all[1].turns, 2, "the requests a person made, not every line");
 
   // A workdir with no sessions is empty, not an error — /resume says so itself.
-  assertEquals(listSessions(await Deno.makeTempDir()).length, 0);
+  assertEquals(listSessions(await scratchDir("sessions-test-")).length, 0);
 });
 
 Deno.test("sessionPath: there is no bad usage left to turn into one line", () => {
   // THIS FUNCTION THROWS FOR NOTHING. "Nothing to resume" is now the default's first run and "that name
   // does not exist" is now how you start one, and main.ts has no try/catch around this call — so a new
   // throw here reaches the user as a stack trace.
-  const ws = Deno.makeTempDirSync({ prefix: "loom-usage-" });
+  const ws = scratchDirSync("loom-usage-");
   // `""` IS IN HERE DELIBERATELY: it is the BARE flag, a value this function handles rather than an empty
   // name to be refused. Every one of them resolves to a path, and none of them throws.
   for (const spec of [undefined, "", "nope", "with space", "./rel.jsonl", "/abs/x.jsonl"]) {
@@ -438,7 +438,7 @@ Deno.test("cli: an unknown flag FAILS, and the renamed one says what it became",
   // `--no-allow-run` became `--no-repl-sh`: the old spelling was accepted, ignored, and the run
   // proceeded WITH subprocesses enabled — the opposite of what whoever typed it wanted. Same shape for
   // every other flag (`--max-stepz` would mean no step budget at all).
-  const workdir = await Deno.makeTempDir({ prefix: "loom-flag-" });
+  const workdir = await scratchDir("loom-flag-");
   const script = join(workdir, "script.json");
   await Deno.writeTextFile(script, JSON.stringify([{ final: "unused" }]));
 
@@ -482,7 +482,7 @@ Deno.test("session: a run that said nothing leaves no folder behind", async () =
   //
   // At the SESSION level, not through the CLI: the behaviour under test is `open` + `start` + `close`
   // with nothing sent, which is exactly those three calls and nothing about argv.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-litter-" });
+  const workdir = await scratchDir("loom-litter-");
   const script = join(workdir, "script.json");
   await Deno.writeTextFile(script, JSON.stringify([{ final: "unused" }]));
 
@@ -511,7 +511,7 @@ Deno.test("session: a run killed mid-turn keeps its transcript", async () => {
   // Reported four times over: session folders holding repl logs and no transcript. Everything
   // lives in memory until a handoff (the session file) or close() (the traces), so a kill during
   // a long first turn lost the whole turn — the user's own message included.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-sigterm-" });
+  const workdir = await scratchDir("loom-sigterm-");
   const script = join(workdir, "script.json");
   await Deno.writeTextFile(
     script,
@@ -609,7 +609,7 @@ Deno.test("runDir: ONE answer for every spelling of the session flag", async () 
   // `--session ./notes.jsonl` run put its traces and logs in `.loom/runs` while a normal session kept
   // them beside the conversation — two answers to "where are the logs", which is what having a session
   // at all was supposed to remove.
-  const ws = await Deno.makeTempDir({ prefix: "loom-rundir2-" });
+  const ws = await scratchDir("loom-rundir2-");
   const elsewhere = join(ws, "outside", "notes.jsonl");
   assertEquals(
     join(runDir(elsewhere, ws), ".."),
@@ -631,7 +631,7 @@ Deno.test("archiveSession (the kind a clear used): the history is ARCHIVED, and 
   // truncate, for the reason compaction writes `compacted-<id>-<n>.jsonl` before it summarises — the
   // context the model carries and the record of what happened are different things, and a clear that
   // destroyed the record would be the one command in loom you could not undo.
-  const ws = await Deno.makeTempDir({ prefix: "loom-clear-" });
+  const ws = await scratchDir("loom-clear-");
   const file = join(ws, ".loom", "sessions", "work", CONVO);
   appendSession(file, [
     { role: "user", from: "human", content: "first" },
@@ -661,7 +661,7 @@ Deno.test("cli: --resume resumes, a bare --resume takes the last, and NO flag st
   // The product rule end to end, through the real CLI, because every piece of it lives at a different
   // layer: `sessionPath` decides the path, `main.ts` announces which happened and which session the run was
   // in, and the flag's PRESENCE (absent, bare, valued) is the whole difference between the three.
-  const ws = await Deno.makeTempDir({ prefix: "loom-cli-session-" });
+  const ws = await scratchDir("loom-cli-session-");
   const script = join(ws, "script.json");
   await Deno.writeTextFile(script, JSON.stringify([{ final: "ok" }]));
   const run = async (...extra: string[]) => {
@@ -806,7 +806,7 @@ Deno.test("shown: the 17th image and an 11 MiB one stay LITERAL, each with its r
 
 Deno.test("shown: a path outside the scope and a PDF stay TEXT, with the reason in the log", async () => {
   const f = await shownFixture();
-  const outside = await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-outside-" }));
+  const outside = await Deno.realPath(await scratchDir("loom-outside-"));
   await Deno.writeFile(join(outside, "secret.png"), png("secret"));
   // A symlink INSIDE the workspace pointing out of it is outside too: the real path decides.
   await Deno.symlink(join(outside, "secret.png"), join(f.ws, "link.png"));
@@ -890,7 +890,7 @@ Deno.test("session: a resume after a crash mid-tool-call does not strand every l
   // A crash between an assistant's tool_calls and their results leaves that orphan as the file's last line.
   // loadSession trims it from what the model sees; the FILE must lose it too, or every turn appended after
   // it sits behind it — and the next load trims back to the crash, dropping all of them.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-orphan-" });
+  const workdir = await scratchDir("loom-orphan-");
   const file = join(workdir, ".loom", "sessions", "crashed", CONVO);
   await Deno.mkdir(join(file, ".."), { recursive: true });
   const before = [{ role: "user", content: "first", from: "human" }, { ...CALL, from: "agent" }];
@@ -919,7 +919,7 @@ Deno.test("session: a resume after a crash mid-tool-call does not strand every l
 Deno.test("listSessions: one corrupt conversation is LISTED with turns 0, not a throw that hides every other", async () => {
   // A torn last line (a kill mid-append) made listSessions throw — and with it the interactive default,
   // /resume, and loomd's workspace list, for every conversation in the workdir.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-corrupt-" });
+  const workdir = await scratchDir("loom-corrupt-");
   const put = async (id: string, body: string) => {
     await Deno.mkdir(join(workdir, ".loom", "sessions", id), { recursive: true });
     await Deno.writeTextFile(join(workdir, ".loom", "sessions", id, CONVO), body);
@@ -939,7 +939,7 @@ Deno.test("listSessions: one corrupt conversation is LISTED with turns 0, not a 
 Deno.test("archiveSession (the kind a clear used): two clears in one second keep BOTH archives", async () => {
   // The archive was named to the second, and renameSync replaces — so the second clear destroyed the first
   // archive: the one record /clear promises never to lose.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-clear2-" });
+  const workdir = await scratchDir("loom-clear2-");
   const file = join(workdir, ".loom", "sessions", "c", CONVO);
   appendSession(file, [{ role: "user", content: "one", from: "human" }]);
   const a = archiveSession(file, "cleared")!;
@@ -983,7 +983,7 @@ Deno.test("archiveSession (the kind a clear used): every picture the ARCHIVE ref
   // in `shown/`; a clear that deleted them left an archive pointing at a picture that was gone (measured).
   // Checked the way the page reads it: every name in every map, through `readSnapshot` on the same file.
   for (const named of [false, true]) {
-    const ws = await Deno.makeTempDir({ prefix: "loom-clearshown-" });
+    const ws = await scratchDir("loom-clearshown-");
     // A session folder's conversation, and one named by path (`notes.jsonl.shown/`).
     const file = named ? join(ws, "notes.jsonl") : join(ws, ".loom", "sessions", "work", CONVO);
     await Deno.writeFile(join(ws, "a.png"), png("one"));
@@ -1023,7 +1023,7 @@ Deno.test("archiveSession (the kind a clear used): every picture the ARCHIVE ref
  * MUTANT, measured failing here: `if (result)` back around `writeTraces` — no `meta.json`.
  */
 Deno.test("session: a bare close() writes meta.json — no caller has to pass a result", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-bareclose-" });
+  const workdir = await scratchDir("loom-bareclose-");
   const script = join(workdir, "script.json");
   await Deno.writeTextFile(script, JSON.stringify([{ final: "done" }]));
   const { Session } = await import("../loom/session.ts");
@@ -1051,7 +1051,7 @@ Deno.test("session: close still tears the run down when writing the traces FAILS
   // test observes and the assertion below would be pinned by a permission rather than by the teardown having
   // run. A DIRECTORY where the run's `meta.json` must go is the same class of failure — a write into the run
   // that cannot land, which is what a full disk is — and it leaves the run dir itself writable.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-closefail-" });
+  const workdir = await scratchDir("loom-closefail-");
   const script = join(workdir, "script.json");
   await Deno.writeTextFile(script, JSON.stringify([{ final: "done" }]));
   const { Session } = await import("../loom/session.ts");
@@ -1086,7 +1086,7 @@ Deno.test("sessions: a request carrying an image still labels the session — it
   // Since image sends, a human message with an attachment is stored as content BLOCKS (`render` in
   // loom/worker/agent.ts). Both label readers tested `typeof content === "string"`, skipped it, and
   // labelled the session with the request BEFORE it. Measured on next at b53625a: ["what colour is the sky"].
-  const ws = await Deno.makeTempDir({ prefix: "loom-list-image-" });
+  const ws = await scratchDir("loom-list-image-");
   const dir = `${ws}/.loom/sessions/pic`;
   await Deno.mkdir(dir, { recursive: true });
   const img = {
@@ -1157,7 +1157,7 @@ const H_REPLY = { role: "assistant", from: "agent", content: "Read it; summary n
 
 /** Write `lines` (objects are JSON-encoded, strings kept as they are) and load them as a history. */
 function historyOf(lines: (Record<string, unknown> | string)[]): () => unknown {
-  const dir = Deno.makeTempDirSync({ prefix: "loom-history-" });
+  const dir = scratchDirSync("loom-history-");
   const file = join(dir, "conversation.jsonl");
   Deno.writeTextFileSync(
     file,

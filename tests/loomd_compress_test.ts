@@ -31,6 +31,7 @@ import { AUTH, authedFetch } from "./authed.ts";
 import { loopbackDoor } from "../relay/door.ts";
 import ARTIFACT from "../loomd/page_assets.json" with { type: "json" };
 import type { PageAssets } from "../loomd/page_assets.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** The artifact as the module that serves it reads it (page_assets.ts). */
 const ASSETS = ARTIFACT as PageAssets;
@@ -135,7 +136,7 @@ Deno.test("compress: too small, already encoded, a stream, a partial, a picture"
 
 /** A real server on a real port with its own HOME, exactly as the route tests start one. */
 async function withServer(fn: (base: string, scope: string) => Promise<void>): Promise<void> {
-  const root = await Deno.makeTempDir({ prefix: "loomd_compress_" });
+  const root = await scratchDir("loomd_compress_");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
   const reg = new Registry({
@@ -251,3 +252,7 @@ Deno.test("compress: the relay hop is never handed an encoding its body no longe
     await server.shutdown();
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

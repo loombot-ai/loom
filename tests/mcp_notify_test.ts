@@ -2,6 +2,7 @@ import { assert, assertEquals } from "@std/assert";
 import { fromFileUrl } from "@std/path";
 import { Session } from "../loom/session.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const PUSHER = fromFileUrl(new URL("./fixtures/pushing_mcp_server.ts", import.meta.url));
 
@@ -24,7 +25,7 @@ async function scriptFile(dir: string, steps: unknown[]): Promise<string> {
  * agent actually reads, which is the claim worth making.
  */
 Deno.test("mcp: an unsolicited notification reaches the agent", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-mcp-push-" });
+  const workdir = await scratchDir("loom-mcp-push-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "probe",
@@ -63,3 +64,7 @@ Deno.test("mcp: an unsolicited notification reaches the agent", async () => {
     await session.close();
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

@@ -38,6 +38,7 @@ import {
 import { Session } from "../loom/session.ts";
 import { Rollout } from "../loom/worker/rollout.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const ACCOUNT = "u_4cd9acd137b0ac9b";
 const DEVICE = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
@@ -125,7 +126,7 @@ Deno.test({
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
-    const workdir = await Deno.makeTempDir({ prefix: "loom-run-shape-" });
+    const workdir = await scratchDir("loom-run-shape-");
     const service = traceService();
     try {
       const session = sessionPath(join(workdir, ".loom", "sessions", "notes.jsonl"), workdir);
@@ -286,7 +287,7 @@ Deno.test({
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
-    const workdir = await Deno.makeTempDir({ prefix: "loom-run-shape-bare-" });
+    const workdir = await scratchDir("loom-run-shape-bare-");
     const script = join(workdir, "script.json");
     await Deno.writeTextFile(script, JSON.stringify([{ final: "ok" }]));
     const session = await Session.open({
@@ -319,7 +320,7 @@ Deno.test({
 // because that outcome is the word the run's own log prints, and `failed` is the word it printed before:
 // a reader takes `failed` for a network or a credential, not for the shape of their run.
 Deno.test("a key the transport cannot name is refused BY NAME, and nothing is asked of any store", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-run-shape-refuse-" });
+  const workdir = await scratchDir("loom-run-shape-refuse-");
   const run = join(
     workdir,
     ".loom",
@@ -357,3 +358,7 @@ Deno.test("a key the transport cannot name is refused BY NAME, and nothing is as
   assertStringIncludes(capped.because, "is not a segment key this transport can name");
   assertEquals(sink.calls, 0, "no verb reached the network, so this is not a failure of one");
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

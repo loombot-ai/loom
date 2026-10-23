@@ -18,6 +18,7 @@ import type { ChatMessage } from "../loom/providers/types.ts";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { completionSseResponse } from "./fixtures/fake_streams.ts";
 import { ttlFloor } from "./rollout_fixtures.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
  * A call cut off MID-STRING, which is the shape the card measured (`Unterminated string in JSON at
@@ -148,7 +149,7 @@ Deno.test("openai: a truncated call that CANNOT be answered stops with a readabl
 });
 
 Deno.test("openai: a TRUNCATED tool call is never run, is answered, and the session carries on", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-truncated-" });
+  const workdir = await scratchDir("loom-truncated-");
   const proof = join(workdir, "PROOF");
   // Cut off mid-string, as the card's completion was (`Unterminated string in JSON at position N`), naming a
   // command that would leave PROOF on disk if anything ever ran it.
@@ -238,3 +239,7 @@ Deno.test("openai: a TRUNCATED tool call is never run, is answered, and the sess
     await Deno.remove(workdir, { recursive: true }).catch(() => {});
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

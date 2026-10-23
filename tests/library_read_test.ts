@@ -5,10 +5,11 @@
 import { assert, assertEquals } from "@std/assert";
 import { listEntries as list } from "../loom/library.ts";
 import { search } from "../loom/search.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** A throwaway library tree. Returns its path; caller removes it. */
 async function tree(): Promise<string> {
-  const dir = await Deno.makeTempDir();
+  const dir = await scratchDir("library-read-test-");
   await Deno.mkdir(`${dir}/alpha`);
   await Deno.writeTextFile(
     `${dir}/alpha/SKILL.md`,
@@ -80,3 +81,7 @@ Deno.test("listEntries: a folder holding both files is listed ONCE PER FILE, not
     await Deno.remove(dir, { recursive: true });
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

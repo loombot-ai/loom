@@ -20,7 +20,7 @@ import { parseFrontMatter } from "../loom/doctor_library.ts";
 import { listEntries } from "../loom/library.ts";
 import { create, readBoard } from "../loom/library/task-board/tasks.ts";
 import { search } from "../loom/search.ts";
-import { removeScratchAtEnd } from "./fixtures/scratch.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** The front matter block of a fixture, so a case can be asked what YAML itself makes of it. */
 const BLOCK = /^---\r?\n([\s\S]*?)\r?\n---/;
@@ -37,7 +37,7 @@ const BLOCK = /^---\r?\n([\s\S]*?)\r?\n---/;
  * for `[]`; every reader here is being asked for the TEXT of a one-line field.
  */
 async function readings(raw: string) {
-  const dir = await Deno.realPath(await Deno.makeTempDir({ prefix: "fmread-" }));
+  const dir = await Deno.realPath(await scratchDir("fmread-"));
   try {
     const text = [
       "---",
@@ -174,7 +174,7 @@ Deno.test("front matter: everything the board's own WRITER writes, its reader an
   // scalar through yamlScalar (JSON.stringify), and a JSON string is a valid YAML double-quoted scalar.
   // So this is the claim that matters for a board nobody edits by hand — and the bytes come from the
   // writer itself, not from a copy of its rules made here.
-  const dir = await Deno.realPath(await Deno.makeTempDir({ prefix: "fmwrite-" }));
+  const dir = await Deno.realPath(await scratchDir("fmwrite-"));
   try {
     const TITLES = [
       'a "quoted" title: with a colon',

@@ -21,7 +21,7 @@ import { BedrockProvider, toConverse } from "../loom/providers/bedrock.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
 import { fakeConverse, withFakeAws } from "./fixtures/fake_rejecting_providers.ts";
 import { agentSaw, js, run } from "./rollout_fixtures.ts";
-import { removeScratchAtEnd } from "./fixtures/scratch.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const sink = () => ({ writeLine: (_: string) => {} });
 const human = (content: unknown): ChatMessage => ({ role: "user", from: "human", content });
@@ -63,7 +63,7 @@ const wireBlocks = (body: { messages: { content: unknown[] }[] }) =>
  * the verbatim "You can’t include more than 5 documents in a request" and `generate` throws.
  */
 Deno.test("capAttachments: six documents across four messages are sent as five, the oldest as a note", async () => {
-  const dir = await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-doc-cap-" }));
+  const dir = await Deno.realPath(await scratchDir("loom-doc-cap-"));
   const fake = fakeConverse();
   try {
     const d = documents(dir, 6);
@@ -118,7 +118,7 @@ Deno.test("capAttachments: six documents across four messages are sent as five, 
  * MUTANT, measured failing here: `capAttachments` always copying (assertStrictEquals fails).
  */
 Deno.test("capAttachments: a transcript within the cap is returned unchanged, same array", async () => {
-  const dir = await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-doc-cap-under-" }));
+  const dir = await Deno.realPath(await scratchDir("loom-doc-cap-under-"));
   try {
     const d = documents(dir, 5);
     const transcript: ChatMessage[] = [human([{ type: "text", text: "five" }, ...d])];
@@ -156,7 +156,7 @@ Deno.test("dropNote: a small document is named in bytes, not 0 MB", () => {
  * MUTANT, measured failing here: `#overLimit` refusing when `leftOutBy` names anything (the old wall).
  */
 Deno.test("the door: a sixth document attaches, the result names the one dropping out, the next request carries 5", async () => {
-  const dir = await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-doc-door-" }));
+  const dir = await Deno.realPath(await scratchDir("loom-doc-door-"));
   try {
     const d = documents(dir, 5);
     const resume: ChatMessage[] = [

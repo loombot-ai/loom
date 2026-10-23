@@ -10,7 +10,7 @@ import { Repl } from "../loom/repl/repl.ts";
 import type { ContentBlock } from "../loom/worker/types.ts";
 import { until } from "./poll.ts";
 import { agentSaw, js, metas, run, TEST_LIMITS } from "./rollout_fixtures.ts";
-import { removeScratchAtEnd } from "./fixtures/scratch.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** Everything a repl has said to the agent, flattened — the promotion channel, as text. */
 const heard = (said: ContentBlock[][]) =>
@@ -20,7 +20,7 @@ const heard = (said: ContentBlock[][]) =>
 
 /** A repl of its own, plus every block it says, for a test that drives one directly. */
 async function driven(body: (repl: Repl, said: ContentBlock[][]) => Promise<void>): Promise<void> {
-  const dir = await Deno.makeTempDir({ prefix: "background-" });
+  const dir = await scratchDir("background-");
   const said: ContentBlock[][] = [];
   const repl = new Repl({
     name: "t",

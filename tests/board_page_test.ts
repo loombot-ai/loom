@@ -41,6 +41,7 @@ import {
   initial,
   remember,
 } from "../loom/library/task-board/rules.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const WHY = "two agents started the same task because nothing owned it.";
 
@@ -74,7 +75,7 @@ Deno.test("board rules: EVERY event a page can send is answered here — not one
 });
 
 Deno.test("board rules: `ready` answers with EVERY record, full, read through tasks.ts", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "board-page-" });
+  const dir = await scratchDir("board-page-");
   try {
     const first = await create({
       dir,
@@ -121,7 +122,7 @@ Deno.test("board rules: `ready` answers with EVERY record, full, read through ta
 });
 
 Deno.test("board rules: a board nobody wrote to is EMPTY; an unreadable one is REPORTED, not thrown", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "board-page-" });
+  const dir = await scratchDir("board-page-");
   try {
     const empty = boardFrame(dir);
     assertEquals(empty.records, [], "a board nobody wrote to is empty, not an error");
@@ -169,7 +170,7 @@ Deno.test("board rules: Close ends the app, and a name this app does not impleme
 });
 
 Deno.test("board rules: a SELECTION is state — `ready` hands it back, and that is how a LATE page syncs", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "board-page-" });
+  const dir = await scratchDir("board-page-");
   try {
     const first = await create({ dir, title: "One", why: WHY, acceptance: ["a"] });
     const second = await create({ dir, title: "Two", why: WHY, acceptance: ["b"] });
@@ -1299,7 +1300,7 @@ const MD_WHY = [
 const MD_ACCEPT = "a criterion with **emphasis** and `inline()` in it";
 
 Deno.test("board rules: a frame carries a card's markdown RENDERED, and its own text unchanged", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "board-md-" });
+  const dir = await scratchDir("board-md-");
   try {
     await create({ dir, title: "Rendered", why: MD_WHY, acceptance: [MD_ACCEPT, "plain"] });
     const rec = (boardFrame(dir).records as Array<Record<string, unknown>>)[0];
@@ -1325,7 +1326,7 @@ Deno.test("board rules: a frame carries a card's markdown RENDERED, and its own 
 });
 
 Deno.test("board rules: the rendered HTML is safe to INJECT, and that is the renderer's doing", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "board-md-safe-" });
+  const dir = await scratchDir("board-md-safe-");
   try {
     await create({
       dir,
@@ -1357,7 +1358,7 @@ Deno.test("board rules: the rendered HTML is safe to INJECT, and that is the ren
 });
 
 Deno.test("board page: a card's markdown is DRAWN, and the record's own text is still what search reads", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "board-md-page-" });
+  const dir = await scratchDir("board-md-page-");
   try {
     await create({ dir, title: "A markdown card", why: MD_WHY, acceptance: [MD_ACCEPT] });
     await create({
@@ -1577,3 +1578,7 @@ Deno.test("task board: `refresh` re-reads the board for every page, as an ACTION
   // AND AN ACTION NOBODY KNOWS IS STILL IGNORED, which is what keeps this function's silence meaningful.
   assertEquals(action("nonsense", {}, { showing: null }), undefined);
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

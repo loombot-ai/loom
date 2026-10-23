@@ -37,6 +37,7 @@ import { deviceIdInUrl } from "../relay/device_url.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { AUTH, sessionCookie } from "./authed.ts";
 import { until } from "./poll.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** A device key, so the machine has an id the relay would agree with. */
 const KEY = b64urlEncode(new Uint8Array(32).fill(7));
@@ -203,7 +204,7 @@ async function withPanel(
   },
   body: (p: Panel, svc: AccountSvc, deviceId: string) => Promise<void>,
 ): Promise<void> {
-  const root = await Deno.makeTempDir({ prefix: "loomd_account_panel_" });
+  const root = await scratchDir("loomd_account_panel_");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
   const deviceId = await machineId(KEY);
@@ -718,3 +719,7 @@ Deno.test("panel: the panel follows ACCOUNT_ORIGIN, not whatever credential the 
     );
   });
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

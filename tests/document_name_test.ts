@@ -21,6 +21,7 @@ import {
   toConverse,
   withTextForDocuments,
 } from "../loom/providers/bedrock.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** The request with its prompt-cache points taken off. The cache is always on (round-2 D3), and a test of a
  * block's SHAPE is not a test of where the points go — the `cache:` and `ttl:` tests pin those. */
@@ -174,7 +175,7 @@ function sink() {
 }
 
 Deno.test("imageBlock: an in-scope image becomes a block, sniffed from its BYTES", async () => {
-  const dir = await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-blocks-" }));
+  const dir = await Deno.realPath(await scratchDir("loom-blocks-"));
   try {
     // Named .txt on purpose: the bytes decide, not the extension.
     await Deno.writeFile(join(dir, "dot.txt"), PNG);
@@ -193,7 +194,7 @@ Deno.test("imageBlock: an in-scope image becomes a block, sniffed from its BYTES
 });
 
 Deno.test("imageBlock: a PDF is a document block with a name Bedrock accepts", async () => {
-  const dir = await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-blocks-" }));
+  const dir = await Deno.realPath(await scratchDir("loom-blocks-"));
   try {
     await Deno.writeTextFile(join(dir, "fig.pdf"), "%PDF-1.4\n%%EOF\n");
     const b = imageBlock(join(dir, "fig.pdf"), [dir], sink(), BEDROCK_LIMITS);
@@ -217,7 +218,7 @@ Deno.test("imageBlock: a PDF is a document block with a name Bedrock accepts", a
  * did before this date; and a document block landing where the PDF is not.
  */
 Deno.test("imageBlock: a .md is TEXT the model reads, and a PDF is still a document block", async () => {
-  const dir = await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-blocks-text-" }));
+  const dir = await Deno.realPath(await scratchDir("loom-blocks-text-"));
   try {
     const prose =
       "# Voice mode\n\nA .md is text; the document block is for formats that need parsing.\n";
@@ -261,8 +262,8 @@ Deno.test("imageBlock: a .md is TEXT the model reads, and a PDF is still a docum
 });
 
 Deno.test("imageBlock: every refusal is null toward the model and a reason in the log", async () => {
-  const dir = await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-blocks-" }));
-  const other = await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-blocks-out-" }));
+  const dir = await Deno.realPath(await scratchDir("loom-blocks-"));
+  const other = await Deno.realPath(await scratchDir("loom-blocks-out-"));
   try {
     await Deno.writeFile(join(other, "secret.png"), PNG);
     await Deno.writeFile(join(dir, "blob.bin"), new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7]));
@@ -295,8 +296,8 @@ Deno.test("imageBlock: every refusal is null toward the model and a reason in th
 });
 
 Deno.test("inputOf: a send's parts become text + blocks, and every refusal THROWS at the sender", async () => {
-  const dir = await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-inputof-" }));
-  const other = await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-inputof-out-" }));
+  const dir = await Deno.realPath(await scratchDir("loom-inputof-"));
+  const other = await Deno.realPath(await scratchDir("loom-inputof-out-"));
   try {
     await Deno.writeFile(join(dir, "a.png"), PNG);
     await Deno.writeFile(join(other, "secret.png"), PNG);
@@ -388,7 +389,7 @@ Deno.test("imageSize: PNG, JPEG, GIF and all three WebP headers, read from real 
  * side (8000 refused); the height not checked.
  */
 Deno.test("imageBlock: an image past the provider's bytes or pixels is refused, naming the limit and the provider", async () => {
-  const dir = await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-limits-" }));
+  const dir = await Deno.realPath(await scratchDir("loom-limits-"));
   try {
     const files: Record<string, Uint8Array> = {
       "big.png": pngOf(100, 100, 4_000_000),
@@ -441,7 +442,7 @@ Deno.test("imageBlock: an image past the provider's bytes or pixels is refused, 
  * MUTANT, measured failing here: inputOf not passing `scope.limits` to imageBlock.
  */
 Deno.test("inputOf: a stdin attachment past the provider's limit throws at the sender, naming it", async () => {
-  const dir = await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-limits-in-" }));
+  const dir = await Deno.realPath(await scratchDir("loom-limits-in-"));
   try {
     await Deno.writeFile(join(dir, "big.png"), pngOf(100, 100, 4_000_000));
     await Deno.writeFile(join(dir, "wide.png"), pngOf(9000, 10));
@@ -493,7 +494,7 @@ function pdfOf(size: number): Uint8Array<ArrayBuffer> {
  * MUTANTS, each measured failing here: pastLimits without its document branch; inputOf not calling tooMany.
  */
 Deno.test("imageBlock and inputOf: a document past the provider's size, or too many in one payload, is refused", async () => {
-  const dir = await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-doc-limits-" }));
+  const dir = await Deno.realPath(await scratchDir("loom-doc-limits-"));
   try {
     await Deno.writeFile(join(dir, "big.pdf"), pdfOf(5_000_000));
     await Deno.writeFile(join(dir, "ok.pdf"), pdfOf(4_000_000));
@@ -560,3 +561,7 @@ Deno.test("toConverse: a document-only user message gets a text block, as Bedroc
   const withWords = [{ text: "read this" }, { document: { format: "pdf" } }];
   assertEquals(withTextForDocuments(withWords), withWords);
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

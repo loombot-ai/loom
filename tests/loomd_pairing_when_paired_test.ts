@@ -28,6 +28,7 @@ import { pairBanner, pairBootLine, PairCode, printPairLine } from "../loomd/pair
 import { Registry } from "../loomd/registry.ts";
 import { SessionTable } from "../loomd/sessions.ts";
 import { serveRegistry } from "../loomd/serve.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** The address a code line points at in these tests: the LINE is not what they are about. */
 const AT = "http://127.0.0.1:7777";
@@ -68,7 +69,7 @@ interface Door {
  * each of them, and revoke the device the cookie belongs to.
  */
 async function withServer(fn: (f: Door) => Promise<void>): Promise<void> {
-  const root = await Deno.makeTempDir({ prefix: "loomd_paired_" });
+  const root = await scratchDir("loomd_paired_");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
   const codes = new PairCode();
@@ -348,3 +349,7 @@ Deno.test("pairing: a RESTART makes every browser a stranger — and that strang
     assertEquals(codeIn(shown.out[0]), live.code, "and prints it on the terminal");
   });
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

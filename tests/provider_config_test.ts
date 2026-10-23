@@ -48,12 +48,13 @@ import { ADAPTER_KEY_VARS, mustScrub } from "../loom/providers/keyvars.ts";
 import { inheritableEnv } from "../loom/repl/proc.ts";
 import { UsageError } from "../loom/usage_error.ts";
 import { childEnv, withSpawned } from "./spawned.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const root = fromFileUrl(import.meta.resolve("../"));
 
 /** A private home, removed however the test ends. */
 async function withHome<T>(body: (home: string) => Promise<T> | T): Promise<T> {
-  const home = await Deno.makeTempDir({ prefix: "loom-config-" });
+  const home = await scratchDir("loom-config-");
   try {
     return await body(home);
   } finally {
@@ -876,8 +877,12 @@ Deno.test("the LEGACY `url` spelling: read as baseUrl, so the entry WORKS, and m
     );
     assertEquals(await Deno.readTextFile(path), onDisk, "and does not touch the file");
     // NO FILE, NOTHING TO SAY: a machine that has configured nothing is the ordinary case.
-    const empty = await Deno.makeTempDir({ prefix: "loom-legacy-none-" });
+    const empty = await scratchDir("loom-legacy-none-");
     assertEquals(migrateConfigFile({ home: empty }), undefined);
     await Deno.remove(empty, { recursive: true });
   });
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

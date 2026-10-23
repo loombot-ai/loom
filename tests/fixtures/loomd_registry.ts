@@ -14,6 +14,7 @@ import { AUTH } from ".././authed.ts";
 import { type WebItem } from "../../loomd/web_items.ts";
 import { DEFAULT_MAX_CONTEXT } from "../../loom/worker/rollout.ts";
 import { join } from "@std/path";
+import { scratchDir } from "./scratch.ts";
 
 /** One token for the file: the sockets and the server have to agree, and a literal per call site invites a typo. */
 /**
@@ -51,7 +52,7 @@ export interface Fix {
 export const SWITCHED_MAX_CONTEXT = 567_890;
 
 export async function fixture(steps?: unknown[]): Promise<Fix> {
-  const root = await Deno.makeTempDir({ prefix: "loomd_disk_" });
+  const root = await scratchDir("loomd_disk_");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
   const script = join(root, "s.json");

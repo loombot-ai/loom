@@ -15,6 +15,7 @@ import { AUTH, sessionCookie } from "./authed.ts";
 import { PANEL_JS, servedScript, SESSION_JS } from "./page_script.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { clearProviderRegistry, writeConfig } from "../loom/providers/config.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 /**
  * Enough DOM for the panel and the picker: elements with children, text and the handful of properties
  * these scripts touch. Deliberately not a DOM implementation — `document` is not global in Deno, and the
@@ -660,7 +661,7 @@ Deno.test("new session: the page starts one WITH the first request, and says why
   // THE SCRIPT IS FETCHED, not reached for: it lives in `shared/web_page_html.ts`, so this runs the page a
   // browser is actually served — and since 2026-10-22 that page is the SESSION document with no session in
   // it, the same bytes `/a/<id>` gets.
-  const dir = await Deno.makeTempDir({ prefix: "loomd-newsession-" });
+  const dir = await scratchDir("loomd-newsession-");
   const reg = new Registry({
     indexFile: join(dir, "sessions.json"),
     // THE LOOMD WORKDIR: where every session this process starts will work, and the one thing the page
@@ -819,7 +820,7 @@ Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR -- an
   // The scope this server runs in: a temp directory, and the same one the index sits in. It decides the
   // cookie's NAME as well as the picker's root (loomd/auth.ts `cookieName`), so the client below has to mint
   // against it — which is what a browser does by reading the name out of its jar.
-  const dir = await Deno.makeTempDir({ prefix: "loomd-panel-401-" });
+  const dir = await scratchDir("loomd-panel-401-");
   const reg = new Registry({
     indexFile: dir + "/ws.json",
     sessionOptions: () => ({
@@ -1180,7 +1181,7 @@ async function withPanel(
     convo: string;
   }) => Promise<void>,
 ): Promise<void> {
-  const scope = await Deno.makeTempDir({ prefix: "loomd-verbs-" });
+  const scope = await scratchDir("loomd-verbs-");
   const script = join(scope, "s.json");
   await Deno.writeTextFile(
     script,
@@ -1826,7 +1827,7 @@ async function servedPages(
     get: (path: string) => Promise<string>;
   }) => Promise<void>,
 ): Promise<void> {
-  const scope = await Deno.makeTempDir({ prefix: "loomd-firstpaint-" });
+  const scope = await scratchDir("loomd-firstpaint-");
   const reg = new Registry({
     indexFile: join(scope, "index.json"),
     // ONE WORKDIR: every session this registry makes works here, which is why the rows below differ in
@@ -1987,7 +1988,7 @@ Deno.test("the parser's route is GONE, and the page carries its parser instead",
   // BUILD inlines into the page's one script now (`client/markdown.js` imports it, and
   // `tools/page_build.ts` bundles it), so a request for /markdown/parse.js is a request the page no longer makes -- and a 200 here would be a parser nobody asked for. The record is
   // tracking:page-dies-silently-when-a-request-fails.
-  const dir = await Deno.makeTempDir({ prefix: "loomd-mdroute-" });
+  const dir = await scratchDir("loomd-mdroute-");
   const reg = new Registry({
     indexFile: join(dir, "workspaces.json"),
     sessionOptions: () => ({
@@ -2810,7 +2811,7 @@ async function withModelPanel(
     ws: { id: string; path: string };
   }) => Promise<void>,
 ): Promise<void> {
-  const home = await Deno.makeTempDir({ prefix: "loomd-panel-model-" });
+  const home = await scratchDir("loomd-panel-model-");
   const workdir = join(home, "w");
   await Deno.mkdir(workdir, { recursive: true });
   const scriptFile = join(home, "s.json");
@@ -3048,3 +3049,7 @@ Deno.test("panel: the mark that says which page you are on is MOVED, not added",
   );
   assertStringIncludes(src, 'other.classList.remove("current")');
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

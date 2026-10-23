@@ -38,6 +38,7 @@ import { MAX_APP_TITLE } from "../loomd/apps.ts";
 import { NO_APP_LAYER } from "../loom/worker/bridge.ts";
 import type { AppCaller } from "../loom/worker/types.ts";
 import { AUTH, authedFetch, opened } from "./authed.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
  * THE PAGE'S OWN CREDENTIAL, read out of the page loomd serves — how a browser gets it, and the only way
@@ -118,7 +119,7 @@ async function withRig(
   fn: (r: Rig) => Promise<void>,
   before?: (dir: string) => Promise<void>,
 ): Promise<void> {
-  const root = await Deno.makeTempDir({ prefix: "loom-app-register-" });
+  const root = await scratchDir("loom-app-register-");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
   const dir = join(root, "workspace");
@@ -456,7 +457,7 @@ async function withRoutes(
   // only to satisfy a signature is a lint error rather than a shape.
   fn: (c: { id: string; host: string; apps: RegisteredApps }) => Promise<void> | void,
 ): Promise<void> {
-  const root = await Deno.makeTempDir({ prefix: "loom-app-register-routes-" });
+  const root = await scratchDir("loom-app-register-routes-");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
   const dir = join(root, "workspace");
@@ -836,7 +837,7 @@ Deno.test("what the app layer refuses, and why each refusal says what it says", 
  * is exactly what makes it layerless.
  */
 Deno.test("with no app layer, registering is refused and the refusal says why", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-app-register-bare-" });
+  const dir = await scratchDir("loom-app-register-bare-");
   // The agent cannot post this itself any more: the bridge credential is in no repl's environment
   // (tracking:repl-protocol-shares-stdio), which the scripted step checks. The request goes with the
   // root's WORKER token instead — the credential the repl's own `call` presents.
@@ -917,3 +918,7 @@ Deno.test("with no app layer, registering is refused and the refusal says why", 
     await Deno.remove(dir, { recursive: true }).catch(() => {});
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

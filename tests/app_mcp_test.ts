@@ -2,6 +2,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { opened } from "./authed.ts";
 import { fromFileUrl } from "@std/path";
 import { sleep, until } from "./poll.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
  * `loom/library/building-a-loom-app/app_mcp.ts`: the MCP server that IS a loom app's channel.
@@ -258,7 +259,7 @@ async function rig(
   extraArgs: string[] = [],
   rulesPatch?: (src: string) => string,
 ): Promise<Rig> {
-  const dir = await Deno.makeTempDir({ prefix: "loom-app-mcp-" });
+  const dir = await scratchDir("loom-app-mcp-");
   // 32 hex characters — the credential exactly as loomd mints one, and the fake bridge hands it back in the
   // registration response. It is written NOWHERE: the `.player` file this rig used to create, at 0600, went
   // with loomd's scan on 2026-09-24, and nothing on the app's side reads a file for it any more.
@@ -282,8 +283,8 @@ async function rig(
   // points at the RUN's own scratch directory for every server it starts; the rig supplies one of its own
   // rather than depending on whatever this test process inherited. It wrote into `--dir` until 2026-09-24,
   // which put a generated file inside two SHIPPED example directories.
-  const workspace = await Deno.makeTempDir({ prefix: "loom-app-mcp-ws-" });
-  const tmp = await Deno.makeTempDir({ prefix: "loom-app-mcp-tmp-" });
+  const workspace = await scratchDir("loom-app-mcp-ws-");
+  const tmp = await scratchDir("loom-app-mcp-tmp-");
   // A PATH UNDER A REGULAR FILE: `mkdir` answers NotADirectory and so does every write, which is a disk that
   // is broken in the one way no amount of retrying fixes.
   if (unwritableState) await Deno.writeTextFile(workspace + "/blocked", "not a directory\n");
@@ -1392,3 +1393,7 @@ Deno.test("app_mcp: `close` from rules.action is by the agent, and its send is a
     [],
     QUITTING,
   ));
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

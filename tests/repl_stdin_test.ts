@@ -2,6 +2,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl } from "@std/path";
 import { Repl } from "../loom/repl/repl.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 // tracking:repl-sh-inherits-request-pipe, and tracking:repl-protocol-shares-stdio after it.
 //
@@ -34,7 +35,7 @@ function text(value: unknown): string {
 const settle = { waitMs: 250, maxWaitMs: 10_000, wake: () => false };
 
 Deno.test("a child of sh() that reads stdin sees EOF and cannot take the next request", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-replstdin-" });
+  const dir = await scratchDir("loom-replstdin-");
   const seen: string[] = [];
   const repl = makeRepl(dir, seen);
   try {
@@ -67,7 +68,7 @@ Deno.test("a child of sh() that reads stdin sees EOF and cannot take the next re
 // with the stdio protocol): the repl's own fd 0 is at EOF, so the inherited stdin reads nothing — which
 // the bare `cat` below checks — and a piped one still works.
 Deno.test("agent code calling Deno.Command directly cannot take the next request either", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-replstdin-" });
+  const dir = await scratchDir("loom-replstdin-");
   const seen: string[] = [];
   const repl = makeRepl(dir, seen);
   try {
@@ -124,7 +125,7 @@ Deno.test("importing js_repl.ts starts nothing", async () => {
 // its globals and every sibling exec with it — and the agent was told only "repl died". Measured 2026-09-25:
 // delivered at 64 MiB - 200, dead at 64 MiB - 60. Now the value is refused by size and the line is split.
 Deno.test("a value or a log line past the channel frame limit is refused or split, and the repl lives", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-replframe-" });
+  const dir = await scratchDir("loom-replframe-");
   const seen: string[] = [];
   const repl = makeRepl(dir, seen);
   try {
@@ -163,7 +164,7 @@ Deno.test("a value or a log line past the channel frame limit is refused or spli
 // SIBLING — and not the workdir itself (measured: `own.txt` denied, `../a/secret.txt` read). Refused now,
 // before any process, channel or log file is left open (the test sanitizers check the last two).
 Deno.test("a workdir whose path holds a comma is refused, not granted as a sibling", async () => {
-  const root = await Deno.makeTempDir({ prefix: "loom-comma-" });
+  const root = await scratchDir("loom-comma-");
   const wd = root + "/a,b";
   await Deno.mkdir(wd);
   try {
@@ -202,3 +203,7 @@ Deno.test("a workdir whose path holds a comma is refused, not granted as a sibli
     await Deno.remove(root, { recursive: true }).catch(() => {});
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

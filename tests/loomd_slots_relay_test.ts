@@ -30,6 +30,7 @@ import { serveRegistry } from "../loomd/serve.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { type Door, loopbackDoor } from "../relay/door.ts";
 import { AUTH, sessionCookie } from "./authed.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** THE MARK `serve.ts` MINTS AT BOOT AND HANDS TO BOTH THE LINK AND THE ROUTES: the one reading of it is
  * `auth.ts` `viaRelay`. */
@@ -79,7 +80,7 @@ function asker(port: number, cookie: string, through: Door) {
 }
 
 Deno.test("slots: the ROUTE is gone, and the document route still tells a phone from the machine", async () => {
-  const root = await Deno.makeTempDir({ prefix: "loomd_slots_relay_" });
+  const root = await scratchDir("loomd_slots_relay_");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
   const reg = new Registry({
@@ -189,3 +190,7 @@ Deno.test("slots: the ROUTE is gone, and the document route still tells a phone 
     await Deno.remove(root, { recursive: true }).catch(() => {});
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

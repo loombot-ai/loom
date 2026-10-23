@@ -3,6 +3,7 @@ import { DeviceRepo, devicesPath } from "../loomd/devices.ts";
 import { SessionTable } from "../loomd/sessions.ts";
 import { cookieName } from "../loomd/auth.ts";
 import { signedBytes } from "../loomd/device_auth.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /**
  * THE TABLES A TEST'S SERVER USES - AND WHY A COOKIE CAN NO LONGER BE MADE OUT OF THIN AIR (2026-10-05).
@@ -20,7 +21,7 @@ import { signedBytes } from "../loomd/device_auth.ts";
  *   - the device table backs onto a real file in a temp directory, because that is what the production path
  *     does and a test that skipped the file would not exercise `DeviceRepo`'s fail-closed reading.
  */
-const ROOT = await Deno.makeTempDir({ prefix: "loomd_authed_" });
+const ROOT = await scratchDir("loomd_authed_");
 const DEVICES = await DeviceRepo.open(devicesPath(ROOT));
 export const SESSIONS = new SessionTable();
 export const AUTH = { devices: DEVICES, sessions: SESSIONS };

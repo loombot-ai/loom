@@ -33,6 +33,7 @@ import { until } from "./poll.ts";
 import { childEnv, killTree, scriptedProvider } from "./spawned.ts";
 import { PANEL_CSS } from "../loomd/web.ts";
 import { PANEL_JS } from "./page_script.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** The token every daemon here is started with, and the one the cookie is minted from. */
 
@@ -226,7 +227,7 @@ async function runDirOf(scope: string, id: string): Promise<string> {
 async function tempRig(
   prefix: string,
 ): Promise<{ root: string; home: string; scope: string; script: string }> {
-  const root = await Deno.makeTempDir({ prefix });
+  const root = await scratchDir(prefix);
   const home = join(root, "home");
   const scope = join(root, "scope");
   await Deno.mkdir(home, { recursive: true });
@@ -656,3 +657,7 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
     "one POST to /close: " + JSON.stringify(calls),
   );
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

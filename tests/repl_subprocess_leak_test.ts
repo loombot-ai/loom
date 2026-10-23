@@ -6,6 +6,7 @@ import { Repl } from "../loom/repl/repl.ts";
 import { recordSpawn, snapshot, spawnsDir, sweepDeadRuns } from "../loom/doctor.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
 import { unusedSleepSeconds } from "./spawned.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** Is this pid alive? `Deno.kill(pid, "SIGCONT")` throws NotFound when it is not. */
 function alive(pid: number): boolean {
@@ -33,7 +34,7 @@ function alive(pid: number): boolean {
  * rather than a single direct kill — which is the whole difference between the two code paths.
  */
 Deno.test("a subprocess started by repl code dies with the repl", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-replkill-" });
+  const dir = await scratchDir("loom-replkill-");
   const repl = new Repl({
     name: "leaky",
     workdir: dir,
@@ -139,7 +140,7 @@ Deno.test("a command the repls sh spawns is recorded, with a marker and a live p
   // (`home.ts` — "no HOME means no ~"), so there is nothing here to assert about a file with no directory
   // to live in.
   if (dir === undefined) return;
-  const workdir = await Deno.makeTempDir({ prefix: "loom-spawnrec-" });
+  const workdir = await scratchDir("loom-spawnrec-");
   // A DURATION NOTHING ON THIS MACHINE IS SLEEPING FOR (`tests/spawned.ts` `unusedSleepSeconds`, the check the
   // two sibling files already use): this marker goes into a MACHINE-WIDE scan, and `sleep` takes no second
   // argument on macOS, so the seconds are the only place an identity can go — while
@@ -218,7 +219,7 @@ Deno.test("a command the repls sh spawns is recorded, with a marker and a live p
 Deno.test("sweepDeadRuns reclaims a recorded spawn that argv cannot prove", async () => {
   // A workdir that never existed and never will: existence proves nothing, and the record names this path.
   const workdir = "/tmp/loom-spawnsweep-wd-" + Math.random().toString(16).slice(2, 10);
-  const stateDir = await Deno.makeTempDir({ prefix: "loom-spawnsweep-state-" });
+  const stateDir = await scratchDir("loom-spawnsweep-state-");
   // CHECKED, for the reason the record test above gives: `sleep N` is what a MACHINE-WIDE scan matches.
   const secs = await unusedSleepSeconds(37_000, 9_000);
   const command = "sleep " + secs + "; :";
@@ -262,3 +263,7 @@ Deno.test("sweepDeadRuns reclaims a recorded spawn that argv cannot prove", asyn
     await Deno.remove(stateDir, { recursive: true }).catch(() => {});
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

@@ -22,7 +22,7 @@ import {
   terminalChild,
   TEST_LIMITS,
 } from "./rollout_fixtures.ts";
-import { removeScratchAtEnd } from "./fixtures/scratch.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 Deno.test("e2e: an exec's metadata is a FIELD beside its value, never a block inside it", async () => {
   // JSON ending in `}` — the value the glued format made ambiguous. The stored tool message must hold the
@@ -549,7 +549,7 @@ async function logHolding(dir: string, needle: string): Promise<string> {
 const SETTLE = { waitMs: 250, maxWaitMs: 10_000, wake: () => false };
 
 Deno.test("a spawned child's result-shaped line is OUTPUT: the exec returns its real value", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-replstdin-" });
+  const dir = await scratchDir("loom-replstdin-");
   const b = stdioBridge();
   const repl = stdioRepl(dir, [], b.url);
   try {
@@ -586,7 +586,7 @@ Deno.test("a spawned child's result-shaped line is OUTPUT: the exec returns its 
 });
 
 Deno.test("a .spawn() with default stdio shows its output", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-replstdin-" });
+  const dir = await scratchDir("loom-replstdin-");
   const b = stdioBridge();
   const repl = stdioRepl(dir, [], b.url);
   try {
@@ -605,7 +605,7 @@ Deno.test("a .spawn() with default stdio shows its output", async () => {
 });
 
 Deno.test("no bridge URL or token reaches a child — not its environment, not argv — and call still works", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-replstdin-" });
+  const dir = await scratchDir("loom-replstdin-");
   const b = stdioBridge();
   // The HARNESS's own environment is scrubbed too: a loom started from inside some other repl or MCP
   // server would otherwise pass that one's credential straight through.
@@ -693,7 +693,7 @@ Deno.test("the repl channel refuses a missing, wrong or already-used credential"
 // reached the log, where the stdio wire this replaced (a synchronous write to fd 1) delivered 200 of 200.
 // Falsified by removing the Deno.exit wrapper in js/wire.ts `connect`: 0 lines.
 Deno.test("lines logged just before Deno.exit all reach the log", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-replexit-" });
+  const dir = await scratchDir("loom-replexit-");
   const repl = stdioRepl(dir, []);
   try {
     const out = await repl.run(
@@ -714,7 +714,7 @@ Deno.test("lines logged just before Deno.exit all reach the log", async () => {
 // The other half: a line the socket DID write is not written again at the exit. Falsified by making
 // `unsent()` ignore `bufferedAmount` (every tracked frame counts as unsent): each line appears twice.
 Deno.test("lines already delivered are not logged a second time by Deno.exit", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-replexit-" });
+  const dir = await scratchDir("loom-replexit-");
   const repl = stdioRepl(dir, []);
   try {
     await repl.run(
@@ -739,7 +739,7 @@ Deno.test("lines already delivered are not logged a second time by Deno.exit", a
 // "[loom] could not read <path>" in the value; this restores it. Falsified by deleting the `else` in
 // `#payload` that pushes the reason.
 Deno.test("an attachment that cannot be sent says so IN the value, not only in the log", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-attgone-" });
+  const dir = await scratchDir("loom-attgone-");
   const repl = stdioRepl(dir, []);
   try {
     const png =
@@ -764,7 +764,7 @@ Deno.test("an attachment that cannot be sent says so IN the value, not only in t
 });
 
 Deno.test("a repl whose grandchild holds its stdout is still reported dead when it exits", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-replstdin-" });
+  const dir = await scratchDir("loom-replstdin-");
   const repl = stdioRepl(dir, []);
   try {
     // `sleep` inherits stdout and outlives the repl. Liveness used to be stdout EOF, which this delays
@@ -927,7 +927,7 @@ Deno.test("sh() off: read() and edit() refuse a symlink in the workdir that poin
   // path as WRITTEN (measured on 2.9.6). So a symlink the workdir already contained was a way out through
   // loom's own verbs: read("link.txt") returned the 70 bytes outside, and edit() REWROTE the outside file.
   // The verbs now resolve the real path first and check THAT.
-  const root = await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-symlink-" }));
+  const root = await Deno.realPath(await scratchDir("loom-symlink-"));
   const dir = join(root, "work");
   const out = join(root, "outside");
   await Deno.mkdir(dir);
@@ -1009,7 +1009,7 @@ Deno.test("sh() off: read() and edit() refuse a symlink in the workdir that poin
  * MUTANT, measured failing here: `readScope`/the write grant passing `readAlso`/`writeAlso` through as given.
  */
 Deno.test("a root granted through a symlinked path is readable and writable under either spelling, and a link out of it is still refused", async () => {
-  const root = await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-rootlink-" }));
+  const root = await Deno.realPath(await scratchDir("loom-rootlink-"));
   const dir = join(root, "work");
   const lib = join(root, "lib");
   const mine = join(root, "mine");
@@ -1104,7 +1104,7 @@ Deno.test("a root granted through a symlinked path is readable and writable unde
  * expansion back (search.ts and js_repl.ts as at d93e3c5).
  */
 Deno.test("e2e: search() runs in the repl child — workdir by default, a library root by path, help complete", async () => {
-  const root = await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-search-e2e-" }));
+  const root = await Deno.realPath(await scratchDir("loom-search-e2e-"));
   const dir = join(root, "work");
   const lib = join(root, "lib");
   await Deno.mkdir(join(lib, "gpu-host"), { recursive: true });

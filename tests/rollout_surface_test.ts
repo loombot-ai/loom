@@ -38,7 +38,7 @@ import {
   ttlFloor,
   waitFor,
 } from "./rollout_fixtures.ts";
-import { removeScratchAtEnd } from "./fixtures/scratch.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 Deno.test("value: several results in one exec are labelled by the shape, not by a tag", async () => {
   const { result } = await run([
@@ -69,7 +69,7 @@ Deno.test("value: an exec's RETURN is the tool result", async () => {
 });
 
 Deno.test("value: read() returns an Attachment for an image; a template literal THROWS at the call site", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-img-" });
+  const workdir = await scratchDir("loom-img-");
   // A real 1x1 PNG, so the path resolves and the block is genuine.
   await Deno.writeFile(
     `${workdir}/dot.png`,
@@ -207,7 +207,7 @@ Deno.test("value: read() THROWS in the repl on a path it cannot read, and resolv
   // sandbox applies to, so the OS answers "may I read this?" and no hand-written copy of the
   // `--allow-read` roots can drift from the real ones. The error also lands at the CALL SITE naming the
   // path, where a wrong path used to render as literal text three layers later and say nothing.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-imgscope-" });
+  const workdir = await scratchDir("loom-imgscope-");
   const png =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8AAAwAB/AF+8wUGAAAAAElFTkSuQmCC";
   await Deno.writeFile(
@@ -264,7 +264,7 @@ Deno.test("value: a PROMOTED value keeps its images, with the labels carrying th
   // Pinned as a test rather than left as a comment because it is the one place the two delivery paths
   // differ in SHAPE, and a live model reads the labels correctly (verified against Bedrock, under the old `[img n]`
   // spelling: "[img 1] was the green triangle, [img 2] the orange square"), so the labels are load-bearing.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-promoimg-" });
+  const workdir = await scratchDir("loom-promoimg-");
   const png =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8AAAwAB/AF+8wUGAAAAAElFTkSuQmCC";
   for (const n of ["p.png", "q.png"]) {
@@ -319,7 +319,7 @@ Deno.test("value: the image cap REFUSES a fifth attachment, naming the number", 
   // `--max-inline-imgs` is ONE budget for every model-bound payload, and the SENDER refuses past it.
   // Delivering four and dropping the fifth would be an image the agent believes it sent — the class of
   // bug the design exists to remove. The refusal is a VALUE error: the code ran, so it must not re-run.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-imgcap-" });
+  const workdir = await scratchDir("loom-imgcap-");
   const png =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8AAAwAB/AF+8wUGAAAAAElFTkSuQmCC";
   for (const n of ["a", "b", "c", "d", "e"]) {
@@ -441,7 +441,7 @@ Deno.test("value: tool discovery survives the contract, via help(x)", async () =
   // The catalogue is deliberately NOT in the system prompt, so introspection is the only way an agent
   // learns a signature — and `return workers.weather` gives `{}` (functions drop out of JSON) while
   // `return workers.weather.forecast` throws. `help(x)` is the same text by a route the contract allows.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-help-" });
+  const workdir = await scratchDir("loom-help-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -474,7 +474,7 @@ Deno.test("value: tool discovery survives the contract, via help(x)", async () =
 Deno.test("prompt: it warns that each repl has its own variables", async () => {
   // Four `sh is not defined` errors in one real session came from this being unsaid while the
   // prompt actively recommended a second repl for a busy one.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-ns-" });
+  const workdir = await scratchDir("loom-ns-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -505,7 +505,7 @@ Deno.test("prompt: it names wait() as the way to wait", async () => {
   // Split by owner, since the halves live in different places now: the PROMPT names the verb and the
   // contrast with ending a turn (cross-cutting, and about handoff rather than about one tool), while
   // "it costs nothing, so never poll" is the `wait` SCHEMA's, where it travels with every call.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-wait-" });
+  const workdir = await scratchDir("loom-wait-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -533,7 +533,7 @@ Deno.test("prompt: it says a round trip costs the same whatever the code does", 
   // With 72% of generated tokens being reasoning, the per-turn tax is most of the cost, so batching
   // independent probes is the largest remaining lever. The agent has to know the cost model to act
   // on it — this is not a style preference, it is arithmetic it cannot observe.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-batch-" });
+  const workdir = await scratchDir("loom-batch-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -569,7 +569,7 @@ Deno.test("prompt: it says a round trip costs the same whatever the code does", 
 });
 
 Deno.test("prompt: sh is offered only where commands are allowed", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-sh-" });
+  const workdir = await scratchDir("loom-sh-");
   for (const allowSh of [true, false]) {
     const rollout = new Rollout({
       maxContext: DEFAULT_MAX_CONTEXT,
@@ -1176,7 +1176,7 @@ Deno.test("prompt: the entry names are asked for BY NAME, so a changed list cann
   // And the sentence that says WHERE to keep one - the line the card is about - renders only when a
   // writable root exists, so it is rendered here rather than skipped. The two names in it are the ones
   // above, by NAME, which is the whole point: `ENTRY_FILES[1]` would pass this today and move tomorrow.
-  const parent = await Deno.makeTempDir();
+  const parent = await scratchDir("rollout-surface-test-");
   try {
     const withRoot = libraryContext(BUILTIN_DIR, parent + "/library");
     for (const name of [SKILL_FILE, MEMORY_FILE]) {
@@ -1495,7 +1495,7 @@ Deno.test("edit: a non-string anchor or replacement is REFUSED with the join, be
     nw: unknown,
     opts?: { all?: boolean },
   ) => Promise<number[]>;
-  const dir = await Deno.makeTempDir({ prefix: "loom-edit-array-" });
+  const dir = await scratchDir("loom-edit-array-");
   try {
     const path = join(dir, "f.ts");
     const bytes = new TextEncoder().encode("one\ntwo\nthree\n");
@@ -2482,7 +2482,7 @@ Deno.test("skills: THE USER LIBRARY reaches the OS GRANT, not just the prompt", 
   // WHAT MOVED (2026-10-05): the switch is gone. `--library` (RolloutOptions.libraryDir) IS the user
   // library now, so "granted" and "denied" are expressed by pointing it at the home's own tree and at
   // somewhere else - which is the same 2x2, one flag fewer.
-  const home = await Deno.makeTempDir({ prefix: "loom-home-" });
+  const home = await scratchDir("loom-home-");
   try {
     const target = `${home}/.loom/library/probe/SKILL.md`;
     const body = `try {
@@ -2510,7 +2510,7 @@ Deno.test("skills: THE USER LIBRARY reaches the OS GRANT, not just the prompt", 
     await Deno.remove(target);
     // A DIFFERENT user library, so `<home>/.loom/library` is nobody's to write: the grant is a real
     // boundary rather than a wording, which is the half this test exists for.
-    const elsewhere = await Deno.makeTempDir({ prefix: "loom-lib-elsewhere-" });
+    const elsewhere = await scratchDir("loom-lib-elsewhere-");
     const denied = await run([js(body), { final: "done" }], {
       rollout: { home, libraryDir: elsewhere },
     });
@@ -2788,7 +2788,7 @@ Deno.test("describe: status says THINKING while a provider call is in flight", a
   //
   // A blocking provider is the only way to OBSERVE it: ScriptedProvider returns synchronously, so the
   // in-flight window does not exist to sample. This one parks until the test has looked.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-thinking-" });
+  const workdir = await scratchDir("loom-thinking-");
   let sawDuring: string | undefined;
   let release!: () => void;
   const looked = new Promise<void>((r) => release = r);
@@ -2877,7 +2877,7 @@ Deno.test("rollout: start() twice returns the SAME root, not a second one", asyn
   // A second root overwrote `this.root` and left the first running, holding a repl and a
   // slice of the budget nothing would reclaim. Two callers legitimately want the root:
   // run() calls start(), and an interactive driver calls it before rendering.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-once-" });
+  const workdir = await scratchDir("loom-once-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -2925,7 +2925,7 @@ Deno.test("interrupt: Esc aborts the turn in flight and the session survives", a
       });
     },
   };
-  const workdir = await Deno.makeTempDir({ prefix: "loom-int-" });
+  const workdir = await scratchDir("loom-int-");
   const handoffs: string[] = [];
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
@@ -2978,7 +2978,7 @@ Deno.test("interrupt: it comes back to the PROMPT, even with a child filling the
       });
     },
   };
-  const workdir = await Deno.makeTempDir({ prefix: "loom-int4-" });
+  const workdir = await scratchDir("loom-int4-");
   const handoffs: string[] = [];
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
@@ -3034,7 +3034,7 @@ Deno.test("interrupt: it comes back to the PROMPT, even with a child filling the
 });
 
 Deno.test("interrupt: with nothing in flight it says so rather than pretending", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-int2-" });
+  const workdir = await scratchDir("loom-int2-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -3088,7 +3088,7 @@ Deno.test("quit: a wedged sub-agent does not stop the session being torn down", 
       });
     },
   };
-  const workdir = await Deno.makeTempDir({ prefix: "loom-wedge-" });
+  const workdir = await scratchDir("loom-wedge-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -3122,7 +3122,7 @@ Deno.test("/jobs: the model is ONE line for the whole tree, not one per worker",
   //
   // MUTANT: move the push inside `walk`. This tree has a root AND a parked child, so two lines appear and
   // the count below fails.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-jobs-model-" });
+  const workdir = await scratchDir("loom-jobs-model-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -3160,7 +3160,7 @@ Deno.test("/jobs: the model is ONE line for the whole tree, not one per worker",
 Deno.test("/jobs: a child is shown under its AGENT, never under a repl", async () => {
   // A child's parent is the agent, not the repl the spawn was typed in — so stopping a repl leaves
   // its children running, and every repl of that agent sees all of them. The tree has to say that.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-jobs-" });
+  const workdir = await scratchDir("loom-jobs-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -3198,7 +3198,7 @@ Deno.test("a live exec's AGE is visible to the agent and to a human, and stopRep
   // All three surfaces are asserted in ONE window, because the expensive part of the fixture is having a
   // genuinely promoted, genuinely hung exec: two calls in one turn, so the fast one's answer promotes the
   // hung one, and the THIRD provider call is where a human would be typing.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-exec-age-" });
+  const workdir = await scratchDir("loom-exec-age-");
   let calls = 0;
   let jobs = "";
   type Stop = { stopped: boolean; name: string; busyForSec?: number };
@@ -3310,9 +3310,9 @@ Deno.test("--add-dir: a second package is READABLE, WRITABLE, and named in the p
   // differently: the sandbox must allow the read (else the agent cannot see the file), allow the
   // write (else it can read and not fix), and the PROMPT must name it — a grant the agent is never
   // told about is one it will not use, which is the "surface advertised = surface held" rule.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-add-dir-here-" });
-  const other = await Deno.makeTempDir({ prefix: "loom-add-dir-other-" });
-  const outside = await Deno.makeTempDir({ prefix: "loom-add-dir-outside-" });
+  const workdir = await scratchDir("loom-add-dir-here-");
+  const other = await scratchDir("loom-add-dir-other-");
+  const outside = await scratchDir("loom-add-dir-outside-");
   await Deno.writeTextFile(join(other, "pkg.txt"), "the other package");
   await Deno.writeTextFile(join(outside, "secret.txt"), "not granted");
 
@@ -3364,7 +3364,7 @@ Deno.test("--add-dir: a second package is READABLE, WRITABLE, and named in the p
 Deno.test("repl_stop on a busy repl reports the exec as unfinished, not successful", async () => {
   // close() used to resolve the waiter with `true` and a null error, which is the shape of a
   // SUCCESSFUL exec — so killing a repl mid-exec looked like the code had completed fine.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-kill-" });
+  const workdir = await scratchDir("loom-kill-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -3409,7 +3409,7 @@ Deno.test("a worker name is free again once the worker is gone", async () => {
   // Driven through the Rollout API rather than repl code, deliberately. A sub-agent with any step
   // budget calls the provider, and the scripted provider is SHARED — so an e2e version has the child
   // eating one of the root's steps, which is a race, not a test.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-names-" });
+  const workdir = await scratchDir("loom-names-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -3449,7 +3449,7 @@ Deno.test("ttlSec stops a child on its own clock, and is a backstop not a failur
   // The per-child bound that replaced `maxSteps`. Time is now the ONE bounding concept for the tree:
   // `--task-ttl` for the root, `{ttlSec}` for a child. A step budget bounded a proxy; this bounds the
   // thing that actually hurts, which is how long a parent waits.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-ttl-" });
+  const workdir = await scratchDir("loom-ttl-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -3472,7 +3472,7 @@ Deno.test("ttlSec stops a child on its own clock, and is a backstop not a failur
 Deno.test("no ttlSec means no clock — a child is not silently bounded", async () => {
   // The other half, and the one a regression would break quietly: omitting the option must leave the
   // child unbounded, not apply a default nobody asked for.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-nottl-" });
+  const workdir = await scratchDir("loom-nottl-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -3494,7 +3494,7 @@ Deno.test("eviction tells the agent, and only live children are candidates", asy
   // There was NO test for eviction, which is exactly why `#makeRoom`'s notice could be built and thrown
   // away unnoticed (`rollout.ts:406` discarded the return value). Two things are pinned here: that an
   // eviction happens at all, and that the agent is TOLD — the second is the bug.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-evict-" });
+  const workdir = await scratchDir("loom-evict-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -3532,7 +3532,7 @@ Deno.test("a budget exhausted with no idle children does not advise purging a fi
   // `!c.terminal` children, so a finished child has already released its budget and purging one changes
   // `children` without changing `procFree`. An agent that followed it freed nothing and retried into the
   // identical error.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-advice-" });
+  const workdir = await scratchDir("loom-advice-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -3661,8 +3661,8 @@ Deno.test("bridge: a child dir outside every granted root is REFUSED", async () 
   // The permission model is explicit that scope is the workdir plus `addDirs`, and `--add-dir` is how an
   // operator widens it, deliberately, at the CLI. A child `dir` that silently widened the same scope let
   // the agent grant itself what the operator would have had to pass a flag for.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-childdir-" });
-  const granted = await Deno.makeTempDir({ prefix: "loom-granted-" });
+  const workdir = await scratchDir("loom-childdir-");
+  const granted = await scratchDir("loom-granted-");
   const rollout = bridgeRollout(workdir);
   try {
     const before = rollout.workers.size;
@@ -3695,8 +3695,8 @@ Deno.test("a child dir that IS granted still works, and relative dirs are untouc
   // It does, because that path is passed with `--add-dir` anyway; without the flag the child could not
   // have read its own tree. Asserting only the refusal above would let a mutant ban absolute dirs
   // outright and still pass.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-childdir-ok-" });
-  const granted = await Deno.makeTempDir({ prefix: "loom-granted-ok-" });
+  const workdir = await scratchDir("loom-childdir-ok-");
+  const granted = await scratchDir("loom-granted-ok-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "",
@@ -3757,7 +3757,7 @@ Deno.test("a child dir that IS granted still works, and relative dirs are untouc
 });
 
 Deno.test("bridge: an unknown worker kind is REFUSED, not defaulted to an agent", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-kind-" });
+  const workdir = await scratchDir("loom-kind-");
   const rollout = bridgeRollout(workdir);
   try {
     const before = rollout.workers.size;
@@ -3794,7 +3794,7 @@ Deno.test("bridge: the two REAL kinds still spawn, and an absent kind still mean
   // The other side of the refusal: it must not narrow what already worked. `kind` is optional on the
   // wire — `startWorker.agent` sends `"agent"` explicitly, but a caller may omit it — so the default
   // has to survive a check whose whole point is that unknown values do not get one.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-kind-ok-" });
+  const workdir = await scratchDir("loom-kind-ok-");
   const rollout = bridgeRollout(workdir);
   try {
     const agent = await bridgePost(rollout, "/worker/spawn", {
@@ -3835,7 +3835,7 @@ Deno.test("bridge: an unknown route says so, with a 404 — not 'no such worker'
   // an unknown route with no `id` in the body returned `no such worker: undefined` and the "no such
   // route" message could never fire. Two things wrong with that: it named the wrong mistake (`id`,
   // when `path` was what was wrong), and it answered 200 for a route that does not exist.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-route-" });
+  const workdir = await scratchDir("loom-route-");
   const rollout = bridgeRollout(workdir);
   try {
     // NO `id` in the body — the case that could not reach the message before.
@@ -3866,7 +3866,7 @@ Deno.test("bridge: a REAL route with a bad id still blames the id, and still ans
   // body. Getting this wrong in the other direction — 404 for a missing worker — would be just as
   // misleading, and `noSuchWorker`'s careful message (it detects an object passed where an id
   // belongs) is reached only on this path.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-route-ok-" });
+  const workdir = await scratchDir("loom-route-ok-");
   const rollout = bridgeRollout(workdir);
   try {
     const bad = await bridgePost(rollout, "/worker/status", { id: "w-999" });
@@ -3904,7 +3904,7 @@ Deno.test("value: a PDF becomes a DOCUMENT block, not an image", async () => {
   // Converse takes pdf|csv|doc|docx|xls|xlsx|html|txt|md as a `document` block (AWS API reference,
   // DocumentBlock.format), and Anthropic and OpenAI both take a PDF too. So the bug was the LABEL, not
   // the file, and refusing it was the wrong remedy: it is sent correctly instead.
-  const workdir = Deno.realPathSync(await Deno.makeTempDir({ prefix: "loom-pdfdoc-" }));
+  const workdir = Deno.realPathSync(await scratchDir("loom-pdfdoc-"));
   await Deno.writeTextFile(workdir + "/figure.pdf", "%PDF-1.4\nnot a real document\n");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
@@ -3967,7 +3967,7 @@ Deno.test("value: read() gives LINES to text, THROWS on unsendable bytes, and a 
   // pinned first, because "refuse anything that is not a picture" is exactly the reflex the merge
   // removed. What is still a refusal is a file that is NOT text and whose format no model may be sent,
   // so the throw half uses one of those.
-  const workdir = Deno.realPathSync(await Deno.makeTempDir({ prefix: "loom-sendable-" }));
+  const workdir = Deno.realPathSync(await scratchDir("loom-sendable-"));
   await Deno.writeTextFile(workdir + "/plot.eps", "%!PS-Adobe-3.0\nfake\n");
   // NUL bytes decide the "not text" half, so this is not text whatever it is named; and no magic and no
   // known extension decide the other, so a model cannot be sent it either.
@@ -4129,7 +4129,7 @@ Deno.test("value: img and show are GONE, with no hint and no alias — a plain R
   // So what is pinned here is the ABSENCE: `img` is not bound, the failure is an ordinary
   // `ReferenceError`, and nothing appends a mapping to it. The positive half — `read` works — is what
   // stops this passing because everything is broken.
-  const workdir = Deno.realPathSync(await Deno.makeTempDir({ prefix: "loom-noalias-" }));
+  const workdir = Deno.realPathSync(await scratchDir("loom-noalias-"));
   const png =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8AAAwAB/AF+8wUGAAAAAElFTkSuQmCC";
   await Deno.writeFile(workdir + "/f.png", Uint8Array.from(atob(png), (c) => c.charCodeAt(0)));
@@ -4301,7 +4301,7 @@ Deno.test("prod mode reaches a SUB-AGENT and the compactor, not just the root", 
   // A delegated turn must not leak what the root would not, and "inherited by default" is exactly the kind
   // of claim that is assumed and never checked. Asserted on the caps the rollout actually constructs.
   const { Rollout } = await import("../loom/worker/rollout.ts");
-  const workdir = await Deno.makeTempDir({ prefix: "loom-prod-" });
+  const workdir = await scratchDir("loom-prod-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "t",

@@ -18,6 +18,7 @@ import { parseLoomdArgv, serveRegistry, sessionOptionsFor } from "../loomd/serve
 import { pageSlots, servedPage } from "../loomd/page_assets.ts";
 import { CAPABILITIES, PROTOCOL } from "../loomd/version.ts";
 import { AUTH } from "./authed.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 function loomdAgent(): AgentFlags {
   const parsed = parseLoomdArgv([]);
@@ -26,7 +27,7 @@ function loomdAgent(): AgentFlags {
 }
 
 async function withServer(body: (base: string) => Promise<void>): Promise<void> {
-  const home = await Deno.makeTempDir({ prefix: "loomd-version-" });
+  const home = await scratchDir("loomd-version-");
   const reg = new Registry({
     home,
     indexFile: join(home, ".loom", "loomd", "sessions.json"),
@@ -100,3 +101,7 @@ Deno.test("slots: the strings loomd's own document carries are the ones pageSlot
   );
   assert(!document.includes("\u0000"), "an unfilled hole reached the document");
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

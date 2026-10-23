@@ -45,6 +45,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { join } from "@std/path";
 import { edit } from "../loom/repl/js/fileverbs.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** How long a parked read waits, in ms. Long enough that every concurrent caller is sitting at its read
  * (bytes already in hand) before the first write can land; short enough not to be felt in the suite. */
@@ -83,7 +84,7 @@ async function withParkedReads<T>(body: () => Promise<T>): Promise<{ value: T; p
 }
 
 Deno.test("edit: two edits to one file in one Promise.all both land, and both reports are true", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-edit-race-" });
+  const dir = await scratchDir("loom-edit-race-");
   const path = join(dir, "f.txt");
   await Deno.writeTextFile(path, "AAA\nBBB\nCCC\n");
   try {
@@ -115,3 +116,7 @@ Deno.test("edit: two edits to one file in one Promise.all both land, and both re
     await Deno.remove(dir, { recursive: true });
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

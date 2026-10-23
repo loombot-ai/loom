@@ -24,6 +24,7 @@ import { agentSessionOptions, parseLoomdArgv, sessionOptionsFor } from "../loomd
 import { Registry } from "../loomd/registry.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { childEnv, scriptedProvider } from "./spawned.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const LOOMD = new URL("../loomd/main.ts", import.meta.url).pathname;
 
@@ -61,7 +62,7 @@ Deno.test("loomd --max-context: REFUSED, and the refusal says the window is in t
   //
   // MUTANT: put `max-context` back in loomd's `string` list. The flag parses, the assertion on the refusal
   // fails, and the window silently becomes the default for every session.
-  const dir = await Deno.makeTempDir({ prefix: "loomd-maxctx-" });
+  const dir = await scratchDir("loomd-maxctx-");
   try {
     for (
       const argv of [["--max-context", "400000"], ["--max-context=0"], ["--max-context=abc"], [
@@ -126,7 +127,7 @@ Deno.test("loomd: the entry's window reaches a SESSION, and the default stands w
 });
 
 Deno.test("loomd: a session's contextLimit comes from the ENTRY, through the wiring main uses", async () => {
-  const root = await Deno.makeTempDir({ prefix: "loomd-maxctx-session-" });
+  const root = await scratchDir("loomd-maxctx-session-");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
   const script = join(root, "s.json");
@@ -169,7 +170,7 @@ Deno.test("loomd: the banner says the window it took from the entry", async () =
   // session's agent a person cannot see in the browser - so which of the two answered (the entry or the
   // default) is said on the way up. A report of this moment, like the model line above it: a session
   // resolves its own, so a save in the page moves the NEXT one.
-  const root = await Deno.makeTempDir({ prefix: "loomd-maxctx-banner-" });
+  const root = await scratchDir("loomd-maxctx-banner-");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
   const script = join(root, "s.json");
@@ -209,3 +210,7 @@ Deno.test("loomd: the banner says the window it took from the entry", async () =
     await Deno.remove(root, { recursive: true }).catch(() => {});
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

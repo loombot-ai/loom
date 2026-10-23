@@ -28,6 +28,7 @@ import {
   touchDevice,
   validPub,
 } from "../loomd/devices.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const AT = 1790000000000;
 /** The shape a page produces from generateKey plus exportKey("spki"), base64url. Not a real key. */
@@ -37,7 +38,7 @@ const PUB2 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE" +
   "YW5vdGhlciBmYWtlIGtleSBqdXN0IGFzIGxvbmcgYXMgdGhlIGZpcnN0IG9uZSB3YXM";
 
 async function withFile(fn: (path: string, dir: string) => void | Promise<void>): Promise<void> {
-  const dir = await Deno.makeTempDir({ prefix: "loom-devices-" });
+  const dir = await scratchDir("loom-devices-");
   try {
     await Deno.mkdir(dir + "/.loom", { recursive: true, mode: 0o700 });
     await fn(dir + "/.loom/devices.json", dir);
@@ -336,3 +337,7 @@ Deno.test("devices: a revocation the FILE would not take is not one - memory doe
     assertEquals(back.live(id, AT + 9)?.id, id, "a restart still finds the device paired");
   });
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

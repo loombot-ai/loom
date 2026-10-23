@@ -22,6 +22,7 @@ import {
   textOf,
 } from "./fixtures/loomd_page.ts";
 import { drawnCount, HOLD, SCOPE, withServer } from "./fixtures/loomd_registry.ts";
+import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 Deno.test("serve: a message sent MID-TURN is pushed as queued at once, and moves into the log at the drain", async () => {
   // THE BUG: a message sent while the root was mid-turn went into its input queue and joined the transcript
@@ -1007,3 +1008,7 @@ Deno.test("web: the welcome is the picker's, and the session list never decides 
     "and a conversation does not carry a greeting over its transcript",
   );
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

@@ -37,6 +37,7 @@ import {
   type StreamServer,
 } from "./fixtures/fake_streams.ts";
 import { awsTarget, withFakeAws } from "./fixtures/fake_rejecting_providers.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** Test-speed bounds. SILENCE is well under FIRST so the two are distinguishable by time and by class. */
 const FIRST = 800;
@@ -403,7 +404,7 @@ Deno.test({
   fn: async () => {
     const words = steady(10);
     const srv = openai.serve(() => openai.answer(words, 150, "done")) as StreamServer;
-    const workdir = await Deno.makeTempDir({ prefix: "loom-stream-agent-" });
+    const workdir = await scratchDir("loom-stream-agent-");
     const rollout = new Rollout({
       maxContext: DEFAULT_MAX_CONTEXT,
       task: "probe",
@@ -679,7 +680,7 @@ Deno.test({
       generate: (m, t, o) => inner.generate(m, t, o),
       discardClient: () => void deadlines++,
     };
-    const workdir = await Deno.makeTempDir({ prefix: "loom-stream-restart-" });
+    const workdir = await scratchDir("loom-stream-restart-");
     const rollout = new Rollout({
       maxContext: DEFAULT_MAX_CONTEXT,
       task: "probe",
@@ -733,7 +734,7 @@ Deno.test({
         );
       },
     };
-    const workdir = await Deno.makeTempDir({ prefix: "loom-stream-refused-" });
+    const workdir = await scratchDir("loom-stream-refused-");
     const rollout = new Rollout({
       maxContext: DEFAULT_MAX_CONTEXT,
       task: "probe",
@@ -800,3 +801,7 @@ Deno.test({
     }
   },
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

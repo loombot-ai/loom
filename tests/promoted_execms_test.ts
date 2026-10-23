@@ -1,6 +1,7 @@
 import { assert } from "@std/assert";
 import { Repl } from "../loom/repl/repl.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 Deno.test("a promoted exec charges the time after promotion", async () => {
   // MEASURED 2026-09-20: `execMs` was charged when the WAIT WINDOW closed, not when the work finished, so a
@@ -10,7 +11,7 @@ Deno.test("a promoted exec charges the time after promotion", async () => {
   // Verified against a real model before and after, same task, a 25s body promoted by a fast sibling:
   //   before  execMs 5112    (the 5s wait window)
   //   after   execMs 25217   (the real duration)
-  const dir = await Deno.makeTempDir({ prefix: "promoted-" });
+  const dir = await scratchDir("promoted-");
   let charged = 0;
   const repl = new Repl({
     name: "t",
@@ -47,3 +48,7 @@ Deno.test("a promoted exec charges the time after promotion", async () => {
     await Deno.remove(dir, { recursive: true }).catch(() => {});
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

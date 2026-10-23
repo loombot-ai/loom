@@ -256,7 +256,7 @@ Deno.test("entries: a SKILL.md/MEMORY.md WITH front matter is a ROW like any oth
   assertEquals(all.files.filter((f) => !f.lib).map((f) => f.path), ["docs/plain/SKILL.md"]);
   assertEquals(all.files.at(-1)!.path, "docs/plain/SKILL.md", "unranked rows come last");
   // An absolute path outside the workdir is shown absolute, ready for read().
-  const other = await Deno.realPath(await Deno.makeTempDir({ prefix: "searchroot-" }));
+  const other = await Deno.realPath(await scratchDir("searchroot-"));
   await Deno.mkdir(join(other, "e"));
   await Deno.writeTextFile(
     join(other, "e", "SKILL.md"),
@@ -279,7 +279,7 @@ Deno.test("entries: a SKILL.md/MEMORY.md WITH front matter is a ROW like any oth
 // tokenized. This is the case the card was opened by: a literal that finds nothing must not come back with
 // entries ranked on words the caller never typed.
 async function literalLibrary(): Promise<string> {
-  const d = await Deno.realPath(await Deno.makeTempDir({ prefix: "searchlit-" }));
+  const d = await Deno.realPath(await scratchDir("searchlit-"));
   const w = async (p: string, s: string) => {
     await Deno.mkdir(join(d, p, ".."), { recursive: true });
     await Deno.writeTextFile(join(d, p), s);
@@ -346,8 +346,8 @@ Deno.test("entries are ranked from the query AS WRITTEN — a phrase that is in 
 // being reported missing or read as the folder); a missing path made fatal while another exists.
 Deno.test('in takes PATHS only: an array of roots gives their entries; "library" is just a folder of that name', async () => {
   const d = await fixture();
-  const libA = await Deno.realPath(await Deno.makeTempDir({ prefix: "searchlibA-" }));
-  const libB = await Deno.realPath(await Deno.makeTempDir({ prefix: "searchlibB-" }));
+  const libA = await Deno.realPath(await scratchDir("searchlibA-"));
+  const libB = await Deno.realPath(await scratchDir("searchlibB-"));
   await Deno.mkdir(join(libA, "gpu-host"));
   await Deno.writeTextFile(
     join(libA, "gpu-host", "SKILL.md"),
@@ -408,7 +408,7 @@ Deno.test("time budget: the walk and the match STREAM, so a stopped search retur
   // walk and the result was 'after 0 files'. A clock that ticks once per check makes this deterministic: 40
   // ticks is far less than listing this tree takes (about one per folder: 101), so a list-then-match
   // search finds nothing, and a streamed one has matched the first files by then.
-  const d = await Deno.realPath(await Deno.makeTempDir({ prefix: "searchbudget-" }));
+  const d = await Deno.realPath(await scratchDir("searchbudget-"));
   for (let i = 0; i < 100; i++) {
     await Deno.mkdir(join(d, "d" + String(i).padStart(3, "0")));
     for (let j = 0; j < 3; j++) {
@@ -485,7 +485,7 @@ Deno.test("refuses: unknown options, bad queries, a bad limit or context, a miss
 
 Deno.test("grants: an `in` outside --allow-read is REFUSED, and so is a symlink INTO it; the walk follows no link", async () => {
   const d = await fixture();
-  const outside = await Deno.realPath(await Deno.makeTempDir({ prefix: "searchout-" }));
+  const outside = await Deno.realPath(await scratchDir("searchout-"));
   await Deno.writeTextFile(join(outside, "secret.ts"), "cachePositions\n");
   // Two ways out through a link: as the `in` itself, and inside a searched tree.
   await Deno.symlink(outside, join(d, "out-link"));
@@ -536,7 +536,7 @@ Deno.test("the verb is specced for help() and named in the prompt's verb list", 
 });
 
 async function libTree(): Promise<string> {
-  const d = await Deno.realPath(await Deno.makeTempDir({ prefix: "searchlist-" }));
+  const d = await Deno.realPath(await scratchDir("searchlist-"));
   const e = (name: string, desc: string) =>
     `---\nname: ${name}\ndescription: ${desc}\n---\n# ${name}\n`;
   const w = async (p: string, s: string) => {
@@ -633,7 +633,7 @@ Deno.test("a missing `in` path is reported, not fatal, while another exists — 
 // about one folder, and the one that disagreed was the one an agent acts on. This is the guard the card asked
 // for: a fixture root holding one live entry and one retired one, asserting what search does with each.
 Deno.test("search: a retired entry under `_removed/` is neither an entry nor a hit line", async () => {
-  const d = await Deno.realPath(await Deno.makeTempDir({ prefix: "searchremoved-" }));
+  const d = await Deno.realPath(await scratchDir("searchremoved-"));
   try {
     const w = async (rel: string, s: string) => {
       await Deno.mkdir(join(d, rel, ".."), { recursive: true });

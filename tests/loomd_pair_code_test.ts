@@ -47,6 +47,7 @@ import { childEnv, scriptedProvider } from "./spawned.ts";
 // test files assert it now, and importing one `_test.ts` from another would register that file's tests in
 // this run. What it rejects, and what it deliberately does not, is documented there.
 import { noCodeIn } from "./pair_code_guard.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const T = "abc123abc123abc123abc123abc123ab";
 /** The Set-Cookie a loomd plants: the shared prefix, THIS INSTANCE'S hash, and the session format. */
@@ -110,7 +111,7 @@ async function withServer(
   fn: (f: { base: string; codes: PairCode; shown: Shown }) => Promise<void>,
   opts: { ttlMs?: number; publicHosts?: string[]; terminal?: boolean } = {},
 ): Promise<void> {
-  const root = await Deno.makeTempDir({ prefix: "loomd_pair_" });
+  const root = await scratchDir("loomd_pair_");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
   const codes = new PairCode(opts.ttlMs === undefined ? {} : { ttlMs: opts.ttlMs });
@@ -692,7 +693,7 @@ Deno.test("pair: with no --public-host loomd still starts, says the phone will g
   // WHAT A DECLARED NAME IS FOR NOW (2026-10-05). A code no longer needs one: it is typed into a page, so there
   // is no URL to build and nothing to refuse over. What a name IS still needed for is a phone's request being
   // answered at all - and this is the boot line that says so, on stderr, because it is not a credential.
-  const dir = await Deno.makeTempDir({ prefix: "loomd_pair_nohost_" });
+  const dir = await scratchDir("loomd_pair_nohost_");
   const home = join(dir, "home");
   await Deno.mkdir(home, { recursive: true });
   const script = join(dir, "s.json");
@@ -770,7 +771,7 @@ Deno.test("pair: a loomd whose output is not a terminal mints NO code, and its l
   // because stderr IS loomd's log and a code in a log is a code an agent can read. A spawned loomd has a piped
   // stdout, so this is the branch a service manager lands in - and the assertion is that NO code exists at all,
   // in either stream, rather than merely that one was not shown.
-  const dir = await Deno.makeTempDir({ prefix: "loomd_pair_tty_" });
+  const dir = await scratchDir("loomd_pair_tty_");
   const home = join(dir, "home");
   await Deno.mkdir(home, { recursive: true });
   const script = join(dir, "s.json");
@@ -1105,7 +1106,7 @@ Deno.test("pair: with NO terminal there is no code at all — the pipe gets the 
   // **THE CHECK ON A REAL PROCESS**, and a spawned loomd is the case this rule exists for: its stdout IS a
   // pipe, which is what a service manager, a `> file` and CI all give it. NO code may exist in either stream,
   // and the sentence saying why is the only thing the boot line may add.
-  const dir = await Deno.makeTempDir({ prefix: "loomd_pair_notty_" });
+  const dir = await scratchDir("loomd_pair_notty_");
   const home = join(dir, "home");
   await Deno.mkdir(home, { recursive: true });
   const script = join(dir, "s.json");
@@ -1163,7 +1164,7 @@ Deno.test("pair: a start with a DEVICE in the table prints no code — it says i
   // `serve.ts` HANDS it the answer the device table gave - and the table is open before the server is. The
   // sentence is compared byte for byte against the function `serve.ts` prints it from, so a start that
   // printed two different sentences for one answer fails here rather than in somebody's terminal.
-  const dir = await Deno.makeTempDir({ prefix: "loomd_pair_paired_" });
+  const dir = await scratchDir("loomd_pair_paired_");
   const home = join(dir, "home");
   await Deno.mkdir(home, { recursive: true });
   const script = join(dir, "s.json");
@@ -1345,7 +1346,7 @@ Deno.test("pair: on a REAL TERMINAL a start prints no code — the request after
     console.warn("no " + PTY_RUNNER + ": skipping the boot-on-a-terminal test");
     return;
   }
-  const dir = await Deno.makeTempDir({ prefix: "loomd_pair_pty_" });
+  const dir = await scratchDir("loomd_pair_pty_");
   const home = join(dir, "home");
   await Deno.mkdir(home, { recursive: true });
   const script = join(dir, "s.json");
@@ -1392,3 +1393,7 @@ Deno.test("pair: on a REAL TERMINAL a start prints no code — the request after
     await Deno.remove(dir, { recursive: true }).catch(() => {});
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

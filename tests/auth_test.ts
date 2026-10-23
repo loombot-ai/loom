@@ -30,6 +30,7 @@ import { childEnv, scriptedProvider } from "./spawned.ts";
 import { Registry } from "../loomd/registry.ts";
 import { serveRegistry } from "../loomd/serve.ts";
 import { PairCode } from "../loomd/pair_code.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
  * The SCOPE these servers run in, and the cookie NAME that follows from it.
@@ -176,7 +177,7 @@ Deno.test("auth: the SOCKET upgrade is guarded, not just the page", async () => 
   // "" — auth silently disabled. Only a real request over a real socket could see that.
   const { serveRegistry } = await import("../loomd/serve.ts");
   const { Registry } = await import("../loomd/registry.ts");
-  const dir = await Deno.makeTempDir({ prefix: "auth_it_" });
+  const dir = await scratchDir("auth_it_");
   const script = `${dir}/s.json`;
   await Deno.writeTextFile(script, JSON.stringify([{ final: "ACK" }]));
   // ONE AGENT PER WORKSPACE (d11f5de): the registry takes an index of opened directories, and the session
@@ -232,7 +233,7 @@ Deno.test("auth: loomd started from its ENTRY POINT refuses a session it did not
   // available: a server started for real must refuse a session IT DID NOT MINT. The cookie below is minted by
   // THIS test's table and this loomd has its own, so the refusal is two tables being different objects — which
   // is what "an opaque id" means at the boundary.
-  const dir = await Deno.makeTempDir({ prefix: "auth_e2e_" });
+  const dir = await scratchDir("auth_e2e_");
   const script = `${dir}/s.json`;
   await Deno.writeTextFile(script, JSON.stringify([{ final: "ACK" }]));
   // A port the OS picks, released before loomd binds it: loomd takes a port rather than choosing one.
@@ -415,7 +416,7 @@ Deno.test("auth: guessing is free five times, then the door waits, and a success
   // THE THROTTLE LIVES ON THE DOOR, and the door is `POST /pairing/enroll`: the page never submits anything to
   // `/pairing` (a POST there is a 405), so this is the only route in loomd that can be guessed at. One live
   // code, one server, and real requests — the curve is reached through the real path.
-  const home = await Deno.makeTempDir({ prefix: "auth_door_" });
+  const home = await scratchDir("auth_door_");
   const reg = new Registry({
     indexFile: `${home}/index.json`,
     sessionOptions: () => ({
@@ -499,3 +500,7 @@ Deno.test("auth: guessing is free five times, then the door waits, and a success
     await Deno.remove(home, { recursive: true }).catch(() => {});
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

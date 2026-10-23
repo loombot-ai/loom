@@ -23,6 +23,7 @@ import { assert, assertEquals } from "@std/assert";
 import { existsSync, walk } from "@std/fs";
 import { fromFileUrl, join } from "@std/path";
 import { childEnv, denoCacheDir, RUNNER_DENO_DIR } from "./spawned.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const ROOT = fromFileUrl(new URL("../", import.meta.url));
 const dec = new TextDecoder();
@@ -57,7 +58,7 @@ Deno.test("child cache: the default comes from the environment, on every platfor
 });
 
 Deno.test("child cache: a child spawned through childEnv writes no cache under its HOME", async () => {
-  const home = await Deno.makeTempDir({ prefix: "child-cache-" });
+  const home = await scratchDir("child-cache-");
   try {
     // A REAL loom child, and the heaviest cheap one: `--help` still type-checks and compiles the whole
     // tree, which is what filled those temp dirs.
@@ -98,7 +99,7 @@ Deno.test("child cache: a child spawned through childEnv writes no cache under i
 Deno.test("child cache: the HOME the caller asked for is the HOME the child gets", async () => {
   // THE ISOLATION IS THE POINT AND THE CACHE IS THE ADDITION. A helper that dropped HOME would make every
   // spawn fast and let a test write into the real ~/.loom, so the child is asked what it sees.
-  const home = await Deno.makeTempDir({ prefix: "child-home-" });
+  const home = await scratchDir("child-home-");
   try {
     const out = await new Deno.Command(Deno.execPath(), {
       args: ["eval", "console.log(Deno.env.get('HOME') ?? '<unset>')"],
@@ -112,3 +113,7 @@ Deno.test("child cache: the HOME the caller asked for is the HOME the child gets
     await Deno.remove(home, { recursive: true });
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

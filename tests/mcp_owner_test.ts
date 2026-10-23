@@ -21,6 +21,7 @@ import { fromFileUrl, join } from "@std/path";
 import { Session } from "../loom/session.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import type { AgentWorker } from "../loom/worker/agent.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const WHO = fromFileUrl(new URL("./fixtures/who_mcp_server.ts", import.meta.url));
 
@@ -75,7 +76,7 @@ interface Rig {
 }
 
 async function withRig(steps: Step[], fn: (r: Rig) => Promise<void>): Promise<void> {
-  const dir = await Deno.makeTempDir({ prefix: "loom-mcp-owner-" });
+  const dir = await scratchDir("loom-mcp-owner-");
   await Deno.writeTextFile(join(dir, "script.json"), JSON.stringify(steps));
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
@@ -487,3 +488,7 @@ Deno.test("mcp: two concurrent mounts of ONE name — one is refused, and no ser
     assertEquals(await alive(pid), false, "pid " + pid + " outlived the close");
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

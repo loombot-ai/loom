@@ -11,11 +11,11 @@
 //   NO TRUNCATION    every area is printed. The report printed 20 and dropped 9 without saying so.
 import { assert, assertEquals } from "@std/assert";
 import { inventory, report, run } from "../tools/library_inventory.ts";
-import { removeScratchAtEnd } from "./fixtures/scratch.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** A throwaway repo: the files the fixture entries cite. A citation of anything else is a GONE one. */
 async function repo(): Promise<string> {
-  const dir = await Deno.makeTempDir({ prefix: "inv-repo-" });
+  const dir = await scratchDir("inv-repo-");
   for (
     const f of ["relay/peer/main.ts", "loomd/web.ts", "tests/one_test.ts", "tools/hooks/pre-commit"]
   ) {
@@ -33,7 +33,7 @@ async function entry(dir: string, name: string, fm: string, body: string, file =
 }
 
 Deno.test("inventory: a FILED entry is an entry, and the loader does not reach it", async () => {
-  const lib = await Deno.makeTempDir({ prefix: "inv-lib-" });
+  const lib = await scratchDir("inv-lib-");
   const at = await repo();
   try {
     await entry(
@@ -67,7 +67,7 @@ Deno.test("inventory: a FILED entry is an entry, and the loader does not reach i
 });
 
 Deno.test("inventory: a citation the repo no longer has does NOT move the entry out of its area", async () => {
-  const lib = await Deno.makeTempDir({ prefix: "inv-lib-" });
+  const lib = await scratchDir("inv-lib-");
   const at = await repo();
   try {
     // The tracer from the real library: the FIRST cited path is one the repo no longer has, and the first
@@ -117,7 +117,7 @@ Deno.test("inventory: a citation the repo no longer has does NOT move the entry 
 Deno.test("inventory: a file at the repo root is (repo root), not /", async () => {
   // Seven real entries reported home "/", which no area matched: they were in no area at all and nothing
   // said so. A root file's folder is the root.
-  const lib = await Deno.makeTempDir({ prefix: "inv-lib-" });
+  const lib = await scratchDir("inv-lib-");
   const at = await repo();
   try {
     await entry(
@@ -136,7 +136,7 @@ Deno.test("inventory: a file at the repo root is (repo root), not /", async () =
 });
 
 Deno.test("report: every area is printed, and each number says which sentence it is", async () => {
-  const lib = await Deno.makeTempDir({ prefix: "inv-lib-" });
+  const lib = await scratchDir("inv-lib-");
   const at = await repo();
   try {
     // 25 areas, which is more than the top-20 slice the report used to print: the 21st to the 25th fell
@@ -189,7 +189,7 @@ Deno.test("report: every area is printed, and each number says which sentence it
 });
 
 Deno.test("report: what an entry is LISTED as is per file, and the folder is not the name", async () => {
-  const lib = await Deno.makeTempDir({ prefix: "inv-lib-" });
+  const lib = await scratchDir("inv-lib-");
   const at = await repo();
   try {
     // The real case: the folder is `loomd-panel-notices`, its SKILL.md is listed under another name, and

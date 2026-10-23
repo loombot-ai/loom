@@ -39,6 +39,7 @@ import type { AssistantTurn, ChatMessage, GenerateOptions } from "../loom/provid
 import { TEST_LIMITS, testProvider, ttlFloor } from "./rollout_fixtures.ts";
 import { fileUnder, happensWithin, until } from "./poll.ts";
 import { quitGraceMs } from "../loom/session.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
  * The checkout this file lives in — from THIS FILE's url, and never from `Deno.cwd()`.
@@ -308,7 +309,7 @@ for (const mode of ["task", "interactive"] as const) {
     const rollout = new Rollout({
       maxContext: DEFAULT_MAX_CONTEXT,
       task: "probe",
-      workdir: await Deno.makeTempDir({ prefix: "loom-hang-" }),
+      workdir: await scratchDir("loom-hang-"),
       provider: p as unknown as ScriptedProvider,
       rolloutTtlSec: ttlFloor(30),
       firstEventMs: 150,
@@ -357,7 +358,7 @@ Deno.test("every provider turn's latency is logged, which is what makes a stall 
   // timestamps, `conversation.jsonl` carries no timing field (its `elapsed_ms` values are repl
   // execution times), `thinkingSec` is never persisted, and `meta.json`'s `usage.llmMs` is a per-worker
   // TOTAL — a mean, which cannot show the tail a deadline is a statement about.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-latency-" });
+  const workdir = await scratchDir("loom-latency-");
   const logDir = join(workdir, "logs");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
@@ -430,7 +431,7 @@ Deno.test("every provider turn's latency is logged, which is what makes a stall 
  * meant to be checking. Anything that asserts on quitting has to call `end()`.
  */
 Deno.test("Ctrl-D with a live shell worker quits promptly and leaves nothing behind", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-quit-" });
+  const workdir = await scratchDir("loom-quit-");
   const script = join(workdir, "script.json");
   await Deno.writeTextFile(
     script,
@@ -515,7 +516,7 @@ Deno.test("a wedged compactor is bounded by its clock, and the session survives 
   // What makes bounding it SAFE is unchanged and is the load-bearing half of this test: the archive is
   // written to disk BEFORE the compactor is spawned, so an expired clock costs the summary prose and
   // nothing else. Not just "it was bounded", but "it was bounded and the conversation is still usable".
-  const workdir = await Deno.makeTempDir({ prefix: "loom-wedged-compactor-" });
+  const workdir = await scratchDir("loom-wedged-compactor-");
   const big = { input: 200_000, output: 10 };
   const script: unknown[] = [{ final: "first answer", usage: { input: 10, output: 1 } }];
   // Twenty steps, not six: MIN_GROWTH is 12 messages past the last compaction, and with six the
@@ -631,7 +632,7 @@ Deno.test("stop(): a wedged provider call is ABORTED, so teardown does not wait 
   // its default deliberately: if `cancelInFlight` were removed, the abort would never arrive and this test
   // would hang for the real `FIRST_EVENT_MS` (120s) rather than failing fast — which is what makes the
   // mutant impossible to miss.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-stop-wedged-" });
+  const workdir = await scratchDir("loom-stop-wedged-");
   let calls = 0;
   let aborted: string | undefined;
   const wedged = {
@@ -692,7 +693,7 @@ Deno.test("end(): a turn stuck in a repl exec is bounded too, where aborting a c
   //
   // `replWaitMs` is short so the exec is PROMOTED (the turn continues while it runs) rather than
   // awaited, which is what makes the root `running` at the moment `end()` is called.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-quit-exec-" });
+  const workdir = await scratchDir("loom-quit-exec-");
   const script = join(workdir, "script.json");
   await Deno.writeTextFile(
     script,
@@ -784,7 +785,7 @@ Deno.test("SIGINT flushes the transcript and then actually kills loom", async ()
   //
   // Both halves are asserted, because either alone is a regression: flushing without dying is the bug,
   // and dying without flushing is what the handler was written to prevent.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-sigint-" });
+  const workdir = await scratchDir("loom-sigint-");
   const script = join(workdir, "script.json");
   // A turn that never finishes, so the process is alive and mid-turn when the signal lands.
   await Deno.writeTextFile(
@@ -880,7 +881,7 @@ Deno.test("SIGINT flushes the transcript and then actually kills loom", async ()
  * end it), so it would have gone green against the broken version.
  */
 Deno.test("a shell worker whose command backgrounds a process still hands off", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-drain-" });
+  const workdir = await scratchDir("loom-drain-");
   const logDir = join(workdir, "logs");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
@@ -949,7 +950,7 @@ Deno.test("a shell worker whose command backgrounds a process still hands off", 
  * appear before the `exited` handoff rather than after it or not at all.
  */
 Deno.test("the drain bound keeps output ordered before the handoff", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-drain-live-" });
+  const workdir = await scratchDir("loom-drain-live-");
   const logDir = join(workdir, "logs");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
@@ -1044,7 +1045,7 @@ Deno.test("the drain grace is generous enough to be invisible and short enough t
  * reasonable belief that would leak a process tree per trial.
  */
 Deno.test("the TTL stops the tree, not just the wait", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-ttl-stop-" });
+  const workdir = await scratchDir("loom-ttl-stop-");
   const logDir = join(workdir, "logs");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
@@ -1124,7 +1125,7 @@ Deno.test({
   async fn() {
     // REAL path: `/var` is a symlink to `/private/var` on macOS, and loom writes under the cwd it
     // resolves — so walking the unresolved `makeTempDir` path finds nothing at all. (Cost an hour once.)
-    const workdir = await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-sigkill-" }));
+    const workdir = await Deno.realPath(await scratchDir("loom-sigkill-"));
     // ARMED FIRST: the third turn cannot connect before there is anyone listening for it.
     const listener = Deno.listen({ hostname: "127.0.0.1", port: 0 });
     const port = (listener.addr as Deno.NetAddr).port;
@@ -1267,7 +1268,7 @@ Deno.test({
  * change than the one line it would verify.
  */
 Deno.test("a sub-agent mid-provider-call is exactly {kind: agent, status: thinking}", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-thinking-child-" });
+  const workdir = await scratchDir("loom-thinking-child-");
   // The root's turns are scripted; the CHILD's provider never settles, which is the state that costs the
   // seconds at quit. Told apart by task, the way the wedged-summariser test tells a summary call apart.
   const rootScript = [
@@ -1394,7 +1395,7 @@ Deno.test("interrupt: a message typed BEFORE Ctrl-C is consumed when the loop re
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "probe",
-    workdir: await Deno.makeTempDir({ prefix: "loom-interrupt-input-" }),
+    workdir: await scratchDir("loom-interrupt-input-"),
     provider,
     rolloutTtlSec: ttlFloor(40),
     replWaitMs: 300,
@@ -1441,7 +1442,7 @@ Deno.test("interrupt: a queue of only HANDOFFS still parks, so Ctrl-C can reach 
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "probe",
-    workdir: await Deno.makeTempDir({ prefix: "loom-interrupt-handoff-" }),
+    workdir: await scratchDir("loom-interrupt-handoff-"),
     provider,
     rolloutTtlSec: ttlFloor(40),
     replWaitMs: 300,
@@ -1509,7 +1510,7 @@ Deno.test("interrupt: a queue of only HANDOFFS still parks, so Ctrl-C can reach 
  * are recorded. Shared by the two teardown tests below: both are about what a `stop()` sets moving AFTER it.
  */
 async function thinkingChild() {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-stop-order-" });
+  const workdir = await scratchDir("loom-stop-order-");
   const rootCalls: string[] = [];
   const provider = {
     generate(m: ChatMessage[], _t: unknown[], opts: GenerateOptions = {}) {
@@ -1593,7 +1594,7 @@ Deno.test("stop() ends a `wait` in flight, so its timer does not hold the proces
   // `close()` returned in 1ms and the process exited 20s later, at the end of a `wait(20)`.
   // MUTANT: drop `this.done` from the race in `wait`. The sanitizer reports the leaked timer, and
   // `waiting` is still true after close().
-  const workdir = await Deno.makeTempDir({ prefix: "loom-stop-wait-" });
+  const workdir = await scratchDir("loom-stop-wait-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "",
@@ -1622,7 +1623,7 @@ Deno.test("an interrupt that lands after the call ANSWERED does not disguise the
   // a task run whose second call failed with a permanent 400 ended `idle` with the interrupt notice as its
   // handoff, instead of `failed`, so a gym scored a failure as a clean exit.
   // MUTANT: drop the `#interrupted = false` on the success path. The root ends `idle`.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-interrupt-late-" });
+  const workdir = await scratchDir("loom-interrupt-late-");
   let n = 0;
   let root: ReturnType<Rollout["start"]> | undefined;
   const provider = {
@@ -1668,7 +1669,7 @@ Deno.test("a harness that closes a repl exits promptly WITHOUT Deno.exit", async
   // by calling `Deno.exit`; any other harness — a test, a script, an embedding — sat there. Closing the
   // socket first: exit 0.37 s after spawn. The bound is loose against the startup of two deno processes
   // and tight against the 15 s it replaces.
-  const dir = await Deno.makeTempDir({ prefix: "loom-linger-" });
+  const dir = await scratchDir("loom-linger-");
   const child = new Deno.Command(Deno.execPath(), {
     args: ["run", "-A", join(REPO, "tests", "fixtures", "repl_close_linger.ts"), dir],
     stdin: "null",
@@ -1758,7 +1759,7 @@ Deno.test("openai wire: the provider REPORTS reaching the wire, so its deadline 
 // wedged one above, but the log and the pointer say it was the provider refusing the content.
 
 Deno.test("compaction: a refused compactor falls back to truncating like any failure, once, and SAYS it was a refusal", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-refusal-compact-" });
+  const workdir = await scratchDir("loom-refusal-compact-");
   const big = { input: 200_000, output: 10 };
   const script: unknown[] = [{ final: "first answer", usage: { input: 10, output: 1 } }];
   for (let i = 0; i < 20; i++) {
@@ -1816,3 +1817,7 @@ Deno.test("compaction: a refused compactor falls back to truncating like any fai
     await Deno.remove(workdir, { recursive: true }).catch(() => {});
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

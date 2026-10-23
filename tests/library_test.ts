@@ -17,6 +17,7 @@ import {
   userLibrary,
 } from "../loom/library.ts";
 import type { HomeArg } from "../loom/home.ts";
+import { removeScratchAtEnd, scratchDirSync } from "./fixtures/scratch.ts";
 
 /**
  * The home this file's library calls name: omitted (the process's HOME) unless a test is inside
@@ -43,7 +44,7 @@ const personalDir = () => userLibrary(undefined, testHome);
 
 /** Run with a throwaway home, so a test can never read the real `~/.loom`. */
 function withHome<T>(fn: (home: string) => T): T {
-  const home = Deno.makeTempDirSync({ prefix: "loom-home-" });
+  const home = scratchDirSync("loom-home-");
   return within(home, () => fn(home));
 }
 
@@ -63,7 +64,7 @@ function within<T>(home: HomeArg, fn: () => T): T {
 }
 
 function ws(files: Record<string, string>): string {
-  const dir = Deno.makeTempDirSync({ prefix: "loom-skills-" });
+  const dir = scratchDirSync("loom-skills-");
   for (const [rel, body] of Object.entries(files)) {
     const path = join(dir, rel);
     Deno.mkdirSync(join(path, ".."), { recursive: true });
@@ -472,3 +473,7 @@ Deno.test("library: fillRoots leaves out a root the agent does not have, rather 
   assertEquals(fillRoots(text, "/s", "/g", undefined), 'in: ["/s", "/g"] / /s /g');
   assertEquals(fillRoots(text, "/s", "/g", "/w"), 'in: ["/s", "/g", "/w"] / /s /g /w');
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

@@ -23,7 +23,7 @@ import {
   ttlFloor,
 } from "./rollout_fixtures.ts";
 import { describeProcs, processesMatching, unusedSleepSeconds } from "./spawned.ts";
-import { removeScratchAtEnd } from "./fixtures/scratch.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
  * The idle-flush interval the three withheld-prompt cases INJECT, in place of the shipped
@@ -603,7 +603,7 @@ Deno.test("load: a namespace SURVIVES a catalogue push", async () => {
   // so starting a server after a load wiped the loaded namespace and the agent watched its own tool vanish
   // for no reason. `tracking:tools-and-workers-split` makes it structural — a push rebuilds `g.workers`
   // and cannot reach `g.tools` at all — and this test is what says so from the agent's side.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-loadcat-" });
+  const workdir = await scratchDir("loom-loadcat-");
   await Deno.writeTextFile(`${workdir}/t.ts`, "export const mine = () => 'still mine';");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,

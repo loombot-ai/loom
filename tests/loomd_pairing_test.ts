@@ -19,6 +19,7 @@ import { childEnv, scriptedProvider } from "./spawned.ts";
 import { serveRegistry } from "../loomd/serve.ts";
 import { PairCode } from "../loomd/pair_code.ts";
 import { noCodeIn } from "./pair_code_guard.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const T = "abc123abc123abc123abc123abc123ab";
 /**
@@ -34,7 +35,7 @@ const BROWSER = { accept: "text/html,application/xhtml+xml,application/xml;q=0.9
 
 /** A real server on a real port, with HOME and the workspace index under a temp dir. */
 async function withServer(fn: (base: string, codes: PairCode) => Promise<void>): Promise<void> {
-  const root = await Deno.makeTempDir({ prefix: "loomd_login_" });
+  const root = await scratchDir("loomd_login_");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
   // THE CODE STORE, handed in rather than left to the server's own default: a test that says a response
@@ -311,7 +312,7 @@ Deno.test("pairing: a token in the URL does not authenticate anything any more",
 // A FRESH INSTALL HAS NOTHING TO SUPPLY: no key file, no flag, no environment variable. loomd comes up, and
 // what admits a caller is a DEVICE that has signed for a session.
 Deno.test("pairing: with nothing supplied at all, loomd comes up and refuses what nobody signed for", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loomd_nokey_" });
+  const dir = await scratchDir("loomd_nokey_");
   const script = join(dir, "s.json");
   await Deno.writeTextFile(script, JSON.stringify([{ final: "ACK" }]));
   const port = freePort();
@@ -343,7 +344,7 @@ Deno.test("pairing: the NAME check is WIRED — an undeclared Host is refused, -
   // through it cannot forge one - the first version of this test asserted 403 and got the form, because the
   // forged Host had been silently dropped. Written by hand the header arrives, like a rebinding browser's.
   noteLoginSuccess(); // the throttle is per PROCESS, and this file's servers run in it
-  const root = await Deno.makeTempDir();
+  const root = await scratchDir("loomd-pairing-test-");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
   const reg = new Registry({
@@ -446,7 +447,7 @@ Deno.test("pairing: the NAME check is WIRED — an undeclared Host is refused, -
 // the `WebSocket` constructor, so neither can forge the one header this is about. ONLY THE HEAD of each
 // answer is read, because a 101 never ends and a read-until-close would hang on the very answer under test.
 Deno.test("pairing: the NAME check reaches the APP socket — an undeclared Host is refused there too", async () => {
-  const root = await Deno.makeTempDir({ prefix: "loomd_app_name_" });
+  const root = await scratchDir("loomd_app_name_");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
   const script = join(root, "s.json");
@@ -596,3 +597,7 @@ Deno.test("pairing: the redirect to the door leaves ONE line, naming the path an
     assert(!/code [0-9]{6}/.test(said.join("\n")), "and never a code: this is a log line");
   });
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

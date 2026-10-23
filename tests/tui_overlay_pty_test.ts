@@ -19,6 +19,7 @@
  */
 import { assert, assertEquals } from "@std/assert";
 import { driveOverlay, type OverlayReport, ptySupport } from "./fixtures/tui_pty.ts";
+import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 /** A pty to drive, or nothing to run this on. Reported, not silently skipped. */
 const missing = await ptySupport();
@@ -101,3 +102,7 @@ Deno.test({
     assert(at >= 0 && at < r.after_q.last_prompt, "the held answer is not above the prompt");
   },
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

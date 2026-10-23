@@ -9,9 +9,10 @@ import { assert, assertEquals } from "@std/assert";
 import { Repl } from "../loom/repl/repl.ts";
 import { until } from "./poll.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 Deno.test("a busy repl reports the age of its OLDEST exec, and flips to idle when they finish", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "busyclock-" });
+  const dir = await scratchDir("busyclock-");
   const repl = new Repl({
     name: "t",
     workdir: dir,
@@ -79,7 +80,7 @@ Deno.test("a busy repl reports the age of its OLDEST exec, and flips to idle whe
 Deno.test("close() forgets the execs it killed, so a dead repl has no busy age", async () => {
   // `#startedAt` is paired with `#outstanding` and cleared wherever that is. A leak here would report a
   // repl as busy for ever — the bookkeeping failure this bug was first, wrongly, filed as.
-  const dir = await Deno.makeTempDir({ prefix: "busyclock-kill-" });
+  const dir = await scratchDir("busyclock-kill-");
   const repl = new Repl({
     name: "t",
     workdir: dir,
@@ -101,3 +102,7 @@ Deno.test("close() forgets the execs it killed, so a dead repl has no busy age",
     await Deno.remove(dir, { recursive: true }).catch(() => {});
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

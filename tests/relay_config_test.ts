@@ -30,12 +30,13 @@ import { relayConfigOf } from "../loomd/relay.ts";
 import { deviceIdOfKey } from "../relay/admission.ts";
 import { deviceIdInUrl, idMismatch } from "../relay/device_url.ts";
 import { withEnvWindow } from "./fixtures/env_window.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const KEY = b64urlEncode(new Uint8Array(32).fill(7));
 const URL = "wss://relay.loombot.dev/device";
 
 async function withHome<T>(body: (home: string) => Promise<T> | T): Promise<T> {
-  const home = await Deno.makeTempDir({ prefix: "loom-relay-config-" });
+  const home = await scratchDir("loom-relay-config-");
   try {
     return await body(home);
   } finally {
@@ -45,7 +46,7 @@ async function withHome<T>(body: (home: string) => Promise<T> | T): Promise<T> {
 
 Deno.test("relay: a workdir's address and key round-trip through its own relay file", async () => {
   await withHome(async (home) => {
-    const scope = await Deno.makeTempDir({ prefix: "loom-relay-scope-" });
+    const scope = await scratchDir("loom-relay-scope-");
     try {
       const path = relayPathOf(scope);
       writeRelaySection(path, { url: URL, deviceKey: KEY });
@@ -86,7 +87,7 @@ Deno.test("relay: a half-written section is refused by the field it is missing",
 
 Deno.test("relay: a workdir that is not registered with one has no relay to dial", async () => {
   await withHome(async (home) => {
-    const scope = await Deno.makeTempDir({ prefix: "loom-relay-bare-" });
+    const scope = await scratchDir("loom-relay-bare-");
     try {
       // No file at all is the ordinary state of a workdir nobody has registered.
       assertEquals(relayConfigOf({ scope }), null);
@@ -135,7 +136,7 @@ Deno.test("relay: the lease in the section round-trips, and a machine with none 
  */
 Deno.test("relay: a workdir with no file at all is given one, and its address names the id its key makes", async () => {
   await withHome(async (home) => {
-    const scope = await Deno.makeTempDir({ prefix: "loom-relay-mint-" });
+    const scope = await scratchDir("loom-relay-mint-");
     try {
       const path = relayPathOf(scope);
       // FROM NOTHING: no file, and the reader says so rather than guessing one.
@@ -191,7 +192,7 @@ Deno.test("relay: a workdir with no file at all is given one, and its address na
  * as one is the specific thing the card says must not happen.
  */
 Deno.test("relay: a file that will not parse is refused, and is NOT replaced by a mint", async () => {
-  const scope = await Deno.makeTempDir({ prefix: "loom-relay-junk-" });
+  const scope = await scratchDir("loom-relay-junk-");
   try {
     const path = relayPathOf(scope);
     await Deno.mkdir(join(scope, ".loom"), { recursive: true });
@@ -229,7 +230,7 @@ Deno.test("relay: the address a workdir mints is RELAY_ORIGIN's, with this deplo
       "ws://127.0.0.1:8787",
       "a trailing slash is trimmed, as ACCOUNT_ORIGIN's is",
     );
-    const scope = await Deno.makeTempDir({ prefix: "loom-relay-origin-" });
+    const scope = await scratchDir("loom-relay-origin-");
     try {
       const minted = await relaySectionFor({ scope });
       assert(minted.url.startsWith("ws://127.0.0.1:8787/d/"), minted.url);
@@ -240,7 +241,7 @@ Deno.test("relay: the address a workdir mints is RELAY_ORIGIN's, with this deplo
     // checked by the reader's own rules BEFORE it is written, so a typo here cannot leave a file on disk
     // that throws on the next read and takes the panel with it.
     Deno.env.set("RELAY_ORIGIN", "https://relay.example.com");
-    const other = await Deno.makeTempDir({ prefix: "loom-relay-bad-origin-" });
+    const other = await scratchDir("loom-relay-bad-origin-");
     try {
       await assertRejects(() => relaySectionFor({ scope: other }), ConfigError, "ws://");
       await assertRejects(() => Deno.stat(relayPathOf(other)), Deno.errors.NotFound);
@@ -249,3 +250,7 @@ Deno.test("relay: the address a workdir mints is RELAY_ORIGIN's, with this deplo
     }
   });
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

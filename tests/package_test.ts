@@ -53,6 +53,7 @@ import {
 } from "../tools/package.ts";
 import { VERSION } from "../loom/version.ts";
 import { compareVersions, inRange, parseVersion, rangeOf, stripV } from "../tools/deno_range.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const ROOT = fromFileUrl(new URL("../", import.meta.url)).replace(/\/$/, "");
 const denoJson = JSON.parse(await Deno.readTextFile(join(ROOT, "deno.json"))) as {
@@ -249,7 +250,7 @@ Deno.test({
   // including the verification the tool does (--version, loomd booted and asked for /, the library read).
   ignore: !FULL,
   async fn() {
-    const out = await Deno.makeTempDir({ prefix: "loom-package-test-" });
+    const out = await scratchDir("loom-package-test-");
     try {
       const r = await new Deno.Command(Deno.execPath(), {
         args: ["run", "-A", "tools/package.ts", "--out", out],
@@ -400,7 +401,7 @@ Deno.test("package: the bundle launcher runs every Deno in its range and refuses
     pinPatch > 0 && pinMinor > 0 && pinMajor > 1,
     "the pin is too small to derive cases from: " + pin,
   );
-  const dir = await Deno.makeTempDir({ prefix: "loom-launcher-" });
+  const dir = await scratchDir("loom-launcher-");
   const shellPath = "/usr/bin:/bin"; // head, tr, dirname, readlink, pwd, command - nothing else is used.
   try {
     // A bundle root shaped exactly like the tarball's: DENO_VERSION, <name>.js and bin/<name>.
@@ -646,7 +647,7 @@ Deno.test("package: packBundle ships the stage inside one tar.gz, and leaves not
   const pin = denoPin();
   const version = "1.2.3";
   const top = tarballRoot(version);
-  const out = await Deno.makeTempDir({ prefix: "loom-pack-" });
+  const out = await scratchDir("loom-pack-");
   const tar = async (args: string[]) => {
     const r = await new Deno.Command("tar", { args, stdout: "piped", stderr: "piped" }).output();
     const dec = new TextDecoder();
@@ -739,3 +740,7 @@ Deno.test("package: packBundle ships the stage inside one tar.gz, and leaves not
     await Deno.remove(out, { recursive: true }).catch(() => {});
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

@@ -22,7 +22,7 @@ import {
   libraryRoots,
   userLibrary,
 } from "../loom/library.ts";
-import { removeScratchAtEnd } from "./fixtures/scratch.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** The roots a run on this machine reads: the tree that ships with the code, then the personal library. */
 const roots = () => libraryRoots(BUILTIN_DIR, userLibrary(undefined));
@@ -37,7 +37,7 @@ const shown = (p: { path: string; problems: string[] }) =>
 
 /** A scratch directory holding a root of entries, removed afterwards. */
 async function scratch<T>(fn: (dir: string) => T | Promise<T>): Promise<T> {
-  const dir = await Deno.realPath(await Deno.makeTempDir({ prefix: "fmguard-" }));
+  const dir = await Deno.realPath(await scratchDir("fmguard-"));
   try {
     return await fn(dir);
   } finally {

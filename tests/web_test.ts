@@ -20,6 +20,7 @@ import { clientBundle } from "../tools/page_build.ts";
 import { project } from "../loom/cli/transcript.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
 import { stored } from "../loom/worker/agent.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** A transcript with an image where images actually occur: a tool result, from `read()` in a repl. */
 function withImage(): ChatMessage[] {
@@ -195,7 +196,7 @@ Deno.test("web: a name the page imports that its module does not export is a BUI
   // The parser is a real IMPORT now, so the same mistake is a build that refuses and nothing is served.
   // PROVED WITH A REAL BUILD rather than asserted about the builder: the entry below names an export that
   // does not exist, and `clientBundle` — the function that writes what is served — has to throw.
-  const dir = await Deno.makeTempDir();
+  const dir = await scratchDir("web-test-");
   try {
     const probe = dir + "/probe.ts";
     const target = new URL("../client/panel.js", import.meta.url).pathname;
@@ -2097,3 +2098,7 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
   // inside auth.ts, out of this file's scope on purpose, and tests/pairing_page_script_test.ts asserts its
   // #ask[hidden], #row[hidden] line beside the markup it is about.
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

@@ -19,6 +19,7 @@ import { AUTH, DEVICE_ID, enrollDeviceAt, signIn } from "./authed.ts";
 import { SessionTable } from "../loomd/sessions.ts";
 import { childEnv, scriptedProvider } from "./spawned.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** A port the OS picked and then released: loomd takes a port, it does not choose one. */
 function freePort(): number {
@@ -32,7 +33,7 @@ function freePort(): number {
 async function fixture(
   prefix: string,
 ): Promise<{ root: string; home: string; scope: string; script: string }> {
-  const root = await Deno.makeTempDir({ prefix });
+  const root = await scratchDir(prefix);
   // HOME is NOT the scope here, which is the whole point: every path assertion below would pass by accident
   // if it were, since that is exactly what loomd used to do.
   const home = join(root, "home");
@@ -359,7 +360,7 @@ Deno.test("scope: GET /apis/instance answers loopback only, because it is how th
   // own directory and already refuses everyone but this machine. None of the three is a secret and none of
   // them is about anything but this process, which is the property the sentence above is protecting.
   // `scope` IS the work directory: it is the directory loomd was started in.
-  const dir = await Deno.makeTempDir({ prefix: "loomd_instance_" });
+  const dir = await scratchDir("loomd_instance_");
   const reg = new Registry({
     indexFile: join(dir, "index.json"),
     sessionOptions: () => ({
@@ -402,8 +403,8 @@ Deno.test("scope: two instances have DIFFERENT cookie names, so neither ends the
   //
   // WOULD BREAK: one name for every instance (cookieName ignoring the scope), or a lookup that matched the
   // shared PREFIX instead of the whole name.
-  const a = await Deno.makeTempDir({ prefix: "loomd_cookie_a_" });
-  const b = await Deno.makeTempDir({ prefix: "loomd_cookie_b_" });
+  const a = await scratchDir("loomd_cookie_a_");
+  const b = await scratchDir("loomd_cookie_b_");
   // A pure function of the scope: the same folder is the same instance across restarts, two folders are two.
   assertEquals(cookieName(a), cookieName(a), "the name is stable for one scope");
   assertNotEquals(cookieName(a), cookieName(b), "and different for two");
@@ -609,3 +610,7 @@ Deno.test("scope: a port held by something that is NOT a loomd says so, and stil
 // two tests that measured them went together. What a person reads instead is the created-at time;
 // `tests/loomd_panel_test.ts` has the row itself, and the end-to-end test above has the one scope assertion
 // that still means something: WHERE A SESSION WORKS.
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

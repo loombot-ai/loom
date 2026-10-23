@@ -24,7 +24,7 @@ import { walk } from "@std/fs";
 import { fromFileUrl, join } from "@std/path";
 import { agentSaw, flat, js, run, textOf } from "./rollout_fixtures.ts";
 import { childEnv, scriptedProvider } from "./spawned.ts";
-import { removeScratchAtEnd } from "./fixtures/scratch.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const root = fromFileUrl(import.meta.resolve("../"));
 
@@ -83,7 +83,7 @@ async function viaRollout(home: string, library?: string): Promise<Door> {
  * refused, so `scriptedProvider` writes the entry into this run's own home and hands back the name.
  */
 async function viaCli(home: string, flags: string[]): Promise<Door> {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-cli-iso-" });
+  const workdir = await scratchDir("loom-cli-iso-");
   const script = join(workdir, "script.json");
   await Deno.writeTextFile(script, JSON.stringify([js(probe(home)), { final: "done" }]));
   const provider = await scriptedProvider(home, script);
@@ -137,7 +137,7 @@ function assertDefault(door: string, home: string, d: Door) {
  * door's as the Rollout's `home` option — never by moving this process's HOME, which a --parallel lane
  * shares with every sibling file. */
 async function withHome(fn: (home: string) => Promise<void>): Promise<void> {
-  const home = await Deno.makeTempDir({ prefix: "loom-home-" });
+  const home = await scratchDir("loom-home-");
   try {
     await fn(home);
   } catch (e) {
@@ -151,7 +151,7 @@ async function withHome(fn: (home: string) => Promise<void>): Promise<void> {
 
 Deno.test("isolation: a run pointed at its OWN library cannot read or write the operator's", async () => {
   await withHome(async (home) => {
-    const own = await Deno.makeTempDir({ prefix: "loom-own-library-" });
+    const own = await scratchDir("loom-own-library-");
     try {
       assertIsolated("CLI, --library", home, await viaCli(home, ["--library", own]));
       assertIsolated("Rollout, libraryDir", home, await viaRollout(home, own));
@@ -178,7 +178,7 @@ Deno.test("isolation: `--library` names THE user library - one root, not a third
   // library and NOT the personal default, and the named one is described as this run's rather than as
   // every workdir's. One user library at a time is the whole of the isolation.
   await withHome(async (home) => {
-    const own = await Deno.makeTempDir({ prefix: "loom-own-library-" });
+    const own = await scratchDir("loom-own-library-");
     try {
       const d = await viaRollout(home, own);
       const system = flat(d.system);
