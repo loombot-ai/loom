@@ -326,9 +326,10 @@ Deno.test("the settings sheet: the markup is the half that cannot be lazy, and b
     devOnly: true,
   });
   assert(
-    served.length < 46_000,
+    served.length < 48_000,
     "the panel's served bundle is " + served.length +
-      " bytes (44,675 at the change, of which the settings " +
-      "block was 1,217): a second settings-sized block has arrived",
+      " bytes (44,675 at the change, of which the settings block was 1,217; 46,529 after `41e53a9`, " +
+      "+637 net, which is the reconciler and `applyRow` - `panelReconcile` REPLACED `drawPanel`'s " +
+      "body rather than joining it): a second settings-sized block has arrived",
   );
 });

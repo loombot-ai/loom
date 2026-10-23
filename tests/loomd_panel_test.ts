@@ -3195,9 +3195,10 @@ Deno.test("panel: a frame's one row rebuilds ONE row, and a full read rebuilds t
   const run = new Function(
     "document",
     "innerWidth",
+    "location",
     PANEL_JS + "; return { drawPanel, panelApplyFrame };",
   );
-  const { drawPanel, panelApplyFrame } = run(document, 390) as {
+  const { drawPanel, panelApplyFrame } = run(document, 390, AT) as {
     drawPanel: (rows: unknown[], current: string | null) => void;
     panelApplyFrame: (rows: unknown[], gone: string[]) => void;
   };
