@@ -375,6 +375,36 @@ function renameTarget() {
   // no name left to print in a failure message.
   return { id: panelRenaming, title: "" };
 }
+/**
+ * THE RENAME DIALOG'S SCRIM PRESS -- a named function rather than a line inside buildRenameModal, because
+ * which presses get their default cancelled is the one rule of this dialog a test can hold.
+ *
+ * THE BUG THIS IS (measured over CDP, 2026-10-23; reported as "today's rename has a UI bug - I cannot click
+ * with the mouse, or select text"): this used to be `keepFocus(scrim)`, whose whole body is
+ * `e.preventDefault()`. `#renamebox` is a DESCENDANT of the scrim, so every press in the field bubbled to
+ * that handler and had its default cancelled -- and cancelling mousedown is exactly what places a caret and
+ * what begins a selection drag. The field was dead to the mouse while still taking keystrokes, because
+ * openRenameModal focuses and selects it itself, which is why the dialog looked like it was working. Same
+ * dialog, same viewport, both directions measured: a real drag across the value selected 0 of 23 characters
+ * before this guard and 23 of 23 after it, and a real press in the field left focus on BODY before it and
+ * on the field after it.
+ *
+ * WHAT IT STILL DOES is the half keepFocus was there for: a press on the SCRIM ITSELF is swallowed, so a
+ * thumb landing outside the card cannot take the caret -- and with it the rest of the typing -- out of the
+ * field. `e.target` is the scrim only for that press; every press on the card, the label, the field or a
+ * button has a target inside it and is left to the browser.
+ *
+ * WHAT IT DOES NOT KEEP, measured rather than assumed (2026-10-23): the CARET ON A PRESS ON THE CARD'S OWN
+ * BLANK AREA. Pressing the gap between the field and the buttons now moves focus to BODY, which the old
+ * keepFocus(scrim) did not allow -- worth knowing, and not worth the field being dead to the mouse. If that
+ * gap ever does matter, the guard to prefer is `e.target === box` (cancel everything EXCEPT the field): the
+ * two assertions in tests/loomd_panel_test.ts send both targets and hold either way.
+ */
+export function renameScrimMousedown(e) {
+  var scrim = panelRenameEls && panelRenameEls.scrim;
+  if (!scrim || !e || e.target !== scrim) return;
+  e.preventDefault();
+}
 /** THE DIALOG, built on the first rename: the one place this file writes to the DOM outside the list. */
 function buildRenameModal() {
   var scrim = document.createElement("div");
@@ -446,7 +476,10 @@ function buildRenameModal() {
   // buildRenameModal says why), and the press must not take the caret -- and with it the rest of the typing --
   // out of the field either, which is what cancelling the MOUSEDOWN buys. The same trick, for the same
   // reason, as #scrim's own.
-  keepFocus(scrim);
+  // **AND ONLY THE PRESS THAT IS THE SCRIM'S OWN** (2026-10-23): this was `keepFocus(scrim)`, which cancelled
+  // mousedown for every press INSIDE the scrim too -- and the field is inside it, so the field lost the caret
+  // AND the selection drag. The guard, and what it cost, are in renameScrimMousedown above.
+  scrim.onmousedown = renameScrimMousedown;
   // THE END OF THE BODY, which is the whole of the paint-order argument (no z-index anywhere).
   document.body.appendChild(scrim);
   return { scrim: scrim, box: box };
@@ -3374,6 +3407,14 @@ if (LOOM_CAPS_DEVICES) {
 // THE TOP ROW'S CONTROLS (unified-panels). Every one of them cancels MOUSEDOWN, which is what keeps the caret
 // -- and so the draft -- in the composer: focus moves on mousedown, while a click, a link's navigation and a
 // keyboard press (Tab to it, Enter) all still happen. Nothing here calls focus().
+//
+// **A CONTROL YOU PRESS, NEVER A CONTAINER SOMETHING CAN BE TYPED INTO** (measured 2026-10-23, and the bug
+// it caused ran for thirteen days). This cancels mousedown for EVERY press inside el, and cancelling
+// mousedown is what places a caret and what begins a selection drag -- so handing it an element that HOLDS
+// a field makes that field dead to the mouse while it still takes keystrokes, which reads as 'the dialog
+// works but I cannot click or select text in it'. The rename dialog's scrim was handed to it once and that
+// is exactly what happened; `renameScrimMousedown` is what that call site is now. Every caller left in this
+// tree is a button, or the drawer's #scrim, which is an empty div.
 export function keepFocus(el) {
   if (el) {
     el.onmousedown = function (e) {

@@ -43,7 +43,7 @@ function fakeDom() {
     href: string;
     children: El[];
     onclick?: (e?: unknown) => void;
-    onmousedown?: (e: { preventDefault: () => void }) => void;
+    onmousedown?: (e: { target?: unknown; preventDefault: () => void }) => void;
     /** The rename dialog's own two: what you type, and Enter or Escape. */
     oninput?: (e?: unknown) => void;
     onkeydown?: (e: {
@@ -1370,7 +1370,7 @@ interface ActEl {
    * THE RENAME DIALOG'S SCRIM, and the phase that matters for it: a mousedown is what moves the caret, so the
    * scrim cancels it and the field keeps the focus -- and the press itself closes nothing.
    */
-  onmousedown?: (e: { preventDefault: () => void }) => void;
+  onmousedown?: (e: { target?: unknown; preventDefault: () => void }) => void;
   children: ActEl[];
 }
 
@@ -2364,9 +2364,27 @@ Deno.test("panel: renaming a session opens a DIALOG over the page — Save and C
       beforeScrim.scrim!.onclick === undefined,
       "the scrim wires no press: it is not a way out",
     );
+    // **AND ONLY THE PRESS THAT IS THE SCRIM'S OWN** (2026-10-23). A browser hands this handler `e.target`,
+    // and it is the scrim only when the press landed on the backdrop -- so the fake sends one, which it did
+    // not before this test was written, and an event with no target cannot tell the two halves apart.
     let caretKept = false;
-    beforeScrim.scrim!.onmousedown!({ preventDefault: () => void (caretKept = true) });
-    assert(caretKept, "and a press on the scrim does not move the caret out of the field");
+    beforeScrim.scrim!.onmousedown!({
+      target: beforeScrim.scrim,
+      preventDefault: () => void (caretKept = true),
+    });
+    assert(caretKept, "a press on the SCRIM ITSELF still does not move the caret out of the field");
+    // THE OTHER HALF, and it is the bug Xiaohu reported: a press IN THE FIELD is not the scrim's. It must
+    // reach the browser uncancelled, because a mousedown's default action is what places the caret and what
+    // begins a selection drag -- which is what 'I cannot click with the mouse, or select text' was.
+    let swallowed = false;
+    beforeScrim.scrim!.onmousedown!({
+      target: beforeScrim.box,
+      preventDefault: () => void (swallowed = true),
+    });
+    assert(
+      swallowed === false,
+      "and a press in the FIELD is NOT cancelled: the caret lands where it was pressed, and a drag selects",
+    );
     assertEquals(dialog().shown, true, "a press on the scrim leaves the dialog open");
     assertEquals(dialog().box!.value, "typed before scrim", "with what you typed still in it");
     assertEquals(name(), "a better name", "and nothing is stored");
