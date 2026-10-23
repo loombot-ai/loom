@@ -446,7 +446,7 @@ function inlineInto(el, nodes) {
       // first, so no browser request is ever made for the un-mapped path (measured 2026-10-18: it 404ed
       // at the relay, and the log said so).
       pic.src = BLANK_PIXEL;
-      assetUrl(contentBase() + "/shown/" + encodeURIComponent(shownNow[n.href])).then(function (u) {
+      shownUrl(shownNow[n.href]).then(function (u) {
         pic.src = u;
       });
       pic.alt = altText(n.children);
@@ -607,8 +607,21 @@ function altText(nodes) {
 // The snapshots of the reply being drawn, {href: name} -- set by textNodes for one walk, read by inlineInto.
 var shownNow = {};
 
+/**
+ * THE ONE RESOLVER FOR A SNAPSHOT'S BYTES, and it is exported because TWO renderers draw the same picture
+ * now: a reply's `![alt](path)` here, and an image BLOCK in the transcript (`conversation.js`) -- which
+ * used to carry the bytes inline and now carries this same content-hash name
+ * (card t20261023-035736-5d77). One function so the two cannot disagree about where a picture lives, and
+ * so the platform's answer (on the machine the path is loomd's own; through the relay the bytes come down
+ * the tunnel, `platform.relay.js` `assetUrl`) is asked in one place.
+ */
+export function shownUrl(name) {
+  return assetUrl(contentBase() + "/shown/" + encodeURIComponent(name));
+}
+
 /** A 1x1 transparent GIF: what a picture is drawn as until its bytes arrive. */
-var BLANK_PIXEL = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+export var BLANK_PIXEL =
+  "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
 
 // One markdown text -> the block nodes to append. shown is the item's snapshot map, absent for none.
 export function textNodes(text, shown) {

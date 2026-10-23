@@ -18,8 +18,29 @@ import { canReach, rulesIn } from "./css_rules.ts";
 // that half-works: the same function `tools/page_build.ts` writes the artifact with.
 import { clientBundle } from "../tools/page_build.ts";
 import { project } from "../loom/cli/transcript.ts";
+import { snapshotReply, writeSnapshot } from "../loom/shown.ts";
+import { decodeBase64 } from "@std/encoding/base64";
+import { join } from "@std/path";
 import type { ChatMessage } from "../loom/providers/types.ts";
 import { stored } from "../loom/worker/agent.ts";
+
+/**
+ * A PICTURE STORE THAT KEEPS WHAT IT WAS HANDED.
+ *
+ * `projectRich` takes the store as an OPTION, and the two halves of "a picture is by reference" are
+ * exactly what a test can see here: the block's BYTES reach the store, and what comes back into the item
+ * is a KEY. `loom/shown.ts`'s own write is covered by `sessions_test.ts`; this is the projection's half.
+ */
+function store() {
+  const got: Uint8Array[] = [];
+  return {
+    got,
+    pictures: (bytes: Uint8Array) => {
+      got.push(bytes);
+      return { key: bytes.length + ".png" };
+    },
+  };
+}
 
 /** A transcript with an image where images actually occur: a tool result, from `read()` in a repl. */
 function withImage(): ChatMessage[] {
@@ -48,7 +69,7 @@ function withImage(): ChatMessage[] {
   ];
 }
 
-Deno.test("web: an image block reaches the browser as a data URL, where the CLI shows '(image)'", () => {
+Deno.test("web: an image block reaches the browser as a SNAPSHOT KEY, where the CLI shows '(image)'", () => {
   const msgs = withImage();
 
   // THE TERMINAL LOSES IT, and this is pinned so the comparison stays true rather than becoming folklore.
@@ -63,15 +84,90 @@ Deno.test("web: an image block reaches the browser as a data URL, where the CLI 
     "the CLI renders an image block as the literal text '(image)'",
   );
 
-  // THE BROWSER GETS THE BYTES.
-  const web = projectRich(msgs);
+  // THE BROWSER GETS A KEY, AND THE STORE GETS THE BYTES.
+  //
+  // THIS IS THE WHOLE FIX (card t20261023-035736-5d77): a frame carries an item per message and every
+  // frame carries EVERY item, so a data URL here meant every picture, in full, on every frame of every
+  // turn — 65 MB for one frame of a 500-item session with thirteen screenshots in it. The bytes leave the
+  // transcript through the store and the page fetches them from `/a/<id>/shown/<key>`, once, cached a year.
+  const s = store();
+  const web = projectRich(msgs, { pictures: s.pictures });
   const images = web.flatMap((i) => i.blocks.filter((b) => b.kind === "image"));
   assertEquals(images.length, 1, "exactly one image block survives the projection");
   assertEquals(
-    images[0].kind === "image" ? images[0].dataUrl : "",
-    "data:image/png;base64,iVBORw0KGgo=",
-    "media_type and data are read from the block as `repl.ts` builds it, not guessed",
+    images[0].kind === "image" && "key" in images[0] ? images[0].key : "",
+    "8.png",
+    "the item carries the key the store answered",
   );
+  assertEquals(s.got.length, 1, "and the store was handed the bytes exactly once");
+  assertEquals(
+    String.fromCharCode(...s.got[0]),
+    "\x89PNG\r\n\x1a\n",
+    "the block's own `data`, decoded — read from the field `repl.ts` builds, not guessed",
+  );
+  assertEquals(
+    JSON.stringify(web).includes("iVBORw0KGgo"),
+    false,
+    "and NOT ONE BYTE of the picture is in the payload",
+  );
+});
+
+/**
+ * ONE PICTURE, ONE URL — a reply that SHOWS a picture and a BLOCK that carries the same bytes cannot cost
+ * two downloads.
+ *
+ * This is the half of "by reference" that a URL alone does not give you, and it is why the name rule lives
+ * in ONE function (`loom/shown.ts` `writeSnapshot`, which `snapshot()` now calls too): a reply's
+ * `![alt](path)` is snapshotted by PATH when it lands, an image block is snapshotted by BYTES when it is
+ * projected, and both hash the same bytes to the same `<sha256[:32]>.<ext>`. So the `<img>` in the reply's
+ * text and the `<img>` beside it ask for the same address — and since `/shown/` is immutable for a year,
+ * the browser fetches it once. Duplicate the rule instead of sharing it and this test fails with two names.
+ */
+Deno.test("web: a picture a reply SHOWS and a picture BLOCK of the same bytes are ONE snapshot", async () => {
+  // A real 1x1 PNG, the bytes `attach()` would put in a block.
+  const png =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEAQH/7gAWxAAAAABJRU5ErkJggg==";
+  const dir = await Deno.makeTempDir({ prefix: "web_shown_one_" });
+  try {
+    const convo = join(dir, "conversation.jsonl");
+    await Deno.writeFile(join(dir, "dot.png"), decodeBase64(png));
+    const shown = snapshotReply(
+      convo,
+      "here ![dot](dot.png)",
+      { workdir: dir, roots: [dir] },
+      () => {},
+    );
+    assertEquals(Object.keys(shown ?? {}), ["dot.png"], "the reply's picture was snapshotted");
+    const byPath = shown!["dot.png"];
+
+    const s = store(); // the sink shape `registry.pictures()` builds, over its own folder
+    const byBytes = writeSnapshot(join(dir, "block"), decodeBase64(png));
+    assert("name" in byBytes, "the block's bytes snapshot too");
+    assertEquals(
+      byBytes.name,
+      byPath,
+      "the same bytes are the same name — so a page asks for them once, from one cache entry",
+    );
+    // And through the projection the block carries exactly that name.
+    const items = projectRich(
+      [{
+        role: "tool",
+        tool_call_id: "c",
+        content: [{ type: "image", media_type: "image/png", data: png }],
+      } as unknown as ChatMessage],
+      {
+        pictures: (bytes: Uint8Array) => {
+          const r = writeSnapshot(join(dir, "block"), bytes);
+          return "name" in r ? { key: r.name } : { missing: r.reason };
+        },
+      },
+    );
+    assertEquals(s.got.length, 0, "the store above was not used by this projection");
+    const img = items.flatMap((i) => i.blocks).find((b) => b.kind === "image");
+    assertEquals(img && "key" in img ? img.key : "", byPath);
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
 });
 
 Deno.test("web: the projection is the SAME one the terminal draws, item for item", () => {
@@ -80,7 +176,7 @@ Deno.test("web: the projection is the SAME one the terminal draws, item for item
   // which is the exact bug `transcript.ts` was written to make unrepresentable.
   const msgs = withImage();
   const cli = project(msgs);
-  const web = projectRich(msgs);
+  const web = projectRich(msgs, { pictures: store().pictures });
   assertEquals(web.length, cli.length, "one web item per CLI item");
   assertEquals(web.map((i) => i.kind), cli.map((i) => i.kind), "and in the same order, same kinds");
 });
@@ -110,12 +206,15 @@ Deno.test("web: an image in an ASSISTANT turn also survives", () => {
       ],
     } as unknown as ChatMessage,
   ];
-  const web = projectRich(msgs);
+  const s = store();
+  const web = projectRich(msgs, { pictures: s.pictures });
   const images = web.flatMap((i) => i.blocks.filter((b) => b.kind === "image"));
   assertEquals(images.length, 1);
-  assertStringIncludes(
-    images[0].kind === "image" ? images[0].dataUrl : "",
-    "data:image/gif;base64,R0lGOD",
+  assertEquals(images[0].kind === "image" && "key" in images[0] ? images[0].key : "", "4.png");
+  assertEquals(
+    String.fromCharCode(...s.got[0]),
+    "GIF8",
+    "the block's bytes reached the store, on an ASSISTANT turn as on a tool result",
   );
 });
 

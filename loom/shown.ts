@@ -149,6 +149,30 @@ function snapshot(
   } catch (e) {
     return { reason: "cannot read: " + (e as Error).message };
   }
+  return writeSnapshot(dir, bytes);
+}
+
+/**
+ * SNAPSHOT THESE BYTES — the write half of this module, and the ONE place a snapshot's name is decided.
+ *
+ * It is its own entry point because a picture does not only reach a conversation as a PATH. A pasted image
+ * and an image from `attach()` both arrive as a BLOCK that already carries the bytes (`repl.ts` builds
+ * `{type, media_type, data, path}`), and the frame that carries that block to a browser has to name a file
+ * to fetch rather than carry megabytes of base64 — on every frame, for ever (`loomd/web_items.ts`). By the
+ * time a page draws a RESUMED conversation the block's own path can be gone, so the bytes are the only
+ * copy there is.
+ *
+ * Same cap, same sniff, same content-addressed name, same atomic write as a path snapshot: a reply that
+ * shows a picture and a block that carries the same bytes therefore land on ONE file with ONE name, and
+ * the two renderers cannot disagree about where a picture lives.
+ */
+export function writeSnapshot(
+  dir: string,
+  bytes: Uint8Array,
+): { name: string } | { reason: string } {
+  if (bytes.length > MAX_BYTES) {
+    return { reason: bytes.length + " bytes, over the " + MAX_BYTES + "-byte cap" };
+  }
   const type = sniffImage(bytes);
   if (!type) return { reason: "not an image (only png, jpeg, gif and webp are drawn)" };
   const name = createHash("sha256").update(bytes).digest("hex").slice(0, 32) + "." + EXT[type];
