@@ -558,6 +558,13 @@ ${PANEL_CSS}
 /* sp-keep: 264px is the column the panel occupies (248 + the 16px gap), not a rhythm. */
 #log { padding-left:264px }
 #bar { left:248px }
+/* THE WELCOME'S COLUMN, and it is the transcript's on purpose: #welcome sits above #log and has to line up
+   with what #log draws, so it reserves the same 264px (248 for the panel + the 16px gap) and puts its content
+   in the same .inner lane every item and the composer's #row use. THE PAGE RULES AROUND IT (main, #home) were
+   the deleted home page's and are noted where they are; this one is the greeting's, which came back
+   2026-10-22 as part of the picker rather than as a page of its own.
+   sp-keep: the 264px is that same panel-plus-gap column, the value #log reserves above, not a rhythm. */
+#welcome { padding:var(--sp-4) 0 0 264px }
 /* THE HOME PAGE'S COLUMN, and it is the transcript's number on purpose: 264px is 248 (the panel) + 16 (the
    gap), the value #log above reserves for the same column. Below 720px it is the phone's padding, in the
    media query with #log's.
@@ -624,11 +631,13 @@ main h2 { font-size:var(--fs-ui); letter-spacing:.06em; text-transform:uppercase
 @media not all and (max-width: 720px) {
   body[data-side="hidden"] #panel { display:none }
   body[data-side="hidden"] #log { padding-left:var(--sp-4) }
+  body[data-side="hidden"] #welcome { padding-left:var(--sp-4) }
   body[data-side="hidden"] #bar { left:0 }
   body[data-side="hidden"] main { padding-left:var(--sp-4) }
 }
 @media (max-width: 720px) {
   #log { padding-left:0 }
+  #welcome { padding-left:0 }
   #bar { left:0 }
   /* NOTHING FOCUSABLE BELOW SIXTEEN PIXELS. This is the invariant the iOS zoom keys on, kept even now that the
      base itself is 16px, so that a later change to the base cannot silently re-arm the zoom on the one control

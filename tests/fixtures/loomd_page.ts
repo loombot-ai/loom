@@ -559,6 +559,10 @@ export function runPage(
     // THE COMPOSER'S ATTACHMENT CHIPS and its refusal line (a paste that was not attached).
     chips: new El(),
     composermsg: new El(),
+    // THE WELCOME (shared/web_page_html.ts #welcome), which SHIPS HIDDEN and which the page script reveals on
+    // the picker alone. Set here as the markup ships it -- a fake element does not parse HTML, so an attribute
+    // the page reads at load has to be here or the test reads null where a browser reads "true".
+    welcome: Object.assign(new El("section"), { hidden: true }),
     // THE TOP ROW (loomd/web.ts #top): the list control and its attention badge, which ships hidden; where
     // you are (phone only, by CSS); the app's open-in-a-new-tab link and its close button.
     menu: new El("button"),

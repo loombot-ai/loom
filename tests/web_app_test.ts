@@ -1384,7 +1384,9 @@ Deno.test("web top row: open-in-a-new-tab is one real link to the app on screen,
   // THE MARKUP. The top row carries the list control and ONE app control; the apps and the two actions are in
   // that control's menu, which sits at the END of the body so document order paints it over the app panel
   // (no z-index anywhere on this page — tests/web_test.ts asserts the zero).
-  const top = PAGE.slice(PAGE.indexOf('<div id="top">'), PAGE.indexOf('<div id="log">'))
+  // THE SLICE ENDS AT THE WELCOME, which is what follows the row in the body now (2026-10-22): `#log` is one
+  // element further on, and a slice that ran to it would put the greeting inside "the top row".
+  const top = PAGE.slice(PAGE.indexOf('<div id="top">'), PAGE.indexOf('<div id="welcome"'))
     .replace(/<!--[\s\S]*?-->/g, "");
   const atTop = (id: string) => top.indexOf('id="' + id + '"');
   assert(

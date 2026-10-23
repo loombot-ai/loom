@@ -954,7 +954,9 @@ Deno.test("web: the top row spans the page above both columns, and nothing about
     0,
     "a direct child of body: inside neither the transcript column nor the app panel",
   );
-  const row = body.slice(at, body.indexOf('<div id="log">'));
+  // THE ROW ENDS WHERE THE NEXT THING IN THE BODY BEGINS, and since 2026-10-22 that is the welcome
+  // (`#log` is one element further down, and a slice running to it would hold the greeting as well).
+  const row = body.slice(at, body.indexOf('<div id="welcome"'));
   // ONE CONTROL FOR THE APPS, and it is the only thing in the row besides the list button, the brand and
   // the phone's where-line. The strip of one tab per app went into its menu (Xiaohu, 2026-09-30): n apps used to cost n
   // boxes in a row that had already run out of width on a phone, and now cost a button that names the one on
