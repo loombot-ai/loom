@@ -1,0 +1,1848 @@
+{
+  "tag": "after-fixed",
+  "checkout": "/Users/xxie/.loom/worktrees/page-switch/test/browser-test/../..",
+  "when": "2026-10-23T05:30:48.605Z",
+  "viewport": "390x844",
+  "port": 55113,
+  "rig": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261022T150804/tmp/loom-pageswitch-rig-400f339757b0b166",
+  "sessions": {
+    "count": 12
+  },
+  "readings": {
+    "navigationPickerToSession": {
+      "samples": [
+        {
+          "label": "picker -> /s/<a>",
+          "how": "document",
+          "total": 1233,
+          "rowsAtPress": null,
+          "emptied": 0,
+          "documentStart": 4,
+          "firstByte": 72,
+          "documentBytes": 73,
+          "domReady": 89,
+          "wsBuilt": 108,
+          "wsOpen": 235,
+          "firstFrame": 256,
+          "sidebarRows": 1233,
+          "sheetOpen": null,
+          "logFirst": 1239,
+          "fcp": 104,
+          "load": 109,
+          "docTransfer": 2902,
+          "docDecoded": 6844,
+          "wsFrames": 21,
+          "wallMs": 2823
+        },
+        {
+          "label": "picker -> /s/<a>",
+          "how": "document",
+          "total": 1384,
+          "rowsAtPress": null,
+          "emptied": 0,
+          "documentStart": 44,
+          "firstByte": 115,
+          "documentBytes": 116,
+          "domReady": 150,
+          "wsBuilt": 181,
+          "wsOpen": 337,
+          "firstFrame": 358,
+          "sidebarRows": 1384,
+          "sheetOpen": null,
+          "logFirst": 1246,
+          "fcp": 176,
+          "load": 182,
+          "docTransfer": 2902,
+          "docDecoded": 6844,
+          "wsFrames": 21,
+          "wallMs": 3147
+        },
+        {
+          "label": "picker -> /s/<a>",
+          "how": "document",
+          "total": 1215,
+          "rowsAtPress": null,
+          "emptied": 0,
+          "documentStart": 5,
+          "firstByte": 67,
+          "documentBytes": 68,
+          "domReady": 91,
+          "wsBuilt": 115,
+          "wsOpen": 268,
+          "firstFrame": 299,
+          "sidebarRows": 1215,
+          "sheetOpen": null,
+          "logFirst": 1178,
+          "fcp": 108,
+          "load": 117,
+          "docTransfer": 2902,
+          "docDecoded": 6844,
+          "wsFrames": 21,
+          "wallMs": 2827
+        }
+      ],
+      "median": {
+        "total": 1233,
+        "documentStart": 5,
+        "firstByte": 72,
+        "documentBytes": 73,
+        "domReady": 91,
+        "wsBuilt": 115,
+        "wsOpen": 268,
+        "firstFrame": 299,
+        "sidebarRows": 1233,
+        "sheetOpen": null,
+        "logFirst": 1239,
+        "rowsAtPress": null,
+        "emptied": 0,
+        "fcp": 108,
+        "load": 117,
+        "docTransfer": 2902,
+        "docDecoded": 6844,
+        "wsFrames": 21,
+        "wallMs": 2827
+      }
+    },
+    "navigationSessionToSession": {
+      "samples": [
+        {
+          "label": "/s/<a> -> /s/<b>",
+          "how": "document",
+          "total": 1254,
+          "rowsAtPress": null,
+          "emptied": 0,
+          "documentStart": 4,
+          "firstByte": 71,
+          "documentBytes": 73,
+          "domReady": 91,
+          "wsBuilt": 115,
+          "wsOpen": 242,
+          "firstFrame": 271,
+          "sidebarRows": 1254,
+          "sheetOpen": null,
+          "logFirst": 1252,
+          "fcp": 108,
+          "load": 117,
+          "docTransfer": 2902,
+          "docDecoded": 6844,
+          "wsFrames": 21,
+          "wallMs": 2822
+        },
+        {
+          "label": "/s/<a> -> /s/<b>",
+          "how": "document",
+          "total": 1240,
+          "rowsAtPress": null,
+          "emptied": 0,
+          "documentStart": 4,
+          "firstByte": 103,
+          "documentBytes": 104,
+          "domReady": 123,
+          "wsBuilt": 143,
+          "wsOpen": 296,
+          "firstFrame": 317,
+          "sidebarRows": 1240,
+          "sheetOpen": null,
+          "logFirst": 1212,
+          "fcp": 144,
+          "load": 144,
+          "docTransfer": 2902,
+          "docDecoded": 6844,
+          "wsFrames": 21,
+          "wallMs": 2855
+        },
+        {
+          "label": "/s/<a> -> /s/<b>",
+          "how": "document",
+          "total": 1221,
+          "rowsAtPress": null,
+          "emptied": 0,
+          "documentStart": 11,
+          "firstByte": 67,
+          "documentBytes": 68,
+          "domReady": 89,
+          "wsBuilt": 108,
+          "wsOpen": 238,
+          "firstFrame": 261,
+          "sidebarRows": 1221,
+          "sheetOpen": null,
+          "logFirst": 1179,
+          "fcp": 104,
+          "load": 110,
+          "docTransfer": 2902,
+          "docDecoded": 6844,
+          "wsFrames": 21,
+          "wallMs": 2822
+        }
+      ],
+      "median": {
+        "total": 1240,
+        "documentStart": 4,
+        "firstByte": 71,
+        "documentBytes": 73,
+        "domReady": 91,
+        "wsBuilt": 115,
+        "wsOpen": 242,
+        "firstFrame": 271,
+        "sidebarRows": 1240,
+        "sheetOpen": null,
+        "logFirst": 1212,
+        "rowsAtPress": null,
+        "emptied": 0,
+        "fcp": 108,
+        "load": 117,
+        "docTransfer": 2902,
+        "docDecoded": 6844,
+        "wsFrames": 21,
+        "wallMs": 2822
+      }
+    },
+    "inPageSheet": {
+      "samples": [
+        {
+          "label": "press the model control",
+          "how": "press",
+          "total": 5,
+          "rowsAtPress": 12,
+          "emptied": 0,
+          "documentStart": 3,
+          "firstByte": 51,
+          "documentBytes": 52,
+          "domReady": null,
+          "wsBuilt": null,
+          "wsOpen": null,
+          "firstFrame": null,
+          "sidebarRows": null,
+          "sheetOpen": 5,
+          "logFirst": null,
+          "fcp": 96,
+          "load": 105,
+          "docTransfer": 2902,
+          "docDecoded": 6844,
+          "wsFrames": null,
+          "wallMs": 1521
+        },
+        {
+          "label": "press the model control",
+          "how": "press",
+          "total": 1,
+          "rowsAtPress": 12,
+          "emptied": 0,
+          "documentStart": 3,
+          "firstByte": 51,
+          "documentBytes": 52,
+          "domReady": null,
+          "wsBuilt": null,
+          "wsOpen": null,
+          "firstFrame": null,
+          "sidebarRows": null,
+          "sheetOpen": 1,
+          "logFirst": null,
+          "fcp": 96,
+          "load": 105,
+          "docTransfer": 2902,
+          "docDecoded": 6844,
+          "wsFrames": null,
+          "wallMs": 1512
+        },
+        {
+          "label": "press the model control",
+          "how": "press",
+          "total": 4,
+          "rowsAtPress": 12,
+          "emptied": 0,
+          "documentStart": 3,
+          "firstByte": 51,
+          "documentBytes": 52,
+          "domReady": null,
+          "wsBuilt": null,
+          "wsOpen": null,
+          "firstFrame": null,
+          "sidebarRows": null,
+          "sheetOpen": 4,
+          "logFirst": null,
+          "fcp": 96,
+          "load": 105,
+          "docTransfer": 2902,
+          "docDecoded": 6844,
+          "wsFrames": null,
+          "wallMs": 1520
+        }
+      ],
+      "median": {
+        "total": 4,
+        "documentStart": 3,
+        "firstByte": 51,
+        "documentBytes": 52,
+        "domReady": null,
+        "wsBuilt": null,
+        "wsOpen": null,
+        "firstFrame": null,
+        "sidebarRows": null,
+        "sheetOpen": 4,
+        "logFirst": null,
+        "rowsAtPress": 12,
+        "emptied": 0,
+        "fcp": 96,
+        "load": 105,
+        "docTransfer": 2902,
+        "docDecoded": 6844,
+        "wsFrames": null,
+        "wallMs": 1520
+      }
+    },
+    "inPageRowCold": {
+      "samples": [
+        {
+          "label": "cold: a session this page has not shown",
+          "how": "row",
+          "total": 72,
+          "rowsAtPress": 12,
+          "emptied": 0,
+          "documentStart": 3,
+          "firstByte": 51,
+          "documentBytes": 52,
+          "domReady": null,
+          "wsBuilt": null,
+          "wsOpen": null,
+          "firstFrame": null,
+          "sidebarRows": 1382,
+          "sheetOpen": null,
+          "logFirst": 72,
+          "fcp": 96,
+          "load": 105,
+          "docTransfer": 2902,
+          "docDecoded": 6844,
+          "wsFrames": null,
+          "wallMs": 1730
+        }
+      ],
+      "median": {
+        "total": 72,
+        "documentStart": 3,
+        "firstByte": 51,
+        "documentBytes": 52,
+        "domReady": null,
+        "wsBuilt": null,
+        "wsOpen": null,
+        "firstFrame": null,
+        "sidebarRows": 1382,
+        "sheetOpen": null,
+        "logFirst": 72,
+        "rowsAtPress": 12,
+        "emptied": 0,
+        "fcp": 96,
+        "load": 105,
+        "docTransfer": 2902,
+        "docDecoded": 6844,
+        "wsFrames": null,
+        "wallMs": 1730
+      }
+    },
+    "inPageRow": {
+      "samples": [
+        {
+          "label": "warm: back and forth between two sessions",
+          "how": "row",
+          "total": 132,
+          "rowsAtPress": 12,
+          "emptied": 0,
+          "documentStart": 3,
+          "firstByte": 51,
+          "documentBytes": 52,
+          "domReady": null,
+          "wsBuilt": null,
+          "wsOpen": null,
+          "firstFrame": null,
+          "sidebarRows": 854,
+          "sheetOpen": null,
+          "logFirst": 132,
+          "fcp": 96,
+          "load": 105,
+          "docTransfer": 2902,
+          "docDecoded": 6844,
+          "wsFrames": null,
+          "wallMs": 1728
+        },
+        {
+          "label": "warm: back and forth between two sessions",
+          "how": "row",
+          "total": 77,
+          "rowsAtPress": 12,
+          "emptied": 0,
+          "documentStart": 3,
+          "firstByte": 51,
+          "documentBytes": 52,
+          "domReady": null,
+          "wsBuilt": null,
+          "wsOpen": null,
+          "firstFrame": null,
+          "sidebarRows": 847,
+          "sheetOpen": null,
+          "logFirst": 77,
+          "fcp": 96,
+          "load": 105,
+          "docTransfer": 2902,
+          "docDecoded": 6844,
+          "wsFrames": null,
+          "wallMs": 1716
+        },
+        {
+          "label": "warm: back and forth between two sessions",
+          "how": "row",
+          "total": 70,
+          "rowsAtPress": 12,
+          "emptied": 0,
+          "documentStart": 3,
+          "firstByte": 51,
+          "documentBytes": 52,
+          "domReady": null,
+          "wsBuilt": null,
+          "wsOpen": null,
+          "firstFrame": null,
+          "sidebarRows": null,
+          "sheetOpen": null,
+          "logFirst": 70,
+          "fcp": 96,
+          "load": 105,
+          "docTransfer": 2902,
+          "docDecoded": 6844,
+          "wsFrames": null,
+          "wallMs": 1717
+        },
+        {
+          "label": "warm: back and forth between two sessions",
+          "how": "row",
+          "total": 64,
+          "rowsAtPress": 12,
+          "emptied": 0,
+          "documentStart": 3,
+          "firstByte": 51,
+          "documentBytes": 52,
+          "domReady": null,
+          "wsBuilt": null,
+          "wsOpen": null,
+          "firstFrame": null,
+          "sidebarRows": null,
+          "sheetOpen": null,
+          "logFirst": 64,
+          "fcp": 96,
+          "load": 105,
+          "docTransfer": 2902,
+          "docDecoded": 6844,
+          "wsFrames": null,
+          "wallMs": 1717
+        }
+      ],
+      "median": {
+        "total": 77,
+        "documentStart": 3,
+        "firstByte": 51,
+        "documentBytes": 52,
+        "domReady": null,
+        "wsBuilt": null,
+        "wsOpen": null,
+        "firstFrame": null,
+        "sidebarRows": 854,
+        "sheetOpen": null,
+        "logFirst": 77,
+        "rowsAtPress": 12,
+        "emptied": 0,
+        "fcp": 96,
+        "load": 105,
+        "docTransfer": 2902,
+        "docDecoded": 6844,
+        "wsFrames": null,
+        "wallMs": 1717
+      }
+    },
+    "machineNavigation": {
+      "samples": [
+        {
+          "label": "machine: /a/<a> -> /a/<b>",
+          "how": "document",
+          "total": 71,
+          "rowsAtPress": null,
+          "emptied": 0,
+          "documentStart": 8,
+          "firstByte": 32,
+          "documentBytes": 33,
+          "domReady": 66,
+          "wsBuilt": 71,
+          "wsOpen": 107,
+          "firstFrame": 109,
+          "sidebarRows": 71,
+          "sheetOpen": null,
+          "logFirst": 110,
+          "fcp": 88,
+          "load": 73,
+          "docTransfer": 4946,
+          "docDecoded": 16489,
+          "wsFrames": 1,
+          "wallMs": 1788
+        },
+        {
+          "label": "machine: /a/<a> -> /a/<b>",
+          "how": "document",
+          "total": 42,
+          "rowsAtPress": null,
+          "emptied": 0,
+          "documentStart": 4,
+          "firstByte": 18,
+          "documentBytes": 19,
+          "domReady": 42,
+          "wsBuilt": 40,
+          "wsOpen": 52,
+          "firstFrame": 53,
+          "sidebarRows": 42,
+          "sheetOpen": null,
+          "logFirst": 54,
+          "fcp": 68,
+          "load": 42,
+          "docTransfer": 4946,
+          "docDecoded": 16489,
+          "wsFrames": 1,
+          "wallMs": 1753
+        }
+      ],
+      "median": {
+        "total": 71,
+        "documentStart": 8,
+        "firstByte": 32,
+        "documentBytes": 33,
+        "domReady": 66,
+        "wsBuilt": 71,
+        "wsOpen": 107,
+        "firstFrame": 109,
+        "sidebarRows": 71,
+        "sheetOpen": null,
+        "logFirst": 110,
+        "rowsAtPress": null,
+        "emptied": 0,
+        "fcp": 88,
+        "load": 73,
+        "docTransfer": 4946,
+        "docDecoded": 16489,
+        "wsFrames": 1,
+        "wallMs": 1788
+      }
+    }
+  },
+  "account": {
+    "identity": "dev:agent-test",
+    "user": "u_3bb73a9ed61248cf",
+    "origin": "https://loombot.ai"
+  },
+  "device": "6c5e0b160e92ae0150c21ab683290207",
+  "servedTree": {
+    "url": "/client/session.833dbdf54caa7c3f.js",
+    "bytes": 171030
+  },
+  "relay": "https://relay.loombot.ai",
+  "pickerPath": "/client/",
+  "history": {
+    "loadsBefore": 0,
+    "loadsAfter": 0,
+    "loaded": [],
+    "steps": [
+      {
+        "label": "forward: a press on another row",
+        "expected": "/s/20261023T053051",
+        "path": "/s/20261023T053051",
+        "pollMs": 216,
+        "ms": 127,
+        "sheetOrRows": null,
+        "waited": true,
+        "loads": 0,
+        "rows": "kept 12/12 of the nodes the switch began with",
+        "counts": {
+          "rows": 12,
+          "rowsAtReset": 12,
+          "emptied": 0,
+          "drawer": "closed",
+          "log": 2,
+          "welcome": false
+        },
+        "marks": [
+          {
+            "name": "status:text",
+            "at": 3.3,
+            "text": "connecting…"
+          },
+          {
+            "name": "where:name",
+            "at": 3.3,
+            "text": "session 1 of the page-switch measurement"
+          },
+          {
+            "name": "log:first",
+            "at": 126.9,
+            "children": 2
+          }
+        ]
+      },
+      {
+        "label": "back: the browser's own button",
+        "expected": "/s/20261023T053052",
+        "path": "/s/20261023T053052",
+        "pollMs": 213,
+        "ms": 123,
+        "sheetOrRows": null,
+        "waited": true,
+        "loads": 0,
+        "rows": "kept 12/12 of the nodes the switch began with",
+        "counts": {
+          "rows": 12,
+          "rowsAtReset": 12,
+          "emptied": 0,
+          "drawer": "closed",
+          "log": 2,
+          "welcome": false
+        },
+        "marks": [
+          {
+            "name": "status:text",
+            "at": 5.1,
+            "text": "connecting…"
+          },
+          {
+            "name": "where:name",
+            "at": 5.1,
+            "text": "session 2 of the page-switch measurement"
+          },
+          {
+            "name": "log:first",
+            "at": 122.5,
+            "children": 2
+          }
+        ]
+      },
+      {
+        "label": "forward again: the browser's own button",
+        "expected": "/s/20261023T053051",
+        "path": "/s/20261023T053051",
+        "pollMs": 211,
+        "ms": 69,
+        "sheetOrRows": null,
+        "waited": true,
+        "loads": 0,
+        "rows": "kept 12/12 of the nodes the switch began with",
+        "counts": {
+          "rows": 12,
+          "rowsAtReset": 12,
+          "emptied": 0,
+          "drawer": "closed",
+          "log": 2,
+          "welcome": false
+        },
+        "marks": [
+          {
+            "name": "status:text",
+            "at": 3.7,
+            "text": "connecting…"
+          },
+          {
+            "name": "where:name",
+            "at": 3.7,
+            "text": "session 1 of the page-switch measurement"
+          },
+          {
+            "name": "log:first",
+            "at": 69.4,
+            "children": 2
+          }
+        ]
+      }
+    ]
+  },
+  "marks": {
+    "navA": [
+      [
+        {
+          "name": "injected",
+          "at": 78.6
+        },
+        {
+          "name": "status:text",
+          "at": 88.4,
+          "text": "loading…"
+        },
+        {
+          "name": "dom:ready",
+          "at": 88.6
+        },
+        {
+          "name": "domcontentloaded",
+          "at": 108.4
+        },
+        {
+          "name": "load",
+          "at": 109.3
+        },
+        {
+          "name": "paint:first-paint",
+          "at": 113.4,
+          "startTime": 104
+        },
+        {
+          "name": "paint:first-contentful-paint",
+          "at": 113.4,
+          "startTime": 104
+        },
+        {
+          "name": "ws:open",
+          "at": 234.6,
+          "url": "https://relay.loombot.ai/client/ws"
+        },
+        {
+          "name": "ws:firstframe",
+          "at": 255.9,
+          "what": null
+        },
+        {
+          "name": "sidebar:rows",
+          "at": 1233,
+          "rows": 12
+        },
+        {
+          "name": "where:name",
+          "at": 1233,
+          "text": "session 1 of the page-switch measurement"
+        },
+        {
+          "name": "log:first",
+          "at": 1239,
+          "children": 1
+        }
+      ],
+      [
+        {
+          "name": "injected",
+          "at": 132.8
+        },
+        {
+          "name": "status:text",
+          "at": 150.1,
+          "text": "loading…"
+        },
+        {
+          "name": "dom:ready",
+          "at": 150.3
+        },
+        {
+          "name": "domcontentloaded",
+          "at": 181.3
+        },
+        {
+          "name": "load",
+          "at": 182.1
+        },
+        {
+          "name": "paint:first-paint",
+          "at": 184.5,
+          "startTime": 176
+        },
+        {
+          "name": "paint:first-contentful-paint",
+          "at": 184.5,
+          "startTime": 176
+        },
+        {
+          "name": "ws:open",
+          "at": 336.7,
+          "url": "https://relay.loombot.ai/client/ws"
+        },
+        {
+          "name": "ws:firstframe",
+          "at": 357.8,
+          "what": null
+        },
+        {
+          "name": "log:first",
+          "at": 1246.4,
+          "children": 1
+        },
+        {
+          "name": "sidebar:rows",
+          "at": 1383.8,
+          "rows": 12
+        },
+        {
+          "name": "where:name",
+          "at": 1383.8,
+          "text": "session 2 of the page-switch measurement"
+        }
+      ],
+      [
+        {
+          "name": "injected",
+          "at": 77.3
+        },
+        {
+          "name": "status:text",
+          "at": 90.7,
+          "text": "loading…"
+        },
+        {
+          "name": "dom:ready",
+          "at": 90.8
+        },
+        {
+          "name": "domcontentloaded",
+          "at": 115.6
+        },
+        {
+          "name": "load",
+          "at": 116.5
+        },
+        {
+          "name": "paint:first-paint",
+          "at": 119.2,
+          "startTime": 108
+        },
+        {
+          "name": "paint:first-contentful-paint",
+          "at": 119.2,
+          "startTime": 108
+        },
+        {
+          "name": "ws:open",
+          "at": 268.3,
+          "url": "https://relay.loombot.ai/client/ws"
+        },
+        {
+          "name": "ws:firstframe",
+          "at": 299.3,
+          "what": null
+        },
+        {
+          "name": "log:first",
+          "at": 1178.4,
+          "children": 1
+        },
+        {
+          "name": "sidebar:rows",
+          "at": 1215.3,
+          "rows": 12
+        },
+        {
+          "name": "where:name",
+          "at": 1215.3,
+          "text": "session 1 of the page-switch measurement"
+        }
+      ]
+    ],
+    "navB": [
+      [
+        {
+          "name": "injected",
+          "at": 81.5
+        },
+        {
+          "name": "status:text",
+          "at": 91.3,
+          "text": "loading…"
+        },
+        {
+          "name": "dom:ready",
+          "at": 91.4
+        },
+        {
+          "name": "domcontentloaded",
+          "at": 115.6
+        },
+        {
+          "name": "load",
+          "at": 116.6
+        },
+        {
+          "name": "paint:first-paint",
+          "at": 122.9,
+          "startTime": 108
+        },
+        {
+          "name": "paint:first-contentful-paint",
+          "at": 122.9,
+          "startTime": 108
+        },
+        {
+          "name": "ws:open",
+          "at": 242.5,
+          "url": "https://relay.loombot.ai/client/ws"
+        },
+        {
+          "name": "ws:firstframe",
+          "at": 271,
+          "what": null
+        },
+        {
+          "name": "log:first",
+          "at": 1251.6,
+          "children": 1
+        },
+        {
+          "name": "sidebar:rows",
+          "at": 1253.8,
+          "rows": 12
+        },
+        {
+          "name": "where:name",
+          "at": 1253.8,
+          "text": "session 2 of the page-switch measurement"
+        }
+      ],
+      [
+        {
+          "name": "injected",
+          "at": 112.2
+        },
+        {
+          "name": "status:text",
+          "at": 122.6,
+          "text": "loading…"
+        },
+        {
+          "name": "dom:ready",
+          "at": 122.6
+        },
+        {
+          "name": "domcontentloaded",
+          "at": 143.4
+        },
+        {
+          "name": "load",
+          "at": 144.2
+        },
+        {
+          "name": "paint:first-paint",
+          "at": 158,
+          "startTime": 144
+        },
+        {
+          "name": "paint:first-contentful-paint",
+          "at": 158,
+          "startTime": 144
+        },
+        {
+          "name": "ws:open",
+          "at": 296.1,
+          "url": "https://relay.loombot.ai/client/ws"
+        },
+        {
+          "name": "ws:firstframe",
+          "at": 316.9,
+          "what": null
+        },
+        {
+          "name": "log:first",
+          "at": 1211.5,
+          "children": 1
+        },
+        {
+          "name": "sidebar:rows",
+          "at": 1239.9,
+          "rows": 12
+        },
+        {
+          "name": "where:name",
+          "at": 1239.9,
+          "text": "session 1 of the page-switch measurement"
+        }
+      ],
+      [
+        {
+          "name": "injected",
+          "at": 78.4
+        },
+        {
+          "name": "status:text",
+          "at": 89.4,
+          "text": "loading…"
+        },
+        {
+          "name": "dom:ready",
+          "at": 89.4
+        },
+        {
+          "name": "domcontentloaded",
+          "at": 109.4
+        },
+        {
+          "name": "load",
+          "at": 110.2
+        },
+        {
+          "name": "paint:first-paint",
+          "at": 115.8,
+          "startTime": 104
+        },
+        {
+          "name": "paint:first-contentful-paint",
+          "at": 115.8,
+          "startTime": 104
+        },
+        {
+          "name": "ws:open",
+          "at": 237.6,
+          "url": "https://relay.loombot.ai/client/ws"
+        },
+        {
+          "name": "ws:firstframe",
+          "at": 260.8,
+          "what": null
+        },
+        {
+          "name": "log:first",
+          "at": 1178.6,
+          "children": 1
+        },
+        {
+          "name": "sidebar:rows",
+          "at": 1221.3,
+          "rows": 12
+        },
+        {
+          "name": "where:name",
+          "at": 1221.3,
+          "text": "session 2 of the page-switch measurement"
+        }
+      ]
+    ]
+  },
+  "inRow": [
+    {
+      "label": "warm: back and forth between two sessions",
+      "href": "https://relay.loombot.ai/s/20261023T053051",
+      "path": "/s/20261023T053051",
+      "timeOrigin": 1792733487429.5,
+      "counts": {
+        "rows": 12,
+        "rowsAtReset": 12,
+        "emptied": 0,
+        "drawer": "closed",
+        "log": 2,
+        "welcome": false
+      },
+      "marks": [
+        {
+          "name": "status:text",
+          "at": 6.9,
+          "text": "connecting…"
+        },
+        {
+          "name": "where:name",
+          "at": 6.9,
+          "text": "session 1 of the page-switch measurement"
+        },
+        {
+          "name": "log:first",
+          "at": 131.5,
+          "children": 2
+        },
+        {
+          "name": "sidebar:rows",
+          "at": 853.6,
+          "rows": 12
+        }
+      ],
+      "ws": []
+    },
+    {
+      "label": "warm: back and forth between two sessions",
+      "href": "https://relay.loombot.ai/s/20261023T053052",
+      "path": "/s/20261023T053052",
+      "timeOrigin": 1792733487429.5,
+      "counts": {
+        "rows": 12,
+        "rowsAtReset": 12,
+        "emptied": 0,
+        "drawer": "closed",
+        "log": 2,
+        "welcome": false
+      },
+      "marks": [
+        {
+          "name": "status:text",
+          "at": 3,
+          "text": "connecting…"
+        },
+        {
+          "name": "where:name",
+          "at": 3,
+          "text": "session 2 of the page-switch measurement"
+        },
+        {
+          "name": "log:first",
+          "at": 77.3,
+          "children": 2
+        },
+        {
+          "name": "sidebar:rows",
+          "at": 847,
+          "rows": 12
+        }
+      ],
+      "ws": []
+    },
+    {
+      "label": "warm: back and forth between two sessions",
+      "href": "https://relay.loombot.ai/s/20261023T053051",
+      "path": "/s/20261023T053051",
+      "timeOrigin": 1792733487429.5,
+      "counts": {
+        "rows": 12,
+        "rowsAtReset": 12,
+        "emptied": 0,
+        "drawer": "closed",
+        "log": 2,
+        "welcome": false
+      },
+      "marks": [
+        {
+          "name": "status:text",
+          "at": 3.8,
+          "text": "connecting…"
+        },
+        {
+          "name": "where:name",
+          "at": 3.8,
+          "text": "session 1 of the page-switch measurement"
+        },
+        {
+          "name": "log:first",
+          "at": 69.5,
+          "children": 2
+        }
+      ],
+      "ws": []
+    },
+    {
+      "label": "warm: back and forth between two sessions",
+      "href": "https://relay.loombot.ai/s/20261023T053052",
+      "path": "/s/20261023T053052",
+      "timeOrigin": 1792733487429.5,
+      "counts": {
+        "rows": 12,
+        "rowsAtReset": 12,
+        "emptied": 0,
+        "drawer": "closed",
+        "log": 2,
+        "welcome": false
+      },
+      "marks": [
+        {
+          "name": "status:text",
+          "at": 3.3,
+          "text": "connecting…"
+        },
+        {
+          "name": "where:name",
+          "at": 3.3,
+          "text": "session 2 of the page-switch measurement"
+        },
+        {
+          "name": "log:first",
+          "at": 63.9,
+          "children": 2
+        }
+      ],
+      "ws": []
+    }
+  ],
+  "inPage": [
+    {
+      "label": "press the model control",
+      "href": "https://relay.loombot.ai/s/20261023T053051#settings",
+      "path": "/s/20261023T053051#settings",
+      "timeOrigin": 1792733487429.5,
+      "zero": 2817.9000000953674,
+      "documentIdentity": "https://relay.loombot.ai/s/20261023T053051#settings",
+      "marks": [
+        {
+          "name": "sheet:open",
+          "at": 4.8
+        }
+      ],
+      "ws": []
+    },
+    {
+      "label": "press the model control",
+      "href": "https://relay.loombot.ai/s/20261023T053051#settings",
+      "path": "/s/20261023T053051#settings",
+      "timeOrigin": 1792733487429.5,
+      "zero": 5147.700000286102,
+      "documentIdentity": "https://relay.loombot.ai/s/20261023T053051#settings",
+      "marks": [
+        {
+          "name": "sheet:open",
+          "at": 1.3
+        }
+      ],
+      "ws": []
+    },
+    {
+      "label": "press the model control",
+      "href": "https://relay.loombot.ai/s/20261023T053051#settings",
+      "path": "/s/20261023T053051#settings",
+      "timeOrigin": 1792733487429.5,
+      "zero": 7469.5,
+      "documentIdentity": "https://relay.loombot.ai/s/20261023T053051#settings",
+      "marks": [
+        {
+          "name": "sheet:open",
+          "at": 4.2
+        }
+      ],
+      "ws": []
+    }
+  ],
+  "sockets": {
+    "navA": [
+      [
+        {
+          "url": "https://relay.loombot.ai/client/ws",
+          "at": 107.6,
+          "open": 234.6,
+          "first": 255.9,
+          "frames": 21,
+          "events": [
+            [
+              255.9,
+              null
+            ],
+            [
+              1185.4,
+              null
+            ],
+            [
+              1202.2,
+              null
+            ],
+            [
+              1202.5,
+              null
+            ],
+            [
+              1202.9,
+              null
+            ],
+            [
+              1203,
+              null
+            ],
+            [
+              1203.2,
+              null
+            ],
+            [
+              1204.5,
+              null
+            ],
+            [
+              1231.8,
+              null
+            ],
+            [
+              1233.7,
+              null
+            ],
+            [
+              1234.1,
+              null
+            ],
+            [
+              1235.5,
+              null
+            ],
+            [
+              1239.2,
+              null
+            ],
+            [
+              1239.6,
+              null
+            ],
+            [
+              1239.8,
+              null
+            ],
+            [
+              1348.8,
+              null
+            ],
+            [
+              1349.3,
+              null
+            ],
+            [
+              1349.8,
+              null
+            ],
+            [
+              1360.8,
+              null
+            ],
+            [
+              1361.2,
+              null
+            ],
+            [
+              1361.3,
+              null
+            ]
+          ]
+        }
+      ],
+      [
+        {
+          "url": "https://relay.loombot.ai/client/ws",
+          "at": 180.6,
+          "open": 336.7,
+          "first": 357.8,
+          "frames": 21,
+          "events": [
+            [
+              357.8,
+              null
+            ],
+            [
+              1230.7,
+              null
+            ],
+            [
+              1244.7,
+              null
+            ],
+            [
+              1296.4,
+              null
+            ],
+            [
+              1310.8,
+              null
+            ],
+            [
+              1311.2,
+              null
+            ],
+            [
+              1314.9,
+              null
+            ],
+            [
+              1315.2,
+              null
+            ],
+            [
+              1315.4,
+              null
+            ],
+            [
+              1315.7,
+              null
+            ],
+            [
+              1327.7,
+              null
+            ],
+            [
+              1382,
+              null
+            ],
+            [
+              1382.3,
+              null
+            ],
+            [
+              1382.4,
+              null
+            ],
+            [
+              1382.6,
+              null
+            ],
+            [
+              1382.7,
+              null
+            ],
+            [
+              1382.9,
+              null
+            ],
+            [
+              1383.1,
+              null
+            ],
+            [
+              1446.1,
+              null
+            ],
+            [
+              1455.1,
+              null
+            ],
+            [
+              1466.7,
+              null
+            ]
+          ]
+        }
+      ],
+      [
+        {
+          "url": "https://relay.loombot.ai/client/ws",
+          "at": 114.5,
+          "open": 268.2,
+          "first": 299.2,
+          "frames": 21,
+          "events": [
+            [
+              299.3,
+              null
+            ],
+            [
+              1162.5,
+              null
+            ],
+            [
+              1177.3,
+              null
+            ],
+            [
+              1194.3,
+              null
+            ],
+            [
+              1204.6,
+              null
+            ],
+            [
+              1205,
+              null
+            ],
+            [
+              1205.2,
+              null
+            ],
+            [
+              1205.3,
+              null
+            ],
+            [
+              1205.4,
+              null
+            ],
+            [
+              1213.8,
+              null
+            ],
+            [
+              1214.1,
+              null
+            ],
+            [
+              1214.2,
+              null
+            ],
+            [
+              1214.3,
+              null
+            ],
+            [
+              1214.6,
+              null
+            ],
+            [
+              1214.7,
+              null
+            ],
+            [
+              1262.3,
+              null
+            ],
+            [
+              1262.7,
+              null
+            ],
+            [
+              1262.8,
+              null
+            ],
+            [
+              1275.9,
+              null
+            ],
+            [
+              1294.4,
+              null
+            ],
+            [
+              1303.3,
+              null
+            ]
+          ]
+        }
+      ]
+    ],
+    "navB": [
+      [
+        {
+          "url": "https://relay.loombot.ai/client/ws",
+          "at": 114.7,
+          "open": 242.4,
+          "first": 271,
+          "frames": 21,
+          "events": [
+            [
+              271,
+              null
+            ],
+            [
+              1214.7,
+              null
+            ],
+            [
+              1227.6,
+              null
+            ],
+            [
+              1228.5,
+              null
+            ],
+            [
+              1229,
+              null
+            ],
+            [
+              1229.5,
+              null
+            ],
+            [
+              1229.9,
+              null
+            ],
+            [
+              1244.2,
+              null
+            ],
+            [
+              1244.9,
+              null
+            ],
+            [
+              1245.4,
+              null
+            ],
+            [
+              1245.9,
+              null
+            ],
+            [
+              1249.3,
+              null
+            ],
+            [
+              1251.8,
+              null
+            ],
+            [
+              1252.3,
+              null
+            ],
+            [
+              1252.5,
+              null
+            ],
+            [
+              1327.2,
+              null
+            ],
+            [
+              1337.1,
+              null
+            ],
+            [
+              1337.3,
+              null
+            ],
+            [
+              1337.4,
+              null
+            ],
+            [
+              1349.2,
+              null
+            ],
+            [
+              1404.1,
+              null
+            ]
+          ]
+        }
+      ],
+      [
+        {
+          "url": "https://relay.loombot.ai/client/ws",
+          "at": 142.6,
+          "open": 296.1,
+          "first": 316.8,
+          "frames": 21,
+          "events": [
+            [
+              316.9,
+              null
+            ],
+            [
+              1199.2,
+              null
+            ],
+            [
+              1210.2,
+              null
+            ],
+            [
+              1230.9,
+              null
+            ],
+            [
+              1231.3,
+              null
+            ],
+            [
+              1231.6,
+              null
+            ],
+            [
+              1231.9,
+              null
+            ],
+            [
+              1232.1,
+              null
+            ],
+            [
+              1232.2,
+              null
+            ],
+            [
+              1238,
+              null
+            ],
+            [
+              1238.3,
+              null
+            ],
+            [
+              1238.5,
+              null
+            ],
+            [
+              1238.7,
+              null
+            ],
+            [
+              1239,
+              null
+            ],
+            [
+              1239.1,
+              null
+            ],
+            [
+              1271.8,
+              null
+            ],
+            [
+              1287.9,
+              null
+            ],
+            [
+              1288.1,
+              null
+            ],
+            [
+              1304.4,
+              null
+            ],
+            [
+              1304.7,
+              null
+            ],
+            [
+              1307.9,
+              null
+            ]
+          ]
+        }
+      ],
+      [
+        {
+          "url": "https://relay.loombot.ai/client/ws",
+          "at": 108.4,
+          "open": 237.5,
+          "first": 260.8,
+          "frames": 21,
+          "events": [
+            [
+              260.8,
+              null
+            ],
+            [
+              1161.8,
+              null
+            ],
+            [
+              1176.9,
+              null
+            ],
+            [
+              1201.6,
+              null
+            ],
+            [
+              1202.1,
+              null
+            ],
+            [
+              1213.4,
+              null
+            ],
+            [
+              1214.4,
+              null
+            ],
+            [
+              1214.8,
+              null
+            ],
+            [
+              1215,
+              null
+            ],
+            [
+              1215.3,
+              null
+            ],
+            [
+              1216.1,
+              null
+            ],
+            [
+              1219.4,
+              null
+            ],
+            [
+              1219.8,
+              null
+            ],
+            [
+              1220.2,
+              null
+            ],
+            [
+              1220.4,
+              null
+            ],
+            [
+              1272.5,
+              null
+            ],
+            [
+              1272.9,
+              null
+            ],
+            [
+              1273.1,
+              null
+            ],
+            [
+              1298.8,
+              null
+            ],
+            [
+              1308.5,
+              null
+            ],
+            [
+              1319.2,
+              null
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  "resources": {
+    "navA": [
+      {
+        "path": "/client/session.6095a5cdbcf9d016.css",
+        "start": 77.2,
+        "end": 77.2,
+        "transfer": 0,
+        "decoded": 25520
+      },
+      {
+        "path": "/client/katex.b154b6812d5d7f3d.js",
+        "start": 77.3,
+        "end": 77.3,
+        "transfer": 0,
+        "decoded": 273598
+      },
+      {
+        "path": "/client/session.df439dfc2b21d349.js",
+        "start": 77.3,
+        "end": 97.7,
+        "transfer": 171414,
+        "decoded": 171114
+      }
+    ],
+    "navB": [
+      {
+        "path": "/client/session.6095a5cdbcf9d016.css",
+        "start": 79.8,
+        "end": 79.8,
+        "transfer": 0,
+        "decoded": 25520
+      },
+      {
+        "path": "/client/katex.b154b6812d5d7f3d.js",
+        "start": 80,
+        "end": 80,
+        "transfer": 0,
+        "decoded": 273598
+      },
+      {
+        "path": "/client/session.df439dfc2b21d349.js",
+        "start": 80,
+        "end": 104.4,
+        "transfer": 171414,
+        "decoded": 171114
+      }
+    ]
+  },
+  "counts": {
+    "navA": {
+      "rows": 12,
+      "rowsAtReset": null,
+      "emptied": 0,
+      "drawer": "closed",
+      "log": 1,
+      "welcome": false
+    },
+    "navB": {
+      "rows": 12,
+      "rowsAtReset": null,
+      "emptied": 0,
+      "drawer": "closed",
+      "log": 1,
+      "welcome": false
+    }
+  },
+  "liveAfter": [
+    "12921b41622a95fe3757f98b3dad8275",
+    "5c26699d052f2a67bfca0184c0828f55",
+    "551016910c9384f21d1dc623cf1c0368",
+    "69247674c9ae9f8bd88e5e69a32906d2",
+    "b793c5e21cd45bb667a10403dbc33aa1"
+  ]
+}

@@ -10,6 +10,7 @@ import {
   autoGrow,
   bar,
   contentBase,
+  deviceMount,
   drawPanel,
   edited,
   escLayer,
@@ -24,7 +25,9 @@ import {
   logHideRemember,
   menuLayer,
   onPhone,
+  pagePath,
   panelApplyFrame,
+  panelCurrent,
   panelCurrentSeen,
   panelFirstPaint,
   panelMenuFor,
@@ -32,8 +35,10 @@ import {
   readerHeight,
   readerScrollTo,
   refreshPanel,
+  restoreDraft,
   saveDraft,
   setDrawer,
+  setHere,
   setPanelTimer,
   setPanelTurn,
   shutMenu,
@@ -1348,7 +1353,7 @@ function onOpen() {
   // and whatever moved in the meantime was announced to nobody. So both lists are asked for again here — the
   // same two reads the page makes as it loads, and the reason a repeated pair at load (the load's, and this
   // one) is worth its two tunnel exchanges rather than a flag that tries to tell the first open from the rest.
-  refreshPanel(HERE);
+  refreshPanelUnlessSwitched();
   refreshTabs();
 }
 // Height follows content, so a long message wraps into a growing box instead of scrolling sideways.
@@ -2354,4 +2359,164 @@ setPanelTurn({
     if (onPhone()) setDrawer(false);
     else inp.focus();
   },
+});
+
+// ==========================================================================================================
+// A SESSION SWITCH IS A MOVE, NOT A LOAD (2026-10-22, card t20261021-041736-11b3).
+//
+// WHAT IT COST. At 390x844 over the relay, pressing a row in the sidebar measured 1,199-1,397 ms from the
+// press to the rows on screen. Only ~250-350 ms of that was the document, the script and the socket's
+// handshake. The rest was the round trip that fills the sidebar -- and the belief this card was filed on
+// ("the first paint is server-side, the document ships with the session list") is FALSE of the edge: its
+// document is 6,844 bytes, `grep -c PANEL_BOOT` is 0 and `#wslist` is empty in the bytes, so on the edge the
+// rows can only ever come from that read. It IS server-side on loomd's own home, where the same switch is
+// 52-111 ms because `panelBootLine` put the rows in the HTML.
+//
+// SO THE PAGE DOES THE THREE THINGS THAT ARE ACTUALLY NEEDED, in this order, and nothing else:
+//
+//   1. THE ADDRESS (pushState), so Back, a reload and a bookmark mean what they say and the row the reader
+//      came from is a place they can return to.
+//   2. WHAT THE DOCUMENT ALREADY HOLDS: the welcome against the log, and the current row's mark. NO SECOND
+//      RENDERER AND NO RE-READ: the sidebar is not rebuilt, not emptied, not fetched again. On the edge the
+//      list on screen is the only list there is and it is already correct, so a switch that blanked it to
+//      refill it would have moved the wait rather than deleted it.
+//   3. THE EXCHANGE, because a transcript is the one thing genuinely not in this document: it arrives over
+//      the session's own socket and the id comes from the path, so a new session needs a new one. Close this
+//      one, open that one -- the two lines a reconnect already runs.
+//
+// WHAT IS NOT DONE HERE IS AS IMPORTANT: no markup is invented (there is ONE renderer, `drawPanel`, and this
+// file does not draw a row), the panel's rows are not rebuilt, and the link that carries this page (the
+// relay's tunnel, or the machine's own socket) is left alone entirely -- a switch costs one exchange inside
+// it, not a connection.
+//
+// THE REASON `7675fbe` WAS REVERTED IS ANSWERED RATHER THAN IGNORED: what made an in-place switch expensive
+// then was that `HERE` was a constant read at load, and every per-session thing keyed off it there.
+// `panel.js` `setHere` is that constant becoming state, and `switchTo` below is the exhaustive list of what
+// is re-derived from it. Everything else in this file is per-DOCUMENT and is deliberately untouched.
+
+/** THE SESSION A PATH NAMES, on either home, or "new" -- the same rule panel.js derives `HERE` by. */
+function sessionAt(path) {
+  var p = pagePath(path);
+  var isSession = p.indexOf("/a/") === 0 || p.indexOf("/s/") === 0;
+  return isSession ? decodeURIComponent(p.slice(3)) : "new";
+}
+
+/** THE ADDRESS A SESSION HAS ON THIS HOME, and the picker's own on the picker. */
+function addressFor(id) {
+  return id === "new" ? platform.appAddress(deviceMount()) : platform.sessionAddress(id);
+}
+
+/**
+ * THE ONE READ A SWITCH DOES NOT REPEAT.
+ *
+ * `onOpen` is the catch-up protocol and it exists because a page that has just ARRIVED may have missed a
+ * nudge. A page that has just changed which row is `here` has missed nothing: the list it is looking at came
+ * from this same document's own socket, a nudge away only. So the open a switch caused skips that read, and
+ * every other open keeps it. Without this the switch would spend the round trip it just saved.
+ */
+var openedBySwitch = false;
+function refreshPanelUnlessSwitched() {
+  if (openedBySwitch) {
+    openedBySwitch = false;
+    return;
+  }
+  refreshPanel(HERE);
+}
+
+/**
+ * THE TRANSCRIPT AND THE BAR, EMPTIED FOR THE SESSION THAT IS COMING.
+ *
+ * `sigs` is what the state handler diffs against, so it goes WITH the log: what is arriving is another
+ * conversation, and keeping nodes is for updates WITHIN one. Nothing the page was holding in flight survives
+ * either -- `pending` is flushed into the socket on every open, so a queue left behind would send one
+ * session's words to another.
+ */
+function resetConversation() {
+  log.textContent = "";
+  sigs.length = 0;
+  tookUnsent = undefined;
+  cardSig = "";
+  pending.length = 0;
+  sending = null;
+  lastSent = null;
+  setComposerBusy(false);
+  setTurnBusy(false);
+  if (ctxEl) ctxEl.textContent = "";
+  status.textContent = "connecting…";
+  status.title = "";
+  backoff = 1000;
+  syncBarSpace();
+}
+
+/**
+ * SHOW ANOTHER SESSION IN THIS DOCUMENT.
+ *
+ * `push` is false for a popstate, where the address is already the browser's and putting it there again would
+ * grow the history with itself. The function is otherwise one path, so Back, Forward and a press cannot drift
+ * into three slightly different switches.
+ */
+function switchTo(id, push) {
+  if (id === HERE) return;
+  // THE OUTGOING SESSION'S DRAFT IS PUT AWAY BEFORE `HERE` MOVES, because the slot is keyed by it.
+  saveDraft();
+  // 1. THE ADDRESS.
+  if (push !== false) {
+    try {
+      history.pushState({ loomSession: id }, "", addressFor(id));
+    } catch {
+      // A browser that refuses the push (a sandboxed frame) still gets the switch: what it loses is the
+      // address, and a half-move -- new transcript, old address -- is worse than a page that only looks moved.
+      location.href = addressFor(id);
+      return;
+    }
+  }
+  // 2. WHAT THE DOCUMENT ALREADY HOLDS.
+  setHere(id);
+  if (welcomeEl) welcomeEl.hidden = HERE !== "new";
+  panelCurrent(HERE);
+  foldApp();
+  // 3. THE EXCHANGE -- and `openedBySwitch` is set BEFORE it, because its open handler is what reads it.
+  resetConversation();
+  openedBySwitch = true;
+  try {
+    ws.close();
+  } catch { /* already closed, or never opened */ }
+  ws = openSocket();
+  // 4. THE PARTS OF THE PAGE THAT ARE PER SESSION AND NOT PER EXCHANGE -- exhaustive, and every one of them
+  // keyed off `HERE` at load. The chips and the draft are the person's own work in that session, so they are
+  // put away and brought back rather than cleared.
+  inp.value = "";
+  restoreDraft();
+  autoGrow();
+  CHIPS = CHIP_KEY + HERE;
+  loadChips();
+  drawTabs([]);
+  refreshTabs();
+}
+
+/**
+ * A ROW IS STILL A LINK, AND THE PLAIN PRESS INSIDE THIS DOCUMENT IS TAKEN HERE.
+ *
+ * The anchors stay exactly what they are (`platform.sessionAddress`), so cmd-click, middle-click, "open in a
+ * new tab" and "copy link address" all still mean what they say: a NEW tab gets a real document from the
+ * server. What changes is the ordinary left press in THIS tab, which used to throw this page away and fetch
+ * the same bytes back. A modifier press is left to the browser, and so is any press already claimed.
+ */
+document.addEventListener("click", function (e) {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+    return;
+  }
+  var a = e.target && e.target.closest ? e.target.closest("#wslist a") : null;
+  if (!a) return;
+  var id = sessionAt(new URL(a.getAttribute("href"), location.href).pathname);
+  e.preventDefault();
+  // ON A PHONE THE LIST IS THE DRAWER, and it is over the conversation: a switch that left it open would show
+  // the reader the list they just chose from instead of the session they chose.
+  if (onPhone()) setDrawer(false);
+  switchTo(id);
+});
+
+/** BACK AND FORWARD ARE THE SAME MOVE, with the address already where it should be. */
+addEventListener("popstate", function () {
+  switchTo(sessionAt(location.pathname), false);
 });

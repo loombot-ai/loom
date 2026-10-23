@@ -1592,6 +1592,38 @@ export function panelApplyFrame(rows, gone) {
  * that was in flight when a frame landed is a snapshot of an older list, and drawing it over the newer row
  * would be the drift this card is about.
  */
+/**
+ * THE CURRENT ROW, MOVED WITHOUT REDRAWING THE LIST (2026-10-22, card t20261021-041736-11b3).
+ *
+ * A switch inside the document must not rebuild the sidebar: the rows on screen are already right, and the
+ * only thing that changed is which of them is `here`. `drawPanel` is the wrong tool for that -- it rebuilds
+ * every row (its `changed` is null) -- and a list that blinks on its way to saying one thing differently is
+ * the wait moved rather than deleted, which is the one outcome the card refuses.
+ *
+ * IT READS THE ID OFF THE NODE (`data-id`, set where the row is built) for the reason `panelScreens` does:
+ * the DOM is what is on screen, and a second record of which node is which row is how the two come to
+ * disagree.
+ */
+export function panelCurrent(currentId) {
+  panelCurrentSeen = currentId;
+  var list = document.getElementById("wslist");
+  if (list) {
+    var kids = list.children || [];
+    for (var i = 0; i < kids.length; i++) {
+      var node = kids[i];
+      var id = node.getAttribute ? node.getAttribute("data-id") : null;
+      if (!id) continue;
+      var cls = ("" + (node.className || "")).split(" ");
+      var at = cls.indexOf("here");
+      var here = id === currentId;
+      if (here && at < 0) cls.push("here");
+      if (!here && at >= 0) cls.splice(at, 1);
+      node.className = cls.join(" ");
+    }
+  }
+  drawPanelWhere(panelRowsSeen, currentId);
+  drawMenu();
+}
 export function drawPanel(rows, currentId) {
   var drawn = [];
   for (var k = 0; k < rows.length; k++) drawn.push(applyRow(panelRowsSeen, rows[k]));
@@ -4153,6 +4185,23 @@ export var HERE = (function () {
   var isSession = path.indexOf("/a/") === 0 || path.indexOf("/s/") === 0;
   return isSession ? decodeURIComponent(path.slice(3)) : "new";
 })();
+/**
+ * THE SESSION THIS PAGE IS SHOWING, AS PAGE STATE RATHER THAN AS A CONSTANT (2026-10-22, card
+ * t20261021-041736-11b3).
+ *
+ * `HERE` IS READ ONCE, AT LOAD, and every per-session thing keyed off it there: the draft slot below, and in
+ * `conversation.js` the picture chips, the app strip, the transcript and the current row. That is exactly why
+ * the in-place switch of 2026-10-18 (`7675fbe`) was removed the next day (`9aa7960`) -- `HERE` had to become
+ * state, and the per-session setup had to become a path that can run twice.
+ *
+ * THIS IS THE WHOLE OF THE STATE. What moves with it is what was DERIVED from it at load (`DRAFT` here and
+ * four names in conversation.js, listed where the switch is); what does not move is the document, the script,
+ * the stylesheet, the panel's rows or the link to the relay.
+ */
+export function setHere(id) {
+  HERE = id;
+  DRAFT = "loom.draft." + HERE;
+}
 
 // THE BOX, THE BAR, AND WHAT THE BAR SITS OVER. The page below uses these same names for its renderer and
 // its drop target, so there is ONE handle per element rather than a second account of which is which. What
@@ -4309,8 +4358,10 @@ export function autoGrow() {
 // workspace will be gone once I switch to another workspace and back. Please fix this so that my type for
 // each workdir is not lost when switch workspace on loomd."
 //
-// Switching SESSION is a NAVIGATION -- each one is its own URL, /a/<id> -- so the textarea is a brand new
-// empty element and whatever was typed went with the old document. Hence localStorage, keyed per session
+// Switching SESSION keeps the box now (2026-10-22, card t20261021-041736-11b3): a switch inside the document
+// saves this slot, calls `setHere` (which re-derives it) and restores the new one. It WAS a NAVIGATION when
+// this comment was written -- each session is its own URL, /a/<id> -- so the textarea was a brand new empty
+// element and whatever was typed went with the old document. Hence localStorage, keyed per session
 // ('loom.draft.' + HERE) beside the panel's own 'loom.app.' + HERE: a half-written message belongs to the
 // conversation it was being written to, so two sessions must not share one slot, and coming back has to
 // find YOUR text rather than the last thing typed anywhere.
@@ -4330,14 +4381,22 @@ export function saveDraft() {
     else localStorage.removeItem(DRAFT);
   } catch { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
 }
-if (inp) {
+/**
+ * THE SESSION'S OWN TEXT, PUT BACK IN THE BOX -- a function because the box outlives the session it was
+ * written for, now that a switch is a move rather than a load (2026-10-22, card t20261021-041736-11b3). The
+ * caller saves the outgoing draft first (`saveDraft` is keyed by `HERE`) and calls this after `setHere`.
+ *
+ * INTO AN EMPTY BOX ONLY. Nothing else fills it today, and restoring over a more recent draft would destroy
+ * the more recent of the two.
+ */
+export function restoreDraft() {
+  if (!inp) return;
   try {
     var draft = localStorage.getItem(DRAFT);
-    // Into an EMPTY box only. Nothing else fills it at load today, and if something ever does, restoring over
-    // it would destroy the more recent of the two.
     if (draft && !inp.value) inp.value = draft;
   } catch { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
 }
+restoreDraft();
 // Grow AND remember, because both belong to every edit -- and killRange edits the box programmatically,
 // where 'oninput' does not fire at all.
 export function edited() {
