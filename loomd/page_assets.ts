@@ -1,8 +1,9 @@
 // WHAT A PAGE'S SCRIPT AND STYLE ARE WHEN THEY LEAVE loomd: minified files, built ahead of time, and either
 // inside the document or separate from it.
 //
-// The pages are authored as TypeScript modules that return strings (`shared/web_page_html.ts`, `home_page.ts`,
-// `settings_page.ts`), and as authored they are 355 KB for a session page, a third of it comments. A phone
+// The page is authored as TypeScript modules that return strings (`shared/web_page_html.ts` is the one
+// document, and the settings sheet comes from `shared/settings_view.ts`), and as authored they are 355 KB for
+// a session page, a third of it comments. A phone
 // does not need the prose. `tools/page_build.ts` runs the script and the style of each page through esbuild
 // and commits the result as `page_assets.json`; `tests/loomd_page_assets_test.ts` rebuilds it and fails when
 // the committed file is stale. (`relay/peer/page.js` and its byte-compare test followed the same pattern and
@@ -36,14 +37,23 @@ import {
   type AccountView,
   SIGNED_OUT,
 } from "../shared/account_line.ts";
+// THE SHEET IS IN EVERY DOCUMENT THIS DAEMON SERVES (card t20261022-t20261023-024629-d583), and its open
+// state is the one per-request fact a BUILD cannot write: the slot and the spellings of it come from the
+// module the build inserts the markup from, so the two cannot disagree about what "open" looks like.
+import { VIEW_STATE_SLOT, viewState } from "../shared/settings_view.ts";
 
-/** The two documents that carry a script of their own. The connect page (`auth.ts`) is not one of them.
+/** THE ONE DOCUMENT loomd SERVES, and the name stays because the artifact's maps are keyed by it.
  *
- * TWO SINCE 2026-10-22, and the page that went is the one this list was three for: `/` used to be `home`, a
- * document of its own with a script of its own, until it was measured dropping a pasted screenshot on the
- * floor while the session document beside it sent the same picture with the same message. One picker now, and
- * it is `session` with no session in it (card t20261022-043219-09eb, `routes.ts` at `/`). */
-export type PageKind = "session" | "settings";
+ * TWO UNTIL 2026-10-23, and the one that went is the reason this file got simpler: `settings` was a document
+ * of its own at `/settings`, with a bundle of its own, while the same machine's model was also a sheet on
+ * the edge - two ways to change one setting, and which one you got depended on where you were sitting.
+ * Xiaohu: unify DOWN, the sheet wins everywhere (card t20261022-t20261023-024629-d583). So `/`, `/a/<id>`,
+ * `/settings`, `/settings/models` and `/settings/devices` are all THIS document, and the sheet opens on the
+ * `#settings` fragment (`routes.ts` `page()`).
+ *
+ * A UNION OF ONE RATHER THAN A DELETED TYPE: `pages`, `scripts` and `ENTRIES` are keyed by it, and the
+ * key is what a second document would be added as. */
+export type PageKind = "session";
 
 /** One served file: its bytes and the hash of them that its URL carries. */
 export interface Asset {
@@ -127,8 +137,11 @@ export const INLINE: Record<string, string> = Object.fromEntries(
  */
 export const ENTRIES: Record<PageKind, string> = {
   session: "client/pages/session.js",
-  settings: "client/pages/settings.js",
 };
+
+/** THE ONE DOCUMENT'S NAME IN THE ARTIFACT'S MAPS, spelled once: `servedPage` reads `pages`, `scripts` and
+ * the asset URL from it, and it is the reason none of them needs a kind argument any more. */
+const DOCUMENT: PageKind = "session";
 
 /** Where the files are served; the route in `routes.ts` and the URLs in the documents both come from here. */
 export const ASSET_PREFIX = "/assets/";
@@ -159,11 +172,10 @@ for (const [name, lib] of Object.entries(LIBS)) {
 }
 
 /**
- * WHAT EACH PAGE LOADS BEFORE ITS OWN SCRIPT, by name.
+ * WHAT THE DOCUMENT LOADS BEFORE ITS OWN SCRIPT, by name.
  *
  * This is the one fact a page's own bytes cannot supply, and it is written here because it is a decision
- * and not a derivation: the session page's script typesets maths with KaTeX, so its document loads that
- * file ahead of the script.
+ * and not a derivation: the script typesets maths with KaTeX, so the document loads that file ahead of it.
  *
  * THE ORDER IS WHY IT IS A `<script src>` AND NOT AN IMPORT. The page's script is a MODULE, which the
  * browser runs only after the document is parsed; a classic script with a src runs as soon as it arrives,
@@ -177,7 +189,7 @@ for (const [name, lib] of Object.entries(LIBS)) {
  * here and the tag leaves the document, the declaration leaves the gate's input, and the gate names the use
  * of it. `tests/page_script_names_test.ts` proves that by taking it away.
  */
-const BEFORE: Record<PageKind, string[]> = { session: ["katex"], settings: [] };
+const BEFORE: readonly string[] = ["katex"];
 
 /** One file a page loads before its own script: the URL a document names, and the bytes at it. */
 export interface PreScript {
@@ -188,28 +200,23 @@ export interface PreScript {
   text: string;
 }
 
-const PRE_SCRIPTS = new Map<PageKind, PreScript[]>(
-  (Object.keys(BEFORE) as PageKind[]).map((kind) => [
-    kind,
-    BEFORE[kind].flatMap((name) => {
-      const lib = LIBS[name];
-      // A NAME THE ARTIFACT HAS NO FILE FOR IS SKIPPED RATHER THAN INVENTED: the document then names no
-      // such script and the page-script gate reports the use of the name, which is the loud half and the
-      // only honest one. `tests/page_script_names_test.ts` proves it by taking the library away.
-      if (lib === undefined) return [];
-      return [{
-        name,
-        url: assetPath(name, lib.asset, "js"),
-        source: lib.source,
-        text: lib.asset.text,
-      }];
-    }),
-  ]),
-);
+const PRE_SCRIPTS: PreScript[] = BEFORE.flatMap((name) => {
+  const lib = LIBS[name];
+  // A NAME THE ARTIFACT HAS NO FILE FOR IS SKIPPED RATHER THAN INVENTED: the document then names no such
+  // script and the page-script gate reports the use of the name, which is the loud half and the only
+  // honest one. `tests/page_script_names_test.ts` proves it by taking the library away.
+  if (lib === undefined) return [];
+  return [{
+    name,
+    url: assetPath(name, lib.asset, "js"),
+    source: lib.source,
+    text: lib.asset.text,
+  }];
+});
 
-/** The scripts a page's own script is preceded by, in the order the document writes them. */
-export function scriptsBefore(kind: PageKind): PreScript[] {
-  return PRE_SCRIPTS.get(kind) ?? [];
+/** The files the one document loads ahead of its own script, in the order it writes them. */
+export function scriptsBefore(): PreScript[] {
+  return PRE_SCRIPTS;
 }
 
 /**
@@ -247,12 +254,15 @@ const SCRIPT_FAILED = `function loomScriptFailed(el) {
 }
 `;
 
-/** What one request changes about a page. */
+/** What one request changes about a page - and NO KIND: there is one document (`PageKind` above). */
 export interface ServeOptions {
-  kind: PageKind;
   /** `registry.list()`: the panel's first paint. */
   rows: unknown;
-  /** `provider.state()`: the model control's first paint. */
+  /**
+   * `provider.state()`: the model control's first paint, and the sheet's own state (`FirstPaint` below).
+   * The one field this module reads is read HERE rather than in `routes.ts`, so the boot line and the sheet
+   * cannot be given different answers; the rest of the object travels to `providerBootLine` untouched.
+   */
   provider: unknown;
   /** True when this loomd has the dev-only `/apis/close`, so the dev-only script stays. */
   closeable: boolean;
@@ -268,6 +278,18 @@ export interface ServeOptions {
    * phone holds no credential that could authorise one (`account_line.ts` argues it at length).
    */
   onRelay?: boolean;
+}
+
+/** THE ONE FIELD OF `provider.state()` A DOCUMENT READS: the empty state's own sentence, present only when
+ * this machine has no model configured (`provider_api.ts` `NO_MODEL_YET`). */
+export interface FirstPaint {
+  empty?: string;
+}
+
+/** Whether the sheet is OPEN in the bytes of this document: true exactly when that sentence is there. */
+function sheetOpen(provider: unknown): boolean {
+  return typeof provider === "object" && provider !== null &&
+    typeof (provider as FirstPaint).empty === "string";
 }
 
 /**
@@ -298,20 +320,32 @@ export function pageSlots(o: { account?: AccountView; onRelay?: boolean }): { ac
 }
 
 export function servedPage(o: ServeOptions): string {
-  const skeleton = ASSETS.pages[o.kind];
-  const script = ASSETS.scripts[o.kind][o.closeable ? "dev" : "release"];
+  const skeleton = ASSETS.pages[DOCUMENT];
+  const script = ASSETS.scripts[DOCUMENT][o.closeable ? "dev" : "release"];
   const boot = panelBootLine(o.rows) + "\n" + providerBootLine(o.provider) + "\n";
   // THE SKETCH'S ONE HOLE: the account line (`ACCOUNT_SLOT`, `account_line.ts`), filled per request because
   // which account a machine holds is not a fact of the build. THE VALUE COMES FROM `pageSlots` ABOVE.
   const slots = pageSlots(o);
-  const between = skeleton.between.replace(ACCOUNT_SLOT, () => slots.account);
+  // **AND THE SHEET'S OWN STATE, WHICH IS THE FIRST PICTURE** (card t20261022-t20261023-024629-d583): a
+  // machine with NO MODEL sends the document with the settings card already OPEN, so the sentence "No model
+  // is configured yet" is on the screen before the script runs - with JavaScript off, on a phone while the
+  // bundle is still arriving, and in a reader that never runs it. It is the SAME projection the boot line
+  // below is written from, read once, so a document cannot say "no model" in its markup and draw a model
+  // in its sidebar.
+  //
+  // A MISSING SLOT IS A STALE ARTIFACT and replaces nothing: the sheet then stays shut and
+  // `tests/loomd_page_assets_test.ts` is the gate that says the artifact is behind (`viewState` is where
+  // the two spellings live).
+  const between = skeleton.between
+    .replace(VIEW_STATE_SLOT, () => viewState(sheetOpen(o.provider)))
+    .replace(ACCOUNT_SLOT, () => slots.account);
   const link = '<link rel="stylesheet" href="' + assetPath("shell", ASSETS.css, "css") + '">';
-  const src = ' src="' + assetPath(o.kind, script, "js") + '" onerror="loomScriptFailed(this)">';
+  const src = ' src="' + assetPath(DOCUMENT, script, "js") + '" onerror="loomScriptFailed(this)">';
   // THE LIBRARIES, AHEAD OF THE PAGE'S SCRIPT (`BEFORE` above says which and why the order is load-bearing)
   // and with NO onerror of their own: SCRIPT_FAILED is a sentence for a page that does nothing and says
   // nothing, and a library that does not arrive is not that -- the math path draws the LaTeX source
   // instead, so a red 'could not load its script' banner over a page that works would be a lie.
-  const before = scriptsBefore(o.kind)
+  const before = scriptsBefore()
     .map((s) => '<script src="' + s.url + '"></script>')
     .join("");
   return skeleton.head + link + between + "<script>\n" + boot + SCRIPT_FAILED + "</script>" +

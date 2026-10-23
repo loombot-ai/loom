@@ -1,35 +1,49 @@
 /**
- * THE RELAY CLIENT'S SETTINGS VIEW OPENS, AND THE DOOR IS WHAT OPENS IT (card t20261019-055724-c662).
+ * THE SETTINGS SHEET, ON BOTH HOMES (card t20261022-t20261023-024629-d583).
  *
- * WHAT THIS HOLDS, and each one is a claim the card made rather than a property of the code:
+ * WHAT THIS FILE WAS, because the assertions below are the same questions with a different answer: it was
+ * `relay_settings_view_test.ts`, and its premise was a DIVERGENCE - the machine served a settings PAGE and the
+ * edge carried a settings VIEW, so the test's job began with "the local bundle must keep NO trace of the view"
+ * and `LOOM_SETTINGS_VIEW` was the switch. Xiaohu: unify DOWN, the sheet wins everywhere. There is one
+ * document, one sheet, and no switch to keep in step.
  *
- *   the door       `#provbtn` is pointed at `#settings` in THIS build, so a press is an in-page move and the
- *                  link's own manners (Back, reload, a bookmark, cmd-click) survive. On the LOCAL CLIENT the
- *                  same element keeps `href="/settings"`, which loomd serves - and that is why the change is
- *                  behind `LOOM_SETTINGS_VIEW`: the local bundle must keep NO trace of the view, which
- *                  `tests/loomd_page_assets_test.ts` compares byte for byte.
- *   the view       opens on the fragment, on arrival and on a press, and it ships SHUT.
- *   the way out    `close` and Escape both drop the fragment, and the address is what shuts the view - the
- *                  class is a mirror of it, not a second state that can disagree.
+ * WHAT IT HOLDS NOW, each one a claim rather than a property of the code:
  *
- * WHY A RIG AND NOT A BROWSER: the browser is where the DEPLOYED page is proved (that is the relay lane's
- * own debt, and it was paid on relay.loombot.ai), while this is what a future edit to `client/panel.js` is
- * held to without a network, a lease and a tunnel. The harness is the devices panel rig's, one file over
- * (`tests/loomd_devices_panel_test.ts`): the same fake DOM, the same `new Function`, because PANEL_JS is a
- * string the type checker never compiles.
+ *   the door       `#provbtn` is pointed at `#settings` on BOTH homes, so a press is an in-page move and the
+ *                  link's own manners (Back, reload, a bookmark, cmd-click) survive. The markup still draws
+ *                  `href="/settings"`, which is the address a person can copy and the one a page with no
+ *                  script still has.
+ *   the view       opens on the fragment, on arrival at a settings address, and on a press; it ships shut.
+ *   the way out    `close` and Escape mean the same thing, and the address is what shuts the view - the class
+ *                  is a mirror of it, not a second state that can disagree. On a settings ADDRESS there is no
+ *                  fragment to drop, so the way out is the app's own address - WHICH DIFFERS BY HOME and is
+ *                  the platform's to say (`client/platform.js` / `platform.relay.js` `appAddress`).
+ *   what it costs  the markup is in every document whether the sheet is open or not, so the numbers are here
+ *                  rather than in a comment somebody can drift from.
+ *
+ * WHY A RIG AND NOT A BROWSER: a browser is where the deployed page is proved, while this is what a future
+ * edit to `client/panel.js` is held to without a network. The harness is the devices panel rig's, one file
+ * over (`tests/loomd_devices_panel_test.ts`): the same fake DOM, the same `new Function`, because PANEL_JS is
+ * a string the type checker never compiles.
  */
 import { assert, assertEquals } from "@std/assert";
-import { clientBundle, withoutExports } from "../tools/page_build.ts";
+import { clientBundle, withoutComments, withoutExports } from "../tools/page_build.ts";
+import { MACHINE_SETTINGS_VIEW, SETTINGS_VIEW } from "../shared/settings_view.ts";
 
-/** THE PANEL AS THE RELAY BUILD COMPILES IT: the view's branch is IN, and everything else is the same code. */
-const PANEL_WITH_VIEW = withoutExports(
+/** THE PANEL AS BOTH BUILDS COMPILE IT - there is no branch around the view any more, so this is one bundle. */
+const PANEL = withoutExports(
   await clientBundle({
     entry: new URL("../client/panel.js", import.meta.url).pathname,
     devOnly: true,
     minify: false,
-    defines: { LOOM_SETTINGS_VIEW: "true" },
   }),
 );
+
+// THE EDGE'S HALF OF `appAddress` IS NOT PROVED HERE, and it is worth saying why rather than leaving a gap:
+// bundling the relay platform needs `@noble` pre-bundled by `tools/client_build.ts` (`deno bundle`, a
+// subprocess per run), and what the difference between the two homes comes down to is one three-line function.
+// The EDGE's document and its bundle are `tests/client_build_test.ts`'s subject, and the address is asserted
+// there, on the bytes that build actually produces.
 
 interface El {
   tag: string;
@@ -167,7 +181,7 @@ function rig(startHash: string, startPath = "/client/") {
       "setInterval",
       "localStorage",
       "addEventListener",
-      PANEL_WITH_VIEW,
+      PANEL,
     );
     make2(
       document,
@@ -193,7 +207,7 @@ function rig(startHash: string, startPath = "/client/") {
 
 const viewClass = (r: ReturnType<typeof rig>) => r.byId.get("settingsview")!.className;
 
-Deno.test("the relay client's settings view: shut at rest, and the door is a fragment", () => {
+Deno.test("the settings sheet: shut at rest, and the door is a fragment", () => {
   const r = rig("");
   r.run();
   assertEquals(viewClass(r), "viewscrim shut", "the view must ship shut");
@@ -204,7 +218,7 @@ Deno.test("the relay client's settings view: shut at rest, and the door is a fra
   );
 });
 
-Deno.test("the relay client's settings view: it opens on the fragment and shuts with the address", () => {
+Deno.test("the settings sheet: it opens on the fragment and shuts with the address", () => {
   const r = rig("");
   r.run();
   // A PRESS: the anchor's own fragment move, which the browser makes - no handler of ours.
@@ -217,13 +231,13 @@ Deno.test("the relay client's settings view: it opens on the fragment and shuts 
   assertEquals(viewClass(r), "viewscrim shut", "the view is still open after close");
 });
 
-Deno.test("the relay client's settings view: a page that ARRIVES on the fragment opens it", () => {
+Deno.test("the settings sheet: a page that ARRIVES on the fragment opens it", () => {
   const r = rig("#settings");
   r.run();
   assertEquals(viewClass(r), "viewscrim", "a pasted #settings link did not open the view");
 });
 
-Deno.test("the relay client's settings view: Escape is the same move as close", () => {
+Deno.test("the settings sheet: Escape is the same move as close", () => {
   const r = rig("#settings");
   r.run();
   assertEquals(viewClass(r), "viewscrim");
@@ -234,7 +248,7 @@ Deno.test("the relay client's settings view: Escape is the same move as close", 
   assertEquals(viewClass(r), "viewscrim shut", "Escape left the view open");
 });
 
-Deno.test("the relay client's settings view: the settings ADDRESS opens it, and close there is a move", () => {
+Deno.test("the settings sheet: the settings ADDRESS opens it, and close there is a move", () => {
   const r = rig("", "/settings");
   r.run();
   // THE ADDRESS IS THE STATE, and this home now serves one (card t20261020-020225-e8ee). A person who pasted,
@@ -243,12 +257,17 @@ Deno.test("the relay client's settings view: the settings ADDRESS opens it, and 
   assertEquals(viewClass(r), "viewscrim", "the settings address did not open the view");
   // AND CLOSING THERE IS A MOVE AND NOT A FRAGMENT DROPPED, because there is no fragment: the app's own
   // address is the way out, and a `close` that only shut the card would leave a settings address showing the
-  // app. `/client/` is this same document at its other address.
+  // app.
+  //
+  // **AND THAT ADDRESS DIFFERS BY HOME** (`platform.appAddress`): the machine's app is `/` - loomd serves the
+  // picker there and the settings address is one character away - while the edge's is its one document at
+  // `/client/`, under the device the page was served for. This rig bundles the LOCAL platform unless told
+  // otherwise, so `/` is the machine's answer; the case below is the edge's.
   r.byId.get("viewclose")!.onclick!();
-  assertEquals(r.where.href, "/client/", "close on the settings address did not go to the app");
+  assertEquals(r.where.href, "/", "close on the settings address did not go to the app");
 });
 
-Deno.test("the relay client's settings view: nothing is said about a machine this page has not read", () => {
+Deno.test("the settings sheet: a page with no embedded state says so, and does not invent one", () => {
   const r = rig("");
   r.run();
   // **THE SLOT IS NOT LOOMD'S SENTENCE.** On loomd this paragraph is written from the state the server
@@ -271,5 +290,45 @@ Deno.test("the relay client's settings view: nothing is said about a machine thi
     r.byId.get("provbtn")!.textContent,
     "model: not read",
     "the door claims a state this page has not read",
+  );
+});
+
+/**
+ * **WHAT THE SHEET COSTS, AND THE SPLIT THE CARD ASKS FOR** (card t20261022-t20261023-024629-d583).
+ *
+ * THE MARKUP IS THE EXPENSIVE HALF AND IT IS IN EVERY DOCUMENT, open or shut: the sheet is markup, and no
+ * import strategy can take it out of the bytes a browser parses on the way to the conversation. The CODE is
+ * the cheap half: measured on the day of the change by building the same bundle with the view's block and
+ * without it, 91,628 -> 92,845 bytes, i.e. 1,217 B - which is what a dynamic `import()` could save at the
+ * price of a request on the boot path. The numbers are pinned so a change that doubles either has to say so.
+ */
+Deno.test("the settings sheet: the markup is the half that cannot be lazy, and both halves are counted", async () => {
+  const machine = withoutComments(MACHINE_SETTINGS_VIEW).length;
+  const edge = withoutComments(SETTINGS_VIEW).length;
+  assert(
+    machine > edge,
+    "the machine's sheet carries the devices and the daemon pair; the edge's carries neither",
+  );
+  assert(
+    machine < 4_600,
+    "the machine's sheet is in EVERY document at " + machine +
+      " bytes (4,413 at the change: model 2,887, " +
+      "devices 1,100, the daemon pair 139, and the card's own 287)",
+  );
+  assert(edge < 3_300, "the edge's sheet is " + edge + " bytes (measured 3,173 at the change)");
+  // AND THE CODE IS THE SMALLER HALF: the block that opens and closes the sheet, with the door's fragment, the
+  // Escape and close paths and the sentences about a machine this page has not read. 1,217 B MINIFIED, measured
+  // on the day by building the same bundle with the block and without it - so the assertion is a ceiling on
+  // the SERVED (minified, dev) bundle. `PANEL` above is the RIG's bundle, which deliberately keeps its names
+  // (`tools/page_build.ts` argues that), so the number here is a separate build of the same entry.
+  const served = await clientBundle({
+    entry: new URL("../client/panel.js", import.meta.url).pathname,
+    devOnly: true,
+  });
+  assert(
+    served.length < 46_000,
+    "the panel's served bundle is " + served.length +
+      " bytes (44,675 at the change, of which the settings " +
+      "block was 1,217): a second settings-sized block has arrived",
   );
 });

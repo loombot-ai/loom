@@ -52,7 +52,8 @@
 // AND WHAT IT IS NOT, because the page has to say this: IT DOES NOT UNDO REACHABILITY. The relay half does
 // not exist yet (tracking:relay), so there is nothing here that could. This revokes a
 // KEY - a row in this machine's table - and a person must not read that as having taken back access to a
-// MACHINE. The page's own words are in `settings_page.ts`, beside the control that does it.
+// MACHINE. The sheet's own words are in `shared/settings_view.ts` (DEVICE_SECTION), beside the control that
+// does it.
 //
 // --- WHAT TRAVELS ---------------------------------------------------------------------------------------
 //

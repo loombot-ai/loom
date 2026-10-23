@@ -2,8 +2,9 @@
 //
 //     deno run -A tools/page_build.ts
 //
-// **THE CLIENT IS REAL MODULES NOW** (`client/`), and this file BUNDLES them. One entry point per page
-// (`client/pages/{session,home,settings}.js`) goes to esbuild with `bundle: true`, so a page's script is
+// **THE CLIENT IS REAL MODULES NOW** (`client/`), and this file BUNDLES them. The document's entry point
+// (`client/pages/session.js`, the ONLY one since 2026-10-23) goes to esbuild with `bundle: true`, so a
+// page's script is
 // assembled from a real import graph -- the shared panel, the markdown renderer, the parser it imports
 // from `loom/markdown/parse.js`, and the vendored KaTeX it reaches through `client/katex.js` -- rather
 // than pasted together out of template literals by this module.
@@ -30,7 +31,7 @@
 import * as esbuild from "esbuild";
 import { dirname, resolve } from "@std/path";
 import { PAGE } from "../shared/web_page_html.ts";
-import { settingsPage } from "../loomd/settings_page.ts";
+import { MACHINE_SETTINGS_VIEW } from "../shared/settings_view.ts";
 import {
   type Asset,
   ENTRIES,
@@ -51,9 +52,10 @@ import { DEVICE_SIG_PREFIX } from "../loomd/device_auth.ts";
 /** Where the artifact is written, relative to the repo root. */
 export const ARTIFACT_PATH = new URL("../loomd/page_assets.json", import.meta.url);
 
-/** A page as authored, by the kind the server asks for. */
+/** THE ONE DOCUMENT AS AUTHORED. `PageKind` has one member, and this map is how a second one would arrive:
+ * its markup beside this line, its entry point in `ENTRIES`, and nothing else. */
 function documents(): Record<PageKind, string> {
-  return { session: PAGE, settings: settingsPage() };
+  return { session: PAGE };
 }
 
 /** A document cut at its one style and its one script; the pieces are what lies between. */
@@ -173,11 +175,10 @@ function defines(devOnly: boolean): Record<string, string> {
     LOOM_CAPS_ACCOUNT: "true",
     LOOM_CAPS_DEVICES: "true",
     LOOM_CAPS_PAIRING: "false",
-    // THE SETTINGS VIEW IS THE RELAY CLIENT'S OWN AND NOT THIS ONE'S (card t20261019-055724-c662). Here
-    // loomd SERVES a settings page and the sidebar's model control is a LINK to it, so the view the relay
-    // client opens in place of that page is folded out of this build entirely - no markup, no code, no
-    // bytes. `tools/client_build.ts` REMOTE_CAPS sets it true and carries the view.
-    LOOM_SETTINGS_VIEW: "false",
+    // **NO SETTINGS-VIEW DEFINE ANY MORE** (card t20261022-t20261023-024629-d583): the sheet is both homes'
+    // settings view now, so `client/panel.js` has no branch left for `define` to cut. What still differs
+    // between the two clients is CAPABILITY - `LOOM_CAPS_DEVICES` above, which folds the device list out of
+    // the edge's bytes - and that difference is chosen.
   };
 }
 
@@ -370,11 +371,25 @@ export async function renderAssets(): Promise<PageAssets> {
           ": the document carries a script of its own; a page's code is a module under client/",
       );
     }
-    pages[kind] = skeleton(parts, kind);
-    // WHAT IS SERVED IS A SCRIPT AND NOT A MODULE OF ITS OWN, and this is where that is enforced rather
-    // than assumed: `/` and `/settings` are CLASSIC script elements, where an `export` statement is a
-    // SyntaxError that leaves the page blank. A page's entry point exports nothing and its imports are
-    // already resolved, so this can only fail if one of those two stops being true.
+    const skel = skeleton(parts, kind);
+    // **THE SHEET, SHUT, IN THE ONE DOCUMENT** (card t20261022-t20261023-024629-d583). It goes at the END of
+    // `between` - after the panel and the scrim, before the script - so document order paints it over both
+    // (this page sets no z-index anywhere and `tests/web_test.ts` pins that zero), and the CLIENT build puts
+    // the edge's copy in exactly the same place (`tools/client_build.ts`).
+    //
+    // THE MACHINE'S OWN SECTIONS COME WITH IT: the daemon pair and the devices, which the edge's document
+    // does not carry because a phone cannot act on them. `servedPage` fills the open state per request -
+    // a machine with no model sends this card already open, which is the first picture requirement 3 of the
+    // card is about - so what is built here is the markup with the state still a hole.
+    pages[kind] = {
+      ...skel,
+      between: skel.between + withoutComments(MACHINE_SETTINGS_VIEW) + "\n",
+    };
+    // WHAT IS SERVED IS A SCRIPT AND NOT A MODULE OF ITS OWN, and this is where that is enforced rather than
+    // assumed: the document's `<script type="module">` runs the bytes as a module and `withoutExports`
+    // (`/pairing`'s inline half, the rig) strips a trailing export from one, but a BUNDLE that still names an
+    // import would be a request nobody made on the page's boot path. The entry point exports nothing and its
+    // imports are already resolved, so this can only fail if one of those two stops being true.
     scripts[kind] = {
       dev: await asset(await served(ENTRIES[kind], true)),
       release: await asset(await served(ENTRIES[kind], false)),

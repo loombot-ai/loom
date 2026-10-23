@@ -16,7 +16,7 @@ import { VERSION } from "../loom/version.ts";
 // one path this file compares is the workdir the registry already resolved.
 import { Registry } from "./registry.ts";
 import { agentStats } from "./agent_stats.ts";
-import { ASSET_PREFIX, assetResponse, type PageKind, servedPage } from "./page_assets.ts";
+import { ASSET_PREFIX, assetResponse, servedPage } from "./page_assets.ts";
 import { themeResponse } from "../shared/theme.ts";
 import { CAPABILITIES, PROTOCOL } from "./version.ts";
 // ONE PLACE THAT ENCODES A TEXT RESPONSE, whatever route produced it ('compress.ts').
@@ -2633,13 +2633,13 @@ export function serveRegistry(
      * THE PAGE AS THIS SERVER SERVES IT: the panel's first paint written in, and — when this server has no
      * dev-only close — the dev-only regions cut out BEFORE the bytes leave (`closeable` above).
      *
-     * ONE funnel for every document a browser can get, `/a/<id>`, `/` and `/settings`, so a page added later
-     * cannot forget the cut or the minified script. It takes a KIND and nothing else, because since
-     * 2026-10-22 there is no request value in any document but the account line (`page_assets.ts`).
+     * ONE funnel for every address a browser can get, `/a/<id>`, `/` and the three settings addresses, so a
+     * page added later cannot forget the cut or the minified script. IT TAKES NO ARGUMENT SINCE 2026-10-23:
+     * there is ONE document (`page_assets.ts` `PageKind`), and a caller that had to name it could name one this
+     * server does not serve.
      */
-    const page = async (kind: PageKind) =>
+    const page = async () =>
       html(servedPage({
-        kind,
         rows: registry.list(),
         // WHETHER THIS MACHINE IS SIGNED IN, as of this request: the one place the panel states it
         // (`account_line.ts` `accountBlock`). Read here rather than remembered at boot, so a sign-in or a
@@ -2687,7 +2687,7 @@ export function serveRegistry(
       // full document load (every row is a real anchor), and this page used to show an empty sidebar until
       // `GET /apis/sessions` came back. `registry.list()` is that route's own projection, after the start above,
       // so the first paint is already in the order the next read will confirm.
-      return page("session");
+      return page();
     }
     // **THE ONE DOOR WITH NO SESSION IN IT, AND IT IS THE SAME DOCUMENT** (2026-10-22, card
     // t20261022-043219-09eb). `/` used to be a page of its own — `loomd/home_page.ts` and
@@ -2699,27 +2699,31 @@ export function serveRegistry(
     // So `/` is the session document with `HERE === "new"` (`client/panel.js` reads it off the path), which is
     // exactly what the relay client serves at `/client/` — one document, one script, every picker in the
     // system. `/open` is still not a second door: it falls through to the 404 below.
-    if (path === "/") return page("session");
-    // THE SETTINGS PAGE, at its own URL: the model, in the right-hand column. A LOCATION rather than a dialog,
-    // so it survives a paste, a reload and Back with no client-side history code at all - and the section's
-    // name is the same page, so a link can point at it.
+    if (path === "/") return page();
+    // THE SETTINGS ADDRESSES: what used to be a document of its own is this same document, opened on the
+    // sheet. A LOCATION still, and that is the property worth keeping - a paste, a reload, a bookmark and Back
+    // all mean what they say with no client-side history code, because the ADDRESS is the state.
     //
     // **AND `/settings/phone` IS NOT ONE OF THEM ANY MORE** (Xiaohu, 2026-10-05): the phone's section was
     // deleted with the words that had gone stale, and the address went with it rather than being left as a
     // second way to the same page - a deleted thing whose name still answers is the bug this repo fixed the
     // hard way. It falls through to the 404 below, exactly like `/open`.
     //
-    // THROUGH `page()` LIKE EVERY OTHER DOCUMENT, so it gets the panel's first paint embedded and the
-    // dev-only regions cut, exactly as `/` and `/a/<id>` do.
-    // **AND `/settings/devices` IS THE THIRD ADDRESS OF THAT SAME DOCUMENT** (loom-hq/docs/remote-access.md 7.4d,
-    // which names it as the panel's address and not as a door): the section's own name is the page, exactly
-    // as `/settings/models` is, so a link can point at the device list without a second document, a second
-    // script and a second copy of the sidebar to keep in step. The three addresses are asserted to be one
-    // document, byte for byte, in tests/loomd_routes_test.ts.
+    // **THE THREE SETTINGS ADDRESSES ARE THE SAME DOCUMENT AS `/`** (card t20261022-t20261023-024629-d583),
+    // and that is the whole change: there used to be a SECOND document here - `loomd/settings_page.ts`, with
+    // its own bundle - so walking to settings on this machine dropped the conversation's socket to reach a
+    // form the sheet beside it already had on the edge. Xiaohu: unify DOWN, the sheet wins everywhere.
+    //
+    // THE SHEET IS WHAT MAKES THESE ADDRESSES MEAN SOMETHING NOW: `client/panel.js` `settingsWanted` reads the
+    // fragment OR the path, so all three open it on load - `/settings/devices` still names the device list
+    // (loom-hq/docs/remote-access.md 7.4d names it as the panel's address rather than as a door), it just does
+    // it with a fragment's worth of markup instead of a second document, a second script and a second copy of
+    // the sidebar to keep in step. THE FOUR ADDRESSES ARE ASSERTED TO BE ONE DOCUMENT, byte for byte, in
+    // tests/loomd_routes_test.ts.
     if (
       path === "/settings" || path === "/settings/models" || path === "/settings/devices"
     ) {
-      return page("settings");
+      return page();
     }
     return new Response("not found", { status: 404 });
   });

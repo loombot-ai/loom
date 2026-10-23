@@ -52,7 +52,6 @@
 NaN;
 
 import { PAGE } from "../shared/web_page_html.ts";
-import { settingsPage } from "./settings_page.ts";
 import { pairingRoute } from "./auth.ts";
 // THE FILES A PAGE LOADS BEFORE ITS OWN SCRIPT, from the runtime module that writes them into the
 // document: the list is one list (`page_assets.ts` `BEFORE`), so the gate checks the declaration of
@@ -249,10 +248,6 @@ const BUILT_WITH = [
   // `tools/client_build.ts` `REMOTE_CAPS` sets them to false for the RELAY CLIENT, so the LOCAL CLIENT has to
   // declare them too or every use here is an undefined name.
   "var LOOM_CAPS_DEVICES = true;",
-  // THE SETTINGS VIEW (2026-10-19, card t20261019-055724-c662): false here because THIS build's pages are
-  // served by a loomd that answers /settings itself, and true in the relay build, whose ONE document
-  // carries the view the model control opens. The same shape as LOOM_CAPS_DEVICES above.
-  "var LOOM_SETTINGS_VIEW = false;",
   "var LOOM_DEVICE_PREFIX = null;",
   "var LOOM_DOOR = null;",
 ].join("\n");
@@ -285,7 +280,7 @@ function providedChunks(kind: PageKind | null): ScriptChunk[] {
     text: BUILT_WITH,
   }];
   if (kind !== null) {
-    for (const p of scriptsBefore(kind)) {
+    for (const p of scriptsBefore()) {
       out.push({
         key: p.name,
         from: p.source + ", served as its own script ahead of this page's (" + p.url + ")",
@@ -341,25 +336,18 @@ function deviceParts(at: string, body: string, from: string): ScriptChunk[] {
 export async function pages(): Promise<Page[]> {
   const sources = [
     {
-      at: "/a/<id>",
-      kind: "session" as PageKind,
-      html: PAGE,
-      from: "shared/web_page_html.ts own script",
-    },
-    {
-      // `/` IS THE SESSION DOCUMENT (2026-10-22, card t20261022-043219-09eb): the same bytes, the same
-      // script, and no session in it. The entry stays because the ADDRESS stays -- a browser asks for `/`,
-      // and a gate that stopped walking it would stop seeing a fault on the one screen everybody starts at.
+      // **ONE ENTRY FOR ONE DOCUMENT** (cards t20261022-043219-09eb and t20261022-t20261023-024629-d583).
+      // This list had three: `/a/<id>`, `/` and `/settings`, each walking a document of its own. There is
+      // one document now - `/a/<id>`, `/`, `/settings`, `/settings/models` and `/settings/devices` are the
+      // same bytes (`routes.ts` `page()`, and `tests/loomd_routes_test.ts` asserts the identity) - so three
+      // walks of it would be one check reported three times. THE ADDRESS IS NAMED, not assumed:
+      // `tests/loomd_routes_test.ts` is where "every address answers with this document" is a fact.
+      // THE NAME IS `/` AND THE OTHER FOUR ADDRESSES ARE THE SAME DOCUMENT: `/a/<id>`, `/settings`,
+      // `/settings/models`, `/settings/devices`. A gate entry per address would walk one document five times.
       at: "/",
       kind: "session" as PageKind,
       html: PAGE,
-      from: "shared/web_page_html.ts own script, served at / with no session",
-    },
-    {
-      at: "/settings",
-      kind: "settings" as PageKind,
-      html: settingsPage(),
-      from: "loomd/settings_page.ts own script",
+      from: "shared/web_page_html.ts own script",
     },
     {
       at: "/pairing",
