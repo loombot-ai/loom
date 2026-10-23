@@ -36,7 +36,10 @@ export type Audit = {
   scanned: number;
   /** `Deno.makeTempDir*`/`mkdtemp*` called from CODE: the file is not routing the dir through the helper. */
   direct: TempSite[];
-  /** A test file that reaches a `scratchDir` call and does not end with `removeScratchAtEnd()`. */
+  /**
+   * A test file that reaches a `scratchDir` call and does not end with `removeScratchAtEnd()`. `via` is the
+   * module the call is in, and is EMPTY when it is the file's own body.
+   */
   unregistered: { file: string; via: string }[];
 };
 
@@ -194,12 +197,15 @@ export async function auditScratch(root: string): Promise<Audit> {
   }
 
   for (const file of tests) {
-    // Breadth-first over the import graph: the registry is per ISOLATE, so a fixture's dir belongs to
-    // whichever test file called into it — including one two modules away.
+    // ITS OWN BODY FIRST, then breadth-first over the import graph: the registry is per ISOLATE, so a
+    // fixture's dir belongs to whichever test file called into it — including one two modules away.
+    // Leaving the file itself out of the walk was a hole measured on 2026-10-23: a file that calls
+    // `scratchDir` directly and forgets the last line was never asked about, and every such file had been
+    // given the line by the same script that wrote this check, so nothing was red to notice.
+    let via: string | null = users.has(file) ? "" : null;
     const seen = new Set<string>();
     const queue: string[] = [file];
-    let via = "";
-    while (queue.length && !via) {
+    while (via === null && queue.length) {
       const cur = queue.shift()!;
       for (const next of edges.get(cur) ?? []) {
         if (seen.has(next)) continue;
@@ -211,7 +217,7 @@ export async function auditScratch(root: string): Promise<Audit> {
         queue.push(next);
       }
     }
-    if (via && !endsRegistered.has(file)) {
+    if (via !== null && !endsRegistered.has(file)) {
       audit.unregistered.push({ file, via });
     }
   }

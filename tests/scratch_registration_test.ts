@@ -58,14 +58,14 @@ Deno.test("no file makes a temp dir except through fixtures/scratch.ts", async (
 Deno.test("every test file that makes a temp dir ends with removeScratchAtEnd()", async () => {
   const audit = await auditScratch(TESTS);
   assertEquals(
-    audit.unregistered.map((u) => `${u.file} (a temp dir comes from ${u.via})`),
+    audit.unregistered.map((u) => u.via ? `${u.file} (via ${u.via})` : u.file),
     [],
     `\n\n${
-      audit.unregistered.map((u) => `  ${u.file}: add removeScratchAtEnd() as its last line`).join(
-        "\n",
-      )
-    }\n\n` +
-      `${HOW_TO_FIX}\n`,
+      audit.unregistered.map((u) =>
+        `  ${u.file}: add removeScratchAtEnd() as its last line` +
+        (u.via ? ` (the dir comes from ${u.via})` : "")
+      ).join("\n")
+    }\n\n${HOW_TO_FIX}\n`,
   );
 });
 
@@ -92,6 +92,17 @@ Deno.test("the scan CATCHES a new family, so the guard is a guard", async () => 
       "",
     ].join("\n"),
   );
+  // The other half, and the case this check used to walk past: the dir is made in THIS file's own body.
+  await Deno.writeTextFile(
+    join(dir, "own_body_test.ts"),
+    [
+      'import { scratchDir } from "./fixtures/scratch.ts";',
+      'Deno.test("makes its own", async () => {',
+      '  await scratchDir("own-body-");',
+      "});",
+      "",
+    ].join("\n"),
+  );
   await Deno.writeTextFile(
     join(dir, "uses_the_fixture_test.ts"),
     [
@@ -104,15 +115,16 @@ Deno.test("the scan CATCHES a new family, so the guard is a guard", async () => 
   );
 
   const audit = await auditScratch(dir);
-  assertEquals(audit.scanned, 3);
+  assertEquals(audit.scanned, 4);
   assertEquals(audit.direct.map((d) => `${d.file}:${d.line}`), [
     "new_family_test.ts:2",
   ]);
-  // The second file never calls the helper itself: the dir is made two modules away, in ITS isolate.
-  assertEquals(audit.unregistered, [{
-    file: "uses_the_fixture_test.ts",
-    via: "fixtures/makes.ts",
-  }]);
+  // ONE CALLS THE HELPER ITSELF, ONE REACHES IT TWO MODULES AWAY: both are the registry's problem, because
+  // the registry is the isolate's — and the first is the case this check used to walk past.
+  assertEquals(audit.unregistered, [
+    { file: "own_body_test.ts", via: "" },
+    { file: "uses_the_fixture_test.ts", via: "fixtures/makes.ts" },
+  ]);
 });
 
 removeScratchAtEnd();
