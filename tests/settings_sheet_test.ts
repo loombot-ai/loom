@@ -310,12 +310,18 @@ Deno.test("the settings sheet: the markup is the half that cannot be lazy, and b
     "the machine's sheet carries the devices and the daemon pair; the edge's carries neither",
   );
   assert(
-    machine < 4_600,
+    machine < 6_000,
     "the machine's sheet is in EVERY document at " + machine +
-      " bytes (4,413 at the change: model 2,887, " +
+      " bytes (5,625 with the traces consent: model 2,887, the consent section 1,240, " +
       "devices 1,100, the daemon pair 139, and the card's own 287)",
   );
-  assert(edge < 3_300, "the edge's sheet is " + edge + " bytes (measured 3,173 at the change)");
+  // THE CONSENT SECTION IS ON BOTH HOMES (card t20261022-t20261023-042640-be0c): it is a workdir's own
+  // switch and a phone has to be able to reach it, so the edge's document carries it too - 1,240 bytes of
+  // it, which is what moved this number.
+  assert(
+    edge < 4_700,
+    "the edge's sheet is " + edge + " bytes (measured 4,385 with the traces consent)",
+  );
   // AND THE CODE IS THE SMALLER HALF: the block that opens and closes the sheet, with the door's fragment, the
   // Escape and close paths and the sentences about a machine this page has not read. 1,217 B MINIFIED, measured
   // on the day by building the same bundle with the block and without it - so the assertion is a ceiling on
@@ -326,10 +332,9 @@ Deno.test("the settings sheet: the markup is the half that cannot be lazy, and b
     devOnly: true,
   });
   assert(
-    served.length < 48_000,
+    served.length < 51_000,
     "the panel's served bundle is " + served.length +
-      " bytes (44,675 at the change, of which the settings block was 1,217; 46,529 after `41e53a9`, " +
-      "+637 net, which is the reconciler and `applyRow` - `panelReconcile` REPLACED `drawPanel`'s " +
-      "body rather than joining it): a second settings-sized block has arrived",
+      " bytes (46,529 after row-push, of which the settings block was 1,217 and the traces " +
+      "consent's own code 2,350): a third settings-sized block has arrived",
   );
 });

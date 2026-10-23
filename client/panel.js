@@ -3196,6 +3196,9 @@ function settingsOpenNow() {
   // AND THE DEVICES, ONCE, WHEN THE SHEET IS FIRST ASKED FOR: they are in this document now (the machine's
   // build carries that section), so a fetch at load would be a read nobody asked for on every session page
   // and on the picker. `devRefresh` is null on the relay build, where the whole device section is folded out.
+  // AND THE TRACES CONSENT, ON BOTH HOMES: the record is the machine's, so this is the one place a phone
+  // reaches it - down the tunnel, where `platform.send` already goes (card t20261022-t20261023-042640-be0c).
+  if (consentWhenOpen) consentWhenOpen();
   if (devWhenOpen) devWhenOpen();
 }
 // THE ADDRESS IS THE STATE, so closing is a move back to no fragment - and that leaves the browser's own
@@ -3633,6 +3636,148 @@ if (LOOM_CAPS_DEVICES) {
   }
   devLoad();
 }
+
+/* ==================================================================================================
+ * THE TRACES CONSENT: ONE SWITCH, AND THE DOOR THAT DID NOT EXIST (card t20261022-t20261023-042640-be0c).
+ *
+ * THE MARKUP AND EVERY SENTENCE OF THE FIRST PICTURE ARE IN THE SERVED BYTES (`shared/settings_view.ts`
+ * `consentState`): whether uploading is on, since when, the workdir it is about, what turning it off does
+ * NOT do, and the link to the other half of the decision. This block adds the two things markup cannot: the
+ * press, and the machine's answer when a tab has been open across a change made in another one.
+ *
+ * THE SENTENCES ARE DUPLICATED HERE ON PURPOSE, and the twin is named rather than left to be discovered:
+ * `consentPaint` below writes what `consentState` writes, because a page that says one thing before the
+ * press and another thing after it is two answers to one question. An edit to one is an edit to both.
+ *
+ * IT ASKS WHEN THE SHEET OPENS, not at load - the device list's rule, and the reason this panel stays
+ * fetch-free on a conversation page. On the machine the truth is already in the bytes, so the read is the
+ * confirmation a second tab owes the first; on the edge it is the ONLY way the section ever learns anything,
+ * because that document is built once and served to every phone.
+ *
+ * THE BOX IS DISABLED IN THE SERVED BYTES AND ENABLED HERE, for the devices' reason: a control nothing is
+ * listening to must not look pressable. On the edge it stays disabled until an answer arrives, because until
+ * then the page does not know what it would be changing (`data-consent` says which of those it is).
+ */
+var consentWhenOpen = null;
+var consentBox = document.getElementById("consentbox");
+var consentStateEl = document.getElementById("consentstate");
+var consentDir = document.getElementById("consentdir");
+var consentSay = document.getElementById("consentsay");
+var consentAt = document.getElementById("consentat");
+var consentWarn = document.getElementById("consentwarn");
+/** THE RECORD AS AN ANSWER STATES IT, written the way the server wrote it (`consentState`). */
+function consentPaint(v) {
+  if (!v || typeof v !== "object") return;
+  var state = typeof v.state === "string" ? v.state : "off";
+  var at = typeof v.at === "string" ? v.at : "";
+  var on = state === "on";
+  if (consentStateEl) consentStateEl.setAttribute("data-consent", state);
+  if (consentBox) {
+    consentBox.checked = on;
+    consentBox.disabled = state === "unread";
+  }
+  if (consentDir) {
+    var dir = typeof v.workdir === "string" ? v.workdir : "";
+    consentDir.hidden = !dir;
+    consentDir.textContent = dir ? "this workdir: " + dir : "";
+  }
+  if (consentSay) {
+    consentSay.textContent = on
+      ? "uploading is ON for this workdir: each compacted segment is carried to your account."
+      : state === "unreadable"
+      ? "uploading is OFF for this workdir, because the record that would say otherwise cannot be read - " +
+        "and a record this file cannot read exactly sends nothing."
+      : state === "unread"
+      ? "whether uploading is on is a fact about the machine, not about this page: the sheet reads it " +
+        "over the link when it opens."
+      : at
+      ? "uploading is OFF for this workdir."
+      : "uploading is OFF for this workdir, and it has never been on - there is no consent record here, " +
+        "and a workdir with no record sends nothing.";
+  }
+  if (consentAt) {
+    consentAt.hidden = !at;
+    consentAt.textContent = !at
+      ? ""
+      : on
+      ? "turned on at " + at + " - the time the consent was given."
+      : "turned on at " + at +
+        ' - kept after a revoke on purpose: the record answers "was this ever ' +
+        'on, and since when", which deleting it would destroy.';
+  }
+  if (consentWarn) {
+    var why = state === "unreadable" && typeof v.error === "string" ? v.error : "";
+    consentWarn.hidden = !why;
+    consentWarn.textContent = why;
+  }
+}
+/**
+ * THE MACHINE'S WORD ON THIS WORKDIR. A failure says nothing: the value on screen came from the server and
+ * is still the best answer available, so emptying it would say less rather than more.
+ */
+function consentRefresh() {
+  authedFetch("/apis/consent").then(function (res) {
+    // null means the page is on its way to the door: there is nothing left to read.
+    if (res === null) return null;
+    return res.json();
+  }).then(function (v) {
+    if (v) consentPaint(v);
+  }).catch(function () {
+    /* the served state stands */
+  });
+}
+consentWhenOpen = consentRefresh;
+/**
+ * THE PRESS, AND THE ANSWER IS THE RECORD AS IT NOW STANDS - a revoke keeps the time uploads were turned on,
+ * so the page redraws from what the machine says rather than from what was pressed. Nothing here guesses
+ * what the file now holds.
+ */
+function consentSet(on) {
+  if (consentBox) consentBox.disabled = true;
+  authedFetch("/apis/consent", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ upload: on }),
+  }).then(function (res) {
+    if (res === null) return null;
+    return res.json();
+  }).then(function (got) {
+    if (!got) return;
+    // THE REFUSAL IS PAINTED FIRST AND ITS SENTENCE AFTER: a 409 carries the state as well (a record this
+    // machine cannot read), so the state is drawn from the answer and the reason is the last word on screen.
+    consentPaint(got);
+    if (got.ok !== true && consentWarn) {
+      consentWarn.hidden = false;
+      consentWarn.textContent = typeof got.reason === "string" ? got.reason : "loomd refused that";
+    }
+  }).catch(function () {
+    if (consentWarn) {
+      consentWarn.hidden = false;
+      consentWarn.textContent = "loomd did not answer - the switch is as it was";
+    }
+    if (consentBox) {
+      consentBox.checked = on !== true;
+      consentBox.disabled = false;
+    }
+  });
+}
+if (consentBox) {
+  consentBox.onchange = function () {
+    consentSet(consentBox.checked === true);
+  };
+}
+// THE SCRIPT IS HERE, SO THE SWITCH MAY BE PRESSED - except on the edge's built document, where nothing has
+// said yet what the switch is about (`data-consent` is "unread" until the first answer).
+if (consentBox && consentStateEl && consentStateEl.getAttribute("data-consent") !== "unread") {
+  consentBox.disabled = false;
+}
+/** THE FIRST READ, ON THE DEVICE LIST'S RULE: only while the sheet is showing. */
+function consentLoad() {
+  var view = document.getElementById("settingsview");
+  if (!view || view.className.split(" ").indexOf("shut") >= 0) return;
+  consentRefresh();
+}
+consentLoad();
 
 /**
  * THE CHROME EVERY PAGE NEEDS -- and this is what makes PANEL_JS a whole LIST rather than half of one. The

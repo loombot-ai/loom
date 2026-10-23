@@ -19,7 +19,12 @@ import { KATEX_JS, KATEX_PATH } from "../loomd/web_katex_js.ts";
 import { denoBundle } from "../relay/peer/build.ts";
 import { dirname, fromFileUrl, join } from "@std/path";
 import { PAGE } from "../shared/web_page_html.ts";
-import { SETTINGS_VIEW, VIEW_STATE_SLOT, viewState } from "../shared/settings_view.ts";
+import {
+  CONSENT_ACCOUNT_SLOT,
+  SETTINGS_VIEW,
+  VIEW_STATE_SLOT,
+  viewState,
+} from "../shared/settings_view.ts";
 import { ACCOUNT_SLOT, accountBlock } from "../shared/account_line.ts";
 // THE DOCUMENT'S ACCOUNT SLOT AND THE DEPLOYMENT THAT FILLS IT (`relay/peer/account_origin.ts`).
 import { accountOriginLine } from "../relay/peer/account_origin.ts";
@@ -292,7 +297,18 @@ export async function remoteClient(
   // THE OPEN STATE, FILLED SHUT AT BUILD TIME: this document is served by a host that holds no model list,
   // so it cannot be told per request what the machine has (`shared/settings_view.ts` `VIEW_STATE_SLOT`).
   // The client opens it on the `#settings` fragment instead, and reads the state over the tunnel.
-  const view = withoutComments(SETTINGS_VIEW.replace(VIEW_STATE_SLOT, viewState(false)));
+  const view = withoutComments(
+    SETTINGS_VIEW
+      .replace(VIEW_STATE_SLOT, () => viewState(false))
+      // THE TRACES CONSENT'S LINK, FILLED HERE BECAUSE THIS DOCUMENT IS BUILT RATHER THAN RENDERED (card
+      // t20261022-t20261023-042640-be0c): the account service's address on this edge is the document's own
+      // LOOM_ACCOUNT_ORIGIN, so the one link the section carries points at the account this deployment
+      // actually stands beside and nothing here spells a host name out. THE STATE NEEDS NO FILLING: the
+      // section renders itself as "unread" (`shared/settings_view.ts` `CONSENT_DEFAULT`), because a workdir's
+      // record lives on the machine and a build cannot hold it - `client/panel.js` replaces it with the
+      // machine's answer down the tunnel, and the bytes say so in the meantime.
+      .replace(CONSENT_ACCOUNT_SLOT, () => BUILT_ACCOUNT_ORIGIN + "/account/traces"),
+  );
   // THE DOCUMENT'S OWN TWO FILES, AND THE DOCUMENT NAMES THEM (2026-10-19, card t20261019-050119-d344).
   //
   // WHY A FILE AND NOT INLINE, WHICH IS THE OPPOSITE OF WHAT THIS BUILD DID UNTIL TODAY. The document is
