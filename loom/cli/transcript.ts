@@ -132,7 +132,13 @@ function callLine(call: Record<string, unknown>): string {
  * Project a transcript into display items.
  *
  * Consecutive machinery is merged into one `machine` item, so a turn that ran thirty execs is one
- * collapsed row rather than thirty. An assistant message can contribute BOTH: its prose is a turn of
+ * collapsed row rather than thirty.
+ *
+ * AND A COMPACTION'S SUMMARY IS MACHINERY ON PURPOSE (Xiaohu, 2026-10-23: "after a compaction, can a person
+ * see that summary on the page: no need to see it"). It is a `[loom]` message, so it collapses like any
+ * other harness line - two lines, capped - and the archive it points at is a file no route serves. That is
+ * the DECISION rather than an oversight: do not add a branch here to draw it in full, and do not add a route
+ * for `compacted-<n>.jsonl`, without asking again. An assistant message can contribute BOTH: its prose is a turn of
  * the conversation, and its tool calls are machinery — that split is exactly what the old code got
  * wrong by treating a message with tool calls as having nothing to say.
  */
