@@ -162,7 +162,11 @@ const INSTRUMENT = [
   "    m.marks.push(o);",
   "  };",
   "  window.__mark = (name) => { m.once[name] = false; mark(name); };",
-  "  window.__reset = () => { m.marks.length = 0; m.ws.length = 0; m.once = {}; m.zero = performance.now(); };",
+  "  const rowCount = () => document.querySelectorAll('#wslist [data-id], #wslist .wsrow').length;",
+  "  window.__reset = () => {",
+  "    m.marks.length = 0; m.ws.length = 0; m.once = {}; m.zero = performance.now();",
+  "    m.rowsAt = rowCount(); m.emptied = 0;",
+  "  };",
   "  window.__sinceReset = () => +(performance.now() - (m.zero === undefined ? m.start : m.zero)).toFixed(1);",
   "  mark('injected');",
   "  try {",
@@ -178,6 +182,7 @@ const INSTRUMENT = [
   "    const note = () => {",
   "      const rows = list.querySelectorAll('[data-id], .wsrow').length;",
   "      if (rows > 0) mark('sidebar:rows', { rows });",
+  "      if (rows === 0 && (m.rowsAt || 0) > 0) m.emptied = (m.emptied || 0) + 1;",
   "    };",
   "    note();",
   "    new MutationObserver(note).observe(list, { childList: true, subtree: true });",
@@ -311,6 +316,8 @@ const READ = [
   "    resources: res,",
   "    counts: {",
   "      rows: list ? list.querySelectorAll('[data-id], .wsrow').length : 0,",
+  "      rowsAtReset: m.rowsAt === undefined ? null : m.rowsAt,",
+  "      emptied: m.emptied || 0,",
   "      drawer: document.body.dataset.drawer || '(unset)',",
   "      log: (document.getElementById('log') || {}).children ? document.getElementById('log').children.length : 0,",
   "      welcome: !!(document.getElementById('welcome') && !document.getElementById('welcome').hidden),",
@@ -321,7 +328,7 @@ const READ = [
 
 interface Reading {
   label: string;
-  how: "document" | "press";
+  how: "document" | "press" | "row";
   wallMs: number;
   page: Record<string, unknown>;
 }
@@ -344,7 +351,11 @@ function split(r: Reading): Record<string, number | null> {
   return {
     total: r.how === "press"
       ? (at("sheet") === null ? null : Math.round(at("sheet") as number))
+      : r.how === "row"
+      ? (at("logFirst") === null ? null : Math.round(at("logFirst") as number))
       : (at("rows") === null ? null : Math.round(at("rows") as number)),
+    rowsAtPress: numberOr((r.page.counts as { rowsAtReset?: number })?.rowsAtReset),
+    emptied: numberOr((r.page.counts as { emptied?: number })?.emptied),
     documentStart: numberOr(nav.requestStart) === null ? null : Math.round(nav.requestStart),
     firstByte: numberOr(nav.responseStart) === null ? null : Math.round(nav.responseStart),
     documentBytes: numberOr(nav.responseEnd) === null ? null : Math.round(nav.responseEnd),
@@ -378,6 +389,8 @@ const SPLIT_KEYS = [
   "sidebarRows",
   "sheetOpen",
   "logFirst",
+  "rowsAtPress",
+  "emptied",
   "fcp",
   "load",
   "docTransfer",
@@ -391,6 +404,19 @@ function median(xs: number[]): number | null {
   if (!s.length) return null;
   return Math.round(s[Math.floor(s.length / 2)]);
 }
+
+/**
+ * A ROW'S OWN ANCHOR, PRESSED. The row is found by `data-id` (this tree's rows) and otherwise by position, so
+ * the same press works on a build that predates `data-id`.
+ */
+const ROW_PRESS = (id: string) =>
+  "(() => { const want = " + JSON.stringify(id) + ";" +
+  " const rows = Array.from(document.querySelectorAll('#wslist [data-id], #wslist .wsrow'));" +
+  " let row = rows.find((n) => n.getAttribute('data-id') === want);" +
+  " if (!row) row = rows.find((n) => (n.querySelector('a') || {}).href && n.querySelector('a').href.indexOf(want) >= 0);" +
+  " if (!row) return 'no row for ' + want;" +
+  " const a = row.querySelector('a'); if (!a) return 'no anchor';" +
+  " a.click(); return 'pressed ' + (row.getAttribute('data-id') || '?'); })()";
 
 /** THE SIDEBAR'S ROWS ON SCREEN. What "the sidebar has appeared" means, for both kinds of switch. */
 const ROWS_SETTLED =
@@ -432,7 +458,7 @@ const MACHINE_ROWS =
  */
 async function switchTo(
   chrome: Chrome,
-  how: "document" | "press",
+  how: "document" | "press" | "row",
   target: string,
   label: string,
   settle: (c: Chrome) => Promise<unknown>,
@@ -741,6 +767,28 @@ try {
     await new Promise((r) => setTimeout(r, 800));
   }
 
+  // B2. THE SWITCH THE CARD IS ABOUT: a press on another row, in the document already on screen. The clock
+  // starts at the press; what is timed is the OTHER SESSION'S TRANSCRIPT (the one thing this document does not
+  // hold), and the sidebar is asked separately whether it ever stopped being there.
+  const inRow: Reading[] = [];
+  for (let round = 0; round < ROUNDS; round++) {
+    const target = created[(round + 1) % created.length];
+    inRow.push(
+      await switchTo(
+        chrome,
+        "row",
+        ROW_PRESS(target),
+        "press a row for another session",
+        (c) =>
+          until(c, "!!window.__m && window.__m.marks.some((k) => k.name === 'log:first')", {
+            what: "the other session's transcript",
+            timeoutMs: 45_000,
+          }),
+      ),
+    );
+    await new Promise((r) => setTimeout(r, 1200));
+  }
+
   // C. THE SAME NAVIGATION ON THE MACHINE'S OWN HOME, whose document CARRIES the rows (PANEL_BOOT): the
   // contrast that says how much of the seconds is the relay rather than the page.
   await switchTo(
@@ -776,8 +824,18 @@ try {
   readings.navigationPickerToSession = { samples: summarize(navA), median: medians(navA) };
   readings.navigationSessionToSession = { samples: summarize(navB), median: medians(navB) };
   readings.inPageSheet = { samples: summarize(inPage), median: medians(inPage) };
+  readings.inPageRow = { samples: summarize(inRow), median: medians(inRow) };
   readings.machineNavigation = { samples: summarize(local), median: medians(local) };
   report.marks = { navA: navA.map((r) => r.page.marks), navB: navB.map((r) => r.page.marks) };
+  report.inRow = inRow.map((r) => ({
+    label: r.label,
+    href: r.page.href,
+    path: r.page.path,
+    timeOrigin: r.page.timeOrigin,
+    counts: r.page.counts,
+    marks: r.page.marks,
+    ws: r.page.ws,
+  }));
   report.inPage = inPage.map((r) => ({
     label: r.label,
     href: r.page.href,
@@ -805,6 +863,7 @@ try {
       fmt(med("navigationSessionToSession")),
   );
   say("IN-PAGE #settings press       (n=" + inPage.length + "): " + fmt(med("inPageSheet")));
+  say("IN-PAGE row press, another session (n=" + inRow.length + "): " + fmt(med("inPageRow")));
   say("MACHINE /a/<id> -> /a/<id>    (n=" + local.length + "): " + fmt(med("machineNavigation")));
 
   // A PICTURE OF THE PHONE, with the drawer open: what he is looking at when he says the sidebar is late.
