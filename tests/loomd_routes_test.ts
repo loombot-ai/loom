@@ -134,6 +134,18 @@ async function post(base: string, path: string, body?: unknown): Promise<
   return { status: res.status, json };
 }
 
+/**
+ * THE ROWS A SERVED DOCUMENT WAS BUILT WITH: `PANEL_BOOT`, the panel's own first paint (`loomd/page_boot.ts`).
+ * Read out of the bytes rather than from `registry.list()`, because the question a test about the picker asks is
+ * what the BROWSER got, and the boot line is the only place the served rows exist.
+ */
+function bootRows(html: string): number {
+  const at = html.indexOf("var PANEL_BOOT = ");
+  assert(at >= 0, "the document carries the panel's first paint");
+  const end = html.indexOf(";\n", at);
+  assert(end > at, "and the line is terminated");
+  return (JSON.parse(html.slice(at + "var PANEL_BOOT = ".length, end)) as unknown[]).length;
+}
 async function get(base: string, path: string): Promise<{ status: number; json: unknown }> {
   const res = await fetch("http://" + base + path, { headers: HEAD });
   const text = await res.text();
@@ -255,9 +267,13 @@ Deno.test("routes: `/` IS the session document, so the picker can attach a pictu
     assertStringIncludes(root, 'id="chips"', "the picker's composer can hold an attachment");
     assertStringIncludes(root, 'id="composermsg"', "and it has one line for a refusal");
     // AND THE OLD PAGE'S OWN ELEMENTS WENT WITH IT: they are `loomd/home_page.ts`'s, and nothing serves it.
-    for (const gone of ['id="startmsg"', 'id="grant"', 'class="welcome"', 'id="home"']) {
+    // `class="welcome"` IS THE ONE THAT CAME BACK (2026-10-22, card t20261022-t20261023-012413-c951): the
+    // greeting belongs to the picker, and that card measured it missing; `#grant`, `#startmsg` and `#home` are
+    // still gone on purpose, so they stay in this list and the greeting is asserted PRESENT, by name.
+    for (const gone of ['id="startmsg"', 'id="grant"', 'id="home"']) {
       assertEquals(root.includes(gone), false, "the picker no longer carries " + gone);
     }
+    assertStringIncludes(root, 'class="welcome"', "the greeting is back, and it is the picker's");
   });
 });
 
@@ -590,6 +606,60 @@ Deno.test("routes: `/` is the page a session STARTS from — one composer, one l
       openers.includes("/"),
       "the session page links back to the one place a session starts: " + JSON.stringify(openers),
     );
+  });
+});
+Deno.test("routes: the welcome is on the picker ALWAYS — no session at all, and several", async () => {
+  // **THE ASSERTION THAT STOPS A TIDY-UP** (card t20261022-t20261023-012413-c951). Xiaohu, 2026-10-22: "The
+  // home page and the new-session page should be the same, shouldn't they? Clicking new session should go to
+  // the home page, and it should show the welcome message whether or not there are other sessions."
+  //
+  // SO THE WELCOME IS NOT AN EMPTY STATE, and the way it turns into one is a well-meant edit -- `if (rows.length
+  // === 0)` around it, because "with sessions you want the list" reads as reasonable. It is read at BOTH
+  // counts, in the bytes a browser is served, so that edit fails HERE rather than on somebody's phone.
+  //
+  // WHAT IS ASSERTED IS THE GREETING'S THREE PIECES, taken from `loomd/home_page.ts` at 4ddf8db^1: the mark,
+  // the h1 and the lede. Not `#grant` and not `#startmsg`; those went on purpose and the test above keeps them
+  // gone. The document is ONE document (`/` and `/client/` and `/s/<id>` are the same bytes), so the greeting
+  // is in the markup either way -- WHAT MAKES IT THE PICKER'S IS THE PATH, and `client/conversation.js` is the
+  // one line that reads it (`welcome.hidden = HERE !== "new"`), asserted by tests/web_conversation_test.ts.
+  const greeting = (html: string, how: string): void => {
+    const at = html.indexOf('<div id="welcome"');
+    assert(at >= 0, how + ": the document carries the greeting");
+    const block = html.slice(at, html.indexOf("</section>", at));
+    assert(block.length > 0, how + ": and the block is whole");
+    assertStringIncludes(block, "welcome to loom", how + ": the words it says");
+    assertStringIncludes(block, '<span class="mark">', how + ": with the mark in the heading");
+    assertStringIncludes(block, "<svg", how + ": which is a painted mark and not a second word");
+    assertStringIncludes(
+      block,
+      "An intuitive, productive coding agent.",
+      how + ": and the lede under it",
+    );
+    // AND NOTHING DECIDES WHETHER IT SHOWS BUT THE PATH: it ships with `hidden`, the page script is the only
+    // writer, and no rows are in that expression.
+    assertStringIncludes(
+      html,
+      '<div id="welcome" hidden>',
+      how + ": shipped hidden, shown by the path",
+    );
+  };
+  await withServer(async (c) => {
+    await c.mkws("work/api");
+    // (1) A MACHINE NOBODY HAS USED YET, which is the first screen anyone ever sees.
+    const none = await page(c.base, "/");
+    assertEquals(none.status, 200, "the picker is served");
+    assertEquals(bootRows(none.body), 0, "and this machine has no session in it");
+    greeting(none.body, "with no session at all");
+
+    // (2) THE SAME PAGE WITH A LIST IN THE SIDEBAR. The greeting does not care, which is the whole claim.
+    for (const text of ["first", "second", "third"]) {
+      const made = await post(c.base, "/apis/sessions", { text });
+      assertEquals(made.status, 200, "a session starts: " + JSON.stringify(made.json));
+    }
+    const busy = await page(c.base, "/");
+    const rows = bootRows(busy.body);
+    assert(rows >= 3, "the sidebar has several sessions in it, not " + rows);
+    greeting(busy.body, "with " + rows + " sessions");
   });
 });
 

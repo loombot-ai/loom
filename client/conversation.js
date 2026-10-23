@@ -621,6 +621,19 @@ if (appClose) {
 var appOpen = document.getElementById("appopen");
 keepFocus(appOpen);
 if (appOpen) appOpen.onclick = closeAppMenu;
+// **THE WELCOME IS THE PICKER'S, AND IT IS ALWAYS THERE** (Xiaohu, 2026-10-22: "Clicking new session should
+// go to the home page, and it should show the welcome message whether or not there are other sessions").
+// The markup is in the document (`shared/web_page_html.ts` #welcome, shipped with `hidden`), because the edge
+// serves ONE file at `/`, `/client/` and `/s/<id>` and so cannot decide a greeting per request: what says a
+// document is a picker is the PATH, and HERE is that path read once (PANEL_JS).
+//
+// ONE ASSIGNMENT, AND NOTHING ABOUT THE SESSION LIST IN IT. Reading the rows here -- "show it when there are
+// none" -- is the one thing that would turn the greeting into an empty state, which is exactly what it is not:
+// it is the page, and the list is the sidebar. `tests/loomd_routes_test.ts` asserts it at zero rows and at
+// twenty for that reason, and `tests/web_conversation_test.ts` asserts this line both ways.
+var welcomeEl = document.getElementById("welcome");
+if (welcomeEl) welcomeEl.hidden = HERE !== "new";
+
 // The rows the server put in this page, on screen before the first fetch is even sent.
 panelFirstPaint(HERE);
 // THE SNAPSHOT AT LOAD, and it is the page's own: the server inlined the rows it had, and these two reads

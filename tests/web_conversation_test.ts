@@ -964,3 +964,46 @@ Deno.test("serve: a send the machine takes is answered with `sent`, and a refuse
     sock.close();
   });
 });
+
+Deno.test("web: the welcome is the picker's, and the session list never decides it", async () => {
+  // **`HERE === "new"` IS THE ONLY CONDITION** (card t20261022-t20261023-012413-c951). The markup is in the
+  // document (`shared/web_page_html.ts` #welcome, shipped `hidden`), because the edge serves ONE file at `/`,
+  // `/client/` and `/s/<id>` and so cannot decide a greeting per request -- the PATH is what says this document
+  // is a picker. This is the reading of the line that decides it, at both counts and on both kinds of page.
+  //
+  // MUTANT, confirmed to fail here (2026-10-22): `welcomeEl.hidden = false` unconditionally -- the assignment
+  // that stops asking what page this is -- and the THIRD arm goes red. THE OTHER MUTANT IS PROVED ONE LEVEL
+  // UP, on purpose: "show it only when there are no sessions" reads the session rows, and this line cannot see
+  // them (they arrive from a fetch a tick later), so `tests/loomd_routes_test.ts` "the welcome is on the picker
+  // ALWAYS" is where that edit is caught -- it fails at "with 3 sessions" when `servedPage` drops the block for
+  // a machine that has rows, and passes with none.
+  const rows = [
+    { id: "a", title: "alpha", where: "work/alpha", status: "idle", running: true },
+    { id: "b", title: "beta", where: "work/beta", status: "waiting", running: true },
+    { id: "c", title: "gamma", where: "work/gamma", status: "closed" },
+  ];
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  const none = runPage({ here: "new" });
+  assertEquals(
+    none.nodes.welcome.hidden,
+    false,
+    "the picker shows the greeting with no session at all",
+  );
+  const several = runPage({ here: "new", workspaces: rows });
+  await settle();
+  // THE PREMISE, so the arm below is a reading and not a gap: the sidebar really does hold the three sessions.
+  // "Several" has to mean several, or the second arm says nothing the first one did not already say.
+  const listed = several.nodes.wslist.children.length;
+  assert(listed >= 3, "the sidebar lists the three sessions, not " + listed);
+  assertEquals(
+    several.nodes.welcome.hidden,
+    false,
+    "and the same page with several sessions in the sidebar: the list is not part of the question",
+  );
+  const conversation = runPage({ here: "20260101T000000", workspaces: rows });
+  assertEquals(
+    conversation.nodes.welcome.hidden,
+    true,
+    "and a conversation does not carry a greeting over its transcript",
+  );
+});

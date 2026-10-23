@@ -8,7 +8,7 @@
 // `loomd/page_assets.ts` turns into a `<script src>`. web.ts re-exports what this file defines.
 import { SHELL_CSS } from "../shared/web_shell_css.ts";
 import { ACCOUNT_SLOT, accountBlock } from "../shared/account_line.ts";
-import { menuMark } from "../shared/brand_icon.ts";
+import { menuMark, navMark } from "../shared/brand_icon.ts";
 import { documentShell } from "../shared/document_shell.ts";
 // KATEX IS NOT IN THIS DOCUMENT, and that is the change of 2026-10-14. It used to be interpolated into the
 // script below, as a FILE read by `web_katex_js.ts`: the library and the page's own code rode in ONE URL
@@ -142,6 +142,29 @@ export const PAGE = documentShell({
   aria-controls="appmenu" title="Apps" aria-label="Apps"><span id="appmenulabel">Apps</span><span
   id="appmenucaret" aria-hidden="true">▾</span></button>
 </div>
+<!-- **THE WELCOME, AND IT IS THE PICKER'S — ALWAYS, NOT AN EMPTY STATE** (Xiaohu, 2026-10-22: "Clicking
+     new session should go to the home page, and it should show the welcome message whether or not there are
+     other sessions"). / on a machine and the edge's /client/ are ONE document with no session in it, so the
+     greeting belongs where that document draws its new-session state and not in a second page — which is
+     where these three pieces came from (loomd/home_page.ts, deleted at 4ddf8db).
+
+     THE MARK, THE H1 AND THE LEDE, and nothing else. #grant and #startmsg are gone on purpose (the workdir
+     sentence moved to GET /apis/instance), and the greyed new-session row is gone because the list is live
+     now. navMark() and not the top row's control mark: this one is painted for a DOCUMENT, in currentColor,
+     so it takes the h1's colour and is visible in both themes.
+
+     HIDDEN IN THE MARKUP, AND THE PAGE SCRIPT IS WHAT SHOWS IT (client/conversation.js: one line,
+     welcome.hidden = HERE !== "new"). It cannot be decided here, because the edge serves ONE file at /,
+     /client/ and /s/<id> (tools/client_build.ts) and so cannot tell a picker request from a session's: the
+     difference is the PATH, which is what says the document is a picker. AND IT IS NOT AN EMPTY STATE —
+     nothing about the session list reaches this element, so it is here with zero rows and with twenty, and
+     tests/loomd_routes_test.ts asserts it at both counts so a later tidy-up cannot make it conditional.
+     #welcome carries no author display rule, so the user agent's own [hidden] { display:none } is the whole
+     of what hides it (tests/hidden_attribute_pages_test.ts says why that is worth a note). -->
+<div id="welcome" hidden><div class="inner"><section class="welcome">
+<h1><span class="mark">${navMark()}</span>welcome to loom</h1>
+<p>An intuitive, productive coding agent. Tools, memory, long-running jobs and browser use all work the way you would expect.</p>
+</section></div></div>
 <div id="log"></div>
 <div id="bar">
   <!-- THE STATUS ROW: the context reading, then the agent count. The count is a FOCUSABLE element carrying
