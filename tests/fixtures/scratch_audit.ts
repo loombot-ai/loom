@@ -17,6 +17,14 @@
  * a small scanner that blanks comments and string bodies and leaves everything else. It is not a parser
  * and it does not need to be — the thing it protects is a handful of function names, and its mistakes are
  * the conservative kind (a match it cannot place is reported, not silently accepted).
+ *
+ * WHAT IT DOES NOT COVER, named rather than found later: anything outside `tests/`. Measured 2026-10-23,
+ * one suite run still leaves one `loom-rollout-*` directory because `gym/trajectory/tasks/harness_test.ts`
+ * imports `tests/rollout_fixtures.ts` — the dir registers in the GYM file's isolate, which has no
+ * `removeScratchAtEnd()`, and the fix is those two lines in a tree this card was not allowed to edit.
+ * `tools/` and `test/browser-test/` call `makeTempDir` in 23 more places for their own reasons (a rig, a
+ * bundle, a smoke run); a check that demanded all of them would be red the day it was written, which is
+ * how a guard teaches its readers to skip it.
  */
 import { dirname, join, normalize } from "@std/path";
 
