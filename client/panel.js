@@ -1387,22 +1387,129 @@ function panelPlace(next, row) {
   next.splice(at, 0, row);
 }
 /**
+ * THE ROW NODES ON SCREEN, and the two nodes that are not rows, read off the DOM rather than remembered: a
+ * full read and a frame must leave the same panel behind them, and a second record of what is on screen is
+ * how the two come to disagree.
+ */
+function panelScreens(list) {
+  var rows = {};
+  var gap = null;
+  var none = null;
+  var kids = list.children || [];
+  for (var i = 0; i < kids.length; i++) {
+    var id = kids[i].getAttribute ? kids[i].getAttribute("data-id") : null;
+    if (id) rows[id] = kids[i];
+    else if (kids[i].className === "wsgap") gap = kids[i];
+    else if (kids[i].className === "none") none = kids[i];
+  }
+  return { rows: rows, gap: gap, none: none };
+}
+/** THE LINE between the running agents and the closed ones (Xiaohu, 2026-09-25). */
+function panelGapNode() {
+  var gap = document.createElement("div");
+  gap.className = "wsgap";
+  gap.setAttribute("role", "separator");
+  return gap;
+}
+/** What a list with nothing in it says. */
+function panelNoneNode() {
+  var none = document.createElement("div");
+  none.className = "none";
+  none.textContent = "no sessions yet — start one";
+  return none;
+}
+/**
+ * THE LIST, RECONCILED — the ONE renderer, and the reason the snapshot and the frame cannot drift
+ * (2026-10-22, card t20261022-t20261023-031657-add6).
+ *
+ * `changed` says which rows must be REBUILT: a map of ids for a frame's rows, and `null` when every row is to
+ * be (the first paint, and a full read). EVERYTHING ELSE ON SCREEN IS REUSED, and that is the whole point of
+ * this function: before it, one status change in a twenty-session list emptied `#wslist` and built twenty
+ * rows again — ~200 nodes for a dot and a word — which is the DOM half of the cost the frame's rows just
+ * removed from the wire. Now it builds the row that moved and leaves the other nineteen alone.
+ *
+ * THE ORDER IS CHECKED RATHER THAN ASSUMED. The server sorts the rows and does not send the stamp it sorts
+ * by, so `panelPlace` puts a row from a frame where its group says it goes and this pass moves only the nodes
+ * that are actually out of place — in the common case, a status flip that keeps its row where it was, NOTHING
+ * moves and no node is created except that one row's.
+ *
+ * THE DIVIDER AND THE EMPTY LINE ARE PLAIN NODES IN THE SAME SEQUENCE rather than special cases bolted on:
+ * the divider goes exactly where `running` turns false, which is what leaves it out when either group is
+ * empty, and a line under nothing is noise.
+ */
+function panelReconcile(list, rows, currentId, changed) {
+  var hadFocus = panelFocusKey();
+  var screens = panelScreens(list);
+  // ① THE NODES THIS PANEL SHOULD BE SHOWING, built only where it has to be.
+  var nodes = [];
+  for (var n = 0; n < rows.length; n++) {
+    var row = rows[n];
+    var reused = changed !== null && !changed[row.id] ? screens.rows[row.id] : null;
+    var node = reused;
+    if (!node) {
+      node = panelRow(row, row.id === currentId);
+      // WHAT A PATCH FINDS ITS ROW BY, and what `panelScreens` reads back. One attribute, set where the row
+      // is built, so the two renderers cannot disagree about how a node is named.
+      node.setAttribute("data-id", row.id);
+    }
+    nodes.push(node);
+  }
+  // ② THE SEQUENCE the list should be, in order.
+  var sequence = [];
+  if (!rows.length) sequence.push(screens.none || panelNoneNode());
+  for (var q = 0; q < nodes.length; q++) {
+    if (q > 0 && rows[q - 1].running && !rows[q].running) {
+      sequence.push(screens.gap || panelGapNode());
+      // ONE DIVIDER, however many places it could be said: taking it out of the pool is what keeps a second
+      // one from being built if the rows say the same thing twice.
+      screens.gap = null;
+    }
+    sequence.push(nodes[q]);
+  }
+  // ③ WHAT IS NOT IN THAT SEQUENCE LEAVES FIRST, because a removal shifts every index after it.
+  var kids = list.children || [];
+  for (var d = kids.length - 1; d >= 0; d--) {
+    if (sequence.indexOf(kids[d]) < 0) list.removeChild(kids[d]);
+  }
+  // ④ AND THEN ONLY WHAT IS OUT OF PLACE MOVES.
+  kids = list.children || [];
+  for (var s = 0; s < sequence.length; s++) {
+    if (kids[s] === sequence[s]) continue;
+    list.insertBefore(sequence[s], kids[s] || null);
+    kids = list.children || [];
+  }
+  if (hadFocus) panelRefocus(list, hadFocus);
+}
+/**
+ * THE PANEL ITSELF, from whichever path got here: the rows to show, which of them to rebuild, and the two
+ * small readouts beside the list — the attention badge, and the line naming the session you are on.
+ */
+function panelShow(rows, currentId, changed) {
+  panelRowsSeen = rows;
+  panelCurrentSeen = currentId;
+  drawPanelMark(rows);
+  drawPanelWhere(rows, currentId);
+  var list = document.getElementById("wslist");
+  if (list) panelReconcile(list, rows, currentId, changed);
+}
+/**
  * WHAT A `sessions` FRAME DOES NOW: the rows that moved, and the ids that are GONE (2026-10-22, card
  * t20261022-t20261023-031657-add6).
  *
- * IT USED TO BE A NAME AND A FULL READ. That read is where the cost lived — O(N) bytes and O(N) DOM for one
- * status flip — so the frame carries the rows instead and this applies them through `applyRow`, the same
- * function `drawPanel` applies a snapshot's rows through.
+ * IT USED TO BE A NAME AND A FULL READ, which is where the cost lived: O(N) bytes and O(N) DOM for one status
+ * flip. Now the frame carries its rows, this applies them through `applyRow`, and `panelShow` rebuilds ONLY
+ * the rows in `changed`.
  *
  * A REMOVAL IS THE HALF A NAME COULD NOT DO: with a pointer, a deleted session disappeared because the next
  * full read did not contain it. A patch has nothing to compare, so the frame says `gone` and the row is
- * dropped here — no read, no wait for the next tick.
+ * dropped here — no read, and no wait for the next tick.
  *
- * A FRAME THAT CHANGES NOTHING DRAWS NOTHING: `applyRow` refusing every row (all older) and no id gone is
- * the ordinary case for a duplicate, and a redraw there would be the cost this change exists to remove.
+ * A FRAME THAT CHANGES NOTHING DRAWS NOTHING: `applyRow` refusing every row (all older) and no id gone is the
+ * ordinary case for a duplicate, and a redraw there would be the cost this exists to remove.
  */
 export function panelApplyFrame(rows, gone) {
   var next = panelRowsSeen.slice();
+  var changed = {};
   var touched = false;
   var list = rows || [];
   for (var i = 0; i < list.length; i++) {
@@ -1415,6 +1522,7 @@ export function panelApplyFrame(rows, gone) {
     }
     if (at < 0) {
       panelPlace(next, list[i]);
+      changed[list[i].id] = true;
       touched = true;
       continue;
     }
@@ -1424,6 +1532,7 @@ export function panelApplyFrame(rows, gone) {
     // makes the order more than decoration.
     var moved = Boolean(kept.running) !== Boolean(next[at].running);
     next[at] = kept;
+    changed[kept.id] = true;
     if (moved) {
       next.splice(at, 1);
       panelPlace(next, kept);
@@ -1440,12 +1549,11 @@ export function panelApplyFrame(rows, gone) {
     }
   }
   if (!touched) return;
-  drawPanel(next, panelCurrentSeen);
+  panelShow(next, panelCurrentSeen, changed);
 }
 /**
- * THE LIST, DRAWN WHOLE — the first paint, the full read, and a row's own menu opening over the list. A
- * frame does NOT come through here with its rows: it has some of the list, and `panelApplyFrame` patches
- * those in place.
+ * THE LIST, DRAWN WHOLE — the first paint, the full read, and a row's own menu opening over the list. A frame
+ * does NOT come through here with its rows: it has some of the list, and `panelApplyFrame` patches those.
  *
  * EVERY ROW IT DRAWS IS STILL APPLIED THROUGH `applyRow`, even though a snapshot is the whole truth: a read
  * that was in flight when a frame landed is a snapshot of an older list, and drawing it over the newer row
@@ -1454,35 +1562,7 @@ export function panelApplyFrame(rows, gone) {
 export function drawPanel(rows, currentId) {
   var drawn = [];
   for (var k = 0; k < rows.length; k++) drawn.push(applyRow(panelRowsSeen, rows[k]));
-  panelRowsSeen = drawn;
-  panelCurrentSeen = currentId;
-  drawPanelMark(drawn);
-  drawPanelWhere(drawn, currentId);
-  var list = document.getElementById("wslist");
-  if (!list) return;
-  var hadFocus = panelFocusKey();
-  list.textContent = "";
-  if (!drawn.length) {
-    var none = document.createElement("div");
-    none.className = "none";
-    none.textContent = "no sessions yet — start one";
-    list.appendChild(none);
-    return;
-  }
-  for (var i = 0; i < drawn.length; i++) {
-    // THE LINE between the running agents and the closed ones (Xiaohu, 2026-09-25). The server sends the
-    // rows running-first (Registry.list), so the line goes exactly where running turns false -- and only
-    // there, which is what leaves it out when either group is empty: a line under nothing is noise. No
-    // label: the dots already say which side is alive (filled above, hollow or red below).
-    if (i > 0 && drawn[i - 1].running && !drawn[i].running) {
-      var gap = document.createElement("div");
-      gap.className = "wsgap";
-      gap.setAttribute("role", "separator");
-      list.appendChild(gap);
-    }
-    list.appendChild(panelRow(drawn[i], drawn[i].id === currentId));
-  }
-  if (hadFocus) panelRefocus(list, hadFocus);
+  panelShow(drawn, currentId, null);
 }
 /**
  * A 401 IS NOT A LOGOUT, AND A PAGE THAT RE-READS ITS LIST MUST NOT RELOAD ITSELF (2026-10-06, when

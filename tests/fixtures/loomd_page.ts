@@ -115,6 +115,16 @@ export class El {
     this.children.splice(this.children.indexOf(c), 1);
     return c;
   }
+  /**
+   * REORDERING, because the order IS the subject of a patch: `client/panel.js` `panelReconcile` moves a node
+   * with `insertBefore` and a fake without it would fail for not being a DOM rather than for being wrong.
+   * `insertBefore(node, null)` appends, which is what a browser does with a null reference node.
+   */
+  insertBefore(c: El, ref: El | null): El {
+    const at = ref === null ? -1 : this.children.indexOf(ref);
+    this.children.splice(at < 0 ? this.children.length : at, 0, c);
+    return c;
+  }
   /** Real elements have one, and the page's autoGrow writes to it. A fake missing a property the DOM
    * always has is a fake that fails for the wrong reason. */
   style: Record<string, string> = {};

@@ -605,6 +605,13 @@ interface El {
   parentNode: El | null;
   dataset: Record<string, string>;
   appendChild: (c: El) => void;
+  /**
+   * THE TWO THAT REORDER AND REMOVE, which the panel's patch needs and a browser always had: a redraw that
+   * only ever appended could not show a row leaving, and one that only ever emptied and rebuilt is the cost
+   * this patch exists to remove (client/panel.js panelReconcile).
+   */
+  insertBefore: (c: El, ref: El | null) => El;
+  removeChild: (c: El) => El;
   setAttribute: (k: string, v: string) => void;
   getAttribute: (k: string) => string | null;
   onmousedown?: (e: { preventDefault: () => void }) => void;
@@ -653,6 +660,15 @@ function fakeDom() {
       appendChild(c: El) {
         el.children.push(c);
         c.parentNode = el;
+      },
+      insertBefore(c: El, ref: El | null) {
+        const at = ref === null ? -1 : el.children.indexOf(ref);
+        el.children.splice(at < 0 ? el.children.length : at, 0, c);
+        return c;
+      },
+      removeChild(c: El) {
+        el.children.splice(el.children.indexOf(c), 1);
+        return c;
       },
       setAttribute(k: string, v: string) {
         attrs.set(k, v);

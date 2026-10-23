@@ -63,6 +63,13 @@ function fakeDom() {
     focus?: () => void;
     select?: () => void;
     appendChild: (c: El) => void;
+    /**
+     * THE TWO THAT REORDER AND REMOVE, which the panel's patch needs and a browser always had: a redraw that
+     * only ever appended could not show a row leaving, and one that only ever emptied and rebuilt is the cost
+     * this patch exists to remove (client/panel.js panelReconcile).
+     */
+    insertBefore: (c: El, ref: El | null) => El;
+    removeChild: (c: El) => El;
     text: () => string;
     /** Attributes, because the collapse is one attribute on the panel and aria-expanded is another. */
     setAttribute: (k: string, v: string) => void;
@@ -123,6 +130,15 @@ function fakeDom() {
       appendChild(c: El) {
         el.children.push(c);
         c.parentNode = el;
+      },
+      insertBefore(c: El, ref: El | null) {
+        const at = ref === null ? -1 : el.children.indexOf(ref);
+        el.children.splice(at < 0 ? el.children.length : at, 0, c);
+        return c;
+      },
+      removeChild(c: El) {
+        el.children.splice(el.children.indexOf(c), 1);
+        return c;
       },
       // Text as a person would read it: the node's own, plus everything under it.
       text: () => own + el.children.map((c) => c.text()).join(" "),
@@ -3103,4 +3119,82 @@ Deno.test("panel: a re-read asked for while one is in flight is ONE more read, a
   // AND THE GUARD CLEARS: a read asked for after everything has landed is a read of its own.
   await refreshPanel(null);
   assertEquals(asked.length, 3, "the guard is a guard, not a latch");
+});
+
+Deno.test("panel: a frame's one row rebuilds ONE row, and a full read rebuilds them all", () => {
+  // THE DOM HALF OF THE COST (2026-10-22, card t20261022-t20261023-031657-add6). Carrying the row in the frame
+  // saves the read; if applying it also rebuilt twenty rows, the bytes would be spent again in DOM work. So the
+  // property asserted here is node IDENTITY: the rows a frame did not mention are the same nodes afterwards,
+  // and a full read replaces all of them. Measured in a browser at 390x844 with 20 rows, `test/browser-test/
+  // panel_patch_cost.ts` reports 220 nodes constructed for a rebuild against 11 for a patch.
+  const { document, byId, make } = fakeDom();
+  byId.set("wslist", make("div"));
+  const run = new Function(
+    "document",
+    "innerWidth",
+    PANEL_JS + "; return { drawPanel, panelApplyFrame };",
+  );
+  const { drawPanel, panelApplyFrame } = run(document, 390) as {
+    drawPanel: (rows: unknown[], current: string | null) => void;
+    panelApplyFrame: (rows: unknown[], gone: string[]) => void;
+  };
+  // TWENTY ROWS, half running and half closed, so there is a divider in the list as well.
+  const rows = Array.from({ length: 20 }, (_, i) => ({
+    ...ROWS[0],
+    id: "s" + i,
+    title: "session " + i,
+    open: i < 10,
+    running: i < 10,
+    status: i < 10 ? "idle" : "closed",
+    rev: 100 + i,
+  }));
+  drawPanel(rows, null);
+  const list = byId.get("wslist")!;
+  const before = list.children.slice();
+  assertEquals(before.length, 21, "twenty rows and the divider between the two groups");
+
+  // ONE ROW MOVES ITS STATUS — the common case: still running, so it keeps its place.
+  panelApplyFrame([{ ...rows[3], status: "running", rev: 200 }], []);
+  const after = list.children.slice();
+  assertEquals(after.length, 21, "the same list, with one row drawn again");
+  for (let i = 0; i < before.length; i++) {
+    if (i === 3) continue;
+    assert(before[i] === after[i], "row " + i + " is the SAME NODE: nothing was rebuilt for it");
+  }
+  assert(before[3] !== after[3], "and the row that moved is a new node");
+  assertStringIncludes(
+    after[3].text(),
+    "running",
+    "built by the same panelRow, carrying the frame's status",
+  );
+
+  // A ROW IS GONE: its node leaves and the others stay the same nodes.
+  panelApplyFrame([], ["s5"]);
+  const fewer = list.children.slice();
+  assertEquals(fewer.length, 20, "the list is one row shorter");
+  for (let i = 0; i < 5; i++) {
+    assert(fewer[i] === after[i], "row " + i + " survived the removal untouched");
+  }
+  assert(
+    fewer.every((n) => n.getAttribute("data-id") !== "s5"),
+    "and the deleted row is not on screen",
+  );
+
+  // AND A FULL READ IS STILL A FULL REBUILD: every node is new, which is what the frame path is measured
+  // against. MUTANT, confirmed to fail: `panelApplyFrame` calling `drawPanel` instead of reconciling changes
+  // nothing, and every `===` above becomes false.
+  const held = fewer.length;
+  drawPanel(rows.filter((r) => r.id !== "s5"), null);
+  const rebuilt = list.children.slice();
+  assertEquals(rebuilt.length, held, "the same rows");
+  // THE DIVIDER IS NOT A ROW AND IS REUSED even by a full read: it is one node, it is not in the data, and
+  // rebuilding it would be a second way of saying the same thing. Every ROW is new.
+  const was = new Map(
+    fewer.filter((n) => n.getAttribute("data-id")).map((n) => [n.getAttribute("data-id"), n]),
+  );
+  for (const node of rebuilt) {
+    const id = node.getAttribute("data-id");
+    if (!id) continue;
+    assert(was.get(id) !== node, "a full read builds every row again: " + id);
+  }
 });
