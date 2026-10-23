@@ -28,6 +28,7 @@ import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { type Door, loopbackDoor } from "../relay/door.ts";
 import { consentPathOf, readConsentSection } from "../loom/providers/config.ts";
 import { AUTH, sessionCookie } from "./authed.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** The mark `serve.ts` mints at boot; `auth.ts` `viaRelay` is its only reader. */
 const MARK = "consent-boot-secret";
@@ -43,7 +44,7 @@ async function doorBody(body: AsyncIterable<Uint8Array> | Uint8Array): Promise<s
 }
 
 Deno.test("consent from the edge: a phone reaches the route with the door's mark, and no cookie", async () => {
-  const root = await Deno.makeTempDir({ prefix: "loomd_consent_relay_" });
+  const root = await scratchDir("loomd_consent_relay_");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
   const reg = new Registry({
@@ -153,3 +154,8 @@ Deno.test("consent from the edge: a phone reaches the route with the door's mark
     await Deno.remove(root, { recursive: true }).catch(() => {});
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file. This file already removes its root in a `finally`; the registration is
+// what makes it come back at all if a run is killed before that `finally` is reached.
+removeScratchAtEnd();

@@ -20,11 +20,12 @@ import { consentApi, consentView } from "../loomd/consent_api.ts";
 import { consentPathOf, readConsentSection } from "../loom/providers/config.ts";
 import { CONSENT_ACCOUNT_SLOT, CONSENT_DEFAULT, consentState } from "../shared/settings_view.ts";
 import { servedPage } from "../loomd/page_assets.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** A workdir of its own per test: consent is per workdir, and a test that shared one would be proving
  * something else. */
 async function scope(): Promise<string> {
-  return await Deno.makeTempDir({ prefix: "loom-consent-" });
+  return await scratchDir("loom-consent-");
 }
 
 function post(body: unknown): Request {
@@ -236,3 +237,7 @@ Deno.test("consent: a workdir or a time out of a file cannot become markup", () 
   assertStringIncludes(CONSENT_DEFAULT, 'data-consent="unread"');
   assertStringIncludes(CONSENT_DEFAULT, "reads it over the link when it opens");
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must
+// be the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

@@ -576,9 +576,10 @@ Deno.test("routes: `/` is the page a session STARTS from — one composer, one l
     ];
     assertEquals(
       homeLinks,
-      ["/settings", "/"],
-      "the model door and the disabled new-session door, and nothing else: " +
-        JSON.stringify(homeLinks),
+      ["/settings", "/", "https://loombot.ai/account/traces"],
+      "the model door, the disabled new-session door, and the account's traces link - which the settings " +
+        "sheet's consent section carries, and it is an absolute URL because that door is the ACCOUNT's, not " +
+        "this machine's - and nothing else: " + JSON.stringify(homeLinks),
     );
     // AND THE NEW-SESSION DOOR IS THE LIVE ONE HERE, not a greyed copy: `/` is the same document every page
     // is, so a press on it is a refresh of what you are already looking at, and one markup serves both.
