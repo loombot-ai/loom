@@ -275,6 +275,13 @@ var appFrame = document.getElementById("appframe");
 // LOADED is not SHOWING. Folding leaves the frame loaded so unfolding is instant, so the app in the frame
 // and the app on screen are two different questions -- these two names keep them apart.
 var openedApp = null;
+// WHICH SESSION THE APP ON SCREEN BELONGS TO, and it is not the same question as HERE. A switch moves HERE
+// to the session it is going to BEFORE it folds the one it is leaving, so a fold that forgot
+// `loom.app.<HERE>` deleted the ARRIVING session's memory -- exactly the key switchTo is about to read.
+// Set by openApp, the one place that knows which session the panel is actually showing; cleared by foldApp,
+// which is the one place that stops showing it. Null means the panel is showing nothing, so no session
+// loses its memory when it folds.
+var appOwner = null;
 // The version of the app in the frame, so a re-registration can be told from a redraw. 0 when the app is
 // not in the strip yet, so there is nothing to compare against.
 var openedVersion = 0;
@@ -341,9 +348,18 @@ function foldApp() {
   // THE FRAME KEEPS ITS SRC, which is the only thing that makes a fold worth having over a close: unfolding
   // costs nothing. The price is worth stating plainly -- a folded app stays CONNECTED, so it still counts
   // as a viewer, and the agent is told someone is watching a panel nobody can see.
-  try {
-    localStorage.removeItem("loom.app." + HERE);
-  } catch { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
+  // THE MEMORY IS THE OWNER'S, NOT HERE'S: a switch has already moved HERE to the session it is going to,
+  // so `loom.app.<HERE>` here deleted the arriving session's memory on the way past. What a fold means is
+  // "the session whose app was on screen no longer has it open", and appOwner is the only record of which
+  // session that is. A fold with nothing on screen forgets nothing.
+  if (appOwner) {
+    try {
+      localStorage.removeItem("loom.app." + appOwner);
+    } catch {
+      /* no localStorage (private mode, quota, corrupt value): the page works without it */
+    }
+    appOwner = null;
+  }
 }
 function appUrl(id) {
   // Trailing slash on purpose -- /app/<id> is a 301 to /app/<id>/, and a redirect inside a frame is a
@@ -439,6 +455,9 @@ async function openApp(id) {
   // at which the log has a scroll position at all. foldApp is the other end of it.
   logHideRemember();
   document.body.dataset.app = "on";
+  // THE SESSION THIS PANEL IS NOW SHOWING, recorded where the panel actually opens: this is the only place
+  // that knows it, and foldApp needs it later when HERE may already be another session.
+  appOwner = HERE;
   markTabs();
   try {
     localStorage.setItem("loom.app." + HERE, name);
@@ -2459,6 +2478,15 @@ function switchTo(id, push) {
   if (id === HERE) return;
   // THE OUTGOING SESSION'S DRAFT IS PUT AWAY BEFORE `HERE` MOVES, because the slot is keyed by it.
   saveDraft();
+  // THE ARRIVING SESSION'S APP IS READ HERE, WHILE `HERE` IS STILL THE SESSION BEING LEFT, and held in a
+  // local rather than in `pendingApp`: three folds happen on the way through (the foldApp below,
+  // `drawTabs([])` a few lines down, and the strip's own redraw when the arriving list lands), and the
+  // value has to be in hand before any of them can run. Reading `loom.app.<id>` after `setHere` is what
+  // made the first attempt at this a no-op -- it read the key the fold had just deleted.
+  var nextApp = null;
+  try {
+    nextApp = localStorage.getItem("loom.app." + id);
+  } catch { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
   // 1. THE ADDRESS.
   if (push !== false) {
     try {
@@ -2474,6 +2502,12 @@ function switchTo(id, push) {
   setHere(id);
   if (welcomeEl) welcomeEl.hidden = HERE !== "new";
   panelCurrent(HERE);
+  // A SWITCH IS NOT A PUT-AWAY, so the fold below must forget NOTHING. `#appclose` is a person saying "I am
+  // done with this app", and that is what `foldApp`'s removal is for; this is a person saying "show me that
+  // session", and a per-session memory is only worth having if coming back to A finds A as you left it. The
+  // owner is cleared rather than the fold being skipped, because the panel still has to be hidden -- and
+  // `foldApp` forgetting `appOwner` with no owner is exactly "this fold puts nothing away".
+  appOwner = null;
   foldApp();
   // 3. THE EXCHANGE -- and `openedBySwitch` is set BEFORE it, because its open handler is what reads it.
   resetConversation();
@@ -2490,16 +2524,13 @@ function switchTo(id, push) {
   autoGrow();
   CHIPS = CHIP_KEY + HERE;
   loadChips();
-  // THE APP PANEL IS PER SESSION, and `loom.app.<id>` was read ONCE at load (see `pendingApp`): without this a
-  // switch kept the app the session you LEFT had open in the panel, and never restored the one the session you
-  // ARRIVED at remembers. `drawTabs([])` below then clears any app the outgoing session had open, because it
-  // is not in an empty strip, and the new list consumes `pendingApp` when it lands.
-  try {
-    pendingApp = localStorage.getItem("loom.app." + HERE);
-  } catch {
-    pendingApp = null;
-  }
+  // THE APP PANEL IS PER SESSION, and `loom.app.<id>` was read ONCE at load (see `pendingApp`): without
+  // this a switch never restored the app the session you ARRIVED at remembers. The value was read above,
+  // before `HERE` moved and before anything could fold; it is handed over HERE, after `drawTabs([])` has
+  // folded the outgoing app, so nothing on the way can clear it first. The arriving list consumes it when
+  // it lands (`drawTabs`, which opens the app only once the strip has proved the app still exists).
   drawTabs([]);
+  pendingApp = nextApp;
   refreshTabs();
 }
 
