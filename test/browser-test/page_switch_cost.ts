@@ -418,6 +418,40 @@ const ROW_PRESS = (id: string) =>
   " const a = row.querySelector('a'); if (!a) return 'no anchor';" +
   " a.click(); return 'pressed ' + (row.getAttribute('data-id') || '?'); })()";
 
+/** THE SAME NODES, BEFORE AND AFTER. A switch that rebuilt the list would fail here and nowhere else. */
+const ROWS_MARK =
+  "(() => { const rows = Array.from(document.querySelectorAll('#wslist [data-id], #wslist .wsrow'));" +
+  " rows.forEach((n, i) => { n.__rig = i; }); window.__rigRows = rows; return rows.length; })()";
+const ROWS_SAME =
+  "(() => { const rows = Array.from(document.querySelectorAll('#wslist [data-id], #wslist .wsrow'));" +
+  " const was = window.__rigRows || []; let kept = 0; const lost = [];" +
+  " for (let i = 0; i < was.length; i++) {" +
+  "   if (was[i].isConnected && rows.indexOf(was[i]) >= 0) kept++;" +
+  "   else lost.push((was[i].getAttribute && was[i].getAttribute('data-id')) || '#' + i);" +
+  " }" +
+  " return 'kept ' + kept + '/' + was.length + ' of the nodes the switch began with' +" +
+  "   (lost.length ? ', replaced: ' + lost.join(',') : ''); })()";
+
+/**
+ * A BACK OR FORWARD PRESS, AS THE BROWSER MAKES IT. `Page.navigateToHistoryEntry` is the same act the
+ * toolbar's button performs -- a history traversal, not a `Page.navigate` -- so a same-document entry is
+ * reached by `popstate` and no document is loaded. A real load is what the run then fails on.
+ */
+async function historyGo(
+  chrome: Chrome,
+  dir: -1 | 1,
+): Promise<{ id: number; url: string } | null> {
+  const answer = await chrome.cdp.send("Page.getNavigationHistory");
+  const h = answer.result as {
+    currentIndex: number;
+    entries: Array<{ id: number; url: string }>;
+  };
+  const target = h.entries[h.currentIndex + dir];
+  if (!target) return null;
+  await chrome.cdp.send("Page.navigateToHistoryEntry", { entryId: target.id });
+  return target;
+}
+
 /** THE SIDEBAR'S ROWS ON SCREEN. What "the sidebar has appeared" means, for both kinds of switch. */
 const ROWS_SETTLED =
   "(() => { const m = window.__m; if (!m) return false; return m.marks.some((k) => k.name === 'sidebar:rows'); })()";
@@ -770,24 +804,117 @@ try {
   // B2. THE SWITCH THE CARD IS ABOUT: a press on another row, in the document already on screen. The clock
   // starts at the press; what is timed is the OTHER SESSION'S TRANSCRIPT (the one thing this document does not
   // hold), and the sidebar is asked separately whether it ever stopped being there.
-  const inRow: Reading[] = [];
-  for (let round = 0; round < ROUNDS; round++) {
-    const target = created[(round + 1) % created.length];
-    inRow.push(
-      await switchTo(
-        chrome,
-        "row",
-        ROW_PRESS(target),
-        "press a row for another session",
-        (c) =>
-          until(c, "!!window.__m && window.__m.marks.some((k) => k.name === 'log:first')", {
-            what: "the other session's transcript",
-            timeoutMs: 45_000,
-          }),
-      ),
+  //
+  // COLD AND WARM ARE COUNTED APART. A session's socket has never been opened by this document the first time
+  // it is asked for, and the machine reads that session's state then; afterwards it is a warm stream. Both are
+  // reported, because averaging them would hide which half of the wait the fix moved.
+  const view = chrome as Chrome;
+  const rowPress = async (target: string, label: string): Promise<Reading> =>
+    await switchTo(
+      view,
+      "row",
+      ROW_PRESS(target),
+      label,
+      (c) =>
+        until(c, "!!window.__m && window.__m.marks.some((k) => k.name === 'log:first')", {
+          what: "the other session's transcript",
+          timeoutMs: 45_000,
+        }),
     );
-    await new Promise((r) => setTimeout(r, 1200));
+  const inRowCold: Reading[] = [];
+  const inRow: Reading[] = [];
+  await evaluate(chrome, ROWS_MARK);
+  inRowCold.push(await rowPress(created[1], "cold: a session this page has not shown"));
+  await new Promise((r) => setTimeout(r, 800));
+  for (let round = 0; round < 4; round++) {
+    const target = created[round % 2 === 0 ? 0 : 1];
+    inRow.push(await rowPress(target, "warm: back and forth between two sessions"));
+    await new Promise((r) => setTimeout(r, 800));
   }
+
+  // B3. THE BACK AND FORWARD BUTTONS, which this change makes a failure mode of its own: a `pushState` adds a
+  // history entry, so a Back that loads the document would be WORSE than the navigation it replaced. Three
+  // presses -- forward to another session, back, forward again -- and `Page.frameNavigated` must not fire on
+  // any of them. The list's NODES are stamped before the first and checked after each, so "the sidebar stayed
+  // put" is node identity rather than the row count.
+  const loads: string[] = [];
+  view.on("Page.frameNavigated", (payload) => {
+    const frame = payload.frame as { parentId?: string; url?: string } | undefined;
+    if (frame && !frame.parentId) loads.push(String(frame.url || ""));
+  });
+  const history: Array<Record<string, unknown>> = [];
+  await evaluate(view, ROWS_MARK);
+  const pathNow = await evaluate<string>(view, "location.pathname");
+  const otherId = pathNow.indexOf(created[0]) >= 0 ? created[1] : created[0];
+  const otherPath = "/s/" + encodeURIComponent(otherId);
+  const backPath = pathNow;
+  const loadsBefore = loads.length;
+  const step = async (label: string, act: () => Promise<unknown>, expected: string) => {
+    await evaluate(view, "window.__reset ? (window.__reset(), true) : true").catch(() => {});
+    const at = Date.now();
+    await act();
+    const ok = await until(
+      view,
+      "location.pathname === " + JSON.stringify(expected) +
+        " && !!window.__m && window.__m.marks.some((k) => k.name === 'log:first')",
+      { what: "the address and the transcript of " + label, timeoutMs: 45_000 },
+    ).then(() => true).catch(() => false);
+    const page = JSON.parse(await evaluate<string>(view, READ)) as {
+      counts: unknown;
+      marks: Array<{ name: string; at: number }>;
+    };
+    const mark = (name: string) => {
+      const hit = (page.marks || []).find((m) => m.name === name);
+      return hit ? Math.round(hit.at) : null;
+    };
+    history.push({
+      label,
+      expected,
+      path: await evaluate<string>(view, "location.pathname"),
+      pollMs: Date.now() - at,
+      ms: mark("log:first"),
+      sheetOrRows: mark("sidebar:rows"),
+      waited: ok,
+      loads: loads.length,
+      rows: await evaluate<string>(view, ROWS_SAME),
+      counts: page.counts,
+      marks: page.marks,
+    });
+  };
+  await step(
+    "forward: a press on another row",
+    () => evaluate(view, ROW_PRESS(otherId)),
+    otherPath,
+  );
+  const first = await view.cdp.send("Page.getNavigationHistory");
+  const firstHist = first.result as {
+    currentIndex: number;
+    entries: Array<{ id: number; url: string }>;
+  };
+  const hasBack = firstHist.currentIndex > 0;
+  if (hasBack) {
+    await step("back: the browser's own button", () => historyGo(view, -1), backPath);
+    const backTo = await view.cdp.send("Page.getNavigationHistory");
+    const backHist = backTo.result as {
+      currentIndex: number;
+      entries: Array<{ id: number; url: string }>;
+    };
+    if (backHist.entries[backHist.currentIndex + 1]) {
+      await step("forward again: the browser's own button", () => historyGo(view, 1), otherPath);
+    }
+  }
+  report.history = {
+    loadsBefore,
+    loadsAfter: loads.length,
+    loaded: loads.slice(loadsBefore),
+    steps: history,
+  };
+  say(
+    "BACK/FORWARD: " + history.map((h) =>
+      h.label + " -> " + h.path + " (" + h.ms + " ms, rows " + h.rows +
+      ")"
+    ).join(" | ") + " -- document loads: " + (loads.length - loadsBefore),
+  );
 
   // C. THE SAME NAVIGATION ON THE MACHINE'S OWN HOME, whose document CARRIES the rows (PANEL_BOOT): the
   // contrast that says how much of the seconds is the relay rather than the page.
@@ -796,7 +923,8 @@ try {
     "document",
     "http://127.0.0.1:" + PORT + "/a/" + encodeURIComponent(created[2]),
     "machine: /a/<a>",
-    (c) => until(c, MACHINE_ROWS, { what: "the machine's sidebar", timeoutMs: 30_000 }),
+    (c) =>
+      until(c, MACHINE_ROWS, { what: "the machine's sidebar", timeoutMs: 30_000 }),
   );
   const local: Reading[] = [];
   for (let round = 0; round < Math.min(ROUNDS, 2); round++) {
@@ -824,6 +952,7 @@ try {
   readings.navigationPickerToSession = { samples: summarize(navA), median: medians(navA) };
   readings.navigationSessionToSession = { samples: summarize(navB), median: medians(navB) };
   readings.inPageSheet = { samples: summarize(inPage), median: medians(inPage) };
+  readings.inPageRowCold = { samples: summarize(inRowCold), median: medians(inRowCold) };
   readings.inPageRow = { samples: summarize(inRow), median: medians(inRow) };
   readings.machineNavigation = { samples: summarize(local), median: medians(local) };
   report.marks = { navA: navA.map((r) => r.page.marks), navB: navB.map((r) => r.page.marks) };
@@ -863,7 +992,8 @@ try {
       fmt(med("navigationSessionToSession")),
   );
   say("IN-PAGE #settings press       (n=" + inPage.length + "): " + fmt(med("inPageSheet")));
-  say("IN-PAGE row press, another session (n=" + inRow.length + "): " + fmt(med("inPageRow")));
+  say("IN-PAGE row press, COLD (n=" + inRowCold.length + "): " + fmt(med("inPageRowCold")));
+  say("IN-PAGE row press, WARM (n=" + inRow.length + "): " + fmt(med("inPageRow")));
   say("MACHINE /a/<id> -> /a/<id>    (n=" + local.length + "): " + fmt(med("machineNavigation")));
 
   // A PICTURE OF THE PHONE, with the drawer open: what he is looking at when he says the sidebar is late.
