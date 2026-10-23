@@ -417,6 +417,24 @@ interface SessionSummary {
    * and carries the argument for why this is not a sixth `WorkerStatus`.
    */
   stalled?: true;
+  /**
+   * **THE ROW'S OWN VERSION, AND IT IS A COUNTER RATHER THAN A CLOCK** (2026-10-22, card
+   * t20261022-t20261023-031657-add6).
+   *
+   * A page that is told about a row has to answer one question before it draws: is this newer than what I
+   * am holding? A TIMESTAMP CANNOT ANSWER IT. Two changes inside one millisecond tie, and the case that
+   * matters is a snapshot fetch in flight while a frame arrives — the page then holds two accounts of one
+   * row with nothing to decide between them. A counter has no ties and no clock: `rev` is bumped once per
+   * observed change, machine-wide, so "newer" is `>` and never "about the same time as".
+   *
+   * BUMPED IN `list()` AND NOWHERE ELSE, which is the same argument the projection has: one function is
+   * what every reader of a row goes through (`GET /apis/sessions`, the first paint embedded in the page, and
+   * the socket's frame), so the number a frame carries and the number a snapshot carries cannot come from
+   * two places. A change is observed by comparing the row's own FORM with the form it had when its rev was
+   * last bumped — so a rename, a model choice, a title and a status flip all count, rather than the state
+   * changes somebody remembered to announce.
+   */
+  rev: number;
 }
 
 /**
@@ -541,6 +559,19 @@ export class Registry {
   private readonly retired = new Map<string, string>();
   /** The last stamp `tick()` handed out. */
   private clock = 0;
+  /**
+   * THE LAST REV HANDED OUT, and what each row said when it was: the counter behind a row's `rev`, which
+   * says why it is a counter. Bumped in `list()` only, for a row whose FORM has changed since it was last
+   * stamped — so a row nobody has touched keeps its number for the life of the process, and "newer" stays a
+   * comparison rather than a guess.
+   *
+   * ONE COUNTER FOR THE MACHINE rather than one per session: two rows must never share a number, because a
+   * page that applied row A's snapshot at rev 7 and then hears row B at rev 7 would have to decide which
+   * one it was looking at.
+   */
+  private nextRev = 0;
+  /** id -> the row's form when its rev was last bumped, and the rev it was given. See `stamp`. */
+  private readonly rowRevs = new Map<string, { form: string; rev: number }>();
 
   /** `diskItems` memo: id -> the projection of that file at that mtime/size. See `diskItems`. */
   private readonly diskProjection = new Map<
@@ -1039,7 +1070,7 @@ export class Registry {
     // browser is sent carries no timestamp of its own: the order IS the information, and the group is
     // `running`.
     const key = (sess: Session) => this.isRunning(sess) ? [1, sess.startedAt] : [0, sess.stoppedAt];
-    return [...this.sessions.values()]
+    const rows = [...this.sessions.values()]
       .map((sess) => ({ sess, k: key(sess) }))
       .sort((x, y) => (y.k[0] - x.k[0]) || (y.k[1] - x.k[1]))
       .map(({ sess }) => {
@@ -1079,7 +1110,7 @@ export class Registry {
           ? sessionName(this.conversationFile(sess), live)?.name
           : (info?.name ?? stored?.name)) ??
           "";
-        return {
+        return this.stamp({
           id: sess.id,
           // NO "(nothing said yet)" ANY MORE, and its absence is part of the change rather than tidying:
           // what is left is the two real failures: a transcript that cannot be read (a torn line, an
@@ -1114,8 +1145,30 @@ export class Registry {
           // THE SESSION'S OWN MODEL, when it has one, for the row's picker (`chosenModel` above says why
           // this is the stored choice and not a resolution).
           ...(sess.model ? { chosenModel: sess.model } : {}),
-        };
+        });
       });
+    // ONCE PER ROW IT JUST RETURNED: an id the index no longer holds keeps no form, so a machine that has
+    // deleted a thousand sessions does not carry a thousand dead entries.
+    const live = new Set(rows.map((r) => r.id));
+    for (const id of [...this.rowRevs.keys()]) if (!live.has(id)) this.rowRevs.delete(id);
+    return rows;
+  }
+
+  /**
+   * ONE ROW, STAMPED WITH ITS REV — the only place a rev is ever handed out.
+   *
+   * THE FORM IS COMPARED, NOT A LIST OF FIELDS: what makes a row new to a reader is that it SAYS something
+   * different, and a list of the fields somebody remembered to watch goes stale the first time a field is
+   * added to this row. `rev` is 0 in the form, so the comparison is about everything else, and the row that
+   * comes back unaltered carries the number it already had.
+   */
+  private stamp(row: Omit<SessionSummary, "rev">): SessionSummary {
+    const form = JSON.stringify({ ...row, rev: 0 });
+    const held = this.rowRevs.get(row.id);
+    if (held !== undefined && held.form === form) return { ...row, rev: held.rev };
+    const rev = ++this.nextRev;
+    this.rowRevs.set(row.id, { form, rev });
+    return { ...row, rev };
   }
 
   /**

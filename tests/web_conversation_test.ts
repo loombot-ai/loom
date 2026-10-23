@@ -821,8 +821,11 @@ Deno.test("web input: a kill still happens when the editor command is refused or
  * name points at. Three claims, each of which was separately false before this change:
  *
  *   1. NO CLOCK. The rig's `clock()` reads the timer the page installed, and there is none.
- *   2. A NUDGE IS A NUDGE. `{"event":"sessions"}` redraws the panel and `{"event":"apps"}` the strip, from a
- *      fresh SERVER answer — the frame carries no rows, so a page cannot draw a list out of one.
+ *   2. A NUDGE IS A NUDGE, and `{"event":"apps"}` redraws the strip from a fresh SERVER answer.
+ *      **`sessions` IS THE EXCEPTION SINCE 2026-10-22** (card t20261022-t20261023-031657-add6): it carries
+ *      the rows that moved and the ids that are gone, so a status flip costs NO read at all. The bare name
+ *      is still answered here and still redraws the list — that is the shape an older machine sends, and the
+ *      next test is the one that measures the rows half.
  *   3. AN UNKNOWN EVENT IS IGNORED, which is what makes a tab left open across this deploy keep working.
  */
 Deno.test("web: the conversation page has no poll clock, and the nudges are what redraw it", async () => {
@@ -865,6 +868,73 @@ Deno.test("web: the conversation page has no poll clock, and the nudges are what
   await settle();
   assertEquals(page.nodes.wslist.children.length, 2, "an unknown event changes no list");
   assertEquals(page.nodes.tabs.children.length, 1, "in either of them");
+});
+
+/**
+ * **A `sessions` FRAME CARRIES ITS ROWS, SO A CHANGE COSTS NO READ AND A REMOVAL NEEDS NO RE-READ** (2026-10-22,
+ * card t20261022-t20261023-031657-add6).
+ *
+ * This is the card's whole point stated as a test, and each arm is a different way it can be wrong: the frame
+ * must be APPLIED (not dropped), a STALE row must lose to the one the page holds (or a slow snapshot undoes a
+ * fast frame), and a row the server says is GONE must leave without the page fetching anything — the half a
+ * name could never do, because a name means "read the list and find out".
+ *
+ * `reads` is the rig's own count of `GET /apis/sessions`, so "costs no read" is measured rather than implied.
+ */
+Deno.test("web: a sessions frame carries its rows, so a status flip costs no read and a deletion needs none", async () => {
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  const row = (id: string, title: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    title,
+    last: "",
+    path: "/work/" + id,
+    created: Date.parse("2026-10-01T09:15:00Z"),
+    at: Date.parse("2026-10-01T10:00:00Z"),
+    turns: 2,
+    open: true,
+    status: "idle",
+    running: true,
+    ...extra,
+  });
+  const page = runPage({
+    here: "api",
+    workspaces: [row("api", "the parser", { rev: 3 }), row("notes", "the lexer", { rev: 5 })],
+  });
+  await settle();
+  assertEquals(page.nodes.wslist.children.length, 2, "the read at load drew both rows");
+  const atLoad = page.reads.length;
+
+  // ① ONE ROW MOVES: a status flip, which is the common thing Xiaohu named. The frame carries that row and
+  // its new rev, and the page costs NOTHING.
+  await page.nudge("sessions", {
+    rows: [row("notes", "the lexer", { rev: 6, status: "running" })],
+  });
+  assertEquals(page.reads.length, atLoad, "a frame with its rows costs no read at all");
+  assertEquals(page.nodes.wslist.children.length, 2, "and the list is not rebuilt from a read");
+  const drawn = page.nodes.wslist.children.map(textOf).join(" | ");
+  assertStringIncludes(drawn, "running", "the row says what the frame said it says");
+  assertStringIncludes(drawn, "the lexer", "and it is still the same row");
+
+  // ② A STALE ROW LOSES. A snapshot read that was in flight when that frame landed would arrive holding the
+  // row as it was at rev 5 — and drawing it would be the drift this card exists to remove.
+  await page.nudge("sessions", { rows: [row("notes", "the lexer", { rev: 5, status: "idle" })] });
+  assertStringIncludes(
+    page.nodes.wslist.children.map(textOf).join(" | "),
+    "running",
+    "an older account of a row the page holds never replaces it",
+  );
+  assertEquals(page.reads.length, atLoad, "and it costs no read either");
+
+  // ③ A ROW IS GONE. Nothing a row can say means "there is no row", so the frame says it by id — and the row
+  // leaves the panel with no read to discover it.
+  await page.nudge("sessions", { rows: [], gone: ["notes"] });
+  assertEquals(page.reads.length, atLoad, "a deletion costs no read");
+  assertEquals(page.nodes.wslist.children.length, 1, "and the row is gone from the list");
+  assertEquals(
+    textOf(page.nodes.wslist.children[0]).includes("the lexer"),
+    false,
+    "it is the deleted one that left",
+  );
 });
 
 /**

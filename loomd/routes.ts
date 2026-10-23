@@ -656,10 +656,18 @@ export const CLIENT_WS = "/client/ws";
  * THE WORDS THESE SOCKETS SAY: two of them on every page socket, and a third only on a CONVERSATION socket,
  * which is the one that is on a session at all (2026-10-19, card t20261019-213042-a6d0).
  *
- * AN EVENT CARRIES NOTHING BUT ITS NAME, which is 1.6's constraint made mechanical: every event's consequence
- * must be readable from a full snapshot, so an event may only be a NUDGE — "something changed, look" — and
- * never a fact. The test for a third word is to DELETE it: if a client that never received it would be WRONG
- * rather than LATE, then what it carried belongs in the snapshot and not in an event.
+ * AN EVENT CARRIES NOTHING THAT A SNAPSHOT DOES NOT ALSO CARRY, which is 1.6's constraint: every event's
+ * consequence must be readable from a full snapshot, so a client that missed one is LATE and never WRONG.
+ * The test for a word stays what it was — DELETE it and ask whether a client that never heard it would be
+ * wrong or merely late.
+ *
+ * **`sessions` NOW CARRIES ITS ROWS, AND THAT IS A COST FIX RATHER THAN A RELAXATION** (2026-10-22, card
+ * t20261022-t20261023-031657-add6). A name and nothing else was never the safety property; it was the
+ * expense: the page answered it by reading the whole list, so ONE status flip cost O(N) bytes, O(N) DOM and
+ * — on a relayed machine — a round trip through a durable object. So the frame now carries exactly what the
+ * snapshot carries, the rows that moved and the ids that are gone, each row with the `rev` that says which
+ * account of it is newer. The rule survives in its own words: a page that missed a frame reads the snapshot
+ * and is LATE, never WRONG — the snapshot carries the same rows and the same numbers (`Registry.list`).
  *
  * AND THAT IS WHY THERE IS NO `lease` EVENT, which is the case the rule bites on. A credential revoked while
  * the client is closed cannot be announced to a socket nobody holds, and no snapshot answers it either: the
@@ -1024,23 +1032,67 @@ export function serveRegistry(
    * announce a change that never happened.
    */
   const clients = new Set<WebSocket>();
-  const clientSent = new Map<WebSocket, { sessions: string; model: string; apps?: string }>();
+  /**
+   * WHAT EACH PAGE SOCKET HAS ALREADY BEEN TOLD, per session: the `rev` last sent for that id. An id that
+   * is absent is one this socket was never told about, and an id that is still in here but not in the
+   * projection is one that has GONE — which is the second reason this is a map of ids rather than one
+   * string: a removal cannot be described by a row, so the comparison has to be able to say "and this one
+   * is not there any more" (`gone` below).
+   */
+  const clientSent = new Map<
+    WebSocket,
+    { sessions: Map<string, number>; model: string; apps?: string }
+  >();
+  /** The session rows as they are NOW, keyed by id: what a socket that has just opened has already read. */
+  const clientSeen = () => {
+    const sessions = new Map<string, number>();
+    for (const row of registry.list()) sessions.set(row.id, row.rev);
+    return sessions;
+  };
   const clientProjection = (id: string | null) => ({
-    sessions: JSON.stringify(registry.list()),
+    sessions: clientSeen(),
     model: JSON.stringify(provider.state()),
     ...(id === null ? {} : { apps: JSON.stringify(appEntries(id)) }),
   });
+  /**
+   * THE CHANGE, RATHER THAN A POINTER TO IT (2026-10-22, card t20261022-t20261023-031657-add6).
+   *
+   * A `sessions` event used to carry its NAME and nothing else, so a page answered it by reading the whole
+   * list: O(N) bytes and O(N) DOM for ONE status flip, and on a relayed machine that read is a round trip
+   * through a durable object rather than a request to loopback. Xiaohu's words for why it mattered: status
+   * changing is "a very common thing, especially with many sessions".
+   *
+   * SO THE FRAME CARRIES THE ROWS THAT MOVED, each with its own `rev`, and the ids that are GONE. The page
+   * applies a row only when its `rev` is newer than the one it is holding (`client/panel.js` `applyRow`),
+   * which is what makes a frame and a snapshot safe to receive in either order — and the snapshot carries
+   * the same numbers, from the same `Registry.list()`.
+   *
+   * A REMOVAL IS THE HALF A NAME CANNOT DO. With a pointer, a deleted session disappeared because the next
+   * full read did not contain it. A patch has nothing to compare against, so the frame has to say it: an id
+   * that was in `clientSent` and is not in the projection goes out in `gone`.
+   *
+   * AND IT IS STILL A NUDGE FOR ANYTHING THAT DOES NOT READ `rows`: a page built before this one takes the
+   * name and re-reads the list, which is correct, just expensive (`client/conversation.js` `onFrame`).
+   */
   const pushClients = () => {
     // A MACHINE NOBODY IS HOLDING A SOCKET TO COMPUTES NOTHING, and that line is the cost argument: this runs
     // on the same 250ms tick as the panel's push, and `registry.list()` reads the disk.
     if (clients.size === 0) return;
     // THE HALVES EVERY SOCKET SHARES ARE BUILT ONCE PER TICK, and a strip is built once per SESSION: several
     // tabs on one conversation are one strip, and the tick is the machine's own work rather than the relay's.
-    const sessions = JSON.stringify(registry.list());
+    const rows = registry.list();
     const model = JSON.stringify(provider.state());
     const strips = new Map<string, string>();
     for (const socket of clients) {
       if (socket.readyState !== WebSocket.OPEN) continue;
+      const was = clientSent.get(socket);
+      // A SOCKET WITH NO RECORD TAKES ITS OWN SNAPSHOT AS IT OPENS, so the first thing it hears is a CHANGE
+      // and never an echo of the state it just read. This branch is the belt for a socket that arrived
+      // between the record being written and this tick.
+      if (was === undefined) {
+        clientSent.set(socket, clientProjection(sockets.get(socket) ?? null));
+        continue;
+      }
       const id = sockets.get(socket) ?? null;
       let apps: string | undefined;
       if (id !== null) {
@@ -1050,19 +1102,36 @@ export function serveRegistry(
           strips.set(id, apps);
         }
       }
-      const now = { sessions, model, ...(id === null ? {} : { apps }) };
-      const was = clientSent.get(socket) ?? now;
-      if (was.sessions !== now.sessions) {
-        socket.send(JSON.stringify({ event: CLIENT_EVENT_SESSIONS }));
+      const changed: ReturnType<Registry["list"]> = [];
+      const gone: string[] = [];
+      const now = new Map<string, number>();
+      for (const row of rows) {
+        now.set(row.id, row.rev);
+        const seen = was.sessions.get(row.id);
+        // STRICTLY NEWER, so a row this socket has not been told about is a change too — a session created
+        // between two ticks is exactly that case.
+        if (seen === undefined || row.rev > seen) changed.push(row);
       }
-      if (was.model !== now.model) socket.send(JSON.stringify({ event: CLIENT_EVENT_PROVIDER }));
+      for (const seen of was.sessions.keys()) if (!now.has(seen)) gone.push(seen);
+      if (changed.length > 0 || gone.length > 0) {
+        socket.send(JSON.stringify({
+          event: CLIENT_EVENT_SESSIONS,
+          rows: changed,
+          ...(gone.length > 0 ? { gone } : {}),
+        }));
+      }
+      was.sessions = now;
+      if (was.model !== model) {
+        socket.send(JSON.stringify({ event: CLIENT_EVENT_PROVIDER }));
+        was.model = model;
+      }
       // AN OLD PAGE NEVER HEARS THIS ONE AND DOES NOT NEED TO: `apps` is what the poll asked for before the
       // nudges existed, every page still takes that snapshot as it loads, and a frame a page does not know is
       // a frame it ignores (`client/conversation.js` `onFrame`).
-      if (now.apps !== undefined && was.apps !== now.apps) {
+      if (apps !== undefined && was.apps !== apps) {
         socket.send(JSON.stringify({ event: CLIENT_EVENT_APPS }));
+        was.apps = apps;
       }
-      clientSent.set(socket, now);
     }
   };
 

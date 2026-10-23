@@ -115,6 +115,16 @@ export class El {
     this.children.splice(this.children.indexOf(c), 1);
     return c;
   }
+  /**
+   * REORDERING, because the order IS the subject of a patch: `client/panel.js` `panelReconcile` moves a node
+   * with `insertBefore` and a fake without it would fail for not being a DOM rather than for being wrong.
+   * `insertBefore(node, null)` appends, which is what a browser does with a null reference node.
+   */
+  insertBefore(c: El, ref: El | null): El {
+    const at = ref === null ? -1 : this.children.indexOf(ref);
+    this.children.splice(at < 0 ? this.children.length : at, 0, c);
+    return c;
+  }
   /** Real elements have one, and the page's autoGrow writes to it. A fake missing a property the DOM
    * always has is a fake that fails for the wrong reason. */
   style: Record<string, string> = {};
@@ -454,9 +464,15 @@ export function runPage(
    *
    * apps by default, because that is what a strip test is asking about; sessions for the panel's own list.
    */
-  nudge: (event?: "sessions" | "apps") => Promise<void>;
+  nudge: (event?: "sessions" | "apps", frame?: Record<string, unknown>) => Promise<void>;
   /** The page's own clock, when it installed one: this page has NONE since the poll went. */
   clock: () => (() => void) | null;
+  /**
+   * EVERY READ OF THE SESSION LIST THIS LOAD MADE, in order. A frame that carries its rows costs none of
+   * these (client/panel.js panelApplyFrame), which is the property the card is about — so it is counted
+   * rather than implied.
+   */
+  reads: string[];
   /** Every element the page asked for the caret, in order. Empty is the claim the app panel makes. */
   focused: El[];
   /** The names of the files the page UPLOADED, in order — a paste refused at the page is not in here. */
@@ -728,6 +744,8 @@ export function runPage(
   // a unit test, invisible only because a failed poll is caught and ignored. Faking it also makes the strip
   // and the panel testable at all, since a tab only exists once a poll has returned one.
   const starts: unknown[] = [];
+  /** Every GET of the session list this page made, in order: what a patching frame must not add to. */
+  const reads: string[] = [];
   const fetchFake = (url: string, init?: { method?: string; headers?: Record<string, string> }) => {
     // THE QUESTION A CLOSED SOCKET ASKS: a plain GET of the socket's own path (loomd/routes.ts answers 404
     // for a workspace that is not registered, 426 for one that is).
@@ -760,6 +778,9 @@ export function runPage(
       (starts as unknown[]).push(JSON.parse((init as { body?: string }).body ?? "{}"));
       return Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve(opts.started) });
     }
+    // EVERY READ OF THE SESSION LIST, so a test can say that a frame cost ZERO of them - which is the
+    // property the frames carrying their rows exist for (client/panel.js applyRow).
+    if (url === "/apis/sessions") reads.push(url);
     return Promise.resolve({
       status: 200,
       ok: true,
@@ -917,6 +938,7 @@ export function runPage(
     deliver: (payload: unknown) => sock.onmessage?.({ data: JSON.stringify(payload) }),
     /** The bodies of every `POST /apis/sessions` this load sent — what the picker asked the machine for. */
     starts,
+    reads,
     sent,
     scrolls,
     scrollY: (y: number) => void (pageScrollY = y),
@@ -926,8 +948,13 @@ export function runPage(
     bytes,
     /** Every object URL the page made and has not revoked, with the blob behind it. */
     urls: objectUrls,
-    nudge: async (event: "sessions" | "apps" = "apps") => {
-      sock.onmessage?.({ data: JSON.stringify({ event }) });
+    // A FRAME, with whatever else the server put in it: `sessions` carries its rows and the ids that are gone
+    // (loomd/routes.ts pushClients), and a frame with neither is the bare name an older machine sends.
+    nudge: async (
+      event: "sessions" | "apps" = "apps",
+      frame: Record<string, unknown> = {},
+    ) => {
+      sock.onmessage?.({ data: JSON.stringify({ event, ...frame }) });
       // One macrotask drains every microtask the read chains: fetch, json, drawTabs, and the leaving note
       // openApp awaits before it swaps the frame.
       await new Promise((r) => setTimeout(r, 0));

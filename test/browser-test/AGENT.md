@@ -170,6 +170,17 @@ that exists only at the edge, and the page the machine serves in its place:
   no `#chips` and no paste handler, and this harness is where that was found — and the two addresses are one
   document now, so the two halves of its report are the same readings of one page (the second is kept because
   "the same paste on a session page" is what makes the first a reading rather than a gap).
+- **`panel_patch_cost.ts`** (standalone) — the SIDEBAR's cost, at 390x844 with twenty sessions: one row
+  patched against the whole list rebuilt, in ms and in nodes. It is here rather than in the suite because a
+  gate cannot own Chrome, and it is a rig rather than a test because the number decides something (whether
+  patching one row earns its risk). Nothing of production's is touched: own port, own workdir, own HOME, a
+  pairing code off a pty. **IT REACHES THE TWO PATHS THE WAY A PERSON DOES AND TIMES THEM WHERE THEY RUN** —
+  a click on a row's ⋯ for the rebuild, a real `sessions` frame carrying one row for the patch — because a
+  page's script is bundled into one closure, so `drawPanel` is NOT a global in the document (measured:
+  `typeof panelRowsSeen === "undefined"`), and a measurement hook inside the client would be code nobody
+  reads afterwards. The socket is wrapped before the document loads (`Page.addScriptToEvaluateOnNewDocument`);
+  an own `onmessage` on the INSTANCE would not work, because the handler attribute is an accessor backed by
+  an internal slot the browser dispatches through and ignores a shadow.
 - **`cdp.ts` exposes `on`**, the CDP event stream, which `cdp_events.ts` had grown a second launcher for.
   Nothing uses it yet; it is what a rig needs to ANSWER the browser (`Fetch.requestPaused`) rather than ask it.
 - **THE PAGE'S REQUESTS DO NOT ALL RIDE `fetch`.** On the machine `client/platform.js`'s `send` IS `fetch`, so
