@@ -960,7 +960,16 @@ Deno.test("panel: nothing configured STAYS on the page the server served, and so
   );
   assertEquals(atEmpty.hops, [], "nothing configured does not navigate: the sheet is already open");
   assertEquals(atEmpty.href, "", "and nothing is written to the address");
-  assertEquals(asked, [], "and it asks the server nothing: the answer it needed was embedded");
+  // `asked` IS EMPTY HERE AND THAT IS THE RIG, NOT THE PAGE: this fake DOM has no consent section, so the one
+  // read a real page makes at load - the traces record, which cannot be embedded because it is per workdir -
+  // never fires. The pin on the reads a real page makes is `loomd_devices_panel_test.ts`, whose DOM has that
+  // section and holds the count at three. What is pinned HERE is that the MODEL's answer was embedded: nothing
+  // about the model is asked for, which is what this document exists to say.
+  assertEquals(
+    asked,
+    [],
+    "and it asks the server nothing about the model: that answer was embedded",
+  );
   assertEquals(nothing.byId.get("provbtn")!.textContent, "add model");
   assertEquals(nothing.byId.get("provhint")!.hidden, false, "the one line says what is missing");
   assertEquals(nothing.byId.get("provlistwrap")!.hidden, true, "there is nothing to list yet");
@@ -986,14 +995,20 @@ Deno.test("panel: nothing configured STAYS on the page the server served, and so
     { boot: EMPTY_STATE, at: atHere },
   );
   assertEquals(atHere.hops, [], "a settings address does not send itself to itself");
-  await until("both reads to land", () => confirms.length === 2, () => JSON.stringify(confirms), {
-    timeoutMs: 5000,
-  });
+  await until(
+    "the three reads to land",
+    () => confirms.length === 3,
+    () => JSON.stringify(confirms),
+    {
+      timeoutMs: 5000,
+    },
+  );
   assertEquals(
-    confirms,
-    ["/apis/provider", "/apis/devices"],
-    "TWO READS AND NO MORE: the model, confirmed against the machine, and the device list - which is in this " +
-      "document now and is read once, when the sheet is asked for. Nothing polls, and neither read repeats.",
+    [...confirms].sort(),
+    ["/apis/consent", "/apis/devices", "/apis/provider"],
+    "THREE READS AND NO MORE: the model, confirmed against the machine; the device list; and the traces " +
+      "consent, which is per workdir and so cannot be embedded. All three are in this document now and each is " +
+      "read once, when the sheet is asked for. Nothing polls, and no read repeats.",
   );
 
   // AND A MACHINE THAT IS ALREADY SET UP IS NOT SENT ANYWHERE EITHER: no navigation, no confirm, and the list

@@ -648,9 +648,9 @@ Deno.test("devices panel: one row each, no button on a revoked row, and revoke a
   assertEquals(deviceAsks, ["/apis/devices"], "loading /settings/devices asks for the list once");
   assertEquals(
     asked.length,
-    2,
-    "and the only other read at load is the model's, from the sheet opening: " +
-      JSON.stringify(asked),
+    3,
+    "and the two other reads at load are the model's, from the sheet opening, and the consent " +
+      "record's, which the sheet's own section asks for: " + JSON.stringify(asked),
   );
   {
     const bare = fakeDom();
@@ -773,15 +773,17 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   });
   // LET THE LOAD SETTLE FIRST, then clear the ledger: what is under test below is what a PRESS sends.
   //
-  // TWO CALLS AT LOAD AND THEY ARE THE SHEET'S (2026-10-23): a settings address opens it, and an open sheet
-  // confirms the model and reads the device list - one each. What is asserted here is the DEVICE one, because
-  // that is this section's, and the count is pinned so a third load-time read has to be argued for.
+  // THREE CALLS AT LOAD AND THEY ARE THE SHEET'S (2026-10-23): a settings address opens it, and an open sheet
+  // confirms the model, reads the device list and reads the consent record - one each. What is asserted here is
+  // the DEVICE one, because that is this section's, and the count is pinned so a fourth load-time read has to
+  // be argued for. The consent read is the traces section's, which cannot be embedded because it is per WORKDIR
+  // and changes without the document changing.
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assertEquals(calls.length, 2, "the sheet's two reads at load: " + JSON.stringify(calls));
+  assertEquals(calls.length, 3, "the sheet's three reads at load: " + JSON.stringify(calls));
   assertEquals(
     calls.map((c) => c.url).sort(),
-    ["/apis/devices", "/apis/provider"],
-    "the model and the devices, once each",
+    ["/apis/consent", "/apis/devices", "/apis/provider"],
+    "the model, the devices and the consent record, once each",
   );
   assertEquals(d.byId.get("devlist")!.children.length, 1, "and drew what the server holds");
   calls.length = 0;
