@@ -128,7 +128,7 @@ Deno.test("web: a picture a reply SHOWS and a picture BLOCK of the same bytes ar
   // A real 1x1 PNG, the bytes `attach()` would put in a block.
   const png =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEAQH/7gAWxAAAAABJRU5ErkJggg==";
-  const dir = await Deno.makeTempDir({ prefix: "web_shown_one_" });
+  const dir = await scratchDir("web_shown_one_");
   try {
     const convo = join(dir, "conversation.jsonl");
     await Deno.writeFile(join(dir, "dot.png"), decodeBase64(png));
