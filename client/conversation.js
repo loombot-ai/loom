@@ -684,7 +684,7 @@ setPanelTimer(null);
 // no request, and one pair of reads at the moment the tab becomes visible or the window takes focus.
 function refreshNow() {
   if (document.visibilityState !== "visible") return;
-  refreshPanelUnlessSwitched();
+  refreshPanel(HERE);
   refreshTabs();
 }
 addEventListener("visibilitychange", refreshNow);
@@ -1353,7 +1353,7 @@ function onOpen() {
   // and whatever moved in the meantime was announced to nobody. So both lists are asked for again here — the
   // same two reads the page makes as it loads, and the reason a repeated pair at load (the load's, and this
   // one) is worth its two tunnel exchanges rather than a flag that tries to tell the first open from the rest.
-  refreshPanel(HERE);
+  refreshPanelUnlessSwitched();
   refreshTabs();
 }
 // Height follows content, so a long message wraps into a growing box instead of scrolling sideways.

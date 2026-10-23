@@ -945,11 +945,13 @@ Deno.test("the log's bottom padding tracks the bar instead of being a fixed gues
   // still about call sites; it is the FORMATTING that moved.
   assertEquals(
     (script.match(/^\s*syncBarSpace\(\);$/gm) ?? []).length,
-    8,
+    9,
     "called from autoGrow, from the two writes into the status row (the word and the context reading — " +
       "separate elements, 2026-10-09; the refusal count's own write went with the part, 2026-10-10), from " +
       "the agent count showing or hiding, from the chip row, from the composer's refusal line, and from the " +
-      "app panel folding — the seven things that resize the bar (the last " +
+      "app panel folding, and from a session switch emptying the word and the context reading at once " +
+      "(2026-10-22, card t20261021-041736-11b3: a switch is a move inside the document now, so those " +
+      "two writes are this page own) — the eight things that resize the bar (the last " +
       "is 2026-10-02: on a phone the panel has #bar display:none, so folding it puts back on screen a bar whose " +
       "height nobody has reserved room for yet)",
   );
