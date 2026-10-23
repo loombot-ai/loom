@@ -2490,6 +2490,15 @@ function switchTo(id, push) {
   autoGrow();
   CHIPS = CHIP_KEY + HERE;
   loadChips();
+  // THE APP PANEL IS PER SESSION, and `loom.app.<id>` was read ONCE at load (see `pendingApp`): without this a
+  // switch kept the app the session you LEFT had open in the panel, and never restored the one the session you
+  // ARRIVED at remembers. `drawTabs([])` below then clears any app the outgoing session had open, because it
+  // is not in an empty strip, and the new list consumes `pendingApp` when it lands.
+  try {
+    pendingApp = localStorage.getItem("loom.app." + HERE);
+  } catch {
+    pendingApp = null;
+  }
   drawTabs([]);
   refreshTabs();
 }
@@ -2506,9 +2515,18 @@ document.addEventListener("click", function (e) {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
     return;
   }
-  var a = e.target && e.target.closest ? e.target.closest("#wslist a") : null;
+  // AND `a.open` IS THE NEW-SESSION DOOR, which is the same move to the address `/`: `popstate` has always
+  // switched it in-page (`sessionAt` answers `"new"` for anything that is not `/a/` or `/s/`), so a press on
+  // it used to be the only way to reach the picker that cost a whole document. Back to it was 69 ms and the
+  // press was 1,200 ms - the same destination, two prices, decided by how you got there.
+  var a = e.target && e.target.closest ? e.target.closest("#wslist a, a.open") : null;
   if (!a) return;
-  var id = sessionAt(new URL(a.getAttribute("href"), location.href).pathname);
+  var path = new URL(a.getAttribute("href"), location.href).pathname;
+  // THE SETTINGS DOOR IS ALSO `a.open` AND IS NOT OURS: it opens the sheet inside panel.js, and this document
+  // already IS the settings page (one document since 2026-10-23). Taking it here would push an address that
+  // never loads and lose the sheet.
+  if (a.id === "provbtn" || path.indexOf("/settings") === 0) return;
+  var id = sessionAt(path);
   e.preventDefault();
   // ON A PHONE THE LIST IS THE DRAWER, and it is over the conversation: a switch that left it open would show
   // the reader the list they just chose from instead of the session they chose.
