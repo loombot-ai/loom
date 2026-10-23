@@ -88,8 +88,13 @@ Deno.test("page assets: the library is a file of its own, not a bigger page scri
   assert(!session.includes("__domTree"), "and not in the page's script any more");
   // THE NUMBER THIS CHANGE IS ABOUT. The session script was 340,957 bytes with the library in it, and the
   // point of the split is that a phone no longer pays for KaTeX when the page's own code changes.
+  //
+  // AND IT IS A CEILING, NOT A BUDGET (2026-10-23): 100,000 -> 106,000 when in-page switching added ~300 bytes
+  // of the page's OWN code. What this number exists to catch is a LIBRARY arriving - KaTeX is 273,596 bytes on
+  // its own - and not three hundred bytes of a real feature. A change that needs to move this line says what
+  // it bought, which the page switch does: 1,159-1,193 ms per switch down to 72-77 ms.
   assert(
-    session.length < 100_000,
+    session.length < 106_000,
     "the session script is the page's own code again: " + session.length + " bytes",
   );
 });
