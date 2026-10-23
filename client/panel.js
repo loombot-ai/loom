@@ -1339,34 +1339,148 @@ function panelRefocus(node, key) {
   }
   return false;
 }
+/**
+ * WHICH ACCOUNT OF A ROW THE PANEL HOLDS — the one place the `rev` rule is decided, and the reason the
+ * snapshot and the frame cannot drift apart (2026-10-22, card t20261022-t20261023-031657-add6).
+ *
+ * A ROW ARRIVES THROUGH ONE OF TWO DOORS: the full read (`refreshPanel` → `drawPanel`) and the socket's
+ * frame (`panelApplyFrame`). Both hand every row to this function, so "which of these two is newer" is
+ * answered once, in one place, for both.
+ *
+ * A TIMESTAMP COULD NOT ANSWER IT, and that is why the row carries a COUNTER (`loomd/registry.ts` `rev` says
+ * the same from the other end): two changes inside one millisecond tie, and the case that matters is a
+ * snapshot fetch in flight while a frame arrives — the page then holds two accounts of one row with nothing
+ * to decide between them.
+ *
+ * A ROW WITH NO `rev` IS APPLIED, unconditionally: the first paint the server embeds in the document, and
+ * the rows a test hands to `drawPanel`, carry none — and a row that makes no claim about its age cannot lose
+ * a comparison it never entered.
+ */
+function applyRow(held, row) {
+  for (var i = 0; i < held.length; i++) {
+    if (held[i].id !== row.id) continue;
+    if (row.rev !== undefined && held[i].rev !== undefined && !(row.rev > held[i].rev)) {
+      return held[i];
+    }
+    return row;
+  }
+  return row;
+}
+/**
+ * WHERE A ROW THE PAGE HAS JUST BEEN TOLD ABOUT GOES. The server sends the rows running-first, and sorts each
+ * group by a stamp it does not put IN the row (`Registry.list`), so this puts a new row at the TOP of its own
+ * group — which is right for the three cases a frame carries: a session just created (newest), one that just
+ * started (newest started), one that just stopped (newest stopped). A mistake here costs a row its position
+ * until the next full read, never a row.
+ */
+function panelPlace(next, row) {
+  var at = next.length;
+  if (row.running) at = 0;
+  else {
+    for (var i = 0; i < next.length; i++) {
+      if (!next[i].running) {
+        at = i;
+        break;
+      }
+    }
+  }
+  next.splice(at, 0, row);
+}
+/**
+ * WHAT A `sessions` FRAME DOES NOW: the rows that moved, and the ids that are GONE (2026-10-22, card
+ * t20261022-t20261023-031657-add6).
+ *
+ * IT USED TO BE A NAME AND A FULL READ. That read is where the cost lived — O(N) bytes and O(N) DOM for one
+ * status flip — so the frame carries the rows instead and this applies them through `applyRow`, the same
+ * function `drawPanel` applies a snapshot's rows through.
+ *
+ * A REMOVAL IS THE HALF A NAME COULD NOT DO: with a pointer, a deleted session disappeared because the next
+ * full read did not contain it. A patch has nothing to compare, so the frame says `gone` and the row is
+ * dropped here — no read, no wait for the next tick.
+ *
+ * A FRAME THAT CHANGES NOTHING DRAWS NOTHING: `applyRow` refusing every row (all older) and no id gone is
+ * the ordinary case for a duplicate, and a redraw there would be the cost this change exists to remove.
+ */
+export function panelApplyFrame(rows, gone) {
+  var next = panelRowsSeen.slice();
+  var touched = false;
+  var list = rows || [];
+  for (var i = 0; i < list.length; i++) {
+    var at = -1;
+    for (var j = 0; j < next.length; j++) {
+      if (next[j].id === list[i].id) {
+        at = j;
+        break;
+      }
+    }
+    if (at < 0) {
+      panelPlace(next, list[i]);
+      touched = true;
+      continue;
+    }
+    var kept = applyRow(next, list[i]);
+    if (kept === next[at]) continue;
+    // A ROW THAT CHANGED GROUPS MOVES WITH IT: the line between running and closed is the only thing that
+    // makes the order more than decoration.
+    var moved = Boolean(kept.running) !== Boolean(next[at].running);
+    next[at] = kept;
+    if (moved) {
+      next.splice(at, 1);
+      panelPlace(next, kept);
+    }
+    touched = true;
+  }
+  var dropped = gone || [];
+  for (var g = 0; g < dropped.length; g++) {
+    for (var k = 0; k < next.length; k++) {
+      if (next[k].id !== dropped[g]) continue;
+      next.splice(k, 1);
+      touched = true;
+      break;
+    }
+  }
+  if (!touched) return;
+  drawPanel(next, panelCurrentSeen);
+}
+/**
+ * THE LIST, DRAWN WHOLE — the first paint, the full read, and a row's own menu opening over the list. A
+ * frame does NOT come through here with its rows: it has some of the list, and `panelApplyFrame` patches
+ * those in place.
+ *
+ * EVERY ROW IT DRAWS IS STILL APPLIED THROUGH `applyRow`, even though a snapshot is the whole truth: a read
+ * that was in flight when a frame landed is a snapshot of an older list, and drawing it over the newer row
+ * would be the drift this card is about.
+ */
 export function drawPanel(rows, currentId) {
-  panelRowsSeen = rows;
+  var drawn = [];
+  for (var k = 0; k < rows.length; k++) drawn.push(applyRow(panelRowsSeen, rows[k]));
+  panelRowsSeen = drawn;
   panelCurrentSeen = currentId;
-  drawPanelMark(rows);
-  drawPanelWhere(rows, currentId);
+  drawPanelMark(drawn);
+  drawPanelWhere(drawn, currentId);
   var list = document.getElementById("wslist");
   if (!list) return;
   var hadFocus = panelFocusKey();
   list.textContent = "";
-  if (!rows.length) {
+  if (!drawn.length) {
     var none = document.createElement("div");
     none.className = "none";
     none.textContent = "no sessions yet — start one";
     list.appendChild(none);
     return;
   }
-  for (var i = 0; i < rows.length; i++) {
+  for (var i = 0; i < drawn.length; i++) {
     // THE LINE between the running agents and the closed ones (Xiaohu, 2026-09-25). The server sends the
     // rows running-first (Registry.list), so the line goes exactly where running turns false -- and only
     // there, which is what leaves it out when either group is empty: a line under nothing is noise. No
     // label: the dots already say which side is alive (filled above, hollow or red below).
-    if (i > 0 && rows[i - 1].running && !rows[i].running) {
+    if (i > 0 && drawn[i - 1].running && !drawn[i].running) {
       var gap = document.createElement("div");
       gap.className = "wsgap";
       gap.setAttribute("role", "separator");
       list.appendChild(gap);
     }
-    list.appendChild(panelRow(rows[i], rows[i].id === currentId));
+    list.appendChild(panelRow(drawn[i], drawn[i].id === currentId));
   }
   if (hadFocus) panelRefocus(list, hadFocus);
 }

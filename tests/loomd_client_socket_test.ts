@@ -181,7 +181,24 @@ Deno.test("client socket: the PICKER's socket is /ws — this machine's own page
       body: JSON.stringify({ text: "a session the machine's own page started" }),
     });
     assertEquals(made.status, 200, await made.clone().text());
-    assertEquals(await waited, { event: CLIENT_EVENT_SESSIONS });
+    // AND THE FRAME CARRIES THE ROW THAT MOVED, WITH ITS `rev` (2026-10-22, card
+    // t20261022-t20261023-031657-add6). This assertion used to be the bare word, and the change is the point
+    // of the card: a page answering a name has to read the whole list, so one status flip cost O(N) bytes and
+    // O(N) DOM. What the frame carries now is still nothing a snapshot does not also carry — `Registry.list`
+    // puts the same row, with the same number, in `GET /apis/sessions`.
+    const frame = await waited as {
+      event: string;
+      rows: { id: string; rev: number }[];
+      gone?: string[];
+    };
+    assertEquals(frame.event, CLIENT_EVENT_SESSIONS);
+    assertEquals(Object.keys(frame).sort(), ["event", "rows"], "the word, and the rows that moved");
+    assertEquals(frame.rows.length, 1, "one session was created, so one row is announced");
+    assertEquals(
+      frame.rows[0].rev > 0,
+      true,
+      "and it carries the counter that orders it against a snapshot",
+    );
     socket.close();
   });
 });
@@ -248,9 +265,17 @@ Deno.test("client socket: it says what changed, says nothing first, and carries 
       body: JSON.stringify({ text: "a session a relayed client asked for" }),
     });
     assertEquals(made.status, 200, await made.clone().text());
-    // WHAT COMES DOWN IS THE WORD AND NOTHING ELSE - asserted exactly, because this IS 1.6's rule: an event
-    // may say "look", and only a snapshot may say "this is so".
-    assertEquals(await waited, { event: CLIENT_EVENT_SESSIONS });
+    // WHAT COMES DOWN IS THE ROWS THAT MOVED, and nothing beyond what a snapshot carries — 1.6's rule in its
+    // own words: an event may not say anything a snapshot does not also say, and this one says exactly the
+    // row `GET /apis/sessions` would hand the same page (`loomd/routes.ts` CLIENT_EVENT_SESSIONS).
+    const frame = await waited as { event: string; rows: { title: string }[]; gone?: string[] };
+    assertEquals(frame.event, CLIENT_EVENT_SESSIONS);
+    assertEquals(
+      frame.rows.map((r) => r.title),
+      ["a session a relayed client asked for"],
+      "one row, and it is the one that changed",
+    );
+    assertEquals(frame.gone, undefined, "and nothing was removed");
     socket.close();
   });
 });
@@ -266,6 +291,45 @@ Deno.test("client socket: the words are the vocabulary, and each one names its o
   const words: string[] = [CLIENT_EVENT_SESSIONS, CLIENT_EVENT_PROVIDER, CLIENT_EVENT_APPS];
   assertEquals(words, ["sessions", "provider", "apps"]);
   assertEquals(new Set(words).size, words.length, "three words, and they are different words");
+});
+
+/**
+ * **A REMOVAL CANNOT BE DESCRIBED BY A ROW, SO THE FRAME HAS TO SAY IT** (2026-10-22, card
+ * t20261022-t20261023-031657-add6).
+ *
+ * With a name, a deleted session disappeared because the next FULL READ did not contain it. A page that
+ * patches rows has nothing to compare against — no row can arrive to mean "no row" — so the frame carries
+ * `gone`, and the page drops that row without reading anything. Without it a deleted session would sit on
+ * the panel until something else happened to make the page re-read, which is the drift this half prevents.
+ */
+Deno.test("client socket: a DELETED session is announced as gone, so no read is needed to find out", async () => {
+  await withLoomd(async (base) => {
+    const post = (text: string) =>
+      fetch("http://" + base + "/apis/sessions", {
+        method: "POST",
+        headers: { ...RELAYED, "content-type": "application/json" },
+        body: JSON.stringify({ text }),
+      });
+    // BOTH ROWS EXIST BEFORE THE SOCKET OPENS, so its own snapshot is the whole list and the only change the
+    // tick can find afterwards is the deletion.
+    const doomed = await post("the row that will be deleted");
+    assertEquals(doomed.status, 200, await doomed.clone().text());
+    const { id } = await doomed.json() as { id: string };
+    (await post("and one that stays")).body?.cancel();
+    const socket = await openClient(base);
+    const waited = nextEvent(socket);
+    const gone = await fetch("http://" + base + "/a/" + encodeURIComponent(id) + "/delete", {
+      method: "POST",
+      headers: RELAYED,
+    });
+    assertEquals(gone.status, 200, await gone.clone().text());
+    const frame = await waited as { event: string; rows: unknown[]; gone?: string[] };
+    assertEquals(frame.event, CLIENT_EVENT_SESSIONS);
+    assertEquals(frame.gone, [id], "the id that is gone, named rather than described");
+    assertEquals(frame.rows, [], "and no row at all, because a removal has none to send");
+    // THE ROW THAT STAYED IS NOT MENTIONED, which is the difference between a patch and a list.
+    socket.close();
+  });
 });
 
 /**
@@ -313,8 +377,15 @@ Deno.test("client socket: a page that ASKS is nudged on its own socket, and one 
       body: JSON.stringify({ text: "and a second one" }),
     });
     assertEquals(second.status, 200, await second.clone().text());
-    // AND WHAT COMES DOWN IS THE WORD AND NOTHING ELSE, the rule 1.6 states and the word above obeys.
-    assertEquals(await sessions, { event: CLIENT_EVENT_SESSIONS });
+    // AND WHAT COMES DOWN IS THE ROW THAT MOVED, under the word — the rule 1.6 states, obeyed in the shape a
+    // patching page needs: the second session, and not a list of both.
+    const changed = await sessions as { event: string; rows: { title: string }[] };
+    assertEquals(changed.event, CLIENT_EVENT_SESSIONS);
+    assertEquals(
+      changed.rows.map((r) => r.title),
+      ["and a second one"],
+      "one row: the one that was created",
+    );
 
     // THE STRIP, which is a list only a socket ON a session can be told about: an app registered under the
     // session this page is watching, by the one mechanism that makes a tab (`loomd/registered.ts`).

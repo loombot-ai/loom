@@ -24,6 +24,7 @@ import {
   logHideRemember,
   menuLayer,
   onPhone,
+  panelApplyFrame,
   panelCurrentSeen,
   panelFirstPaint,
   panelMenuFor,
@@ -864,7 +865,21 @@ function onFrame(ev) {
   // A page that is NOT on a session gets only the first of them: the client socket has no strip behind it
   // (`loomd/routes.ts` `pushClients` says why), so `apps` never arrives and nothing here has to ask whether
   // this page has one.
+  // **A `sessions` FRAME CARRIES ITS ROWS NOW, AND THAT IS THE WHOLE COST ARGUMENT** (2026-10-22, card
+  // t20261022-t20261023-031657-add6). This used to be `refreshPanel(HERE)` for every nudge — a read of the
+  // WHOLE list, a round trip through the relay on a relayed machine, and a rebuild of every row — to learn
+  // that one agent had gone from running to idle. The frame now carries the rows that moved (each with the
+  // `rev` that says which account is newer) and the ids that are gone, and `panelApplyFrame` applies them
+  // through the same `applyRow` a snapshot goes through.
+  //
+  // A FRAME WITH NO ROWS IS STILL ANSWERED, and deliberately: a machine older than this page, and a page
+  // older than this machine, both send or expect the bare name, and the read is what makes the two talk.
+  // So the shape of the frame decides, not a version number.
   if (msg.event === "sessions") {
+    if (msg.rows || msg.gone) {
+      panelApplyFrame(msg.rows, msg.gone);
+      return;
+    }
     refreshPanel(HERE);
     return;
   }
