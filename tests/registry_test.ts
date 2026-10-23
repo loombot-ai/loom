@@ -22,6 +22,7 @@ import { Session } from "../loom/session.ts";
 import { appendSession, listSessions, sessionPath } from "../loom/sessions.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { FRONT_END_LINE } from "../loom/worker/system_prompt.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** The closed set `WorkerStatus` is, plus nothing: a row whose status is one of these got it from a Worker. */
 const WORKER_STATUS = ["running", "thinking", "waiting", "parked", "idle", "exited"];
@@ -54,7 +55,7 @@ interface Fixture {
 }
 
 async function fixture(): Promise<Fixture> {
-  const root = await Deno.makeTempDir({ prefix: "loomd_ws_" });
+  const root = await scratchDir("loomd_ws_");
   const home = join(root, "home");
   const decoy = join(root, "loomd-cwd");
   await Deno.mkdir(home, { recursive: true });
@@ -822,7 +823,7 @@ function alive(pid: number): boolean {
  * The script makes the agent's first turn a `repl_run`: a turn is what gives it a PROCESS to leak.
  */
 async function heldStart(opts: { fail?: boolean } = {}) {
-  const root = await Deno.makeTempDir({ prefix: "loomd_startwin_" });
+  const root = await scratchDir("loomd_startwin_");
   const home = join(root, "home");
   const dir = join(root, "ws");
   await Deno.mkdir(home, { recursive: true });
@@ -1045,3 +1046,7 @@ Deno.test("registry: closing a session WRITES its traces — on a stop and at sh
     await f.cleanup();
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

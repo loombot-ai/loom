@@ -1,7 +1,7 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { agentSaw, js, metaText, run } from "./rollout_fixtures.ts";
-import { removeScratchAtEnd } from "./fixtures/scratch.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 // `repl_sh` is sugar: the handler wraps the command in generated JavaScript and hands it to the same repl.
 // So the tests that matter are the EMBEDDING ones — a command reaching `sh` intact however it is quoted —
@@ -365,7 +365,7 @@ Deno.test("edit refuses a file that is not UTF-8, and keeps a BOM, rather than r
   // `edit` decodes the whole file and writes the whole file back. A lossy decode turned a Latin-1 0xE9 on a
   // line nobody edited into EF BF BD (measured), and the default decoder silently dropped a UTF-8 BOM.
   const { edit } = await import("../loom/repl/js/fileverbs.ts");
-  const dir = await Deno.makeTempDir({ prefix: "loom-edit-bytes-" });
+  const dir = await scratchDir("loom-edit-bytes-");
   try {
     const enc = new TextEncoder();
     const latin1 = join(dir, "latin1.txt");

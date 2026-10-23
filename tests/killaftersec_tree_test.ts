@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { Repl } from "../loom/repl/repl.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** Is this pid alive? `Deno.kill(pid, "SIGCONT")` throws NotFound when it is not. */
 function alive(pid: number): boolean {
@@ -32,7 +33,7 @@ function alive(pid: number): boolean {
  * because this suite runs `--parallel`.
  */
 Deno.test("killAfterSec kills the whole process tree, and returns", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-killtree-" });
+  const dir = await scratchDir("loom-killtree-");
   const marker = 33000 + Math.floor(Math.random() * 60000);
   const repl = new Repl({
     name: "killtree",
@@ -80,3 +81,7 @@ Deno.test("killAfterSec kills the whole process tree, and returns", async () => 
     "pid " + pid + " survived the killAfterSec deadline — the process tree leaked",
   );
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

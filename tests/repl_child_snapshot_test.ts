@@ -13,6 +13,7 @@
 // the second repl of the first harness then reports the changed mark.
 import { assert, assertEquals } from "@std/assert";
 import { dirname, fromFileUrl, join } from "@std/path";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const REPO = dirname(dirname(fromFileUrl(import.meta.url)));
 
@@ -51,10 +52,18 @@ class Harness {
   #lines: AsyncIterator<string>;
   #buf = "";
   #reader: ReadableStreamDefaultReader<string>;
-  constructor(root: string) {
+  /**
+   * `tmp` is where the CHILD's own temp dirs go, and it has to be a scratch dir of its own rather than a
+   * subdirectory of `root`: this test asserts the child runs from a SNAPSHOT and not from `root`, so
+   * anything under `root` is the failure it looks for. Without it the driver's `makeTempDirSync` lands in
+   * the process-wide TMPDIR, where no line here can remove it — measured 2026-10-23, 2 per run and 52
+   * accumulated.
+   */
+  constructor(root: string, tmp: string) {
     this.#proc = new Deno.Command(Deno.execPath(), {
       args: ["run", "-A", "--config", join(root, "deno.json"), join(root, "driver.ts")],
       cwd: root,
+      env: { TMPDIR: tmp },
       stdin: "piped",
       stdout: "piped",
       stderr: "inherit",
@@ -110,7 +119,9 @@ function mark(root: string, value: string, original: string): void {
 }
 
 Deno.test("a repl spawned after its source changed on disk runs the code its harness started with; a new harness runs the new code", async () => {
-  const root = await Deno.makeTempDir({ prefix: "childsnap-" });
+  const root = await scratchDir("childsnap-");
+  // Where the harness processes put their own temp dirs, so they die with this file.
+  const tmp = await scratchDir("childsnap-tmp-");
   const harnesses: Harness[] = [];
   try {
     // The copy: the whole `loom/` tree and the config deno discovers beside it.
@@ -122,7 +133,7 @@ Deno.test("a repl spawned after its source changed on disk runs the code its har
     const original = await Deno.readTextFile(join(root, "loom/repl/js_repl.ts"));
     mark(root, "OLD", original);
 
-    const first = new Harness(root);
+    const first = new Harness(root, tmp);
     harnesses.push(first);
     const snap = await first.next("READY") as { entry: string; config?: string; ms?: number };
     assert(
@@ -147,7 +158,7 @@ Deno.test("a repl spawned after its source changed on disk runs the code its har
     );
 
     // And a restart picks the change up.
-    const second = new Harness(root);
+    const second = new Harness(root, tmp);
     harnesses.push(second);
     await second.next("READY");
     assertEquals(
@@ -170,3 +181,7 @@ Deno.test("a repl spawned after its source changed on disk runs the code its har
     await Deno.remove(root, { recursive: true }).catch(() => {});
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

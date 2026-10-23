@@ -25,7 +25,7 @@ import { fromFileUrl, join } from "@std/path";
 import { childEnv, killTree } from "./spawned.ts";
 import { RoutedProvider, run, type Step, testProvider } from "./rollout_fixtures.ts";
 import { until } from "./poll.ts";
-import { removeScratchAtEnd } from "./fixtures/scratch.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const root = fromFileUrl(import.meta.resolve("../"));
 
@@ -98,7 +98,7 @@ Deno.test("cli: the answered run exits while an exec is still going, and says wh
   // `Deno.exit()`, so one promise nobody settles anywhere in that chain is a process that lives for an
   // hour. `LOOM_QUIESCE_GRACE_MS` is the only door a SPAWNED loom has to a shorter grace — the same
   // reason and the same shape as `LOOM_QUIT_GRACE_MS` (`session.ts`).
-  const workdir = await Deno.makeTempDir({ prefix: "loom-answered-cli-" });
+  const workdir = await scratchDir("loom-answered-cli-");
   const home = join(workdir, "home");
   await Deno.mkdir(home, { recursive: true });
   const script = join(workdir, "script.json");
@@ -318,7 +318,7 @@ Deno.test("a child that speaks inside the grace still wakes the run for one more
  * the answer already printed.
  */
 Deno.test("CLI: a task run whose last turn is answered ends while a live child is under it", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-live-child-cli-" });
+  const workdir = await scratchDir("loom-live-child-cli-");
   const home = join(workdir, "home");
   await Deno.mkdir(home, { recursive: true });
   const script = join(workdir, "script.json");

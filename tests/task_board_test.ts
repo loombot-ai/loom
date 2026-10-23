@@ -22,6 +22,7 @@ import {
 } from "../loom/library/task-board/tasks.ts";
 // help's OWN renderer, so what these tests parse is the text an agent reads rather than a copy of it.
 import { signature } from "../loom/repl/verbspecs.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** The five states, and so the five folder names. */
 const STATES = ["open", "claimed", "done", "deferred", "dropped"];
@@ -47,7 +48,7 @@ async function withBoard<T>(
   fn: (dir: string) => Promise<T>,
   opts?: { bare?: boolean },
 ): Promise<T> {
-  const dir = await Deno.makeTempDir({ prefix: "task-board-" });
+  const dir = await scratchDir("task-board-");
   try {
     if (!opts?.bare) {
       await Deno.writeTextFile(dir + "/deno.json", await Deno.readTextFile(REPO_CONFIG));
@@ -1132,7 +1133,7 @@ Deno.test("task board: the front matter on disk is the writer's own bytes, untou
 // nearest deno.json above the BOARD and passes it. This test proves the resolution by giving a board a
 // config of its own, with a line width no repo default uses, and watching the bytes obey THAT one.
 Deno.test("task board: the record is formatted by the config above IT, not the working directory's", async () => {
-  const home = await Deno.makeTempDir({ prefix: "task-board-own-config-" });
+  const home = await scratchDir("task-board-own-config-");
   try {
     const config = home + "/deno.json";
     await Deno.writeTextFile(
@@ -1206,7 +1207,7 @@ Deno.test("task board: a board in a tree with no deno.json is written by deno's 
 // — which means the CALL has to have that directory as its cwd, so this drives it in a subprocess of
 // its own rather than changing this process's cwd under the tests running beside it.
 Deno.test("task board: when deno fmt cannot run, the write is REFUSED and nothing lands", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "task-board-nofmt-" });
+  const dir = await scratchDir("task-board-nofmt-");
   try {
     await Deno.writeTextFile(dir + "/deno.json", "{ this is not json\n");
     const tasks = new URL("../loom/library/task-board/tasks.ts", import.meta.url).href;
@@ -1737,3 +1738,7 @@ Deno.test("task board: an argument in the wrong SHAPE is refused — never answe
     assertEquals(locksIn(dir), [], "a wrong shape took a lock");
   });
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

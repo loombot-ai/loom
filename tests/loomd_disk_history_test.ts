@@ -40,6 +40,7 @@ import {
   withServer,
   writeCliSession,
 } from "./fixtures/loomd_registry.ts";
+import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 Deno.test("registry: a conversation the CLI wrote in the session's directory RESUMES, not starts fresh beside it", async () => {
   // The reported symptom, at its real cause. `list()` folds in `listSessions`, which lists both on-disk
@@ -723,3 +724,7 @@ Deno.test("panel order: a restart recovers the order from disk, and reads it onc
     await f.cleanup();
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

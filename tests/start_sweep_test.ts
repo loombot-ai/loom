@@ -91,7 +91,7 @@ Deno.test("start sweep: the start's sweep removes a marked dead dir, and spares 
   // it — which is what `sweepStaleRunDirsAtStart` returns it for. The bounded WAIT is a separate claim
   // and has its own test below ("holds the start for the budget"); the child-process wiring has one too
   // ("a task run says a cleanup it cannot get past").
-  const root = await Deno.makeTempDir({ prefix: "loom-startsweep-root-" });
+  const root = await scratchDir("loom-startsweep-root-");
   try {
     const dead = await deadRunDir(root, "loom-run-deadbeef", await deadPid());
     await age(dead);
@@ -130,7 +130,7 @@ Deno.test("start sweep: a removal that FAILS says why, once, on the failure chan
   // removal's failure, and `ps` (135-148 ms idle, 338-459 ms loaded) is not part of it. That `ps` is
   // what the child-process version of this test was really measuring when it reported "0 lines about
   // the failure": a sweep that has not reached its first candidate has said nothing at all.
-  const root = await Deno.makeTempDir({ prefix: "loom-startsweep-root-" });
+  const root = await scratchDir("loom-startsweep-root-");
   const locked = join(root, "loom-run-stuck", "locked");
   try {
     const dead = await deadRunDir(root, "loom-run-stuck", await deadPid());
@@ -170,7 +170,7 @@ Deno.test("start sweep: a task run says a cleanup it cannot get past, once, on s
   //
   // THE ROOT IS THE TEST'S OWN. Nothing here reads or writes another run's temp dir; the only directory
   // the child is told about is the one this test made and chmods.
-  const root = await Deno.makeTempDir({ prefix: "loom-startsweep-unlistable-" });
+  const root = await scratchDir("loom-startsweep-unlistable-");
   let r: Awaited<ReturnType<typeof taskRun>> | undefined;
   try {
     await Deno.chmod(root, 0o300);
@@ -207,7 +207,7 @@ Deno.test("start sweep: a start that runs out of budget leaves the sweep running
   // took 346 ms" — on a machine that was too fast for its own fixture. A 0 ms budget cannot have
   // finished any removal that is not instantaneous, which is a fact about the budget and not about
   // the disk.
-  const root = await Deno.makeTempDir({ prefix: "loom-startsweep-big-" });
+  const root = await scratchDir("loom-startsweep-big-");
   const plant = async (name: string) => {
     const dead = await deadRunDir(root, name, 999_999);
     for (let i = 0; i < 80; i++) {
@@ -264,7 +264,7 @@ Deno.test("start sweep: a failure that lands AFTER the interactive UI is up is d
   // middle of a frame. `main.ts` attaches the TUI store's `notice` as soon as the UI loads; this drives the
   // same `startNotes` with the real sweep and the real store. A big dead dir sorts first, so the failing one
   // is reached well after a 0 ms budget has expired.
-  const root = await Deno.makeTempDir({ prefix: "loom-startsweep-late-" });
+  const root = await scratchDir("loom-startsweep-late-");
   const locked = join(root, "loom-run-stuck", "locked");
   const stderr: string[] = [];
   resetStore();

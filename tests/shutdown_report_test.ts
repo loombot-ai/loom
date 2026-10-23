@@ -22,6 +22,7 @@ import {
   ShutdownReport,
   type Sink,
 } from "../loom/shutdown.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** A clock a test owns: every duration below is exactly the ticks it was given. */
 function clock() {
@@ -239,7 +240,7 @@ Deno.test("shutdown: endingFor never claims a kill it cannot support", () => {
 });
 
 Deno.test("shutdown: a closed stdout does not break the shutdown, and the file keeps the record", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-shutdown-out-" });
+  const dir = await scratchDir("loom-shutdown-out-");
   try {
     const log = dir + "/nested/shutdown.log"; // nested: the sink makes its own directory
     let closed = false;
@@ -383,3 +384,7 @@ Deno.test("shutdown: an instant phase is not named, and one still RUNNING says s
   run.done();
   assertEquals(report.render()[0], "run loom — closed in 2.0s — temp dir 2.0s");
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

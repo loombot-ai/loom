@@ -41,6 +41,7 @@ import type { Session } from "../loom/session.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import type { AgentWorker } from "../loom/worker/agent.ts";
 import { AUTH, authedFetch, opened } from "./authed.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
  * THE PAGE'S OWN CREDENTIAL, read out of the page loomd serves — how a browser gets it, and the only way
@@ -285,7 +286,7 @@ async function withRig(
   script: (c: { dir: string; above: string; id: string; host: string }) => Step[],
   fn: (r: Rig) => Promise<void>,
 ): Promise<void> {
-  const above = await Deno.makeTempDir({ prefix: "loom-app-viewer-" });
+  const above = await scratchDir("loom-app-viewer-");
   const home = join(above, "home");
   await Deno.mkdir(home, { recursive: true });
   const dir = join(above, "workspace");
@@ -1561,3 +1562,7 @@ Deno.test("viewer page: the title row takes the first line, and the facts are th
     "and the facts start under it, not at the right",
   );
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

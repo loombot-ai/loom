@@ -48,6 +48,7 @@ import { fakeOpenAI } from "./fixtures/fake_rejecting_providers.ts";
 import { embedProviderBoot } from "../loomd/page_boot.ts";
 import { AUTH, sessionCookie } from "./authed.ts";
 import { until } from "./poll.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** The token every server here runs with, and the one the cookie is minted from. */
 
@@ -81,7 +82,7 @@ interface Ctx {
 async function withServer(
   body: (c: Ctx) => Promise<void>,
 ): Promise<void> {
-  const home = await Deno.makeTempDir({ prefix: "loomd-provider-" });
+  const home = await scratchDir("loomd-provider-");
   const agent = loomdAgent();
   const reg = new Registry({
     home,
@@ -122,7 +123,7 @@ async function withServer(
 
 /** A scripted provider's script, as JSON on disk: the one protocol that answers with no network at all. */
 async function script(name: string, steps: unknown[]): Promise<string> {
-  const home = await Deno.makeTempDir({ prefix: "loomd-provider-script-" });
+  const home = await scratchDir("loomd-provider-script-");
   const file = join(home, name);
   await Deno.writeTextFile(file, JSON.stringify(steps));
   return file;
@@ -2901,7 +2902,7 @@ Deno.test("provider api: the WRITER stores the endpoint as baseUrl - including w
 // =====================================================================================================
 
 Deno.test("session model: a stored choice beats the config default, and one that no longer resolves falls back to it", async () => {
-  const home = await Deno.makeTempDir({ prefix: "loomd-session-model-" });
+  const home = await scratchDir("loomd-session-model-");
   const big = await script("big.json", [{ final: "BIG" }]);
   const small = await script("small.json", [{ final: "SMALL" }]);
   try {
@@ -3771,3 +3772,7 @@ Deno.test("provider api: the route that named a key variable is GONE, and its si
     );
   });
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

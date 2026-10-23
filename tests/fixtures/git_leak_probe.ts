@@ -9,8 +9,9 @@
 import { join } from "@std/path";
 import { repoTop } from "../../loom/doctor_library.ts";
 import { gitIn } from "./git_fixture.ts";
+import { scratchDirSync } from "./scratch.ts";
 
-const dir = Deno.realPathSync(Deno.makeTempDirSync({ prefix: "gitprobe-" }));
+const dir = Deno.realPathSync(scratchDirSync("gitprobe-"));
 Deno.mkdirSync(join(dir, "src"), { recursive: true });
 Deno.writeTextFileSync(join(dir, "src", "a.ts"), "one\n");
 await gitIn(dir, ["init", "-q"]);

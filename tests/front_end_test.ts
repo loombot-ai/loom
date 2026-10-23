@@ -14,6 +14,7 @@ import { parseFlags } from "../loom/flags.ts";
 import { sessionOptions } from "../loom/main.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
 import { testProvider } from "./rollout_fixtures.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const WEB = FRONT_END_LINE.web;
 const TERMINAL = FRONT_END_LINE.terminal;
@@ -68,7 +69,7 @@ Deno.test("front end: ABSENT is byte-identical to the prompt without the option,
 
 Deno.test("front end: the ROOT is told and a SUB-AGENT is not", async () => {
   // MUTANT: add "frontEnd: this.opts.frontEnd" to Rollout.#common. The child's prompt then carries the line.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-frontend-kid-" });
+  const workdir = await scratchDir("loom-frontend-kid-");
   const provider = testProvider({
     generate: () => new Promise((r) => setTimeout(() => r({ text: "ok", toolCalls: [] }), 20)),
   });
@@ -119,7 +120,7 @@ const HIST: ChatMessage[] = [
 /** A conversation with one EARLIER run whose run.json says prev (undefined: a run.json with no frontEnd;
  * null: no run.json at all, a run that predates it). Opened with now. */
 async function reopen(prev: FrontEnd | undefined | null, now: FrontEnd | undefined) {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-frontend-resume-" });
+  const workdir = await scratchDir("loom-frontend-resume-");
   const folder = join(workdir, ".loom", "sessions", "c");
   const file = join(folder, "conversation.jsonl");
   Deno.mkdirSync(join(folder, "run-20200101T000000"), { recursive: true });
@@ -228,3 +229,7 @@ Deno.test("session: whether traces are written is not an option (modes round 2)"
   };
   assertEquals(Object.keys(o), ["traces"]);
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

@@ -33,6 +33,7 @@ import { sweepStaleRunDirs, writeOwner } from "../loom/tmpdir.ts";
 import type { Proc } from "../loom/doctor.ts";
 import type { Provider } from "../loom/providers/types.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** Nothing in here talks to a model: a provider call is a bug in the test, not a fixture to write. */
 const provider = {
@@ -106,7 +107,7 @@ async function giveItARepl(agent: AgentWorker): Promise<void> {
 }
 
 Deno.test("shutdown: a real cascade records the agent, the sub-agent, the repl and the shell worker", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-shutdown-cascade-" });
+  const dir = await scratchDir("loom-shutdown-cascade-");
   // Randomised, because the suite runs --parallel and these markers are matched against a live process.
   const marker = 40000 + Math.floor(Math.random() * 20000);
   try {
@@ -212,7 +213,7 @@ Deno.test("shutdown: a real cascade records the agent, the sub-agent, the repl a
 });
 
 Deno.test("shutdown: what it cannot claim, it does not — a dead repl and a worker with no process", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-shutdown-honest-" });
+  const dir = await scratchDir("loom-shutdown-honest-");
   try {
     const replDir = join(dir, "repl");
     const shellDir = join(dir, "shell");
@@ -267,7 +268,7 @@ Deno.test("shutdown: what it cannot claim, it does not — a dead repl and a wor
 });
 
 Deno.test("shutdown: a CLOSED stdout does not break the shutdown, and the file keeps the record", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-shutdown-epipe-" });
+  const dir = await scratchDir("loom-shutdown-epipe-");
   try {
     const log = join(dir, "logs", "shutdown.log");
     const child = new Deno.Command("deno", {
@@ -344,7 +345,7 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
   // worth exercising, but nothing below asserts on it — every assertion is the phase boundary, which
   // fires by construction whatever the clock does.
   const STALL_MS = 100;
-  const dir = await Deno.makeTempDir({ prefix: "loom-shutdown-tempdir-" });
+  const dir = await scratchDir("loom-shutdown-tempdir-");
   const marker = 40000 + Math.floor(Math.random() * 20000);
   let tmpDir = "";
   try {
@@ -520,7 +521,7 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
   // because this file is in the fast lane: the bug needs 3.86M files, the PROPERTY needs one budget's worth.
   const FILES = 2000;
   const BUDGET_MS = 20;
-  const dir = await Deno.makeTempDir({ prefix: "loom-shutdown-bound-" });
+  const dir = await scratchDir("loom-shutdown-bound-");
   let tmpDir = "";
   let removal: Promise<void> | undefined;
   try {
@@ -607,7 +608,7 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
 Deno.test("shutdown: a tree too big for the budget is HANDED OFF to a background rm", async () => {
   const FILES = 2000;
   const BUDGET_MS = 20;
-  const dir = await Deno.makeTempDir({ prefix: "loom-shutdown-handoff-" });
+  const dir = await scratchDir("loom-shutdown-handoff-");
   let tmpDir = "";
   let removal: Promise<void> | undefined;
   try {
@@ -677,7 +678,7 @@ Deno.test("shutdown: a tree too big for the budget is HANDED OFF to a background
 Deno.test("startup sweep: stale run temp dirs go, and a live run's dir is untouchable", async () => {
   const DAY = 24 * 60 * 60 * 1000;
   const HOUR = 60 * 60 * 1000;
-  const root = await Deno.makeTempDir({ prefix: "loom-sweep-root-" });
+  const root = await scratchDir("loom-sweep-root-");
   try {
     // `utime` LAST: writing the marker is what sets a real mtime, so the age has to be applied after it.
     const mk = async (name: string, opts: { owner?: number; ageMs: number }) => {
@@ -746,3 +747,7 @@ Deno.test("startup sweep: stale run temp dirs go, and a live run's dir is untouc
     await Deno.remove(root, { recursive: true }).catch(() => {});
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

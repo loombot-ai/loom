@@ -8,6 +8,7 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { awsCredentials, profileName, resolveRegion } from "../loom/providers/aws_creds.ts";
 import { withFakeAws } from "./fixtures/fake_rejecting_providers.ts";
+import { removeScratchAtEnd, scratchDirSync } from "./fixtures/scratch.ts";
 
 /**
  * Run with a scrubbed AWS_* environment plus whatever the case needs.
@@ -46,7 +47,7 @@ Deno.test("creds: env vars resolve through the SDK chain", async () => {
 });
 
 Deno.test("creds: static keys from the AWS_PROFILE section", async () => {
-  const dir = Deno.makeTempDirSync({ prefix: "loom-aws-" });
+  const dir = scratchDirSync("loom-aws-");
   Deno.writeTextFileSync(
     `${dir}/credentials`,
     `[default]\naws_access_key_id = AKIADEFAULT\naws_secret_access_key = d\n\n` +
@@ -69,7 +70,7 @@ Deno.test("creds: static keys from the AWS_PROFILE section", async () => {
 });
 
 Deno.test("creds: a profile with no usable keys REJECTS rather than returning junk", async () => {
-  const dir = Deno.makeTempDirSync({ prefix: "loom-aws-" });
+  const dir = scratchDirSync("loom-aws-");
   // Non-standard key names (as some internal tooling writes) are NOT credentials.
   Deno.writeTextFileSync(`${dir}/credentials`, `[odd]\naws_access_key = x\naws_secret = y\n`);
   const e = await assertRejects(() =>
@@ -87,7 +88,7 @@ Deno.test("creds: a profile with no usable keys REJECTS rather than returning ju
 });
 
 Deno.test("region: env, then the profile's config section, then us-east-1", async () => {
-  const dir = Deno.makeTempDirSync({ prefix: "loom-aws-" });
+  const dir = scratchDirSync("loom-aws-");
   Deno.writeTextFileSync(
     `${dir}/config`,
     `[default]\nregion = eu-west-1\n\n[profile work]\nregion = ap-south-1\n`,
@@ -106,3 +107,7 @@ Deno.test("profileName: AWS_PROFILE, else default", async () => {
   assertEquals(await withEnv({ AWS_PROFILE: "p" }, profileName), "p");
   assertEquals(await withEnv({}, profileName), "default");
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

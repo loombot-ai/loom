@@ -391,7 +391,7 @@ Deno.test("at the HARD mark the fork's full-transcript prompt still FITS the win
   // Driven HONESTLY: the usage this provider reports is measured from the request it was actually handed,
   // not a number a script asserts. A declared 200k against a 40k-char transcript fires the same code path
   // and proves nothing about fit.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-hard-fit-" });
+  const workdir = await scratchDir("loom-hard-fit-");
   // 13,928 chars is the real system block, measured in tools/cache_prefix_diff.ts, deleted; git show e1c75e5:tools/cache_prefix_diff.ts. Supplied explicitly
   // here so the window can be computed exactly rather than guessed at.
   const system = "SYSTEM PROMPT. ".repeat(929).slice(0, 13_928);
@@ -623,7 +623,7 @@ Deno.test("a fork whose provider call FAILS ends the compaction at once, not at 
   // arrived in 15ms. The likeliest error there is not transient either: the fork is sent the parent's
   // WHOLE history plus an instruction, at the moment that history crossed the mark.
   // MUTANT: drop `fatalOnProviderError: true` from `#compactorFor`. The first turn waits the full 10s.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-fork-fails-" });
+  const workdir = await scratchDir("loom-fork-fails-");
   const resume: ChatMessage[] = [{ role: "user", content: "TASK" }];
   for (let i = 0; i < 40; i++) {
     resume.push({ role: "assistant", content: "a" + i + " " + "x".repeat(9000) });

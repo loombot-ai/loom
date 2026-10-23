@@ -9,6 +9,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join, toFileUrl } from "@std/path";
 import { completionSseResponse } from "./fixtures/fake_streams.ts";
 import { PROVIDER_PROTOCOLS } from "../loom/providers/config.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const root = fromFileUrl(import.meta.resolve("../"));
 const sessionUrl = toFileUrl(join(root, "loom", "session.ts")).href;
@@ -43,7 +44,7 @@ async function loom(
   setup?: (workdir: string) => Promise<void>,
   after?: (workdir: string) => void,
 ) {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-exit-" });
+  const workdir = await scratchDir("loom-exit-");
   await setup?.(workdir);
   const script = join(workdir, "script.json");
   await Deno.writeTextFile(script, JSON.stringify([{ final: "DONE" }]));
@@ -109,7 +110,7 @@ Deno.test("exit codes: a fault in close() is 1, even after a run that succeeded"
 });
 
 Deno.test("exit codes: a bad provider spec is 2, and WHICH half refuses it depends on the half", async () => {
-  const bad = await Deno.makeTempDir({ prefix: "loom-exit-bad-" });
+  const bad = await scratchDir("loom-exit-bad-");
   const notJson = join(bad, "script.json");
   await Deno.writeTextFile(notJson, "{not json");
   // TWO DOORS, and this test names which one refuses what (2026-10-05):
@@ -228,7 +229,7 @@ Deno.test("cli: a task whose model filters the content exits 3 and meta.json rec
       choices: [{ message: { role: "assistant", content: "" }, finish_reason: "content_filter" }],
     });
   });
-  const workdir = await Deno.makeTempDir({ prefix: "loom-refusal-cli-" });
+  const workdir = await scratchDir("loom-refusal-cli-");
   try {
     const out = await new Deno.Command(Deno.execPath(), {
       args: [
@@ -436,3 +437,7 @@ Deno.test("cli: a .jsonl --task-file seeds the FIRST request — its messages, t
     await server.shutdown();
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

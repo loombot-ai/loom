@@ -11,6 +11,7 @@ import { fromFileUrl, join } from "@std/path";
 import { BUNDLED, rootPath } from "../loom/root.ts";
 import { BUILTIN_DIR } from "../loom/library.ts";
 import { RUNTIME_FILES, stageBundles } from "../tools/package.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const ROOT = fromFileUrl(new URL("../", import.meta.url)).replace(/\/$/, "");
 
@@ -36,7 +37,7 @@ Deno.test("root: from source it is the checkout, and every runtime file is there
 });
 
 Deno.test("root: from a bundle it is the directory the bundle is in", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-root-bundle-" });
+  const dir = await scratchDir("loom-root-bundle-");
   try {
     const entry = join(dir, "entry.ts");
     // The entry lives in the temp dir, so it is the checkout's config that resolves @std/path for it.
@@ -68,7 +69,7 @@ Deno.test("root: from a bundle it is the directory the bundle is in", async () =
 });
 
 Deno.test("bundles: the staged loom finds its library and runs a repl; loomd boots its pages", async () => {
-  const out = await Deno.makeTempDir({ prefix: "loom-bundle-stage-" });
+  const out = await scratchDir("loom-bundle-stage-");
   try {
     const staged = await stageBundles(out);
     for (const path of RUNTIME_FILES) await Deno.stat(join(staged.dir, path));
@@ -116,3 +117,7 @@ Deno.test("bundles: the staged loom finds its library and runs a repl; loomd boo
     await Deno.remove(out, { recursive: true }).catch(() => {});
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

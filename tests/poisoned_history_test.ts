@@ -51,6 +51,7 @@ import {
   OPENAI,
   withFakeAws,
 } from "./fixtures/fake_rejecting_providers.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const b64 = (u: Uint8Array) => btoa(Array.from(u, (c) => String.fromCharCode(c)).join(""));
 
@@ -133,7 +134,7 @@ async function withConverse<T>(
   fn: (fake: FakeServer, dir: string) => Promise<T>,
 ): Promise<T> {
   const fake = fakeConverse(opts);
-  const dir = await Deno.makeTempDir({ prefix: "loom-poison-" });
+  const dir = await scratchDir("loom-poison-");
   try {
     return await withFakeAws(fake.url, () => fn(fake, dir));
   } finally {
@@ -540,7 +541,7 @@ Deno.test("poison: a throttle is NOT poison, even one whose words name a message
     param: "messages.[1]",
     type: "requests",
   }));
-  const dir = await Deno.makeTempDir({ prefix: "loom-poison-" });
+  const dir = await scratchDir("loom-poison-");
   try {
     const history = [human("hello"), said("hi")];
     const before = JSON.stringify(history);
@@ -659,7 +660,7 @@ Deno.test("poison: openai — a 400 whose param names an image part quarantines 
       ? { status: 400, message: "Invalid image.", param: "messages.[1].content.[1]" }
       : undefined
   );
-  const dir = await Deno.makeTempDir({ prefix: "loom-poison-" });
+  const dir = await scratchDir("loom-poison-");
   try {
     const image = png(10, 10);
     const history = resumed(dir, [
@@ -700,7 +701,7 @@ Deno.test("poison: openai — a refusal naming only the part TYPES quarantines t
   const fake = fakeOpenAI((body) =>
     carries(body, "image_url") ? { status: 400, message: OPENAI.textOnly, param: null } : undefined
   );
-  const dir = await Deno.makeTempDir({ prefix: "loom-poison-" });
+  const dir = await scratchDir("loom-poison-");
   try {
     const history = resumed(dir, [
       human("list"),
@@ -756,7 +757,7 @@ Deno.test("attach: a .md in the history is TEXT, so an OpenAI endpoint never ref
   const fake = fakeOpenAI((body) =>
     carries(body, "file") ? { status: 400, message: OPENAI.partTypes, param: null } : undefined
   );
-  const dir = await Deno.makeTempDir({ prefix: "loom-attach-md-" });
+  const dir = await scratchDir("loom-attach-md-");
   try {
     Deno.writeTextFileSync(
       join(dir, "voice-mode.md"),
@@ -815,7 +816,7 @@ Deno.test("poison: openai — a tool call with no result mid-history is repaired
     return undefined;
   };
   const fake = fakeOpenAI(unanswered);
-  const dir = await Deno.makeTempDir({ prefix: "loom-poison-" });
+  const dir = await scratchDir("loom-poison-");
   try {
     const history = untrimmed(dir, [
       human("list"),
@@ -945,7 +946,7 @@ Deno.test("poison: the session file is rewritten — a resume does not bring the
 // thing in its transcript and no result. Now the throw is that call's result.
 
 Deno.test("a dispatch that throws answers its own call — no orphan, no crash", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-poison-" });
+  const dir = await scratchDir("loom-poison-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "go",
@@ -1395,7 +1396,7 @@ async function settled(root: { status: string; lastHandoff?: unknown }) {
 }
 
 Deno.test('agent: a refusal is handled in one place — no retry, the notice, parked; "continue" resends the same content', async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-refusal-agent-" });
+  const workdir = await scratchDir("loom-refusal-agent-");
   const { provider, seen } = refusing(1);
   const rollout = new Rollout({
     task: "",
@@ -1440,7 +1441,7 @@ Deno.test('agent: a refusal is handled in one place — no retry, the notice, pa
 });
 
 Deno.test("task: a refused root ends with the outcome `refused` and exit 3 — not a wrong answer (0), not a fault (1)", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-refusal-task-" });
+  const workdir = await scratchDir("loom-refusal-task-");
   const { provider, seen } = refusing(99);
   const rollout = new Rollout({
     task: "tell me something filtered",
@@ -1468,7 +1469,7 @@ Deno.test("task: a refused root ends with the outcome `refused` and exit 3 — n
 });
 
 Deno.test("task: any OTHER provider error in a task run stays `failed`, exit 1", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-refusal-fault-" });
+  const workdir = await scratchDir("loom-refusal-fault-");
   const p = testProvider({ generate: () => Promise.reject(new Error("INJECTED 503")) });
   const rollout = new Rollout({
     task: "anything",
@@ -1496,7 +1497,7 @@ Deno.test("task: an OpenAI EMPTY turn is an ordinary provider error — `failed`
   // No path of its own: parseCompletion throws the same kind of Error bedrock.ts and anthropic.ts throw
   // for an empty turn, and the agent's one catch treats it as any other provider error. Before, this was
   // an empty reply the task run stored and ended on — exit 0, scored as an answer.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-openai-empty-" });
+  const workdir = await scratchDir("loom-openai-empty-");
   const s = openAIServing(() =>
     completionSseResponse({
       choices: [{ message: { role: "assistant", content: "" }, finish_reason: "stop" }],
@@ -1529,3 +1530,7 @@ Deno.test("task: an OpenAI EMPTY turn is an ordinary provider error — `failed`
 // The CLI's exit code and meta.json for a content refusal: `tests/main_exit_codes_test.ts`. A refused
 // COMPACTOR: `tests/hang_backstop_test.ts`, beside the wedged one. Both spawn a real process or run a
 // real compaction, so each is a file of its own rather than a section of this one.
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

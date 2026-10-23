@@ -17,6 +17,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { privateChannels, publishChannels, withdrawChannels } from "../loom/repl/channel.ts";
 import { Repl } from "../loom/repl/repl.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** One exec, no promotion policy: the waiter decides when to hand a turn back, and here nobody does. */
 const SETTLE = { waitMs: 100, maxWaitMs: 15_000, wake: () => false };
@@ -35,7 +36,7 @@ function replIn(dir: string, bridgeUrl: string): Repl {
 }
 
 Deno.test("repl: a child that never connected is neverCameUp, and its exec error says so", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-repl-never-" });
+  const dir = await scratchDir("loom-repl-never-");
   // A channel server that is GONE before the child can dial it. This is the shape of every way a child
   // can die before it attaches: a wrong bridge, a bridge that closed, an artifact that refused its argv.
   const own = privateChannels();
@@ -62,7 +63,7 @@ Deno.test("repl: a child that never connected is neverCameUp, and its exec error
 });
 
 Deno.test("repl: a repl that DID come up is not marked fatal, and keeps the old death wording", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-repl-cameup-" });
+  const dir = await scratchDir("loom-repl-cameup-");
   // Nothing is published at this URL, so the repl mints its own private channel (`channel.ts`) - the
   // same path a test and `loom --doctor`'s RUNTIME row use.
   const repl = replIn(dir, "http://127.0.0.1:1");
@@ -87,3 +88,7 @@ Deno.test("repl: a repl that DID come up is not marked fatal, and keeps the old 
     await Deno.remove(dir, { recursive: true }).catch(() => {});
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

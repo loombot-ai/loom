@@ -13,6 +13,7 @@
  */
 import { fromFileUrl, join } from "@std/path";
 import { type Look, Pty, shq } from "./tui_pty.ts";
+import { scratchDir } from "./scratch.ts";
 
 const root = fromFileUrl(new URL("../../", import.meta.url));
 
@@ -35,7 +36,7 @@ export async function driveSuspend(
   open = "",
   { cols = 100, rows = 30 }: { cols?: number; rows?: number } = {},
 ): Promise<SuspendReport> {
-  const dir = await Deno.makeTempDir({ prefix: "loom_tui_suspend_" });
+  const dir = await scratchDir("loom_tui_suspend_");
   try {
     const scriptFile = join(dir, "script.json");
     const answers = [0, 1, 2].map((i) => ({

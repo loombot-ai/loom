@@ -2,6 +2,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { opened } from "./authed.ts";
 import { fromFileUrl } from "@std/path";
 import { until } from "./poll.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
  * `app_mcp.ts` for an app with NO rules, a BUILD step, and a WATCH loop.
@@ -138,7 +139,7 @@ const BUILD_SH = [
  * workspace too, so a watch on `.` sees every log write — which is one of the loops under test.
  */
 async function start(args: string[], files: Record<string, string>): Promise<App> {
-  const ws = await Deno.makeTempDir({ prefix: "loom-app-build-" });
+  const ws = await scratchDir("loom-app-build-");
   for (const [p, text] of Object.entries(files)) {
     const cut = p.lastIndexOf("/");
     if (cut > 0) await Deno.mkdir(ws + "/" + p.slice(0, cut), { recursive: true });
@@ -642,3 +643,7 @@ Deno.test("--build: a build that leaves a background process holding its stdout 
     await new Deno.Command("pkill", { args: ["-f", "sleep " + marker] }).output();
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

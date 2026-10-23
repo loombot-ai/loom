@@ -13,6 +13,7 @@ import { serveRegistry } from "../loomd/serve.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { join } from "@std/path";
 import { AUTH } from "./authed.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const MARK = "boot-secret";
 
@@ -78,7 +79,7 @@ Deno.test("auth: viaRelay matches only the process's own value, and an empty mar
  * machine has ever received from a browser sitting at it.
  */
 Deno.test("guard: the door's stamp is the panel, and the same request off the door is the pairing page", async () => {
-  const root = await Deno.makeTempDir({ prefix: "relay_mark_guard_" });
+  const root = await scratchDir("relay_mark_guard_");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
   const reg = new Registry({
@@ -124,3 +125,7 @@ Deno.test("guard: the door's stamp is the panel, and the same request off the do
     await Deno.remove(root, { recursive: true }).catch(() => {});
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

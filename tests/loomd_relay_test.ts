@@ -18,6 +18,7 @@ import { RELAY_SUBPROTOCOL, untagMessage } from "../relay/protocol.ts";
 import { decodeResponseHead, encodeRequestHead } from "../relay/http.ts";
 import { admissionFor, FakeRelay, FakeTransport, hex } from "./fixtures/relay_fakes.ts";
 import { childEnv } from "./spawned.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const DEVICE_KEY = new Uint8Array(32).fill(7);
 const ADMISSION = await admissionFor(DEVICE_KEY);
@@ -563,7 +564,7 @@ Deno.test("loomd: a workdir with a relay section and NO account says the lease i
   // no lease, so the one line it owes a person is the missing lease - and a machine where `renewLeaseOnFile`
   // answers "no account on this machine" must not print that on every boot. That string comparison stood here
   // until this change, and it is what went stale in the 2026-10-18 move.
-  const root = await Deno.makeTempDir({ prefix: "loom-relay-noaccount-" });
+  const root = await scratchDir("loom-relay-noaccount-");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
   writeRelaySection(relayPathOf(root), {
@@ -710,7 +711,7 @@ Deno.test("loomd: a url that names no device is not dialled either, and the fix 
 });
 
 Deno.test("loomd: a real process with a wrong id in its config says so in the terminal and dials nothing", async () => {
-  const root = await Deno.makeTempDir({ prefix: "loom-relay-wrongid-" });
+  const root = await scratchDir("loom-relay-wrongid-");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
   // THE WORKDIR'S FILE (2026-10-18): this process's scope is `root` - its cwd - and the machine config is
@@ -921,3 +922,7 @@ Deno.test("loomd: a lease on file is offered beside the token, and one that ran 
     handle?.stop();
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

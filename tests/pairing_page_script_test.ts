@@ -18,10 +18,11 @@ import { b64urlDecode, b64urlEncode } from "../loomd/b64.ts";
 import { verifyDeviceSignature } from "../loomd/device_auth.ts";
 import { PAGE_SCRIPT, withoutImports } from "./page_script.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** THE PAGE EXACTLY AS LOOMD SERVES IT, read off the real server rather than copied from the source. */
 async function servedPage(): Promise<string> {
-  const root = await Deno.makeTempDir({ prefix: "loomd_page_" });
+  const root = await scratchDir("loomd_page_");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
   const reg = new Registry({
@@ -519,3 +520,7 @@ Deno.test("page: a THROTTLED attempt says how long to wait, and never that the c
   assertEquals(store.size, 0, "and nothing is remembered");
   assertEquals(d.go().disabled, false, "the button works again: a wait is not a dead end");
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

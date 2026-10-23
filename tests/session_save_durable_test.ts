@@ -17,6 +17,7 @@ import { contentText } from "../loom/content.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { appendSession, loadSession, writeSession } from "../loom/sessions.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const CONVO = "conversation.jsonl";
 
@@ -104,7 +105,7 @@ const isSaveNotice = (m: ChatMessage) =>
 // ── the append itself ─────────────────────────────────────────────────────────────────────────────
 
 Deno.test("sessions: an append that dies halfway is rolled back, byte for byte", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-append-rollback-" });
+  const dir = await scratchDir("loom-append-rollback-");
   const file = join(dir, CONVO);
   writeSession(file, [
     { role: "user", from: "human", content: "one" },
@@ -145,7 +146,7 @@ Deno.test("sessions: an append that dies halfway is rolled back, byte for byte",
 // ── the save point ───────────────────────────────────────────────────────────────────────────────
 
 Deno.test("session: a save that fails does not end the run — retried once, latched, marked, readable", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-savefail-" });
+  const workdir = await scratchDir("loom-savefail-");
   const file = join(workdir, ".loom", "sessions", "s", CONVO);
   const script = join(workdir, "script.json");
   await Deno.writeTextFile(
@@ -269,7 +270,7 @@ Deno.test("worker: a handoff callback that throws does not end the run", async (
   // teardown AFTER that callback returns — so a callback that throws skipped the teardown as well as
   // ending the process, which is what made one failed write take six sub-agents with it. A callback that
   // throws on purpose is the honest way to test a seam, since the saver above it no longer throws.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-handoff-boom-" });
+  const workdir = await scratchDir("loom-handoff-boom-");
   const file = join(workdir, ".loom", "sessions", "s", CONVO);
   const script = join(workdir, "script.json");
   await Deno.writeTextFile(script, JSON.stringify([{ final: "A" }, { final: "B" }]));
@@ -335,7 +336,7 @@ Deno.test("loom: a full disk during a run does not exit the process", async () =
   // test is about is the exit code, and the write it makes fail is the conversation file and nothing
   // else (a real full disk fails the traces and the logs too, and those failures are caught further
   // down — but then the exit code would be about the whole disk rather than about this save).
-  const workdir = await Deno.makeTempDir({ prefix: "loom-fulldisk-" });
+  const workdir = await scratchDir("loom-fulldisk-");
   const script = join(workdir, "script.json");
   // A REAL TURN WITH REAL WORK IN IT, not two prose replies: the claim is that the WORK goes on while
   // the RECORD cannot, and a repl exec that runs and returns its value is the smallest honest form of
@@ -400,7 +401,7 @@ Deno.test("traces: an append that dies halfway is rolled back there too", async 
   // after a failed save is that the work is still recorded — in `<agent>/trace/trace.jsonl`. MEASURED
   // on a real full disk (2026-10-09, an 8 MB image): the trace append took part of its buffer and left
   // an UNTERMINATED LINE, so the file that was supposed to be the evidence did not parse either.
-  const dir = await Deno.makeTempDir({ prefix: "loom-trace-rollback-" });
+  const dir = await scratchDir("loom-trace-rollback-");
   Deno.mkdirSync(join(dir, "trace"), { recursive: true });
   const { TraceFile } = await import("../loom/traces.ts");
   let reported = 0;
@@ -429,3 +430,7 @@ Deno.test("traces: an append that dies halfway is rolled back there too", async 
   assertEquals(body.length, 2, "and both messages are in it");
   await Deno.remove(dir, { recursive: true });
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

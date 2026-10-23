@@ -42,6 +42,7 @@ import { Rollout } from "../loom/worker/rollout.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import type { AssistantTurn, ChatMessage, GenerateOptions } from "../loom/providers/types.ts";
 import { TEST_LIMITS, ttlFloor } from "./rollout_fixtures.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
  * The pre-wire bound the two Bedrock cases below INJECT, in place of the shipped `PREWIRE_MS` (10s).
@@ -286,7 +287,7 @@ Deno.test("the agent loop drops the provider's client on every fired deadline", 
     // something else entirely.
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "probe",
-    workdir: await Deno.makeTempDir({ prefix: "loom-prewire-" }),
+    workdir: await scratchDir("loom-prewire-"),
     provider: p as unknown as ScriptedProvider,
     rolloutTtlSec: ttlFloor(30),
     firstEventMs: 10_000, // never reached: the provider's own pre-wire bound fires in 40ms
@@ -350,7 +351,7 @@ Deno.test({
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
-    const dir = await Deno.makeTempDir({ prefix: "loom-wedge-" });
+    const dir = await scratchDir("loom-wedge-");
     // The child must STILL BE SLEEPING when the bound fires, or the SDK fails on invalid JSON instead and
     // a different test passes under this one's name. `sleep 3` against the injected bound is the same
     // relationship `sleep 12` had to the shipped 10s, with 4x the margin.
@@ -453,3 +454,7 @@ Deno.test({
     }
   },
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

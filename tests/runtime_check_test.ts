@@ -8,6 +8,7 @@
 // depends on `deno` being on PATH at all.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const root = fromFileUrl(import.meta.resolve("../"));
 
@@ -29,7 +30,7 @@ async function loom(
 }
 
 Deno.test("cli: --doctor runs ONE repl exec, leaves its evidence in .loom/doctor/, and exits 0", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-doctor-test-" });
+  const dir = await scratchDir("loom-doctor-test-");
   try {
     const r = await loom(["--doctor"], dir);
     assertEquals(r.code, 0, "the report must exit 0 when the RUNTIME row is fine: " + r.err);
@@ -57,7 +58,7 @@ Deno.test("cli: --doctor runs ONE repl exec, leaves its evidence in .loom/doctor
 Deno.test("cli: the exit code is the RUNTIME row's — a leak the report FINDS does not change it", async () => {
   // The half that keeps a release gate honest. An orphan of ours is planted, the report finds it, and the
   // exit code must still be 0: an artifact cannot be failed for a process left over on the BUILD MACHINE.
-  const dir = await Deno.makeTempDir({ prefix: "loom-doctor-exit-" });
+  const dir = await scratchDir("loom-doctor-exit-");
   let pid = 0;
   try {
     pid = await orphan("/tmp/loom-run-" + Math.random().toString(16).slice(2, 12) + "/cdp-arch");
@@ -72,8 +73,8 @@ Deno.test("cli: the exit code is the RUNTIME row's — a leak the report FINDS d
 });
 
 Deno.test("cli: from source the repl needs NOTHING on PATH — it uses the runtime running loom", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-dr-nopath-" });
-  const bare = await Deno.makeTempDir({ prefix: "loom-dr-bare-" });
+  const dir = await scratchDir("loom-dr-nopath-");
+  const bare = await scratchDir("loom-dr-bare-");
   try {
     // The same run as above with a PATH that holds nothing: from a checkout `Deno.execPath()` is the
     // runtime already running loom, so this MUST still pass. A development path that grew a dependency on
@@ -101,7 +102,7 @@ Deno.test("cli: from source the repl needs NOTHING on PATH — it uses the runti
 });
 
 Deno.test("cli: --check-runtime is RETIRED — the doctor is the door, and the old flag is unknown", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-checkruntime-gone-" });
+  const dir = await scratchDir("loom-checkruntime-gone-");
   try {
     // 2026-10-05: the flag and `loom --doctor` asked the same question through the same code, and the
     // report answers it as a ROW. A retired name is an unknown option here, which is this CLI's standing
@@ -159,8 +160,8 @@ async function orphan(marker: string): Promise<number> {
 }
 
 Deno.test("cli: --version and --help need no deno on PATH, and spawn nothing", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-nodeno-" });
-  const bare = await Deno.makeTempDir({ prefix: "loom-nodeno-bare-" });
+  const dir = await scratchDir("loom-nodeno-");
+  const bare = await scratchDir("loom-nodeno-bare-");
   try {
     // The requirement in the task, stated as a test: the interpreter lookup happens at a SPAWN, never at
     // startup, so every command that does not spawn a repl works on a machine with no deno at all.
@@ -179,3 +180,7 @@ Deno.test("cli: --version and --help need no deno on PATH, and spawn nothing", a
     await Deno.remove(bare, { recursive: true }).catch(() => {});
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

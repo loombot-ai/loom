@@ -21,6 +21,7 @@ import { encodeBase64 } from "@std/encoding/base64";
 import { childEnv } from "./spawned.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { Session } from "../loom/session.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
  * The token this file's servers run with, presented as the cookie a logged-in browser would send.
@@ -58,7 +59,7 @@ async function withServer(
   provider?: string,
   extra?: { maxInlineImages?: number },
 ): Promise<void> {
-  const root = await Deno.makeTempDir({ prefix: "loomd_routes_" });
+  const root = await scratchDir("loomd_routes_");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
   const script = join(root, "s.json");
@@ -285,7 +286,7 @@ Deno.test("routes: the page names the directory a session works in, and /dirs is
   // is the rule `/open` was held to), the HOME loomd was given is where its list is kept (the one surviving
   // half of the home tests — the directory itself is no longer reported by any route), and the page a
   // person starts a session from names the WORKDIR in one sentence and asks nothing.
-  const root = await Deno.makeTempDir({ prefix: "loomd_routes_picker_" });
+  const root = await scratchDir("loomd_routes_picker_");
   const home = join(root, "home");
   await Deno.mkdir(join(home, "work", "api"), { recursive: true });
   const indexFile = join(home, ".loom", "loomd", "sessions.json");
@@ -1402,7 +1403,7 @@ Deno.test("serve: a server that has SHUT DOWN takes its push timer with it, so t
   // see this timer (it is the node-compat one).
   //
   // MUTANT: drop `server.finished.finally(() => clearInterval(pushTimer))` in routes.ts. Times out here.
-  const dir = await Deno.makeTempDir({ prefix: "loomd_timer_" });
+  const dir = await scratchDir("loomd_timer_");
   try {
     const script = join(dir, "serve_and_stop.ts");
     const reg = new URL("../loomd/registry.ts", import.meta.url).href;
@@ -1479,7 +1480,7 @@ interface Fx {
 }
 
 async function idFixture(): Promise<Fx> {
-  const root = await Deno.makeTempDir({ prefix: "loomd_stable_ids_" });
+  const root = await scratchDir("loomd_stable_ids_");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
   const script = join(root, "s.json");
@@ -1874,3 +1875,7 @@ Deno.test("a send to a session that cannot be opened comes BACK to the tab, neve
 // outside the scope) and that it made the folder and stopped there rather than starting a session in it.
 // A session does not choose a directory any more, so there is nothing for a person to make — the route is
 // gone, a 404 to a stale bookmark, and `routes: the PICKER is gone` above is the assertion that says so.
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

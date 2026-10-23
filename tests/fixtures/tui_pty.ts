@@ -24,6 +24,7 @@
 import xtermModule from "@xterm/headless";
 import { fromFileUrl, join } from "@std/path";
 import { childEnv } from "../spawned.ts";
+import { scratchDir } from "./scratch.ts";
 
 /** The patch of xterm's API this file touches: writing in, and reading the screen back out. */
 type Emulator = {
@@ -132,7 +133,7 @@ function count(hay: Uint8Array, needle: Uint8Array): number {
  * until someone writes the other dialect, in the same shape.
  */
 export async function ptySupport(): Promise<string | null> {
-  const dir = await Deno.makeTempDir({ prefix: "loom_pty_probe_" });
+  const dir = await scratchDir("loom_pty_probe_");
   try {
     const ttyFile = join(dir, TTY_FILE);
     const child = new Deno.Command(SCRIPT, {
@@ -668,7 +669,7 @@ export async function driveOverlay(
   script: unknown[],
   { open = "/jobs", hold = 0, second = "", cols = 100, rows = 30 }: OverlayOptions = {},
 ): Promise<OverlayReport> {
-  const dir = await Deno.makeTempDir({ prefix: "loom_tui_pty_" });
+  const dir = await scratchDir("loom_tui_pty_");
   try {
     const scriptFile = join(dir, "script.json");
     await Deno.writeTextFile(scriptFile, JSON.stringify(script));

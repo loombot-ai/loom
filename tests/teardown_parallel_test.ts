@@ -21,6 +21,7 @@ import { Rollout } from "../loom/worker/rollout.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import type { Provider } from "../loom/providers/types.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** How long a recorded dispose takes. Long enough that microtask scheduling cannot reorder the log,
  * short enough to be invisible in the suite; nothing below asserts on its VALUE. */
@@ -107,7 +108,7 @@ async function spawnRecorder(
 }
 
 Deno.test("teardown: siblings are stopped TOGETHER — the second begins before the first returns", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-teardown-" });
+  const dir = await scratchDir("loom-teardown-");
   try {
     const events: string[] = [];
     const root = await spawnRecorder(dir, events, "root");
@@ -146,7 +147,7 @@ Deno.test("teardown: siblings are stopped TOGETHER — the second begins before 
 });
 
 Deno.test("teardown: a child's dispose has RETURNED before its parent's begins (depth order)", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-teardown-" });
+  const dir = await scratchDir("loom-teardown-");
   try {
     const events: string[] = [];
     // root -> two mids in parallel, each with two leaves. Three depths, so "flatten it into one
@@ -200,7 +201,7 @@ Deno.test("teardown: a child's dispose has RETURNED before its parent's begins (
 });
 
 Deno.test("teardown: a child whose stop REJECTS does not abandon its siblings, and is reported", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-teardown-" });
+  const dir = await scratchDir("loom-teardown-");
   const errs: string[] = [];
   const realError = console.error;
   console.error = (...args: unknown[]) => errs.push(args.map(String).join(" "));
@@ -238,7 +239,7 @@ Deno.test("teardown: Rollout.close stops one DEPTH at a time, deepest first", as
   // The loop that a quit actually spends its time in. `Session.close()` reaches every live worker
   // through here, not through the root's cascade — the shell workers of a session are stopped from this
   // list — so parallelising `Worker.stop()` alone would have left the wall clock exactly where it was.
-  const dir = await Deno.makeTempDir({ prefix: "loom-teardown-" });
+  const dir = await scratchDir("loom-teardown-");
   try {
     const provider = {
       attachmentLimits: TEST_LIMITS,
@@ -324,7 +325,7 @@ Deno.test("purging the same worker TWICE at once does not drop a sibling from th
   // `children`, so out of `procSpent`, out of `help(workers)`, and out of its parent's stop cascade.
   // Measured before the fix: children [a, b] -> [], with b still `running`.
   // MUTANT: restore the unguarded splice. `b` disappears.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-purge-twice-" });
+  const workdir = await scratchDir("loom-purge-twice-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "",
@@ -349,3 +350,7 @@ Deno.test("purging the same worker TWICE at once does not drop a sibling from th
     await Deno.remove(workdir, { recursive: true }).catch(() => {});
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

@@ -22,6 +22,7 @@ import { chat, type ChatOutcome } from "../loom/cli/tui.tsx";
 import { observe, resetStore } from "../loom/cli/mod.ts";
 import { Session } from "../loom/session.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 chalk.level = 1;
 
@@ -256,7 +257,7 @@ export async function openTui(
 ): Promise<Tui> {
   const cols = opts.cols ?? 80;
   const rows = opts.rows ?? 24;
-  const dir = await Deno.makeTempDir({ prefix: "loom-tui-" });
+  const dir = await scratchDir("loom-tui-");
   await Deno.writeTextFile(join(dir, "script.json"), JSON.stringify(script));
   await opts.setup?.(dir);
   resetStore();

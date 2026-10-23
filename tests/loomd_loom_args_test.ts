@@ -23,6 +23,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { isAbsolute, join } from "@std/path";
 import { agentSessionOptions, parseLoomdArgv } from "../loomd/serve.ts";
 import { childEnv, scriptedProvider } from "./spawned.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const LOOMD = new URL("../loomd/main.ts", import.meta.url).pathname;
 
@@ -64,7 +65,7 @@ Deno.test("loomd: the grants and capabilities it takes reach every agent", async
   // them is a setting anything else could hold. They are loomd's own flags now (there is nothing to
   // forward them to), and they go through LOOM'S OWN MAPPING - `agentOptions` - so `--add-dir` cannot mean
   // one thing typed at `loom` and another typed at `loomd`.
-  const root = await Deno.makeTempDir({ prefix: "loomd-args-grant-" });
+  const root = await scratchDir("loomd-args-grant-");
   await Deno.mkdir(join(root, "pkg"));
   try {
     const args = ok([
@@ -224,7 +225,7 @@ Deno.test("loomd --add-dir: a path that is not there is refused, not granted to 
   //
   // A TYPO IS THE WORST OF THE THREE OUTCOMES if it is granted anyway: the prompt tells the agent it may
   // read and write a path it cannot open, and whoever typed it believes the grant worked.
-  const root = await Deno.makeTempDir({ prefix: "loomd-args-adddir-" });
+  const root = await scratchDir("loomd-args-adddir-");
   await Deno.writeTextFile(join(root, "file.txt"), "not a package");
   try {
     const gone = refused(["--add-dir", "pkgg"], root);
@@ -275,7 +276,7 @@ Deno.test("loomd: a port that is not a whole number is a usage error, not a cras
 });
 
 Deno.test("loomd: --help covers the whole command line, and the banner names what was granted", async () => {
-  const root = await Deno.makeTempDir({ prefix: "loomd-banner-" });
+  const root = await scratchDir("loomd-banner-");
   await Deno.mkdir(join(root, "pkg"));
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
@@ -426,7 +427,7 @@ Deno.test("loomd --help: TLS goes IN FRONT of the port, and the warning says wha
   // READER's at stake, and it must not shrink that stake. It does not have to mention `--allow-all` at all -
   // it deliberately does not, so that nobody has to know what Deno's flags are to read the warning - and if
   // it ever mentions the flag again, THAT mention has to name Deno.
-  const root = await Deno.makeTempDir({ prefix: "loomd-help-tls-" });
+  const root = await scratchDir("loomd-help-tls-");
   const help = await ran(["--help"], root);
   assertEquals(help.code, 0, help.err);
   // THE SENTENCE, NOT THE LINE BREAKS: the usage is hand-wrapped, so a phrase that happens to fall across
@@ -559,3 +560,7 @@ Deno.test("loomd: LOOM_PROD in loomd's OWN environment reaches every agent, and 
     assertStringIncludes(msg, "'loom', which is a different launcher");
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

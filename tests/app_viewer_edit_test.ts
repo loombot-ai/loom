@@ -51,6 +51,7 @@ import {
 import { markdownHtml } from "../loom/library/file-viewer/render.ts";
 import { VIEWER_MAX_APP_BYTES as MAX_APP_BYTES } from "../loom/library/file-viewer/viewer_mcp.ts";
 import { sleep, until } from "./poll.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const LIB = fromFileUrl(new URL("../loom/library/file-viewer/", import.meta.url));
 const VIEWER_MCP = join(LIB, "viewer_mcp.ts");
@@ -61,7 +62,7 @@ const enc = new TextEncoder();
 type Frame = Record<string, any>;
 
 async function tmp(): Promise<string> {
-  return await Deno.realPath(await Deno.makeTempDir({ prefix: "loom-viewer-edit-test-" }));
+  return await Deno.realPath(await scratchDir("loom-viewer-edit-test-"));
 }
 
 // ── files.ts ─────────────────────────────────────────────────────────────────────────────────────────
@@ -2841,3 +2842,7 @@ Deno.test("viewer page: the tree and the file are two screens, and Back is the h
   await p.push("show", { ...TS, tree: undefined });
   assertEquals(p.el("back").disabled, true, "no tree, so nowhere to go back to");
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

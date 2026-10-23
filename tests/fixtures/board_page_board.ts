@@ -27,13 +27,15 @@
 // first event, by which time the record is there.
 //
 // THE RECORD IS BUILT BY `create()`, the writer this repo ships: a checked-in record would be a second
-// copy of the format, free to rot the first time the format moves. The directory is left in TMPDIR — a
-// fixture built at module scope has no `finally` to be removed in, and a temp directory is what TMPDIR
-// is for.
+// copy of the format, free to rot the first time the format moves. THE DIRECTORY IS REGISTERED, not left:
+// a fixture built at module scope has no `finally` to be removed in, so it is made through `scratchDirSync`
+// and dies with the `removeScratchAtEnd()` at the end of whichever test file imported this one — the
+// registry belongs to the ISOLATE, which is exactly why a module-scope dir can be removed at all.
 import { create } from "../../loom/library/task-board/tasks.ts";
+import { scratchDirSync } from "./scratch.ts";
 
 /** The board the rules in this process read: ours, with one record on it. SYNCHRONOUS — see above. */
-export const BOARD = Deno.makeTempDirSync({ prefix: "board-page-fixture-" });
+export const BOARD = scratchDirSync("board-page-fixture-");
 
 // THE SIDE EFFECT ALL OF THE ABOVE IS FOR: `rules.ts` reads `--board` off this argv at ITS module load,
 // and takes the FIRST one it finds — so an explicit `--board` on the command line still wins, exactly as

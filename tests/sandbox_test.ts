@@ -11,6 +11,7 @@
 // fails and the docs it guards get corrected instead of quietly becoming wrong.
 import { assert, assertEquals } from "@std/assert";
 import { join } from "@std/path";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** Run one snippet with read+write scoped to `dir`, exactly as a repl is scoped. */
 async function scoped(dir: string, code: string): Promise<{ out: string; ok: boolean }> {
@@ -34,8 +35,8 @@ async function scoped(dir: string, code: string): Promise<{ out: string; ok: boo
 Deno.test("sandbox: a read follows a symlink OUT of the scope", async () => {
   // The workdirs people actually have are full of these — a ExampleBuildSystem package's `build/`, a
   // node_modules tree, a checkout with shared fixtures.
-  const outside = await Deno.makeTempDir({ prefix: "loom-outside-" });
-  const workdir = await Deno.makeTempDir({ prefix: "loom-scope-" });
+  const outside = await scratchDir("loom-outside-");
+  const workdir = await scratchDir("loom-scope-");
   await Deno.writeTextFile(join(outside, "secret.txt"), "OUTSIDE");
   await Deno.symlink(outside, join(workdir, "build"));
 
@@ -52,7 +53,7 @@ Deno.test("sandbox: a read follows a symlink OUT of the scope", async () => {
 Deno.test("sandbox: but the agent cannot CREATE one", async () => {
   // This is what keeps the hole a property of the directory rather than an escalation the agent
   // can perform at will.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-scope-" });
+  const workdir = await scratchDir("loom-scope-");
   const r = await scoped(
     workdir,
     `await Deno.symlink("/", "${join(workdir, "out")}");`,
@@ -63,3 +64,7 @@ Deno.test("sandbox: but the agent cannot CREATE one", async () => {
     `expected an unscoped-permission refusal; got: ${r.out.slice(0, 200)}`,
   );
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

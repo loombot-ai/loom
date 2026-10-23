@@ -37,6 +37,7 @@ import {
   type CredentialGiven,
   explain,
 } from "../loomd/admissions.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** The token this file's server runs with, and the cookie its clients present (see `tests/app_route_test.ts`). */
 const SCOPE = "/app-page-token-test";
@@ -73,7 +74,7 @@ async function withServer(
     token: (name: string) => Promise<string>;
   }) => Promise<void>,
 ): Promise<void> {
-  const root = await Deno.makeTempDir();
+  const root = await scratchDir("app-page-token-test-");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
   // A `scripted:` PROVIDER NAMES A FILE, and this session has to be OPENABLE: `/a/<id>/ws` calls
@@ -592,3 +593,7 @@ Deno.test("a refusal names the door and the reason - and carries no credential a
     assert(!drawn.includes(SENTINEL_QS), "the query's value reached the frame: " + drawn);
   });
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

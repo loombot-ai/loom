@@ -35,6 +35,7 @@ import {
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { CLIENT_SOCKET_PATH } from "../relay/protocol.ts";
 import { AUTH, sessionCookie } from "./authed.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** This process's own value, as `serve.ts` mints one: it is called a mark and it is a secret. */
 const MARK = "boot-secret";
@@ -52,7 +53,7 @@ const RELAYED: Record<string, string> = { [VIA_RELAY_HEADER]: MARK };
 async function withLoomd(
   what: (base: string, reg: Registry, home: string) => Promise<void>,
 ): Promise<void> {
-  const root = await Deno.makeTempDir({ prefix: "client_socket_" });
+  const root = await scratchDir("client_socket_");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
   // A `scripted:` PROVIDER NAMES A FILE, and a session has to be OPENABLE here: `POST /apis/sessions` validates
@@ -402,3 +403,7 @@ Deno.test("client socket: a page that ASKS is nudged on its own socket, and one 
     quiet.close();
   });
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

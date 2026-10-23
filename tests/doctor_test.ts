@@ -12,6 +12,7 @@ import {
   sweepDeadRuns,
 } from "../loom/doctor.ts";
 import { withSpawned } from "./spawned.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
  * `loom-doctor` must find what nobody will reap, and must NOT touch two things that look like it: a
@@ -282,7 +283,7 @@ Deno.test("nothing a stranger owns is ever claimed, and an unmarked suspect is r
 
 Deno.test("the startup sweep takes a dead run's leftover and spares a live run's", async () => {
   const workdir = fake("wd");
-  const dir = await Deno.makeTempDir({ prefix: "loom-doctor-state-" });
+  const dir = await scratchDir("loom-doctor-state-");
   const dead = fakeRun();
   const live = fakeRun();
   let doomed = 0, spared = 0;
@@ -334,7 +335,7 @@ Deno.test("the startup sweep takes a dead run's leftover and spares a live run's
 
 Deno.test("a pidfile from a dead run reclaims what argv cannot prove — and a LIVE run's file is left alone", async () => {
   const workdir = fake("wd");
-  const dir = await Deno.makeTempDir({ prefix: "loom-doctor-state-" });
+  const dir = await scratchDir("loom-doctor-state-");
   let orphanOfDead = 0, orphanOfLive = 0;
   try {
     // An owner that is provably gone: spawned, awaited, reaped. Its pid cannot be in the snapshot.
@@ -379,7 +380,7 @@ Deno.test("a pidfile from a dead run reclaims what argv cannot prove — and a L
  * as much as the first.
  */
 Deno.test("the record writer prunes what is gone, and keeps what is alive", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-spawns-prune-" });
+  const dir = await scratchDir("loom-spawns-prune-");
   const file = join(dir, Deno.pid + ".pids");
   try {
     // A pid that is provably gone: spawned, awaited, reaped.
@@ -576,3 +577,7 @@ Deno.test("the doctor is NOT a second binary: install names two entry points and
     "the second binary is gone from the install task",
   );
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

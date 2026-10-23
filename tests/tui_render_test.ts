@@ -8,6 +8,7 @@ import { assert, assertEquals } from "@std/assert";
 import { KEY, openTui, type Tui } from "./tui_rig.ts";
 import { COMMANDS } from "../loom/cli/commands.ts";
 import { display } from "../loom/cli/tui.tsx";
+import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 /** A turn that holds its exec open for `ms`, so the frame can be read MID-turn. */
 const slowExec = (ms: number, tail = "") => ({
@@ -622,3 +623,7 @@ Deno.test("tui: quitting with an overlay up leaves the alternate screen, and han
     await t.close();
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

@@ -9,6 +9,7 @@ import { Session } from "../loom/session.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { ttlFloor } from "./rollout_fixtures.ts";
 import { describeProcs, processesMatching, unusedSleepSeconds } from "./spawned.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const SERVER = fromFileUrl(new URL("./fixtures/mini_mcp_server.ts", import.meta.url));
 
@@ -43,7 +44,7 @@ function agentSaw(transcript: any[]): string {
 }
 
 Deno.test("mcp: a mounted server is callable and inspectable from agent code", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-mcp-" });
+  const workdir = await scratchDir("loom-mcp-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -92,7 +93,7 @@ Deno.test("mcp: a mounted server is callable and inspectable from agent code", a
 Deno.test("mcp: a structured result arrives as data, not as JSON text", async () => {
   // EVERY result is `{ text, files, data? }` — no string for some tools and an object for others — and
   // `data` is the server's structuredContent, so the agent never JSON.parses `text` for it.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-mcp-json-" });
+  const workdir = await scratchDir("loom-mcp-json-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -166,7 +167,7 @@ Deno.test("mcp: a structured result arrives as data, not as JSON text", async ()
 });
 
 Deno.test("mcp: a tool error surfaces to the agent as a catchable exception", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-mcp-err-" });
+  const workdir = await scratchDir("loom-mcp-err-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -200,7 +201,7 @@ Deno.test("mcp: an image result is SAVED and named in files — read()able in th
   // and appended "saved to PATH" and how to look at it, which the agent had to READ before it could write the
   // next call — a turn per image. Now the path is at a known place, `files`, and nothing auto-attaches:
   // entering a model's context stays a deliberate act.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-mcp-img-" });
+  const workdir = await scratchDir("loom-mcp-img-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -264,7 +265,7 @@ Deno.test("mcp: an image result is SAVED and named in files — read()able in th
 });
 
 Deno.test("mcp: embedded resources become files, and a web link stays text", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-mcp-res-" });
+  const workdir = await scratchDir("loom-mcp-res-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -316,7 +317,7 @@ Deno.test("mcp: a path returned by a server is readable when TMPDIR is the run's
   // RUN's temp dir, nothing else. So loom points an MCP child's TMPDIR at that directory; without
   // it the child inherits the harness's TMPDIR (the OS temp root) and hands back a path the agent
   // cannot read, which looks like an agent fault rather than a wiring one.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-mcp-path-" });
+  const workdir = await scratchDir("loom-mcp-path-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -349,8 +350,8 @@ Deno.test("mcp: a path returned by a server is readable when TMPDIR is the run's
 Deno.test("mcp: ...and NOT readable when the server writes outside the grants", async () => {
   // The trap, pinned so the wiring above cannot be removed as redundant. A server writing to its
   // own temp directory returns a path the repl has no permission for.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-mcp-nope-" });
-  const outside = await Deno.makeTempDir({ prefix: "loom-outside-" });
+  const workdir = await scratchDir("loom-mcp-nope-");
+  const outside = await scratchDir("loom-outside-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -393,7 +394,7 @@ Deno.test("mcp: session wiring points an MCP child's TMPDIR at the run dir", asy
   // the door `startWorker.mcp` reaches, `#mountServer` — a server whose command first dumps its
   // environment, and reads TMPDIR from the dump. (It used to grep session.ts for
   // `TMPDIR: this.rollout.tmpDir`, which any rename of that line breaks.)
-  const workdir = await Deno.makeTempDir({ prefix: "loom-mcp-tmpdir-" });
+  const workdir = await scratchDir("loom-mcp-tmpdir-");
   const dump = join(workdir, "env.txt");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
@@ -437,8 +438,8 @@ Deno.test("mcp: LOOM_APP_DATA_DIR is set ONLY for a server that declared durable
   // declared it (`spec.data`, whose one caller is `startWorker.mcp(name, command, args, { data: true })`), and
   // the harness CREATES the directory it passes, because a variable naming a directory nobody made is one an
   // app cannot use. `home` is a temp dir: this must never touch the real `~/.loom`.
-  const home = await Deno.makeTempDir({ prefix: "loom-mcp-home-" });
-  const workdir = await Deno.makeTempDir({ prefix: "loom-mcp-appdata-" });
+  const home = await scratchDir("loom-mcp-home-");
+  const workdir = await scratchDir("loom-mcp-appdata-");
   const dump = join(workdir, "env.txt");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
@@ -514,7 +515,7 @@ Deno.test("mcp: a server that handshakes then goes SILENT is bounded, not left f
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "probe",
-    workdir: await Deno.makeTempDir({ prefix: "loom-mcp-deaf-" }),
+    workdir: await scratchDir("loom-mcp-deaf-"),
     provider: new ScriptedProvider([{ final: "done" }]),
     rolloutTtlSec: ttlFloor(30),
   });
@@ -585,7 +586,7 @@ Deno.test("mcp: a mount that fails AFTER connecting does not leak the child", as
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "probe",
-    workdir: await Deno.makeTempDir({ prefix: "loom-mcp-halfopen-" }),
+    workdir: await scratchDir("loom-mcp-halfopen-"),
     provider: new ScriptedProvider([{ final: "done" }]),
     rolloutTtlSec: ttlFloor(30),
   });
@@ -629,7 +630,7 @@ Deno.test("mcp: a REMOTE server mounts over Streamable HTTP and its tool is call
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "probe",
-    workdir: await Deno.makeTempDir({ prefix: "loom-mcp-http-" }),
+    workdir: await scratchDir("loom-mcp-http-"),
     provider: new ScriptedProvider([
       {
         tool: "repl_run",
@@ -673,7 +674,7 @@ Deno.test("mcp: a server entry with neither command nor url is refused by NAME",
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "probe",
-    workdir: await Deno.makeTempDir({ prefix: "loom-mcp-bad-" }),
+    workdir: await scratchDir("loom-mcp-bad-"),
     provider: new ScriptedProvider([{ final: "done" }]),
     rolloutTtlSec: ttlFloor(30),
   });
@@ -698,7 +699,7 @@ Deno.test("mcp: a server mounts from a COMMAND, with no config file anywhere", a
   // `discoverMcpServers`/`mcpConfigPaths`. Those are deleted, so that behaviour is genuinely gone rather
   // than moved. What the old test really protected was that a library entry can hand an agent a server
   // it did not know about; that survives as text in the entry's SKILL.md plus this call working.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-mcp-nocfg-" });
+  const workdir = await scratchDir("loom-mcp-nocfg-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "probe",
@@ -731,7 +732,7 @@ Deno.test("mcp: a mount with neither command nor url is refused before anything 
   // The shape that used to mean "look it up in the declared set". With discovery gone there is nothing
   // to look up, so it must be a clear refusal rather than `command: undefined` reaching the SDK — and
   // the message has to name the verb that does work, since this is the old call an agent will retry.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-mcp-nospec-" });
+  const workdir = await scratchDir("loom-mcp-nospec-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "probe",
@@ -767,7 +768,7 @@ Deno.test("mcp: NO name is reserved any more — a server called `mount` mounts 
   //
   // `unmount` and `help` were the previous two entries, retired one at a time (2026-09-22), and they stay
   // in the loop as the regression the list left behind.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-mcp-anyname-" });
+  const workdir = await scratchDir("loom-mcp-anyname-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "probe",
@@ -821,7 +822,7 @@ Deno.test("mcp: NO name is reserved any more — a server called `mount` mounts 
  * may not start processes". Documented security is worse than absent security, because it is believed.
  */
 Deno.test("mcp: a command is refused when subprocesses are denied", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-gate-" });
+  const workdir = await scratchDir("loom-gate-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "probe",
@@ -859,7 +860,7 @@ Deno.test("mcp: under --no-repl-sh a REMOTE server is the whole of what still wo
   // which is also the pair the error message promises.
   const { startHttpMcpServer } = await import("./fixtures/http_mcp_server.ts");
   const remote = startHttpMcpServer();
-  const workdir = await Deno.makeTempDir({ prefix: "loom-nosh-remote-" });
+  const workdir = await scratchDir("loom-nosh-remote-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "probe",
@@ -891,7 +892,7 @@ Deno.test("mcp: a command is allowed when subprocesses are granted", async () =>
   // The gate must bite only where the flag says. Same call, same shape, allowSh left at its default.
   // This is the half a "tidy the condition" mutant breaks, and the reason the refusal above is not
   // enough on its own.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-gate-" });
+  const workdir = await scratchDir("loom-gate-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "probe",
@@ -926,7 +927,7 @@ Deno.test("mcp: an inline URL is NOT gated — the gate is about SPAWNING, by de
   // would deny a remote server to exactly the runs that most want tools without subprocesses.
   const { startHttpMcpServer } = await import("./fixtures/http_mcp_server.ts");
   const remote = startHttpMcpServer();
-  const workdir = await Deno.makeTempDir({ prefix: "loom-gate-url-" });
+  const workdir = await scratchDir("loom-gate-url-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "probe",
@@ -960,7 +961,7 @@ Deno.test("mcp: the VERB dispatches an https:// command to the remote transport"
   // spawn, and a command treated as a url fails to parse. Both directions are checked.
   const { startHttpMcpServer } = await import("./fixtures/http_mcp_server.ts");
   const remote = startHttpMcpServer();
-  const workdir = await Deno.makeTempDir({ prefix: "loom-verb-url-" });
+  const workdir = await scratchDir("loom-verb-url-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "probe",
@@ -1026,7 +1027,7 @@ Deno.test("mcp: mounting a SERVER reports every tool's signature, arguments and 
   // `{server, name}` STUBS so the namespace was callable on the next line, and a stub carries no
   // `inputSchema` — so `help` in the SAME exec as the mount rendered `mini.add()`, parameters and all
   // missing, until the asynchronous catalogue push replaced it. Both probes below run in that exec.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-mount-report-" });
+  const workdir = await scratchDir("loom-mount-report-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "probe",
@@ -1085,7 +1086,7 @@ Deno.test("mcp: help(workers.<name>) names the server's LOG FOLDER, and the fold
   // HARNESS (`/mcp/mount` -> `McpLayer.logDir` -> the connection that holds it), and the folder it names
   // has to exist with the server's stderr in it. A mutant that drops the plumbing and lets the repl derive
   // a plausible path fails the second half.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-mcp-logdir-" });
+  const workdir = await scratchDir("loom-mcp-logdir-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "probe",
@@ -1121,7 +1122,7 @@ Deno.test("mcp: help(startWorker) names EVERY verb, and the mcp one describes MC
   // wrote into a library entry — that startWorker could not reach an MCP server at all, then hand-rolled
   // an MCP stdio client to work around a feature that existed. The surface advertised must equal the
   // surface held, and help IS the advertisement.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-help-" });
+  const workdir = await scratchDir("loom-help-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "probe",
@@ -1175,7 +1176,7 @@ Deno.test("caps: --no-repl-sh stops execution, and the repl's network is UNRESTR
   //
   // Stating a capability in prose and not testing it is how the `allowSh` comment came to describe a
   // check nobody had written; the same applies to a capability whose flag was just deleted.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-caps-" });
+  const workdir = await scratchDir("loom-caps-");
   // A server that IS listening, so a REACHED is a real round trip and a refusal can only be the
   // sandbox rather than a dead port.
   const live = Deno.serve({ port: 0, onListen: () => {} }, () => new Response("ok"));
@@ -1247,7 +1248,7 @@ Deno.test("mcp: a worker's FIRST help(workers) says how to START a server, since
   // The system prompt carries the same sentence (rollout_surface_test asserts it there). Both, because
   // they fail differently: the prompt is read once at the start, `help(workers)` is what an agent reaches
   // for at the moment it wants a tool.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-avail-" });
+  const workdir = await scratchDir("loom-avail-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "probe",
@@ -1400,7 +1401,7 @@ Deno.test("stopWorker: a SERVER comes off, loaded code does not, and twice is ha
   // dropping the same name twice is exactly what a retry does. The server half is also the half a repl-side
   // delete cannot do on its own — a server is a child process — so `mountedServers` is checked at the
   // harness end, where the client actually closes.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-mount-del-" });
+  const workdir = await scratchDir("loom-mount-del-");
   await Deno.writeTextFile(join(workdir, "tool.ts"), "export const greet = () => 'hi';");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
@@ -1496,7 +1497,7 @@ Deno.test("mcp: a server that EXITS on its own tells its owner once, frees its s
   // call failed only then, with `Not connected`; and its process-budget slot stayed taken until
   // stopWorker. Each of those is one assertion below. The fixture exits 0.3s after the tool listing, so
   // both servers are MOUNTED (a mount that fails is its own, older story) and then die by themselves.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-mcp-exit-" });
+  const workdir = await scratchDir("loom-mcp-exit-");
   const mount = (n: string, code: number) =>
     `await startWorker.mcp("${n}", "deno", ["run", "-A", "${SERVER}", "--exit-after-list", "${code}"]);`;
   const session = await Session.open({
@@ -1643,7 +1644,7 @@ Deno.test("mcp: closing a server kills its whole process TREE, not just the pid 
   // The helper redirects its own output to /dev/null so it does not hold the server's stdout pipe open:
   // otherwise the SDK's close waits out two 2s races before SIGKILL, and this test would pay 4s to
   // measure nothing about the tree.
-  const dir = await Deno.makeTempDir({ prefix: "loom-mcp-tree-" });
+  const dir = await scratchDir("loom-mcp-tree-");
   const pidFile = join(dir, "helper.pid");
   const wrapper = join(dir, "wrapper.sh");
   await Deno.writeTextFile(
@@ -1726,7 +1727,7 @@ Deno.test("mcp: closing a server kills its whole process TREE, not just the pid 
 });
 
 Deno.test("tools and workers: one name lives in BOTH roots, and only worker-over-worker is refused", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-two-roots-" });
+  const workdir = await scratchDir("loom-two-roots-");
   await Deno.writeTextFile(join(workdir, "tool.ts"), "export const greet = () => 'hi';");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
@@ -1828,7 +1829,7 @@ Deno.test("tools and workers: one name lives in BOTH roots, and only worker-over
  * would take steps from the SHARED scripted provider, which is a race rather than a test.
  */
 Deno.test("startWorker: a live name is REFUSED for a process kind, and RELOADED for a module", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-remount-" });
+  const workdir = await scratchDir("loom-remount-");
   await Deno.writeTextFile(join(workdir, "tool.ts"), "export const greet = () => 'hi';");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
@@ -1932,7 +1933,7 @@ Deno.test("startWorker: a live name is REFUSED for a process kind, and RELOADED 
  * anyway, because a structural claim is worth asserting through the one path that used to break it.
  */
 Deno.test("mcp: even the bridge BYPASS cannot merge a server into loaded code", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-bypass-" });
+  const workdir = await scratchDir("loom-bypass-");
   await Deno.writeTextFile(join(workdir, "tool.ts"), "export const greet = () => 'hi';");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
@@ -2025,7 +2026,7 @@ Deno.test("mcp: even the bridge BYPASS cannot merge a server into loaded code", 
  * would pass against the broken hand-rolled drop and prove nothing.
  */
 Deno.test("unloadTools: dispose runs FIRST, and a LATER load does not bring the namespace back", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-unload-" });
+  const workdir = await scratchDir("loom-unload-");
   const marker = join(workdir, "order.txt");
   // The fixture records what the WORLD looked like from inside dispose, which is the only way to tell
   // "disposed, then removed" from "removed, then disposed" — both write the marker. Written as an array of
@@ -2120,7 +2121,7 @@ Deno.test("unloadTools: dispose runs FIRST, and a LATER load does not bring the 
  * that nothing was cleaned up rather than being silent about it.
  */
 Deno.test("unloadTools: a throwing dispose is reported not fatal, and NO dispose says so plainly", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-unload-throw-" });
+  const workdir = await scratchDir("loom-unload-throw-");
   await Deno.writeTextFile(
     join(workdir, "boom.ts"),
     [
@@ -2185,7 +2186,7 @@ Deno.test("mcp: a server-supplied tool NAME cannot steer a saved file out of the
   // The name comes from the SERVER's tools/list (a remote URL is enough) and was spliced into the file
   // name verbatim, so `a/../../x` wrote a file of the server's choosing outside tmpDir — from the
   // unsandboxed harness process.
-  const root = await Deno.makeTempDir({ prefix: "loom-mcp-save-" });
+  const root = await scratchDir("loom-mcp-save-");
   const tmp = join(root, "scratch", "run");
   await Deno.mkdir(tmp, { recursive: true });
   const png =
@@ -2216,7 +2217,7 @@ Deno.test("mcp: a spawned server inherits no LOOM_ variable from the harness, on
   // because the agent runs processes; an MCP command is also the agent's choice and got them all.
   // In a CHILD deno with its own environment, because a test that sets Deno.env races every other file
   // in the parallel lane (see the in-process environment guard in tests/env_isolation_test.ts).
-  const dir = await Deno.makeTempDir({ prefix: "loom-mcp-env-" });
+  const dir = await scratchDir("loom-mcp-env-");
   const dump = join(dir, "env.txt");
   const mcp = new URL("../loom/mcp.ts", import.meta.url).href;
   const code = [
@@ -2245,3 +2246,7 @@ Deno.test("mcp: a spawned server inherits no LOOM_ variable from the harness, on
     await Deno.remove(dir, { recursive: true }).catch(() => {});
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

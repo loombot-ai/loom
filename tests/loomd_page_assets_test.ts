@@ -16,6 +16,7 @@ import { Registry } from "../loomd/registry.ts";
 import { serveRegistry } from "../loomd/serve.ts";
 import { AUTH, sessionCookie } from "./authed.ts";
 import { servedScript } from "./page_script.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const committed = JSON.parse(await Deno.readTextFile(ARTIFACT_PATH)) as PageAssets;
 // ONE DOCUMENT, ONE SKETCH (2026-10-23, card t20261022-t20261023-024629-d583): `/`, `/a/<id>` and the three
@@ -222,7 +223,7 @@ Deno.test("page assets: a document is cut at exactly one style and one script", 
 });
 
 Deno.test("page assets: served over HTTP - the files are immutable, the document is not, and a request that crossed the relay gets the same document", async () => {
-  const root = await Deno.makeTempDir({ prefix: "page_assets_" });
+  const root = await scratchDir("page_assets_");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
   const reg = new Registry({
@@ -333,3 +334,7 @@ Deno.test("page assets: the daemon's markup has every element the authored page 
     );
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

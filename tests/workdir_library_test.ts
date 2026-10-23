@@ -9,7 +9,7 @@ import { join } from "@std/path";
 import { DEFAULT_MAX_CONTEXT, resolveLoomDir } from "../loom/worker/rollout.ts";
 import { js, run, textOf } from "./rollout_fixtures.ts";
 import { LOOM_FACTS } from "../loom/repl/verbspecs.ts";
-import { removeScratchAtEnd } from "./fixtures/scratch.ts";
+import { removeScratchAtEnd, scratchDir, scratchDirSync } from "./fixtures/scratch.ts";
 
 const exists = (p: string) => Deno.stat(p).then(() => true, () => false);
 
@@ -67,7 +67,7 @@ const homeLib = (home: string) => join(home, ".loom", "library");
  * file in one process, so a HOME moved here was the HOME a sibling file's prompt was built from.
  */
 async function withHome<T>(fn: (home: string) => Promise<T>): Promise<T> {
-  const home = await Deno.makeTempDir({ prefix: "loom-wl-home-" });
+  const home = await scratchDir("loom-wl-home-");
   try {
     return await fn(home);
   } finally {
@@ -84,7 +84,7 @@ Deno.test("a HUMAN run has NO workdir library — never its own, and never a pro
   const { Rollout } = await import("../loom/worker/rollout.ts");
   const { ScriptedProvider } = await import("../loom/providers/scripted.ts");
   await withHome(async (home) => {
-    const proj = await Deno.makeTempDir({ prefix: "loom-wl-proj-" });
+    const proj = await scratchDir("loom-wl-proj-");
     const projLib = join(proj, ".loom", "library");
     await Deno.mkdir(join(projLib, "proj-entry"), { recursive: true });
     await Deno.writeTextFile(join(projLib, "proj-entry", "SKILL.md"), BODY);
@@ -338,7 +338,7 @@ Deno.test("resolveLoomDir: default is the parent's; absolute and contained, or r
     "inside the parent's own",
   );
   // Either spelling of a granted root: a repl's Deno.cwd() is the REAL path (macOS /private/var).
-  const tmp = Deno.makeTempDirSync();
+  const tmp = scratchDirSync("workdir-library-test-sync-");
   const real = Deno.realPathSync(tmp);
   assertEquals(resolveLoomDir(join(real, ".loom"), "/nowhere", [tmp]), join(real, ".loom"));
   assertThrows(
@@ -365,7 +365,7 @@ Deno.test("a sub-agent's COMPACTOR is given the same loom folder, so the fork's 
   const { Rollout } = await import("../loom/worker/rollout.ts");
   const { ScriptedProvider } = await import("../loom/providers/scripted.ts");
   await withHome(async (home) => {
-    const workdir = await Deno.makeTempDir({ prefix: "loom-wl-fork-" });
+    const workdir = await scratchDir("loom-wl-fork-");
     await Deno.mkdir(join(workdir, "projB"), { recursive: true });
     const loomDir = join(workdir, "projA", ".loom");
     const r = new Rollout({

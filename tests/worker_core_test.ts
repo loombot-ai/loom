@@ -5,6 +5,7 @@ import { join } from "@std/path";
 import { InputQueue } from "../loom/worker/input_queue.ts";
 import { LogSink, OutputBuffer } from "../loom/worker/output.ts";
 import type { ContentBlock, Message, Unstamped, WorkerStatus } from "../loom/worker/types.ts";
+import { removeScratchAtEnd, scratchDir, scratchDirSync } from "./fixtures/scratch.ts";
 
 const input = (text: string): Unstamped => ({
   from: "user",
@@ -24,7 +25,7 @@ Deno.test("LogSink: the advertised path exists before anything is written", asyn
   // Still true per FILE after the move to one folder per worker: the folder is created eagerly and so
   // is each sink inside it, so `ls` on a freshly spawned worker shows its files rather than an empty
   // directory. This test drives `LogSink` directly, which is why it names a bare path.
-  const dir = await Deno.makeTempDir();
+  const dir = await scratchDir("worker-core-test-");
   try {
     const path = `${dir}/w-7.log`;
     const sink = new LogSink(path);
@@ -132,7 +133,7 @@ Deno.test("OutputBuffer: every write is a complete payload — nothing is held b
 });
 
 Deno.test("OutputBuffer: incremental spill keeps memory bounded", () => {
-  const dir = Deno.makeTempDirSync({ prefix: "loom-out-" });
+  const dir = scratchDirSync("loom-out-");
   const logs = new LogSink(`${dir}/output.log`);
   const cap = 256;
   const buf = new OutputBuffer(logs, cap);
@@ -179,7 +180,7 @@ Deno.test("OutputBuffer: ONE long line is capped too, not just many short ones",
 Deno.test("OutputBuffer: a long line is chunked for the PREVIEW but logged whole", () => {
   // Chunking is a preview concern. A log with a 20 KB JSON split across six lines is a log you cannot
   // grep, so `#line` writes the line whole and only the buffer sees pieces.
-  const dir = Deno.makeTempDirSync({ prefix: "loom-chunk-" });
+  const dir = scratchDirSync("loom-chunk-");
   const logs = new LogSink(`${dir}/output.log`);
   const line = "z".repeat(5000);
   const buf = new OutputBuffer(logs, 200);
@@ -386,7 +387,7 @@ Deno.test("LogSink: a write into a REMOVED directory drops the line instead of k
   // `git worktree remove` on a tree an agent is still writing into, which is exactly how I work.
   //
   // A log write is DIAGNOSTICS. Losing a line is a cost; taking the run down is a defect.
-  const dir = Deno.makeTempDirSync({ prefix: "logsink_gone_" });
+  const dir = scratchDirSync("logsink_gone_");
   const sink = new LogSink(join(dir, "deep", "nested", "handoff.log"));
 
   // The directory did not exist when the sink was constructed, which is the fork case: `create: true`
@@ -410,7 +411,7 @@ Deno.test("LogSink: a write into a REMOVED directory drops the line instead of k
   // An IMPOSSIBLE path is the drop case, and it has to be impossible for a reason mkdir cannot fix: a
   // regular FILE where a parent directory belongs. Now mkdir fails, open fails, and the only two acceptable
   // outcomes are "line dropped" and "counted" — never a throw out of a log write.
-  const dir2 = Deno.makeTempDirSync({ prefix: "logsink_impossible_" });
+  const dir2 = scratchDirSync("logsink_impossible_");
   Deno.writeTextFileSync(join(dir2, "blocker"), "I am a file, not a directory");
   const blocked = new LogSink(join(dir2, "blocker", "handoff.log"));
   blocked.writeLine("nowhere to go");
@@ -428,7 +429,7 @@ Deno.test("LogSink: a line written after close() neither leaks an fd nor resurre
   // close() — and, when the folder had been removed meanwhile (a torn-down temp dir, a removed worktree),
   // `mkdir -p`'d the whole tree back into existence to hold one line.
   // MUTANT: drop the `#closed` branch in `writeLine`. Both assertions fail.
-  const dir = Deno.makeTempDirSync({ prefix: "logsink_closed_" });
+  const dir = scratchDirSync("logsink_closed_");
   const path = join(dir, "w", "log", "handoff.log");
   const sink = new LogSink(path);
   sink.writeLine("first");
@@ -453,3 +454,7 @@ Deno.test("LogSink: a line written after close() neither leaks an fd nor resurre
   assert(!back, "a late line must not recreate a folder that was removed");
   assertEquals(sink.droppedLines, 1, "...it is dropped and counted instead");
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

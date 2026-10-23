@@ -11,6 +11,7 @@ import { globalDir, libraryContext } from "../loom/library.ts";
 import { sessionDir } from "../loomd/registry.ts";
 import { serveRegistry } from "../loomd/routes.ts";
 import { childEnv } from "./spawned.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const root = fromFileUrl(import.meta.resolve("../"));
 
@@ -64,7 +65,7 @@ Deno.test("home: loomd's registry refuses a ~ path with no HOME instead of readi
 });
 
 Deno.test("home: serveRegistry refuses to serve with no HOME rather than read ~ as its cwd", async () => {
-  const scope = await Deno.makeTempDir({ prefix: "loom-home-scope-" });
+  const scope = await scratchDir("loom-home-scope-");
   try {
     let server: Deno.HttpServer | undefined;
     try {
@@ -101,7 +102,7 @@ function homeless(args: string[], cwd: string) {
 }
 
 Deno.test("home: loomd with HOME removed refuses to start — exit 2, one line saying why", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "loom-home-loomd-" });
+  const dir = await scratchDir("loom-home-loomd-");
   try {
     // A port that was free a moment ago: never Xiaohu's 7777, and a loomd that did not refuse binds it.
     const probe = Deno.listen({ hostname: "127.0.0.1", port: 0 });
@@ -131,7 +132,7 @@ Deno.test("home: with HOME removed the CLI REFUSES in one line, and --library is
   // WHAT MOVED (2026-10-05). A run REQUIRES a writable user library - it is where the run keeps what it
   // learns - so a machine with no HOME has none, and saying so is the honest answer. The old behaviour was
   // to carry on with a notice, which meant every write the run made to its own library went nowhere.
-  const dir = await Deno.makeTempDir({ prefix: "loom-home-cli-" });
+  const dir = await scratchDir("loom-home-cli-");
   try {
     const script = join(dir, "script.json");
     await Deno.writeTextFile(script, JSON.stringify([{ final: "DONE" }]));
@@ -154,3 +155,7 @@ Deno.test("home: with HOME removed the CLI REFUSES in one line, and --library is
     await Deno.remove(dir, { recursive: true });
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

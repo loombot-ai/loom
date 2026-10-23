@@ -11,10 +11,11 @@ import type { AssistantTurn, ChatMessage, Provider } from "../loom/providers/typ
 import type { Worker } from "../loom/worker/worker.ts";
 import { agentStats, cacheRate } from "../loomd/agent_stats.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** Drive a scripted conversation to its first park, then read the row. */
 async function statusAfter(script: unknown[]) {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-status-" });
+  const workdir = await scratchDir("loom-status-");
   const file = `${workdir}/script.json`;
   await Deno.writeTextFile(file, JSON.stringify(script));
   const session = await Session.open({
@@ -197,7 +198,7 @@ Deno.test("status: my own live exec is ME running, not a descendant working", as
   // with no second turn to promote an exec. A shell worker whose line lands after the handoff does
   // both, which is how the reported session was shaped. Measured: 10 bad samples without the fix, 0
   // with it.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-live-" });
+  const workdir = await scratchDir("loom-live-");
   const file = `${workdir}/script.json`;
   await Deno.writeTextFile(
     file,
@@ -275,7 +276,7 @@ Deno.test("status: a live provider call wins the word, even while a repl is mid-
   // sampleable moment. It takes both halves — two execs in ONE turn, so the fast one's answer promotes
   // the slow one (`#answeredThisTurn`), and a provider that HOLDS the next call open until the test has
   // looked.
-  const workdir = await Deno.makeTempDir({ prefix: "loom-shadow-" });
+  const workdir = await scratchDir("loom-shadow-");
   let release!: () => void;
   const looked = new Promise<void>((r) => release = r);
   let calls = 0;
@@ -580,7 +581,7 @@ Deno.test("agent stats: the ended rows are capped, and the rest are one number",
  * and the ended child stays on the card — also after `purge` has dropped its record.
  */
 Deno.test("agent stats: a real rollout counts a sub-agent in when it starts and out when it ends", async () => {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-agentstats-" });
+  const workdir = await scratchDir("loom-agentstats-");
   let release!: () => void;
   const held = new Promise<void>((r) => release = r);
   const provider: Provider = {
@@ -644,3 +645,7 @@ Deno.test("agent stats: a real rollout counts a sub-agent in when it starts and 
     await Deno.remove(workdir, { recursive: true }).catch(() => {});
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

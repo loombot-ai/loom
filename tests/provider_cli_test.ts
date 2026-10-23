@@ -34,11 +34,12 @@ import { ADAPTER_KEY_VARS } from "../loom/providers/keyvars.ts";
 import { runWizard } from "../loom/providers/wizard.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { childEnv } from "./spawned.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const root = fromFileUrl(import.meta.resolve("../"));
 
 async function withHome<T>(fn: (home: string) => Promise<T> | T): Promise<T> {
-  const home = await Deno.makeTempDir({ prefix: "loom-provcli-" });
+  const home = await scratchDir("loom-provcli-");
   try {
     return await fn(home);
   } finally {
@@ -459,7 +460,7 @@ Deno.test("one-off: `scripted:/abs/path.json` still runs end to end, from argv t
   // hermetic run in this suite still starts the way it did - and this is the whole path rather than the
   // resolution half: argv, a provider, a turn, a final answer, from a home with NO config file.
   await withHome(async (home) => {
-    const workdir = await Deno.makeTempDir({ prefix: "loom-oneoff-" });
+    const workdir = await scratchDir("loom-oneoff-");
     try {
       const script = join(workdir, "s.json");
       await Deno.writeTextFile(script, JSON.stringify([{ final: "one-off" }]));
@@ -489,7 +490,7 @@ Deno.test("one-off: `scripted:/abs/path.json` still runs end to end, from argv t
 
 Deno.test("legacy `url`: an entry with it RUNS, and the run rewrites the file and says so once", async () => {
   await withHome(async (home) => {
-    const workdir = await Deno.makeTempDir({ prefix: "loom-legacy-" });
+    const workdir = await scratchDir("loom-legacy-");
     try {
       const script = join(workdir, "turn.json");
       await Deno.writeTextFile(script, JSON.stringify([{ final: "LEGACY" }]));
@@ -554,3 +555,7 @@ Deno.test("legacy `url`: an entry with it RUNS, and the run rewrites the file an
     }
   });
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

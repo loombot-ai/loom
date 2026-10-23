@@ -34,6 +34,7 @@ import {
 } from "../loom/providers/config.ts";
 import { accountOf, decideSegment, parseSegmentPath, segmentRefsOf } from "../loom/segments.ts";
 import { FakeStore } from "../tools/fake_store.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const USER = '{"role":"user","content":"do the thing"}';
 const ASSIST = '{"role":"assistant","content":"done","tool_calls":[]}';
@@ -45,7 +46,7 @@ const BLANK = "root/trace/compacted-2.jsonl";
 /** A workdir with one session and one run in it — the real layout, so `workdirOf` has a real `.loom/` to
  * find and the object KEYS are the ones a person would see. */
 async function fixture(): Promise<{ workdir: string; run: string; file: string }> {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-upload-workdir-" });
+  const workdir = await scratchDir("loom-upload-workdir-");
   const run = join(workdir, ".loom", "sessions", "20261018T221415-ab12", "run-20261018T222415");
   await Deno.mkdir(join(run, "root", "trace"), { recursive: true });
   await Deno.writeTextFile(join(run, "run.json"), "{}");
@@ -65,7 +66,7 @@ async function fixture(): Promise<{ workdir: string; run: string; file: string }
 }
 
 async function store(): Promise<FakeStore> {
-  const root = await Deno.makeTempDir({ prefix: "loom-upload-store-" });
+  const root = await scratchDir("loom-upload-store-");
   return new FakeStore(join(root, "bucket"));
 }
 
@@ -495,3 +496,7 @@ Deno.test("segments: a run, a session and a sessions root all resolve to the sam
   // consent-off run of the uploader be free.
   assertEquals(workdirOf(join(run, REL)), workdir);
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

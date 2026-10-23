@@ -27,6 +27,14 @@ cost a night here:
 - **An assertion about an absolute machine number measures the neighbours.** A process table, a free port, a
   resource count, a wall-clock bound - say whether the number is the criterion or a hang detector.
 
+**A temp dir is made through `tests/fixtures/scratch.ts`, and the file ENDS with `removeScratchAtEnd()`.**
+The registry is per FILE because an isolate is per file, so a fixture's dir is registered by whichever test
+file reached it — which is why the line goes in the TEST file and not in the fixture. `scratchDir(prefix)`
+replaces `Deno.makeTempDir({ prefix })` one for one (`scratchDirSync` the synchronous one), and
+`tests/scratch_registration_test.ts` fails if any file under `tests/` calls `Deno.makeTempDir*` by hand, or
+reaches a `scratchDir` call without that last line, and prints the files and lines to fix. Measured
+2026-10-23: one `deno test -A tests/` left 616 fixture directories / 10.5 MB before this and 0 after.
+
 ## The gate, and the three things that are gone
 
     deno task check   =  deno fmt --check && deno lint && deno run -A tools/check_tree.ts && deno task test

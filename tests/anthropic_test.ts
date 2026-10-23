@@ -43,6 +43,7 @@ import {
   type Json,
   type Step,
 } from "./fixtures/fake_streams.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** The request with its prompt-cache marks taken off. The cache is always on (round-2 D3), and a test of a
  * block's SHAPE is not a test of where the marks go — the `cache:` and `ttl:` tests pin those. */
@@ -761,7 +762,7 @@ async function runTask(p: AnthropicProvider, history: ChatMessage[], workdir: st
 
 Deno.test("poison: a refused image in an Anthropic history is QUARANTINED by the agent and the conversation continues", async () => {
   const image = "iVBORw0KGgo" + "A".repeat(4000);
-  const dir = await Deno.makeTempDir({ prefix: "loom-anthropic-poison-" });
+  const dir = await scratchDir("loom-anthropic-poison-");
   try {
     await withFake((_n, body) => {
       const i = body.messages.findIndex((m: Json) =>
@@ -1064,3 +1065,7 @@ Deno.test("ttl: the 1h part of a write is read from usage.cache_creation", () =>
   });
   assertEquals(turn.usage, { input: 4, output: 1, cacheWrite: 6780, cacheWrite1h: 4916 });
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();

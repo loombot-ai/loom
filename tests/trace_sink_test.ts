@@ -34,7 +34,7 @@ import {
   routePrefixOf,
   traceSinkFor,
 } from "../loom/trace_sink.ts";
-import { removeScratchAtEnd } from "./fixtures/scratch.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const USER = '{"role":"user","content":"do the thing"}';
 const ASSIST = '{"role":"assistant","content":"done","tool_calls":[]}';
@@ -49,7 +49,7 @@ const SESSION = "sealed-device-session";
 
 /** A workdir with one session and one run in it — the real layout, so the keys are the real keys. */
 async function fixture(): Promise<{ workdir: string; run: string; file: string }> {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-sink-workdir-" });
+  const workdir = await scratchDir("loom-sink-workdir-");
   const run = join(workdir, ".loom", "sessions", "20261018T221415-ab12", "run-20261018T222415");
   await Deno.mkdir(join(run, "root", "trace"), { recursive: true });
   await Deno.writeTextFile(join(run, "run.json"), "{}");
@@ -507,7 +507,7 @@ Deno.test({
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
-    const workdir = await Deno.makeTempDir({ prefix: "loom-chain-workdir-" });
+    const workdir = await scratchDir("loom-chain-workdir-");
     const service = traceService();
     try {
       // THE RUN FOLDER, named and marked by the SAME TWO CALLS THE SESSION DOOR MAKES (`session.ts`:
@@ -688,7 +688,7 @@ const ROOT_SPEC = "chain:root";
 async function machine(
   o: { origin: string; account?: string },
 ): Promise<{ workdir: string; run: string }> {
-  const workdir = await Deno.makeTempDir({ prefix: "loom-chain-workdir-" });
+  const workdir = await scratchDir("loom-chain-workdir-");
   const session = join(workdir, ".loom", "sessions", CHAIN_SESSION, "conversation.jsonl");
   await Deno.mkdir(dirname(session), { recursive: true });
   await Deno.writeTextFile(session, "");

@@ -6,7 +6,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { moduleGraph } from "./module_graph.ts";
 import { childEnv } from "./spawned.ts";
-import { removeScratchAtEnd } from "./fixtures/scratch.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const root = fromFileUrl(import.meta.resolve("../"));
 
@@ -40,7 +40,7 @@ Deno.test("cli: no --provider is BAD USAGE (exit 2), not a default to somebody's
   // on a machine that has one never reaches the refusal this test is about. HOME is the only thing that
   // decides it (the flag is absent by construction here), so the test names its own instead of inheriting
   // whatever the person running the suite has configured.
-  const home = await Deno.makeTempDir({ prefix: "loom-noprovider-" });
+  const home = await scratchDir("loom-noprovider-");
   const run = async (args: string[]) => {
     const cmd = new Deno.Command(Deno.execPath(), {
       args: ["run", "-A", root + "loom/main.ts", ...args],
@@ -99,7 +99,7 @@ Deno.test("cli: --task-ttl 0 is BAD USAGE, because it is the one value that remo
   // It matters because of WHERE it applies. Interactive has no TTL by design — somebody is sitting there
   // — so the flag is the unattended path's only bound, which is what `--help` and `loom-hq/docs/runner.md` both
   // claim in as many words. A value that silently removes it makes that claim false.
-  const script = await Deno.makeTempDir({ prefix: "loom-ttl0-" });
+  const script = await scratchDir("loom-ttl0-");
   await Deno.writeTextFile(join(script, "s.json"), JSON.stringify([{ final: "done" }]));
   const run = async (args: string[]) => {
     const cmd = new Deno.Command(Deno.execPath(), {
@@ -170,7 +170,7 @@ Deno.test("cli: --max-context must be a positive window, because 0 used to mean 
   // word, parseArgs reads `-5` as an unknown option and `main` already refuses that); and `abc` arrives
   // as NaN, the worst of the three, since every threshold comparison against NaN is false — compaction
   // silently off again, by a route no message would have named.
-  const script = await Deno.makeTempDir({ prefix: "loom-ctx0-" });
+  const script = await scratchDir("loom-ctx0-");
   await Deno.writeTextFile(join(script, "s.json"), JSON.stringify([{ final: "done" }]));
   const run = async (args: string[]) => {
     const cmd = new Deno.Command(Deno.execPath(), {

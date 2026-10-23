@@ -44,6 +44,7 @@ import {
   writeLease,
 } from "../loomd/account.ts";
 import { childEnv } from "./spawned.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const KEY = b64urlEncode(new Uint8Array(32).fill(7));
 const RELAY_URL = "wss://relay.loombot.dev/device";
@@ -52,7 +53,7 @@ const PROD = "https://loombot.ai";
 const DEV = "http://127.0.0.1:8123";
 
 async function withHome<T>(body: (home: string) => Promise<T> | T): Promise<T> {
-  const home = await Deno.makeTempDir({ prefix: "loom-account-" });
+  const home = await scratchDir("loom-account-");
   try {
     return await body(home);
   } finally {
@@ -172,7 +173,7 @@ Deno.test("account: a NON-JSON answer is a sentence about the service, and never
 
 Deno.test("account: the session is kept 0600 in the WORKDIR'S own file, and a missing or garbled file is a state and not a crash", async () => {
   await withHome(async (home) => {
-    const scope = await Deno.makeTempDir({ prefix: "loom-account-credential-" });
+    const scope = await scratchDir("loom-account-credential-");
     assertEquals(await readAccount({ scope, home, origin: PROD }), null, "no file: not logged in");
     await writeAccount(
       { origin: PROD + "/", deviceId: "a".repeat(32), session: "s" },
@@ -375,7 +376,7 @@ Deno.test("account: revoking self posts to the ACCOUNT's own path, with no /apis
 
 Deno.test("account: a renewal lands in this WORKDIR's own lease file, and a fresh lease is not renewed", async () => {
   await withHome(async (home) => {
-    const scope = await Deno.makeTempDir({ prefix: "loom-account-lease-scope-" });
+    const scope = await scratchDir("loom-account-lease-scope-");
     const id = await machineId(KEY);
     writeRelaySection(relayPathOf(scope), { url: RELAY_URL, deviceKey: KEY });
     await writeAccount({ origin: PROD, deviceId: id, session: "s" }, { scope, home, origin: PROD });
@@ -423,7 +424,7 @@ Deno.test("account: a renewal lands in this WORKDIR's own lease file, and a fres
 });
 Deno.test("account: a renewal REPLACES the credential on file when the service sends a new one", async () => {
   await withHome(async (home) => {
-    const scope = await Deno.makeTempDir({ prefix: "loom-account-slide-scope-" });
+    const scope = await scratchDir("loom-account-slide-scope-");
     const id = await machineId(KEY);
     writeRelaySection(relayPathOf(scope), { url: RELAY_URL, deviceKey: KEY });
     await writeAccount({ origin: PROD, deviceId: id, session: "s-old" }, {
@@ -466,9 +467,7 @@ Deno.test("account: a renewal REPLACES the credential on file when the service s
 
 Deno.test("account: a write that FAILS does not lose the old credential - the machine still renews with it", async () => {
   await withHome(async (home) => {
-    const scope = await Deno.makeTempDir({
-      prefix: "loom-account-failedwrite-scope-",
-    });
+    const scope = await scratchDir("loom-account-failedwrite-scope-");
     const id = await machineId(KEY);
     writeRelaySection(relayPathOf(scope), { url: RELAY_URL, deviceKey: KEY });
     await writeAccount({ origin: PROD, deviceId: id, session: "s-old" }, {
@@ -543,7 +542,7 @@ Deno.test("account: a write that FAILS does not lose the old credential - the ma
 
 Deno.test("account: the config's lease slot is NOT a source any more, hand-pasted or not", async () => {
   await withHome(async (home) => {
-    const scope = await Deno.makeTempDir({ prefix: "loom-account-legacy-lease-" });
+    const scope = await scratchDir("loom-account-legacy-lease-");
     try {
       writeConfig(
         { providers: {}, relay: { url: RELAY_URL, deviceKey: KEY, lease: "loom-lease.v1.hand.x" } },
@@ -668,7 +667,7 @@ Deno.test("account: the CLI's verb is argument 0, and every refusal names the ar
  */
 Deno.test("account: one credential slot per workdir, and a sign-out takes it only when the file is this stack's", async () => {
   await withHome(async (home) => {
-    const scope = await Deno.makeTempDir({ prefix: "loom-account-signout-guard-" });
+    const scope = await scratchDir("loom-account-signout-guard-");
     const prod = { origin: PROD, deviceId: "a".repeat(32), session: "prod-session" };
     const dev = { origin: DEV, deviceId: "b".repeat(32), session: "dev-session" };
     // PROD GOT TO THE WORKDIR'S ONE SLOT FIRST.
@@ -688,3 +687,7 @@ Deno.test("account: one credential slot per workdir, and a sign-out takes it onl
     assertEquals(await readAccount({ scope, home, origin: PROD }), null);
   });
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+removeScratchAtEnd();
