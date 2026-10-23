@@ -1,0 +1,752 @@
+{
+  "tag": "4ddf8db",
+  "tree": "/Users/xxie/Workspace/loom-rename-mouse-old",
+  "servedFrom": "http://127.0.0.1:54722",
+  "viewport": {
+    "innerWidth": 1400,
+    "innerHeight": 813,
+    "dpr": 1
+  },
+  "rowsDrawn": 2,
+  "pageState": {
+    "pathname": "/",
+    "welcomePresent": false,
+    "welcomeHiddenAttr": null,
+    "welcomeDisplay": null,
+    "welcomeRect": null,
+    "errors": [],
+    "fetched": [
+      "GET /apis/sessions",
+      "GET /ws"
+    ]
+  },
+  "controlDragWelcomeHeading": {
+    "skipped": "no #welcome h1 (not this page)",
+    "rect": null
+  },
+  "dotsRect": {
+    "left": 198.5625,
+    "top": 232,
+    "width": 27.4375,
+    "height": 24,
+    "x": 212.28125,
+    "y": 244
+  },
+  "dotsPointBeforeAnyPress": {
+    "tag": "BUTTON",
+    "id": null,
+    "cls": "act dots",
+    "position": "static",
+    "zIndex": "auto",
+    "pointerEvents": "auto",
+    "display": "block",
+    "userSelect": "auto",
+    "webkitUserSelect": "auto",
+    "rect": {
+      "l": 198.6,
+      "t": 232,
+      "w": 27.4,
+      "h": 24
+    }
+  },
+  "sheetAfterDotsPress": [
+    {
+      "text": "⋯",
+      "x": 212.28125,
+      "y": 244,
+      "rect": {
+        "l": 198.6,
+        "t": 232,
+        "w": 27.4,
+        "h": 24
+      }
+    },
+    {
+      "text": "stop agent",
+      "x": 157,
+      "y": 289.09375,
+      "rect": {
+        "l": 85,
+        "t": 273,
+        "w": 144,
+        "h": 32.2
+      }
+    },
+    {
+      "text": "model",
+      "x": 157,
+      "y": 321.28125,
+      "rect": {
+        "l": 85,
+        "t": 305.2,
+        "w": 144,
+        "h": 32.2
+      }
+    },
+    {
+      "text": "rename",
+      "x": 157,
+      "y": 353.46875,
+      "rect": {
+        "l": 85,
+        "t": 337.4,
+        "w": 144,
+        "h": 32.2
+      }
+    },
+    {
+      "text": "delete",
+      "x": 157,
+      "y": 385.65625,
+      "rect": {
+        "l": 85,
+        "t": 369.6,
+        "w": 144,
+        "h": 32.2
+      }
+    },
+    {
+      "text": "⋯",
+      "x": 212.28125,
+      "y": 337,
+      "rect": {
+        "l": 198.6,
+        "t": 325,
+        "w": 27.4,
+        "h": 24
+      }
+    }
+  ],
+  "dialog": {
+    "opened": true,
+    "raw": {
+      "present": true,
+      "display": "flex",
+      "cls": "renamescrim"
+    }
+  },
+  "fieldRect": {
+    "left": 569,
+    "top": 384.5,
+    "width": 262,
+    "height": 31,
+    "x": 700,
+    "y": 400
+  },
+  "cardRect": {
+    "left": 556,
+    "top": 345.5,
+    "width": 288,
+    "height": 122,
+    "x": 700,
+    "y": 406.5
+  },
+  "elementFromPoint": {
+    "fieldCentre": {
+      "point": {
+        "x": 700,
+        "y": 400
+      },
+      "el": {
+        "tag": "INPUT",
+        "id": "renamebox",
+        "cls": "rename",
+        "position": "static",
+        "zIndex": "auto",
+        "pointerEvents": "auto",
+        "display": "block",
+        "userSelect": "auto",
+        "webkitUserSelect": "auto",
+        "rect": {
+          "l": 569,
+          "t": 384.5,
+          "w": 262,
+          "h": 31
+        }
+      }
+    },
+    "rowDotsCentre": {
+      "point": {
+        "x": 212.3,
+        "y": 244
+      },
+      "el": {
+        "tag": "DIV",
+        "id": null,
+        "cls": "renamescrim",
+        "position": "fixed",
+        "zIndex": "auto",
+        "pointerEvents": "auto",
+        "display": "flex",
+        "userSelect": "auto",
+        "webkitUserSelect": "auto",
+        "rect": {
+          "l": 0,
+          "t": 0,
+          "w": 1400,
+          "h": 813
+        }
+      }
+    },
+    "cardTopLeftInside": {
+      "point": {
+        "x": 560,
+        "y": 349.5
+      },
+      "el": {
+        "tag": "DIV",
+        "id": null,
+        "cls": "renamecard",
+        "position": "static",
+        "zIndex": "auto",
+        "pointerEvents": "auto",
+        "display": "flex",
+        "userSelect": "auto",
+        "webkitUserSelect": "auto",
+        "rect": {
+          "l": 556,
+          "t": 345.5,
+          "w": 288,
+          "h": 122
+        }
+      }
+    },
+    "saveButtonCentre": {
+      "point": {
+        "x": 695.5,
+        "y": 439
+      },
+      "el": {
+        "tag": "BUTTON",
+        "id": null,
+        "cls": "act",
+        "position": "static",
+        "zIndex": "auto",
+        "pointerEvents": "auto",
+        "display": "block",
+        "userSelect": "auto",
+        "webkitUserSelect": "auto",
+        "rect": {
+          "l": 644.6,
+          "t": 423.5,
+          "w": 101.9,
+          "h": 31
+        }
+      }
+    },
+    "gridOverCard": [
+      {
+        "x": 604,
+        "y": 370,
+        "tag": "LABEL",
+        "id": "renamelabel",
+        "cls": "renamelabel",
+        "pe": "auto",
+        "us": "auto"
+      },
+      {
+        "x": 604,
+        "y": 394,
+        "tag": "INPUT",
+        "id": "renamebox",
+        "cls": "rename",
+        "pe": "auto",
+        "us": "auto"
+      },
+      {
+        "x": 604,
+        "y": 419,
+        "tag": "DIV",
+        "id": null,
+        "cls": "renamecard",
+        "pe": "auto",
+        "us": "auto"
+      },
+      {
+        "x": 604,
+        "y": 443,
+        "tag": "DIV",
+        "id": null,
+        "cls": "renameacts",
+        "pe": "auto",
+        "us": "auto"
+      },
+      {
+        "x": 652,
+        "y": 370,
+        "tag": "LABEL",
+        "id": "renamelabel",
+        "cls": "renamelabel",
+        "pe": "auto",
+        "us": "auto"
+      },
+      {
+        "x": 652,
+        "y": 394,
+        "tag": "INPUT",
+        "id": "renamebox",
+        "cls": "rename",
+        "pe": "auto",
+        "us": "auto"
+      },
+      {
+        "x": 652,
+        "y": 419,
+        "tag": "DIV",
+        "id": null,
+        "cls": "renamecard",
+        "pe": "auto",
+        "us": "auto"
+      },
+      {
+        "x": 652,
+        "y": 443,
+        "tag": "BUTTON",
+        "id": null,
+        "cls": "act",
+        "pe": "auto",
+        "us": "auto"
+      },
+      {
+        "x": 700,
+        "y": 370,
+        "tag": "LABEL",
+        "id": "renamelabel",
+        "cls": "renamelabel",
+        "pe": "auto",
+        "us": "auto"
+      },
+      {
+        "x": 700,
+        "y": 394,
+        "tag": "INPUT",
+        "id": "renamebox",
+        "cls": "rename",
+        "pe": "auto",
+        "us": "auto"
+      },
+      {
+        "x": 700,
+        "y": 419,
+        "tag": "DIV",
+        "id": null,
+        "cls": "renamecard",
+        "pe": "auto",
+        "us": "auto"
+      },
+      {
+        "x": 700,
+        "y": 443,
+        "tag": "BUTTON",
+        "id": null,
+        "cls": "act",
+        "pe": "auto",
+        "us": "auto"
+      },
+      {
+        "x": 748,
+        "y": 370,
+        "tag": "LABEL",
+        "id": "renamelabel",
+        "cls": "renamelabel",
+        "pe": "auto",
+        "us": "auto"
+      },
+      {
+        "x": 748,
+        "y": 394,
+        "tag": "INPUT",
+        "id": "renamebox",
+        "cls": "rename",
+        "pe": "auto",
+        "us": "auto"
+      },
+      {
+        "x": 748,
+        "y": 419,
+        "tag": "DIV",
+        "id": null,
+        "cls": "renamecard",
+        "pe": "auto",
+        "us": "auto"
+      },
+      {
+        "x": 748,
+        "y": 443,
+        "tag": "DIV",
+        "id": null,
+        "cls": "renameacts",
+        "pe": "auto",
+        "us": "auto"
+      },
+      {
+        "x": 796,
+        "y": 370,
+        "tag": "LABEL",
+        "id": "renamelabel",
+        "cls": "renamelabel",
+        "pe": "auto",
+        "us": "auto"
+      },
+      {
+        "x": 796,
+        "y": 394,
+        "tag": "INPUT",
+        "id": "renamebox",
+        "cls": "rename",
+        "pe": "auto",
+        "us": "auto"
+      },
+      {
+        "x": 796,
+        "y": 419,
+        "tag": "DIV",
+        "id": null,
+        "cls": "renamecard",
+        "pe": "auto",
+        "us": "auto"
+      },
+      {
+        "x": 796,
+        "y": 443,
+        "tag": "BUTTON",
+        "id": null,
+        "cls": "act",
+        "pe": "auto",
+        "us": "auto"
+      }
+    ]
+  },
+  "chain": [
+    {
+      "tag": "INPUT",
+      "id": "renamebox",
+      "cls": "rename",
+      "position": "static",
+      "zIndex": "auto",
+      "pointerEvents": "auto",
+      "display": "block",
+      "userSelect": "auto",
+      "webkitUserSelect": "auto",
+      "rect": {
+        "l": 569,
+        "t": 384.5,
+        "w": 262,
+        "h": 31
+      },
+      "us": "auto",
+      "wus": "auto",
+      "pe": "auto"
+    },
+    {
+      "tag": "DIV",
+      "id": null,
+      "cls": "renamecard",
+      "position": "static",
+      "zIndex": "auto",
+      "pointerEvents": "auto",
+      "display": "flex",
+      "userSelect": "auto",
+      "webkitUserSelect": "auto",
+      "rect": {
+        "l": 556,
+        "t": 345.5,
+        "w": 288,
+        "h": 122
+      },
+      "us": "auto",
+      "wus": "auto",
+      "pe": "auto"
+    },
+    {
+      "tag": "DIV",
+      "id": null,
+      "cls": "renamescrim",
+      "position": "fixed",
+      "zIndex": "auto",
+      "pointerEvents": "auto",
+      "display": "flex",
+      "userSelect": "auto",
+      "webkitUserSelect": "auto",
+      "rect": {
+        "l": 0,
+        "t": 0,
+        "w": 1400,
+        "h": 813
+      },
+      "us": "auto",
+      "wus": "auto",
+      "pe": "auto"
+    },
+    {
+      "tag": "BODY",
+      "id": null,
+      "cls": "",
+      "position": "static",
+      "zIndex": "auto",
+      "pointerEvents": "auto",
+      "display": "block",
+      "userSelect": "auto",
+      "webkitUserSelect": "auto",
+      "rect": {
+        "l": 0,
+        "t": 0,
+        "w": 1400,
+        "h": 172
+      },
+      "us": "auto",
+      "wus": "auto",
+      "pe": "auto"
+    },
+    {
+      "tag": "HTML",
+      "id": null,
+      "cls": "",
+      "position": "static",
+      "zIndex": "auto",
+      "pointerEvents": "auto",
+      "display": "block",
+      "userSelect": "auto",
+      "webkitUserSelect": "auto",
+      "rect": {
+        "l": 0,
+        "t": 0,
+        "w": 1400,
+        "h": 172
+      },
+      "us": "auto",
+      "wus": "auto",
+      "pe": "auto"
+    }
+  ],
+  "bodyOrder": [
+    {
+      "tag": "DIV",
+      "id": "top",
+      "cls": "",
+      "position": "fixed",
+      "zIndex": "auto",
+      "pointerEvents": "auto",
+      "display": "flex",
+      "userSelect": "auto",
+      "webkitUserSelect": "auto",
+      "rect": {
+        "l": 0,
+        "t": 0,
+        "w": 1400,
+        "h": 42
+      }
+    },
+    {
+      "tag": "DIV",
+      "id": "log",
+      "cls": "",
+      "position": "static",
+      "zIndex": "auto",
+      "pointerEvents": "auto",
+      "display": "block",
+      "userSelect": "auto",
+      "webkitUserSelect": "auto",
+      "rect": {
+        "l": 0,
+        "t": 42,
+        "w": 1400,
+        "h": 130
+      }
+    },
+    {
+      "tag": "DIV",
+      "id": "bar",
+      "cls": "",
+      "position": "fixed",
+      "zIndex": "auto",
+      "pointerEvents": "auto",
+      "display": "block",
+      "userSelect": "auto",
+      "webkitUserSelect": "auto",
+      "rect": {
+        "l": 248,
+        "t": 723.2,
+        "w": 1152,
+        "h": 89.8
+      }
+    },
+    {
+      "tag": "DIV",
+      "id": "app",
+      "cls": "",
+      "position": "fixed",
+      "zIndex": "auto",
+      "pointerEvents": "auto",
+      "display": "none",
+      "userSelect": "auto",
+      "webkitUserSelect": "auto",
+      "rect": {
+        "l": 0,
+        "t": 0,
+        "w": 0,
+        "h": 0
+      }
+    },
+    {
+      "tag": "DIV",
+      "id": "scrim",
+      "cls": "",
+      "position": "static",
+      "zIndex": "auto",
+      "pointerEvents": "auto",
+      "display": "none",
+      "userSelect": "auto",
+      "webkitUserSelect": "auto",
+      "rect": {
+        "l": 0,
+        "t": 0,
+        "w": 0,
+        "h": 0
+      }
+    },
+    {
+      "tag": "DIV",
+      "id": "appmenu",
+      "cls": "loom-menu-panel",
+      "position": "fixed",
+      "zIndex": "auto",
+      "pointerEvents": "auto",
+      "display": "none",
+      "userSelect": "auto",
+      "webkitUserSelect": "auto",
+      "rect": {
+        "l": 0,
+        "t": 0,
+        "w": 0,
+        "h": 0
+      }
+    },
+    {
+      "tag": "DIV",
+      "id": "panel",
+      "cls": "",
+      "position": "fixed",
+      "zIndex": "auto",
+      "pointerEvents": "auto",
+      "display": "block",
+      "userSelect": "auto",
+      "webkitUserSelect": "auto",
+      "rect": {
+        "l": 0,
+        "t": 42,
+        "w": 248,
+        "h": 771
+      }
+    },
+    {
+      "tag": "SCRIPT",
+      "id": null,
+      "cls": "",
+      "position": "static",
+      "zIndex": "auto",
+      "pointerEvents": "auto",
+      "display": "none",
+      "userSelect": "auto",
+      "webkitUserSelect": "auto",
+      "rect": {
+        "l": 0,
+        "t": 0,
+        "w": 0,
+        "h": 0
+      }
+    },
+    {
+      "tag": "SCRIPT",
+      "id": null,
+      "cls": "",
+      "position": "static",
+      "zIndex": "auto",
+      "pointerEvents": "auto",
+      "display": "none",
+      "userSelect": "auto",
+      "webkitUserSelect": "auto",
+      "rect": {
+        "l": 0,
+        "t": 0,
+        "w": 0,
+        "h": 0
+      }
+    },
+    {
+      "tag": "DIV",
+      "id": null,
+      "cls": "renamescrim",
+      "position": "fixed",
+      "zIndex": "auto",
+      "pointerEvents": "auto",
+      "display": "flex",
+      "userSelect": "auto",
+      "webkitUserSelect": "auto",
+      "rect": {
+        "l": 0,
+        "t": 0,
+        "w": 1400,
+        "h": 813
+      }
+    }
+  ],
+  "listeners": "{\"api\":\"function\",\"document\":{\"click\":[{\"capture\":false,\"passive\":false,\"src\":\"function (e) {\\n  if (panelMenuFor === null) return;\\n  for (var n = e.target; n; n = n.parentNode) {\\n    if ((\\\"\\\" + (n.className || \\\"\\\")).split(\\\" \\\").indexOf(\\\"acts\\\") >= 0) return;\\n  }\\n  panelMenuFor = null;\\n  drawPanel(panelRowsSeen, panelCurre\"},{\"capture\":false,\"passive\":false,\"src\":\"function (e) {\\n  if (!provMenuShown()) return;\\n  var menu = document.getElementById(\\\"provservicemenu\\\");\\n  var box = document.getElementById(\\\"provurl\\\");\\n  for (var n = e.target; n; n = n.parentNode) {\\n    if (n === menu || n === box) return;\"}]},\"window\":{\"pointerdown\":[{\"capture\":true,\"passive\":false,\"src\":\"(e) => {\\n  if (!appMenuOpen()) return;\\n  // BOTH elements, because they are no longer nested: the button is in the top row and the menu is at the end\\n  // of the body. A pointer down on either is inside the control.\\n  var t = e.target;\\n  if\"}]},\"body\":{}}",
+  "tracerInstalled": "ok",
+  "pressOnField": {
+    "activeId": "",
+    "activeTag": "BODY",
+    "isTheField": false
+  },
+  "eventsFromThatPress": "[{\"phase\":\"win-cap\",\"type\":\"pointerdown\",\"target\":\"INPUT#renamebox\",\"def\":false,\"trusted\":true},{\"phase\":\"doc-bub\",\"type\":\"pointerdown\",\"target\":\"INPUT#renamebox\",\"def\":false,\"trusted\":true},{\"phase\":\"win-bub\",\"type\":\"pointerdown\",\"target\":\"INPUT#renamebox\",\"def\":false,\"trusted\":true},{\"phase\":\"win-cap\",\"type\":\"mousedown\",\"target\":\"INPUT#renamebox\",\"def\":false,\"trusted\":true},{\"phase\":\"doc-bub\",\"type\":\"mousedown\",\"target\":\"INPUT#renamebox\",\"def\":true,\"trusted\":true},{\"phase\":\"win-bub\",\"type\":\"mousedown\",\"target\":\"INPUT#renamebox\",\"def\":true,\"trusted\":true},{\"phase\":\"win-cap\",\"type\":\"pointerup\",\"target\":\"INPUT#renamebox\",\"def\":false,\"trusted\":true},{\"phase\":\"doc-bub\",\"type\":\"pointerup\",\"target\":\"INPUT#renamebox\",\"def\":false,\"trusted\":true},{\"phase\":\"win-bub\",\"type\":\"pointerup\",\"target\":\"INPUT#renamebox\",\"def\":false,\"trusted\":true},{\"phase\":\"win-cap\",\"type\":\"mouseup\",\"target\":\"INPUT#renamebox\",\"def\":false,\"trusted\":true},{\"phase\":\"doc-bub\",\"type\":\"mouseup\",\"target\":\"INPUT#renamebox\",\"def\":false,\"trusted\":true},{\"phase\":\"win-bub\",\"type\":\"mouseup\",\"target\":\"INPUT#renamebox\",\"def\":false,\"trusted\":true},{\"phase\":\"win-cap\",\"type\":\"click\",\"target\":\"INPUT#renamebox\",\"def\":false,\"trusted\":true},{\"phase\":\"doc-bub\",\"type\":\"click\",\"target\":\"INPUT#renamebox\",\"def\":false,\"trusted\":true},{\"phase\":\"win-bub\",\"type\":\"click\",\"target\":\"INPUT#renamebox\",\"def\":false,\"trusted\":true}]",
+  "dialogState": {
+    "display": "flex",
+    "active": "BODY#"
+  },
+  "beforeDrag": {
+    "value": "select this text please",
+    "start": 0,
+    "end": 0
+  },
+  "afterDrag": {
+    "selectionStart": 0,
+    "selectionEnd": 0,
+    "selectedInsideField": 0,
+    "valueLength": 23,
+    "docSelection": "",
+    "docSelectionLength": 0
+  },
+  "secondDrag": {
+    "selectionStart": 0,
+    "selectionEnd": 0,
+    "docSelection": ""
+  },
+  "ab": {
+    "handlersOnTheScrimCardAndField": {
+      "scrim": "function",
+      "card": "object",
+      "box": "object",
+      "sameFnOnCard": false
+    },
+    "pressWithHandler": "BODY#",
+    "withHandler": {
+      "selectionStart": 0,
+      "selectionEnd": 0,
+      "selectedInsideField": 0,
+      "docSelection": ""
+    },
+    "pressWithHandlerRemoved": "INPUT#renamebox",
+    "handlerRemoved": {
+      "selectionStart": 0,
+      "selectionEnd": 23,
+      "selectedInsideField": 23,
+      "docSelection": "select this text please"
+    },
+    "handlerRestored": {
+      "selectionStart": 0,
+      "selectionEnd": 0,
+      "selectedInsideField": 0,
+      "docSelection": ""
+    }
+  }
+}
