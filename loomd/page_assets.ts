@@ -40,7 +40,14 @@ import {
 // THE SHEET IS IN EVERY DOCUMENT THIS DAEMON SERVES (card t20261022-t20261023-024629-d583), and its open
 // state is the one per-request fact a BUILD cannot write: the slot and the spellings of it come from the
 // module the build inserts the markup from, so the two cannot disagree about what "open" looks like.
-import { VIEW_STATE_SLOT, viewState } from "../shared/settings_view.ts";
+import {
+  CONSENT_ACCOUNT_SLOT,
+  CONSENT_DEFAULT,
+  consentState,
+  type ConsentView,
+  VIEW_STATE_SLOT,
+  viewState,
+} from "../shared/settings_view.ts";
 
 /** THE ONE DOCUMENT loomd SERVES, and the name stays because the artifact's maps are keyed by it.
  *
@@ -278,6 +285,32 @@ export interface ServeOptions {
    * phone holds no credential that could authorise one (`account_line.ts` argues it at length).
    */
   onRelay?: boolean;
+  /**
+   * **THIS WORKDIR'S UPLOAD CONSENT, READ AT RENDER TIME** (card t20261022-t20261023-042640-be0c): the
+   * settings sheet's traces section states it in the bytes, so a page whose script never runs still reads
+   * whether uploads are on, since when, and which directory the switch is about - the same argument
+   * `VIEW_STATE_SLOT` below makes for the model's empty state.
+   *
+   * The value comes from `consent_api.ts` `consentView`, the SAME projection `GET /apis/consent` answers,
+   * so the document and the route cannot disagree about a record. Omitted is "unread": a caller that knows
+   * nothing about a workdir's record must not draw one as OFF, because OFF and NOT ASKED are different
+   * facts and only one of them is true.
+   */
+  consent?: ConsentView;
+  /**
+   * Where the ACCOUNT SERVICE is, for the one link the consent section carries (`account -> traces`): the
+   * consent page there is the OTHER decision - whether loom may USE what was stored - and the address is
+   * never hard-coded. On the machine it is `routes.ts`'s `accountsAt` (`ACCOUNT_ORIGIN`, default read from
+   * `account.ts`); on the edge it is the document's own `LOOM_ACCOUNT_ORIGIN` line (`tools/client_build.ts`).
+   * Omitted leaves the link root-relative, which is what a caller that has not said where the account is
+   * deserves.
+   */
+  accountOrigin?: string;
+}
+
+/** `<origin>/account/traces`, with the trailing slashes of an origin counted once rather than twice. */
+function accountTracesHref(origin: string | undefined): string {
+  return (origin ?? "").trim().replace(/\/+$/, "") + "/account/traces";
 }
 
 /** THE ONE FIELD OF `provider.state()` A DOCUMENT READS: the empty state's own sentence, present only when
@@ -338,6 +371,8 @@ export function servedPage(o: ServeOptions): string {
   // the two spellings live).
   const between = skeleton.between
     .replace(VIEW_STATE_SLOT, () => viewState(sheetOpen(o.provider)))
+    .replace(CONSENT_DEFAULT, () => consentState(o.consent ?? { state: "unread" }))
+    .replace(CONSENT_ACCOUNT_SLOT, () => accountTracesHref(o.accountOrigin))
     .replace(ACCOUNT_SLOT, () => slots.account);
   const link = '<link rel="stylesheet" href="' + assetPath("shell", ASSETS.css, "css") + '">';
   const src = ' src="' + assetPath(DOCUMENT, script, "js") + '" onerror="loomScriptFailed(this)">';

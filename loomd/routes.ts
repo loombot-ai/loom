@@ -73,6 +73,10 @@ import { ConfigError, relayPathOf } from "../loom/providers/config.ts";
 // back. Mounted from here for the same reason the model's are - this file is where the guard is, and a route
 // about THIS MACHINE rather than about one session belongs after it.
 import { devicesApi } from "./devices_api.ts";
+// THIS WORKDIR'S TRACES CONSENT (loomd/consent_api.ts): read it and turn it on or off. Mounted here for
+// the devices' own reason - this file is where the guard is, and the record is THIS MACHINE's rather than
+// one session's - and its projection is also what the settings sheet renders into the document (page()).
+import { consentApi, consentView } from "./consent_api.ts";
 // THE ACCOUNT'S OWN TWO ROUTES -- Bind and Unbind -- and the account-service calls they make. The
 // machine's side of that service is `account.ts` (the split halves, the session file, the lease); this file
 // is the SURFACE a browser presses, and it is where the cookie guard already is. `AccountView` is the one
@@ -1915,6 +1919,26 @@ export function serveRegistry(
       const answered = await devicePanel(req, url);
       if (answered) return compressResponse(req, answered);
     }
+    // **THE TRACES CONSENT: ONE PATH, TWO VERBS, AND THE RECORD IS THIS WORKDIR'S** (card
+    // t20261022-t20261023-042640-be0c). `GET /apis/consent` says what the workdir's
+    // `.loom/consent.json` holds; `POST /apis/consent` `{upload: true|false}` turns it on or off through
+    // `setConsent`, which is the only writer there has ever been. A REVOKE KEEPS THE TIME uploads were
+    // turned ON - the record outlives the consent, and `config.ts` argues why beside the writer.
+    //
+    // WHY THIS PATH AND NOT A SECOND KIND OF DOOR. It is the `/apis` neighbourhood (`/apis/provider`,
+    // `/apis/devices`, `/apis/instance`), it is a fact about THIS MACHINE rather than about one session, and
+    // it is behind the guard below/above with those three because a caller without a session on this
+    // machine must not be able to flip a switch about what leaves it. THE VERB IS THE DIFFERENCE and not a
+    // second address: on and off are one field of one record, unlike the devices' three acts on a set.
+    //
+    // IT IS THE MACHINE'S OWN RECORD AND THE EDGE REACHES IT ANYWAY, which is the whole point of the sheet
+    // carrying the section: on the RELAY CLIENT `client/platform.js`'s `send` goes down the tunnel, so the
+    // same fetch from a phone arrives HERE - at the loomd that phone is connected to, in the workdir that
+    // loomd was started in. Nothing about the route changes on that path; what changes is who is asking.
+    if (path === "/apis/consent") {
+      const answered = await consentApi(req, opts.scope);
+      if (answered) return compressResponse(req, answered);
+    }
 
     // **THE ACCOUNT: this machine binds, and unbinds again** (Xiaohu, 2026-10-12; the words are his, 2026-10-15). TWO FORM POSTS, and
     // both of them END IN A 303, because the browser that pressed a button is NAVIGATING rather than
@@ -2723,6 +2747,13 @@ export function serveRegistry(
         // page whose script has not run yet. ONE projection (`provider.state()`), the same one GET /apis/provider
         // answers with, so the boot value and the read value cannot disagree.
         provider: provider.state(),
+        // AND THIS WORKDIR'S UPLOAD CONSENT, in the same breath and from the same kind of projection: the
+        // settings sheet's traces section states it in the bytes, so the switch's own position, the time it
+        // was turned on and the directory it is about are on the screen before any script runs.
+        consent: consentView(opts.scope),
+        // WHERE THE ACCOUNT IS, for the one link that section carries - the machine's own answer, the value
+        // every other account route here uses, so a staging stack's link does not point at production.
+        accountOrigin: accountsAt,
         closeable,
       }));
 

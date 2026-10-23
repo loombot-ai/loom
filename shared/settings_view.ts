@@ -195,6 +195,132 @@ export const DEVICE_SECTION = `<section id="settingsdevices">
 </section>`;
 
 /**
+ * **THE TRACES CONSENT: THE DOOR THIS FEATURE NEVER HAD** (card t20261022-t20261023-042640-be0c).
+ *
+ * `loom/trace_sink.ts` has carried a compacted segment to the account service on four routes, gated on
+ * `<workdir>/.loom/consent.json`, since the trace work landed - and NOTHING in the product wrote that
+ * record: no flag, no page, no command. The only writer in the tree was `tools/trace_e2e.ts`, a test, and
+ * it writes into a scratch workdir on purpose. So the feature either never ran or a person hand-edited
+ * JSON, which is not a door.
+ *
+ * HERE, AND NOT ON THE ACCOUNT PAGE, because the unit the record has is a WORKDIR: one workdir, one
+ * device, one credential, one switch (`loom/providers/config.ts` argues it beside `consentPathOf`). A
+ * person with three projects has three switches, which is why the block below NAMES the directory, and a
+ * person may consent WITHOUT AN ACCOUNT - what is missing at that point is consent, not identity.
+ *
+ * THE OTHER HALF IS A DIFFERENT DECISION and this section links to it rather than duplicating it: whether
+ * loom may USE what was stored is `apps/loom-account/src/trace_consent.ts`, whose own header says "a user
+ * opts in before loom uses them - use is a separate decision from storage". Revoking one does not reach the
+ * other, and a person reading "stop using my traces" as "stop storing them" is owed that difference.
+ *
+ * **THE STATE IS IN THE SERVED BYTES.** The block is RENDERED (`consentState`) rather than left as a hole,
+ * for a reason that is a test rather than a taste: `tests/loomd_page_assets_test.ts` compares the ids in
+ * what the daemon serves against the ids in the authored page, so the authored page has to carry every
+ * element the request fills - a token would make the switch's own ids invisible to that census.
+ *
+ * THE MACHINE REPLACES THAT WHOLE DEFAULT (`CONSENT_DEFAULT`) PER REQUEST from this workdir's record, read
+ * at render time, so a page whose script never runs still says whether uploads are on, since when, and
+ * which directory the switch is about. THE EDGE CANNOT: its document is built once and served to every
+ * phone, so it keeps this default, which says so rather than guessing - and the script replaces it with the
+ * machine's answer down the tunnel.
+ *
+ * THE SWITCH IS DISABLED IN THE SERVED BYTES in every state, for the reason the devices' own button gives: a
+ * control nothing is listening to must not look pressable, and the script is what listens. What a page with
+ * no script CAN do is read the state, which is the half that has to be true.
+ */
+export const CONSENT_DEFAULT = consentState({ state: "unread" });
+/** Where the account service is, for the one link this section carries: filled per request on the machine
+ * (`loomd/page_assets.ts`) and at build time by the edge (`tools/client_build.ts`), because on the edge it
+ * comes from the document (`LOOM_ACCOUNT_ORIGIN`) and on the machine from its account line. Nothing here
+ * hard-codes an origin. */
+export const CONSENT_ACCOUNT_SLOT = "{{settings-consent-account}}";
+
+/** ONE WORKDIR'S CONSENT RECORD, AS A DOCUMENT CAN STATE IT. */
+export interface ConsentView {
+  /** `on` and `off` are the record's own two answers. `unreadable` is a record that is ON DISK and will not
+   * parse - uploads are then OFF, because the one caller of the reader sends nothing when it throws, so the
+   * page must not say "unknown" where the truth is "nothing will be sent". `unread` is a page that has not
+   * asked the machine: the edge's built document, and nothing else. */
+  state: "on" | "off" | "unreadable" | "unread";
+  /** When the consent that turned uploads ON was given, ISO-8601. KEPT THROUGH A REVOKE, which is the whole
+   * reason the record outlives the consent: it answers "was this ever on, and since when". */
+  at?: string | null;
+  /** The workdir this switch governs - named, because a person with three projects has three switches. */
+  workdir?: string;
+  /** Why a record on disk could not be read (`unreadable` only): the reader's own sentence, which names the
+   * file and the field. */
+  error?: string;
+}
+
+/**
+ * WHAT THE SWITCH AND ITS THREE LINES SAY, in one function with one caller per home.
+ *
+ * IT IS A HOLE FILLED BY A FUNCTION rather than a sentence typed into the template, for `viewState`'s
+ * reason: the block has four states, and the machine's render and the edge's default must be the same
+ * markup with a different word in it, not two spellings that can drift into disagreeing about .checked.
+ */
+export function consentState(v: ConsentView): string {
+  const at = v.at ?? null;
+  const when = at === null ? "" : `<time datetime="${esc(at)}">${esc(at)}</time>`;
+  // THE FOURTH THING THE SECTION MUST SAY, and it is a trap rather than a nicety: turning this off stops
+  // the sending and DELETES NOTHING. `Sink.delete` is a separate verb in `../trace_upload.ts`, and a revoke
+  // that were also a delete would be the silent one.
+  const dir = v.workdir
+    ? `<p id="consentdir" class="provnote">this workdir: ${esc(v.workdir)}</p>`
+    : `<p id="consentdir" class="provnote" hidden></p>`;
+  const say = v.state === "on"
+    ? "uploading is ON for this workdir: each compacted segment is carried to your account."
+    : v.state === "unreadable"
+    ? "uploading is OFF for this workdir, because the record that would say otherwise cannot be read - " +
+      "and a record this file cannot read exactly sends nothing."
+    : v.state === "unread"
+    ? "whether uploading is on is a fact about the machine, not about this page: the sheet reads it over " +
+      "the link when it opens."
+    : at === null
+    ? "uploading is OFF for this workdir, and it has never been on - there is no consent record here, and " +
+      "a workdir with no record sends nothing."
+    : "uploading is OFF for this workdir.";
+  const turnedOn = v.state === "on"
+    ? `turned on at ${when} - the time the consent was given.`
+    : at === null
+    ? ""
+    : `turned on at ${when} - kept after a revoke on purpose: the record answers "was this ever on, and ` +
+      `since when", which deleting it would destroy.`;
+  const warn = v.state === "unreadable" ? (v.error ?? "the record could not be read") : "";
+  return `<div id="consentstate" class="fieldcol" data-consent="${v.state}">
+<label id="consentrow"><input type="checkbox" id="consentbox"${
+    v.state === "on" ? " checked" : ""
+  } disabled> upload traces from this workdir</label>
+${dir}
+<p id="consentsay" class="provnote">${say}</p>
+<p id="consentat" class="provnote"${turnedOn ? "" : " hidden"}>${turnedOn}</p>
+<p id="consentwarn" class="provnote bad"${warn ? "" : " hidden"}>${esc(warn)}</p>
+</div>`;
+}
+
+/** `& < > " '` - the five characters that turn a path, or a time read out of a file, into markup. */
+function esc(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+/**
+ * THE SECTION ITSELF: a heading, the fact that the switch is PER WORKDIR (in the served bytes, un-hidden,
+ * because getting it wrong is what "I turned it on everywhere" is made of), the state block above, the
+ * sentence about what turning it off does not do, and the link to the OTHER decision.
+ *
+ * `class="fieldcol"` is the shared column primitive (SHELL_CSS), so the block's own paragraphs are spaced
+ * by the page's scale rather than by a margin invented here - and it is a class the sheet already uses for
+ * the model's form and the device list.
+ */
+export const CONSENT_SECTION = `<section id="settingsconsent" class="fieldcol">
+<h2>traces</h2>
+<p id="consentper" class="provnote">Consent is PER WORKDIR: this switch governs one project on this machine, and a second project has a second switch - turning this on turns nothing else on.</p>
+${CONSENT_DEFAULT}
+<p class="provnote">What turning it off does NOT do: it stops the sending and deletes nothing already stored, so nothing in this switch reaches back into what was stored.</p>
+<p class="provnote">Whether loom may USE what was stored is a separate decision with a switch of its own: <a id="consentaccount" href="${CONSENT_ACCOUNT_SLOT}">account &rarr; traces</a>. Turning uploading off here does not withdraw that one, and withdrawing that one does not turn this one off.</p>
+</section>`;
+/**
  * WHERE THE SHEET'S OPEN STATE GOES, per request, and it is a HOLE rather than a second piece of markup.
  *
  * THE EMPTY STATE MUST BE VISIBLE BEFORE THE SCRIPT RUNS (card t20261022-t20261023-024629-d583, requirement
@@ -245,6 +371,7 @@ export function settingsView(o: { machine?: boolean } = {}): string {
 <div class="viewcard" role="dialog" aria-modal="true" aria-label="settings">
 <div class="viewtitle">settings<button id="viewclose" class="btn" type="button">close</button></div>
 ${MODEL_SECTION}
+${CONSENT_SECTION}
 ${o.machine ? DAEMON_SECTION + "\n" + DEVICE_SECTION : ""}</div>
 </div>`;
 }
