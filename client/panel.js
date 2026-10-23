@@ -1433,26 +1433,88 @@ export async function authedFetch(url, init) {
   }
   return again;
 }
-export async function refreshPanel(currentId) {
+/**
+ * ONE READ OF THE LIST IN FLIGHT AT A TIME, AND ONE MORE IF SOMETHING WAS ASKED FOR WHILE IT RAN
+ * (2026-10-22, card t20261022-t20261023-031657-add6).
+ *
+ * THIS IS NOT ABOUT THE SOCKET'S NUDGES, and the distinction is the whole reason it is five lines: a
+ * `sessions` frame now carries the row and its `rev` (`loomd/routes.ts`), so a status change costs zero
+ * reads. What arrives here unmetered is the page asking for ITSELF: rename, delete and model-save each end
+ * in a re-read, and a person tidying up their list makes several of those inside a second -- three reads
+ * of the whole list, three redraws of every row, for a screen that only ever shows the last one. Plus the
+ * fallback: a frame the page cannot apply falls back to a full read.
+ *
+ * SO: WHILE A READ IS OUTSTANDING, a second request is REMEMBERED rather than issued (`panelReadWanted`),
+ * and re-read ONCE when it lands. No window and no timer -- this bounds the reads by the reads, not by the
+ * event rate, and adds no delay to the one case that matters (a single rename still reads, and draws, at
+ * once).
+ *
+ * THE CALLERS SHARE ONE PROMISE (`panelReadBatch`). A caller that awaits this function -- the redraw after
+ * a rename, a page's own catch-up, a test -- waits for the read that COVERS its call, including the
+ * trailing one, so absorbing a request can never be observed as "the list I asked for never arrived".
+ */
+var panelReadInFlight = false;
+/** A read was asked for while one was outstanding: do one more when it lands. */
+var panelReadWanted = false;
+/** Which session the pending read is for: the LAST caller's, because the newest page wins. */
+var panelReadTarget = null;
+/** The read that will cover the callers waiting on it now: `{ promise, done }`, or null. */
+var panelReadBatch = null;
+function panelBatch() {
+  if (!panelReadBatch) {
+    var done;
+    var promise = new Promise(function (r) {
+      done = r;
+    });
+    panelReadBatch = { promise: promise, done: done };
+  }
+  return panelReadBatch;
+}
+function panelEndBatch() {
+  var b = panelReadBatch;
+  panelReadBatch = null;
+  if (b) b.done();
+}
+async function panelRead() {
+  panelReadInFlight = true;
+  try {
+    do {
+      // THIS READ COVERS EVERY REQUEST THAT ARRIVED BEFORE IT BEGAN. One that arrives after this line is
+      // answered by the next turn of the loop, and there is no await between here and the flag being read.
+      panelReadWanted = false;
+      var res = await authedFetch("/apis/sessions");
+      // A NULL IS THE DOOR: `authedFetch` has sent the page there, so there is nothing to draw.
+      if (res === null) return;
+      drawPanel(await res.json(), panelReadTarget);
+    } while (panelReadWanted);
+  } catch {
+    /* a failed read leaves the last good panel on screen, which is better than emptying it */
+  } finally {
+    panelReadInFlight = false;
+    panelEndBatch();
+  }
+}
+export function refreshPanel(currentId) {
   // AN OPEN RENAME PAUSES THE REDRAW, and this is the one line that keeps the list still under the dialog:
   // the redraw rebuilds every row from scratch, so one arriving while you type would move the row you are
   // renaming (and, on a phone, drop the keyboard). The list catches up on the redraw after Save or Cancel
   // -- both of which call this function again.
-  if (panelRenaming !== null) return;
+  if (panelRenaming !== null) return Promise.resolve();
   // AND SO DOES AN OPEN MODEL DIALOG, for the same reason and one of its own: the redraw rebuilds every
   // row from scratch, and the dialog names the session it is for (the row it was opened from). The list
   // catches up on the redraw after Save or Cancel, both of which call this function again.
-  if (panelModelFor !== null) return;
+  if (panelModelFor !== null) return Promise.resolve();
   // A RENEWAL IS ALREADY IN FLIGHT, so this read has nothing to ask: the one that found the session gone
   // is the one waiting for the answer, and a fetch here would only queue another 401 behind it.
-  if (platform.renewing()) return;
-  try {
-    var res = await authedFetch("/apis/sessions");
-    if (res === null) return;
-    drawPanel(await res.json(), currentId);
-  } catch {
-    /* a failed read leaves the last good panel on screen, which is better than emptying it */
+  if (platform.renewing()) return Promise.resolve();
+  panelReadTarget = currentId;
+  var batch = panelBatch();
+  if (panelReadInFlight) {
+    panelReadWanted = true;
+    return batch.promise;
   }
+  panelRead();
+  return batch.promise;
 }
 // Held so a page's own timer can be stopped on the way to the door. Set by whichever page started one.
 var panelTimer = null;

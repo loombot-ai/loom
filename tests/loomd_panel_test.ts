@@ -3048,3 +3048,59 @@ Deno.test("panel: the mark that says which page you are on is MOVED, not added",
   );
   assertStringIncludes(src, 'other.classList.remove("current")');
 });
+
+Deno.test("panel: a re-read asked for while one is in flight is ONE more read, and its caller waits for it", async () => {
+  // THE PROPERTY THE GUARD HAS, and nothing about the socket: rename, delete and model-save each end in a
+  // re-read (`refreshPanel`), and a person tidying their list makes several inside a second. While a read
+  // is outstanding the rest are REMEMBERED, not issued -- and a caller is never handed the list from
+  // before its own request, because every caller waits on the read that covers it.
+  const { document, byId, make } = fakeDom();
+  byId.set("wslist", make("div"));
+  const asked: string[] = [];
+  let release: ((res: unknown) => void) | null = null;
+  const answer = (rows: unknown[]) => ({ status: 200, json: () => Promise.resolve(rows) });
+  const fetcher = (path: string) => {
+    asked.push(path);
+    // THE FIRST READ IS HELD OPEN ON PURPOSE: the state this guard is about cannot be reached with a fetch
+    // that answers in the same tick, and a test that never gets there measures nothing.
+    if (asked.length === 1) return new Promise<unknown>((r) => (release = r));
+    return Promise.resolve(answer(ROWS));
+  };
+  const location = { href: "" };
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "fetch",
+    "location",
+    "confirm",
+    PANEL_JS + "; return { refreshPanel };",
+  );
+  const { refreshPanel } = run(document, 1280, fetcher, location, () => true) as {
+    refreshPanel: (currentId: string | null) => Promise<void>;
+  };
+  // ONE READ OUTSTANDING...
+  const first = refreshPanel(null);
+  // ...AND TWO ASKED FOR WHILE IT IS: neither issues a request.
+  const second = refreshPanel(null);
+  const third = refreshPanel(null);
+  assertEquals(
+    asked.length,
+    1,
+    "two requests during a read in flight issue no request of their own",
+  );
+  release!(answer(ROWS));
+  await Promise.all([first, second, third]);
+  // EXACTLY ONE MORE, not one per request: the memory is a flag, not a queue. MUTANT, confirmed to fail:
+  // drop the guard's `panelReadWanted` and this is 3.
+  assertEquals(asked.length, 2, "and exactly one read lands after it, however many asked");
+  // AND THE DRAW IS THE ONE THE CALLERS WAITED FOR: the rows the trailing read answered, on screen before
+  // `await` returned. MUTANT, confirmed to fail: resolve the batch before the draw and this is empty.
+  assertEquals(
+    byId.get("wslist")!.children.length,
+    ROWS.length,
+    "the trailing read drew before its callers were let go",
+  );
+  // AND THE GUARD CLEARS: a read asked for after everything has landed is a read of its own.
+  await refreshPanel(null);
+  assertEquals(asked.length, 3, "the guard is a guard, not a latch");
+});
