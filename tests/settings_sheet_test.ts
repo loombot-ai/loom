@@ -17,7 +17,14 @@
  *   the way out    `close` and Escape mean the same thing, and the address is what shuts the view - the class
  *                  is a mirror of it, not a second state that can disagree. On a settings ADDRESS there is no
  *                  fragment to drop, so the way out is the app's own address - WHICH DIFFERS BY HOME and is
- *                  the platform's to say (`client/platform.js` / `platform.relay.js` `appAddress`).
+ *                  the platform's to say (`client/platform.js` / `platform.relay.js` `appAddress`). And the
+ *                  way out MOVES the address rather than writing the fragment: a write to `hash` is itself a
+ *                  fragment navigation, and the browser scrolls the document to the top for an empty one -
+ *                  measured, not argued (card t20261024-110104-aa28, the third report of the scroll and the
+ *                  grey button).
+ *   the door's look the press marks the door `.current` and the SHUT takes the mark back: an in-page close
+ *                  arrives nowhere, so nothing else ever removed it, and after one close the door read as a
+ *                  dead button (dim, opacity .55, pointer-events:none) as well as a grey one.
  *   what it costs  the markup is in every document whether the sheet is open or not, so the numbers are here
  *                  rather than in a comment somebody can drift from.
  *
@@ -48,6 +55,11 @@ const PANEL = withoutExports(
 interface El {
   tag: string;
   className: string;
+  classList: {
+    contains: (c: string) => boolean;
+    add: (...cs: string[]) => void;
+    remove: (...cs: string[]) => void;
+  };
   textContent: string;
   title: string;
   hidden?: boolean;
@@ -89,6 +101,21 @@ function rig(startHash: string, startPath = "/client/") {
         attrs.set(k, v);
       },
       getAttribute: (k: string) => attrs.get(k) ?? null,
+      // THE CLASS LIST, which a real element always has and which the page's shut reads (it takes the
+      // press mark back off the door). Backed by `className` so the two cannot disagree, as in a DOM.
+      classList: {
+        contains: (c: string) => el.className.split(/\s+/).includes(c),
+        add: (...cs: string[]) => {
+          const cur = el.className.split(/\s+/).filter((c) => c !== "");
+          for (const c of cs) if (!cur.includes(c)) cur.push(c);
+          el.className = cur.join(" ");
+        },
+        remove: (...cs: string[]) => {
+          el.className = el.className.split(/\s+/).filter((c) => c !== "" && !cs.includes(c)).join(
+            " ",
+          );
+        },
+      },
     };
     return el;
   };
@@ -122,9 +149,16 @@ function rig(startHash: string, startPath = "/client/") {
   };
   // A FRAGMENT THAT CHANGES IS AN EVENT, and one that does not is nothing - the browser's own rule, and the
   // one the view rests on: pressing `close` on an address that already has no fragment must do nothing.
+  // A WRITE TO `hash` IS THE OTHER NAVIGATION IN DISGUISE, and the rig counts it: the browser performs a
+  // fragment navigation for it, and the indicated part of an EMPTY fragment is the TOP of the document -
+  // measured in a real browser (card t20261024-110104-aa28), one close that wrote `hash = ""` took a
+  // conversation scrolled to y=285 of 713 down to y=0 with no document load and the same transcript
+  // nodes. So the close may move the address by pushing, and must never write the fragment.
+  let hashWrites = 0;
   Object.defineProperty(where, "hash", {
     get: () => where._hash,
     set: (v: string) => {
+      hashWrites++;
       if (where._hash === v) return;
       where._hash = v;
       fire("hashchange");
@@ -228,6 +262,11 @@ function rig(startHash: string, startPath = "/client/") {
           if (!url) return;
           hrefNow = url;
           where.pathname = url.split("?")[0].split("#")[0];
+          // AND THE FRAGMENT GOES WITH THE URL, as it does in a browser: a pushState whose url names no
+          // fragment leaves the address with none. That is what lets the close move off #settings
+          // without WRITING the fragment - a write is a fragment navigation, and the browser scrolls.
+          const at = url.indexOf("#");
+          where._hash = at < 0 ? "" : url.slice(at);
         },
         replaceState: (_s: unknown, _t: string, url?: string) => {
           if (!url) return;
@@ -238,7 +277,17 @@ function rig(startHash: string, startPath = "/client/") {
       },
     );
   };
-  return { document, byId, where, run, fire, onDoc, asked, loads: () => loads };
+  return {
+    document,
+    byId,
+    where,
+    run,
+    fire,
+    onDoc,
+    asked,
+    loads: () => loads,
+    hashWrites: () => hashWrites,
+  };
 }
 
 const viewClass = (r: ReturnType<typeof rig>) => r.byId.get("settingsview")!.className;
@@ -260,11 +309,32 @@ Deno.test("the settings sheet: it opens on the fragment and shuts with the addre
   // A PRESS: the anchor's own fragment move, which the browser makes - no handler of ours.
   r.where.hash = "#settings";
   assertEquals(viewClass(r), "viewscrim", "the fragment did not open the view");
-  // AND `close` IS THE ADDRESS TOO: the press drops the fragment, the browser fires the event, the view
-  // shuts. Nothing here sets a class by hand.
+  // AND THE PRESS MARKS THE DOOR, which is `closesDrawer`'s own act - this rig has no click walk, so the
+  // mark is set the way that handler leaves it. What the close owes is the mark's reverse:
+  // measured in a real browser (card t20261024-110104-aa28), the mark stayed on after a close - dim,
+  // opacity .55, pointer-events:none - and the door read as a dead button from then on.
+  r.byId.get("provbtn")!.className = "open current";
+  const writes = r.hashWrites();
+  // AND `close` IS THE ADDRESS TOO - BUT BY A PUSH, NOT A WRITE. The old close dropped the fragment with
+  // `location.hash = ""`, which is a FRAGMENT NAVIGATION: the indicated part of an empty fragment is the
+  // TOP of the document, and the browser scrolled the conversation from y=285 to y=0 - no document load,
+  // no rebuild, the same transcript nodes, so neither a load counter nor a DOM diff could see it. That
+  // is the branch 951df19 did not touch, because the door opens a fragment and the fix went into the
+  // settings-ADDRESS branch only. The property that holds now, on both homes:
   r.byId.get("viewclose")!.onclick!();
-  assertEquals(r.where.hash, "", "close does not drop the fragment");
+  assertEquals(
+    r.hashWrites(),
+    writes,
+    "the close wrote location.hash - a fragment navigation, and the browser scrolls to the top for one",
+  );
+  assertEquals(r.where.hash, "", "the address kept the fragment after the close");
+  assertEquals(r.loads(), 0, "the close loaded a document");
   assertEquals(viewClass(r), "viewscrim shut", "the view is still open after close");
+  assertEquals(
+    r.byId.get("provbtn")!.className,
+    "open",
+    "the door kept the press mark after the place shut",
+  );
 });
 
 Deno.test("the settings sheet: a page that ARRIVES on the fragment opens it", () => {
@@ -277,11 +347,20 @@ Deno.test("the settings sheet: Escape is the same move as close", () => {
   const r = rig("#settings");
   r.run();
   assertEquals(viewClass(r), "viewscrim");
+  r.byId.get("provbtn")!.className = "open current";
   const keydown = r.onDoc["keydown"];
   assert(keydown && keydown.length > 0, "the panel registered no Escape handler at all");
+  const writes = r.hashWrites();
   for (const fn of keydown) fn({ key: "Escape" });
+  assertEquals(
+    r.hashWrites(),
+    writes,
+    "Escape wrote the fragment - the same scroll-to-top a close had",
+  );
   assertEquals(r.where.hash, "", "Escape did not drop the fragment");
+  assertEquals(r.loads(), 0, "Escape loaded a document");
   assertEquals(viewClass(r), "viewscrim shut", "Escape left the view open");
+  assertEquals(r.byId.get("provbtn")!.className, "open", "Escape left the press mark on the door");
 });
 
 Deno.test("the settings sheet: the settings ADDRESS opens it, and close there is a move", () => {

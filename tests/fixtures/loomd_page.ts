@@ -55,6 +55,25 @@ export class El {
   }
   children: El[] = [];
   className = "";
+  /**
+   * THE CLASS LIST, WHICH A REAL ELEMENT ALWAYS HAS, and which the panel now reads and writes:
+   * `closesDrawer` marks the link a reader just pressed and the settings sheet's shut takes the mark
+   * back off the door (client/panel.js). Backed by `className` so the two cannot disagree, as in a DOM.
+   */
+  get classList() {
+    const read = (): string[] => this.className.split(/\s+/).filter((c) => c !== "");
+    return {
+      contains: (c: string): boolean => read().includes(c),
+      add: (...cs: string[]): void => {
+        const cur = read();
+        for (const c of cs) if (!cur.includes(c)) cur.push(c);
+        this.className = cur.join(" ");
+      },
+      remove: (...cs: string[]): void => {
+        this.className = read().filter((c) => !cs.includes(c)).join(" ");
+      },
+    };
+  }
   /** A REAL TOOLTIP, which the page sets on a thumbnail, on the status row and on a stalled card cell.
    * Every one of those is a property assignment a real element accepts, and a fake without it throws. */
   title = "";
@@ -649,6 +668,36 @@ export function runPage(
     // reason `appframe` does: one missing member and the whole script throws before a test runs. Recorded
     // rather than dropped, so a test in this file could fire one if it ever needs to.
     docListeners: [] as [string, (e: unknown) => void][],
+    // THE ONE DESCENDANT QUERY THE PAGE MAKES: `closesDrawer`'s marking loop asks
+    // "#panel .open.current" before it marks the link a reader just pressed, and with the fake's elements
+    // now carrying a classList that loop runs. Matched the way the DOM matches the compound - every
+    // class of the LAST part on the element - but the SCOPE is the fake's own shape: #panel and the list
+    // it owns are separate roots here, so the search walks the panel's trees rather than one document.
+    // A shape the fake cannot read throws, so a second caller is an edit here and not a silent [] answer.
+    querySelectorAll(selector: string): El[] {
+      const parts = selector.split(/\s+/).filter((p) => p !== "");
+      const last = parts[parts.length - 1] ?? "";
+      if (!last.startsWith(".")) {
+        throw new Error("fake querySelectorAll: the last part must be a class: " + selector);
+      }
+      const classes = last.slice(1).split(".").filter((c) => c !== "");
+      const scope = parts.slice(0, -1);
+      if (scope.length > 1 || (scope[0] !== undefined && !scope[0].startsWith("#"))) {
+        throw new Error("fake querySelectorAll: at most one #id scope: " + selector);
+      }
+      const all = nodes as unknown as Record<string, El>;
+      const roots: El[] = scope.length === 0
+        ? Object.values(all)
+        : [all[scope[0].slice(1)] ?? new El()].concat(scope[0] === "#panel" ? [all.wslist] : []);
+      const out: El[] = [];
+      const walk = (e: El): void => {
+        const cls = e.className.split(/\s+/).filter((c) => c !== "");
+        if (classes.every((c) => cls.includes(c))) out.push(e);
+        for (const c of e.children) walk(c);
+      };
+      for (const r of roots) walk(r);
+      return out;
+    },
     addEventListener(type: string, fn: (e: unknown) => void) {
       doc.docListeners.push([type, fn]);
     },

@@ -631,6 +631,12 @@ interface El {
   removeChild: (c: El) => El;
   setAttribute: (k: string, v: string) => void;
   getAttribute: (k: string) => string | null;
+  /** A real element always has one, and the sheet's shut reads it (it takes the press mark off the door). */
+  classList: {
+    contains: (c: string) => boolean;
+    add: (...cs: string[]) => void;
+    remove: (...cs: string[]) => void;
+  };
   onmousedown?: (e: { preventDefault: () => void }) => void;
   /** The panel watches this one: a field typed in is a field a protocol change must NOT move. */
   oninput?: () => void;
@@ -691,6 +697,20 @@ function fakeDom() {
         attrs.set(k, v);
       },
       getAttribute: (k: string) => attrs.get(k) ?? null,
+      // Backed by `className` so the two cannot disagree, as in a DOM.
+      classList: {
+        contains: (c: string) => el.className.split(/\s+/).includes(c),
+        add: (...cs: string[]) => {
+          const cur = el.className.split(/\s+/).filter((c) => c !== "");
+          for (const c of cs) if (!cur.includes(c)) cur.push(c);
+          el.className = cur.join(" ");
+        },
+        remove: (...cs: string[]) => {
+          el.className = el.className.split(/\s+/).filter((c) => c !== "" && !cs.includes(c)).join(
+            " ",
+          );
+        },
+      },
       focus: () => {},
       select: () => {},
       getBoundingClientRect: () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }),
