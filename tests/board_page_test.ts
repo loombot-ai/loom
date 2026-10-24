@@ -506,6 +506,10 @@ type Up = "pending" | true | false;
 const app = {
   up: "pending" as Up,
   why: "the connection dropped",
+  /** A STATUS FAILURE instead of an answer: `503` for an app nobody answered, `404` for one that is GONE.
+   * A 404 arrives from loomd as PLAIN TEXT (`no such app: <name>`) and a 503 as JSON, so the rig sends it
+   * the same way and a page that read the wrong one fails here. */
+  status: 0,
   /** What the next read answers, on top of the board frame: `showing`, `records`, anything a test varies. */
   over: {} as Record<string, unknown>,
   /** An answer for the NEXT request that is not the board — an unreadable board, a `player_left`. */
@@ -592,6 +596,19 @@ function fakeFetch(url: string, init?: { body?: string }): Promise<Response> {
   asked.push({ url: String(url), event: String(sent.event), data });
   return new Promise((resolve, reject) => {
     const go = () => {
+      if (app.status !== 0) {
+        const gone = app.status === 404;
+        resolve({
+          ok: false,
+          status: app.status,
+          json: () =>
+            gone
+              ? Promise.reject(new SyntaxError("Unexpected token 'n'"))
+              : Promise.resolve({ ok: false, reason: app.why }),
+          text: () => Promise.resolve(gone ? "no such app: board" : app.why),
+        } as unknown as Response);
+        return;
+      }
       if (app.up === false) {
         reject(new Error(app.why));
         return;
@@ -826,6 +843,7 @@ async function runPage(address = "") {
   app.up = "pending";
   app.over = {};
   app.next = null;
+  app.status = 0;
   const src = await Deno.readTextFile(LIB + "page/app.js");
   // `setTimeout`/`clearTimeout` ARE PARAMETERS, so the page's retry ladder runs on `clock` and no real timer
   // is ever left pending behind a test (which is also what the op sanitiser would catch). `fetch` is one too:
@@ -1999,6 +2017,59 @@ Deno.test("board page: connecting, open, then NOT ANSWERING — said in both pla
   p.els("refresh").fire("click");
   await p.settle();
   assertEquals(p.clock.nextIn(), 1000, "the next failure starts the ladder at a second again");
+});
+
+// ── THE FOUR STATES, TOLD APART BY WHAT A PERSON READS ───────────────────────────────────────────────
+//
+// **A 404 AND A 503 ARE NOT THE SAME FACT, AND THE PAGE MUST NOT DRAW THEM ALIKE.** `loomd/routes.ts`
+// answers `404 no such app: <name>` when the app is not registered — which is what `stopWorker`, a crash and
+// the session ending all leave — and `503` when there is a registration but nobody answered the event. The
+// first is the app being OVER; the second is a channel that is not answering, and only that one retries.
+// The LADDER is what proves which one the page believes: a pending retry cannot be drawn by a page that
+// thinks the app is gone.
+Deno.test("board page: a 503 is NOT ANSWERING — said in both places, and retried", async () => {
+  const p = await runPage();
+  await p.connect();
+  app.status = 503;
+  app.why = "no player is connected to this app";
+  p.els("refresh").fire("click");
+  await p.settle();
+  assertEquals(p.els("channel").hidden, false, "a channel that is not answering is on the page");
+  assertStringIncludes(p.els("channel").text(), "the app is not answering");
+  assertStringIncludes(p.els("channel").text(), "no player is connected to this app");
+  assertEquals(p.clock.nextIn(), 1000, "a 503 is a channel to retry, so a retry is waiting");
+  assertEquals(p.rows().length, BOARD.length, "and the board it read is still on screen");
+});
+
+Deno.test("board page: a 404 is the app being OVER — said once, and no retry that cannot land", async () => {
+  const p = await runPage();
+  await p.connect();
+  const rows = p.rows().length;
+  app.status = 404;
+  p.els("refresh").fire("click");
+  await p.settle();
+  assertStringIncludes(p.els("note").text(), "this board app is over (its server is gone)");
+  assertStringIncludes(p.els("note").text(), "Start it again, then reload this page.");
+  assertEquals(p.rows().length, rows, "the board that was read stays readable under it");
+  assertEquals(p.clock.nextIn(), null, "an app that is over is not a channel to retry");
+  assertEquals(p.els("channel").hidden, true, "and there is no second sentence about a channel");
+  // AND IT STOPS ASKING, including on the panel's next "something changed": nothing is listening.
+  const attempts = p.attempts();
+  await p.changed();
+  assertEquals(p.attempts(), attempts, "nothing is asked of an app that is over");
+});
+
+Deno.test("board page: an app that is GONE before anything was read says so where the cards would be", async () => {
+  const p = await runPage();
+  app.status = 404;
+  await p.connect();
+  // THE PLACEHOLDER IS THE ONLY THING ON A PAGE THAT NEVER READ: leaving it saying "connecting…" would be a
+  // page that looks alive, which is the whole defect this family of tests exists for.
+  assertStringIncludes(
+    p.els("list").text(),
+    "no board has been read: this board app is over (its server is gone)",
+  );
+  assertEquals(p.clock.nextIn(), null, "and it is not retried either");
 });
 
 Deno.test("board page: an EMPTY board and a page that never connected do not say the same thing", async () => {

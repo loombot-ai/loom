@@ -131,7 +131,9 @@ const app = {
   up: "held" as Up,
   /** The sentence a failing request carries: the network's own words, or loomd's 503 reason. */
   why: "the app did not answer",
-  /** A 503 body instead of a failed connection — loomd's own words for an app nobody is running. */
+  /** A STATUS FAILURE instead of an answer: `503` for an app nobody answered, `404` for one that is GONE.
+   * `say` is the sentence loomd sent — a `reason` on a 503, and PLAIN TEXT on a 404, as it really arrives. */
+  status: 0,
   say: "",
   /** One event held back while the rest answer: the opponent's question, so a click can be seen to draw
    * WITHOUT waiting for the agent. */
@@ -186,11 +188,19 @@ function fakeFetch(url: string, init?: { body?: string }): Promise<Response> {
   app.asked.push({ url: String(url), event: name, data });
   return new Promise((resolve, reject) => {
     const go = () => {
-      if (app.say) {
+      if (app.status !== 0) {
+        // LOOMD'S TWO FAILURES ARE NOT THE SAME SHAPE, and the page must not depend on them being so: a 404
+        // is `no such app: <name>` as PLAIN TEXT (`loomd/routes.ts`) and a 503 is JSON with a `reason`. A rig
+        // that gave both a JSON body would let a page that reads one pass here and fail on a real 404.
+        const gone = app.status === 404;
         resolve({
           ok: false,
-          status: 503,
-          json: () => Promise.resolve({ ok: false, reason: app.say }),
+          status: app.status,
+          json: () =>
+            gone
+              ? Promise.reject(new SyntaxError("Unexpected token 'n'"))
+              : Promise.resolve({ ok: false, reason: app.say }),
+          text: () => Promise.resolve(gone ? "no such app: ttt" : app.say),
         } as unknown as Response);
         return;
       }
@@ -224,6 +234,7 @@ async function runPage() {
   app.decisions = 0;
   app.up = "held";
   app.why = "the app did not answer";
+  app.status = 0;
   app.say = "";
   app.holdEvent = "";
   app.held = [];
@@ -343,14 +354,47 @@ Deno.test("the page: an app that has not answered says so, and an empty board ca
   assertEquals(p.clock.nextIn(), 2000);
 });
 
-Deno.test("the page: loomd's own sentence for an app nobody is running is what the page prints", async () => {
+Deno.test("the page: a 503 is NOT ANSWERING — loomd's own sentence, and a retry of this page's own", async () => {
   const p = await runPage();
+  app.status = 503;
   app.say = "no player is connected to this app";
   release();
   await settle();
   // THE 503'S REASON IS PASSED THROUGH, not replaced by this page's guess — that sentence names the actual
   // cause, and "the app did not answer" does not.
   assertStringIncludes(p.channel(), "(no player is connected to this app)");
+  assertStringIncludes(p.channel(), "the app is not answering", "a 503 is the RETRYABLE half");
+  // AND THE RETRY IS THE PROOF IT IS NOT TERMINAL: something is scheduled, and something was asked for.
+  assertEquals(p.clock.nextIn(), 1000, "a 503 is a channel to retry, so a retry is waiting");
+});
+
+Deno.test("the page: a 404 is the app being OVER — said once, and no retry that cannot land", async () => {
+  const p = await runPage();
+  await p.connect();
+  p.click("B2");
+  await settle();
+  const drawn = p.cells();
+
+  // THE APP IS STOPPED (`stopWorker`, a crash, the session ending): loomd holds no registration, so the next
+  // request is answered `404 no such app` — and that failing request is the ONLY way a page with no socket
+  // can ever hear of it. The panel's `changed` is what makes the page ask, exactly as it does for a live app.
+  app.status = 404;
+  await p.changed();
+  assertEquals(
+    p.channel(),
+    "the app is over (its server is gone). Nothing is listening; start it again and reload this page.",
+    "a 404 says the app is OVER, and names the one move that helps",
+  );
+  assertEquals(p.clock.nextIn(), null, "an app that is over is not a channel to retry");
+  assertEquals(p.cells(), drawn, "and the last position read stays readable under it");
+
+  // AND IT STOPS ASKING: a terminal state that kept re-asking would hammer a route that answers 404 for ever,
+  // which is exactly what the page did before the status was read at all.
+  const askedFor = p.askedFor().length;
+  await p.changed();
+  p.clock.tick(15000);
+  await settle();
+  assertEquals(p.askedFor().length, askedFor, "nothing is asked of an app that is over");
 });
 
 Deno.test("the page: the board draws from the state, and the whole grid comes from that one answer", async () => {

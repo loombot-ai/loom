@@ -412,7 +412,9 @@ export interface Channel {
    * In this order, and the order is the point:
    *
    *     1. notify   NOTIFY_CLOSED `{app, by, reason, text, ...data}` — FIRST, while stdout is still read:
-   *     2. unmount  `player_left` to every page, then the socket closes 1000 — the page says so honestly
+   *     2. unmount  `player_left`, then the socket closes 1000 — the page says so honestly. **That frame is
+   *        the ANSWER to the request this close is handling**, so it is what the page that pressed the
+   *        button gets and nothing more: a page learns of any other ending from a `404 no such app`.
    *     3. unregister  `POST /app/unregister`: the TAB LEAVES THE STRIP, as when the agent stops a server
    *     4. flush    the write tail, then the caller's `opts.flush`
    *     5. exit(0)
@@ -791,6 +793,15 @@ export function channel(init: ChannelInit): Channel {
         // looking alive and answering nobody, which is the one thing a version must never cause).
         touched();
         named("app");
+        // **AND THIS FRAME RIDES ON THE ANSWER TO THE REQUEST THAT CAUSED IT, which is the whole of why a
+        // page cannot rely on it.** `toBrowsers` stamps `reply: replying` while a request is being handled
+        // — and a Close/Quit IS one — so this farewell reaches a page only as that request's answer. Any
+        // OTHER page is pushed it and never sees it, because a page has no socket for a push to arrive on.
+        //
+        // What every OTHER ending leaves is a request that FAILS: `startWorker`/`stopWorker`, a crash and
+        // a session ending all unregister the app, so the next `POST __event` is answered `404 no such
+        // app` (`loomd/routes.ts`) and a page must draw `over` for it. Retrying that 404 is a page arguing
+        // with a fact, which is why the 503 — nobody answered at all — is the only retryable one.
         toBrowsers("player_left", { app, reason: why });
         const gone = new Promise<void>((resolve) => {
           const timer = setTimeout(resolve, 1_000);

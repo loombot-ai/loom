@@ -366,21 +366,32 @@ The page asks its own app, at an address under its own document. `__event` is RE
 refuses it as a file name, so it can never be shadowed by one.
 
     async function ask(event, data = {}) {
-      const res = await fetch("__event", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ event, data }),
-      });
+      let res;
+      try {
+        res = await fetch("__event", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ event, data }),
+        });
+      } catch (e) {
+        throw new Error((e && e.message) || "the app did not answer");   // never a bare network error
+      }
       if (!res.ok) {
-        const why = await res.json().catch(() => ({}));
-        return { action: "unreachable", data: { reason: why.reason || res.status } };
+        let why = "";
+        try {
+          const said = await res.json();
+          why = said && said.reason ? String(said.reason) : "";
+        } catch { /* a refusal with no body is still a refusal */ }
+        const err = new Error(why || ("the app answered " + res.status));
+        err.status = res.status;        // 404 IS the app being over — see the next section
+        throw err;
       }
       return await res.json();          // {action, data} — the frame a socket used to carry
     }
 
-    // a read, and the whole of a page's start-up
-    const first = await ask("ready");
-    draw(first.data);
+    // a read, and the whole of a page's start-up. EVERY call ends in these two handlers: a page that
+    // swallowed a failure is a page that looks alive and answers nobody.
+    ask("ready").then((frame) => draw(frame.data), unreachable);
 
 `"__event"` is RELATIVE ON PURPOSE: the document is at `/a/<session>/app/<name>/` on the machine and at
 `/d/<device>/a/<session>/app/<name>/` at the edge, and a relative URL is the same one in both. Do not build an
@@ -390,6 +401,39 @@ knows where it is.
 THE ANSWER IS THE APP'S OWN FRAME, `{action, data}`, exactly what `ch.toBrowsers(action, data)` and a rule's
 `actions` produced before. Your `onMessage` becomes a switch on `action` and nothing else changes: the drawing
 half of an app is untouched by this.
+
+### FAILURE IS THE ONLY WAY A PAGE LEARNS ITS APP IS OVER
+
+`channel.ts` `unmount` writes `player_left` **while it is answering the request that caused it** — any frame
+written inside a handler carries `reply`, which is what makes it that request's answer. So the farewell
+reaches a page ONLY as the answer to its own Close/Quit. **`stopWorker`, a crash and the session ending leave
+no frame at all**: the registration is gone, and the page's next `POST __event` is answered
+`404 no such app: <name>` (`loomd/routes.ts`). A `503` is the third case and a DIFFERENT fact: the app is
+still registered and nobody answered the event.
+
+So a page has FOUR states and no more, and the difference between the last two is the status code:
+
+    answering      a request was answered. Say NOTHING about the channel — that silence is the healthy
+                   case's signature, and it is what keeps a page that never read from looking like one.
+    thinking       the app answered `ack` (a decision it put to the agent), or a change is on its way. Draw
+                   the wait from that `ack`; never hold the request open for a model.
+    not answering  a 503, or the fetch threw. RETRYABLE: say it, and say when it tries again.
+    over           a 404. TERMINAL: the app is not slow, it is gone. No retry, and one move offered.
+
+**A 404 IS THE APP BEING OVER. A 503 IS NOT.** Draw them alike and a stopped app is reported as a temporary
+fault: the file viewer said "Saving is not possible until it is back" and re-read every 15s for an app that
+was gone until somebody started it again, and the task board said "the board below is the last read and stays
+readable" about a channel that would never answer. That is the whole reason `ask` keeps `res.status`.
+
+**WHAT THE PAGE DOES NEXT IS ONE MOVE, because there is only one**: the app has to be started again, and then
+the page reloaded. Say that, and do not offer a retry that cannot land. **AND A BUFFER OUTLIVES THE APP**: a
+page holding unsaved edits keeps them and says they were NOT saved, telling the person to copy them before
+reloading — throwing a half-written file away because a _request_ failed is a different act, and the one this
+contract forbids.
+
+`example-ttt/app.js` `unreachable`/`ended` is the shortest copy of it. Each of the three shipped pages has a
+test per status, asserting the sentence a person reads AND whether a retry is scheduled:
+`tests/app_ttt_page_test.ts`, `tests/app_viewer_edit_test.ts`, `tests/board_page_test.ts`.
 
 ### When it re-reads: one message, no protocol
 
@@ -442,7 +486,10 @@ person — and `example/app.js` beside this file is the one to copy for anything
 If you are reading an app written before that, the conversion is four mechanical steps, and the tests are
 what say whether it held: the data layer becomes `ask()` (one `POST`, one frame back), the old `onMessage`
 becomes the answer's `switch`, `onopen`'s `hello` becomes one `send("hello")` at the end of the file, and
-the `onclose`/`player_left` dead state becomes the `catch` on a failed request.
+the `onclose`/`player_left` dead state becomes the `catch` on a failed request — **which must read the
+status**: a 404 there is the app being OVER and a 503 is a channel to retry (see "FAILURE IS THE ONLY WAY A
+PAGE LEARNS ITS APP IS OVER"). A `catch` that treats every failure alike is the bug that whole section is
+about, and it shipped twice.
 
 ## The page contract: what a page must not get wrong
 
@@ -489,6 +536,9 @@ can be refused.)
 answered is the page's whole knowledge that something is wrong, and both examples say it the same way: the
 `catch` on `ask` puts a `dead` class on `<body>`, dims the page and says it is not answering and when to
 reload; a successful read takes the class off again, so a page that comes back is alive without a reload.
+**AND SAY WHICH OF THE TWO IT IS**: a 404 is the app being OVER — `no such app`, so nothing is listening and
+the reload is the only move — while a 503 or a failed connection is a channel that is not answering yet, and
+only that one is retried. Four states, two of them faults, and the status code is the difference.
 **Why it is not optional:** the strip that leads here draws ONE dot with two states — the app's channel is
 up, or it is not, orange when it is not (`client/conversation.js`) — and it stops there. The person who
 followed that dot arrives at YOUR page, and a page that keeps rendering a live-looking UI whose buttons
