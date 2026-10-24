@@ -194,7 +194,8 @@ export const PAGE = documentShell({
        send while the socket is not open is QUEUED (wsSend/pending), so the button was never what kept a
        message from being lost. STOP had already gone to the session's ⋯ menu on 2026-09-29. The hint
        lives in the placeholder, which is the only place left to say it. -->
-  <textarea id="in" rows="1" autofocus autocomplete="off" placeholder="say something — Enter sends"></textarea>
+  <textarea id="in" name="message" rows="1" autofocus autocomplete="off" inputmode="text"
+    enterkeyhint="send" placeholder="say something — Enter sends"></textarea>
   </div>
 </div>
 <!-- THE APP PANEL, empty until a tab is clicked. An IFRAME and not inlined markup, which is the
