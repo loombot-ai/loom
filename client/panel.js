@@ -4650,18 +4650,7 @@ function barHidden() {
 }
 export function syncBarSpace() {
   if (!bar || !log.style || barHidden()) return;
-  // AND THE BAND GROWS BY THE PAN, because the probe measured what innerHeight hides (2026-10-24, Xiaohu's
-  // phone, settled readings): with the keyboard up this iOS keeps the LAYOUT viewport at the keyboard top
-  // (offsetTop + vv.height = 679 in every reading) while innerHeight reports the VISUAL viewport's height
-  // (343, then 251 when the candidates bar made the assembly taller) - and the composer, pinned to
-  // innerHeight, sat 336/428px above the keys with bare canvas below. The pan iOS chose IS the missing
-  // height: growing the document by offsetTop means iOS pans within document instead of past its end, and
-  // the composer lands on the keyboard's edge. Guarded at 40 (a pan that small is scroll, not keyboard) and
-  // capped at 500 (a full keyboard assembly); the settled line of the probe judges whether it converges.
-  var probeVv = typeof visualViewport !== "undefined" && visualViewport ? visualViewport : null;
-  var pan = probeVv && typeof probeVv.offsetTop === "number" ? probeVv.offsetTop : 0;
-  var grow = pan > 40 && pan < 500 ? pan : 0;
-  log.style.paddingBottom = (bar.offsetHeight + 24 + grow) + "px";
+  log.style.paddingBottom = (bar.offsetHeight + 24) + "px";
   if (atBottom) {
     readerScrollTo(readerHeight());
   }
