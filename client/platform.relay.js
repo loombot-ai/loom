@@ -32,6 +32,7 @@ import {
   readCredential,
   renewCredential,
   ticketFromSearch,
+  UNREADABLE_REFUSAL,
   writeCredential,
 } from "../relay/peer/credential.ts";
 import { tunnelWebSocket } from "../relay/peer_ws.ts";
@@ -156,6 +157,8 @@ let carried = null;
 // hoisted undefined.
 let saidWhy = false;
 const waiting = [];
+// AND THE ONES THAT HEAR EVERY ANSWER, which is a different job from the ones above: see `onSaid` below.
+const hearing = [];
 
 /**
  * ONE REQUEST, DOWN THE TUNNEL. `client.call` takes an HTTP shape and the relay hands it to the loomd on the
@@ -348,7 +351,7 @@ export const capabilities = {
 };
 
 /**
- * ========================== THE THREE STATES THAT LEAVE ==========================
+ * ============ THE STATES THAT LEAVE, AND THE ONE THAT STOPPED LEAVING ============
  *
  * There is nothing this page can say about a machine it cannot reach. It holds a credential and a link and
  * nothing else - no machine list, no pairing state, no agent state - while a person watching it needs the one
@@ -366,14 +369,23 @@ export const capabilities = {
  *                  so there is no answer to wait for either: this one leaves on a fact it already has.
  *   REFUSED        the account would not take this browser's credential - a claim of a spent or made-up ticket,
  *                  or a renewal of one the account has CUT OFF (403: the phone was kicked, the machine is gone,
- *                  no subscription, too many phones). It leaves ON THAT ANSWER.
+ *                  no subscription, too many phones). IT STAYS AND SAYS WHICH OF THE FOUR IT WAS - see the next
+ *                  paragraph, and `unrenewable` below.
  *
- * AND A RE-EXAMINATION OF THE THIRD WORD, because it held two different facts (2026-10-24, card
+ * AND REFUSED STOPPED LEAVING ON 2026-10-24 (card t20261024-050844-59c9). Xiaohu's question is the whole of
+ * the argument - "if I am redirected, where does that sentence show?" - and the answer is nowhere: a document
+ * that navigates in the same turn it learns WHY replaces the only page that could have said it. That is what
+ * he hit on production (five 403s against eighteen successes in four hours, the page back on the account with
+ * nothing said), so the four 403s are now SAID AND STAYED, with the account page as ONE PRESS under the
+ * sentence. `03ed`, which this replaces, weighed only that each of the four is repaired on the account page -
+ * true - and never weighed that a person cannot see which of the four happened.
+ *
+ * AND THE FOURTH ROW WAS ALREADY RE-EXAMINED, because it held two different facts (2026-10-24, card
  * t20261024-002409-03ed). A RENEWAL CAN BE REFUSED WITHOUT ANYTHING BEING WRONG WITH THE CREDENTIAL: the
  * account answers 401 when its session was not on the request ("sign in in this browser once"), and that is a
  * press of Connect, not a machine list. Leaving on THAT took Xiaohu off his machine on a phone and asked him
- * to start again. So the page leaves for 403 and STAYS for 401 - where it says the account's own sentence and
- * offers the sign-in - and `unrenewable` below is the whole of that decision, measured on production by
+ * to start again, and the page has stayed on a 401 since - saying the account's own sentence and offering the
+ * sign-in. `unrenewable` below says which 403s are the account's four, measured on production by
  * `test/browser-test/lease_renewal_probe.ts`.
  *   NO_MACHINE     the credential is good and the relay took it; the relay then said the one thing it knows and
  *                  this page cannot work out for itself - no device is connected (`NO_DEVICE_CLOSE` in
@@ -486,11 +498,20 @@ export function refusedByCredential(status) {
 }
 
 /**
- * THE ONE REFUSAL THAT EARNS THE REDIRECT - and it is 403, which is the account refusing THIS PHONE.
+ * WHICH REFUSALS ARE THE ACCOUNT'S FOUR - `phone_revoked`, `device_revoked`, `not_entitled`,
+ * `too_many_clients` - and the answer is 403, the account refusing THIS CLIENT.
+ *
+ * IT EARNED A REDIRECT UNTIL 2026-10-24, AND IT DOES NOT ANY MORE (card t20261024-050844-59c9). What it
+ * decides now is the SENTENCE (`refusalSentence` below) and the words on the press (`refusalDoor`), and it
+ * decides no navigation at all: the four are four different remedies - nothing, reconnect the machine,
+ * subscribe, kick one of eight phones - and the page that moved a person off his own screen never said which
+ * of the four had happened to him. `03ed` argued the other way and was not wrong about the remedies; it just
+ * never asked where the sentence would show.
  *
  * MEASURED ON PRODUCTION, 2026-10-24, at the moment of a forced renewal (`test/browser-test/lease_renewal_probe.ts`
- * answers all four of these; the sentences are the account's own, `apps/loom-account/src/clients.ts`
- * `renewClient`):
+ * answers all five; THE SENTENCES BELOW ARE QUOTED FROM THE ACCOUNT'S OWN SOURCE, `apps/loom-account/src/clients.ts`
+ * `renewClient` and `flow.ts` `notEntitled`/`tooManyClients` - copied from there and never paraphrased here,
+ * because a paraphrase in this comment is how four sentences become one on a screen):
  *
  *   200                    a new lease, and the page does not move.
  *   401 no_session         "renewing a client's lease needs the account's session in this browser: sign in in
@@ -498,15 +519,12 @@ export function refusedByCredential(status) {
  *                          account could not see who was asking - and ONE PRESS OF CONNECT REPAIRS IT. It used
  *                          to leave the page too, which is Xiaohu's bug on a phone: the account page asked him
  *                          to start again over a login that was never broken.
- *   403 phone_revoked      "this client was kicked from the account: its lease runs out and is not renewed".
- *   403 device_revoked     "the machine this client was given is not here any more".
- *   403 not_entitled       the account has no subscription, so it renews no lease.
- *   403 too_many_clients   eight live phones; kick one on the account page first.
- *
- * THE FOUR 403s SHARE ONE PROPERTY AND THAT IS WHY THEY MAY LEAVE: nothing a person does ON THIS PAGE changes
- * any of them, and the account page is where each is fixed (kick a phone, bind the machine again, subscribe).
- * A 401 is the opposite: the credential is intact, the repair is a sign-in, and the sign-in is a press a person
- * can make on the page he is already looking at.
+ *   403 phone_revoked      "this client was kicked from the account: its lease runs out and is not renewed"
+ *   403 device_revoked     "the machine this client was given is not here any more"
+ *   403 not_entitled       "this account has no subscription, so it renews no lease: the machine stops
+ *                          relaying when its lease runs out"
+ *   403 too_many_clients   "this account already holds 8 live clients. Kick one on the account page, then
+ *                          pair again."
  */
 export function unrenewable(status) {
   return status === 403;
@@ -526,6 +544,118 @@ export function repairDoor(device, accountOrigin) {
     href: accountAddress(REFUSED, device, accountOrigin),
     label: "sign in to loom and connect again",
   };
+}
+
+/**
+ * THE WORDS ON THE PRESS A 403 IS OWED (card t20261024-050844-59c9).
+ *
+ * `repairDoor` above is the 401's door and its words are "sign in", because a sign-in is exactly what repairs
+ * a 401. NONE of the four 403s is repaired by signing in: they are repaired on the account page by kicking a
+ * phone, connecting the machine, subscribing, or picking a session. So the ADDRESS IS THE SAME ONE - it is
+ * `accountAddress`, the account's own origin, one path and this machine, which is also the address a redirect
+ * would have used, so a press can never be a worse destination than the navigation it replaces - and only the
+ * words differ, because the words are the one thing that tells a person what he is going to find there.
+ */
+export function refusalDoor(device, accountOrigin) {
+  // THE SAME DOOR `repairDoor` BUILDS, WITH ITS WORDS CHANGED AND NOTHING ELSE: the href is taken from it
+  // rather than spelled again here, so the two can never drift into two destinations.
+  const door = repairDoor(device, accountOrigin);
+  return { href: door.href, label: "open the account page" };
+}
+
+/**
+ * THE SENTENCE A PERSON IS SHOWN FOR A REFUSAL: THE ACCOUNT'S OWN, UNCHANGED (card t20261024-050844-59c9).
+ *
+ * THE FOUR 403s ARE FOUR SENTENCES AND THE DIFFERENCE IS THE POINT: "you were kicked", "the machine that
+ * client was given is gone", "there is no subscription", "eight clients are live" are four different things
+ * to do next, and a page that answers all four with "the account refused this phone" has collapsed them back
+ * into the defect this card is about. `relay/peer/credential.ts` `failureFrom` puts the account's `message` on
+ * `why`, verbatim; this returns it verbatim. NOTHING IS ADDED, NOTHING IS SHORTENED, and in particular the
+ * four are NOT spelled out here, because a copy of the account's prose in this file is a copy that drifts the
+ * day the account is reworded - the one place they are written down in this tree is the comment on
+ * `unrenewable` above, which quotes them whole for exactly that reason.
+ *
+ * WHAT IT ADDS IS ONLY FOR A REFUSAL THAT ARRIVED WITHOUT A SENTENCE: `UNREADABLE_REFUSAL`, the same words
+ * `failureFrom` uses, so a body the page could not parse is still a refusal a person is told about - refused,
+ * and that its reason was not readable. SILENCE IS THE DEFECT THIS CARD EXISTS TO END, and a refusal whose
+ * reason was lost is not a reason to say nothing.
+ */
+export function refusalSentence(failure) {
+  const said = failure !== null && typeof failure === "object" && typeof failure.why === "string"
+    ? failure.why
+    : "";
+  return said.trim() === "" ? UNREADABLE_REFUSAL : said;
+}
+
+/**
+ * WHAT THE PAGE DOES WITH A RENEWAL OR A TICKET THE ACCOUNT ANSWERED: THE PLAN, AS DATA.
+ *
+ * A FUNCTION OF ITS OWN for the reason `openingMove`, `leavingFor` and `renewalGuard` are: this page only ever
+ * runs in a browser, so an answer left inline in a status callback is an answer nothing can hold still. This
+ * one was inline in TWO places - the renewal's refusal and `claim`'s - and it was wrong in both the same way.
+ *
+ * ONE PLAN FOR EVERY REFUSAL, because they are one decision with one axis: WHICH REFUSAL WAS IT. Every branch
+ * of that axis now ends the same way - the sentence, the press where there is one, and the page stays. The
+ * status picks the PRESS and nothing else: `unrenewable` gets the account page for this machine,
+ * `refusedByCredential` gets the sign-in, and a failure to ASK - a network that dropped, a 500 - gets no press
+ * at all, because a network that dropped must not be reported as a credential that was taken away and there is
+ * nothing on the account page to press about it.
+ */
+export function refusalAct(failure, where) {
+  const status = failure !== null && typeof failure === "object" ? failure.status : undefined;
+  const repair = unrenewable(status)
+    ? refusalDoor(where.device, where.accountOrigin)
+    : refusedByCredential(status)
+    ? repairDoor(where.device, where.accountOrigin)
+    : null;
+  return { say: { ok: false, why: refusalSentence(failure), repair: repair } };
+}
+
+/**
+ * AND THE PLAN CARRIED OUT, IN THE ONLY ORDER THESE TWO ACTS MAY HAPPEN IN: SAY, THEN STOP.
+ *
+ * THE ORDER IS NOT TIDINESS. `client.stop()` drives the peer to `stopped`, and that branch announces its own
+ * general sentence ("the link to that machine dropped"); the page draws the last thing announced, so a stop
+ * before the say is a page saying the vague thing about a refusal it could name - which is what it said on
+ * 2026-10-18 and would have said again here. `acts.say` is also where `saidWhy` is set, and that flag is what
+ * keeps the general sentence from being announced at all.
+ *
+ * THERE IS NO THIRD ACT, AND THAT IS THE 2026-10-24 DECISION: NOTHING HERE NAVIGATES. A page that navigates
+ * cannot show a sentence - the sentence leaves with the document - so "say it, then leave" was incoherent.
+ * `tests/client_redirect_test.ts` holds `acts` to these two calls and reads this file for a REFUSED leave that
+ * must not come back.
+ */
+export function carryOutRefusal(plan, acts) {
+  acts.say(plan.say);
+  acts.stop();
+  return plan;
+}
+
+/**
+ * THE TWO PLACES A REFUSAL ARRIVES - a ticket `claim` could not spend, and a renewal the account answered -
+ * wired to this page's own acts: `announce` is the message, which is what puts it in the composer's line and in
+ * the panel's record (`client/panel.js` `panelMsgDoor`), and `client.stop()` closes the link so a stopped page
+ * does not keep dialling a credential the account will not renew.
+ *
+ * `saidWhy` IS SET IN `say`, WHICH RUNS BEFORE `stop`, and that is what makes the order safe: the peer's own
+ * `stopped` branch announces "the link to that machine dropped" for any stop it sees, and is silent only for
+ * one this page has already explained.
+ */
+function answerRefusal(failure) {
+  return carryOutRefusal(
+    refusalAct(failure, { device: deviceHeld(), accountOrigin: ACCOUNT_ORIGIN }),
+    {
+      say: function (what) {
+        saidWhy = true;
+        announce(what);
+      },
+      stop: function () {
+        try {
+          if (client !== null && typeof client.stop === "function") client.stop();
+        } catch { /* a link that refuses to close must not keep a person here */ }
+      },
+    },
+  );
 }
 
 /**
@@ -661,34 +791,13 @@ export function startRemote() {
               startRemote();
               return;
             }
-            // A CREDENTIAL THE ACCOUNT HAS CUT OFF IS ONE OF THE THREE STATES AND IT LEAVES (403). Anything
-            // else KEEPS THE PAGE WHERE IT IS, and that includes the 401 that used to leave with it: the
-            // account could not see this browser's session, which a press of Connect repairs, and taking a
-            // person off his machine for that is the bug this line was (card t20261024-002409-03ed - see
-            // `unrenewable` above for all five answers, measured on production).
-            if (unrenewable(r.status)) {
-              leave(REFUSED);
-              return;
-            }
-            // STOP FIRST, THEN SAY WHY. `client.stop()` drives the peer to `stopped`, and that branch
-            // announces its own general sentence - so announcing first left the page saying
-            // "the link to that machine dropped" instead of the reason the renewal gave (measured
-            // 2026-10-18). Last writer wins, so the specific sentence has to be the last one.
-            //
-            // AND THE SENTENCE NOW ARRIVES WITH A DOOR WHEN THERE IS ONE (`repair`): a refusal that is not
-            // final is a state a person can act on in place, and a page that says nothing is a page that has
-            // only moved the dead end. A failure to ASK - the account could not be reached, it answered 500 -
-            // carries no door, because a network that dropped must not be reported as a credential that was
-            // taken away and there is nothing on the account page to press about it.
-            saidWhy = true;
-            if (client !== null && typeof client.stop === "function") client.stop();
-            announce({
-              ok: false,
-              why: r.why,
-              repair: refusedByCredential(r.status)
-                ? repairDoor(deviceHeld(), ACCOUNT_ORIGIN)
-                : null,
-            });
+            // THE ACCOUNT ANSWERED THIS RENEWAL WITH A NO, AND THE PAGE OWES IT THE SENTENCE BEFORE ANYTHING
+            // ELSE HAPPENS (card t20261024-050844-59c9). A 403 does NOT leave any more - it stays, says which
+            // of the account's four it was in the account's own words, and offers the account page as one
+            // press - and a 401 keeps the answer it has had since `03ed`. That whole decision, and why the
+            // sentence has to be drawn before the link is stopped, is `refusalAct` and `carryOutRefusal`
+            // above.
+            answerRefusal(r);
           });
         }
       },
@@ -747,11 +856,14 @@ async function claim(ticket) {
         globalThis.__sr.claim = "refused: " + String(got.failure && got.failure.why);
       } catch { /* probe only */ }
       // THE ACCOUNT SAID NO TO THE TICKET, AND THAT IS THE WHOLE ANSWER: a ticket that was already spent, one
-      // that never existed, and an account that will not take this browser all leave the same way, because
-      // this page can do nothing with any of them and the account can say which one it was. It is concluded
-      // ON THE ANSWER - `claimTicket` has returned a failure - and not after waiting for a credential that is
-      // never coming.
-      leave(REFUSED);
+      // that never existed, and an account that will not take this browser are concluded ON THE ANSWER -
+      // `claimTicket` has returned a failure - and not after waiting for a credential that is never coming.
+      //
+      // AND IT IS THE SAME ANSWER A REFUSED RENEWAL GETS (card t20261024-050844-59c9): the account's own
+      // sentence, on the page he is looking at, with the account page as one press under it - not a navigation
+      // that shows him neither. `too_many_clients` and `not_entitled` arrive on this path as often as on that
+      // one, and a page that moved him for them said nothing about which it was.
+      answerRefusal(got.failure);
       return;
     }
     const credential = got.credential;
@@ -778,7 +890,16 @@ async function claim(ticket) {
   }
 }
 
-function announce(what) {
+/**
+ * SAY WHAT JUST HAPPENED, TO EVERYONE THE PAGE HAS TOLD TO LISTEN - THE ONE-SHOT QUEUE FIRST WRITTEN AND
+ * `onSaid`'s hearers BESIDE IT.
+ *
+ * EXPORTED FOR THE REASON `openingMove` IS: what this function guarantees is a sequence, and a sequence inside
+ * a page that only ever runs in a browser is a guarantee nothing can hold still. `tests/client_redirect_test.ts`
+ * registers one hearer of each kind, announces twice, and requires the permanent one to have heard both -
+ * which is the bug of 2026-10-24, written down in `onSaid` below.
+ */
+export function announce(what) {
   try {
     globalThis.__announced = what && what.ok ? "ok" : "no: " + String(what && what.why);
   } catch { /* probe only */ }
@@ -794,14 +915,26 @@ function announce(what) {
   //
   // `threw` is kept where a rig can read it: a page that fails to start has to be able to say which of its
   // own callbacks was the one, or the only evidence is the placeholder in a screenshot.
-  for (const fn of waiting.splice(0)) {
+  for (const fn of hearing) telling(fn, what);
+  for (const fn of waiting.splice(0)) telling(fn, what);
+}
+
+/**
+ * ONE BAD CALLBACK MUST NOT KILL THE OTHERS - THE GUARD, SHARED BY BOTH KINDS OF LISTENER.
+ *
+ * `splice(0)` empties the one-shot queue as it goes, so the FIRST callback to throw used to take every one
+ * after it with it, permanently: they were already out of the array, so nothing could ever call them again.
+ * That is exactly what `loading…` in production was - the provider line's callback never ran because an
+ * earlier one on the same queue threw. A PERMANENT HEARER IS WORSE OFF STILL: it is called on every answer, so
+ * an exception left to escape it takes the announcement out for the rest of the page's life.
+ */
+function telling(fn, what) {
+  try {
+    fn(what);
+  } catch (e) {
     try {
-      fn(what);
-    } catch (e) {
-      try {
-        globalThis.__announceThrew = String((e && e.stack) || e);
-      } catch { /* nothing to record */ }
-    }
+      globalThis.__announceThrew = String((e && e.stack) || e);
+    } catch { /* nothing to record */ }
   }
 }
 
@@ -815,6 +948,24 @@ export function whenCarried(fn) {
     return;
   }
   waiting.push(fn);
+}
+
+/**
+ * THE CALLBACK THAT HEARS EVERY ANSWER, AND NOT ONLY THE FIRST (card t20261024-050844-59c9).
+ *
+ * `whenCarried` ABOVE IS A ONE-SHOT ON PURPOSE: it is what the page owes the callers that arrived before the
+ * tunnel did - the machine's name, the provider line, the session list - and each of them asks once and is
+ * answered once. THE PANEL SUBSCRIBED THE REFUSAL'S OWN LINE THE SAME WAY, and a page that has been WORKING
+ * spends that queue on its first `ready`: so a refusal arriving hours later reached no callback at all and
+ * drew nothing. That is this card's defect in its other form - "it went back and said nothing", except the
+ * sentence had been written and there was nobody left listening - and it is why the four sentences would have
+ * been drawn NOWHERE on Xiaohu's own page, which had been up for four hours.
+ *
+ * A REFUSAL IS NOT THE FIRST ANSWER. It is the LAST one, and it needs a channel that is still there when it
+ * arrives. `client/panel.js` is the one caller, and it is called on every answer the page makes.
+ */
+export function onSaid(fn) {
+  hearing.push(fn);
 }
 /**
  * WHICH MACHINE THIS IS, ASKED THROUGH THE TUNNEL. This document is built ONCE for every machine, so the

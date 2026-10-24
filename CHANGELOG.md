@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- **A refusal says WHICH of the account's four it was, and stops taking the page away** (card
+  `t20261024-050844-59c9`). `POST /client/lease` answered **403 five times in four hours against eighteen
+  successes** on Xiaohu's own relay page, and every one of them redirected to the account page in the same
+  turn the answer arrived - so the sentence the account had just sent (`phone_revoked`, `device_revoked`,
+  `not_entitled`, `too_many_clients`: one status, four different remedies) was never on a screen he could
+  read. The page now STAYS on a 403 and draws the account's `message` **verbatim** where a phone actually
+  looks - the composer's own status line, and the panel's record beside it, the two slots `03ed` gave the 401
+  (`client/platform.relay.js` `refusalSentence`/`refusalAct`, `client/panel.js` `panelMsgDoor`) - with the
+  account page for THIS machine as ONE PRESS under it (`refusalDoor`: the same `accountAddress` a redirect
+  used to carry, so a press is never a worse destination than the navigation it replaces). It overturns
+  `03ed`'s exit decision on the one thing that decision never weighed: **a page that navigates cannot say
+  why**, so "say it, then leave" was incoherent and the sentence left with the document. A body the page
+  cannot parse is still a sentence - refused, and that its reason was not readable (`relay/peer/credential.ts`
+  `UNREADABLE_REFUSAL`, the 403 fallback) - because silence is the defect this card is about. The 401 path is
+  UNCHANGED, and the two states with nothing to say still leave (`no-credential`, `no-machine`).
+  `tests/client_redirect_test.ts` drives all four through the account's own body one by one (a test that only
+  asked "was a sentence said" is the test that let one sentence stand for four), asserts the unparseable body
+  and the 401, and reads `client/platform.relay.js` for the `leave(REFUSED)` that must not come back.
+  `test/browser-test/lease_renewal_probe.ts`'s r3 verdict is now the sentence on screen and the press, and its
+  browser proof has not been run: that is Xiaohu's.
+
 - **An app is fetch-first: its data is one POST, and a change is one message** (card
   `t20261024-022904-fb60`, Xiaohu: "I want simple and efficient"). The service worker at the edge already
   carries an app's HTML, CSS and `app.js` under `/d/<device>/a/<session>/app/<name>/`, so the app's DATA now

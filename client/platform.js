@@ -96,6 +96,13 @@ export function startRemote() {}
 export function whenCarried() {}
 
 /**
+ * AND NOTHING HEARS AN ANSWER HERE, for the same reason: on this home nothing is ever ANNOUNCED - loomd fills
+ * the document as it serves it - so a hearer would be listening to a channel this build does not have. The
+ * name exists because `client/panel.js` is one file built twice and imports it.
+ */
+export function onSaid() {}
+
+/**
  * NO ACCOUNT, AND THAT IS NOT A STUB: this is loomd's own page, served by the machine to itself, and the
  * account this line names belongs to the OTHER build (see `platform.relay.js`). The edge's document is the
  * one a stranger reads, and it is the one that has to say whose machine it is.

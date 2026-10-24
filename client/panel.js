@@ -19,7 +19,7 @@
 // now (which session can be got back from is different in each home), so this file no longer names
 // `loomDevice` at all - and an import nobody uses is a name the bundler has to resolve for nothing.
 import * as platform from "./platform.js";
-import { startRemote, whenCarried } from "./platform.js";
+import { onSaid, startRemote, whenCarried } from "./platform.js";
 import { panelBoot, providerBoot } from "./boot.js";
 
 /** A line in the panel saying what just happened — an archive path, or why a verb did not work. */
@@ -3446,14 +3446,25 @@ if (!provState) {
   );
   if (settingsDoor) settingsDoor.textContent = "model: not read";
 }
-whenCarried(function (what) {
-  // THE SAME SENTENCE GOES WHERE A PERSON LOOKS WHEN HE IS NOT SENT ANYWHERE (card
-  // t20261024-002409-03ed): `#provempty` lives inside the settings sheet, behind a press, while `#panelmsg`
-  // is the panel's own line - the one `deleted <name>` appears on. A refusal that keeps the page where it is
-  // has to be readable on the page it kept him on, or it is a dead end with a label.
+/**
+ * THE SENTENCE GOES WHERE A PERSON LOOKS WHEN HE IS NOT SENT ANYWHERE (cards t20261024-002409-03ed and
+ * t20261024-050844-59c9): `#provempty` lives inside the settings sheet, behind a press, while `#panelmsg` is
+ * the panel's own line - the one `deleted <name>` appears on - and `#composermsg` is the line a phone actually
+ * shows (`panelMsgDoor`). A refusal that keeps the page where it is has to be readable on the page it kept him
+ * on, or it is a dead end with a label.
+ *
+ * AND IT IS `onSaid` RATHER THAN `whenCarried`, BECAUSE A REFUSAL IS THE LAST ANSWER AND NOT THE FIRST.
+ * `whenCarried` is a one-shot, spent on the link's first word, and the page this matters for has been WORKING
+ * for hours: subscribed that way - which is how this block was written on 2026-10-24 - a 403 four hours in
+ * reached no callback at all and drew nothing, which is Xiaohu's own production case with the sentence
+ * already in hand. Measured against the code the same day; `onSaid` is that channel.
+ */
+onSaid(function (what) {
   if (what && what.ok === false && typeof what.why === "string") {
     panelMsgDoor(what.why, what.repair);
   }
+});
+whenCarried(function (what) {
   // THE ANSWER WINS, ALWAYS: it is drawn by `drawProvider`, and a redraw of these words over it would be
   // this block arguing with the machine.
   if (provState) return;

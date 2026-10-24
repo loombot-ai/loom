@@ -5,10 +5,14 @@
  *   deno run -A test/browser-test/lease_renewal_probe.ts [--keep]
  *
  * XIAOHU, on an iPhone in Safari: "after a while the page sent him back to the loom account page and he had
- * to press connect again". The page leaves on the renewal's OWN answer (`client/platform.relay.js`:
- * `if (refusedByCredential(r.status)) { leave(REFUSED); return; }`), so the question is what `/client/lease`
- * actually says at that moment - and that answer cannot be waited for, because a lease is minutes long and a
- * rig that waits for a clock is a rig that cannot be repeated.
+ * to press connect again". The renewal's OWN ANSWER is what the page acted on, so the question is what
+ * `/client/lease` actually says at that moment - and that answer cannot be waited for, because a lease is
+ * minutes long and a rig that waits for a clock is a rig that cannot be repeated.
+ *
+ * AND SINCE 2026-10-24 (card t20261024-050844-59c9) THE PAGE DOES NOT LEAVE ON THAT ANSWER AT ALL: it stays,
+ * says WHICH of the account's four refusals it was in the account's own words, and offers the account page as
+ * one press. Run r3's verdict is that change measured, and r1 and r2 are the controls that must not move -
+ * a 200 moves nothing, and a 401 says its sentence and stays.
  *
  * SO IT IS FORCED. Three things make the page ask:
  *   1. it holds a credential whose `exp` is inside `RENEW_BEFORE_MS`, and
@@ -24,7 +28,9 @@
  *
  *   r1-success     the account takes the renewal        -> 200, and the page must NOT move
  *   r2-repairable  the request carried no session       -> the page must STAY and say so
- *   r3-revoked     the account kicked this phone        -> the account page, which is what it is for
+ *   r3-revoked     the account kicked this phone        -> the page must STAY, say WHICH of the four it was
+ *                                                          (the account's own words for `phone_revoked`), and
+ *                                                          offer the account page as one press
  *
  * AND THE COOKIE. Each run records the request's own `Cookie` header (CDP's `requestWillBeSentExtraInfo`,
  * which is what actually went on the wire) and beside it a measurement the PAGE can make: a POST to the same
@@ -688,7 +694,8 @@ try {
       );
     }
     // THE REQUEST AND ITS ANSWER, READ OFF THE WIRE (CDP) RATHER THAN OFF THE PAGE. A page that leaves on the
-    // answer takes its own instrument with it, and the revoked run is exactly that page.
+    // answer takes its own instrument with it - the revoked run WAS exactly that page until 2026-10-24, and
+    // this stays off the wire because the instrument must not depend on the page surviving the answer.
     let id = "";
     for (let i = 0; i < 120 && id === ""; i++) {
       for (const [key, entry] of asked) {
@@ -810,7 +817,7 @@ try {
     };
   }
 
-  /* ── r3. A GENUINELY REVOKED CREDENTIAL STILL REACHES THE ACCOUNT PAGE. ────────────────────────── */
+  /* ── r3. A REVOKED CREDENTIAL: THE PAGE STAYS AND SAYS WHICH ONE IT WAS. ───────────────────────── */
   if (only === "" || only === "r3") {
     // THE COOKIE COMES BACK FIRST, or the renewal would answer 401 again and this run would prove nothing
     // about revocation. Then the phone is KICKED, through the account page's own route.
@@ -849,12 +856,32 @@ try {
     say("kicked client " + clientId + " -> " + kicked.status);
     const { run, after } = await forcedRenewal("r3-revoked", "the account kicked this phone (403)");
     runs.push(run);
+    // THE ONE OF THE FOUR THIS RUN CAN PRODUCE, QUOTED FROM THE ACCOUNT'S OWN SOURCE
+    // (`apps/loom-account/src/clients.ts` `renewClient`, 2026-10-24). A verdict that only asked "was something
+    // said" is the verdict that let one sentence stand for four, so this asks for the sentence - and for it
+    // where a person actually sees it.
+    const KICKED = "this client was kicked from the account: its lease runs out and is not renewed";
+    const doors = run.wayForward;
+    const onScreen = (after.visible ?? null) as {
+      text?: string;
+      hidden?: boolean;
+      onScreen?: boolean;
+      links?: Array<{ href: string | null }>;
+    } | null;
     Object.assign(report.r3 as Record<string, unknown>, {
-      revoked: run.status === 403 && run.left,
+      revoked: run.status === 403 && !run.left && doors.length === 1 &&
+        String(doors[0].href ?? "").indexOf(device) > 0 &&
+        onScreen !== null && onScreen.onScreen === true &&
+        String(onScreen.text ?? "").indexOf(KICKED) >= 0,
+      stayed: run.status === 403 && !run.left,
+      said: run.said,
+      doors: doors,
+      onScreen: onScreen,
       landed: run.landed,
       why: run.landed.indexOf("why=") >= 0 ? run.landed.split("why=")[1].split("&")[0] : "",
       deviceInAddress: run.landed.indexOf(device) >= 0,
       panelmsg: after.panelmsg,
+      composer: after.composer,
     });
   }
 
@@ -872,7 +899,7 @@ try {
       (report.r1 as { renewed?: boolean } | undefined)?.renewed ?? "(not run)",
     "3 a repairable failure stays, with a sentence and a way forward":
       (report.r2 as { repaired?: boolean } | undefined)?.repaired ?? "(not run)",
-    "4 a revoked credential still reaches the account page":
+    "4 a revoked credential stays, says the account's own sentence, and offers the account page":
       (report.r3 as { revoked?: boolean } | undefined)?.revoked ?? "(not run)",
   };
 } catch (e) {

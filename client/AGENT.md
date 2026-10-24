@@ -26,10 +26,13 @@ paths). Nothing in `panel.js` asks which build it got, and that is the design (`
 `platform.relay.js` IS THE ONLY FILE IN THE TREE THAT MAY REACH `relay/` (`tools/page_build.ts:212`), and
 `client/platform.js` must reach none of it: the seam is an entry substitution rather than a `define`
 because MEASURED 2026-10-14, with the branch cut by a define, the transport and `@noble` still landed in
-the local build - **81,503 -> 143,800 bytes**. Both platform files export the same **13** names
-(`account`, `assetUrl`, `capabilities`, `doorUrl`, `machineFetch`, `machineName`, `openConversationSocket`,
-`renew`, `renewing`, `send`, `sessionAddress`, `startRemote`, `whenCarried`) - counted 2026-10-19; the
-"two things plus four" in the older prose is a 2026-10-17 count and it has grown twice since.
+the local build - **81,503 -> 143,800 bytes**. Both platform files export the same **14** names
+(`account`, `assetUrl`, `capabilities`, `doorUrl`, `machineFetch`, `machineName`, `onSaid`,
+`openConversationSocket`, `renew`, `renewing`, `send`, `sessionAddress`, `startRemote`, `whenCarried`) -
+counted 2026-10-24; the "two things plus four" in the older prose is a 2026-10-17 count and it has grown
+three times since. **WHY `onSaid` IS IN THE SHARED SET**: a refusal must be drawn on a page that has been
+working for hours, `whenCarried` is a one-shot spent on the first answer, and a name only ONE build has is a
+name the panel cannot import.
 
 ## A session switch is a DOCUMENT NAVIGATION, and that is a decision (9aa7960, 2026-10-18)
 

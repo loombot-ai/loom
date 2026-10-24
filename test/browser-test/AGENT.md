@@ -183,9 +183,12 @@ that exists only at the edge, and the page the machine serves in its place:
   an internal slot the browser dispatches through and ignores a shadow.
 - **`lease_renewal_probe.ts`** (standalone) — **THE RENEWAL'S OWN ANSWER, FORCED** (card
   t20261024-002409-03ed). Xiaohu, on a phone: "after a while the page sent him back to the loom account page and
-  he had to press connect again". The page leaves on the answer to `POST /client/lease`, so this asks it three
+  he had to press connect again". The page ACTED on the answer to `POST /client/lease`, so this asks it three
   times, each run differing in exactly one thing: the account takes the renewal (200), the request carries no
-  session (401), and the phone was kicked (403). It ends `--serve-tree`'s client with `serveClientFromTree`, or
+  session (401), and the phone was kicked (403). **AND SINCE 2026-10-24 (card t20261024-050844-59c9) IT DOES
+  NOT LEAVE ON THE 403 AT ALL** - the page stays, says which of the account's four refusals it was in the
+  account's own words, and offers the account page as one press - so r3's verdict is that sentence on screen
+  and that press, and r1 and r2 are the controls that must not move. It ends `--serve-tree`'s client with `serveClientFromTree`, or
   the run measures the bundle the edge already deployed — **which is the code with the bug in it.**
   **NOTHING IS WAITED FOR.** A lease is minutes long, so the page is put into `due` by hand: the credential's
   `exp` is shortened to thirty seconds and the lease's SIGNATURE has one character flipped, which is the one
@@ -196,8 +199,9 @@ that exists only at the edge, and the page the machine serves in its place:
   anything: a link that comes back `ready` is a run that measured nothing.
   It reads the request and its answer **off the wire** (CDP `requestWillBeSent`/`responseReceived`/`getResponseBody`,
   and `requestWillBeSentExtraInfo` for the `Cookie` header the account's `HttpOnly` session actually rode on),
-  because the revoked run's page NAVIGATES and its own instrument goes with it — that is why `status` came back
-  `null` on the first three attempts. And it records the session cookie's attributes from `/auth/dev`'s own
+  because the revoked run's page USED TO NAVIGATE and its own instrument went with it — that is why `status`
+  came back `null` on the first three attempts. It no longer navigates, and the wire is still where the answer
+  is read, because a verdict that needs the page to survive the answer is the verdict that broke here. And it records the session cookie's attributes from `/auth/dev`'s own
   `set-cookie`: **`Path=/; HttpOnly; SameSite=Lax; Max-Age=15552000; Secure`, with NO `Domain`** — host-only
   for `loombot.ai`, which is where the renewal POST goes, so the cookie is on it (`SameSite` asks for SAME-SITE
   and `relay.loombot.ai` is the same site). The 401 run deletes EVERY cookie of that name by its own domain and
