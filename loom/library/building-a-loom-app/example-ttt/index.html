@@ -14,16 +14,20 @@
 
       Three things about it are worth copying:
 
-        1. It is ONE socket and no HTTP. The page is served by loomd at /a/<id>/app/<name>/ out of the
-           bytes its MCP server registered, and its socket is that same path + "/ws". No ?player: the
-           browser authenticates with the signed session cookie it already has, and the ?player token is
-           the PLAYER's alone (the MCP server is handed it at registration, out of reach of any page).
+        1. It is ONE FETCH AND NO SOCKET. The page is served by loomd at /a/<id>/app/<name>/ out of the
+           bytes its MCP server registered, and its data is one POST to "__event" under that same address
+           (SKILL.md, "An app is FETCH-FIRST and has no socket"). The address is RELATIVE and that is the
+           whole point: this page is at /a/<session>/app/<name>/ on the machine and at
+           /d/<device>/a/<session>/app/<name>/ at the edge, where a service worker carries the HTML, this
+           file and the answer as ONE mechanism — and is where a socket would not be carried at all.
         2. The grid is rendered from one "state" action and nothing else, so a reload, a click and the
            opponent's move all go through the same code path. A page with two ways to draw a board has two
            ways to draw an illegal one.
-        3. The waiting is SAID OUT LOUD. A click is answered in about a millisecond; the opponent's move
-           costs a turn boundary, so the page shows "thinking…" rather than pretending the delay is not
-           there.
+        3. The waiting is SAID OUT LOUD — and so is a failure. A click is answered in a few milliseconds;
+           the opponent's move costs a turn boundary, so the page says "thinking…" rather than pretending
+           the delay is not there. And because there is no socket to close, a page that cannot reach its
+           app has to SAY SO: "#channel" is that sentence, and without it an empty grid and a page that
+           never drew one are the same picture.
     -->
     <!--
       LOOMD'S PALETTE, in one line: the daemon serves its own variables at /theme.css (loomd/theme.ts) and
@@ -113,13 +117,12 @@
       font: inherit;
       padding: 0.3rem 0.9rem;
     }
-    .dead {
-      opacity: 0.45;
-    }
-    /* THE SAME ORANGE THE STRIP'S DOT IS (--notice), so a page whose channel is down reads as the state
-       the tab showed: one state, one colour. #note keeps --danger-fg for a refusal, which is a different
-       thing from a connection that is gone. */
-    .dead #note {
+    /* #note is a REFUSAL and #channel is a CONNECTION — two different things, so two elements and two
+       colours. --notice is THE SAME ORANGE THE STRIP'S DOT IS, so a page whose app is not answering reads
+       as the state the tab showed: one state, one colour. Without it the page's own words and a broken
+       page look alike, which is the defect the task board measured on a phone (2026-10-21). */
+    #channel {
+      min-height: 1.5rem;
       color: var(--notice);
     }
     </style>
@@ -132,6 +135,7 @@
       opponent's move is the one thing no rule can decide, so that one goes to the agent.
     </p>
 
+    <p id="channel"></p>
     <div id="board"></div>
     <p id="verdict"></p>
     <p id="note"></p>

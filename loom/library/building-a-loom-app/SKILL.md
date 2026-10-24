@@ -44,12 +44,12 @@ file the page loads. Up to 256 files and 16 MiB; past that the start FAILS, nami
 
 **THAT FOLDER IS THE PAGE'S CODE — AND THE FILES IN IT ARE TOO.** A registration is posted once and held in
 memory for the app's life, which makes it the wrong place for anything large or perishable: the two library
-examples are 7.7 KB and 10.9 KB, and the app that hit this limit hit it with 107 JSON WORD FILES, which is data
+examples are 11 KB and 35 KB, and the app that hit this limit hit it with 107 JSON WORD FILES, which is data
 rather than code. *** DATA BELONGS IN THE APP'S OWN DIRECTORY, BEHIND THE CHANNEL: *** the page asks (an event)
-and the server reads and answers, which is how `file-viewer` hands its page a file's bytes today. An app has no
-HTTP surface of its own for a page to `fetch` from, so a page that wants data asks for it — and what HAS been
-measured over the channel is a file up to 2 MiB. Nothing larger has ever been sent, so nothing larger should be
-assumed.
+and the server reads and answers, which is how `file-viewer` hands its page a file's bytes today. An app's only
+HTTP surface is `__event` — one request and its answer, NOT a directory — so a page that wants data asks for
+it, and what HAS been measured over the channel is a file up to 2 MiB. Nothing larger has ever been sent, so
+nothing larger should be assumed.
 
 **What you do NOT need, and could not get:** loomd's port, the workspace id, a credential file, a URL. The
 registration answers with the page URL, the socket and a credential minted for it, and the server uses
@@ -81,11 +81,15 @@ name and neither serves the other's bytes. You are told your own URL; you never 
 **Two working examples sit beside this file, and they are two halves of the same lesson.** Copy one,
 rename the events, keep the comments:
 
-    example/       a tally: a validated limit, enforced locally; RAISING it is the agent's judgement
     example-ttt/   a board: legality and win detection are arithmetic; the OPPONENT'S MOVE is the agent's
+                   AND IT IS THE FETCH-FIRST ONE, so it is the page to copy — no socket, one `__event` call,
+                   and the same bytes on the machine and at the edge
+    example/       a tally: a validated limit, enforced locally; RAISING it is the agent's judgement
+                   still on the old socket contract (below), which a published app cannot have
 
-The tally is the smaller read. The board is the one that shows the interface under load — it was loomd's
-own referee until 2026-09-22, and porting it out is what turned up the `null`-is-exclusive rule below.
+The board is the one that shows the interface under load — it was loomd's own referee until 2026-09-22, and
+porting it out is what turned up the `null`-is-exclusive rule below. The tally is the smaller read, and its
+`app.js` is the one an app written BEFORE this contract still looks like.
 
 ## The one rule that is not negotiable: never put a model in the path of a rule
 
@@ -411,10 +415,13 @@ new state. One extra round trip, and for a board the round trip is already open.
   none of these are reachable. A push is a refetch — one request down the tunnel per read — and the page only
   says "changed" when loomd has something to say. An app that needs 20 frames a second needs something else,
   and building it against this contract will fail slowly and blame the network. Nothing shipped needs it.
-- **A DECISION IS NOT ANSWERABLE IN A REQUEST.** When a rule returns `null` the event becomes the agent's, and
-  the fetch is answered `503 … did not answer in time` after ten seconds (`app_channel.ts` `APP_CALL_MS`). The
-  agent's answer then arrives as a re-read. So a page must draw "waiting for the agent" from its own words
-  and must not treat the 503 as a dead app.
+- **A DECISION IS ANSWERED `ack`, AND THE MOVE ARRIVES LATER.** When a rule returns `null` the event becomes
+  the agent's, and the app's server writes no frame at all — so `channel.ts` answers the request
+  `{action:"ack"}` AT ONCE (the same ack a rule that returns only `{state}` gets) and the agent's answer comes
+  back as a re-read. A page says "waiting for the agent" in its own words and draws nothing for `ack`
+  (`example-ttt`). The `503 … did not answer in time` after ten seconds (`app_channel.ts` `APP_CALL_MS`) is the
+  OTHER case — no app server connected, or one that received the frame and answered nothing — and that one IS
+  the channel: a page says so and retries.
 - **AN APP IN ITS OWN TAB WORKS, AND HEARS NOTHING.** The worker's scope covers `/d/<device>/`, so a tab
   opened on an app's address loads and fetches as a framed one does — that is the capability the socket design
   could not give. What it does not get is `loom/app-changed`, because there is no panel to say it: such a tab
@@ -425,18 +432,23 @@ new state. One extra round trip, and for a board the round trip is already open.
 
 ### The old contract, kept for the apps that have not moved
 
-**`task-board` and `file-viewer` still open a socket, and their pages still obey the rules in the next
-section.** The shape above is what `loomd` serves (`POST /a/<id>/app/<name>/__event`, the player socket
-underneath it, `CLIENT_EVENT_APP` to the page) and it is what the next app must be written against. Converting
-those two is the remaining half of card `t20261024-022904-fb60`, one app at a time, each with its own page
-test: the data layer moves to `ask()`, the `onMessage` becomes the answer's switch, and the injected token,
-redial and frame-decoding jobs in `appPageSnippet` are deleted with the last of them.
+**`example/`, `task-board` and `file-viewer` still open a socket, and their pages still obey the rules in the
+next section.** The shape above is what `loomd` serves (`POST /a/<id>/app/<name>/__event`, the player socket
+underneath it, `CLIENT_EVENT_APP` to the page) and it is what the next app must be written against.
+
+**`example-ttt/` has moved (card `t20261024-044557-4620`), and what it is worth reading for is that the move
+changed the page's TRANSPORT and not one rule of the app**: the same `rules.ts`, the same two events, the same
+one renderer fed by `state`. Converting the others is the same three steps, one app at a time, each with its
+own page test: the data layer moves to `ask()`, the `onMessage` becomes the answer's switch, and the injected
+token, redial and frame-decoding jobs in `appPageSnippet` are deleted with the last of them.
 
 ## The page contract: the socket SHRINKING, and what you must not touch
 
-**This is what makes your page work when it is served from somewhere else** — which is what publishing an app
-means, and it is why these rules exist now rather than later. Your page obeys six rules, and both examples
-beside this file obey all six. Copy their `app.js`.
+**THIS SECTION IS THE OLD CONTRACT, and it is live for every app that has not moved** — `example/`,
+`task-board` and `file-viewer` today. A page written against the shape above has NONE of it, because it opens
+no socket at all: `example-ttt/app.js` is that page. What follows is what makes a SOCKET page work when it is
+served from somewhere else — which is what publishing an app means, and it is why these rules exist here rather
+than in a comment in `loomd`. A socket page obeys six rules; copy `example/app.js`.
 
 **1. Derive the socket from `location.protocol` + `location.host`, NEVER from `location.origin`.**
 
