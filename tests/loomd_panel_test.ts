@@ -37,6 +37,12 @@ function fakeDom() {
   type El = {
     tag: string;
     className: string;
+    /** A real element always has one; the sheet's shut reads it (the press mark comes off the door). */
+    classList: {
+      contains: (c: string) => boolean;
+      add: (...cs: string[]) => void;
+      remove: (...cs: string[]) => void;
+    };
     /** Set by appendChild, because the dismiss handler walks UP from what was clicked. */
     parentNode: El | null;
     textContent: string;
@@ -147,6 +153,21 @@ function fakeDom() {
         attrs.set(k, v);
       },
       getAttribute: (k: string) => attrs.get(k) ?? null,
+      // A REAL ELEMENT ALWAYS HAS ONE, and the sheet's shut reads it (it takes the press mark off the
+      // settings door). Backed by `className` so the two cannot disagree, as in a DOM.
+      classList: {
+        contains: (c: string) => el.className.split(/\s+/).includes(c),
+        add: (...cs: string[]) => {
+          const cur = el.className.split(/\s+/).filter((c) => c !== "");
+          for (const c of cs) if (!cur.includes(c)) cur.push(c);
+          el.className = cur.join(" ");
+        },
+        remove: (...cs: string[]) => {
+          el.className = el.className.split(/\s+/).filter((c) => c !== "" && !cs.includes(c)).join(
+            " ",
+          );
+        },
+      },
       rect: { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 },
       getBoundingClientRect: () => el.rect,
     };
@@ -171,6 +192,35 @@ function fakeDom() {
       return n;
     },
     getElementById: (id: string) => byId.get(id) ?? null,
+    // THE ONE DESCENDANT QUERY THE PAGE MAKES: `closesDrawer`'s marking loop asks
+    // "#panel .open.current" before it marks the link a reader just pressed, and this test DRIVES that
+    // walk. Matched the way the DOM matches the compound - every class of the LAST part on the element -
+    // over the fake's own roots; a shape the fake cannot read throws rather than answering [].
+    querySelectorAll(selector: string): El[] {
+      const parts = selector.split(/\s+/).filter((p) => p !== "");
+      const last = parts[parts.length - 1] ?? "";
+      if (!last.startsWith(".")) {
+        throw new Error("fake querySelectorAll: the last part must be a class: " + selector);
+      }
+      const classes = last.slice(1).split(".").filter((c) => c !== "");
+      const scope = parts.slice(0, -1);
+      if (scope.length > 1 || (scope[0] !== undefined && !scope[0].startsWith("#"))) {
+        throw new Error("fake querySelectorAll: at most one #id scope: " + selector);
+      }
+      const roots: El[] = scope.length === 0
+        ? [...byId.values(), document.body]
+        : [byId.get(scope[0].slice(1)) ?? make("div")].concat(
+          scope[0] === "#panel" && byId.get("wslist") ? [byId.get("wslist")!] : [],
+        );
+      const out: El[] = [];
+      const walk = (e: El): void => {
+        const cls = e.className.split(/\s+/).filter((c) => c !== "");
+        if (classes.every((c) => cls.includes(c))) out.push(e);
+        for (const c of e.children) walk(c);
+      };
+      for (const r of roots) walk(r);
+      return out;
+    },
     /** <body> exists because the chrome writes data-drawer and data-side on it before anything is drawn. */
     body: make("body"),
   };

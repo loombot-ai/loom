@@ -3358,6 +3358,15 @@ function settingsWanted() {
 }
 function settingsShut() {
   if (settingsViewEl) settingsViewEl.className = "viewscrim shut";
+  // AND THE DOOR'S MARK COMES OFF WITH THE PLACE. A press on any sidebar link marks it .current - the
+  // dim "the page you are on" style (closesDrawer, below) - and that was written for a link that LEAVES
+  // the page, where the arriving document is what takes the mark back. The settings door leaves nothing
+  // now: it opens this sheet in place, and an in-page close arrives nowhere, so nothing else ever removes
+  // the mark - measured in a real browser (card t20261024-110104-aa28): after one open and a close, the
+  // door still wore 'open current', dim at opacity .55 with pointer-events:none, and every later press on
+  // it hit the early-return instead of the door. The shut is the one moment the place ends, so it is the
+  // one place the mark is taken back.
+  if (settingsDoor) settingsDoor.classList.remove("current");
 }
 // OPENING IT CLOSES THE DRAWER, for the reason every dialog in this file shuts the row menu: the drawer
 // IS the panel and the view comes up OVER it, and on a phone the door is IN the drawer - so this is the
@@ -3406,8 +3415,20 @@ function settingsViewClose() {
     settingsShut();
     return;
   }
-  if (settingsWanted()) location.hash = "";
-  else settingsShut();
+  if (settingsWanted()) {
+    // *** DROPPING THE FRAGMENT IS A MOVE THE BROWSER MAKES, AND THE BROWSER SCROLLS FOR IT (measured in
+    // a real browser, card t20261024-110104-aa28). *** `location.hash = ""` is a fragment navigation, and
+    // the indicated part of an EMPTY fragment is the TOP of the document: on a session page scrolled to
+    // y=285 of 713, one close press took the conversation to y=0 - with NO document load (Page
+    // .frameNavigated never fired, the page's own mark survived) and the SAME transcript nodes - which is
+    // exactly what Xiaohu reported three times, and exactly what a rig that counts document loads cannot
+    // see: this branch is the one 951df19 did not touch, because the DOOR opens a fragment and the fix
+    // went into the address branch only. A pushState moves the address and moves nothing else - the same
+    // mechanism the address branch above already uses, and the same `settingsShut` by hand, because a
+    // push fires no hashchange.
+    history.pushState(null, "", location.pathname + location.search);
+  }
+  settingsShut();
 }
 function settingsFromAddress() {
   if (settingsWanted()) settingsOpenNow();

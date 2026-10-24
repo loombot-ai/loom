@@ -43,6 +43,10 @@ import { uploadAcrossRefresh } from "./upload_repro.ts";
 // A FIRST MESSAGE WITH A PICTURE, ON THE EDGE'S NEW-SESSION PAGE (card t20261022-043219-09eb): the one page
 // in this system that exists only at the edge, and the only place an upload has no session id to be made under.
 import { firstMessageOnPicker, serveClientFromTree } from "./first_message_repro.ts";
+// THE SETTINGS CLOSE, ON THE RELAY'S OWN SESSION PAGE (card t20261024-110104-aa28): the scroll, the
+// transcript's top node and the settings control, read off the deployed page - or this tree's bundle in
+// its place. `--settings-probe` runs it.
+import { settingsCloseOnRelay } from "./settings_relay.ts";
 // THE REAL MODULE CACHE, so the rig's loomd does not build a second copy of it (see `DENO_CACHE` below).
 import { denoCacheDir } from "../../tests/spawned.ts";
 
@@ -1044,6 +1048,39 @@ async function main(): Promise<void> {
       );
     }
 
+    // ── 7c. THE SETTINGS CLOSE, MEASURED ON THE RELAY'S SESSION PAGE (card t20261024-110104-aa28).
+    // Opt-in, because it is a measurement and not a step of the app-panel run: the scroll the reader had,
+    // the transcript's top NODE, the settings control's state, and whether the browser navigated - read
+    // before and after one open and one close, on the deployment (`--settings-probe`) or on this tree's
+    // bundle served in its place (`--settings-tree`).
+    let settingsClose: unknown = null;
+    if (has("--settings-probe")) {
+      let substituted: (() => number) | null = null;
+      if (has("--settings-tree")) {
+        const served = await serveClientFromTree(view, REPO);
+        substituted = served.served;
+      }
+      const probe = await settingsCloseOnRelay({
+        chrome: view,
+        relay: relayOrigin,
+        session: sessionId,
+        evidence,
+      });
+      settingsClose = probe.readings as Record<string, unknown>;
+      if (substituted) (settingsClose as Record<string, unknown>).substituted = substituted();
+      steps.push({
+        n: 71,
+        name: "the settings close on the relay's session page: scroll, node, button, navigation",
+        ok: probe.ok,
+        evidence: probe.evidence,
+      });
+      say(
+        "7c/8 the settings close on the relay",
+        (probe.ok ? "ok — " : "FAILED — ") +
+          JSON.stringify((probe.readings.after ?? {}) as Record<string, unknown>).slice(0, 400),
+      );
+    }
+
     await Deno.writeTextFile(evidence + "/loomd.log", transcript.text());
     await Deno.writeTextFile(
       evidence + "/report.json",
@@ -1057,6 +1094,7 @@ async function main(): Promise<void> {
           apps,
           upload: uploadReadings,
           firstMessage,
+          settingsClose,
           servedClient,
           frame: {
             src: frameInfo.src,
