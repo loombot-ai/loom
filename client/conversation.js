@@ -159,7 +159,7 @@ function drawTabs(apps) {
     // blob. A frame cannot be routed anywhere else - fetch never sees an iframe src.
     platform.assetUrl(appUrl(openedApp) + "?v=" + openedVersion).then(function (u) {
       appFrame.src = u;
-    });
+    }, showFrameRefusal);
   }
   // THE REVEAL: an app that pushed with the reveal flag set is MOUNTED here, whether or not this browser
   // ever clicked its tab. "The human asked to see this" is something only the APP knows -- loomd cannot
@@ -406,6 +406,27 @@ function frameIsHome(id) {
     return false;
   }
 }
+/**
+ * WHAT THE PANEL SHOWS WHEN IT CANNOT GIVE A FRAME A REAL ADDRESS (card t20261024-022904-fb60).
+ *
+ * A SENTENCE IN THE FRAME'S OWN PLACE, and that is the whole of the fallback: there used to be a `blob:`
+ * document here, which is a frame with an opaque origin — nothing inside it resolves, an app's own script
+ * never runs, and what a person sees is a panel that looks broken rather than a browser that cannot carry
+ * one. `assetUrl` refuses instead of producing that, and this is where the refusal is said.
+ *
+ * `srcdoc` and not a second request: the words are ours, there are no bytes to fetch, and the frame is a
+ * sandboxed document either way.
+ */
+function showFrameRefusal(e) {
+  var why = String((e && e.message) || e || "this app cannot be shown here");
+  appFrame.removeAttribute("src");
+  appFrame.srcdoc = '<!doctype html><meta charset="utf-8">' +
+    '<body style="margin:0;padding:24px;font:14px/1.5 system-ui,sans-serif;color:#ddd;background:#11131a">' +
+    "<p>" + why.replace(/[&<>]/g, function (c) {
+      return c === "&" ? "&amp;" : c === "<" ? "&lt;" : "&gt;";
+    }) + "</p></body>";
+}
+
 async function openApp(id) {
   var name = id;
   // THE TWO FACTS THIS FUNCTION'S WHOLE SHAPE TURNS ON: whether this is the app already selected, and
@@ -443,7 +464,7 @@ async function openApp(id) {
   if (!same || !home) {
     platform.assetUrl(appUrl(name)).then(function (u) {
       appFrame.src = u;
-    });
+    }, showFrameRefusal);
   }
   // WHERE THE READER IS, TAKEN BEFORE THE LOG GOES BEHIND THE PANEL: on a phone this is the last moment
   // at which the log has a scroll position at all. foldApp is the other end of it.
@@ -939,6 +960,27 @@ function onFrame(ev) {
   }
   if (msg.event === "apps") {
     refreshTabs();
+    return;
+  }
+  // **THE APP IN THE FRAME HAS SOMETHING TO SAY, AND THIS PAGE IS THE ONLY ONE THAT CAN CARRY IT**
+  // (card t20261024-022904-fb60). An app is FETCH-FIRST: its data is one `fetch` to
+  // `/a/<session>/app/<name>/__event`, carried by the service worker at the edge and by nothing special on
+  // the machine, so an app has no socket of its own to be pushed down. What the app's server sends instead
+  // arrives HERE, on the session socket this page already holds, as the app's name and nothing else -- and
+  // the frame is told to RE-READ.
+  //
+  // ONE MESSAGE, NO PROTOCOL, NO FRAMING: `{type:"loom/app-changed"}` carries no data, no id and no app
+  // name, because the frame knows what it is showing and there is exactly one app in it. The app answers by
+  // asking again, which is the same call it makes when a person presses Refresh -- one code path, not two.
+  //
+  // AND IT IS ONLY SENT TO THE FRAME SHOWING THAT APP: `openedApp` is what the panel has loaded (it stays
+  // loaded when folded), so a notice about another session's app, or about an app nobody opened, moves
+  // nothing. A folded frame is still told: it is a live document and its next look should be current.
+  if (msg.event === "app") {
+    if (!appFrame || !openedApp || msg.app !== openedApp) return;
+    var win = appFrame.contentWindow;
+    if (!win) return;
+    win.postMessage({ type: "loom/app-changed" }, location.origin);
     return;
   }
   // **THE MACHINE HAS TAKEN THE MESSAGE, AND THIS IS THE FRAME THAT EMPTIES THE COMPOSER** (2026-10-21).

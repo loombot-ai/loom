@@ -122,23 +122,35 @@ self.addEventListener("activate", function (event) {
 
 self.addEventListener("fetch", function (event) {
   const request = event.request;
-  // A GET AND NOTHING ELSE. An app page is read; the app's own socket is not this worker's business (an
-  // engine does not offer a WebSocket to a fetch handler), and neither is a POST.
-  if (request.method !== "GET") return;
+  // A GET, AND A POST TO AN APP'S OWN PATH. An app is FETCH-FIRST (card t20261024-022904-fb60): its assets
+  // are GETs and its DATA is one POST to /a/<session>/app/<name>/__event, and both are carried here because
+  // both are the same mechanism - if the data took a second one, the second one would be the socket this
+  // design deleted. Nothing else is: a WebSocket is never offered to a fetch handler at all, and a POST
+  // anywhere else on this origin belongs to the relay.
+  const method = request.method;
+  if (method !== "GET" && method !== "POST") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   const found = CARRIED.exec(url.pathname);
   // NOT THIS WORKER'S: the relay's own document, /theme.css, /s/<session>, every other path on this origin.
   // Returning rather than answering is what leaves them to the network, which is where they are answered.
   if (found === null) return;
-  event.respondWith(carried(found[1], found[2] + url.search, event));
+  if (method === "POST" && !found[2].endsWith("__event")) return;
+  event.respondWith(carried(found[1], found[2] + url.search, event, method, request));
 });
 
 /** One machine path, over the tunnel of the page that owns the frame it was asked for by. */
-async function carried(device, path, event) {
+async function carried(device, path, event, method, request) {
   const found = PREFIX.exec(path);
   const app = device + (found === null ? "" : found[1]);
-  const answer = await askSomePage(path, app, event);
+  // THE BODY IS READ HERE, BEFORE THE ASK, and travels as bytes the page then hands to its own fetch. A
+  // request body can only be read once, so this is the one place it can be taken.
+  const body = method === "POST" ? await request.arrayBuffer() : null;
+  // AND ITS CONTENT TYPE, because the page rebuilds the request: a body crossing the tunnel with no type
+  // is bytes the machine has to guess at, and this worker copies the machine's answer headers for the same
+  // reason (the request is a request, not an approximation of one).
+  const type = method === "POST" ? request.headers.get("content-type") : null;
+  const answer = await askSomePage(path, app, event, method, body, type);
   if (answer.page === null && answer.answer === null) {
     return refused(503, "no page on this origin is open to carry the machine's bytes");
   }
@@ -160,24 +172,24 @@ async function carried(device, path, event) {
  * whole of the fan-out decision: with N tabs open, N asks per asset was N-1 wasted tunnel round trips and
  * N-1 wasted downloads of a file nobody would ever use.
  */
-async function askSomePage(path, app, event) {
+async function askSomePage(path, app, event, method, body, type) {
   const owner = await ownerOf(event, app);
   const id = ++asked;
   if (owner !== null) {
-    const mine = await ask(owner, id, path);
+    const mine = await ask(owner, id, path, method, body, type);
     if (mine.answer !== null && mine.answer.loom === "carried") return mine;
     // THE OWNER COULD NOT ANSWER IT - a tab whose lease is gone, a page reloading under us - so the others
     // are asked after all, in parallel, and the first page that CARRIES the bytes wins. A refusal is only
     // the answer when nobody could carry them, and then the owner's own words are the truthful ones.
     const others = (await topLevel()).filter((page) => page.id !== owner.id);
-    const their = await first(others.map((page) => ask(page, id, path)));
+    const their = await first(others.map((page) => ask(page, id, path, method, body, type)));
     if (their.answer !== null && their.answer.loom === "carried") return their;
     if (mine.answer !== null) return mine;
     return their;
   }
   // NO OWNER IS KNOWN (a frame restored on load, a navigation nothing initiated): every page is asked, as
   // this worker always did. One frame pays for it once - the answer teaches the next request its owner.
-  return await first((await topLevel()).map((page) => ask(page, id, path)));
+  return await first((await topLevel()).map((page) => ask(page, id, path, method, body, type)));
 }
 
 /** The pages on this origin that could carry anything: top-level, and controlled by this worker. */
@@ -262,8 +274,14 @@ async function livePage(id) {
   return page !== null && page.frameType === "top-level" ? page : null;
 }
 
-/** Ask ONE page, over a channel of its own, and answer whatever it says - or nothing. */
-function ask(page, id, path) {
+/**
+ * Ask ONE page, over a channel of its own, and answer whatever it says - or nothing.
+ *
+ * THE METHOD AND THE BODY TRAVEL WITH THE PATH, because the app's data is a POST: the worker took the body
+ * off the frame's own request (a body can only be read once) and hands the bytes to the page, which passes
+ * them to the fetch it makes down the tunnel. A GET carries neither, and the page then sends none.
+ */
+function ask(page, id, path, method, body, type) {
   return new Promise((resolve) => {
     let done = false;
     const finish = (answer) => {
@@ -274,7 +292,14 @@ function ask(page, id, path) {
     const channel = new MessageChannel();
     channel.port1.onmessage = (event) => finish(event.data);
     setTimeout(() => finish(null), PATIENCE_MS);
-    page.postMessage({ loom: "carry", id: id, path: path }, [channel.port2]);
+    const carried = { loom: "carry", id: id, path: path, method: method || "GET" };
+    if (type) carried.type = type;
+    if (body) {
+      carried.body = body;
+      page.postMessage(carried, [channel.port2, body]);
+    } else {
+      page.postMessage(carried, [channel.port2]);
+    }
   });
 }
 

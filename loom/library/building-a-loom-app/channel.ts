@@ -476,10 +476,50 @@ export function channel(init: ChannelInit): Channel {
     await writeTail;
   };
 
+  /**
+   * EVERY FRAME THIS APP SENDS TO A PAGE. `false` means there is no page to send it to.
+   *
+   * **AND WHILE A REQUEST IS BEING ANSWERED, THE ANSWER CARRIES ITS ID BACK.** An app is fetch-first: a page
+   * POSTs an event to loomd (`/a/<id>/app/<name>/__event`) and loomd asks this server over the player
+   * socket, so the only thing that can carry the answer is the frame this function writes. `replying` is
+   * that id, set around ONE frame's handling and cleared after it - so `reply` appears on exactly the frames
+   * produced while answering, and a push (`tools.<app>.send(...)`, a rule asking the agent) carries none and
+   * reaches the page as "re-read" instead.
+   *
+   * IT IS SET HERE AND NOT IN AN APP'S `rules.ts`, on purpose: a rule answers with `actions` and with
+   * `toBrowsers` calls, and asking every app to thread an id it never sees would be a protocol in every app
+   * at once. loomd asks one app at a time (`app_channel.ts` `appCall`), which is what makes one context
+   * enough.
+   */
   function toBrowsers(action: string, data: Rec = {}): boolean {
     if (!ws || ws.readyState !== WebSocket.OPEN) return false;
-    ws.send(JSON.stringify({ action, data }));
+    const frame = replying === null ? { action, data } : { action, data, reply: replying };
+    ws.send(JSON.stringify(frame));
     return true;
+  }
+
+  /** The id of the request being answered, or null between frames. See `toBrowsers` above. */
+  let replying: unknown = null;
+
+  /**
+   * ONE FRAME IN, ANSWERED UNDER ITS OWN ID. `reply` is loomd's correlation for a fetch that is waiting:
+   * parsed here, in scope for the whole of the handler, and never passed on - an app's `event()` sees the
+   * same `{event, data}` it always did.
+   */
+  async function answering(text: string): Promise<void> {
+    let asked: unknown = null;
+    try {
+      const parsed = JSON.parse(text);
+      asked = typeof parsed === "object" && parsed !== null ? (parsed as Rec).reply ?? null : null;
+    } catch {
+      asked = null;
+    }
+    replying = asked;
+    try {
+      await init.onFrame?.(text);
+    } finally {
+      replying = null;
+    }
   }
 
   async function register(opts: RegisterOptions = {}): Promise<Registration> {
@@ -567,7 +607,7 @@ export function channel(init: ChannelInit): Channel {
       sock.addEventListener("message", (ev) => {
         // A FRAME FROM A PAGE is the only positive word there is on whether anyone is looking.
         watching = true;
-        void init.onFrame?.(String(ev.data));
+        void answering(String(ev.data));
       });
       sock.addEventListener("close", (ev) => {
         ws = undefined;

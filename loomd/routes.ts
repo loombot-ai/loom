@@ -94,7 +94,16 @@ import {
   writeAccount,
 } from "./account.ts";
 import type { AccountView } from "../shared/account_line.ts";
-import { appLeaving, appPeers, appPresence, browsers, leavingReason } from "./app_channel.ts";
+import {
+  appAnswered,
+  appCall,
+  appLeaving,
+  appPeers,
+  appPlayer,
+  appPresence,
+  browsers,
+  leavingReason,
+} from "./app_channel.ts";
 import { noneMatch } from "./apps.ts";
 import { noteAdmit, noteRefuse, refusalCount } from "./admissions.ts";
 import { etagOf } from "./registered.ts";
@@ -208,6 +217,14 @@ export function appPageSnippet(token: string): string {
     "     is said. Coming back to the tab, or the network coming back, dials at once with a fresh ladder.",
     "     Nothing an app has to do or know.",
     "",
+    "     THE PAGE SAYS WHEN SOMETHING CHANGED. An app is FETCH-FIRST (card t20261024-022904-fb60): its",
+    "     data is one `fetch` to `__event` under its own address, so there is no socket of its own to push",
+    "     anything down. What the app's server sends arrives on the panel's session socket, and the panel",
+    "     posts ONE message into this page: `{type:'loom/app-changed'}`. It carries no data, no id and no app",
+    "     name -- the frame knows what it is showing -- and it is turned into a DOCUMENT EVENT here, so an app",
+    "     listens with `document.addEventListener('loom/app-changed', reRead)` and nothing else. Validated on",
+    "     both halves (the parent window, and this page's own origin), because any window can post to a page.",
+    "",
     "     every frame from this page's socket is handed to the app as TEXT, whatever the transport",
     "     carried. Through the RELAY the wire carries bytes and nothing else (`relay/protocol.ts`) and the",
     "     frame is decoded here, before the app's own handler sees it; on the machine's own origin loomd",
@@ -218,6 +235,12 @@ export function appPageSnippet(token: string): string {
     "  addEventListener('pointerdown', function () {",
     "    if (parent !== window) parent.postMessage({ type: 'loom/panel-dismiss' }, '*');",
     "  }, true);",
+    "  addEventListener('message', function (e) {",
+    "    if (e.source !== parent || e.origin !== location.origin) return;",
+    "    var d = e.data;",
+    "    if (!d || d.type !== 'loom/app-changed') return;",
+    "    document.dispatchEvent(new Event('loom/app-changed'));",
+    "  });",
     frames(),
     redial(),
     "})();",
@@ -694,6 +717,20 @@ export const CLIENT_EVENT_PROVIDER = "provider";
  * WRONG, because the word carries no fact and only points at the snapshot beside it.
  */
 export const CLIENT_EVENT_APPS = "apps";
+/**
+ * THE APP ITSELF SAID SOMETHING NOBODY ASKED FOR: a push. The word carries the app's NAME and nothing else,
+ * because there is nothing else a page can use: an app is fetch-first (card t20261024-022904-fb60), so what
+ * the app's server sent is NOT delivered as data - the page holding the frame is TOLD, it says so to the
+ * frame with one `postMessage`, and the frame re-reads.
+ *
+ * THE SAME RULE AS THE THREE WORDS ABOVE: a nudge, never a payload. A page that misses one is LATE, not
+ * WRONG - it re-reads at the next event a person causes - which is what keeps a lost nudge survivable
+ * instead of making it a protocol.
+ *
+ * SPOKEN ON A CONVERSATION SOCKET ONLY, like `CLIENT_EVENT_APPS`: an app belongs to one session, and a page
+ * showing another session's app must not reload a frame it is not showing.
+ */
+export const CLIENT_EVENT_APP = "app";
 
 export function serveRegistry(
   registry: Registry,
@@ -1241,6 +1278,14 @@ export function serveRegistry(
   const hasSession = (id: string) => registry.sessions.has(id);
 
   /**
+   * THE ONE NAME AN APP'S DATA HAS, under the app's own directory: `/a/<id>/app/<name>/__event`.
+   *
+   * IT IS NOT A FILE and cannot be one: `registered.ts` refuses the name at registration, so a lookup of
+   * this path can never be a static answer and a static answer can never be this path.
+   */
+  const APP_CALL_PATH = "__event";
+
+  /**
    * The socket for one app. Model-authored `app.js` opens it; the CHANNEL SERVER the owning agent mounts
    * opens another with `?player`. loomd RELAYS between them and knows no app's rules.
    *
@@ -1361,6 +1406,30 @@ export function serveRegistry(
         return;
       }
       const frame = String(ev.data);
+      // **A FRAME FROM THE APP IS AN ANSWER OR IT IS A PUSH, and which one decides where it goes.**
+      //
+      // AN ANSWER has a `reply` this process minted for a POST that is waiting (`app_channel.ts` `appCall`):
+      // it is delivered to that request and to nothing else, because the page that asked is the only page
+      // entitled to it. `appAnswered` is the whole test, and it is the only place a `reply` is stripped.
+      //
+      // A PUSH is `tools.<app>.send(...)` or a rule asking the agent: nothing is waiting, and an app is
+      // fetch-first, so there is no page socket to hand it to. What the page gets instead is ONE WORD —
+      // "this app changed" — and the frame re-reads (`CLIENT_EVENT_APP`). The relay to browser sockets stays
+      // for anything that still opens one; both halves can be true at once and neither breaks the other.
+      if (!fromBrowser) {
+        let asked: Record<string, unknown> | null = null;
+        try {
+          const parsed = JSON.parse(frame);
+          asked = typeof parsed === "object" && parsed !== null ? parsed : null;
+        } catch {
+          asked = null;
+        }
+        if (asked !== null && appAnswered(`${id}/${name}`, asked)) return;
+        for (const [sock, on] of sockets) {
+          if (on !== id || sock.readyState !== WebSocket.OPEN) continue;
+          sock.send(JSON.stringify({ event: CLIENT_EVENT_APP, app: name }));
+        }
+      }
       for (const p of audience) p.send(frame);
     };
     return response;
@@ -2215,6 +2284,60 @@ export function serveRegistry(
         return new Response(null, { status: 204 });
       }
       if (!hasSession(id)) return new Response(`no such session: ${id}`, { status: 404 });
+      /**
+       * **THE APP'S DATA, AS ONE POST - an app is fetch-first and has no socket** (card t20261024-022904-fb60).
+       *
+       *     POST /a/<id>/app/<name>/__event   {"event": "...", "data": {...}}
+       *     200  {"action": "...", "data": {...}}   the app's own frame, exactly as a socket used to carry it
+       *     503  {"ok": false, "reason": "..."}     nobody could answer
+       *     400  {"ok": false, "reason": "..."}     a body that names no event
+       *
+       * WHY A REQUEST AND NOT DATA OF THE PAGE'S OWN: the app's rules live in the app's SERVER
+       * (`app_mcp.ts` and the app's `rules.ts`), which is reachable from here on the PLAYER socket and
+       * nowhere else. So this route is a BRIDGE and not a copy: loomd asks the player with a correlation id
+       * (`app_channel.ts` `appCall`) and answers with the frame the app sent back. No app state is read here.
+       *
+       * WHY A PATH UNDER THE APP AND NOT A NEW ONE: the service worker at the edge carries exactly
+       * `/d/<device>/a/<session>/app/<name>/...` (`relay/peer/sw_source.ts` `CARRIED_FRAME`), so the app's
+       * DATA and its ASSETS take ONE carriage. A data route anywhere else would be a second mechanism, and a
+       * second mechanism is the thing this design exists to delete.
+       *
+       * WHY `__event` IS RESERVED: it has to be a name a registered file cannot take, or an app shipping a
+       * file of that name would shadow its own channel. `registered.ts` refuses it by name.
+       *
+       * POST, like /stop and /leaving: a prefetch must not be able to ask an app anything, and a browser
+       * issues no POST of its own.
+       */
+      if (rest === APP_CALL_PATH) {
+        if (req.method !== "POST") return methodNotAllowed("POST");
+        if (!registry.registered.get(id, name)) {
+          return new Response(`no such app: ${name}`, { status: 404 });
+        }
+        let asked: { event?: unknown; data?: unknown };
+        try {
+          asked = await req.json();
+        } catch {
+          await req.body?.cancel().catch(() => {});
+          return Response.json({ ok: false, reason: "expected JSON {event, data}" }, {
+            status: 400,
+          });
+        }
+        const event = typeof asked.event === "string" ? asked.event : "";
+        if (!event) {
+          return Response.json({ ok: false, reason: "an event needs a name" }, { status: 400 });
+        }
+        const key = `${id}/${name}`;
+        const answered = await appCall(key, event, asked.data ?? {}, (text) => {
+          const player = appPlayer(key);
+          if (player === null) return false;
+          player.send(text);
+          return true;
+        });
+        if (answered.frame === null) {
+          return Response.json({ ok: false, reason: answered.why }, { status: 503 });
+        }
+        return Response.json(answered.frame);
+      }
       /**
        * THE BARE PATH REDIRECTS TO THE TRAILING SLASH, and a real browser is the only thing that noticed.
        *

@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- **An app is fetch-first: its data is one POST, and a change is one message** (card
+  `t20261024-022904-fb60`, Xiaohu: "I want simple and efficient"). The service worker at the edge already
+  carries an app's HTML, CSS and `app.js` under `/d/<device>/a/<session>/app/<name>/`, so the app's DATA now
+  takes that same carriage instead of the socket that had none: the page POSTs `{event, data}` to
+  `__event` under its own address (`loomd/routes.ts`, resolved by `app_channel.ts` `appCall` — one request at
+  a time per app, correlated by a `reply` id that `channel.ts` puts on every frame produced while answering,
+  and stripped before the page sees it). A frame from an app with nothing waiting for it is a PUSH: it reaches
+  the page that holds the frame as ONE word (`CLIENT_EVENT_APP`), the page posts
+  `{type:"loom/app-changed"}` into the frame, and the frame re-reads. `relay/peer/sw_source.ts` carries the
+  POST and its body beside the GET it already carried, and `client/platform.relay.js` `assetUrl` no longer
+  falls back to a `blob:` FRAME: a browser with no service worker is given a sentence in the panel, because a
+  `blob:` document is a third kind of app with an opaque origin. `loom/library/building-a-loom-app/SKILL.md`
+  is the contract now, including what an app CANNOT do — no high-frequency streaming, a decision is not
+  answerable in a request, and an app in its own tab loads and works but hears no change. **The two shipped
+  apps still open their socket and are unchanged**: converting `task-board` and `file-viewer` (each with its
+  own page test) is the rest of the card, and the injected token, redial and frame-decode jobs in
+  `appPageSnippet` are deleted with the last of them.
+
 - **Unbind revokes again: loomd was asking a path the account service does not own** (card
   `t20261021-185514-a6a4`). `revokeSelf` posted to `<account>/apis/devices/<id>/revoke` — commit `99f7d23`
   moved every one of LOOMD'S OWN actions under `/apis` and swept an EXTERNAL URL up with them — so the POST
