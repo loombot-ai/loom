@@ -4804,6 +4804,21 @@ if ((location.search || "").indexOf("composerprobe") !== -1) {
     probePanel.style.transform = "translateY(" + vv.offsetTop + "px)";
     if (typeof vv.width === "number") probePanel.style.width = vv.width + "px";
   }
+  // AND THE SETTLED READING, because the keyboard-up snapshots caught iOS MID-ANIMATION (2026-10-24:
+  // innerHeight 284/342/250 with offsetTop 395/337/429 - geometrically impossible as stable states, since
+  // resizes-content makes the layout viewport the space above the keyboard and then offsetTop must be 0).
+  // The question a screenshot could not answer is whether the gap CLOSES when iOS stops moving: so 1200ms
+  // after the last event, log "settled" with the full readings - that line is the truth about the end
+  // state, and the transient lines above it are the animation.
+  var probeSettle = 0;
+  function probeSettleSoon() {
+    if (typeof setTimeout !== "function") return;
+    if (probeSettle) (typeof clearTimeout === "function") && clearTimeout(probeSettle);
+    probeSettle = setTimeout(function () {
+      probeSettle = 0;
+      probeLine("settled");
+    }, 1200);
+  }
   // One line per event, counter first, the oldest dropped once the panel is full, so the SEQUENCE is
   // what a screenshot shows: the step, and whether it repeated.
   function probeLine(kind) {
@@ -4814,6 +4829,7 @@ if ((location.search || "").indexOf("composerprobe") !== -1) {
     probeLog.appendChild(row);
     while (probeLog.children.length > 14) probeLog.removeChild(probeLog.children[0]);
     probeHead.textContent = probeReadings();
+    probeSettleSoon();
   }
   if (inp && typeof inp.addEventListener === "function") {
     inp.addEventListener("focus", function () {

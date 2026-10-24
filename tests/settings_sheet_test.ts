@@ -469,8 +469,11 @@ Deno.test("the settings sheet: the markup is the half that cannot be lazy, and b
   // the place closes onto the conversation the page can name), and the refused start being SAID in the
   // composer's line instead of swallowed (4e6e3d9) - the last of which blew the first raise by 255 bytes
   // the same evening it was written, which is the ledger doing its job. All three are Xiaohu-visible.
+  // 55,000 -> 56,000 THE SAME EVENING: the probe's settled reading (a 1200ms debounce logging the state
+  // AFTER iOS stops animating) is the purchase - and it is TEMPORARY, like the probe it belongs to: both
+  // come out when the gap is confirmed fixed. The ledger line stays so the return is also recorded.
   assert(
-    served.length < 55_000,
+    served.length < 56_000,
     "the panel's served bundle is " + served.length +
       " bytes (46,529 after row-push, of which the settings block was 1,217 and the traces " +
       "consent's own code 2,350): a third settings-sized block has arrived",
