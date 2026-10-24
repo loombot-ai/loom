@@ -188,6 +188,12 @@ img { max-width:100%; border:1px solid var(--img-line); border-radius:4px; displ
 .machine img.thumb.open { max-width:100%; max-height:none; cursor:zoom-out }
 #bar { position:fixed; bottom:0; left:0; right:0; background:var(--panel); border-top:1px solid var(--line); padding:var(--sp-3) }
 #row { max-width:var(--lane); margin:0 auto; display:flex; gap:var(--sp-2); align-items:flex-end }
+/* THE FORM AROUND THE COMPOSER is the autofill suppression (web_page_html.ts, second rung, 2026-10-24), and it
+   took the textarea's seat in the flex row above: a form is a flex item like any other, it shrink-wrapped, and
+   the composer went to half width on the phone (Xiaohu, same hour). The seat is the form's now - grow and
+   min-width:0 so the box inside is allowed to shrink - and #in's own flex:1 works again, because this is a
+   flex row too. */
+#composerform { flex:1; min-width:0; display:flex }
 #chips { max-width:var(--lane); margin:0 auto var(--sp-2); display:flex; flex-wrap:wrap; gap:var(--sp-2) }
 #chips[hidden], #composermsg[hidden] { display:none }
 .chip { display:inline-flex; align-items:center; gap:var(--sp-2); border:1px solid var(--line); border-radius:6px;
