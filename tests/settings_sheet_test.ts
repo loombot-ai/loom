@@ -130,6 +130,21 @@ function rig(startHash: string, startPath = "/client/") {
       fire("hashchange");
     },
   });
+  // A DOCUMENT LOAD IS A WRITE TO `href`, AND IT IS THE ONLY THING THAT IS (2026-10-24). `settingsViewClose`
+  // used to do `location.href = platform.appAddress(...)`, which loads a document: it resets the
+  // conversation's scroll and redraws the settings control from a document that on the edge carries no model
+  // state, so it came back grey. It now pushes a history entry, which moves the address with no load. Those
+  // are told apart here by the one thing that actually differs - whether `href` was ASSIGNED - rather than by
+  // an event, because the rig is not a browser and a rig that modelled one would be testing the model.
+  let loads = 0;
+  let hrefNow = "";
+  Object.defineProperty(where, "href", {
+    get: () => hrefNow,
+    set: (v: string) => {
+      hrefNow = v;
+      loads++;
+    },
+  });
   // EVERY ID THE CHROME AND THE VIEW ASK FOR, so a missing one is this file's fault rather than the page's
   // (the panel handles absent ids - it is one script on three pages - which is exactly why a rig that
   // forgot one would pass while proving nothing).
@@ -211,19 +226,19 @@ function rig(startHash: string, startPath = "/client/") {
         length: 2,
         pushState: (_s: unknown, _t: string, url?: string) => {
           if (!url) return;
-          where.href = url;
+          hrefNow = url;
           where.pathname = url.split("?")[0].split("#")[0];
         },
         replaceState: (_s: unknown, _t: string, url?: string) => {
           if (!url) return;
-          where.href = url;
+          hrefNow = url;
           where.pathname = url.split("?")[0].split("#")[0];
         },
         back: () => {},
       },
     );
   };
-  return { document, byId, where, run, fire, onDoc, asked };
+  return { document, byId, where, run, fire, onDoc, asked, loads: () => loads };
 }
 
 const viewClass = (r: ReturnType<typeof rig>) => r.byId.get("settingsview")!.className;
@@ -286,6 +301,14 @@ Deno.test("the settings sheet: the settings ADDRESS opens it, and close there is
   // otherwise, so `/` is the machine's answer; the case below is the edge's.
   r.byId.get("viewclose")!.onclick!();
   assertEquals(r.where.href, "/", "close on the settings address did not go to the app");
+  // AND IT DID NOT LOAD A DOCUMENT, which is the half that is invisible and the half that regressed: the fix
+  // for the 404 this used to cause replaced a no-load close with `location.href = ...`, and NOTHING pinned the
+  // difference, so the suite was green while a person lost their place and their settings control came back grey.
+  assertEquals(
+    r.loads(),
+    0,
+    "closing the settings address must move the address without loading a document",
+  );
 });
 
 Deno.test("the settings sheet: a page with no embedded state says so, and does not invent one", () => {
