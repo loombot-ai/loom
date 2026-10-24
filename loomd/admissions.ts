@@ -14,17 +14,19 @@
 // ONE ENTRY PER DECISION about a `/a/<id>/app/<name>/ws` handshake, and what the entries mean:
 //
 //   player-token   `?player=`: matched the credential loomd minted for this registration, or did not
-//   page-token     `?cred=`: matched this registration's page token, or did not
-//   no-credential  NEITHER parameter: refused ABOVE the cookie guard, so a session cookie never got a say
+//   no-credential  NO `?player` AT ALL: refused ABOVE the cookie guard, so a session cookie never got a say.
+//                  **AND `page-token` IS GONE FROM THIS LIST** (card t20261024-022904-fb60): `?cred` was a
+//                  page's credential for its own socket, a page has no socket, and loomd mints nothing a
+//                  page could present. A handshake carrying one is an ordinary no-credential refusal.
 //   cookie-guard   the handshake reached the session-cookie guard at all. It should not: the two branches
 //                  above answer every such path, and a socket admitted by a PERSON'S session is exactly what
 //                  this route stopped doing on 2026-09-24. An entry here is an ALARM, not a fact of the
 //                  design — and it is the only way the answer "a cookie let it in" could ever be written down.
 //
-// SO A SOCKET THAT OPENS HAS AN ENTRY WHOSE VERDICT IS `admit`, naming the door, the app and the kind of credential presented:
-// `admit page-token` for a handshake that carried `?cred`. If a token check had passed a token it should not
-// have, the entry says so; if the check was never reached, there is no entry at all. Those two are the
-// answers the card asked for, and the difference the client cannot see.
+// SO A SOCKET THAT OPENS HAS AN ENTRY WHOSE VERDICT IS `admit`, naming the door, the app and the kind of
+// credential presented: `admit player-token` for the app's own server. If a check had passed a credential it
+// should not have, the entry says so; if the check was never reached, there is no entry at all. Those two
+// are the answers the card asked for, and the difference the client cannot see.
 //
 // THE ONE RULE, AND IT COVERS ALL THREE THINGS THIS FILE PRODUCES: no credential VALUE and no QUERY STRING is
 // ever recorded, logged or drawn. Not in the tally below, not in the refusal LINE printed once per refusal
@@ -44,10 +46,10 @@
 // would notice; the oldest entry is dropped, and a test that cares reads the tally immediately.
 
 /** Which door answered — the BRANCH that decided, which is not the same thing as the route. */
-export type AdmissionKind = "player-token" | "page-token" | "no-credential" | "cookie-guard";
+export type AdmissionKind = "player-token" | "no-credential" | "cookie-guard";
 
 /** What KIND of credential the handshake presented. Never the credential itself — see the header. */
-export type CredentialGiven = "player" | "cred" | "cookie" | "none";
+export type CredentialGiven = "player" | "cookie" | "none";
 
 /** One decision, as the server took it. */
 export type Admission = {

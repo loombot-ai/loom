@@ -94,16 +94,7 @@ import {
   writeAccount,
 } from "./account.ts";
 import type { AccountView } from "../shared/account_line.ts";
-import {
-  appAnswered,
-  appCall,
-  appLeaving,
-  appPeers,
-  appPlayer,
-  appPresence,
-  browsers,
-  leavingReason,
-} from "./app_channel.ts";
+import { appAnswered, appCall, appPeers, appPlayer } from "./app_channel.ts";
 import { noneMatch } from "./apps.ts";
 import { noteAdmit, noteRefuse, refusalCount } from "./admissions.ts";
 import { etagOf } from "./registered.ts";
@@ -147,64 +138,47 @@ function isSpeculative(headers: Headers): boolean {
  * THE ONE LINE loomd PUTS INTO AN APP PAGE IT SERVES — and the only place loomd writes anything into an
  * app's bytes.
  *
- * WHY IT CAN EXIST AT ALL: loomd HOLDS THE BYTES and serves them (ruling 1, `registered.ts`), so the page
- * and the registration that answers it arrive in one act. The page's credential cannot come from the app's
- * server — the token belongs to a REGISTRATION, minted when that registration arrived — so it is spliced in
- * here, from the registration that is answering this very request.
+ * WHY IT CAN EXIST AT ALL: loomd HOLDS THE BYTES and serves them (ruling 1, `registered.ts`), so the page and
+ * the registration that answers it arrive in one act. Nothing has to be present in the app's own HTML for
+ * this to work — which is what makes it a CONTRACT rather than a favour: an app written before this existed
+ * is served a page that still gets the two things below.
  *
  * WHAT IT IS NOT: a template, and not a rewrite. The app's own file is untouched (the manifest still holds
  * exactly the bytes the app handed over) and the served copy differs from it by ONE added line, first thing
- * in the head. Nothing has to be present in the app's own HTML for this to work — which is what makes it a
- * CONTRACT rather than a favour: an app written before this existed is served a page that still tells it its
- * token.
+ * in the head.
  *
- * ONE SCRIPT, THREE JOBS, every one of them the page's side of something the app cannot reach on its own:
+ * **IT CARRIED FOUR JOBS AND IT CARRIES TWO** (card t20261024-022904-fb60). An app's page had a socket, so
+ * loomd spliced in the token that admitted it (`window.loomApp.token`), a REDIAL for it, and a DECODER for
+ * frames that crossed the relay as bytes. A page has no socket now: its data is one `fetch` to `__event`
+ * under its own address, a `fetch` needs no credential loomd mints, and nothing is ever pushed at it. The
+ * three jobs went with the socket, and what is left is the two things a page cannot do for itself — neither
+ * of them about data:
  *
- *   1. the token, as `window.loomApp.token`. The page presents it on the app socket as `?cred=` — see the
- *      two branches above the cookie guard in the request handler. A QUERY PARAMETER and not a first frame,
- *      deliberately: it mirrors `?player` exactly, so the socket is admitted or refused BEFORE the upgrade
- *      (one rule, checked in one place, constant-time), instead of upgrading every caller and then closing
- *      the ones that turn out to have no credential.
- *   2. the PANEL DISMISS, `{type:"loom/panel-dismiss"}` posted to the parent on a pointer down. The panel
- *      used to install this listener itself, through `appFrame.contentDocument`, which is only possible
- *      while the frame is SAME-ORIGIN. A message is the version that survives the app moving to its own
- *      origin, and it is BETTER in the same-origin case too: nothing in the app's document can stop it (a
- *      capture-phase listener over there answers to nobody), and nothing here can swallow the click — it
- *      only says the press happened, so the click still reaches the app.
- *   3. THE REDIAL — the app's own socket, redialled for the page whenever it drops (`redial`, below). This
- *      is the ONE part of the contract an app could not implement for itself without every app
- *      implementing it: the process half has a retry ladder (`channel.ts`, `MAX_RETRIES`) and the page
- *      half had none, so a dropped socket was the human's problem — "the channel closed. Reload when loom
- *      is back." — in EVERY app at once. loomd already writes into every app page here, so the fix for all
- *      of them is here, and no app's own `app.js` changes for it.
- *   4. THE FRAMES, AS TEXT — through the relay this page is a document at the EDGE's origin and its socket
- *      is admitted by the edge, which forwards the BYTES loomd sent: the wire carries payload bytes and
- *      never a string (`relay/protocol.ts`), so `ev.data` arrives as an ArrayBuffer (or a Blob) and every
- *      page in the library — all of them do `JSON.parse(ev.data)` — throws `SyntaxError` in its own
- *      `onmessage` and draws nothing. Measured 2026-10-22 (card t20261022-040459-37bd): the task board
- *      showed 1 child in `#list` through the relay and 5 on the machine's own origin, same run. On
- *      loomd's own origin the frame is ALREADY text (this is the same code path, a different transport),
- *      so the decode is here, in one line written into every app page, and neither branch may touch the
- *      other: a text frame is passed through untouched, and a binary one is decoded once (`frames`,
- *      below). `binaryType` is set so the bytes are readable synchronously — a Blob cannot be decoded in
- *      the same turn, and an app that asked for one anyway still gets text (its bytes are read async).
+ *   1. THE PANEL DISMISS. A pointer down in this document never reaches the panel's window (a different
+ *      document), so the panel is TOLD. Nothing is prevented, stopped or swallowed — the click still
+ *      reaches the app, which is the whole reason this is a message and not `pointer-events: none` on the
+ *      frame. Posted to ANY origin on purpose: the panel validates the source window and the origin on
+ *      receipt, and a published app cannot know its embedder's origin in advance. A constant travels,
+ *      nothing else.
+ *   2. THE CHANGE. An app is FETCH-FIRST, so there is nothing to push down: what the app's server sends
+ *      arrives on the PANEL's session socket, and the panel posts ONE message into this page —
+ *      `{type:"loom/app-changed"}`, no data, no id, no app name, because the frame knows what it is
+ *      showing. It becomes a DOCUMENT EVENT here, so an app listens with
+ *      `document.addEventListener("loom/app-changed", reRead)` and nothing else. Validated on both halves
+ *      (the parent window, and this page's own origin), because any window can post to a page.
  *
- * NO TOKEN IS EVER IN A URL THE HUMAN SEES: this is in the page's memory and on the socket loomd's own
- * route answers. It is not in the registration response either, so an agent cannot read the page's
- * credential — the page is the only participant that needs it.
+ * AND THE FRAME DECODER IS SAID HERE RATHER THAN LEFT AS A GAP: it existed because every page did
+ * `JSON.parse(ev.data)` and through the relay the wire carries bytes (`relay/protocol.ts`), which was
+ * measured on 2026-10-22 (card t20261022-040459-37bd — the board's `#list` holding 1 child through the relay
+ * against 5 on loomd's own origin). A page receives no frame at all now, so there is no type to correct.
  */
-export function appPageSnippet(token: string): string {
+export function appPageSnippet(): string {
   return [
     '<script data-loom="page-contract">',
     "/* loomd splices this line into every app page IT SERVES (loomd/routes.ts, appPageSnippet). It is the",
-    "   page's whole half of the app contract, and the app's own files need nothing for it:",
-    "",
-    "     window.loomApp.token   the PAGE TOKEN. Derive the socket from location.protocol + location.host",
-    "                           (never location.origin) and present this:  ... + '?cred=' + token",
-    "                           A page served from another origin has no loomd cookie to present, and",
-    "                           this token is what admits its socket. It dies with the registration.",
-    "",
-    "   and the rest of it is done FOR the page, because it is the same in every app:",
+    "   page's whole half of the app contract, and the app's own files need nothing for it. TWO things,",
+    "   and neither is about data — a page's DATA is one `fetch` to `__event` under its own address",
+    "   (card t20261024-022904-fb60), and a fetch needs nothing spliced in:",
     "",
     "     a pointer down in this document never reaches the panel's window (a different document), so the",
     "     panel is TOLD. Nothing is prevented, stopped or swallowed -- the click still reaches the app,",
@@ -212,26 +186,13 @@ export function appPageSnippet(token: string): string {
     "     ANY origin on purpose: the panel validates the source window and the origin on receipt, and a",
     "     published app cannot know its embedder's origin in advance. A constant travels, nothing else.",
     "",
-    "     the APP SOCKET is redialled whenever it drops: a ladder of six dials over about a minute, then",
-    "     -- and only then -- the page's own close handler runs, which is where 'reload when loom is back'",
-    "     is said. Coming back to the tab, or the network coming back, dials at once with a fresh ladder.",
-    "     Nothing an app has to do or know.",
-    "",
-    "     THE PAGE SAYS WHEN SOMETHING CHANGED. An app is FETCH-FIRST (card t20261024-022904-fb60): its",
-    "     data is one `fetch` to `__event` under its own address, so there is no socket of its own to push",
-    "     anything down. What the app's server sends arrives on the panel's session socket, and the panel",
-    "     posts ONE message into this page: `{type:'loom/app-changed'}`. It carries no data, no id and no app",
-    "     name -- the frame knows what it is showing -- and it is turned into a DOCUMENT EVENT here, so an app",
-    "     listens with `document.addEventListener('loom/app-changed', reRead)` and nothing else. Validated on",
-    "     both halves (the parent window, and this page's own origin), because any window can post to a page.",
-    "",
-    "     every frame from this page's socket is handed to the app as TEXT, whatever the transport",
-    "     carried. Through the RELAY the wire carries bytes and nothing else (`relay/protocol.ts`) and the",
-    "     frame is decoded here, before the app's own handler sees it; on the machine's own origin loomd",
-    "     speaks TEXT already and nothing is decoded twice. Every page in the library does",
-    "     `JSON.parse(ev.data)`, and none of them changes for this. */",
+    "     THE PAGE SAYS WHEN SOMETHING CHANGED. An app's server sends on the panel's session socket, and the",
+    "     panel posts ONE message into this page: `{type:'loom/app-changed'}`. It carries no data, no id and",
+    "     no app name -- the frame knows what it is showing -- and it is turned into a DOCUMENT EVENT here,",
+    "     so an app listens with `document.addEventListener('loom/app-changed', reRead)` and nothing else.",
+    "     Validated on both halves (the parent window, and this page's own origin), because any window can",
+    "     post to a page. A push is a RE-READ: the page asks its own app again, and draws the answer. */",
     "(function () {",
-    "  window.loomApp = { token: " + JSON.stringify(token) + " };",
     "  addEventListener('pointerdown', function () {",
     "    if (parent !== window) parent.postMessage({ type: 'loom/panel-dismiss' }, '*');",
     "  }, true);",
@@ -241,318 +202,10 @@ export function appPageSnippet(token: string): string {
     "    if (!d || d.type !== 'loom/app-changed') return;",
     "    document.dispatchEvent(new Event('loom/app-changed'));",
     "  });",
-    frames(),
-    redial(),
     "})();",
     "</script>",
   ].join("\n");
 }
-
-/**
- * JOB 4: THE FRAME, AS TEXT — the same frame loomd sent, whatever the transport did to it.
- *
- * THE TWO TRANSPORTS, and they disagree about nothing but their type. On the machine's own origin
- * (`/a/<session>/app/<name>/`) the page's socket IS loomd's socket, loomd writes text, and `ev.data` is
- * already a string. Through the relay the page is a document at the EDGE's origin, its socket is admitted
- * and terminated by the edge, and what crosses the wire to the machine is BYTES — `relay/protocol.ts` says
- * a frame is a header and a payload of bytes, and "the payload is never a string". So the browser hands
- * the page an ArrayBuffer (or a Blob, with the default `binaryType`), and every page in this library does
- * `JSON.parse(ev.data)`. That was the measured fault: `SyntaxError` inside `onMessage` through the relay,
- * the board's `#list` holding 1 child against 5 on the machine's own origin, in the same run.
- *
- * WHY THE DECODE IS HERE AND NOT IN AN APP: there are several apps (`task-board`, `file-viewer`, the
- * library's two examples, anything published before today), the rule is identical in all of them, and an
- * app that was already published cannot be changed at all. This is the one place loomd writes into every
- * app page it serves, which is what makes one edit all of them. A page served on loomd's own origin gets
- * this too, and for it the function below is the IDENTITY: a string is passed through as the SAME event
- * object, so the machine's path is not "also works" but untouched — no re-decode, no copy.
- *
- * WHAT IS DECODED, and why `binaryType` is set first: `JSON.parse` needs a string in THIS turn, and only
- * an ArrayBuffer can be read synchronously — a Blob needs a promise and would hand the app its frame after
- * its own handler returned. So `redial` sets `binaryType = 'arraybuffer'` on every socket it wires. An app
- * that asks for `blob` anyway is not lied to (the setting is passed through and reads back as it asked):
- * its bytes are read with `Blob.text()` and delivered in arrival order, which for a text channel is the
- * only order there is. Anything that is neither a string, bytes, nor a Blob is handed over as it arrived —
- * this decides the TYPE of a frame, not what a page may receive.
- */
-function frames(): string {
-  return [
-    "  // ---- job 4: the frame as text, whichever transport carried it ----------------------------",
-    "  var UTF8 = new TextDecoder();",
-    "",
-    "  // A string comes back AS ITSELF, and that identity is the machine's own origin: the page was handed",
-    "  // text already, so nothing is decoded twice and the event it gets is the one the browser made.",
-    "  function asText(data) {",
-    "    if (typeof data === 'string') return data;",
-    "    if (data instanceof ArrayBuffer) return UTF8.decode(new Uint8Array(data));",
-    "    if (ArrayBuffer.isView && ArrayBuffer.isView(data)) return UTF8.decode(data);",
-    "    return null;",
-    "  }",
-    "",
-    "  // THE EVENT THE APP SEES, built with the frame as text. Everything else about it is the browser's:",
-    "  // `type` is what a handler switches on, and `target` is the socket it came from.",
-    "  function asMessage(ev, text) {",
-    "    var m = { type: 'message', data: text, target: ev.target };",
-    "    try { m.origin = ev.origin; m.lastEventId = ev.lastEventId; m.ports = ev.ports; } catch (e) {}",
-    "    return m;",
-    "  }",
-  ].join("\n");
-}
-
-/**
- * JOB 3, AND WHY IT IS HERE AND NOT IN AN APP. The page half of the app channel had no retry of its own:
- * a dropped socket stayed dropped until a HUMAN reloaded the tab, so every app said "the channel closed.
- * Reload when loom is back." over a channel that was often one dial away from being back. (Xiaohu,
- * 2026-10-10: seen often on a phone, and "switching to another app and back" made it disappear — because
- * that reloads the frame, and a reload dials once.)
- *
- * WHY THE DOCUMENT AND NOT EACH APP'S `app.js`: the policy is the same in every app, and an app that was
- * written — or PUBLISHED — before this existed has to get it too. This is the one place loomd writes into
- * every app page it serves, which is what makes one edit all of them; the app's own contract is narrowed
- * rather than widened (its `close` now means the host has STOPPED, instead of "a socket once died").
- *
- * THE POLICY, and every number in it has a reason:
- *
- *   A LADDER, BOUNDED, 1s/2s/4s/8s/15s/15s — six dials, about a minute. A page MAY retry where a PROCESS
- *   may not (`channel.ts`, MAX_RETRIES, is bounded because "a process reconnecting to a loomd that is
- *   gone is precisely the thing that outlives interest in the app") — a page cannot outlive anything: it
- *   dies with its tab, and it is the human's own window on a channel they are looking at.
- *   AND THEN IT GIVES UP: the app's `onclose` is handed the close it has been holding, which is where
- *   those words belong — said after the page really has stopped trying, and not before. A drop that
- *   recovers is never announced at all, which is the half of the bug a retry alone would leave behind.
- *   NOT WHILE THE TAB IS HIDDEN. A background page gets no dial: iOS suspends it mid-dial anyway, and an
- *   attempt a second in a tab nobody is looking at is work with no reader. The drop is remembered and the
- *   redial happens the moment the person is back — which is exactly the case that reached a phone.
- *   A HUMAN OR A NETWORK RETURNING DIALS AT ONCE, with a fresh ladder: `visibilitychange` (coming back
- *   to the tab) and `online` (the network returning). Those are new reasons to try, not a continuation of
- *   the old one, which is why the ladder starts over — and it is the same event that made "switch away
- *   and back" work by accident, now without the reload.
- *   ONLY THE APP CHANNEL IS TOUCHED: a socket that is not this page's own channel (`/ws?` and `cred=`
- *   in its URL) is handed straight back to the real WebSocket. An app is free to open whatever else it
- *   wants.
- *
- * WHAT THE APP IS TOLD, and this is the whole of the new contract: `open` means the channel is LIVE,
- * every time it is said — the first dial and every redial — so an app re-sends its `ready` there and
- * clears whatever it said when it was told the channel was gone (the file viewer already un-greys there).
- * `close` means THE HOST HAS STOPPED TRYING, and an app that greyed itself and said "reload" is telling
- * the truth. A close the APP asked for (`socket.close()`) is never ours to retry and is passed through.
- *
- * THE UN-GREYING IS THE HOST'S, because the verdict was: `dead` on the body is the class every page in
- * this library greys itself with when it is told the channel is gone (all four pages use it, and each
- * page's own CSS dims it), so the process that DECIDED the page was dead is the one that clears it when a
- * dial succeeds after it had given up. An app that never used the class is unaffected.
- *
- * THE WRAPPING ITSELF: the app keeps the object it was given, and every property it can see is answered
- * from the socket that is open NOW — so `ws.send()` after a redial sends on the new socket, `onopen`
- * fires again on it, and `addEventListener` listeners are re-attached to each new one. `instanceof
- * WebSocket` still holds, and the four static readyState constants are still there.
- */
-function redial(): string {
-  return [
-    "  // ---- job 3: the app socket, redialled for the page -------------------------------------------",
-    "  var Native = window.WebSocket;",
-    "  var LADDER = [1000, 2000, 4000, 8000, 15000, 15000];",
-    "  var tries = 0;",
-    "  var timer = 0;",
-    "  var told = false;",
-    "  var last = null;",
-    "  var sockets = [];",
-    "",
-    "  function isChannel(url) {",
-    "    try { url = String(url); } catch (e) { return false; }",
-    "    return url.indexOf('/ws?') >= 0 && url.indexOf('cred=') >= 0;",
-    "  }",
-    "",
-    "  function wakeAll() {",
-    "    for (var i = 0; i < sockets.length; i++) sockets[i].wake();",
-    "  }",
-    "  function live(url) {",
-    "    for (var i = 0; i < sockets.length; i++) {",
-    "      if (sockets[i].url === url && sockets[i].up()) return true;",
-    "    }",
-    "    return false;",
-    "  }",
-    "  document.addEventListener('visibilitychange', function () {",
-    "    if (!document.hidden) wakeAll();",
-    "  });",
-    "  addEventListener('online', wakeAll);",
-    "",
-    "  function Watched(url, protocols) {",
-    "    var cur = null;",
-    "    var closing = false;",
-    "    var handlers = Object.create(null);",
-    "    var listeners = [];",
-    "    var wraps = [];",
-    "    var props = {};",
-    "    var self = new Proxy(Object.create(Native.prototype), {",
-    "      get: function (t, k) {",
-    "        if (k === 'send') return function (d) { return cur.send(d); };",
-    "        if (k === 'close') return function (c, r) {",
-    "          closing = true;",
-    "          return cur.close(c, r);",
-    "        };",
-    "        if (k === 'addEventListener') return function (type, fn, opts) {",
-    "          listeners.push([type, fn, opts]);",
-    "          attach(type, fn, opts);",
-    "        };",
-    "        if (k === 'removeEventListener') return function (type, fn, opts) {",
-    "          for (var i = 0; i < listeners.length; i++) {",
-    "            if (listeners[i][0] === type && listeners[i][1] === fn) listeners.splice(i--, 1);",
-    "          }",
-    "          detach(type, fn, opts);",
-    "        };",
-    "        if (k in handlers) return handlers[k];",
-    "        var v = cur[k];",
-    "        return typeof v === 'function' ? v.bind(cur) : v;",
-    "      },",
-    "      set: function (t, k, v) {",
-    "        if (k === 'onopen' || k === 'onmessage' || k === 'onclose' || k === 'onerror') {",
-    "          handlers[k] = v;",
-    "        } else {",
-    "          props[k] = v;",
-    "          cur[k] = v;",
-    "        }",
-    "        return true;",
-    "      },",
-    "    });",
-    "",
-    "    function fire(name, ev) {",
-    "      var fn = handlers[name];",
-    "      if (typeof fn === 'function') fn.call(self, ev);",
-    "    }",
-    "",
-    "    // THE FRAME, AS TEXT, for both halves of the WebSocket surface an app may use: `onmessage` and",
-    "    // `addEventListener('message')` are different doors into the same socket, and a page that took the",
-    "    // second would otherwise see raw bytes while the first saw text.",
-    "    function deliver(fn, ev) {",
-    "      var data = ev ? ev.data : null;",
-    "      // NO FRAME AND TEXT ARE THE SAME ANSWER: the event goes over as the browser made it. That second",
-    "      // case is loomd's own origin, where the frame was never binary and must not be touched.",
-    "      if (data === null || data === undefined || typeof data === 'string') return fn.call(self, ev);",
-    "      var text = asText(data);",
-    "      if (text !== null) return fn.call(self, asMessage(ev, text));",
-    "      // A BLOB is what `binaryType = 'blob'` buys, and only an app that asked for it gets here. Its",
-    "      // bytes are read asynchronously, so that frame arrives a turn later than the others — in",
-    "      // arrival order, which is the whole order a text channel has.",
-    "      if (typeof data.text === 'function') {",
-    "        ev.data.text().then(function (t) { fn.call(self, { type: 'message', data: t, target: self }); });",
-    "        return;",
-    "      }",
-    "      // ANYTHING ELSE IS NOT A FRAME THIS KNOWS, and it is handed over as it arrived rather than eaten.",
-    "      fn.call(self, ev);",
-    "    }",
-    "",
-    "    function onMessage(m) { fire('onmessage', m); }",
-    "",
-    "    // The wrapper is what is attached for a message listener, so removal has to find it again by the",
-    "    // pair it was added with: an app removing its own listener must not leave a wrapper behind.",
-    "    function wrapOf(fn) {",
-    "      for (var i = wraps.length - 1; i >= 0; i--) if (wraps[i][0] === fn) return wraps[i][1];",
-    "      return fn;",
-    "    }",
-    "    function attach(type, fn, opts) {",
-    "      if (type !== 'message') return cur.addEventListener(type, fn, opts);",
-    "      var wrap = function (ev) { deliver(fn, ev); };",
-    "      wraps.push([fn, wrap]);",
-    "      cur.addEventListener(type, wrap, opts);",
-    "    }",
-    "    function detach(type, fn, opts) {",
-    "      var wrap = type === 'message' ? wrapOf(fn) : fn;",
-    "      for (var i = wraps.length - 1; i >= 0; i--) if (wraps[i][0] === fn) wraps.splice(i, 1);",
-    "      cur.removeEventListener(type, wrap, opts);",
-    "    }",
-    "",
-    "    function wire() {",
-    "      // BYTES ARE ONLY SYNC-READABLE AS AN ARRAYBUFFER: through the relay this socket delivers the",
-    "      // frame as binary, and `JSON.parse` needs a string in this turn. On loomd's own origin the",
-    "      // frame is text, `binaryType` is never consulted, and nothing below decodes anything. An app",
-    "      // that sets `binaryType` itself is applied here, after this line, and is not overruled.",
-    "      cur.binaryType = 'arraybuffer';",
-    "      wraps = [];",
-    "      for (var k in props) cur[k] = props[k];",
-    "      for (var i = 0; i < listeners.length; i++) {",
-    "        attach(listeners[i][0], listeners[i][1], listeners[i][2]);",
-    "      }",
-    "      cur.onmessage = function (ev) { deliver(onMessage, ev); };",
-    "      // A FAILED DIAL IS OURS: the browser fires error and then close, and the app hears neither until",
-    "      // this has run out of dials.",
-    "      cur.onerror = function () {};",
-    "      cur.onopen = function (ev) {",
-    "        var back = told;",
-    "        told = false;",
-    "        tries = 0;",
-    "        if (back && document.body) document.body.classList.remove('dead');",
-    "        fire('onopen', ev);",
-    "      };",
-    "      cur.onclose = function (ev) {",
-    "        if (closing) {",
-    "          closing = false;",
-    "          return fire('onclose', ev);",
-    "        }",
-    "        dropped(ev);",
-    "      };",
-    "    }",
-    "",
-    "    function dial() {",
-    "      if (document.hidden) return;",
-    "      clearTimeout(timer);",
-    "      timer = 0;",
-    "      try {",
-    "        cur = new Native(url, protocols);",
-    "      } catch (e) {",
-    "        return dropped();",
-    "      }",
-    "      wire();",
-    "    }",
-    "",
-    "    function dropped(ev) {",
-    "      if (ev) last = ev;",
-    "      if (document.hidden) return;",
-    "      if (tries < LADDER.length) {",
-    "        timer = setTimeout(dial, LADDER[tries]);",
-    "        tries++;",
-    "        return;",
-    "      }",
-    "      giveUp();",
-    "    }",
-    "",
-    "    function giveUp() {",
-    "      if (told) return;",
-    "      told = true;",
-    "      fire('onclose', last);",
-    "    }",
-    "",
-    "    function up() {",
-    "      return !!cur && cur.readyState <= Native.OPEN;",
-    "    }",
-    "",
-    "    function wake() {",
-    "      tries = 0;",
-    "      // ONE SOCKET TO THIS CHANNEL AT A TIME: an app that redials on its own (the file viewer's ladder",
-    "      // is older than this one and it still runs) must not be joined by a second socket here, or every",
-    "      // frame would arrive twice and two sockets would look like two browsers to the app's server.",
-    "      if (up() || live(url)) return;",
-    "      dial();",
-    "    }",
-    "",
-    "    cur = new Native(url, protocols);",
-    "    wire();",
-    "    sockets.push({ url: url, wake: wake, up: up });",
-    "    return self;",
-    "  }",
-    "",
-    "  function LoomWebSocket(url, protocols) {",
-    "    return isChannel(url) ? Watched(url, protocols) : new Native(url, protocols);",
-    "  }",
-    "  LoomWebSocket.prototype = Native.prototype;",
-    "  LoomWebSocket.CONNECTING = Native.CONNECTING;",
-    "  LoomWebSocket.OPEN = Native.OPEN;",
-    "  LoomWebSocket.CLOSING = Native.CLOSING;",
-    "  LoomWebSocket.CLOSED = Native.CLOSED;",
-    "  window.WebSocket = LoomWebSocket;",
-  ].join("\n");
-}
-
 /**
  * Where that line goes: immediately after the `<head ...>` open tag, so it is in the document BEFORE any
  * of the app's own scripts can run, and so a page that measures its own tooling (`document.head`) still
@@ -573,10 +226,10 @@ function headOfPage(html: string): number {
 }
 
 /** The served copy of a page file: the app's bytes with loomd's one line in them, and nothing else. */
-function appPageBytes(html: Uint8Array, token: string): Uint8Array {
+function appPageBytes(html: Uint8Array): Uint8Array {
   const text = new TextDecoder().decode(html);
   const at = headOfPage(text);
-  return new TextEncoder().encode(text.slice(0, at) + appPageSnippet(token) + text.slice(at));
+  return new TextEncoder().encode(text.slice(0, at) + appPageSnippet() + text.slice(at));
 }
 
 /**
@@ -1047,9 +700,12 @@ export function serveRegistry(
    * (`web.ts`), a page a human has open outlives this deploy, and a field that vanishes is a strip that
    * renders nothing. It is the one word that says where these bytes came from.
    *
-   * `player` and `viewers` come from the LIVE channel sets (`app_channel.ts` `appPresence`) and not from the
-   * registration, which is why this projection can move with no registration moving at all: somebody opened
-   * or closed a window on an app.
+   * `player` comes from the LIVE peer set (`app_channel.ts` `appPlayer`) and not from the registration, which
+   * is why this projection can move with no registration moving at all: the app's own server connected, or
+   * went away. **`viewers` IS GONE** (card t20261024-022904-fb60): a page is a request that arrives and is
+   * answered, so no count of them exists anywhere, and a number that can only ever be 0 is a fact a reader
+   * would have to learn to distrust. What read it — the strip's tooltip, which stopped drawing it on
+   * 2026-10-20 — reads `player` alone.
    */
   const appEntries = (id: string): Record<string, unknown>[] =>
     registry.registered.list(id).map((r) => ({
@@ -1067,7 +723,7 @@ export function serveRegistry(
       // this one going UP while it was watching (`web.ts`, `drawTabs`), never on its value.
       reveal: r.reveal,
       registered: true,
-      ...appPresence(`${id}/${r.id}`),
+      player: appPlayer(`${id}/${r.id}`) !== null,
       // NOT SORTED: list() is registration order, which is the strip's order (registered.ts).
     }));
 
@@ -1425,151 +1081,77 @@ export function serveRegistry(
   const APP_CALL_PATH = "__event";
 
   /**
-   * The socket for one app. Model-authored `app.js` opens it; the CHANNEL SERVER the owning agent mounts
-   * opens another with `?player`. loomd RELAYS between them and knows no app's rules.
+   * ONE APP'S OWN SOCKET — the app's SERVER, and the only participant that can answer a page.
    *
-   * **It refereed one app until 2026-09-22, and that is why this comment says so out loud.** A board lived
-   * in `loomd/game.ts`: a `move` frame was applied, persisted to `state.json` and broadcast by this
-   * process. One app's rules in the daemon meant every other app was a second-class citizen — `move` was a
-   * reserved event name for all of them — and the rules could not be read, tested or copied by the agent
-   * that owned the app. The board now lives where every other app's rules live, as a library example
-   * (`loom/library/building-a-loom-app/example-ttt/`), and what is left here is what is GENERIC: the files,
-   * the tab strip, the player credential, and this relay.
+   * **THERE USED TO BE TWO KINDS OF SOCKET HERE AND THERE IS ONE** (card t20261024-022904-fb60). A
+   * model-authored `app.js` opened `/ws?cred=<the page's token>` and loomd relayed between the two; an app is
+   * FETCH-FIRST now, so a page's questions arrive as `POST __event` (the route below), and this file never
+   * sees a page. What is left on this socket is the PLAYER: the channel server the owning agent mounts
+   * (`app_mcp.ts`), holding `?player=<the credential registration handed back>`.
    *
-   * ONE USER, ONE BROWSER: every socket on an app is broadcast to, which is right for one person with a
-   * second tab open and does not claim to serve two players sharing a URL.
+   * AND THE PRESENCE CASCADE WENT WITH THE BROWSER SOCKETS. `browsers` existed to tell "the last page left"
+   * from "the player dropped": loomd closed the player cleanly when the last browser went, and the app read
+   * that close as "nobody is looking" (`channel.ts` set `watching` false and dialled straight back in). A
+   * page is a request that arrives and is answered now, so there is no last one to notice and NOTHING IN
+   * LOOMD'S BOOKKEEPING IS A BROWSER. What that costs is said where it lands: `viewers` is gone from the tab
+   * projection, `watching()` no longer goes back to false, and no log line reports a departure. What it buys
+   * is the thing the design exists for — an app's DATA and its BYTES take one carriage.
+   *
+   * It refereed one app until 2026-09-22, and the rule that came out of that still holds: no event name is
+   * reserved, no rule lives here, and loomd reads no field of a frame but `reply`.
    */
-  function appSocket(
-    req: Request,
-    id: string,
-    name: string,
-    via: "player-token" | "page-token",
-  ): Response {
+  function appSocket(req: Request, id: string, name: string): Response {
     if (!hasSession(id)) return new Response(`no such session: ${id}`, { status: 404 });
     // Keyed by SESSION and name: two directories may each hold an app called `chess`, and one peer set for
-    // both would relay one person's frames into the other's page.
+    // both would relay one person's frames into the other's app.
     const key = `${id}/${name}`;
     const { socket, response } = Deno.upgradeWebSocket(req);
-    // **THE UPGRADE IS THE ADMISSION, SO IT IS RECORDED HERE** - this is the one place an APP socket is
-    // actually created, which is what makes `which admission let it in` answerable from the server's side
+    // **THE UPGRADE IS THE ADMISSION, SO IT IS RECORDED HERE** — this is the one place an APP socket is
+    // actually created, which is what makes "which admission let it in" answerable from the server's side
     // alone: no entry, no socket. The credential was compared by the caller; what this adds is the FACT of
-    // the upgrade, with the door it came through (`via`), the app it speaks for, and the kind of credential
-    // it presented. A session that no longer exists answers 404 above and never reaches this line, so
-    // nothing here can describe an admission that did not happen.
+    // the upgrade, with the door it came through and the app it speaks for. A session that no longer exists
+    // answers 404 above and never reaches this line.
     noteAdmit({
-      admission: via,
+      admission: "player-token",
       path: new URL(req.url).pathname,
       app: name,
-      given: via === "player-token" ? "player" : "cred",
+      given: "player",
       why: "match",
     });
     const peers = appPeers.get(key) ?? new Set<WebSocket>();
     appPeers.set(key, peers);
     socket.onopen = () => {
       peers.add(socket);
-      // `?player` marks the agent's channel, so "the last viewer left" can mean BROWSERS. Default is
-      // browser: a page cannot be expected to announce itself, and getting this backwards would keep
-      // every app alive forever rather than ending one early.
-      //
-      // PRESENCE of the marker is what classifies the socket; its VALUE was verified before the upgrade,
-      // by the branch above the auth guard. So this line cannot let an unauthenticated socket in: a
-      // `?player` that did not match the registration's credential never reached `Deno.upgradeWebSocket` —
-      // and neither did a browser whose `?cred` was wrong or absent, so a `?cred` socket is a browser
-      // here too and the two never blur into each other.
-      if (!new URL(req.url).searchParams.has("player")) browsers.add(socket);
       // NOTHING IS SENT ON OPEN, because this process holds no app state to send. It greeted every socket
-      // with a board until the referee moved out; a page now announces itself with its own event (`hello`
-      // in both shipped examples) and the app's own rules answer it in about a millisecond. A daemon that
-      // volunteered a frame here would be inventing state for an app it knows nothing about.
+      // with a board until the referee moved out, and a channel announces itself with its own first frame
+      // now — which the app's own rules answer in about a millisecond.
     };
     socket.onclose = () => {
       peers.delete(socket);
-      // THE LAST VIEWER LEFT, so nobody is looking at this app any more. Closing the remaining sockets is
-      // how the owning app learns, and a clean 1000 is the whole of that signal: the channel redials
-      // straight back in, so the human who comes back finds the app they left. NOTHING ELSE TRAVELS WITH
-      // IT — no notification to the agent (no shipped app ever asked for one) and no CALL into the app:
-      // there is no callback here, because a page's state gates nothing (`channel.ts`, `ChannelInit`).
-      // loomd cannot kill an agent and should not; the only honest signal it has is the channel ending,
-      // with whatever the panel said about why.
-      //
-      // "Last" means no BROWSER is left. The player's own channel does not count, or two participants
-      // would keep each other alive forever.
-      if (![...peers].some((p) => p.readyState === WebSocket.OPEN && browsers.has(p))) {
-        // WITH A REASON, IF THE PANEL LEFT ONE. The close code says "cleanly"; the reason is the only place
-        // a CAUSE can travel, and the app can then say something true about the departure instead of
-        // guessing. `leavingReason` falls back to what loomd observed.
-        const why = leavingReason(key);
-        for (const p of peers) {
-          if (p.readyState === WebSocket.OPEN) p.close(1000, why);
-        }
-        peers.clear();
-      }
+      // NOTHING IS TOLD AND NOTHING IS CLOSED. The channel dials straight back in (`channel.ts`), which is
+      // what makes a restart of loomd or of the app invisible to a person; a page is not this socket's
+      // business, and no count of them is kept anywhere.
     };
     socket.onmessage = (ev) => {
-      let msg: { event?: string };
+      let asked: Record<string, unknown> | null = null;
       try {
-        msg = JSON.parse(String(ev.data));
+        const parsed = JSON.parse(String(ev.data));
+        asked = typeof parsed === "object" && parsed !== null ? parsed : null;
       } catch {
-        socket.send(JSON.stringify({ action: "reject", reason: "not JSON" }));
-        return;
+        // NOT JSON IS NOT AN ANSWER: there is nobody to refuse it to, and inventing one here would be loomd
+        // speaking an app's vocabulary.
+        asked = null;
       }
-      // **loomd is the POSTMAN, and since the referee moved out it is nothing else.** An app's event names
-      // and its answers are known to one thing only: the channel server the owning agent mounted as
-      // `?player` (`loom/library/building-a-loom-app/app_mcp.ts`). So the relay is symmetric and this
-      // process reads no field but `event`, and that only to name it in a refusal:
-      //
-      //     from the PLAYER  -> every browser, verbatim: this is `tools.<app>.send(...)` arriving
-      //     from a BROWSER   -> the player, verbatim: only the app's own rules can answer an app's event
-      //
-      // Measured before any of this relayed (`tests/app_e2e_test.ts`, the whole reason that file is end to
-      // end): the page sent `{event:"hello"}` and got `{action:"reject", reason:"unknown event hello"}`
-      // back, and a `send` from the agent was rejected to the agent. Both halves were shipped and tested,
-      // and neither could reach the other through here.
-      //
-      // NO EVENT NAME IS RESERVED ANY MORE. `move` used to be the referee's and never reached the player,
-      // which made one app's vocabulary a restriction on every app's; a board is now an ordinary app whose
-      // rules live beside its page (`example-ttt/rules.ts`).
-      const fromBrowser = browsers.has(socket);
-      const audience = [...peers].filter((p) =>
-        p !== socket && p.readyState === WebSocket.OPEN && browsers.has(p) !== fromBrowser
-      );
-      if (audience.length === 0 && fromBrowser) {
-        // No player, so there is nobody who could EVER answer this: the page is told at once rather than
-        // left waiting on a channel that is not there. A player with no browsers is the other way round —
-        // nothing to deliver and nobody to tell, so it is dropped in silence.
-        socket.send(JSON.stringify({
-          action: "reject",
-          reason: `no player is connected to app "${name}"`,
-          event: msg.event ?? null,
-        }));
-        return;
+      // **A FRAME FROM THE APP IS AN ANSWER OR IT IS A PUSH.** AN ANSWER carries a `reply` this process
+      // minted for a POST that is waiting (`app_channel.ts` `appCall`): it goes to that request and to
+      // nothing else, because the page that asked is the only page entitled to it. A PUSH is
+      // `tools.<app>.send(...)` or a rule asking the agent — nothing is waiting, and what a page gets
+      // instead is ONE WORD, "this app changed", which is what makes it read again (`CLIENT_EVENT_APP`).
+      if (asked !== null && appAnswered(key, asked)) return;
+      for (const [sock, on] of sockets) {
+        if (on !== id || sock.readyState !== WebSocket.OPEN) continue;
+        sock.send(JSON.stringify({ event: CLIENT_EVENT_APP, app: name }));
       }
-      const frame = String(ev.data);
-      // **A FRAME FROM THE APP IS AN ANSWER OR IT IS A PUSH, and which one decides where it goes.**
-      //
-      // AN ANSWER has a `reply` this process minted for a POST that is waiting (`app_channel.ts` `appCall`):
-      // it is delivered to that request and to nothing else, because the page that asked is the only page
-      // entitled to it. `appAnswered` is the whole test, and it is the only place a `reply` is stripped.
-      //
-      // A PUSH is `tools.<app>.send(...)` or a rule asking the agent: nothing is waiting, and an app is
-      // fetch-first, so there is no page socket to hand it to. What the page gets instead is ONE WORD —
-      // "this app changed" — and the frame re-reads (`CLIENT_EVENT_APP`). The relay to browser sockets stays
-      // for anything that still opens one; both halves can be true at once and neither breaks the other.
-      if (!fromBrowser) {
-        let asked: Record<string, unknown> | null = null;
-        try {
-          const parsed = JSON.parse(frame);
-          asked = typeof parsed === "object" && parsed !== null ? parsed : null;
-        } catch {
-          asked = null;
-        }
-        if (asked !== null && appAnswered(`${id}/${name}`, asked)) return;
-        for (const [sock, on] of sockets) {
-          if (on !== id || sock.readyState !== WebSocket.OPEN) continue;
-          sock.send(JSON.stringify({ event: CLIENT_EVENT_APP, app: name }));
-        }
-      }
-      for (const p of audience) p.send(frame);
     };
     return response;
   }
@@ -1861,7 +1443,7 @@ export function serveRegistry(
       // checked `.player` in the app directory when none matched, until the scan went on 2026-09-24: a
       // directory with a `.player` in it could then speak for the channel of an app it has no process
       // behind, which is the second answer to "what app is this" that deletion removes.
-      const how = registry.registered.verdict("player", sessionId, name, given);
+      const how = registry.registered.verdict(sessionId, name, given);
       if (how !== "match") {
         // RECORDED BEFORE THE ANSWER, and the order is the point: a test reads the tally AFTER the client
         // has settled, and an entry written after `return` would never be written at all.
@@ -1876,54 +1458,16 @@ export function serveRegistry(
       }
       // ACCEPTED IS RECORDED TOO, one line later, in `appSocket`, where the upgrade actually happens -
       // `samePlayer` still answers the same question as a boolean for the callers that only want one.
-      return appSocket(req, sessionId, name, "player-token");
+      return appSocket(req, sessionId, name);
     }
 
-    // **AND THE PAGE'S OWN TOKEN, for the browser at the other end of the same socket** — the third
-    // credential on this route, and the one that makes a published app possible.
-    //
-    // A browser socket used to have no credential of its own: the cookie guard BELOW admitted it, which
-    // works only while the page is SAME-ORIGIN (a page sits behind that guard to be loaded at all, so it
-    // carries loomd's cookie, and SameSite=Strict is applied to a WebSocket handshake —
-    // `tracking:loomd-checks-no-origin-or-host`). A page PUBLISHED on its own origin carries no loomd
-    // cookie at all, so the credential has to travel with the page: loomd mints one per registration
-    // (`registered.ts`, `page`) and splices it into the `index.html` it serves (`appPageSnippet`).
-    //
-    // `?cred` COMMITS you to that credential, exactly as `?player` does above and for the same reason: a
-    // wrong token that then got a second chance as a logged-in browser would make the refusal below
-    // untestable from a browser, and would mean one request carrying two auth stories. A socket carrying
-    // BOTH is the player's (the branch above runs first), so a request never mixes them either.
-    //
-    // And with NEITHER the route is SHUT, here rather than at the guard: a socket with no `?player` and no
-    // `?cred` is refused even when it carries a good session cookie, because the session cookie is not a
-    // credential for an app's channel — it is a credential for a PERSON's session, and it is exactly what
-    // stops working the day the page is served from elsewhere. Nothing is lost by refusing it: the page
-    // that opens this socket is one loomd itself served, so it has the token in hand.
-    if (appWs && url.searchParams.has("cred")) {
-      const sessionId = decodeURIComponent(appWs[1]);
-      const name = decodeURIComponent(appWs[2]);
-      const given = url.searchParams.get("cred") ?? "";
-      // ONE COMPARISON, constant-time, against the token this registration was minted with — keyed by
-      // (session, app), so another app's token is simply not this app's. Every way of failing is the same
-      // plain 401 as the player path above, for the same reason: each alternative answers a question an
-      // unauthenticated caller should not get to ask.
-      const how = registry.registered.verdict("page", sessionId, name, given);
-      if (how !== "match") {
-        // ONE COMPARISON, ONE ANSWER, AND NOW ONE RECORD: which registration it was compared against,
-        // which kind of credential was presented, and the way the comparison failed (`loomd/admissions.ts`
-        // holds the vocabulary). A token that did not match and a registration that was never looked up
-        // are different findings, and the client cannot tell them apart - every refusal is this 401.
-        noteRefuse({
-          admission: "page-token",
-          path,
-          app: name,
-          given: given ? "cred" : "none",
-          why: how,
-        });
-        return unauthorized();
-      }
-      return appSocket(req, sessionId, name, "page-token");
-    }
+    // **THE PAGE'S OWN TOKEN IS GONE, AND THIS IS WHERE THE BRANCH THAT CHECKED IT WAS** (card
+    // t20261024-022904-fb60). `?cred` was minted per registration and spliced into the `index.html` loomd
+    // serves, so a page could admit itself to its own SOCKET. A page has no socket: its data is `POST
+    // __event` under its own address, carried by the same session cookie as every other request a browser
+    // makes, and by the service worker at the edge when the app is published. loomd mints nothing for a
+    // page and splices nothing into an app's bytes for one, so a request presenting `?cred` presents
+    // nothing: it falls through to the refusal below with every other uncredentialled socket.
     if (appWs) {
       // **NO CREDENTIAL AT ALL, AND THE COOKIE IS NOT ONE.** Refused HERE, above the guard, and the tally
       // records which door that was: a handshake carrying a session cookie is refused by `no-credential`,
@@ -2369,12 +1913,12 @@ export function serveRegistry(
     // stopping that server is how one goes. NO DIRECTORY IS A TAB: one nobody is running is exactly the
     // tab that opens onto a live-looking page with nothing behind it.
     //
-    // `player` and `viewers` are both here, and NOT because a tab prints them: since 2026-10-20 the strip
-    // draws ONE dot with two states — the app's channel is up or it is not, from `player` alone — and no
-    // words at all, because "player gone" and "no player" were loom's own bookkeeping on a tab. The FACTS
-    // stay because they are load-bearing elsewhere, and they are why this is a projection of the LIVE
-    // peers: whether a player is connected decides the redial and the channel's own last-page call, and
-    // `viewers` is what tells those two apart from an app nobody has open at all.
+    // `player` is here, and NOT because a tab prints it: since 2026-10-20 the strip draws ONE dot with two
+    // states — the app's channel is up or it is not — and no words at all, because "player gone" and "no
+    // player" were loom's own bookkeeping on a tab. The FACT stays because it is load-bearing elsewhere,
+    // and it is why this is a projection of the LIVE peers: a page's POST is answered by the player socket
+    // or not at all. **`viewers` IS DELETED WITH THE BROWSER SOCKETS** (card t20261024-022904-fb60) — a
+    // page is a request, and nothing in this process counts them.
     const appsMatch = path.match(/^\/a\/([^/]+)\/apps$/);
     if (appsMatch && req.method === "GET") {
       const id = decodeURIComponent(appsMatch[1]);
@@ -2404,24 +1948,12 @@ export function serveRegistry(
       // neither of them must not be admitted by the cookie this route is behind. A `ws` path never
       // reaches this line: those branches have already answered it.
       /**
-       * THE PANEL SAYING IT IS ABOUT TO CLOSE A FRAME -- the only place a CAUSE for a departure exists.
-       *
-       * The panel awaits this before it assigns the new `src`, so the note is filed before the socket it
-       * explains can close (`appLeaving`). POST, not GET, for the reason /stop is: a prefetch must not be
-       * able to write anything, and there is nothing to read here.
-       *
-       * **THE BODY IS NOT READ.** There is one cause and loomd writes its words (`PANEL_LEFT`), so the POST
-       * is the whole of what a page can say: whatever bytes it sends are dropped unparsed rather than looked
-       * up in a table and refused when they miss. Nothing a page writes reaches a reason by any spelling,
-       * which is a stronger claim than the table ever made and costs no table.
-       *
-       * 204 rather than a body: the panel has nothing to do with the answer except carry on.
+       * **`POST /a/<id>/app/<name>/leaving` IS DELETED** (card t20261024-022904-fb60), and this is where it
+       * was. It existed for ONE cause: the panel saying it was about to swap the iframe for another app, so a
+       * departure could be labelled instead of guessed at. There is no departure to label — no page socket,
+       * no close, nothing a cause could be attached to — and the panel's await went with it. A request to
+       * this path falls through to the app's own route below, which has no name `leaving` and refuses it.
        */
-      if (rest === "leaving" && req.method === "POST") {
-        if (!hasSession(id)) return new Response(`no such session: ${id}`, { status: 404 });
-        appLeaving.set(`${id}/${name}`, Date.now());
-        return new Response(null, { status: 204 });
-      }
       if (!hasSession(id)) return new Response(`no such session: ${id}`, { status: 404 });
       /**
        * **THE APP'S DATA, AS ONE POST - an app is fetch-first and has no socket** (card t20261024-022904-fb60).
@@ -2522,7 +2054,7 @@ export function serveRegistry(
       // revalidate as well as the ones that download; measured here, that is 59 microseconds for a 15 KB
       // page (500 digests, this laptop) against the ~6.7 ms per 2 MiB a registration pays once.
       const inject = file === "index.html";
-      const bytes = inject ? appPageBytes(got.bytes, reg.page) : got.bytes;
+      const bytes = inject ? appPageBytes(got.bytes) : got.bytes;
       const etag = inject ? await etagOf(bytes) : await got.etag;
       // CONDITIONAL GET, and still no drift (ruling 1). An app is refined in a LOOP: `app.js` changes
       // under a page that is already open, so a browser must never serve an old one from cache without
@@ -3112,14 +2644,9 @@ export function serveRegistry(
   // app reloads and sees the old bytes, or worse the new page against a server that has moved on. The
   // panel also reloads the iframe on a version change (`web.ts`), which is what makes a page that ignores
   // this frame still correct; a standalone page gets the frame and can reload itself.
-  registry.registered.onReplaced = (sessionId, reg) => {
-    const frame = JSON.stringify({
-      action: "app_replaced",
-      data: { app: reg.name, id: reg.id, version: reg.version },
-    });
-    for (const p of appPeers.get(`${sessionId}/${reg.id}`) ?? []) {
-      if (p.readyState === WebSocket.OPEN && browsers.has(p)) p.send(frame);
-    }
-  };
+  // **THE `app_replaced` BROADCAST IS DELETED** (card t20261024-022904-fb60): it existed to tell a page its
+  // bytes had been swapped, over the page's socket. A page has none, and a page on old bytes is reloaded by
+  // the PANEL when the version moves (`web.ts`), which is the half that was load-bearing. A page that
+  // ignored it was always correct, and now there is nothing to ignore.
   return server;
 }
