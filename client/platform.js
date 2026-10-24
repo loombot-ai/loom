@@ -176,6 +176,13 @@ export function appAddress(_mount) {
  * all (the RELAY CLIENT answers /s/<id> and takes the click itself; platform.relay.js).
  */
 export function sessionAddress(id) {
+  // AN ID THAT IS NOT ONE HAS NO ADDRESS (card t20261024-034422-d92f). `encodeURIComponent(undefined)` is the
+  // string "undefined", so this line used to answer `/a/undefined` for an id the page did not have - a page
+  // that names no session. The answer is the empty string, checked by every caller before it becomes an
+  // `href` or a `pushState`, and NOT a throw, because `switchTo` asks from inside a click handler. The RELAY
+  // home refuses in the same shape and for the same reason, and with the same measured case: `/s/undefined`
+  // (`client/platform.relay.js`). `panel.js` cannot tell which build it got, so the two must answer alike.
+  if (typeof id !== "string" || id === "") return "";
   return "/a/" + encodeURIComponent(id);
 }
 

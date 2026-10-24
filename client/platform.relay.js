@@ -1308,6 +1308,21 @@ export function appAddress(mount) {
  * asked /a/<id> once the request is inside the tunnel (one path at two layers, as everywhere else).
  */
 export function sessionAddress(id) {
+  // A MISSING ID HAS NO ADDRESS (card t20261024-034422-d92f, 2026-10-24). `encodeURIComponent(undefined)` is
+  // the STRING "undefined", so this line minted `/s/undefined` for any caller without an id - and the edge
+  // really answers that, because `/s/<anything>` is the client DOCUMENT and the machine is what says whether
+  // a session exists (library: `relay-s-address-is-a-page-not-a-key`; pinned in loom-hq
+  // `apps/loom-hq/tests/relay_session_address_test.ts`). Refusing the ADDRESS at the edge would be a second
+  // answer to a question loomd already answers, so the SPELLING is refused here, at the one place that makes
+  // it: a browser navigating to `/s/undefined` was a page asking for the address of nothing.
+  //
+  // THE ANSWER IS THE EMPTY STRING, which is not an address at all - every caller checks it before it puts
+  // one in an `href` or a `history.pushState`, and it is what a caller that forgets gets, where a null would
+  // concatenate into "null/upload". IT IS NOT A THROW: one of those callers is a click handler
+  // (`client/conversation.js` `switchTo`), where an exception is a press that does nothing and says nothing.
+  // The machine's own home refuses in exactly this shape (`client/platform.js`), so a row behaves alike on
+  // both.
+  if (typeof id !== "string" || id === "") return "";
   return "/s/" + encodeURIComponent(id);
 }
 
