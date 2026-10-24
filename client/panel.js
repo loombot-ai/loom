@@ -4517,6 +4517,15 @@ export function logHideRemember() {
   // it with > and hand it to scrollTo.
   hiddenY = Math.round(readerY());
 }
+// THE HEIGHT THE LAST READING WAS TAKEN AT, and nothing else: it lets a reading recognize that the
+// window it is measuring is not the one the reader was standing in a moment ago. Null until the first.
+var lastReadingViewportH = null;
+// **AND THE EDGE MEMORY THE RESIZE PATH TRUSTS.** atBottom above is the live flag and keeps its own
+// rule; this one answers the one question a keyboard resize asks -- was the reader at the live edge
+// before their window changed size under them -- and only two readings may move it: one that finds
+// them at the edge, and one that finds them off it by more than the bar is tall. True to start, for
+// the same reason atBottom starts true: a fresh document IS at its own edge.
+var edgeSeen = true;
 function readerMoved() {
   // **A SCROLL EVENT THAT CANNOT SAY ANYTHING BUT "AT THE BOTTOM" IS NOT THE READER'S.** A document with
   // less to scroll than the window is tall is at its own bottom wherever the reader is standing, so the
@@ -4527,7 +4536,29 @@ function readerMoved() {
   // on doing it on every frame until they scrolled again. THE RULE IS THE LAYOUT'S: nothing in the document
   // to scroll, nothing in the reading about the reader.
   if (readerViewport() >= readerHeight() - 40) return;
+  // **A READING TAKEN WHILE THE VIEWPORT IS CHANGING HEIGHT IS NOT THE READER'S SCROLL** (iOS's soft
+  // keyboard, card t20261024-183405-a7de): opening the keyboard shrinks the viewport the reader stands
+  // in, and iOS scrolls the page itself to keep the caret visible, so the scroll events arrive while
+  // innerHeight is still moving. Such a reading answers "is the reader at the bottom of a viewport
+  // that is going away" -- FALSE for a reader who never moved -- and the demotion it writes turns
+  // syncBarSpace's follow off from then on: the document between the last followed edge and the
+  // keyboard renders as the gap above the composer, one step at the keyboard, then stable. Refuse it.
+  var h = +readerViewport();
+  if (lastReadingViewportH !== null && h !== lastReadingViewportH) {
+    lastReadingViewportH = h;
+    return;
+  }
+  lastReadingViewportH = h;
   atBottom = readerViewport() + readerY() >= readerHeight() - 40;
+  // AND THE SAME READING FEEDS THE EDGE MEMORY, under a rule the keyboard cannot trip: iOS's own
+  // caret-keep scroll can leave the reader short of the edge by no more than the focused element's own
+  // bar (the caret sits inside it), so a shortfall past the bar is a reader who scrolled, and only
+  // that unsets the memory. The bar's height is guarded like every reading of it: a hidden bar
+  // measures zero (barHidden), and a fake with no layout has no height at all.
+  var shortfall = readerHeight() - (readerY() + readerViewport());
+  var barH = bar && typeof bar.offsetHeight === "number" ? bar.offsetHeight : 0;
+  if (atBottom) edgeSeen = true;
+  else if (shortfall > 40 + barH) edgeSeen = false;
 }
 addEventListener("scroll", readerMoved);
 // **AND WHEN THE READER IS SCROLLING SOMEBODY ELSE'S WINDOW** - a frame as tall as its content, where the
@@ -4569,7 +4600,181 @@ export function syncBarSpace() {
     readerScrollTo(readerHeight());
   }
 }
-addEventListener("resize", syncBarSpace);
+// **A KEYBOARD RESIZE DOES NOT UN-FOLLOW THE BOTTOM** (card t20261024-183405-a7de): the soft keyboard
+// shrinks the window the reader stands in -- the keyboard moved their window, not their place -- so a
+// reader the page last saw at the live edge is still there, and the resize re-follows them onto the
+// document's end, where every later input's syncBarSpace keeps them. What used to switch the follow
+// off was the wrong measurement this card names: readerMoved's answer, taken while the viewport was
+// the keyboard's rather than the reader's. A reader up in their history (edgeSeen false) is left
+// exactly where they are, as before; a bar the app panel is hiding measures zero and gets no follow,
+// because the fold owns the reader's place across it (hiddenAtBottom, above).
+addEventListener("resize", function () {
+  if (!log || !log.style) return;
+  var wasAtEdge = edgeSeen;
+  syncBarSpace();
+  if (!wasAtEdge || barHidden()) return;
+  atBottom = true;
+  readerScrollTo(readerHeight());
+});
+
+// **THE COMPOSER-GAP PROBE -- A DEBUG PAGE BEHIND A QUERY PARAM, AND NOTHING ELSE** (card
+// t20261024-183405-a7de). The mechanism this card chases is iOS-local -- a soft keyboard reshaping the
+// viewport the page is laid out in -- and the day's headless rig has no soft keyboard, so the numbers
+// come from the one oracle there is: Xiaohu's phone, screenshotting this panel. It is READ-ONLY over
+// the page. It renders the readings the fix reasons from -- visualViewport (offsetTop, height, scale,
+// pageTop), innerHeight, scrollY, the document height and the shortfall below the viewport, the bar's
+// offsetHeight and rect, the log's padding-bottom, the form's and the box's heights -- on focus, on
+// every input, and on every viewport event, one line per event under a counter that never resets, so
+// ONE screenshot shows the step and whether it repeats. Behind ?composerprobe=1 and nowhere else: no
+// parameter, no panel, no listeners, no cost. REMOVAL IS ON THE CARD: when he has confirmed, this
+// block goes, or the card documents it staying until the fix is proven.
+// THE GUARDS ARE THE PAGE'S OWN, the same ones the measurers above guard on: a hidden bar measures
+// zero (barHidden), the DOM fake has no layout (offsetHeight undefined -- the panel still renders),
+// and a browser without visualViewport or getComputedStyle prints a dash and carries on. Every value
+// lands as textContent -- a number out of a browser is still a value, and this page never builds
+// markup from one.
+if ((location.search || "").indexOf("composerprobe") !== -1) {
+  var probeN = 0;
+  var probePanel = document.createElement("div");
+  probePanel.id = "composerprobe";
+  probePanel.setAttribute(
+    "style",
+    "position:fixed;top:0;left:0;right:0;background:#111;color:#eee;font:11px/1.6 monospace;padding:6px 8px;max-height:46vh;overflow:auto;white-space:pre",
+  );
+  var probeHead = document.createElement("div");
+  var probeBtns = document.createElement("div");
+  var probeLog = document.createElement("div");
+  var probeClear = document.createElement("button");
+  probeClear.type = "button";
+  probeClear.textContent = "clear + refocus";
+  probeClear.setAttribute("style", "font:11px monospace;margin:4px 8px 2px 0;padding:3px 8px");
+  // The state to reproduce is HIS: type, then delete everything, and look whether the step repeated --
+  // an empty box with the gap still there is the accessory band's signature, not the composer's.
+  probeClear.onclick = function () {
+    if (inp) inp.value = "";
+    if (inp && typeof inp.focus === "function") inp.focus();
+    probeLine("clear+refocus");
+  };
+  var probeMark = document.createElement("button");
+  probeMark.type = "button";
+  probeMark.textContent = "mark";
+  probeMark.setAttribute("style", "font:11px monospace;margin:4px 0 2px 0;padding:3px 8px");
+  probeMark.onclick = function () {
+    probeLine("mark");
+  };
+  probeBtns.appendChild(probeClear);
+  probeBtns.appendChild(probeMark);
+  probePanel.appendChild(probeHead);
+  probePanel.appendChild(probeBtns);
+  probePanel.appendChild(probeLog);
+  // LAST IN THE BODY, which is the whole of the paint-order argument: this page decides paint by
+  // document order and allows no z-index anywhere.
+  document.body.appendChild(probePanel);
+
+  function probeNum(v) {
+    return typeof v === "number" ? String(Math.round(v * 10) / 10) : "-";
+  }
+  // The current readings, refreshed under every event: the full set the card asks for.
+  function probeReadings() {
+    var vv = typeof visualViewport !== "undefined" && visualViewport ? visualViewport : null;
+    var cs = typeof getComputedStyle === "function" ? getComputedStyle : null;
+    var L = [];
+    var docH = document.body ? document.body.scrollHeight : undefined;
+    L.push("composer gap probe   n " + probeN);
+    L.push(
+      "innerHeight " + probeNum(innerHeight) + "   scrollY " + probeNum(scrollY) + "   docH " +
+        probeNum(docH),
+    );
+    if (
+      typeof docH === "number" && typeof innerHeight === "number" && typeof scrollY === "number"
+    ) {
+      L.push("shortfall (docH - scrollY - innerHeight)  " + probeNum(docH - scrollY - innerHeight));
+    }
+    if (vv) {
+      L.push(
+        "vv.offsetTop " + probeNum(vv.offsetTop) + "   vv.height " + probeNum(vv.height) +
+          "   scale " + probeNum(vv.scale) + "   pageTop " + probeNum(vv.pageTop),
+      );
+      if (typeof innerHeight === "number") {
+        L.push(
+          "innerHeight - vv.height (the assembly the layout viewport did not take)  " +
+            probeNum(innerHeight - vv.height),
+        );
+      }
+    } else {
+      L.push("visualViewport absent");
+    }
+    if (bar) {
+      L.push("bar.offsetHeight " + probeNum(bar.offsetHeight) + "   barHidden " + barHidden());
+      if (typeof bar.getBoundingClientRect === "function") {
+        var r = bar.getBoundingClientRect();
+        L.push("bar.rect  top " + probeNum(r.top) + "   bottom " + probeNum(r.bottom));
+        if (vv) {
+          L.push(
+            "gap below bar (vv.offsetTop + vv.height - rect.bottom)  " +
+              probeNum(vv.offsetTop + vv.height - r.bottom),
+          );
+        }
+      }
+    } else {
+      L.push("bar absent");
+    }
+    if (log && log.style) L.push("log.paddingBottom  " + (log.style.paddingBottom || "-"));
+    if (composerform) {
+      L.push(
+        "form.offsetHeight " + probeNum(composerform.offsetHeight) +
+          (cs ? "   computed " + cs(composerform).height : ""),
+      );
+    } else {
+      L.push("composerform absent");
+    }
+    if (inp) {
+      L.push(
+        "in.offsetHeight " + probeNum(inp.offsetHeight) + "   in.scrollHeight " +
+          probeNum(inp.scrollHeight) +
+          "   style.height " + (inp.style.height || "-") +
+          (cs ? "   computed " + cs(inp).height : ""),
+      );
+    }
+    return L.join("\n");
+  }
+  // One line per event, counter first, the oldest dropped once the panel is full, so the SEQUENCE is
+  // what a screenshot shows: the step, and whether it repeated.
+  function probeLine(kind) {
+    probeN++;
+    var row = document.createElement("div");
+    row.textContent = "#" + probeN + " " + kind;
+    probeLog.appendChild(row);
+    while (probeLog.children.length > 14) probeLog.removeChild(probeLog.children[0]);
+    probeHead.textContent = probeReadings();
+  }
+  if (inp && typeof inp.addEventListener === "function") {
+    inp.addEventListener("focus", function () {
+      probeLine("focus");
+    });
+    inp.addEventListener("input", function () {
+      probeLine("input");
+    });
+  }
+  if (
+    typeof visualViewport !== "undefined" && visualViewport &&
+    typeof visualViewport.addEventListener === "function"
+  ) {
+    visualViewport.addEventListener("resize", function () {
+      probeLine("vv resize");
+    });
+    visualViewport.addEventListener("scroll", function () {
+      probeLine("vv scroll");
+    });
+  }
+  addEventListener("resize", function () {
+    probeLine("win resize");
+  });
+  addEventListener("scroll", function () {
+    probeLine("win scroll");
+  });
+  probeLine("load");
+}
 
 export function autoGrow() {
   // Guarded because this runs against a DOM fake too, which has no layout: 'scrollHeight' is undefined

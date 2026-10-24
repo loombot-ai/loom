@@ -41,6 +41,8 @@ export class El {
   /** Real elements know what they ARE, and the markdown renderer's whole output is a choice of tag — a fake
    * that forgets it can only be asserted on by text, which is how a table and a paragraph look identical. */
   tag: string;
+  /** A REAL ELEMENT ALWAYS HAS ONE, and the page sets it (`probePanel.id`) where a test reads it back. */
+  id = "";
   constructor(tag = "") {
     this.tag = tag.toLowerCase();
   }
@@ -77,6 +79,13 @@ export class El {
   /** A REAL TOOLTIP, which the page sets on a thumbnail, on the status row and on a stalled card cell.
    * Every one of those is a property assignment a real element accepts, and a fake without it throws. */
   title = "";
+  /** Real elements have one, and the page now registers on them (the composer form's submit refusal,
+   * the gap probe's focus and input). Recorded rather than dropped, so a test can fire what the page
+   * registered -- and so a registration on a fake element is a test's move, not a thrown TypeError. */
+  elListeners: [string, (e: unknown) => void][] = [];
+  addEventListener(type: string, fn: (e: unknown) => void): void {
+    this.elListeners.push([type, fn]);
+  }
   /**
    * THE FRAME'S URL, WITH A WRITE LOG. The page loads a frame by ASSIGNING this, and Chrome was measured to
    * run that load on EVERY assignment -- even of the string the attribute already holds (2026-10-09, the
@@ -470,6 +479,15 @@ export function runPage(
     /** What THIS window is as `innerHeight`: 800 unless given. A page inside a frame as tall as its own
      * content reads its own height here, which is the geometry `frame` exists to reproduce. */
     innerHeight?: number;
+    /** THE PAGE'S ADDRESS SEARCH, verbatim ("?composerprobe=1"): the gap probe mounts on it, and a
+     * test that wants the probe has to be able to put the parameter on the address. */
+    search?: string;
+    /** A HEIGHT FOR #bar, as its offsetHeight, with #composerform built inside it (the row's seat,
+     * 032b595): the band's seat is the question of card t20261024-183405-a7de, and a test that asserts
+     * what the band was computed FROM needs a bar that is not the form and a form that is not the bar.
+     * Absent -- the default -- #bar is missing from the rig exactly as before, which is what keeps
+     * barHidden() inert and every fake-driven path unchanged. */
+    barHeight?: number;
     /** THE SHELL'S WINDOW, when this load is served as a same-origin FRAME -- the relay's own structure,
      * and the only one in which the window that scrolls is SOMEBODY ELSE'S. The page then reads and writes
      * the parent's place and listens to the parent's events (PANEL_JS, readerParent): `scrollHeight` is how
@@ -494,7 +512,7 @@ export function runPage(
   /** The same socket delivering BINARY — a compressed frame — as a Blob, which is what both homes use. */
   deliverBytes: (bytes: Uint8Array) => void;
   sent: string[];
-  body: { dataset: Record<string, string>; scrollHeight: number };
+  body: { dataset: Record<string, string>; scrollHeight: number; children: El[] };
   store: Map<string, string>;
   /** THE BYTES THE PAGE KEPT, by chip key: IndexedDB, the draft's half that is not in localStorage. */
   bytes: Map<string, unknown>;
@@ -541,6 +559,9 @@ export function runPage(
   scrolls: [number, number][];
   /** Put the reader where they are, in px from the top: the page reads it as scrollY (see runPage). */
   scrollY: (y: number) => void;
+  /** THE VIEWPORT CHANGING SIZE UNDER THE READER: 844 -> 508 is a soft keyboard opening. The page
+   * reads innerHeight as a bare name, so the rig hands it a valueOf object (see viewportH above). */
+  innerHeight: (h: number) => void;
   /** Fire the page's DOCUMENT-level listeners for one event type, as a real document would dispatch it. */
   fire: (type: string, e: unknown) => void;
   /** The same for the WINDOW's, which is where Escape and the click-anywhere-else dismiss live. */
@@ -566,6 +587,11 @@ export function runPage(
   // it keeps), so a test that only ever sees 0 cannot build "scrolled up in the history" at all. It is
   // handed to the script as an object with a valueOf, which every use in the page coerces anyway.
   let pageScrollY = 0;
+  // THE VIEWPORT'S HEIGHT, mutable: the page reads innerHeight as a bare name in arithmetic and
+  // comparisons, so the rig hands it an object every use coerces -- the same shape as scrollY. A
+  // setter goes out on the bag, because the thing the gap probe exists to measure is the viewport
+  // CHANGING SIZE under the reader (a soft keyboard opening), and a constant cannot say that.
+  let viewportH = opts.innerHeight ?? 800;
   let built = 0;
   const uploads: string[] = [];
   // Every frame the page put on the wire. Recorded rather than discarded so a test can assert a key chord
@@ -652,6 +678,18 @@ export function runPage(
     // and so 'Interrupt', lives.
     wslist: new El(),
   };
+  // THE BAR AND THE FORM IN IT, only when a test asks for a bar with a height: the form is the row's
+  // seat (032b595) and the bar wraps it, so the two report DIFFERENT heights and a test can tell which
+  // one the band was written from. Half the bar's height, so the difference is visible in an assertion.
+  if (opts.barHeight !== undefined) {
+    const barNode = new El("div");
+    (barNode as unknown as { offsetHeight: number }).offsetHeight = opts.barHeight;
+    const formNode = new El("form");
+    (formNode as unknown as { offsetHeight: number }).offsetHeight = Math.round(opts.barHeight / 2);
+    barNode.children.push(formNode);
+    nodes.bar = barNode;
+    nodes.composerform = formNode;
+  }
   const doc = {
     // A DOCTYPE IS WHY: KaTeX refuses to draw into a document in quirks mode (it warns and swaps its DOM
     // renderer out), and a document with no doctype is exactly that. loomd serves a doctype, so the fake
@@ -712,6 +750,14 @@ export function runPage(
     body: {
       scrollHeight: 0,
       dataset: {} as Record<string, string>,
+      // THE END OF THE BODY is where this page mounts what it builds (the rename scrim, the settings
+      // sheet, the gap probe), and a real body takes appendChild -- so the fake does too, keeping the
+      // order, which is the page's whole paint-order argument.
+      children: [] as El[],
+      appendChild(c: El): El {
+        this.children.push(c);
+        return c;
+      },
       style: {
         props: {} as Record<string, string>,
         setProperty(k: string, v: string) {
@@ -769,8 +815,8 @@ export function runPage(
    */
   const fakeloc = {
     pathname: opts.path ?? "/a/" + (opts.here ?? "x"),
-    href: "http://localhost" + (opts.path ?? "/a/" + (opts.here ?? "x")),
-    search: "",
+    href: "http://localhost" + (opts.path ?? "/a/" + (opts.here ?? "x")) + (opts.search ?? ""),
+    search: opts.search ?? "",
     protocol: "http:",
     replace: () => {},
     host: "127.0.0.1:1",
@@ -1029,7 +1075,7 @@ export function runPage(
     fakeHistory,
     FakeWS,
     (type: string, fn: (e: unknown) => void) => void winListeners.push([type, fn]),
-    opts.innerHeight ?? 800,
+    { valueOf: () => viewportH } as unknown as number,
     opts.width ?? 1280,
     { valueOf: () => pageScrollY } as unknown as number,
     (y: number, x: number) => void scrolls.push([y, x]),
@@ -1081,6 +1127,7 @@ export function runPage(
     sent,
     scrolls,
     scrollY: (y: number) => void (pageScrollY = y),
+    innerHeight: (h: number) => void (viewportH = h),
     body: doc.body,
     store,
     /** THE BYTES THE PAGE KEPT, by chip key (IndexedDB). A reload finds them when the caller shares `draft`. */
