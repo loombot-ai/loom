@@ -70,10 +70,10 @@ it — and it no longer lives among your files at all: `$TMPDIR/<name>/channel-s
 move it.
 
     GET /a/<id>/app/<name>        the page (browser: the signed session cookie, as everything else)
-    GET /a/<id>/app/<name>/ws     the channel. `?player=<credential>` is the OWNER socket; `?cred=<the
-                                  PAGE token>` is a BROWSER, and loomd injects that token into the page
-                                  it serves for you (see THE PAGE CONTRACT below). A socket with NEITHER
-                                  is a plain 401 — the session cookie is not an admission here.
+    GET /a/<id>/app/<name>/ws     the channel, and the OWNER's socket: `?player=<credential>`. That is the
+                                  only end left — a page has no socket (see "An app is FETCH-FIRST").
+    POST /a/<id>/app/<name>/__event   a page's DATA: `{event, data}`, answered by the frame it draws,
+                                  ON THE SESSION COOKIE like any other request from a browser.
 
 A SUB-AGENT's app is served at `/a/<id>/app/<name>@<agent>/` instead, so two agents may own an app of one
 name and neither serves the other's bytes. You are told your own URL; you never build it.
@@ -201,8 +201,9 @@ alternative is a mount that "worked" and a tab that never appears.
 
 Both halves of the loop work (Xiaohu: "do both restart and push new assets"). `publish` keeps the channel
 and the state and is what you want mid-conversation; restarting the server re-registers from scratch and
-costs both. Either way an open page is TOLD — the panel reloads the frame on the version change, and a
-page of your own can listen for the `app_replaced` action and call `location.reload()`.
+costs both. Either way an open page is TOLD, and the telling is the PANEL's act: it reloads the frame when
+the version moves. A page is never sent anything about a publish — there is nothing to push at one, and
+`app_replaced` (a frame on a page's socket) is deleted with the socket.
 
 The start REPORTS what it added — both signatures, every argument with its own line — so what `send`
 takes arrives with the call that started the channel rather than from a follow-up `help`.
@@ -218,13 +219,13 @@ Every MCP tool returns `{ text, files, data? }` — `data` is a JSON object resu
 before reading a field: `(await workers.tally.state()).data`; `await workers.tally.state().data` reads
 `.data` off the PROMISE.
 
-**`state()` is also the only place "is anyone looking?" is answered**, and it is a fact no app can work out
-for itself. `live` says the socket to loomd is up — and it IS up while nobody is on the page, because the
-channel dials straight back in after the last browser leaves. `watching` says whether a BROWSER is on it:
-`true` once a page has spoken to your app (a page announces itself with `ready`), `false` once loomd says
-the last browser left and nothing has spoken since, and `null` when neither has happened — UNKNOWN, which
-is not the same word as NO. A page's first frame is the only positive signal there is: loomd announces
-departures and never arrivals.
+**`state()` is also the only place "has anyone looked?" is answered.** `live` says the channel to loomd is
+up, and it IS up while nobody is on the page, because the channel dials straight back in after a page stops
+asking. `watching` says whether a BROWSER has spoken to your app: `true` once a page has, and `null` when
+none has — UNKNOWN, which is not the same word as NO. **It no longer says FALSE, and nothing can make it**
+(card t20261024-022904-fb60): the `false` came from loomd seeing the last browser's socket close, and pages
+have no socket, so loomd sees nothing at all. Read it as "a person has been here", never as "somebody is
+looking now"; the cost of a wrong guess is a turn spent on nothing.
 
 Every tool a channel adds lives in your repl for as long as the app does. Anything an app needs beyond
 these belongs in `rules.ts`, where it costs no context and answers instantly.
@@ -237,7 +238,7 @@ Asked to "rename the app" (or "call the tab X"), re-register under the SAME name
 
 The NAME is the id, the URL and the worker you address; the title is only what the tab
 shows. So a rename keeps the URL, and when the files did not change it keeps loomd's version too — an open
-panel is relabelled in place, NOT reloaded, and no page is sent `app_replaced`. The title sticks across
+panel is relabelled in place, NOT reloaded, and loomd's version does not move. The title sticks across
 later publishes; `publish({ title: "" })` goes back to the name. loomd trims it, refuses anything that is not
 a string or is over 64 characters (the publish fails with its sentence and nothing changes), and renders it
 as text, never markup. Restarting under a new NAME is not a rename: it is a second app with a new URL, and
@@ -276,8 +277,9 @@ only while an app is open. What that means for you:
   longer at your app's URL — a form submit (`allow-forms` is in the sandbox), a `location.assign`/hash write
   in your own code, or a page you navigated to — clicking the app's tab loads your entry page again. So a
   navigation inside the frame is no longer a ONE-WAY trip for a human, but it is still the wrong way to move
-  in a panel: it costs the socket, it looks like your app died, and the only recovery is that click. Keep the
-  multi-page case in mind too — a page you navigate TO must carry the socket's token itself (below).
+  in a panel: it looks like your app died, and the only recovery is that click. The multi-page case costs a
+  page nothing extra now that there is no socket: a page you navigate TO is another ordinary request,
+  carrying the same cookie.
 - **↗ opens the app PAGE**, `/a/<ws>/app/<id>/`, not the asset it happens to be showing — which asset is
   your state, and loomd does not know it. It lives in loomd's page because your frame is sandboxed without
   `allow-popups`: a `target=_blank` link or `window.open()` inside your app opens nothing.
@@ -423,87 +425,70 @@ new state. One extra round trip, and for a board the round trip is already open.
   (`client/platform.relay.js` `assetUrl` refuses rather than producing a `blob:`), because a `blob:` document
   has an opaque origin and is a third kind of app — the one thing this design does not allow.
 
-### The old contract, kept for the apps that have not moved
+### The old contract is GONE, and both apps have moved
 
-**`task-board` and `file-viewer` still open a socket, and their pages still obey the rules in the next
-section.** The shape above is what `loomd` serves (`POST /a/<id>/app/<name>/__event`, the player socket
-underneath it, `CLIENT_EVENT_APP` to the page) and it is what the next app must be written against. Converting
-those two is the remaining half of card `t20261024-022904-fb60`, one app at a time, each with its own page
-test: the data layer moves to `ask()`, the `onMessage` becomes the answer's switch, and the injected token,
-redial and frame-decoding jobs in `appPageSnippet` are deleted with the last of them.
+**Nothing opens a socket any more.** `task-board` moved first (card `t20261024-022904-fb60`, commit
+`c9f4e20`), `file-viewer` followed in the same card, and with the viewer's page the last of it went: the
+page token, the redial, the frame decoder and the page's half of the socket route are DELETED from
+`loomd` rather than left serving nobody. `loom/library/file-viewer/page/app.js` is the fullest example of
+the shape — it is the page with a dirty buffer, a save in flight, and a change that has to wait for a
+person — and `example/app.js` beside this file is the one to copy for anything simpler.
 
-## The page contract: the socket SHRINKING, and what you must not touch
+If you are reading an app written before that, the conversion is four mechanical steps, and the tests are
+what say whether it held: the data layer becomes `ask()` (one `POST`, one frame back), the old `onMessage`
+becomes the answer's `switch`, `onopen`'s `hello` becomes one `send("hello")` at the end of the file, and
+the `onclose`/`player_left` dead state becomes the `catch` on a failed request.
 
-**This is what makes your page work when it is served from somewhere else** — which is what publishing an app
-means, and it is why these rules exist now rather than later. Your page obeys six rules, and both examples
-beside this file obey all six. Copy their `app.js`.
+## The page contract: what a page must not get wrong
 
-**1. Derive the socket from `location.protocol` + `location.host`, NEVER from `location.origin`.**
+**This is what makes your page work when it is served from somewhere else** — which is what publishing an
+app means, and it is why these rules exist now rather than later. Both examples beside this file obey all
+of them. Copy their `app.js`.
 
-    const wsScheme = location.protocol === "https:" ? "wss://" : "ws://";
-    const wsPath = location.pathname.replace(/\/+$/, "") + "/ws";
-    const pageToken = (window.loomApp && window.loomApp.token) || "";
-    const ws = new WebSocket(wsScheme + location.host + wsPath + "?cred=" + encodeURIComponent(pageToken));
+**1. Build the address from `location.pathname`, NEVER from `location.origin`.**
+
+    const ENDPOINT = location.pathname.replace(/\/+$/, "") + "/__event";
 
 `location.origin` is the ONE fact a frame with an OPAQUE origin cannot give you: it reads `"null"`, and a
-socket URL built from it THROWS before anything is sent (measured, headless Chrome, 2026-09-23). `protocol`
-and `host` are facts of the page's own URL and they survive it. They are also the seam publishing moves
-along: while loomd serves your page, the page IS at loomd, so those two reach the channel — and a publisher
-serves these same bytes from somewhere else and supplies the page's address, which is why NO host and NO
-port may be spelled in your code.
+URL built from it THROWS before anything is sent (measured, headless Chrome, 2026-09-23). `pathname` is a
+fact of the page's own URL and it survives that. It is also the seam publishing moves along: while loomd
+serves your page, the page IS at loomd, so `pathname` reaches the app — and a publisher serves these same
+bytes from somewhere else and supplies the page's address, which is why NO host and NO port may be spelled
+in your code.
 
-The scheme is separate and just as load-bearing: a `ws://` socket opened from an `https://` page is blocked
-as mixed content, so a loomd behind TLS (a reverse proxy, `tailscale serve`, a tunnel — how you reach it
-from a phone) would load the page and then never connect, reporting only "disconnected".
+The same lesson is why a _scheme_ is never spelled either: `location.protocol` decides `https`/`wss` for
+you, and a page that hard-codes one breaks behind a TLS proxy, a tunnel, or `tailscale serve`.
 
-**2. Present `window.loomApp.token` as `?cred=`, and expect nothing else to admit you.** loomd mints one
-token per registration and splices it into the `index.html` it serves from your bytes
-(`loomd/routes.ts`, `appPageSnippet`) — you never see it, store it or ask for it, and nothing in your app's
-own files has to mention it. It is scoped to THIS app's registration and dies with it, exactly like
-`?player`.
-
-**Your socket is not admitted by the session cookie.** The cookie is what a browser presents for a PERSON's
-session, and it is only ever there while the page is same-origin; the app socket route answers above that
-guard. Both halves matter: a socket with the token and no cookie is let in (that is the published case), and
-one with a cookie and no token, or with neither, is a plain 401.
-
-`index.html` is the file that carries the injected line, so **a page you navigate TO must carry the token
-itself** — put it in `sessionStorage` before you navigate, or have your server hand you what you need over
-the socket. A single-page app (both examples, and almost every app) never thinks about this.
-
-**And the socket is REDIALLED FOR YOU: do not write a reconnect.** The injected line redials the page's own
-channel socket whenever it drops — a bounded ladder, no dialling at all while the tab is hidden, and a dial
-at once when the person comes back (`visibilitychange`) or the network returns (`online`). So a dropped
-socket is not your page's to handle, and what your page must know is only what its two handlers now MEAN:
-`open` fires on EVERY dial that succeeds, so re-send your `ready` there and clear whatever you said when
-you were told the channel was gone; `close` means **the host has stopped trying**, which is where "the
-channel closed. Reload when loom is back." belongs — said once a page really has given up, not on the first
-blip. (`loomd/routes.ts`, `appPageSnippet` job 3; the ladder and every number in it are stated beside
-`redial` there, and `channel.ts` says what it means for an app.) A close YOUR page asked for is passed
-through, never redialled.
+**2. Your credential is the SESSION COOKIE, and you do nothing to present it.** The browser sends it for
+you because the page was served from the address it is asking. Nothing is spliced into your bytes, so there
+is no token to read, store, hand on, or forget — and a page you navigate TO is an ordinary request that
+carries the cookie like any other. (The app's OWN SERVER still presents `?player=<credential>` on the
+player socket; that half is `channel.ts`'s business and nothing on a page touches it.)
 
 **3. Never reach into `parent`, or into loomd's document.** `parent.document` is readable while your page is
 same-origin and is `null` the day it is published, so anything built on it breaks on a configuration change
-rather than on an edit. The one thing that genuinely needs the parent — telling loomd's panel to shut its
-app menu when the person clicks inside your page — is done FOR you by the injected line, which posts
-`{type:"loom/panel-dismiss"}` to the parent. It reports the press and nothing else: it prevents nothing and
-swallows nothing, so your click handlers still run.
+rather than on an edit. The two things that genuinely need the parent are done FOR you by the injected
+line: a pointer down inside your page makes it post `{type:"loom/panel-dismiss"}` (it reports the press and
+nothing else — it prevents nothing and swallows nothing, so your click handlers still run), and a change the
+app has is posted in as `{type:"loom/app-changed"}`, which `routes.ts` turns into a DOCUMENT EVENT so your
+page listens with `document.addEventListener("loom/app-changed", reRead)`.
 
-**4. No placeholders, no build step for the token.** The line is added as loomd serves the page, so the file
-in your folder and the page in the browser are the same bytes plus that one line — there is no template to
-fill in and no commit step to forget. (One exception, and it is about YOUR markup rather than loomd's: the
-injected line is an inline `<script>`, so a page that ships a `Content-Security-Policy` meta with a
-restrictive `script-src` must allow it — no shipped app does, so this has never bitten, but it is the one way
-the line can be refused.)
+**4. No placeholders, no build step.** The line is added as loomd serves the page, so the file in your
+folder and the page in the browser are the same bytes plus that one line — there is no template to fill in
+and no commit step to forget. (One exception, and it is about YOUR markup rather than loomd's: the injected
+line is an inline `<script>`, so a page that ships a `Content-Security-Policy` meta with a restrictive
+`script-src` must allow it — no shipped app does, so this has never bitten, but it is the one way the line
+can be refused.)
 
-**5. Say when your channel is down, because that is where the person is.** Both examples use the same
-sentence for it: an action of `player_left` (the app ended itself, or `stopWorker` closed it) or a `close`
-with no `player_left` before it (loomd went away) puts a `dead` class on `<body>`, dims the page and says on
-it that the app's channel is down, and when to reload. **Why it is not optional:** the strip that leads here
-draws ONE dot with two states — the app's channel is up, or it is not, orange when it is not
-(`client/conversation.js`) — and it stops there. The person who followed that dot arrives at YOUR page, and a
-page that keeps rendering a live-looking UI whose buttons answer nobody is the same defect as a page re-reading a
-401 for ever. Say it, dim it, and stop pretending to be interactive.
+**5. Say when your channel is down, because that is where the person is.** A request that cannot be
+answered is the page's whole knowledge that something is wrong, and both examples say it the same way: the
+`catch` on `ask` puts a `dead` class on `<body>`, dims the page and says it is not answering and when to
+reload; a successful read takes the class off again, so a page that comes back is alive without a reload.
+**Why it is not optional:** the strip that leads here draws ONE dot with two states — the app's channel is
+up, or it is not, orange when it is not (`client/conversation.js`) — and it stops there. The person who
+followed that dot arrives at YOUR page, and a page that keeps rendering a live-looking UI whose buttons
+answer nobody is the same defect as a page re-reading a 401 for ever. Say it, dim it, and stop pretending
+to be interactive.
 
 **6. A page's state never gates another page's action, and never the agent's.** What is open, typed,
 selected or half-done in one page is a fact about THAT page. So a change pushed to the app — the agent's
@@ -548,8 +533,11 @@ apply to almost any app, so read them before you want one back:
 **AND "IS ANYBODY THERE?" IS STILL A QUESTION YOU CAN ASK**, which is the part worth keeping: the server
 stays connected when the last browser leaves and dials straight back in if loomd closed it, so a human who
 comes back finds the app they left, and `workers.<name>.state()` answers **`watching`** — true once a page has
-spoken to this app, false once loomd said the last browser left, null when there is nothing to go on either
-way. That is a tool call, not a notification you wait for. **`stopWorker("<name>")` is the ONLY teardown**
+spoken to this app, and null when nothing has. **THE `false` HALF IS GONE** (card t20261024-022904-fb60): it
+came from loomd closing the page's socket when the last browser left, there are no browser sockets, so there
+is no last one and nothing to see. A field that stays true for ever after the first page is still worth
+asking — true means a person HAS been here — and it must not be read as "somebody is looking now". That is a
+tool call, not a notification you wait for. **`stopWorker("<name>")` is the ONLY teardown**
 (a global verb, not a member of `workers`): call it when you do not expect the tab back, and leave it running
 when you do. Nothing behind an app may outlive interest in it — that is a rule about this PROCESS, and an
 idle socket is not a process anyone waits on. The state is under `TMPDIR`, so a restarted SERVER resumes
@@ -557,13 +545,14 @@ rather than restarts within the same run.
 
 **IF YOU SERVE YOUR OWN PAGES (`channel.ts`) AND REMEMBER ANYTHING PER PAGE, the parameter called
 `notifyWhenIdle` is a CALL into your app.** Its NAME is the old one, and NOTHING READS ITS ANSWER any more —
-the notice its `true` used to buy is deleted — but the call is real: it is made when loomd closes the
-player socket cleanly, the last page has gone, and it exists so a per-page fact can be dropped at the one
-instant it stops being true of anything. The viewer clears a remembered "the page is dirty" there, because
-a page that vanished without saying `gone` would otherwise leave that flag refusing your next `show` for
-ever. Each page should clear its OWN entry first (the viewer's pages send `gone` on pagehide) and this call
-is the **BACKSTOP** for the page that vanished without saying so — a crash, a kill, a phone in a pocket.
-Rare is not unreachable: the trigger got rare, the job did not.
+the notice its `true` used to buy is deleted — and **THE TRIGGER IS GONE WITH THE SOCKET** (card
+t20261024-022904-fb60): it fired when loomd closed the player socket because the last browser left, and
+there is no browser to count. It is still called on the player socket closing for any reason, so a per-page
+fact can still be dropped there, but nothing in loomd can tell you that a person has gone, and no app should
+wait for it. The file viewer needed it for one thing — a remembered "the page is dirty" left behind by a
+page that vanished — and that fact is gone too: an unsaved buffer lives in the page's own `ask` cycle now
+and dies with the page, so there is nothing to clear. Keep per-page state that a page can re-state, not
+per-page state you must be told about.
 
 `app/closed` with `by: "channel"` is the other one: the channel could not be re-established at all, so there
 is nothing left to hold and `stopWorker` is the only sane answer. With `by: "user"` or `"agent"` the app

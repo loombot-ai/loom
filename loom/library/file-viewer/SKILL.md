@@ -160,11 +160,12 @@ A failed draft write is SAID on the page.
 ## Where the bytes travel, and the budget
 
 The page is `index.html`, `app.js`, `code.js` and the vendored CodeMirror bundle. **A text file travels
-over the app socket** (`show` to the page, `save` back), so it never competes with the bundle for loomd's
+over the app channel** (`show` to the page as a change it re-reads, `save` back as one `POST __event`), so
+it never competes with the bundle for loomd's
 16 MiB `MAX_APP_BYTES`, and showing another text file re-registers only as a RENAME (the tab title): the
 panel is relabelled, not reloaded. **A PDF or an image is an asset** (the browser loads it from a URL), and
 its registration LEAVES OUT the bundle, so the file gets the whole cap bar a 64 KB page (15.94 MiB).
-**A picture INSIDE a markdown file is neither**: it rides the socket with the file, inlined into the html
+**A picture INSIDE a markdown file is neither**: it rides the channel with the file, inlined into the html
 as a data: URL, because a `src` would be a request to loomd for a file it has never heard of — see "A
 picture in a document is read by the SERVER" below.
 
@@ -225,7 +226,8 @@ human answered "app 上的内容没有更新". `show` is idempotent and cheap; a
                            (`renderDoc` returns the html and the ids from one walk). Pure; its one import
                            is the shared parser
     page/index.html        the shell, one <link> to loomd's palette, and the CSS that spends its variables
-    page/app.js            the socket, the modes, dirty tracking, the draft, the inline questions, PDF/image
+    page/app.js            one POST __event and its answers, the modes, dirty tracking, the draft, the
+                           inline questions, PDF/image
     page/code.js           CodeMirror: languages, loomd's colours, the one editor, fence highlighting
     page/codemirror.js     CodeMirror 6, VENDORED: one ESM bundle, ~735 KB, versions pinned in its header
     page/codemirror.LICENSE.txt   the MIT licence of every bundled package
@@ -335,7 +337,7 @@ is sent (`inlineImages` in `files.ts`).
 - **an absolute url is left alone** (`https://…`), because that is the browser's own to fetch, and a url the
   allowlist refused keeps the empty `src` it always had.
 
-The cost is the frame: base64 is 4/3 of the bytes, and they travel over the app socket with the file (a
+The cost is the frame: base64 is 4/3 of the bytes, and they travel over the app channel with the file (a
 text file is not in the registration). A document whose pictures are past the caps shows the reason instead
 — the fix for the common case, which is the diagram beside the prose.
 
@@ -359,10 +361,11 @@ notify?" The argument fails three ways:
 - **each notice costs you a TURN** whose most obvious action is to stop something the human is still reading.
   That was watched happening.
 
-So: **when you want to know whether anybody is there, ask.** `/a/<id>/apps` reports `viewers` per app (loomd
-still produces it — the panel's tab strip stopped PRINTING it on 2026-10-20 — and `state()` answers
-`watching`), and `stopWorker("viewer")` is yours to call when YOU are done with the file — not something to
-be prompted into.
+So: **when you want to know whether anybody has been there, ask.** `state()` answers `watching`, which is
+`true` once a page has spoken to the app and `null` before that — there is no `false`, and `/a/<id>/apps`
+no longer reports `viewers` at all (card t20261024-022904-fb60: a page has no socket for it to count). Read
+it as "somebody has been here", never as "somebody is reading this now". `stopWorker("viewer")` is yours to
+call when YOU are done with the file — not something to be prompted into.
 
 **A `show` result says that one thing in its last sentence, and the sentence is `channel.watching()`'s** —
 the same three states `state()` reports, asked once and in one place (t20261009-193432-d5f1). With no page
