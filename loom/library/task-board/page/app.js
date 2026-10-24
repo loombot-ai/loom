@@ -4,15 +4,20 @@
 //
 // THE SPLIT, from the page's side:
 //
-//   * the page READS NOTHING. Every record below arrived in ONE action from rules.ts — which read the
-//     board with tasks.ts, the same parser the agent's own verbs use. There is no path here, no fetch, no
-//     parser and no index: a page that could re-read a board on its own is a page that could disagree
-//     about one, and a second parser is the thing that drifts first.
-//   * therefore TYPING IS NOT AN EVENT. Searching and finding a record are arithmetic over the frame
-//     rules.ts already sent, so a keystroke costs nothing and reaches nobody. The events this page sends
-//     are `ready` on connect, `refresh` when the human asks, `close` when they end the app, and
-//     `showing` when THEY open a task — each one mechanical, each one answered in about a millisecond,
-//     none of them the agent's.
+//   * the page READS NOTHING. The ROWS below arrived in ONE action from rules.ts — which read the board
+//     with tasks.ts, the same parser the agent's own verbs use. There is no path here, no parser and no
+//     index: a page that could re-read a board on its own is a page that could disagree about one, and a
+//     second parser is the thing that drifts first.
+//   * IT HOLDS NO BODY IT DID NOT OPEN (card t20261024-052218-0bb3). A `board` frame carries what a row
+//     draws and nothing else, so the two things that need a card's TEXT are REQUESTS: opening one asks for
+//     that card (`card`), and a search asks which ids match (`search`). What that costs is one request per
+//     open and one per pause in the typing, and what it saves is a page holding a corpus nobody opened:
+//     measured on a 259-card board, every re-read used to carry 1,977,123 bytes of it.
+//   * SO TYPING IS A REQUEST AND NOT A TURN. A keystroke sends the query to its own app and the answer is a
+//     list of IDS — the page has the rows, so the ids are all it needs, and the BODY never has to be here
+//     for the filter to reach it. The events this page sends are `ready` on connect, `refresh` when the
+//     human asks, `close` when they end the app, `showing` when THEY open a task, and the two reads `card`
+//     and `search` — each one mechanical, each one answered in about a millisecond, none the agent's.
 //   * it WRITES NO RECORD, and it KEEPS ONE FACT. No button changes a record: claiming a task and moving
 //     it between states are decisions, and they go through the agent (`tasks.ts`). Which task is open is
 //     the page's own business and travels: a click reports it (`showing`), and `board` carries it back,
@@ -105,14 +110,31 @@ const DEFAULT_OPEN = ["open", "claimed"];
 const TASK_ID = /^t[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$/;
 
 /**
- * THE ONLY DATA THIS PAGE HAS: the last frame `rules.ts` sent — {board, at, records, error?}.
+ * THE LIST, as the last `board` frame said it is — {board, at, records, showing, error?}, where each record
+ * is a ROW (`rules.ts` `rowOf`) and not a card.
  *
  * It is not a cache. Nothing is reused across a reload, no copy is kept anywhere, and `board/` is still
  * the only store: Refresh asks rules.ts to read it again, and this object is replaced whole.
  */
 let board = null;
-/** The search text: id, title and body, case-insensitive, every word required. Arithmetic, not an event. */
+/**
+ * The search text, exactly what the human typed — and it goes TO THE APP, which is the half that has the
+ * bodies. Nothing here matches anything: see `hits`.
+ */
 let query = "";
+/**
+ * THE IDS THE APP SAID MATCH `query`, as `{ q, ids }` — or null when it has not answered THIS query yet,
+ * which is what `q` is for: three keystrokes are three requests, and an answer to an old one must not draw
+ * over a newer query's. `null` means "no filter yet", so the list shows every row it holds; it never means
+ * "nothing matched", which is `{ q, ids: [] }`.
+ */
+let hits = null;
+/**
+ * THE ONE CARD THIS PAGE HOLDS WHOLE: `{ id, record }` out of a `card` answer, or null. It is the card the
+ * detail is drawing and nothing else — dropped when the detail goes back to the list, and ignored when its
+ * `id` is not the one showing, so a person never reads a card the app answered about some other one.
+ */
+let card = null;
 /**
  * The task whose detail is open, by id, or null for the list — and it is THE APP'S fact rather than this
  * page's: it arrives on every `board` frame (`showing`) and goes back out as `showing` when the human
@@ -292,16 +314,40 @@ function renderHead() {
 }
 
 /**
- * The search, over ID, TITLE and BODY (why + acceptance criteria) — the name a record is quoted by, and
- * the two things it says about itself. The id is matched as a SUBSTRING, so the short form people and
- * agents use ("97d6") and the whole id both find the record. Every word has to appear, so "claim lock"
- * narrows 75 records to the ones about both.
+ * WHAT THE FILTER MEANS HERE: "the ids the app answered for the query in hand", or null for no filter.
+ *
+ * THE MATCHING IS NOT THIS PAGE'S ANY MORE (card t20261024-052218-0bb3). It was `matches(rec)` over
+ * `rec.why` and `rec.acceptance`, which is exactly why the list's frame had to carry every card's text; the
+ * body is on the app's side of the wire, so the app answers the query with ids and `rules.ts` `matches` is
+ * the one definition of what a search means. `null` draws every row rather than none: an empty list while a
+ * request is in flight would be this page claiming a result it has not been told.
  */
-function matches(rec) {
-  if (query === "") return true;
-  const body = (rec.why || "") + "\n" + (rec.acceptance || []).join("\n");
-  const hay = ((rec.id || "") + "\n" + rec.title + "\n" + body).toLowerCase();
-  return query.toLowerCase().split(/\s+/).every((word) => hay.includes(word));
+function hitIds() {
+  return hits !== null && hits.q === query ? new Set(hits.ids) : null;
+}
+
+/**
+ * ASK FOR ONE CARD — the detail's own request, and the reason it exists: the list's frame carries rows, so a
+ * card's brief is read when somebody opens it and not before. The answer is dropped if the page has moved on
+ * (see `handle`), and the detail draws the ROW's facts meanwhile, so a click is never a blank screen.
+ */
+function askCard(id) {
+  void ask("card", { id }).then(answered, unreachable);
+}
+
+/**
+ * ASK WHICH IDS MATCH — the filter's own request, and the page's half of the one thing that is not free in
+ * this split: the search reaches the BODY, and the body is not here. It was arithmetic over a frame that
+ * carried every card; it is one request now, and the answer is ids.
+ */
+function askSearch() {
+  const q = query;
+  if (q === "") {
+    hits = null;
+    render();
+    return;
+  }
+  void ask("search", { q }).then(answered, unreachable);
 }
 
 function renderList() {
@@ -317,17 +363,18 @@ function renderList() {
     return;
   }
   let shown = 0;
+  const ids = hitIds();
   for (const state of STATES) {
     const all = board.records.filter((rec) => rec.state === state);
-    const hits = all.filter(matches);
+    const inGroup = ids === null ? all : all.filter((rec) => ids.has(rec.id));
     // A SEARCH SHOWS ONLY WHAT MATCHES, headings included: a group heading over an empty list is noise
     // while someone is narrowing 75 records down to two.
-    if (query !== "" && hits.length === 0) continue;
+    if (ids !== null && inGroup.length === 0) continue;
 
     const group = document.createElement("details");
     group.className = "group";
     // `open` is set BEFORE the listener, so a programmatic change is not recorded as the human's.
-    group.open = query !== ""
+    group.open = ids !== null
       ? true
       : (expanded.has(state) ? expanded.get(state) : DEFAULT_OPEN.includes(state));
     group.addEventListener("toggle", () => expanded.set(state, group.open));
@@ -336,18 +383,20 @@ function renderList() {
     summary.append(document.createTextNode(state + " "));
     const n = document.createElement("span");
     n.className = "n";
-    n.textContent = query === ""
-      ? "(" + hits.length + ")"
-      : "(" + hits.length + " of " + all.length + ")";
+    n.textContent = ids === null
+      ? "(" + inGroup.length + ")"
+      : "(" + inGroup.length + " of " + all.length + ")";
     summary.append(n);
     group.append(summary);
-    for (const rec of hits) {
+    for (const rec of inGroup) {
       group.append(row(rec));
       shown++;
     }
     list.append(group);
   }
   if (shown === 0) {
+    // THREE SILENCES ARE TOLD APART: a board with nothing on it, an answer that matched nothing, and a
+    // request still in flight (which draws every row, so it cannot reach here).
     list.append(line(
       board.records.length === 0
         ? "this board is empty. Nothing is open, claimed, done, deferred or dropped."
@@ -384,12 +433,15 @@ function row(rec) {
   node.append(top, meta);
   const open = () => {
     selectedId = rec.id;
+    card = null;
     render();
     // THE HUMAN'S OWN CHOICE, REPORTED: this is the one fact the app cannot work out for itself, and the
     // rule behind `showing` folds it into state without waking anybody. A page that connects later is
     // handed it back in the `board` frame, which is what makes the panel follow the state rather than
     // the last action anyone happened to be connected for.
     send("showing", { id: rec.id });
+    // AND THE CARD IS ITS OWN REQUEST: the row is a summary, and this is the frame that carries the brief.
+    askCard(rec.id);
     // AND A CHOICE IS A NAVIGATION, so it PUSHES: Back returns to the card they were looking at. What
     // ARRIVES instead — `showing` in a frame, the agent's `select`, an id in the page's own address —
     // replaces, because a view does not own anybody's history.
@@ -437,6 +489,9 @@ function showSearch(on) {
  */
 function backToList() {
   selectedId = null;
+  // THE CARD GOES WITH THE DETAIL: going back to the list is the page saying it is no longer reading one,
+  // and a card kept here would be a brief nobody asked for any more.
+  card = null;
   render();
   send("showing", { id: null });
   showInAddress(true);
@@ -445,8 +500,8 @@ function backToList() {
 function renderDetail() {
   const detail = el("detail");
   const list = el("list");
-  const rec = board && selectedId ? board.records.find((r) => r.id === selectedId) : null;
-  if (!rec) {
+  const rowRec = board && selectedId ? board.records.find((r) => r.id === selectedId) : null;
+  if (!rowRec) {
     // Back to the list — and if the record VANISHED (the board was re-read and it moved), its detail
     // cannot be shown from memory, because there is no memory here beyond the frame. THE ADDRESS IS NOT
     // WRITTEN FROM HERE: a renderer that writes history beats the human's own click to it ("back to the
@@ -454,6 +509,7 @@ function renderDetail() {
     // is written against. The one place a selection can go STALE is a `board` frame, and the address is
     // corrected there — where the frame that took the card away is.
     selectedId = null;
+    card = null;
     detail.hidden = true;
     detail.textContent = "";
     list.hidden = false;
@@ -465,18 +521,37 @@ function renderDetail() {
   detail.textContent = "";
   showSearch(false);
 
+  // WHAT THE ROW ALREADY KNOWS IS DRAWN AT ONCE — the title, the state and the tags are in the frame the
+  // list was drawn from — so opening a card is a detail on screen and never a blank one. Everything below
+  // them is the CARD'S, read by its own request; until it arrives the page says what it is doing.
+  // A CARD THE APP ANSWERED WITH NOTHING IS NOT A CARD TO DRAW: `record: null` means the id is not on the
+  // board, so the row's own facts are drawn and the page says so — never a renderer reaching into a null.
+  const answered = card !== null && card.id === selectedId;
+  const head = answered && card.record !== null ? card.record : rowRec;
   const h = document.createElement("h2");
-  h.textContent = rec.title;
+  h.textContent = head.title;
   detail.append(h);
 
   const labels = document.createElement("div");
   labels.className = "chips";
   const pill = document.createElement("span");
-  pill.className = "pill " + rec.state;
-  pill.textContent = rec.state;
+  pill.className = "pill " + head.state;
+  pill.textContent = head.state;
   labels.append(pill);
-  if (rec.tags && rec.tags.length > 0) labels.append(chips(rec.tags));
+  if (head.tags && head.tags.length > 0) labels.append(chips(head.tags));
   detail.append(labels);
+
+  if (head === rowRec) {
+    // TWO DIFFERENT SILENCES: a request that has not answered yet, and an answer that said the id is not on
+    // the board. A person who opened a card is owed the difference (the note carries the same sentence).
+    const said = line(
+      answered ? "this card is no longer on the board." : "reading this card…",
+    );
+    said.classList.toggle("bad", fault());
+    detail.append(said);
+    return;
+  }
+  const rec = head;
 
   // WHERE IT CAME FROM AND WHO HAS IT, which is what a reader asks next: the id to quote, the folder
   // whose name IS the state, the owner and their worktree, who asked for it, and the two times.
@@ -640,12 +715,17 @@ function showTask(id, push) {
     return false;
   }
   selectedId = rec.id;
+  card = null;
   // AND ITS GROUP IS OPEN BEHIND IT, so "← all tasks" comes back to a list that shows where this card
   // lives instead of a shut group it is inside of — which is what "open that card" has to mean when the
   // card's own state is one of the three that start collapsed.
   expanded.set(rec.state, true);
   render();
   showInAddress(push);
+  // THE BRIEF IS A REQUEST OF ITS OWN, and it is made here rather than by each caller: a link, a Back, the
+  // page's own address and the agent's `select` all arrive through this one path, so none of them can open a
+  // detail the app was never asked about.
+  askCard(rec.id);
   return true;
 }
 
@@ -708,7 +788,12 @@ function note(text, bad) {
 el("q").addEventListener("input", (e) => {
   query = e.target.value.trim();
   render();
+  // AND THE APP ANSWERS THE FILTER: it is the half that has the bodies, so the query is a request and the
+  // answer is the ids that match (see `askSearch`). Typing still costs no turn — nothing here reaches the
+  // agent, and the rule that answers is mechanical.
+  askSearch();
 });
+
 // THE MENU'S ITEMS CLOSE THE PANEL FIRST: a native <details> stays open until its summary is pressed again,
 // and an action chosen from it must not leave it hanging over the page behind the change it made. That is
 // the only line of menu logic here — the look and the disclosure are shared/theme.ts's.
@@ -793,7 +878,51 @@ function handle(action, data) {
         // nobody is looking at.
         showInAddress(false);
       }
+    } else if (selectedId !== null) {
+      // **AND A CARD THAT IS ALREADY OPEN IS RE-READ WITH THE LIST** (t20261024-052218-0bb3). The detail's
+      // brief is no longer a field of this frame, so the frame that brings the rows back is also the one
+      // that has to bring the CARD back — otherwise a record that changed on disk (a claim, a note, a new
+      // acceptance criterion) would sit in a detail that never moves. The claim above asks for its own
+      // card through `showTask`, so this branch is only the frame that arrives with nothing to claim.
+      askCard(selectedId);
     }
+    // **AND A QUERY IN THE BOX IS RE-ASKED WITH IT**, for the same reason: the ids this page holds are an
+    // ANSWER, and a re-read is new rows they were not computed from — a filter left alone would keep
+    // showing a card that no longer matches, or hide one that now does.
+    if (query !== "") askSearch();
+    return;
+  }
+  if (action === "card") {
+    // **A CARD THE PAGE HAS MOVED ON FROM IS DROPPED**, and this is the one thing an asynchronous detail
+    // needs: `id` is the id that was ASKED FOR, so a slow answer about the card somebody clicked before
+    // this one can never draw over the card they are reading. A `record: null` is an answer too — the board
+    // does not hold that id — and the note says so rather than the detail going quietly blank.
+    if (!data || data.id !== selectedId) return;
+    if (data.error) {
+      card = null;
+      note("the card could not be read: " + data.error, true);
+    } else {
+      card = { id: data.id, record: data.record ?? null };
+      if (data.record === null || data.record === undefined) {
+        note("no task " + JSON.stringify(data.id) + " on the board that was just read", true);
+      }
+    }
+    render();
+    return;
+  }
+  if (action === "search") {
+    // **AN ANSWER TO A QUERY THAT IS NO LONGER IN THE BOX IS NOT DRAWN.** Three keystrokes are three
+    // requests and nothing promises they come back in order; `q` is what makes the last one win. A read that
+    // FAILED is not a query that matched nothing, so it lifts the filter and says so instead of leaving the
+    // list looking empty.
+    if (!data || String(data.q ?? "") !== query) return;
+    if (data.error) {
+      hits = null;
+      note("the board could not be read, so nothing was searched: " + data.error, true);
+    } else {
+      hits = { q: data.q, ids: Array.isArray(data.ids) ? data.ids : [] };
+    }
+    render();
     return;
   }
   if (action === "ack") {

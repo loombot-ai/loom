@@ -38,11 +38,18 @@
 //     to be.
 //
 // READ THE BOARD, not the page, is the design (the record's own words): one parser, no second
-// implementation. `rules.ts` imports `tasks.ts`, and the page has no path, no fetch and no parser at all
-// — which is why the search below is only ever arithmetic over what it was handed, and why this file
-// asserts that a keystroke SENDS NOTHING.
+// implementation. `rules.ts` imports `tasks.ts`, and the page has no path, no fetch and no parser at all.
+//
+// **AND THE BODY IS NOT ON THE WIRE ANY MORE** (card t20261024-052218-0bb3). The list's frame carries what
+// a ROW draws; a card's brief is read when somebody opens that card (`card`), and a filter is a query the
+// APP answers with ids (`search`), because the body is on its side of the wire. So the old claim that
+// "searching is arithmetic over the frame the rules sent, so a keystroke SENDS NOTHING" is gone with the
+// arithmetic: a keystroke sends the query. What must still hold is the visible result — and the two
+// failures this change could hide have a test each: a filter that no longer reaches the BODY (the search
+// tests, and the rules-side one that reads `why`/`acceptance` off disk), and an open card that stops
+// following its record (the re-read test).
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { claim, create } from "../loom/library/task-board/tasks.ts";
+import { claim, create, readBoard } from "../loom/library/task-board/tasks.ts";
 // FIRST, FOR ITS SIDE EFFECT, and that is the whole reason it is a separate module: it puts the fixture
 // board on THIS process's argv before `rules.ts` is evaluated, which is the one moment the rules read
 // `--board` (see the module's own header). The rule the tests below lean on is unchanged — `event()` folds
@@ -52,10 +59,16 @@ import {
   action,
   boardFrame,
   type BoardState,
+  cardFrame,
   event,
   type Frame,
+  idsOf,
   initial,
+  matches,
   remember,
+  rendered,
+  rowsOf,
+  searchFrame,
 } from "../loom/library/task-board/rules.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
@@ -90,7 +103,7 @@ Deno.test("board rules: EVERY event a page can send is answered here — not one
   }
 });
 
-Deno.test("board rules: `ready` answers with EVERY record, full, read through tasks.ts", async () => {
+Deno.test("board rules: `ready` answers with a ROW per record, and a card's BODY is its own request", async () => {
   const dir = await scratchDir("board-page-");
   try {
     const first = await create({
@@ -114,24 +127,131 @@ Deno.test("board rules: `ready` answers with EVERY record, full, read through ta
     assertEquals(frame.error, undefined, "a board that reads is not an error");
     assertEquals(frame.board, dir, "the frame says WHICH board it read");
     assert(frame.at.endsWith("Z"), "and when: " + frame.at);
-    const records = frame.records as Array<Record<string, unknown>>;
-    assertEquals(records.length, 2);
-    const one = records.find((r) => r.id === first.id) as Record<string, unknown>;
-    // FULL records, which is the point of the frame: the page searches the BODY and draws its detail
-    // from this one read, so a click is arithmetic and never a second round trip.
+    const rows = frame.records as Array<Record<string, unknown>>;
+    assertEquals(rows.length, 2);
+    const one = rows.find((r) => r.id === first.id) as Record<string, unknown>;
+    // **A ROW IS WHAT A ROW DRAWS.** The state is the FOLDER the record was read from, the owner and their
+    // worktree are on its meta line, and its tags are chips beside the title.
     assertEquals(one.state, "claimed", "the state is the FOLDER the record was read from");
     assertEquals(one.owner, "agent-a");
     assertEquals(one.worktree, "w1");
-    assertEquals(one.why, WHY);
-    assertEquals(one.acceptance, ["it fails before the fix and passes after it"]);
     assertEquals(one.tags, ["release:one"]);
-    assertEquals(one.path, taken.path);
-    assertEquals((records.find((r) => r.id === taken.id) as Record<string, unknown>).tags, [
-      "release:one",
-    ]);
+    assertEquals(one.title, "The claim test fails one run in eight");
+    assert(typeof one.updated === "string", "the third fact on the row's line");
+    assertEquals(
+      (rows.find((r) => r.id === taken.id) as Record<string, unknown>).tags,
+      ["release:one"],
+    );
+    // **AND THE BODY IS NOT ON THE WIRE** — not the text, not the rendered HTML, not the path it lives at.
+    // This is the measurement the card exists for: a re-read carries no card nobody opened.
+    for (
+      const field of ["why", "acceptance", "whyHtml", "acceptanceHtml", "path", "links", "source"]
+    ) {
+      assertEquals(one[field], undefined, "the list's frame must not carry " + field);
+    }
+    // THE CARD IS THE OTHER REQUEST, and it is the whole record — its own words BESIDE the HTML the shared
+    // renderer made, which is what the detail draws.
+    const card = cardFrame(dir, first.id);
+    assertEquals(card.id, first.id);
+    assertEquals(card.error, undefined);
+    const rec = card.record as Record<string, unknown>;
+    assertEquals(rec.why, WHY);
+    assertEquals(rec.acceptance, ["it fails before the fix and passes after it"]);
+    assertEquals(rec.whyHtml, "<p>" + WHY + "</p>");
+    assertEquals(rec.path, taken.path);
+    assertEquals(
+      rec.state,
+      "claimed",
+      "and it is still read through tasks.ts, not a second parser",
+    );
+    // AN ID THE BOARD DOES NOT HOLD IS AN ANSWER AND NOT AN ERROR.
+    assertEquals(cardFrame(dir, "t20261009-000000-dead").record, null);
+    // AND THE FRAME A RE-READ SENDS IS THE SAME SHAPE: the fixture board's one record arrives as a row,
+    // with no body on it.
+    const again = event("ready") as { actions: Array<{ action: string; data: Frame }> };
+    const wire = again.actions[0].data.records as Array<Record<string, unknown>>;
+    assertEquals(wire.length, 1, "the fixture board's one record, read through the rules");
+    assertEquals(wire[0].why, undefined, "a re-read carries no card's body either");
     // AND NOTHING WAS WRITTEN: a read is a read, so the record on disk is still the record, with the
     // tag written the way a tag is written.
     assertStringIncludes(await Deno.readTextFile(taken.path), '  - "release:one"');
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+/**
+ * **THE MEASUREMENT THIS CHANGE EXISTS FOR, PINNED IN THE SUITE**, and the half that is not free beside it.
+ *
+ * Xiaohu's own board on 2026-10-24: 259 cards, and the list's frame was 1,977,123 bytes of which 93.8% was
+ * card text nobody had opened. A re-read sent all of it, on every page turn. The assertion below is the
+ * shape of the saving: what a re-read carries is a ROW, and the card it stands for is one request away.
+ *
+ * AND THE BODY IS STILL SEARCHED — off the record on disk, by `matches`, which is the definition the page
+ * used to hold and could only hold by keeping every card. **A version that quietly lost body search would
+ * pass every other test in this file** (the page would filter titles and the rig would agree), so the
+ * assertion that the search reaches `why` and `acceptance` is made HERE, against the app, where the search
+ * now lives.
+ */
+Deno.test("board rules: the LIST is a row per card, and the BODY is still what a search reads", async () => {
+  const dir = await scratchDir("board-wire-");
+  try {
+    const body = "the word zanzibar appears only in this body. ".repeat(40);
+    const made = await create({ dir, title: "A card with a body", why: body, acceptance: ["b"] });
+
+    const list = boardFrame(dir);
+    const rows = list.records as Array<Record<string, unknown>>;
+    assertEquals(rows.length, 1);
+    assertEquals(rows[0].why, undefined, "no card's body on the wire, however big it is");
+    const wire = new TextEncoder().encode(JSON.stringify(list)).length;
+    const whole = new TextEncoder().encode(JSON.stringify(cardFrame(dir, made.id))).length;
+    assert(
+      whole > wire * 10,
+      "the card is " + whole + " bytes and the list's frame is " + wire +
+        " for one record: a re-read must not carry a body it does not draw",
+    );
+
+    // THE BODY IS FOUND, by a word that is in `why` and in no title: the app reads the record off disk.
+    assertEquals(searchFrame(dir, "zanzibar").ids, [made.id]);
+    // EVERY WORD HAS TO APPEAR (so a query can narrow, not only widen), and with no words nothing is
+    // filtered out at all.
+    assertEquals(searchFrame(dir, "zanzibar nowhere").ids, []);
+    assertEquals(searchFrame(dir, "").ids, [made.id], "an empty query is every id on the board");
+    assertEquals(searchFrame(dir, "fresh").q, "fresh", "and the answer says which query it is for");
+    // THE MEANING IS THE PAGE'S OLD ONE, character for character: an acceptance criterion is body, a
+    // SUBSTRING of the id finds a card, and every word is required.
+    assert(
+      matches(
+        { id: "t20261005-010000-bbbb", title: "a", why: "z", acceptance: ["zanzibar"] },
+        "zanzibar",
+      ),
+      "an acceptance criterion is part of the body",
+    );
+    assert(
+      matches({ id: "t20261005-010000-bbbb", title: "a" }, "bbbb"),
+      "a short id is a substring",
+    );
+    assertEquals(
+      matches({ id: "t20261005-010000-bbbb", title: "a", why: "zanzibar" }, "zanzibar nope"),
+      false,
+    );
+    assertEquals(
+      idsOf([{ id: "t1", title: "x", why: "zanzibar" }, { id: "t2", title: "y" }], "zanzibar"),
+      [
+        "t1",
+      ],
+    );
+
+    // A BOARD THAT CANNOT BE READ IS AN ERROR IN THE FRAME AND NEVER "NOTHING MATCHED": the page would draw
+    // an empty list, which is the one thing a failed read must never look like.
+    await Deno.writeTextFile(
+      dir + "/open/not-a-record.md",
+      "this file has no front matter at all\n",
+    );
+    const broken = searchFrame(dir, "zanzibar");
+    assertEquals(broken.ids, []);
+    assertStringIncludes(String(broken.error), "not-a-record.md");
+    assertStringIncludes(String(cardFrame(dir, made.id).error), "not-a-record.md");
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
@@ -386,13 +506,23 @@ let asked: { url: string; event: string; data: Record<string, unknown> }[] = [];
 /** Requests a page is still waiting on: `connect()` answers them, which is what "the app came up" means. */
 let held: (() => void)[] = [];
 
-/** The frame this app answers `event` with — the SAME frames `rules.ts` and `app_mcp.ts` produce. */
-function answerFor(event: string): Record<string, unknown> {
+/**
+ * The frame this app answers `event` with — the SAME frames `rules.ts` and `app_mcp.ts` produce, and that
+ * sameness is the point of the two helpers it reaches for: a `board` frame carries `rowsOf(records)` and a
+ * `card` carries `rendered(record)`, so the page is never handed more than the real app sends. **A RIG MORE
+ * GENEROUS THAN THE APP IS A TEST THAT PASSES WHILE THE PAGE ASKS THE WIRE FOR SOMETHING IT DOES NOT HAVE**
+ * — which is exactly what "the page draws a row out of the list's frame" has to be held to
+ * (t20261024-052218-0bb3).
+ */
+function answerFor(event: string, data: Record<string, unknown> = {}): Record<string, unknown> {
   if (app.next !== null) {
     const next = app.next;
     app.next = null;
     return next;
   }
+  /** The records this app is reading — the harness's own board, unless a test handed it another. */
+  const records = (app.over.records ?? BOARD) as Array<Record<string, unknown>>;
+  const AT = "2026-10-05T03:00:00.000Z";
   // THE CLOSE BUTTON, as the real pair answers it: the rule returns `close`, and the app's server sends
   // `player_left` before it exits — which is the frame the page reads as "the app is over".
   if (event === "close") return { action: "player_left", data: { reason: "the Close button" } };
@@ -401,12 +531,27 @@ function answerFor(event: string): Record<string, unknown> {
       action: "board",
       data: {
         board: "board",
-        at: "2026-10-05T03:00:00.000Z",
-        records: BOARD,
-        showing: null,
-        ...app.over,
+        at: AT,
+        // A ROW PER RECORD, as `rules.ts` `rowOf` sends them: no `why`, no `acceptance`, no HTML.
+        records: rowsOf(records),
+        showing: app.over.showing ?? null,
       },
     };
+  }
+  // THE TWO READS THAT REPLACED THE CORPUS (card t20261024-052218-0bb3): one CARD, and the ids a query
+  // matches. Both answer from the same records the board frame was built from, through the rules' own
+  // functions — so the page cannot be tested against a richer app than the one it ships against.
+  if (event === "card") {
+    const id = String(data.id ?? "");
+    const found = records.find((r) => r.id === id);
+    return {
+      action: "card",
+      data: { board: "board", at: AT, id, record: found === undefined ? null : rendered(found) },
+    };
+  }
+  if (event === "search") {
+    const q = String(data.q ?? "");
+    return { action: "search", data: { board: "board", at: AT, q, ids: idsOf(records, q) } };
   }
   // EVERY OTHER EVENT IS TAKEN AND NOTHING IS SAID: `showing` folds state and produces no frame at all, and
   // `channel.ts` answers that silence itself with `ack` — which is why no click leaves a request hanging.
@@ -433,7 +578,7 @@ function fakeFetch(url: string, init?: { body?: string }): Promise<Response> {
         held.push(go);
         return;
       }
-      const frame = answerFor(String(sent.event));
+      const frame = answerFor(String(sent.event), data);
       resolve({
         ok: true,
         status: 200,
@@ -818,9 +963,15 @@ Deno.test("board page: `ready` is the FIRST thing it sends, and a click reports 
   // which task the human is looking at. That fact belongs to the APP — it is what a page that connects
   // later is handed — so it is an event like `refresh` is: one rule, about a millisecond, no turn.
   p.rows()[0].fire("click");
+  // THE DETAIL IS OPEN AT ONCE, drawn from the ROW — its title, its state and its tags are in the frame the
+  // list was drawn from, so the thing a person pressed is answered by the next paint.
   assertEquals(p.els("detail").hidden, false);
   assertEquals(p.asked()[1], { event: "showing", data: { id: BOARD[0].id } });
-  assertEquals(p.asked().length, 2, "one event, and it is the selection — not a turn");
+  // **AND THE BRIEF IS ITS OWN REQUEST** (t20261024-052218-0bb3): the row is a summary, so a click costs
+  // exactly two mechanical events — the selection, which is the app's fact, and the card, which is the
+  // brief. Neither is a turn, and neither is the list's frame being asked for more than a row.
+  assertEquals(p.asked()[2], { event: "card", data: { id: BOARD[0].id } });
+  assertEquals(p.asked().length, 3, "two events, both mechanical, and no turn");
 });
 
 Deno.test("board page: grouped by state, ONLY open and claimed expanded, and the rest one click away", async () => {
@@ -854,37 +1005,75 @@ Deno.test("board page: grouped by state, ONLY open and claimed expanded, and the
   );
 });
 
-Deno.test("board page: search narrows the LIST and the headings, over title AND body", async () => {
-  const p = await runPage();
-  await p.connect();
-  const before = p.attempts();
+Deno.test(
+  "board page: search narrows the LIST and the headings, over title AND body — ANSWERED BY THE APP",
+  async () => {
+    const p = await runPage();
+    await p.connect();
+    const before = p.attempts();
 
-  // A word that appears ONLY in the body (why and an acceptance criterion) finds the record: the search
-  // is over title and body, which is what a board of 75 records needs.
-  p.type("zanzibar");
-  assertEquals(p.rows().length, 1);
-  assertStringIncludes(p.rows()[0].text(), "Searchable by its BODY alone");
-  // A GROUP WITH NO MATCH IS NOT DRAWN AT ALL, and the one that matches is forced open — a heading over
-  // an empty list is noise while somebody is narrowing 75 records down.
-  assertEquals(p.groups().map(p.groupState), ["open"]);
-  assertEquals(p.groups()[0].open, true);
-  assertStringIncludes(p.groups()[0].children[0].text(), "(1 of 2)");
+    // **A WORD THAT APPEARS ONLY IN THE BODY STILL FINDS THE RECORD, AND THE PAGE DOES NOT HAVE THE BODY.**
+    // That is the whole risk of this change (t20261024-052218-0bb3): the query goes to the app, which reads
+    // the record off disk (`rules.ts` `matches`), and what comes back is the ids that match. The fixture's
+    // second record says "zanzibar" in its `why` and in an acceptance criterion — in its title, never.
+    p.type("zanzibar");
+    await p.settle();
+    assertEquals(p.rows().length, 1);
+    assertStringIncludes(p.rows()[0].text(), "Searchable by its BODY alone");
+    // A GROUP WITH NO MATCH IS NOT DRAWN AT ALL, and the one that matches is forced open — a heading over
+    // an empty list is noise while somebody is narrowing 75 records down.
+    assertEquals(p.groups().map(p.groupState), ["open"]);
+    assertEquals(p.groups()[0].open, true);
+    assertStringIncludes(p.groups()[0].children[0].text(), "(1 of 2)");
 
-  // EVERY WORD HAS TO APPEAR, so two words narrow rather than widen.
-  p.type("zanzibar body");
-  assertEquals(p.rows().length, 1);
-  p.type("zanzibar nothinglikethis");
-  assertEquals(p.rows().length, 0);
-  assertStringIncludes(p.els("list").text(), "no record matches");
+    // EVERY WORD HAS TO APPEAR, so two words narrow rather than widen.
+    p.type("zanzibar body");
+    await p.settle();
+    assertEquals(p.rows().length, 1);
+    p.type("zanzibar nothinglikethis");
+    await p.settle();
+    assertEquals(p.rows().length, 0);
+    assertStringIncludes(p.els("list").text(), "no record matches");
 
-  p.type("");
-  assertEquals(p.rows().length, BOARD.length);
-  assertEquals(
-    p.attempts(),
-    before,
-    "searching asked the app NOTHING: it is arithmetic over the frame the rules sent, so a keystroke is not a turn",
-  );
-});
+    p.type("");
+    await p.settle();
+    assertEquals(p.rows().length, BOARD.length);
+
+    // **THE MECHANISM THIS TEST USED TO PIN IS GONE, SO ITS ASSERTION IS REPLACED AND NOT DELETED.** It read
+    // `assertEquals(p.attempts(), before, "searching asked the app NOTHING: it is arithmetic over the frame
+    // the rules sent")` — and that arithmetic is exactly what needed every card's TEXT in the frame. What is
+    // asserted instead is the same property from the side that now holds it: a keystroke costs one
+    // MECHANICAL request (never a turn), the query is what travels, and the answer is IDS, not a corpus.
+    const searched = p.asked().slice(before);
+    assertEquals(
+      searched.map((a) => a.event),
+      ["search", "search", "search"],
+      "one request per narrowing keystroke, and nothing else",
+    );
+    assertEquals(searched[0].data, { q: "zanzibar" }, "the query is the whole request");
+    assertEquals(searched[1].data, { q: "zanzibar body" });
+    assertEquals(searched[2].data, { q: "zanzibar nothinglikethis" });
+    assertEquals(
+      p.attempts(),
+      before + 3,
+      "clearing the box asks nothing at all: with no filter there is nothing to answer",
+    );
+
+    // **AND A RE-READ WHILE THE BOX HAS A QUERY RE-ASKS IT**: the ids this page holds are an ANSWER, and new
+    // rows are not what they were computed from — a filter left alone would keep showing a card that no
+    // longer matches, or hide one that now does.
+    p.type("zanzibar");
+    await p.settle();
+    const beforeRe = p.attempts();
+    await p.changed();
+    assertEquals(p.asked().slice(beforeRe).map((a) => a.event), ["ready", "search"]);
+    assertEquals(
+      p.rows().length,
+      1,
+      "the filter survives the re-read, and it is still the query's",
+    );
+  },
+);
 
 Deno.test("board page: the search finds a record by its ID — the short suffix and the whole id", async () => {
   const p = await runPage();
@@ -894,20 +1083,24 @@ Deno.test("board page: the search finds a record by its ID — the short suffix 
   // says to point at a card, and a filter over the title and the body alone cannot answer it. A
   // SUBSTRING of the id is enough: `bbbb` is the tail of t20261005-010000-bbbb and of nothing else here.
   p.type("bbbb");
+  await p.settle();
   assertEquals(p.rows().length, 1);
   assertStringIncludes(p.rows()[0].text(), "Searchable by its BODY alone");
   // The id is folded with the rest, so case does not matter here either.
   p.type("BBBB");
+  await p.settle();
   assertEquals(p.rows().length, 1, "a short id is found whatever case it is typed in");
 
   // AND THE WHOLE ID WORKS THE SAME WAY, which is the other half of the same substring claim.
   p.type("t20261005-010000-cccc");
+  await p.settle();
   assertEquals(p.rows().length, 1);
   assertStringIncludes(p.rows()[0].text(), "Taken");
 
   // AN ID NOBODY HAS IS AN EMPTY RESULT, and the sentence left in the list names what was searched:
   // a hint that said only "its title or body" is what sent somebody looking for a card that was there.
   p.type("0000-dead");
+  await p.settle();
   assertEquals(p.rows().length, 0);
   const said = p.els("list").text();
   assertStringIncludes(said, "no record matches");
@@ -930,7 +1123,14 @@ Deno.test("board page: tags are visible on the ROW, and the detail is the whole 
     true,
     "the detail takes the place of the list, at every width",
   );
+  // THE ROW'S FACTS ARE ON SCREEN BEFORE THE CARD ARRIVES, and the card is one request away: what a person
+  // pressed is answered immediately, and the brief fills in when the app answers (t20261024-052218-0bb3).
+  assertStringIncludes(detail.text(), "Taken", "the title comes from the row, at once");
+  assertStringIncludes(detail.text(), "reading this card");
+  await p.settle();
   const shown = detail.text();
+  assertEquals(shown.includes("reading this card"), false, "and it is not said for ever");
+  assertStringIncludes(shown, "why it exists", "the brief arrived, in the card's own request");
   for (
     const want of [
       "Taken", // the title
@@ -972,9 +1172,11 @@ Deno.test("board page: tags are visible on the ROW, and the detail is the whole 
 Deno.test("board page: a task id in `links` opens that task here, and one the board does not hold is said", async () => {
   const p = await runPage();
   await p.connect();
-  const open = (title: string) =>
+  const open = async (title: string) => {
     (p.rows().find((r) => r.text().includes(title)) as El).fire("click");
-  open("Taken");
+    await p.settle();
+  };
+  await open("Taken");
 
   // A TASK ID IS A BUTTON AND NOT AN ANCHOR: there is no href in it for the sandbox to follow.
   const known = p.els("detail").all().find((n) =>
@@ -983,19 +1185,26 @@ Deno.test("board page: a task id in `links` opens that task here, and one the bo
   assertEquals(known.href, "", "a task id is not something to navigate to");
   const sent = p.attempts();
   known.fire("click");
+  await p.settle();
 
-  // AND IT OPENS THAT TASK: the same detail a click on its own row gives, the list behind it, nothing sent,
-  // nothing navigated. This is the whole point of the exercise — the fix for a card id that used to load a
-  // 404 into this frame and take the app with it.
+  // AND IT OPENS THAT TASK: the same detail a click on its own row gives, the list behind it, nobody
+  // reached, nothing navigated. This is the whole point of the exercise — the fix for a card id that used
+  // to load a 404 into this frame and take the app with it.
   assertEquals(p.els("list").hidden, true);
   assertStringIncludes(p.els("detail").text(), "A task");
-  assertEquals(p.attempts(), sent, "opening a task reaches nobody");
+  // **"NOTHING SENT" IS NOW "ONE REQUEST, AND IT IS THE CARD"** (t20261024-052218-0bb3): the detail's brief
+  // is read when somebody opens a card, so a link that opens one asks for it. What the old assertion
+  // proved — that a link value reaches NOBODY, and no turn is spent — is what the two below prove: the only
+  // thing that travelled is the card of the task just opened.
+  assertEquals(p.attempts(), sent + 1, "opening a task reaches nobody");
+  assertEquals(p.asked()[sent], { event: "card", data: { id: "t20261005-010000-aaaa" } });
   assertEquals(p.reloads(), 0, "and nothing navigated");
 
   // AN ID THE LAST READ DOES NOT HOLD IS SAID IN THE NOTE, and the view stays where it was — the same
   // answer `action: "select"` gives, because it is the same call.
   p.els("back").fire("click");
-  open("Taken");
+  await p.settle();
+  await open("Taken");
   const absent = p.els("detail").all().find((n) =>
     n.tag === "<button>" && n.text() === "t20261009-000000-dead"
   ) as El;
@@ -1019,7 +1228,10 @@ Deno.test("board page: the agent can point it at ONE task, and it arrives as a R
   assertEquals(p.els("detail").hidden, false, "the detail opens, as a click on the row would");
   assertEquals(p.els("list").hidden, true);
   assertStringIncludes(p.els("detail").text(), String(want.title));
-  assertEquals(p.attempts(), before + 1, "one read, and nothing of the agent's");
+  // **TWO REQUESTS, AND BOTH ARE READS**: the list (whose frame no longer carries a body) and then the card
+  // the frame says to show. The old number here was one, because the frame carried the brief itself.
+  assertEquals(p.attempts(), before + 2, "the list, then the card the frame said to show");
+  assertEquals(p.asked()[p.attempts() - 1], { event: "card", data: { id: want.id } });
 
   // **AND AN ID THE BOARD DOES NOT HOLD NOW MOVES NOTHING AND SAYS NOTHING — SAY IT PLAINLY.** The app's own
   // `remember` refuses an id that is not on the board (`rules.ts` `onTheBoard`), so `showing` never becomes
@@ -1041,8 +1253,8 @@ Deno.test("board page: a page that connects LATE opens the task the app REMEMBER
   assertStringIncludes(p.els("detail").text(), String(want.title));
   assertEquals(
     p.attempts(),
-    1,
-    "and nothing was asked of anybody beyond the load: the frame already said it",
+    2,
+    "the load's read, and the card it said to show — the frame already said WHICH card, not what is in it",
   );
   // A remembered task the board no longer holds draws the LIST rather than an empty detail. Nothing is
   // said about it, because this page knows only what is in the frame — and the app's own remembering is
@@ -1060,10 +1272,12 @@ Deno.test("board page: the human's own choice is REPORTED — a row, and the way
   p.rows().find((row) => row.text().includes(String(want.title)))?.fire("click");
   assertStringIncludes(p.els("detail").text(), String(want.title));
   assertEquals(p.asked()[before], { event: "showing", data: { id: want.id } });
+  // AND THE CARD IS ASKED FOR BESIDE THE SELECTION — the click is two mechanical events and no turn.
+  assertEquals(p.asked()[before + 1], { event: "card", data: { id: want.id } });
   // BACK TO THE LIST IS A CHOICE TOO: the app stops remembering the task, so the next page to connect is
   // handed the list the human is looking at rather than the task they left.
   p.els("back").fire("click");
-  assertEquals(p.asked()[before + 1], { event: "showing", data: { id: null } });
+  assertEquals(p.asked()[before + 2], { event: "showing", data: { id: null } });
   assertEquals(p.els("list").hidden, false);
 });
 
@@ -1252,9 +1466,12 @@ Deno.test("board page: an address names ONE card, and it opens on the frame that
         ": the claim was spent on the FRAME, not at load — nothing was looked for before the board was read",
     );
     // AND THE APP IS TOLD, so the next page to connect opens the same card: the address is an instruction,
-    // and the state has to catch up with it.
+    // and the state has to catch up with it. THREE REQUESTS, and the middle one is the change: the frame
+    // said which card to show and not what is in it, so the card is read — before the selection is
+    // reported, because the page opens what the address named and then says where it went.
     assertEquals(p.asked(), [
       { event: "ready", data: {} },
+      { event: "card", data: { id: want.id } },
       { event: "showing", data: { id: want.id } },
     ]);
     // ONE form is WRITTEN whichever way it arrived, and a claim already written that way writes nothing.
@@ -1391,8 +1608,9 @@ Deno.test("board page: the address is on the page, and the page NEVER navigates 
 // a `- item` and a `code` run EXACTLY as they are typed. The fix is not a renderer: `why` and each
 // `acceptance` item ARE markdown strings, and the SHARED renderer — `loom/library/file-viewer/render.ts`,
 // the one the file viewer's view mode already uses — runs over them in `rules.ts`, so a frame carries the
-// HTML BESIDE the record's text. The text stays because the page SEARCHES it (app.js matches on id, title
-// and body), and the page only ever INJECTS what the server rendered.
+// HTML BESIDE the record's text. The text stays because the SEARCH reads it — `rules.ts` `matches` runs
+// over `why` and `acceptance` off the record on disk (`t20261024-052218-0bb3` moved it there from app.js) —
+// and the page only ever INJECTS what the server rendered.
 //
 // The three tests below are the ones that BITE: the first that the rendering happened at all, the second
 // that injecting it cannot carry markup a record wrote, the third that the page DRAWS it. Each is red on
@@ -1406,11 +1624,23 @@ const MD_WHY = [
 ].join("\n");
 const MD_ACCEPT = "a criterion with **emphasis** and `inline()` in it";
 
-Deno.test("board rules: a frame carries a card's markdown RENDERED, and its own text unchanged", async () => {
+Deno.test("board rules: a card's frame carries its markdown RENDERED, and its own text unchanged", async () => {
   const dir = await scratchDir("board-md-");
   try {
-    await create({ dir, title: "Rendered", why: MD_WHY, acceptance: [MD_ACCEPT, "plain"] });
-    const rec = (boardFrame(dir).records as Array<Record<string, unknown>>)[0];
+    const made = await create({
+      dir,
+      title: "Rendered",
+      why: MD_WHY,
+      acceptance: [MD_ACCEPT, "plain"],
+    });
+    // THE CARD, not the list: the frame that carries a body is the one somebody asked for by opening it
+    // (t20261024-052218-0bb3), and this is the frame whose HTML the page injects.
+    const rec = cardFrame(dir, made.id).record as Record<string, unknown>;
+    assertEquals(
+      (boardFrame(dir).records as Array<Record<string, unknown>>)[0].whyHtml,
+      undefined,
+      "and the LIST's frame carries none of it",
+    );
 
     // THE SHARED RENDERER'S OUTPUT, for the three shapes a reader complained about: an emphasis run is a
     // `<strong>`, a `-` line is a list item, and a backtick run is a `<code>`. A page handed the raw
@@ -1435,14 +1665,14 @@ Deno.test("board rules: a frame carries a card's markdown RENDERED, and its own 
 Deno.test("board rules: the rendered HTML is safe to INJECT, and that is the renderer's doing", async () => {
   const dir = await scratchDir("board-md-safe-");
   try {
-    await create({
+    const made = await create({
       dir,
       title: "Hostile",
       why:
         "a <script>alert(1)</script>, an <img src=x onerror=alert(2)>, and a [link](javascript:alert(3))",
       acceptance: ["<b>not markup</b>"],
     });
-    const rec = (boardFrame(dir).records as Array<Record<string, unknown>>)[0];
+    const rec = cardFrame(dir, made.id).record as Record<string, unknown>;
     const rendered = String(rec.whyHtml) + (rec.acceptanceHtml as string[]).join("");
 
     // NOTHING A RECORD WROTE SURVIVES AS MARKUP: every tag in it arrives as the characters it is.
@@ -1474,10 +1704,14 @@ Deno.test("board page: a card's markdown is DRAWN, and the record's own text is 
       why: "there is no emphasis or code in this one",
       acceptance: ["b"],
     });
-    const frame = boardFrame(dir);
+    // THE RECORDS AS THE APP READS THEM — the FULL ones, because the page asks the app for a card and the
+    // app answers with what is on disk. The list's frame carries rows of these; the BODY only ever arrives
+    // in the `card` answer (t20261024-052218-0bb3).
+    const records = readBoard(dir);
     const p = await runPage();
-    await p.connect({ records: frame.records });
+    await p.connect({ records });
     (p.rows().find((r) => r.text().includes("A markdown card")) as El).fire("click");
+    await p.settle();
     const detail = p.els("detail");
 
     // WHAT THE PAGE WAS HANDED IS WHAT IT DREW: the injected markup has the `<strong>`, the list item and
@@ -1497,16 +1731,129 @@ Deno.test("board page: a card's markdown is DRAWN, and the record's own text is 
       "the asterisks are the thing that was reported",
     );
 
-    // SEARCH STILL READS THE RECORD'S OWN WORDS, and this is why the frame keeps them: a query with the
-    // SYNTAX in it — a string the rendered HTML does not contain — still finds the card, and the other
-    // card is not a match.
+    // SEARCH STILL READS THE RECORD'S OWN WORDS, and this is the half that makes the body's move to the app
+    // safe to spot: a query with the SYNTAX in it — a string the RENDERED HTML does not contain — still
+    // finds the card, because the app matches the record's own text, off disk, and not the HTML it renders.
+    // The other card is not a match.
     p.els("back").fire("click");
     p.type("**Bold**");
+    await p.settle();
     assertEquals(p.rows().length, 1);
     assertStringIncludes(p.rows()[0].text(), "A markdown card");
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
+});
+
+/**
+ * **THE TWO FAILURES THIS CHANGE COULD HIDE, PINNED BY A TEST EACH.**
+ *
+ * The first is a detail that stops following its card: the list's frame no longer carries a body, so a
+ * re-read of the LIST says nothing about what the open CARD now says — and a page that only re-read the
+ * list would show a brief that is frozen at the moment somebody clicked it. The second is a search the app
+ * could not answer, drawn as a search that found nothing: an empty list is exactly what a failed read looks
+ * like, which is the one confusion this page is written against.
+ */
+Deno.test("board page: an open card follows its record, and a card the page moved on from is dropped", async () => {
+  const p = await runPage();
+  await p.connect();
+  const want = BOARD[0];
+  (p.rows().find((r) => r.text().includes(String(want.title))) as El).fire("click");
+  await p.settle();
+  assertStringIncludes(p.els("detail").text(), "why it exists", "the card as it is on disk now");
+
+  // A CARD THAT CHANGES WHILE IT IS OPEN: the record is rewritten on disk, and the app pushes — the panel
+  // says "changed", this page re-reads, and the re-read brings the ROW's facts and then the CARD.
+  const rewritten = { ...want, why: "the NEW why, written while the card was open" };
+  await p.changed({
+    showing: want.id,
+    records: BOARD.map((r) => (r.id === want.id ? rewritten : r)),
+  });
+  assertStringIncludes(p.els("detail").text(), "the NEW why");
+  assertEquals(
+    p.els("detail").text().includes("why it exists"),
+    false,
+    "the detail is the card that was just read, not the one it was given when it opened",
+  );
+  assertEquals(p.els("detail").hidden, false, "and it is still open");
+
+  // **A CARD ANSWER FOR A CARD THE PAGE HAS MOVED ON FROM IS DROPPED**, which is what an asynchronous
+  // detail needs: the answer carries the id it was asked FOR, so an answer about another card cannot draw
+  // over the one being read. Here the page opens "Taken", whose links name another card, and the answer to
+  // the click on that id is about a THIRD card.
+  (p.rows().find((r) => r.text().includes("Taken")) as El).fire("click");
+  await p.settle();
+  const stranger = BOARD[3];
+  await p.answers({
+    action: "card",
+    data: {
+      board: "board",
+      at: "2026-10-05T03:00:00.000Z",
+      id: stranger.id,
+      record: rendered(stranger),
+    },
+  });
+  const known = p.els("detail").all().find((n) =>
+    n.tag === "<button>" && n.text() === "t20261005-010000-aaaa"
+  ) as El;
+  known.fire("click");
+  await p.settle();
+  assertStringIncludes(p.els("detail").text(), "A task", "the card the click asked for");
+  assertEquals(
+    p.els("detail").text().includes("Finished"),
+    false,
+    "the answer was about another card, and it must not be drawn",
+  );
+  assertEquals(
+    p.els("detail").text().includes("reading this card"),
+    true,
+    "so the card the page asked for is still being read",
+  );
+
+  // AND A CARD THE APP ANSWERS WITH NOTHING IS SAID, not drawn as a card with no fields: the id was on the
+  // board when the row was drawn and is gone by the time the card is read (it moved between the two reads),
+  // which is the one moment the two halves of this split can disagree.
+  (p.rows().find((r) => r.text().includes("Taken")) as El).fire("click");
+  await p.settle();
+  await p.answers({
+    action: "card",
+    data: {
+      board: "board",
+      at: "2026-10-05T03:00:00.000Z",
+      id: "t20261005-010000-aaaa",
+      record: null,
+    },
+  });
+  const gone = p.els("detail").all().find((n) =>
+    n.tag === "<button>" && n.text() === "t20261005-010000-aaaa"
+  ) as El;
+  gone.fire("click");
+  await p.settle();
+  assertStringIncludes(p.els("detail").text(), "no longer on the board");
+  assertStringIncludes(p.els("note").text(), "no task");
+});
+
+Deno.test("board page: a search the app could not answer is SAID, never drawn as 'no record matches'", async () => {
+  const p = await runPage();
+  await p.connect();
+  await p.answers({
+    action: "search",
+    data: {
+      board: "board",
+      at: "2026-10-05T03:00:00.000Z",
+      q: "zanzibar",
+      ids: [],
+      error: "record /w/board/open/not-a-record.md has no complete front matter",
+    },
+  });
+  p.type("zanzibar");
+  await p.settle();
+  assertStringIncludes(p.els("note").text(), "not-a-record.md");
+  assertStringIncludes(p.els("note").text(), "could not be read");
+  assertEquals(p.els("note").classList.contains("bad"), true);
+  // AND THE LIST IS NOT A RESULT: nothing was filtered out, because nothing was answered.
+  assertEquals(p.els("list").text().includes("no record matches"), false);
+  assertEquals(p.rows().length, BOARD.length, "the rows the page already had are still there");
 });
 
 // ── THE CHANNEL SAYS WHAT HAPPENED ────────────────────────────────────────────────────────────────────

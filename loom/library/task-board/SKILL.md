@@ -247,7 +247,7 @@ is the same shape, and it is why neither of them is a code change. One consequen
 discover: an id that is NOT on the board is refused by the app before any page sees it, so there is no
 "no such task" sentence on the page for it — the card a person was reading simply stays.
 
-Every `board` frame carries `showing` beside the records, which is the whole of how a page that connects
+Every `board` frame carries `showing` beside the ROWS, which is the whole of how a page that connects
 LATE, reloads, or is swapped back into the panel opens the same task rather than the list. A selection that
 is not on the board is not remembered: the id is checked against `board/` when the app is told, from either
 side. `state()` answers the other half of "where is the human" too — `watching` is `true` once a page has
@@ -285,6 +285,27 @@ states one click away, a search over id, title and body, and a click for the det
 acceptance criteria, links, tags, owner, worktree, where it came from and the two times. The page reads
 nothing itself, keeps no index and no cache, and draws the selection from the frame: `board/` is the only
 store of the records, and Refresh re-reads it.
+
+**THREE REQUESTS, BECAUSE THE LIST MUST NOT CARRY THE CORPUS** (card t20261024-052218-0bb3). Measured on
+Xiaohu's own board on 2026-10-24 — 164 cards, 1.5 MB of text, of which the FRONT MATTER is 4.6% — every
+re-read sent every card's body, and a click did not ask for a row: `showing` folded the state and the page
+drew the detail out of the frame it already had. So a re-read cost 1,977,123 bytes on a 259-card board and
+93.8% of it was text nobody had opened. The three reads now:
+
+    board    `ready`/`reload`/`refresh`   a ROW per record: id, title, state, tags, owner, worktree,
+                                          updated. No `why`, no `acceptance`, no HTML, no `path`.
+    card     the page opens one            THAT card, whole — rendered beside its own text (`rendered`).
+    search   the page types                the IDS that match the query, from `matches` over the record
+                                          read off disk: the filter still reaches the BODY, which is on
+                                          this side of the wire.
+
+WHAT THAT COSTS, stated because it is not free: one request per card opened and one per narrowing keystroke,
+and each of them a synchronous `readBoard` — measured at 19-31 ms for 259 cards (81-126 ms with the machine
+at load average 34), against the old frame's 247-289 ms, which also RENDERED every one of the 259 bodies. So
+the list's frame is now 34x smaller AND about 8x cheaper to build. A cache keyed on mtime and size would make
+the re-reads cheap as well and it is deliberately NOT here: the server still re-reads every file per re-read,
+it is independent of the bytes on the wire, and two changes in one commit cannot be measured apart. The page keeps what a row draws, plus the one card it opened and the ids
+of its current query — never a corpus nobody asked for.
 
 **A LINK IN A RECORD IS TEXT, AND A CLICK THAT NAVIGATES HAS NO WAY BACK.** The board is served into
 loomd's app panel — a sandboxed frame — and a link there is not an ordinary link. Measured in headless
