@@ -100,7 +100,7 @@ Deno.test("page assets: the library is a file of its own, not a bigger page scri
   // screenshot the viewport and composer numbers. THE CEILING COMES BACK DOWN WHEN THE PROBE GOES: the card
   // records its removal, and a probe that outlives its card is a finding, not a tool.
   assert(
-    session.length < 106_000,
+    session.length < 109_000,
     "the session script is the page's own code again: " + session.length + " bytes",
   );
 });
