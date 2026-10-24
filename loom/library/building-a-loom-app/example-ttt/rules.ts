@@ -32,8 +32,8 @@
  *
  * The alternative — `play` returning `null` and letting `action` apply both moves — was rejected, and it
  * is the one mistake this file exists to prevent: the human's own stone would not appear until a model
- * answered, so a click would take two seconds to draw. The page pays one extra frame on a socket that is
- * already open (microseconds) to avoid that.
+ * answered, so a click would take two seconds to draw. The page pays one extra request — one local round
+ * trip, and no transport to keep open — to avoid that.
  *
  * ## Gomoku is two numbers
  *

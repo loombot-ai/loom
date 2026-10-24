@@ -4,7 +4,8 @@
 // THE SPLIT, from the page's side:
 //
 //   * every click sends an EVENT and nothing else — the page never decides anything it renders;
-//   * events the app's rules.ts can answer come back in about a millisecond, over the same socket;
+//   * events the app's rules.ts can answer come back in about a millisecond, in the answer to the very
+//     request that asked;
 //   * the ONE event that needs judgement ("raise the limit") comes back when the agent has answered,
 //     which is seconds, because a model answers at a turn boundary. Say so in the UI rather than
 //     pretending otherwise — "asking the agent…" is the honest spinner.
@@ -65,6 +66,10 @@ function handle(action, data = {}) {
     case "state":
       draw(data);
       el("note").textContent = "";
+      // THE STATE IS ALSO THE ANSWER TO "WHAT DID THE AGENT DECIDE", so the line that asked stops asking
+      // here. There is no `raise_granted` frame to wait for (see below), and a page left saying "asking the
+      // agent…" after the agent has answered is that trap in its smallest form.
+      el("verdict").textContent = "";
       document.body.classList.remove("dead");
       return;
     // The app TOOK the event and has nothing to add yet: "raise" is on its way to the agent, and the answer
@@ -78,14 +83,10 @@ function handle(action, data = {}) {
       draw(data);
       el("note").textContent = data.reason ?? "refused";
       return;
-    // The agent's decision, folded into state by the rules — and "state" follows it, so these two only have
-    // to say what was decided. The numbers redraw themselves.
-    case "raise_granted":
-      el("verdict").textContent = "granted: the limit is now " + data.limit;
-      return;
-    case "raise_denied":
-      el("verdict").textContent = "declined: " + (data.reason ?? "no reason given");
-      return;
+    // AND NO `raise_granted` / `raise_denied` CASE, which this file used to carry. The agent's decision is
+    // not a frame sent to this page: a frame nothing is waiting for makes every page READ AGAIN, and what
+    // the rules folded the decision into arrives as `state` — the limit line says "(raised 1× by the
+    // agent)", which is the whole of what a person needs from it. A case for either name could not run.
     case "error":
       el("note").textContent = data.reason ?? "error";
       return;

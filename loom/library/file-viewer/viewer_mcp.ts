@@ -24,9 +24,9 @@
  * ## Where the bytes travel
  *
  * The page — index.html, app.js, code.js and the vendored CodeMirror bundle — is the registration. A TEXT
- * file travels over the app socket (`show` to the page, `save` back), so it never competes with the bundle
- * for loomd's 16 MiB, and showing another text file re-registers only as a RENAME (the tab title), which
- * keeps loomd's version and does not reload the panel. A PDF or an image cannot travel that way — the
+ * file travels in the ANSWER: the frame a page's own request is answered with, `show` and `save` both, so
+ * it never competes with the bundle for loomd's 16 MiB, and showing another text file re-registers only as
+ * a RENAME (the tab title), which keeps loomd's version and does not reload the panel. A PDF or an image cannot travel that way — the
  * browser loads it from a URL — so it IS an asset, and a registration carrying one LEAVES OUT the bundle:
  * a PDF page never loads CodeMirror, and the PDF gets the whole cap bar the small page.
  *
@@ -52,7 +52,7 @@
  * tree is there the moment a file is, and the first thing it says is WHERE YOU ARE.
  *
  * A click on a folder sends that path back (`expand`) and the answer is ONE level of it (`children`) — never
- * a deep eager walk, because the answer travels over the same socket the file does, and one level of one
+ * a deep eager walk, because the answer is one frame in the same answer the file arrives in, and one level of one
  * folder is small whatever the folder happens to hold. A click on a FILE sends its path back (`open_path`)
  * and the answer is the frame an agent's `show` makes: THE PAGE OPENS THE FILE, the file on screen is
  * replaced, and the save notice is unchanged — so a page-opened file the person then edits is announced
@@ -480,22 +480,24 @@ function showFrame(cur: Current, extra: Record<string, unknown> = {}): Record<st
 }
 
 /**
- * WHETHER ANYBODY IS LOOKING, as the sentence at the end of a `show` says it — and it is ONE judgement, in
+ * HAS A PAGE EVER BEEN HERE, as the sentence at the end of a `show` says it — and it is ONE judgement, in
  * ONE place (t20261009-193432-d5f1).
  *
  * It used to be `toBrowsers`'s return value, which answers a DIFFERENT question: was there a socket to
  * loomd to push on. The channel redials, so that false is a fact about the SOCKET and nothing about a
  * browser — the sentence was quiet when nobody was looking (socket up, no page: exactly the case it
- * exists for) and loud when a page was watching a channel that had blinked. `watching()` is the one
- * answer to who is looking, and it has three states, so this sentence has three: a page has spoken, loomd
- * said the last one left, or nothing has spoken yet — which is UNKNOWN, and is said as itself rather than
- * as "nobody" (the same three states `state()` reports, `app_mcp.ts`).
+ * exists for) and loud when a page was watching a channel that had blinked. `watching()` is the one answer
+ * now, and it has TWO: a page has spoken, or nothing ever has — which is UNKNOWN, and is said as itself
+ * rather than as "nobody" (the same two `state()` reports, `app_mcp.ts`).
+ *
+ * **"NO PAGE IS OPEN" IS GONE WITH THE STATE THAT SAID IT** (card t20261024-022904-fb60). A page used to
+ * hold a socket, so loomd saw the last one leave and closed the player with a 1000 the channel read as
+ * "nobody is looking"; a page is a request now and loomd counts none, so nothing can ever say the last one
+ * went. A sentence for that state could only ever be printed for a state that cannot happen.
  */
-function pageNote(seen: boolean | undefined): string {
+function pageNote(seen: true | undefined): string {
   if (seen === true) return "";
-  return seen === false
-    ? ". No page is open: it will show this file as soon as one is."
-    : ". No page has spoken to this app yet: it will show this file as soon as one connects.";
+  return ". No page has spoken to this app yet: it will show this file as soon as one connects.";
 }
 
 // ── the save notice ──────────────────────────────────────────────────────────────────────────────────
@@ -574,7 +576,8 @@ const ch = channel({
   app: APP,
   log: logLine,
   bridge,
-  // A PDF or an image rides as an asset in a page WITHOUT the bundle; a text file travels over the socket.
+  // A PDF or an image rides as an asset in a page WITHOUT the bundle; a text file rides in the frames the
+  // page draws, which is why the registration is the same bytes for every text file.
   files: () => (current.kind === "pdf" || current.kind === "image"
     ? { ...PAGE_LITE, ...urlAsset }
     : PAGE),

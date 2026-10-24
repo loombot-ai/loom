@@ -1935,8 +1935,8 @@ Deno.test("board page: connecting, open, then NOT ANSWERING — said in both pla
   const p = await runPage();
   // BEFORE IT IS ANSWERED the page knows it is waiting and says so — the state the phone never showed.
   assertEquals(p.els("channel").hidden, false);
-  assertStringIncludes(p.els("channel").text(), "connecting to loomd");
-  assertStringIncludes(p.els("list").text(), "connecting to loomd");
+  assertStringIncludes(p.els("channel").text(), "connecting to the app");
+  assertStringIncludes(p.els("list").text(), "connecting to the app");
   assertEquals(
     p.els("list").text().includes("this board is empty"),
     false,
@@ -1958,7 +1958,7 @@ Deno.test("board page: connecting, open, then NOT ANSWERING — said in both pla
   p.els("refresh").fire("click");
   await p.settle();
   assertEquals(p.els("channel").hidden, false);
-  assertStringIncludes(p.els("channel").text(), "the channel to loomd is not answering");
+  assertStringIncludes(p.els("channel").text(), "the app is not answering");
   assertStringIncludes(p.els("channel").text(), "the connection dropped");
   assertStringIncludes(p.els("channel").text(), "retrying in 1s");
   assertEquals(p.els("body").classList.contains("dead"), true);

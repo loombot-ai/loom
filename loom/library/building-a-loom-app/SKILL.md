@@ -416,9 +416,12 @@ new state. One extra round trip, and for a board the round trip is already open.
   says "changed" when loomd has something to say. An app that needs 20 frames a second needs something else,
   and building it against this contract will fail slowly and blame the network. Nothing shipped needs it.
 - **A DECISION IS NOT ANSWERABLE IN A REQUEST.** When a rule returns `null` the event becomes the agent's, and
-  the fetch is answered `503 … did not answer in time` after ten seconds (`app_channel.ts` `APP_CALL_MS`). The
-  agent's answer then arrives as a re-read. So a page must draw "waiting for the agent" from its own words
-  and must not treat the 503 as a dead app.
+  the fetch is answered AT ONCE with `{action: "ack"}` — "taken, and nothing to add" (`channel.ts`
+  `answering`, which answers every request even when the app has nothing to say). The agent's answer then
+  arrives as a re-read, which is why a page draws "waiting for the agent" from its own `ack` and never waits
+  for the decision in the answer. The `503 … did not answer in time` after ten seconds (`app_channel.ts`
+  `APP_CALL_MS`) is a DIFFERENT fact: the app never answered at all — a wedged or missing server — and a page
+  must not treat it as one either.
 - **AN APP IN ITS OWN TAB WORKS, AND HEARS NOTHING.** The worker's scope covers `/d/<device>/`, so a tab
   opened on an app's address loads and fetches as a framed one does — that is the capability the socket design
   could not give. What it does not get is `loom/app-changed`, because there is no panel to say it: such a tab
@@ -592,8 +595,8 @@ apply to almost any app, so read them before you want one back:
   still using. A viewer's owner did exactly that, off a tab switch.
 
 **AND "IS ANYBODY THERE?" IS STILL A QUESTION YOU CAN ASK**, which is the part worth keeping: the server
-stays connected when the last browser leaves and dials straight back in if loomd closed it, so a human who
-comes back finds the app they left, and `workers.<name>.state()` answers **`watching`** — true once a page has
+stays connected whatever the pages do — a page is a request, and loomd closes nothing when one ends — so a
+human who comes back finds the app they left, and `workers.<name>.state()` answers **`watching`** — true once a page has
 spoken to this app, and null when nothing has. **THE `false` HALF IS GONE** (card t20261024-022904-fb60): it
 came from loomd closing the page's socket when the last browser left, there are no browser sockets, so there
 is no last one and nothing to see. A field that stays true for ever after the first page is still worth
@@ -604,13 +607,13 @@ when you do. Nothing behind an app may outlive interest in it — that is a rule
 idle socket is not a process anyone waits on. The state is under `TMPDIR`, so a restarted SERVER resumes
 rather than restarts within the same run.
 
-**IF YOU SERVE YOUR OWN PAGES (`channel.ts`) AND REMEMBER ANYTHING PER PAGE, the parameter called
-`notifyWhenIdle` is a CALL into your app.** Its NAME is the old one, and NOTHING READS ITS ANSWER any more —
-the notice its `true` used to buy is deleted — and **THE TRIGGER IS GONE WITH THE SOCKET** (card
-t20261024-022904-fb60): it fired when loomd closed the player socket because the last browser left, and
-there is no browser to count. It is still called on the player socket closing for any reason, so a per-page
-fact can still be dropped there, but nothing in loomd can tell you that a person has gone, and no app should
-wait for it. The file viewer needed it for one thing — a remembered "the page is dirty" left behind by a
+**IF YOU REMEMBER ANYTHING PER PAGE, THERE IS NO CALL INTO YOUR APP AND NO PARAMETER LEFT TO TAKE ONE.**
+`notifyWhenIdle` was that parameter, and it is DELETED (2026-10-20, with the `show` refusal it backed up):
+nothing reads its answer, and `channel.ts` declares no such field. **AND ITS TRIGGER IS GONE TOO** (card
+t20261024-022904-fb60): it fired when loomd closed the player socket because the last browser left, pages
+have no socket, and loomd counts no browsers — so the departure it existed for cannot be observed at all.
+A per-page fact therefore has to be re-stated by the page that owns it, on its next request, and nothing in
+loomd can tell you that a person has gone. The file viewer needed it for one thing — a remembered "the page is dirty" left behind by a
 page that vanished — and that fact is gone too: an unsaved buffer lives in the page's own `ask` cycle now
 and dies with the page, so there is nothing to clear. Keep per-page state that a page can re-state, not
 per-page state you must be told about.

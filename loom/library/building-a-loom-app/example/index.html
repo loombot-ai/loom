@@ -6,10 +6,11 @@
     <!--
       The MODEL-FACING example of a loom app page. Two things about it are worth copying:
 
-      1. It is ONE socket and no HTTP. The page is served by loomd at /a/<id>/app/<name>/ out of the
-         bytes its MCP server registered, and its socket is that same path + "/ws". No ?player: the
-         browser authenticates with the signed session cookie it already has, and the ?player token is
-         the PLAYER's alone (the MCP server is handed it at registration, out of reach of any page).
+      1. It is ONE request and no socket. The page is served by loomd at /a/<id>/app/<name>/ out of the
+         bytes its MCP server registered, and everything it says or is told goes to that same path +
+         "__event": one `POST`, answered by the frame it draws. No ?player: the browser presents the
+         signed session cookie it already has, and the ?player token is the PLAYER's alone (the MCP
+         server is handed it at registration, out of reach of any page).
       2. Everything visible is rendered from one "state" action, so a reload and a click go through the
          same code path. A page with two ways to draw itself has two ways to be wrong.
     -->

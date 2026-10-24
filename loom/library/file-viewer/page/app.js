@@ -977,22 +977,18 @@ function openWaiting() {
 }
 
 /**
- * The Refresh button: read this file from disk again. A CLEAN page has nothing to lose, so it is the same
- * `reload` a refused save offers. A DIRTY one is the human's own unsaved text — `reloadFromDisk` calls
- * `dropDraft()` — so it is the question that path asks, never a silent discard. (The button is drawn only
- * in view mode, where this page is clean by construction: `changed` marks dirty in edit mode alone, and
- * every way back to view is clean. The branch stays because it is the RULE, not because it fires today.)
+ * The Refresh button: read this file from disk again, and it is the same `reload` a refused save offers.
+ *
+ * IT ASKS NOTHING, because there is nothing here to lose: the menu this button lives in is not drawn in
+ * edit mode at all (`body.editing #menu` in index.html), and `changed` marks dirty in edit mode alone — so
+ * a page that can press Refresh is clean by construction. The confirmation that used to sit here was a
+ * branch for a buffer this button cannot see, and a branch kept "because it is the RULE" is a branch no
+ * test can reach; the human's own unsaved text is protected where it exists, by `show`'s waiting note and
+ * by Cancel's question.
  */
 function refreshFromDisk() {
   if (!cur || cur.editable !== true) return;
-  if (!dirty) return reloadFromDisk();
-  askBar("reload from disk and lose your unsaved edits?", [
-    ["Reload from disk", "discard my edits here", () => {
-      hideBar();
-      reloadFromDisk();
-    }],
-    ["Keep editing", "go back to the text", hideBar],
-  ]);
+  reloadFromDisk();
 }
 
 // EVERY ITEM CLOSES THE MENU FIRST: the panel is over the page, and an action chosen from it must not

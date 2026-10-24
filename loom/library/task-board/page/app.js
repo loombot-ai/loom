@@ -174,8 +174,9 @@ const expanded = new Map();
 //     `history.back()`, `history.forward()` and `popstate` all work in that frame too, and the address it
 //     writes is readable from OUTSIDE it (`frame.contentWindow.location`) because the sandbox has
 //     `allow-same-origin` — without it that same read is a cross-origin SecurityError.
-//   * `location.pathname` is untouched by any of them, so `wsPath` — computed once, at load — is still
-//     `/a/<session>/app/<name>/ws` afterwards: this page's own socket is not disturbed by its own address.
+//   * `location.pathname` is untouched by any of them, so the RELATIVE address this page asks — `ENDPOINT`,
+//     `__event` under its own directory — resolves exactly where it did: an address write is not a
+//     navigation and disturbs nothing the page is in the middle of reading.
 //   * AND THE OTHER HALF IS THE TRAP THIS FILE ALREADY KNEW: assigning to `location` — `location.href = …`,
 //     `location.search = …` — is NOT an address write, it NAVIGATES. Measured in the same frame: the page
 //     re-requested its own URL at once and came back as a NEW document (a `Page.frameNavigated` event, a
@@ -244,7 +245,7 @@ function showInAddress(push) {
 /**
  * THE ADDRESS OF THIS PAGE, ON THE PAGE — the one thing a person in the panel cannot otherwise get: the app
  * runs in a FRAME, and a frame has no address bar. Absolute, out of `location.protocol + location.host` and
- * never `location.origin` (the one fact a frame with an opaque origin cannot give — see the socket note at
+ * never `location.origin` (the one fact a frame with an opaque origin cannot give — see the address note at
  * the top of this file), and drawn as TEXT, because it is something to copy rather than to click.
  */
 function renderAddress() {
@@ -281,8 +282,8 @@ globalThis.addEventListener("popstate", () => {
  */
 let entryId = addressId();
 
-// AND IT IS PAINTED AT LOAD, before the socket has connected: the address is the one fact this page has
-// without being told anything, and a page in the panel has nowhere else it could be seen.
+// AND IT IS PAINTED AT LOAD, before the first answer has arrived: the address is the one fact this page
+// has without being told anything, and a page in the panel has nowhere else it could be seen.
 renderAddress();
 
 // ── drawing ──────────────────────────────────────────────────────────────────────────────────────────
@@ -935,12 +936,6 @@ function handle(action, data) {
     note(data.reason || "error", true);
     return;
   }
-  if (action === "app_replaced") {
-    // loomd swapped this app's bytes (the agent published a new version): the page in front of the
-    // human is the OLD one, so it reloads itself rather than drifting from what is being served.
-    location.reload();
-    return;
-  }
   if (action === "player_left") {
     // THE APP IS OVER — the Close button (rules.ts returns a `close`), or `stopWorker("board")` on the
     // agent's side. Without this the page keeps looking alive and answering nobody. IT IS NOT A CHANNEL
@@ -1014,10 +1009,10 @@ function channelText() {
     const when = retryInMs > 0
       ? "retrying in " + Math.round(retryInMs / 1000) + "s"
       : "it retries the moment this tab is looked at again";
-    return "the channel to loomd is not answering" + why + " — " + when +
+    return "the app is not answering" + why + " — " + when +
       ". The board below is the last read and stays readable.";
   }
-  return everOpened ? "reading the board again…" : "connecting to loomd…";
+  return everOpened ? "reading the board again…" : "connecting to the app…";
 }
 
 /**
@@ -1034,7 +1029,7 @@ function readingText() {
       (closedReason === "" ? "the app did not answer" : closedReason) +
       ". It retries by itself, and this list fills in when it does.";
   }
-  return "connecting to loomd… and this list fills in by itself when the app answers.";
+  return "connecting to the app… and this list fills in by itself when it answers.";
 }
 
 /**

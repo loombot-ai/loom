@@ -20,8 +20,8 @@
  *     a MECHANICAL event    answered HERE, in milliseconds, with no agent involved
  *     a DECISION event      pushed to the agent as an MCP notification
  *     the agent's answer    arrives as workers.<name>.send({action, data})
- *     the LAST BROWSER      NO notification at all, and the channel STAYS UP: it redials at once, so a
- *                           returning browser finds a working app and a tab switch costs no turn
+ *     a page going away     NOTHING AT ALL — no frame, no notification, no close, and no log line that
+ *                           claims to know: a page is a request, and a request that ends is not an event
  *     the channel ending    a notification too, so the agent can stopWorker(<name>) itself
  *
  * **That split is the whole point, and correction 1 of `loom-hq/docs/generated-ui-channel.md` is why it is not
@@ -290,7 +290,17 @@ logLine(
 // ── the app's rules: the fast layer ──────────────────────────────────────────────────────────────────
 
 type Rec = Record<string, unknown>;
-/** What a rule did: a new state, and actions to put in front of every browser. All optional. */
+/**
+ * What a rule did: a new state, and actions to put in front of the page that asked. All optional.
+ *
+ * **AN ACTION IS DELIVERED ONLY AS THE ANSWER TO A REQUEST, and this is the one place the mechanism is
+ * said.** A frame a rule produces while a page's request is being handled is that page's ANSWER, so its
+ * `action` name reaches a page that asked for it, in `handle`. A frame produced when NOBODY is waiting —
+ * the agent's `workers.<app>.send(...)`, a rule answering an event that arrived with no request behind it —
+ * is a PUSH: loomd turns it into "this app changed", every open page reads again, and the action NAME
+ * reaches nobody. So a push's action is a name for the re-read and never a message: state is what a page
+ * learns from it, and `case "whatever_the_agent_sent":` in an `app.js` is a branch that cannot run.
+ */
 interface Handled {
   state?: unknown;
   actions?: { action: string; data?: Rec }[];
@@ -457,9 +467,10 @@ const TOOLS = [
   {
     name: "send",
     description: [
-      "Send one action to every browser viewing this app: this is how a DECISION you were asked for",
-      "reaches the page. The app's rules.ts may fold it into the app state as well, so the page and the",
-      "channel cannot disagree about what you decided. Mechanical rules answer themselves and never",
+      "Send one action to this app: this is how a DECISION you were asked for reaches the page — as the",
+      "app's STATE, when the rules.ts folds it in and every open page reads again, and never as a frame the",
+      "page's app.js handles by that name (see `Handled.actions`). The fold is what keeps the page and the",
+      "channel from disagreeing about what you decided. Mechanical rules answer themselves; they never",
       "need this.",
     ].join(" "),
     inputSchema: {
@@ -477,10 +488,10 @@ const TOOLS = [
       "Read what the app's rules currently hold, plus whether the channel is live. A decision",
       "notification already carries the state, so this is for a turn that starts without one -- after a",
       "compaction, or when you want to check what your last send did.",
-      "It also carries `watching`: whether a BROWSER is on the page, which is a different fact from",
-      "`live` and the one an app cannot work out for itself. true once a page has spoken to this app,",
-      "false once loomd says the last browser left and nothing has spoken since, and null when there is",
-      "nothing to go on either way — unknown, not NO. It is a page's word and loomd's, never a census.",
+      "It also carries `watching`: whether a page has ever spoken to this app, which is a different fact",
+      "from `live` and the one an app cannot work out for itself. true once a page has, and null before",
+      "that — unknown, which is not NO. There is no false: nothing in loomd counts pages, so read true as",
+      "'somebody has been here' and never as 'somebody is looking now'.",
     ].join(" "),
     inputSchema: { type: "object", properties: {} },
   },
@@ -984,9 +995,9 @@ async function handle(msg: any): Promise<void> {
         JSON.stringify({
           app: APP,
           live: ch.live(),
-          // IS ANYONE LOOKING — which `live` cannot answer: the socket to loomd stays up (and redials in
-          // milliseconds) while nobody is on the page. null = nothing to go on yet, not NO: no page has
-          // spoken to this app and loomd has not said the last browser left.
+          // HAS A PAGE EVER SPOKEN — which `live` cannot answer: the socket to loomd stays up (and redials
+          // in milliseconds) while nobody is on the page. null = nothing to go on yet, not NO, and there is
+          // no FALSE: loomd counts no pages, so nothing can say the last one went.
           watching: ch.watching() ?? null,
           // A static app has no rules: every event it is sent is refused, and none will ever wake you.
           static: isStatic,

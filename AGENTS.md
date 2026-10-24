@@ -414,17 +414,20 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   app by writing `index.html`, `app.js` and `rules.ts` wherever it likes and starting the channel server
   over them (`startWorker.mcp`, `loom/library/building-a-loom-app/app_mcp.ts --dir <those files>`); the
   server hands loomd the bytes over the bridge credential it already has and is told back the page URL, the
-  socket and a credential minted for it. loomd serves the page at `/a/<id>/app/<name>` with a socket at
-  `/a/<id>/app/<name>/ws` — `<name>@<agent>` for a sub-agent's — and the app exists exactly as long as that
-  server does: `stopWorker` and the tab goes. **loomd SCANNED `<workspace>/.loom/apps/<name>/` for apps
+  PLAYER socket and the credential that socket wants. loomd serves the page at `/a/<id>/app/<name>` —
+  `<name>@<agent>` for a sub-agent's — and the app's own server holds the one socket there,
+  `/a/<id>/app/<name>/ws?player=…`. A PAGE has no socket: its data is one `POST …/__event`, answered by the
+  frame it draws. The app exists exactly as long as that server does: `stopWorker` and the tab goes. **loomd SCANNED `<workspace>/.loom/apps/<name>/` for apps
   until 2026-09-24 and that path is deleted** (Xiaohu: "delete the scan"; `tracking:apps-register-themselves`
   in `loom-hq/docs/tracking/features/merged/`): a directory has no process behind it, so it rendered a live-looking
   page that answered nothing, and two answers to "what apps exist" is one too many. The directory is still a
   perfectly good place to KEEP an app's source — the MCP reads it at startup — it is just not how loomd
   learns of one. There is still no `{type:"ui"}` message and no UI protocol to learn: the assets travel in
-  the registration an MCP server makes anyway. What loomd does with a frame is RELAY it — a browser's
-  event to the app's player socket, the player's action to every browser — and it reads no field but
-  `event`, only to name it when there is no player to deliver to. **The RULES live in the app**, in
+  the registration an MCP server makes anyway. What loomd does with a frame is ANSWER or RE-READ — a page's
+  `POST __event` becomes `{event, data, reply}` on the app's player socket, the app's frame carrying that
+  `reply` is that page's answer, and a frame carrying none is a push, which every open page is told about as
+  one "this app changed" so it reads again. It reads `reply`, `parts` and `rev` and nothing else — `event`
+  only to name it when there is no player to deliver to. **The RULES live in the app**, in
   `rules.ts`, read by the MCP channel server the owning agent starts
   (`loom/library/building-a-loom-app/`): what is mechanical is answered there in about a millisecond and no
   model is woken, and what is judgement becomes one notification. That is what keeps an illegal move

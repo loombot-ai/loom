@@ -13,8 +13,8 @@
     <!--
       THE PAGE SHOWS A FILE, AND EDITS IT IN PLACE — and it has no idea what a filesystem is.
 
-      Everything it shows arrived from the MCP server: a text file over the socket (with its hash, and
-      for markdown its rendering), a PDF or an image as a registered asset. There is no path parameter
+      Everything it shows arrived from the MCP server: a text file in the answer to this page's own
+      request (with its hash, and for markdown its rendering), a PDF or an image as a registered asset. There is no path parameter
       here and no way to talk this tab into showing, or saving, a file the agent did not show.
 
       VIEW mode is the default: #md takes rendered markdown, #editor is CodeMirror READ-ONLY for source,

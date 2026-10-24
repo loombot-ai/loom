@@ -1029,12 +1029,12 @@ Deno.test("viewer server: a page that VANISHES dirty keeps its flag, and nothing
 });
 
 /**
- * "NOBODY IS LOOKING" IS ONE JUDGEMENT IN ONE PLACE, and a `show` result's last sentence is where it
+ * "HAS A PAGE EVER SPOKEN" IS ONE JUDGEMENT IN ONE PLACE, and a `show` result's last sentence is where it
  * shows (t20261009-193432-d5f1). It used to be `toBrowsers`'s return value, which says whether there was
  * a SOCKET to push on: with the channel up and no page in front of it — the one case the sentence exists
  * for — the old code said nothing at all, and a channel that was redialing said "no page is open".
- * `channel.watching()` is three-state, and so the sentence is: a page has spoken, loomd said the last one
- * left, or nothing has spoken yet.
+ * `channel.watching()` has two answers, and so the sentence has two: a page has spoken, or nothing has
+ * spoken yet.
  */
 Deno.test("viewer server: 'nobody is looking' comes from watching(), not from whether the socket is up", async () => {
   await withViewer(async (r) => {
@@ -1050,15 +1050,20 @@ Deno.test("viewer server: 'nobody is looking' comes from watching(), not from wh
     await page.next("show");
     const second = await r.call({ path: "a.md" });
     assert(!second.text.includes("No page"), second.text);
-    // THE LAST BROWSER LEAVES: loomd closes the player ("no viewers left"), the one event that lets
-    // `watching()` say FALSE — and the channel dials straight back in, so the socket is up again while
-    // nobody is on the page. That is the pair `toBrowsers` could not tell apart.
+    // AND A PAGE GOING AWAY CHANGES NOTHING (card t20261024-022904-fb60). It used to become ". No page is
+    // open: it will show this file as soon as one is." — loomd closed the player with a 1000 because the
+    // last browser's socket had closed. Pages are requests now and loomd counts none, so there is no
+    // departure to see and no state that could print that sentence. THE WAITING IS THE ASSERTION: two
+    // reads over 600ms, and neither may take the sentence back.
     await page.close();
-    await until(
-      "the sentence to notice nobody is looking",
-      async () => (await r.call({ path: "a.md" })).text.includes("No page is open"),
-      () => "frames: " + JSON.stringify(r.frames().slice(-2)),
-    );
+    for (let i = 0; i < 2; i++) {
+      await new Promise((res) => setTimeout(res, 300));
+      const after = await r.call({ path: "a.md" });
+      assert(
+        !after.text.includes("No page"),
+        "a page leaving cannot unsay that one was here: " + after.text,
+      );
+    }
   });
 });
 
