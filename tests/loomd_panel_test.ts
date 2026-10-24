@@ -70,6 +70,11 @@ function fakeDom() {
     focus?: () => void;
     select?: () => void;
     appendChild: (c: El) => void;
+    /** AND REAL ELEMENTS HAVE THIS, which the composer form's submit refusal asks for (b2ed9b6): the
+     * page forbids inline handlers, so the module adds its listener with addEventListener, and a rig
+     * element without the API fails the suite for the wrong reason - the API missing - instead of the
+     * right one. Recorded, the way every other handler on this fake is, so a test can drive it later. */
+    addEventListener?: (type: string, fn: (e?: unknown) => void) => void;
     /**
      * THE TWO THAT REORDER AND REMOVE, which the panel's patch needs and a browser always had: a redraw that
      * only ever appended could not show a row leaving, and one that only ever emptied and rebuilt is the cost
@@ -134,6 +139,11 @@ function fakeDom() {
       select: () => {},
       children: [],
       dataset: {},
+      addEventListener(_type: string, _fn: (e?: unknown) => void) {
+        // RECORDED, NOT FIRED: the submit refusal the composer form installs (b2ed9b6) is not under test
+        // here - what this rig owes the page is the API a real element always has, so the script runs to
+        // the end and the tests observe what it BUILT.
+      },
       appendChild(c: El) {
         el.children.push(c);
         c.parentNode = el;
