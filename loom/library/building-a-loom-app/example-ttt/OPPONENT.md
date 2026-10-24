@@ -21,8 +21,9 @@ commit, do not investigate the codebase, do not start other work.
 
 The app directory is named at the end of the message that started you. That registers the app with loomd and
 creates a tab; YOU own the server, so the app id carries your name (`example-ttt@player`) and the app lives
-exactly as long as your server. Do not stop it. Report the URL the mount hands back as your first reply, on one
-line, and nothing else — a human is waiting to click.
+exactly as long as your server. Do not stop it. Say it is up, in one line, and nothing else — the tab has
+already opened in the human's panel (the mount's report names the tools, not a URL) — a human is waiting
+to click.
 
 ## How a move reaches you, and how you answer it
 

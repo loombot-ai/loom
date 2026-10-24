@@ -19,7 +19,10 @@
  *
  *     a MECHANICAL event    answered HERE, in milliseconds, with no agent involved
  *     a DECISION event      pushed to the agent as an MCP notification
- *     the agent's answer    arrives as workers.<name>.send({action, data})
+ *     the agent's answer    arrives through the app's OWN tool when the rules declare one
+ *                           (`workers.<name>.<tool>(...)` — an illegal call is that tool's ERROR),
+ *                           and through generic `workers.<name>.send({action, data})` only when
+ *                           the rules declare none
  *     a page going away     NOTHING AT ALL — no frame, no notification, no close, and no log line that
  *                           claims to know: a page is a request, and a request that ends is not an event
  *     the channel ending    a notification too, so the agent can stopWorker(<name>) itself
@@ -39,7 +42,10 @@
  *         -> {state?, actions?}   mechanical: handled here, nothing reaches the agent
  *         -> null                 a DECISION: becomes a notification
  *     export function action(name, data, state)         // OPTIONAL: fold the agent's answer into state
- *         -> {state?, actions?} | void
+ *         -> {state?, actions?} | void                  (the shape for an app that declares no tools)
+ *     export const tools = [{name, description, inputSchema, run}]   // OPTIONAL: the app's OWN verbs —
+ *         ONE module, two audiences: a decision answered through a tool is a call with a reply, and an
+ *         illegal call is that tool's ERROR (see `AppTool`/`ToolOutcome` below)
  *
  * **Why a module in the app directory rather than a table the agent passes at start time.** Both were
  * on the table; the module wins on four counts.
@@ -377,7 +383,7 @@ interface AppRules {
   /** `null` (or nothing) means THIS IS A DECISION — the agent is asked, and only then. */
   event(name: string, data: Rec, state: State): Handled | null | undefined;
   action?(name: string, data: Rec, state: State): Handled | null | undefined | void;
-  /** THE APP'S OWN MCP TOOLS. Absent is the normal case: the fixed three and nothing else. */
+  /** THE APP'S OWN MCP TOOLS. Absent means the fixed three and nothing else — the declared-no-tools shape. */
   tools?: readonly AppTool[];
 }
 
