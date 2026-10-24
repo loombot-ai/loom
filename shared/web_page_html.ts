@@ -198,8 +198,16 @@ export const PAGE = documentShell({
        box even with autocomplete=off, inputmode=text and enterkeyhint=send - the same attributes that silenced it
        the day before. Safari's contact heuristic weighs the field's NAME heaviest, and this page never submits a
        form, so the attribute bought nothing and cost the composer a paragraph of phone numbers above the keys. -->
+  <!-- WRAPPED IN A FORM WITH AUTOCOMPLETE=OFF, the second rung (Xiaohu, 2026-10-24, again): removing the name
+       attribute did not stop it - iOS offered AutoFill Contact (home and work addresses this time) over a
+       nameless box. Safari ignores autocomplete=off on the FIELD for contact autofill; the suppression that
+       survives across versions is the FORM-level one, and this page never submits a form - a textarea does not
+       trigger implicit submission, Enter is the page's own keydown - so the wrapper costs one refused submit.
+       If this rung fails too, the next is contenteditable, which the contact heuristic does not classify at all. -->
+  <form id="composerform" autocomplete="off">
   <textarea id="in" rows="1" autofocus autocomplete="off" inputmode="text"
     enterkeyhint="send" placeholder="say something — Enter sends"></textarea>
+  </form>
   </div>
 </div>
 <!-- THE APP PANEL, empty until a tab is clicked. An IFRAME and not inlined markup, which is the

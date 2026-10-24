@@ -4434,6 +4434,15 @@ export function setHere(id) {
 // honest as the box grows. The name log is the element under the bar on either page, because every guard
 // below reads it and the id is only how THIS page spells the thing the bar sits over.
 export var inp = document.getElementById("in");
+// AND THE WRAPPER'S ONLY JOB IS THE AUTOFILL SUPPRESSION (shared/web_page_html.ts, second rung, 2026-10-24):
+// a form this page never submits, so the submit is refused HERE rather than by an inline handler, which the
+// page forbids on principle - an inline on... cannot see a module's functions, and the rule is tested.
+const composerform = document.getElementById("composerform");
+if (composerform) {
+  composerform.addEventListener("submit", function (e) {
+    e.preventDefault();
+  });
+}
 export var bar = document.getElementById("bar");
 export var log = document.getElementById("log") || document.getElementById("home");
 // Whether the reader is at the live edge of the page. Set here rather than on the conversation page
