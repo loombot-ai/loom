@@ -125,9 +125,10 @@ Two readers, two different rules, and they are not the same code — get them st
   failed twice, and the second time is why this is here: 2026-10-09 (nobody had ever claimed) and 2026-10-19
   (three cards left in `open/` while agents worked them — ef88, 1632, c662). Sweep BOTH directions before you
   stop: work in flight still under `open/`, and finished work still under `claimed/` (d4fc, d344, 1780).
-- **A CARD OPENS IN THE BOARD APP; A FILE OPENS IN THE VIEWER.** `send({action: "select", data: {id}})` to the
-  board worker is the agent's own action (`rules.ts:24`); it is folded into the app's state, so sending it
-  BEFORE a page is connected still works — `ready` hands the selection back. Use the FULL id from
+- **A CARD OPENS IN THE BOARD APP; A FILE OPENS IN THE VIEWER.** `workers.board.select({id})` to the board
+  worker is the agent's own action — the app's DECLARED tool (`rules.ts` `tools`); it is folded into the
+  app's state, so calling it BEFORE a page is connected still works — `ready` hands the selection back. An
+  id the board does not hold is the call's ERROR, naming the ids the last read held. Use the FULL id from
   `readBoard(dir)`, never a remembered prefix. A viewer can see a record's markdown and nothing else: not its
   `state`, not its `links`, and editing one there bypasses the board's tools and the fmt judge.
 - **The writer resolves its own config.** `formatRecord` / `configArg` / `upward` (`tasks.ts:578/587/609`) hand
