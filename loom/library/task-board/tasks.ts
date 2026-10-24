@@ -197,12 +197,33 @@ function asList(value: any): string[] {
  * THE ID IS NOT CHANGED WITH IT (`t20261024-031547-788f`, built from UTC parts at `newId`): an id is a name,
  * and every reference to an existing card would break if the same card could be named differently after this.
  */
+/**
+ * OLDEST FIRST, COMPARED AS INSTANTS AND NOT AS STRINGS (2026-10-24). Both call sites sorted by
+ * `(a.created + a.id).localeCompare(...)`, which is right only while every stamp is written in the same
+ * offset form - and since the local-time change it is not: a card written before it carries
+ * `2026-10-24T03:15:47.601Z`, one written after carries `2026-10-23T20:23:19-07:00`, and the SECOND is the
+ * newer instant while sorting FIRST as a string. `Date.parse` reads both as the instant each names, which is
+ * what the order is about. The id remains the tiebreak, so two cards made in the same second stay stable.
+ */
+function byCreated(
+  a: { created?: string; id?: string },
+  b: { created?: string; id?: string },
+): number {
+  return (Date.parse(a.created || "") || 0) - (Date.parse(b.created || "") || 0) ||
+    String(a.id).localeCompare(String(b.id));
+}
+
 function iso(): string {
   const d = new Date();
   const off = -d.getTimezoneOffset();
   const abs = Math.abs(off);
   return d.getFullYear() + "-" + pad(d.getMonth() + 1, 2) + "-" + pad(d.getDate(), 2) +
     "T" + pad(d.getHours(), 2) + ":" + pad(d.getMinutes(), 2) + ":" + pad(d.getSeconds(), 2) +
+    // MILLISECONDS STAY, and this is not decoration: two cards made in the same SECOND used to be ordered by
+    // `created`'s milliseconds, and a version of this with only whole seconds made them an exact tie whose
+    // tiebreak was the random slug in the id - so "oldest first" held by luck and failed under `deno test`
+    // while passing under `--filter`. MEASURED 2026-10-24, the day the offset was added.
+    "." + pad(d.getMilliseconds(), 3) +
     (off >= 0 ? "+" : "-") + pad(Math.floor(abs / 60), 2) + ":" + pad(abs % 60, 2);
 }
 
@@ -841,7 +862,7 @@ export function readBoard(dir: string): any[] {
       out.push(parseRecord(Deno.readTextFileSync(path), path, state));
     }
   }
-  out.sort((a, b) => String(a.created + a.id).localeCompare(String(b.created + b.id)));
+  out.sort(byCreated);
   return out;
 }
 
@@ -1221,7 +1242,7 @@ export async function list(opts?: any): Promise<any[]> {
       out.push(summary(rec));
     }
   }
-  out.sort((a, b) => (a.created + a.id).localeCompare(b.created + b.id));
+  out.sort(byCreated);
   return out;
 }
 
