@@ -1,5 +1,6 @@
-// The viewer page: VIEW a file, EDIT it in place, SAVE it back — and a socket to the MCP server that owns
-// the file.
+// The viewer page: VIEW a file, EDIT it in place, SAVE it back — and one `fetch` to the MCP server that owns
+// the file. THE PAGE HAS NO SOCKET (card t20261024-022904-fb60): its data comes over the same carriage as its
+// own bytes, `POST __event` under its own address, and the answer is the frame a socket used to carry.
 //
 // The page never touches the disk and never picks a path. It is handed a file (`show`: the kind, and for a
 // text file its text, the HASH it was served at, whether it is editable, and for markdown its rendering)
@@ -22,8 +23,9 @@
 // of that (`dirty`) so the server can put a `*` in the tab title and say who is holding something; it
 // keeps a DRAFT in localStorage, because inside the panel frame a beforeunload prompt is not allowed to
 // appear either; and IT IS WHERE A CHANGE THAT CANNOT BE DRAWN YET WAITS — a page's unsaved work never
-// gates the agent's `show` or another page, so a `show` that lands while the human is typing here is
-// ANNOUNCED and kept, and drawn when the buffer is resolved (SKILL.md, the page contract, rule 6).
+// gates the agent's `show` or another page, so a change that arrives while the human is typing here is
+// ANNOUNCED, the read that would apply it is NOT made, and the page reads and draws it when the buffer is
+// resolved (SKILL.md, the page contract, rule 6).
 //
 // CodeMirror is loaded by `loadCode()` — a dynamic import of this app's own `code.js` — the first time a
 // text file is shown, and never for a PDF or an image.
@@ -57,24 +59,25 @@ let mode = "view";
 let savedText = null;
 let dirty = false;
 /**
- * A `show` THAT COULD NOT BE DRAWN YET, because the human is editing here. The server pushes a show for
- * every file it puts on the page, and one that arrives while this buffer is not empty is KEPT here and
- * drawn the moment the buffer is resolved — the Save button landing, or Cancel discarding it. ONE frame,
- * the latest, for the reason `served` exists in `viewer_mcp.ts`: the agent's last word on a file is the one
- * that counts. Only ever a file OTHER than this one — a show of the file already open and unsaved is not a
- * change to apply over the human's text, it is the file they are already looking at.
+ * A CHANGE THAT COULD NOT BE DRAWN YET, because the human was editing here.
+ *
+ * A `show` used to be PUSHED to every page, so one that landed while this buffer was not empty was HELD
+ * (`pending`), announced and drawn when the buffer was resolved. There is no push any more: the panel says
+ * "this app changed" and the page re-reads, so a change now means THE APP'S STATE MOVED and this page has
+ * not looked. Two ways to get it wrong, and both are failures:
+ *
+ *   * A PAGE THAT RE-READ WHILE IT WAS EDITING would draw the app's copy of the file over the text being
+ *     typed, which is how an edit gets eaten. So the read does not happen while `dirty`.
+ *   * A PAGE THAT SKIPPED THE READ IN SILENCE would sit on a file that is no longer the one on show and
+ *     say nothing about it — a stale page, which looks exactly like a working one.
+ *
+ * `waiting` is the fact that tells them apart, and the sentence in `loom/app-changed` is how a person is
+ * told: something is waiting, and it opens when the buffer is resolved (a Save that lands with nothing
+ * typed since, or a Cancel that discards).
  */
-let pending = null;
-/** The save in flight: its id, the text it carried, and whether it was the Save BUTTON (back to view). */
+let waiting = false;
+/** The save in flight: the text it carried, and whether it was the Save BUTTON (back to view). */
 let inflight = null;
-/** Request ids this page sent, so a broadcast answer to ANOTHER tab is not taken as ours. */
-const mine = new Set();
-let seq = 0;
-const nextId = () => {
-  const id = "p" + Date.now().toString(36) + "-" + ++seq;
-  mine.add(id);
-  return id;
-};
 
 // ── CodeMirror, loaded once and only for text ───────────────────────────────────────────────────────
 
@@ -102,120 +105,324 @@ globalThis.loomViewer = {
   }),
 };
 
-// ── the socket ──────────────────────────────────────────────────────────────────────────────────────
-
-let ws = null;
+// ── the app: one request, one answer, and no socket ─────────────────────────────────────────────────
+//
+// THE PAGE HAS NO SOCKET (Xiaohu, 2026-10-24: "I want simple and efficient"; card t20261024-022904-fb60).
+// Its data comes over the same carriage as its own bytes — ONE `fetch` — and the answer is the frame a
+// socket used to carry, `{action, data}`. The contract, in the order it matters to this page:
+//
+//   * THE ADDRESS IS RELATIVE: `__event`, under this document's own directory. The page is at
+//     `/a/<session>/app/<name>/` on the machine and at `/d/<device>/a/<session>/app/<name>/` at the edge
+//     (a published app is served by a service worker there), and a relative URL is the same one in both. No
+//     host, no port, no session id, no app name, no device — and NO TOKEN: loomd splices nothing into this
+//     page any more, because there is no socket left for a token to admit.
+//   * ONE REQUEST, ONE ANSWER. `ask()` posts `{event, data}` and resolves with the app's own frame. A
+//     request that cannot be answered fails with a SENTENCE rather than a bare "Failed to fetch", because
+//     everything it can fail with is about to be read by a person.
+//   * WHEN TO RE-READ IS THE PAGE'S TO SAY. The panel holds the session socket, so it is what learns that
+//     this app changed: it posts ONE message into this frame, the line loomd splices into every app page
+//     turns it into a `loom/app-changed` DOCUMENT EVENT, and this page reads again. No data, no id, no app
+//     name and no protocol — the frame already knows what it is.
+//   * SO A CHANGE IS A RE-READ, NOT A FRAME: the agent's `show`, a rename, another tab's reload. This page
+//     therefore never parses a pushed frame, never checks an origin, and has no reconnect of its own — the
+//     one it used to have is the ladder below, which now retries a READ.
+//
+// AND IT LEARNS OF A FAILURE WHEN IT ASKS, AND NOWHERE ELSE. Nothing can push a failure at a page with no
+// socket: it finds out on the next request — a press, a re-read, or its own retry. A file that is on screen
+// is therefore still what the app last said, which is still TRUE, and the page says so instead of emptying
+// itself. That is the design's stated cost, and it is why the channel is a STATE with words on the page.
+/** THE ONE ADDRESS THIS PAGE ASKS, relative to its own document: the app's own data path. */
+const ENDPOINT = "__event";
 /**
- * THIS PAGE'S NAME, once per load, on every frame. loomd relays a browser's frames with no identity, and the
- * server keeps unsaved-ness PER PAGE (viewer_mcp.ts `dirtyPages`): one flag for all pages was cleared by
- * any new tab's `ready`, so a Close from that tab went through over another tab's edits.
+ * THIS PAGE'S NAME, once per load, on every request. The server keeps unsaved-ness PER PAGE
+ * (viewer_mcp.ts `dirtyPages`): one flag for all pages was cleared by any new tab's `ready`, so a Close
+ * from that tab went through over another tab's edits. It identifies this page to its own server and is
+ * NOT a correlation id — an answer comes back to the request that asked it, and needs no id to find its
+ * way home (loomd mints `reply` for that and strips it before a page sees the frame).
  */
 const PAGE_ID = "pg-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
-const sendEvent = (event, data) => {
-  if (ws.readyState !== WebSocket.OPEN) {
-    say("not connected to the viewer's server — nothing was sent", "bad");
-    return false;
+
+/**
+ * ONE REQUEST, ONE ANSWER — the page's whole way of talking to its app.
+ *
+ * IT THROWS A SENTENCE AND NEVER A BARE NETWORK ERROR, because what it fails with is read by a person:
+ * "Failed to fetch" is what a console says, and `#status` owes a reader the reason in words. A refused
+ * request carries the server's own sentence (`{ok:false, reason}`); nothing is invented over it.
+ */
+async function ask(event, data = {}) {
+  let res;
+  try {
+    res = await fetch(ENDPOINT, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ event, data: { ...data, page: PAGE_ID } }),
+    });
+  } catch (e) {
+    throw new Error((e && e.message) || "the viewer's server did not answer");
   }
-  ws.send(JSON.stringify({ event, data: { ...data, page: PAGE_ID } }));
+  if (!res.ok) {
+    let why = "";
+    try {
+      const said = await res.json();
+      why = said && said.reason ? String(said.reason) : "";
+    } catch { /* a refusal with no body is still a refusal */ }
+    throw new Error(why || ("the viewer's server answered " + res.status));
+  }
+  try {
+    return await res.json();
+  } catch {
+    throw new Error("the answer was not a frame");
+  }
+}
+
+/**
+ * EVERY VERB THIS PAGE HAS goes through the same call, and `send` is its fire-and-forget half: a click, a
+ * keystroke's dirty report and a departure report a fact and do not wait for the answer, because their
+ * callers are event handlers and a handler that awaited would have to explain itself to nobody. It always
+ * answers true: whether the request LANDED is not knowable synchronously any more, and a failure is said
+ * when it comes (`unreachable`, below) rather than guessed at now.
+ */
+const send = (event, data = {}) => {
+  void ask(event, data).then(answered, unreachable);
   return true;
 };
-/**
- * RECONNECT. A page that marked itself dead and STAYED dead was the bug reported 2026-09-30: the app says
- * farewell when it goes (`player_left`, channel.ts) and dials straight back in when it is re-registered,
- * but nothing ever brought THIS page back — a gray panel in front of a live app until somebody reloaded
- * the tab, and a re-registration that keeps the same version does not reload the frame either (loomd
- * reloads only on a version MOVE). Reconnecting is where the two halves meet again, and the app re-sends
- * the file on every `ready`, so the view is restored by the server's own show rather than by this page
- * guessing. Unsaved edits survive it: the `show` handler refuses to redraw over a dirty page.
- */
-// Page contract (SKILL.md): scheme+host from the page, never location.origin; token spliced in by loomd.
-const WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + here +
-  "/ws?cred=" + encodeURIComponent((globalThis.loomApp && globalThis.loomApp.token) || "");
-const RETRY_MAX_MS = 15000;
-let retryMs = 1000;
+
+// ── the channel: what the page says while it cannot reach its app ────────────────────────────────────
+//
+// THE DEFECT THIS SECTION EXISTS FOR (2026-10-21, a phone against a live loomd): the page drew its chrome
+// and under it nothing — no file, no error, no "connecting". A request can fail; a page may not be SILENT
+// about it. So the channel is a STATE, drawn in the one place a person is already reading, `#status`:
+//
+//   "connecting"  a read is in flight and has not been answered yet.
+//   "open"        the app answered. The frame then speaks for itself — its own sentence about a link, a
+//                 truncation, a save — and the channel says NOTHING: that silence is the healthy case, and
+//                 it is what keeps a file on screen from ever sounding like a page that failed.
+//   "closed"      a request failed, in words, and it is RETRIED on a ladder of this page's own.
+//   "over"        the APP is over (its Close, or `stopWorker("viewer")`). Not a channel to retry.
+//
+// THE RETRY IS THIS PAGE'S OWN, and what it retries is the READ, which is the only move a page without a
+// socket has: the delay doubles up to LAST_RETRY_MS (a page that hammered loomd would be somebody else's
+// outage), it starts over when the network comes back (`online`) or the person comes back to the tab
+// (`visibilitychange`), and a BACKGROUND tab asks nothing at all — iOS suspends one mid-request, and the
+// wake event is what brings it back.
+const FIRST_RETRY_MS = 1000;
+const LAST_RETRY_MS = 15000;
+let channel = "connecting";
+/** The delay the NEXT retry will wait: doubled on every failure, and put back to FIRST by an answer. */
+let retryMs = FIRST_RETRY_MS;
+/** The delay the PENDING retry is waiting, or 0 for none — what the sentence counts down, and what a test reads. */
+let retryInMs = 0;
 let retryTimer = 0;
-function connect() {
-  clearTimeout(retryTimer);
-  ws = new WebSocket(WS_URL);
-  ws.onopen = () => {
-    retryMs = 1000;
-    body.classList.remove("dead");
-    sendEvent("ready", { id: nextId() });
-  };
-  ws.onmessage = onMessage;
-  ws.onclose = () => {
-    body.classList.add("dead");
-    say(
-      "the connection to the viewer's server closed — saving is not possible until it is back",
-      "bad",
-    );
-    // NOT WHILE THE TAB IS HIDDEN: a background page is not worth an attempt a second, and the
-    // `visibilitychange` below reconnects the moment the person comes back to it.
-    if (!document.hidden) {
-      retryTimer = setTimeout(connect, retryMs = Math.min(retryMs * 2, RETRY_MAX_MS));
-    }
-  };
+/** Whether the app ever answered, which is how "connecting" and "reading again" are told apart. */
+let everOpened = false;
+/** Why the last attempt failed, in the app's or the network's own words, or "" — the reason in `#status`. */
+let closedReason = "";
+
+/** Whether the channel is in a state a person has to ACT on, as opposed to a moment in the life of one. */
+function fault() {
+  return channel === "closed" || channel === "over";
 }
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && (!ws || ws.readyState !== WebSocket.OPEN)) connect();
+
+/** A BACKGROUND TAB ASKS NOTHING: iOS suspends one mid-request, and a wake event is what brings it back. */
+function backgrounded() {
+  return document.hidden === true || document.visibilityState === "hidden";
+}
+
+/**
+ * WHAT THE PAGE SAYS ABOUT ITS CHANNEL, in a person's words — `""` the whole time the app answers and the
+ * frame speaks. The promise a failed save is owed is kept from the old close handler, because it is still
+ * TRUE: saving is not possible while the channel is down, and what is on screen is the last thing read.
+ */
+function channelText() {
+  if (channel === "closed") {
+    const why = closedReason === "" ? "" : " (" + closedReason + ")";
+    const when = retryInMs > 0
+      ? "retrying in " + Math.round(retryInMs / 1000) + "s"
+      : "it retries the moment this tab is looked at again";
+    return "the viewer's server is not answering" + why + " — " + when +
+      ". Saving is not possible until it is back, and the file on screen is the last one read.";
+  }
+  if (channel === "connecting") {
+    return everOpened ? "reading the file again…" : "connecting to the viewer's server…";
+  }
+  return "";
+}
+
+/** The channel's one line, in `#status`. Silent in the two states where the frame is the whole answer. */
+function renderChannel() {
+  if (channel === "open" || channel === "over") return;
+  say(channelText(), fault() ? "bad" : "");
+}
+
+/**
+ * A FRAME FROM THE APP: the channel is open (whatever it said), the ladder is back, and it is drawn.
+ *
+ * A page that has said the app is OVER is not talked out of it by an answer that was already in flight
+ * when the app died — `handle` is skipped, and `player_left` is the only thing that brings that state on.
+ */
+function answered(frame) {
+  if (channel !== "over") {
+    everOpened = true;
+    channel = "open";
+    retryMs = FIRST_RETRY_MS;
+    // CLEAR FIRST, THEN FORGET: an id zeroed before `clearTimeout` is a timer nobody can cancel, and it
+    // fires into a page that has already read its file. (Counted on the board's page first, by the test
+    // that reads pending timers; the same line is here for the same reason.)
+    clearTimeout(retryTimer);
+    retryTimer = 0;
+    retryInMs = 0;
+    closedReason = "";
+    body.classList.remove("dead");
+  }
+  handle(frame && frame.action, (frame && frame.data) || {});
+}
+
+/** NOT AN ANSWER: said where a person is looking, and retried — unless the app is over, where a retry argues with a fact. */
+function unreachable(e) {
+  // THE SAVE THAT WAS IN FLIGHT WENT WITH THE REQUEST: a write nobody will confirm is not in flight any
+  // more, and leaving it set would refuse every later Save with "a save is already on its way".
+  inflight = null;
+  if (channel === "over") return;
+  dropped((e && e.message) || String(e) || "the viewer's server did not answer");
+}
+
+function dropped(why) {
+  body.classList.add("dead");
+  closedReason = why;
+  channel = "closed";
+  retryLater();
+  say(channelText(), "bad");
+}
+
+/** THE LADDER: the delay doubles up to LAST_RETRY_MS, and a background tab is given none at all. */
+function retryLater() {
+  clearTimeout(retryTimer);
+  retryTimer = 0;
+  retryInMs = 0;
+  if (backgrounded()) return;
+  retryInMs = retryMs;
+  retryMs = Math.min(retryMs * 2, LAST_RETRY_MS);
+  retryTimer = setTimeout(fresh, retryInMs);
+}
+
+/**
+ * ASK WHAT IS ON SHOW — the ONE place a read is started, so the state, the handlers and the retry cannot
+ * be attached in one place and forgotten in another. `ready` is the event: the app answers it with the
+ * frame this page draws, and it is every retry's first word too, which is what makes a page that lost its
+ * app come back with the file it never threw away.
+ */
+function fresh() {
+  clearTimeout(retryTimer);
+  retryTimer = 0;
+  retryInMs = 0;
+  closedReason = "";
+  channel = "connecting";
+  renderChannel();
+  void ask("ready").then(answered, unreachable);
+}
+
+/**
+ * A NEW REASON TO TRY — the network back, or the person back at the tab — so the ladder starts over AND
+ * the read happens now rather than when the old delay was due. A read already in flight is left alone:
+ * two reads at once would be two answers racing to draw the same page.
+ */
+function wake() {
+  if (channel !== "closed") return;
+  retryMs = FIRST_RETRY_MS;
+  fresh();
+}
+
+/**
+ * THE PAGE SAYS WHEN TO RE-READ, and the ONE thing that stops it is a buffer of the human's that is not
+ * saved. **A PAGE THAT RE-READ WHILE IT WAS EDITING WOULD DRAW OVER THE TEXT** — the frame carries the
+ * file as the app has it, and applying that to a page in the middle of an edit is how an edit is eaten.
+ * **AND A PAGE THAT SKIPPED THE READ IN SILENCE WOULD BE STALE AND SAY NOTHING** — the file on screen
+ * would no longer be the one on show, which is the one value this app broadcasts.
+ *
+ * So the read WAITS, and the waiting is SAID in `#status`: `waiting` says it is still owed, and the buffer
+ * being resolved (a Save landing with nothing typed since, or a Cancel that discards) is what reads again
+ * and draws — `openWaiting`, which is the whole of this page's half of the page contract's rule 6.
+ */
+document.addEventListener("loom/app-changed", () => {
+  if (channel === "over") return;
+  if (dirty) {
+    waiting = true;
+    say(
+      "a change is waiting from the viewer — your unsaved edits here are kept; it opens when you are done with them",
+      "warn",
+    );
+    return;
+  }
+  void ask("ready").then(answered, unreachable);
 });
 
-const onMessage = (ev) => {
-  const msg = JSON.parse(ev.data);
-  const d = msg.data || {};
-  const ours = d.id != null && mine.has(d.id);
-  if (msg.action === "show") {
-    // NEVER OVER UNSAVED WORK — AND NEVER REFUSED FOR IT EITHER. A `show` reaches every page (which file is
-    // on show is this app's one thing), another tab's `ready`/`reload` is broadcast to all of them, and an
-    // agent's `show` is the same frame. What such a frame may NOT do is replace text this page has not
-    // saved, so the buffer stays and the page SAYS what is waiting. That is the whole of the old refusal's
-    // job, done on the side that holds the text (SKILL.md, the page contract, rule 6): the server no longer
-    // turns the agent away, and no page turns another page away.
-    if (dirty && !ours) {
-      // A DIFFERENT FILE IS A CHANGE TO APPLY LATER; the same one is what is already on screen, with the
-      // human's edits in it — its frame carries the DISK text, so applying that would drop their work.
-      pending = d.path && cur && d.path !== cur.path ? d : null;
+document.addEventListener("visibilitychange", () => {
+  if (!backgrounded()) wake();
+});
+globalThis.addEventListener("online", wake);
+
+// LAST, and it has to be: `fresh` reads the state declared above it, and a `const` read before its own line
+// has executed is a temporal-dead-zone throw rather than a page that merely failed to read.
+fresh();
+
+/**
+ * WHAT THE APP SAID, by its action — one switch, and it is the whole of this page's reading half. The frame
+ * is exactly what a socket used to deliver, so the drawing below never learns which carrier brought it.
+ *
+ * THERE IS NO "IS THIS OURS" TEST ANY MORE, and that absence is the correlation: an answer comes back to
+ * the REQUEST that asked it (`channel.ts` tags every frame written while a frame is being handled, and
+ * loomd strips the id before a page sees it), so a frame in this function is this page's by construction.
+ * Where the old test mattered — a second tab's `saved`, a `goto_anchor` meant for another page — those
+ * frames are not delivered here at all now: they answer THAT page's request.
+ */
+function handle(action, data) {
+  const d = data || {};
+  if (action === "show") {
+    // NEVER OVER UNSAVED WORK — AND NEVER REFUSED FOR IT EITHER. Which file is on show is this app's one
+    // thing and every page is told about it; what such a frame may not do is replace text this page has not
+    // saved. That is the whole of the old refusal's job, done on the side that holds the text (SKILL.md,
+    // the page contract, rule 6): the server no longer turns the agent away, and no page turns another page
+    // away.
+    if (dirty && cur) {
+      // A CHANGE THAT ARRIVED WHILE THIS PAGE WAS EDITING. It is not drawn now (that would eat the edit)
+      // and it is not dropped either: the page SAYS it is waiting, and reads again when the buffer is
+      // resolved. `draw` clears `waiting`, because a draw IS the change — or something newer than it.
+      waiting = true;
       say(
-        pending
-          ? "the agent showed " + (d.display || "another file") +
-            " — your unsaved edits here are kept; it opens when you are done with them"
-          : "another page reloaded " + (d.display || "the file") +
-            "; your unsaved edits here are kept",
+        "a change from the viewer is waiting — your unsaved edits here are kept; it opens when you are done with them",
         "warn",
       );
       return;
     }
     return void draw(d).catch((e) => fail("could not draw", e));
   }
-  if (msg.action === "goto") {
+  if (action === "goto") {
     if (ed && cur && d.path === cur.path && d.line) ed.goto(d.line);
     return;
   }
-  if (msg.action === "goto_anchor") {
-    // A `#fragment` IN THE FILE ON SHOW (t20261009-201706-c56d). The SERVER checked the id — the headings
-    // of the rendering carry the ids render.ts minted, and it is the one place that knows them — and this
-    // is the scroll. The answer goes to the page that asked (`ours`): which file is on show is the app's
-    // one thing and every page gets that, but where in it somebody is looking is that page's own, so a
-    // second tab showing this file keeps its place instead of jumping under its reader.
-    if (!ours || !cur || d.path !== cur.path) return;
+  if (action === "goto_anchor") {
+    // A `#fragment` IN THE FILE ON SHOW (t20261009-201706-c56d). The SERVER checked the id — the headings of
+    // the rendering carry the ids render.ts minted, and it is the one place that knows them — and this is
+    // the scroll. Where in the file somebody is looking is THAT page's own business: the answer goes back
+    // to the page that asked, so a second tab showing this file keeps its place instead of jumping under
+    // its reader.
+    if (!cur || d.path !== cur.path) return;
     return jumpTo(d.anchor);
   }
-  if (msg.action === "children") {
+  if (action === "children") {
     // ONE LEVEL, decided and read by the server (viewer_mcp.ts `expand`): which folders are in it, and
     // whether this click may open one, were both settled there. This page only puts the nodes where the
     // node they were asked for is.
-    if (!ours) return;
     return openTree(d);
   }
-  if (msg.action === "saved") return saved(d, ours);
-  if (msg.action === "save_refused") {
-    if (!ours) return;
+  if (action === "saved") return saved(d);
+  if (action === "save_refused") {
     const leave = inflight ? inflight.leave : false;
     inflight = null;
     say("not saved", "bad");
     if (d.conflict) {
-      // THE CONFLICT IS OFFERED, NEVER DECIDED: reload loses the edits here, overwrite loses the change
-      // on disk, and which to lose is the human's call.
+      // THE CONFLICT IS OFFERED, NEVER DECIDED: reload loses the edits here, overwrite loses the change on
+      // disk, and which to lose is the human's call.
       askBar(d.reason, [
         ["Reload from disk", "discard my edits here", () => reloadFromDisk()],
         ["Overwrite", "replace the file with my text", () => save(true, leave)],
@@ -226,28 +433,34 @@ const onMessage = (ev) => {
     }
     return;
   }
+  if (action === "ack") {
+    // THE APP TOOK IT AND HAS NOTHING TO SAY: `dirty` and `gone` change the app's own bookkeeping and
+    // produce no frame at all, and `channel.ts` answers that silence itself so no request is left hanging.
+    // Nothing to draw, and nothing wrong — it is the quiet success of every one of them.
+    return;
+  }
   // A CLEAN page's Close used to be refused back here (`close_refused`) because ANOTHER page held unsaved
   // edits, and the question was asked on this page. BOTH ARE GONE (2026-10-20): the server does not refuse
   // the close, and a page's state never gates another page's action (SKILL.md, the page contract, rule 6).
-  if (msg.action === "error") {
-    if (d.id != null && !ours) return;
+  if (action === "error") {
     say(d.reason || "error", "bad");
     return;
   }
-  // `app_replaced` (loomd swapped this app's bytes) IS DELIBERATELY NOT ANSWERED HERE. What it carried
-  // was loomd's own count of registrations; the show frame describing the swap follows on the same socket.
-  if (msg.action === "player_left") {
+  // `app_replaced` (loomd swapped this app's bytes) IS DELIBERATELY NOT ANSWERED HERE. What it carried was
+  // loomd's own count of registrations; the show frame describing the swap follows as a re-read.
+  if (action === "player_left") {
+    // THE APP IS OVER — its own Close button, or `stopWorker("viewer")` on the agent's side. Without this
+    // the page keeps looking alive and answering nobody. IT IS NOT A CHANNEL TO REDIAL: the app itself is
+    // gone, so the state is terminal and the sentence says what a person can do about it.
+    channel = "over";
     body.classList.add("dead");
     say(
-      "the viewer's server stopped: " + (d.reason || "no reason given") + " — reconnecting",
+      "the viewer's server stopped: " + (d.reason || "no reason given") +
+        " — reload this page once it is running again",
       "bad",
     );
   }
-};
-
-// LAST, because `connect` hands the socket `onMessage` — a `const` above it in this module — and calling
-// it earlier is a temporal-dead-zone throw rather than a missing handler.
-connect();
+}
 
 // ── drawing a file ──────────────────────────────────────────────────────────────────────────────────
 
@@ -372,12 +585,12 @@ function back() {
     (it may only be one it DREW), and answers with the frame a `show` would make — which is what puts the
     file screen up, with an updated tree. Nothing is decided here. */
 function openFromTree(path) {
-  return sendEvent("open_path", { id: nextId(), path });
+  return send("open_path", { path });
 }
 async function draw(d) {
   // WHAT WAS WAITING IS NOT WAITING ANY MORE: this draw is it, or something newer (an agent's later show,
   // a reload this page asked for).
-  pending = null;
+  waiting = false;
   if (!d || d.kind === "empty") {
     // NOTHING IS ON SHOW, so there is no screen to go back to either: the tree went with the file it drew.
     cur = null;
@@ -521,7 +734,7 @@ function setDirty(v) {
   if (v === dirty) return;
   dirty = v;
   paint();
-  if (cur) sendEvent("dirty", { path: cur.path, dirty });
+  if (cur) send("dirty", { path: cur.path, dirty });
 }
 
 function paint() {
@@ -547,23 +760,24 @@ function paint() {
 function save(force, leave) {
   if (!cur || !cur.editable || mode !== "edit") return;
   if (inflight) return say("a save is already on its way");
-  const text = ed.text();
-  const id = nextId();
-  const sent = sendEvent("save", {
-    id,
+  inflight = { text: ed.text(), leave: leave === true };
+  say(force ? "overwriting…" : "saving…");
+  send("save", {
     path: cur.path,
-    text,
+    text: inflight.text,
     base: cur.hash,
     force: force === true,
     done: leave === true,
   });
-  if (!sent) return;
-  inflight = { id, text, leave: leave === true };
-  say(force ? "overwriting…" : "saving…");
 }
 
-function saved(d, ours) {
-  if (!ours || !inflight || inflight.id !== d.id) return;
+/**
+ * THE ANSWER TO THIS PAGE'S OWN SAVE, by construction: an answer comes back to the request that asked it, so
+ * there is no id to compare and no other tab's save can arrive here. What makes it this page's QUESTION is
+ * `inflight` — one save at a time, the text it carried, and whether it was the Save BUTTON.
+ */
+function saved(d) {
+  if (!inflight) return;
   const { text, leave } = inflight;
   inflight = null;
   cur.hash = d.hash;
@@ -577,7 +791,7 @@ function saved(d, ours) {
   // flight has to be reported as dirty even though this page never stopped thinking so.
   dirty = ed.text() !== savedText;
   paint();
-  sendEvent("dirty", { path: cur.path, dirty });
+  send("dirty", { path: cur.path, dirty });
   if (!dirty) dropDraft();
   el("facts").textContent = factsOf(code.langName(cur.path), kib(d.bytes), d.lines + " lines");
   const when = new Date().toLocaleTimeString();
@@ -592,15 +806,13 @@ function saved(d, ours) {
       // A WAITING FILE IS NOT LOST WITH THE NOTICE: this line is about to replace the sentence that said
       // one was waiting, so while it is not opening it says so again. (Cmd/Ctrl-S lands here: it saves and
       // STAYS in edit mode, which is not the human being done.)
-      (pending && !opens
-        ? "; " + (pending.display || "a file") + " from the agent is still waiting"
-        : ""),
+      (waiting && !opens ? "; the change that is waiting from the viewer still is" : ""),
     "ok",
   );
   // AND THE BUFFER IS RESOLVED: the Save button landed, the page is back in view mode with nothing
   // unsaved, so what the agent showed while the human was typing opens. NOT from a Cmd/Ctrl-S — that is
   // still an edit, and taking the file out from under it is the interruption this page exists to avoid.
-  if (opens) openPending();
+  if (opens) openWaiting();
 }
 
 /** Cancel: nothing to lose, leave; unsaved changes, ASK — inline, and never discard in silence. */
@@ -610,8 +822,9 @@ function cancel() {
     hideBar();
     leaveEdit();
     // NOTHING TO LOSE, SO NOTHING IS ASKED — and leaving edit mode is the human being done, so a file the
-    // agent showed while they were typing opens here too (`openPending` writes its own sentence).
-    if (pending) return openPending();
+    // agent showed while they were typing is read and drawn here too (`openWaiting` asks, and the answer
+    // draws).
+    if (waiting) return openWaiting();
     return say("");
   }
   askBar("You have unsaved changes to " + cur.display + ". Leave edit mode and discard them?", [
@@ -622,9 +835,9 @@ function cancel() {
       dropDraft();
       leaveEdit();
       say("changes discarded");
-      // The buffer is gone, so what arrived while it was here is drawn: the human chose to discard the
-      // edits, not to be kept away from the file the agent showed.
-      openPending();
+      // The buffer is gone, so what arrived while it was here is READ and drawn: the human chose to
+      // discard the edits, not to be kept away from the file the agent showed.
+      openWaiting();
     }],
     ["Keep editing", "go back to the text", hideBar],
   ]);
@@ -634,20 +847,24 @@ function reloadFromDisk() {
   if (!cur) return;
   dropDraft();
   dirty = false;
-  sendEvent("reload", { id: nextId() });
+  send("reload", {});
 }
 
 /**
- * DRAW WHAT WAS WAITING. Called only where this page's buffer is RESOLVED — the Save button landed (back in
+ * READ WHAT WAS WAITING. Called only where this page's buffer is RESOLVED — the Save button landed (back in
  * view mode, nothing unsaved) or Cancel discarded the edits — because that IS "the human's pace": the file
  * the agent showed is not put on screen while they are in the middle of something, and it is not thrown
  * away either. Anything else keeps it waiting: a Ctrl-S (which stays in edit mode), or typing back to the
  * saved text.
+ *
+ * AND IT ASKS RATHER THAN DRAWING A HELD FRAME, because a change is a RE-READ now: what the app has is not
+ * known until the page asks, and the answer to that ask is the `show` it draws. `dirty` refuses here as
+ * well, so "done with them" is a fact about the buffer and not about the moment this was called.
  */
-function openPending() {
-  const d = pending;
-  pending = null;
-  if (d) draw(d).catch((e) => fail("could not draw", e));
+function openWaiting() {
+  if (!waiting || dirty) return;
+  waiting = false;
+  void ask("ready").then(answered, unreachable);
 }
 
 /**
@@ -725,7 +942,8 @@ function closeViewer() {
 }
 function requestClose() {
   hideBar();
-  if (sendEvent("close", { id: nextId() })) say("closing the viewer…");
+  say("closing the viewer…");
+  send("close", {});
 }
 // Cmd/Ctrl-S outside the editor (the header) is still a save that STAYS, never the browser's "save page".
 addEventListener("keydown", (e) => {
@@ -784,9 +1002,9 @@ addEventListener("click", (e) => {
         return;
       }
       li.classList.add("open");
-      // ALREADY READ: the node keeps its children or its sentence, and re-opening it costs no socket.
+      // ALREADY READ: the node keeps its children or its sentence, and re-opening it costs no request.
       if (li.getAttribute("data-loaded")) return;
-      if (!sendEvent("expand", { id: nextId(), path })) li.classList.remove("open");
+      send("expand", { path });
       return;
     }
     // A FILE: the SAME THING `show` DOES, driven by the page (viewer_mcp.ts `open_path`). The path is the
@@ -803,7 +1021,8 @@ addEventListener("click", (e) => {
   if (!href) {
     return say("that link is not a url this viewer may open — nothing was sent", "bad");
   }
-  if (sendEvent("open", { id: nextId(), href })) say("opening " + href + "…");
+  send("open", { href });
+  say("opening " + href + "…");
 });
 
 // ── leaving with unsaved changes ────────────────────────────────────────────────────────────────────
@@ -818,9 +1037,10 @@ addEventListener("beforeunload", (e) => {
 // LEAVING: tell the server this page's flag goes with it — a closed tab must not refuse Close for ever. Its
 // draft stays in localStorage and is offered on the next show. Quietly: nobody is reading the status now.
 addEventListener("pagehide", () => {
-  if (ws && ws.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify({ event: "gone", data: { page: PAGE_ID } }));
-  }
+  // A REQUEST IS THE ONLY WAY TO SAY IT NOW, and it is fired and not awaited: the page is leaving, and
+  // whether the answer arrives is not its business. Best effort by design — a crashed tab says nothing
+  // either, which is the accepted cost of a per-page flag rather than a lock (viewer_mcp.ts).
+  void ask("gone").catch(() => {});
 });
 
 // THE PER-APP PREFIX, app:<workspace>:<app name>: — loomd's own keys live under `loom.` in this same
