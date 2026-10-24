@@ -596,6 +596,27 @@ const ch = channel({
 const { reply, send, toolResult } = ch;
 
 /**
+ * THE VIEWER'S PARTS, AND THE ONE PLACE THEY MOVE (card t20261024-061052-2740).
+ *
+ *     tree     which folders are open and what they hold — rebuilt by `refreshTree`
+ *     file     the path and its text — what a `show` or a save changed
+ *     cursor   where the cursor sits — the line a `show` or a link asked for
+ *     shown    which file is on screen — the app's one fact, as the pointer is the board's
+ *
+ * A page reads the parts it is DRAWING among these names and nothing else, so this list is the whole
+ * vocabulary between this app and its page: a name no page has ever heard of is READ (`SKILL.md`, rule 7),
+ * which is the safe direction for a page older than its app, and a name omitted from a change costs the
+ * page a read rather than an update.
+ *
+ * EVERY CALL IS AT A MOMENT THE VIEWER'S STATE CHANGED — never on a read: `ready` and `reload` read the
+ * file from disk and change nothing, so they name nothing, and a page that asked has its answer already.
+ */
+const moved = (...which: string[]): void => {
+  ch.touched();
+  ch.named(...which);
+};
+
+/**
  * THE TAB LABEL: just the file, `main.tex`, and a `*` while the page holds unsaved changes. Not
  * `viewer • main.tex` any more (unified-panels (c), 2026-09-27): loomd labels a tab `title || name` at every
  * width and names the app in the tab's tooltip, so the prefix only cost width -- most of a phone's tab. An
@@ -735,6 +756,14 @@ async function onFrame(text: string): Promise<void> {
       }
       const s = await saveAtomic(abs, data.text, baseHash, { force });
       remember(abs, s.hash);
+      // **THE HUMAN'S WRITE MOVES `file`, AND THE ANSWER BELOW CARRIES THE NEW NUMBER** (card
+      // t20261024-061052-2740). ONE part, and that is the point of parts: a page whose open card is
+      // drawing `file` reads, a page drawing something else does not, and the page that pressed Save
+      // already holds this number, so the notification that follows its own write costs it nothing.
+      //
+      // It is here rather than at the top of the handler because a save that is REFUSED — an old base, a
+      // conflict, a binary file — changed nothing and must not move any number.
+      moved("file");
       if (current.abs === abs) {
         current = { ...current, text: data.text, hash: s.hash, bytes: s.bytes, lines: s.lines };
         // …AND RE-RENDERED, because the human's new text is what view mode goes back to. The pictures
@@ -959,6 +988,9 @@ async function showAbs(
     // is exactly what would drop their work. The view moves and their text stays.
     const ago = Math.round((Date.now() - pageDirty.since) / 1000);
     current.line = line;
+    // THE CURSOR MOVED AND NOTHING ELSE DID: `goto` goes to every page, and a page drawing this file
+    // follows it. `shown` and `file` do NOT move — the same file is on screen, with the same text.
+    moved("cursor");
     await register(true);
     ch.toBrowsers("goto", { path: abs, line });
     return "the human already has " + path + " open with UNSAVED changes (for " + ago +
@@ -981,6 +1013,23 @@ async function showAbs(
     urlAsset = wasAsset;
     throw new Refused("could not show " + path + ": " + why(e) + " — nothing changed.");
   }
+  // **THE FILE ON SHOW CHANGED, WHICH IS THE OTHER PLACE THE REVISION MOVES** (card
+  // t20261024-061042-9b1e) — after the registration landed, so a rollback above never bumps a number no
+  // page was told about, and before the push below, so the `show` it sends IS newer than what the pages
+  // hold. The viewer is agent-driven and has no `state` variable to hang this on (`app_mcp.ts` has
+  // exactly one, `apply`'s); what it has is TWO moments when a page would draw something different, and
+  // this is the one that carries a new file.
+  // **THE FILE ON SHOW CHANGED, AND THAT IS THE OTHER PLACE THE NUMBERS MOVE** (card
+  // t20261024-061052-2740) — after the registration landed, so a rollback above never bumps a number no
+  // page was told about, and before the push below, so the `show` it sends IS newer than what the pages
+  // hold. The viewer is agent-driven and has no `state` variable to hang this on (`app_mcp.ts` has
+  // exactly one, `apply`'s); what it has is TWO moments when a page would draw something different.
+  //
+  // FOUR parts, because a show really is four facts: which file is on screen (`shown`), the text and size
+  // of it (`file`), the folder listing that was just rebuilt (`tree`), and where the cursor sits
+  // (`cursor`). A page that draws any of them reads once; a page drawing none of them — which the board's
+  // open card does on a status change — is not sent looking.
+  moved("shown", "file", "tree", "cursor");
   // The push goes to every page — WHICH FILE is on show is this app's one thing (see `pageNote` for why
   // the sentence below no longer asks this call whether it landed).
   // THE TREE IS REBUILT FIRST, and it never throws: a folder too big to list is a sentence in the tree, not

@@ -4,6 +4,7 @@ import { Registry } from "../loomd/registry.ts";
 import { serveRegistry } from "../loomd/serve.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { AUTH, authedFetch, authedSocket, opened } from "./authed.ts";
+import { happensWithin } from "./poll.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
@@ -226,6 +227,86 @@ Deno.test("`__event` cannot be registered as a file, so it can never be shadowed
       "a file named __event was accepted: " + (said || "no refusal at all"),
     );
     return Promise.resolve();
+  });
+});
+
+/**
+ * **A PUSH CARRIES THE APP'S NUMBER AND THE PARTS IT NAMED, AND LOOMD COMPARES NEITHER** (card
+ * t20261024-061052-2740).
+ *
+ * `parts` says WHAT changed and `rev` says WHETHER a page has already handled it. Both are the app's own
+ * words: this process carries them, because it has no idea what a page holds and no opinion about an
+ * app's state. What it does is refuse a shape a page could not read (`app_channel.ts` `partNames`).
+ *
+ * AND TWO IDENTICAL PUSHES ARE TWO NOTIFICATIONS, deliberately: the dedupe is the PAGE's (it holds the
+ * number its own answer carried), so a middle that also dropped pushes would be a second place the same
+ * decision is made — and, with no comparison here, nothing this process can get out of step with.
+ */
+Deno.test("a push carries the app's parts and revision, and loomd relays both untouched", async () => {
+  await withServer(async (base, app, port, id) => {
+    const token = app(base, APP);
+    const player = await playerOn(base, token);
+    const session = await authedSocket(`ws://127.0.0.1:${port}/a/${id}/ws`, SCOPE);
+    await opened(session);
+    const heard: Record<string, unknown>[] = [];
+    session.addEventListener("message", (e) => {
+      const m = JSON.parse(String(e.data));
+      if (m.event === "app") heard.push(m);
+    });
+    player.send(JSON.stringify({ action: "show", data: { n: 1 }, parts: ["list"], rev: 7 }));
+    assert(
+      await happensWithin(() => heard.length >= 1, 3000),
+      "the page was not told about the push",
+    );
+    assertEquals(heard[0], { event: "app", app: APP, rev: 7, parts: ["list"] });
+    // A PART THE APP NAMED AND A NUMBER AFTER IT: both carried, in the order the app said them.
+    player.send(
+      JSON.stringify({ action: "show", data: { n: 2 }, parts: ["shown", "card"], rev: 8 }),
+    );
+    assert(await happensWithin(() => heard.length > 1, 3000), "the second push was not told");
+    assertEquals(heard[1], { event: "app", app: APP, rev: 8, parts: ["shown", "card"] });
+    // AND A PUSH THAT NAMES NOTHING CARRIES NO `parts` — not an empty list, which would say "nothing
+    // moved". Absent is what a page reads as "read everything you draw".
+    player.send(JSON.stringify({ action: "show", data: { n: 3 } }));
+    assert(await happensWithin(() => heard.length > 2, 3000), "an unnamed push was dropped");
+    assertEquals(heard[2], { event: "app", app: APP });
+    session.close();
+    player.close();
+  });
+});
+
+/**
+ * **THE ANSWER CARRIES THE NUMBER AND THE NAMES, AND ONLY `reply` IS LOOMD'S** (card
+ * t20261024-061052-2740).
+ *
+ * The answer is the ONLY way a page can learn which state it now holds, and that is what makes a save cost
+ * one request instead of two: the page's own POST is answered with the new number, so the push that
+ * follows the same change is not newer and costs it nothing. The parts come through for the same reason —
+ * the asking page draws them too.
+ *
+ * And it is the line between two ids: `reply` is loomd's and stops here, `rev` is the app's and goes
+ * through untouched, because a page is the only thing that can compare it.
+ */
+Deno.test("an answer carries the app's revision and parts through, and still loses `reply`", async () => {
+  await withServer(async (base, app) => {
+    const token = app(base, APP);
+    const player = await playerOn(base, token);
+    const answered = (async () => {
+      const asked = await nextFrame(player);
+      player.send(JSON.stringify({
+        action: "saved",
+        data: { path: "a.md" },
+        rev: 12,
+        parts: ["file"],
+        reply: asked.reply,
+      }));
+    })();
+    const res = await post(base, { event: "save", data: { path: "a.md" } });
+    const frame = await res.json();
+    assertEquals(res.status, 200);
+    assertEquals(frame, { action: "saved", data: { path: "a.md" }, rev: 12, parts: ["file"] });
+    await answered;
+    player.close();
   });
 });
 

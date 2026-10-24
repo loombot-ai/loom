@@ -363,6 +363,28 @@ export interface Channel {
   socket(): string;
   /** Broadcast to every BROWSER on this app. False means there was no channel to send it on. */
   toBrowsers(action: string, data?: Rec): boolean;
+  /**
+   * THE APP'S STATE MOVED — one call where the caller adopts a new state, and nowhere else.
+   *
+   * It moves the ONE number every frame carries (`rev` below), which is what a page compares to decide
+   * whether a change is one it has already handled. A read must never call it: a page that read would then
+   * find its own read "already handled" and skip the next change.
+   */
+  touched(): number;
+  /**
+   * NAME THE PARTS OF THE APP'S STATE THIS FRAME CHANGES — one call, before the frame it is about.
+   *
+   * `part` is a piece of the app's state with its own reason to change: `file`, `tree`, `cursor`, `shown`
+   * for the viewer; `list`, `card`, `shown` for the board. Call it where the change happens — never on a
+   * read, which changes nothing and therefore names nothing — and the next frame (`toBrowsers`, or the
+   * `ack` a request gets when it wrote no frame) carries `parts: [...]`.
+   *
+   * An app that never calls it sends no names, and a page in front of it reads everything it draws on
+   * every change: exactly what it did before any of this existed. See `parts` below, and
+   * `building-a-loom-app/SKILL.md`, THE PAGE CONTRACT, rule 7.
+   */
+  named(...which: string[]): void;
+
   send(msg: unknown): void;
   reply(id: unknown, result: unknown): void;
   /** A tool failure goes in the RESULT with `isError`, not as a JSON-RPC error: that is the spec. */
@@ -485,10 +507,85 @@ export function channel(init: ChannelInit): Channel {
    */
   function toBrowsers(action: string, data: Rec = {}): boolean {
     if (!ws || ws.readyState !== WebSocket.OPEN) return false;
-    const frame = replying === null ? { action, data } : { action, data, reply: replying };
+    const of = namedInFrame();
+    const frame = replying === null
+      ? { action, data, rev, ...of }
+      : { action, data, rev, ...of, reply: replying };
     if (replying !== null) answeredThisFrame = true;
     ws.send(JSON.stringify(frame));
+    // A PUSH IS ONE FRAME, so the names belong to it and go with it. Inside a request they are kept until
+    // the whole frame is handled, because one change can be several frames (`answering` clears them).
+    if (replying === null) parts = null;
     return true;
+  }
+
+  /** The names as they go on the wire: absent when none were given, else a copy. See `parts` below. */
+  function namedInFrame(): { parts?: string[] } {
+    return parts === null ? {} : { parts: [...parts] };
+  }
+
+  /**
+   * **THE APP'S STATE VERSION: ONE NUMBER FOR THE WHOLE APP** (card t20261024-061052-2740).
+   *
+   * Every frame carries it, and a page keeps the one its last ANSWER carried. A change that is not newer
+   * than that is one the page has already handled — which is what makes a save cost one request instead
+   * of two: the answer to the page's own POST carries the number, so the push that follows the same
+   * change is an echo and costs nothing.
+   *
+   * IT GROWS WHEN THE STATE IS ASSIGNED AND NEVER WHEN A REQUEST ARRIVES (`touched`, called by the caller
+   * at its own assignment). A counter that grew per request would make every answer look newer than what
+   * the page held, and the page would re-read for nothing.
+   *
+   * **IT STARTS AT THE CLOCK**, and that is a requirement rather than a flourish: a page outlives this
+   * process, and a restarted app with a fresh counter starting at 1 would be ignored by every page still
+   * holding 7 — a machine for missing updates. So the seed is later than any number the previous process
+   * minted. `Number.MAX_SAFE_INTEGER` is 285,000 years away.
+   *
+   * AND IT IS NOT A LICENCE. One number cannot certify WHICH PARTS a page already holds, so a page that
+   * finds a named part it is drawing and a newer number READS — the number collapses duplicates and
+   * echoes, and nothing more (`SKILL.md`, rule 7, says so in as many words).
+   */
+  let rev = Date.now();
+
+  /** THE ONE CALL AN APP MAKES WHEN ITS STATE MOVES — see `rev` above. Returns the new number. */
+  function touched(): number {
+    rev = Math.max(rev + 1, Date.now());
+    return rev;
+  }
+
+  /**
+   * **THE FRAME BEING WRITTEN NAMES THE PARTS OF THE APP'S STATE IT CHANGED** (card t20261024-061052-2740).
+   *
+   * `ch.named("list")` then whatever `toBrowsers` call follows carries `parts: ["list"]`, and a `POST`
+   * whose handler names them and writes no frame at all gets them on the `ack` — which is how the board's
+   * `showing` says "the pointer moved, nothing else" without a payload.
+   *
+   * A NAME IS A CLAIM, NOT A NUMBER, and the reader is what makes that safe: it compares the names against
+   * the parts it is DRAWING and reads the ones it does not recognise (`SKILL.md`, the page contract, rule
+   * 7). So a forgotten name costs a read, a wrong name costs a read, and neither can cost an update — the
+   * failure that a version cannot have and an action cannot avoid. That is the whole reason this is a list
+   * of names rather than a map of counters: there is nothing to grow, and nothing to get out of step.
+   *
+   * THE PARTS ARE THE APP'S VOCABULARY, and only the app can name them: `file`, `tree`, `cursor`, `shown`
+   * for the viewer; `list`, `card`, `shown` for the board. `shown` is the one every app with a pointer
+   * should have, and it is its own name on purpose: a status change names `list`, the pointer is not in
+   * that name, so nothing about a status change can move a page off the card its reader is reading.
+   *
+   * NOT SET IS NOT THE SAME AS EMPTY. Unset means "this frame names nothing", and a page reads everything
+   * it draws. An explicit empty list means "this frame names nothing AS CHANGED", which is a rule saying
+   * the change it folded made no difference — a click on the card already open — and a page has nothing to
+   * do with it.
+   */
+  let parts: string[] | null = null;
+
+  /**
+   * NAME THE PARTS THIS FRAME CHANGED — see `parts` above. One call, before the frame it is about.
+   *
+   * A register rather than an argument of `toBrowsers` because one change can be several frames (a rule's
+   * actions, and the `ack` for the ones that wrote nothing) and they all describe the same change.
+   */
+  function named(...which: string[]): void {
+    parts = which;
   }
 
   /** The id of the request being answered, or null between frames. See `toBrowsers` above. */
@@ -520,11 +617,17 @@ export function channel(init: ChannelInit): Channel {
       // for an event the app had taken perfectly. `ack` says "taken, and nothing to add", and a page draws
       // nothing for it.
       if (asked !== null && !answeredThisFrame && ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ action: "ack", data: {}, reply: asked }));
+        // AND IT CARRIES THE NAMES LIKE EVERY OTHER FRAME A PAGE GETS (`toBrowsers`, card
+        // t20261024-061052-2740). An `ack` is the answer to an event that states something without saying
+        // anything — a board's `showing` is exactly that — so an app that names its parts would otherwise
+        // have to invent a frame just to carry them.
+        ws.send(JSON.stringify({ action: "ack", data: {}, rev, ...namedInFrame(), reply: asked }));
       }
     } finally {
       replying = null;
       answeredThisFrame = false;
+      // ONE HANDLED FRAME, ONE SET OF NAMES: cleared here so a change can never leak onto the next frame.
+      parts = null;
     }
   }
 
@@ -683,6 +786,12 @@ export function channel(init: ChannelInit): Channel {
       log("shutting down:", why);
       const sock = ws;
       if (sock && sock.readyState === WebSocket.OPEN) {
+        // **AN APP ENDING IS A CHANGE, AND THE LAST ONE** (card t20261024-061052-2740). The farewell moves
+        // the number and names a part no page knows (`app`), and an unknown name means "read what you
+        // draw" — so every page looks once more and finds its app gone (a page that ignored it would keep
+        // looking alive and answering nobody, which is the one thing a version must never cause).
+        touched();
+        named("app");
         toBrowsers("player_left", { app, reason: why });
         const gone = new Promise<void>((resolve) => {
           const timer = setTimeout(resolve, 1_000);
@@ -745,6 +854,8 @@ export function channel(init: ChannelInit): Channel {
     version: () => version,
     socket: () => socket,
     toBrowsers,
+    touched,
+    named,
     send,
     reply,
     toolResult,

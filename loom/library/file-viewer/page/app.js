@@ -122,7 +122,10 @@ globalThis.loomViewer = {
 //   * WHEN TO RE-READ IS THE PAGE'S TO SAY. The panel holds the session socket, so it is what learns that
 //     this app changed: it posts ONE message into this frame, the line loomd splices into every app page
 //     turns it into a `loom/app-changed` DOCUMENT EVENT, and this page reads again. No data, no id, no app
-//     name and no protocol — the frame already knows what it is.
+//     name and no protocol — the frame already knows what it is — and ONE NUMBER, `detail.rev`: the app's
+//     state version. This page remembers the number of every answer it draws and skips a change whose
+//     number it already holds, which is what turns a save's own change into ONE request instead of two
+//     (card t20261024-061042-9b1e; `held`, below).
 //   * SO A CHANGE IS A RE-READ, NOT A FRAME: the agent's `show`, a rename, another tab's reload. This page
 //     therefore never parses a pushed frame, never checks an origin, and has no reconnect of its own — the
 //     one it used to have is the ladder below, which now retries a READ.
@@ -275,6 +278,13 @@ function answered(frame) {
     body.classList.remove("dead");
   }
   handle(frame && frame.action, (frame && frame.data) || {});
+  // **THE ANSWER'S NUMBER IS WHAT THIS PAGE HAS HANDLED** — the one fact the echo of its own save is
+  // compared against (`loom/app-changed` above). Absent when the app keeps none, and then `held` stays
+  // null and nothing is ever skipped on a number.
+  if (frame && typeof frame.rev === "number") held = frame.rev;
+  // AND A CHANGE THAT LANDED WHILE THIS READ WAS IN FLIGHT IS READ ONCE MORE: the answer may predate it,
+  // and one extra request is cheaper than a stale file (`loom/app-changed` above).
+  if (again) read();
 }
 
 /** NOT AN ANSWER: said where a person is looking, and retried — unless the app is over, where a retry argues with a fact. */
@@ -318,7 +328,7 @@ function fresh() {
   closedReason = "";
   channel = "connecting";
   renderChannel();
-  void ask("ready").then(answered, unreachable);
+  read();
 }
 
 /**
@@ -343,8 +353,100 @@ function wake() {
  * being resolved (a Save landing with nothing typed since, or a Cancel that discards) is what reads again
  * and draws — `openWaiting`, which is the whole of this page's half of the page contract's rule 6.
  */
-document.addEventListener("loom/app-changed", () => {
+/**
+ * **THE PARTS THIS PAGE DRAWS, AND THE ONE RULE THAT MAKES NAMES SAFE** (card t20261024-061052-2740;
+ * `building-a-loom-app/SKILL.md`, THE PAGE CONTRACT, rule 7).
+ *
+ * A push names the parts of the app's state that changed — `["file"]`, `["tree", "shown"]` — and a page
+ * reads the ones it is DRAWING among them. `DRAWN` is that set, `KNOWN` is every part this page has ever
+ * heard of, and the difference between them is the whole of the safety:
+ *
+ *   * A NAME THIS PAGE DOES NOT KNOW is a change. It may be a part of an app newer than this page, and the
+ *     page cannot tell that from a part it simply does not draw — so it reads. That costs a request.
+ *   * A PUSH THAT NAMES NOTHING (no `parts` at all) is the same: the app, or a loomd older than this,
+ *     did not say which part changed, so everything this page draws is read. That is exactly what every
+ *     page did before names existed.
+ *   * A NAME IT KNOWS AND IS NOT DRAWING is the one case that costs nothing — and it is the case the
+ *     mechanism exists for. It can never be the other way round: a name can only make a read
+ *     UNNECESSARY. Getting a name wrong, or forgetting one, therefore costs a request and never an update,
+ *     which is what makes this a fact to compare rather than an instruction to obey.
+ *
+ * The viewer DRAWS ALL FOUR (`tree`, `file`, `cursor`, `shown`): a file is on screen, and the tree and the
+ * cursor are behind and around it. So for this app the saving is in the parts it does NOT draw, which today
+ * is none — and the rule is still written out, because the next app is copied from this one.
+ */
+const DRAWN = ["tree", "file", "cursor", "shown"];
+/** Every part this page has heard of. A name outside it is treated as changed (`mustRead`). */
+const KNOWN = DRAWN;
+
+/**
+ * HOW MANY READS ARE IN FLIGHT — 0 or 1, and `1` is what keeps a burst from being a read per frame. It is
+ * counted rather than read off `channel`, because a change's re-read must NOT set `channel` to
+ * "connecting": that is a sentence on the page ("reading the file again…"), and a push is not this page's
+ * news.
+ */
+let reading = 0;
+/**
+ * Whether a change this page DID have to act on arrived while a read was in flight. Without numbers there
+ * is no way to know whether the answer already includes it, so it is read once more — one extra request in
+ * the rare overlap, never a stale file.
+ */
+let again = false;
+
+/** The parts a `loom/app-changed` carried, or null when the panel or the app named none. */
+function partsOf(e) {
+  const parts = e && e.detail ? e.detail.parts : undefined;
+  return Array.isArray(parts) ? parts : null;
+}
+
+/**
+ * THE APP'S STATE VERSION THIS PAGE HAS HANDLED, from the `rev` its last ANSWER carried — or null when the
+ * app keeps none. It is the ONLY thing that makes the echo of this page's own save free: the answer to the
+ * `save` POST carries the number, so the push the same change causes is not newer and costs no request.
+ *
+ * IT IS NOT A LICENCE. One number cannot certify WHICH PARTS this page holds, so it decides nothing about
+ * them: a part it is drawing is read whenever the number is newer, and a name it does not know is read even
+ * when it is not. The number collapses duplicates and echoes, and that is all.
+ */
+let held = null;
+
+/** The `rev` a `loom/app-changed` carried, or null when the panel or the app kept none. */
+function revOf(e) {
+  const rev = e && e.detail ? e.detail.rev : undefined;
+  return typeof rev === "number" ? rev : null;
+}
+
+/**
+ * WHETHER THIS CHANGE IS ONE THIS PAGE HAS TO READ FOR — the whole of rule 7, in five lines.
+ *
+ * No names → yes. A name I do not know → yes. A name I know and am not drawing → no. An empty list is an
+ * app saying it changed nothing a page can see → no.
+ */
+function mustRead(parts) {
+  if (parts === null) return true;
+  if (parts.length === 0) return false;
+  return parts.some((part) => KNOWN.indexOf(part) < 0 || DRAWN.indexOf(part) >= 0);
+}
+
+/**
+ * ASK WHAT IS ON SHOW — the ONE place a read is started, and the ONE place `again` is cleared: it belongs
+ * to the read that is starting, and the answer is what decides whether one more is owed.
+ */
+function read() {
+  again = false;
+  reading++;
+  void ask("ready").then(answered, unreachable).finally(() => {
+    reading--;
+  });
+}
+
+document.addEventListener("loom/app-changed", (e) => {
   if (channel === "over") return;
+  // THE SAVE THIS PAGE JUST MADE: the answer to its own POST carried this number, so the push that
+  // follows the same change is the echo of a state already drawn. This is the one line the number buys.
+  const rev = revOf(e);
+  if (rev !== null && held !== null && rev <= held) return;
+  if (!mustRead(partsOf(e))) return;
   if (dirty) {
     waiting = true;
     say(
@@ -353,7 +455,14 @@ document.addEventListener("loom/app-changed", () => {
     );
     return;
   }
-  void ask("ready").then(answered, unreachable);
+  // A READ IS ALREADY IN FLIGHT, and two reads at once would be two answers racing to draw the same page.
+  // Whether that answer already includes this change cannot be known without numbers, so the page reads
+  // once more when it lands — one extra request in an overlap, and never a file left stale behind it.
+  if (reading > 0) {
+    again = true;
+    return;
+  }
+  read();
 });
 
 document.addEventListener("visibilitychange", () => {
@@ -864,7 +973,7 @@ function reloadFromDisk() {
 function openWaiting() {
   if (!waiting || dirty) return;
   waiting = false;
-  void ask("ready").then(answered, unreachable);
+  read();
 }
 
 /**

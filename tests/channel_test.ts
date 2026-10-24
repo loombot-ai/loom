@@ -60,8 +60,11 @@ interface Fake {
   /** Every `POST /app/unregister`, with what the MCP stream held at that moment (set by `rig`). */
   unregistered: { name: string; notesBefore: number }[];
   notesNow: () => number;
-  /** Every frame the channel sent down a player socket — what a browser would have received. */
-  frames: { action: string; data?: Record<string, unknown> }[];
+  /**
+   * Every frame the channel sent down a player socket — what a browser would have received. `rev` is
+   * kept because it is on EVERY one of them: the app's state version (card t20261024-061042-9b1e).
+   */
+  frames: { action: string; data?: Record<string, unknown>; rev?: number; parts?: string[] }[];
   stop(): Promise<void>;
 }
 
@@ -601,6 +604,76 @@ Deno.test("channel: a request's answer carries its `reply`, and a push carries n
     assertEquals(ack.data, {}, "and says nothing of its own");
     // AND NOTHING REACHED THE AGENT: an event a rule took is not a decision, so no notification was written.
     assertEquals(r.out.notes(), [], "a taken event wakes nobody");
+  } finally {
+    await r.stop();
+  }
+});
+
+/**
+ * **EVERY FRAME CARRIES THE NUMBER AND THE NAMES, AND NEITHER IS A SIDE EFFECT OF WRITING A FRAME**
+ * (card t20261024-061052-2740).
+ *
+ * A page keeps the `rev` of the last answer it drew (so the echo of its own save costs nothing) and reads
+ * the parts it draws among `parts` — so both have to be on the `ack` as well as on a push: the `ack` is
+ * the answer to an event that states something without saying anything, which is exactly what a board's
+ * `showing` is.
+ *
+ * AND A FRAME IS NOT A CHANGE. `toBrowsers` and the `ack` carry the number and the names and move
+ * neither — which is why `touched()` and `named()` are the caller's calls and not side effects of
+ * writing: a counter that grew per frame would be counting the app's REQUESTS, and a page would then
+ * find its own read out of date.
+ */
+Deno.test("channel: every frame carries the revision and the named parts, and neither moves by itself", async () => {
+  const r = await rig();
+  try {
+    const first = r.ch.touched();
+    // A FRAME THAT NAMES NOTHING: no `parts`, which a page must read as "read everything you draw".
+    r.ch.toBrowsers("push", { n: 1 });
+    // ...AND A REQUEST NOTHING ANSWERS: the channel's own `ack`.
+    r.fake.frame("hello", { n: 2 }, "c7");
+    await until(
+      "the push and the ack",
+      () => r.fake.frames.some((f) => f.action === "ack") && r.fake.frames.length >= 2,
+      () => JSON.stringify(r.fake.frames),
+    );
+    const push = r.fake.frames.find((f) => f.action === "push")!;
+    const ack = r.fake.frames.find((f) => f.action === "ack")!;
+    assertEquals(push.rev, first, "a frame carries the number and does not move it");
+    assertEquals("parts" in push, false, "a frame that named nothing must carry no `parts`");
+    assertEquals(ack.rev, first, "the ack carries the number too");
+
+    // THE ONE THING THAT MOVES THE NUMBER, and every frame after it speaks with the new one.
+    const next = r.ch.touched();
+    assert(next > first, "a state change must move the revision: " + first + " -> " + next);
+    // AND THE NAMES, which are the caller's too: `named` sets them for the frames that follow.
+    r.ch.named("list", "shown");
+    r.ch.toBrowsers("push", { n: 3 });
+    await until(
+      "the second push",
+      () => r.fake.frames.filter((f) => f.action === "push").length === 2,
+      () => JSON.stringify(r.fake.frames),
+    );
+    assertEquals(r.fake.frames.at(-1)?.rev, next);
+    assertEquals(r.fake.frames.at(-1)?.parts, ["list", "shown"]);
+    // A PUSH IS ONE FRAME, so the names go with it: the next one names nothing again, rather than
+    // inheriting a claim about a change it did not make.
+    r.ch.toBrowsers("push", { n: 4 });
+    await until(
+      "the third push",
+      () => r.fake.frames.filter((f) => f.action === "push").length === 3,
+      () => JSON.stringify(r.fake.frames),
+    );
+    assertEquals("parts" in r.fake.frames.at(-1)!, false);
+    // AND AN EVENT THAT NAMES ITS PARTS AND WRITES NO FRAME GETS THEM ON THE `ack`, which is how a board's
+    // `showing` says "the pointer moved, nothing else" without a payload of its own.
+    r.ch.named("shown");
+    r.fake.frame("ping", {}, "c8");
+    await until(
+      "the second ack",
+      () => r.fake.frames.filter((f) => f.action === "ack").length === 2,
+      () => JSON.stringify(r.fake.frames),
+    );
+    assertEquals(r.fake.frames.filter((f) => f.action === "ack").at(-1)?.parts, ["shown"]);
   } finally {
     await r.stop();
   }

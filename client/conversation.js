@@ -1037,9 +1037,22 @@ function frameText(data) {
     if (!appFrame || !openedApp || msg.app !== openedApp) return;
     var win = appFrame.contentWindow;
     if (!win) return;
-    win.postMessage({ type: "loom/app-changed" }, location.origin);
+    // **AND THE PARTS GO WITH IT** (card t20261024-061052-2740). Not because this page interprets them --
+    // it draws no app state at all -- but because the FRAME is the only thing that knows what it has drawn,
+    // and a name that stops here is a name that cannot save the frame a read. Absent when the app names
+    // none, and `undefined` travelling through `postMessage` is the same as not sending it: the frame reads
+    // "no names" as "read everything", which is what it did before this existed.
+    win.postMessage(
+      msg.parts === undefined && msg.rev === undefined ? { type: "loom/app-changed" } : {
+        type: "loom/app-changed",
+        ...(Array.isArray(msg.parts) ? { parts: msg.parts } : {}),
+        ...(typeof msg.rev === "number" ? { rev: msg.rev } : {}),
+      },
+      location.origin,
+    );
     return;
   }
+
   // **THE MACHINE HAS TAKEN THE MESSAGE, AND THIS IS THE FRAME THAT EMPTIES THE COMPOSER** (2026-10-21).
   // The box used to be cleared when `wsSend` returned, which says only that the bytes reached the socket --
   // measured, every refusal below happened after the words were already gone. The server answers a send it

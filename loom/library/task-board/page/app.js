@@ -1067,6 +1067,13 @@ function answered(frame) {
     render();
   }
   handle(frame && frame.action, (frame && frame.data) || {});
+  // **THE ANSWER'S NUMBER IS WHAT THIS PAGE HAS HANDLED** — what the echo of its own click is compared
+  // against (`loom/app-changed` below). Absent when the app keeps none, and then nothing is skipped on a
+  // number.
+  if (frame && typeof frame.rev === "number") held = frame.rev;
+  // AND A CHANGE THAT LANDED WHILE THIS READ WAS IN FLIGHT IS READ ONCE MORE: the answer may predate it,
+  // and one extra request is cheaper than a stale board (`loom/app-changed` below).
+  if (again) read();
 }
 
 /** NOT AN ANSWER: said in both places, and retried — unless the app is over, where a retry argues with a fact. */
@@ -1107,7 +1114,7 @@ function fresh() {
   closedReason = "";
   channel = "connecting";
   render();
-  void ask("ready").then(answered, unreachable);
+  read();
 }
 
 /**
@@ -1122,14 +1129,119 @@ function wake() {
 }
 
 /**
- * THE PAGE SAYS WHEN TO RE-READ, and this is the whole of the listener: the panel holds the session socket,
- * so it is what learns that this app changed, and its one message arrives here as a document event
- * (`loomd/routes.ts` `appPageSnippet` turns `{type:"loom/app-changed"}` into it, validating both halves).
- * Nothing is parsed, nothing is trusted, and what the app changed is not known — one read answers that.
+ * **THE PARTS THIS PAGE DRAWS, AND THE ONE RULE THAT MAKES NAMES SAFE** (card t20261024-061052-2740;
+ * `building-a-loom-app/SKILL.md`, THE PAGE CONTRACT, rule 7).
+ *
+ * A push names the parts of the app's state that changed — `["list"]`, `["shown", "card"]` — and a page
+ * reads the ones it is DRAWING among them. `KNOWN` is every part this page has heard of, `DRAWN` is what
+ * is on screen right now, and the difference between them is the whole of the safety:
+ *
+ *   * A NAME THIS PAGE DOES NOT KNOW is a change, so it reads. It may be a part of an app newer than this
+ *     page, and the page cannot tell that from a part it does not draw — so it reads, which costs a
+ *     request.
+ *   * A PUSH THAT NAMES NOTHING (no `parts` at all) is the same: everything this page draws is read,
+ *     which is exactly what every page did before names existed.
+ *   * A NAME IT KNOWS AND IS NOT DRAWING is the one case that costs nothing, and it is the case this
+ *     exists for: the agent moving a task between states names `list`, a page with a card open is not
+ *     drawing `list`, and its reader is not moved off the card — nor sent looking for anything.
+ *
+ * A name can therefore only ever make a read UNNECESSARY. A forgotten name, or a wrong one, costs a
+ * request and never an update — which is what makes this a fact to compare rather than an instruction to
+ * obey.
  */
-document.addEventListener("loom/app-changed", () => {
+const KNOWN = ["list", "card", "shown"];
+
+/** What this page is drawing: the open card and its brief, or the list and its filter. */
+function drawn() {
+  return selectedId ? ["card", "shown"] : ["list", "shown"];
+}
+
+/**
+ * HOW MANY READS ARE IN FLIGHT — 0 or 1, and `1` is what keeps a burst from being a read per frame. It is
+ * counted rather than read off `channel`, because a change's re-read must NOT put "reading the board
+ * again…" on the page: that sentence is for a page that cannot reach its app.
+ */
+let reading = 0;
+/**
+ * Whether a change this page DID have to act on arrived while a read was in flight. Without numbers there
+ * is no way to know whether the answer already includes it, so it is read once more — one extra request in
+ * the rare overlap, never a board left stale behind it.
+ */
+let again = false;
+
+/** The parts a `loom/app-changed` carried, or null when the panel or the app named none. */
+function partsOf(e) {
+  const parts = e && e.detail ? e.detail.parts : undefined;
+  return Array.isArray(parts) ? parts : null;
+}
+
+/**
+ * THE APP'S STATE VERSION THIS PAGE HAS HANDLED, from the `rev` its last ANSWER carried — or null when the
+ * app keeps none.
+ *
+ * IT IS NOT A LICENCE. One number cannot certify WHICH PARTS this page holds, so it decides nothing about
+ * them: a part it is drawing is read whenever the number is newer, and a name it does not know is read even
+ * when it is not. What the number does is collapse duplicates and echoes — and it is why the click that
+ * opens a card does not cost that reader a second read of the card it just got.
+ */
+let held = null;
+
+/** The `rev` a `loom/app-changed` carried, or null when the panel or the app kept none. */
+function revOf(e) {
+  const rev = e && e.detail ? e.detail.rev : undefined;
+  return typeof rev === "number" ? rev : null;
+}
+
+/**
+ * WHETHER THIS CHANGE IS ONE THIS PAGE HAS TO READ FOR — the whole of rule 7, in five lines.
+ *
+ * No names → yes. A name I do not know → yes. A name I know and am not drawing → no. An empty list is an
+ * app saying it changed nothing a page can see → no.
+ */
+function mustRead(parts) {
+  if (parts === null) return true;
+  if (parts.length === 0) return false;
+  const on = drawn();
+  return parts.some((part) => KNOWN.indexOf(part) < 0 || on.indexOf(part) >= 0);
+}
+
+/**
+ * ASK FOR THE BOARD AGAIN — the ONE place a change's read is started, and the ONE place `again` is
+ * cleared: it belongs to the read that is starting, and the answer is what decides whether one more is
+ * owed.
+ */
+function read() {
+  again = false;
+  reading++;
+  void ask("ready").then(answered, unreachable).finally(() => {
+    reading--;
+  });
+}
+
+/**
+ * THE PAGE SAYS WHEN TO RE-READ — the ONE document event the injected line turns the panel's message into
+ * (`loomd/routes.ts` `appPageSnippet`, validated on both halves). Nothing is parsed, nothing is trusted.
+ *
+ * **AND IT READS ONLY WHAT IT DRAWS.** The names are the app's parts (rule 7, above): the agent moving a
+ * task from open to done names `list`, this page with a card open is not drawing `list`, so the notice
+ * costs it nothing — and, just as important, it is not a reason to switch the card the reader is reading.
+ * That is not a rule anybody has to remember: `shown` is simply not among the names.
+ */
+document.addEventListener("loom/app-changed", (e) => {
   if (channel === "over") return;
-  void ask("ready").then(answered, unreachable);
+  // THE CLICK THIS PAGE JUST MADE: the answer to its own POST carried this number, so a push that is not
+  // newer is the echo of a state already drawn — the card it just opened costs it no second read.
+  const rev = revOf(e);
+  if (rev !== null && held !== null && rev <= held) return;
+  if (!mustRead(partsOf(e))) return;
+  // A READ IS ALREADY IN FLIGHT, and two reads at once would be two answers racing to draw the same board.
+  // Whether that answer already includes this change cannot be known without numbers, so the page reads
+  // once more when it lands — one extra request in an overlap, never a board left stale behind it.
+  if (reading > 0) {
+    again = true;
+    return;
+  }
+  read();
 });
 
 document.addEventListener("visibilitychange", () => {

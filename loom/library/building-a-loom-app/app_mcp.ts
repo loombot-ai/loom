@@ -295,6 +295,21 @@ interface Handled {
   state?: unknown;
   actions?: { action: string; data?: Rec }[];
   /**
+   * **WHICH PARTS OF THIS APP'S STATE THIS RESULT CHANGED** — `["list"]`, `["shown", "card"]` — the app's
+   * own answer to a question only the app can answer (card t20261024-061052-2740). The names go onto the
+   * frame this result produces (`channel.ts` `named`), and a page re-reads only what it draws among them.
+   *
+   * ABSENT and EMPTY are different answers, and both are needed. ABSENT means "I name no parts", so every
+   * page reads everything it draws — the behaviour every app had before this existed, and the safe
+   * default for a rule written without thinking about parts at all. EMPTY means "I name parts and this
+   * result changed none", which is what a rule that answers the same selection again is saying, and it
+   * must not send a page looking.
+   *
+   * It is read even with no `state`: a part is not always in this process (`task-board`'s `list` is the
+   * records on disk, and the board's `refresh` changes it by telling the pages the agent wrote one).
+   */
+  parts?: readonly string[];
+  /**
    * END THE APP, and this string is WHY ("the Quit button"). So an agent-written app can quit with no
    * server code: the state is saved and the actions broadcast FIRST, then `ch.close` — the agent gets
    * `notifications/app/closed {app, by, reason, text}` (`by` is "user" from `event`, "agent" from
@@ -671,7 +686,30 @@ async function apply(out: Handled): Promise<string> {
     state = out.state;
     await persist();
   }
-  for (const a of out.actions ?? []) ch.toBrowsers(a.action, a.data ?? {});
+  // **THE APP'S NAMES COME FROM ITS RULES AND NOWHERE ELSE** (card t20261024-061052-2740). `parts` is the
+  // app's own answer to "which piece of my state did this touch", read here — the one place a rules app's
+  // state is adopted — so no app's `rules.ts` has to touch the channel, and every path (a browser event,
+  // the agent's `send` folded in by `rules.action`) gets the same treatment.
+  //
+  // IT IS READ EVEN WHEN NO STATE COMES BACK: `refresh` on the board writes no state and changes `list`,
+  // because the records are on disk and the app is the only thing that knows a write happened. And NAMING
+  // NOTHING (`parts: []`) is a rule saying "this changed nothing" — a click on the card already open —
+  // which is why an absent list (no names: a page reads what it draws) and an empty one (nothing moved)
+  // are different answers.
+  //
+  // RENAMED BEFORE EVERY FRAME: a push is one frame and its names go with it (`channel.ts` `toBrowsers`),
+  // so a rule with three actions would otherwise have only the first one named — and the rest would read
+  // as "no names", which a page must treat as "read everything".
+  //
+  // AND IT MOVES THE APP'S NUMBER WHEN THERE IS A CHANGE TO NUMBER: a state adopted, or a part the app
+  // named. A result that names nothing and states nothing — an `ack` for a click on the card already open
+  // — moves neither, so the pages that follow are not sent looking either.
+  if (out.state !== undefined || (out.parts !== undefined && out.parts.length > 0)) ch.touched();
+  if (out.parts !== undefined) ch.named(...out.parts);
+  for (const a of out.actions ?? []) {
+    if (out.parts !== undefined) ch.named(...out.parts);
+    ch.toBrowsers(a.action, a.data ?? {});
+  }
   // THE CALLER CLOSES, not this function: a `send` must answer its tool call before the process goes.
   return typeof out.close === "string" && out.close ? out.close : "";
 }
