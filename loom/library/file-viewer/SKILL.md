@@ -85,7 +85,7 @@ is a SENTENCE where its children would be, never an empty node. Deeper is one `s
 down starts the tree there.
 
 **A CLICK IS NOT A NEW CAPABILITY.** The page sends a path it was GIVEN, and the server LOOKS IT UP in the
-nodes it drew (`files.ts` `renderedDir`, `renderedFile`) — no string off the socket is ever resolved into a
+nodes it drew (`files.ts` `renderedDir`, `renderedFile`) — no string a page sends is ever resolved into a
 path, exactly as with a save. So a page can name only what the agent already put in front of it.
 
 ## What you are told, and what to do about it
@@ -368,12 +368,17 @@ it as "somebody has been here", never as "somebody is reading this now". `stopWo
 call when YOU are done with the file — not something to be prompted into.
 
 **A `show` result says that one thing in its last sentence, and the sentence is `channel.watching()`'s** —
-the same three states `state()` reports, asked once and in one place (t20261009-193432-d5f1). With no page
-in front of the app it ends ". No page is open: it will show this file as soon as one is."; with nothing
+the same two answers `state()` reports, asked once and in one place (t20261009-193432-d5f1). With nothing
 having spoken AT ALL it ends ". No page has spoken to this app yet: it will show this file as soon as one
-connects." — `undefined` is not "nobody", it is UNKNOWN, and the two are worth telling apart in a result you
-read. Until 2026-10-09 the sentence was built from `toBrowsers`'s return value, which answers whether there
-was a SOCKET to push on: the channel redials, so that was silent exactly when it had something to say.
+connects."; once a page has, the sentence is silent, because there is then nothing the app can honestly add
+— `undefined` is not "nobody", it is UNKNOWN, and the two are worth telling apart in a result you read.
+
+**AND IT USED TO HAVE A THIRD ANSWER, ". No page is open: it will show this file as soon as one is."** It
+went with the page's socket (card t20261024-022904-fb60): it was printed when loomd closed the player
+cleanly because the last browser's socket had closed, and with pages as requests loomd counts none, so no
+state can produce it. Until 2026-10-09 the sentence was built from `toBrowsers`'s return value, which
+answers whether there was a SOCKET to push on: the channel redials, so that was silent exactly when it had
+something to say.
 
 What you ARE still told is `notifications/app/closed` — the channel could not be re-established at all after
 three redials, so nothing this app shows can reach a browser. That one is unambiguous, and it names the verb

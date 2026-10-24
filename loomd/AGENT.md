@@ -111,11 +111,11 @@ what remains is the barrel, the build's own list, the artifact and the gate.
   the page that asked for the first, and when the parser was bundled into the page for the second), and
   `/connect` and `/login` are not aliases of `/pairing` - they are gone.
 - **The name check is computed once per request and spent at ONE `if`** (`originAndHostRefusal`, spent in
-  `routes.ts`). Everything BELOW it is guarded, including the three app-socket branches and
+  `routes.ts`). Everything BELOW it is guarded, including the app-socket branches and
   `/a/<id>/ws`; the routes deliberately ABOVE it are the pairing page and its three exchanges,
   `/apis/version`, `/apis/instance`, `/theme.css` and `/favicon.ico`. `serve.ts` declares the relay's own
-  host out of `relay.url` into `publicHosts`, which is what lets a phone's app socket be admitted while a
-  cross-site `Origin` is refused with 403 before any credential is compared.
+  host out of `relay.url` into `publicHosts`, which is what lets a phone's requests through the relay be
+  admitted while a cross-site `Origin` is refused with 403 before any credential is compared.
 - **An app PAGE has no socket, and the token that admitted one is deleted** (card `t20261024-022904-fb60`).
   A page's data is `POST /a/<id>/app/<name>/__event`, admitted by the same session cookie as every other
   request from a browser, answered by the frame the page draws; `routes.ts` `appPageSnippet` no longer
@@ -126,8 +126,11 @@ what remains is the barrel, the build's own list, the artifact and the gate.
   the app's own files. So editing an app's page needs a RE-registration (the app process re-publishes),
   never a loomd restart, and curling the app's URL without the session cookie returns a 401 stub that
   greps exactly like a failed fix.
-- **AN APP PAGE REDIALS ITS OWN CHANNEL** - `appPageSnippet` rewrites `window.WebSocket` before any app
-  script runs, so an app published long before the fix gets it. Do not also fix it in an app.
+- **AN APP PAGE HAS NO CHANNEL AND NOTHING TO REDIAL** (card `t20261024-022904-fb60`): `appPageSnippet`
+  used to rewrite `window.WebSocket` before any app script ran, so an app published before the fix got one
+  anyway — that rewrite is DELETED with the page's socket. What it splices now is the panel dismiss and the
+  `loom/app-changed` document event, and it splices them into the bytes loomd serves, so an app published
+  long before either gets them too. Do not also do it in an app.
 - **`/theme.css` is loomd's published palette for pages it does not render** (`themeResponse`,
   `shared/theme.ts`, `no-store`) - and ONE URL IS SERVED BY TWO SERVERS: the landing deploy serves its own
   copy, and the links live in the app pages of this repo and of `loom-hq`. Moving it is ~20 files and a
@@ -259,6 +262,12 @@ category's own index is that folder's `SKILL.md`, and its rule (deployment facts
 come here) is why several of them were LEFT. Verified against this tree on 2026-10-19. ONE FOLDER HOLDS
 TWO ENTRIES: `loomd-panel-notices/` - its MEMORY.md is the notice rule (MOVED) and its SKILL.md is the
 Safari-rig procedure for pressing a panel verb (LEFT, a rig fact).
+
+**AND A MOVED ENTRY'S FOLDER IS NOW RETIRED** (2026-10-24): `app-page-token`,
+`loomd-app-socket-page-token-through-relay` and `loom-app-page-reconnect` are in the library's `_removed/`,
+because the subject of all three was the APP PAGE's socket and its `?cred=` token, and both are gone. A name
+in the list below is a record of where a fact came from — the fact is in this file, and the folder is no
+longer somewhere to go and read.
 
 **MOVED** (their substance is above): `loomd-door-name-check`, `app-page-token`,
 `loomd-app-socket-page-token-through-relay`, `a-cross-origin-client-cannot-open-a-session-socket`,

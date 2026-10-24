@@ -15,11 +15,10 @@
  *     the one socket, and `?player`   the credential registration handed back; a wrong one is a plain 401
  *     the page's credential           GONE WITH THE PAGE'S SOCKET (card t20261024-022904-fb60): a page is
  *                                     one `POST __event` on its session cookie. THE PAGE CONTRACT below.
- *     clean close vs abnormal         1000 = the last browser left, reconnect ANYWAY; anything else = the ladder
- *     whether anyone is LOOKING       a page's frame says yes; loomd's last-browser-left close says no,
- *                                     until a page speaks again — `watching()`, which `live()` cannot answer
+ *     clean close vs abnormal         a 1000 gets a straight redial (nothing failed); anything else = the ladder
+ *     whether anyone is LOOKING       a page's request says yes, and NOTHING ever says no — `watching()`,
+ *                                     which `live()` cannot answer and `state()` reports as null first
  *     the retry / backoff ladder      bounded, then `app/closed`, because nothing may outlive interest in it
- *     the last page leaving           the ONE CALL this module makes into the caller, at that moment
  *     the run-dir log                 one sink, and the only place the layout is spelled
  *     graceful unmount                `player_left`, `close(1000, "player unmounted")`, and the write tail
  *     closing itself (`close`)        notify WHY, unmount, `/app/unregister`, exit — a convenience, not contract
@@ -172,9 +171,6 @@ export function bridgeFromEnv(): Bridge {
  */
 export const NOTIFY_CLOSED = "notifications/app/closed";
 
-/** What loomd says when it does not know why the last browser went. */
-const LAST_BROWSER_LEFT = "the last browser left";
-
 /** Who ended an app: see NOTIFY_CLOSED. */
 type ClosedBy = "channel" | "user" | "agent";
 
@@ -302,15 +298,12 @@ export interface ChannelInit {
   /** One frame from a browser, raw. What it means is the caller's whole business. */
   onFrame?: (text: string) => void | Promise<void>;
   /**
-   * **THE LAST BROWSER LEFT, AND NOTHING IS ASKED OF THE CALLER.** loomd closes the player socket cleanly
-   * when nobody is watching — a tab switch, a folded panel, a reload, a person walking away are one event —
-   * the channel redials at once, and the departure produces ONE LINE IN THE LOG.
+   * The wording of an `app/closed`, when an app has more to say than `closedText()` does.
    *
-   * Nothing is asked of the caller at that moment: there is no callback, because a page's state gates
-   * nothing (`building-a-loom-app/SKILL.md`, the page contract, rule 6) — a page that dies without saying
-   * `gone` cannot leave anything the agent is turned away by.
-   *
-   * THE RECONNECT IS NOT CONDITIONAL ON ANY OF THIS.
+   * NOTHING IS ASKED OF THE CALLER WHEN A PAGE GOES, and the callback that would have been asked is gone:
+   * `notifyWhenIdle` was called at that moment until 2026-10-20, when it went with the refusal it backed up
+   * (a page's state gates nothing; `building-a-loom-app/SKILL.md`, the page contract, rule 6). What is left
+   * of a page going is the log line in `connect()`'s close handler — nothing is called, nothing is told.
    */
   closedText?: (f: ClosedFacts) => string;
   /** Defaults to the environment loom mounted this server with. */
@@ -349,19 +342,28 @@ export interface Channel {
   /** Is there a socket to loomd right now? What every `live` field an agent reads comes from. */
   live(): boolean;
   /**
-   * IS A BROWSER LOOKING? `undefined` until this channel has anything to go on, then TRUE once a page
-   * has sent it a frame, and FALSE once loomd says the last browser left and nothing has spoken since.
+   * HAS A BROWSER EVER SPOKEN TO THIS APP? `undefined` until one has, then TRUE — and FALSE is not one of
+   * the answers (card t20261024-022904-fb60). A page is a request, loomd keeps no count of them, and the
+   * clean close that used to say "the last one left" went with the page's own socket; the type says
+   * `true | undefined` so an assignment that says otherwise cannot compile.
    *
    * `live()` cannot answer this one, and the two facts are different: the socket to loomd stays up (and
-   * redials within milliseconds) while nobody at all is on the page, so an app that wants to say "nobody
-   * is watching" has to report what loomd last told it rather than guess. A page's FIRST FRAME is the
-   * only positive signal there is — loomd announces departures and never arrivals.
+   * redials within milliseconds) while nobody at all is on the page. A page's FIRST REQUEST is the only
+   * signal there is, and it is positive only — so read TRUE as "somebody has been here", never as
+   * "somebody is reading this now".
    */
-  watching(): boolean | undefined;
+  watching(): true | undefined;
   page(): string;
   version(): number;
   socket(): string;
-  /** Broadcast to every BROWSER on this app. False means there was no channel to send it on. */
+  /**
+   * WRITE ONE FRAME ON THE PLAYER SOCKET. `false` means there was no channel to send it on.
+   *
+   * WHAT A PAGE GETS FROM IT IS NOT THE FRAME. A frame written while a page's request is being answered is
+   * that page's ANSWER; a frame nothing is waiting for — a rule's `actions`, the agent's `send` — is a
+   * PUSH, and loomd turns it into "this app changed", which makes every open page read again. So an action
+   * name reaches a page only in an answer it asked for, and a page that never asked never sees one.
+   */
   toBrowsers(action: string, data?: Rec): boolean;
   /**
    * THE APP'S STATE MOVED — one call where the caller adopts a new state, and nowhere else.
@@ -451,10 +453,8 @@ export function channel(init: ChannelInit): Channel {
   let connecting = false;
   let stopping = false;
   let stopped: Promise<void> | undefined;
-  /** Why loomd closed us, in loomd's own words, for the one line a departure writes to the log. */
-  let leftReason = LAST_BROWSER_LEFT;
-  /** What loomd last said about who is looking, plus whether anything has spoken since: `watching()`. */
-  let watching: boolean | undefined;
+  /** Has a page ever spoken to this app? The only two answers are YES and UNKNOWN (`watching()`). */
+  let watching: true | undefined;
 
   // ONE writer for stdout, serialized. `JSON.stringify` cannot emit a raw newline, which is the other half
   // of the stdio spec: a message MUST NOT contain an embedded one.
@@ -714,7 +714,8 @@ export function channel(init: ChannelInit): Channel {
       ws = sock;
       log("player socket open:", socket);
       sock.addEventListener("message", (ev) => {
-        // A FRAME FROM A PAGE is the only positive word there is on whether anyone is looking.
+        // A REQUEST FROM A PAGE is the only word there is on whether anyone is looking, and it is a
+        // positive one: there is no frame that says a page has gone, because a page is a request.
         watching = true;
         void answering(String(ev.data));
       });
@@ -723,34 +724,32 @@ export function channel(init: ChannelInit): Channel {
         if (stopping) return;
         log("player socket closed:", ev.code, ev.reason);
         // WE DIAL BACK IN, WHATEVER THE CODE. A clean 1000 is the case that changed, and this is the bug
-        // it fixes: A RETURNING BROWSER FOUND A DEAD APP, and nothing could tell anybody.
+        // it fixes: A RETURNING BROWSER FOUND A DEAD APP, and nothing could tell anybody. Measured by USING
+        // it: four stop-and-restart cycles in twenty minutes, one per tab that was closed. An idle socket
+        // costs nothing; a dead app that looks alive costs the user everything.
         //
-        // loomd closes the sockets that are left when THE LAST BROWSER LEAVES (`loomd/serve.ts`: "no
-        // viewers left"), cleanly, with 1000. A channel that took that as "do not dial back in" sat there
-        // notified and dead, so the next browser to open the page got a working-LOOKING app whose clicks
-        // reached nobody — and the agent had no socket left to be told that on. Measured by USING it: four
-        // stop-and-restart cycles in twenty minutes, one per tab that was closed. An idle socket costs
-        // nothing; a dead app that looks alive costs the user everything.
+        // WHAT A CLEAN 1000 USED TO MEAN, and no longer does (card t20261024-022904-fb60): it was loomd
+        // saying THE LAST BROWSER LEFT. A page held a socket then, so loomd saw the last one close and
+        // closed the player with it (`loomd/serve.ts`: "no viewers left"); a page is a request now and
+        // loomd keeps no count of them, so it closes no app socket and nothing sends this code. The redial
+        // stays because it is still right for a close nothing here asked for — and `watching` is left
+        // alone, because a close is no evidence about who is on the page.
         //
         // THE LADDER STAYS, for the case it was written for: an ABNORMAL close is loomd going away or
-        // restarting, where the route may not be there yet. That is now the whole difference between the
-        // codes — the old difference, "a clean 1000 means stay down", is gone.
+        // restarting, where the route may not be there yet.
         if (ev.code === 1000) {
-          // THE LAST BROWSER LEFT, in loomd's own words for exactly that: `watching()` can now say NO
-          // without guessing, and it stays NO until a page speaks again.
-          watching = false;
-          leftReason = ev.reason || LAST_BROWSER_LEFT;
-          // NOTHING IS ASKED OF THE CALLER HERE ANY MORE. This line read `announceIdle = wantsIdle()` (the
-          // value decided whether `notifications/app/idle` was pushed once the socket was back), then
-          // `wantsIdle()` alone (the viewer's hook cleared a stale dirty flag in it), and now there is no
-          // call at all: the push went on 2026-10-20 and the hook went with the refusal it backed up.
-          // AND THE DEPARTURE IS STILL REPORTED — to the log, not to the agent. A silence that is a
-          // DECISION and a silence that is a bug look identical from outside, so this line is the record.
-          log("the last page left (" + leftReason + ") — redialling.");
+          // NOTHING IS ASKED OF THE CALLER HERE, and nothing is told to one. This line read
+          // `announceIdle = wantsIdle()` (the value decided whether `notifications/app/idle` was pushed
+          // once the socket was back), then `wantsIdle()` alone (the viewer's hook cleared a stale dirty
+          // flag in it), and now there is no call at all: the push went on 2026-10-20 and the hook went
+          // with the refusal it backed up. A silence that is a DECISION and a silence that is a bug look
+          // identical from outside, so the line below is still the record — of the close, not of a person.
+          log(
+            "the player socket closed cleanly (" + (ev.reason || "no reason given") +
+              ") — redialling.",
+          );
           // Straight back in rather than onto the ladder: nothing failed, and the app must be alive BEFORE
-          // the next browser arrives, not after its first click has been dropped. There is nothing to push
-          // when it is back any more — that is what the deleted notice waited for — so the redial is the
-          // whole of what happens next.
+          // the next browser arrives, not after its first click has been dropped.
           connect();
         } else {
           // A FRESH LADDER: this socket OPENED, so the dial that made it succeeded and the count starts

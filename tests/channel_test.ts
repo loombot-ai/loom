@@ -232,33 +232,38 @@ async function rig(
 }
 
 /**
- * A CLEAN 1000 IS THE LAST BROWSER LEAVING: ONE LINE IN THE LOG, and the channel dials straight back in.
+ * A CLEAN 1000 IS A CLOSE NOTHING HERE ASKED FOR: ONE LINE IN THE LOG, and the channel dials straight back in.
  *
  * Two claims, and they are separate. **The reconnect** is the bug that shipped and had to be fixed twice: a
  * channel that took 1000 as "do not dial back in" sat there dead, so the next page load got a
  * working-LOOKING app whose clicks reached nobody.
  *
+ * **IT IS NOT A DEPARTURE ANY MORE** (card t20261024-022904-fb60). loomd closed the player with this code
+ * when the last browser's socket went; pages are requests now, loomd keeps no count of them and closes no
+ * app socket at all — so this is the code for a close the channel did not cause, and `watching` is left
+ * exactly as it was, because a close is no evidence about who is on a page.
+ *
  * AND NOTHING ELSE HAPPENS AT THAT MOMENT: no notification goes to the agent (NO shipped app ever asked for
  * one), and nothing is called back into the app — a page's state gates nothing (SKILL.md, the page contract,
- * rule 6). So what is left of a departure is the log line, which carries loomd's `reason` VERBATIM: a
- * deliberate panel switch is the one cause anything can honestly name, and the line says so rather than
- * inventing one.
+ * rule 6). So what is left of a close is the log line, which carries loomd's `reason` VERBATIM: it is the
+ * record of an event nothing else reports.
  */
-Deno.test("channel: a CLEAN close is the last browser leaving — one line in the log, and it dials back in", async () => {
+Deno.test("channel: a CLEAN close is one line in the log, and it dials back in", async () => {
   const r = await rig();
   try {
     r.fake.closePlayers(1000, "the panel switched to another app");
     await until("the redial", () => r.fake.players.length === 2, r.out.raw);
     await until("the channel to be live on the new socket", () => r.ch.live(), r.out.raw);
 
-    // THE REASON IS NOT LOST WITH THE NOTIFICATION: it is in the log, in loomd's own words.
+    // THE REASON IS IN THE LOG, in loomd's own words.
     const log = await r.log();
     assert(
-      log.includes("the last page left (the panel switched to another app)"),
+      log.includes("the player socket closed cleanly (the panel switched to another app)"),
       "loomd's words, verbatim, where a human looks: " + log,
     );
-    // AND THE ARRIVAL OF THAT FACT is what `watching` answers, which is all the agent can ask for now.
-    assertEquals(r.ch.watching(), false, "nothing has spoken since the last browser left");
+    // AND THE CLOSE SAYS NOTHING ABOUT A PAGE: `watching` is still the UNKNOWN it was — no page has spoken,
+    // and nothing can speak for one that has gone.
+    assertEquals(r.ch.watching(), undefined, "a close is not evidence about who is on the page");
 
     // NO NOTICE, EVER: this is the whole of what a departure produces, and the waiting IS the assertion.
     assertEquals(
@@ -283,40 +288,32 @@ Deno.test("channel: a CLEAN close is the last browser leaving — one line in th
 });
 
 /**
- * IS ANYONE LOOKING — the fact an app cannot work out for itself, and the one `live()` cannot answer.
+ * HAS A PAGE EVER SPOKEN — the fact an app cannot work out for itself, and the one `live()` cannot answer.
  *
  * `live` is about the socket to loomd, and that stays UP while nobody is on the page: the channel redials
- * within milliseconds of the last browser leaving (the test above). So "nobody is watching" can only be
- * reported as what loomd last SAID, never guessed. Two signals, one direction each — a page's FRAME is the
- * only positive word there is, because loomd announces departures and never arrivals, and a clean 1000
- * close is loomd saying the last browser left — and before either, the answer is `undefined`: UNKNOWN,
- * which is not the same as NO.
+ * within milliseconds of any close it did not cause (the test above). `watching` has TWO answers and no
+ * third (card t20261024-022904-fb60) — a page's REQUEST is the only word there is, and it is positive only.
+ * loomd used to announce departures by closing the player with a 1000; with pages as requests it has no
+ * departure to announce, so nothing can say FALSE, and before the first request the answer is `undefined`:
+ * UNKNOWN, which is not the same as NO.
  */
-Deno.test("channel: `watching` is a page's word, then loomd's — and unknown until one of them speaks", async () => {
+Deno.test("channel: `watching` is a page's word, unknown until one speaks — and nothing makes it false", async () => {
   const r = await rig();
   try {
-    assertEquals(
-      r.ch.watching(),
-      undefined,
-      "nothing has spoken to this channel and nobody has said a browser left",
-    );
+    assertEquals(r.ch.watching(), undefined, "nothing has spoken to this channel");
     r.fake.frame("hello");
     await until("the page's frame to arrive", () => r.ch.watching() === true, r.out.raw);
-    // THE LAST BROWSER LEFT, in loomd's own words for it — and the channel dials straight back in, so
-    // `live()` is true again while the answer to "is anyone looking?" is still no.
+    // AND A CLOSE DOES NOT TAKE IT BACK: this is the code loomd used to send on the last browser leaving,
+    // and it says nothing now. The channel dials straight back in, so `live()` is true again as well.
     r.fake.closePlayers(1000, "no viewers left");
-    await until("loomd to say the last browser left", () => r.ch.watching() === false, r.out.raw);
-    // LIVE IS PART OF THE CONDITION, not a separate assertion (see `rig`): the route sees a socket a
-    // round trip BEFORE the channel can call itself live, so reading `live()` after a route-side wait
-    // is a coin flip against the poll's tick. `live` is still NOT the answer to "is anyone looking",
-    // which is the `watching()` immediately below.
     await until(
       "the redial to land, and the channel to be live on it",
       () => r.fake.players.length === 2 && r.ch.live(),
       r.out.raw,
     );
-    assertEquals(r.ch.watching(), false, "and nothing has spoken since");
-    // A RETURNING PAGE SPEAKS FOR ITSELF: the same first frame a page sends when it loads.
+    assertEquals(r.ch.watching(), true, "a close is not evidence about who is on the page");
+    // LIVE IS STILL NOT THE ANSWER TO "is anyone looking": the socket is up, and what `watching` reports
+    // is a page, not a socket. A page that comes back speaks for itself.
     r.fake.frame("hello");
     await until("the page to speak again", () => r.ch.watching() === true, r.out.raw);
   } finally {
@@ -325,17 +322,16 @@ Deno.test("channel: `watching` is a page's word, then loomd's — and unknown un
 });
 
 /**
- * THE RECONNECT IS NOT CONDITIONAL ON ANY OF IT, AND THE DEPARTURE IS REPORTED WHERE IT MATTERS.
+ * THE RECONNECT IS NOT CONDITIONAL ON ANY OF IT, AND A CLEAN CLOSE IS REPORTED WHERE IT MATTERS.
  *
- * loomd's panel shows ONE app at a time, so every tab switch closes an app's socket: three notifications
- * once reached one agent in one evening because a human was reading files in one app and playing a game in
- * another, each one a turn spent to learn that somebody changed tabs. What a departure produces is ONE LINE
- * IN THE LOG, and the app comes back on its own.
+ * Three notifications once reached one agent in one evening because a human was reading files in one app
+ * and playing a game in another, each one a turn spent to learn that somebody changed tabs. What the close
+ * that used to carry that news produces now is ONE LINE IN THE LOG, and the app comes back on its own.
  *
  * The log line with loomd's reason VERBATIM is the whole of what a caller is told, and it is asserted here
  * and in the clean-close test above.
  */
-Deno.test("channel: a departure is reported in the log, hands the app nothing, and the channel comes back", async () => {
+Deno.test("channel: a clean close is reported in the log, hands the app nothing, and the channel comes back", async () => {
   const r = await rig();
   try {
     r.fake.closePlayers(1000, "the panel switched to another app");
@@ -353,7 +349,7 @@ Deno.test("channel: a departure is reported in the log, hands the app nothing, a
     );
     const log = await r.log();
     assert(
-      log.includes("the last page left (the panel switched to another app)"),
+      log.includes("the player socket closed cleanly (the panel switched to another app)"),
       "the fact is still REPORTED, with loomd's reason, where a human looks: " + log,
     );
     // A RETURNING PAGE FINDS A LIVE APP: the departure closed nothing and the redial is already done.

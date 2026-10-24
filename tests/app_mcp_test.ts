@@ -847,18 +847,19 @@ Deno.test("app_mcp: a state file it cannot write is logged, never fatal", () =>
   ));
 
 /**
- * `state()` SAYS WHETHER ANYONE IS WATCHING, and that is a DIFFERENT FACT from `live`.
+ * `state()` SAYS WHETHER A PAGE HAS EVER SPOKEN, and that is a DIFFERENT FACT from `live`.
  *
  * An agent asking "is the human still there?" cannot get it from the socket: the socket to loomd stays up
- * while nobody is on the page, and it redials within milliseconds of the last browser leaving. So the app
- * reports what loomd last told it — a page's frame says someone is there (a page announces itself with
- * `ready`), loomd's own last-browser-left close says nobody is, and before either of those the answer is
- * null: UNKNOWN, which is not the same as NO. Asserted through the tool an agent actually calls, because
- * that tool is the whole surface this fact exists for.
+ * while nobody is on the page, and it redials within milliseconds of any close it did not cause. So the app
+ * reports the one word there is — a page's REQUEST says someone has been there (a page announces itself
+ * with `ready`) — and before it the answer is null: UNKNOWN, which is not the same as NO. **And there is no
+ * FALSE** (card t20261024-022904-fb60): loomd used to say "the last browser left" by closing the player,
+ * and it counts no pages now, so nothing can take the answer back. Asserted through the tool an agent
+ * actually calls, because that tool is the whole surface this fact exists for.
  */
-Deno.test("app_mcp: state() says whether anyone is WATCHING — a page's word, loomd's, or neither yet", () =>
+Deno.test("app_mcp: state() says whether a page has SPOKEN — and a page closing never takes it back", () =>
   withRig(async (r) => {
-    assertEquals((await r.state()).watching, null, "nothing has spoken, nobody has left: unknown");
+    assertEquals((await r.state()).watching, null, "nothing has spoken: unknown");
     const b = await r.browser();
     b.send("hello");
     await b.waitFor("state");
@@ -867,17 +868,21 @@ Deno.test("app_mcp: state() says whether anyone is WATCHING — a page's word, l
       async () => (await r.state()).watching === true,
       () => r.out.join("\n"),
     );
-    // THE LAST BROWSER LEFT, and `live` stays true through it: the channel dials straight back in, which
-    // is exactly why this cannot be worked out from the socket.
+    // A PAGE GOING AWAY IS NOT AN EVENT, and `live` stays true through it: the channel dials straight back
+    // in if anything closes, which is exactly why this cannot be worked out from the socket. Waiting IS the
+    // assertion — what must NOT happen is the answer going back to false.
     await b.close();
-    await until(
-      "loomd to say the last browser left",
-      async () => (await r.state()).watching === false,
-      () => r.out.join("\n"),
-    );
-    assert((await r.state()).live === true, "the socket is up while the answer is NO");
-    // A RETURNING PAGE SPEAKS AGAIN — the same first frame a page sends when it loads — and the answer
-    // comes back with it, without anybody having to be told twice.
+    for (let i = 0; i < 2; i++) {
+      await new Promise((res) => setTimeout(res, 250));
+      assertEquals(
+        (await r.state()).watching,
+        true,
+        "a page closing cannot unsay that one was here",
+      );
+      assert((await r.state()).live === true, "and the socket is up while nobody is on the page");
+    }
+    // A RETURNING PAGE SPEAKS AGAIN — the same first frame a page sends when it loads — and the answer is
+    // the same true, without anybody having to be told twice.
     const back = await r.browser();
     back.send("hello");
     await until(
@@ -1178,9 +1183,11 @@ Deno.test("app_mcp: the departure notice is GONE — no app declares it, and the
  * played a board in another tab), each one a turn spent to learn that somebody changed tabs. Xiaohu,
  * 2026-09-24: "the mcp can decide whether or not notification is needed for each loom app. I think this is a
  * better design than my debounce suggestion." The opt-in that answered that was deleted outright on
- * 2026-10-20, once it was measured that NO shipped app had ever turned it on: a departure now produces one
- * call into the app (the parameter called `notifyWhenIdle`, whose answer nothing reads) and one line in its
- * log, and nothing reaches a model.
+ * 2026-10-20, once it was measured that NO shipped app had ever turned it on: a departure produced one call
+ * into the app (the parameter called `notifyWhenIdle`, whose answer nothing read) and one line in its log,
+ * and nothing reached a model. **THE CALL WENT TOO** (card t20261024-022904-fb60): loomd closes no app
+ * socket when a page goes, so what is left of that moment is the log line — asserted below — and no hook a
+ * test could count.
  *
  * WHAT MUST STILL HAPPEN, because "do not tell my agent" is not "go away": the channel dials straight back
  * in, the state survives, and a returning browser finds a live app.

@@ -48,7 +48,8 @@ function shown(s: Tally): { action: string; data: Rec } {
 
 export function event(name: string, data: Rec, s: Tally): Handled | null {
   switch (name) {
-    // A page that just connected, or reconnected. Answered from memory — this is why a reload is free.
+    // A page reading the app: on load, and again on every "this app changed". Answered from memory —
+    // this is why a reload is free.
     case "hello":
       return { actions: [shown(s)] };
 

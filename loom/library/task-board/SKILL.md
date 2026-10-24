@@ -250,14 +250,17 @@ discover: an id that is NOT on the board is refused by the app before any page s
 Every `board` frame carries `showing` beside the ROWS, which is the whole of how a page that connects
 LATE, reloads, or is swapped back into the panel opens the same task rather than the list. A selection that
 is not on the board is not remembered: the id is checked against `board/` when the app is told, from either
-side. `state()` answers the other half of "where is the human" too — `watching` is `true` once a page has
-spoken to the app, `false` once loomd says the last browser left, and `null` before either (`live` is about
-the socket, and that stays up while nobody is watching).
+side. `state()` answers the other half of "has anyone been looking" too — `watching` is `true` once a page
+has spoken to the app and `null` before that, and there is no `false` (card t20261024-022904-fb60: a page
+is a request, loomd counts no pages, and the close that used to say the last one left went with the page's
+socket). `live` is the different fact: it is about the socket to loomd, and that stays up while nobody is
+watching.
 
 **A CLICK IN ONE PAGE DOES NOT MOVE ANOTHER PAGE**, and that is a decision rather than an omission (card
-t20261009-193432-d5f1; the `showing` event above answers with no action for exactly this reason). loomd
-delivers every action of a rule to EVERY browser — there is no "the other tab" to address — so
-"broadcast the click" would move every page to the task one reader just opened:
+t20261009-193432-d5f1; the `showing` event above answers with no action for exactly this reason). A rule's
+action reaches EVERY page — as one "this app changed", which makes each of them read again — and there is
+no "the other tab" to address, so "broadcast the click" would move every page to the task one reader just
+opened:
 
 - **a second page is not a stale copy of the first.** The panel shows one app at a time, so a second page
   is one somebody opened ON PURPOSE elsewhere — another device — and the two
